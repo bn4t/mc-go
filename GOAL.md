@@ -21218,3 +21218,11 @@ Scope: these chest, ender-chest and cursor fixtures, not every menu or the cause
 - **Pinned:** `TestAdminTagParity`, `TestKickExecuteStoreParity` and `TestKickOperatorTargetParity` each passed twice on both servers in tagged mode; `TestKickExecuteStoreParity` also passed in default mode. Both test binaries compiled from an immutable export with the owned test-file overlay hash checked.
 
 Scope: the two-player admission and kick fixtures, not all command ordering or join timing. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — advancement reward probe receipts (2026-11-28)
+
+- **Measured:** One full-suite attempt reported a false gold-block query on vanilla between true results for the same block. The probe recorded only its positive reply, so the capture cannot distinguish a false condition from a missing reply. The unchanged candidate then passed twice, and the unchanged-origin suite passed this test.
+- **Implemented:** For each condition, retain unique positive and negative replies plus a subsequent same-client marker, and fail if the outcome is missing or ambiguous. Preserve the reward, block, advancement-definition and progress checks, and add a negative block-condition control. No server behavior changed.
+- **Pinned:** `TestAdvancementPackRewardsParity` passed twice on both servers with the explicit receipts and negative control, using an immutable export with the owned test-file overlay hash checked. Both blackbox build modes compiled, and default and tagged vet passed.
+
+Scope: this advancement-reward fixture, not the unobserved cause of the original false reading or arbitrary command scheduling. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.

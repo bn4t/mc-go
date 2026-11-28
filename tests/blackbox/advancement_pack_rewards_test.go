@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"mc-go/internal/data"
 	"mc-go/internal/protocol"
@@ -61,18 +62,31 @@ func TestAdvancementPackRewardsParity(t *testing.T) {
 		probe := func(condition string) bool {
 			query++
 			yes := fmt.Sprintf("PACK_REWARD_Y_%d", query)
+			no := fmt.Sprintf("PACK_REWARD_N_%d", query)
+			done := fmt.Sprintf("PACK_REWARD_DONE_%d", query)
 			sendCommand(t, d.pw, "execute if "+condition+" run say "+yes)
-			sendCommand(t, d.pw, "execute unless "+condition+" run say PACK_REWARD_NO")
-			got := false
-			settleUse(t, d.sink, func(ps []usePkt) {
+			sendCommand(t, d.pw, "execute unless "+condition+" run say "+no)
+			sendCommand(t, d.pw, "say "+done)
+			gotYes, gotNo, gotDone := false, false, false
+			capture := func(ps []usePkt) {
 				fold(ps)
 				for _, p := range ps {
-					if structureSaidBB([]string{fmt.Sprintf("0x%x:%s", p.id, p.data)}, yes) {
-						got = true
-					}
+					line := []string{fmt.Sprintf("0x%x:%s", p.id, p.data)}
+					gotYes = gotYes || structureSaidBB(line, yes)
+					gotNo = gotNo || structureSaidBB(line, no)
+					gotDone = gotDone || structureSaidBB(line, done)
 				}
-			}, "pack-reward-probe")
-			return got
+			}
+			settleUse(t, d.sink, capture, "pack-reward-probe")
+			deadline := time.Now().Add(15 * time.Second)
+			for (!gotDone || (!gotYes && !gotNo)) && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+				capture(d.sink.take())
+			}
+			if !gotDone || gotYes == gotNo {
+				t.Fatalf("%s probe %q: yes=%t no=%t barrier=%t", name, condition, gotYes, gotNo, gotDone)
+			}
+			return gotYes
 		}
 		var out []string
 		cases := []struct {
@@ -108,6 +122,9 @@ func TestAdvancementPackRewardsParity(t *testing.T) {
 			blockOK := probe("block 8 -61 0 minecraft:gold_block")
 			if !blockOK {
 				t.Errorf("%s reward function did not continue after failing recipe line", name)
+			}
+			if step == 0 && probe("block 8 -61 0 minecraft:diamond_block") {
+				t.Errorf("%s gold block unexpectedly matched diamond block", name)
 			}
 			defs := map[string][]byte{}
 			progress := map[string]map[string]bool{}
