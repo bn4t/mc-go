@@ -21,6 +21,7 @@ package blackbox
 import (
 	"net"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +197,99 @@ func TestPairingAttrsParity(t *testing.T) {
 		if _, ok := gotLoose[ge]; !ok {
 			t.Fatalf("mc-go emitted no loose update_attributes for %s", s.typ)
 		}
+	}
+}
+
+// Tracker frames continue during a world freeze, but a passive mob's
+// lazy movement attribute is not created until its own living frame.
+func TestFrozenMobAttributeMaterializationParity(t *testing.T) {
+	targets := requireBlackboxFiles(t, nil, map[string]string{
+		"ops.json": opsJSONFor("FrozenAttr"),
+	}, nil)
+	defer targets.cleanup()
+	for _, leg := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo}} {
+		t.Run(leg.name, func(t *testing.T) {
+			c, pr, pw := joinPlayBlackbox(t, leg.addr, "FrozenAttr")
+			defer c.Close()
+			awaitPlayReadyBlackbox(t, leg.name, c, pr, pw)
+			_ = c.SetDeadline(time.Time{})
+			sink := newChatSinkResolvedTP(pr, pw)
+			p := &scheduledProbeBB{t: t, pw: pw, sink: sink}
+			p.command("tick freeze")
+			p.command("gamerule do_mob_spawning false")
+			setupPlayerTickBarrierBB(t, pw)
+			p.command("say FROZEN_ATTRIBUTE_SETUP")
+			for _, typ := range []string{"pig", "donkey", "horse", "zombie"} {
+				p.command("summon minecraft:" + typ + " 8 -60 8")
+				p.await("if entity @e[type=minecraft:"+typ+",limit=1]", typ)
+			}
+			readSpeed := func(typ string) (float64, bool) {
+				t.Helper()
+				var attrs []any
+				for _, line := range p.command("data get entity @e[type=minecraft:" + typ + ",limit=1] attributes") {
+					if strings.Contains(line, "data.entity.query") {
+						value, ok := parseSNBT(line)
+						attrs, _ = value.([]any)
+						if !ok || attrs == nil {
+							t.Fatalf("%s: incomplete attribute receipt: %q", typ, line)
+						}
+					}
+				}
+				if attrs == nil {
+					t.Fatalf("%s: no attribute receipt", typ)
+				}
+				var value float64
+				found := false
+				for _, entry := range attrs {
+					row, ok := entry.(map[string]any)
+					if !ok || row["id"] != "minecraft:movement_speed" {
+						continue
+					}
+					if found {
+						t.Fatalf("%s: duplicate movement-speed attribute", typ)
+					}
+					value, ok = hrNum(row["base"])
+					if !ok {
+						t.Fatalf("%s: invalid movement-speed base %v", typ, row["base"])
+					}
+					found = true
+				}
+				return value, found
+			}
+			before := gameTimeOf(t, pw, sink)
+			waitPlayerTicksBB(t, pw, func(marker string) []string {
+				return waitForExactSayBB(t, sink, marker, 10*time.Second)
+			}, "FrozenAttrs", 5)
+			if after := gameTimeOf(t, pw, sink); after != before {
+				t.Fatalf("frozen game time advanced from %d to %d", before, after)
+			}
+			for _, typ := range []string{"pig", "donkey"} {
+				if value, ok := readSpeed(typ); ok {
+					t.Errorf("%s: frozen tracker materialized movement speed %v", typ, value)
+				}
+			}
+			for _, typ := range []string{"horse", "zombie"} {
+				if _, ok := readSpeed(typ); !ok {
+					t.Errorf("%s: spawn-time movement-speed control missing", typ)
+				}
+			}
+			// Age is an independent receipt that each passive entity's own
+			// living frame ran; a game-time increment alone is insufficient.
+			for _, typ := range []string{"pig", "donkey"} {
+				sel := "@e[type=minecraft:" + typ + ",limit=1]"
+				p.command("data merge entity " + sel + " {Age:-100}")
+				p.await("if data entity "+sel+" {Age:-100}", typ+"_age_before")
+				if value, ok := readSpeed(typ); ok {
+					t.Errorf("%s: age setup materialized movement speed %v", typ, value)
+				}
+			}
+			p.step(1)
+			for _, typ := range []string{"pig", "donkey"} {
+				p.await("if data entity @e[type=minecraft:"+typ+",limit=1] {Age:-99}", typ+"_age_after")
+				if _, ok := readSpeed(typ); !ok {
+					t.Errorf("%s: movement speed missing after one living tick", typ)
+				}
+			}
+		})
 	}
 }

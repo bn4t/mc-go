@@ -383,16 +383,6 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		s.broadcastMobAttrs(e)
 		e.AttrDirty = len(e.AttrsDirty) > 0
 	}
-	// A living mob's first AI tick reads its movement speed — the
-	// AttributeInstance materializes then, marked dirty on creation,
-	// so vanilla emits it once on the following sendChanges.
-	if e.Living && !e.AttrTouched["movement_speed"] {
-		if name, ok := EntityTypeName(e.Type); ok {
-			if _, ok := entityAttrBases[name]["movement_speed"]; ok {
-				e.markAttrTouched("movement_speed")
-			}
-		}
-	}
 	// ServerEntity.sendChanges' last block: a hurt-marked entity
 	// flushes set_entity_motion unconditionally — the drift gate and
 	// the updateInterval cadence are both bypassed, and the emit is

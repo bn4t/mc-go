@@ -31,6 +31,9 @@ Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus
 modifiers in attribute data; cold restart for these bonuses remains unverified.
+In the measured frozen-world case, pig and donkey movement-speed attributes
+appear on their first living frame rather than during tracker-only frames;
+mounted and other mob cases remain unverified.
 Wolf checks distinguish initial loaded health, the wild maximum reset and later
 damage/frame clamps, including valid Owner removal. Recent
 persistence checks retain supported living corpses and

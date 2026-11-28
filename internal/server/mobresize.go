@@ -10,6 +10,16 @@ import (
 func (s *Server) mobSyncLivingFrame(e *Entity) {
 	s.refreshMobCollisionScale(e)
 	s.mobSyncFlush(e)
+	// The first living frame reads movement speed after the tracker
+	// flush. A tracker-only frame, including one during a world freeze,
+	// must not materialize the attribute or shift its next wire update.
+	if e.Living && !e.AttrTouched["movement_speed"] {
+		if name, ok := EntityTypeName(e.Type); ok {
+			if _, ok := entityAttrBases[name]["movement_speed"]; ok {
+				e.markAttrTouched("movement_speed")
+			}
+		}
+	}
 }
 
 // refreshMobCollisionScale runs outside NoAI after the entity's base frame.
