@@ -21170,3 +21170,11 @@ Scope: the tested admitted, NoAI zombie-villager cures and listed effects, not d
 - **Pinned:** `TestDespawnParity` passed twice in tagged mode and once in default mode on both servers. A negative-control build that suspended the persistent zombie failed its own-frame receipt. Default build and vet and both blackbox compilations passed.
 
 Scope: these controlled distance and idle fixtures, not the unobserved original failure's cause or the removed zombie's final frame. Idle removal is probabilistic even across the tested sprint. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — dying entity tracking (2026-11-28)
+
+- **Measured:** On the tested frozen-world pig, a nearby player movement made unchanged mc-go untrack the dying entity while its saved body remained present through DeathTime 19. Vanilla kept the same entity paired. The original wall-clock test's reported short delay does not establish its cause.
+- **Implemented:** Keep dying entities eligible for the ordinary join and movement tracking scans until physical removal; dormant and dimension restrictions remain unchanged.
+- **Pinned:** `TestCorpseTrackingParity` checks the actual pig ID and UUID through nearby movement, a new observer, range exit and return, retirement at tick 20 and a post-retirement revisit, with a living sheep control. The unchanged mc-go leg unpaired early; the candidate passed three repetitions on both servers. `TestDeathTimeParity` independently checks events and removal over 19 and 20 stepped ticks, rejecting an early-removal mutation. Tracking and dying-entity save/restart controls passed.
+
+Scope: the tested admitted pig and sheep control, not all dying entity types, dormant bodies or every observer transition. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.

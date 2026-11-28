@@ -1,126 +1,209 @@
 package blackbox
 
 import (
-	"net"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
 	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
-// TestDeathTimeParity: a hurt-killed mob lies as a corpse for 20
-// ticks — LivingEntity.tickDeath does deathTime++ and at 20
-// broadcasts entity event 60 + remove(KILLED). On the wire that's
-// entity_event(3) now, then entity_event(60)+remove_entities about
-// a second later. `/kill` removes outright (no corpse) — only
-// hurt() death enters the window; selectors don't match corpses on
-// either server, so the pin rides raw packets.
+// A damage-killed pig remains a corpse for 20 entity ticks. Capture its
+// packets throughout frozen-world steps: a reader's wall-clock timestamps
+// cannot distinguish fast ticks or buffered packets from a short countdown.
 func TestDeathTimeParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil,
 		map[string]string{"ops.json": opsJSONFor("DT")}, nil)
 	defer targets.cleanup()
 
-	type dthEv struct {
-		kind string // "spawn" | "event" | "remove"
-		eid  int32
-		b0   int32
-		at   time.Time
+	pigType, ok := server.EntityTypeID("pig")
+	if !ok {
+		t.Fatal("pig entity type missing")
 	}
-	collect := func(c net.Conn, pr *protocol.Reader, d time.Duration) []dthEv {
-		out := []dthEv{}
-		deadline := time.Now().Add(d)
-		for time.Now().Before(deadline) {
-			_ = c.SetReadDeadline(time.Now().Add(time.Until(deadline)))
-			p, err := pr.ReadPacket()
-			if err != nil {
-				break
-			}
-			switch p.ID {
-			case 0x01: // spawn_entity — first VarInt is the entity id
-				r := protocol.NewPacketReader(p.Data)
-				if eid, err := r.VarInt(); err == nil {
-					out = append(out, dthEv{"spawn", eid, 0, time.Now()})
-				}
-			case 0x22: // entity_event
-				r := protocol.NewPacketReader(p.Data)
-				eid, e1 := r.Int()
-				st, e2 := r.Byte()
-				if e1 == nil && e2 == nil {
-					out = append(out, dthEv{"event", eid, int32(st), time.Now()})
-				}
-			case 0x4D: // remove_entities
-				r := protocol.NewPacketReader(p.Data)
-				n, err := r.VarInt()
-				if err != nil {
-					break
-				}
-				for i := int32(0); i < n; i++ {
-					if id, e := r.VarInt(); e == nil {
-						out = append(out, dthEv{"remove", id, 0, time.Now()})
+	for _, leg := range []struct{ name, addr string }{
+		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
+	} {
+		t.Run(leg.name, func(t *testing.T) {
+			c, pr, pw := joinPlayBlackbox(t, leg.addr, "DT")
+			defer c.Close()
+			awaitPlayReadyBlackbox(t, leg.name, c, pr, pw)
+			// This countdown probe keeps the observer stationary. Confirm
+			// teleports below without generating extra position packets.
+			sink := newChatSink(pr, pw)
+			p := &scheduledProbeBB{t: t, pw: pw, sink: sink}
+
+			var pig int32
+			var uuid [16]byte
+			paired := false
+			var events []string
+			consume := func(lines []string) {
+				for _, line := range lines {
+					if b, ok := gravityPacketBody(line, server.IDPlaySyncPos); ok {
+						id, err := protocol.NewPacketReader(b).VarInt()
+						if err != nil {
+							t.Fatal(err)
+						}
+						var ack protocol.Buffer
+						ack.VarInt(id)
+						if err := pw.WritePacket(server.IDPlayTeleportConfirmSB, ack.Bytes()); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if b, ok := gravityPacketBody(line, server.IDPlaySpawnEntity); ok {
+						r := protocol.NewPacketReader(b)
+						id, e1 := r.VarInt()
+						u, e2 := r.UUID()
+						typ, e3 := r.VarInt()
+						if e1 == nil && e2 == nil && e3 == nil && typ == pigType {
+							if pig != 0 {
+								t.Fatalf("multiple pig spawns: %d and %d", pig, id)
+							}
+							pig, uuid = id, u
+						}
+					}
+					// Decode only the initial pairing; later death metadata can
+					// contain serializers unrelated to this test.
+					if b, ok := gravityPacketBody(line, server.IDPlayEntityMetadata); ok && !paired {
+						r := protocol.NewPacketReader(b)
+						id, err := r.VarInt()
+						if err == nil && pig != 0 && id == pig {
+							rest, _ := r.Read(r.Remaining())
+							if _, ok := decodeMetaEntries(t, rest)[9]; ok {
+								paired = true
+							}
+						}
+					}
+					if b, ok := gravityPacketBody(line, server.IDPlayEntityEvent); ok {
+						r := protocol.NewPacketReader(b)
+						id, e1 := r.Int()
+						code, e2 := r.Byte()
+						if e1 == nil && e2 == nil && pig != 0 && id == pig && (code == 3 || code == 60) {
+							events = append(events, fmt.Sprintf("event%d", code))
+						}
+					}
+					if b, ok := gravityPacketBody(line, server.IDPlayRemoveEntity); ok {
+						r := protocol.NewPacketReader(b)
+						n, err := r.VarInt()
+						if err != nil {
+							t.Fatal(err)
+						}
+						for i := int32(0); i < n; i++ {
+							id, err := r.VarInt()
+							if err != nil {
+								t.Fatal(err)
+							}
+							if pig != 0 && id == pig {
+								events = append(events, "remove")
+							}
+						}
 					}
 				}
 			}
-		}
-		return out
-	}
+			command := func(cmd string) []string {
+				lines := p.command(cmd)
+				consume(lines)
+				return lines
+			}
+			clock := func() int64 {
+				for _, line := range command("time query gametime") {
+					key, args, ok := componentArgs(line)
+					if ok && key == "commands.time.query.gametime" && len(args) > 0 {
+						if n, ok := args[0].(int64); ok {
+							return n
+						}
+					}
+				}
+				t.Fatal("missing game-time receipt")
+				return 0
+			}
+			step := func(n int) {
+				before := clock()
+				command(fmt.Sprintf("tick step %d", n))
+				deadline := time.Now().Add(20 * time.Second)
+				for time.Now().Before(deadline) {
+					now := clock()
+					if now == before+int64(n) {
+						return
+					}
+					if now > before+int64(n) {
+						t.Fatalf("step %d advanced %d ticks", n, now-before)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				t.Fatalf("step %d did not finish", n)
+			}
+			controlAge := func(age int) {
+				t.Helper()
+				deadline := time.Now().Add(10 * time.Second)
+				for time.Now().Before(deadline) {
+					cmd := fmt.Sprintf(`execute if entity @e[tag=DTControl,nbt={Age:%d}] run say DT_CONTROL_AGE`, age)
+					if structureSaidBB(command(cmd), "DT_CONTROL_AGE") {
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				t.Fatalf("live control did not reach age %d", age)
+			}
 
-	for _, s := range []struct{ label, addr string }{
-		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
-	} {
-		t.Run(s.label, func(t *testing.T) {
-			c, pr, pw := joinPlayBlackbox(t, s.addr, "DT")
-			defer c.Close()
-			sendClientInformation(t, pw)
-			time.Sleep(400 * time.Millisecond)
-			drainChunkWindow(t, s.label, c, pr, pw, 300*time.Millisecond)
-			sendCommand(t, pw, "gamerule do_mob_spawning false")
-			sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-			time.Sleep(300 * time.Millisecond)
-			collect(c, pr, 500*time.Millisecond)
-			sendCommand(t, pw, `summon minecraft:pig 10.5 -60 10.5 {NoAI:1b}`)
-			time.Sleep(400 * time.Millisecond)
-			ev0 := collect(c, pr, 400*time.Millisecond)
-			var pig int32
-			for _, e := range ev0 {
-				if e.kind == "spawn" {
-					pig = e.eid
+			command("tick freeze")
+			command("gamerule minecraft:spawn_mobs false")
+			command(`summon minecraft:sheep 8.5 -60 10.5 {Tags:["DTControl"],Age:-24000,NoAI:1b,NoGravity:1b}`)
+			controlAge(-24000)
+			// Run a setup tick before the pig exists; the control's age
+			// witnesses that an entity tick actually ran.
+			step(1)
+			controlAge(-23999)
+			command(`summon minecraft:pig 10.5 -60 10.5 {Tags:["DTBody"],NoAI:1b,NoGravity:1b}`)
+			deadline := time.Now().Add(10 * time.Second)
+			for !paired && time.Now().Before(deadline) {
+				consume(sink.take())
+				time.Sleep(10 * time.Millisecond)
+			}
+			if pig == 0 || !paired {
+				t.Fatalf("missing pig spawn/health pairing: id=%d paired=%v", pig, paired)
+			}
+			before := clock()
+			lines := command("damage @e[type=minecraft:pig,tag=DTBody,limit=1] 999 minecraft:generic")
+			damaged := false
+			for _, line := range lines {
+				if key, _, ok := componentArgs(line); ok && key == "commands.damage.success" {
+					damaged = true
 				}
 			}
-			if pig == 0 {
-				t.Fatalf("%s: pig spawn packet never seen", s.label)
+			if !damaged {
+				t.Fatal("lethal damage command did not succeed")
 			}
-			sendCommand(t, pw,
-				"damage @e[type=minecraft:pig,limit=1] 999 minecraft:generic")
-			evs := collect(c, pr, 3000*time.Millisecond)
-			var ev3At, rmAt time.Time
-			ev3, ev60, rm := false, false, false
-			for _, e := range evs {
-				if e.eid != pig {
-					continue
-				}
-				if e.kind == "event" && e.b0 == 3 {
-					ev3, ev3At = true, e.at
-				}
-				if e.kind == "event" && e.b0 == 60 {
-					ev60 = true
-				}
-				if e.kind == "remove" {
-					rm, rmAt = true, e.at
-				}
+			deadline = time.Now().Add(10 * time.Second)
+			for len(events) == 0 && time.Now().Before(deadline) {
+				command("say DT_WAIT_DEATH")
 			}
-			if !ev3 {
-				t.Fatalf("%s: no entity_event 3 for the dying pig", s.label)
+			if !reflect.DeepEqual(events, []string{"event3"}) || clock() != before {
+				t.Fatalf("frozen death id=%d events=%v", pig, events)
 			}
-			if !rm {
-				t.Fatalf("%s: corpse never removed (no remove_entities)", s.label)
+
+			step(19)
+			// World age can advance before the entity pass completes. The
+			// nearby baby's own age is a positive entity-tick receipt.
+			controlAge(-23980)
+			command("say DT_AFTER_19")
+			if now := clock(); now != before+19 || !reflect.DeepEqual(events, []string{"event3"}) {
+				t.Fatalf("pig %d after %d ticks events=%v; want death event only", pig, now-before, events)
 			}
-			if !ev60 {
-				t.Fatalf("%s: no entity_event 60 death poof", s.label)
+			t.Logf("pig=%d uuid=%x at tick 19 events=%v", pig, uuid, events)
+
+			step(1)
+			controlAge(-23979)
+			deadline = time.Now().Add(10 * time.Second)
+			for len(events) < 3 && time.Now().Before(deadline) {
+				command("say DT_WAIT_RETIREMENT")
 			}
-			gap := rmAt.Sub(ev3At)
-			if gap < 600*time.Millisecond || gap > 2500*time.Millisecond {
-				t.Fatalf("%s: corpse removed %v after death event — want ~20 ticks (1s)", s.label, gap)
+			command("say DT_AFTER_20")
+			if now := clock(); now != before+20 || !reflect.DeepEqual(events, []string{"event3", "event60", "remove"}) {
+				t.Fatalf("pig %d after %d ticks events=%v; want event3, event60, remove", pig, now-before, events)
 			}
+			t.Logf("pig=%d at tick 20 events=%v", pig, events)
 		})
 	}
 }

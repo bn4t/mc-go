@@ -354,8 +354,9 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 		return false // updatePlayer early-outs on player == entity
 	}
 	// A dormant entity is parked in an unticketed chunk — vanilla
-	// keeps it out of the tracker until its chunk loads.
-	if e.Dying || e.Dormant || e.Dim != sess.dimName() {
+	// keeps it out of the tracker until its chunk loads. A dying mob
+	// remains trackable until removal, including for new observers.
+	if e.Dormant || e.Dim != sess.dimName() {
 		return false
 	}
 	px, _, pz, _, _, _ := sess.Pos()

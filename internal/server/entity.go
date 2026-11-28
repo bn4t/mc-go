@@ -1830,7 +1830,7 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 	s.entities.mu.RLock()
 	ents := make([]Entity, 0, len(s.entities.byID))
 	for _, e := range s.entities.byID {
-		if e.Dim != dim || e.Dying || e.Dormant || e.Type == playerType {
+		if e.Dim != dim || e.Dormant || e.Type == playerType {
 			continue
 		}
 		ents = append(ents, *e)

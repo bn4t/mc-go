@@ -73,6 +73,8 @@ dropped-item pushes, retracting source-base ejection of NoGravity armor stands
 and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Dying mobs continue to obstruct block placement until their actual removal.
+The tested dying pig also remains visible to nearby and newly arriving observers
+until its 20-tick retirement; other dying-entity tracking cases remain partial.
 Current player bounds refresh on player frames or pose changes; hypothetical
 pose-fit dimensions use live attributes. Settled scale requires player ticks.
 Embedded dropped items now move with collision bypass, gravity-before-escape
