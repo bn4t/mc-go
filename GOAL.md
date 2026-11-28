@@ -21194,3 +21194,11 @@ Scope: these fence, chest, wall and stair fixtures, not all connection rules or 
 - **Pinned:** `TestMobDrownParity` passed on the candidate and unchanged-origin overlays and again with the current committed base, with Health 6 on both servers after the damage window. A no-drowning-damage mutation failed its health and disappearance checks. The separate air-restoration control passed twice in intermediate checks.
 
 Scope: this stationary submerged pig and its tested tick windows, not every drowning cause, fluid geometry or physical corpse-retirement timing. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — dimension-hop fixture admission (2026-11-28)
+
+- **Measured:** The original probe failed three times. A diagnostic later found the same vanilla pig, by UUID and intended coordinates, after the player's dimension hop; a player's arrival alone did not witness the pig's admission.
+- **Implemented:** Establish play readiness, resolve teleport positions, retain exact command receipts and identify the original pig. Wait for that body within the original 60-block destination band before running the original selector checks. No server behavior changed.
+- **Pinned:** `TestDimHopParity` passed three times on both servers across hash-verified overlays, preserving all original selector and parked-entity outcomes. Another attempt timed out during vanilla startup under concurrent load before exercising the test.
+
+Scope: the tested pig, destination and selector bands, not every transfer, ticket or startup condition. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.

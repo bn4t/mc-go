@@ -19,7 +19,6 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 )
@@ -44,20 +43,26 @@ func TestDimHopParity(t *testing.T) {
 		var r result
 		c, pr, pw := joinPlayBlackbox(t, addr, "P")
 		defer c.Close()
-		sink := newChatSink(pr, pw)
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
 
+		serial := 0
 		probe := func(cmd string, i int) bool {
 			sendCommand(t, pw, cmd)
 			want := fmt.Sprintf("ZDH-ok-%d", i)
-			deadline := time.Now().Add(4 * time.Second)
+			serial++
+			end := fmt.Sprintf("ZDH-end-%d", serial)
+			sendCommand(t, pw, "say "+end)
+			deadline := time.Now().Add(30 * time.Second)
+			var lines []string
 			for time.Now().Before(deadline) {
-				for _, line := range sink.take() {
-					if strings.Contains(line, want) {
-						return true
-					}
+				lines = append(lines, sink.take()...)
+				if structureSaidBB(lines, end) {
+					return structureSaidBB(lines, want)
 				}
-				time.Sleep(100 * time.Millisecond)
+				time.Sleep(20 * time.Millisecond)
 			}
+			t.Fatalf("%s: no receipt for %q: %q; %s", addr, cmd, lines, sink.health())
 			return false
 		}
 		hit := func(sel string, i int) bool {
@@ -73,9 +78,12 @@ func TestDimHopParity(t *testing.T) {
 		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
 		time.Sleep(800 * time.Millisecond)
 		sendCommand(t, pw, "tp P 40.5 -60 40.5")
-		sendCommand(t, pw, `summon minecraft:pig 40.5 -60 40.5 {NoAI:1b}`)
+		sendCommand(t, pw, `summon minecraft:pig 40.5 -60 40.5 {NoAI:1b,Tags:["DHOriginal"]}`)
 		time.Sleep(400 * time.Millisecond)
 
+		if !hit(`@e[type=minecraft:pig,tag=DHOriginal,limit=1]`, 10) {
+			t.Fatal("source pig was not admitted")
+		}
 		r.owHit = hit(`@e[type=minecraft:pig,limit=1]`, 1)
 		// `in the_nether` does not narrow the selector: the free @e
 		// walks every level and still resolves the overworld pig.
@@ -97,14 +105,24 @@ func TestDimHopParity(t *testing.T) {
 		time.Sleep(600 * time.Millisecond)
 		r.summonPark = miss(`@e[type=minecraft:pig]`, 7)
 
-		// The player's own arrival tickets the dimension: parked
-		// entities wake and resolve to @e again. The tp'd pig wakes
-		// near its parked coords and starts falling — the wide band
-		// catches it mid-fall whether or not the ground below is
-		// solid (the summoned pig's landing is terrain-dependent on
-		// vanilla, so it is not the pin).
+		// The player's arrival tickets the dimension, but the original
+		// pig can be admitted later. Wait for that same body in the
+		// original 60-block band, not just for the player or a column.
 		sendCommand(t, pw, "execute in minecraft:the_nether run tp P 5.5 70 5.5")
-		time.Sleep(4 * time.Second)
+		if !hitIn("minecraft:the_nether", `@s[x=5.5,y=70,z=5.5,distance=..0.01]`, 11) {
+			t.Fatal("player did not reach the destination")
+		}
+		deadline := time.Now().Add(45 * time.Second)
+		for attempt := 0; ; attempt++ {
+			if hitIn("minecraft:the_nether", `@e[type=minecraft:pig,tag=DHOriginal,x=5.5,y=70,z=5.5,distance=..60]`, 100+attempt) {
+				t.Logf("%s: original pig admitted after %d probes", addr, attempt+1)
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("original pig did not wake within the destination band")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 		r.wakeNether = hitIn("minecraft:the_nether", `@e[type=minecraft:pig,x=5.5,y=70,z=5.5,distance=..60]`, 8)
 		r.wakeAny = hitIn("minecraft:overworld", `@e[type=minecraft:pig,limit=1]`, 9)
 
