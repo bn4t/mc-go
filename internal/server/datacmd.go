@@ -540,15 +540,26 @@ func snbtToValue(t *snbtTag) any {
 		}
 		items := make([]any, 0, len(t.items))
 		var elem byte
+		mixed := false
 		for _, it := range t.items {
 			v := snbtToValue(it)
+			kind := snbtListTagOf(v)
 			if elem == 0 {
-				elem = snbtListTagOf(v)
+				elem = kind
+			} else if elem != kind {
+				mixed = true
 			}
 			items = append(items, v)
 		}
-		if elem == 0 {
-			elem = nbt.TagEnd
+		if mixed {
+			// Mixed SNBT lists use compound elements on the NBT wire. Actual
+			// compounds remain intact; each other value gets an empty-key wrapper.
+			elem = nbt.TagCompound
+			for i, item := range items {
+				if _, ok := item.(map[string]any); !ok {
+					items[i] = map[string]any{"": item}
+				}
+			}
 		}
 		return nbt.List{Elem: elem, Items: items}
 	case snbtString:

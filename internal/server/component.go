@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"mc-go/internal/nbt"
@@ -20,8 +22,21 @@ type component struct {
 	// key carries no text of its own.
 	text string
 	// translate is the translation key, e.g.
-	// "commands.time.query.gametime".
-	translate string
+	// "commands.time.query.gametime". Presence is tracked separately
+	// because an empty key can still have a fallback and arguments.
+	translate        string
+	translatePresent bool
+	// fallback and keybind retain their presence, including empty strings.
+	// On a dedicated server, an unresolved keybind renders as its ID.
+	fallback *string
+	keybind  *string
+	// An unresolved selector renders as its source pattern. Its optional
+	// separator remains a component when the name is serialized.
+	selector  *string
+	separator any
+	// Unresolved score and NBT contents render no text on the server, but
+	// their typed fields must survive when a display name is serialized.
+	unresolvedContent map[string]any
 	// with holds the translation arguments: string, int32, int64,
 	// float32, float64, a nestedCompound, or a whole component (an
 	// /item reply passes the target name and the item brackets as
@@ -29,6 +44,10 @@ type component struct {
 	with []any
 	// color styles the component, "red" for command errors.
 	color string
+	// font retains an explicit font identifier on parsed components.
+	font *string
+	// Explicit formatting flags distinguish false from an absent style.
+	style componentStyle
 	// commandFailure is semantic command feedback, independent of styling.
 	// It is never serialized into the text component.
 	commandFailure bool
@@ -56,12 +75,48 @@ type component struct {
 	// runCmd carries a run_command click event — /fetchprofile's bracketed
 	// give-item and summon actions run themselves on click.
 	runCmd string
+	// clickEvent retains an existing component's typed click event.
+	clickEvent map[string]any
 	// insertion is the shift-click insertion text, which vanilla sets on
 	// the entity names its replies carry (/item names its target).
 	insertion string
 	// hover is a hover_event compound, e.g. show_entity on an /item
 	// target or show_item on the item its brackets name.
 	hover map[string]any
+}
+
+type componentStyle struct {
+	bold, italic, underlined, strikethrough, obfuscated *bool
+	shadowColor                                         *int32
+}
+
+func componentStyleBool(v any) *bool {
+	if value, ok := v.(int8); ok {
+		flag := value != 0
+		return &flag
+	}
+	return nil
+}
+
+func (s componentStyle) writeNBT(m map[string]any) {
+	if s.shadowColor != nil {
+		m["shadow_color"] = *s.shadowColor
+	}
+	for _, flag := range []struct {
+		name  string
+		value *bool
+	}{
+		{"bold", s.bold}, {"italic", s.italic}, {"underlined", s.underlined},
+		{"strikethrough", s.strikethrough}, {"obfuscated", s.obfuscated},
+	} {
+		if flag.value != nil {
+			value := int8(0)
+			if *flag.value {
+				value = 1
+			}
+			m[flag.name] = value
+		}
+	}
 }
 
 // nestedCompound is an NBT compound used as a translation argument.
@@ -85,10 +140,19 @@ func (c component) plain() string {
 	return b.String()
 }
 
+func (c component) hasTranslation() bool {
+	return c.translatePresent || c.translate != ""
+}
+
 func (c component) writePlain(b *strings.Builder) {
 	switch {
-	case c.translate != "":
-		b.WriteString(translatePlain(c.translate, c.with))
+	case c.hasTranslation():
+		b.WriteString(translatePlainWithFallback(c.translate, c.fallback, c.with))
+	case c.keybind != nil:
+		b.WriteString(*c.keybind)
+	case c.selector != nil:
+		b.WriteString(*c.selector)
+	case c.unresolvedContent != nil:
 	case c.emptyKey != "":
 		plainArg(b, c.emptyKey)
 	default:
@@ -115,27 +179,51 @@ func plainArg(b *strings.Builder, v any) {
 		}
 	case string:
 		b.WriteString(v)
+	case float32:
+		writePlainFloat(b, float64(v), 32)
+	case float64:
+		writePlainFloat(b, v, 64)
 	case nil:
 	default:
 		fmt.Fprint(b, v)
 	}
 }
 
+func writePlainFloat(b *strings.Builder, v float64, bits int) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		fmt.Fprint(b, v)
+		return
+	}
+	b.WriteString(snbtJavaFloat(v, bits))
+}
+
 // translatePlain resolves a translation key to English and substitutes
 // its arguments the way vanilla's flat rendering does: "%s" consumes
 // the next argument, "%N$s" an indexed one, "%%" a literal percent. An
-// unknown key renders as the key itself, like Language.getOrDefault.
+// unknown key is used as the pattern if there is no fallback. A format
+// error leaves the whole pattern unexpanded.
 func translatePlain(key string, with []any) string {
+	return translatePlainWithFallback(key, nil, with)
+}
+
+func translatePlainWithFallback(key string, fallback *string, with []any) string {
 	pat, ok := langEnUS[key]
 	if !ok {
-		return key
+		if fallback == nil {
+			pat = key
+		} else {
+			pat = *fallback
+		}
 	}
 	var b strings.Builder
 	next := 0
 	for i := 0; i < len(pat); i++ {
-		if pat[i] != '%' || i+1 >= len(pat) {
+		if pat[i] != '%' {
 			b.WriteByte(pat[i])
 			continue
+		}
+		if i+1 >= len(pat) {
+			return pat
 		}
 		j := i + 1
 		// "%N$s" — digits then $ then s
@@ -144,13 +232,11 @@ func translatePlain(key string, with []any) string {
 			k++
 		}
 		if k > j && k+1 < len(pat) && pat[k] == '$' && pat[k+1] == 's' {
-			idx := 0
-			for _, c := range pat[j:k] {
-				idx = idx*10 + int(c-'0')
+			idx, err := strconv.ParseInt(pat[j:k], 10, 32)
+			if err != nil || idx == 0 || idx > int64(len(with)) {
+				return pat
 			}
-			if idx-1 < len(with) {
-				plainArg(&b, with[idx-1])
-			}
+			plainArg(&b, with[idx-1])
 			i = k + 1
 			continue
 		}
@@ -159,13 +245,14 @@ func translatePlain(key string, with []any) string {
 			b.WriteByte('%')
 			i = j
 		case 's':
-			if next < len(with) {
-				plainArg(&b, with[next])
-				next++
+			if next >= len(with) {
+				return pat
 			}
+			plainArg(&b, with[next])
+			next++
 			i = j
 		default:
-			b.WriteByte('%')
+			return pat
 		}
 	}
 	return b.String()
@@ -174,7 +261,7 @@ func translatePlain(key string, with []any) string {
 // translatable builds a translation component, vanilla's
 // Component.translatable.
 func translatable(key string, with ...any) component {
-	return component{translate: key, with: with}
+	return component{translate: key, translatePresent: true, with: with}
 }
 
 // commandError builds the component vanilla replies with when a command
@@ -189,15 +276,18 @@ func commandError(key string, with ...any) component {
 // isPlain reports whether the component is a bare literal, which
 // vanilla sends as a string rather than a compound.
 func (c component) isPlain() bool {
-	return c.translate == "" && c.color == "" && len(c.extra) == 0 &&
+	return !c.hasTranslation() && c.keybind == nil && c.selector == nil && c.unresolvedContent == nil && c.color == "" && c.font == nil && len(c.extra) == 0 &&
 		c.emptyKey == "" && !c.forceCompound && c.click == "" && c.copyTo == "" &&
-		c.runCmd == "" &&
+		c.runCmd == "" && len(c.clickEvent) == 0 && c.style == (componentStyle{}) &&
 		c.insertion == "" && len(c.hover) == 0 && !c.underlined && !c.italic
 }
 
 // nested renders the component as an NBT compound.
 func (c component) nested() map[string]any {
 	m := map[string]any{}
+	if len(c.clickEvent) > 0 {
+		m["click_event"] = c.clickEvent
+	}
 	if c.click != "" {
 		m["click_event"] = map[string]any{
 			"action":  "suggest_command",
@@ -219,6 +309,10 @@ func (c component) nested() map[string]any {
 	if c.color != "" {
 		m["color"] = c.color
 	}
+	if c.font != nil {
+		m["font"] = *c.font
+	}
+	c.style.writeNBT(m)
 	if len(c.extra) > 0 {
 		m["extra"] = componentsNBT(c.extra)
 	}
@@ -231,8 +325,22 @@ func (c component) nested() map[string]any {
 	if len(c.hover) > 0 {
 		m["hover_event"] = c.hover
 	}
-	if c.translate != "" {
+	if c.hasTranslation() {
 		m["translate"] = c.translate
+		if c.fallback != nil {
+			m["fallback"] = *c.fallback
+		}
+	} else if c.keybind != nil {
+		m["keybind"] = *c.keybind
+	} else if c.selector != nil {
+		m["selector"] = *c.selector
+		if c.separator != nil {
+			m["separator"] = c.separator
+		}
+	} else if c.unresolvedContent != nil {
+		for key, value := range c.unresolvedContent {
+			m[key] = value
+		}
 	}
 	// The content forms are exclusive: a translation carries no text
 	// field at all - not even an empty one, which the real server
@@ -240,7 +348,7 @@ func (c component) nested() map[string]any {
 	// bare literal (no other fields) does the same, and a literal
 	// carrying any other field spells its text under "text".
 	switch {
-	case c.translate != "":
+	case c.hasTranslation() || c.keybind != nil || c.selector != nil || c.unresolvedContent != nil:
 	case c.emptyKey != "" || c.forceCompound:
 		m[""] = c.emptyKey
 	case len(m) == 0:
@@ -314,7 +422,7 @@ func errorContext(input string, cursor int) component {
 // across every menu (see TestContainerOpenParity): the real server
 // never sends the literal English name for an unrenamed container.
 func menuTitle(key string) []byte {
-	return component{translate: key}.content()
+	return translatable(key).content()
 }
 
 // content encodes the component as the payload of a System Chat packet.
@@ -343,9 +451,9 @@ func componentsNBT(cs []component) nbt.List {
 		if c.isPlain() {
 			return true
 		}
-		return c.emptyKey != "" && !c.forceCompound && c.color == "" &&
-			len(c.extra) == 0 && c.click == "" && c.insertion == "" &&
-			len(c.hover) == 0 && c.translate == "" && !c.underlined && !c.italic
+		return c.emptyKey != "" && !c.forceCompound && c.color == "" && c.font == nil &&
+			len(c.extra) == 0 && c.click == "" && c.copyTo == "" && c.runCmd == "" && len(c.clickEvent) == 0 && c.insertion == "" &&
+			len(c.hover) == 0 && !c.hasTranslation() && c.keybind == nil && c.selector == nil && c.unresolvedContent == nil && c.style == (componentStyle{}) && !c.underlined && !c.italic
 	}
 	compound := false
 	for _, c := range cs {

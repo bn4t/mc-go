@@ -44,6 +44,7 @@ var (
 	ErrUnknownTag = errors.New("nbt: unknown tag")
 	ErrBadString  = errors.New("nbt: bad string")
 	ErrTruncated  = errors.New("nbt: truncated")
+	ErrBadList    = errors.New("nbt: list element type mismatch")
 )
 
 const maxString = 1 << 20 // 1 MiB cap for a single string/array
@@ -235,6 +236,18 @@ func writePayload(w io.Writer, tag byte, v any) error {
 		return writeString(w, v.(string))
 	case TagList:
 		l := v.(List)
+		if l.Elem != TagEnd && !validTag(l.Elem) {
+			return ErrUnknownTag
+		}
+		for _, it := range l.Items {
+			tag, err := tagOf(it)
+			if err != nil {
+				return err
+			}
+			if tag != l.Elem {
+				return ErrBadList
+			}
+		}
 		if err := writeByte(w, l.Elem); err != nil {
 			return err
 		}

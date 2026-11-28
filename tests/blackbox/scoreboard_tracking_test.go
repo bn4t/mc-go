@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -24,7 +25,7 @@ func TestScoreboardTrackingParity(t *testing.T) {
 		{"scoreboard objectives add diag dummy", []string{}},
 		{"scoreboard players set one diag 1", []string{}},
 		{"scoreboard players get one diag", []string{}},
-		{"scoreboard objectives modify diag displayname \"HiddenName\"", []string{}},
+		{`scoreboard objectives modify diag displayname {text:"HiddenName"}`, []string{}},
 		{"scoreboard objectives setdisplay sidebar diag", []string{"objective:diag:0", "display:1:diag", "score:one:diag:1"}},
 		{"scoreboard players set one diag 2", []string{"score:one:diag:2"}},
 		{"scoreboard objectives setdisplay below_name diag", []string{"display:2:diag"}},
@@ -87,6 +88,13 @@ func TestScoreboardTrackingParity(t *testing.T) {
 						name, _ := r.String()
 						mode, _ := r.Byte()
 						got = append(got, fmt.Sprintf("objective:%s:%d", name, mode))
+						if control.command == "scoreboard objectives setdisplay sidebar diag" && name == "diag" && mode == 0 {
+							raw, _ := r.Read(r.Remaining())
+							display, err := nbt.ReadUnnamed(bytes.NewReader(raw))
+							if err != nil || display != "HiddenName" {
+								t.Errorf("%s display component = %#v, err %v; want literal HiddenName", control.command, display, err)
+							}
+						}
 					case fmt.Sprintf("0x%x", server.IDPlayDisplayObjective):
 						slot, _ := r.VarInt()
 						name, _ := r.String()

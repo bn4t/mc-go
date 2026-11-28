@@ -662,6 +662,21 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.BucketEntity != "" {
 		comps["minecraft:bucket_entity_data"] = bucketEntityDataNBT(it.BucketEntity)
 	}
+	if it.SalmonSize != "" {
+		comps["minecraft:salmon/size"] = it.SalmonSize
+	}
+	if it.AxolotlVariant != "" {
+		comps["minecraft:axolotl/variant"] = it.AxolotlVariant
+	}
+	if it.TropicalPattern != "" {
+		comps["minecraft:tropical_fish/pattern"] = it.TropicalPattern
+	}
+	if it.TropicalBaseColor != "" {
+		comps["minecraft:tropical_fish/base_color"] = it.TropicalBaseColor
+	}
+	if it.TropicalPatternColor != "" {
+		comps["minecraft:tropical_fish/pattern_color"] = it.TropicalPatternColor
+	}
 	if it.Bundle != "" {
 		comps["minecraft:bundle_contents"] = bundleContentsNBT(it)
 	}
@@ -759,10 +774,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 			comps["minecraft:block_state"] = bs
 		}
 	}
-	// custom_name is the literal component JSON string verbatim (the
-	// component CODEC stores the serialized text component).
+	// custom_name stores literal text or the structured component NBT.
 	if it.Name != "" {
-		comps["minecraft:custom_name"] = it.Name
+		comps["minecraft:custom_name"] = componentNBTValue(it.Name, it.NameComp)
 	}
 	// The book-content components emit in their save shape — the
 	// codec's omitted-at-default fields are already stripped.

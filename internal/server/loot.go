@@ -500,7 +500,7 @@ func lootCopyComponents(fm map[string]any, st ItemStack, ctx *lootCtx) ItemStack
 		case "bees":
 			st.Bees = ctx.bees
 		case "custom_name":
-			st.Name = ctx.beName
+			st.Name, st.NameComp = ctx.beName, false
 		}
 	}
 	return st

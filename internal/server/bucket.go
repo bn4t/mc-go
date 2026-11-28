@@ -117,9 +117,30 @@ func (s *Server) spawnMobBucket(d *dimension, pos world.Pos, name string, sess *
 	// caught mob's health and flags, and the bucket stack's custom name
 	// (appendComponentsConfig applies custom_name on spawn).
 	applyBucketEntityData(e, st.BucketEntity)
+	if name == "salmon" && st.SalmonSize != "" {
+		e.VariantName = st.SalmonSize
+	}
+	if name == "axolotl" && st.AxolotlVariant != "" {
+		e.Variant, _ = axolotlVariantID(st.AxolotlVariant)
+	}
+	if name == "tropical_fish" {
+		e.Variant = randomTropicalBucketVariant()
+		if st.TropicalPattern != "" {
+			pattern, _ := tropicalPatternID(st.TropicalPattern)
+			e.Variant = e.Variant&^0xffff | pattern
+		}
+		if st.TropicalBaseColor != "" {
+			color, _ := tropicalColorID(st.TropicalBaseColor)
+			e.Variant = e.Variant&^0xff0000 | color<<16
+		}
+		if st.TropicalPatternColor != "" {
+			color, _ := tropicalColorID(st.TropicalPatternColor)
+			e.Variant = int32(uint32(e.Variant)&^uint32(0xff000000) | uint32(color)<<24)
+		}
+	}
 	if st.Name != "" {
 		e.CustomName = st.Name
-		e.CustomNameComp = false
+		e.CustomNameComp = st.NameComp
 	}
 	// AbstractFish and Axolotl carry FROM_BUCKET; Tadpole overrides
 	// setFromBucket as a no-op, so it must not set the flag.

@@ -211,7 +211,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 				return componentReply(commandError("team.notFound", args[1]))
 			}
 			if len(t.order) == 0 {
-				return opsEchoReply(translatable(
+				return componentReply(translatable(
 					"commands.team.list.members.empty", t.brackets()))
 			}
 			var names []component
@@ -225,7 +225,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 			if len(names) > 1 {
 				memberList = component{text: "", extra: names}
 			}
-			return opsEchoReply(translatable(
+			return componentReply(translatable(
 				"commands.team.list.members.success",
 				t.brackets(), nestedCompound{key: "", value: int32(len(t.order))},
 				memberList))
@@ -251,7 +251,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 		if len(names) > 1 {
 			teamList = component{text: "", extra: names}
 		}
-		return opsEchoReply(translatable(
+		return componentReply(translatable(
 			"commands.team.list.teams.success",
 			nestedCompound{key: "", value: int32(len(all))},
 			teamList))

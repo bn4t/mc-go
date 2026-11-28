@@ -806,10 +806,10 @@ func (s *Server) badOmenTick(sess *Session, inst mobEffectInst) {
 	if ex := d.raidAt(pos.X, pos.Y, pos.Z); ex != nil && ex.omen >= raidOmenMax {
 		return
 	}
-	s.applyMobEffectWire(sess, effectRaidOmen, inst.amplifier, 600, false, 0)
-	// Vanilla emits a second Update Mob Effect for the fresh Raid
-	// Omen in the same tick — an onEffectUpdated frame identical to
-	// the add except the blend bit is clear (0x06 vs 0x0E).
+	s.applyMobEffectFlags(sess, effectRaidOmen, inst.amplifier, 600, false)
+	// The measured native stream sometimes includes this same-tick
+	// no-blend refresh after the fresh Raid Omen update; its cause is
+	// not yet established.
 	s.sendMobEffectUpdateFlags(sess, effectRaidOmen, inst.amplifier, 600, 0x06)
 	sess.raidOmenPos = &pos
 	s.removeMobEffect(sess, effectBadOmen)

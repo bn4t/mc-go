@@ -190,7 +190,8 @@ func TestSlotRejectsUnboundedAndUnmodeledPayloads(t *testing.T) {
 			b.VarInt(0)
 			b.VarInt(compCustomName)
 			var data protocol.Buffer
-			_ = nbt.WriteUnnamed(&data, map[string]any{"text": "rich"})
+			// A scalar integer is valid NBT but not a text component.
+			_ = nbt.WriteUnnamed(&data, int32(123))
 			b.VarInt(int32(data.Len()))
 			b.Raw(data.Bytes())
 		},

@@ -89,8 +89,106 @@ component patches and custom song overrides remain in progress.
 Empty, fluid and mob buckets share the measured use path: cod, salmon, pufferfish,
 tropical fish, axolotl and tadpole buckets place water and release the mob at that
 cell, from a player's use or a dispenser, leaving the measured empty-bucket result.
-A caught bucket carries its mob's health and spawn flags (and a tadpole's or
-axolotl's age) into the release, with the mob's custom name as a component.
+A caught bucket carries its mob's health and spawn flags into the release, with
+its custom name as a separate component. The tested named tadpoles retain their
+age and age-lock state through pickup and release, including an explicit false
+lock; unlocked age advances on the measured world steps. The tested named baby
+axolotls likewise retain age and lock, baby metadata and their smaller bounding
+box through pickup and release. One near-adult named axolotl also grows after
+release, with adult metadata and a larger box. Tadpole-to-frog conversion is not
+yet implemented.
+Cod checks cover literal and selected styled, translated, nested and list names,
+including explicit empty names, formatting flags, integer and selected
+RGBA-vector shadow colors, font and click/hover events, keybinds, translation
+fallbacks, selector, score and NBT contents, and mixed or nested siblings,
+through pickup and release; the cases include both hands. Tested numeric style
+flags normalize zero to false and nonzero values to true, with explicit false
+retained and unrelated item-hover custom data unchanged. A short-valued flag
+also survives item and creative-slot ingress; a caught bucket with short, double
+and long flags survives a chest save and cold restart. Item commands reject
+tested nonnumeric formatting flags; the tested creative-slot flag disconnects
+creative players but is ignored in survival. Entity NBT loading keeps the tested
+partial name without invalid root or sibling flags through pickup, release and
+a chest save/restart. An invalid flag in the tested NBT-content separator is
+omitted, while unrelated item-hover custom data remains untouched. Other
+malformed flag combinations and nonfinite numeric flags remain unverified.
+Tested shadow values accept numeric scalars, mixed numeric vectors and numeric
+arrays; invalid vectors report component errors rather than crashing the server.
+Creative-slot failures and entity-name partial results differ as on the tested
+native paths. Mixed SNBT values in unrelated item-hover custom data retain their
+typed wire values instead of being rejected as malformed shadows. Other shadow
+inputs and mixed-list consumers remain unverified.
+The tested NBT-content
+`interpret` flag instead omits false as its default and serializes true as a
+boolean byte. A tested shadow vector inside show-text, show-entity and show-item
+hover names is also retained; an
+item hover's separate custom data remains unchanged. The tested item-hover IDs
+and component keys also receive their default namespace, including a removal key.
+Bare font and entity-hover IDs in the tested names are likewise normalized,
+while an explicitly namespaced font is retained. An explicit empty namespace
+also defaults to `minecraft` in these tested font and hover fields. Item
+commands reject the tested malformed or non-string font identifiers without
+replacing the held item, but accept an empty font path. An invalid font in the
+tested NBT-content separator is omitted; unrelated item-hover custom data is
+left intact. The tested invalid creative-slot font disconnects creative players
+and is ignored in survival. Entity NBT loading instead keeps the tested partial
+name without invalid root or sibling fonts through cod pickup, release and a
+chest save/restart.
+Other invalid-font combinations remain unverified.
+The tested hexadecimal RGB styles are normalized to six uppercase digits in
+cod names, sibling text and item-hover names, while named colors and unrelated
+item custom data remain unchanged. One hexadecimal name also survives item and
+creative-slot ingress, and a caught cod bucket survives chest save and cold
+restart. Item commands reject the tested invalid color names, values, ranges
+and non-string colors without replacing the held item; invalid colors in an
+NBT-content separator are omitted and unrelated custom data remains unchanged.
+The tested invalid creative-slot color disconnects creative players but is
+ignored in survival. Entity NBT loading instead retains the tested partial name
+without invalid root or sibling colors; that name survives cod pickup, release
+and a chest save/restart. Other malformed color paths remain unverified.
+The same vector is normalized in the tested tellraw, title and bossbar command
+components, including item-hover name and lore examples.
+The tested entity display names retain formatting while removing root and sibling
+click actions without removing them from the stored bucket name. The tested
+keybind, fallback and unresolved selector names also compare correctly against
+the rendered name in an anvil. For the tested translated bucket names, invalid
+format arguments or escapes leave the whole translation pattern unexpanded;
+valid indexed, sequential, percent and selected numeric substitutions still
+render. An explicitly empty translation key retains its fallback and arguments,
+including in the tested nested anvil names and bossbar replies. A cod name with
+an empty key also survives pickup and player release. Tested empty translation
+argument lists are omitted from saved names, unlike empty sibling lists: the
+tested item commands reject the latter without replacing the existing item,
+including in selector separators and entity- and item-hover names. The tested
+invalid NBT-content separator is instead omitted, including on a caught and
+released cod. The tested item commands also reject an empty component list,
+including nested examples, while retaining empty item-hover lore. In creative,
+the tested empty component or sibling list causes a packet-decode disconnect;
+the same packets in survival leave the held item unchanged. An empty
+NBT-content separator is omitted on item/creative ingress and cod pickup/release.
+Other malformed-component paths are not fully validated. Tested
+command-SNBT negative floating zero becomes positive zero, even inside unrelated
+item-hover custom data. Mixed structured names also survive pickup and release
+for pufferfish and for small, medium and large salmon. Salmon
+size is retained as a separate component through
+those catches, item commands, creative slots, player and dispenser release; small
+and large named buckets also retain it through anvil renaming. Named axolotls of
+all five variants preserve their separate variant component through pickup and
+player release; command and creative-slot ingress are checked for the Lucy and
+blue variants. Selected named tropical fish retain pattern and both colors as
+independent components through pickup and player release. Command and creative-slot
+inputs retain each tested component independently; absent components use the
+spawned fish's variant.
+Anvil renames preserve bucket data and replace or clear the name as measured.
+Creative pickup uses a free hotbar slot before the main inventory, even when an
+identical named cod bucket is already held; with full storage it removes the fish
+without dropping the bucket and keeps the water bucket. A caught empty-named cod
+bucket and command-created styled cod and large salmon buckets retain their
+names and data through a chest save, cold restart and player release. Other
+component shapes, fish names and variants, restart paths and broader
+duplicate-bucket cases remain partial or unverified.
+Literal entity names now retain their exact text in entity NBT, including spaces
+and JSON-looking strings; the tested structured-name form stays a compound.
 Axes, shovels, hoes and honeycomb support measured selected-hand transformations,
 costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
@@ -122,6 +220,10 @@ receive visible objectives and scores without rebroadcasting them to existing
 viewers. Scoreboard commands expose measured numeric results to execute-store,
 including multi-target sums, successful zero values and runtime failures.
 Scoreboard persistence remains separate work.
+Measured team-list replies stay with the command issuer, and team mutations
+relay the issuer's pre-command display name to other operators. This is checked
+for the tested unsigned and signed command packets; broader command-source
+rebinding remains separate work.
 Attribute getters supply scaled integer results to `execute store` while keeping
 feedback unscaled; successful zero values and runtime failures retain distinct
 execution status. Effective attribute queries use generated registry ranges;
@@ -149,6 +251,9 @@ instant health, instant damage and saturation use tick durations (default one);
 finite/infinite active Health/Harm instances deliver on living ticks without an
 extra dose when stored. Direct potion doses remain a separate path, with direct
 saturation classification and broader effect mechanics still partial.
+The tested village Bad Omen conversion sends the fresh Raid Omen effect with
+visible-particle, icon and blend flags. Native observations include runs with
+and without an additional no-blend refresh; its cause remains unverified.
 
 Native NoGravity projects to client metadata at pairing and on true/false changes
 across measured living, item and boat paths. Crystal reloads retain dirty updates

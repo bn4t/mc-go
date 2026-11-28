@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
@@ -414,16 +415,19 @@ func itemDisplayKey(full string) string {
 // is not one). A custom_name replaces the translate key and styles
 // the inner name italic. Air has neither color nor hover.
 func itemBrackets(st ItemStack) component {
-	inner := component{extra: []component{{translate: itemDisplayKey("minecraft:air")}}, text: ""}
+	var inner any = component{extra: []component{{translate: itemDisplayKey("minecraft:air")}}, text: ""}
 	if st.Empty() {
 		return component{translate: "chat.square_brackets", with: []any{inner}}
 	}
 	full := "minecraft:" + shortItemName(mustItemName(st.ID))
-	// A custom name is the hover name's literal text and makes the
-	// wrapping component italic; otherwise it is the item's
-	// translate key.
+	// A custom name makes the wrapping component italic; retain a
+	// structured name's NBT rather than displaying its SNBT source.
 	if st.Name != "" {
-		inner = component{extra: []component{{text: st.Name}}, italic: true, text: ""}
+		if value, ok := componentNBTValue(st.Name, st.NameComp).(map[string]any); ok {
+			inner = map[string]any{"text": "", "italic": int8(1), "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{value}}}
+		} else {
+			inner = component{extra: []component{componentFromStored(st.Name, st.NameComp)}, italic: true, text: ""}
+		}
 	} else {
 		inner = component{extra: []component{{translate: itemDisplayKey(full)}}, text: ""}
 	}
@@ -484,7 +488,25 @@ func rarityColor(r string) string {
 func stackHoverComponents(st ItemStack) map[string]any {
 	m := map[string]any{}
 	if st.Name != "" {
-		m["minecraft:custom_name"] = st.Name
+		m["minecraft:custom_name"] = componentNBTValue(st.Name, st.NameComp)
+	}
+	if st.BucketEntity != "" {
+		m["minecraft:bucket_entity_data"] = bucketEntityDataNBT(st.BucketEntity)
+	}
+	if st.SalmonSize != "" {
+		m["minecraft:salmon/size"] = st.SalmonSize
+	}
+	if st.AxolotlVariant != "" {
+		m["minecraft:axolotl/variant"] = st.AxolotlVariant
+	}
+	if st.TropicalPattern != "" {
+		m["minecraft:tropical_fish/pattern"] = st.TropicalPattern
+	}
+	if st.TropicalBaseColor != "" {
+		m["minecraft:tropical_fish/base_color"] = st.TropicalBaseColor
+	}
+	if st.TropicalPatternColor != "" {
+		m["minecraft:tropical_fish/pattern_color"] = st.TropicalPatternColor
 	}
 	if st.Ench != "" {
 		ench := map[string]any{}
@@ -1174,6 +1196,10 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	if hasPatch {
 		st, r, ok := parseItemPatch(patchTok, itemTok)
 		if !ok {
+			// A patch-relative cursor follows the item ID and opening '['.
+			if r.fail != nil && r.fail.off > 0 {
+				r.fail.off += len(tok) + 1
+			}
 			return ItemStack{}, r, false
 		}
 		patch = st
@@ -1216,7 +1242,10 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 // silently shipping a plainer item.
 func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
+	entryOffset := 0
 	for _, entry := range splitComponents(patch) {
+		start := entryOffset
+		entryOffset += len(entry) + 1
 		if entry == "" {
 			continue
 		}
@@ -1227,7 +1256,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "repair_cost":
 				it.RepairCost = 0
 			case "custom_name":
-				it.Name = ""
+				it.Name, it.NameComp = "", false
 			case "enchantments":
 				it.Ench = ""
 			case "stored_enchantments":
@@ -1236,6 +1265,16 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.Bees = 0
 			case "bucket_entity_data":
 				it.BucketEntity = ""
+			case "salmon/size":
+				it.SalmonSize = ""
+			case "axolotl/variant":
+				it.AxolotlVariant = ""
+			case "tropical_fish/pattern":
+				it.TropicalPattern = ""
+			case "tropical_fish/base_color":
+				it.TropicalBaseColor = ""
+			case "tropical_fish/pattern_color":
+				it.TropicalPatternColor = ""
 			case "block_state":
 				it.BlockState = ""
 			case "container_loot":
@@ -1308,15 +1347,56 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.RepairCost = int32(n)
 			}
 		case "custom_name":
-			if vtag.kind != snbtString {
+			value := snbtToValue(vtag)
+			if failure := componentInvalid(value); failure != nil {
+				message := failure.message
+				if message == "" {
+					message = "List must have contents"
+				}
+				if failure.codec {
+					message = "Failed to parse either. First: Failed to parse either. First: Not a string; Second: Not a list: " + snbtCanon(vtag) + "; Second: No matching codec found"
+				}
+				if failure.missedInput != nil {
+					raw := componentSNBT(failure.missedInput)
+					if tag, end, err := parseSNBTTag(raw, 0); err == nil && end == len(raw) {
+						raw = snbtCanon(tag)
+					}
+					message += " missed input: " + raw
+				}
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:custom_name", message), false
+			}
+			if !setItemCustomName(&it, value) {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
-			it.Name = vtag.str
 		case "bucket_entity_data":
 			if vtag.kind != snbtCompound {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
 			it.BucketEntity = bucketEntityDataFromNBT(snbtToValue(vtag))
+		case "salmon/size":
+			if vtag.kind != snbtString || (vtag.str != "small" && vtag.str != "medium" && vtag.str != "large") {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.SalmonSize = vtag.str
+		case "axolotl/variant":
+			if _, valid := axolotlVariantID(vtag.str); vtag.kind != snbtString || !valid {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.AxolotlVariant = vtag.str
+		case "tropical_fish/pattern":
+			if _, valid := tropicalPatternID(vtag.str); vtag.kind != snbtString || !valid {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.TropicalPattern = vtag.str
+		case "tropical_fish/base_color", "tropical_fish/pattern_color":
+			if _, valid := tropicalColorID(vtag.str); vtag.kind != snbtString || !valid {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			if strings.TrimPrefix(key, "minecraft:") == "tropical_fish/base_color" {
+				it.TropicalBaseColor = vtag.str
+			} else {
+				it.TropicalPatternColor = vtag.str
+			}
 		case "enchantments":
 			// The component is a flat {name: level} compound
 			// (ItemEnchantments' codec is the unbounded map itself,

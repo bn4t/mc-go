@@ -96,17 +96,24 @@ func TestSelectorArgsParity(t *testing.T) {
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		sendCommand(t, pw, "say SELECTOR_READY")
+		waitForExactSayBB(t, sink, "SELECTOR_READY", 20*time.Second)
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
+		for i, cmd := range cmds {
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+			marker := fmt.Sprintf("SELECTOR_END_%d", i)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
-			for _, line := range sink.take() {
+			for _, line := range waitForExactSayBB(t, sink, marker, 20*time.Second) {
+				if structureSaidBB([]string{line}, marker) {
+					continue
+				}
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				}
+			}
+			if len(evs) == 0 {
+				t.Errorf("%s: no command reply for %q", addr, cmd)
 			}
 			out = append(out, evs)
 		}

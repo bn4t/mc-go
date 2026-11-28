@@ -35,6 +35,7 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			if wasBaby && !e.Baby && packsBabyAt16(name) && len(e.dataSync) == 0 {
 				s.broadcastEntityMetadata(e.ID, []byte{16, 8, 0, 0xff})
 				e.metaSent.baby = false
+				e.babyGrowthDirty = false
 			}
 			s.frozenMountedPortalContact(e)
 		}

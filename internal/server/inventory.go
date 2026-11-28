@@ -1,9 +1,8 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
-	"io"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,11 +41,11 @@ type ItemStack struct {
 	// on.
 	Damage     int32 `json:"damage,omitempty"`
 	RepairCost int32 `json:"repair_cost,omitempty"`
-	// Name is the minecraft:custom_name component's literal text (the
-	// anvil's rename product), absent when empty: an empty rename field
-	// clears the component, so no custom_name is ever the empty string.
-	// A plain string keeps ItemStack comparable with ==.
-	Name string `json:"name,omitempty"`
+	// Name is literal text unless NameComp is set, in which case it is
+	// canonical SNBT for a structured minecraft:custom_name component.
+	// Empty denotes absence. Both fields keep ItemStack comparable.
+	Name     string `json:"name,omitempty"`
+	NameComp bool   `json:"name_comp,omitempty"`
 	// Contents is a shulker box's stored items. It is a pointer so
 	// ItemStack stays comparable with ==, which the inventory tests and
 	// the change-detection paths rely on; a box holding anything is
@@ -79,6 +78,17 @@ type ItemStack struct {
 	// canonical "Key=value" string bucketEntityDataString renders. A
 	// plain string keeps ItemStack comparable with ==.
 	BucketEntity string `json:"bucket_entity,omitempty"`
+	// SalmonSize is the separately stored salmon/size component. Empty
+	// means absent; small, medium and large retain their explicit presence.
+	SalmonSize string `json:"salmon_size,omitempty"`
+	// AxolotlVariant is the separate axolotl/variant component. Empty is
+	// absent, while "lucy" is an explicitly present default variant.
+	AxolotlVariant string `json:"axolotl_variant,omitempty"`
+	// Tropical fish pattern and colors are three independent components;
+	// an empty string denotes absence rather than the explicit default.
+	TropicalPattern      string `json:"tropical_pattern,omitempty"`
+	TropicalBaseColor    string `json:"tropical_base_color,omitempty"`
+	TropicalPatternColor string `json:"tropical_pattern_color,omitempty"`
 	// BlockState is the minecraft:block_state component — the flat
 	// property map a silk-touched block item carries (a bee nest's
 	// honey_level) so placement restores it. Canonical "key=val"
@@ -171,6 +181,39 @@ type ItemStack struct {
 	PotDeco string `json:"pot_deco,omitempty"`
 }
 
+// setItemCustomName keeps literal strings distinct from structured component
+// NBT. Reject measured invalid forms and trees that cannot round-trip.
+func setItemCustomName(it *ItemStack, value any) bool {
+	if componentInvalid(value) != nil {
+		return false
+	}
+	value = normalizedComponentNBT(value)
+	if text, ok := value.(string); ok {
+		if text == "" {
+			it.Name, it.NameComp = emptyStoredComponent, true
+		} else {
+			it.Name, it.NameComp = text, false
+		}
+		return true
+	}
+	switch value.(type) {
+	case map[string]any, nbt.List:
+	default:
+		return false
+	}
+	raw := componentSNBT(value)
+	tag, end, err := parseSNBTTag(raw, 0)
+	if err != nil || end != len(raw) || !reflect.DeepEqual(snbtToValue(tag), value) {
+		return false
+	}
+	if text, ok := componentNBTValue(raw, true).(string); ok {
+		it.Name, it.NameComp = text, false
+	} else {
+		it.Name, it.NameComp = raw, true
+	}
+	return true
+}
+
 func (it ItemStack) hasDyedColor() bool { return it.DyedColor != 0 || it.DyedColorZero }
 
 // Empty reports whether the slot holds nothing.
@@ -185,8 +228,10 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
-		it.Name == other.Name && it.Ench == other.Ench &&
+		it.Name == other.Name && it.NameComp == other.NameComp && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
+		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
+		it.TropicalPattern == other.TropicalPattern && it.TropicalBaseColor == other.TropicalBaseColor && it.TropicalPatternColor == other.TropicalPatternColor &&
 		it.BlockState == other.BlockState &&
 		it.Potion == other.Potion && it.PotionExtra == other.PotionExtra && it.PotionScaleSet == other.PotionScaleSet && it.PotionScale == other.PotionScale && it.StewEffects == other.StewEffects &&
 		it.Ominous == other.Ominous &&
@@ -338,6 +383,14 @@ const (
 	// measured custom_name=6/tooltip_display=18/bees=77 anchors by +5
 	// from their position in the generated registry list.
 	compBucketEntityData = 59
+	// salmon/size is the Salmon.Variant enum encoded as a VarInt.
+	compSalmonSize = 87
+	// The tropical pattern and two DyeColor values are VarInt enums.
+	compTropicalPattern      = 89
+	compTropicalBaseColor    = 90
+	compTropicalPatternColor = 91
+	// axolotl/variant is the Axolotl.Variant enum encoded as a VarInt.
+	compAxolotlVariant = 105
 )
 
 // potionNamesByID inverts data.PotionIDs for the decode path; the
@@ -419,6 +472,21 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.BucketEntity != "" {
 		add++
 	}
+	if it.SalmonSize != "" {
+		add++
+	}
+	if it.AxolotlVariant != "" {
+		add++
+	}
+	if it.TropicalPattern != "" {
+		add++
+	}
+	if it.TropicalBaseColor != "" {
+		add++
+	}
+	if it.TropicalPatternColor != "" {
+		add++
+	}
 	if it.Trim != "" {
 		add++
 	}
@@ -467,10 +535,10 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(it.Damage)
 	}
 	if it.Name != "" {
-		// custom_name uses the shared NBT modified-UTF8 codec, including
+		// Component NBT uses the shared modified-UTF8 codec, including
 		// the UTF-16 surrogate form of supplementary characters.
 		b.VarInt(compCustomName)
-		_ = nbt.WriteUnnamed(b, it.Name)
+		_ = nbt.WriteUnnamed(b, componentNBTValue(it.Name, it.NameComp))
 	}
 	if it.Ench != "" {
 		// enchantments' payload is a VarInt-counted map of VarInt
@@ -655,6 +723,30 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compBucketEntityData)
 		_ = nbt.WriteUnnamed(b, bucketEntityDataNBT(it.BucketEntity))
 	}
+	if it.SalmonSize != "" {
+		b.VarInt(compSalmonSize)
+		b.VarInt(salmonVariantID(it.SalmonSize))
+	}
+	if it.AxolotlVariant != "" {
+		id, _ := axolotlVariantID(it.AxolotlVariant)
+		b.VarInt(compAxolotlVariant)
+		b.VarInt(id)
+	}
+	if it.TropicalPattern != "" {
+		id, _ := tropicalPatternID(it.TropicalPattern)
+		b.VarInt(compTropicalPattern)
+		b.VarInt(id)
+	}
+	if it.TropicalBaseColor != "" {
+		id, _ := tropicalColorID(it.TropicalBaseColor)
+		b.VarInt(compTropicalBaseColor)
+		b.VarInt(id)
+	}
+	if it.TropicalPatternColor != "" {
+		id, _ := tropicalColorID(it.TropicalPatternColor)
+		b.VarInt(compTropicalPatternColor)
+		b.VarInt(id)
+	}
 	if it.Trim != "" {
 		// ItemTrim's holders write material first, then pattern —
 		// each a registry id +1 (measured on 26.2: a lapis bolt
@@ -795,23 +887,17 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		if it.Damage, err = r.VarInt(); err != nil {
 			return err
 		}
-	case compCustomName: // minecraft:custom_name, NBT string tag
-		tag, err := r.Byte()
+	case compCustomName: // minecraft:custom_name, component NBT
+		value, err := (&slotProjector{}).readNBT(r, false, 0)
 		if err != nil {
 			return err
 		}
-		if tag != nbt.TagString {
-			return fmt.Errorf("server: custom_name tag %d is not a string", tag)
+		if failure := componentInvalid(value); failure != nil {
+			return failure
 		}
-		value, err := nbt.ReadUnnamed(io.MultiReader(bytes.NewReader([]byte{tag}), slotNBTReader{r}))
-		if err != nil {
-			return err
+		if !setItemCustomName(it, value) {
+			return fmt.Errorf("server: unsupported custom_name component")
 		}
-		name, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("server: custom_name is not an NBT string")
-		}
-		it.Name = name
 	case compEnchantments: // minecraft:enchantments, VarInt id->level map
 		n, err := r.VarInt()
 		if err != nil {
@@ -973,6 +1059,31 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return err
 		}
 		it.BucketEntity = bucketEntityDataFromNBT(v)
+	case compSalmonSize:
+		v, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		it.SalmonSize = salmonVariantName(v)
+	case compAxolotlVariant:
+		v, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		it.AxolotlVariant = axolotlVariantName(v)
+	case compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
+		v, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		switch typ {
+		case compTropicalPattern:
+			it.TropicalPattern = tropicalPatternName(v)
+		case compTropicalBaseColor:
+			it.TropicalBaseColor = tropicalColorName(v)
+		case compTropicalPatternColor:
+			it.TropicalPatternColor = tropicalColorName(v)
+		}
 	case compBundleContents:
 		var err error
 		it.Bundle, err = readBundleContents(r, 0)
@@ -1128,13 +1239,17 @@ func (sess *Session) consumeSlot(slot int16, n int32) {
 	_ = sess.server.sendContainerSlot(sess, slot, it)
 }
 
-// firstEmptySlot returns the first empty storage slot, searching the
-// main inventory then the hotbar — vanilla's ordering for a creative
-// pickup that lands in a fresh stack.
+// firstEmptySlot follows player-inventory order: hotbar first, then
+// main inventory, excluding armor and offhand.
 func (sess *Session) firstEmptySlot() int16 {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
-	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
+	for slot := int16(slotHotbarStart); slot < slotOffhand; slot++ {
+		if sess.inv[slot].Empty() {
+			return slot
+		}
+	}
+	for slot := int16(slotMainStart); slot < slotHotbarStart; slot++ {
 		if sess.inv[slot].Empty() {
 			return slot
 		}

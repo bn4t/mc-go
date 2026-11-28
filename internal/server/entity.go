@@ -211,14 +211,16 @@ type Entity struct {
 	Profession string
 	Baby       bool
 	// Age is AgeableMob.age: babies count up toward 0 (grown at 0),
-	// adults count a breeding cooldown down. Zombie-family babies use
-	// the IsBaby flag instead and never age.
+	// adults count a breeding cooldown down. Tadpoles use the same
+	// field for their independent increasing counter. Zombie-family
+	// babies use the IsBaby flag instead and never age.
 	Age int32
 	// ForcedAge/AgeLocked/InLove are AgeableMob's remaining save
 	// triple: forcedAge is the breeder's staged age, ageLocked pins
 	// baby state (a negative Age that never counts up), and inLove
-	// counts Animal's breeding window. All three write
-	// unconditionally on save, InLove only on Animal subclasses.
+	// counts Animal's breeding window. Tadpoles also use AgeLocked,
+	// but do not save ForcedAge or InLove. AgeableMob saves the triple
+	// unconditionally, InLove only on Animal subclasses.
 	ForcedAge int32
 	AgeLocked bool
 	InLove    int32
@@ -703,6 +705,9 @@ type Entity struct {
 	MetaDirty bool
 	AttrDirty bool
 	PosDirty  bool
+	// A baby can become adult before the initial dirty replay. Remember
+	// that transition even when its new value equals the defined default.
+	babyGrowthDirty bool
 	// FallFlying is LivingEntity.isFallFlying — shared-flag 7. No mob
 	// models elytra flight yet, so it only wires the motion-emit
 	// bypass in ServerEntity.sendChanges' velocity branch.

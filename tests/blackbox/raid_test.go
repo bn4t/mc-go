@@ -63,9 +63,8 @@ func TestRaidParity(t *testing.T) {
 
 		var evs []string
 		countdown := false
-		collect := func(ms int) {
-			time.Sleep(time.Duration(ms) * time.Millisecond)
-			for _, ev := range raidCollect(sink, &bars, countdown) {
+		collectLines := func(lines []string) {
+			for _, ev := range raidCollect(lines, &bars, countdown) {
 				// Filtered out of the compared stream:
 				// - data get poll replies echo the full active_effects
 				//   NBT — durations differ per target.
@@ -81,6 +80,10 @@ func TestRaidParity(t *testing.T) {
 				}
 				evs = append(evs, ev)
 			}
+		}
+		collect := func(ms int) {
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			collectLines(sink.take())
 		}
 
 		// Bad Omen converts the first tick the player is inside the
@@ -129,12 +132,71 @@ func TestRaidParity(t *testing.T) {
 		}
 		countdown = false
 
-		sink.take()
-		sendCmd(t, pw, "execute if entity @e[type=minecraft:pillager,distance=32..] run say RAID_WAVE_SEEN")
-		collect(1400)
-		sink.take()
-		sendCmd(t, pw, "kill @e[type=minecraft:pillager]")
+		collectLines(sink.take())
+		probe := func(command, marker string) bool {
+			end := marker + "_END"
+			sendCmd(t, pw, command)
+			sendCmd(t, pw, "say "+end)
+			lines := waitForExactSayBB(t, sink, end, 20*time.Second)
+			seen := structureSaidBB(lines, marker)
+			var kept []string
+			for _, line := range lines {
+				if !structureSaidBB([]string{line}, marker) && !structureSaidBB([]string{line}, end) {
+					kept = append(kept, line)
+				}
+			}
+			collectLines(kept)
+			return seen
+		}
+		if !probe("execute if entity @e[type=minecraft:pillager,distance=32..] run say RAID_WAVE_SEEN", "RAID_WAVE_SEEN") {
+			t.Fatalf("%s: first-wave pillager was not observed", addr)
+		}
+		hadVindicator := probe("execute if entity @e[type=minecraft:vindicator] run say RAID_VINDICATOR_SEEN", "RAID_VINDICATOR_SEEN")
+		t.Logf("%s: first wave includes vindicator=%v", addr, hadVindicator)
+
+		// A normal wave can contain a random vindicator as well as the
+		// pillagers. Remove it before measuring the remaining count, then
+		// retain one real pillager so both legs exercise the same bar name.
+		sendCmd(t, pw, "execute if entity @e[type=minecraft:vindicator] run kill @e[type=minecraft:vindicator]")
+		sendCmd(t, pw, "tag @e[type=minecraft:pillager,distance=32..,sort=nearest,limit=1] add raid_keep")
+		// These setup replies can carry random target names and counts;
+		// retain all non-chat packets, including the original bar stream.
+		sendCmd(t, pw, "say RAID_SETUP_END")
+		setup := waitForExactSayBB(t, sink, "RAID_SETUP_END", 20*time.Second)
+		var nonChat []string
+		for _, line := range setup {
+			if _, ok := componentTree(line, true); !ok && !structureSaidBB([]string{line}, "RAID_SETUP_END") {
+				nonChat = append(nonChat, line)
+			}
+		}
+		collectLines(nonChat)
 		collect(1200)
+		if !probe("execute unless entity @e[type=minecraft:vindicator] run say RAID_NO_VINDICATOR", "RAID_NO_VINDICATOR") {
+			t.Fatalf("%s: a vindicator remained after setup", addr)
+		}
+		if !probe("execute if entity @e[type=minecraft:pillager,tag=raid_keep,distance=32..] run say RAID_KEEP_FOUND", "RAID_KEEP_FOUND") {
+			t.Fatalf("%s: tagged first-wave pillager was not observed", addr)
+		}
+		if !probe("execute if entity @e[type=minecraft:pillager,tag=!raid_keep] run say RAID_OTHER_FOUND", "RAID_OTHER_FOUND") {
+			t.Fatalf("%s: no additional pillager was observed", addr)
+		}
+		sendCmd(t, pw, "kill @e[type=minecraft:pillager,tag=!raid_keep]")
+		collect(1200)
+		if !probe("execute if entity @e[type=minecraft:pillager,tag=raid_keep,distance=32..] run say RAID_KEEP_ALIVE", "RAID_KEEP_ALIVE") {
+			t.Fatalf("%s: retained pillager disappeared after the group kill", addr)
+		}
+		if !probe("execute unless entity @e[type=minecraft:pillager,tag=!raid_keep] run say RAID_OTHERS_GONE", "RAID_OTHERS_GONE") {
+			t.Fatalf("%s: an untagged pillager survived the group kill", addr)
+		}
+		remainingName := `name {"extra": [{"": " - "}, {"translate": "event.minecraft.raid.raiders_remaining", "with": [i(1)]}], "translate": "event.minecraft.raid"}`
+		if !strings.Contains(bars.String(), remainingName) {
+			t.Errorf("%s: missing one-raider boss-bar name: %s", addr, bars.String())
+		}
+		sendCmd(t, pw, "kill @e[type=minecraft:pillager,tag=raid_keep]")
+		collect(1200)
+		if !probe("execute unless entity @e[type=minecraft:pillager,tag=raid_keep] run say RAID_KEEP_GONE", "RAID_KEEP_GONE") {
+			t.Fatalf("%s: retained pillager survived its kill", addr)
+		}
 		// The kill reply carries the wave-1 headcount — a bonus roll —
 		// so digit runs flatten in chat events only (effect ids and
 		// durations stay verbatim).
@@ -148,8 +210,42 @@ func TestRaidParity(t *testing.T) {
 		return evs
 	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
+	rawWant := run(targets.vanilla)
+	rawGot := run(targets.mcgo)
+	// Native runs have emitted either one fresh update or that update
+	// followed immediately by one no-blend refresh. Keep the raw streams,
+	// require the fresh flags on both sides, and compare every other event.
+	normalizeOmenRefresh := func(label string, events []string) []string {
+		t.Helper()
+		const fresh = "eff+ id=34 amp=0 dur=600 flags=14"
+		const refresh = "eff+ id=34 amp=0 dur=600 flags=6"
+		freshCount, refreshCount := 0, 0
+		var raw []string
+		var normalized []string
+		for i, event := range events {
+			if strings.HasPrefix(event, "eff+ id=34 ") {
+				raw = append(raw, event)
+			}
+			if event == fresh {
+				freshCount++
+			}
+			if event == refresh {
+				refreshCount++
+				if i == 0 || i+1 >= len(events) || events[i-1] != fresh || events[i+1] != "eff- id=30" {
+					t.Errorf("%s: misplaced raid-omen refresh in %v", label, events)
+				}
+				continue
+			}
+			normalized = append(normalized, event)
+		}
+		t.Logf("%s raw raid-omen updates: %v", label, raw)
+		if freshCount != 1 || refreshCount > 1 {
+			t.Errorf("%s: fresh=%d refresh=%d, want one fresh and at most one refresh", label, freshCount, refreshCount)
+		}
+		return normalized
+	}
+	want := normalizeOmenRefresh("vanilla", rawWant)
+	got := normalizeOmenRefresh("mc-go", rawGot)
 	mismatch := len(want) != len(got)
 	if mismatch {
 		t.Errorf("event streams differ in length: vanilla %d, mc-go %d", len(want), len(got))
@@ -161,8 +257,8 @@ func TestRaidParity(t *testing.T) {
 		}
 	}
 	if mismatch {
-		dumpRaidEvents(t, "vanilla", want, nil)
-		dumpRaidEvents(t, "mcgo", got, nil)
+		dumpRaidEvents(t, "vanilla", rawWant, nil)
+		dumpRaidEvents(t, "mcgo", rawGot, nil)
 	}
 }
 
@@ -434,9 +530,9 @@ func raidComponentName(body string, r *protocol.PacketReader) string {
 // the masked entity id, and mob-effect update/remove as their effect
 // fields with the entity id masked. Boss_event packets go to the
 // stream.
-func raidCollect(s *chatSink, bars *raidBarStream, countdown bool) []string {
+func raidCollect(lines []string, bars *raidBarStream, countdown bool) []string {
 	var evs []string
-	for _, line := range s.take() {
+	for _, line := range lines {
 		i := strings.Index(line, ":")
 		if i < 0 {
 			continue

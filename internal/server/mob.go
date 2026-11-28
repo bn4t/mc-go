@@ -1245,13 +1245,14 @@ func (s *Server) runSummon(player string, args []string) reply {
 			// (CustomNameComp clear, shown literally), a compound or
 			// list decodes into a real component.
 			if cv, ok := tag.vals["CustomName"]; ok {
-				if cv.str != "" {
-					e.CustomName = cv.str
-					e.CustomNameComp = false
+				if cv.kind == snbtString {
+					if cv.str == "" {
+						e.CustomName, e.CustomNameComp = emptyStoredComponent, true
+					} else {
+						e.CustomName, e.CustomNameComp = cv.str, false
+					}
 				} else if cv.vals != nil || cv.items != nil {
-					var sb strings.Builder
-					writeSNBTCompact(&sb, snbtToValue(cv))
-					e.CustomName = sb.String()
+					e.CustomName = componentSNBT(entityComponentPartialStyles(snbtToValue(cv)))
 					e.CustomNameComp = true
 				}
 			}
@@ -1290,15 +1291,18 @@ func (s *Server) runSummon(player string, args []string) reply {
 					e.Offers = parseMerchantOffers(rc.items)
 				}
 			}
-			// Age is AgeableMob's key — a zombie or piglin ignores it.
-			if av, ok := tag.vals["Age"]; ok && ageableTypes[name] {
+			// Tadpole has its own age counter, not AgeableMob's baby
+			// state or breeding cooldown. Zombies and piglins ignore Age.
+			if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
 				e.Age = int32(snbtNum(av))
-				e.Baby = e.Age < 0
+				if ageableTypes[name] {
+					e.Baby = e.Age < 0
+				}
 			}
 			if fv, ok := tag.vals["ForcedAge"]; ok && ageableTypes[name] {
 				e.ForcedAge = int32(snbtNum(fv))
 			}
-			if lv, ok := tag.vals["AgeLocked"]; ok && ageableTypes[name] && snbtNum(lv) > 0 {
+			if lv, ok := tag.vals["AgeLocked"]; ok && (ageableTypes[name] || name == "tadpole") && snbtNum(lv) > 0 {
 				e.AgeLocked = true
 			}
 			// InLove is Animal's key — the non-Animal AgeableMobs
@@ -3268,10 +3272,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 		// (16) then AGE_LOCKED (17); each subtype's own data starts
 		// at 18+, so the hoist keeps packDirty's ascending order.
 		if ageableTypes[name] {
-			if e.Baby != last.baby {
+			if e.Baby != last.baby || e.babyGrowthDirty {
 				b.Byte(16)
 				b.Byte(8)
 				b.Bool(e.Baby)
+				e.babyGrowthDirty = false
 			}
 			if e.AgeLocked != last.ageLock {
 				b.Byte(17)
@@ -3283,6 +3288,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 			b.Byte(16)
 			b.Byte(8)
 			b.Bool(e.FromBucket)
+		}
+		if name == "tadpole" && e.AgeLocked != last.ageLock {
+			b.Byte(17)
+			b.Byte(8)
+			b.Bool(e.AgeLocked)
 		}
 		switch {
 		case name == "sheep":
@@ -3821,6 +3831,11 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 			b.Byte(8)
 			b.Bool(true)
 		}
+		if name == "tadpole" && e.AgeLocked {
+			b.Byte(17)
+			b.Byte(8)
+			b.Bool(true)
+		}
 		switch name {
 		case "sheep":
 			// Sheep's DATA_WOOL_ID (index 18, byte): low nibble is
@@ -4274,32 +4289,19 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 	return b.Bytes()
 }
 
-// writeComponentTag writes a component's serialized form inside the
-// optional-component serializer: ComponentSerialization's
-// either-codec — literal-text components go out as a TAG_String of
-// the raw JSON text, structured contents as the full compound, the
-// same split componentNBTValue applies on the save side. A literal
-// stored name (comp clear) is already the tag's string payload.
+// writeComponentTag writes an optional component: literal stored names
+// are string payloads, while structured names retain their component
+// shape unless they can collapse to plain text.
 func writeComponentTag(b *protocol.Buffer, s string, comp bool) {
-	if comp {
-		if text := componentLiteralText(s); text != "" {
-			b.Byte(nbt.TagString)
-			b.Byte(byte(len(text) >> 8))
-			b.Byte(byte(len(text)))
-			b.Raw([]byte(text))
-			return
-		}
-		t := strings.TrimSpace(s)
-		if t != "" && (t[0] == '{' || t[0] == '[') {
-			if err := nbt.WriteUnnamed(b, componentNBTValue(s, comp)); err == nil {
-				return
-			}
-		}
+	// Use the NBT codec for literal names too: its modified UTF-8
+	// represents NUL and supplementary characters as Java expects.
+	// Build separately so an invalid value cannot leave a partial tag.
+	var encoded protocol.Buffer
+	if err := nbt.WriteUnnamed(&encoded, componentNBTValue(s, comp)); err != nil {
+		encoded.Reset()
+		_ = nbt.WriteUnnamed(&encoded, "")
 	}
-	b.Byte(nbt.TagString)
-	b.Byte(byte(len(s) >> 8))
-	b.Byte(byte(len(s)))
-	b.Raw([]byte(s))
+	b.Raw(encoded.Bytes())
 }
 
 // pandaGeneOrdinal maps a Panda$Gene name to its enum ordinal — the
@@ -4390,6 +4392,18 @@ func salmonVariantID(name string) int32 {
 		return 2
 	}
 	return 1
+}
+
+// salmonVariantName resolves the wire enum; the native ID map clamps
+// values outside the three registered variants.
+func salmonVariantName(id int32) string {
+	if id <= 0 {
+		return "small"
+	}
+	if id >= 2 {
+		return "large"
+	}
+	return "medium"
 }
 
 // collarColorValue is the effective dye legacy id for Cat's/Wolf's
@@ -5291,6 +5305,11 @@ func (s *Server) mobTickStep() {
 		}
 		if !frozenMounted[e.ID] {
 			mobAgeFrame(e, ambName)
+			// Tadpole.aiStep advances its own counter even with NoAI.
+			// Its eventual frog conversion is not yet modeled.
+			if ambName == "tadpole" && !e.AgeLocked {
+				e.Age++
+			}
 		}
 		// Mob.baseTick's ambient voice — independent of NoAI: counter
 		// climbs from 0, fires when random < count, resets to
@@ -11115,6 +11134,7 @@ func mobAgeFrame(e *Entity, name string) {
 	if e.Age < 0 && !e.AgeLocked {
 		e.Age++
 		if e.Age == 0 {
+			e.babyGrowthDirty = e.babyGrowthDirty || e.Baby
 			e.Baby = false
 			e.MetaDirty = true
 		}

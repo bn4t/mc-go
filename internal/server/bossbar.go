@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 )
 
@@ -77,8 +78,7 @@ func (s *Server) bossBarComp(b *bossBar) component {
 }
 
 // componentFromValue wraps a normalized component map back into a
-// component for with-list rendering. It only needs the shapes a
-// parsed SNBT component produces: text/translate/color/extra.
+// component for with-list and plain-text rendering.
 func componentFromValue(v map[string]any) component {
 	c := component{}
 	if t, ok := v["text"].(string); ok {
@@ -86,12 +86,76 @@ func componentFromValue(v map[string]any) component {
 	}
 	if t, ok := v["translate"].(string); ok {
 		c.translate = t
+		c.translatePresent = true
+	}
+	if t, ok := v["fallback"].(string); ok {
+		c.fallback = &t
+	}
+	if t, ok := v["keybind"].(string); ok {
+		c.keybind = &t
+	}
+	if t, ok := v["selector"].(string); ok {
+		c.selector = &t
+		c.separator = v["separator"]
+	}
+	if score, ok := v["score"].(map[string]any); ok {
+		c.unresolvedContent = map[string]any{"score": score}
+	} else if _, ok := v["nbt"].(string); ok {
+		c.unresolvedContent = make(map[string]any)
+		for _, key := range []string{"nbt", "entity", "block", "storage", "interpret", "plain", "separator"} {
+			if value, present := v[key]; present {
+				c.unresolvedContent[key] = value
+			}
+		}
 	}
 	if t, ok := v["color"].(string); ok {
 		c.color = t
 	}
+	if t, ok := v["font"].(string); ok {
+		c.font = &t
+	}
+	if t, ok := v["insertion"].(string); ok {
+		c.insertion = t
+	}
+	if event, ok := v["click_event"].(map[string]any); ok {
+		c.clickEvent = event
+	}
+	if event, ok := v["hover_event"].(map[string]any); ok {
+		c.hover = event
+	}
+	c.style = componentStyle{
+		bold:          componentStyleBool(v["bold"]),
+		italic:        componentStyleBool(v["italic"]),
+		underlined:    componentStyleBool(v["underlined"]),
+		strikethrough: componentStyleBool(v["strikethrough"]),
+		obfuscated:    componentStyleBool(v["obfuscated"]),
+	}
+	if shadow, ok := v["shadow_color"].(int32); ok {
+		c.style.shadowColor = &shadow
+	}
+	var args []any
+	switch with := v["with"].(type) {
+	case []any:
+		args = with
+	case nbt.List:
+		args = with.Items
+	}
+	for _, arg := range args {
+		if m, ok := arg.(map[string]any); ok {
+			if wrapped, ok := m[""]; ok && len(m) == 1 {
+				arg = wrapped
+			} else {
+				arg = componentFromValue(m)
+			}
+		}
+		c.with = append(c.with, arg)
+	}
 	if ex, ok := v["extra"].([]any); ok {
 		for _, it := range ex {
+			c.extra = append(c.extra, componentFromAny(it))
+		}
+	} else if ex, ok := v["extra"].(nbt.List); ok {
+		for _, it := range ex.Items {
 			c.extra = append(c.extra, componentFromAny(it))
 		}
 	}
@@ -103,6 +167,13 @@ func componentFromAny(v any) component {
 	case string:
 		return component{text: t}
 	case map[string]any:
+		// NBT uses an empty-key wrapper for a literal inside a mixed
+		// compound list; it is a component, not an empty sibling.
+		if len(t) == 1 {
+			if wrapped, ok := t[""]; ok {
+				return componentFromAny(wrapped)
+			}
+		}
 		return componentFromValue(t)
 	}
 	return component{}

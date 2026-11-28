@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -42,20 +43,41 @@ func TestTeamCommandParity(t *testing.T) {
 		_ = c2.SetDeadline(time.Time{})
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSink(pr2, pw2)
-		time.Sleep(400 * time.Millisecond)
+		// Q must be admitted before P starts broadcasting the barriers.
+		sendCommand(t, pw2, "say TEAM_Q_READY")
+		waitForExactSayBB(t, sink2, "TEAM_Q_READY", 20*time.Second)
+		waitForExactSayBB(t, sink, "TEAM_Q_READY", 20*time.Second)
+		sendCommand(t, pw, "say TEAM_READY")
+		waitForExactSayBB(t, sink, "TEAM_READY", 20*time.Second)
+		waitForExactSayBB(t, sink2, "TEAM_READY", 20*time.Second)
 
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
-			sink2.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(400 * time.Millisecond)
+		for i, cmd := range cmds {
+			if strings.HasPrefix(cmd, "signed:") {
+				var b protocol.Buffer
+				b.String(strings.TrimPrefix(cmd, "signed:"))
+				b.Long(time.Now().UnixMilli())
+				b.Long(0)                 // salt
+				b.VarInt(0)               // no argument signatures
+				b.VarInt(0)               // last-seen offset
+				b.Raw([]byte{0, 0, 0, 0}) // 20 acknowledgement bits and ignored checksum
+				if err := pw.WritePacket(server.IDPlayChatCommandSignedSB, b.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				sendCommand(t, pw, cmd)
+			}
+			marker := fmt.Sprintf("TEAM_END_%d", i)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
 			for _, pair := range []struct {
 				name string
 				sn   *chatSink
 			}{{"P", sink}, {"Q", sink2}} {
-				for _, line := range pair.sn.take() {
+				for _, line := range waitForExactSayBB(t, pair.sn, marker, 20*time.Second) {
+					if structureSaidBB([]string{line}, marker) {
+						continue
+					}
 					i := strings.Index(line, ":")
 					if i < 0 {
 						continue
@@ -72,6 +94,9 @@ func TestTeamCommandParity(t *testing.T) {
 						evs = append(evs, pair.name+" chat "+tree)
 					}
 				}
+			}
+			if len(evs) == 0 {
+				t.Errorf("%s: no team response for %q", addr, cmd)
 			}
 			out = append(out, evs)
 		}
@@ -123,6 +148,10 @@ func TestTeamCommandParity(t *testing.T) {
 		"teammsg hi all",
 		"team leave P",
 		"team leave P",
+		"signed:team join solo P",
+		"signed:team list solo",
+		"signed:team modify solo color gold",
+		"signed:team leave P",
 	}
 
 	want := run(targets.vanilla, script)
@@ -133,12 +162,13 @@ func TestTeamCommandParity(t *testing.T) {
 	var sawTeam, sawDC, sawAdmin, sawError bool
 	for i := range want {
 		if len(want[i]) != len(got[i]) {
-			t.Fatalf("command %q: vanilla=%v\nmc-go=%v", script[i], want[i], got[i])
-		}
-		for j := range want[i] {
-			if want[i][j] != got[i][j] {
-				t.Fatalf("command %q event %d:\nvanilla %s\nmc-go    %s",
-					script[i], j, want[i][j], got[i][j])
+			t.Errorf("command %q: vanilla=%v\nmc-go=%v", script[i], want[i], got[i])
+		} else {
+			for j := range want[i] {
+				if want[i][j] != got[i][j] {
+					t.Errorf("command %q event %d:\nvanilla %s\nmc-go    %s",
+						script[i], j, want[i][j], got[i][j])
+				}
 			}
 		}
 		for _, e := range want[i] {

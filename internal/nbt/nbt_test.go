@@ -2,6 +2,7 @@ package nbt
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -100,5 +101,27 @@ func TestUnknownGoTypeFails(t *testing.T) {
 	var buf bytes.Buffer
 	if err := WriteNamed(&buf, "x", uint16(1)); err == nil {
 		t.Fatal("expected error for unsupported Go type")
+	}
+}
+
+func TestWriteRejectsInvalidListElements(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  error
+	}{
+		{"mixed", List{Elem: TagFloat, Items: []any{float32(1), "x"}}, ErrBadList},
+		{"wrong declared type", List{Elem: TagInt, Items: []any{"x"}}, ErrBadList},
+		{"nonempty end", List{Elem: TagEnd, Items: []any{int32(1)}}, ErrBadList},
+		{"unknown element", List{Elem: TagInt, Items: []any{uint16(1)}}, ErrUnknownTag},
+		{"unknown list type", List{Elem: 99}, ErrUnknownTag},
+		{"nested", map[string]any{"items": List{Elem: TagList, Items: []any{List{Elem: TagByte, Items: []any{int8(1), "x"}}}}}, ErrBadList},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := WriteUnnamed(&bytes.Buffer{}, tc.value); !errors.Is(err, tc.want) {
+				t.Fatalf("WriteUnnamed() error = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

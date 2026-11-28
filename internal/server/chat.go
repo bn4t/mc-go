@@ -63,6 +63,7 @@ func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
 		// position within it — including any trailing or doubled
 		// whitespace.
 		input := text[1:]
+		displayName := s.teamFormattedName(sess)
 		r, ok := s.runCommand(name, fields[0], fields[1:])
 		if !ok {
 			// The command name itself is unknown, so the parse never got
@@ -72,7 +73,7 @@ func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
 		// send_command_feedback gates every message a command emits —
 		// replies and parse-error context alike.
 		if s.gameRuleBool("minecraft:send_command_feedback") {
-			s.sendReply(sess, r)
+			s.sendReplyNamed(sess, displayName, r)
 			if r.fail != nil {
 				s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
 			}
@@ -276,6 +277,12 @@ func (s *Server) sendActionBar(sess *Session, c component) {
 
 // sendReply delivers whatever a command produced to its caller.
 func (s *Server) sendReply(sess *Session, r reply) {
+	s.sendReplyNamed(sess, s.teamFormattedName(sess), r)
+}
+
+// sendReplyNamed uses the command source's display name captured before its
+// execution, even if the command changed the caller's team or formatting.
+func (s *Server) sendReplyNamed(sess *Session, name component, r reply) {
 	if r.styled {
 		if sess != r.omitFeedbackFor {
 			s.sendSystemChatComponent(sess, r.comp)
@@ -284,11 +291,11 @@ func (s *Server) sendReply(sess *Session, r reply) {
 			}
 		}
 		if r.opsEcho {
-			s.sendOpsEcho(sess, r.comp, r.omitFeedbackFor)
+			s.sendOpsEchoNamed(sess, name, r.comp, r.omitFeedbackFor)
 		}
 		for i, c := range r.extra {
 			if i < len(r.extraEcho) && r.extraEcho[i] {
-				s.sendOpsEcho(sess, c, r.omitFeedbackFor)
+				s.sendOpsEchoNamed(sess, name, c, r.omitFeedbackFor)
 			}
 		}
 		return
@@ -315,8 +322,6 @@ func (s *Server) sendSystemChat(sess *Session, text string) {
 func (s *Server) sendOpsEcho(from *Session, c component, excluded ...*Session) {
 	name := component{text: "Server"}
 	if from != nil {
-		// getDisplayName resolves at echo time, so a teammate is
-		// already shown in the team's dress — formatNameForTeam.
 		name = s.teamFormattedName(from)
 	}
 	s.sendOpsEchoNamed(from, name, c, excluded...)

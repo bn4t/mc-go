@@ -239,12 +239,13 @@ func (s *Server) dispatchCommandText(sess *Session, text string) {
 	}
 	name := sess.getName()
 	input := body
+	displayName := s.teamFormattedName(sess)
 	r, ok := s.runCommand(name, fields[0], fields[1:])
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
 	if s.gameRuleBool("minecraft:send_command_feedback") {
-		s.sendReply(sess, r)
+		s.sendReplyNamed(sess, displayName, r)
 		if r.fail != nil {
 			s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
 		}

@@ -1,6 +1,11 @@
 package server
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+
+	"mc-go/internal/protocol"
+)
 
 func TestFrozenMountedAgeSharedFrame(t *testing.T) {
 	s := New("unused")
@@ -56,6 +61,48 @@ func TestMobAgeFrameBounds(t *testing.T) {
 	mobAgeFrame(e, "zombie")
 	if e.Age != -1 {
 		t.Fatal("non-ageable advanced")
+	}
+}
+
+func TestBabyGrowthMetadataBeforeFirstDirtyFlush(t *testing.T) {
+	for _, flushBaby := range []bool{false, true} {
+		s := New("unused")
+		t.Cleanup(s.Stop)
+		viewer := entityViewer(t, s, 776, "GrowthObserver")
+		viewer.sent = map[[2]int]bool{{0, 0}: true}
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("axolotl"), Dim: dimOverworld, Living: true, X: .5, Y: -60, Z: .5, AirSupply: 300, Health: 1, Age: -1, Baby: true})
+		s.broadcastFreshMob(e)
+		metadata := func(packets []sendPkt, baby bool) {
+			t.Helper()
+			body := entityPacketOf(t, packets, viewer.ids().PlayEntityMetadata)
+			r := protocol.NewPacketReader(body)
+			id, err := r.VarInt()
+			payload, readErr := r.Read(r.Remaining())
+			flag := byte(0)
+			if baby {
+				flag = 1
+			}
+			if err != nil || readErr != nil || id != e.ID || !bytes.Contains(payload, []byte{16, 8, flag, 255}) {
+				t.Fatalf("flushBaby=%v: entity %d baby=%v metadata %x", flushBaby, id, baby, body)
+			}
+		}
+		metadata(entityPackets(t, viewer), true)
+		if flushBaby {
+			s.mobSyncFlush(e)
+			metadata(entityPackets(t, viewer), true)
+		}
+		mobAgeFrame(e, "axolotl")
+		if e.Age != 0 || e.Baby || !e.MetaDirty {
+			t.Fatal("age transition did not mark adult metadata")
+		}
+		s.mobSyncFlush(e)
+		metadata(entityPackets(t, viewer), false)
+		s.mobSyncFlush(e)
+		for _, packet := range entityPackets(t, viewer) {
+			if packet.id == viewer.ids().PlayEntityMetadata {
+				t.Errorf("flushBaby=%v: adult metadata repeated: %x", flushBaby, packet.data)
+			}
+		}
 	}
 }
 

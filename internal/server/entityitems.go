@@ -146,7 +146,7 @@ func (s *Server) spawnEggMob(sess *Session, d *dimension, held ItemStack, ent st
 	// appendComponentsConfig: the stack's custom_name names the mob.
 	if held.Name != "" {
 		e.CustomName = held.Name
-		e.CustomNameComp = false
+		e.CustomNameComp = held.NameComp
 	}
 	if !e.Dormant {
 		s.broadcastFreshMob(e)
@@ -215,7 +215,7 @@ func (s *Server) useMinecartItem(sess *Session, d *dimension, clicked world.Pos,
 	})
 	if held.Name != "" {
 		e.CustomName = held.Name
-		e.CustomNameComp = false
+		e.CustomNameComp = held.NameComp
 	}
 	s.broadcastEntitySpawn(nil, *e)
 	below := ""
@@ -254,7 +254,7 @@ func (s *Server) useArmorStandItem(sess *Session, d *dimension, clicked world.Po
 	e.HeadYaw = rand.Float32() * 6.2831855
 	if held.Name != "" {
 		e.CustomName = held.Name
-		e.CustomNameComp = false
+		e.CustomNameComp = held.NameComp
 	}
 	if !e.Dormant {
 		s.broadcastFreshMob(e)
@@ -298,7 +298,7 @@ func (s *Server) useHangingItem(sess *Session, d *dimension, face int32, pos wor
 	e.X, e.Y, e.Z = (box[0]+box[3])/2, (box[1]+box[4])/2, (box[2]+box[5])/2
 	if held.Name != "" {
 		e.CustomName = held.Name
-		e.CustomNameComp = false
+		e.CustomNameComp = held.NameComp
 	}
 	if !s.hangingSurvives(d, e) {
 		return // CONSUME

@@ -112,7 +112,11 @@ func anvilCompute(target, sacrifice ItemStack, pending string, creative bool) (o
 	if strings.IndexFunc(pending, func(r rune) bool { return r == 0x85 || !unicode.IsSpace(r) }) < 0 {
 		pending = ""
 	}
-	renamed := pending != target.Name
+	existingName := target.Name
+	if target.NameComp {
+		existingName = componentFromStored(target.Name, true).plain()
+	}
+	renamed := pending != existingName || pending == "" && target.Name != ""
 	maxDmg := MaxDamageOfID(target.ID)
 
 	var work int32
@@ -184,7 +188,7 @@ func anvilCompute(target, sacrifice ItemStack, pending string, creative bool) (o
 		out.RepairCost = anvilBumpedCost(target, sacrifice)
 	}
 	if renamed {
-		out.Name = pending
+		out.Name, out.NameComp = pending, false
 	}
 	total := int64(target.RepairCost) + int64(sacrifice.RepairCost) + int64(work)
 	if renamed {

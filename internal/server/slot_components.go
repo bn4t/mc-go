@@ -95,7 +95,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
-	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity:
+	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity, compSalmonSize, compAxolotlVariant, compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
 		return integer()
 	case compDyedColor:
 		return fixed(4)

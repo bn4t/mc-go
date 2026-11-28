@@ -1,11 +1,13 @@
 package blackbox
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/server"
 )
 
@@ -21,6 +23,14 @@ func TestBossbarParity(t *testing.T) {
 
 	cmds := []string{
 		`bossbar list`,
+		`bossbar add test:keybind {"keybind":"key.jump","color":"gold"}`,
+		`bossbar add test:fallback {"translate":"example.missing","fallback":"Tide %s","with":["Coral"]}`,
+		`bossbar add test:emptykey {"translate":"","fallback":"Tide %s","with":["Coral"],"extra":[{"text":"!"},{"translate":"","fallback":"Fin"}]}`,
+		`bossbar add test:shadow {text:"Shadow",shadow_color:[1.0f,0.5f,0.0f,0.25f]}`,
+		`bossbar remove test:keybind`,
+		`bossbar remove test:fallback`,
+		`bossbar remove test:emptykey`,
+		`bossbar remove test:shadow`,
 		`bossbar add test:bar "Test Bar"`,
 		`bossbar add test:bar2 {"text":"Other","color":"gold"}`,
 		`bossbar add test:bar`,
@@ -49,6 +59,7 @@ func TestBossbarParity(t *testing.T) {
 		`bossbar set test:bar visible false`,
 		`bossbar set test:bar visible true`,
 		`bossbar set test:bar players @s`,
+		`bossbar set test:bar name {text:"Shadow",shadow_color:[1.0f,0.5f,0.0f,0.25f]}`,
 		`bossbar set test:bar players`,
 		`bossbar set test:bar players nosuchplayer`,
 		`bossbar set test:bar name {"text":"Renamed"}`,
@@ -71,14 +82,50 @@ func TestBossbarParity(t *testing.T) {
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		sendCommand(t, pw, "say BOSSBAR_READY")
+		waitForExactSayBB(t, sink, "BOSSBAR_READY", 20*time.Second)
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
+		for i, cmd := range cmds {
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+			marker := fmt.Sprintf("BOSSBAR_END_%d", i)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
-			for _, line := range sink.take() {
+			shadowKey := ""
+			if strings.HasPrefix(cmd, "bossbar add test:shadow ") {
+				shadowKey = "commands.bossbar.create.success"
+			} else if strings.HasPrefix(cmd, "bossbar set test:bar name {text:\"Shadow\"") {
+				shadowKey = "commands.bossbar.set.name.success"
+			}
+			shadowReply, shadowPacket, emptyKeyReply := false, false, false
+			for _, line := range waitForExactSayBB(t, sink, marker, 20*time.Second) {
+				if structureSaidBB([]string{line}, marker) {
+					continue
+				}
+				if key, args, ok := componentArgs(line); shadowKey != "" && ok && key == shadowKey && len(args) == 1 {
+					label, _ := args[0].(map[string]any)
+					with, _ := label["with"].(nbt.List)
+					if len(with.Items) == 1 {
+						name, _ := with.Items[0].(map[string]any)
+						shadowReply = name["text"] == "Shadow" && name["shadow_color"] == int32(0x3fff7f00)
+					}
+				}
+				if key, args, ok := componentArgs(line); strings.HasPrefix(cmd, "bossbar add test:emptykey ") && ok && key == "commands.bossbar.create.success" && len(args) == 1 {
+					label, _ := args[0].(map[string]any)
+					with, _ := label["with"].(nbt.List)
+					if len(with.Items) == 1 {
+						name, _ := with.Items[0].(map[string]any)
+						nameArgs, _ := name["with"].(nbt.List)
+						extra, _ := name["extra"].(nbt.List)
+						translate, present := name["translate"]
+						if len(extra.Items) == 2 {
+							literal, _ := extra.Items[0].(map[string]any)
+							sibling, _ := extra.Items[1].(map[string]any)
+							siblingKey, siblingPresent := sibling["translate"]
+							emptyKeyReply = present && translate == "" && name["fallback"] == "Tide %s" && len(nameArgs.Items) == 1 && nameArgs.Items[0] == "Coral" &&
+								extra.Elem == nbt.TagCompound && literal[""] == "!" && siblingPresent && siblingKey == "" && sibling["fallback"] == "Fin"
+						}
+					}
+				}
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 					continue
@@ -91,7 +138,17 @@ func TestBossbarParity(t *testing.T) {
 				if err != nil || id != 0x09 {
 					continue
 				}
+				shadowPacket = true
 				evs = append(evs, "pkt 0x9:"+maskBarUUID(line[i+1:]))
+			}
+			if len(evs) == 0 {
+				t.Errorf("%s: no command reply for %q", addr, cmd)
+			}
+			if shadowKey != "" && (!shadowReply || shadowKey == "commands.bossbar.set.name.success" && !shadowPacket) {
+				t.Errorf("%s: %q packed shadow reply=%t viewer packet=%t", addr, cmd, shadowReply, shadowPacket)
+			}
+			if strings.HasPrefix(cmd, "bossbar add test:emptykey ") && !emptyKeyReply {
+				t.Errorf("%s: %q missing empty translation keys, fallbacks, argument or mixed siblings in reply", addr, cmd)
 			}
 			out = append(out, evs)
 		}

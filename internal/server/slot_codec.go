@@ -453,7 +453,13 @@ func (p *javaProfile) projectEquipment776(body []byte) ([]byte, error) {
 // the canonical writer, whose historical signature cannot return an error.
 func validateSlotName(it ItemStack) error {
 	if !it.Empty() && it.Name != "" {
-		if err := nbt.WriteUnnamed(io.Discard, it.Name); err != nil {
+		if it.NameComp {
+			tag, end, err := parseSNBTTag(it.Name, 0)
+			if err != nil || end != len(it.Name) || tag == nil || (tag.kind != snbtCompound && tag.kind != snbtList) {
+				return fmt.Errorf("slot: invalid structured custom name")
+			}
+		}
+		if err := nbt.WriteUnnamed(io.Discard, componentNBTValue(it.Name, it.NameComp)); err != nil {
 			return fmt.Errorf("slot: custom name: %w", err)
 		}
 	}

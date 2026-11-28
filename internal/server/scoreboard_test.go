@@ -38,7 +38,7 @@ func TestScoreboardCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("display component: %v", err)
 	}
-	if m, ok := comp.(map[string]any); !ok || m["text"] != "Test Score" {
+	if comp != "Test Score" {
 		t.Fatalf("display = %#v", comp)
 	}
 

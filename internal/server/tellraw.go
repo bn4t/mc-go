@@ -86,7 +86,7 @@ func parseComponentArg(joined string) (any, int, *snbtError) {
 	if err != nil {
 		return nil, next, err
 	}
-	return compWire(tag), next, nil
+	return normalizedComponentNBT(compWire(tag)), next, nil
 }
 
 // resolveComp evaluates the lazily-resolved component kinds —

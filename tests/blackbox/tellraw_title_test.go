@@ -1,11 +1,15 @@
 package blackbox
 
 import (
+	"fmt"
+	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/server"
 )
 
@@ -48,6 +52,20 @@ func TestTellrawTitleParity(t *testing.T) {
 	cmds := []string{
 		`tellraw @s {"text":"hi"}`,
 		`tellraw @s {"text":"hi","color":"red","bold":true}`,
+		`tellraw @s {text:"Shadow",shadow_color:[1.0f,0.5f,0.0f,0.25f]}`,
+		`tellraw @s {text:"Gale",hover_event:{action:"show_text",value:{text:"Hover",shadow_color:[1.0f,0.5f,0.0f,0.25f]}}}`,
+		`tellraw @s {text:"Gale",hover_event:{action:"show_entity",id:"minecraft:cod",uuid:[I;1,2,3,4],name:{text:"Hover",shadow_color:[1.0f,0.5f,0.0f,0.25f]}}}`,
+		`tellraw @s {text:"Gale",hover_event:{action:"show_item",id:"minecraft:cod_bucket",components:{"minecraft:custom_name":{text:"Hover",shadow_color:[1.0f,0.5f,0.0f,0.25f]},"minecraft:item_name":{text:"Item",shadow_color:[1.0f,0.5f,0.0f,0.25f]},"minecraft:lore":[{text:"Lore",shadow_color:[1.0f,0.5f,0.0f,0.25f]}],"minecraft:custom_data":{shadow_color:[1.0f,0.5f,0.0f,0.25f]}}}}`,
+		`tellraw @s {text:"Gale",hover_event:{action:"show_item",id:"cod_bucket",components:{custom_name:{text:"Hover",shadow_color:[1.0f,0.5f,0.0f,0.25f]},custom_data:{shadow_color:[1.0f,0.5f,0.0f,0.25f]}}}}`,
+		`tellraw @s {text:"Removed",hover_event:{action:"show_item",id:"cod_bucket",components:{"!lore":{}}}}`,
+		`tellraw @s {text:"Font",font:"uniform",extra:[{text:"Other",font:"example:custom"}]}`,
+		`tellraw @s {text:"Entity",hover_event:{action:"show_entity",id:"cod",uuid:[I;1,2,3,4],name:{text:"Hover",font:"uniform"}}}`,
+		`tellraw @s {text:"EmptyNamespace",font:":uniform",hover_event:{action:"show_entity",id:":cod",uuid:[I;1,2,3,4]}}`,
+		`tellraw @s {text:"EmptyItemNamespace",hover_event:{action:"show_item",id:":cod_bucket",components:{":custom_name":"Fish","!:lore":{}}}}`,
+		`tellraw @s {text:"HexColor",color:"#12abef",extra:[{text:"Short",color:"#f"},{text:"Plus",color:"#+000abc"},{text:"Padded",color:"#0000000aBcDeF"},{text:"Named",color:"red"}]}`,
+		`tellraw @s {text:"ByteFlags",bold:2b,italic:-1b,underlined:0b,extra:[{text:"Child",strikethrough:42b,obfuscated:-3b}]}`,
+		`tellraw @s {text:"NumericFlags",bold:2s,italic:256,underlined:257L,strikethrough:1.5f,obfuscated:-0.5d,extra:[{text:"Zeros",bold:0s,italic:0,underlined:0L,strikethrough:0.0f,obfuscated:-0.0d}]}`,
+		`tellraw @s {text:"SignedZero",hover_event:{action:"show_item",id:"cod_bucket",components:{custom_data:{negative_float:-0.0f,negative_double:-0.0d,control:-0.25d}}}}`,
 		`tellraw @a {"text":"all"}`,
 		`tellraw @s ["a",{"text":"b","color":"blue"}]`,
 		`tellraw nosuchplayer {"text":"x"}`,
@@ -55,6 +73,7 @@ func TestTellrawTitleParity(t *testing.T) {
 		`tellraw @s {"text":"x"} extra`,
 		`tellraw @s {"text":"hi","click_event":{"action":"run_command","command":"/help"}}`,
 		`title @s title {"text":"Big"}`,
+		`title @s title {text:"Shadow",shadow_color:[1.0f,0.5f,0.0f,0.25f]}`,
 		`title @s subtitle {"text":"Sub"}`,
 		`title @s actionbar {"text":"Act"}`,
 		`title @s times 5 20 10`,
@@ -90,13 +109,135 @@ func TestTellrawTitleParity(t *testing.T) {
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		sendCommand(t, pw, "say TELLRAW_READY")
+		waitForExactSayBB(t, sink, "TELLRAW_READY", 20*time.Second)
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
+		for i, cmd := range cmds {
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			out = append(out, tellrawTitleEvents(sink.take()))
+			marker := fmt.Sprintf("TELLRAW_END_%d", i)
+			sendCommand(t, pw, "say "+marker)
+			var lines []string
+			for _, line := range waitForExactSayBB(t, sink, marker, 20*time.Second) {
+				if !structureSaidBB([]string{line}, marker) {
+					lines = append(lines, line)
+				}
+			}
+			evs := tellrawTitleEvents(lines)
+			if len(evs) == 0 {
+				t.Errorf("%s: no command reply or title packet for %q", addr, cmd)
+			}
+			var expectedComponent any
+			if strings.Contains(cmd, `text:"Font"`) {
+				expectedComponent = map[string]any{"text": "Font", "font": "minecraft:uniform", "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"text": "Other", "font": "example:custom"}}}}
+			} else if strings.Contains(cmd, `text:"Entity"`) {
+				expectedComponent = map[string]any{"text": "Entity", "hover_event": map[string]any{"action": "show_entity", "id": "minecraft:cod", "uuid": []int32{1, 2, 3, 4}, "name": map[string]any{"text": "Hover", "font": "minecraft:uniform"}}}
+			} else if strings.Contains(cmd, `text:"EmptyNamespace"`) {
+				expectedComponent = map[string]any{"text": "EmptyNamespace", "font": "minecraft:uniform", "hover_event": map[string]any{"action": "show_entity", "id": "minecraft:cod", "uuid": []int32{1, 2, 3, 4}}}
+			} else if strings.Contains(cmd, `text:"EmptyItemNamespace"`) {
+				expectedComponent = map[string]any{"text": "EmptyItemNamespace", "hover_event": map[string]any{"action": "show_item", "id": "minecraft:cod_bucket", "components": map[string]any{"minecraft:custom_name": "Fish", "!minecraft:lore": map[string]any{}}}}
+			} else if strings.Contains(cmd, `text:"HexColor"`) {
+				expectedComponent = map[string]any{"text": "HexColor", "color": "#12ABEF", "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{
+					map[string]any{"text": "Short", "color": "#00000F"},
+					map[string]any{"text": "Plus", "color": "#000ABC"},
+					map[string]any{"text": "Padded", "color": "#ABCDEF"},
+					map[string]any{"text": "Named", "color": "red"},
+				}}}
+			} else if strings.Contains(cmd, `text:"ByteFlags"`) {
+				expectedComponent = map[string]any{"text": "ByteFlags", "bold": int8(1), "italic": int8(1), "underlined": int8(0), "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{
+					map[string]any{"text": "Child", "strikethrough": int8(1), "obfuscated": int8(1)},
+				}}}
+			} else if strings.Contains(cmd, `text:"NumericFlags"`) {
+				expectedComponent = map[string]any{"text": "NumericFlags", "bold": int8(1), "italic": int8(1), "underlined": int8(1), "strikethrough": int8(1), "obfuscated": int8(1), "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{
+					map[string]any{"text": "Zeros", "bold": int8(0), "italic": int8(0), "underlined": int8(0), "strikethrough": int8(0), "obfuscated": int8(0)},
+				}}}
+			} else if strings.Contains(cmd, `text:"SignedZero"`) {
+				expectedComponent = map[string]any{"text": "SignedZero", "hover_event": map[string]any{"action": "show_item", "id": "minecraft:cod_bucket", "components": map[string]any{
+					"minecraft:custom_data": map[string]any{"negative_float": float32(0), "negative_double": float64(0), "control": float64(-0.25)},
+				}}}
+			}
+			if expectedComponent != nil {
+				found := false
+				for _, line := range lines {
+					prefix := fmt.Sprintf("0x%x:", server.IDPlaySystemChatCB)
+					if !strings.HasPrefix(line, prefix) {
+						continue
+					}
+					value, err := nbt.ReadUnnamed(strings.NewReader(strings.TrimPrefix(line, prefix)))
+					if err == nil && reflect.DeepEqual(value, expectedComponent) {
+						found = true
+						if strings.Contains(cmd, `text:"SignedZero"`) {
+							root := value.(map[string]any)
+							hover := root["hover_event"].(map[string]any)
+							components := hover["components"].(map[string]any)
+							data := components["minecraft:custom_data"].(map[string]any)
+							if math.Signbit(float64(data["negative_float"].(float32))) || math.Signbit(data["negative_double"].(float64)) {
+								t.Errorf("%s: %q retained a negative zero in item custom data", addr, cmd)
+							}
+						}
+					}
+				}
+				if !found {
+					t.Errorf("%s: %q missing normalized component %#v", addr, cmd, expectedComponent)
+				}
+			}
+			if strings.Contains(cmd, `"!lore"`) {
+				want := map[string]any{"text": "Removed", "hover_event": map[string]any{"action": "show_item", "id": "minecraft:cod_bucket", "components": map[string]any{"!minecraft:lore": map[string]any{}}}}
+				found := false
+				for _, line := range lines {
+					prefix := fmt.Sprintf("0x%x:", server.IDPlaySystemChatCB)
+					if !strings.HasPrefix(line, prefix) {
+						continue
+					}
+					value, err := nbt.ReadUnnamed(strings.NewReader(strings.TrimPrefix(line, prefix)))
+					found = found || err == nil && reflect.DeepEqual(value, want)
+				}
+				if !found {
+					t.Errorf("%s: %q missing item component removal %#v", addr, cmd, want)
+				}
+			}
+			if strings.Contains(cmd, `shadow_color:[1.0f,0.5f,0.0f,0.25f]`) {
+				want := map[string]any{"text": "Shadow", "shadow_color": int32(0x3fff7f00)}
+				if strings.Contains(cmd, "hover_event") {
+					want = map[string]any{"text": "Gale", "hover_event": map[string]any{"action": "show_text", "value": map[string]any{"text": "Hover", "shadow_color": int32(0x3fff7f00)}}}
+					if strings.Contains(cmd, "show_entity") {
+						want = map[string]any{"text": "Gale", "hover_event": map[string]any{"action": "show_entity", "id": "minecraft:cod", "uuid": []int32{1, 2, 3, 4}, "name": map[string]any{"text": "Hover", "shadow_color": int32(0x3fff7f00)}}}
+					}
+					if strings.Contains(cmd, "show_item") {
+						components := map[string]any{
+							"minecraft:custom_name": map[string]any{"text": "Hover", "shadow_color": int32(0x3fff7f00)},
+							"minecraft:item_name":   map[string]any{"text": "Item", "shadow_color": int32(0x3fff7f00)},
+							"minecraft:lore":        nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"text": "Lore", "shadow_color": int32(0x3fff7f00)}}},
+							"minecraft:custom_data": map[string]any{"shadow_color": nbt.List{Elem: nbt.TagFloat, Items: []any{float32(1), float32(.5), float32(0), float32(.25)}}},
+						}
+						if strings.Contains(cmd, `id:"cod_bucket"`) {
+							delete(components, "minecraft:item_name")
+							delete(components, "minecraft:lore")
+						}
+						want = map[string]any{"text": "Gale", "hover_event": map[string]any{"action": "show_item", "id": "minecraft:cod_bucket", "components": components}}
+					}
+				}
+				packetID := int64(server.IDPlaySystemChatCB)
+				if strings.HasPrefix(cmd, "title ") {
+					packetID = 0x72
+				}
+				found := false
+				for _, line := range lines {
+					colon := strings.IndexByte(line, ':')
+					if colon < 0 {
+						continue
+					}
+					id, err := strconv.ParseInt(line[:colon], 0, 32)
+					if err != nil || id != packetID {
+						continue
+					}
+					value, err := nbt.ReadUnnamed(strings.NewReader(line[colon+1:]))
+					found = found || err == nil && reflect.DeepEqual(value, want)
+				}
+				if !found {
+					t.Errorf("%s: %q missing packed shadow component %#v", addr, cmd, want)
+				}
+			}
+			out = append(out, evs)
 		}
 		return out
 	}

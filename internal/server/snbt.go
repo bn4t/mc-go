@@ -588,6 +588,11 @@ func snbtFloat(body string, bitSize int, suffix string, explicit bool) (num, wan
 	if err != nil {
 		return "", "", false
 	}
+	// Parsed NBT float and double tags canonicalize either signed zero to
+	// positive zero; keep the original width and all nonzero values.
+	if f == 0 {
+		f = 0
+	}
 	return snbtJavaFloat(f, bitSize) + suffix, "", true
 }
 

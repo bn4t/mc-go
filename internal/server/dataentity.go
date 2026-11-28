@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"slices"
@@ -510,7 +511,7 @@ func componentFromStored(s string, comp bool) component {
 	t := strings.TrimSpace(s)
 	if comp && t != "" && (t[0] == '{' || t[0] == '[') {
 		if tag, _, err := parseSNBTTag(t, 0); err == nil && tag != nil {
-			return componentFromAny(snbtToValue(tag))
+			return componentFromAny(normalizedComponentNBT(snbtToValue(tag)))
 		}
 	}
 	return component{text: s}
@@ -523,7 +524,7 @@ func storedComponentArg(s string, comp bool) any {
 	t := strings.TrimSpace(s)
 	if comp && t != "" && (t[0] == '{' || t[0] == '[') {
 		if tag, _, err := parseSNBTTag(t, 0); err == nil && tag != nil {
-			return snbtToValue(tag)
+			return normalizedComponentNBT(snbtToValue(tag))
 		}
 	}
 	return s
@@ -536,6 +537,25 @@ func storedComponentEqual(a string, aComp bool, b string, bComp bool) bool {
 	av := storedComponentArg(a, aComp)
 	bv := storedComponentArg(b, bComp)
 	return aComp == bComp && fmt.Sprintf("%v", av) == fmt.Sprintf("%v", bv)
+}
+
+// Entity display names remove click actions from the name and its siblings;
+// the stored component and its other nested content remain unchanged.
+func entityNameWithoutClicks(value any) any {
+	v, ok := value.(map[string]any)
+	if !ok {
+		return value
+	}
+	result := maps.Clone(v)
+	delete(result, "click_event")
+	if extra, ok := v["extra"].(nbt.List); ok {
+		items := make([]any, len(extra.Items))
+		for i, item := range extra.Items {
+			items[i] = entityNameWithoutClicks(item)
+		}
+		result["extra"] = nbt.List{Elem: extra.Elem, Items: items}
+	}
+	return normalizedComponentNBT(result)
 }
 
 // entityDisplayName builds vanilla's decorated entity name component:
@@ -559,8 +579,8 @@ func entityDisplayName(e *Entity) component {
 	var nameArg any
 	var comp component
 	if e.CustomName != "" {
-		nameArg = storedComponentArg(e.CustomName, e.CustomNameComp)
-		comp = componentFromStored(e.CustomName, e.CustomNameComp)
+		nameArg = entityNameWithoutClicks(storedComponentArg(e.CustomName, e.CustomNameComp))
+		comp = componentFromAny(nameArg)
 	} else {
 		key := "entity.minecraft." + typeName
 		// An item entity's display name is its stack's: dirt names
@@ -713,6 +733,11 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if ageableTypes[typeName] {
 			m["Age"] = e.Age
 			m["ForcedAge"] = e.ForcedAge
+			m["AgeLocked"] = nbtBool(e.AgeLocked)
+		} else if typeName == "tadpole" {
+			// Tadpole saves its independent counter and lock, but no
+			// AgeableMob ForcedAge or baby state.
+			m["Age"] = e.Age
 			m["AgeLocked"] = nbtBool(e.AgeLocked)
 		}
 		if animalTypes[typeName] {
@@ -1451,18 +1476,19 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			// ComponentSerialization's CODEC decodes STRING tags
 			// through Component.literal — the contents stay raw
 			// text, never re-parsed as component JSON.
-			cs = s
+			if s == "" {
+				cs, comp = emptyStoredComponent, true
+			} else {
+				cs = s
+			}
 		} else if _, isMap := v.(map[string]any); isMap {
-			// Structured components store as compound NBT —
-			// reserialize to the compact string e.CustomName holds.
-			var sb strings.Builder
-			writeSNBTCompact(&sb, v)
-			cs = sb.String()
+			// Structured components use lossless SNBT, including text
+			// that would otherwise parse as a number or boolean. Entity
+			// loading keeps the measured partial result of invalid styles.
+			cs = componentSNBT(entityComponentPartialStyles(v))
 			comp = true
-		} else if _, isList := v.([]any); isList {
-			var sb strings.Builder
-			writeSNBTCompact(&sb, v)
-			cs = sb.String()
+		} else if _, isList := v.(nbt.List); isList {
+			cs = componentSNBT(entityComponentPartialStyles(v))
 			comp = true
 		} else {
 			// A number/bool tag fails the codec — read() hands back
@@ -1689,6 +1715,14 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 		if v, ok := nbtFloat(save["ForcedAge"]); ok {
 			e.ForcedAge = int32(v)
+		}
+		if al := nbtTruth(save["AgeLocked"]); al != e.AgeLocked {
+			e.AgeLocked = al
+			e.MetaDirty = true
+		}
+	} else if name == "tadpole" {
+		if v, ok := nbtInt32(save["Age"]); ok {
+			e.Age = v
 		}
 		if al := nbtTruth(save["AgeLocked"]); al != e.AgeLocked {
 			e.AgeLocked = al
@@ -3674,54 +3708,22 @@ func gamemodeNameOf(sess *Session) string {
 	return []string{"survival", "creative", "adventure", "spectator"}[sess.gameMode]
 }
 
-// componentIsLiteral reports whether a serialized component holds
-// plain-text contents (a `text` leaf): ComponentSerialization's
-// either-codec writes those as a STRING tag of the JSON text, while
-// structured contents (translate/score/selector/keybind/nbt) write
-// the full compound.
-func componentIsLiteral(raw string) bool {
-	tag, _, err := parseSNBTTag(strings.TrimSpace(raw), 0)
-	if err != nil || tag == nil {
-		return false
-	}
-	_, ok := tag.vals["text"]
-	return ok
-}
-
-// componentNBTValue reserializes a stored component string the way
-// vanilla's component codec writes it into entity NBT: literal-text
-// components become a STRING tag of the raw JSON text
-// ('{"text":"Babe"}'), structured components the compound, list
-// input the list, and bare text its quoted JSON string form. A
-// comp-flagged name is a serialized component: a pure-text one
-// collapses back to its string, anything else keeps the compound.
+// componentNBTValue reserializes a stored component for entity NBT.
+// Literal names remain exact strings, including whitespace and text
+// resembling component JSON. Structured components retain their NBT
+// shape, except pure-text components collapse to a string.
 func componentNBTValue(raw string, comp bool) any {
+	if !comp {
+		return raw
+	}
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return raw
+	if text := componentLiteralText(raw); text != "" {
+		return text
 	}
-	if comp {
-		if text := componentLiteralText(raw); text != "" {
-			return text
-		}
-		if tag, _, err := parseSNBTTag(raw, 0); err == nil && tag != nil {
-			return snbtToValue(tag)
-		}
-		return raw
+	if tag, _, err := parseSNBTTag(raw, 0); err == nil && tag != nil {
+		return normalizedComponentNBT(snbtToValue(tag))
 	}
-	if raw[0] == '{' && componentIsLiteral(raw) {
-		return raw
-	}
-	if raw[0] == '{' || raw[0] == '[' {
-		if tag, _, err := parseSNBTTag(raw, 0); err == nil && tag != nil {
-			return snbtToValue(tag)
-		}
-		return raw
-	}
-	if len(raw) > 1 && raw[0] == '"' && raw[len(raw)-1] == '"' {
-		return raw
-	}
-	return `"` + raw + `"`
+	return raw
 }
 
 // componentLiteralText extracts the text of a pure-literal component

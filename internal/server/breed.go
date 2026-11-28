@@ -655,10 +655,9 @@ var fishBuckets = map[string]string{
 }
 
 // bucketFish implements the water-bucket-on-live-fish pickup: the entity
-// despawns, the fill sound plays, and the matching fish bucket lands in
-// the inventory. In creative the water bucket stays in hand (vanilla's
-// createFilledResult returns the original stack and adds the filled
-// bucket separately); survival replaces it.
+// despawns and the fill sound plays. In creative the water bucket stays
+// in hand and the fish bucket goes into a free storage slot if available;
+// survival replaces the water bucket.
 //
 // Vanilla 26.2's Bucketable.bucketMobPickup bytecode does fire
 // FILLED_BUCKET.trigger(ServerPlayer, bucketStack) before discard(),
@@ -698,13 +697,30 @@ func (s *Server) bucketFish(sess *Session, eid int32, hand int32) {
 	// health/flags (plus Age for tadpole/axolotl) travel in
 	// bucket_entity_data. Remove happens after this snapshot.
 	filled := ItemStack{ID: outID, Count: 1, BucketEntity: bucketEntityDataString(e, name)}
+	if name == "salmon" {
+		filled.SalmonSize = salmonVariantName(salmonVariantID(e.VariantName))
+	}
+	if name == "axolotl" {
+		filled.AxolotlVariant = axolotlVariantName(e.Variant)
+	}
+	if name == "tropical_fish" {
+		variant := repackTropicalVariant(e.Variant)
+		filled.TropicalPattern = tropicalPatternName(variant & 0xffff)
+		filled.TropicalBaseColor = tropicalColorName(variant >> 16 & 0xff)
+		filled.TropicalPatternColor = tropicalColorName(variant >> 24 & 0xff)
+	}
+	if e.CustomName != "" {
+		filled.Name, filled.NameComp = e.CustomName, e.CustomNameComp
+		if e.CustomNameComp {
+			setItemCustomName(&filled, componentNBTValue(e.CustomName, true))
+		}
+	}
 	if sess.mode() == GameModeCreative {
 		slot := sess.firstEmptySlot()
-		if slot < 0 {
-			return
+		if slot >= 0 {
+			sess.setStack(slot, filled)
+			_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
 		}
-		sess.setStack(slot, filled)
-		_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
 	} else {
 		sess.setStack(hslot, filled)
 		_ = s.sendContainerSlot(sess, hslot, sess.stackAt(hslot))
