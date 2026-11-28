@@ -1,14 +1,220 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
+
+// copperCapture keeps packets read past a barrier for the next wait. In
+// particular, a sprint report must not be discarded by a clock query.
+type copperCapture struct {
+	sink  *chatSink
+	lines []string
+	next  int
+}
+
+func (c *copperCapture) wait(t *testing.T, what string, timeout time.Duration, match func(string) bool) []string {
+	t.Helper()
+	start := c.next
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		c.lines = append(c.lines, c.sink.take()...)
+		for c.next < len(c.lines) {
+			line := c.lines[c.next]
+			c.next++
+			if match(line) {
+				return c.lines[start:c.next]
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("copper: timed out waiting for %s (%s)", what, c.sink.health())
+	return nil
+}
+
+func copperSaid(line, marker string) bool {
+	return structureSaidBB([]string{line}, marker)
+}
+
+func TestCopperCaptureRetainsPacketsAfterBarrier(t *testing.T) {
+	sink := &chatSink{chat: []string{"before", "barrier", "report", "after"}}
+	capture := &copperCapture{sink: sink}
+	first := capture.wait(t, "barrier", time.Second, func(line string) bool { return line == "barrier" })
+	second := capture.wait(t, "report", time.Second, func(line string) bool { return line == "report" })
+	third := capture.wait(t, "after", time.Second, func(line string) bool { return line == "after" })
+	if len(first) != 2 || len(second) != 1 || len(third) != 1 {
+		t.Fatalf("capture lost or duplicated packets: %q %q %q", first, second, third)
+	}
+}
+
+// The report is an actual System Chat broadcast from Server, with the
+// sprint report component nested in chat.type.admin. A status reply,
+// syntax-error echo, or marker containing the key is not a completion.
+func copperSprintReport(line string) bool {
+	if !strings.HasPrefix(line, fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)) {
+		return false
+	}
+	key, args, ok := componentArgs(line)
+	if !ok || key != "chat.type.admin" || len(args) != 2 {
+		return false
+	}
+	sender, ok := args[0].(map[string]any)
+	if !ok || sender[""] != "Server" {
+		return false
+	}
+	report, ok := args[1].(map[string]any)
+	if !ok || report["translate"] != "commands.tick.sprint.report" {
+		return false
+	}
+	values, ok := report["with"].(nbt.List)
+	if !ok || len(values.Items) != 2 {
+		return false
+	}
+	rate, rateOK := values.Items[0].(map[string]any)
+	millis, millisOK := values.Items[1].(map[string]any)
+	if !rateOK || !millisOK {
+		return false
+	}
+	_, rateOK = rate[""].(int32)
+	_, millisOK = millis[""].(string)
+	return rateOK && millisOK
+}
+
+func TestCopperSprintReportDecoder(t *testing.T) {
+	component := map[string]any{
+		"translate": "chat.type.admin",
+		"with": nbt.List{Elem: nbt.TagCompound, Items: []any{
+			map[string]any{"": "Server"},
+			map[string]any{
+				"translate": "commands.tick.sprint.report",
+				"with": nbt.List{Elem: nbt.TagCompound, Items: []any{
+					map[string]any{"": int32(2)}, map[string]any{"": "473.88"},
+				}},
+			},
+		}},
+	}
+	packet := func(id int32, v any) string {
+		var b bytes.Buffer
+		if err := nbt.WriteUnnamed(&b, v); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%#x:%s", id, b.String())
+	}
+	for _, tc := range []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"report", packet(server.IDPlaySystemChatCB, component), true},
+		{"wrong packet", packet(server.IDPlayPlayerChatCB, component), false},
+		{"status", packet(server.IDPlaySystemChatCB, map[string]any{"translate": "commands.tick.status.sprinting"}), false},
+		{"error echo", packet(server.IDPlaySystemChatCB, map[string]any{"text": "commands.tick.sprint.report"}), false},
+		{"bare report", packet(server.IDPlaySystemChatCB, map[string]any{"translate": "commands.tick.sprint.report"}), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := copperSprintReport(tc.line); got != tc.want {
+				t.Fatalf("copperSprintReport = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func copperGameTime(t *testing.T, pw *protocol.Writer, capture *copperCapture) int64 {
+	t.Helper()
+	var age int64
+	sendCommand(t, pw, "time query gametime")
+	capture.wait(t, "game time", 30*time.Second, func(line string) bool {
+		if !strings.HasPrefix(line, fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)) {
+			return false
+		}
+		key, args, ok := componentArgs(line)
+		if !ok || key != "commands.time.query.gametime" || len(args) != 1 {
+			return false
+		}
+		age, ok = args[0].(int64)
+		return ok
+	})
+	return age
+}
+
+func copperSprintTicks(t *testing.T, pw *protocol.Writer, capture *copperCapture, n int) {
+	t.Helper()
+	before := copperGameTime(t, pw, capture)
+	sendCommand(t, pw, fmt.Sprintf("tick sprint %d", n))
+	started := false
+	start := time.Now()
+	// At speed 4096 the measured mc-go 100-tick sprint took 60.65s;
+	// allow three minutes without changing the shared game-time helper.
+	capture.wait(t, fmt.Sprintf("sprint %d completion", n), 3*time.Minute, func(line string) bool {
+		if strings.HasPrefix(line, fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)) {
+			key, _, ok := componentArgs(line)
+			started = started || ok && key == "commands.tick.status.sprinting"
+		}
+		return started && copperSprintReport(line)
+	})
+	after := copperGameTime(t, pw, capture)
+	if delta := after - before; delta != int64(n+1) {
+		t.Fatalf("copper: sprint %d advanced game time by %d, want %d", n, delta, n+1)
+	}
+	t.Logf("copper: sprint %d report after %v, game time %d -> %d", n, time.Since(start), before, after)
+}
+
+func copperRequireStates(t *testing.T, pw *protocol.Writer, capture *copperCapture, phase string, specs []string, checkPosition bool) {
+	t.Helper()
+	for i, spec := range specs {
+		sendCommand(t, pw, fmt.Sprintf("execute if block %s run say COPPER%s%02d", spec, phase, i))
+	}
+	pos := "COPPER" + phase + "POS"
+	if checkPosition {
+		sendCommand(t, pw, "execute if entity @s[x=64.5,y=-55,z=52.5,distance=..0.01] run say "+pos)
+	}
+	end := "COPPER" + phase + "END"
+	sendCommand(t, pw, "say "+end)
+	lines := capture.wait(t, phase+" state barrier", 30*time.Second, func(line string) bool {
+		return copperSaid(line, end)
+	})
+	for i, spec := range specs {
+		if !structureSaidBB(lines, fmt.Sprintf("COPPER%s%02d", phase, i)) {
+			t.Fatalf("copper: %s missing initial state %s", phase, spec)
+		}
+	}
+	if checkPosition && !structureSaidBB(lines, pos) {
+		t.Fatalf("copper: %s missing authoritative player position", phase)
+	}
+
+	// Check the actual queried rule and frozen status, not only the setup
+	// command's feedback, before counting the next window.
+	sendCommand(t, pw, "gamerule random_tick_speed")
+	sendCommand(t, pw, "tick query")
+	end = "COPPER" + phase + "META"
+	sendCommand(t, pw, "say "+end)
+	lines = capture.wait(t, phase+" rule barrier", 30*time.Second, func(line string) bool {
+		return copperSaid(line, end)
+	})
+	rule, frozen := false, false
+	for _, line := range lines {
+		if !strings.HasPrefix(line, fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)) {
+			continue
+		}
+		key, args, ok := componentArgs(line)
+		if !ok {
+			continue
+		}
+		rule = rule || key == "commands.gamerule.query" && len(args) == 2 && args[0] == "random_tick_speed" && args[1] == "4096"
+		frozen = frozen || key == "commands.tick.status.frozen"
+	}
+	if !rule || !frozen {
+		t.Fatalf("copper: %s expected speed 4096 and frozen status, got rule=%v frozen=%v", phase, rule, frozen)
+	}
+	t.Logf("copper: %s verified %d block states, position checked=%v, random tick speed and frozen status", phase, len(specs), checkPosition)
+}
 
 // TestCopperOxidizeParity drives ChangeOverTimeBlock.changeOverTime on
 // the weathering-copper families: a 0.05688889 outer roll, then a
@@ -18,9 +224,9 @@ import (
 // times the stage modifier (0.75 unaffected, 1.0 after). A pass writes
 // the next stage with the state's shared properties kept.
 // Waxed and oxidized blocks are not weathering copper — they neither
-// tick nor count. Both servers are frozen and sprinted so the roll
-// count is exact: at random_tick_speed 4096 every copper cell sees
-// ~one roll per simulated tick.
+// tick nor count. Both servers are frozen and sprinted for exact tick
+// windows. At random_tick_speed 4096 each cell sees about one roll per
+// tick on average; the individual oxidation outcomes remain random.
 func TestCopperOxidizeParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, map[string]string{
 		"simulation-distance": "3",
@@ -82,44 +288,50 @@ func TestCopperOxidizeParity(t *testing.T) {
 		)
 	}
 
-	probe := func(pw *protocol.Writer, sink *chatSink, spec string, i int) string {
-		sendCommand(t, pw, fmt.Sprintf("execute if block %s run say ZC-ok-%d", spec, i))
-		sendCommand(t, pw, fmt.Sprintf("execute unless block %s run say ZC-miss-%d", spec, i))
-		sendCommand(t, pw, fmt.Sprintf("say ZCK%d", i))
-		hit := "none"
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) {
-			for _, line := range sink.take() {
-				if strings.Contains(line, fmt.Sprintf("ZCK%d", i)) {
-					return hit
-				}
-				if strings.Contains(line, fmt.Sprintf("ZC-ok-%d", i)) {
-					hit = "hit"
-				}
-				if strings.Contains(line, fmt.Sprintf("ZC-miss-%d", i)) {
-					hit = "miss"
-				}
-			}
-			time.Sleep(40 * time.Millisecond)
+	probe := func(pw *protocol.Writer, sink *copperCapture, spec string, i int) string {
+		yes, no, end := fmt.Sprintf("ZC-ok-%d", i), fmt.Sprintf("ZC-miss-%d", i), fmt.Sprintf("ZCK%d", i)
+		sendCommand(t, pw, fmt.Sprintf("execute if block %s run say %s", spec, yes))
+		sendCommand(t, pw, fmt.Sprintf("execute unless block %s run say %s", spec, no))
+		sendCommand(t, pw, "say "+end)
+		lines := sink.wait(t, "copper probe "+spec, 30*time.Second, func(line string) bool {
+			return copperSaid(line, end)
+		})
+		hit, miss := structureSaidBB(lines, yes), structureSaidBB(lines, no)
+		if hit == miss {
+			t.Fatalf("copper: probe %s returned hit=%v miss=%v", spec, hit, miss)
 		}
-		return hit
+		if hit {
+			return "hit"
+		}
+		return "miss"
 	}
 
 	run := func(addr string) []string {
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
+		_ = c.SetDeadline(time.Now().Add(60 * time.Second))
+		drainToJoinBlackbox(t, addr, pr)
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
 		sendClientInformation(t, pw)
-		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		drain := newChatSinkResolvedTP(pr, pw)
+		drain.mu.Lock()
+		drain.cap = 1 << 20
+		drain.mu.Unlock()
+		sink := &copperCapture{sink: drain}
 		time.Sleep(4 * time.Second)
-		sink.take()
+		initial := []string{
+			"44 -60 36 minecraft:stone", "92 -60 80 minecraft:stone",
+			"44 -59 36 minecraft:air", "92 -59 80 minecraft:air",
+		}
 		for _, cmd := range setup {
 			sendCommand(t, pw, cmd)
+			if spec, ok := strings.CutPrefix(cmd, "setblock "); ok {
+				// Placement can clear powered while retaining lit.
+				initial = append(initial, strings.ReplaceAll(spec, "[lit=true,powered=true]", "[lit=true]"))
+			}
 		}
-		time.Sleep(500 * time.Millisecond)
-		sprintTicks(t, pw, sink, 100)
-		time.Sleep(300 * time.Millisecond)
+		copperRequireStates(t, pw, sink, "INITIAL", initial, true)
+		copperSprintTicks(t, pw, sink, 100)
 
 		var out []string
 		// Lone row: each cell advanced past unaffected.
@@ -166,15 +378,17 @@ func TestCopperOxidizeParity(t *testing.T) {
 		// window — the gated cells can only move once their
 		// unaffected neighbour has cleared two transitions (~40
 		// rolls on its own), the free ones need ~18.
+		var phase2 []string
 		for _, cmd := range gatedSetup {
 			sendCommand(t, pw, cmd)
+			phase2 = append(phase2, strings.TrimPrefix(cmd, "setblock "))
 		}
 		for _, cmd := range freeSetup {
 			sendCommand(t, pw, cmd)
+			phase2 = append(phase2, strings.TrimPrefix(cmd, "setblock "))
 		}
-		time.Sleep(300 * time.Millisecond)
-		sprintTicks(t, pw, sink, 40)
-		time.Sleep(300 * time.Millisecond)
+		copperRequireStates(t, pw, sink, "GATED", phase2, false)
+		copperSprintTicks(t, pw, sink, 40)
 		for i := 0; i < 4; i++ {
 			out = append(out, probe(pw, sink,
 				fmt.Sprintf("%d -59 70 minecraft:weathered_copper", 48+8*i), i))
