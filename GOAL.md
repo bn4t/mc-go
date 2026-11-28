@@ -21186,3 +21186,11 @@ Scope: the tested admitted pig and sheep control, not all dying entity types, do
 - **Pinned:** `TestConnectParity` passed twice on both servers in a hash-verified immutable overlay. The original fixture reproduced its placement misses on vanilla.
 
 Scope: these fence, chest, wall and stair fixtures, not all connection rules or the cause of the original fill failure. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — drowning fixture tick receipts (2026-11-28)
+
+- **Measured:** The original drowning test failed four times on unchanged origin under load. A diagnostic sampled vanilla Air -4 and mc-go Air -6, both at full health, before the first damage threshold. Both servers placed the NoAI pig at y=-56.5 with its eye in the top water cell, rather than on the pool bed as the old comment claimed.
+- **Implemented:** Witness the pool, pig position and eye, an admitted submerged body tick and a frozen world; then check exact 100-, 240- and 280-tick advances and the original air, damage and disappearance outcomes. Set the login deadline before configuration. No server behavior changed.
+- **Pinned:** `TestMobDrownParity` passed on the candidate and unchanged-origin overlays and again with the current committed base, with Health 6 on both servers after the damage window. A no-drowning-damage mutation failed its health and disappearance checks. The separate air-restoration control passed twice in intermediate checks.
+
+Scope: this stationary submerged pig and its tested tick windows, not every drowning cause, fluid geometry or physical corpse-retirement timing. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
