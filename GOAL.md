@@ -21146,3 +21146,11 @@ Scope: the tested strip, light geometry and randomized converged-state sample, n
 - **Pinned:** `TestPlayerEquipDeltaParity` passed three times per server on an immutable export and once per server with the same test overlay on commit `68e43d2`. Each run observed dirt, empty, empty-to-empty silence, the helmet delta and swap event 55, with the setup and player-frame receipts. Default and tagged test compilation passed.
 
 Scope: this two-client creative equipment fixture, not general player inventory synchronization or all load conditions. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — dialog command capture isolation (2026-11-28)
+
+- **Measured:** In one reproduced failure, the first mc-go dialog capture was empty and the next contained both show packets. The original fixture failed twice without added load and four of five times with two busy CPU workers. A simulated 1.4-second client-read pause also reproduced the attribution error; it does not establish where the original delay occurred.
+- **Implemented:** Wait for play readiness and retain each command's packets through an exact decoded `/say` receipt. Independently require the expected packet and feedback or error shape on each server, retaining the full ordered packet bodies and component-tree comparison. No server behavior changed.
+- **Pinned:** `TestDialogPacketsParity` passed twice without added load and four times with two busy workers, and passed with the simulated client-read pause. A wrong-holder mutation was rejected; the exact-marker control passed in default and blackbox builds.
+
+Scope: the tested dialog commands and fixture synchronization, not general command ordering or a diagnosis of any server-side delay. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
