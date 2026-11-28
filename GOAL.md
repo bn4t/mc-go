@@ -21202,3 +21202,11 @@ Scope: this stationary submerged pig and its tested tick windows, not every drow
 - **Pinned:** `TestDimHopParity` passed three times on both servers across hash-verified overlays, preserving all original selector and parked-entity outcomes. Another attempt timed out during vanilla startup under concurrent load before exercising the test.
 
 Scope: the tested pig, destination and selector bands, not every transfer, ticket or startup condition. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — container reopen and cursor receipts (2026-11-28)
+
+- **Measured:** The shared click driver places each station at a name-hashed coordinate, but the chest and ender-chest reopen steps used a fixed coordinate. In packet captures on both servers, a creative clone produced a cursor update and the close returned the stack to the inventory; unrelated player-inventory traffic is not a cursor-empty receipt. A stale-state click can still change a slot or cursor before its full resync.
+- **Implemented:** Retain the actual station position for reopen and ender-chest replacement, verify both block states and fresh menu contents, and fold the window-0 cursor without treating unrelated inventory updates as cursor changes. The chest fixture requests full contents with empty, non-mutating targets and independently checks clone and close outcomes. No server behavior changed.
+- **Pinned:** `TestContainerClickParity`, `TestDoubleChestMenuParity`, `TestEnderChestParity` and `TestSurvivalClickRestrictions` each passed twice on both servers in a hash-verified overlay. A subsequent overlay also passed `TestEnderChestParity` twice with exact fresh planks and cobblestone contents after reopen and replacement.
+
+Scope: these chest, ender-chest and cursor fixtures, not every menu or the cause of an earlier intermittent menu-open timeout. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.

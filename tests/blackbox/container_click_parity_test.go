@@ -19,6 +19,7 @@ import (
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 // clickSnap is the logical inventory state after one script step.
@@ -108,16 +109,17 @@ func stackKey(it server.ItemStack) string {
 // clickDriver runs clicks on one open chest and folds the resulting
 // slot traffic into logical state.
 type clickDriver struct {
-	t       *testing.T
-	name    string
-	sink    *useClient
-	pw      *protocol.Writer
-	win     int32
-	state   int32
-	p0state int32
-	snap    clickSnap
-	opened  []usePkt
-	debug   bool
+	t        *testing.T
+	name     string
+	sink     *useClient
+	pw       *protocol.Writer
+	stationX int32
+	win      int32
+	state    int32
+	p0state  int32
+	snap     clickSnap
+	opened   []usePkt
+	debug    bool
 	// cost is the last Container Property 0 seen on the open window
 	// (the anvil's level cost), with costSeen false until the first
 	// one arrives. xpLevel is the last Set Experience level, likewise
@@ -210,11 +212,12 @@ func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gi
 		off = (off*31 + int(c)) & 15
 	}
 	x0 := int32(6 + 32*off)
+	d.stationX = x0 + 2
 	sendCommand(t, pw, fmt.Sprintf("tp @s %d -60 2 0 0", x0))
 	if !digSentinel(t, pw, d.sink, "TPOK", 10*time.Second) {
 		t.Fatalf("%s: no tp", name)
 	}
-	sendCommand(t, pw, fmt.Sprintf("setblock %d -61 0 %s", x0+2, block))
+	sendCommand(t, pw, fmt.Sprintf("setblock %d -61 0 %s", d.stationX, block))
 	if !digSentinel(t, pw, d.sink, "SBOK", 10*time.Second) {
 		t.Fatalf("%s: no setblock", name)
 	}
@@ -235,7 +238,7 @@ func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gi
 	// state and slots heal deterministically off the sync-w0 resync
 	// after close instead.
 	d.sink.take()
-	d.reopen(x0+2, -61, 0, 11, "use-open")
+	d.reopen(d.stationX, -61, 0, 11, "use-open")
 	v := judgeUse(d.opened)
 	if !v.open || v.menu != wantMenu {
 		t.Fatalf("%s: %s did not open (open=%v menu=%d)", name, block, v.open, v.menu)
@@ -284,9 +287,9 @@ func (d *clickDriver) fold() {
 
 // foldPkts merges already-captured packets, so setup can judge the
 // open and still fold its content. It reports whether the batch
-// changed any slots and whether it carried a cursor update: vanilla
-// omits SetCursorItem when the cursor empties, so slot traffic
-// without one means an empty cursor.
+// changed menu slots and whether it carried a cursor update: vanilla
+// omits SetCursorItem when a click empties the cursor. An unrelated
+// player-inventory update is not evidence that a click emptied it.
 func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 	for _, p := range pkts {
 		if d.debug {
@@ -349,12 +352,10 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 				}
 				m[i] = stackKey(it)
 			}
-			// The content ends with the cursor stack.
-			if wid == d.win {
-				if it, err := readSlotBB(r); err == nil {
-					d.snap.carried = stackKey(it)
-					sawCarried = true
-				}
+			// Window 0 content also ends with the cursor stack.
+			if it, err := readSlotBB(r); err == nil {
+				d.snap.carried = stackKey(it)
+				sawCarried = true
 			}
 		case server.IDPlayContainerSlot:
 			wid, err1 := r.VarInt()
@@ -451,7 +452,6 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 				w0 = slot + 36
 			}
 			d.snap.p0[w0] = stackKey(it)
-			slotsTouched = true
 		case server.IDPlaySpawnEntity:
 			r := protocol.NewPacketReader(p.data)
 			if _, err := r.VarInt(); err != nil {
@@ -484,9 +484,8 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 }
 
 // click sends one Container Click on the open window, or on window 0
-// when w0 is set, then folds the answer. With badState the click goes
-// out with a stale state id: vanilla ignores it and resyncs the whole
-// window, and the fold heals the tracked state off that resync.
+// when w0 is set, then folds the answer. A stale state id requests a
+// full resync, but does not prevent an otherwise valid click from acting.
 func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 bool, badState bool) {
 	d.t.Helper()
 	win := d.win
@@ -636,7 +635,7 @@ func TestContainerClickParity(t *testing.T) {
 		{tag: "drag-add4", slot: 4, button: 1, mode: 5},
 		{tag: "drag-end", slot: 2, button: 2, mode: 5},
 		{tag: "dblclick", slot: 2, button: 0, mode: 6},
-		// Stale window state: ignored, whole menu resynced.
+		// Resync the menu with an empty target.
 		{tag: "stale-menu", slot: 5, button: 0, mode: 0, badState: true},
 		// Creative clone: a middle-click copies the full stack onto
 		// the cursor and leaves the slot alone; other buttons and
@@ -659,7 +658,7 @@ func TestContainerClickParity(t *testing.T) {
 		{tag: "w0-pickup", slot: 44, button: 0, mode: 0, w0: true},
 		{tag: "w0-place", slot: 10, button: 0, mode: 0, w0: true},
 		{tag: "w0-shift", slot: 10, button: 0, mode: 1, w0: true},
-		// Stale window-0 state: ignored, whole inventory resynced.
+		// Resync the inventory with an empty target.
 		{tag: "stale-w0", slot: 10, button: 0, mode: 0, w0: true, badState: true},
 		// Close with a full cursor returns it to the inventory. With
 		// hotbar.0 occupied and main slot 1 cleared, hotbar-first and
@@ -677,13 +676,13 @@ func TestContainerClickParity(t *testing.T) {
 			"item replace entity @s inventory.1 with minecraft:air",
 		}},
 		{tag: "ord-reopen", reopen: true},
-		{tag: "ord-heal", slot: 5, button: 0, mode: 0, badState: true},
+		{tag: "ord-heal"},
 		{tag: "ord-clone", slot: 1, button: 2, mode: 3},
 		{tag: "ord-close", closeFirst: true},
 		// A full inventory leaves the cursor nowhere to go.
 		{tag: "full-fill", ops: fullFillInv()},
 		{tag: "full-reopen", reopen: true},
-		{tag: "full-heal", slot: 5, button: 0, mode: 0, badState: true},
+		{tag: "full-heal"},
 		{tag: "full-clone", slot: 1, button: 2, mode: 3},
 		{tag: "full-close", closeFirst: true},
 	}
@@ -692,14 +691,83 @@ func TestContainerClickParity(t *testing.T) {
 		d := newClickDriver(t, addr, name)
 		seq := int32(12)
 		opN := 0
+		cobble := stackKey(server.ItemStack{ID: world.ItemIDs["cobblestone"], Count: 64})
+		stone := stackKey(server.ItemStack{ID: world.ItemIDs["stone"], Count: 64})
+		// Read full content, including the cursor, after each reopen,
+		// clone and close. A stale state requests a resync but vanilla
+		// may still execute the click, so use a non-mutating click.
+		syncWindow := func(tag string, closed bool) {
+			// Cloning an empty chest slot cannot change the cursor, even
+			// if the server applies the stale-state action.
+			win, state, slot, mode, count := d.win, d.state, int16(5), int32(3), int32(63)
+			if closed {
+				// Window 0's empty crafting result is take-only.
+				win, state, slot, mode, count = 0, d.p0state, 0, 0, 46
+			}
+			var b protocol.Buffer
+			b.VarInt(win)
+			b.VarInt(state + 999)
+			b.Short(slot)
+			b.Byte(0)
+			b.VarInt(mode)
+			b.VarInt(0)
+			b.VarInt(0)
+			if err := d.pw.WritePacket(server.IDPlayClickContainerSB, b.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			fresh := false
+			settleUse(t, d.sink, func(pkts []usePkt) {
+				for _, p := range pkts {
+					if p.id != server.IDPlayContainerContent {
+						continue
+					}
+					r := protocol.NewPacketReader(p.data)
+					wid, e1 := r.VarInt()
+					_, e2 := r.VarInt()
+					n, e3 := r.VarInt()
+					if e1 != nil || e2 != nil || e3 != nil || wid != win {
+						continue
+					}
+					if n != count {
+						t.Fatalf("%s: %s window %d content has %d slots, want %d", name, tag, win, n, count)
+					}
+					for i := int32(0); i < n; i++ {
+						it, err := readSlotBB(r)
+						if err != nil {
+							t.Fatalf("%s: %s window %d slot %d: %v", name, tag, win, i, err)
+						}
+						if closed && i == 0 && !it.Empty() {
+							t.Fatalf("%s: %s crafting output is not empty: %s", name, tag, stackKey(it))
+						}
+						if !closed && i == int32(slot) && !it.Empty() {
+							t.Fatalf("%s: %s resync target is not empty: %s", name, tag, stackKey(it))
+						}
+					}
+					if _, err := readSlotBB(r); err != nil {
+						t.Fatalf("%s: %s window %d cursor: %v", name, tag, win, err)
+					}
+					fresh = true
+				}
+				d.foldPkts(pkts)
+			}, tag+"-sync")
+			if !fresh {
+				t.Fatalf("%s: %s had no fresh window %d content", name, tag, win)
+			}
+		}
 		snaps := make([]clickSnap, 0, len(steps))
 		for _, s := range steps {
 			switch {
 			case s.expectSetup:
 			case s.closeFirst:
 				d.close()
+				if s.tag == "ord-close" || s.tag == "full-close" {
+					syncWindow(s.tag, true)
+				}
 			case s.reopen:
-				d.reopen(8, -61, 0, seq, s.tag)
+				d.reopen(d.stationX, -61, 0, seq, s.tag)
+				if v := judgeUse(d.opened); !v.open || v.menu != 2 {
+					t.Fatalf("%s: %s did not reopen the chest (open=%v menu=%d)", name, s.tag, v.open, v.menu)
+				}
 				seq++
 			case len(s.ops) > 0:
 				for _, cmd := range s.ops {
@@ -710,8 +778,31 @@ func TestContainerClickParity(t *testing.T) {
 					}
 				}
 				d.fold()
+			case s.tag == "ord-heal" || s.tag == "full-heal":
+				syncWindow(s.tag, false)
 			default:
 				d.click(s.tag, s.slot, s.button, s.mode, s.w0, s.badState)
+				if s.tag == "ord-clone" || s.tag == "full-clone" {
+					syncWindow(s.tag, false)
+				}
+			}
+			switch s.tag {
+			case "ord-heal", "full-heal":
+				if d.snap.menu[1] != cobble || d.snap.carried != "-" {
+					t.Fatalf("%s: %s menu slot 1=%s cursor=%s", name, s.tag, d.snap.menu[1], d.snap.carried)
+				}
+			case "ord-clone", "full-clone":
+				if d.snap.menu[1] != cobble || d.snap.carried != cobble {
+					t.Fatalf("%s: %s menu slot 1=%s cursor=%s, want %s", name, s.tag, d.snap.menu[1], d.snap.carried, cobble)
+				}
+			case "ord-close":
+				if d.snap.carried != "-" || d.snap.p0[37] != cobble {
+					t.Fatalf("%s: %s cursor=%s hotbar.1=%s, want empty/%s", name, s.tag, d.snap.carried, d.snap.p0[37], cobble)
+				}
+			case "full-close":
+				if d.snap.carried != "-" || d.snap.p0[37] != stone {
+					t.Fatalf("%s: %s cursor=%s hotbar.1=%s, want empty/%s", name, s.tag, d.snap.carried, d.snap.p0[37], stone)
+				}
 			}
 			cp := clickSnap{carried: d.snap.carried, menu: map[int32]string{}, p0: map[int32]string{}}
 			for k, v := range d.snap.menu {
