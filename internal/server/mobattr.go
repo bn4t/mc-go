@@ -77,8 +77,9 @@ func summonAttrTouches(e *Entity, name string, init bool) {
 			e.AttrMods["follow_range"] = mods
 		}
 		mods["minecraft:random_spawn_bonus"] = attrMod{
-			value: 0.11485 * (rand.Float64() + rand.Float64() - 1),
-			op:    1, // add_multiplied_base
+			value:     0.11485 * (rand.Float64() + rand.Float64() - 1),
+			op:        1, // add_multiplied_base
+			permanent: true,
 		}
 	}
 	if name == "wither_skeleton" {
@@ -111,8 +112,9 @@ func summonAttrTouches(e *Entity, name string, init bool) {
 			e.AttrMods["knockback_resistance"] = mods
 		}
 		mods["minecraft:random_spawn_bonus"] = attrMod{
-			value: rand.Float64() * 0.05,
-			op:    0, // add_value
+			value:     rand.Float64() * 0.05,
+			op:        0, // add_value
+			permanent: true,
 		}
 	}
 	if rolls, ok := horseAttrRolls[name]; ok {

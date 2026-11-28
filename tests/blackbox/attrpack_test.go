@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -404,5 +405,87 @@ func TestAttrSavePackParity(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("leg %d:\n vanilla: %s\n mc-go  : %s", i, want[i], got[i])
 		}
+	}
+}
+
+// The saved spawn modifier must be present independently on each server;
+// equal empty captures are not evidence of parity. An NBT summon is the
+// control because it does not run bare-summon finalization.
+func TestSummonedSpawnBonusParity(t *testing.T) {
+	targets := requireBlackboxFiles(t, nil, map[string]string{
+		"ops.json": opsJSONFor("SpawnBonus"),
+	}, nil)
+	defer targets.cleanup()
+	for _, leg := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo}} {
+		t.Run(leg.name, func(t *testing.T) {
+			c, pr, pw := joinPlayBlackbox(t, leg.addr, "SpawnBonus")
+			defer c.Close()
+			awaitPlayReadyBlackbox(t, leg.name, c, pr, pw)
+			_ = c.SetDeadline(time.Time{})
+			sink := newChatSinkResolvedTP(pr, pw)
+			p := &scheduledProbeBB{t: t, pw: pw, sink: sink}
+			p.command("tick freeze")
+			p.command("gamerule do_mob_spawning false")
+			p.command("summon minecraft:pig 2 -60 2")
+			p.command("tag @e[type=minecraft:pig,sort=nearest,limit=1] add bonus_pig")
+			p.command("summon minecraft:zombie 5 -60 2")
+			p.command("tag @e[type=minecraft:zombie,sort=nearest,limit=1] add bonus_zombie")
+			p.command(`summon minecraft:pig 8 -60 2 {NoAI:1b,Tags:["bonus_control"],attributes:[{id:"minecraft:follow_range",base:16d}]}`)
+			for _, tag := range []string{"bonus_pig", "bonus_zombie", "bonus_control"} {
+				p.await("if entity @e[tag="+tag+",limit=1]", tag)
+			}
+
+			check := func(tag, attr, operation string, minimum, maximum float64, want bool) {
+				t.Helper()
+				target := "@e[tag=" + tag + ",limit=1]"
+				var row map[string]any
+				for _, line := range p.command("data get entity " + target + " attributes") {
+					if !strings.Contains(line, "data.entity.query") {
+						continue
+					}
+					value, ok := parseSNBT(line)
+					list, listOK := value.([]any)
+					if !ok || !listOK {
+						t.Fatalf("%s: incomplete attribute receipt: %q", tag, line)
+					}
+					for _, entry := range list {
+						m, ok := entry.(map[string]any)
+						if ok && m["id"] == "minecraft:"+attr {
+							if row != nil {
+								t.Fatalf("%s: duplicate attribute %s", tag, attr)
+							}
+							row = m
+						}
+					}
+				}
+				if row == nil {
+					t.Fatalf("%s: missing saved attribute %s", tag, attr)
+				}
+				mods, _ := row["modifiers"].([]any)
+				found := 0
+				for _, entry := range mods {
+					mod, ok := entry.(map[string]any)
+					if !ok || mod["id"] != "minecraft:random_spawn_bonus" {
+						continue
+					}
+					found++
+					amount, ok := hrNum(mod["amount"])
+					if !ok || math.IsNaN(amount) || math.IsInf(amount, 0) || amount < minimum || amount > maximum || mod["operation"] != operation {
+						t.Errorf("%s %s: invalid spawn modifier %v", tag, attr, mod)
+					}
+				}
+				count := 0
+				if want {
+					count = 1
+				}
+				if found != count {
+					t.Errorf("%s %s: saved spawn modifiers=%d, want %d: %v", tag, attr, found, count, row)
+				}
+			}
+			check("bonus_pig", "follow_range", "add_multiplied_base", -.11485, .11485, true)
+			check("bonus_zombie", "follow_range", "add_multiplied_base", -.11485, .11485, true)
+			check("bonus_zombie", "knockback_resistance", "add_value", 0, .05, true)
+			check("bonus_control", "follow_range", "", 0, 0, false)
+		})
 	}
 }
