@@ -53,6 +53,23 @@ func TestBlockDropParity(t *testing.T) {
 
 	itemType, _ := server.EntityTypeID("item")
 
+	// chunks records chunk_data receipts for the current server leg. A
+	// block in a queued but undelivered column can break before the
+	// client is paired with its drop; the actor may then collect it
+	// before the spawn ever reaches this connection.
+	var chunks map[[2]int]bool
+	noteChunk := func(p protocol.Packet) {
+		if p.ID != server.IDPlayChunkData {
+			return
+		}
+		r := protocol.NewPacketReader(p.Data)
+		cx, err1 := r.Int()
+		cz, err2 := r.Int()
+		if err1 == nil && err2 == nil {
+			chunks[[2]int{int(cx), int(cz)}] = true
+		}
+	}
+
 	// dig watches packets until the probe block turns to air, then
 	// keeps reading for a grace window to collect item entities. Chunk
 	// batches are acknowledged as they arrive — vanilla does not count
@@ -83,6 +100,7 @@ func TestBlockDropParity(t *testing.T) {
 				}
 				break
 			}
+			noteChunk(p)
 			switch p.ID {
 			case server.IDPlayKeepAliveCB:
 				var kb protocol.Buffer
@@ -150,6 +168,7 @@ func TestBlockDropParity(t *testing.T) {
 			if err != nil {
 				continue
 			}
+			noteChunk(p)
 			switch p.ID {
 			case server.IDPlayKeepAliveCB:
 				var kb protocol.Buffer
@@ -165,6 +184,7 @@ func TestBlockDropParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
+		chunks = map[[2]int]bool{}
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
@@ -190,6 +210,15 @@ func TestBlockDropParity(t *testing.T) {
 			// player at spawn out of reach of the probe.
 			sendCommand(t, pw, "tp @s 41.5 -60 "+strconv.Itoa(pos.Z)+".5 0 90")
 			ackBatches(c, pr, pw)
+			// The drop must be pairable when it spawns: wait for the
+			// probe column itself, not only for elapsed join time.
+			col := [2]int{pos.X >> 4, pos.Z >> 4}
+			for end := time.Now().Add(30 * time.Second); !chunks[col]; {
+				if time.Now().After(end) {
+					t.Fatalf("%s: chunk %v never arrived before the dig", p.name, col)
+				}
+				ackBatches(c, pr, pw)
+			}
 			sendDig(t, pw, 0, int32(pos.X), int32(pos.Y), int32(pos.Z), 1)
 			got := dig(c, pr, pw, pos, p.waitMs)
 			t.Logf("%s -> %v", p.name, got)
