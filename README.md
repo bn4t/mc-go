@@ -259,6 +259,11 @@ instant health, instant damage and saturation use tick durations (default one);
 finite/infinite active Health/Harm instances deliver on living ticks without an
 extra dose when stored. Direct potion doses remain a separate path, with direct
 saturation classification and broader effect mechanics still partial.
+In the tested zombie-villager cure, sampled effects retain their remaining
+duration on the replacement, and instant damage first pulses on its next living
+tick. Transferred zero-duration effects expire without a pulse; a tested hidden
+Speed effect is not carried. Movement-effect attribute transfer and other
+conversion paths remain partial.
 The tested village Bad Omen conversion sends the fresh Raid Omen effect with
 visible-particle, icon and blend flags. Native observations include runs with
 and without an additional no-blend refresh; its cause remains unverified.

@@ -130,20 +130,24 @@ func cureProgress(s *Server, e *Entity) int {
 	return progress
 }
 
-// finishCure replaces the zombie villager with a villager — vanilla's
-// convertTo restores the new entity from the old one's NBT save, so
-// position, NoAI, villagerdata, offers, equipment and the live
-// effects map all carry over (the wire shows the copied strength plus
-// the fresh nausea in the villager's first dirty resend). A villager
-// created from restored data always packs villagerDataFinalized —
-// readAdditionalSaveData forces it when VillagerData is present. The
-// pairing burst for the villager precedes the zombie's
-// remove_entities, matching vanilla's end-of-tick tracker order.
+// finishCure replaces the zombie villager with a villager. The measured
+// conversion carries the active effect instances before the zombie's
+// final effect tick, but not their hidden effects. The fresh villager's
+// effects first tick on its next living frame. The pairing burst precedes
+// the zombie's remove_entities, matching the observed tracker order.
 func (s *Server) finishCure(e *Entity) {
 	var effects map[int32]mobEffectInst
 	if e.Effects != nil {
 		effects = make(map[int32]mobEffectInst, len(e.Effects))
 		for k, inst := range e.Effects {
+			// The world clock has already advanced, but the source's
+			// effect tick is preempted by conversion. Preserve that
+			// remaining tick in the fresh body's absolute deadline.
+			if inst.expiry >= 0 {
+				inst.expiry++
+			}
+			inst.born = s.clock.count
+			inst.hidden = nil
 			effects[k] = inst
 		}
 	}

@@ -701,7 +701,10 @@ func (s *Server) mobEffectTickStep() {
 		}
 		changed := false
 		for id, inst := range ep.Effects {
-			if inst.expiry >= 0 && s.clock.count >= inst.expiry {
+			// A freshly created body has not had a living tick yet. Keep
+			// even a zero-duration instance until its first tick can
+			// remove it; it must not produce an effect pulse.
+			if inst.expiry >= 0 && s.clock.count >= inst.expiry && (entityTick || s.clock.count > inst.born) {
 				if inst.hidden != nil {
 					ep.Effects[id] = *inst.hidden
 					setNPCMovementEffectAttribute(ep, id, *inst.hidden)
