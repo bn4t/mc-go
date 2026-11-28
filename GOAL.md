@@ -21138,3 +21138,11 @@ Scope: test synchronization for these randomized oxidation samples, not server c
 - **Pinned:** On an immutable export, `TestCropGrowthParity` verified 46 initial block states on each server and passed all 24 original outcomes after 505 ticks per server, including the torchflower. The old wall-clock probe failed the torchflower comparison in the measured run; the cause of that individual random outcome is not proven by the unequal tick counts alone.
 
 Scope: the tested strip, light geometry and randomized converged-state sample, not equal random draws, timing parity or guaranteed convergence for every seed. This does not prove that a loaded-column predicate alone establishes simulation admission. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — equipment delta setup receipts (2026-11-28)
+
+- **Measured:** One of three unchanged mc-go runs captured the cobblestone setup delta followed by dirt during the first held-slot probe; vanilla passed all three. A separate diagnostic observed the cobblestone packet before the switch on both servers after the owner slots were populated and player frames advanced. The original failing capture did not timestamp its packets, so the diagnostic does not establish the exact cause of that run.
+- **Implemented:** The fixture retains observer traffic while establishing both clients' admission and arena positions, the owner's two hotbar updates, the observer's cobblestone delta and advancing player frames before switching. The original exact equipment and swap-event assertions remain; no server behavior changed.
+- **Pinned:** `TestPlayerEquipDeltaParity` passed three times per server on an immutable export and once per server with the same test overlay on commit `68e43d2`. Each run observed dirt, empty, empty-to-empty silence, the helmet delta and swap event 55, with the setup and player-frame receipts. Default and tagged test compilation passed.
+
+Scope: this two-client creative equipment fixture, not general player inventory synchronization or all load conditions. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
