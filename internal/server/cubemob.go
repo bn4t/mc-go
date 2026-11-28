@@ -93,9 +93,15 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 	if e.NoJumpDelay > 0 {
 		e.NoJumpDelay--
 	}
+	// Mob.serverAiStep runs the ordinary goal selector on the first
+	// entity frame and then on alternating (tickCount + entity ID)
+	// phases. KeepOnJumpingGoal only rearms wanted movement on those
+	// frames; CubeMobFloatGoal instead requires an update every tick.
+	goalFrame := e.TickCount <= 1 || (e.TickCount+e.ID)%2 == 0
 	// CubeMobAttackGoal: the targeting goals give a player inside 10
 	// blocks with |dy| <= 4 (or an iron golem); the heading locks on
-	// and the jump pace triples while the cube deals damage.
+	// and the jump pace triples while the cube deals damage. Its
+	// running goal requires an update every tick, unlike the move goal.
 	e.CubeAggro = false
 	if tx, ty, tz, ok := s.cubeTarget(e); ok {
 		_ = ty
@@ -118,9 +124,16 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 	e.HeadYaw = e.Yaw
 	ms := 0.2 + 0.1*float64(cubeSizeOf(e))
 	drive := speedMod * ms
-	if e.Grounded {
+	if !goalFrame && !inFluid {
+		// A consumed MOVE_TO leaves the control in WAIT. It clears
+		// forward input without stopping physical motion or advancing
+		// the grounded jump-delay countdown.
+		e.WalkZZA = 0
+		s.mobTravelStep(e, w, 0)
+	} else if e.Grounded {
+		due := e.CubeJumpDelay <= 0
 		e.CubeJumpDelay--
-		if e.CubeJumpDelay <= 0 {
+		if due {
 			d := cubeJumpDelayFor(e.ID, e.CubeJumpSeq, name)
 			e.CubeJumpSeq++
 			if e.CubeAggro {
@@ -151,9 +164,8 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 			s.mobTravelStep(e, w, 0)
 		}
 	} else {
-		// Airborne: MOVE_TO stays armed, so zza keeps being re-issued
-		// at the drive each tick — the air influence is
-		// getFlyingSpeed, a flat 0.02 for a mob.
+		// An armed airborne frame supplies the drive through the mob's
+		// flat 0.02 flying influence; WAIT frames above coast instead.
 		s.mobTravelStep(e, w, drive)
 	}
 	// wasOnGround edge after travel: a landing cube bursts

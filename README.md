@@ -84,6 +84,9 @@ player ticks during world freeze and emits the client collect animation.
 Measured contact
 physics now preserves tiny free movement, clips near-plane contacts and retains
 slime bounce support when collision leaves a small gap above the surface.
+For the tested dry, targetless slime and magma cube hops, movement input now
+alternates between goal-selector frames and coasting frames while the body is
+airborne. Fluid transitions and exact randomized jump delays remain unverified.
 Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
