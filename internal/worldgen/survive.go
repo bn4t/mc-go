@@ -181,21 +181,15 @@ func canSurvive(rg blockGetter, state world.Block, p BlockPos) bool {
 		return mayPlaceOn(name, cls, get(below))
 	}
 	if !surviveUnchecked[cls[0]] {
-		unsupportedSurviveMu.Lock()
-		UnsupportedSurvive[cls[0]] = true
-		unsupportedSurviveMu.Unlock()
+		if region, ok := rg.(*Region); ok && region.g != nil {
+			region.g.noteUnsupportedSurvive(cls[0])
+		}
 	}
 	return true
 }
 
 // surviveUnchecked are classes with no canSurvive override.
 var surviveUnchecked = map[string]bool{"Block": true, "PumpkinBlock": true, "RotatedPillarBlock": true, "PotentSulfurBlock": true}
-
-// UnsupportedSurvive collects block classes whose canSurvive is not
-// modeled yet (they report true).
-var UnsupportedSurvive = map[string]bool{}
-
-var unsupportedSurviveMu sync.Mutex
 
 func isWaterAt(b world.Block) bool { return inFluidTag(b, "water") }
 
@@ -291,7 +285,7 @@ type FuncGetter struct {
 }
 
 func (f FuncGetter) Block(x, y, z int32) world.Block { return f.Get(x, y, z) }
-func (f FuncGetter) at(p BlockPos) world.Block        { return f.Get(p[0], p[1], p[2]) }
+func (f FuncGetter) at(p BlockPos) world.Block       { return f.Get(p[0], p[1], p[2]) }
 func (f FuncGetter) rawBrightness(p BlockPos) int32 {
 	if f.Light == nil {
 		return 15

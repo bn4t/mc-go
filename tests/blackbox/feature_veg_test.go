@@ -272,8 +272,8 @@ func vegParity(t *testing.T, seed int64, areas []terrainArea, extra map[string]s
 	if len(worldgen.UnsupportedFeatures) > 0 {
 		t.Errorf("unsupported feature types placed nothing: %v", worldgen.UnsupportedFeatures)
 	}
-	if len(worldgen.UnsupportedSurvive) > 0 {
-		t.Errorf("canSurvive not modeled for: %v", worldgen.UnsupportedSurvive)
+	if unsupported := g.UnsupportedSurvive(); len(unsupported) > 0 {
+		t.Errorf("canSurvive not modeled for: %v", unsupported)
 	}
 	t.Logf("decoration order from %d probe precedences (%d unmatched columns)", edgeTotal, skipTotal)
 	t.Logf("%d chunks compared, %d feature-written cells; %d order-dependent cells, %d fluid post-processing cells accepted",

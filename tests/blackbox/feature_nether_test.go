@@ -436,8 +436,8 @@ func nethParity(t *testing.T, c nethCase) {
 	if len(worldgen.UnsupportedFeatures) > 0 {
 		t.Errorf("unsupported feature types placed nothing: %v", worldgen.UnsupportedFeatures)
 	}
-	if len(worldgen.UnsupportedSurvive) > 0 {
-		t.Errorf("canSurvive not modeled for: %v", worldgen.UnsupportedSurvive)
+	if unsupported := g.UnsupportedSurvive(); len(unsupported) > 0 {
+		t.Errorf("canSurvive not modeled for: %v", unsupported)
 	}
 	var got []string
 	for n, v := range counts {

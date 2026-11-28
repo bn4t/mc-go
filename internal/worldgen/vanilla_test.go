@@ -462,5 +462,5 @@ func TestFeaturesVsVanillaRegion(t *testing.T) {
 		}
 	}
 	t.Logf("%d order-dependent cells accepted", orderOK)
-	t.Logf("%d/%d chunks bad; unsupported features %v survive %v; kinds %v", bad, len(inner), UnsupportedFeatures, UnsupportedSurvive, kinds)
+	t.Logf("%d/%d chunks bad; unsupported features %v survive %v; kinds %v", bad, len(inner), UnsupportedFeatures, g.UnsupportedSurvive(), kinds)
 }

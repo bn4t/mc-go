@@ -1,6 +1,7 @@
 package worldgen
 
 import (
+	"maps"
 	"sync"
 
 	"mc-go/internal/world"
@@ -20,11 +21,13 @@ type Generator struct {
 	mu         sync.Mutex
 	biomeCache map[[2]int32][]string
 
-	featOnce        sync.Once
-	steps           []stepFeatures
-	featMu          sync.Mutex
-	placedCache     map[string]*placedFeature
-	configuredCache map[string]*configuredFeature
+	featOnce           sync.Once
+	steps              []stepFeatures
+	featMu             sync.Mutex
+	placedCache        map[string]*placedFeature
+	configuredCache    map[string]*configuredFeature
+	surviveMu          sync.Mutex
+	unsupportedSurvive map[string]bool
 
 	// Structures enables the structure stages (generate-structures):
 	// starts and references, the beardifier and piece placement.
@@ -40,6 +43,24 @@ type Generator struct {
 	runtimeFlatBiome  string
 	runtimeSeaLevel   int32
 	runtimeSeaSet     bool
+}
+
+// UnsupportedSurvive returns the block classes whose survival checks were not
+// modeled during this generator's work. Live-level checks and other generators
+// do not contribute to this diagnostic.
+func (g *Generator) UnsupportedSurvive() map[string]bool {
+	g.surviveMu.Lock()
+	defer g.surviveMu.Unlock()
+	return maps.Clone(g.unsupportedSurvive)
+}
+
+func (g *Generator) noteUnsupportedSurvive(class string) {
+	g.surviveMu.Lock()
+	defer g.surviveMu.Unlock()
+	if g.unsupportedSurvive == nil {
+		g.unsupportedSurvive = make(map[string]bool)
+	}
+	g.unsupportedSurvive[class] = true
 }
 
 // seaLevel is ChunkGenerator.getSeaLevel: the noise settings' sea level, or
