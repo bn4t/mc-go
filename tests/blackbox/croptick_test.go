@@ -10,19 +10,18 @@ import (
 )
 
 // TestCropGrowthParity drives the random-tick crop family end to end:
-// probes are planted with the sampler frozen (random_tick_speed 0), the
-// speed is cranked high so every roll converges, the sampler is frozen
-// again, and each probe is read back with `execute if block`. Since the
-// mechanics are probabilistic the comparison pins the converged state —
-// max age, farmland moisture end-state, dirt/nylium reversion, turf
-// spread — which is identical on both servers regardless of draw order.
+// probes are planted with random ticks disabled and the world frozen.
+// Both servers then run the same measured tick window at high random-tick
+// speed before each probe is read back with `execute if block`. The test
+// checks the expected converged states, not random draw order or wall time.
 func TestCropGrowthParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, map[string]string{
 		// The probe strip spans chunks 1-6; the player sits at chunk 3,
 		// so distance 3 covers every probe while keeping the saturated
 		// tick loop cheap on both servers (hits per cell = elapsed
 		// ticks, and slow ticks are the bottleneck here).
-		"simulation-distance": "3",
+		"simulation-distance":            "3",
+		"command-spam-threshold-seconds": "0",
 	}, map[string]string{
 		"ops.json": opsJSONFor("P"),
 	}, func(s *server.Server) {
@@ -32,6 +31,7 @@ func TestCropGrowthParity(t *testing.T) {
 
 	setup := []string{
 		`gamerule random_tick_speed 0`,
+		`tick freeze`,
 		`gamerule advance_weather false`,
 		`weather clear`,
 		// Wheat on watered farmland -> age 7, moisture pinned at 7.
@@ -136,65 +136,130 @@ func TestCropGrowthParity(t *testing.T) {
 		{"open grass keeps turf", "104 -61 44 minecraft:grass_block"},
 	}
 
-	run := func(addr string) []string {
+	run := func(name, addr string) []string {
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
+		_ = c.SetDeadline(time.Now().Add(60 * time.Second))
+		drainToJoinBlackbox(t, name, pr)
+		awaitPlayReadyBlackbox(t, name, c, pr, pw)
 		sendClientInformation(t, pw)
-		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
-		// Drain the join chunk stream before commands.
-		time.Sleep(4 * time.Second)
-		sink.take()
-		for _, cmd := range setup {
+		drain := newChatSinkResolvedTP(pr, pw)
+		drain.mu.Lock()
+		drain.cap = 1 << 20
+		drain.mu.Unlock()
+		sink := &copperCapture{sink: drain}
+		for _, cmd := range setup[:2] {
 			sendCommand(t, pw, cmd)
 		}
-		time.Sleep(400 * time.Millisecond)
 		sendCommand(t, pw, `tp @s 62.5 -60 44.5`)
+
+		// Place only after the whole probe strip is resident. Setup at the
+		// spawn position can leave distant setblock commands unapplied.
+		deadline := time.Now().Add(60 * time.Second)
+		for attempt := 0; ; attempt++ {
+			for cx := 1; cx <= 6; cx++ {
+				for cz := 2; cz <= 3; cz++ {
+					sendCommand(t, pw, fmt.Sprintf("execute if loaded %d -60 %d run say CROPLOAD%dX%d", cx*16+8, cz*16+8, cx, cz))
+				}
+			}
+			end := fmt.Sprintf("CROPLOADED%d", attempt)
+			sendCommand(t, pw, "say "+end)
+			lines := sink.wait(t, name+" crop columns", 30*time.Second, func(line string) bool {
+				return copperSaid(line, end)
+			})
+			var missing []string
+			for cx := 1; cx <= 6; cx++ {
+				for cz := 2; cz <= 3; cz++ {
+					if !structureSaidBB(lines, fmt.Sprintf("CROPLOAD%dX%d", cx, cz)) {
+						missing = append(missing, fmt.Sprintf("%d,%d", cx, cz))
+					}
+				}
+			}
+			if len(missing) == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: crop columns not loaded: %v", name, missing)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		var initial []string
+		for _, cmd := range setup[2:] {
+			sendCommand(t, pw, cmd)
+			if spec, ok := strings.CutPrefix(cmd, "setblock "); ok {
+				initial = append(initial, spec)
+			}
+		}
 		sendCommand(t, pw, `gamerule random_tick_speed 4096`)
-		// The window: hits per cell equal elapsed ticks, not the speed
-		// value, so mc-go's slower saturated tick needs real wall-clock
-		// time to converge; vanilla converges far earlier and idles.
-		// Keepalives and teleports are answered by the sink goroutine.
-		time.Sleep(45 * time.Second)
-		sendCommand(t, pw, `gamerule random_tick_speed 0`)
-		time.Sleep(500 * time.Millisecond)
-		sink.take()
+		for i, spec := range initial {
+			sendCommand(t, pw, fmt.Sprintf("execute if block %s run say CROPINIT%d", spec, i))
+		}
+		sendCommand(t, pw, `execute if entity @s[x=62.5,y=-60,z=44.5,distance=..0.01] run say CROPPOS`)
+		sendCommand(t, pw, "gamerule random_tick_speed")
+		sendCommand(t, pw, "tick query")
+		sendCommand(t, pw, "say CROPREADY")
+		lines := sink.wait(t, name+" crop setup", 30*time.Second, func(line string) bool {
+			return copperSaid(line, "CROPREADY")
+		})
+		for i, spec := range initial {
+			if !structureSaidBB(lines, fmt.Sprintf("CROPINIT%d", i)) {
+				t.Fatalf("%s: missing initial crop state %s", name, spec)
+			}
+		}
+		if !structureSaidBB(lines, "CROPPOS") {
+			t.Fatalf("%s: crop player position not established", name)
+		}
+		rule, frozen := false, false
+		for _, line := range lines {
+			if !strings.HasPrefix(line, fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)) {
+				continue
+			}
+			key, args, ok := componentArgs(line)
+			if ok {
+				rule = rule || key == "commands.gamerule.query" && len(args) == 2 && args[0] == "random_tick_speed" && args[1] == "4096"
+				frozen = frozen || key == "commands.tick.status.frozen"
+			}
+		}
+		if !rule || !frozen {
+			t.Fatalf("%s: crop setup speed or frozen state missing: rule=%v frozen=%v", name, rule, frozen)
+		}
+		t.Logf("%s: verified %d initial crop states, player position, rule and frozen state", name, len(initial))
+
+		// A 45-second window advanced 901 vanilla ticks but only 96 mc-go
+		// ticks in the measured run. Give both legs five completed 101-tick
+		// windows; actual draws remain random and may still vary by seed.
+		for i := 0; i < 5; i++ {
+			copperSprintTicks(t, pw, sink, 100)
+		}
 
 		var out []string
 		for i, p := range probes {
-			sendCommand(t, pw, fmt.Sprintf("execute if block %s run say ZC-ok-%d", p.spec, i))
-			sendCommand(t, pw, fmt.Sprintf("execute unless block %s run say ZC-miss-%d", p.spec, i))
-			sendCommand(t, pw, fmt.Sprintf("say ZMK%d", i))
-			marker := fmt.Sprintf("ZMK%d", i)
-			hit := "none"
-			deadline := time.Now().Add(4 * time.Second)
-		probe:
-			for time.Now().Before(deadline) {
-				for _, line := range sink.take() {
-					if strings.Contains(line, marker) {
-						break probe
-					}
-					if strings.Contains(line, fmt.Sprintf("ZC-ok-%d", i)) {
-						hit = "hit"
-					}
-					if strings.Contains(line, fmt.Sprintf("ZC-miss-%d", i)) {
-						hit = "miss"
-					}
-				}
-				time.Sleep(40 * time.Millisecond)
+			yes, no, end := fmt.Sprintf("CROPYES%d", i), fmt.Sprintf("CROPNO%d", i), fmt.Sprintf("CROPEND%d", i)
+			sendCommand(t, pw, fmt.Sprintf("execute if block %s run say %s", p.spec, yes))
+			sendCommand(t, pw, fmt.Sprintf("execute unless block %s run say %s", p.spec, no))
+			sendCommand(t, pw, "say "+end)
+			lines := sink.wait(t, name+" crop probe "+p.name, 30*time.Second, func(line string) bool {
+				return copperSaid(line, end)
+			})
+			hit, miss := structureSaidBB(lines, yes), structureSaidBB(lines, no)
+			if hit == miss {
+				t.Fatalf("%s: crop probe %q returned hit=%v miss=%v", name, p.name, hit, miss)
 			}
-			out = append(out, hit)
+			if hit {
+				out = append(out, "hit")
+			} else {
+				out = append(out, "miss")
+			}
 		}
 		return out
 	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
+	want := run("vanilla", targets.vanilla)
+	got := run("mc-go", targets.mcgo)
 	for i, p := range probes {
 		t.Logf("%-34s vanilla=%s mcgo=%s", p.name, want[i], got[i])
-		if want[i] != got[i] {
-			t.Errorf("probe %q: vanilla %s, mc-go %s", p.name, want[i], got[i])
+		if want[i] != "hit" || got[i] != "hit" {
+			t.Errorf("probe %q: vanilla %s, mc-go %s; each should hit", p.name, want[i], got[i])
 		}
 	}
 }
