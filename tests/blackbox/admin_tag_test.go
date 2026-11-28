@@ -85,17 +85,46 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		c, pr, pw := joinPlayBlackbox(t, addr, "P")
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
+		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		sink := newChatSink(pr, pw)
+		sink.cap = 1 << 20
+		// P must be admitted before Q joins, or P can miss Q's join
+		// broadcast entirely. A receipt from Q alone cannot establish it.
+		sendCommand(t, pw, `tellraw P "AdminTagIssuerReady"`)
+		_ = waitForMarker(t, sink, "AdminTagIssuerReady", 15*time.Second)
 		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
 		defer c2.Close()
 		_ = c2.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
 		sink2 := newChatSink(pr2, pw2)
 		sink2.cap = 1 << 20
+		sendCommand(t, pw, `tellraw Q "AdminTagTargetReady"`)
+		_ = waitForMarker(t, sink2, "AdminTagTargetReady", 15*time.Second)
 		sendCommand(t, pw, `tellraw P "AdminTagReady"`)
-		_ = waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
+		joinSetup := waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
+		joined := func() bool {
+			for _, line := range joinSetup {
+				if _, ok := componentTree(line, true); !ok {
+					continue
+				}
+				key, args, ok := componentArgs(line)
+				if !ok || key != "multiplayer.player.joined" || len(args) != 1 {
+					continue
+				}
+				if player, ok := args[0].(map[string]any); ok && player["text"] == "Q" {
+					return true
+				}
+			}
+			return false
+		}
+		joinDeadline := time.Now().Add(15 * time.Second)
+		for !joined() && time.Now().Before(joinDeadline) {
+			time.Sleep(10 * time.Millisecond)
+			joinSetup = append(joinSetup, sink.take()...)
+		}
+		if !joined() {
+			t.Fatalf("%s P did not observe Q joining: %s", addr, sink.health())
+		}
 		if operatorTarget {
 			sendCommand(t, pw, "op Q")
 			sendCommand(t, pw, `tellraw Q "AdminTagOperatorTargetReady"`)

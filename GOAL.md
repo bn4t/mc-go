@@ -21210,3 +21210,11 @@ Scope: the tested pig, destination and selector bands, not every transfer, ticke
 - **Pinned:** `TestContainerClickParity`, `TestDoubleChestMenuParity`, `TestEnderChestParity` and `TestSurvivalClickRestrictions` each passed twice on both servers in a hash-verified overlay. A subsequent overlay also passed `TestEnderChestParity` twice with exact fresh planks and cobblestone contents after reopen and replacement.
 
 Scope: these chest, ender-chest and cursor fixtures, not every menu or the cause of an earlier intermittent menu-open timeout. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — kick fixture join receipt (2026-11-28)
+
+- **Measured:** In a full-suite attempt, mc-go delivered Q's join broadcast after P's setup marker and alongside the first scoreboard command's feedback; vanilla's corresponding capture contained only the scoreboard feedback. The previous fixture did not wait for that broadcast.
+- **Implemented:** Establish P's admission before Q connects, witness Q's own readiness, and retain P's setup packets until the typed Q join broadcast arrives. Preserve the original command feedback, stored-result and disconnect comparisons. No server behavior changed.
+- **Pinned:** `TestAdminTagParity`, `TestKickExecuteStoreParity` and `TestKickOperatorTargetParity` each passed twice on both servers in tagged mode; `TestKickExecuteStoreParity` also passed in default mode. Both test binaries compiled from an immutable export with the owned test-file overlay hash checked.
+
+Scope: the two-player admission and kick fixtures, not all command ordering or join timing. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
