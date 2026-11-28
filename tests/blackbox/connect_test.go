@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,40 +25,48 @@ func TestConnectParity(t *testing.T) {
 	}, nil)
 	defer targets.cleanup()
 
+	serial := 0
 	probe := func(pw *protocol.Writer, sink *chatSink, spec string, i int) string {
-		sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZB-ok-%d", spec, i))
-		sendCommand(t, pw, fmt.Sprintf("execute unless %s run say ZB-miss-%d", spec, i))
-		sendCommand(t, pw, fmt.Sprintf("say ZBK%d", i))
-		hit := "none"
-		deadline := time.Now().Add(8 * time.Second)
+		serial++
+		yes := fmt.Sprintf("ZB-ok-%d-%d", i, serial)
+		no := fmt.Sprintf("ZB-miss-%d-%d", i, serial)
+		end := fmt.Sprintf("ZBK-%d-%d", i, serial)
+		sendCommand(t, pw, fmt.Sprintf("execute if %s run say %s", spec, yes))
+		sendCommand(t, pw, fmt.Sprintf("execute unless %s run say %s", spec, no))
+		sendCommand(t, pw, "say "+end)
+		var lines []string
+		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
-			for _, line := range sink.take() {
-				if strings.Contains(line, fmt.Sprintf("ZBK%d", i)) {
-					return hit
+			lines = append(lines, sink.take()...)
+			if structureSaidBB(lines, end) {
+				hit, miss := structureSaidBB(lines, yes), structureSaidBB(lines, no)
+				if hit == miss {
+					t.Fatalf("probe %q has ambiguous answer hit=%v miss=%v", spec, hit, miss)
 				}
-				if strings.Contains(line, fmt.Sprintf("ZB-ok-%d", i)) {
-					hit = "hit"
+				if hit {
+					return "hit"
 				}
-				if strings.Contains(line, fmt.Sprintf("ZB-miss-%d", i)) {
-					hit = "miss"
-				}
+				return "miss"
 			}
-			time.Sleep(40 * time.Millisecond)
+			time.Sleep(20 * time.Millisecond)
 		}
-		return hit
+		t.Fatalf("probe %q missing receipt: %s", spec, sink.health())
+		return ""
 	}
 
 	run := func(addr string) []string {
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		sink := newChatSinkTP(pr, pw)
-		if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
-			t.Fatal(err)
-		}
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
 
 		var results []string
-		mark := func(name, got string) { results = append(results, name+"="+got) }
+		mark := func(name, got string) {
+			results = append(results, name+"="+got)
+			if got == "miss" || got == "?" {
+				t.Errorf("%s: %s=%s", addr, name, got)
+			}
+		}
 
 		// probeShape resolves a stair's shape prop on the wire.
 		probeShape := func(pw *protocol.Writer, sink *chatSink, x, y, z int32, i int) string {
@@ -72,13 +79,27 @@ func TestConnectParity(t *testing.T) {
 		}
 
 		sendCommand(t, pw, "gamemode creative @s")
-		// Vanilla's /fill refuses unloaded chunks: land the player in
-		// the region before writing pads.
+		// Vanilla's /fill refuses unloaded chunks. Observe every column
+		// in the pad before writing it, not just the player's arrival.
 		sendCommand(t, pw, "tp @s 96.5 -59 88.5")
-		time.Sleep(500 * time.Millisecond)
-		sendCommand(t, pw, "fill 92 -60 78 126 -60 96 stone")
-		sendCommand(t, pw, "fill 92 -59 78 126 -59 96 air")
-		time.Sleep(400 * time.Millisecond)
+		deadline := time.Now().Add(60 * time.Second)
+		for _, x := range []int{92, 96, 112} {
+			for _, z := range []int{78, 80, 96} {
+				for probe(pw, sink, fmt.Sprintf("loaded %d -60 %d", x, z), 90) != "hit" {
+					if time.Now().After(deadline) {
+						t.Fatalf("%s: pad column %d,%d was not loaded", addr, x, z)
+					}
+					time.Sleep(50 * time.Millisecond)
+				}
+			}
+		}
+		sendCommand(t, pw, "fill 92 -60 78 126 -60 101 stone")
+		sendCommand(t, pw, "fill 92 -59 78 126 -59 101 air")
+		for _, cell := range [][2]int{{96, 96}, {97, 96}, {108, 96}, {100, 100}, {120, 80}} {
+			if probe(pw, sink, fmt.Sprintf("block %d -60 %d minecraft:stone", cell[0], cell[1]), 91) != "hit" {
+				t.Fatalf("%s: support at %d,-60,%d is not stone", addr, cell[0], cell[1])
+			}
+		}
 
 		// Leg A: two adjacent setblock fences connect both ways — the
 		// second write flips the first fence's prop via updateShape,

@@ -21178,3 +21178,11 @@ Scope: these controlled distance and idle fixtures, not the unobserved original 
 - **Pinned:** `TestCorpseTrackingParity` checks the actual pig ID and UUID through nearby movement, a new observer, range exit and return, retirement at tick 20 and a post-retirement revisit, with a living sheep control. The unchanged mc-go leg unpaired early; the candidate passed three repetitions on both servers. `TestDeathTimeParity` independently checks events and removal over 19 and 20 stepped ticks, rejecting an early-removal mutation. Tracking and dying-entity save/restart controls passed.
 
 Scope: the tested admitted pig and sheep control, not all dying entity types, dormant bodies or every observer transition. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — connection fixture support receipts (2026-11-28)
+
+- **Measured:** The original connection probe twice reported multiple vanilla placement misses. A diagnostic observed the relevant support blocks were not stone on vanilla, despite loaded-column, player-position, held-item and interaction-ack receipts; mc-go's corresponding supports were stone. The diagnostic does not establish why the original fill failed.
+- **Implemented:** Wait for every pad column, extend the pad to cover the stair placement, and witness the action supports. Use distinct exact command receipts and require each server to satisfy the original expected results independently. No server behavior changed.
+- **Pinned:** `TestConnectParity` passed twice on both servers in a hash-verified immutable overlay. The original fixture reproduced its placement misses on vanilla.
+
+Scope: these fence, chest, wall and stair fixtures, not all connection rules or the cause of the original fill failure. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
