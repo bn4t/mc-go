@@ -8,6 +8,7 @@ import (
 	"mc-go/internal/data"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
+	"mc-go/internal/worldgen"
 )
 
 // Game modes (Join Game byte values).
@@ -1098,6 +1099,44 @@ func (s *Server) dropInventory(sess *Session) {
 	_ = s.sendContainerContent(sess)
 }
 
+// possibleToRespawnIn checks one cell of a generic forced respawn point.
+func possibleToRespawnIn(block world.Block) bool {
+	if !worldgen.IsSolid(block) && !worldgen.IsLiquid(block) {
+		return true
+	}
+	for _, class := range worldgen.BlockClasses(bstate(block)) {
+		switch class {
+		case "AbstractBannerBlock", "BasePressurePlateBlock", "SignBlock":
+			return true
+		}
+	}
+	return false
+}
+
+func (d *dimension) forcedRespawnBlock(pos world.Pos) world.Block {
+	// The packed-position limit reserves 90 chunks for generation around a read.
+	const maxChunk = (33554431 >> 4) - 90
+	cx, cz := pos.X>>4, pos.Z>>4
+	if pos.Y < d.minY || pos.Y >= d.minY+d.height ||
+		max(-cx, cx, -cz, cz) > maxChunk {
+		return world.Air
+	}
+	return d.w.GetBlock(pos)
+}
+
+func (d *dimension) forcedDeathRespawnY(pos world.Pos) (float64, bool) {
+	feet := d.forcedRespawnBlock(pos)
+	// Bed and anchor stand-up searches are separate from generic forced spawn.
+	if (d.name == dimOverworld && isBedBlock(feet)) ||
+		(d.name == dimNether && bstate(feet) == "respawn_anchor") {
+		return float64(pos.Y), true
+	}
+	if !possibleToRespawnIn(feet) || !possibleToRespawnIn(d.forcedRespawnBlock(posAbove(pos, 1))) {
+		return 0, false
+	}
+	return float64(pos.Y) + 0.1, true
+}
+
 // respawnPlayer resets survival state and re-syncs the client: the
 // Respawn packet, a fresh position, health, inventory, and the chunk
 // window around the personal or default world spawn.
@@ -1132,9 +1171,21 @@ func (s *Server) respawnPlayer(sess *Session) {
 	// it can also live in another dimension.
 	spawn := sess.respawnPoint()
 	dest := s.dimensionByName(spawn.Dimension)
-	var x, y, z float64
+	var x, z float64
+	y := float64(spawn.Pos[1])
+	missing := false
+	if dest != nil && spawn.Forced {
+		pos := world.Pos{X: spawn.Pos[0], Y: spawn.Pos[1], Z: spawn.Pos[2]}
+		var valid bool
+		y, valid = dest.forcedDeathRespawnY(pos)
+		if !valid {
+			missing = true
+			sess.setRespawnPoint(playerRespawnPoint{})
+			dest = nil
+		}
+	}
 	if dest != nil {
-		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
+		x, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[2])+0.5
 	} else {
 		effective := s.effectiveDefaultSpawnOwned()
 		dest = s.defaultSpawnDimension(effective.dimension)
@@ -1143,6 +1194,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 	}
 	sendArrival := func() {
 		_ = s.sendAbilities(sess)
+		if missing {
+			_ = s.sendGameEvent(sess, 0, 0)
+		}
 		_ = s.sendRespawn(sess, dest, 0, 0)
 		_ = s.sendSyncPos(sess, x, y, z)
 		_ = s.sendDefaultSpawn(sess)

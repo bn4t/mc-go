@@ -496,6 +496,10 @@ dimension when that level is loaded. Returning players resume their saved
 dimension and position. After death, players without a personal spawn search
 from the effective default spawn in its configured dimension.
 
+A command-set personal spawn in ordinary terrain checks the feet and head
+cells on death. A blocked point is cleared, the client receives the missing
+spawn notice, and the player uses the effective default spawn.
+
 Fresh Overworld players in Survival, Creative and Spectator search for a
 standable column around the stored spawn. `minecraft:respawn_radius` and the
 nearest world border edge limit that search. Adventure checks the stored

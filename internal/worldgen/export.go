@@ -110,6 +110,9 @@ func CanBeReplaced(b world.Block) bool { return isReplaceable(b) }
 // IsSolid is the legacy BlockState.isSolid().
 func IsSolid(b world.Block) bool { return isSolidState(b) }
 
+// IsLiquid reports whether the block state itself is liquid.
+func IsLiquid(b world.Block) bool { return isLiquidState(b) }
+
 // Support types for FaceSturdy (SupportType FULL, CENTER, RIGID).
 const (
 	SupportFull = iota

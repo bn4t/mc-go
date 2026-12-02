@@ -45,7 +45,6 @@ func dirTo2D(d int) int32 {
 	return -1
 }
 
-
 // setOrientation is StructurePiece.setOrientation: south mirrors
 // left-right, west mirrors and turns clockwise, east turns clockwise.
 func (p *vpBase) setOrientation(d int) {
@@ -79,8 +78,6 @@ func loadVPBase(t map[string]any) (vpBase, error) {
 	}
 	return b, nil
 }
-
-
 
 func (p *vpBase) worldX(x, z int32) int32 {
 	switch p.ori {
@@ -116,7 +113,6 @@ func (p *vpBase) worldZ(x, z int32) int32 {
 func (p *vpBase) worldPos(x, y, z int32) BlockPos {
 	return BlockPos{p.worldX(x, z), p.worldY(y), p.worldZ(x, z)}
 }
-
 
 // placeBlock is StructurePiece.placeBlock: the local position mapped,
 // clipped to box, the state mirrored and rotated by the orientation.
@@ -237,9 +233,7 @@ func (p *vpBase) maybeGenerateBlock(c *PieceContext, bb BoundingBox, r Random, c
 	}
 }
 
-
-// isLiquidState is BlockState.liquid: a LiquidBlock (water or lava
-// block, not a waterlogged one).
+// isLiquidState is the measured BlockState.liquid flag.
 func isLiquidState(b world.Block) bool { return props(b)&(1<<bpLiquidBlock) != 0 }
 
 // fillColumnDown is StructurePiece.fillColumnDown: st written from the
@@ -254,7 +248,6 @@ func (p *vpBase) fillColumnDown(c *PieceContext, st world.Block, x, y, z int32, 
 		wp[1]--
 	}
 }
-
 
 // createChest is the local-coordinate createChest.
 func (p *vpBase) createChest(c *PieceContext, bb BoundingBox, r Random, x, y, z int32, table string) bool {
@@ -274,4 +267,3 @@ func (p *vpBase) createDispenser(c *PieceContext, bb BoundingBox, r Random, x, y
 	}
 	return true
 }
-

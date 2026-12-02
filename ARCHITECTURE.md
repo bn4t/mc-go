@@ -1008,6 +1008,15 @@ level up to 100 and the respawn packet reports the new body's zero experience.
 Post-health XP refresh, permission and command refresh, and the exact ordering
 of the remaining inventory and tracking packets need separate coverage.
 
+An ordinary forced personal point checks its feet and head states. The check
+uses legacy solidity and the block's liquid flag. Signs, banners and pressure
+plates have their own acceptance rule. A valid point uses offsets
+`(0.5, 0.1, 0.5)` and the saved angles, including outside the border. A rejected
+point in a known dimension clears the personal record and emits the missing
+spawn event between Abilities and Respawn, then uses the effective default
+spawn. Beds and anchors have their own stand-up and charge rules, which need
+separate coverage.
+
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game
 and Change Difficulty. The native save captures them under the rules lock
