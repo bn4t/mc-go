@@ -51,12 +51,9 @@ func TestSpawnLocalPositionSourceFrame(t *testing.T) {
 	if r := s.runSpawnpoint("SpawnEditor", []string{"@s", "^", "^", "^1"}); r.fail != nil {
 		t.Fatalf("local spawnpoint: %+v", r)
 	}
-	editor.posMu.Lock()
-	got := editor.spawnPos
-	set := editor.hasSpawnPos
-	editor.posMu.Unlock()
-	if !set || got != [3]int{8, -60, 9} {
-		t.Fatalf("spawnpoint local = %v set%v, want 8,-60,9", got, set)
+	point := editor.respawnPoint()
+	if point.Dimension != dimOverworld || point.Pos != [3]int{8, -60, 9} || !point.Forced {
+		t.Fatalf("spawnpoint local = %+v, want forced overworld point at 8,-60,9", point)
 	}
 	if r := s.runSetWorldSpawn("SpawnEditor", []string{"^", "^", "^1", "45", "0"}); r.fail != nil {
 		t.Fatalf("local setworldspawn: %+v", r)
@@ -75,9 +72,7 @@ func TestSpawnLocalPositionSourceFrame(t *testing.T) {
 	if r := s.runExecute("SpawnEditor", strings.Fields("positioned 8.5 -60 10.5 rotated 180 0 run spawnpoint @s ^ ^ ^1")); r.fail != nil {
 		t.Fatalf("execute-frame spawnpoint: %+v", r)
 	}
-	editor.posMu.Lock()
-	got = editor.spawnPos
-	editor.posMu.Unlock()
+	got := editor.respawnPoint().Pos
 	if got != [3]int{8, -60, 9} {
 		t.Fatalf("execute-frame spawnpoint = %v, want 8,-60,9", got)
 	}

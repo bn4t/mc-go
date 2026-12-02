@@ -211,22 +211,15 @@ func (s *Server) showEndCredits(sess *Session) {
 // portal): its respawn point, else the world spawn.
 func (s *Server) returnThroughEnd(sess *Session) {
 	sess.wonGame = false
-	overworld := s.dims[dimOverworld]
-	sess.posMu.Lock()
-	hasSpawn, spawnPos, spawnDim := sess.hasSpawnPos, sess.spawnPos, sess.spawnDim
-	spawnYaw, spawnPitch := sess.spawnYaw, sess.spawnPitch
-	sess.posMu.Unlock()
-	dest := overworld
+	spawn := sess.respawnPoint()
+	dest := s.dimensionByName(spawn.Dimension)
 	var x, y, z float64
-	var yaw, pitch float32
-	if hasSpawn {
-		if d, ok := s.dims[spawnDim]; ok {
-			dest = d
-		}
-		x, y, z = float64(spawnPos[0])+0.5, float64(spawnPos[1]), float64(spawnPos[2])+0.5
-		yaw, pitch = spawnYaw, spawnPitch
+	if dest != nil {
+		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	} else {
+		dest = s.dims[dimOverworld]
+		spawn.Yaw, spawn.Pitch = 0, 0
 		x, y, z = s.playerSpawn()
 	}
-	s.changeDimensionSync(sess, dest, x, y, z, yaw, pitch, 0, 0, 0, -1)
+	s.changeDimensionSync(sess, dest, x, y, z, spawn.Yaw, spawn.Pitch, 0, 0, 0, -1)
 }

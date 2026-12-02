@@ -2355,6 +2355,9 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	// dimension resource loc, and the always-on counters and flags.
 	m["DataVersion"] = int32(4903)
 	m["Dimension"] = sess.dimName()
+	if respawn := sess.respawnPoint().saveNBT(); respawn != nil {
+		m["respawn"] = respawn
+	}
 	m["FallFlying"] = int8(0)
 	m["Score"] = int32(0)
 	m["SleepTimer"] = int16(sess.sleepTicks.Load())

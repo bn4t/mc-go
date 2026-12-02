@@ -5,7 +5,6 @@ package blackbox
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -18,17 +17,7 @@ import (
 
 func checkSavedZeroHeightPosition(t *testing.T, worldDir, name string, want [3]float64) {
 	t.Helper()
-	uuid := server.DashUUID(server.OfflineUUID(name))
-	f, err := os.Open(filepath.Join(worldDir, "players", "data", uuid+".dat"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	root, err := readGzipNBTBlackbox(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	compound, _ := root.(map[string]any)
+	compound := readPlayerSaveNBT(t, worldDir, name)
 	pos, _ := compound["Pos"].(nbt.List)
 	if compound["Dimension"] != "minecraft:overworld" || pos.Elem != nbt.TagDouble || !slices.Equal(pos.Items, []any{want[0], want[1], want[2]}) {
 		t.Fatalf("saved dimension = %v, Pos = %#v, want overworld %v", compound["Dimension"], pos, want)

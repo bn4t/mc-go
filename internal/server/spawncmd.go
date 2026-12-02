@@ -171,13 +171,9 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 	if sender != nil {
 		dimName = sender.dimName()
 	}
+	point := playerRespawnPoint{Dimension: dimName, Pos: pos, Yaw: yaw, Pitch: pitch, Forced: true}
 	for _, t := range targets {
-		t.posMu.Lock()
-		t.spawnPos = pos
-		t.spawnYaw, t.spawnPitch = yaw, pitch
-		t.spawnDim = dimName
-		t.hasSpawnPos = true
-		t.posMu.Unlock()
+		t.setRespawnPoint(point)
 	}
 	if len(targets) == 1 {
 		return spawnReply("commands.spawnpoint.success.single", pos, yaw, pitch, dimName,

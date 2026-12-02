@@ -921,6 +921,11 @@ dimension and position, including at Y = 0. Compact JSON snapshots carry the
 same presence flag. For older compact records, a nonzero Y identifies a saved
 position.
 
+The per-player `respawn` record carries a dimension, block position, yaw, pitch
+and forced flag independently of the player's current position. Native saves
+and the live player save view share its NBT encoding, and compact JSON carries
+the same values. Unset records are omitted from both formats.
+
 Owned `/save-all` waits for any accepted native job, captures its own state and
 waits for its write while retaining ownership. Owned disconnect player and
 metadata writes also wait for the earlier native job before touching its files,

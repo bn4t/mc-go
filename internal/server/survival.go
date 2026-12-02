@@ -1120,25 +1120,16 @@ func (s *Server) respawnPlayer(sess *Session) {
 	}
 	sess.fallFlyTicks = 0
 
-	overworld := s.dims[dimOverworld]
 	// A /spawnpoint (or bed/anchor) respawn wins over the world spawn;
 	// it can also live in another dimension.
-	sess.posMu.Lock()
-	hasSpawn := sess.hasSpawnPos
-	spawnPos := sess.spawnPos
-	spawnYaw, spawnPitch := sess.spawnYaw, sess.spawnPitch
-	spawnDim := sess.spawnDim
-	sess.posMu.Unlock()
-	dest := overworld
+	spawn := sess.respawnPoint()
+	dest := s.dimensionByName(spawn.Dimension)
 	var x, y, z float64
-	yaw := float32(0)
-	if hasSpawn {
-		if d, ok := s.dims[spawnDim]; ok {
-			dest = d
-		}
-		x, y, z = float64(spawnPos[0])+0.5, float64(spawnPos[1]), float64(spawnPos[2])+0.5
-		yaw = spawnYaw
+	if dest != nil {
+		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	} else {
+		dest = s.dims[dimOverworld]
+		spawn.Yaw, spawn.Pitch = 0, 0
 		x, y, z = s.playerSpawn()
 	}
 	if sess.dimension() != dest {
@@ -1148,7 +1139,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		_ = s.sendAbilities(sess)
 		// changeDimension zeroes the view rotation; restore the spawn
 		// point's angles on the session side for selectors/tracking.
-		sess.setPos(x, y, z, spawnYaw, spawnPitch, false)
+		sess.setPos(x, y, z, spawn.Yaw, spawn.Pitch, false)
 		_ = s.sendContainerContent(sess)
 		return
 	}
@@ -1156,7 +1147,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	_ = s.sendRespawn(sess, dest, 0, 0)
 	_ = s.sendAbilities(sess)
 
-	sess.setPos(x, y, z, yaw, spawnPitch, false)
+	sess.setPos(x, y, z, spawn.Yaw, spawn.Pitch, false)
 	sess.trackMu.Lock()
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()

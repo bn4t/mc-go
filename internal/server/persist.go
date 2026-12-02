@@ -37,7 +37,8 @@ type playerPersist struct {
 	Y          float64                    `json:"y,omitempty"`
 	Z          float64                    `json:"z,omitempty"`
 	// PositionSaved distinguishes a recorded zero height from an absent pose.
-	PositionSaved bool `json:"position_saved,omitempty"`
+	PositionSaved bool               `json:"position_saved,omitempty"`
+	Respawn       playerRespawnPoint `json:"respawn,omitzero"`
 	// The fields below back the vanilla-format player file
 	// (players/data/<uuid>.dat); the JSON store carries them too.
 	UUID           [16]byte `json:"uuid,omitempty"`
@@ -180,6 +181,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Dim = sess.dimName()
 	p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround = sess.Pos()
 	p.PositionSaved = true
+	p.Respawn = sess.respawnPoint()
 	p.Held = sess.held.Load()
 	sess.modeMu.RLock()
 	p.GameMode = int32(sess.gameMode)
@@ -522,6 +524,7 @@ func (s *Server) applySavedPlayer(sess *Session) {
 		}
 		sess.statMu.Unlock()
 	}
+	sess.setRespawnPoint(p.Respawn)
 	// Vanilla resumes the player where they logged out: dimension and
 	// position both restore.
 	if d := s.dimensionByName(p.Dim); d != nil && p.hasSavedPosition() {

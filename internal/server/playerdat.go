@@ -20,6 +20,43 @@ import (
 // vanilla writes on every save-all and disconnect. The field layout is
 // the one a 26.2 save produces, measured from a live vanilla dump.
 
+type playerRespawnPoint struct {
+	Dimension string  `json:"dimension"`
+	Pos       [3]int  `json:"pos"`
+	Yaw       float32 `json:"yaw"`
+	Pitch     float32 `json:"pitch"`
+	Forced    bool    `json:"forced"`
+}
+
+func (p playerRespawnPoint) saveNBT() map[string]any {
+	if p.Dimension == "" {
+		return nil
+	}
+	return map[string]any{
+		"dimension": p.Dimension,
+		"pos":       []int32{int32(p.Pos[0]), int32(p.Pos[1]), int32(p.Pos[2])},
+		"yaw":       p.Yaw,
+		"pitch":     p.Pitch,
+		"forced":    nbtBool(p.Forced),
+	}
+}
+
+func playerRespawnFromNBT(value any) playerRespawnPoint {
+	m, _ := value.(map[string]any)
+	dim, _ := m["dimension"].(string)
+	pos, _ := m["pos"].([]int32)
+	if dim == "" || len(pos) != 3 {
+		return playerRespawnPoint{}
+	}
+	yaw, _ := m["yaw"].(float32)
+	pitch, _ := m["pitch"].(float32)
+	if badFloat(float64(yaw)) || badFloat(float64(pitch)) {
+		return playerRespawnPoint{}
+	}
+	forced, _ := m["forced"].(int8)
+	return playerRespawnPoint{Dimension: dim, Pos: [3]int{int(pos[0]), int(pos[1]), int(pos[2])}, Yaw: yaw, Pitch: pitch, Forced: forced != 0}
+}
+
 // playerDatCompound renders a playerPersist the way vanilla's
 // Player.save writes it: inventory slots are menu slots on mc-go's
 // side but vanilla numbers the hotbar 0-8 and keeps armour plus the
@@ -68,6 +105,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	}
 	if p.hasSavedPosition() {
 		m["Pos"] = nbt.List{Elem: nbt.TagDouble, Items: []any{p.X, p.Y, p.Z}}
+	}
+	if respawn := p.Respawn.saveNBT(); respawn != nil {
+		m["respawn"] = respawn
 	}
 	creative := p.GameMode == GameModeCreative
 	m["abilities"] = map[string]any{
@@ -162,6 +202,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	var p playerPersist
 	p.Attributes = playerAttributesFromSave(root["attributes"])
 	p.Effects = playerEffectsFromSave(root["active_effects"])
+	p.Respawn = playerRespawnFromNBT(root["respawn"])
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = float32(nbtNumberOr(root["Health"], 20))
 	p.Absorb = float32(nbtNumberOr(root["AbsorptionAmount"], 0))

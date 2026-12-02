@@ -59,14 +59,8 @@ type Session struct {
 	// teleportNext issues Synchronize Player Position ids; the spawn
 	// teleport is 1, server-initiated teleports count up from there.
 	teleportNext atomic.Int32
-	// Per-player respawn point from /spawnpoint (or a bed/anchor): the
-	// block, the spawn angle, and the dimension the point lives in.
-	// Guarded by posMu alongside the position fields it feeds on
-	// respawn.
-	spawnPos             [3]int
-	spawnYaw, spawnPitch float32
-	spawnDim             string
-	hasSpawnPos          bool
+	// The separate per-player respawn point is guarded by posMu.
+	respawn playerRespawnPoint
 	// Player position (play stage). Guarded by posMu; the read loop
 	// writes, tick/broadcast paths read.
 	teleportAck atomic.Int32 // last confirmed teleport id, -1 none
@@ -560,6 +554,18 @@ func (sess *Session) Pos() (x, y, z float64, yaw, pitch float32, onGround bool) 
 	sess.posMu.RLock()
 	defer sess.posMu.RUnlock()
 	return sess.px, sess.py, sess.pz, sess.yaw, sess.pitch, sess.onGround
+}
+
+func (sess *Session) respawnPoint() playerRespawnPoint {
+	sess.posMu.RLock()
+	defer sess.posMu.RUnlock()
+	return sess.respawn
+}
+
+func (sess *Session) setRespawnPoint(point playerRespawnPoint) {
+	sess.posMu.Lock()
+	defer sess.posMu.Unlock()
+	sess.respawn = point
 }
 
 // getName returns the login name ("" before login), safe for concurrent use.
