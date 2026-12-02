@@ -106,6 +106,9 @@ type containerSpec struct {
 	// sections (inventory → hotbar, hotbar → inventory, both forward)
 	// instead of staying put.
 	reloc bool
+	// beaconPayments is initialized on the server's beacon spec at startup
+	// when item tags are overlaid. An empty override accepts no payments.
+	beaconPayments map[int32]bool
 }
 
 // slotMax is a slot's stack limit — vanilla's Slot.getMaxStackSize,
@@ -160,6 +163,9 @@ func (spec *containerSpec) accepts(slot int, it ItemStack) bool {
 		// block's useItemOn.
 		return false
 	case spec.menu == menuBeacon:
+		if spec.beaconPayments != nil {
+			return spec.beaconPayments[it.ID]
+		}
 		return beaconPaymentItem(it)
 	case spec.menu == menuSmithing:
 		return smithingAccepts(slot, it)
@@ -470,6 +476,9 @@ func (s *Server) ensureContainer(d *dimension, pos world.Pos, blk world.Block) *
 	spec, ok := containerSpecFor(blk)
 	if !ok {
 		return nil
+	}
+	if spec.menu == menuBeacon {
+		spec = &s.beaconSpec
 	}
 	name, _ := world.StateOwner(blk)
 	item, _ := world.ItemIDForBlockState(blk)

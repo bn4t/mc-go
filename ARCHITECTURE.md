@@ -397,8 +397,12 @@ the built-in registry payloads. It still sends each registry key and entry
 name in wire ID order. Other selections receive the full payloads. Startup
 GameTest registry overlays apply their additions and replacements after this
 choice, so those entries carry their own payloads even when they replace a
-core entry. Default Update Tags uses the captured membership. The differential
-check compares every ordered member list by registry and tag name.
+core entry. Default Update Tags uses the captured membership. At native-world
+startup, folder-pack item tags resolve ordered values, references and
+replacements against each protocol's captured item lists. The server caches
+the resulting payloads for session writers. Beacon slots use the resolved
+canonical item membership from the same load. The differential checks cover
+the complete default stream and selected item tags and beacon payments.
 
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the

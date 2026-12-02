@@ -328,6 +328,11 @@ START/ACCEPT/FAIL and typed failure/timeout workflows remain supported. Other
 environments, arbitrary test functions, LOG reports and the full GameTest runner
 remain partial. Pack selection, ZIP loading, metadata compatibility and reload
 are not implemented for these registry overlays.
+
+Startup folder-pack item tags feed Configuration Update Tags. Beacon payment
+slots use the same resolved membership, including a pack's replacement for
+`minecraft:beacon_payment_items`.
+
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source
 dimension's default clock; Nether has none, and day markers belong to Overworld.

@@ -103,6 +103,8 @@ type Server struct {
 	resourcePack     *serverResourcePack // initialized by ApplyProperties before startup
 	codeOfConduct    *codeOfConductTexts // initialized by ApplyProperties before startup
 	serverLinks      *serverLinks        // initialized by ApplyProperties before startup
+	configTagBodies  map[int32][]byte    // world-specific Configuration bodies, initialized before sessions
+	beaconSpec       containerSpec       // owns this world's startup beacon payment filter
 
 	// NetworkCompressionThreshold is the minimum packet body size for
 	// login-negotiated zlib compression. Negative disables compression,
@@ -451,6 +453,7 @@ func New(addr string) *Server {
 		MaxPlayers:       MaxPlayers,
 		EnableStatus:     true,
 		SpawnProtection:  16,
+		beaconSpec:       *containerSpecs["beacon"],
 		KeepAliveEvery:   10 * time.Second,
 		KeepAliveTimeout: 30 * time.Second,
 		bus:              bus,

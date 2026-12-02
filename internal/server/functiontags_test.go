@@ -8,24 +8,24 @@ import (
 )
 
 func TestFunctionTagCodecDefaultsAndFailures(t *testing.T) {
-	entries, replace, ok := parseFunctionTagFile([]byte(`{"values":["pin:a",{"id":"#pin:b","required":null},{"id":"pin:missing","required":false}],"replace":null}`))
-	want := []functionTagEntry{{"pin:a", false, true}, {"pin:b", true, true}, {"pin:missing", false, false}}
+	entries, replace, ok := parseResourceTagFile([]byte(`{"values":["pin:a",{"id":"#pin:b","required":null},{"id":"pin:missing","required":false}],"replace":null}`))
+	want := []resourceTagEntry{{"pin:a", false, true}, {"pin:b", true, true}, {"pin:missing", false, false}}
 	if !ok || replace || !reflect.DeepEqual(entries, want) {
 		t.Fatalf("defaults: %v,%v,%v", entries, replace, ok)
 	}
 	for _, raw := range []string{`{}`, `{"values":null}`, `{"values":[7]}`, `{"values":[{"id":"pin:a","required":0}]}`, `{"values":["BAD ID"]}`, `{"replace":3,"values":[]}`} {
-		if _, _, ok := parseFunctionTagFile([]byte(raw)); ok {
+		if _, _, ok := parseResourceTagFile([]byte(raw)); ok {
 			t.Errorf("invalid tag accepted: %s", raw)
 		}
 	}
 }
 
 func TestFunctionTagResolutionDependenciesAndFirstOccurrence(t *testing.T) {
-	element := func(id string) functionTagEntry { return functionTagEntry{id: id, required: true} }
-	tag := func(id string, required bool) functionTagEntry {
-		return functionTagEntry{id: id, tag: true, required: required}
+	element := func(id string) resourceTagEntry { return resourceTagEntry{id: id, required: true} }
+	tag := func(id string, required bool) resourceTagEntry {
+		return resourceTagEntry{id: id, tag: true, required: required}
 	}
-	defs := map[string][]functionTagEntry{
+	defs := map[string][]resourceTagEntry{
 		"pin:group":    {element("pin:a"), tag("pin:nested", true), element("pin:a")},
 		"pin:nested":   {element("pin:b"), element("pin:a")},
 		"pin:optional": {tag("pin:missing", false), {id: "pin:unknown", required: false}, element("pin:b")},
@@ -33,7 +33,7 @@ func TestFunctionTagResolutionDependenciesAndFirstOccurrence(t *testing.T) {
 		"pin:cycle_a":  {tag("pin:cycle_b", true)}, "pin:cycle_b": {tag("pin:cycle_a", true)},
 		"pin:empty": {}, "pin:uses_empty": {tag("pin:empty", true), element("pin:a")},
 	}
-	got := resolveFunctionTags(defs, map[string][]string{"pin:a": {}, "pin:b": {}})
+	got := resolveResourceTags(defs, map[string][]string{"pin:a": {}, "pin:b": {}})
 	if !reflect.DeepEqual(got["pin:group"], []string{"pin:a", "pin:b"}) || !reflect.DeepEqual(got["pin:optional"], []string{"pin:b"}) || !reflect.DeepEqual(got["pin:uses_empty"], []string{"pin:a"}) {
 		t.Fatalf("resolved %v", got)
 	}
@@ -140,11 +140,11 @@ func TestFunctionCommandsDoNotSynthesizeStoreCallbacks(t *testing.T) {
 
 func TestFunctionTagMixedCyclePrioritizesRequiredDependencies(t *testing.T) {
 	for _, ids := range [][2]string{{"pin:a", "pin:b"}, {"pin:z", "pin:a"}} {
-		defs := map[string][]functionTagEntry{
+		defs := map[string][]resourceTagEntry{
 			ids[0]: {{id: "fn:a", required: true}, {id: ids[1], tag: true, required: false}},
 			ids[1]: {{id: "fn:b", required: true}, {id: ids[0], tag: true, required: true}},
 		}
-		got := resolveFunctionTags(defs, map[string][]string{"fn:a": {}, "fn:b": {}})
+		got := resolveResourceTags(defs, map[string][]string{"fn:a": {}, "fn:b": {}})
 		if !reflect.DeepEqual(got[ids[0]], []string{"fn:a"}) || !reflect.DeepEqual(got[ids[1]], []string{"fn:b", "fn:a"}) {
 			t.Fatalf("mixed cycle %v ->%v", ids, got)
 		}

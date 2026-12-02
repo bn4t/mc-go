@@ -166,11 +166,15 @@ func (s *Server) sendRegistries(sess *Session, selected []packEntry) error {
 	return nil
 }
 
-// sendUpdateTags writes the captured Update Tags body.
+// sendUpdateTags writes the startup Update Tags body for this wire profile.
 func (s *Server) sendUpdateTags(sess *Session) error {
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return err
 	}
-	return sess.write(sess.ids().ConfigUpdateTags, profile.config.tags)
+	body := s.configTagBodies[profile.version.Protocol]
+	if body == nil {
+		body = profile.config.tags
+	}
+	return sess.write(sess.ids().ConfigUpdateTags, body)
 }

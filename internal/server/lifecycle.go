@@ -259,7 +259,7 @@ func (s *Server) loadWorldDir() error {
 	if err := s.loadTestInstancePacks(); err != nil {
 		return err
 	}
-	return nil
+	return s.loadConfigurationItemTags()
 }
 
 // levelName is the name level.dat carries: the configured one, or the
