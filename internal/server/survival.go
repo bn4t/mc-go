@@ -1124,17 +1124,35 @@ func (d *dimension) forcedRespawnBlock(pos world.Pos) world.Block {
 	return d.w.GetBlock(pos)
 }
 
-func (d *dimension) forcedDeathRespawnY(pos world.Pos) (float64, bool) {
-	feet := d.forcedRespawnBlock(pos)
-	// Bed and anchor stand-up searches are separate from generic forced spawn.
-	if (d.name == dimOverworld && isBedBlock(feet)) ||
-		(d.name == dimNether && bstate(feet) == "respawn_anchor") {
-		return float64(pos.Y), true
-	}
+func (d *dimension) forcedDeathRespawnY(pos world.Pos, feet world.Block) (float64, bool) {
 	if !possibleToRespawnIn(feet) || !possibleToRespawnIn(d.forcedRespawnBlock(posAbove(pos, 1))) {
 		return 0, false
 	}
 	return float64(pos.Y) + 0.1, true
+}
+
+func (s *Server) personalDeathRespawn(d *dimension, point playerRespawnPoint) ([3]float64, float32, float32, bool) {
+	pos := world.Pos{X: point.Pos[0], Y: point.Pos[1], Z: point.Pos[2]}
+	feet := d.forcedRespawnBlock(pos)
+	if d.name == dimOverworld && isBedBlock(feet) {
+		facing, _ := world.StateProperty(feet, "facing")
+		stand, ok := s.findStandUpPosition(d, pos, facing, point.Yaw)
+		if !ok {
+			return [3]float64{}, 0, 0, false
+		}
+		return stand, bedRespawnYaw(pos, stand), 0, true
+	}
+	arrival := [3]float64{float64(pos.X) + 0.5, float64(pos.Y), float64(pos.Z) + 0.5}
+	// Retain anchor-center placement until the anchor stand-up and charge rules are implemented.
+	if d.name == dimNether && bstate(feet) == "respawn_anchor" {
+		return arrival, point.Yaw, point.Pitch, true
+	}
+	if !point.Forced {
+		return [3]float64{}, 0, 0, false
+	}
+	y, ok := d.forcedDeathRespawnY(pos, feet)
+	arrival[1] = y
+	return arrival, point.Yaw, point.Pitch, ok
 }
 
 // respawnPlayer resets survival state and re-syncs the client: the
@@ -1171,27 +1189,25 @@ func (s *Server) respawnPlayer(sess *Session) {
 	// it can also live in another dimension.
 	spawn := sess.respawnPoint()
 	dest := s.dimensionByName(spawn.Dimension)
-	var x, z float64
-	y := float64(spawn.Pos[1])
+	var position [3]float64
+	var yaw, pitch float32
 	missing := false
-	if dest != nil && spawn.Forced {
-		pos := world.Pos{X: spawn.Pos[0], Y: spawn.Pos[1], Z: spawn.Pos[2]}
+	if dest != nil {
 		var valid bool
-		y, valid = dest.forcedDeathRespawnY(pos)
+		position, yaw, pitch, valid = s.personalDeathRespawn(dest, spawn)
 		if !valid {
 			missing = true
 			sess.setRespawnPoint(playerRespawnPoint{})
 			dest = nil
 		}
 	}
-	if dest != nil {
-		x, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[2])+0.5
-	} else {
+	if dest == nil {
 		effective := s.effectiveDefaultSpawnOwned()
 		dest = s.defaultSpawnDimension(effective.dimension)
-		spawn.Yaw, spawn.Pitch = effective.yaw, effective.pitch
-		x, y, z = s.playerSpawnAt(dest, effective.pos)
+		yaw, pitch = effective.yaw, effective.pitch
+		position[0], position[1], position[2] = s.playerSpawnAt(dest, effective.pos)
 	}
+	x, y, z := position[0], position[1], position[2]
 	sendArrival := func() {
 		_ = s.sendAbilities(sess)
 		if missing {
@@ -1206,13 +1222,13 @@ func (s *Server) respawnPlayer(sess *Session) {
 		_ = s.sendHealth(sess)
 	}
 	if sess.dimension() != dest {
-		s.moveToDimension(sess, dest, x, y, z, spawn.Yaw, spawn.Pitch, sendArrival)
+		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, sendArrival)
 		_ = s.sendContainerContent(sess)
 		return
 	}
 
-	sess.setPos(x, y, z, spawn.Yaw, spawn.Pitch, false)
-	s.entities.Update(sess.entityID.Load(), x, y, z, spawn.Yaw, spawn.Pitch, false)
+	sess.setPos(x, y, z, yaw, pitch, false)
+	s.entities.Update(sess.entityID.Load(), x, y, z, yaw, pitch, false)
 	sess.trackMu.Lock()
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()

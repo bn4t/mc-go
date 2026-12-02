@@ -2,12 +2,13 @@ package server
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"testing"
 )
 
 func TestPlayerRespawnMetadataSaveRoundTrip(t *testing.T) {
-	native := map[string]any{
+	legacy := map[string]any{
 		"dimension": dimNether,
 		"pos":       []int32{0, 0, 0},
 		"yaw":       float32(-34.5),
@@ -15,7 +16,7 @@ func TestPlayerRespawnMetadataSaveRoundTrip(t *testing.T) {
 		"forced":    int8(0),
 	}
 	want := playerRespawnPoint{Dimension: dimNether, Yaw: -34.5, Pitch: 9.25}
-	p := playerFromDat(map[string]any{"respawn": native})
+	p := playerFromDat(map[string]any{"respawn": legacy})
 	if p.Respawn != want {
 		t.Fatalf("native respawn = %+v, want %+v", p.Respawn, want)
 	}
@@ -51,8 +52,10 @@ func TestPlayerRespawnMetadataSaveRoundTrip(t *testing.T) {
 	if position != [3]float64{8.5, -60, 8.5} || dimension != dimOverworld {
 		t.Fatalf("respawn point displaced current pose to %v in %s", position, dimension)
 	}
-	if !reflect.DeepEqual(snapshot, native) || !reflect.DeepEqual(view, native) {
-		t.Fatalf("snapshot respawn = %#v, live save view = %#v, want %#v", snapshot, view, native)
+	canonical := maps.Clone(legacy)
+	delete(canonical, "forced")
+	if !reflect.DeepEqual(snapshot, canonical) || !reflect.DeepEqual(view, canonical) {
+		t.Fatalf("snapshot respawn = %#v, live save view = %#v, want %#v", snapshot, view, canonical)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestForcedDeathRespawnMaterial(t *testing.T) {
 			t.Run(tc.name+"/"+cell.name, func(t *testing.T) {
 				w.SetBlock(cell.pos, tc.block)
 				defer w.SetBlock(cell.pos, world.Air)
-				y, allowed := d.forcedDeathRespawnY(feet)
+				y, allowed := d.forcedDeathRespawnY(feet, d.forcedRespawnBlock(feet))
 				if allowed != tc.allow || allowed && y != float64(feet.Y)+0.1 {
 					t.Fatalf("forced respawn Y=%g, allowed=%t, want allowed=%t and Y=%g when allowed", y, allowed, tc.allow, float64(feet.Y)+0.1)
 				}
@@ -55,7 +55,7 @@ func TestForcedDeathRespawnOutsideBuildHeight(t *testing.T) {
 		if block := d.forcedRespawnBlock(feet); block != world.Air {
 			t.Errorf("out-of-height block at %+v = %v, want air", feet, block)
 		}
-		if y, allowed := d.forcedDeathRespawnY(feet); !allowed || y != float64(feet.Y)+0.1 {
+		if y, allowed := d.forcedDeathRespawnY(feet, d.forcedRespawnBlock(feet)); !allowed || y != float64(feet.Y)+0.1 {
 			t.Errorf("out-of-height point %+v yielded Y=%g, allowed=%t, want Y=%g and allowed", feet, y, allowed, float64(feet.Y)+0.1)
 		}
 	}
@@ -117,12 +117,12 @@ func BenchmarkForcedDeathRespawnY(b *testing.B) {
 			feet := world.Pos{X: 3, Y: 20, Z: -5}
 			w.BaseChunk(feet.X>>4, feet.Z>>4)
 			w.SetBlock(feet, tc.block)
-			if _, allowed := d.forcedDeathRespawnY(feet); allowed != tc.allow {
+			if _, allowed := d.forcedDeathRespawnY(feet, d.forcedRespawnBlock(feet)); allowed != tc.allow {
 				b.Fatalf("warm fixture allowed=%t, want %t", allowed, tc.allow)
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				d.forcedDeathRespawnY(feet)
+				d.forcedDeathRespawnY(feet, d.forcedRespawnBlock(feet))
 			}
 		})
 	}

@@ -33,13 +33,16 @@ func (p playerRespawnPoint) saveNBT() map[string]any {
 	if p.Dimension == "" {
 		return nil
 	}
-	return map[string]any{
+	data := map[string]any{
 		"dimension": p.Dimension,
 		"pos":       []int32{int32(p.Pos[0]), int32(p.Pos[1]), int32(p.Pos[2])},
 		"yaw":       p.Yaw,
 		"pitch":     p.Pitch,
-		"forced":    nbtBool(p.Forced),
 	}
+	if p.Forced {
+		data["forced"] = int8(1)
+	}
+	return data
 }
 
 func playerRespawnFromNBT(value any) playerRespawnPoint {

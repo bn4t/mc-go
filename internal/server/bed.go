@@ -34,10 +34,9 @@ func bedFacingRel(pos world.Pos, facing string) world.Pos {
 // useBed handles a right-click on a bed. Vanilla's chain is
 // BedBlock.useWithoutItem: a foot click redirects to the head and a
 // missing head consumes silently; an occupied head shows the
-// "bed.occupied" action bar (checked before the sleep window); outside
-// the overworld sleep window (daytime mod 24000 in [12542, 23459])
-// "bed.no_sleep" shows; otherwise the player enters the bed — spawn
-// point set (system chat, not overlay), the arm-swing animation
+// "bed.occupied" action bar. A usable Overworld bed records the spawn
+// before checking the sleep window. A successful sleep also triggers
+// the arm-swing animation
 // broadcast, entity metadata (pose SLEEPING + sleeping_pos head
 // position), the HEAD half's occupied flag flipped (a single setBlock,
 // riding the section-blocks-update flush), the sleeper's position
@@ -71,6 +70,30 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 		swing()
 		return
 	}
+	if sess.dead || sess.sleeping.Load() {
+		swing()
+		return
+	}
+	if d.name == dimOverworld {
+		x, y, z, yaw, pitch, _ := sess.Pos()
+		if !withinBedReach(head, x, y, z) && !withinBedReach(foot, x, y, z) {
+			s.sendActionBar(sess, component{translate: "block.minecraft.bed.too_far_away"})
+			swing()
+			return
+		}
+		if suffocatingBlocks[bstate(d.w.GetBlock(posAbove(head, 1)))] ||
+			suffocatingBlocks[bstate(d.w.GetBlock(posAbove(foot, 1)))] {
+			s.sendActionBar(sess, component{translate: "block.minecraft.bed.obstructed"})
+			swing()
+			return
+		}
+		point := playerRespawnPoint{Dimension: d.name, Pos: [3]int{head.X, head.Y, head.Z}, Yaw: yaw, Pitch: pitch}
+		previous := sess.respawnPoint()
+		sess.setRespawnPoint(point)
+		if previous.Dimension != point.Dimension || previous.Pos != point.Pos {
+			s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
+		}
+	}
 	day := s.dayTime() % 24000
 	if day < 12542 || day > 23459 {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.no_sleep"})
@@ -80,9 +103,6 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	sess.sleeping.Store(true)
 	sess.sleepTicks.Store(0)
 	sess.sleepingPos.Store(head)
-	// "Respawn point set" arrives as system chat with overlay=false in
-	// 26.2 — not an action bar — while the skip notice is an action bar.
-	s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 	swing()
 	s.broadcastSleepMeta(sess, head, true)
 	s.setBedOccupied(d, head, true)
@@ -98,6 +118,20 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 		s.entities.Update(eid, bx, by, bz, yaw, pitch, og)
 		s.broadcastEntityTeleport(sess, eid, bx, by, bz, yaw, pitch, og)
 	}
+}
+
+func withinBedReach(pos world.Pos, x, y, z float64) bool {
+	return math.Abs(x-(float64(pos.X)+0.5)) <= 3 &&
+		math.Abs(y-float64(pos.Y)) <= 2 && math.Abs(z-(float64(pos.Z)+0.5)) <= 3
+}
+
+func bedRespawnYaw(bed world.Pos, stand [3]float64) float32 {
+	dx, dy, dz := float64(bed.X)+0.5-stand[0], float64(bed.Y)-stand[1], float64(bed.Z)+0.5-stand[2]
+	if length := math.Sqrt(dx*dx + dy*dy + dz*dz); length > 0 {
+		dx, dz = dx/length, dz/length
+	}
+	angle := commandFacingRadians(dz, dx) * float64(commandDegreesPerRadian)
+	return float32(wrapDeg64(angle - 90))
 }
 
 // bedFacingOpposite flips a bed facing across the axis.

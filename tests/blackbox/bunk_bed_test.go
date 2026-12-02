@@ -1,108 +1,173 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
-// TestBunkBedStandUpParity pins BedBlock's isBunkBed branch, measured
-// off the 26.2 bytecode: a bed cell directly under the sleeping head
-// swaps the stand-up scan — surround@head strict, surround@bunk-level
-// strict, above@head strict, then the loose repeats — instead of the
-// normal strict-all-then-loose-all. The observable split: with the
-// upper bunk's own ring walled off, the sleeper walks down and wakes
-// BESIDE THE LOWER BUNK on the ground; without the branch the search
-// dead-ends onto the top bunk's cells (the above offsets) and the
-// sleeper wakes on the bunk.
+// TestBunkBedStandUpParity puts a roof over the upper bunk's surround
+// ring. The sleeper should wake beside the lower bunk, where the bunk
+// branch searches before considering the upper bed's own cells.
 func TestBunkBedStandUpParity(t *testing.T) {
+	const actor = "BuA"
 	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("BuA")}, nil)
+		map[string]string{"ops.json": opsJSONFor(actor)}, nil)
 	defer targets.cleanup()
 
-	for _, s := range []struct{ label, addr string }{
+	for _, target := range []struct{ name, addr string }{
 		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
 	} {
-		cA, prA, pwA := joinPlayBlackbox(t, s.addr, "BuA")
-		defer cA.Close()
-		sendClientInformation(t, pwA)
-		drainChunkWindow(t, s.label, cA, prA, pwA, 400*time.Millisecond)
-		sinkA := newChatSinkTP(prA, pwA)
-		time.Sleep(500 * time.Millisecond)
+		t.Run(target.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+			defer cancel()
+			c := compactSaveOpen(t, ctx, target.addr, 776, actor)
 
-		posOf := func(name string) (x, y, z float64) {
-			l := dataGetLine(t, sinkA, pwA, "@e[type=minecraft:player,name="+name+",limit=1]", "Pos")
-			nums := sleepPosRe.FindAllString(l, -1)
-			if len(nums) < 3 {
-				t.Fatalf("%s: no %s Pos in %q", s.label, name, l)
-			}
-			fmt.Sscanf(nums[len(nums)-3], "%f", &x)
-			fmt.Sscanf(nums[len(nums)-2], "%f", &y)
-			fmt.Sscanf(nums[len(nums)-1], "%f", &z)
-			return
-		}
-
-		// Lower bunk on the ground at (44,-60,44/45), upper bunk one
-		// cell up — both south-facing (head +1z of foot).
-		sendCommand(t, pwA, "setblock 44 -60 44 minecraft:red_bed[part=foot,facing=south]")
-		sendCommand(t, pwA, "setblock 44 -60 45 minecraft:red_bed[part=head,facing=south]")
-		sendCommand(t, pwA, "setblock 44 -59 44 minecraft:red_bed[part=foot,facing=south]")
-		sendCommand(t, pwA, "setblock 44 -59 45 minecraft:red_bed[part=head,facing=south]")
-		// Roof the bunk + its surround ring at head space (y=-58):
-		// every upper-level candidate collides at head height, so
-		// the vanilla scan must drop to the surround ring around
-		// the LOWER bunk at y=-60. The two cells directly above
-		// the bed itself stay air or vanilla reports bed_obstructed.
-		sendCommand(t, pwA, "fill 43 -58 43 45 -58 46 minecraft:stone")
-		sendCommand(t, pwA, "setblock 44 -58 44 minecraft:air")
-		sendCommand(t, pwA, "setblock 44 -58 45 minecraft:air")
-		// flat-world slimes would veto the sleep with bed.not_safe.
-		sendCommand(t, pwA, "gamerule doMobSpawning false")
-		sendCommand(t, pwA, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pwA, "time set 13000")
-		sendCommand(t, pwA, "tp BuA 44.5 -60 42.5")
-		// The SyncPos ack rides the sink's own handler; give it a
-		// beat and verify the teleport landed before clicking — a
-		// stale position makes the use_item_on a silent reach miss.
-		_ = takePkts(sinkA, 700*time.Millisecond)
-		if px, py, pz := posOf("BuA"); !near(px, 44.5) || !near(py, -60) || !near(pz, 42.5) {
-			t.Fatalf("%s: tp didn't land, Pos (%.3f,%.3f,%.3f)", s.label, px, py, pz)
-		}
-
-		// Click the top face of the upper bunk's head.
-		sendUseItemOn(t, pwA, 44, -59, 45, 1, 1)
-		// Night skip fires once everyone is asleep (~5.1s); the wake
-		// teleport lands inside it. Poll Pos until it settles off-bed.
-		var wx, wy, wz float64
-		deadline := time.Now().Add(12 * time.Second)
-		for time.Now().Before(deadline) {
-			wx, wy, wz = posOf("BuA")
-			// Off the tp spot means the wake teleport landed; the
-			// tp pos itself already satisfies the y test, and the
-			// asleep pos is up on the bunk — only the stand-up
-			// target clears both.
-			if wy < -59.5 && !(near(wx, 44.5) && near(wz, 42.5)) {
-				break
-			}
-			time.Sleep(500 * time.Millisecond)
-		}
-		if !near(wx, 43.5) || !near(wy, -60) || !near(wz, 45.5) {
-			sendCommand(t, pwA, "execute if block 44 -59 45 minecraft:red_bed[part=head] run say BEDHEAD_YES")
-			sendCommand(t, pwA, "execute unless block 44 -59 45 minecraft:red_bed[part=head] run say BEDHEAD_NO")
-			sendCommand(t, pwA, "execute if block 44 -60 45 minecraft:red_bed run say LOWERBED_YES")
-			sendCommand(t, pwA, "execute if block 44 -59 43 minecraft:stone run say STONE59")
-			sendCommand(t, pwA, "execute if block 44 -58 45 minecraft:air run say AIR58")
-			time.Sleep(500 * time.Millisecond)
-			for _, line := range sinkA.take() {
-				if strings.Contains(line, "bed") || strings.Contains(line, "sleep") ||
-					strings.Contains(line, "YES") || strings.Contains(line, "_NO") || strings.Contains(line, "AIR") || strings.Contains(line, "STONE") {
-					t.Logf("%s: %s", s.label, line)
+			var serial int
+			command := func(cmd string, observe func(conformance.Packet)) {
+				t.Helper()
+				if err := c.Command(cmd); err != nil {
+					t.Fatal(err)
+				}
+				serial++
+				readCtx, done := context.WithTimeout(ctx, 8*time.Second)
+				defer done()
+				if err := compactSaveFence(readCtx, c, fmt.Sprintf("bunk-fence-%d", serial), observe); err != nil {
+					t.Fatalf("%q fence: %v", cmd, err)
 				}
 			}
-			t.Fatalf("%s: bunk wake Pos (%.3f,%.3f,%.3f), want beside lower bunk (43.5,-60,45.5)", s.label, wx, wy, wz)
-		}
-		// The expected pick: west-of-head on the LOWER bunk's ring —
-		// (43,-60,45) → stand (43.5,-60,45.5) on the ground.
+			requireReply := func(cmd, wantKey string) {
+				t.Helper()
+				var key string
+				command(cmd, func(p conformance.Packet) {
+					if p.ID == server.IDPlaySystemChatCB {
+						if got, _, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data)); ok {
+							key = got
+						}
+					}
+				})
+				if key != wantKey {
+					t.Fatalf("%q reply = %q, want %q", cmd, key, wantKey)
+				}
+			}
+			matches := func(condition string) bool {
+				token := fmt.Sprintf("bunk-state-%d", serial)
+				var seen bool
+				command("execute "+condition+` run tellraw @s "`+token+`"`, func(p conformance.Packet) {
+					seen = seen || compactSaveLiteralToken(p, token)
+				})
+				return seen
+			}
+			requireState := func(condition string) {
+				t.Helper()
+				if !matches(condition) {
+					t.Fatalf("missing state receipt for %s", condition)
+				}
+			}
+
+			requireReply("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+			command("kill @e[type=!minecraft:player]", nil)
+			requireReply("tp @s 44.5 -60 42.5 0 0", "commands.teleport.success.location.single")
+			requireState("if entity @s[x=44.5,y=-60,z=42.5,distance=..0.01]")
+
+			// Lower bunk on the ground, upper bunk one cell up. Both
+			// face south. Keep air above the two bed halves for sleeping.
+			for _, placement := range []string{
+				"setblock 44 -60 44 minecraft:red_bed[part=foot,facing=south]",
+				"setblock 44 -60 45 minecraft:red_bed[part=head,facing=south]",
+				"setblock 44 -59 44 minecraft:red_bed[part=foot,facing=south]",
+				"setblock 44 -59 45 minecraft:red_bed[part=head,facing=south]",
+			} {
+				requireReply(placement, "commands.setblock.success")
+			}
+			requireReply("fill 43 -58 43 45 -58 46 minecraft:stone", "commands.fill.success")
+			requireReply("setblock 44 -58 44 minecraft:air", "commands.setblock.success")
+			requireReply("setblock 44 -58 45 minecraft:air", "commands.setblock.success")
+			requireState("if block 44 -60 44 minecraft:red_bed[part=foot,facing=south] if block 44 -60 45 minecraft:red_bed[part=head,facing=south] if block 44 -59 44 minecraft:red_bed[part=foot,facing=south] if block 44 -59 45 minecraft:red_bed[part=head,facing=south] if block 43 -58 45 minecraft:stone if block 44 -58 44 minecraft:air if block 44 -58 45 minecraft:air")
+			requireReply("time set 13000", "commands.time.set.absolute")
+
+			// Let the world process the new clock value before the
+			// one-shot click. The time-set reply can arrive in the
+			// same tick that still holds the daytime bed rule.
+			gameAge := func() int64 {
+				t.Helper()
+				var age int64 = -1
+				command("time query gametime", func(p conformance.Packet) {
+					if p.ID != server.IDPlaySystemChatCB {
+						return
+					}
+					key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+					if ok && key == "commands.time.query.gametime" && len(args) == 1 {
+						if value, ok := args[0].(int64); ok {
+							age = value
+						}
+					}
+				})
+				if age < 0 {
+					t.Fatal("missing game time after setting night")
+				}
+				return age
+			}
+			age := gameAge()
+			nightDeadline := time.Now().Add(5 * time.Second)
+			for gameAge() <= age {
+				if time.Now().After(nightDeadline) {
+					t.Fatal("world did not advance after setting night")
+				}
+			}
+
+			// Click the upper head and keep reading until the server
+			// acknowledges the prediction. The live sleeping position
+			// separately proves that it applied the interaction.
+			var use protocol.Buffer
+			use.VarInt(0)
+			use.Position(44, -59, 45)
+			use.VarInt(1)
+			use.Float(0.5)
+			use.Float(1)
+			use.Float(0.5)
+			use.Bool(false)
+			use.Bool(false)
+			use.VarInt(1)
+			mixedSend(t, c, server.IDPlayUseItemOnSB, use.Bytes())
+			var interactionChat []string
+			mixedWait(t, c, func(p conformance.Packet) bool {
+				switch p.ID {
+				case server.IDPlaySystemChatCB:
+					if key, _, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data)); ok && (strings.Contains(key, ".bed.") || strings.HasPrefix(key, "sleep.")) {
+						interactionChat = append(interactionChat, key)
+					}
+				case server.IDPlayBlockChangedAck:
+					r := protocol.NewPacketReader(p.Data)
+					seq, err := r.VarInt()
+					return err == nil && seq == 1 && r.Remaining() == 0
+				}
+				return false
+			})
+			sleepDeadline := time.Now().Add(2 * time.Second)
+			for !matches("if data entity @s {sleeping_pos:[I;44,-59,45]}") {
+				if time.Now().After(sleepDeadline) {
+					t.Fatalf("acknowledged upper bed click did not set sleeping_pos, interaction chat %v", interactionChat)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+
+			// Let the normal night skip wake the only player, then check
+			// the original lower-ring stand-up target west of the head.
+			deadline := time.Now().Add(12 * time.Second)
+			for !matches("unless data entity @s sleeping_pos") {
+				if time.Now().After(deadline) {
+					t.Fatal("sleeper did not wake through the night skip")
+				}
+				time.Sleep(150 * time.Millisecond)
+			}
+			requireState("if entity @s[x=43.5,y=-60,z=45.5,distance=..0.01]")
+		})
 	}
 }

@@ -497,8 +497,11 @@ dimension and position. After death, players without a personal spawn search
 from the effective default spawn in its configured dimension.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
-cells on death. A blocked point is cleared, the client receives the missing
-spawn notice, and the player uses the effective default spawn.
+cells on death. Interacting with a usable Overworld bed sets a personal
+spawn at the head even during the day. Death at a valid bed uses a nearby
+stand-up position. When a personal point in a loaded dimension fails, the
+client receives the missing-spawn notice and the player uses the effective
+default spawn. The failed point is cleared from the player save.
 
 Fresh Overworld players in Survival, Creative and Spectator search for a
 standable column around the stored spawn. `minecraft:respawn_radius` and the

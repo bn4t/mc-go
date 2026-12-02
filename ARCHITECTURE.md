@@ -1014,8 +1014,17 @@ plates have their own acceptance rule. A valid point uses offsets
 `(0.5, 0.1, 0.5)` and the saved angles, including outside the border. A rejected
 point in a known dimension clears the personal record and emits the missing
 spawn event between Abilities and Respawn, then uses the effective default
-spawn. Beds and anchors have their own stand-up and charge rules, which need
-separate coverage.
+spawn. An unregistered dimension uses the same default arrival and keeps the
+original personal record.
+
+A usable Overworld bed records its head position and the player's click-time
+angles before the sleep window check. Registration requires sleeping reach
+to either half. Neither overhead cell may suffocate the player. A repeat
+interaction updates the angles and suppresses the spawn confirmation when the
+dimension and position match. The native codec omits the false forced flag.
+On death the bed stand-up search takes precedence. The arrival turns toward
+the bed with zero pitch. Anchor stand-up, charge consumption and additional
+bed terrain cases need separate coverage.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game

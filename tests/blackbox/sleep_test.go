@@ -27,20 +27,64 @@ func pumpSleepClient(c net.Conn, pr *protocol.Reader, pw *protocol.Writer, d tim
 			if err != nil {
 				break
 			}
-			switch p.ID {
-			case server.IDPlayKeepAliveCB:
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-			case server.IDPlayChunkBatchDone:
-				_ = ackChunkBatch(pw)
-			case server.IDPlaySyncPos:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					var b protocol.Buffer
-					b.VarInt(id)
-					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-				}
-			}
+			_ = serviceSleepPacket(p, pw)
 			if collect != nil {
 				collect(&p)
+			}
+		}
+	}
+}
+
+func serviceSleepPacket(p protocol.Packet, pw *protocol.Writer) error {
+	switch p.ID {
+	case server.IDPlayKeepAliveCB:
+		return pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
+	case server.IDPlayChunkBatchDone:
+		return ackChunkBatch(pw)
+	case server.IDPlaySyncPos:
+		id, err := protocol.NewPacketReader(p.Data).VarInt()
+		if err != nil {
+			return err
+		}
+		var b protocol.Buffer
+		b.VarInt(id)
+		return pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
+	}
+	return nil
+}
+
+func joinSleepClient(t *testing.T, addr, name string) (net.Conn, *protocol.Reader, *protocol.Writer) {
+	t.Helper()
+	c, pr, pw := joinPlayQuiet(t, addr, name)
+	t.Cleanup(func() { _ = c.Close() })
+	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	defer c.SetDeadline(time.Time{})
+	sendClientInformation(t, pw)
+	var ownID int32
+	for {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("%s waiting for player attributes: %v", name, err)
+		}
+		if err := serviceSleepPacket(p, pw); err != nil {
+			t.Fatal(err)
+		}
+		switch p.ID {
+		case server.IDPlayJoinGame:
+			ownID, err = protocol.NewPacketReader(p.Data).Int()
+			if err != nil {
+				t.Fatal(err)
+			}
+		case server.IDPlayUpdateAttributes:
+			id, err := protocol.NewPacketReader(p.Data).VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ownID != 0 && ownID == id {
+				if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+					t.Fatal(err)
+				}
+				return c, pr, pw
 			}
 		}
 	}
@@ -88,7 +132,7 @@ func near(a, b float64) bool { return a-b < 0.01 && b-a < 0.01 }
 //     the sleeper;
 //   - set_entity_data carries idx 6 pose=SLEEPING(2) and idx 14
 //     sleeping_pos as the OPTIONAL_BLOCK_POS of the bed's HEAD half;
-//   - both halves flip occupied=true, emitted via section_blocks_update;
+//   - the head's occupied state is carried by a block update;
 //   - "block.minecraft.set_spawn" is system chat overlay=false while
 //     "sleep.skipping_night" is an action bar (overlay=true);
 //   - sleeping_pos lands in the player's NBT ([I;x,y,z]) with a live
@@ -106,15 +150,12 @@ func TestSleepBedParity(t *testing.T) {
 	for _, s := range []struct{ label, addr string }{
 		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
 	} {
-		cA, prA, pwA := joinPlayBlackbox(t, s.addr, "SlA")
+		cA, prA, pwA := joinSleepClient(t, s.addr, "SlA")
 		defer cA.Close()
-		sendClientInformation(t, pwA)
-		cB, prB, pwB := joinPlayBlackbox(t, s.addr, "SlB")
-		defer cB.Close()
-		sendClientInformation(t, pwB)
-		pumpSleepClient(cB, prB, pwB, 900*time.Millisecond, nil)
-		drainChunkWindow(t, s.label, cA, prA, pwA, 400*time.Millisecond)
 		sinkA := newChatSinkTP(prA, pwA)
+		cB, prB, pwB := joinSleepClient(t, s.addr, "SlB")
+		defer cB.Close()
+		pumpSleepClient(cB, prB, pwB, 900*time.Millisecond, nil)
 
 		posOf := func(name string) (x, y, z float64) {
 			l := dataGetLine(t, sinkA, pwA, "@e[type=minecraft:player,name="+name+",limit=1]", "Pos")
@@ -188,7 +229,7 @@ func TestSleepBedParity(t *testing.T) {
 		// head pos — either a lone 0x08 or inside a 0x54 section
 		// update, whichever the server's batching emits.
 		headLong := int64(protocol.EncodePosition(int32(hx), int32(hy), int32(hz)))
-		headLocal := (hx&15)<<8 | (fz+1&15)<<4 | (hy & 15)
+		headLocal := (hx&15)<<8 | ((fz+1)&15)<<4 | (hy & 15)
 		headHit := false
 		for _, p := range aPkts {
 			if p.id == server.IDPlayBlockUpdateCB || p.id == 0x08 {

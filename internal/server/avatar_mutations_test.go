@@ -81,6 +81,7 @@ func TestSharedAvatarFeedTracksLegacyJavaMutations(t *testing.T) {
 	if state.Gamemode != int32(GameModeCreative) {
 		t.Fatalf("wire gamemode omitted: %+v", state)
 	}
+	check("bed approach", func() { s.teleportWithin(sess, 2.5, 10, .5) })
 	state = check("bed", func() {
 		foot, _ := parseBlockName("red_bed[facing=south,part=foot]")
 		head, _ := parseBlockName("red_bed[facing=south,part=head]")
