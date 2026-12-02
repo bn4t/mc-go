@@ -216,20 +216,34 @@ func (s *Server) returnThroughEnd(sess *Session) {
 	x, y, z := float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	yaw, pitch := spawn.Yaw, spawn.Pitch
 	missing := false
-	if dest != nil && spawn.Forced {
+	if dest != nil && (spawn.Forced || dest.name == dimOverworld) {
 		pos := world.Pos{X: spawn.Pos[0], Y: spawn.Pos[1], Z: spawn.Pos[2]}
 		feet := dest.forcedRespawnBlock(pos)
-		// Beds and anchors have their own stand-up rules.
-		if !isBedBlock(feet) && bstate(feet) != "respawn_anchor" {
+		bed := isBedBlock(feet)
+		switch {
+		case bed && dest.name == dimOverworld:
+			facing, _ := world.StateProperty(feet, "facing")
+			stand, valid := s.findStandUpPosition(dest, pos, facing, spawn.Yaw)
+			missing = !valid
+			if valid {
+				x, y, z = stand[0], stand[1], stand[2]
+				yaw, pitch = respawnFacingYaw(pos, stand), 0
+			}
+		case bed, bstate(feet) == "respawn_anchor":
+			// Other block-specific destinations use their separate rules.
+		case spawn.Forced:
 			var valid bool
 			y, valid = dest.forcedDeathRespawnY(pos, feet)
-			if !valid {
-				missing = true
-				dest = nil
-				if fromCredits {
-					sess.setRespawnPoint(playerRespawnPoint{})
-				}
-			}
+			missing = !valid
+		default:
+			// A non-forced Overworld record names a bed that is now absent.
+			missing = true
+		}
+	}
+	if missing {
+		dest = nil
+		if fromCredits {
+			sess.setRespawnPoint(playerRespawnPoint{})
 		}
 	}
 	if dest == nil {

@@ -496,10 +496,11 @@ dimension when that level is loaded. Returning players resume their saved
 dimension and position. Players without a personal spawn search from the
 effective default spawn after death and when leaving the End. An End return
 keeps the player's health, inventory and experience.
-An unobstructed command-set forced point in ordinary terrain also works
-for End returns. If it is blocked, the player receives the missing-spawn
-notice and uses the effective default. The first credits return clears the
-failed point. Later portal exits keep it.
+End returns also use an unobstructed command-set forced point in ordinary
+terrain or a stand-up position beside an intact personal bed. A blocked
+forced point or a removed bed sends the missing-spawn notice and uses the
+effective default. The first credits return clears the failed point. Later
+portal exits keep it.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal
