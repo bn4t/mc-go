@@ -269,7 +269,7 @@ func (s *Server) returnThroughEnd(sess *Session) {
 		_ = s.sendGameEvent(sess, 0, 0)
 	}
 	if !fromCredits && old == dest {
-		s.teleportWithin(sess, x, y, z)
+		s.teleportWithinFacing(sess, x, y, z, yaw, pitch)
 		return
 	}
 	s.moveToDimension(sess, dest, x, y, z, yaw, pitch, func() {

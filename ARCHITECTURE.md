@@ -1022,7 +1022,10 @@ difficulty and experience. The level information group carries the second
 Default Spawn. A later cross-dimension exit sends Respawn with mask 3 and
 cooldown 10, difficulty, absolute Sync Position, Abilities and the level
 information group. Both send health followed by the retained experience
-after level synchronization. For an ordinary forced personal point, both
+after level synchronization. A later exit to the current dimension uses
+the ordinary teleport path with the resolved angles. If the chunk center
+changes, the measured exit sends Sync Position followed by the new center.
+For an ordinary forced personal point, both
 routes use the same feet and head clearance and arrival offset as death.
 An obstructed point uses the effective default. The first credits return
 clears the point and emits the missing-spawn event between Abilities and

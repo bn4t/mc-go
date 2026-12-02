@@ -511,10 +511,14 @@ func (s *Server) wakeDormant(dim string) {
 
 // teleportWithin moves a player inside their current dimension.
 func (s *Server) teleportWithin(sess *Session, x, y, z float64) {
-	sess.setPos(x, y, z, 0, 0, false)
+	s.teleportWithinFacing(sess, x, y, z, 0, 0)
+}
+
+func (s *Server) teleportWithinFacing(sess *Session, x, y, z float64, yaw, pitch float32) {
+	sess.setPos(x, y, z, yaw, pitch, false)
 	if eid := sess.entityID.Load(); eid != 0 {
-		s.entities.Update(eid, x, y, z, 0, 0, false)
-		s.broadcastEntityTeleport(sess, eid, x, y, z, 0, 0, false)
+		s.entities.Update(eid, x, y, z, yaw, pitch, false)
+		s.broadcastEntityTeleport(sess, eid, x, y, z, yaw, pitch, false)
 	}
 	_ = s.sendSyncPos(sess, x, y, z)
 	scx, scz := int(math.Floor(x))>>4, int(math.Floor(z))>>4
