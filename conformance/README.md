@@ -35,8 +35,9 @@ capabilities explicitly in a JSON endpoint manifest:
 `offline-login` checks the offline UUID algorithm, echoed player name, login
 properties and the profile-specific login tail: 775 has none, while 776 requires
 a 16-byte session UUID. `configuration` includes that login, negotiates zero known packs so registries are sent in full, answers
-configuration keepalives/pings, validates full registry entry/NBT, feature and
-tag packet structure and their negotiation order, requires Finish Configuration, acknowledges it and decodes
+configuration keepalives/pings, validates the brand string when present, and
+checks full registry entry/NBT, feature and tag packet structure and their
+negotiation order. It acknowledges Finish Configuration and decodes
 the complete first Play Login packet including dimension references. The online
 mode boolean exists in 776's Join Game and is absent in 775; using the wrong
 version's body fails the exact-length checks.

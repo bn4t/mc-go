@@ -258,6 +258,15 @@ func serve(c net.Conn, b behavior) {
 	if _, e = receive(c, b.compression >= 0); e != nil {
 		return
 	}
+	brand := append(text("minecraft:brand"), text("fixture")...)
+	switch b.corrupt {
+	case "brand-truncated":
+		brand = brand[:len(brand)-1]
+	case "brand-trailing":
+		brand = append(brand, 0)
+	}
+	reply(c, 1, brand, b.compression)
+	reply(c, 1, append(text("fixture:opaque"), 0xff, 0, 1), b.compression)
 	// Registry entries use independently authored empty compound NBT.
 	registry := func(name string) []byte {
 		p := append(text(name), 1)
@@ -430,6 +439,8 @@ func TestBadEndpointFailsContracts(t *testing.T) {
 		{"login-other-version", "offline-login", "login.offline-identity"},
 		{"join-other-version", "configuration", "configuration.finish-and-join"},
 		{"long-frame-prefix", "status", "status.schema"},
+		{"brand-truncated", "configuration", "configuration.finish-and-join"},
+		{"brand-trailing", "configuration", "configuration.finish-and-join"},
 		{"registry-order", "configuration", "configuration.finish-and-join"},
 		{"registry-entry", "configuration", "configuration.finish-and-join"},
 		{"registry-nbt", "configuration", "configuration.finish-and-join"},

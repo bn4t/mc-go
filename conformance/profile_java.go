@@ -183,6 +183,16 @@ func skipNBTString(f *fields) {
 		f.fixed(int(binary.BigEndian.Uint16(b)))
 	}
 }
+
+func configurationPayloadJava(data []byte) error {
+	f := bodyFields(data)
+	if channel := f.string(); channel != "minecraft:brand" {
+		return f.err
+	}
+	f.string()
+	return f.complete()
+}
+
 func registryJava(data []byte) (string, int32, error) {
 	f := bodyFields(data)
 	name := f.identifier()

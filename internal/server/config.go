@@ -61,16 +61,11 @@ var knownPacksSelection = []packEntry{
 	{namespace: "minecraft", id: "core", version: "26.2"},
 }
 
-// sendConfigBrand sends the vanilla brand plugin message: channel
-// minecraft:brand, payload a String with the server brand.
+// sendConfigBrand writes the channel followed by one brand string.
 func (s *Server) sendConfigBrand(sess *Session) error {
 	var b protocol.Buffer
 	b.String("minecraft:brand")
-	var payload protocol.Buffer
-	payload.String("mc-go")
-	pb := payload.Bytes()
-	b.VarInt(int32(len(pb)))
-	b.Raw(pb)
+	b.String("mc-go")
 	return sess.write(sess.ids().ConfigPluginMessageCB, b.Bytes())
 }
 

@@ -418,6 +418,10 @@ func configurePlayWithInfo(w *wire, c Config, observe func(packet), clientInfo [
 			observe(p)
 		}
 		switch p.id {
+		case 0x01:
+			if err := configurationPayloadJava(p.data); err != nil {
+				return fmt.Errorf("configuration custom payload: %w", err)
+			}
 		case 0x02:
 			return fmt.Errorf("configuration disconnected: %x", p.data)
 		case 0x04:
