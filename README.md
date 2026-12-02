@@ -481,6 +481,7 @@ precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
 `motd`, `max-players`, `online-mode`, `accepts-transfers`,
+`network-compression-threshold`,
 `gamemode`, `difficulty`, the view/simulation distances,
 `region-file-compression` (deflate/none/lz4 region record codec),
 RCON and query come from the file. Worlds mc-go saves under any of the
@@ -490,6 +491,8 @@ Command-line flags still win over it.
 
 Transfer handshakes are refused by default. With `accepts-transfers=true`,
 they enter the same login and configuration sequence as a regular connection.
+The network compression threshold defaults to 256 bytes. A negative value
+disables compression. Zero compresses every packet after Set Compression.
 
 ```sh
 printf 'online-mode=false\n' > server.properties

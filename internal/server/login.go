@@ -20,9 +20,8 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// handleLogin runs the offline-mode login stage (no encryption, no
-// compression yet): Login Start -> Login Success -> Login Acknowledged.
-// On success it advances the session into Configuration.
+// handleLogin authenticates the client and negotiates framing before
+// advancing the session into Configuration.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
 	if err != nil || p.ID != IDLoginStart {
@@ -94,18 +93,18 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	log.Printf("%s logged in from %s", name, sess.conn.RemoteAddr())
 
-	// Negotiate compression like vanilla (default threshold 256):
-	// Set Compression goes out raw, everything after is framed. The
-	// writer threshold switch is queued behind the packet so ordering
-	// holds with the async outbound queue; the reader switches now
-	// because the client's next packet (Login Ack) is already framed.
-	var sc protocol.Buffer
-	sc.VarInt(CompressionThreshold)
-	if err := sess.write(sess.ids().LoginSetCompression, sc.Bytes()); err != nil {
-		return
+	if threshold := s.NetworkCompressionThreshold; threshold >= 0 {
+		// Set Compression uses the original framing. The queued writer
+		// switch applies to the next outbound packet, and the reader
+		// applies the new framing to Login Acknowledged.
+		var sc protocol.Buffer
+		sc.VarInt(threshold)
+		if err := sess.write(sess.ids().LoginSetCompression, sc.Bytes()); err != nil {
+			return
+		}
+		sess.setWriteThreshold(threshold)
+		sess.pr.SetThreshold(threshold)
 	}
-	sess.setWriteThreshold(CompressionThreshold)
-	sess.pr.SetThreshold(CompressionThreshold)
 
 	profile, ok := javaProfileFor(sess.ver.Protocol)
 	if !ok || profile.admissionError() != nil {

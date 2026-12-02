@@ -474,6 +474,9 @@ closes that client because omitting ordered game-state packets would make
 its view inconsistent. Cleanup releases queued payloads and wakes readers.
 Compression changes use the same FIFO. The protocol writer serializes
 complete frames, including threshold changes, and rejects short writes.
+The configured threshold applies after the uncompressed Set Compression
+packet. Login Acknowledged uses the negotiated framing. A negative threshold
+omits Set Compression and keeps both directions uncompressed.
 
 The chunk encoder defaults to up to four workers, 128 jobs and 64 MiB of
 reserved/queued/running asynchronous snapshot inputs. An unresolved result

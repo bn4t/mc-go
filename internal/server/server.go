@@ -93,6 +93,11 @@ type Server struct {
 	// AcceptsTransfers permits transfer handshakes to enter normal login.
 	AcceptsTransfers bool
 
+	// NetworkCompressionThreshold is the minimum packet body size for
+	// login-negotiated zlib compression. Negative disables compression,
+	// and zero compresses every packet after negotiation. New defaults to 256.
+	NetworkCompressionThreshold int32
+
 	// HasJoinedURL is the session-server endpoint online-mode logins
 	// verify against; empty selects Mojang's. Tests point it at a
 	// stub instead of the real service.
@@ -442,6 +447,9 @@ func New(addr string) *Server {
 		storage:          map[string]map[string]any{},
 		sem:              make(chan struct{}, 256),
 		started:          time.Now(),
+
+		NetworkCompressionThreshold: CompressionThreshold,
+
 		// Creative keeps existing scripted sessions deterministic;
 		// the mc-go binary sets survival from -gamemode.
 		GameMode:           GameModeCreative,
