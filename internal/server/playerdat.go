@@ -40,7 +40,6 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"Invulnerable":                  int8(0),
 		"OnGround":                      nbtBool(p.OnGround),
 		"PortalCooldown":                p.PortalCooldown,
-		"Pos":                           nbt.List{Elem: nbt.TagDouble, Items: []any{p.X, p.Y, p.Z}},
 		"Rotation":                      nbt.List{Elem: nbt.TagFloat, Items: []any{p.Yaw, p.Pitch}},
 		"Score":                         int32(0),
 		"SelectedItemSlot":              p.Held,
@@ -66,6 +65,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 			"warning_level":            int32(0),
 		},
 		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{0.0, 0.0, 0.0}},
+	}
+	if p.hasSavedPosition() {
+		m["Pos"] = nbt.List{Elem: nbt.TagDouble, Items: []any{p.X, p.Y, p.Z}}
 	}
 	creative := p.GameMode == GameModeCreative
 	m["abilities"] = map[string]any{
@@ -182,10 +184,11 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.GameMode = int32(nbtNumberOr(root["playerGameType"], 0))
 	p.GameModeSaved = true
 	p.PrevGameMode = int32(nbtNumberOr(root["previousPlayerGameType"], -1))
-	if pos, ok := root["Pos"].(nbt.List); ok && len(pos.Items) == 3 {
-		p.X, _ = pos.Items[0].(float64)
-		p.Y, _ = pos.Items[1].(float64)
-		p.Z, _ = pos.Items[2].(float64)
+	if list, ok := root["Pos"].(nbt.List); ok && len(list.Items) == 3 {
+		if pos, ok := nbtVec3(list); ok && !badFloat(pos[0]) && !badFloat(pos[1]) && !badFloat(pos[2]) {
+			p.X, p.Y, p.Z = pos[0], pos[1], pos[2]
+			p.PositionSaved = true
+		}
 	}
 	if rot, ok := root["Rotation"].(nbt.List); ok && len(rot.Items) == 2 {
 		yaw, _ := nbtNumber(rot.Items[0])

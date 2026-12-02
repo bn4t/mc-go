@@ -36,6 +36,8 @@ type playerPersist struct {
 	X          float64                    `json:"x,omitempty"`
 	Y          float64                    `json:"y,omitempty"`
 	Z          float64                    `json:"z,omitempty"`
+	// PositionSaved distinguishes a recorded zero height from an absent pose.
+	PositionSaved bool `json:"position_saved,omitempty"`
 	// The fields below back the vanilla-format player file
 	// (players/data/<uuid>.dat); the JSON store carries them too.
 	UUID           [16]byte `json:"uuid,omitempty"`
@@ -177,6 +179,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.UUID = sess.getUUID()
 	p.Dim = sess.dimName()
 	p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround = sess.Pos()
+	p.PositionSaved = true
 	p.Held = sess.held.Load()
 	sess.modeMu.RLock()
 	p.GameMode = int32(sess.gameMode)
@@ -425,6 +428,11 @@ func (s *Server) savedPlayerForSession(sess *Session) (playerPersist, bool) {
 	return p, ok
 }
 
+func (p playerPersist) hasSavedPosition() bool {
+	// Compact saves written before PositionSaved used nonzero Y as the marker.
+	return p.PositionSaved || p.Y != 0
+}
+
 // applySavedPlayer loads a player's stored state into a joining
 // session, if any. Entries keyed by player name come from the JSON
 // store; entries a vanilla-format world loaded come keyed by uuid.
@@ -516,7 +524,7 @@ func (s *Server) applySavedPlayer(sess *Session) {
 	}
 	// Vanilla resumes the player where they logged out: dimension and
 	// position both restore.
-	if d := s.dimensionByName(p.Dim); d != nil && p.Y != 0 {
+	if d := s.dimensionByName(p.Dim); d != nil && p.hasSavedPosition() {
 		sess.setDimension(d)
 		sess.setPos(p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround)
 	}

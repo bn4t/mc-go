@@ -46,7 +46,7 @@ in the relevant row or progress entry.
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` verifies the difficulty lock in both directions. Saved spawn dimensions, the hardcore flag and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
-| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers a two-way handoff of selected inventory, pose, experience, stats and advancement data. The complete field and companion-file inventory is open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers a two-way handoff of selected inventory, pose, experience, stats and advancement data. `TestPlayerZeroHeightNativeSaveParity` checks positions and join centers at Y = 0 in both directions. The complete field and companion-file inventory is open. |
 
 ## Parity matrix (living document)
 
@@ -21310,3 +21310,11 @@ The wire fixtures used official 26.1 and 26.2 (bundler SHA-256 `98ab064389a8b34d
 - **Pinned** The public wire fixture passed on both servers. It checks the movement center and independently decodes both complete 81-column windows. Join preparation tests check the restored pose, the prepared center and the center sent on the wire. Player-save handoff, respawn, dimension-retarget, chunk-window and configuration regressions, build and vet passed.
 
 The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestNegativeFractionalChunkWindowParity$' -count=1` with the pinned bundler set through `MCGO_VANILLA_JAR`.
+
+## Slice — restore native player positions at zero height (2026-12-02)
+
+- **Measured** Official 26.2 saved the overworld pose `[-16.5 0 -0.5]` as a three-double `Pos` list. Baseline `89288d8` loaded that file and joined at `[0.5 -60 0.5]` with chunk center `[0 0]`. Its own writer saved `[31.75 0 -32.5]` as requested, and vanilla restored that pose and center `[1 -3]`.
+- **Implemented** Preserve the presence of the native position separately from its height. Preparation and final restoration use that presence to select the saved dimension and coordinates. Compact saves also record the flag. A nonzero Y continues to identify the position in older compact records when the flag is absent.
+- **Pinned** The handoff fixture passed in both directions with exact saved NBT, restored positions and chunk centers. Unit checks cover an explicit origin, missing and invalid native positions, the compact marker and the legacy fallback. Player-data handoff, native and compact restart, duplicate-session replacement, join preparation, build and vet also passed.
+
+The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^TestPlayerZeroHeightNativeSaveParity$' -count=1` with the pinned bundler set through `MCGO_VANILLA_JAR`.

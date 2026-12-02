@@ -126,7 +126,7 @@ func TestJoinPreparationTargetUsesFinalRestoreRulesWithoutPublishing(t *testing.
 	s.savedPlayersMu.Lock()
 	s.savedPlayers = map[string]playerPersist{
 		DashUUID(sess.getUUID()): {Dim: dimNether, X: 112, Y: 65, Z: 96},
-		sess.getName():           {Dim: dimEnd, X: -16.5, Y: 75, Z: -0.5},
+		sess.getName():           {Dim: dimEnd, X: -16.5, Y: 0, Z: -0.5, PositionSaved: true},
 	}
 	s.savedPlayersMu.Unlock()
 	saved := joinPrepTestTarget(t, s, sess)
@@ -476,7 +476,7 @@ func TestJoinPreparationFinalRevalidationReplansSpawnAndSavedDestination(t *test
 					s.queueSimulationAction(func() {
 						if saved {
 							s.savedPlayersMu.Lock()
-							s.savedPlayers = map[string]playerPersist{sess.getName(): {Dim: dimOverworld, X: 320.5, Y: 3, Z: -160.5, Health: 20, Food: 20}}
+							s.savedPlayers = map[string]playerPersist{sess.getName(): {Dim: dimOverworld, X: 320.5, Y: 0, Z: -160.5, PositionSaved: true, Health: 20, Food: 20}}
 							s.savedPlayersMu.Unlock()
 						} else {
 							s.setWorldSpawn(320, 3, -160)
@@ -490,13 +490,14 @@ func TestJoinPreparationFinalRevalidationReplansSpawnAndSavedDestination(t *test
 				t.Fatal("changed destination did not replan and join")
 			}
 			pose := sess.position()
-			wantZ := -159.5
+			wantY, wantZ := 3.0, -159.5
 			wantCenterZ := -10
 			if saved {
+				wantY = 0
 				wantZ = -160.5
 				wantCenterZ = -11
 			}
-			if pose.X != 320.5 || pose.Y != 3 || pose.Z != wantZ || !sess.active.Load() || !sess.admitted || !sess.spawned.Load() {
+			if pose.X != 320.5 || pose.Y != wantY || pose.Z != wantZ || !sess.active.Load() || !sess.admitted || !sess.spawned.Load() {
 				t.Fatalf("join restored stale destination: %+v", pose)
 			}
 			if _, warm := s.dims[dimOverworld].skyTops[[2]int{20, wantCenterZ}]; !warm {
