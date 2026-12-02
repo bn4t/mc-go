@@ -1152,6 +1152,13 @@ TCP clients send one request at a time. It checks the copied 26.2 save for
 restarts from that copy and verifies the saved blocks. See the
 [runtime matrix](GOAL.md#runtime-verification) for the one- and four-core results.
 
+`TestSustainedNativeSaveResponsiveness` adds three successive public saves
+of 64 edited columns across four region files. Both Java profiles stay
+connected and issue ordered command bursts. Each completed save has its own
+copy, which is reopened to verify 512 distinct block states. The test also
+checks that both player files exist. The measurement interval covers each
+public save call. Edits, copies and readback run outside that interval.
+
 The detached region writer scans each section for the first block state
 that differs from the first cell. Uniform sections write a single palette
 entry with implicit indexes. For mixed sections, the leading cells keep

@@ -59,7 +59,7 @@ in the relevant row or progress entry.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs one- and four-client cohorts at a shared untracked flat window and a four-client cohort at distinct untracked windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and concurrent cold joins in normal terrain remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete shared and distinct cold windows with subsequent warm references. |
-| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
+| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
@@ -23541,4 +23541,47 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(ColdPortalCooldownSaveParity|CrossDimensionEndPortalCooldownParity|JoinGameFields|MixedJavaEntityProfiles)$'
+```
+
+## Slice — repeated 64-column native saves under mixed TCP traffic (2026-12-02)
+
+- **Measured** Compared `b1d8a7c` and the pinned pre-detachment `4ec9dd1` revision with identical fixtures, Go 1.27.3, Linux amd64 and a four-core CPU quota. Three fresh runs per revision and core setting alternated revision and `GOMAXPROCS`. Each run measured three public `SaveWorld` calls while 775 and 776 observers submitted typed command bursts. The process sampler found no build, Java, compression or internal test overlap at its 250 ms sampling interval.
+- **Implemented** `TestSustainedNativeSaveResponsiveness` edits 512 markers across eight sections of 64 columns in four regions for each generation. It snapshots each successful public flush before later edits and reopens its copy. The fixture verifies column identities, every marker state, world metadata and the presence of both player files. Observer reply contents and order are checked through all generations and after each save.
+- **Pinned** The 12 timing trials verified 36 completed copies, 2,304 decoded column records, 18,432 recovered block states and 680 ordered typed replies. Each saved generation contained 294,912 bytes of terrain region data. Edit preparation, copying and reopened validation are outside the measured interval.
+
+| Revision | GOMAXPROCS | Median save call, ms (range) | Median API-only saves/s | Replies during nine saves |
+| --- | ---: | ---: | ---: | ---: |
+| 4ec9dd1 | 1 | 257.7 (249.1–432.5) | 3.904 | 0 |
+| 4ec9dd1 | 4 | 137.8 (129.5–501.9) | 5.313 | 21 |
+| b1d8a7c | 1 | 225.7 (205.2–501.4) | 3.592 | 92 |
+| b1d8a7c | 4 | 101.7 (89.8–115.8) | 9.739 | 316 |
+
+API-only throughput uses the three completed calls divided by their summed
+duration per trial. The one-core ranges overlap. At four cores, the measured
+save call ranges are separate. The four-core p95 latency of overlapping
+775/776 commands was 66.6/70.8 ms for `b1d8a7c` and 502.6/286.2 ms for
+`4ec9dd1`. Larger region sets and longer runs remain open.
+
+The fixture SHA-256 was
+`2d98ab41fe2e71fec6c7f6bcae590c5f0a6d0b23369a046b8f329cd4f18e740a`.
+Three focused four-core race runs passed with nine completed save copies and
+4,608 recovered block states.
+The composed tree passed the workload, both vet modes and tagged compilation.
+Precompile the identical fixture on both archived revisions. Alternate
+revision and core order across three fresh processes per setting with other
+builds and native tests paused.
+
+```sh
+save_bin=$(mktemp -d)/sustained-native-save.test
+go test -c -o "$save_bin" ./tests/blackbox
+cd tests/blackbox
+for cores in 1 4; do
+  GOMAXPROCS=$cores "$save_bin" -test.run '^TestSustainedNativeSaveResponsiveness$' \
+    -test.count=1 -test.timeout=4m -test.v
+done
+```
+
+```sh
+GOMAXPROCS=4 go test -race ./tests/blackbox -count=3 -timeout=6m \
+  -run '^TestSustainedNativeSaveResponsiveness$'
 ```
