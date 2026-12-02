@@ -241,6 +241,7 @@ func (s *Server) runSetWorldSpawn(player string, args []string) reply {
 			_ = sess.write(sess.ids().PlayDefaultSpawn, body)
 			return true
 		})
+		s.refreshDefaultSpawnOwned()
 	}
 	return spawnReply("commands.setworldspawn.success", pos, yaw, pitch, dimName)
 }

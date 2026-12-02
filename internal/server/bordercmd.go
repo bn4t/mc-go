@@ -49,6 +49,17 @@ func (b *border) targetSize() float64 {
 	return b.size
 }
 
+func (b *border) bounds() (minX, maxX, minZ, maxZ float64) {
+	diameter := b.size
+	if b.lerp.remaining > 0 {
+		// Geometry queries use the previous tick's diameter during a transition.
+		diameter = b.lerp.previous
+	}
+	half := diameter / 2
+	return max(-maxBorderCoordinate, b.centerX-half), min(maxBorderCoordinate, b.centerX+half),
+		max(-maxBorderCoordinate, b.centerZ-half), min(maxBorderCoordinate, b.centerZ+half)
+}
+
 // advanceWorldBordersOwned caches the diameter at each admitted world tick.
 func (s *Server) advanceWorldBordersOwned() {
 	s.borderMu.Lock()

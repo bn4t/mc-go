@@ -448,15 +448,7 @@ func (s *Server) playerSpawn(d *dimension) (float64, float64, float64) {
 }
 
 func (s *Server) spawnSearchRadius(d *dimension, x, z int) int {
-	b := s.borderFor(d.name)
-	diameter := b.size
-	if b.lerp.remaining > 0 {
-		// Border distance uses the previous tick's plane during a transition.
-		diameter = b.lerp.previous
-	}
-	half := diameter / 2
-	minX, maxX := max(-maxBorderCoordinate, b.centerX-half), min(maxBorderCoordinate, b.centerX+half)
-	minZ, maxZ := max(-maxBorderCoordinate, b.centerZ-half), min(maxBorderCoordinate, b.centerZ+half)
+	minX, maxX, minZ, maxZ := s.borderFor(d.name).bounds()
 	distance := int(math.Floor(min(float64(x)-minX, maxX-float64(x), float64(z)-minZ, maxZ-float64(z))))
 	if distance <= 1 {
 		return 1

@@ -500,7 +500,11 @@ Fresh Overworld players in Survival, Creative and Spectator search for a
 standable column around the stored spawn. `minecraft:respawn_radius` and the
 nearest world border edge limit that search. Adventure checks the stored
 column directly. The server sends the default spawn record separately from
-the player's physical position.
+the player's physical position. If the stored spawn lies outside its
+dimension's border, the join record uses the border center column and the
+height one block above its highest motion-blocking cell. An unloaded center
+column uses the dimension's minimum height. `/setworldspawn` broadcasts the
+stored coordinates to players already online, and `level.dat` saves them.
 
 Native 26.2 worlds preserve world borders per dimension. The saved settings
 include center, current and target diameters, remaining ticks, warnings and

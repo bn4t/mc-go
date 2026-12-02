@@ -244,15 +244,13 @@ func (s *Server) broadcastUpdateTimeBody(body []byte) {
 	})
 }
 
-// sendDefaultSpawn syncs the world spawn point, including any angle a
-// /setworldspawn set.
+// sendDefaultSpawn sends the effective record on join and respawn.
 func (s *Server) sendDefaultSpawn(sess *Session) error {
-	dim, pos, yaw, pitch, have := s.worldSpawnSettings()
-	if !have {
-		x, y, z := s.WorldSpawn()
-		pos = [3]int{int(x - 0.5), int(y + 1), int(z - 0.5)}
+	if s.effectiveSpawn.dimension == "" {
+		s.refreshDefaultSpawnOwned()
 	}
-	return sess.write(sess.ids().PlayDefaultSpawn, encodeDefaultSpawn(dim, pos, yaw, pitch))
+	spawn := s.effectiveSpawn
+	return sess.write(sess.ids().PlayDefaultSpawn, encodeDefaultSpawn(spawn.dimension, spawn.pos, spawn.yaw, spawn.pitch))
 }
 
 func encodeDefaultSpawn(dim string, pos [3]int, yaw, pitch float32) []byte {

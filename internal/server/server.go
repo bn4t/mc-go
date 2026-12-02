@@ -295,6 +295,8 @@ type Server struct {
 	spawnYaw, spawnPitch float32
 	spawnDimension       string
 	haveSpawn            bool
+	// effectiveSpawn is the runtime Default Spawn record, owned by simulation.
+	effectiveSpawn defaultSpawnRecord
 	// ServerDir holds the vanilla-format admin files and server-icon.png.
 	// An empty directory setting skips those files.
 	ServerDir string

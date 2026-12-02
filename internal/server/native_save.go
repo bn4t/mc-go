@@ -158,11 +158,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	// Complete admitted generation before capturing piece flags and entities.
 	// This does not generate chunks or consume natural-spawn/End queues.
 	s.structureGenEntityStep()
-	spawnDimension, spawn, spawnYaw, spawnPitch, haveSpawn := s.worldSpawnSettings()
-	if !haveSpawn {
-		x, y, z := s.world.Spawn()
-		spawn = [3]int{floor(x), floor(y), floor(z)}
-	}
+	spawn := s.rawDefaultSpawn()
 	rules := map[string]string{}
 	s.rulesMu.RLock()
 	for k, v := range s.gameRules {
@@ -174,7 +170,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 		Dir: s.WorldDir, LevelName: s.levelName(), GameType: int32(s.GameMode),
 		Difficulty: difficultyName(difficulty), DifficultyLocked: difficultyLocked, Hardcore: hardcore, Seed: s.WorldSeed,
 		GenerateStructures: s.GenerateStructures, Generator: s.LevelType, Flat: s.FlatPreset, GameTime: s.gameTime(), DayTime: s.dayTime(),
-		Spawn: spawn, SpawnDimension: spawnDimension, SpawnYaw: spawnYaw, SpawnPitch: spawnPitch, GameRules: rules,
+		Spawn: spawn.pos, SpawnDimension: spawn.dimension, SpawnYaw: spawn.yaw, SpawnPitch: spawn.pitch, GameRules: rules,
 	}}
 	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
 	snapshot.compression = s.RegionCompression

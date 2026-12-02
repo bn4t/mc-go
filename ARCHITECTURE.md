@@ -966,12 +966,11 @@ MCGO_COMPACT_SAVE_REPORT=/tmp/save-probes.jsonl GOMAXPROCS=5 GOFLAGS=-buildvcs=f
 The default spawn in `level.dat` carries a dimension, block position and two
 float32 angles. The native save captures these values together under the
 spawn lock. `/setworldspawn` uses the executing command dimension. A change
-to that dimension alone broadcasts Set Default Spawn Position.
+to any field broadcasts the stored record.
 Join preparation and admission use the spawn dimension for new players and
-the player's saved dimension and position for returning players. Both receive
-the global default spawn record. When admitting a fresh Overworld player,
-the simulation owner resolves the physical position from standable terrain
-near the stored column. The test for a dry, standable surface reads one copied
+the player's saved dimension and position for returning players. When admitting
+a fresh Overworld player, the simulation owner resolves the physical position
+from standable terrain near the stored column. The surface search reads one copied
 column at a time into reusable scratch space. Outside Adventure, the floored
 distance to the nearest border edge limits `minecraft:respawn_radius`. A
 distance of one block or less forces a one-block search. An exhausted search
@@ -980,6 +979,17 @@ returning player's explicit saved pose when present. In the warm, exhausted
 25-column benchmark, the reusable buffer reduced bytes allocated per search
 by about 42 percent at both CPU settings. The goal log records the samples
 and reproduction commands.
+
+The simulation owner keeps a separate effective default spawn record for
+the Set Default Spawn Position packet on Join and death respawn. The stored
+dimension and angles carry through. A stored block on the minimum border
+edge is inside. One on the maximum edge is outside. An outside record uses
+the containing block of the border center at the `MOTION_BLOCKING` height.
+The height read uses FULL ticket coverage and existing terrain. A missing
+column contributes the dimension's minimum Y without a generation request.
+The owner refreshes the record at startup, after a changed `/setworldspawn`,
+before advancing a world tick's border, and on the player cadence when the
+world is frozen. Border edits alone send no spawn packet to existing clients.
 
 Death without a personal spawn resolves the default spawn level and rotation.
 Same-dimension and cross-dimension deaths both send Respawn with a zero
@@ -1016,9 +1026,10 @@ to a whole block.
 Border commands use the active command frame's dimension and origin. An
 `execute in` transform applies before a relative center is resolved. The
 center and size changes fan out to clients in the selected dimension.
-Scheduled cross-dimension order, collision interpolation, the effective
-default spawn record outside the border and its use for death and End return,
-non-Overworld spawn search, and older warning-time migration remain open.
+Scheduled cross-dimension order, collision interpolation, full chunk-ticket
+lifecycle, effective physical fallback for death and End return, the extra
+respawn level-information packet, non-Overworld spawn search, and older
+warning-time migration remain open.
 The fresh-player fixture pins the border geometry on the observed game tick.
 Native capture at the start of asynchronous spawn preparation still needs a
 probe with a border update during preparation.

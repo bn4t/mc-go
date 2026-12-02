@@ -40,6 +40,7 @@ func (s *Server) Start() error {
 	if s.StartFrozen {
 		s.SetFrozen(true)
 	}
+	s.simulationAction(s.refreshDefaultSpawnOwned)
 	stopTicks := s.startRuntimeTicks()
 	stopTime := s.startRuntimeTimeSync()
 	// World shard workers are already live. Their optional standalone tick

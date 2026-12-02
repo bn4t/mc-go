@@ -49,7 +49,7 @@ in the relevant row or progress entry.
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. `TestConfigurationServerLinksParity` covers the configured bug report link, omitted links and the string length boundary. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether, including the initial respawn packet sequence. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. `TestWorldBorderSourceFrameParity` verifies that a framed center update reaches the selected dimension. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
-| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity` covers static borders. `TestWorldBorderLerpParity` pins stepped movement, the join packet and typed midpoint data. `TestWorldBorderLerpNativeRestartParity` covers moving-border handoff in both directions. `TestWorldBorderAdjustedSpawnParity` pins the physical Overworld join search at stationary and moving border edges. Effective default spawn records outside the border, moving collision geometry and other supplementary saved data remain open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. Effective physical fallback after death and End return, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
@@ -22387,5 +22387,75 @@ for sample in 1 2 3 4 5; do
         -test.bench '^BenchmarkOverworldSpawnSearch$' -test.benchmem -test.benchtime=500x
     done
   done
+done
+```
+
+## Slice — effective Default Spawn outside the border (2026-12-02)
+
+- **Measured** Official 26.2 broadcast raw `(20,-60,19)` after `/setworldspawn`. With diameter 24 centered at `(-4.25,-7.75)`, a fresh Adventure client received Default Spawn `(-5,-48,-8)` and physically joined at `(20.5,-60,19.5)`. Two explicit world step receipts bracketed growth to 64 and shrinkage to 24. Join switched to the raw record at 64 and the center at 24. Border edits sent only border updates to the existing observer. A second probe kept game age frozen and observed at least two Play Time increments per edit. Recenter to `(3.75,-3.25)` selected the raised column at `(3,-42,-4)` and the grown and shrunk records followed the same rules. Every position kept yaw −37.5 and pitch 12.25. Flushed `level.dat` stored the raw coordinates. On untouched flat worlds, official wire and disk agreed at `(0,-60,0)` and zero angles. The prior Go packet placed the record at Y −59.
+- **Measured** The official far-center probe reported `(-165,-64,-168)` while that column was unloaded, and the column stayed unloaded after Join. A force-loaded center with stone at Y −49 reported `(-165,-48,-168)`. Under a static diameter of 24, X −177 was inside and X −153 was outside. The corresponding Adventure positions used their raw columns. Native `Level.getHeight` uses the level floor when FULL ticket coverage is absent.
+- **Implemented** Keep an effective record under simulation ownership. Refresh it after world setup, after a changed raw `/setworldspawn` broadcast, before advancing the border on a world tick, and on the player cadence while frozen. Join and the existing death respawn packet use the effective record. Read the exact motion-blocking height only for a center with FULL admission and resident terrain. Use the dimension floor otherwise. Native saves and the initial packet share the raw default suggestion. Physical join resolves its existing stored suggestion and terrain.
+- **Pinned** The stepped and frozen fixtures compare live updates, fresh Join records, physical positions, rotations and raw saved fields. The cold/warm fixture confirms a cold center before and after Join, then verifies the exact decoded destination column, a loaded predicate, the raised terrain and both exact X edges. The loader's world runs until column delivery, then the fixture freezes and fences the warm measurements on game age. Focused owner tests cover water above stone, non-blocking cover, terrain changes, generated terrain residency without provider calls, and refresh order during interpolation.
+
+The oracle SHA-256 is `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+On `7cec88d`, the new probes reproduced raw Join packets at the outside,
+cold, raised-center and maximum-edge checkpoints. The final differential
+race run passed all three record tests and the physical spawn search control.
+The existing world spawn save handoffs, moving-border and restart tests, and
+default death dimension checks also passed. The focused owner tests passed
+three times under the race detector. Build, vet, both blackbox build modes,
+the ordinary blackbox suite, the internal packages, conformance, and the
+public server package passed. The ordinary wire suite had 107 passing and
+754 skipped test rows, with the named official comparisons run separately.
+
+Bedless physical death and End-return fallback, the extra respawn packet,
+generic travel and the full chunk-ticket lifecycle remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(WorldEffectiveDefaultSpawn(Frozen)?|EffectiveDefaultSpawnColumnLoad|WorldBorderAdjustedSpawn)Parity$'
+GOMAXPROCS=2 go test -race ./internal/server -count=3 -timeout=3m \
+  -run '^TestDefaultSpawn(HeightUsesResidentFullColumn|RefreshPrecedesBorderAdvance)$'
+```
+
+Five alternating fresh-process join samples per revision and CPU setting
+used Go 1.27.3, Linux/amd64, AMD EPYC 9V74 and a four-core quota. The baseline
+was an archive of `7cec88d`. Both archives used the same `TestConcurrentPlayJoins`
+fixture, SHA-256 `6a75ee81a98014a6b48089d29589decff971deb093d99a63289e00ea8175406f`.
+Each cohort decoded the full 49-column window for every client and checked
+the packet bodies against the warmed observer. The latency includes the TCP
+client. All sampled readiness ranges overlap between revisions.
+
+| GOMAXPROCS | Clients | Baseline readiness median (range), ms | Candidate readiness median (range), ms | Median joins/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 114.4 (102.2–127.0) | 116.8 (108.7–135.8) | 8.74 → 8.56 |
+| 1 | 4 | 450.9 (419.4–725.7) | 427.8 (411.1–831.0) | 8.87 → 9.35 |
+| 4 | 1 | 43.0 (37.0–118.5) | 43.0 (40.1–50.4) | 23.27 → 23.28 |
+| 4 | 4 | 156.2 (140.8–164.2) | 157.5 (144.6–182.7) | 25.60 → 25.40 |
+
+`BenchmarkDefaultSpawnRefresh` measured five 150 ms samples per CPU setting.
+The in-border refresh took medians of 55.2 ns at one core and 54.7 ns at four
+cores with zero allocations. The loaded outside case sampled one resident
+column and took medians of 16.2 µs and 28.0 µs respectively, at 3,688 bytes and
+13 allocations per refresh. Those samples measure one serial refresh and the
+join table uses an in-border spawn. The figures cover warmed workloads.
+
+Run the join command in the candidate checkout and a clean `7cec88d` archive.
+Use separate processes for each row and alternate the revision order.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS=$cores GOFLAGS=-buildvcs=false go test ./tests/blackbox \
+    -run '^TestConcurrentPlayJoins$' -count=1 -timeout=2m -v
+done
+```
+
+Run the refresh benchmark in the candidate checkout.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS=$cores GOFLAGS=-buildvcs=false go test ./internal/server \
+    -run '^$' -bench '^BenchmarkDefaultSpawnRefresh$' -benchmem -benchtime=150ms -count=1
 done
 ```

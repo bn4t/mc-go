@@ -541,6 +541,7 @@ func (s *Server) gameTickOwned() {
 	// one-tick deadlines become due in the same ensuing world tick.
 	s.functionTagsStep()
 	s.activateSavedTicksOwned(false)
+	s.refreshDefaultSpawnOwned()
 	s.advanceWorldBordersOwned()
 	// ServerLevel.tickTime advances world age before block/fluid deadlines
 	// and the rest of the simulation. Callbacks that schedule another tick
@@ -663,6 +664,9 @@ func (sess *Session) gameplayTickReady() bool {
 func (s *Server) playerTickOwned() {
 	if s.shuttingDown.Load() {
 		return
+	}
+	if s.clock.isFrozen() && !s.clock.isSprinting() {
+		s.refreshDefaultSpawnOwned()
 	}
 	s.activateSavedTicksOwned(false)
 	s.frozenPlayerEffectTick()
