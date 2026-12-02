@@ -389,6 +389,10 @@ name in wire ID order. Other selections receive the full payloads. Server
 datapacks apply their additions and overrides after this choice, so those
 entries carry their own payloads even when they replace a core entry.
 
+Client Information can update the session throughout Configuration. The last
+valid packet before the finish acknowledgement supplies the settings for Play
+admission and the initial chunk window.
+
 The Java frontend still owns version-specific replication. Typed entity
 metadata helpers use measured accessor schemas; legacy sound, particle, damage,
 equipment and block-entity builders use a transitional presentation adapter

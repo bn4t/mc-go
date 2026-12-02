@@ -51,6 +51,12 @@ func sendClientInformation(t *testing.T, pw *protocol.Writer) {
 
 func sendClientInformationVD(t *testing.T, pw *protocol.Writer, viewDist byte) {
 	t.Helper()
+	if err := pw.WritePacket(server.IDPlayClientInfoSB, clientInformationBody(viewDist)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func clientInformationBody(viewDist byte) []byte {
 	var b protocol.Buffer
 	b.String("en_us")
 	b.Byte(viewDist) // view distance
@@ -61,9 +67,7 @@ func sendClientInformationVD(t *testing.T, pw *protocol.Writer, viewDist byte) {
 	b.Bool(false)    // text filtering
 	b.Bool(true)     // server listings allowed
 	b.VarInt(0)      // particle status: all
-	if err := pw.WritePacket(server.IDPlayClientInfoSB, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
+	return b.Bytes()
 }
 
 // answerLiveness keeps the session alive against the packets a server

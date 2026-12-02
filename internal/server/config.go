@@ -96,9 +96,11 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 
 // handleConfig runs the Configuration stage in vanilla order:
 //  1. brand plugin message, feature flags, known packs selection
-//  2. read the client's Known Packs (and ignore other packets)
+//  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
 //  4. update tags, then Finish Configuration; wait for the ack -> Play
+//
+// Client Information can arrive at either stage before the finish ack.
 func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendConfigBrand(sess); err != nil {
 		return
@@ -109,48 +111,44 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendKnownPacks(sess); err != nil {
 		return
 	}
-	var selected []packEntry
-	for {
-		p, err := sess.pr.ReadPacket()
-		if err != nil {
-			return
-		}
-		switch p.ID {
-		case sess.ids().ConfigKnownPacks:
-			selected, err = parseKnownPacks(p.Data)
-			if err != nil {
-				return
-			}
-			goto registries
-		case sess.ids().ConfigClientInfo:
-			if info, ok := parseClientInfo(p.Data); ok {
-				sess.infoMu.Lock()
-				sess.info = info
-				sess.infoMu.Unlock()
-			}
-		default:
-			// Ignore keep-alives, pongs, etc.
-		}
+	p, err := sess.readConfigurationUntil(sess.ids().ConfigKnownPacks)
+	if err != nil {
+		return
 	}
-registries:
+	selected, err := parseKnownPacks(p.Data)
+	if err != nil {
+		return
+	}
 	if err := s.sendRegistries(sess, selected); err != nil {
 		return
 	}
 	if err := s.sendUpdateTags(sess); err != nil {
 		return
 	}
-	var b protocol.Buffer // Finish Configuration has an empty body
-	if err := sess.write(sess.ids().ConfigFinish, b.Bytes()); err != nil {
+	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
 		return
 	}
+	if _, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck); err != nil {
+		return
+	}
+	s.handlePlay(sess)
+}
+
+func (sess *Session) readConfigurationUntil(want int32) (protocol.Packet, error) {
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
-			return
+			return protocol.Packet{}, err
 		}
-		if p.ID == sess.ids().ConfigFinishAck {
-			break
+		if p.ID == want {
+			return p, nil
+		}
+		if p.ID == sess.ids().ConfigClientInfo {
+			if info, ok := parseClientInfo(p.Data); ok {
+				sess.infoMu.Lock()
+				sess.info = info
+				sess.infoMu.Unlock()
+			}
 		}
 	}
-	s.handlePlay(sess)
 }
