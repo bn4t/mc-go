@@ -245,7 +245,8 @@ func lcgNext(l, salt int64) int64 {
 }
 
 func fiddle(l int64) float64 {
-	d := float64(((l>>24)%1024+1024)%1024) / 1024
+	// The mask yields the non-negative remainder for either sign.
+	d := float64((l>>24)&1023) / 1024
 	return float64((d - 0.5) * 0.9)
 }
 

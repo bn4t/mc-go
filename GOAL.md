@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and additional normal terrain profiles remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -23909,4 +23909,48 @@ Packet receipts govern each capture. The timeout bounds liveness.
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m -run '^TestGamemodeParity$'
+```
+
+## Slice — reduce biome coordinate selection cost (2026-12-02)
+
+- **Measured** Biome jitter remainder accounted for 1.35 of 67.11 sampled CPU seconds during generated cold joins. Six fresh pairs compared `6ebc7a2296597efa5a5892f0854ad6020db2442e` with the candidate, alternating revision and core order on Go 1.27.3 and the four-CPU AMD EPYC 9V74 host. Builds and native tests were idle.
+- **Implemented** Use the ten low bits of the shifted value for its non-negative remainder modulo 1024. Both signs give the same residue and the float operations retain their order.
+- **Pinned** `TestBiomeFiddleExact` compared all signed residues and integer extremes in 18,432 float-bit checks. `TestZoomBiomeSelectedQuartGolden` matched the same selected-quart digest over 93,330 mixed-sign and edge lookups.
+
+All 24 paired comparisons improved. Both revisions reported zero bytes and
+allocations per call. Values are medians with observed ranges in parentheses.
+
+| Workload | Cores | Baseline (ns/op) | Candidate (ns/op) | Paired median change |
+| --- | ---: | ---: | ---: | ---: |
+| Serial | 1 | 119.95 (117.70–128.40) | 96.72 (92.07–99.53) | −18.68% |
+| Serial | 4 | 127.35 (121.20–137.20) | 97.67 (92.69–116.40) | −23.18% |
+| Parallel | 1 | 122.90 (117.00–127.80) | 94.23 (92.69–97.24) | −21.66% |
+| Parallel | 4 | 30.59 (29.73–31.24) | 24.15 (23.38–25.39) | −19.35% |
+
+Four-core parallel throughput increased from 32.69 to 41.41 million
+lookups per second. The fixture measures coordinate selection at 4,096
+fixed block positions with a synthetic quart lookup. Its SHA-256 was
+`372a48f728e544fc50389f94d3aeef904fb23de239ff188db5ab3d75368bc4a4`.
+The selected-quart digest was
+`37db4763bd24cd9edabfabdec96a9d8678fff47c091367f60f3b2cadb5790688`.
+
+The integrated snapshot passed the focused worldgen tests, formatting, build,
+both vet and blackbox build modes, and the tab-list hat and gamemode controls
+under race. The four-client generated window kept its previous chunk digest.
+That final generated-window verification checked packet bodies, separate
+from the paired timing runs.
+
+Export the pinned baseline with `git archive` and copy the same
+`internal/worldgen/proto_bench_test.go` into the export. Build each test
+binary before timing. Repeat the benchmark in fresh processes while alternating
+baseline-first with candidate-first, and reverse `-test.cpu 1,4` to `4,1`
+in every second pair.
+
+```sh
+go test ./internal/worldgen -count=1 \
+  -run '^Test(BiomeFiddleExact|ZoomBiomeSelectedQuartGolden|TerrainGolden)$'
+bench_bin="$(mktemp -d)/worldgen.test"
+go test -buildvcs=false -c -o "$bench_bin" ./internal/worldgen
+GOMAXPROCS=4 "$bench_bin" -test.run '^$' -test.bench '^BenchmarkZoomBiome$' \
+  -test.cpu 1,4 -test.benchtime 500ms -test.benchmem -test.count=1 -test.timeout=2m
 ```
