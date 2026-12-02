@@ -1,26 +1,29 @@
 package server
 
 import (
-	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
 	"mc-go/internal/protocol"
 )
 
-func TestStatusOmitsIconThatWouldOverflowString(t *testing.T) {
+func TestStatusClosesWhenResponseOverflowsString(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
-	s.statusFavicon = statusIconPrefix + strings.Repeat("A", protocol.MaxStringLen-len(statusIconPrefix))
-	body := s.buildStatusJSON()
-	if len(body) > protocol.MaxStringLen {
-		t.Fatalf("status length = %d", len(body))
-	}
-	var response statusResponse
-	if err := json.Unmarshal([]byte(body), &response); err != nil {
+	// The icon URI fits by itself, but the rest of the response pushes it over.
+	s.statusFavicon.uri = statusIconPrefix + strings.Repeat("A", protocol.MaxStringLen-len(statusIconPrefix)-2)
+	conn, _, writer := pipePair(t, s)
+	if err := sendHandshake(writer, ProtocolVersion, "localhost", 25565, NextStatus); err != nil {
 		t.Fatal(err)
 	}
-	if response.Favicon != "" || response.Description != s.MOTD || response.Version.Protocol != ProtocolVersion {
-		t.Fatal("status did not retain its ordinary fields after omitting the oversized icon")
+	if err := writer.WritePacket(IDStatusRequest, nil); err != nil {
+		t.Fatal(err)
+	}
+	var response [1]byte
+	n, err := conn.Read(response[:])
+	if n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("status request read %x with error %v, want peer close without a reply", response[:n], err)
 	}
 }

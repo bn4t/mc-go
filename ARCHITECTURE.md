@@ -1132,8 +1132,13 @@ are omitted. Client Information from Configuration or Play controls whether
 the sample includes a player's identity or the anonymous entry.
 Startup checks `server-icon.png` in the server directory, then `icon.png` in
 the native world directory if the first path has no regular file. A valid
-64 × 64 PNG is base64-encoded once using its original bytes. An invalid file
-or an icon that would overflow the status string leaves the favicon absent.
+64 × 64 PNG that fits is base64-encoded once using its original bytes. An
+invalid selected file leaves the favicon absent. If the icon alone exceeds
+the status string limit, startup validates it through the file and retains
+an overflow flag. Otherwise the Status handler checks the full serialized
+response against the current 32,767-byte string cap before queuing it.
+On overflow the request connection closes. Standalone ping and ordinary
+login still work.
 
 The public [`conformance`](conformance/README.md) runner and
 `cmd/mc-conformance` use declarative endpoint/version/capability manifests,

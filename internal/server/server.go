@@ -39,7 +39,7 @@ type Server struct {
 	EnableStatus bool
 	// HideOnlinePlayers omits the player sample from the Java status response.
 	HideOnlinePlayers bool
-	statusFavicon     string // initialized before the runtime accepts connections
+	statusFavicon     statusFavicon // initialized before the runtime accepts connections
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).

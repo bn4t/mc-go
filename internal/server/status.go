@@ -76,10 +76,6 @@ func dashUUID(u [16]byte) string {
 	return string(out[:])
 }
 
-func (s *Server) buildStatusJSON() string {
-	return s.buildStatusJSONFor(ProtocolVersion)
-}
-
 func (s *Server) buildStatusJSONFor(requested int32) string {
 	var resp statusResponse
 	version := LatestVersion()
@@ -94,13 +90,8 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 		resp.Players.Sample = s.onlineSample()
 	}
 	resp.Description = s.MOTD
-	resp.Favicon = s.statusFavicon
+	resp.Favicon = s.statusFavicon.uri
 	b, _ := json.Marshal(resp)
-	if resp.Favicon != "" && len(b) > protocol.MaxStringLen {
-		// Keep the rest of the status available when the icon does not fit.
-		resp.Favicon = ""
-		b, _ = json.Marshal(resp)
-	}
 	return string(b)
 }
 
@@ -116,11 +107,13 @@ func (s *Server) handleStatus(sess *Session) {
 		}
 		switch p.ID {
 		case IDStatusRequest:
-			if sentStatus || len(p.Data) != 0 {
+			if sentStatus || len(p.Data) != 0 || s.statusFavicon.tooLarge {
 				return
 			}
 			var b protocol.Buffer
-			b.String(s.buildStatusJSONFor(sess.clientProto.Load()))
+			if err := protocol.WriteString(&b, s.buildStatusJSONFor(sess.clientProto.Load())); err != nil {
+				return
+			}
 			if err := sess.write(IDStatusResponse, b.Bytes()); err != nil {
 				return
 			}

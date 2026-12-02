@@ -44,7 +44,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh behavior and additional framing boundaries remain open. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh and additional framing boundaries, including multibyte status JSON near the string limit, remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21469,8 +21469,9 @@ Temurin 25.0.5+8. Set `MCGO_VANILLA_JAR` to that bundler.
 A separate wire probe used a 64 × 64 PNG with a 26 KiB `tEXt` payload. Its
 26,823-byte file produced a 35,908-character response on official 26.2. The
 encoder rejected the response at its 32,767-character limit and the peer
-closed. mc-go retains a usable status response by omitting the icon in this
-case. The exact oversized-response behavior remains a compatibility gap.
+closed. At this revision, mc-go omitted the icon and replied. See
+[oversized server-list favicon responses](#slice--oversized-server-list-favicon-responses-2026-12-02)
+for the closure fix.
 
 Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestServerStatusFaviconParity$' -count=1`
 with `MCGO_VANILLA_JAR` set to official 26.2 (bundler SHA-256
@@ -21554,3 +21555,24 @@ GOMAXPROCS=2 MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -count 1 -r
 Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
 The differential run used Temurin 25.0.5+8.
+
+## Slice — oversized server-list favicon responses (2026-12-02)
+
+- **Measured** With a valid 64 × 64 PNG containing a 26 KiB text chunk, official 26.2 closed the Status Request connection before sending any bytes. On separate connections it echoed a standalone ping and allowed an offline client to reach play. Baseline `10f971a` sent a status reply with the icon omitted.
+- **Implemented** Validate oversized PNGs through the open file and cache only an overflow flag. Normal icons still retain their startup-generated data URI. Check the complete serialized status string before enqueueing the packet and close the requesting connection on overflow.
+- **Pinned** Official-server comparisons passed for the oversized request, separate ping and login, all seven ordinary favicon cases, disabled status, session lifecycle, player-list visibility and parallel queries. The race-detector tests passed three times at four cores, including a unit test where the icon alone fits and the other fields push the response over the limit. Build, vet, formatting and both blackbox build modes passed.
+
+The new fixture uses a synthetic PNG and ordinary offline login for
+readiness. The 26.2 status codec declares a 32,767 UTF-16-unit limit.
+mc-go still uses its general 32,767-byte packet string limit in this
+path. The measured ASCII cases agree. Multibyte JSON near the boundary
+remains open.
+
+```sh
+MCGO_BLACKBOX=1 go test ./tests/blackbox -count 1 -run '^Test(OversizedStatusFaviconParity|ServerStatusFaviconParity|StatusSessionLifecycleParity|StatusVisibilityParity|DisabledStatusParity|ParallelStatus)$'
+GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(StatusClosesWhenResponseOverflowsString|StatusPing|JavaStatusSelectsAdmittedHandshakeProfile|OnlineCountExcludesStatusProbes)$'
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The fixtures use Go 1.27.3 and Temurin 25.0.5+8.
