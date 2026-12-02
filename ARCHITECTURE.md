@@ -1140,9 +1140,10 @@ The native player codec records whether `Pos` contains three valid double coordi
 Join preparation and Play restore use that presence when choosing the player's
 dimension and position, including at Y = 0. Compact JSON snapshots carry the
 same presence flag. For older compact records, a nonzero Y identifies a saved
-position. Native cold loads preserve finite fractional rotation, health and
-experience progress from the player file. The writer stores these values as
-float tags and keeps experience level and total as integers.
+position. Native cold loads preserve finite fractional rotation, health,
+experience progress, food saturation and exhaustion from the player file.
+The writer stores these values as float tags and keeps food level, experience
+level and total as integers.
 
 The per-player `respawn` record carries a dimension, block position, yaw, pitch
 and forced flag independently of the player's current position. Native saves

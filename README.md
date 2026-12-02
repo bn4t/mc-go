@@ -645,8 +645,8 @@ survive subsequent saves. A committed newer Java session also prevents delayed
 older cleanup from overwriting its remembered and native player state. Ordinary
 disconnects and native player-file loading synchronize remembered aliases for
 that UUID before later offline saves. Native player files preserve fractional
-rotation, health and experience progress across cold joins in both directions
-between mc-go and official 26.2.
+rotation, health, experience progress, food saturation and exhaustion across
+cold joins in both directions between mc-go and official 26.2.
 See [ARCHITECTURE.md](ARCHITECTURE.md#compact-world-saves) for ordering,
 shutdown and persistence boundaries.
 
