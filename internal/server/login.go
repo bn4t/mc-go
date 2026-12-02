@@ -103,7 +103,7 @@ func (s *Server) handleLogin(sess *Session) {
 			return
 		}
 		sess.setWriteThreshold(threshold)
-		sess.pr.SetThreshold(threshold)
+		sess.pr.SetServerboundThreshold(threshold)
 	}
 
 	profile, ok := javaProfileFor(sess.ver.Protocol)

@@ -477,8 +477,10 @@ complete frames, including threshold changes, and rejects short writes.
 Each writer reuses its frame header and sends the raw payload separately.
 When compression applies, the packet ID and payload feed one zlib stream.
 The configured threshold applies after the uncompressed Set Compression
-packet. Login Acknowledged uses the negotiated framing. A negative threshold
-omits Set Compression and keeps both directions uncompressed.
+packet and includes the packet ID in the body length. The serverbound reader
+rejects compressed packets whose declared inflated length is below the
+threshold, and accepts raw frames with a zero data length marker. A negative
+threshold omits Set Compression and keeps both directions uncompressed.
 
 Buffered VarInts and longs encode into stack arrays before being copied
 into the packet body. Chunk palettes use this path for their lengths and

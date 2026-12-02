@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strconv"
 	"testing"
@@ -10,11 +11,18 @@ import (
 	"mc-go/internal/server"
 )
 
+const offlineLoginSuccessBodySize = 51 // packet ID, two UUIDs, 16-byte name and empty properties
+
 func TestLoginCompressionThresholdParity(t *testing.T) {
 	for _, scenario := range []struct {
 		name      string
 		threshold int32
-	}{{"disabled", -1}, {"compress all", 0}} {
+	}{
+		{"disabled", -1},
+		{"compress all", 0},
+		{"equal", offlineLoginSuccessBodySize},
+		{"below", offlineLoginSuccessBodySize + 1},
+	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			const key = "network-compression-threshold"
 			value := strconv.Itoa(int(scenario.threshold))
@@ -60,8 +68,16 @@ func checkLoginCompression(t *testing.T, addr string, threshold int32) {
 		if _, err := protocol.ReadVarInt(wire); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := protocol.ReadVarInt(wire); err != nil || n != int32(protocol.VarIntLen(p.ID)+len(p.Data)) {
-			t.Fatalf("Login Success inflated length = %d, error %v", n, err)
+		bodyLen := int32(protocol.VarIntLen(p.ID) + len(p.Data))
+		if bodyLen != offlineLoginSuccessBodySize {
+			t.Fatalf("Login Success body length = %d, want %d", bodyLen, offlineLoginSuccessBodySize)
+		}
+		var wantInflated int32
+		if bodyLen >= threshold {
+			wantInflated = bodyLen
+		}
+		if n, err := protocol.ReadVarInt(wire); err != nil || n != wantInflated {
+			t.Fatalf("Login Success inflated length = %d, error %v, want %d", n, err, wantInflated)
 		}
 	}
 	if p.ID != server.IDLoginSuccess {
@@ -79,4 +95,47 @@ func checkLoginCompression(t *testing.T, addr string, threshold int32) {
 	pr.SetThreshold(threshold)
 	finishPlayLogin(t, addr, pr, pw, 2)
 	drainToJoinBlackbox(t, addr, pr)
+}
+
+func TestLoginCompressionInboundThresholdParity(t *testing.T) {
+	const key = "network-compression-threshold"
+	for _, scenario := range []struct {
+		name              string
+		threshold         string
+		ackThreshold      int32
+		wantConfiguration bool
+	}{
+		{"compressed below threshold", "2", 0, false},
+		{"raw below threshold", "2", 2, true},
+		{"compressed at threshold", "1", 1, true},
+		{"raw at threshold", "1", 2, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			properties := blackboxProperties(t, key+"="+scenario.threshold+"\n")
+			tg := requireBlackboxCfg(t, map[string]string{key: scenario.threshold}, properties)
+			defer tg.cleanup()
+			for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+				t.Run(target.name, func(t *testing.T) {
+					c, pr, pw := loginStart(t, target.addr, "ThresholdProbe")
+					defer c.Close()
+					readLoginSuccess(t, pr, pw, target.addr)
+					// The empty Login Acknowledged body contains a single packet ID byte.
+					pw.SetThreshold(scenario.ackThreshold)
+					if err := pw.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+						t.Fatal(err)
+					}
+					p, err := pr.ReadPacket()
+					if scenario.wantConfiguration {
+						if err != nil || p.ID != server.IDConfigPluginMessageCB {
+							t.Fatalf("first configuration packet = %#x, error %v", p.ID, err)
+						}
+						return
+					}
+					if !errors.Is(err, io.EOF) {
+						t.Fatalf("read after below-threshold compressed acknowledgment = %#x, error %v, want connection closure", p.ID, err)
+					}
+				})
+			}
+		})
+	}
 }

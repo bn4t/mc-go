@@ -504,7 +504,9 @@ request connection closes without a reply. Players can still log in.
 Transfer handshakes are refused by default. With `accepts-transfers=true`,
 they enter the same login and configuration sequence as a regular connection.
 The network compression threshold defaults to 256 bytes. A negative value
-disables compression. Zero compresses every packet after Set Compression.
+disables compression. After Set Compression, mc-go compresses outbound
+packets whose body, including the packet ID, meets or exceeds the threshold.
+Zero compresses every outbound packet after negotiation.
 
 ```sh
 printf 'online-mode=false\n' > server.properties

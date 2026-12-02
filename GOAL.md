@@ -45,7 +45,7 @@ in the relevant row or progress entry.
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
 | Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestStatusSampleRefreshParity` covers reuse, refresh and snapshot capture. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Additional framing boundaries remain open. |
-| Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
+| Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
@@ -21897,6 +21897,23 @@ completed simulation actions for publication.
 GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Status(SampleRefreshParity|CountsAdmittedPlayersParity|Sample(Window)?Parity|VisibilityParity|SessionLifecycleParity)|ParallelStatus|OversizedStatusFaviconParity|DisabledStatusParity|PortableConformance(Profile|Vanilla))$' -count 1
 GOMAXPROCS=4 go test -race ./internal/server -run '^Test(StatusHandshakeKeepsPublishedRoster|PlayerLifecycle(PendingJavaSharesCapacityAndReleases|NeutralAvatarReservesCapacityOutsideJavaStatus|JavaReplacementAndOldTeardownAreIncarnationScoped)|StatusPing|JavaStatusSelectsAdmittedHandshakeProfile)$' -count 3
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestStatusSampleRefreshParity$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8.
+
+## Slice — Java login compression thresholds (2026-12-02)
+
+- **Measured** Official 26.2 compressed a 51-byte offline Login Success body at threshold 51 and sent it raw at 52. The original uncompressed Set Compression preceded both. At threshold two, a compressed one-byte Login Acknowledged caused EOF before Configuration. Baseline `5187187` sent the Configuration brand for that acknowledgment. Factual inspection of `CompressionEncoder`, `CompressionDecoder` and `ServerLoginPacketListenerImpl` confirmed the inclusive boundary and serverbound validation.
+- **Implemented** Enable minimum inflated-length validation on the serverbound reader during login compression negotiation. Check the declaration before zlib inflation. Raw frames bypass the compression threshold, including at equality. The same negotiation follows encryption in online mode.
+- **Pinned** Both servers agreed on disabled, zero, equality and one-byte-below outbound framing through Join Game. They agreed on closure for the compressed acknowledgment below the threshold and Configuration entry for the compressed equality case and both raw controls. The fixtures use packet receipt and EOF as outcomes. Deadlines bound liveness. Portable conformance, login identity, Configuration brand, the focused race runs, build, vet, formatting and both blackbox build modes passed.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(LoginCompression(Threshold|InboundThreshold)Parity|LoginSuccessUUIDParity|ConfigurationBrandPayloadParity|PortableConformance(Profile|Vanilla))$' -count 1
+GOMAXPROCS=4 go test -race ./internal/protocol -count 3
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(OnlineModeLogin|LoginJoinFlow|OutboundCompressionFIFOAndFlush|Java775LoginAdmittedOverWire)$' -count 3
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestLoginCompressionInboundThresholdParity$/^compressed_below_threshold$' -count 1
 ```
 
 Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256

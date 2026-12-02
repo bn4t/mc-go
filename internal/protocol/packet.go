@@ -22,6 +22,7 @@ type Packet struct {
 const MaxPacketLen = 1 << 20 // 1 MiB safety cap, vanilla uses ~2MB+ for chunks later
 
 var ErrPacketTooLarge = errors.New("packet too large")
+var errCompressedBelowThreshold = errors.New("compressed packet below threshold")
 
 // Writer serializes complete frames to its underlying writer.
 // Compression is off until SetThreshold is called with a value >= 0,
@@ -129,16 +130,16 @@ func (b *Buffer) Raw(p []byte) { _, _ = b.Write(p) }
 // is called with a value >= 0. A read deadline preserves a partial frame
 // so the caller can clear the deadline and resume without losing bytes.
 type Reader struct {
-	r         io.Reader
-	threshold int32
-	noComp    bool
-	length    [5]byte
-	lengthN   int
-	frame     []byte
-	frameN    int
+	r                 io.Reader
+	threshold         int32
+	validateThreshold bool
+	length            [5]byte
+	lengthN           int
+	frame             []byte
+	frameN            int
 }
 
-func NewReader(r io.Reader) *Reader { return &Reader{r: r, threshold: -1, noComp: true} }
+func NewReader(r io.Reader) *Reader { return &Reader{r: r, threshold: -1} }
 
 // SetDeadline bounds the next reads when the reader wraps a net.Conn;
 // a no-op otherwise. Tests use it to drain a burst until quiet.
@@ -151,11 +152,14 @@ func (pr *Reader) SetDeadline(t time.Time) {
 // SetThreshold enables decompression of zlib-framed packets.
 // Negative n disables it.
 func (pr *Reader) SetThreshold(n int32) {
-	if n < 0 {
-		pr.threshold, pr.noComp = -1, true
-		return
-	}
-	pr.threshold, pr.noComp = n, false
+	pr.threshold = n
+}
+
+// SetServerboundThreshold also enforces the minimum inflated length of
+// compressed packets. Raw packets remain valid at any negotiated threshold.
+func (pr *Reader) SetServerboundThreshold(n int32) {
+	pr.SetThreshold(n)
+	pr.validateThreshold = true
 }
 
 // readFrame retains only interrupted deadline reads. Terminal I/O errors and
@@ -205,7 +209,7 @@ func (pr *Reader) ReadPacket() (Packet, error) {
 	if err != nil {
 		return Packet{}, err
 	}
-	if pr.noComp {
+	if pr.threshold < 0 {
 		id, n, err := ReadVarIntFromBytes(raw)
 		if err != nil {
 			return Packet{}, err
@@ -226,6 +230,9 @@ func (pr *Reader) ReadPacket() (Packet, error) {
 	}
 	if dataLen < 0 || dataLen > MaxInflatedLen {
 		return Packet{}, ErrPacketTooLarge
+	}
+	if pr.validateThreshold && dataLen < pr.threshold {
+		return Packet{}, errCompressedBelowThreshold
 	}
 	inflated, err := Inflate(body, dataLen)
 	if err != nil {
