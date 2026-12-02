@@ -17,14 +17,15 @@ package blackbox
 // by reopening menus on a second connection, which would relog the
 // player and conflate persistence with the switch; clone behavior
 // itself is covered by TestSurvivalClickRestrictions through the same
-// mode gate. Vanilla joins in survival and mc-go in creative, so the
-// script normalizes both players to creative first and proves it with
-// a silent repeat before anything else is compared.
+// mode gate. The fixture starts both servers in Creative and verifies
+// that mode with a silent repeat before exercising any transitions.
 
 import (
 	"bytes"
 	"encoding/hex"
+	"slices"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -36,8 +37,14 @@ import (
 // modePlayer is one scripted client in the gamemode test.
 type modePlayer struct {
 	name string
+	eid  int32
 	pw   *protocol.Writer
 	sink *useClient
+}
+
+type modeReach struct {
+	player   modePlayer
+	creative bool
 }
 
 // modeMod is one parsed attribute modifier triple.
@@ -76,7 +83,7 @@ type modeCap struct {
 // join burst, including join attributes that can land late.
 func joinMode(t *testing.T, addr, name string) modePlayer {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, name)
+	c, pr, pw, eid := joinPlayEid(t, addr, name)
 	t.Cleanup(func() { c.Close() })
 	_ = c.SetDeadline(time.Time{})
 	sink := newUseClient(pr, pw, true)
@@ -89,7 +96,7 @@ func joinMode(t *testing.T, addr, name string) modePlayer {
 	}
 	time.Sleep(2 * time.Second)
 	sink.take()
-	return modePlayer{name: name, pw: pw, sink: sink}
+	return modePlayer{name: name, eid: eid, pw: pw, sink: sink}
 }
 
 // parseModeAttrs parses one Update Attributes body, dropping the
@@ -213,16 +220,116 @@ func foldMode(t *testing.T, pkts []usePkt) modeCap {
 	return c
 }
 
-// modeStep runs one command on one player and captures both sides'
-// answers after a settle sleep. There is no chat sentinel here: the
-// sentinel's own chat echo would land in the compared traffic.
-func modeStep(t *testing.T, a, b modePlayer, sender modePlayer, cmd string) (modeCap, modeCap) {
+func (u *useClient) takeModeBatch() ([]usePkt, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	batch := u.pkts
+	u.pkts = nil
+	return batch, u.err
+}
+
+// captureModeThrough retains the matching packet and leaves subsequent
+// packets queued for the next part of the command capture.
+func captureModeThrough(t *testing.T, player modePlayer, matches func(usePkt) bool, receipt string, deadline time.Time) []usePkt {
 	t.Helper()
+	var captured []usePkt
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	timeout := time.NewTimer(time.Until(deadline))
+	defer timeout.Stop()
+	for {
+		batch, err := player.sink.takeModeBatch()
+		for i, pkt := range batch {
+			if matches(pkt) {
+				player.sink.mu.Lock()
+				player.sink.pkts = append(batch[i+1:], player.sink.pkts...)
+				player.sink.mu.Unlock()
+				return append(captured, batch[:i+1]...)
+			}
+		}
+		captured = append(captured, batch...)
+		if err != nil {
+			t.Fatalf("%s disconnected while awaiting %q: %v", player.name, receipt, err)
+		}
+		select {
+		case <-poll.C:
+		case <-timeout.C:
+			t.Fatalf("%s did not receive %q after %d packets", player.name, receipt, len(captured))
+		}
+	}
+}
+
+func modeChatFence(t *testing.T, a, b, sender modePlayer, marker string, deadline time.Time) ([]usePkt, []usePkt) {
+	t.Helper()
+	var fence bytes.Buffer
+	if err := nbt.WriteUnnamed(&fence, marker); err != nil {
+		t.Fatal(err)
+	}
+	fence.WriteByte(0) // overlay flag
+	sendCommand(t, sender.pw, "tellraw @a "+strconv.Quote(marker))
+	matches := func(pkt usePkt) bool {
+		return pkt.id == server.IDPlaySystemChatCB && bytes.Equal(pkt.data, fence.Bytes())
+	}
+	aPkts := captureModeThrough(t, a, matches, marker, deadline)
+	bPkts := captureModeThrough(t, b, matches, marker, deadline)
+	return aPkts[:len(aPkts)-1], bPkts[:len(bPkts)-1]
+}
+
+func modeReachMatcher(t *testing.T, wanted modeReach) func(usePkt) bool {
+	t.Helper()
+	var blockReach, entityReach bool
+	return func(pkt usePkt) bool {
+		if pkt.id != server.IDPlayUpdateAttributes {
+			return false
+		}
+		eid, err := protocol.NewPacketReader(pkt.data).VarInt()
+		if err != nil {
+			t.Fatalf("reach attribute entity ID: %v", err)
+		}
+		if eid != wanted.player.eid {
+			return false
+		}
+		for _, attr := range parseModeAttrs(t, pkt.data) {
+			if (len(attr.mods) > 0) != wanted.creative {
+				continue
+			}
+			switch attr.id {
+			case 8:
+				blockReach = true
+			case 13:
+				entityReach = true
+			}
+		}
+		return blockReach && entityReach
+	}
+}
+
+// modeStep fences immediate command replies on both streams. Entering or
+// leaving Creative also waits for the changed player's reach updates before
+// a second fence, since vanilla can send those attributes on a later tick.
+func modeStep(t *testing.T, a, b, sender modePlayer, cmd string, reach ...modeReach) (modeCap, modeCap) {
+	t.Helper()
+	marker := "gamemode receipt " + sender.name + " " + cmd
 	a.sink.take()
 	b.sink.take()
 	sendCommand(t, sender.pw, cmd)
-	time.Sleep(1200 * time.Millisecond)
-	return foldMode(t, a.sink.take()), foldMode(t, b.sink.take())
+	deadline := time.Now().Add(30 * time.Second)
+	aPkts, bPkts := modeChatFence(t, a, b, sender, marker, deadline)
+	if len(reach) > 0 {
+		wanted := reach[0]
+		changed := &aPkts
+		if wanted.player.name == b.name {
+			changed = &bPkts
+		}
+		matches := modeReachMatcher(t, wanted)
+		if !slices.ContainsFunc(*changed, matches) {
+			*changed = append(*changed, captureModeThrough(t, wanted.player, matches, marker+" attributes", deadline)...)
+		}
+		lateA, lateB := modeChatFence(t, a, b, sender, marker+" reach", deadline)
+		aPkts = append(aPkts, lateA...)
+		bPkts = append(bPkts, lateB...)
+	}
+	return foldMode(t, aPkts), foldMode(t, bPkts)
 }
 
 // equalAttrs reports whether two parsed attribute sets match.
@@ -352,23 +459,13 @@ func TestGamemodeParity(t *testing.T) {
 	mA := joinMode(t, tg.mcgo, "ModeA")
 	mB := joinMode(t, tg.mcgo, "ModeB")
 
-	// Normalize: vanilla joins in survival, mc-go in creative. The
-	// normalization itself is unsettled traffic, so a silent repeat
-	// proves the known state instead.
+	// Fence the startup mode command on both servers before sampling.
 	for _, p := range []modePlayer{vA, vB} {
-		p.sink.take()
-		sendCommand(t, p.pw, "gamemode creative")
+		modeStep(t, vA, vB, p, "gamemode creative")
 	}
-	time.Sleep(1200 * time.Millisecond)
-	vA.sink.take()
-	vB.sink.take()
 	for _, p := range []modePlayer{mA, mB} {
-		p.sink.take()
-		sendCommand(t, p.pw, "gamemode creative")
+		modeStep(t, mA, mB, p, "gamemode creative")
 	}
-	time.Sleep(1200 * time.Millisecond)
-	mA.sink.take()
-	mB.sink.take()
 
 	// Both creative now: a repeat must be silent on both servers.
 	wA, wB := modeStep(t, vA, vB, vA, "gamemode creative")
@@ -378,8 +475,8 @@ func TestGamemodeParity(t *testing.T) {
 
 	// Self switch to survival and back, with the error surface
 	// between the two directions.
-	wA, wB = modeStep(t, vA, vB, vA, "gamemode survival")
-	gA, gB = modeStep(t, mA, mB, mA, "gamemode survival")
+	wA, wB = modeStep(t, vA, vB, vA, "gamemode survival", modeReach{vA, false})
+	gA, gB = modeStep(t, mA, mB, mA, "gamemode survival", modeReach{mA, false})
 	checkModeCap(t, "self-survival", "A", wA, gA)
 	wB, gB = dropTracked(wB), dropTracked(gB)
 	checkModeCap(t, "self-survival", "B", wB, gB)
@@ -389,8 +486,8 @@ func TestGamemodeParity(t *testing.T) {
 	assertModeSilent(t, "repeat-survival", wA, wB)
 	assertModeSilent(t, "repeat-survival", gA, gB)
 
-	wA, wB = modeStep(t, vA, vB, vA, "gamemode creative")
-	gA, gB = modeStep(t, mA, mB, mA, "gamemode creative")
+	wA, wB = modeStep(t, vA, vB, vA, "gamemode creative", modeReach{vA, true})
+	gA, gB = modeStep(t, mA, mB, mA, "gamemode creative", modeReach{mA, true})
 	checkModeCap(t, "self-creative", "A", wA, gA)
 	wB, gB = dropTracked(wB), dropTracked(gB)
 	checkModeCap(t, "self-creative", "B", wB, gB)
@@ -406,8 +503,8 @@ func TestGamemodeParity(t *testing.T) {
 	// Remote target: the sender names the target, the target hears
 	// the change and the admin broadcast, and the tab-list update
 	// goes to everyone but the changed player.
-	wA, wB = modeStep(t, vA, vB, vA, "gamemode survival ModeB")
-	gA, gB = modeStep(t, mA, mB, mA, "gamemode survival ModeB")
+	wA, wB = modeStep(t, vA, vB, vA, "gamemode survival ModeB", modeReach{vB, false})
+	gA, gB = modeStep(t, mA, mB, mA, "gamemode survival ModeB", modeReach{mB, false})
 	wA, gA = dropTracked(wA), dropTracked(gA)
 	checkModeCap(t, "other-survival", "A", wA, gA)
 	checkModeCap(t, "other-survival", "B", wB, gB)
@@ -426,14 +523,14 @@ func TestGamemodeParity(t *testing.T) {
 
 	// Restore through the same remote path, then cover the two modes
 	// whose switches resend no attributes at all.
-	wA, wB = modeStep(t, vA, vB, vA, "gamemode creative ModeB")
-	gA, gB = modeStep(t, mA, mB, mA, "gamemode creative ModeB")
+	wA, wB = modeStep(t, vA, vB, vA, "gamemode creative ModeB", modeReach{vB, true})
+	gA, gB = modeStep(t, mA, mB, mA, "gamemode creative ModeB", modeReach{mB, true})
 	wA, gA = dropTracked(wA), dropTracked(gA)
 	checkModeCap(t, "other-creative", "A", wA, gA)
 	checkModeCap(t, "other-creative", "B", wB, gB)
 
-	wA, wB = modeStep(t, vA, vB, vB, "gamemode adventure")
-	gA, gB = modeStep(t, mA, mB, mB, "gamemode adventure")
+	wA, wB = modeStep(t, vA, vB, vB, "gamemode adventure", modeReach{vB, false})
+	gA, gB = modeStep(t, mA, mB, mB, "gamemode adventure", modeReach{mB, false})
 	wA, gA = dropTracked(wA), dropTracked(gA)
 	checkModeCap(t, "self-adventure", "A", wA, gA)
 	checkModeCap(t, "self-adventure", "B", wB, gB)
