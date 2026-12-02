@@ -23829,3 +23829,41 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(ConfigurationPlayerInfoHatParity|ConfigurationPlayerAppearanceParity|ConfigurationChatVisibilityParity|MixedJavaEntityProfiles)$'
 ```
+
+## Slice — profile observer delay during normal terrain joins (2026-12-02)
+
+- **Measured** Four fresh processes ran the same four-client generated Overworld cohort on `83c3386` at `GOMAXPROCS=4`, with the same toolchain and CPU quota as the paired comparison. Two timestamp-only controls surrounded the CPU and blocking profiles. Their readiness was 41.037 and 42.066 seconds. The controls reported observer p95 RTT of 156.268 and 161.956 ms, p99 of 511.197 and 428.017 ms, and maxima of 821.707 and 1058.393 ms.
+- **Implemented** Add monotonic send and receive timestamps in a scratch test overlay, with optional profiling from cold release to cohort readiness. Collect CPU and synchronization profiles in separate processes. The warm readbacks stay outside that interval. The two profiled trials finished within 2.9% of the timestamp-only median readiness.
+- **Pinned** All four runs passed the same arrival and cache assertions. All 784 cold-to-warm packet bodies matched. Each process retained the previous combined digest `3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`.
+
+Terrain generation under the prefetch workers accounted for 47.29 of 67.11
+sampled CPU seconds. Noise fill accounted for 23.56 and surface building for
+12.89 CPU seconds on that path. The two largest sampled waits from owned join
+preparation were `FillBox` calls from skylight eligibility (21.17 seconds)
+and column facts (12.74 seconds). Play handlers accumulated 31.43 sampled
+goroutine-seconds waiting for simulation ownership. These synchronization
+totals include multiple goroutines. They do not assign individual observer
+replies to specific owner turns.
+
+The instrumented fixture SHA-256 was
+`db6cb6f3f31a1cf3e132ba8c8a96b23a857a36727b81ff3c24d02d4d1dc8eea9`.
+The scratch runner and per-probe receipts are under
+`/workspace/mcgo-tools/normal-cold-profile.AUzlYR` in the measurement
+workspace. The four-run summary SHA-256 was
+`e9dc2f254630d2a4916039a8c7452003bac42e3d3284cbcbd542cb5402ab5f48`.
+For a repository-only diagnostic, run the existing case with Go's
+whole-process profiles. This includes spawn setup and warm readback.
+
+```sh
+profile_dir=$(mktemp -d)
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=7m \
+  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir"   -o "$profile_dir/blackbox.test" \
+  -cpuprofile cpu.pprof
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=7m \
+  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir"   -o "$profile_dir/blackbox.test" \
+  -blockprofile block.pprof -blockprofilerate 1000000 \
+  -mutexprofile mutex.pprof -mutexprofilefraction 1
+go tool pprof -top -cum "$profile_dir/cpu.pprof"
+go tool pprof -top -cum "$profile_dir/block.pprof"
+go tool pprof -top -cum "$profile_dir/mutex.pprof"
+```
