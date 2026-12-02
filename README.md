@@ -4,7 +4,9 @@ A clean-room, multithreaded Minecraft Java Edition server written in Go
 using only the standard library. The target is **full behavioral parity
 with the vanilla 26.2 server (protocol 776)**, verified by blackbox
 tests that run scripted protocol clients against both mc-go and the real
-Mojang server and diff the observable behavior.
+Mojang server and diff the observable behavior. Parity covers packet contents,
+ordering, and game-tick rules where they affect clients. Runtime benchmarks
+report wall-clock latency, throughput, and allocations separately.
 
 This is the consolidated repository at [bn4t/mc-go](https://github.com/bn4t/mc-go).
 The active implementation comes from `mc-go-parity`. Earlier experiments

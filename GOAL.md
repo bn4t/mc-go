@@ -48,7 +48,7 @@ in the relevant row or progress entry.
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether, including the initial respawn packet sequence. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
-| Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
+| Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Border-adjusted spawn records and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures a cold or warm join alongside live observers. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -22079,3 +22079,101 @@ Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
 The tests use Go 1.27.3 and Temurin 25.0.5+8. The full respawn state replay,
 non-Adventure spawn search outside Overworld, invalid personal spawns and
 non-Overworld End return remain open.
+
+## Slice — generated End window and bulk terrain reads (2026-12-02)
+
+- **Measured** The pinned baseline is `acbd9cb453167f14f1422a9fcb007b6509173f8c`. A warm provider fixture reads a 16×256×16 column or four columns spanning X/Z zero, with eight shard workers and sparse overrides. In a one-core profile of the single column, `baseCache.entry` accounted for 580 of 840 ms of CPU samples. The same profile on the new path registered no samples for that method. Five alternating 100 ms samples per revision at each core setting gave the following results. Flat fixture ranges overlapped, with median differences from −3.0% to +0.9%.
+- **Implemented** Reuse the latest immutable base-chunk pointer inside each shard's bulk read. The lookup is lazy, so an overridden cell, including explicit air, never needs a generated chunk. Keep the scalar reader, shard routing and post-stop fallback. Initialize the shared cache reference before starting shard workers.
+- **Pinned** `TestProvidedFillBoxLoadsOnlyNeededBaseChunks` checks negative coordinates, explicit air, block order, skipped generation when all requested cells in a chunk have overrides and the stopped-world fallback. The bulk benchmark verifies each cell after the timed loop, including reads on either side of the chunk boundary. The full world suite and three focused race iterations passed.
+
+| Warm `FillBox` fixture | One core baseline → current, median (range) | Four cores baseline → current, median (range) | Allocated bytes / allocations per operation |
+| --- | ---: | ---: | ---: |
+| One chunk | 2.120 (2.092–2.177) → 0.736 (0.734–0.777) ms | 1.412 (1.299–1.424) → 0.631 (0.329–0.904) ms | ~297.5 KB / 93 on both |
+| Four chunks | 9.876 (9.536–9.951) → 4.127 (4.100–4.491) ms | 4.822 (4.727–7.352) → 2.585 (2.436–2.958) ms | ~1.121 MB / 109 on both |
+
+`TestGeneratedEndWindowResponsiveness` starts a fresh normal seed-12345
+server with structures disabled and view and simulation distances two. Two
+Overworld clients (775 and 776) each send one outstanding token, waiting 20 ms
+after the preceding response. A ready 776 client moves to End chunk (100, 100),
+completes the 49-column window, returns to a ready Overworld window, then visits
+the same End window again. The fixture checks the Respawn dimension, then
+requires the initial position sync, matching cache center, 49 unique
+16-section columns, valid batch framing and no late arrivals through a
+command fence. It compares all cold and warm chunk packet bodies. It records
+command, Respawn, first decoded column, the client's final batch acknowledgment
+write and observer round-trip timestamps to optional NDJSON. Timings include
+world generation, TCP, commands, ticks, decoding and client scheduling. The
+observer workload is response-paced. The six-minute fixture deadline bounds
+liveness.
+
+Two alternating fresh-server runs per revision and core setting produced the
+same SHA-256 over all 49 chunk bodies in Z/X order for every cold and warm
+window, `a72de09cfa74e112ae690403101eedb92674f8c39a784c0a19d63f7cc0c0d987`.
+Both observers sent and received a token within every cold transition.
+These are baseline-versus-current mc-go measurements. They establish byte
+stability for this workload. The vanilla comparison for this destination and
+workload remains open.
+
+| TCP operation | One core baseline → current, median (range) | Four cores baseline → current, median (range) |
+| --- | ---: | ---: |
+| Cold first column | 13.62 (13.33–13.90) → 12.34 (12.21–12.46) s | 7.31 (7.26–7.36) → 7.03 (7.030–7.031) s |
+| Cold final batch acknowledgment sent | 13.90 (13.59–14.22) → 12.43 (12.30–12.57) s | 7.37 (7.32–7.42) → 7.06 (7.06–7.07) s |
+| Warm final batch acknowledgment sent | 281 (202–360) → 264 (147–380) ms | 90 (87–94) → 64 (57–71) ms |
+
+| Cold observer protocol and core setting | Replies before readiness, baseline → current | p50 / p95 / maximum baseline → current, ms |
+| --- | ---: | ---: |
+| 775, one core | 133 → 125 | 94 / 684 / 2892 → 91 / 410 / 2640 |
+| 776, one core | 133 → 129 | 90 / 594 / 2872 → 76 / 442 / 2559 |
+| 775, four cores | 186 → 179 | 30 / 176 / 968 → 29 / 223 / 936 |
+| 776, four cores | 187 → 179 | 29 / 177 / 968 → 29 / 226 / 936 |
+
+Observer quantiles use nearest rank across the two runs and include the final
+in-flight reply. Most cold delay occurs before the first column. The small
+sample shows earlier cold readiness and mixed observer tail latency. Warm
+observer sample counts range from four to five per protocol, revision and
+core setting. Long observer delays under cold load and higher-load coverage
+remain open.
+
+The timed TCP series used fixture SHA-256
+`3a60995c6303a4d35d3f7c9956b45be9debded4fd3ccfecd57faa98a7322758b`
+with the shared 90-second per-read deadline. Under the race detector, the
+initial Overworld window outlasted that deadline. The current fixture, SHA-256
+`7e2fc80a27a3d792356e46bc0c4fcff3c36a205b1c1982dcfc4754c2d1b97295`,
+uses the six-minute workload deadline for client reads. It retains the same
+measurement interval and packet checks. The generated-world run passed with
+this fixture under the race detector at four cores, with the same digest as
+the timed series. Fresh baseline and current runs of the final fixture at four
+cores also matched that digest. The 775/776 dimension-retarget controls passed
+under the race detector. Build, vet, formatting, tagged blackbox compilation
+and the world, server and conformance suites passed.
+
+Build both world benchmark binaries with fixture SHA-256
+`b897e5d4cf159661d0b0e33900821c92e6220cacb2f4e34342795eb2ee1bfe37`.
+Use the same binaries per revision at both core settings. For a baseline
+checkout, copy just the two fixture files to their original paths. The recorded
+TCP comparison used a Go overlay with the three changed production files from
+the pinned baseline and the identical TCP fixture. Alternate runs on the same
+host without concurrent benchmarks or builds. The host was Linux/amd64 with
+Go 1.27.3 and a four-core quota on AMD EPYC 9V74.
+
+```sh
+GOFLAGS=-buildvcs=false go test -c -o /tmp/mcgo-window.test ./tests/blackbox
+GOFLAGS=-buildvcs=false go test -c -o /tmp/mcgo-world.test ./internal/world
+for cores in 1 4; do
+  (cd tests/blackbox && GOMAXPROCS=$cores MCGO_BLACKBOX=1 \
+    MCGO_GENERATED_END_REPORT=/tmp/mcgo-end-$cores.jsonl /tmp/mcgo-window.test \
+    -test.run '^TestGeneratedEndWindowResponsiveness$' -test.count=1 -test.timeout=10m -test.v)
+  GOMAXPROCS=$cores /tmp/mcgo-world.test -test.run '^$' \
+    -test.bench '^(BenchmarkProvidedFillBox|BenchmarkChunkRoutingFillBox)$/^(one-chunk|four-chunks|section)$' \
+    -test.benchmem -test.benchtime=100ms -test.count=1
+done
+GOMAXPROCS=1 /tmp/mcgo-world.test -test.run '^$' \
+  -test.bench '^BenchmarkProvidedFillBox$/^one-chunk$' -test.benchtime=500ms \
+  -test.cpuprofile=/tmp/mcgo-provided-fillbox.pprof
+go tool pprof -top -nodefraction=0 /tmp/mcgo-provided-fillbox.pprof
+GOMAXPROCS=4 go test -race ./internal/world -run 'Test(ProvidedFillBox|FillBox|ReadBlocks)' -count=3 -timeout=2m
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox \
+  -run '^Test(GeneratedEndWindowResponsiveness|LiveWindowRetargetAcrossDimensionWire)$' -count=1 -timeout=10m
+```
+
+Use distinct report paths for each revision since the fixture appends NDJSON.

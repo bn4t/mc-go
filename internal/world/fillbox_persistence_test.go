@@ -3,6 +3,7 @@ package world
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -56,5 +57,28 @@ func TestFillBoxPersistenceAcrossChunkBoundaries(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestProvidedFillBoxLoadsOnlyNeededBaseChunks(t *testing.T) {
+	w := NewProvided(nil, 3, providedFillBoxTerrain{stone: Stone})
+	t.Cleanup(w.Stop)
+	min, max := Pos{-1, 32, 0}, Pos{0, 33, 0}
+	w.SetBlock(Pos{-1, 32, 0}, Dirt)
+	w.SetBlock(Pos{-1, 33, 0}, Air)
+	w.SetBlock(Pos{0, 33, 0}, Air)
+	out := make([]Block, 4)
+	w.FillBox(min, max, out)
+	if want := []Block{Dirt, Stone, Air, Air}; !slices.Equal(out, want) {
+		t.Fatalf("FillBox = %v, want %v", out, want)
+	}
+	if w.PeekBaseChunk(-1, 0) != nil || w.PeekBaseChunk(0, 0) == nil {
+		t.Fatal("FillBox should only generate the base chunk needed for an unoverridden cell")
+	}
+
+	w.Stop()
+	w.FillBox(min, max, out)
+	if want := []Block{Air, Stone, Air, Stone}; !slices.Equal(out, want) {
+		t.Fatalf("FillBox after Stop = %v, want %v", out, want)
 	}
 }

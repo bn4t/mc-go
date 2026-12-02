@@ -85,8 +85,9 @@ type baseEntry struct {
 func (e *baseEntry) get() *BaseChunk  { return e.chunk.Load() }
 func (e *baseEntry) set(c *BaseChunk) { e.chunk.Store(c) }
 
-// baseCache is a world's base chunk store over a provider. Lookups are
-// on every block read, so the index is a sync.Map.
+// baseCache is a world's base chunk store over a provider. Concurrent
+// shard operations share the index. Scalar reads resolve the base chunk
+// for each unoverridden block.
 type baseCache struct {
 	provider ChunkProvider
 	chunks   sync.Map // [2]int -> *baseEntry
@@ -148,9 +149,7 @@ func NewProvided(bus *event.Bus, shards int, p ChunkProvider) *World {
 		c := b.chunk(pos.X>>4, pos.Z>>4)
 		return c.At(pos.X&15, pos.Y, pos.Z&15)
 	}
-	w := newGenWorld(bus, shards, gen)
-	w.base = b
-	return w
+	return newGenWorld(bus, shards, gen, b)
 }
 
 // Provided reports whether the world's terrain comes from a provider.

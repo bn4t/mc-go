@@ -12,6 +12,7 @@ import (
 type shard struct {
 	data map[Pos]Block
 	gen  func(Pos) Block
+	base *baseCache
 	// tops caches each column's highest motion-blocking Y — the live
 	// MOTION_BLOCKING heightmap, populated on first query and dropped
 	// when a write lands at or above it.
@@ -49,10 +50,11 @@ type shardOp struct {
 	topResp chan int
 }
 
-func newShard(gen func(Pos) Block) *shard {
+func newShard(gen func(Pos) Block, base *baseCache) *shard {
 	return &shard{
 		data:   make(map[Pos]Block),
 		gen:    gen,
+		base:   base,
 		ops:    make(chan shardOp),
 		stopCh: make(chan struct{}),
 		done:   make(chan struct{}),
@@ -86,19 +88,7 @@ func (s *shard) start() {
 					}
 					op.blocksResp <- out
 				} else if op.colsResp != nil {
-					out := make([]Block, len(op.cols)*op.colDY)
-					for i, c := range op.cols {
-						x, z := op.boxX+c.x, op.boxZ+c.z
-						for y := 0; y < op.colDY; y++ {
-							p := Pos{x, op.boxY + y, z}
-							b, ok := s.data[p]
-							if !ok {
-								b = s.gen(p)
-							}
-							out[i*op.colDY+y] = b
-						}
-					}
-					op.colsResp <- out
+					op.colsResp <- s.readColumns(op)
 				} else if op.get {
 					b, ok := s.data[op.pos]
 					if !ok {
@@ -133,6 +123,35 @@ func (s *shard) start() {
 			}
 		}
 	}()
+}
+
+// readColumns keeps the last base chunk for the duration of one bulk read.
+func (s *shard) readColumns(op shardOp) []Block {
+	gen := s.gen
+	if base := s.base; base != nil {
+		var key [2]int
+		var chunk *BaseChunk
+		gen = func(p Pos) Block {
+			next := [2]int{p.X >> 4, p.Z >> 4}
+			if chunk == nil || key != next {
+				key, chunk = next, base.chunk(next[0], next[1])
+			}
+			return chunk.At(p.X&15, p.Y, p.Z&15)
+		}
+	}
+	out := make([]Block, len(op.cols)*op.colDY)
+	for i, c := range op.cols {
+		x, z := op.boxX+c.x, op.boxZ+c.z
+		for y := 0; y < op.colDY; y++ {
+			p := Pos{x, op.boxY + y, z}
+			b, ok := s.data[p]
+			if !ok {
+				b = gen(p)
+			}
+			out[i*op.colDY+y] = b
+		}
+	}
+	return out
 }
 
 // topAt scans the column top-down once and caches the highest

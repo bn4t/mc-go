@@ -77,16 +77,16 @@ func NewGen(bus *event.Bus, shards int, gen func(Pos) Block) *World {
 	if gen == nil {
 		gen = flat
 	}
-	return newGenWorld(bus, shards, gen)
+	return newGenWorld(bus, shards, gen, nil)
 }
 
-func newGenWorld(bus *event.Bus, shards int, gen func(Pos) Block) *World {
+func newGenWorld(bus *event.Bus, shards int, gen func(Pos) Block, base *baseCache) *World {
 	if shards <= 0 {
 		shards = 8
 	}
-	w := &World{bus: bus, gen: gen, stop: make(chan struct{})}
+	w := &World{bus: bus, gen: gen, base: base, stop: make(chan struct{})}
 	for i := 0; i < shards; i++ {
-		s := newShard(gen)
+		s := newShard(gen, base)
 		w.shards = append(w.shards, s)
 		s.start()
 	}

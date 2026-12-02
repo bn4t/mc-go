@@ -594,6 +594,28 @@ the preallocated destination. A chunk-aligned routing experiment increased
 the single-chunk median to 3.706 ms and was reverted; storage remains routed
 by block-column coordinates.
 
+On provider-backed terrain, each shard's bulk column read resolves an immutable
+base chunk only when an unoverridden block needs it. The operation reuses that
+pointer for subsequent reads in the same chunk. Edits, including explicit air,
+still take priority. Concurrent scalar and bulk lookups share the existing
+base-cache publication path, and the bulk read releases its local reference
+when the shard operation ends.
+
+`BenchmarkProvidedFillBox` compares warm immutable terrain and sparse edits
+with baseline `acbd9cb`. Five alternating samples at each setting use eight
+world shards, a preallocated destination and Go 1.27.3 on Linux/amd64 (AMD
+EPYC 9V74, four-core quota). The table reports median milliseconds per read.
+
+| Full-height columns | One core, baseline → current | Four cores, baseline → current | Allocations per read |
+| --- | ---: | ---: | ---: |
+| One 16×16 chunk | 2.120 → 0.736 | 1.412 → 0.631 | 93 on both revisions |
+| Four 16×16 chunks | 9.876 → 4.127 | 4.822 → 2.585 | 109 on both revisions |
+
+In the one-core profile, base-cache entry lookups accounted for 580 of 840 ms
+of baseline CPU samples and received no samples on the current path. The flat
+world controls had overlapping ranges. Reproduction commands and generated End
+TCP results are in [GOAL.md](GOAL.md#slice--generated-end-window-and-bulk-terrain-reads-2026-12-02).
+
 Final four-byte snapshot benchmarks, using a mixed-block fixture with skylight
 disabled, measured these three-sample medians at 200 ms per sample:
 
