@@ -460,8 +460,7 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
 - `-world-dir` — read/write a vanilla-format world directory
   (level.dat + region files) instead of the flat `world.json`
   block-override file.
-- `-server-dir` — where vanilla-format admin files live (ops.json,
-  whitelist.json, banned-*.json).
+- `-server-dir` — directory for vanilla-format admin files and `server-icon.png`.
 - `-gamemode` — default game mode (survival, creative, adventure,
   spectator).
 - `-frontend` — protocol frontend; `java` accepts Java Edition 26.1 and 26.2.
@@ -492,6 +491,10 @@ Command-line flags still win over it.
 `hide-online-players=true` hides the server-list sample while keeping the
 online count and player limit. Players who disable server listings appear
 anonymously in a visible sample.
+
+Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
+icon. If that file is missing, a native world can supply its own `icon.png`.
+mc-go loads the icon at startup.
 
 Transfer handshakes are refused by default. With `accepts-transfers=true`,
 they enter the same login and configuration sequence as a regular connection.

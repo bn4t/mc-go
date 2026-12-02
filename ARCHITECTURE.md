@@ -1122,6 +1122,10 @@ The status JSON carries a literal MOTD string and keeps online and maximum
 player counts when `hide-online-players` is enabled. Empty and hidden samples
 are omitted. Client Information from Configuration or Play controls whether
 the sample includes a player's identity or the anonymous entry.
+Startup checks `server-icon.png` in the server directory, then `icon.png` in
+the native world directory if the first path has no regular file. A valid
+64 × 64 PNG is base64-encoded once using its original bytes. An invalid file
+or an icon that would overflow the status string leaves the favicon absent.
 
 The public [`conformance`](conformance/README.md) runner and
 `cmd/mc-conformance` use declarative endpoint/version/capability manifests,

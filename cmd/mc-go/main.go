@@ -23,7 +23,7 @@ func main() {
 	maxPlayers := flag.Int("max-players", server.MaxPlayers, "status max players and login cap")
 	worldPath := flag.String("world", "world.json", "block-override save file (empty disables persistence)")
 	worldDir := flag.String("world-dir", "", "vanilla-format world directory (level.dat + region files); takes precedence over -world")
-	serverDir := flag.String("server-dir", ".", "directory for the vanilla-format admin files (ops.json, whitelist.json, banned-*.json); empty disables them")
+	serverDir := flag.String("server-dir", ".", "directory for the vanilla-format admin files and server-icon.png; empty skips those files")
 	levelName := flag.String("level-name", "", "level name written into level.dat (empty uses the directory name)")
 	seed := flag.Int64("seed", 1, "world seed written into the generator settings")
 	generateStructures := flag.Bool("generate-structures", true, "whether the world generates structures (recorded in the generator settings)")

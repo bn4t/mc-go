@@ -36,6 +36,7 @@ func (s *Server) Start() error {
 		stopRcon()
 		return err
 	}
+	s.statusFavicon = s.loadStatusFavicon()
 	if s.StartFrozen {
 		s.SetFrozen(true)
 	}

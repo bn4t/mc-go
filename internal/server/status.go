@@ -23,6 +23,7 @@ type statusResponse struct {
 		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
 	Description string `json:"description"`
+	Favicon     string `json:"favicon,omitempty"`
 }
 
 // sampleLimit matches vanilla's cap on the status player sample.
@@ -93,7 +94,13 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 		resp.Players.Sample = s.onlineSample()
 	}
 	resp.Description = s.MOTD
+	resp.Favicon = s.statusFavicon
 	b, _ := json.Marshal(resp)
+	if resp.Favicon != "" && len(b) > protocol.MaxStringLen {
+		// Keep the rest of the status available when the icon does not fit.
+		resp.Favicon = ""
+		b, _ = json.Marshal(resp)
+	}
 	return string(b)
 }
 

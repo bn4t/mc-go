@@ -37,6 +37,7 @@ type Server struct {
 	MaxPlayers      int
 	// HideOnlinePlayers omits the player sample from the Java status response.
 	HideOnlinePlayers bool
+	statusFavicon     string // initialized before the runtime accepts connections
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).
@@ -285,9 +286,8 @@ type Server struct {
 	spawnPos             [3]int
 	spawnYaw, spawnPitch float32
 	haveSpawn            bool
-	// ServerDir holds the vanilla-format admin files (ops.json,
-	// whitelist.json, banned-players.json, banned-ips.json); empty
-	// disables their load/save.
+	// ServerDir holds the vanilla-format admin files and server-icon.png.
+	// An empty directory setting skips those files.
 	ServerDir string
 
 	// ops maps player name to permission level (1-4), from ops.json.
