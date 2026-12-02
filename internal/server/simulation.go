@@ -1,6 +1,9 @@
 package server
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // simulationExecutor is the ownership boundary for gameplay state. A connection
 // reads packet frames outside this boundary, then runs their handlers as actions;
@@ -36,6 +39,9 @@ func (s *Server) simulationAction(action func()) {
 	s.drainSimulationActionsOwned()
 	s.flushWorldUpdatesOwned()
 	s.flushPlayerUpdatesOwned()
+	if s.EnableStatus && s.statusRefreshAt.IsZero() {
+		s.refreshStatusPlayersOwned(time.Now())
+	}
 }
 
 // queueSimulationAction accepts deferred work from observers or hooks. The

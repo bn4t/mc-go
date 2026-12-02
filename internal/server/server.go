@@ -27,8 +27,7 @@ import (
 type Server struct {
 	playersMu       sync.RWMutex
 	players         map[player.ID]*playerRecord
-	statusPlayers   []*Session // committed Java sessions in admission order, under playersMu
-	playerRevision  uint64     // simulation-owned replication sequence
+	playerRevision  uint64 // simulation-owned replication sequence
 	playerDirtyMu   sync.Mutex
 	playerDirty     map[*playerRecord]struct{}
 	worldviewBudget worldviewBudget
@@ -41,6 +40,9 @@ type Server struct {
 	// HideOnlinePlayers omits the player sample from the Java status response.
 	HideOnlinePlayers bool
 	statusFavicon     statusFavicon // initialized before the runtime accepts connections
+	statusPlayers     []*Session    // simulation-owned Java admission order
+	statusRefreshAt   time.Time     // simulation-owned, zero after roster changes
+	statusListing     atomic.Pointer[statusPlayerSnapshot]
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).
@@ -646,9 +648,6 @@ func (s *Server) entityByID(eid int32) *Entity {
 
 func (s *Server) track(sess *Session) {
 	s.sessions.Store(sess.id, sess)
-	// OnlineCount only covers logged-in players; status probes stay
-	// uncounted. The increment happens in handleLogin once the name
-	// is assigned.
 }
 
 func (s *Server) untrack(sess *Session) {

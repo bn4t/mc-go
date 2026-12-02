@@ -1150,17 +1150,20 @@ ping. It finishes the pong before closing. A terminating request preserves
 the first valid status reply when a client sends consecutive frames together.
 With `enable-status=false`, the connection closes at the Status intent.
 The status JSON carries a literal MOTD string. Its online count and sample
-come from the committed Java roster under one read lock. Empty and hidden
-samples are omitted. Client Information from Configuration or Play controls
-whether the sample includes a player's identity or the anonymous entry.
+come from an immutable snapshot of the committed Java roster. The session
+captures the snapshot at the Status handshake and uses it for the request.
+Empty and hidden samples are omitted. Client Information from Configuration
+or Play controls whether the next snapshot includes a player's identity
+or the anonymous entry.
 The runtime's shared capacity counter also includes pending reservations
 and neutral avatars. Login admission, UDP Query and the embedding API use
 that counter.
 The sample takes a uniformly selected contiguous window of up to 12
 committed Java sessions in admission order, then shuffles the entries.
-Admission appends to the roster and retirement removes that session while
-preserving the remaining order. Request handlers copy at most 12 session
-pointers under the roster read lock before reading listing preferences.
+The simulation owner publishes roster changes at the end of its action.
+The runtime's player pass refreshes the snapshot after five seconds.
+Status handshakes load the published snapshot without acquiring simulation
+ownership. Listing preference updates take effect at the next refresh.
 Startup checks `server-icon.png` in the server directory, then `icon.png` in
 the native world directory if the first path has no regular file. A valid
 64 × 64 PNG that fits is base64-encoded once using its original bytes. An

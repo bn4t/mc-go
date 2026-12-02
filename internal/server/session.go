@@ -765,8 +765,9 @@ func (sess *Session) readLoop() {
 		if !sess.server.EnableStatus {
 			return
 		}
+		response := sess.server.statusResponseFor(proto)
 		sess.state.Store(StateStatus)
-		sess.server.handleStatus(sess)
+		sess.server.handleStatus(sess, response)
 	case NextLogin, NextTransfer:
 		sess.state.Store(StateLogin)
 		if next == NextTransfer && !sess.server.AcceptsTransfers {

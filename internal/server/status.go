@@ -28,28 +28,35 @@ type statusResponse struct {
 	Favicon     string `json:"favicon,omitempty"`
 }
 
-// sampleLimit matches vanilla's cap on the status player sample.
-const sampleLimit = 12
+const (
+	sampleLimit           = 12
+	statusRefreshInterval = 5 * time.Second
+)
 
-// statusPlayerListing captures the count and sample from the same committed
-// Java roster. Selected players who disabled listings keep an anonymous entry.
-func (s *Server) statusPlayerListing() (int, []statusSample) {
-	var selected [sampleLimit]*Session
-	s.playersMu.RLock()
-	online := len(s.statusPlayers)
-	if s.HideOnlinePlayers || online == 0 {
-		s.playersMu.RUnlock()
-		return online, nil
+type statusPlayerSnapshot struct {
+	online int
+	sample []statusSample
+}
+
+// refreshStatusPlayersOwned publishes an immutable view of the committed
+// Java roster. The Status connection keeps the view it sees at handshake.
+func (s *Server) refreshStatusPlayersOwned(now time.Time) {
+	snapshot := &statusPlayerSnapshot{online: len(s.statusPlayers)}
+	if !s.HideOnlinePlayers && snapshot.online != 0 {
+		snapshot.sample = s.sampleStatusPlayersOwned()
 	}
-	n := min(online, sampleLimit)
+	s.statusListing.Store(snapshot)
+	s.statusRefreshAt = now.Add(statusRefreshInterval)
+}
+
+func (s *Server) sampleStatusPlayersOwned() []statusSample {
+	n := min(len(s.statusPlayers), sampleLimit)
 	start := 0
-	if extra := online - n; extra > 0 {
+	if extra := len(s.statusPlayers) - n; extra > 0 {
 		start = rand.IntN(extra + 1)
 	}
-	copy(selected[:n], s.statusPlayers[start:start+n])
-	s.playersMu.RUnlock()
 	out := make([]statusSample, n)
-	for i, sess := range selected[:n] {
+	for i, sess := range s.statusPlayers[start : start+n] {
 		sess.infoMu.Lock()
 		allow := sess.info.AllowServerListings
 		sess.infoMu.Unlock()
@@ -61,7 +68,7 @@ func (s *Server) statusPlayerListing() (int, []statusSample) {
 		out[i] = statusSample{Name: profile.Name, ID: dashUUID(profile.UUID)}
 	}
 	rand.Shuffle(n, func(i, j int) { out[i], out[j] = out[j], out[i] })
-	return online, out
+	return out
 }
 
 // dashUUID renders a UUID in dashed form.
@@ -85,7 +92,7 @@ func dashUUID(u [16]byte) string {
 	return string(out[:])
 }
 
-func (s *Server) buildStatusJSONFor(requested int32) []byte {
+func (s *Server) statusResponseFor(requested int32) statusResponse {
 	var resp statusResponse
 	version := LatestVersion()
 	if selected, ok := NegotiateVersion(requested); ok {
@@ -94,11 +101,13 @@ func (s *Server) buildStatusJSONFor(requested int32) []byte {
 	resp.Version.Name = version.Name
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
-	resp.Players.Online, resp.Players.Sample = s.statusPlayerListing()
+	if snapshot := s.statusListing.Load(); snapshot != nil {
+		resp.Players.Online = snapshot.online
+		resp.Players.Sample = snapshot.sample
+	}
 	resp.Description = s.MOTD
 	resp.Favicon = s.statusFavicon.uri
-	b, _ := json.Marshal(resp)
-	return b
+	return resp
 }
 
 func encodeStatusJSON(body []byte) []byte {
@@ -119,7 +128,7 @@ func encodeStatusJSON(body []byte) []byte {
 	return append(payload, body...)
 }
 
-func (s *Server) handleStatus(sess *Session) {
+func (s *Server) handleStatus(sess *Session, response statusResponse) {
 	// A terminating packet can arrive in the same read burst as a
 	// valid status request. Finish any response already queued.
 	defer sess.flush(2 * time.Second)
@@ -134,7 +143,8 @@ func (s *Server) handleStatus(sess *Session) {
 			if sentStatus || len(p.Data) != 0 || s.statusFavicon.tooLarge {
 				return
 			}
-			payload := encodeStatusJSON(s.buildStatusJSONFor(sess.clientProto.Load()))
+			body, _ := json.Marshal(response)
+			payload := encodeStatusJSON(body)
 			if payload == nil {
 				return
 			}

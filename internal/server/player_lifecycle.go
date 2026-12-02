@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"slices"
+	"time"
 
 	"mc-go/api/player"
 	"mc-go/internal/event"
@@ -107,9 +108,8 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	p.admitted = true
 	p.active.Store(true)
 	if p.java != nil {
-		s.playersMu.Lock()
 		s.statusPlayers = append(s.statusPlayers, p.java)
-		s.playersMu.Unlock()
+		s.statusRefreshAt = time.Time{}
 	}
 	state := p.snapshot()
 	p.published.Store(&state)
@@ -156,12 +156,13 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	s.playerDirtyMu.Unlock()
 	s.playersMu.Lock()
 	delete(s.players, p.ID())
+	s.playersMu.Unlock()
 	if p.java != nil && p.admitted {
 		if index := slices.Index(s.statusPlayers, p.java); index >= 0 {
 			s.statusPlayers = slices.Delete(s.statusPlayers, index, index+1)
+			s.statusRefreshAt = time.Time{}
 		}
 	}
-	s.playersMu.Unlock()
 	if p.counted {
 		p.counted = false
 		s.online.Add(-1)

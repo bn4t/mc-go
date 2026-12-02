@@ -53,6 +53,11 @@ func fetchStatusBody(t *testing.T, addr string) string {
 	if err := pw.WritePacket(server.IDStatusRequest, nil); err != nil {
 		t.Fatal(err)
 	}
+	return readStatusResponseBody(t, pr, addr)
+}
+
+func readStatusResponseBody(t *testing.T, pr *protocol.Reader, addr string) string {
+	t.Helper()
 	resp, err := pr.ReadPacket()
 	if err != nil || resp.ID != server.IDStatusResponse {
 		t.Fatalf("%s: status resp = %#x, err %v", addr, resp.ID, err)

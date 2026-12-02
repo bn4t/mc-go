@@ -745,6 +745,11 @@ func (s *Server) playerTickOwned() {
 	})
 	s.playerCollisionScaleTick()
 	s.playerHealthAttributeTick()
+	if s.EnableStatus {
+		if now := time.Now(); !now.Before(s.statusRefreshAt) {
+			s.refreshStatusPlayersOwned(now)
+		}
+	}
 }
 
 // runGameLoop drives GameTick on the clock's schedule until stop

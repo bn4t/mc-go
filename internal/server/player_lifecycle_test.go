@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"runtime"
 	"testing"
@@ -78,8 +77,8 @@ func TestPlayerLifecyclePendingJavaSharesCapacityAndReleases(t *testing.T) {
 	if s.OnlineCount() != 1 {
 		t.Fatalf("configuring Java did not reserve shared capacity: %d", s.OnlineCount())
 	}
-	if count, sample := s.statusPlayerListing(); count != 0 || len(sample) != 0 {
-		t.Fatalf("pending Java client appeared in Status: count=%d sample=%v", count, sample)
+	if got := s.statusResponseFor(ProtocolVersion).Players; got.Online != 0 || len(got.Sample) != 0 {
+		t.Fatalf("pending Java client appeared in Status: %+v", got)
 	}
 	core := attachmentCore{frontendCore: frontendCore{s}, attachment: &frontendAttachment{ctx: context.Background()}}
 	_, err := core.Admit(context.Background(), player.Profile{Name: "OtherAvatar", UUID: offlineUUID("OtherAvatar")}, player.Options{})
@@ -106,11 +105,7 @@ func TestPlayerLifecycleNeutralAvatarReservesCapacityOutsideJavaStatus(t *testin
 	if got := s.OnlineCount(); got != 1 {
 		t.Fatalf("occupied player slots = %d, want 1", got)
 	}
-	var response statusResponse
-	if err := json.Unmarshal(s.buildStatusJSONFor(ProtocolVersion), &response); err != nil {
-		t.Fatal(err)
-	}
-	if got := response.Players; got.Online != 0 || len(got.Sample) != 0 {
+	if got := s.statusResponseFor(ProtocolVersion).Players; got.Online != 0 || len(got.Sample) != 0 {
 		t.Fatalf("neutral avatar appeared in Java Status: %+v", got)
 	}
 }
