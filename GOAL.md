@@ -57,8 +57,8 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs one- and four-client cohorts at a shared untracked flat window and a four-client cohort at distinct untracked windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and concurrent cold joins in normal terrain remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete shared and distinct cold windows with subsequent warm references. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and additional normal terrain profiles remain open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -23711,4 +23711,93 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(ConfigurationChatVisibilityParity|ChatParity|TellrawTitleParity)$'
+```
+
+## Slice — concurrent cold joins in normal Overworld terrain (2026-12-02)
+
+- **Measured** Two fresh trials per revision and core setting ran on Go 1.27.3 linux/amd64, AMD EPYC 9V74, with a four-CPU quota (400000 µs per 100000 µs period). The pinned revisions were `30845d2d7504df12f76b3bb9d91ddda9048cd53d` and `83c3386f9eaecc52e01ff2016d8cda9e68dd5bc5`. The run reversed revision and core order for its second round. Sampling at 250 ms found no competing build or oracle processes.
+- **Implemented** Add an opt-in four-client normal Overworld case to the concurrent cold join fixture. The observer uses a generated spawn window. All four destination windows are untracked, and a non-generating cache probe checks the absence of 289 base columns around each destination. Every client verifies its saved arrival pose, center, decoded window and batch framing. The existing observer receives typed replies while the cohort is admitted.
+- **Pinned** `TestConcurrentColdPlayJoins/normal-distinct=4` compares all 196 cold packet bodies with subsequent warm readbacks while the original players remain connected. Across eight fresh process runs, all 32 cold client windows and 1,568 body comparisons passed with the same combined digest.
+
+Values are medians with observed ranges in parentheses. Readiness spans
+the shared release and the last client's final batch acknowledgment write.
+Peak RSS covers the whole uninstrumented test, including setup and warm
+readback. Observer RTT is the maximum in each trial, with replies counted
+before cohort readiness. Deadlines bound liveness.
+
+| Revision | Cores | Readiness (s) | Joins/s | Observer replies | Observer max RTT (s) | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 1 | 63.833 (63.428–64.239) | 0.063 | 474–483 | 2.238 (2.057–2.419) | 1607.7 (1607.6–1607.8) |
+| Baseline | 4 | 40.618 (40.238–40.998) | 0.098 | 571–574 | 0.844 (0.763–0.925) | 1622.6 (1606.0–1639.2) |
+| Current | 1 | 63.381 (63.348–63.415) | 0.063 | 477–479 | 2.161 (2.116–2.207) | 1594.0 (1575.1–1613.0) |
+| Current | 4 | 40.919 (40.524–41.315) | 0.098 | 558–574 | 0.762 (0.597–0.928) | 1636.9 (1633.0–1640.7) |
+
+The fixture SHA-256 was
+`fc8976a60050c5bc64f68042425c1f4edf33aa17c7344352b7ddc6373e7d63a8`.
+The eight-run window digest was
+`3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`.
+Seed 12345 used normal terrain and biome features, structures off, view and
+simulation distance two, a frozen simulation, and no native world directory.
+Other seeds, structures and mixed protocol cohorts are unverified by this
+workload. The comparison measures complete revisions with the same normal
+terrain provider and fixture.
+
+These normal-terrain timing runs use ordinary builds. Shared-path race
+coverage includes `TestJoinPreparationSchedulerFrozenBoundaryCommitsEdit`,
+`TestJoinPreparationQueuedCancellationAndRunningRetention`,
+`TestChunkSnapshotCanEncodeConcurrentlyWithWorldMutation`,
+`TestChunkFuturePreservesPacketFIFOAndOutputBudget`, and the generated End
+wire case `TestGeneratedEndWindowResponsiveness`. On the integrated snapshot,
+seven focused preparation, encoding, FIFO and pacing checks passed three
+iterations under race at four cores. The integrated snapshot also passed the
+distinct flat and normal cases without race instrumentation. The normal
+case retained the eight-run digest.
+
+```sh
+GOMAXPROCS=4 go test -race ./internal/server -count=3 -timeout=4m   -run '^Test(JoinPreparation(SchedulerFrozenBoundaryCommitsEdit|QueuedCancellationAndRunningRetention|ReleasesOwnerForIndependentAvatarMove)|ChunkSnapshotCanEncodeConcurrentlyWithWorldMutation|ChunkPoolConcurrentStopSubmitCancel|ChunkFuturePreservesPacketFIFOAndOutputBudget|ChunkPumpHonorsAcknowledgementCadence)$'
+```
+
+Run the paired timing comparison from the repository root. Build both snapshots before running timed
+processes. Use the same Go toolchain and quota, with other workloads idle.
+
+```sh
+repo=$PWD
+scratch=$(mktemp -d)
+for revision in 30845d2d7504df12f76b3bb9d91ddda9048cd53d 83c3386f9eaecc52e01ff2016d8cda9e68dd5bc5; do
+  tree=$scratch/$revision
+  mkdir "$tree"
+  git archive "$revision" | tar -x -C "$tree"
+  fixture=tests/blackbox/concurrent_cold_play_joins_test.go
+  cp "$repo/$fixture" "$tree/$fixture"
+  (cd "$tree" && go test -buildvcs=false -c -o "$tree/normal-cold.test" ./tests/blackbox)
+done
+baseline=30845d2d7504df12f76b3bb9d91ddda9048cd53d
+current=83c3386f9eaecc52e01ff2016d8cda9e68dd5bc5
+run_case() (
+  cd "$scratch/$1/tests/blackbox" || exit
+  unset MCGO_TARGET
+  GOMAXPROCS=$2 MCGO_BLACKBOX=1 python3 - "$scratch/$1/normal-cold.test" <<'PYTHON'
+import resource
+import subprocess
+import sys
+import time
+
+start = time.monotonic()
+result = subprocess.run([sys.argv[1], "-test.v", "-test.count=1",
+                         "-test.timeout=15m",
+                         "-test.run", "^TestConcurrentColdPlayJoins$/^normal-distinct=4$"])
+usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+print(f"elapsed_s={time.monotonic()-start:.3f} cpu_s={usage.ru_utime+usage.ru_stime:.3f} "
+      f"peak_rss_kib={usage.ru_maxrss}")
+sys.exit(result.returncode)
+PYTHON
+)
+run_case "$baseline" 1
+run_case "$current" 1
+run_case "$baseline" 4
+run_case "$current" 4
+run_case "$current" 4
+run_case "$baseline" 4
+run_case "$current" 1
+run_case "$baseline" 1
 ```

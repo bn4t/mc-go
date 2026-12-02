@@ -693,7 +693,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/
 ```
 
 The [runtime verification matrix](GOAL.md#runtime-verification) records
-concurrency checks, benchmark workloads and reproduction commands.
+concurrency checks, benchmark workloads and reproduction commands. The
+generated-terrain cold join workload uses `MCGO_BLACKBOX=1` and runs without
+Java.
 Parity tests verify functional behavior, including ordering and tick-based
 rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
 

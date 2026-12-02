@@ -20,31 +20,48 @@ import (
 )
 
 // TestConcurrentColdPlayJoins measures client admission and complete first
-// windows at untracked flat-world destinations. Each warm reference connects
-// after the measured cohort has received its windows.
+// windows at untracked destinations. Each warm reference connects after the
+// measured cohort has received its windows.
 func TestConcurrentColdPlayJoins(t *testing.T) {
 	center := [2]int32{256, -256}
+	distinct := [][2]int32{center, {256, 256}, {-256, 256}, {-256, -256}}
 	for _, tc := range []struct {
 		name     string
 		centers  [][2]int32
 		distinct bool
+		normal   bool
 	}{
-		{"clients=1", [][2]int32{center}, false},
-		{"clients=4", [][2]int32{center, center, center, center}, false},
-		{"distinct=4", [][2]int32{center, {256, 256}, {-256, 256}, {-256, -256}}, true},
+		{"clients=1", [][2]int32{center}, false, false},
+		{"clients=4", [][2]int32{center, center, center, center}, false, false},
+		{"distinct=4", distinct, true, false},
+		{"normal-distinct=4", distinct, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			height := -60.0
+			timeout, clientTimeout := 3*time.Minute, 90*time.Second
+			if tc.normal {
+				if os.Getenv(enableProp) != "1" {
+					t.Skipf("set %s=1 to run the generated terrain workload", enableProp)
+				}
+				height = 300
+				timeout, clientTimeout = 6*time.Minute, 4*time.Minute
+			}
 			count := len(tc.centers)
 			targets := tc.centers[:1]
 			dataPath := ""
 			if tc.distinct {
 				targets = tc.centers
-				dataPath = distinctColdJoinData(t, targets)
+				dataPath = distinctColdJoinData(t, targets, height)
 			}
 			var running *server.Server
 			addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 				running = s
 				s.LevelType = server.LevelTypeFlat
+				if tc.normal {
+					s.LevelType = server.LevelTypeNormal
+					s.WorldSeed = 12345
+					s.GenerateStructures = false
+				}
 				s.GameMode = server.GameModeAdventure
 				s.ViewDistance = 2
 				s.SimulationDistance = 2
@@ -57,18 +74,18 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 					}
 				}
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+			ctx, cancel := context.WithTimeout(t.Context(), timeout)
 			defer cancel()
 			shape := liveWindowShape(t, 776)
 			open := func(name string) (*conformance.PlayClient, error) {
 				return conformance.OpenPlay(ctx, conformance.Config{
-					Endpoint: addr, Protocol: 776, Username: name, Timeout: 90 * time.Second,
+					Endpoint: addr, Protocol: 776, Username: name, Timeout: clientTimeout,
 				})
 			}
 			readWindow := func(c *conformance.PlayClient, center [2]int32) (map[[2]int32][]byte, error) {
 				initial := c.InitialPackets()
 				if tc.distinct {
-					if err := checkColdJoinPosition(initial, coldJoinSavedPosition(center)); err != nil {
+					if err := checkColdJoinPosition(initial, coldJoinSavedPosition(center, height)); err != nil {
 						return nil, err
 					}
 				}
@@ -88,6 +105,10 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 			if _, err := readStationaryJoinWindow(ctx, observer, shape, origin, initial); err != nil {
 				t.Fatalf("observer window: %v", err)
 			}
+			if tc.normal {
+				mixedBarrier(t, observer, "tick freeze")
+				assertColdNormalJoinColumns(t, running, origin, targets)
+			}
 
 			if !tc.distinct {
 				x, z := center[0]*16+8, center[1]*16+8
@@ -106,9 +127,8 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 					t.Fatal(err)
 				}
 				var seen bool
-				err := coldJoinToken(ctx, observer, "cold-window-owner-fence", func(p conformance.Packet) error {
-					seen = seen || p.ID == server.IDPlaySystemChatCB && bytes.Contains(p.Data, []byte(token))
-					return nil
+				err := compactSaveFence(ctx, observer, "cold-window-owner-fence", func(p conformance.Packet) {
+					seen = seen || compactSaveLiteralToken(p, token)
 				})
 				if err != nil || !seen {
 					t.Fatalf("missing %s for %s: %v", token, conditions, err)
@@ -152,7 +172,7 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				defer func() { observed <- result }()
 				for i := 0; ; i++ {
 					sent := time.Now()
-					result.err = coldJoinToken(ctx, observer, fmt.Sprintf("cold-window-observer-%d", i), nil)
+					result.err = compactSaveFence(ctx, observer, fmt.Sprintf("cold-window-observer-%d", i), nil)
 					if result.err != nil {
 						return
 					}
@@ -224,6 +244,16 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 			for i, center := range targets {
 				x, z := center[0]*16+8, center[1]*16+8
 				expect(fmt.Sprintf("if loaded %d -60 %d", x, z), fmt.Sprintf("cohort-window-%d-loaded", i))
+				if tc.normal {
+					for cx := center[0] - 3; cx <= center[0]+3; cx++ {
+						for cz := center[1] - 3; cz <= center[1]+3; cz++ {
+							base := running.World().PeekBaseChunk(int(cx), int(cz))
+							if base == nil || base.Height != 384 || len(base.Biomes) != 1536 {
+								t.Errorf("generated Overworld base column (%d, %d) absent or malformed", cx, cz)
+							}
+						}
+					}
+				}
 				name := "WarmReference"
 				if tc.distinct {
 					name = fmt.Sprintf("WarmReference%d", i)
@@ -243,7 +273,8 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 						body := warm[key]
 						for _, result := range samples {
 							if tc.centers[result.index] == center && !bytes.Equal(result.columns[key], body) {
-								t.Errorf("join %d received different column %v", result.index, key)
+								t.Errorf("join %d received different column %v (cold SHA-256 %x, warm %x)", result.index, key,
+									sha256.Sum256(result.columns[key]), sha256.Sum256(body))
 							}
 						}
 						digest.Write(binary.BigEndian.AppendUint32(nil, uint32(len(body))))
@@ -266,15 +297,40 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 	}
 }
 
-func coldJoinSavedPosition(center [2]int32) [3]float64 {
-	return [3]float64{float64(center[0]*16+8) + 0.5, -60, float64(center[1]*16+8) + 0.5}
+func assertColdNormalJoinColumns(t *testing.T, running *server.Server, origin [2]int32, targets [][2]int32) {
+	t.Helper()
+	w := running.World()
+	if !w.Provided() || w.PeekBaseChunk(int(origin[0]), int(origin[1])) == nil {
+		t.Fatal("observer has no generated Overworld base column")
+	}
+	for _, center := range targets {
+		dx, dz := center[0]-origin[0], center[1]-origin[1]
+		if dx >= -32 && dx <= 32 && dz >= -32 && dz <= 32 {
+			t.Fatalf("destination %v may overlap the observer generation area at %v", center, origin)
+		}
+		// The window radius is three, lighting extends two columns, and
+		// the terrain provider can prefetch a further three. Peeking does
+		// not generate a column or leave a base-cache entry behind.
+		for cx := center[0] - 8; cx <= center[0]+8; cx++ {
+			for cz := center[1] - 8; cz <= center[1]+8; cz++ {
+				if w.PeekBaseChunk(int(cx), int(cz)) != nil {
+					t.Fatalf("destination %v has a preexisting base column at (%d, %d)", center, cx, cz)
+				}
+			}
+		}
+		t.Logf("cold generated cache center=%v absent_base_columns=289", center)
+	}
 }
 
-func distinctColdJoinData(t *testing.T, centers [][2]int32) string {
+func coldJoinSavedPosition(center [2]int32, height float64) [3]float64 {
+	return [3]float64{float64(center[0]*16+8) + 0.5, height, float64(center[1]*16+8) + 0.5}
+}
+
+func distinctColdJoinData(t *testing.T, centers [][2]int32, height float64) string {
 	t.Helper()
 	players := make(map[string]any, len(centers)*2)
 	for i, center := range centers {
-		pos := coldJoinSavedPosition(center)
+		pos := coldJoinSavedPosition(center, height)
 		entry := map[string]any{
 			"dim": "minecraft:overworld", "x": pos[0], "y": pos[1], "z": pos[2], "position_saved": true,
 			"health": 20, "food": 20, "saturation": 5, "xp_seed": 1, "on_ground": true,

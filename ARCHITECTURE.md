@@ -570,8 +570,11 @@ The distinct-destination cohort loads four saved player positions from
 compact records and verifies each arrival position and center. Each client
 completes all 49 columns, which the fixture compares with a subsequent warm
 join at its destination. The original observer keeps issuing commands
-throughout admission. The goal log records readiness, throughput and observer
-replies on one and four cores.
+throughout admission. The opt-in `normal-distinct=4` case starts with four
+absent generated base-cache windows in a seeded normal Overworld. It checks
+resident terrain after admission and compares all 196 bodies against warm
+references. The goal log records readiness, observer replies and peak memory
+on one and four cores.
 
 `TestSustainedPlayTCP` measures four already admitted sessions with warmed
 windows. It checks ordered ping replies, typed rotation queries and block
