@@ -55,13 +55,15 @@ const (
 	IDConfigPongSB            = 0x05
 	IDConfigKnownPacks        = 0x07
 	// Configuration clientbound
-	IDConfigPluginMessageCB = 0x01
-	IDConfigFinish          = 0x03
-	IDConfigKeepAliveCB     = 0x04
-	IDConfigRegistryData    = 0x07
-	IDConfigFeatureFlags    = 0x0C
-	IDConfigUpdateTags      = 0x0D
-	IDConfigKnownPacksCB    = 0x0E
+	IDConfigPluginMessageCB  = 0x01
+	IDConfigDisconnect       = 0x02
+	IDConfigFinish           = 0x03
+	IDConfigKeepAliveCB      = 0x04
+	IDConfigRegistryData     = 0x07
+	IDConfigResourcePackPush = 0x09
+	IDConfigFeatureFlags     = 0x0C
+	IDConfigUpdateTags       = 0x0D
+	IDConfigKnownPacksCB     = 0x0E
 	// Play clientbound (join + core sync set)
 	IDPlayJoinGame         = 0x31
 	IDPlaySyncPos          = 0x48

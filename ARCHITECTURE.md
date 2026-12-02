@@ -389,6 +389,13 @@ name in wire ID order. Other selections receive the full payloads. Server
 datapacks apply their additions and overrides after this choice, so those
 entries carry their own payloads even when they replace a core entry.
 
+A configured server resource pack is offered after registry data and tags.
+The server builds the offer once when applying properties and shares the
+immutable payload across session writers. The Configuration reader waits
+for a terminal response while continuing to accept Client Information.
+Accepted and Downloaded report progress. A required decline flushes a
+Configuration Disconnect before teardown.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

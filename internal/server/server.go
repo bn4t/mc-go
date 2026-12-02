@@ -100,6 +100,7 @@ type Server struct {
 
 	// AcceptsTransfers permits transfer handshakes to enter normal login.
 	AcceptsTransfers bool
+	resourcePack     *serverResourcePack // initialized by ApplyProperties before startup
 
 	// NetworkCompressionThreshold is the minimum packet body size for
 	// login-negotiated zlib compression. Negative disables compression,

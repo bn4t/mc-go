@@ -13,15 +13,18 @@ type ProtoIDs struct {
 	LoginSuccess        int32
 	LoginSetCompression int32
 
-	ConfigClientInfo      int32
-	ConfigPluginMessageCB int32
-	ConfigKnownPacks      int32
-	ConfigKnownPacksCB    int32
-	ConfigRegistryData    int32
-	ConfigFeatureFlags    int32
-	ConfigUpdateTags      int32
-	ConfigFinish          int32
-	ConfigFinishAck       int32
+	ConfigClientInfo       int32
+	ConfigPluginMessageCB  int32
+	ConfigKnownPacks       int32
+	ConfigKnownPacksCB     int32
+	ConfigRegistryData     int32
+	ConfigFeatureFlags     int32
+	ConfigUpdateTags       int32
+	ConfigResourcePackPush int32
+	ConfigResourcePack     int32
+	ConfigDisconnect       int32
+	ConfigFinish           int32
+	ConfigFinishAck        int32
 
 	PlayJoinGame          int32
 	PlaySyncPos           int32
@@ -210,18 +213,22 @@ var supportedVersions = []Version{
 		Name:     VersionName,
 		Protocol: ProtocolVersion,
 		IDs: ProtoIDs{
-			LoginDisconnect:       IDLoginDisconnect,
-			LoginSuccess:          IDLoginSuccess,
-			LoginSetCompression:   IDLoginSetCompression,
-			ConfigClientInfo:      IDConfigClientInformation,
-			ConfigPluginMessageCB: IDConfigPluginMessageCB,
-			ConfigKnownPacks:      IDConfigKnownPacks,
-			ConfigKnownPacksCB:    IDConfigKnownPacksCB,
-			ConfigRegistryData:    IDConfigRegistryData,
-			ConfigFeatureFlags:    IDConfigFeatureFlags,
-			ConfigUpdateTags:      IDConfigUpdateTags,
-			ConfigFinish:          IDConfigFinish,
-			ConfigFinishAck:       IDConfigFinishAck,
+			LoginDisconnect:        IDLoginDisconnect,
+			LoginSuccess:           IDLoginSuccess,
+			LoginSetCompression:    IDLoginSetCompression,
+			ConfigClientInfo:       IDConfigClientInformation,
+			ConfigPluginMessageCB:  IDConfigPluginMessageCB,
+			ConfigKnownPacks:       IDConfigKnownPacks,
+			ConfigKnownPacksCB:     IDConfigKnownPacksCB,
+			ConfigRegistryData:     IDConfigRegistryData,
+			ConfigFeatureFlags:     IDConfigFeatureFlags,
+			ConfigUpdateTags:       IDConfigUpdateTags,
+			ConfigResourcePackPush: IDConfigResourcePackPush,
+			ConfigResourcePack:     IDConfigResourcePack,
+			ConfigDisconnect:       IDConfigDisconnect,
+			ConfigFinish:           IDConfigFinish,
+			ConfigFinishAck:        IDConfigFinishAck,
+
 			PlayJoinGame:          IDPlayJoinGame,
 			PlaySyncPos:           IDPlaySyncPos,
 			PlayDisconnect:        IDPlayDisconnect,

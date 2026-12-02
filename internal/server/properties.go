@@ -374,6 +374,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
 		{"online-mode", func(v string) error { s.OnlineMode = v == "true"; return nil }},
 		{"accepts-transfers", func(v string) error { s.AcceptsTransfers = strings.EqualFold(v, "true"); return nil }},
+		{"resource-pack", func(v string) error { s.resourcePack = loadServerResourcePack(p, v); return nil }},
 		{"network-compression-threshold", func(v string) error {
 			threshold, err := strconv.ParseInt(strings.TrimSpace(v), 10, 32)
 			if err != nil {

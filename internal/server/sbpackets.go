@@ -581,17 +581,9 @@ func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleResourcePackResponse consumes a resource-pack status update.
-// mc-go does not push resource packs, so vanilla's behavior is to drop
-// the response; parsing keeps the framing honest.
+// Configuration handles the active offer. Play has no pending pack task.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.VarInt(); err != nil { // pack id
-		return
-	}
-	if _, err := r.VarInt(); err != nil { // status
-		return
-	}
+	_, _ = readResourcePackAction(p.Data)
 }
 
 // handlePlayerLoaded records that the client finished loading terrain,

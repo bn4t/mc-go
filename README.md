@@ -508,6 +508,13 @@ disables compression. After Set Compression, mc-go compresses outbound
 packets whose body, including the packet ID, meets or exceeds the threshold.
 Zero compresses every outbound packet after negotiation.
 
+Set `resource-pack` to the client download URL to offer a pack during
+Java Configuration. Set `resource-pack-sha1` to the pack's SHA-1, and
+optionally set `resource-pack-id` to a UUID and `resource-pack-prompt` to a
+JSON text component. The server derives the UUID from the URL when omitted.
+With `require-resource-pack=true`, explicitly declining the pack disconnects
+the client. Configuration waits for a terminal pack response.
+
 ```sh
 printf 'online-mode=false\n' > server.properties
 ./mc-go
