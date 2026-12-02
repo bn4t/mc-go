@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"runtime"
 	"testing"
@@ -77,6 +78,9 @@ func TestPlayerLifecyclePendingJavaSharesCapacityAndReleases(t *testing.T) {
 	if s.OnlineCount() != 1 {
 		t.Fatalf("configuring Java did not reserve shared capacity: %d", s.OnlineCount())
 	}
+	if count, sample := s.statusPlayerListing(); count != 0 || len(sample) != 0 {
+		t.Fatalf("pending Java client appeared in Status: count=%d sample=%v", count, sample)
+	}
 	core := attachmentCore{frontendCore: frontendCore{s}, attachment: &frontendAttachment{ctx: context.Background()}}
 	_, err := core.Admit(context.Background(), player.Profile{Name: "OtherAvatar", UUID: offlineUUID("OtherAvatar")}, player.Options{})
 	if !errors.Is(err, player.ErrAdmissionRejected) {
@@ -86,6 +90,28 @@ func TestPlayerLifecyclePendingJavaSharesCapacityAndReleases(t *testing.T) {
 	waitPlayerConnections(t, s)
 	if s.OnlineCount() != 0 || len(joins) != 0 || len(leaves) != 0 || len(s.players) != 0 {
 		t.Fatal("configuring disconnect leaked a reservation or emitted ghost presence")
+	}
+}
+
+func TestPlayerLifecycleNeutralAvatarReservesCapacityOutsideJavaStatus(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	core := attachmentCore{frontendCore: frontendCore{s}, attachment: &frontendAttachment{ctx: context.Background()}}
+	profile := player.Profile{Name: "NeutralStatus", UUID: offlineUUID("NeutralStatus")}
+	connection, err := core.Admit(context.Background(), profile, player.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	if got := s.OnlineCount(); got != 1 {
+		t.Fatalf("occupied player slots = %d, want 1", got)
+	}
+	var response statusResponse
+	if err := json.Unmarshal(s.buildStatusJSONFor(ProtocolVersion), &response); err != nil {
+		t.Fatal(err)
+	}
+	if got := response.Players; got.Online != 0 || len(got.Sample) != 0 {
+		t.Fatalf("neutral avatar appeared in Java Status: %+v", got)
 	}
 }
 

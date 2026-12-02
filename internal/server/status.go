@@ -31,21 +31,23 @@ type statusResponse struct {
 // sampleLimit matches vanilla's cap on the status player sample.
 const sampleLimit = 12
 
-// onlineSample shuffles a window in Java admission order, keeping an
-// anonymous entry for each selected player who disabled listings.
-func (s *Server) onlineSample() []statusSample {
+// statusPlayerListing captures the count and sample from the same committed
+// Java roster. Selected players who disabled listings keep an anonymous entry.
+func (s *Server) statusPlayerListing() (int, []statusSample) {
 	var selected [sampleLimit]*Session
 	s.playersMu.RLock()
-	n := min(len(s.statusPlayers), sampleLimit)
+	online := len(s.statusPlayers)
+	if s.HideOnlinePlayers || online == 0 {
+		s.playersMu.RUnlock()
+		return online, nil
+	}
+	n := min(online, sampleLimit)
 	start := 0
-	if extra := len(s.statusPlayers) - n; extra > 0 {
+	if extra := online - n; extra > 0 {
 		start = rand.IntN(extra + 1)
 	}
 	copy(selected[:n], s.statusPlayers[start:start+n])
 	s.playersMu.RUnlock()
-	if n == 0 {
-		return nil
-	}
 	out := make([]statusSample, n)
 	for i, sess := range selected[:n] {
 		sess.infoMu.Lock()
@@ -59,7 +61,7 @@ func (s *Server) onlineSample() []statusSample {
 		out[i] = statusSample{Name: profile.Name, ID: dashUUID(profile.UUID)}
 	}
 	rand.Shuffle(n, func(i, j int) { out[i], out[j] = out[j], out[i] })
-	return out
+	return online, out
 }
 
 // dashUUID renders a UUID in dashed form.
@@ -92,10 +94,7 @@ func (s *Server) buildStatusJSONFor(requested int32) []byte {
 	resp.Version.Name = version.Name
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
-	resp.Players.Online = s.OnlineCount()
-	if !s.HideOnlinePlayers {
-		resp.Players.Sample = s.onlineSample()
-	}
+	resp.Players.Online, resp.Players.Sample = s.statusPlayerListing()
 	resp.Description = s.MOTD
 	resp.Favicon = s.statusFavicon.uri
 	b, _ := json.Marshal(resp)

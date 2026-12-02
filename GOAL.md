@@ -44,7 +44,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh, online counts during pending admissions and additional framing boundaries remain open. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh and additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21835,8 +21835,9 @@ The blackbox fixture uses nonalphabetical admission order, an owner-handled
 list reply as a receipt for each Client Information update, and eventual
 status reads after joining, opting out or disconnecting. The interior
 private player belongs to every legal window. The disconnect case checks
-the compacted order and the 15-player count. Cached refresh and responses
-during pending admissions remain open.
+the compacted order and the 15-player count. The [pending-admission count
+check](#slice--java-status-counts-committed-players-2026-12-02) follows below.
+Cached refresh remains open.
 
 The failed-replacement race test also reached its five-second deadline
 on the unchanged baseline while cold join preparation was still running.
@@ -21848,6 +21849,28 @@ the previous incarnation and the absence of committed lifecycle events.
 GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Status(Sample(Window)?Parity|VisibilityParity|SessionLifecycleParity)|ParallelStatus|PortableConformance(Profile|Vanilla))$' -count 1
 GOMAXPROCS=4 go test -race ./internal/server -run '^Test(PlayerLifecycle|StatusPing|OnlineCountExcludesStatusProbes|JavaStatusSelectsAdmittedHandshakeProfile)' -count 3
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestStatusSampleWindowParity$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8.
+
+## Slice — Java status counts committed players (2026-12-02)
+
+- **Measured** Official 26.2 reported zero online when one connection was held after Finish Configuration, and one once a second connection entered Play. Releasing the held acknowledgement and observing Join Game raised the count to two. Disconnecting that client returned the count to one. Baseline `80fb462` reported one and two in the first two states.
+- **Implemented** Capture the Java roster length and sample together under the existing read lock. Hidden listings return that length and omit the sample. The Java status population is the committed Java roster. Pending Java reservations and neutral avatars occupy shared capacity in the runtime's `OnlineCount`.
+- **Pinned** The count sequence passed on official 26.2 and mc-go in ordinary and four-core race runs. Visibility, sample window, parallel status and portable conformance passed. Three four-core server race runs passed capacity reservation, neutral-avatar accounting and Java replacement. Build, vet, formatting and both blackbox build modes passed.
+
+The blackbox test waits for a newly admitted named player to appear in Status
+while the first connection is still held. The receipt establishes that the
+observed count incorporates an admission after the held connection reached
+Finish Configuration. Subsequent reads witness the second Play admission and
+retirement through changed sample entries. The fixture polls for those events.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Status(CountsAdmittedPlayersParity|Sample(Window)?Parity|VisibilityParity)|ParallelStatus|PortableConformance(Profile|Vanilla))$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(PlayerLifecycle(PendingJavaSharesCapacityAndReleases|NeutralAvatarReservesCapacityOutsideJavaStatus|JavaReplacementAndOldTeardownAreIncarnationScoped)|StatusPing|JavaStatusSelectsAdmittedHandshakeProfile)$' -count 3
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestStatusCountsAdmittedPlayersParity$' -count 1
 ```
 
 Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256

@@ -1149,10 +1149,13 @@ The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves
 the first valid status reply when a client sends consecutive frames together.
 With `enable-status=false`, the connection closes at the Status intent.
-The status JSON carries a literal MOTD string and keeps online and maximum
-player counts when `hide-online-players` is enabled. Empty and hidden samples
-are omitted. Client Information from Configuration or Play controls whether
-the sample includes a player's identity or the anonymous entry.
+The status JSON carries a literal MOTD string. Its online count and sample
+come from the committed Java roster under one read lock. Empty and hidden
+samples are omitted. Client Information from Configuration or Play controls
+whether the sample includes a player's identity or the anonymous entry.
+The runtime's shared capacity counter also includes pending reservations
+and neutral avatars. Login admission, UDP Query and the embedding API use
+that counter.
 The sample takes a uniformly selected contiguous window of up to 12
 committed Java sessions in admission order, then shuffles the entries.
 Admission appends to the roster and retirement removes that session while

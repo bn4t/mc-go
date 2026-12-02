@@ -505,9 +505,8 @@ func (s *Server) World() *world.World { return s.world }
 // Entities exposes the entity manager.
 func (s *Server) Entities() *Manager { return s.entities }
 
-// OnlineCount is the number of logged-in players.
-// Status probes and handshaking connections are tracked but never
-// counted, matching vanilla's players.online.
+// OnlineCount returns the number of occupied player slots, including
+// reservations for Java clients completing admission.
 func (s *Server) OnlineCount() int { return int(s.online.Load()) }
 
 // Online keeps the old status-hook shape working.

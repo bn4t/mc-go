@@ -489,9 +489,10 @@ large enough for the external `.mcc` side files.
 Command-line flags still win over it.
 
 `enable-status=false` turns off server-list status and ping. Players can
-still connect normally. `hide-online-players=true` hides the sample while
-keeping the online count and player limit. A visible sample contains up to
-12 admitted Java players. Players who disable server listings appear
+still connect normally. The server-list count includes Java players after
+Play admission. `hide-online-players=true` hides the sample while keeping
+that count and the player limit. A visible sample contains up to 12
+admitted Java players. Players who disable server listings appear
 anonymously when selected.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
