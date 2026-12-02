@@ -378,7 +378,8 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 				sess.explodeCause = 0
 			}
 		}
-		sess.fallDistance += oy - y
+		// Round each descent before adding it to the double accumulator.
+		sess.fallDistance += float64(float32(oy - y))
 		s.fireSlideDown(sess, x, y, z)
 	}
 	if onGround {

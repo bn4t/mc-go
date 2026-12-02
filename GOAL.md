@@ -334,8 +334,10 @@ the documentation in the same change as the behavior it describes.
       exhaustion drain + i-frames measured), starvation, void, death/
       respawn, item drops on death — eating/fall damage present; adventure
       projectile/fall damage, fractional fall flooring, effective fall attributes and
-      Jump Boost/Slow Falling/Levitation behavior wire-pinned. Effective maximum
-      health bounds instant/effect/food healing and clamps settled excess health;
+      Jump Boost/Slow Falling/Levitation behavior wire-pinned. The fall rounding
+      fixture pins fractional accumulation and an integral damage threshold.
+      Effective maximum health bounds instant/effect/food healing and clamps
+      settled excess health;
       finite periodic regeneration/poison/wither cadence and final callbacks are
       pinned. Infinite recurring effects use actual body ticks; Peaceful
       exhaustion preserves food. Instant health/harm/saturation command durations
@@ -23263,7 +23265,8 @@ double, legacy float and integer, missing and non-finite values.
 The integrated build, formatting, both vet modes and both blackbox build
 modes passed.
 
-Per-move accumulation and other fall physics still need focused coverage.
+The movement slice below verifies per-move accumulation and a landing damage
+threshold. Other fall physics still need focused coverage.
 
 ```sh
 go test -race ./internal/server -run '^TestPlayerDatFallDistance$' -count=1
@@ -23406,4 +23409,29 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(ColdRestoredEffectFieldsParity|ColdAbsorptionWireParity|FractionalAbsorptionNativeSaveParity|MixedJavaEntityProfiles)$'
+```
+
+## Slice — per-move fall distance and landing threshold (2026-12-02)
+
+- **Measured** Official 26.2 accepted two airborne moves and reported live TagDouble distances `0.625` and `0.8125000149011612`. Unchanged `a7ea06a` reported `0.6250000298023224` and `0.8125000447034836` for those moves. With the fixture's safe-fall attribute, two nearly adjacent drops bracketed an integral damage threshold. The lower official drop kept Health 16. The higher drop set Health 15 and sent one owned Damage Event with the registered `minecraft:fall` damage type. The unchanged Go build kept Health 16 for both drops and omitted the second damage event.
+- **Implemented** Round each accepted descending Y delta to float32 and add it to the double accumulator. Landing damage reads the same accumulator and save files retain its double precision.
+- **Pinned** `TestPlayerFallRoundingParity` checks committed airborne poses, completed player frames, exact live distances, landed health and the registered damage event. The exact candidate passed official and Go branches under race and passed the previous two-way native fall-distance handoff under race.
+
+The final tagged fixture SHA-256 was
+`3a62ede1d161726e26c9eaaaae773e434813f32d9c8ab76dc36ec884a4f335ac`.
+The fixture selects the threshold with world geometry and attribute values.
+Fixture deadlines bound packet reads. Other movement and landing shapes
+remain open.
+
+The combined restored-effect and movement snapshot passed both focused pins,
+the two-way absorption and fall-distance handoffs, the cold absorption wire
+control and mixed 775/776 entity profiles under race. Focused internal effect,
+damage and save tests passed, along with build, formatting, both vet modes
+and both blackbox build modes.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(PlayerFallRoundingParity|FractionalFallDistanceNativeSaveParity)$'
 ```

@@ -1176,7 +1176,8 @@ position. Native cold loads preserve finite fractional rotation, health,
 absorption, experience progress, food saturation and exhaustion from the
 player file. The writer stores these values as float tags and keeps food level,
 experience level and total as integers. Fall distance retains double precision
-in the player snapshot and native file.
+in the player snapshot and native file. Player movement rounds each descent to
+float32 before adding it to the double accumulator used by landing damage.
 
 Cold joins send saved effects before the opening attributes, health and first
 chunk batch. These effect updates preserve ambient, particle and icon flags
