@@ -76,11 +76,12 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		sess.setPos(x, y, z, yaw, pitch, false)
 	}
 	x, y, z, _, _, _ := sess.Pos()
-	sess.setEntityID(s.entities.Spawn(&Entity{
+	player := s.entities.Spawn(&Entity{
 		UUID: sess.getUUID(), Type: mustEntityType("player"),
 		Dim: sess.dimName(),
 		X:   x, Y: y, Z: z,
-	}).ID)
+	})
+	sess.setEntityID(player.ID)
 	s.applySavedPlayerAttributes(sess)
 	if err := s.sendJoinGame(sess); err != nil {
 		return false
@@ -146,11 +147,24 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// then the player window state and inventory.
 	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
+	syncAbsorptionCap := player.AttrsDirty["max_absorption"]
+	restoreAbsorption := sess.absorb != 0 || syncAbsorptionCap
+	if restoreAbsorption {
+		s.sendSavedPlayerEffects(sess)
+	}
 	if err := s.sendContainerContent(sess); err != nil {
 		return false
 	}
-	if err := s.sendEntityHealthMetadata(sess, sess.entityID.Load(), 20); err != nil {
+	if err := s.sendJoinPlayerMetadata(sess, player.ID); err != nil {
 		return false
+	}
+	if syncAbsorptionCap {
+		// Cold absorption restores an attribute instance before the first
+		// player tick. Flush it with the other saved dirty attributes
+		// after metadata and before the opening health and chunk sync.
+		if err := sess.writeAttributes776(mobSyncAttrs(player, s.clock.count)); err != nil {
+			return false
+		}
 	}
 	if err := s.sendRecipeBookUnlock(sess); err != nil {
 		return false
@@ -171,10 +185,21 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendWindow(sess, scx, scz); err != nil {
 		return false
 	}
-	if err := s.sendUpdateAttributes(sess); err != nil {
+	if syncAbsorptionCap {
+		s.markJoined(sess.getName())
+		// The saved attribute sync carries the restored bases. Creative
+		// joins still need their runtime reach modifiers.
+		if sess.mode() == GameModeCreative {
+			if err := sess.writeAttributes776(updateAttributesMods(player.ID)); err != nil {
+				return false
+			}
+		}
+	} else if err := s.sendUpdateAttributes(sess); err != nil {
 		return false
 	}
-	s.sendSavedPlayerEffects(sess)
+	if !restoreAbsorption {
+		s.sendSavedPlayerEffects(sess)
+	}
 	// Remote-player visibility: everyone already online spawns for the
 	// joiner right after their tab-list rows arrive, along with their
 	// equipment.

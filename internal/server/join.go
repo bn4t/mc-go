@@ -338,14 +338,18 @@ func (s *Server) broadcastTickingStep(step int32) {
 	})
 }
 
-// sendEntityHealthMetadata syncs the living-entity health metadata
-// entry (index 9, float type 3).
-func (s *Server) sendEntityHealthMetadata(sess *Session, eid int32, health float32) error {
+// sendJoinPlayerMetadata opens the player's health and restored absorption state.
+func (s *Server) sendJoinPlayerMetadata(sess *Session, eid int32) error {
 	var b protocol.Buffer
 	b.VarInt(eid)
-	b.Byte(9) // index: health
-	b.Byte(3) // type: float
-	b.Float(health)
+	b.Byte(9) // index: living entity health
+	b.Byte(3) // serializer: Float
+	b.Float(20)
+	if sess.absorb != 0 {
+		b.Byte(17) // index: player absorption
+		b.Byte(3)  // serializer: Float
+		b.Float(sess.absorb)
+	}
 	b.Byte(0xFF) // metadata terminator
 	return sess.writeMetadata776(mustEntityType("player"), b.Bytes())
 }

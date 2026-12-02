@@ -1168,6 +1168,11 @@ player file. The writer stores these values as float tags and keeps food level,
 experience level and total as integers. Fall distance retains double precision
 in the player snapshot and native file.
 
+A cold join with restored absorption sends the saved effects and the player's
+own absorption metadata before health, experience and the first chunk batch.
+A saved dirty max-absorption instance is sent with the other restored dirty
+attributes in that opening group.
+
 The per-player `respawn` record carries a dimension, block position, yaw, pitch
 and forced flag independently of the player's current position. Native saves
 and the live player save view share its NBT encoding, and compact JSON carries
