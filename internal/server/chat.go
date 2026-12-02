@@ -27,6 +27,24 @@ func textComponentContent(text string) []byte {
 // ChatMessage is published on TopicChat for plugins.
 type ChatMessage = event.ChatMessage
 
+type chatVisibility uint8
+
+const (
+	chatVisibilityFull chatVisibility = iota
+	chatVisibilitySystem
+	chatVisibilityHidden
+)
+
+func (sess *Session) acceptsChatMessages() bool {
+	return sess.clientInfoSnapshot().ChatVisibility == chatVisibilityFull
+}
+
+func (sess *Session) writeSystemChat(body []byte) {
+	if sess.clientInfoSnapshot().ChatVisibility != chatVisibilityHidden {
+		_ = sess.write(sess.ids().PlaySystemChatCB, body)
+	}
+}
+
 // handleChat processes a chat or chat-command packet. Only the leading
 // message string is parsed; trailing signature/timestamp fields vary by
 // version and are ignored (framing is length-prefixed, so skipping the
@@ -37,6 +55,13 @@ func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
 	if err != nil || text == "" {
+		return
+	}
+	if !command && sess.clientInfoSnapshot().ChatVisibility == chatVisibilityHidden {
+		// The server returns this notice even when the sender hides system chat.
+		notice := translatable("chat.disabled.options")
+		notice.color = "red"
+		_ = sess.write(sess.ids().PlaySystemChatCB, systemChatBody(notice))
 		return
 	}
 	// Chat text is capped at 256 chars client-side, but the Chat Command
@@ -97,7 +122,7 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 	index := sender.chatIndex.Add(1) - 1
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		if sess.state.Load() != StatePlay || !sess.acceptsChatMessages() {
 			return true
 		}
 		profile, err := sess.javaProfile()
@@ -207,6 +232,9 @@ func playerChatName(sess *Session) component {
 // chat_type binding (registry ref + sender name + optional target
 // name) decorates it on the client.
 func sendDisguisedChat(sess *Session, chatType int32, name component, content component, target *component) {
+	if !sess.acceptsChatMessages() {
+		return
+	}
 	profile, err := sess.javaProfile()
 	var wireChatType int32
 	if err == nil {
@@ -251,7 +279,7 @@ func (s *Server) broadcastDisguisedChat(msgType string, name component, content 
 // is how the built-in commands answer: vanilla words their replies as
 // translatable components.
 func (s *Server) sendSystemChatComponent(sess *Session, c component) {
-	_ = sess.write(sess.ids().PlaySystemChatCB, systemChatBody(c))
+	sess.writeSystemChat(systemChatBody(c))
 }
 
 // systemChatBody encodes one non-overlay System Chat packet body for a
@@ -310,7 +338,7 @@ func (s *Server) sendSystemChat(sess *Session, text string) {
 	var b protocol.Buffer
 	b.Raw(textComponentContent(text))
 	b.Bool(false) // overlay
-	_ = sess.write(sess.ids().PlaySystemChatCB, b.Bytes())
+	sess.writeSystemChat(b.Bytes())
 }
 
 // sendOpsEcho mirrors CommandSourceStack.broadcastToAdmins: a command
@@ -384,18 +412,7 @@ func (s *Server) broadcastSystemChatComponent(c component) {
 
 // broadcastSystemChat delivers a plain-text message to every play-stage session.
 func (s *Server) broadcastSystemChat(text string) {
-	var b protocol.Buffer
-	b.Raw(textComponentContent(text))
-	b.Bool(false)
-	body := b.Bytes()
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
-			return true
-		}
-		_ = sess.write(sess.ids().PlaySystemChatCB, body)
-		return true
-	})
+	s.broadcastSystemChatExcept(nil, text)
 }
 
 // broadcastSystemChatComponentExcept delivers a component to every
@@ -423,7 +440,7 @@ func (s *Server) broadcastSystemChatExcept(except *Session, text string) {
 		if sess == except || sess.state.Load() != StatePlay {
 			return true
 		}
-		_ = sess.write(sess.ids().PlaySystemChatCB, body)
+		sess.writeSystemChat(body)
 		return true
 	})
 }

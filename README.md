@@ -592,6 +592,9 @@ terminal pack response.
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
 clients tracking them.
+Chat Visibility from Configuration or Play controls which chat messages the
+client receives. System mode keeps system messages and action bars. Hidden
+mode keeps action bars and returns a disabled-chat notice for attempted chat.
 
 ```sh
 printf 'online-mode=false\n' > server.properties

@@ -320,7 +320,7 @@ func (s *Server) runTellraw(player string, args []string) reply {
 	b.Bool(false) // overlay
 	pkt := b.Bytes()
 	for _, sess := range targets {
-		_ = sess.write(sess.ids().PlaySystemChatCB, pkt)
+		sess.writeSystemChat(pkt)
 	}
 	return reply{}
 }

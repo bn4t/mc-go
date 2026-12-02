@@ -436,6 +436,11 @@ receives the latest nondefault appearance in the pairing bundle. Once the
 player is admitted, the player frame flushes initial and changed appearance
 fields through ordinary metadata delivery to the owner and trackers.
 Repeated Client Information with the same appearance leaves those fields clean.
+Chat visibility uses the latest settings in both Configuration and Play.
+Full mode receives player, disguised and system chat. System mode keeps
+system chat, and Hidden suppresses it. Action bars continue in all modes.
+An ordinary chat attempt in Hidden mode gets the red disabled-chat notice
+from the server.
 
 The Java frontend still owns version-specific replication. Typed entity
 metadata helpers use measured accessor schemas; legacy sound, particle, damage,

@@ -841,6 +841,7 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 type clientInfo struct {
 	Locale              string
 	ViewDistance        byte
+	ChatVisibility      chatVisibility
 	ChatColors          bool
 	SkinParts           byte
 	MainHand            int32
@@ -914,7 +915,7 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 		return clientInfo{}, false
 	}
 	chatMode, err := r.VarInt()
-	if err != nil || chatMode < 0 || chatMode > 2 {
+	if err != nil || chatMode < int32(chatVisibilityFull) || chatMode > int32(chatVisibilityHidden) {
 		return clientInfo{}, false
 	}
 	chatColors, err := r.Bool()
@@ -937,6 +938,7 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 	return clientInfo{
 		Locale:              locale,
 		ViewDistance:        view,
+		ChatVisibility:      chatVisibility(chatMode),
 		ChatColors:          chatColors,
 		SkinParts:           skin,
 		MainHand:            main,
