@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"mc-go/internal/compression"
 	"mc-go/internal/nbt"
 )
 
@@ -69,7 +70,7 @@ func (pw *Writer) WritePacket(id int32, data []byte) error {
 		return pw.writePart(data)
 	}
 	packetID := AppendVarInt(pw.header[:0], id)
-	deflated, err := deflateParts(packetID, data)
+	deflated, err := compression.Deflate(packetID, data)
 	if err != nil {
 		return err
 	}

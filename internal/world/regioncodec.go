@@ -1,9 +1,6 @@
 package world
 
-import (
-	"bytes"
-	"compress/zlib"
-)
+import "mc-go/internal/compression"
 
 // RegionCodec is the record codec a save writes region files with.
 // The ids and names are vanilla's RegionFileVersion constants
@@ -57,15 +54,7 @@ func (c RegionCodec) compressRecordPayload(raw []byte) ([]byte, error) {
 	case RegionLZ4:
 		return encodeLZ4BlockStream(raw), nil
 	default:
-		var out bytes.Buffer
-		zw := zlib.NewWriter(&out)
-		if _, err := zw.Write(raw); err != nil {
-			return nil, err
-		}
-		if err := zw.Close(); err != nil {
-			return nil, err
-		}
-		return out.Bytes(), nil
+		return compression.Deflate(raw)
 	}
 }
 

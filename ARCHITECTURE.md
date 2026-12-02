@@ -939,6 +939,11 @@ that differs from the first cell. Uniform sections write a single palette
 entry with implicit indexes. For mixed sections, the leading cells keep
 index zero and the remaining states enter the palette in YZX order.
 
+Terrain and entity regions use the same default zlib compressor pool as
+the packet writer. The pool reuses compressor workspace and idle writers
+are eligible for garbage collection. Each completed stream owns its
+output bytes until the region or socket finishes writing.
+
 Native capture materializes full terrain columns selected by the existing
 override-based region selection, in addition to nested data copies. Capture
 and memory cost grow with the selected world and can pause gameplay; the one-job
