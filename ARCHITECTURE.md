@@ -1182,6 +1182,9 @@ player file. The writer stores these values as float tags and keeps food level,
 experience level and total as integers. Fall distance retains double precision
 in the player snapshot and native file. Player movement rounds each descent to
 float32 before adding it to the double accumulator used by landing damage.
+The Join Game spawn information uses the restored portal cooldown before
+player frames can advance it. Public world saves capture the current integer
+alongside the updated player pose.
 
 Cold joins send saved effects before the opening attributes, health and first
 chunk batch. These effect updates preserve ambient, particle and icon flags

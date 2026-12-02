@@ -664,6 +664,8 @@ rotation, health, absorption, experience progress, food saturation and
 exhaustion across cold joins in both directions between mc-go and official 26.2.
 Native player fall distance retains double precision across the same handoff
 and uses vanilla's per-move rounding for landing damage.
+Cold joins announce the saved portal cooldown in Join Game. Player frames
+advance it while the player is clear of portals.
 A cold join sends saved effects before the opening attributes, health and
 chunk batch. Saved absorption also sends the pool and restored cap before
 health and experience.
