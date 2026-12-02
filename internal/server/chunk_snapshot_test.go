@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 
@@ -171,6 +172,61 @@ func BenchmarkChunkSnapshot(b *testing.B) {
 			}
 		}
 	})
+}
+
+// BenchmarkChunkEncodingPool measures completed encoding for detached columns.
+// Capture, socket writes, and client pacing are outside the timed loop.
+func BenchmarkChunkEncodingPool(b *testing.B) {
+	_, template := chunkSnapshotFixture(b)
+	const columns = 32
+	var snapshots [columns]chunkSnapshot
+	var bodies [columns][]byte
+	var sizes [columns]int64
+	var encode [columns]func() ([]byte, error)
+	var inputBytes, outputBytes int64
+	for i := range snapshots {
+		snapshot := &snapshots[i]
+		*snapshot = *template
+		snapshot.cx, snapshot.cz = i%8, i/8
+		snapshot.states = slices.Clone(template.states)
+		sizes[i] = snapshot.retainedBytes()
+		inputBytes += sizes[i]
+		encode[i] = func() ([]byte, error) { return encodeChunkSnapshot(snapshot) }
+		body, err := encode[i]()
+		if err != nil {
+			b.Fatal(err)
+		}
+		bodies[i] = body
+		outputBytes += int64(len(body))
+	}
+	for _, workers := range []int{1, 4} {
+		b.Run(fmt.Sprintf("Workers%d", workers), func(b *testing.B) {
+			pool := newChunkEncodingPool(workers, defaultChunkEncodingJobs, defaultChunkEncodingBytes)
+			b.Cleanup(pool.Stop)
+			var futures [columns]*chunkFuture
+			b.SetBytes(outputBytes)
+			b.ReportAllocs()
+			for b.Loop() {
+				reservation, ok := pool.tryReserve(columns, inputBytes)
+				if !ok {
+					b.Fatal("chunk pool refused one batch under default limits")
+				}
+				for i := range futures {
+					futures[i] = reservation.Submit(sizes[i], encode[i])
+				}
+				reservation.Close()
+				for i, future := range futures {
+					body, err := future.wait(nil)
+					if err != nil || !bytes.Equal(body, bodies[i]) {
+						b.Fatalf("column %d changed after encoding in the pool: %v", i, err)
+					}
+					futures[i] = nil
+				}
+			}
+			b.ReportMetric(columns, "columns/op")
+			b.ReportMetric(float64(runtime.GOMAXPROCS(0)), "gomaxprocs")
+		})
+	}
 }
 
 func TestChunkSnapshotReservationCoversDenseLightAndLargeNBT(t *testing.T) {

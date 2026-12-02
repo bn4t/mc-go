@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing allocations and throughput for independent writers at one and four cores. End-to-end connection throughput and latency under play load remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads at one and four cores. Focused race tests cover detached encoding, cancellation, and shutdown. Chunk delivery under concurrent joins still needs an end-to-end benchmark. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Focused race tests cover ownership, cancellation and FIFO delivery. End-to-end chunk delivery under concurrent joins remains open. |
 | Saves under load | Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Save latency and throughput under live traffic remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -21487,3 +21487,32 @@ Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestDisabledStatusParity$' 
 with `MCGO_VANILLA_JAR` set to official 26.2 (bundler SHA-256
 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`). The
 fixture used Go 1.27.3 and Temurin 25.0.5+8.
+
+## Slice — detached chunk encoder scaling (2026-12-02)
+
+- **Measured** At reference revision `d55bafc`, four encoder workers completed 8,389 synthetic columns per second with four Go scheduler threads. One worker completed 2,248 under the same CPU setting. With one scheduler thread, both worker counts completed about 2,300 columns per second. Each 32-column batch allocated about 3.00 MB across 32,929 allocations.
+- **Implemented** Benchmark the production pool from reservation through the last completed result. Submit 32 pre-captured mixed-state columns with separate block arrays and distinct coordinates. Check every completed body against the serial codec. Add a liveness guard to the FIFO test's second-worker completion signal.
+- **Pinned** Every benchmark sample passed its byte checks. Three four-core race-detector runs passed FIFO delivery, concurrent world mutation, encoder cancellation and acknowledgment cadence.
+
+These are medians of five 500 ms samples per configuration on an AMD EPYC
+9V74 host with a four-CPU quota and Go 1.27.3. Each CPU setting runs in a
+separate process. The benchmark measures reservation, detached encoding
+and result verification. Owner capture, sockets and client pacing have
+separate workloads.
+
+| `GOMAXPROCS` | Workers | Median batch | Columns per second |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 14.26 ms | 2,244 |
+| 1 | 4 | 13.87 ms | 2,308 |
+| 4 | 1 | 14.24 ms | 2,248 |
+| 4 | 4 | 3.81 ms | 8,389 |
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" go test ./internal/server -run '^$' -bench '^BenchmarkChunkEncodingPool$' -benchmem -cpu "$cores" -benchtime 500ms -count 5
+done
+```
+
+Copy `internal/server/chunk_snapshot_test.go` into a clean checkout of
+`d55bafc` to repeat the reference measurement. A single allocation profile
+at one core attributed about 28% of sampled allocations to `protocol.WriteLong`.

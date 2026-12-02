@@ -497,6 +497,9 @@ reservation includes both edge sections and copied block-entity NBT.
 The chunk pacing fixture advances simulation ticks to verify acknowledgment
 credit and batch spacing. The TCP fixture verifies the batch stream and uses
 wall-clock deadlines for liveness.
+`BenchmarkChunkEncodingPool` measures reservation through completed detached
+encoding and checks each body against the serial codec. The runtime matrix
+records one- and four-core results.
 
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes

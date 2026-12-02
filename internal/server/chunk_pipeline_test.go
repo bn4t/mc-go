@@ -148,7 +148,11 @@ func TestChunkFuturePreservesPacketFIFOAndOutputBudget(t *testing.T) {
 	if err := sess.write(3, []byte("delta")); err != nil {
 		t.Fatal(err)
 	}
-	<-second.done
+	select {
+	case <-second.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second encoder did not finish while the first was held")
+	}
 	if packets, bytes := outboundPending(sess); packets != 3 || bytes != 10 {
 		t.Fatalf("snapshot input leaked into output budget: %d packets / %d bytes", packets, bytes)
 	}
