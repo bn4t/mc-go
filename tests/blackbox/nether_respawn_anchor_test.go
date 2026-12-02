@@ -19,26 +19,46 @@ import (
 
 const anchorNether = "minecraft:the_nether"
 
+type anchorRespawnScenario struct {
+	name             string
+	charges          int
+	forced, depleted bool
+	northFloor       string
+	borderEdge       bool
+	standWest        bool
+}
+
 func TestNetherRespawnAnchorParity(t *testing.T) {
-	for _, scenario := range []struct {
-		name             string
-		charges          int
-		forced, depleted bool
-	}{
+	runAnchorRespawnScenarios(t, []anchorRespawnScenario{
 		{name: "click-and-consume", charges: 1},
 		{name: "depleted-fallback", charges: 1, depleted: true},
 		{name: "forced-no-cost", charges: 1, forced: true},
 		{name: "forced-zero-charge", forced: true},
-	} {
+	})
+}
+
+func TestNetherAnchorStandUpTerrainParity(t *testing.T) {
+	runAnchorRespawnScenarios(t, []anchorRespawnScenario{
+		{name: "dangerous-north", charges: 2, northFloor: "minecraft:magma_block", standWest: true},
+		{name: "north-aabb-crosses-border", charges: 2, borderEdge: true, standWest: true},
+		{name: "north-slab-below", charges: 2, northFloor: "minecraft:stone_slab[type=bottom,waterlogged=false]", standWest: true},
+		{name: "north-pane-below", charges: 2, northFloor: "minecraft:glass_pane[east=true,north=true,south=true,waterlogged=false,west=true]"},
+	})
+}
+
+func runAnchorRespawnScenarios(t *testing.T, scenarios []anchorRespawnScenario) {
+	t.Helper()
+	for _, scenario := range scenarios {
 		t.Run(scenario.name, func(t *testing.T) {
 			withEffectiveSpawnServers(t, func(t *testing.T, addr, worldDir string, save func() error) {
-				runNetherRespawnAnchorMeasurement(t, addr, worldDir, save, scenario.charges, scenario.forced, scenario.depleted)
+				runNetherRespawnAnchorMeasurement(t, addr, worldDir, save, scenario)
 			})
 		})
 	}
 }
 
-func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save func() error, charges int, forced, depleted bool) {
+func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save func() error, scenario anchorRespawnScenario) {
+	charges := scenario.charges
 	const actor = effectiveDriverName
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
@@ -102,18 +122,27 @@ func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save
 		t.Fatalf("Nether anchor column and batch receipt: %v", err)
 	}
 	command("fill 8 131 3 14 131 9 minecraft:stone", "commands.fill.success")
+	northFloor := "minecraft:stone"
+	if scenario.northFloor != "" {
+		northFloor = scenario.northFloor
+		command("setblock 11 131 5 "+northFloor, "commands.setblock.success")
+	}
+	if scenario.borderEdge {
+		checkAnchorTerrainBorder(t, ctx, c)
+	}
+	northSupport := "if block 11 131 5 " + northFloor
 	anchorState := func(charges int) string {
 		return fmt.Sprintf("if block 11 132 6 minecraft:respawn_anchor[charges=%d]", charges)
 	}
 	command(fmt.Sprintf("setblock 11 132 6 minecraft:respawn_anchor[charges=%d]", charges), "commands.setblock.success")
-	setup("forge-terrain", "if dimension "+anchorNether+" "+anchorState(charges)+" if block 11 131 5 minecraft:stone if block 11 132 5 minecraft:air if block 11 133 5 minecraft:air if block 10 131 6 minecraft:stone if block 10 132 6 minecraft:air if block 10 133 6 minecraft:air")
+	setup("forge-terrain", "if dimension "+anchorNether+" "+anchorState(charges)+" "+northSupport+" if block 11 132 5 minecraft:air if block 11 133 5 minecraft:air if block 10 131 6 minecraft:stone if block 10 132 6 minecraft:air if block 10 133 6 minecraft:air")
 	setup("approach", `if data entity @s {Pos:[11.5d,132.0d,7.5d],Rotation:[176.25f,14.5f]} unless data entity @s respawn unless data entity @s Inventory[0]`)
 	d.expectAge(age)
 
 	record := map[string]any{"dimension": anchorNether, "pos": []int32{11, 132, 6}, "yaw": float32(0), "pitch": float32(0)}
 	const matchRecord = `if data entity @s {respawn:{dimension:"minecraft:the_nether",pos:[I;11,132,6],yaw:0.0f,pitch:0.0f}}`
 	liveRecord := matchRecord + " unless data entity @s respawn.forced"
-	if forced {
+	if scenario.forced {
 		command("spawnpoint @s 11 132 6 0 0", "commands.spawnpoint.success.single")
 		record["forced"] = int8(1)
 		liveRecord = matchRecord + ` if data entity @s {respawn:{forced:1b}}`
@@ -162,7 +191,7 @@ func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save
 			t.Errorf("anchor click got %v and %d sounds, want one set-spawn chat and sound", chat, sounds)
 		}
 	}
-	state("registered-record", liveRecord+" "+anchorState(charges))
+	state("registered-record", liveRecord+" "+anchorState(charges)+" "+northSupport)
 	checkSave := func(label string, want map[string]any) {
 		t.Helper()
 		if save == nil {
@@ -179,7 +208,7 @@ func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save
 		t.Logf("%s at game age %d, typed respawn=%#v present=%t, raw world spawn=%+v", label, age, got, exists, raw)
 	}
 	checkSave("registered", record)
-	if depleted {
+	if scenario.depleted {
 		// Keep the Nether column available for the charge receipt after the
 		// dying player returns to the Overworld.
 		command("forceload add 11 6", "commands.forceload.added.single")
@@ -193,12 +222,65 @@ func runNetherRespawnAnchorMeasurement(t *testing.T, addr, worldDir string, save
 		return
 	}
 	standUp := [3]float64{11.5, 132, 5.5}
-	collectAnchorDeath(t, ctx, c, "first-stand-up", anchorNether, standUp, math.Float32frombits(0xb6a5cfad), 0, false, raw)
-	if !forced {
+	yaw := math.Float32frombits(0xb6a5cfad)
+	if scenario.standWest {
+		standUp = [3]float64{10.5, 132, 6.5}
+		yaw = -90
+	}
+	collectAnchorDeath(t, ctx, c, "first-stand-up", anchorNether, standUp, yaw, 0, false, raw)
+	if !scenario.forced {
 		charges--
 	}
-	state("used-record", liveRecord+" "+anchorState(charges))
+	state("used-record", liveRecord+" "+anchorState(charges)+" "+northSupport)
 	checkSave("first-stand-up", record)
+}
+
+// North center Z=5.5 is inside, while its north AABB edge is about
+// 5.2 and crosses minZ=5.25. West's whole footprint remains inside.
+func checkAnchorTerrainBorder(t *testing.T, ctx context.Context, c *conformance.PlayClient) {
+	t.Helper()
+	const centerX, centerZ, diameter = 11.5, 17.25, 24.0
+	for _, cmd := range []string{
+		fmt.Sprintf("worldborder center %g %g", centerX, centerZ),
+		fmt.Sprintf("worldborder set %g", diameter),
+	} {
+		if err := c.Command(cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := server.LatestVersion().IDs
+	var centerCount, diameterCount int
+	var receipts []conformance.Packet
+	fenceCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := compactSaveFence(fenceCtx, c, "anchor-terrain-border-fence", func(p conformance.Packet) {
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case ids.PlaySetBorderCenter:
+			centerCount++
+			x, a := r.Double()
+			z, b := r.Double()
+			if x != centerX || z != centerZ || a != nil || b != nil || r.Remaining() != 0 {
+				t.Fatalf("Nether Set Border Center body %x", p.Data)
+			}
+		case ids.PlaySetBorderSize:
+			diameterCount++
+			size, err := r.Double()
+			if size != diameter || err != nil || r.Remaining() != 0 {
+				t.Fatalf("Nether Set Border Size body %x", p.Data)
+			}
+		case ids.PlaySystemChatCB:
+			receipts = append(receipts, p)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	movingBorderReply(t, receipts, "commands.worldborder.center.success")
+	movingBorderReply(t, receipts, "commands.worldborder.set.immediate")
+	if centerCount != 1 || diameterCount != 1 {
+		t.Fatalf("Nether border packet counts center=%d size=%d", centerCount, diameterCount)
+	}
+	t.Logf("Nether border center=(%g,%g), diameter=%g, Z min=%g", centerX, centerZ, diameter, centerZ-diameter/2)
 }
 
 func collectAnchorDeath(t *testing.T, ctx context.Context, c *conformance.PlayClient, label, dim string, pos [3]float64, yaw, pitch float32, missing bool, raw savedWorldSpawn) {

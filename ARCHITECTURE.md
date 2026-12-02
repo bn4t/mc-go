@@ -1039,11 +1039,12 @@ The default interaction with a charged Nether anchor stores zero rotation
 and leaves an existing record at the same position intact. An anchor death
 arrival checks the ring at anchor height, one block below and one above, then
 the cell directly above. The strict pass precedes the relaxed danger pass.
-Both require the standing box to fit inside the border. An accepted ordinary
-arrival spends one charge. A forced arrival can use zero charge and preserves
-the count. The anchor check and mutation run on the simulation owner. After
-arrival synchronization, the returning player alone receives the deplete
-sound from the anchor's integer coordinates.
+Both require the standing box to fit inside the border. The shared floor
+calculation uses measured collision tops for panes and iron bars. An accepted
+ordinary arrival spends one charge. Forced arrivals preserve the charge count
+and can use an empty anchor. The anchor check and mutation run on the
+simulation owner. After synchronization, the returning player alone receives
+the deplete sound from the anchor's integer coordinates.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game

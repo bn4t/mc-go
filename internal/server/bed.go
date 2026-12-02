@@ -432,8 +432,8 @@ var noCollisionBlocks = map[string]bool{
 // VoxelShape.isEmpty). This models the shapes the stand-up search and
 // the bounding-box check actually meet; complex multi-part shapes
 // (stairs, hoppers, cauldrons) are approximated by their outer
-// vertical extent.
-func collisionInterval(b world.Block) ([2]float64, bool) {
+// vertical extent. Floor searches use the measured tops of panes and bars.
+func collisionInterval(b world.Block, forFloor bool) ([2]float64, bool) {
 	if world.NonSolid(b) {
 		return [2]float64{}, false
 	}
@@ -488,9 +488,22 @@ func collisionInterval(b world.Block) ([2]float64, bool) {
 		return [2]float64{0, 9.0 / 16}, true
 	}
 	if strings.HasSuffix(name, "_fence") || strings.HasSuffix(name, "_wall") ||
-		strings.HasSuffix(name, "_fence_gate") || strings.HasSuffix(name, "_pane") ||
-		name == "iron_bars" || name == "glass_pane" {
+		strings.HasSuffix(name, "_fence_gate") {
 		return [2]float64{0, 1.5}, true
+	}
+	if strings.HasSuffix(name, "_pane") || name == "iron_bars" {
+		if !forFloor {
+			return [2]float64{0, 1.5}, true
+		}
+		boxes := vanillaShapes[stateShapeRow(b).collision]
+		if len(boxes) == 0 {
+			return [2]float64{}, false
+		}
+		top := boxes[0][4]
+		for _, box := range boxes[1:] {
+			top = max(top, box[4])
+		}
+		return [2]float64{0, top}, true
 	}
 	if strings.HasSuffix(name, "_trapdoor") {
 		if o, _ := world.StateProperty(b, "open"); o == "true" {
@@ -555,18 +568,17 @@ func (s *Server) findSafeDismountLocation(d *dimension, p world.Pos, strict bool
 	if strict && playerBlockDangerous(st) {
 		return [3]float64{}, false
 	}
-	var floor float64
-	if iv, ok := collisionInterval(st); ok {
-		floor = iv[1]
-	} else if iv, ok := collisionInterval(d.w.GetBlock(world.Pos{X: p.X, Y: p.Y - 1, Z: p.Z})); ok {
-		floor = iv[1] - 1.0
-	} else {
-		floor = -1.0
+	below := posAbove(p, -1)
+	interval, ok := collisionInterval(st, true)
+	floor := interval[1]
+	if !ok {
+		interval, ok = collisionInterval(d.w.GetBlock(below), true)
+		floor = interval[1] - 1
 	}
-	if floor < 0 || floor >= 1.0 {
+	if !ok || floor < 0 || floor >= 1.0 {
 		return [3]float64{}, false
 	}
-	if strict && floor <= 0 && playerBlockDangerous(d.w.GetBlock(world.Pos{X: p.X, Y: p.Y - 1, Z: p.Z})) {
+	if strict && floor <= 0 && playerBlockDangerous(d.w.GetBlock(below)) {
 		return [3]float64{}, false
 	}
 	// standPos = Vec3.upFromBottomCenterOf(p, floor): the cell's
@@ -580,7 +592,7 @@ func (s *Server) findSafeDismountLocation(d *dimension, p world.Pos, strict bool
 	for bx := int(math.Floor(minX)); bx <= int(math.Floor(maxX)); bx++ {
 		for by := int(math.Floor(minY)); by <= int(math.Floor(maxY)); by++ {
 			for bz := int(math.Floor(minZ)); bz <= int(math.Floor(maxZ)); bz++ {
-				iv, ok := collisionInterval(d.w.GetBlock(world.Pos{X: bx, Y: by, Z: bz}))
+				iv, ok := collisionInterval(d.w.GetBlock(world.Pos{X: bx, Y: by, Z: bz}), false)
 				if !ok {
 					continue
 				}
