@@ -45,7 +45,7 @@ func TestJava775ConfigurationMatchesCapturedManifest(t *testing.T) {
 	if err = s.sendKnownPacks(sess); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.sendRegistries(sess); err != nil {
+	if err = s.sendRegistries(sess, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.sendUpdateTags(sess); err != nil {

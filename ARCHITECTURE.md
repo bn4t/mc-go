@@ -383,6 +383,12 @@ classification. Incoming slots and recipe displays resolve to canonical values
 before mutation. Public `server.JavaProfiles` distinguishes admission from
 complete content representation.
 
+In protocol 776, echoing the advertised known-pack list lets the server omit
+the built-in registry payloads. It still sends each registry key and entry
+name in wire ID order. Other selections receive the full payloads. Server
+datapacks apply their additions and overrides after this choice, so those
+entries carry their own payloads even when they replace a core entry.
+
 The Java frontend still owns version-specific replication. Typed entity
 metadata helpers use measured accessor schemas; legacy sound, particle, damage,
 equipment and block-entity builders use a transitional presentation adapter

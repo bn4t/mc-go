@@ -56,9 +56,7 @@ func writeKnownPacks(b *protocol.Buffer, packs []packEntry) {
 
 // knownPacksSelection is the pack set this server ships, matching the
 // vanilla selection observed over the wire: minecraft:core at the data
-// version. The server announces its own selection; it never mirrors the
-// client's (a real client offering a different version must receive
-// full registry payloads, which we always send).
+// version. The server announces its own selection before the client replies.
 var knownPacksSelection = []packEntry{
 	{namespace: "minecraft", id: "core", version: "26.2"},
 }
@@ -116,6 +114,7 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendKnownPacks(sess); err != nil {
 		return
 	}
+	var selected []packEntry
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
@@ -123,7 +122,8 @@ func (s *Server) handleConfig(sess *Session) {
 		}
 		switch p.ID {
 		case sess.ids().ConfigKnownPacks:
-			if _, err := parseKnownPacks(p.Data); err != nil {
+			selected, err = parseKnownPacks(p.Data)
+			if err != nil {
 				return
 			}
 			goto registries
@@ -138,7 +138,7 @@ func (s *Server) handleConfig(sess *Session) {
 		}
 	}
 registries:
-	if err := s.sendRegistries(sess); err != nil {
+	if err := s.sendRegistries(sess, selected); err != nil {
 		return
 	}
 	if err := s.sendUpdateTags(sess); err != nil {

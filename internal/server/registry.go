@@ -4,18 +4,16 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"slices"
 	"sync"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 )
 
-// Configuration registries and tags are served verbatim from bodies
-// captured from the real 26.2 server (see tests/blackbox
-// TestCaptureVanillaConfig). Captured protocol data is the exact
-// ground truth: no transcription, no drift. The server sends the same
-// registries in the same order vanilla does; entry order defines the
-// numeric ids the play stage references.
+// Configuration registries and tags use bodies captured from the real 26.2
+// server (see TestCaptureVanillaConfig). Entry order defines the numeric IDs
+// that the play stage references, including when known payloads are omitted.
 //
 //go:embed testdata/vanilla-26.2/config/registries/*.bin
 var registryBodies embed.FS
@@ -24,8 +22,20 @@ var registryBodies embed.FS
 var tagsBody []byte
 
 type configRegistry struct {
-	key  string
-	body []byte
+	key           string
+	body          []byte
+	knownCoreBody []byte
+}
+
+func registryBodyWithoutPayloads(key string, names []string) []byte {
+	var body protocol.Buffer
+	body.String(key)
+	body.VarInt(int32(len(names)))
+	for _, name := range names {
+		body.String(name)
+		body.Bool(false)
+	}
+	return body.Bytes()
 }
 
 // entryIDs maps an entry name to its index in the registry.
@@ -132,13 +142,19 @@ func registryEntryID(registryKey, entryName string) int32 {
 
 // sendRegistries writes one Registry Data packet per captured registry
 // in vanilla's order.
-func (s *Server) sendRegistries(sess *Session) error {
+func (s *Server) sendRegistries(sess *Session, selected []packEntry) error {
 	loadConfigData()
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return err
 	}
+	sharedCore := slices.Equal(selected, profile.config.knownPacks)
 	for _, reg := range profile.config.registries {
+		if sharedCore && reg.knownCoreBody != nil {
+			reg.body = reg.knownCoreBody
+		}
+		// Apply server-owned resources after selecting the base encoding so
+		// additions and replacements always carry their payloads.
 		body, err := s.gameTestConfigBody(reg)
 		if err != nil {
 			return err
