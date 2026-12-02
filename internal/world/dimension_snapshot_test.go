@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,38 @@ import (
 
 	"mc-go/internal/nbt"
 )
+
+func BenchmarkNativeDimensionEncode(b *testing.B) {
+	var states [2]Block
+	for i, axis := range []string{"x", "z"} {
+		state, ok := BlockStateOf("oak_log", map[string]string{"axis": axis})
+		if !ok {
+			b.Fatalf("missing oak log state for axis %s", axis)
+		}
+		states[i] = state
+	}
+	w := New(nil, 8)
+	for x := range 4 {
+		for z := range 4 {
+			w.SetBlock(Pos{X: 8 + 16*x, Y: 40, Z: 8 + 16*z}, states[(x+z)%2])
+		}
+	}
+	light := &ChunkLight{Sky: map[int][]byte{0: bytes.Repeat([]byte{0xff}, 2048)}}
+	snapshot := w.CaptureDimensionSave(-64, 384, nil, func(int, int) *ChunkLight { return light })
+	w.Stop()
+	chunks := snapshot.regions[chunkKey{}]
+	if snapshot.err != nil || len(chunks) != 16 {
+		b.Fatalf("capture selected %d columns: %v", len(chunks), snapshot.err)
+	}
+
+	for b.Loop() {
+		payloads, err := snapshot.encodeChunkPayloads(chunks)
+		if err != nil || len(payloads) != len(chunks) {
+			b.Fatalf("encoded %d columns: %v", len(payloads), err)
+		}
+	}
+	b.ReportMetric(float64(len(chunks)), "columns/op")
+}
 
 func TestDimensionSaveSnapshotDetachedAfterStop(t *testing.T) {
 	w := NewGen(nil, 2, func(Pos) Block { return Stone })

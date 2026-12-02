@@ -399,3 +399,40 @@ func TestSectionDataWidthFollowsPalette(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionPaletteAfterUniformPrefix(t *testing.T) {
+	const volume = 4096
+	blocks := make([]Block, 2*volume)
+	for i := range blocks {
+		blocks[i] = Stone
+	}
+	const changed = 4000
+	blocks[volume+changed] = Dirt
+	blocks[volume+changed+2] = Air
+	blocks[2*volume-1] = Dirt
+
+	uniform := sectionNBT(blocks, -64, 0, "minecraft:plains", nil, nil)[chunkBlockStates].(map[string]any)
+	palette := uniform["palette"].(nbt.List)
+	if _, hasData := uniform["data"]; hasData || len(palette.Items) != 1 ||
+		palette.Items[0].(map[string]any)["Name"] != "minecraft:stone" {
+		t.Fatalf("uniform block states: %v", uniform)
+	}
+
+	mixed := sectionNBT(blocks, -64, 1, "minecraft:plains", nil, nil)[chunkBlockStates].(map[string]any)
+	palette = mixed["palette"].(nbt.List)
+	wantNames := []string{"minecraft:stone", "minecraft:dirt", "minecraft:air"}
+	if len(palette.Items) != len(wantNames) {
+		t.Fatalf("mixed palette: %v", palette)
+	}
+	for i, want := range wantNames {
+		if got := palette.Items[i].(map[string]any)["Name"]; got != want {
+			t.Fatalf("palette entry %d = %v, want %s", i, got, want)
+		}
+	}
+	wantIndices := map[int]int32{changed: 1, changed + 2: 2, volume - 1: 1}
+	for i, got := range unpackIndices(mixed["data"].([]int64), len(wantNames)) {
+		if want := wantIndices[i]; got != want {
+			t.Fatalf("cell %d palette index = %d, want %d", i, got, want)
+		}
+	}
+}

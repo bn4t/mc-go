@@ -934,6 +934,11 @@ TCP clients send one request at a time. It checks the copied 26.2 save for
 restarts from that copy and verifies the saved blocks. See the
 [runtime matrix](GOAL.md#runtime-verification) for the one- and four-core results.
 
+The detached region writer scans each section for the first block state
+that differs from the first cell. Uniform sections write a single palette
+entry with implicit indexes. For mixed sections, the leading cells keep
+index zero and the remaining states enter the palette in YZX order.
+
 Native capture materializes full terrain columns selected by the existing
 override-based region selection, in addition to nested data copies. Capture
 and memory cost grow with the selected world and can pause gameplay; the one-job

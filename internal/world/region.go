@@ -104,23 +104,28 @@ func packIndices(idx []int32, bpe int) []int64 {
 // Vanilla omits the data array when a section is single-palette.
 func sectionNBT(blocks []Block, minY, sy int, biome string, cells []string, lights *ChunkLight) map[string]any {
 	y0 := minY + sy*16
-	palette := []Block{}
-	palIdx := map[Block]int{}
-	idx := make([]int32, 4096)
-	i := 0
-	for y := sy * 16; y < sy*16+16; y++ {
-		for z := 0; z < 16; z++ {
-			for x := 0; x < 16; x++ {
-				b := blocks[(y*16+z)*16+x]
-				pi, ok := palIdx[b]
-				if !ok {
-					pi = len(palette)
-					palette = append(palette, b)
-					palIdx[b] = pi
-				}
-				idx[i] = int32(pi)
-				i++
+	const sectionVolume = 16 * 16 * 16
+	section := blocks[sy*sectionVolume : (sy+1)*sectionVolume]
+	first := section[0]
+	palette := []Block{first}
+	firstDifferent := 1
+	for firstDifferent < len(section) && section[firstDifferent] == first {
+		firstDifferent++
+	}
+	var idx []int32
+	if firstDifferent < len(section) {
+		// The initial run already has index zero. Start the map at the
+		// first differing cell and keep first-seen order for the rest.
+		palIdx := map[Block]int{first: 0}
+		idx = make([]int32, sectionVolume)
+		for i, b := range section[firstDifferent:] {
+			pi, ok := palIdx[b]
+			if !ok {
+				pi = len(palette)
+				palette = append(palette, b)
+				palIdx[b] = pi
 			}
+			idx[firstDifferent+i] = int32(pi)
 		}
 	}
 	pal := nbt.List{Elem: nbt.TagCompound}

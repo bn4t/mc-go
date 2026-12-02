@@ -59,7 +59,7 @@ in the relevant row or progress entry.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures a cold or warm join alongside live observers. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
-| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. The one-core save overhead and sustained larger-world workloads remain open. |
+| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. The uniform-section optimization reduced the one-core median from 56.84 to 50.96 ms in the paired workload. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
@@ -21686,9 +21686,10 @@ AMD EPYC 9V74 host with a four-CPU quota.
 
 At four cores, the longest overlapping request took 15.52 ms on 775
 and 13.31 ms on 776 in the current runtime, compared with 33.50 and
-33.49 ms at baseline. The extra one-core save latency remains unlocalized.
-These results cover a single fresh-world save per run. Sustained saves
-and larger regions need separate measurements.
+33.49 ms at baseline. A later encoder optimization reduced the measured
+[one-core save latency](#slice--uniform-block-sections-in-native-saves-2026-12-02).
+These results cover a single fresh-world save per run. Sustained saves and
+larger regions need separate measurements.
 
 ```sh
 baseline_dir=$(mktemp -d)
@@ -21714,3 +21715,54 @@ GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(WorldSaveParit
 The handoff used Temurin 25.0.5+8 and the official 26.2 bundler, set through
 `MCGO_VANILLA_JAR`, with SHA-256
 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+
+## Slice — uniform block sections in native saves (2026-12-02)
+
+- **Measured** A one-core CPU profile of the detached 16-column region encoder attributed 58.6% of samples to section NBT construction and its callees, including palette map lookups. The first detached revision, `806f106`, completed the live fixture in 53.42 ms median (52.67–57.26 ms) across six one-core runs. The exact source of the earlier end-to-end difference between full revisions remains unverified.
+- **Implemented** Find the initial run of identical block states before building a section palette. A uniform section writes its single entry with implicit indexes. A mixed section starts palette lookup at the first differing cell and retains first-seen YZX order and its packed index layout.
+- **Pinned** The focused test checks every unpacked cell after a long uniform prefix, palette order and omission of data for a uniform section. All 24 live runs recovered every edited block from the copied save. Official 26.2 passed the two-way handoff and the none and LZ4 region writer checks. Three focused world race runs, a four-core live-save race run, the completion/restart regression, build, vet and both blackbox build modes passed.
+
+The detached benchmark prepares the same 16 flat overworld columns with
+alternating log axes and one synthetic sky light layer per column. It measures
+NBT serialization and default region deflate with the world stopped. Capture,
+disk writes and TCP observers are outside that benchmark. Allocations stayed
+at 37,220 and about 18.83 MB per batch. The baseline allocation-space profile
+put most of those bytes in the DEFLATE compressor.
+
+| Workload | `GOMAXPROCS` | `457dc44` median (range) | Updated median (range) |
+| --- | ---: | ---: | ---: |
+| Detached encoder, 16 columns | 1 | 13.37 ms (12.81–19.07) | 7.81 ms (6.65–10.08) |
+| Detached encoder, 16 columns | 4 | 14.21 ms (12.83–19.88) | 7.97 ms (7.47–9.56) |
+| Public save with live observers | 1 | 56.84 ms (54.27–59.12) | 50.96 ms (47.46–52.16) |
+| Public save with live observers | 4 | 29.36 ms (26.75–33.03) | 25.09 ms (22.43–29.15) |
+
+The encoder rows use six 500 ms samples per configuration. The live rows
+use six fresh saves in two three-sample sweeps with reversed process order.
+They use the same 775 and 776 TCP observers and verify the same copied
+save state. At four cores all 20 baseline and all 13 updated overlapping
+requests finished within their respective save calls. The updated save
+window was shorter. At one core, two of the 12 overlapping requests finished
+within the call on each revision. Measurements used Go 1.27.3, AMD EPYC
+9V74 and a four-CPU quota.
+
+Copy `internal/world/dimension_snapshot_test.go` into an archive of
+`457dc44` and run the same encoder command in that archive and the updated
+checkout. The live fixture already exists in both revisions. Repeat the
+live sweep in reverse core and revision order with `MCGO_TARGET` unset.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" GOFLAGS=-buildvcs=false go test ./internal/world -run '^$' -bench '^BenchmarkNativeDimensionEncode$' -benchmem -cpu "$cores" -count 6 -benchtime 500ms
+  GOMAXPROCS="$cores" GOFLAGS=-buildvcs=false go test ./tests/blackbox -run '^TestNativeSaveResponsiveness$' -count 3 -v
+done
+```
+
+```sh
+GOMAXPROCS=1 GOFLAGS=-buildvcs=false go test ./internal/world -run '^$' -bench '^BenchmarkNativeDimensionEncode$' -benchtime 1500ms -o /tmp/mcgo-native-encode.test -cpuprofile /tmp/mcgo-native-cpu.pprof -memprofile /tmp/mcgo-native-mem.pprof
+GOMAXPROCS=4 go test -race ./internal/world -run '^Test(Section|ChunkPalette|DimensionSaveSnapshot|RegionRoundTrip|CompressRecordPayload|MergeEntityRegions|EncodeRegion)' -count 3
+GOMAXPROCS=4 go test -race ./tests/blackbox -run '^TestNativeSaveResponsiveness$' -count 1
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(WorldSaveParity|NativeSaveWorldCompletionRestartWire|Region(None|LZ4)WrittenByMcGo)$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the same 26.2 bundler used in the preceding
+native save slice. The official runs used Temurin 25.0.5+8.
