@@ -555,10 +555,12 @@ and checks that every session is still admitted. See the runtime matrix
 for results.
 
 `TestConcurrentColdPlayJoins` starts one or four clients together after
-the observer confirms a distant flat-world window is untracked. Each
-client completes all 49 columns, which the fixture compares with a
-subsequent warm join. The original observer keeps issuing commands
-throughout admission. The goal log records cohort readiness and observer
+the observer confirms the distant flat-world destinations are untracked.
+The distinct-destination cohort loads four saved player positions from
+compact records and verifies each arrival position and center. Each client
+completes all 49 columns, which the fixture compares with a subsequent warm
+join at its destination. The original observer keeps issuing commands
+throughout admission. The goal log records readiness, throughput and observer
 replies on one and four cores.
 
 `TestSustainedPlayTCP` measures four already admitted sessions with warmed

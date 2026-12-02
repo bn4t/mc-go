@@ -5,7 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -16,12 +19,28 @@ import (
 	"mc-go/internal/server"
 )
 
-// TestConcurrentColdPlayJoins measures client admission and the first window
-// at an untracked flat-world destination. The measured cohort shares neither
-// a preflight view of that window nor a warmed reference session.
+// TestConcurrentColdPlayJoins measures client admission and complete first
+// windows at untracked flat-world destinations. Each warm reference connects
+// after the measured cohort has received its windows.
 func TestConcurrentColdPlayJoins(t *testing.T) {
-	for _, count := range []int{1, 4} {
-		t.Run(fmt.Sprintf("clients=%d", count), func(t *testing.T) {
+	center := [2]int32{256, -256}
+	for _, tc := range []struct {
+		name     string
+		centers  [][2]int32
+		distinct bool
+	}{
+		{"clients=1", [][2]int32{center}, false},
+		{"clients=4", [][2]int32{center, center, center, center}, false},
+		{"distinct=4", [][2]int32{center, {256, 256}, {-256, 256}, {-256, -256}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := len(tc.centers)
+			targets := tc.centers[:1]
+			dataPath := ""
+			if tc.distinct {
+				targets = tc.centers
+				dataPath = distinctColdJoinData(t, targets)
+			}
 			var running *server.Server
 			addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 				running = s
@@ -30,6 +49,13 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				s.ViewDistance = 2
 				s.SimulationDistance = 2
 				s.SetOpLevel("ColdObserver", 4)
+				if dataPath != "" {
+					s.DataPath = dataPath
+					if err := s.LoadServerData(); err != nil {
+						s.Stop()
+						t.Fatal(err)
+					}
+				}
 			})
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 			defer cancel()
@@ -38,6 +64,15 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				return conformance.OpenPlay(ctx, conformance.Config{
 					Endpoint: addr, Protocol: 776, Username: name, Timeout: 90 * time.Second,
 				})
+			}
+			readWindow := func(c *conformance.PlayClient, center [2]int32) (map[[2]int32][]byte, error) {
+				initial := c.InitialPackets()
+				if tc.distinct {
+					if err := checkColdJoinPosition(initial, coldJoinSavedPosition(center)); err != nil {
+						return nil, err
+					}
+				}
+				return readStationaryJoinWindow(ctx, c, shape, center, initial)
 			}
 
 			observer, err := open("ColdObserver")
@@ -54,12 +89,16 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				t.Fatalf("observer window: %v", err)
 			}
 
-			center := [2]int32{256, -256}
-			x, z := center[0]*16+8, center[1]*16+8
-			mixedBarrier(t, observer, "gamerule minecraft:respawn_radius 0")
-			mixedBarrier(t, observer, fmt.Sprintf("setworldspawn %d -60 %d", x, z))
-			if gotX, gotY, gotZ := running.WorldSpawn(); gotX != float64(x)+0.5 || gotY != -60 || gotZ != float64(z)+0.5 {
-				t.Fatalf("configured world spawn = (%g, %g, %g)", gotX, gotY, gotZ)
+			if !tc.distinct {
+				x, z := center[0]*16+8, center[1]*16+8
+				mixedBarrier(t, observer, "gamerule minecraft:respawn_radius 0")
+				mixedBarrier(t, observer, fmt.Sprintf("setworldspawn %d -60 %d", x, z))
+				if gotX, gotY, gotZ := running.WorldSpawn(); gotX != float64(x)+0.5 || gotY != -60 || gotZ != float64(z)+0.5 {
+					t.Fatalf("configured world spawn = (%g, %g, %g)", gotX, gotY, gotZ)
+				}
+			}
+			if online := running.OnlineCount(); online != 1 {
+				t.Fatalf("cold window check has %d online, want only observer", online)
 			}
 			expect := func(conditions, token string) {
 				t.Helper()
@@ -76,14 +115,17 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				}
 			}
 			expect(fmt.Sprintf("if loaded %d -60 %d", origin[0]*16+8, origin[1]*16+8), "observer-window-loaded")
-			for dx := int32(-3); dx <= 3; dx++ {
-				var row strings.Builder
-				for dz := int32(-3); dz <= 3; dz++ {
-					fmt.Fprintf(&row, "unless loaded %d -60 %d ", x+dx*16, z+dz*16)
+			for i, center := range targets {
+				x, z := center[0]*16+8, center[1]*16+8
+				for dx := int32(-3); dx <= 3; dx++ {
+					var row strings.Builder
+					for dz := int32(-3); dz <= 3; dz++ {
+						fmt.Fprintf(&row, "unless loaded %d -60 %d ", x+dx*16, z+dz*16)
+					}
+					expect(strings.TrimSpace(row.String()), fmt.Sprintf("cold-%d-row-%d", i, dx))
 				}
-				expect(strings.TrimSpace(row.String()), fmt.Sprintf("cold-window-row-%d", dx))
+				t.Logf("cold window center=%v untracked_columns=49 observer_center=%v", center, origin)
 			}
-			t.Logf("cold window center=%v untracked_columns=49 observer_center=%v", center, origin)
 
 			type joinResult struct {
 				client              *conformance.PlayClient
@@ -133,7 +175,7 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 					result.client, result.err = open(fmt.Sprintf("ColdJoin%d", i))
 					if result.err == nil {
 						result.playReady = time.Since(release)
-						result.columns, result.err = readStationaryJoinWindow(ctx, result.client, shape, center, result.client.InitialPackets())
+						result.columns, result.err = readWindow(result.client, tc.centers[i])
 						result.finished = time.Since(release)
 					}
 					results <- result
@@ -173,34 +215,42 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				}
 				ids[id] = true
 				elapsed = max(elapsed, result.finished)
-				t.Logf("join client=%d play_ns=%d ready_ns=%d", result.index, result.playReady.Nanoseconds(), result.finished.Nanoseconds())
+				t.Logf("join client=%d play_ns=%d ready_ns=%d center=%v", result.index, result.playReady.Nanoseconds(), result.finished.Nanoseconds(), tc.centers[result.index])
 			}
 			if t.Failed() {
 				return
 			}
-			expect(fmt.Sprintf("if loaded %d -60 %d", x, z), "cohort-window-loaded")
-			reference, err := open("WarmReference")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer reference.Close()
-			warm, err := readStationaryJoinWindow(ctx, reference, shape, center, reference.InitialPackets())
-			if err != nil {
-				t.Fatalf("warm reference window: %v", err)
-			}
 			digest := sha256.New()
-			for cx := center[0] - 3; cx <= center[0]+3; cx++ {
-				for cz := center[1] - 3; cz <= center[1]+3; cz++ {
-					key := [2]int32{cx, cz}
-					body := warm[key]
-					for _, result := range samples {
-						if !bytes.Equal(result.columns[key], body) {
-							t.Errorf("join %d received different column %v", result.index, key)
-						}
-					}
-					digest.Write(binary.BigEndian.AppendUint32(nil, uint32(len(body))))
-					digest.Write(body)
+			for i, center := range targets {
+				x, z := center[0]*16+8, center[1]*16+8
+				expect(fmt.Sprintf("if loaded %d -60 %d", x, z), fmt.Sprintf("cohort-window-%d-loaded", i))
+				name := "WarmReference"
+				if tc.distinct {
+					name = fmt.Sprintf("WarmReference%d", i)
 				}
+				reference, err := open(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer reference.Close()
+				warm, err := readWindow(reference, center)
+				if err != nil {
+					t.Fatalf("warm reference window at %v: %v", center, err)
+				}
+				for cx := center[0] - 3; cx <= center[0]+3; cx++ {
+					for cz := center[1] - 3; cz <= center[1]+3; cz++ {
+						key := [2]int32{cx, cz}
+						body := warm[key]
+						for _, result := range samples {
+							if tc.centers[result.index] == center && !bytes.Equal(result.columns[key], body) {
+								t.Errorf("join %d received different column %v", result.index, key)
+							}
+						}
+						digest.Write(binary.BigEndian.AppendUint32(nil, uint32(len(body))))
+						digest.Write(body)
+					}
+				}
+				t.Logf("warm reference center=%v matched_columns=%d", center, len(warm))
 			}
 			var during int
 			for _, received := range observation.replies {
@@ -209,9 +259,54 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				}
 			}
 			if !t.Failed() {
-				t.Logf("cold cohort clients=%d gomaxprocs=%d ready_ns=%d joins_per_second=%.2f observer_replies=%d observer_before_ready=%d observer_max_ns=%d window_sha256=%x",
-					count, runtime.GOMAXPROCS(0), elapsed.Nanoseconds(), float64(count)/elapsed.Seconds(), len(observation.replies), during, observation.maxLatency.Nanoseconds(), digest.Sum(nil))
+				t.Logf("cold cohort clients=%d gomaxprocs=%d ready_ns=%d joins_per_second=%.2f observer_replies=%d observer_before_ready=%d observer_max_ns=%d window_sha256=%x destinations=%d",
+					count, runtime.GOMAXPROCS(0), elapsed.Nanoseconds(), float64(count)/elapsed.Seconds(), len(observation.replies), during, observation.maxLatency.Nanoseconds(), digest.Sum(nil), len(targets))
 			}
 		})
 	}
+}
+
+func coldJoinSavedPosition(center [2]int32) [3]float64 {
+	return [3]float64{float64(center[0]*16+8) + 0.5, -60, float64(center[1]*16+8) + 0.5}
+}
+
+func distinctColdJoinData(t *testing.T, centers [][2]int32) string {
+	t.Helper()
+	players := make(map[string]any, len(centers)*2)
+	for i, center := range centers {
+		pos := coldJoinSavedPosition(center)
+		entry := map[string]any{
+			"dim": "minecraft:overworld", "x": pos[0], "y": pos[1], "z": pos[2], "position_saved": true,
+			"health": 20, "food": 20, "saturation": 5, "xp_seed": 1, "on_ground": true,
+		}
+		players[fmt.Sprintf("ColdJoin%d", i)] = entry
+		players[fmt.Sprintf("WarmReference%d", i)] = entry
+	}
+	data, err := json.Marshal(map[string]any{"version": 3, "players": players})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "players.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func checkColdJoinPosition(packets []conformance.Packet, want [3]float64) error {
+	var seen bool
+	for _, p := range packets {
+		if p.ID != server.IDPlaySyncPos {
+			continue
+		}
+		x, y, z, ok := parseSyncPos(p.Data)
+		if !ok || seen || [3]float64{x, y, z} != want {
+			return fmt.Errorf("initial Sync Position = (%g, %g, %g), valid=%t duplicate=%t, want %v", x, y, z, ok, seen, want)
+		}
+		seen = true
+	}
+	if !seen {
+		return fmt.Errorf("initial Sync Position absent, want %v", want)
+	}
+	return nil
 }

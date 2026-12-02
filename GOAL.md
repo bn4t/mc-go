@@ -57,8 +57,8 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` repeats the one- and four-client cohorts at an untracked flat window with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and concurrent cold joins at distinct destinations or in normal terrain remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares the same complete cold window from every client with a subsequent warm reference. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs one- and four-client cohorts at a shared untracked flat window and a four-client cohort at distinct untracked windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and concurrent cold joins in normal terrain remain open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete shared and distinct cold windows with subsequent warm references. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -23149,8 +23149,8 @@ one core and 20–22 at four. Active compile, link and vet jobs were sampled
 every 250 ms. Three trials in the first sample group overlapped a build,
 so the comparison uses the next two groups and a full replacement group
 with no sampled build overlap. The original group also passed the functional
-assertions. Sustained Play traffic and simultaneous cold joins at distinct
-destinations or in normal terrain remain open.
+assertions. Later slices cover sustained Play traffic and simultaneous cold
+joins at distinct flat-world destinations. Normal terrain remains open.
 
 The cold fixture and warm control each passed three race runs at four cores.
 Both cold cohorts produced the same digest in every run. The integrated
@@ -23320,8 +23320,8 @@ final state queries are outside the measurement.
 
 The revision throughput ranges overlap at both core settings. Each round
 waits for its tick-published block delta, which bounds aggregate operation
-rate in this workload. Distinct cold destinations, mixed protocol cohorts
-and larger sustained populations remain open.
+rate in this workload. Mixed protocol cohorts and larger sustained populations
+remain open.
 
 The exact fixture passed three four-core race runs with the same operation
 and delivery counts. The integrated build, formatting, both vet modes and
@@ -23434,4 +23434,46 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(PlayerFallRoundingParity|FractionalFallDistanceNativeSaveParity)$'
+```
+
+## Slice — four distinct cold Play destinations (2026-12-02)
+
+- **Measured** Compared `a7ea06a` with baseline `30845d2` on Linux amd64 with Go 1.27.3 and a four-core CPU quota. Each revision ran three fresh processes at each core setting, alternating revision and core order. The timing interval starts at the shared client release and ends with the last complete chunk batch. Build tools, Java, compression and internal test activity were sampled every 250 ms, with zero overlap observed.
+- **Implemented** Extend `TestConcurrentColdPlayJoins` with four distinct flat-world destinations. Load eight compact player records before listening for the four cold players and their later warm references. The observer confirms every destination column is untracked. Each client verifies its saved position, center and complete 49-column window.
+- **Pinned** All 12 timing trials verified 48 cold windows and 2,352 chunk bodies against their corresponding warm reference. The ordered aggregate SHA-256 was `3ea7c199a902529c3c3d2be914479db61fd68bdd1afd78acf9252404e7a6feb3` in every trial. The observer received replies before cohort readiness in every run.
+
+| Revision | GOMAXPROCS | Median readiness, ms (range) | Median joins/s |
+| --- | ---: | ---: | ---: |
+| 30845d2 | 1 | 2724.2 (2656.0–2927.2) | 1.47 |
+| 30845d2 | 4 | 1986.0 (1783.4–1991.5) | 2.01 |
+| a7ea06a | 1 | 2662.6 (2624.9–2756.9) | 1.50 |
+| a7ea06a | 4 | 1906.4 (1864.2–1992.7) | 2.10 |
+
+Readiness ranges overlap across revisions at each core setting. The current
+observer received 61–62 replies before readiness at one core and 74–77 at
+four. Cold normal terrain, larger cohorts and additional network mixes remain
+open.
+
+The fixture SHA-256 was
+`ee4040a5cf78a27dd6ed6ed2451d0518a18a4bf5bad11bbe61401335612a3689`.
+Three focused four-core race runs passed. The composed tree passed all three
+cold-join cohorts, formatting, both vet modes and tagged compilation.
+Precompile identical copies of the fixture in both revisions and alternate
+revision and core order across three fresh-process samples. Pause other
+builds and native tests during those samples.
+
+```sh
+distinct_bin=$(mktemp -d)/distinct-cold.test
+go test -c -o "$distinct_bin" ./tests/blackbox
+cd tests/blackbox
+for cores in 1 4; do
+  GOMAXPROCS=$cores "$distinct_bin" \
+    -test.run '^TestConcurrentColdPlayJoins$/^distinct=4$' \
+    -test.count=1 -test.timeout=3m -test.v
+done
+```
+
+```sh
+GOMAXPROCS=4 go test -race ./tests/blackbox -count=3 -timeout=6m \
+  -run '^TestConcurrentColdPlayJoins$/^distinct=4$'
 ```
