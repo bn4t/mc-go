@@ -991,12 +991,22 @@ The owner refreshes the record at startup, after a changed `/setworldspawn`,
 before advancing a world tick's border, and on the player cadence when the
 world is frozen. Border edits alone send no spawn packet to existing clients.
 
-Death without a personal spawn resolves the default spawn level and rotation.
-Same-dimension and cross-dimension deaths both send Respawn with a zero
-data-kept mask, then an absolute position sync and the default spawn record.
-Cross-dimension death uses the existing tracking and chunk-window transition.
-Travel keeps its arrival fields, relative movement rules and destination
-advancement trigger.
+Death without a personal spawn searches for a physical position from the
+effective default spawn and uses that record's dimension and rotation. Fresh
+join searches start from the stored coordinates. Same-dimension and
+cross-dimension deaths both send abilities, Respawn with a zero data-kept
+mask, an absolute position sync, Default Spawn, difficulty and experience.
+The level information group follows with the destination border, full clock
+state, a second Default Spawn, weather when applicable, the chunk loading
+event and tick state. Join shares that level information group. Cross-dimension
+death uses the existing tracking and chunk-window transition. Travel uses its
+own arrival fields, relative movement rules and destination advancement trigger.
+
+The new body retains experience when `minecraft:keep_inventory` applies or
+the player was a spectator. Otherwise, the dying player drops seven XP per
+level up to 100 and the respawn packet reports the new body's zero experience.
+Post-health XP refresh, permission and command refresh, and the exact ordering
+of the remaining inventory and tracking packets need separate coverage.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game
@@ -1027,9 +1037,8 @@ Border commands use the active command frame's dimension and origin. An
 `execute in` transform applies before a relative center is resolved. The
 center and size changes fan out to clients in the selected dimension.
 Scheduled cross-dimension order, collision interpolation, full chunk-ticket
-lifecycle, effective physical fallback for death and End return, the extra
-respawn level-information packet, non-Overworld spawn search, and older
-warning-time migration remain open.
+lifecycle, effective physical fallback for End return, non-Overworld spawn
+search, and older warning-time migration remain open.
 The fresh-player fixture pins the border geometry on the observed game tick.
 Native capture at the start of asynchronous spawn preparation still needs a
 probe with a border update during preparation.

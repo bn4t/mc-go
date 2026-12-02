@@ -419,13 +419,15 @@ func (d *dimension) levelRespawnY(x, z int, col []world.Block) (int, bool) {
 	return 0, false
 }
 
-// playerSpawn searches for standable Overworld terrain around the configured
-// spawn. It examines up to 1,024 candidates from a random offset. Adventure
-// mode and an exhausted search resolve height in the configured column, as
-// does the current fallback for other dimensions.
 func (s *Server) playerSpawn(d *dimension) (float64, float64, float64) {
-	x, y, z := s.WorldSpawn()
-	sx, sy, sz := int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))
+	return s.playerSpawnAt(d, s.rawDefaultSpawn().pos)
+}
+
+// playerSpawnAt examines up to 1,024 Overworld candidates from a random
+// offset. Adventure, an exhausted search and the current fallback for other
+// dimensions resolve height in the suggested column.
+func (s *Server) playerSpawnAt(d *dimension, pos [3]int) (float64, float64, float64) {
+	sx, sy, sz := pos[0], pos[1], pos[2]
 	if d.name == dimOverworld && s.GameMode != GameModeAdventure {
 		r := s.spawnSearchRadius(d, sx, sz)
 		side := 2*r + 1

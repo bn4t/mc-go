@@ -172,7 +172,33 @@ func (s *Server) sendServerData(sess *Session) error {
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 
-// sendInitializeBorder sends the joining dimension's loaded border and warnings.
+// sendLevelInfo synchronizes level state and starts the client's chunk wait.
+func (s *Server) sendLevelInfo(sess *Session) error {
+	if err := s.sendInitializeBorder(sess); err != nil {
+		return err
+	}
+	if err := s.sendUpdateTime(sess); err != nil {
+		return err
+	}
+	if err := s.sendDefaultSpawn(sess); err != nil {
+		return err
+	}
+	if err := s.sendWeatherState(sess); err != nil {
+		return err
+	}
+	if err := s.sendGameEvent(sess, 13, 0); err != nil {
+		return err
+	}
+	if err := s.sendTickingState(sess); err != nil {
+		return err
+	}
+	s.clock.mu.Lock()
+	step := int32(s.clock.stepRemain)
+	s.clock.mu.Unlock()
+	return s.sendTickingStep(sess, step)
+}
+
+// sendInitializeBorder sends the player's dimension border and warnings.
 func (s *Server) sendInitializeBorder(sess *Session) error {
 	bd := s.borderFor(sess.dimName())
 	var b protocol.Buffer
@@ -246,10 +272,7 @@ func (s *Server) broadcastUpdateTimeBody(body []byte) {
 
 // sendDefaultSpawn sends the effective record on join and respawn.
 func (s *Server) sendDefaultSpawn(sess *Session) error {
-	if s.effectiveSpawn.dimension == "" {
-		s.refreshDefaultSpawnOwned()
-	}
-	spawn := s.effectiveSpawn
+	spawn := s.effectiveDefaultSpawnOwned()
 	return sess.write(sess.ids().PlayDefaultSpawn, encodeDefaultSpawn(spawn.dimension, spawn.pos, spawn.yaw, spawn.pitch))
 }
 

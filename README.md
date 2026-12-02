@@ -493,8 +493,8 @@ Command-line flags still win over it.
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn
 dimension when that level is loaded. Returning players resume their saved
-dimension and position. Players without a personal spawn respawn in the
-default spawn dimension after death.
+dimension and position. After death, players without a personal spawn search
+from the effective default spawn in its configured dimension.
 
 Fresh Overworld players in Survival, Creative and Spectator search for a
 standable column around the stored spawn. `minecraft:respawn_radius` and the

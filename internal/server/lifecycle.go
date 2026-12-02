@@ -325,11 +325,7 @@ func (s *Server) worldSpawnSettings() (dim string, pos [3]int, yaw, pitch float3
 
 func (s *Server) worldSpawnLevel() (*dimension, float32, float32) {
 	dim, _, yaw, pitch, _ := s.worldSpawnSettings()
-	d := s.dimensionByName(dim)
-	if d == nil {
-		d = s.dims[dimOverworld]
-	}
-	return d, yaw, pitch
+	return s.defaultSpawnDimension(dim), yaw, pitch
 }
 
 // setWorldSpawn records a generated spawn block.

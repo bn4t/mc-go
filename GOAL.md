@@ -47,9 +47,9 @@ in the relevant row or progress entry.
 | Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestStatusSampleRefreshParity` covers reuse, refresh and snapshot capture. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. `TestConfigurationServerLinksParity` covers the configured bug report link, omitted links and the string length boundary. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
-| Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether, including the initial respawn packet sequence. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. `TestWorldBorderSourceFrameParity` verifies that a framed center update reaches the selected dimension. The release-wide inventory of body codecs and lifecycle transitions is open. |
+| Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether. `TestWorldEffectiveDeathRespawnParity` pins the bedless arrival group through Ticking Step, and `TestDeathRespawnExperienceParity` checks the initial XP state and recoverable death reward. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. `TestWorldBorderSourceFrameParity` verifies that a framed center update reaches the selected dimension. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
-| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. Effective physical fallback after death and End return, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. `TestWorldEffectiveDeathRespawnParity` checks physical fallback and the ordered arrival group on bedless death. Effective End-return fallback, blocked personal spawn, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
@@ -22457,5 +22457,59 @@ Run the refresh benchmark in the candidate checkout.
 for cores in 1 4; do
   GOMAXPROCS=$cores GOFLAGS=-buildvcs=false go test ./internal/server \
     -run '^$' -bench '^BenchmarkDefaultSpawnRefresh$' -benchmem -benchtime=150ms -count=1
+done
+```
+
+## Slice — effective bedless death and respawn synchronization (2026-12-02)
+
+- **Measured** Official 26.2 placed a bedless Adventure player at `(-4.5,-48,-7.5)` after a confirmed death. The stored suggestion was `(20,-60,19)`, outside a diameter-24 border centered at `(-4.25,-7.75)`. The center was raised to motion-blocking height −48. The absolute position used yaw −37.5 and pitch 12.25. Both Default Spawn packets carried `(-5,-48,-8)` and those angles. Baseline `8ac170f` used physical `(20.5,-60,19.5)` and sent only the first effective record. The existing same- and cross-dimension controls passed on that baseline.
+- **Measured** Abilities preceded Respawn. Absolute position, Default Spawn, difficulty and experience followed. Initialize Border then preceded a full clock sync and the second Default Spawn. The chunk loading event preceded Ticking State and Ticking Step. With 19 XP points at level 2, the ordinary death dropped 14 XP and the initial respawn packet reported zeros. Keep-inventory retained progress, level and total and produced no death reward. These outcomes were observed across same- and cross-dimension cases.
+- **Implemented** Reuse the current terrain search with the cached effective record as the bedless death suggestion. Join passes the raw suggestion. The death arrival emits both Default Spawn records and shares Join's level information group. The group reports the current number of queued tick steps. Death drops the recoverable experience at the physical death position. The new body resets or retains its XP according to keep-inventory and spectator state before encoding its experience.
+- **Pinned** `TestWorldEffectiveDeathRespawnParity` verifies Adventure ability speeds, the zero data-kept mask, the physical pose, both typed Default Spawn records, difficulty, zero experience, border geometry and warnings, distinct full clock totals, the chunk loading event and frozen tick state. The fixture waits for actual Combat Death and confirms position and health after the client's loading receipt. Clockless periodic updates are independent of the full clock packet. `TestDeathRespawnExperienceParity` confirms the nonzero initial record, sums orb value times count after Combat Death while the victim is dead, and reads the first XP packet before post-respawn health. It disables mob drops and uses separate death sites for loss and retention.
+
+The official 26.2 bundler SHA-256 was
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+Both final fixtures reproduced the expected failures on an immutable
+`8ac170f` archive. The XP baseline left no recoverable points and reached
+post-respawn health before sending experience. Both fixtures passed against
+official 26.2 and mc-go under the race detector. The same- and cross-dimension
+death, body attributes, equipment, last-death save handoff, Join packet
+order and ticking state controls passed. Build, vet, changed-file formatting,
+both blackbox build modes, ordinary blackbox, internal packages, conformance
+and the public server package passed. Ordinary blackbox recorded 107 passing
+and 754 skipped test rows. The named official comparisons ran separately.
+
+Personal spawn obstruction, effective End-return placement, the credits
+lifecycle, and the remaining post-arrival inventory, tracking and permission
+packets stay open. The separate XP refresh sent after health also stays open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(WorldEffectiveDeathRespawnParity|DeathRespawnExperienceParity|DefaultDeathRespawnDimensionParity|PlayerRespawnAttributeLifecycleParity|PlayerEquipmentRespawnParity)$'
+```
+
+`TestConcurrentPlayJoins` measures warmed connection throughput and checks
+exact chunk bodies with the shared level information group. Each cohort
+decodes all 49 columns per client. Five alternating fresh-process
+samples per revision and CPU setting used Go 1.27.3 on Linux/amd64, AMD
+EPYC 9V74 and a four-core quota. The baseline was `8ac170f`. Both used
+fixture SHA-256 `6a75ee81a98014a6b48089d29589decff971deb093d99a63289e00ea8175406f`.
+
+| GOMAXPROCS | Clients | Baseline readiness median (range), ms | Candidate readiness median (range), ms | Median joins/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 151.6 (111.8–795.4) | 116.8 (106.4–122.4) | 6.59 → 8.56 |
+| 1 | 4 | 439.5 (423.1–979.3) | 461.0 (428.3–884.4) | 9.10 → 8.68 |
+| 4 | 1 | 46.1 (37.5–53.0) | 43.7 (41.6–263.4) | 21.71 → 22.90 |
+| 4 | 4 | 156.8 (146.8–168.2) | 158.3 (152.9–184.8) | 25.51 → 25.28 |
+
+Readiness includes the TCP client. The ranges overlap at every cohort size
+and CPU setting. Run the following in the candidate checkout and a clean
+`8ac170f` archive. Alternate the revision order over five samples.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS=$cores GOFLAGS=-buildvcs=false go test ./tests/blackbox \
+    -run '^TestConcurrentPlayJoins$' -count=1 -timeout=2m -v
 done
 ```

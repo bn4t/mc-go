@@ -1056,6 +1056,8 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	// retire later, even when keep_inventory preserves the inventory.
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
 		s.dropInventory(sess)
+		x, y, z, _, _, _ := sess.Pos()
+		s.awardExperience(sess.physicalDimName(), x, y, z, min(sess.xpLevel*7, 100))
 	}
 	_ = s.sendHealth(sess)
 	var b protocol.Buffer
@@ -1110,6 +1112,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
 	sess.fallDistance = 0
+	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
+		sess.xpLevel, sess.xpTotal, sess.xpProgress = 0, 0, 0
+	}
 	// Damage-source refs live on the dying entity — the respawned one
 	// carries no attacker memory.
 	sess.lastHurtBy = 0
@@ -1131,14 +1136,19 @@ func (s *Server) respawnPlayer(sess *Session) {
 	if dest != nil {
 		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	} else {
-		dest, spawn.Yaw, spawn.Pitch = s.worldSpawnLevel()
-		x, y, z = s.playerSpawn(dest)
+		effective := s.effectiveDefaultSpawnOwned()
+		dest = s.defaultSpawnDimension(effective.dimension)
+		spawn.Yaw, spawn.Pitch = effective.yaw, effective.pitch
+		x, y, z = s.playerSpawnAt(dest, effective.pos)
 	}
 	sendArrival := func() {
+		_ = s.sendAbilities(sess)
 		_ = s.sendRespawn(sess, dest, 0, 0)
 		_ = s.sendSyncPos(sess, x, y, z)
 		_ = s.sendDefaultSpawn(sess)
-		_ = s.sendAbilities(sess)
+		_ = s.sendDifficulty(sess)
+		_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
+		_ = s.sendLevelInfo(sess)
 		_ = s.sendHealth(sess)
 	}
 	if sess.dimension() != dest {

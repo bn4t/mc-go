@@ -139,25 +139,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendScoreboardSnapshot(sess); err != nil {
 		return false
 	}
-	if err := s.sendInitializeBorder(sess); err != nil {
-		return false
-	}
-	if err := s.sendUpdateTime(sess); err != nil {
-		return false
-	}
-	if err := s.sendDefaultSpawn(sess); err != nil {
-		return false
-	}
-	if err := s.sendWeatherState(sess); err != nil {
-		return false
-	}
-	if err := s.sendGameEvent(sess, 13, 0); err != nil {
-		return false
-	}
-	if err := s.sendTickingState(sess); err != nil {
-		return false
-	}
-	if err := s.sendTickingStep(sess, 0); err != nil {
+	if err := s.sendLevelInfo(sess); err != nil {
 		return false
 	}
 	// The chunk-cache center the client culls render distance around,

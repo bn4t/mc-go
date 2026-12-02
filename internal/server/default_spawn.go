@@ -17,14 +17,25 @@ func (s *Server) rawDefaultSpawn() defaultSpawnRecord {
 	return defaultSpawnRecord{dimension: dim, pos: pos, yaw: yaw, pitch: pitch}
 }
 
+func (s *Server) defaultSpawnDimension(name string) *dimension {
+	if d := s.dimensionByName(name); d != nil {
+		return d
+	}
+	return s.dims[dimOverworld]
+}
+
+func (s *Server) effectiveDefaultSpawnOwned() defaultSpawnRecord {
+	if s.effectiveSpawn.dimension == "" {
+		s.refreshDefaultSpawnOwned()
+	}
+	return s.effectiveSpawn
+}
+
 // refreshDefaultSpawnOwned resolves the global record sent by join and respawn.
 // A border change affects this record without rewriting the stored spawn.
 func (s *Server) refreshDefaultSpawnOwned() {
 	spawn := s.rawDefaultSpawn()
-	d := s.dimensionByName(spawn.dimension)
-	if d == nil {
-		d = s.dims[dimOverworld]
-	}
+	d := s.defaultSpawnDimension(spawn.dimension)
 	b := s.borderFor(d.name)
 	minX, maxX, minZ, maxZ := b.bounds()
 	x, z := float64(spawn.pos[0]), float64(spawn.pos[2])
