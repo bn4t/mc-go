@@ -706,14 +706,18 @@ func (s *Server) playerTickOwned() {
 		if sess.levitationStart != nil {
 			s.fireLevitation(sess)
 		}
-		// Vanilla ticks the time-of-play family every live player tick.
-		if !sess.dead && sess.spawned.Load() {
+		// Play Time and the death age share the admitted player frame.
+		if sess.spawned.Load() {
 			sess.addCustomStat("play_time", 1)
-			sess.addCustomStat("total_world_time", 1)
-			sess.addCustomStat("time_since_death", 1)
-			sess.addCustomStat("time_since_rest", 1)
-			if sess.sneaking {
-				sess.addCustomStat("sneak_time", 1)
+			if sess.dead {
+				sess.deathTicks++
+			} else {
+				sess.addCustomStat("total_world_time", 1)
+				sess.addCustomStat("time_since_death", 1)
+				sess.addCustomStat("time_since_rest", 1)
+				if sess.sneaking {
+					sess.addCustomStat("sneak_time", 1)
+				}
 			}
 		}
 		// One Set Health per tick, after every mutator ran, carrying the
