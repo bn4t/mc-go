@@ -162,6 +162,11 @@ func compWire(t *snbtTag) any {
 		return map[string]any{}
 	}
 	base := compValue(l.Items[0])
+	// Mixed NBT lists wrap literals in empty-key compounds. The original
+	// leading string is the component's root text.
+	if first := t.items[0]; first.kind == snbtString {
+		base = first.str
+	}
 	rest := make([]any, 0, len(l.Items)-1)
 	for _, it := range l.Items[1:] {
 		rest = append(rest, compValue(it))
