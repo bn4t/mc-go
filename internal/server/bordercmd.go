@@ -104,11 +104,7 @@ func (s *Server) runWorldBorder(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 1)
 	}
-	sender := s.findSessionByName(player)
-	dim := "minecraft:overworld"
-	if sender != nil {
-		dim = sender.dimName()
-	}
+	dim := s.dimOf(player).name
 	b := s.borderFor(dim)
 	switch args[0] {
 	case "get":
@@ -120,7 +116,7 @@ func (s *Server) runWorldBorder(player string, args []string) reply {
 		r.result, r.hasResult = size, true
 		return r
 	case "center":
-		return s.runWorldBorderCenter(sender, b, dim, args)
+		return s.runWorldBorderCenter(player, b, dim, args)
 	case "set":
 		return s.runWorldBorderSet(b, dim, args, false)
 	case "add":
@@ -135,19 +131,16 @@ func (s *Server) runWorldBorder(player string, args []string) reply {
 }
 
 // runWorldBorderCenter implements /worldborder center <x> <z>.
-func (s *Server) runWorldBorderCenter(sender *Session, b *border, dim string, args []string) reply {
+func (s *Server) runWorldBorderCenter(player string, b *border, dim string, args []string) reply {
 	if len(args) < 3 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
-	bx, bz := float64(0), float64(0)
-	if sender != nil {
-		bx, _, bz, _, _, _ = sender.Pos()
-	}
-	x, err := parseDouble(args[1], bx, true)
+	origin := s.execOrigin(player)
+	x, err := parseDouble(args[1], origin[0], true)
 	if err != nil {
 		return errToken("parsing.double.expected", 2)
 	}
-	z, err := parseDouble(args[2], bz, true)
+	z, err := parseDouble(args[2], origin[2], true)
 	if err != nil {
 		return errToken("parsing.double.expected", 3)
 	}

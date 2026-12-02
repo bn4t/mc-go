@@ -500,7 +500,8 @@ Native 26.2 worlds preserve world borders per dimension. The saved settings
 include center, current and target diameters, remaining ticks, warnings and
 damage settings. A moving border resumes after restart and advances on game
 ticks. `/tick freeze` holds it until the game advances. Border commands accept
-durations such as `15s` or `8t`.
+durations such as `15s` or `8t`. With `/execute in`, the command uses the
+selected dimension and resolves relative centers from the transformed origin.
 
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. The server-list count includes Java players after

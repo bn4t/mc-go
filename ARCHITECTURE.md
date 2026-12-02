@@ -992,8 +992,13 @@ at the saved diameter for the saved remainder. A timed `add` adds its delta
 to the current diameter and extends the existing remainder. An untimed `add`
 applies its result immediately. Completion replaces the moving border with
 its exact target. `/worldborder get` rounds the display and command result
-to a whole block. Command source dimensions, collision interpolation,
-border-adjusted spawn and older warning-time migration remain open.
+to a whole block.
+
+Border commands use the active command frame's dimension and origin. An
+`execute in` transform applies before a relative center is resolved. The
+center and size changes fan out to clients in the selected dimension.
+Scheduled cross-dimension order, collision interpolation, border-adjusted
+spawn and older warning-time migration remain open.
 
 Native player and SavedData files reuse gzip writer workspaces. Each operation
 keeps its own NBT and compressed buffers. The writer releases the output buffer
