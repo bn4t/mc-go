@@ -30,6 +30,24 @@ Mojang server over the wire.
   change dimension, trade, use containers, and persist its world and player
   data, matching vanilla behavior.
 
+## Client and save interoperability (26.2)
+
+This matrix tracks the protocol 776 transport, codecs, session lifecycle and
+vanilla save formats. Each row needs reproducible evidence for its full scope.
+The tests listed here cover specific cases. Record skips and unverified cases
+in the relevant row or progress entry.
+
+| Area | Coverage | Evidence and gaps |
+| --- | --- | --- |
+| Handshake, framing and status | Partial | `TestPortableConformanceProfile` and `TestPortableConformanceVanilla` pin status, ping and selected frame rejection cases. Complete handshake fields, state transitions and framing boundaries still need an inventory. |
+| Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises the encrypted login path with a scripted authentication service. A complete native comparison of authentication and compression negotiation is open. |
+| Configuration | Partial | The portable conformance tests decode a default configuration stream. Known-pack negotiation, custom registry and tag payloads, and reconfiguration need complete coverage. |
+| Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. The release-wide inventory of body codecs and lifecycle transitions is open. |
+| Chunk transport | Partial | `TestPortablePlayChunkWindowProfiles`, `TestPortablePlayChunkWindowVanilla` and `TestChunkThrottleParity` cover the initial window, section decoding and acknowledgement pacing. Moving-window pruning and forget ordering are open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies the overworld spawn position and rotation in both directions, including an explicit origin from vanilla. Saved spawn dimensions, difficulty flags and other supplementary saved data remain open. |
+| Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers a two-way handoff of selected inventory, pose, experience, stats and advancement data. The complete field and companion-file inventory is open. |
+
 ## Parity matrix (living document)
 
 ### Protocol (776)
@@ -21235,3 +21253,11 @@ Scope: this advancement-reward fixture, not the unobserved cause of the original
 - **Pinned** `TestDeflateResultsRemainIndependent` checks retained outputs after subsequent compressions across parallel callers. The protocol race suite passed three runs. The outbound FIFO and login checks, portable TCP conformance and chunk window checks for protocols 775 and 776, and `TestChunkThrottleParity` passed. `go build ./...` and `go vet ./...` passed.
 
 The packet benchmark measures a single writer with an `io.Discard` sink. Server-wide throughput, tail latency and retained heap under sustained load remain open. The wire checks used official 26.1 (bundler SHA-256 `98ab064389a8b34d48ac3d4c5ed858dd9433d0dfd1a12e1cbbda916448d92994`), official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) and Temurin 25.0.5+8.
+
+## Slice — overworld spawn metadata handoff (2026-12-02)
+
+- **Measured** Official 26.2 saved the explicit origin as an NBT int array and the requested yaw and pitch as floats. On `e30a80d`, mc-go joined from that file with its generated spawn and zero angles. Its live spawn update sent the expected packet, but the next save wrote zero angles and vanilla replayed them at join.
+- **Implemented** Read typed spawn position and rotation from `level.dat`, track position presence separately from its value, and write the position and both angles from a single native save snapshot.
+- **Pinned** `TestWorldSpawnSaveParity` passed all five checks. It inspects the native file, the mc-go join and update packets, the exact completed mc-go file copied before shutdown, and the vanilla join packet on that copy. `TestWorldSaveParity`, `TestPlayerDatSaveParity` and the portable chunk window checks for 775 and 776 also passed.
+
+The fixture uses overworld positions and checks exact fractional angles. The wire and NBT evidence came from official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^TestWorldSpawnSaveParity$' -count=1` with the pinned bundler configured through `MCGO_VANILLA_JAR`.

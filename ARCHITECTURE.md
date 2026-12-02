@@ -859,6 +859,11 @@ MCGO_COMPACT_SAVE_REPORT=/tmp/save-probes.jsonl GOMAXPROCS=5 GOFLAGS=-buildvcs=f
 
 ## Native world saves
 
+Overworld spawn metadata in `level.dat` carries a position and two float32
+angles. A valid saved position at the origin is restored like any other
+position. The native save takes all three fields from the same snapshot, and
+join sends the restored values in Set Default Spawn Position.
+
 Native entity coverage includes registered boats/rafts and chest variants, plus
 plain/chest/hopper/furnace/TNT minecarts. Their measured cargo, subtype state and
 supported passenger trees survive cross-implementation save handoff. Root

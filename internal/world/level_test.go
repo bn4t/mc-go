@@ -26,6 +26,8 @@ func TestLevelRoundTrip(t *testing.T) {
 		GameTime:           4242,
 		DayTime:            6000,
 		Spawn:              [3]int{0, -60, 0},
+		SpawnYaw:           -50.5,
+		SpawnPitch:         15.25,
 		GameRules: map[string]string{
 			"minecraft:advance_time":                     "false",
 			"minecraft:max_block_modifications":          "32768",
@@ -57,8 +59,8 @@ func TestLevelRoundTrip(t *testing.T) {
 	if got.DayTime != want.DayTime {
 		t.Errorf("day time = %d, want %d", got.DayTime, want.DayTime)
 	}
-	if got.Spawn != want.Spawn {
-		t.Errorf("spawn = %v, want %v", got.Spawn, want.Spawn)
+	if !got.HasSpawn || got.Spawn != want.Spawn || got.SpawnYaw != want.SpawnYaw || got.SpawnPitch != want.SpawnPitch {
+		t.Errorf("spawn = %v at (%v, %v), present=%t, want %v at (%v, %v)", got.Spawn, got.SpawnYaw, got.SpawnPitch, got.HasSpawn, want.Spawn, want.SpawnYaw, want.SpawnPitch)
 	}
 	if got.Difficulty != want.Difficulty {
 		t.Errorf("difficulty = %q, want %q", got.Difficulty, want.Difficulty)

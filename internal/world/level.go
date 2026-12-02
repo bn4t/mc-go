@@ -70,8 +70,11 @@ type LevelData struct {
 	// ClockStates optionally supplies the complete native world_clocks payload.
 	// Nil keeps the DayTime/GameTime projection; an empty map writes no states.
 	ClockStates map[string]any
-	// Spawn is the world spawn block position.
-	Spawn [3]int
+	// Spawn is the world spawn block position. Its angles are NBT floats.
+	Spawn                [3]int
+	SpawnYaw, SpawnPitch float32
+	// HasSpawn reports a valid position read from disk, including the origin.
+	HasSpawn bool
 	// GameRules holds each rule's value as the server states it -
 	// "true", "false" or a count - and is converted to and from the
 	// types the real file carries (a byte for booleans, an int for
@@ -228,9 +231,9 @@ func levelDatCompounds(d LevelData) map[string]any {
 		"initialized": int8(1),
 		"spawn": map[string]any{
 			"dimension": "minecraft:overworld",
-			"pitch":     float32(0),
+			"pitch":     d.SpawnPitch,
 			"pos":       []int32{int32(d.Spawn[0]), int32(d.Spawn[1]), int32(d.Spawn[2])},
-			"yaw":       float32(0),
+			"yaw":       d.SpawnYaw,
 		},
 		"version": int32(levelFormatVersion),
 		"Time":    d.GameTime,
@@ -401,6 +404,9 @@ func ReadLevel(dir string) (LevelData, error) {
 	if spawn, ok := data["spawn"].(map[string]any); ok {
 		if pos, ok := spawn["pos"].([]int32); ok && len(pos) == 3 {
 			out.Spawn = [3]int{int(pos[0]), int(pos[1]), int(pos[2])}
+			out.SpawnYaw, _ = spawn["yaw"].(float32)
+			out.SpawnPitch, _ = spawn["pitch"].(float32)
+			out.HasSpawn = true
 		}
 	}
 	dataDir := filepath.Join(dir, "data", "minecraft")

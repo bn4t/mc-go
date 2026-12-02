@@ -248,10 +248,7 @@ func (s *Server) broadcastUpdateTimeBody(body []byte) {
 // sendDefaultSpawn syncs the world spawn point, including any angle a
 // /setworldspawn set.
 func (s *Server) sendDefaultSpawn(sess *Session) error {
-	s.spawnMu.Lock()
-	pos, yaw, pitch := s.spawnPos, s.spawnYaw, s.spawnPitch
-	have := s.haveSpawn
-	s.spawnMu.Unlock()
+	pos, yaw, pitch, have := s.worldSpawnSettings()
 	if !have {
 		x, y, z := s.WorldSpawn()
 		pos = [3]int{int(x - 0.5), int(y + 1), int(z - 0.5)}

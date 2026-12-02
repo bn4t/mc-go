@@ -209,8 +209,8 @@ func (s *Server) loadWorldDir() error {
 		if s.FlatPreset == nil && lv.Flat != nil {
 			s.FlatPreset = lv.Flat
 		}
-		if lv.Spawn != [3]int{} {
-			s.setWorldSpawn(lv.Spawn[0], lv.Spawn[1], lv.Spawn[2])
+		if lv.HasSpawn {
+			s.setWorldSpawnAngles(lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)
 		}
 		if lv.Difficulty != "" {
 			s.setDifficultyQuiet(difficultyByte(lv.Difficulty))
@@ -316,7 +316,13 @@ func (s *Server) WorldSpawn() (x, y, z float64) {
 	return s.world.Spawn()
 }
 
-// setWorldSpawn records the spawn block a saved world carried.
+func (s *Server) worldSpawnSettings() (pos [3]int, yaw, pitch float32, present bool) {
+	s.spawnMu.Lock()
+	defer s.spawnMu.Unlock()
+	return s.spawnPos, s.spawnYaw, s.spawnPitch, s.haveSpawn
+}
+
+// setWorldSpawn records a generated spawn block.
 func (s *Server) setWorldSpawn(px, py, pz int) {
 	s.spawnMu.Lock()
 	s.spawnPos = [3]int{px, py, pz}
@@ -324,9 +330,8 @@ func (s *Server) setWorldSpawn(px, py, pz int) {
 	s.spawnMu.Unlock()
 }
 
-// setWorldSpawnAngles stores the spawn point and angle /setworldspawn
-// reports, returning whether anything changed — the real server skips
-// the broadcast when it didn't.
+// setWorldSpawnAngles stores the spawn point and rotation and returns whether
+// they changed. The command only broadcasts changes.
 func (s *Server) setWorldSpawnAngles(pos [3]int, yaw, pitch float32) bool {
 	s.spawnMu.Lock()
 	defer s.spawnMu.Unlock()
