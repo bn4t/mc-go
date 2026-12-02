@@ -89,6 +89,10 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 }
 
 func (s *Server) handleStatus(sess *Session) {
+	// A terminating packet can arrive in the same read burst as a
+	// valid status request. Finish any response already queued.
+	defer sess.flush(2 * time.Second)
+	sentStatus := false
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
@@ -96,21 +100,20 @@ func (s *Server) handleStatus(sess *Session) {
 		}
 		switch p.ID {
 		case IDStatusRequest:
+			if sentStatus || len(p.Data) != 0 {
+				return
+			}
 			var b protocol.Buffer
 			b.String(s.buildStatusJSONFor(sess.clientProto.Load()))
 			if err := sess.write(IDStatusResponse, b.Bytes()); err != nil {
 				return
 			}
+			sentStatus = true
 		case IDPingRequest:
-			r := protocol.NewPacketReader(p.Data)
-			payload, err := r.Long()
-			if err != nil {
+			if len(p.Data) != 8 {
 				return
 			}
-			var b protocol.Buffer
-			b.Long(payload)
-			_ = sess.write(IDPongResponse, b.Bytes())
-			sess.flush(2 * time.Second)
+			_ = sess.write(IDPongResponse, p.Data)
 			return // vanilla closes after pong
 		default:
 			return

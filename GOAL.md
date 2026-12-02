@@ -39,7 +39,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | `TestPortableConformanceProfile` and `TestPortableConformanceVanilla` pin status, ping and selected frame rejection cases. Complete handshake fields, state transitions and framing boundaries still need an inventory. |
+| Handshake, framing and status | Partial | `TestPortableConformanceProfile` and `TestPortableConformanceVanilla` pin status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers a single status response, exact ping and pong bodies, duplicate and invalid request handling, and connection closure. Complete handshake fields, state transitions and framing boundaries still need an inventory. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises the encrypted login path with a scripted authentication service. A complete native comparison of authentication and compression negotiation is open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21350,3 +21350,11 @@ The standalone player-data regression passed on rerun after one `leave_game` ass
 - **Pinned** Two consecutive runs verified Join Game, Change Difficulty and the exact typed NBT at both save handoffs. The official readback opened the copied world with `hardcore=false` and `difficulty=easy` and retained the imported settings. The world, spawn, difficulty-lock and player-data handoff tests, focused server and level tests, build and vet passed.
 
 This fixture targets imported native world metadata and the protocol 776 Join Game field. It used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^TestWorldHardcoreSaveParity$' -count=2` with the pinned bundler set through `MCGO_VANILLA_JAR`.
+
+## Slice — status session request limits (2026-12-02)
+
+- **Measured** Official 26.2 answered one empty status request per connection. It echoed an eight-byte ping and closed after the pong, with or without a preceding status request. A repeated status request, nonempty status body or seven- or nine-byte ping ended the session. With two status requests in one write, the valid first response arrived before closure. Baseline `2fe6eb4` replied to the duplicate status request, the nonempty status request and the nine-byte ping.
+- **Implemented** Admit one empty status request and require the exact signed-long ping body. Drain queued responses before teardown so a valid first response arrives when the client pipelines its requests.
+- **Pinned** `TestStatusSessionLifecycleParity` passed three consecutive differential runs. The fixture checks the exact signed ping bytes and observes peer closure in all six scenarios. Portable profile, status, runtime teardown, build and vet checks passed.
+
+The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestStatusSessionLifecycleParity$' -count=3` with the pinned bundler set through `MCGO_VANILLA_JAR`.

@@ -1,8 +1,12 @@
 package blackbox
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
+	"syscall"
 	"testing"
 	"time"
 
@@ -97,6 +101,69 @@ func TestPingEchoParity(t *testing.T) {
 				t.Fatalf("%s: pong payload = %d, err %v", addr, got, err)
 			}
 		}()
+	}
+}
+
+func TestStatusSessionLifecycleParity(t *testing.T) {
+	tg := requireBlackbox(t)
+	defer tg.cleanup()
+	var ping protocol.Buffer
+	ping.Long(-0x123456789abcdef)
+	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name        string
+				firstStatus bool
+				id          int32
+				body        []byte
+				expectPong  bool
+			}{
+				{name: "ping first", id: server.IDPingRequest, body: ping.Bytes(), expectPong: true},
+				{name: "status then ping", firstStatus: true, id: server.IDPingRequest, body: ping.Bytes(), expectPong: true},
+				{name: "duplicate status", firstStatus: true, id: server.IDStatusRequest},
+				{name: "nonempty status body", id: server.IDStatusRequest, body: []byte{0}},
+				{name: "short ping body", id: server.IDPingRequest, body: ping.Bytes()[:7]},
+				{name: "long ping body", id: server.IDPingRequest, body: append(bytes.Clone(ping.Bytes()), 0)},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					c, pr, _ := client(t, target.addr)
+					defer c.Close()
+					// Submit consecutive frames together so the first valid
+					// reply must survive even if the next request closes the peer.
+					var request bytes.Buffer
+					pw := protocol.NewWriter(&request)
+					if err := handshake(pw, server.NextStatus); err != nil {
+						t.Fatal(err)
+					}
+					if scenario.firstStatus {
+						if err := pw.WritePacket(server.IDStatusRequest, nil); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := pw.WritePacket(scenario.id, scenario.body); err != nil {
+						t.Fatal(err)
+					}
+					if n, err := c.Write(request.Bytes()); n != request.Len() || err != nil {
+						t.Fatalf("wrote %d of %d request bytes, error %v", n, request.Len(), err)
+					}
+					if scenario.firstStatus {
+						if p, err := pr.ReadPacket(); err != nil || p.ID != server.IDStatusResponse {
+							t.Fatalf("first status response = %#x, error %v", p.ID, err)
+						}
+					}
+					if scenario.expectPong {
+						p, err := pr.ReadPacket()
+						if err != nil || p.ID != server.IDPongResponse || !bytes.Equal(p.Data, ping.Bytes()) {
+							t.Fatalf("pong = %#x %x, error %v", p.ID, p.Data, err)
+						}
+					}
+					p, err := pr.ReadPacket()
+					if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("expected peer close, received packet %#x with %d bytes, error %v", p.ID, len(p.Data), err)
+					}
+				})
+			}
+		})
 	}
 }
 

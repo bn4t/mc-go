@@ -1101,6 +1101,10 @@ GOMAXPROCS=2 go test ./internal/protocol -run '^$' -bench '^BenchmarkWriteCompre
 
 ## Conformance and provenance
 
+The Java status session accepts one empty status request and an eight-byte
+ping. It finishes the pong before closing. A terminating request preserves
+the first valid status reply when a client sends consecutive frames together.
+
 The public [`conformance`](conformance/README.md) runner and
 `cmd/mc-conformance` use declarative endpoint/version/capability manifests,
 explicit pass/fail/unsupported/infrastructure results and bounded framed
