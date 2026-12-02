@@ -51,7 +51,7 @@ in the relevant row or progress entry.
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. `TestWorldEffectiveDeathRespawnParity` checks physical fallback and the ordered arrival group on bedless death. `TestForcedPersonalSpawnParity` checks forced-point obstruction and typed persistence with a raw world spawn outside the border. Effective End-return fallback, bed and anchor selection, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
-| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. Bed and anchor registration and stand-up, and the complete field and companion-file inventory remain open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. Bed and anchor registration and stand-up, and the complete field and companion-file inventory remain open. |
 
 ## Runtime verification
 
@@ -22591,4 +22591,21 @@ for cores in 1 4; do
   GOMAXPROCS=$cores go test ./internal/server -run '^$' \
     -bench '^BenchmarkForcedDeathRespawnY$' -benchmem -benchtime=100ms -count=5
 done
+```
+
+## Slice — personal respawn in an unregistered dimension (2026-12-02)
+
+- **Measured** Official 26.2 loaded a valid forced personal record whose dimension key was absent from Join Game. When the Adventure player died, it used the raised effective Overworld point `(-4.5,-48,-7.5)` with yaw −37.5 and pitch 12.25. The arrival included the regular chunk loading event. The missing-spawn event was absent. The personal record survived live and after a flush with its original coordinates, angles and forced flag. The raw world suggestion stayed at `(20,-60,19)`.
+- **Implemented** Added a differential check for behavior already present in `c7d2d08`. The fixture starts with a public mc-go save and changes only `respawn.dimension` in each copy. It compares the decoded player record against the unmodified source before the first join.
+- **Pinned** `TestUnregisteredRespawnDimensionParity` verifies the dimension list, frozen clock, terrain height, Combat Death, full ordered arrival and typed live and flushed NBT. Both named cases passed against official 26.2 and an immutable `c7d2d08` archive under the race detector. The test covers a synthetic missing key in a forced record. Non-forced records, datapack registry changes and End return still need focused coverage.
+
+The official 26.2 bundler SHA-256 was
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tagged fixture SHA-256 was
+`99cbc2f4176f988e178938d121d1c1eba1e7aa1eb66c837f1600784a7c51f64c`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=4m \
+  -run '^TestUnregisteredRespawnDimensionParity$'
 ```
