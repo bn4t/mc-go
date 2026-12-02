@@ -263,10 +263,11 @@ type Server struct {
 	nextWindow   atomic.Int32
 	// World rules, guarded by rulesMu. Difficulty and the game-rule
 	// table are server-wide in vanilla (every player sees the same
-	// values); lockDifficulty mirrors the /difficulty lock flag.
+	// values). Native difficulty settings also carry the lock and hardcore flags.
 	rulesMu          sync.RWMutex
 	difficulty       byte
 	difficultyLocked bool
+	hardcore         bool
 	gameRules        map[string]string
 	// The world spawn, which a loaded level.dat can move; see
 	// WorldSpawn. Guarded by spawnMu.

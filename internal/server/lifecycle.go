@@ -221,6 +221,7 @@ func (s *Server) loadWorldDir() error {
 			s.difficulty = difficultyByte(lv.Difficulty)
 		}
 		s.difficultyLocked = lv.DifficultyLocked
+		s.hardcore = lv.Hardcore
 		for k, v := range lv.GameRules {
 			if _, ok := s.gameRules[k]; ok {
 				s.gameRules[k] = v

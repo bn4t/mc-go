@@ -48,9 +48,10 @@ type LevelData struct {
 	// GameType is the default game type: 0 survival, 1 creative,
 	// 2 adventure, 3 spectator.
 	GameType int32
-	// Difficulty is vanilla's difficulty name, with a separate lock flag.
+	// Difficulty settings carry the name and two independent flags.
 	Difficulty       string
 	DifficultyLocked bool
+	Hardcore         bool
 	// Seed and GenerateStructures describe the flat overworld the
 	// generator settings file declares.
 	Seed int64
@@ -226,7 +227,7 @@ func levelDatCompounds(d LevelData) map[string]any {
 		"allowCommands": int8(0),
 		"difficulty_settings": map[string]any{
 			"difficulty": difficulty,
-			"hardcore":   int8(0),
+			"hardcore":   boolByte(d.Hardcore),
 			"locked":     boolByte(d.DifficultyLocked),
 		},
 		"initialized": int8(1),
@@ -403,6 +404,9 @@ func ReadLevel(dir string) (LevelData, error) {
 		}
 		if v, ok := diff["locked"].(int8); ok {
 			out.DifficultyLocked = v != 0
+		}
+		if v, ok := diff["hardcore"].(int8); ok {
+			out.Hardcore = v != 0
 		}
 	}
 	if spawn, ok := data["spawn"].(map[string]any); ok {

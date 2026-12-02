@@ -14,7 +14,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func checkSavedDifficultyLock(t *testing.T, worldDir string, locked int8) {
+func readWorldDifficultySettings(t *testing.T, worldDir string) map[string]any {
 	t.Helper()
 	f, err := os.Open(filepath.Join(worldDir, "level.dat"))
 	if err != nil {
@@ -27,7 +27,16 @@ func checkSavedDifficultyLock(t *testing.T, worldDir string, locked int8) {
 	}
 	compound, _ := root.(map[string]any)
 	data, _ := compound["Data"].(map[string]any)
-	settings, _ := data["difficulty_settings"].(map[string]any)
+	settings, ok := data["difficulty_settings"].(map[string]any)
+	if !ok {
+		t.Fatal("level.dat has no difficulty_settings compound")
+	}
+	return settings
+}
+
+func checkSavedDifficultyLock(t *testing.T, worldDir string, locked int8) {
+	t.Helper()
+	settings := readWorldDifficultySettings(t, worldDir)
 	if settings["difficulty"] != "hard" || settings["locked"] != locked {
 		t.Errorf("level.dat difficulty_settings = %#v, want difficulty hard and lock byte %d", settings, locked)
 	}

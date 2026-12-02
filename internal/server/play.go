@@ -680,8 +680,12 @@ func (s *Server) sendJoinGame(sess *Session) error {
 	if err != nil {
 		return err
 	}
+	s.rulesMu.RLock()
+	hardcore := s.hardcore
+	s.rulesMu.RUnlock()
 	join := javaJoinGame{
 		EntityID:   sess.entityID.Load(),
+		Hardcore:   hardcore,
 		Dimensions: []string{dimOverworld, dimEnd, dimNether},
 		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
