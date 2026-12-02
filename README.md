@@ -511,6 +511,8 @@ facing in that dimension and moves the chunk center if needed. Physical End
 entry and later exits start a portal cooldown. Closing the credits clears it.
 Contact with another portal refreshes an active cooldown. Move clear and let
 the cooldown expire before entering again.
+After an ordinary dimension transfer, the countdown waits for the client's
+matching position confirmation.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

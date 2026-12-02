@@ -135,6 +135,9 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	if id, err := r.VarInt(); err == nil {
 		sess.teleportAck.Store(id)
+		if sess.changingDimension && !teleportPending(sess) {
+			sess.changingDimension = false
+		}
 	}
 }
 

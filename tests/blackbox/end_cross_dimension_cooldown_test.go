@@ -60,6 +60,7 @@ func checkCrossDimensionEndPortalCooldown(t *testing.T, addr, worldDir string) {
 	command("tick freeze", "commands.tick.status.frozen")
 	age := d.age()
 	command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+	command("scoreboard objectives add PendingReturnFrame minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 	const overworld, end = "minecraft:overworld", "minecraft:the_end"
 	raw := savedWorldSpawn{dimension: overworld, pos: [3]int32{8, -60, 4}, yaw: -37.5, pitch: 12.25}
 	command(raw.command(), "commands.setworldspawn.success")
@@ -85,18 +86,24 @@ func checkCrossDimensionEndPortalCooldown(t *testing.T, addr, worldDir string) {
 	requireAnchorHandoffState(&w, "cross-end-observer-holds-column", "if entity @s[x=107.5,y=49,z=0.5,distance=..0.01]")
 
 	overworldPortalReady := false
-	stage := func(dim, token string, pos [3]float64, portal string) {
+	stage := func(dim, token string, pos [3]float64, portal string) int32 {
 		t.Helper()
 		if err := c.Command(fmt.Sprintf("tp @s %g %g %g 25 -15", pos[0], pos[1], pos[2])); err != nil {
 			t.Fatal(err)
 		}
-		checkAnchorSync(t, token, waitFractionalPlayerPosition(t, c, pos).Data, pos, 25, -15)
+		position := waitFractionalPlayerPosition(t, c, pos)
+		checkAnchorSync(t, token, position.Data, pos, 25, -15)
+		teleportID, err := protocol.NewPacketReader(position.Data).VarInt()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if dim == overworld && !overworldPortalReady {
 			// The fresh actor can spawn in the source block before this move.
 			command("setblock 0 -60 0 minecraft:end_portal", "commands.setblock.success")
 			overworldPortalReady = true
 		}
 		requireAnchorHandoffState(&d, token, fmt.Sprintf("if dimension %s if entity @s[x=%g,y=%g,z=%g,distance=..0.01] if data entity @s {PortalCooldown:0} %s", dim, pos[0], pos[1], pos[2], portal))
+		return teleportID
 	}
 	move := func(x, y float64) {
 		t.Helper()
@@ -181,10 +188,11 @@ func checkCrossDimensionEndPortalCooldown(t *testing.T, addr, worldDir string) {
 		snapshot(phase, arrival, true)
 		waitZero(phase)
 	}
-	stageExit := func(phase string) {
+	stageExit := func(phase string) int32 {
 		t.Helper()
-		stage(end, phase+"-staged", [3]float64{105.5, 49, 0.5}, "if block 104 49 0 minecraft:end_portal")
+		teleportID := stage(end, phase+"-staged", [3]float64{105.5, 49, 0.5}, "if block 104 49 0 minecraft:end_portal")
 		move(104.5, 49)
+		return teleportID
 	}
 	entry("physical-entry")
 	stageExit("first-credits")
@@ -204,19 +212,146 @@ func checkCrossDimensionEndPortalCooldown(t *testing.T, addr, worldDir string) {
 	snapshot("first-credits", first, false)
 	entry("second-physical-entry")
 	requireAnchorHandoffState(&d, "cross-end-credits-seen", `if data entity @s {seenCredits:1b}`)
-	stageExit("repeat-return")
-	repeated := readEndCooldownArrival(t, c, "repeat-return", overworld)
+	staleID := stageExit("repeat-return")
+	confirms := countEndReturnConfirms(c)
+	repeated := readEndCooldownArrival(t, c, "repeat-return", overworld, func() {
+		var confirm protocol.Buffer
+		confirm.VarInt(staleID)
+		mixedSend(t, c, server.IDPlayTeleportConfirmSB, confirm.Bytes())
+		awaitEndReturnCommand(t, c, &w, "end-return-stale-confirm")
+		measurePendingEndReturn(t, c, &w, worldDir, confirms+1)
+	})
+	if got := countEndReturnConfirms(c); got != confirms+2 || repeated.teleportID == staleID {
+		t.Fatalf("return sent %d confirmations, latest ID %d, stale ID %d", got-confirms, repeated.teleportID, staleID)
+	}
 	checkEndCooldownArrival(t, "repeat-return", repeated, 0, 10, 3, wantReturn)
-	snapshot("repeat-return", repeated, true)
+	measureEndReturnResumption(t, c, &w)
+	repeated.awaitTerrain(t, ctx, c, "repeat-return")
+	d.expectAge(age)
 	checkSavedWorldSpawn(t, worldDir, raw)
 }
 
-type endCooldownArrival struct {
-	info respawnFields
-	pose endCreditsPose
+func countEndReturnConfirms(c *conformance.PlayClient) int {
+	var count int
+	for _, event := range c.Transcript() {
+		if event.Direction == "serverbound" && event.PacketID == 0 {
+			count++
+		}
+	}
+	return count
 }
 
-func readEndCooldownArrival(t *testing.T, c *conformance.PlayClient, label, dimension string) endCooldownArrival {
+func readEndReturnInteger(t *testing.T, observer *movingBorderDriver, cmd, key string) int32 {
+	t.Helper()
+	args := movingBorderReply(t, observer.command(cmd), key)
+	if len(args) >= 2 {
+		if wrapped, ok := args[1].(map[string]any); ok {
+			if value, ok := wrapped[""].(int32); ok {
+				return value
+			}
+		}
+		if value, err := strconv.ParseInt(playerRotationTextBB(args[1]), 10, 32); err == nil {
+			return int32(value)
+		}
+	}
+	t.Fatalf("%s did not return an integer: %#v", cmd, args)
+	return 0
+}
+
+func endReturnFrames(t *testing.T, observer *movingBorderDriver, player string) int32 {
+	t.Helper()
+	return readEndReturnInteger(t, observer, "scoreboard players get "+player+" PendingReturnFrame", "commands.scoreboard.players.get.success")
+}
+
+func endReturnCooldown(t *testing.T, observer *movingBorderDriver) int32 {
+	t.Helper()
+	return readEndReturnInteger(t, observer, "data get entity "+endCooldownActor+" PortalCooldown", "commands.data.entity.query")
+}
+
+func awaitEndReturnCommand(t *testing.T, actor *conformance.PlayClient, observer *movingBorderDriver, receipt string) {
+	t.Helper()
+	// This actor command follows the confirmation on the same connection.
+	// The observer receives the reply without draining the actor's terrain.
+	if err := actor.Command("tellraw " + endCooldownObserver + " " + strconv.Quote(receipt)); err != nil {
+		t.Fatal(err)
+	}
+	fence, stop := context.WithTimeout(observer.ctx, 15*time.Second)
+	defer stop()
+	if _, err := observer.client.WaitPacket(fence, func(p conformance.Packet) bool { return compactSaveLiteralToken(p, receipt) }); err != nil {
+		t.Fatalf("missing ordered actor confirmation receipt %s: %v", receipt, err)
+	}
+}
+
+func measureEndReturnResumption(t *testing.T, actor *conformance.PlayClient, observer *movingBorderDriver) {
+	t.Helper()
+	awaitEndReturnCommand(t, actor, observer, "end-return-latest-confirm")
+	start := endReturnFrames(t, observer, endCooldownActor)
+	last := start
+	deadline := time.Now().Add(15 * time.Second)
+	for last <= start+10 {
+		if time.Now().After(deadline) {
+			t.Fatalf("player frames stalled after confirm at %d from %d", last, start)
+		}
+		last = endReturnFrames(t, observer, endCooldownActor)
+		time.Sleep(10 * time.Millisecond)
+	}
+	if cooldown := endReturnCooldown(t, observer); cooldown != 0 {
+		t.Fatalf("live cooldown after confirm and %d player frames = %d, want zero", last-start, cooldown)
+	}
+	t.Logf("repeat return after latest confirm: actor frames %d→%d, live cooldown zero before Player Loaded", start, last)
+}
+
+func measurePendingEndReturn(t *testing.T, actor *conformance.PlayClient, observer *movingBorderDriver, worldDir string, confirms int) {
+	t.Helper()
+	const landed = "if dimension minecraft:overworld if entity @s[x=8.5,y=-60,z=4.5,distance=..0.01] if block ~ ~ ~ minecraft:air"
+	prompt := func(label string) {
+		t.Helper()
+		message := "pending-return-" + label
+		cmd := "execute as " + endCooldownActor + " at @s " + landed + " run tellraw " + endCooldownObserver + " " + strconv.Quote(message)
+		if !slices.ContainsFunc(observer.command(cmd), func(p conformance.Packet) bool { return compactSaveLiteralToken(p, message) }) {
+			t.Fatalf("missing %s air landing while confirm was pending", label)
+		}
+	}
+	prompt("initial")
+	initialCooldown := endReturnCooldown(t, observer)
+	if initialCooldown <= 0 {
+		t.Fatalf("expected initial live cooldown while waiting for confirm, got %d", initialCooldown)
+	}
+	actorStart, observerStart := endReturnFrames(t, observer, endCooldownActor), endReturnFrames(t, observer, endCooldownObserver)
+	actorEnd, observerEnd := actorStart, observerStart
+	deadline := time.Now().Add(15 * time.Second)
+	for actorEnd <= actorStart+10 {
+		if time.Now().After(deadline) {
+			t.Fatalf("player frames stalled while confirm pending, actor %d to %d, observer %d to %d", actorStart, actorEnd, observerStart, observerEnd)
+		}
+		actorEnd, observerEnd = endReturnFrames(t, observer, endCooldownActor), endReturnFrames(t, observer, endCooldownObserver)
+		time.Sleep(10 * time.Millisecond)
+	}
+	prompt("held")
+	settled := endReturnCooldown(t, observer)
+	if got := countEndReturnConfirms(actor); got != confirms {
+		t.Fatalf("%d extra confirms while Sync Position was unread", got-confirms)
+	}
+	movingBorderReply(t, observer.command("execute as "+endCooldownActor+" at @s "+landed+" run save-all flush"), "commands.save.success")
+	saved := readPlayerSaveNBT(t, worldDir, endCooldownActor)
+	persisted, typed := saved["PortalCooldown"].(int32)
+	pos, _ := saved["Pos"].(nbt.List)
+	if !typed || saved["Dimension"] != "minecraft:overworld" || pos.Elem != nbt.TagDouble || !slices.Equal(pos.Items, []any{8.5, float64(-60), 4.5}) {
+		t.Fatalf("invalid pending-save cooldown %T(%v) or pose %#v in %v", saved["PortalCooldown"], saved["PortalCooldown"], pos, saved["Dimension"])
+	}
+	t.Logf("repeat return before latest confirm: actor frames %d→%d, observer frames %d→%d, live cooldown %d→%d, saved TagInt %d, only stale confirmation sent", actorStart, actorEnd, observerStart, observerEnd, initialCooldown, settled, persisted)
+	if settled <= 0 || persisted <= 0 {
+		t.Error("repeat return lost positive cooldown before teleport confirmation")
+	}
+}
+
+type endCooldownArrival struct {
+	info       respawnFields
+	pose       endCreditsPose
+	teleportID int32
+}
+
+func readEndCooldownArrival(t *testing.T, c *conformance.PlayClient, label, dimension string, beforeSync ...func()) endCooldownArrival {
 	t.Helper()
 	respawn := mixedWait(t, c, func(p conformance.Packet) bool {
 		if p.ID == server.IDPlayGameEvent && len(p.Data) != 0 && p.Data[0] == 4 {
@@ -228,9 +363,16 @@ func readEndCooldownArrival(t *testing.T, c *conformance.PlayClient, label, dime
 	if info.dim != dimension || info.mode != server.GameModeAdventure {
 		t.Fatalf("%s Respawn = %+v, want Adventure in %s", label, info, dimension)
 	}
-	position := mixedWait(t, c, func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
 	t.Logf("%s Respawn raw=%x", label, respawn.Data)
-	return endCooldownArrival{info, decodeEndCreditsPose(t, position.Data)}
+	for _, run := range beforeSync {
+		run()
+	}
+	position := mixedWait(t, c, func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
+	id, err := protocol.NewPacketReader(position.Data).VarInt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return endCooldownArrival{info: info, pose: decodeEndCreditsPose(t, position.Data), teleportID: id}
 }
 
 func checkEndCooldownArrival(t *testing.T, phase string, arrival endCooldownArrival, dimensionType, cooldown int32, dataKept byte, pose endCreditsPose) {

@@ -77,7 +77,7 @@ func (s *Server) portalTickStep() {
 		// non-players get 300 (only players travel here).
 		if insidePortal && sess.portalCooldownTicks > 0 {
 			sess.portalCooldownTicks = playerPortalCooldown
-		} else if sess.portalCooldownTicks > 0 {
+		} else if sess.portalCooldownTicks > 0 && !sess.changingDimension {
 			sess.portalCooldownTicks--
 		}
 		if !insidePortal || sess.portalCooldownTicks > 0 {

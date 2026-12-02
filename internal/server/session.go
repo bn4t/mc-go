@@ -390,6 +390,9 @@ type Session struct {
 	// the post-travel re-entry cooldown.
 	portalTicks         int
 	portalCooldownTicks int
+	// changingDimension holds the cooldown until the transfer is confirmed.
+	// Owned by the simulation alongside the portal cooldown.
+	changingDimension bool
 	// entityID is this player's entity id in the shared Manager,
 	// allocated on entering play so remote clients can track them.
 	// spawned is set once the join burst (including spawn fan-out)

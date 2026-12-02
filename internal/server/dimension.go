@@ -370,6 +370,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	if portalCooldown < 0 {
 		portalCooldown = 10
 	}
+	sess.changingDimension = true
 	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, func() {
 		s.fireChangedDimension(sess, old.name, dst.name)
 		_ = s.sendRespawn(sess, dst, portalCooldown, 3)
