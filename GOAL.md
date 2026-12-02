@@ -27,7 +27,7 @@ performance, maintainable code and current repository documentation.
   reconnect after a save and restart.
 - Match observable ordering, acknowledgment rules and simulation-tick
   behavior. Use wall time for liveness and performance measurements.
-  Vanilla stalls and timing bugs are outside the parity criteria.
+  Vanilla stalls, timing bugs and slow execution are outside the parity criteria.
 - The runtime workloads below have throughput, latency or allocation evidence
   as applicable, with one-core and multicore runs against a pinned baseline.
   Race and stress tests verify ownership, backpressure and shutdown.
@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing allocations and throughput for independent writers at one and four cores. End-to-end connection throughput and latency under play load remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Focused race tests cover ownership, cancellation and FIFO delivery. End-to-end chunk delivery under concurrent joins remains open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. The buffered scalar change reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. End-to-end chunk delivery under concurrent joins remains open. |
 | Saves under load | Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Save latency and throughput under live traffic remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -21516,3 +21516,41 @@ done
 Copy `internal/server/chunk_snapshot_test.go` into a clean checkout of
 `d55bafc` to repeat the reference measurement. A single allocation profile
 at one core attributed about 28% of sampled allocations to `protocol.WriteLong`.
+
+## Slice — buffered packet scalar allocation reduction (2026-12-02)
+
+- **Measured** At baseline `91f28e1`, one allocation profile of the detached chunk encoder attributed about 28% of sampled allocations to `protocol.WriteLong` and 9% to `protocol.WriteVarInt`. The paired benchmark used the unchanged 32-column fixture, which compares every completed body with the serial codec.
+- **Implemented** Write buffered VarInts and longs through stack arrays and the concrete buffer. Share the VarInt encoder with the generic writer.
+- **Pinned** Exact-byte tests cover the VarInt one-byte boundary, negative values and signed limits for both types. Build, vet and the protocol race suite passed. At four cores, three race-detector runs covered profile codec bytes, chunk snapshot ownership, FIFO delivery and output budget, tick-based acknowledgment cadence and detached saves. The chunk body, block-entity payloads, chunk window, login compression, play join and portable conformance tests passed against the official 26.2 server.
+
+Each batch went from 32,929 to 2,721 allocations (92% fewer) and from about
+3.00 MB to 2.77 MB allocated (8% less) across all four configurations. The
+table shows medians across five 500 ms samples per configuration on an AMD
+EPYC 9V74 with a four-CPU quota and Go 1.27.3. The elapsed-time ranges
+overlapped in each configuration. At four cores with four workers they
+were 3.67–4.40 ms before the change and 3.50–4.29 ms after it.
+
+| `GOMAXPROCS` | Workers | Baseline batch | Updated batch |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 13.95 ms | 12.74 ms |
+| 1 | 4 | 14.22 ms | 13.08 ms |
+| 4 | 1 | 13.97 ms | 13.26 ms |
+| 4 | 4 | 3.91 ms | 3.54 ms |
+
+Run the same command at `91f28e1` and at the updated revision on the same
+host. The benchmark starts from pre-captured snapshots and measures
+reservation, encoding and result verification. Concurrent joins and
+socket delivery remain separate workloads.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" go test ./internal/server -run '^$' -bench '^BenchmarkChunkEncodingPool$' -benchmem -cpu "$cores" -benchtime 500ms -count 5
+done
+GOMAXPROCS=4 go test -race ./internal/protocol
+GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(JavaProfileCodecsMatchOfficialWire|ChunkSnapshotCanEncodeConcurrentlyWithWorldMutation|ChunkFuturePreservesPacketFIFOAndOutputBudget|ChunkPumpHonorsAcknowledgementCadence|NativeSaveDetachedStateAllowsPublicMoveAndEdit)$'
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -count 1 -run '^Test(ChunkParity|ChunkPacketBlockEntityParity|ChunkWindowParity|PlayJoinParity|LoginCompressionThresholdParity|PortableConformance(Profile|Vanilla))$'
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The differential run used Temurin 25.0.5+8.

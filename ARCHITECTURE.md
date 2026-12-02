@@ -480,6 +480,10 @@ The configured threshold applies after the uncompressed Set Compression
 packet. Login Acknowledged uses the negotiated framing. A negative threshold
 omits Set Compression and keeps both directions uncompressed.
 
+Buffered VarInts and longs encode into stack arrays before being copied
+into the packet body. Chunk palettes use this path for their lengths and
+packed storage words.
+
 The chunk encoder defaults to up to four workers, 128 jobs and 64 MiB of
 reserved/queued/running asynchronous snapshot inputs. An unresolved result
 occupies its packet's FIFO position; later deltas and dimension transitions

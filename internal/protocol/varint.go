@@ -11,22 +11,8 @@ import (
 var ErrVarIntTooBig = errors.New("varint too big")
 
 func WriteVarInt(w io.Writer, v int32) error {
-	u := uint32(v)
 	var buf [5]byte
-	i := 0
-	for {
-		b := byte(u & 0x7F)
-		u >>= 7
-		if u != 0 {
-			b |= 0x80
-		}
-		buf[i] = b
-		i++
-		if u == 0 {
-			break
-		}
-	}
-	_, err := w.Write(buf[:i])
+	_, err := w.Write(AppendVarInt(buf[:0], v))
 	return err
 }
 

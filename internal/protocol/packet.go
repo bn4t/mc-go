@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -95,11 +96,20 @@ type Buffer struct {
 	bytes.Buffer
 }
 
-func (b *Buffer) VarInt(v int32)   { _ = WriteVarInt(b, v) }
+func (b *Buffer) VarInt(v int32) {
+	var encoded [5]byte
+	b.Raw(AppendVarInt(encoded[:0], v))
+}
+
+func (b *Buffer) Long(v int64) {
+	var encoded [8]byte
+	binary.BigEndian.PutUint64(encoded[:], uint64(v))
+	b.Raw(encoded[:])
+}
+
 func (b *Buffer) VarLong(v int64)  { _ = WriteVarLong(b, v) }
 func (b *Buffer) String(s string)  { _ = WriteString(b, s) }
 func (b *Buffer) UShort(v uint16)  { _ = WriteUShort(b, v) }
-func (b *Buffer) Long(v int64)     { _ = WriteLong(b, v) }
 func (b *Buffer) UUID(v [16]byte)  { _ = WriteUUID(b, v) }
 func (b *Buffer) Byte(v byte)      { _ = WriteByte(b, v) }
 func (b *Buffer) Bool(v bool)      { _ = WriteBool(b, v) }
