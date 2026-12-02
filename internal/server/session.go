@@ -59,8 +59,9 @@ type Session struct {
 	// teleportNext issues Synchronize Player Position ids; the spawn
 	// teleport is 1, server-initiated teleports count up from there.
 	teleportNext atomic.Int32
-	// The separate per-player respawn point is guarded by posMu.
-	respawn playerRespawnPoint
+	// The per-player respawn and death records are guarded by posMu.
+	respawn   playerRespawnPoint
+	lastDeath playerDeathLocation
 	// Player position (play stage). Guarded by posMu; the read loop
 	// writes, tick/broadcast paths read.
 	teleportAck atomic.Int32 // last confirmed teleport id, -1 none
@@ -566,6 +567,18 @@ func (sess *Session) setRespawnPoint(point playerRespawnPoint) {
 	sess.posMu.Lock()
 	defer sess.posMu.Unlock()
 	sess.respawn = point
+}
+
+func (sess *Session) lastDeathLocation() playerDeathLocation {
+	sess.posMu.RLock()
+	defer sess.posMu.RUnlock()
+	return sess.lastDeath
+}
+
+func (sess *Session) setLastDeathLocation(location playerDeathLocation) {
+	sess.posMu.Lock()
+	defer sess.posMu.Unlock()
+	sess.lastDeath = location
 }
 
 // getName returns the login name ("" before login), safe for concurrent use.

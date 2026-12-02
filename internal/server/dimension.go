@@ -329,7 +329,8 @@ func (s *Server) sendRespawn(sess *Session, d *dimension, portalCooldown int32, 
 		return err
 	}
 	join := javaJoinGame{DimensionType: dimensionType, Dimension: d.name, HashedSeed: hashedSeed(s.worldSeed()),
-		GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat, PortalCooldown: portalCooldown, SeaLevel: d.seaLevel}
+		GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat, LastDeath: sess.lastDeathLocation(),
+		PortalCooldown: portalCooldown, SeaLevel: d.seaLevel}
 	return sess.write(sess.ids().PlayRespawn, profile.encodeRespawn(join, dataKept))
 }
 

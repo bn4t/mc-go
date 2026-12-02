@@ -686,7 +686,7 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat,
-		SeaLevel: d.seaLevel,
+		LastDeath: sess.lastDeathLocation(), SeaLevel: d.seaLevel,
 	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }

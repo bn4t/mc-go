@@ -1005,7 +1005,12 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	// LivingEntity.die posts ENTITY_DEATH at the body's feet.
 	{
 		x, y, z, _, _, _ := sess.Pos()
-		s.emitGameEvent(sess.dimension(), "entity_die", x, y, z, sess, "")
+		dim := sess.dimension()
+		sess.setLastDeathLocation(playerDeathLocation{
+			Dimension: sess.physicalDimName(),
+			Pos:       [3]int32{int32(floor(x)), int32(floor(y)), int32(floor(z))},
+		})
+		s.emitGameEvent(dim, "entity_die", x, y, z, sess, "")
 	}
 	// Vanilla's die() award order: the deathCount score write rides
 	// forAllObjectives ahead of the stats — then killed_by[killer],

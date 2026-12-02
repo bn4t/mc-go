@@ -926,6 +926,11 @@ and forced flag independently of the player's current position. Native saves
 and the live player save view share its NBT encoding, and compact JSON carries
 the same values. Unset records are omitted from both formats.
 
+The latest death location carries the dimension and containing block at the
+time of death. Native player files and the live save view use the optional
+`LastDeathLocation` compound. Compact JSON preserves the same record, and the
+Java profile sends it in the shared spawn info for Join Game and Respawn.
+
 Owned `/save-all` waits for any accepted native job, captures its own state and
 waits for its write while retaining ownership. Owned disconnect player and
 metadata writes also wait for the earlier native job before touching its files,

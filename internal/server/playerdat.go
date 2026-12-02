@@ -57,6 +57,28 @@ func playerRespawnFromNBT(value any) playerRespawnPoint {
 	return playerRespawnPoint{Dimension: dim, Pos: [3]int{int(pos[0]), int(pos[1]), int(pos[2])}, Yaw: yaw, Pitch: pitch, Forced: forced != 0}
 }
 
+type playerDeathLocation struct {
+	Dimension string   `json:"dimension"`
+	Pos       [3]int32 `json:"pos"`
+}
+
+func (loc playerDeathLocation) saveNBT() map[string]any {
+	if loc.Dimension == "" {
+		return nil
+	}
+	return map[string]any{"dimension": loc.Dimension, "pos": loc.Pos[:]}
+}
+
+func playerDeathLocationFromNBT(value any) playerDeathLocation {
+	m, _ := value.(map[string]any)
+	dim, _ := m["dimension"].(string)
+	pos, _ := m["pos"].([]int32)
+	if dim == "" || len(pos) != 3 {
+		return playerDeathLocation{}
+	}
+	return playerDeathLocation{Dimension: dim, Pos: [3]int32(pos)}
+}
+
 // playerDatCompound renders a playerPersist the way vanilla's
 // Player.save writes it: inventory slots are menu slots on mc-go's
 // side but vanilla numbers the hotbar 0-8 and keeps armour plus the
@@ -108,6 +130,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	}
 	if respawn := p.Respawn.saveNBT(); respawn != nil {
 		m["respawn"] = respawn
+	}
+	if loc := p.LastDeath.saveNBT(); loc != nil {
+		m["LastDeathLocation"] = loc
 	}
 	creative := p.GameMode == GameModeCreative
 	m["abilities"] = map[string]any{
@@ -203,6 +228,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Attributes = playerAttributesFromSave(root["attributes"])
 	p.Effects = playerEffectsFromSave(root["active_effects"])
 	p.Respawn = playerRespawnFromNBT(root["respawn"])
+	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = float32(nbtNumberOr(root["Health"], 20))
 	p.Absorb = float32(nbtNumberOr(root["AbsorptionAmount"], 0))

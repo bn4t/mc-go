@@ -54,7 +54,10 @@ func TestDeathAndRespawnFlow(t *testing.T) {
 	if sess == nil {
 		t.Fatal("session missing")
 	}
-	s.killPlayer(sess, literal("Died for science"))
+	s.simulationAction(func() {
+		sess.setPos(-16.5, 0, -0.5, 0, 0, false)
+		s.killPlayer(sess, literal("Died for science"))
+	})
 	if !sess.dead {
 		t.Fatal("player not marked dead")
 	}
@@ -113,8 +116,14 @@ func TestDeathAndRespawnFlow(t *testing.T) {
 	if flat, err := rr.Bool(); err != nil || !flat {
 		t.Fatalf("respawn flat = %v, err %v", flat, err)
 	}
-	if death, err := rr.Bool(); err != nil || death {
+	if death, err := rr.Bool(); err != nil || !death {
 		t.Fatalf("respawn death location = %v, err %v", death, err)
+	}
+	if dim, err := rr.String(); err != nil || dim != dimOverworld {
+		t.Fatalf("death dimension = %q, err %v", dim, err)
+	}
+	if x, y, z, err := rr.Position(); err != nil || x != -17 || y != 0 || z != -1 {
+		t.Fatalf("death position = (%d, %d, %d), err %v", x, y, z, err)
 	}
 	if cd, err := rr.VarInt(); err != nil || cd != 0 {
 		t.Fatalf("respawn portal cooldown = %d, err %v", cd, err)

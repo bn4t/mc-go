@@ -216,14 +216,9 @@ type javaJoinGame struct {
 	HashedSeed                                   int64
 	GameMode, PreviousGameMode                   byte
 	Debug, Flat                                  bool
-	LastDeath                                    *javaDeathLocation
+	LastDeath                                    playerDeathLocation
 	PortalCooldown, SeaLevel                     int32
 	OnlineMode, SecureChat                       bool
-}
-
-type javaDeathLocation struct {
-	Dimension string
-	X, Y, Z   int32
 }
 
 func (p *javaProfile) encodeJoinGame(join javaJoinGame) []byte {
@@ -258,10 +253,11 @@ func (p *javaProfile) writeSpawnInfo(b *protocol.Buffer, join javaJoinGame) {
 	b.Byte(join.PreviousGameMode)
 	b.Bool(join.Debug)
 	b.Bool(join.Flat)
-	b.Bool(join.LastDeath != nil)
-	if join.LastDeath != nil {
-		b.String(join.LastDeath.Dimension)
-		b.Position(join.LastDeath.X, join.LastDeath.Y, join.LastDeath.Z)
+	loc := join.LastDeath
+	b.Bool(loc.Dimension != "")
+	if loc.Dimension != "" {
+		b.String(loc.Dimension)
+		b.Position(loc.Pos[0], loc.Pos[1], loc.Pos[2])
 	}
 	b.VarInt(join.PortalCooldown)
 	b.VarInt(join.SeaLevel)
