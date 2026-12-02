@@ -855,6 +855,10 @@ const (
 
 var defaultClientAppearance = clientInfo{MainHand: 1}
 
+func (info clientInfo) hatVisible() bool {
+	return info.SkinParts&0x40 != 0
+}
+
 func (info clientInfo) appearanceChanges(previous clientInfo) byte {
 	var fields byte
 	if (info.MainHand == 0) != (previous.MainHand == 0) {
@@ -961,12 +965,18 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 		return
 	}
 	before := sess.viewRadius(s.ViewDistance)
+	hat := info.hatVisible()
+	hatChanged := false
 	sess.infoMu.Lock()
 	if sess.state.Load() == StatePlay {
 		sess.appearanceDirty |= info.appearanceChanges(sess.info)
+		hatChanged = hat != sess.info.hatVisible()
 	}
 	sess.info = info
 	sess.infoMu.Unlock()
+	if hatChanged {
+		s.broadcastPlayerInfoHat(sess, hat)
+	}
 	if sess.viewRadius(s.ViewDistance) == before || sess.state.Load() != StatePlay {
 		return
 	}

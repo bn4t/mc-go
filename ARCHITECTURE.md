@@ -436,6 +436,9 @@ receives the latest nondefault appearance in the pairing bundle. Once the
 player is admitted, the player frame flushes initial and changed appearance
 fields through ordinary metadata delivery to the owner and trackers.
 Repeated Client Information with the same appearance leaves those fields clean.
+Full Player Info rows take the hat flag from the same settings. A change to
+the hat bit in Play sends one `UPDATE_HAT` row to all Play clients, independent
+of entity tracking.
 Chat visibility uses the latest settings in both Configuration and Play.
 Full mode receives player, disguised and system chat. System mode keeps
 system chat, and Hidden suppresses it. Action bars continue in all modes.

@@ -33,6 +33,7 @@ type playerEntry struct {
 	gamemode int32
 	listed   bool
 	latency  int32
+	showHat  bool
 }
 
 // encodePlayerInfoGamemode builds a gamemode-only Player Info Update:
@@ -52,7 +53,21 @@ func encodePlayerInfoGamemode(uuid [16]byte, gamemode int32) []byte {
 // play-stage session, the changed player included: the differential
 // test caught the target's own copy on both self and remote switches.
 func (s *Server) broadcastPlayerInfoGamemode(sess *Session) {
-	body := encodePlayerInfoGamemode(sess.getUUID(), int32(sess.mode()))
+	s.broadcastPlayerInfoUpdate(encodePlayerInfoGamemode(sess.getUUID(), int32(sess.mode())))
+}
+
+// broadcastPlayerInfoHat synchronizes the tab-list hat independently of
+// whether any given recipient tracks the player's entity.
+func (s *Server) broadcastPlayerInfoHat(sess *Session, visible bool) {
+	var b protocol.Buffer
+	b.Byte(infoHat)
+	b.VarInt(1)
+	b.UUID(sess.getUUID())
+	b.Bool(visible)
+	s.broadcastPlayerInfoUpdate(b.Bytes())
+}
+
+func (s *Server) broadcastPlayerInfoUpdate(body []byte) {
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other.state.Load() != StatePlay {
@@ -80,7 +95,7 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 		b.VarInt(e.latency)
 		b.Bool(false) // no display-name override
 		b.VarInt(0)   // list priority
-		b.Bool(false) // hat layer visible
+		b.Bool(e.showHat)
 	}
 	return b.Bytes()
 }
@@ -109,18 +124,10 @@ func (s *Server) broadcastPlayerLatency(sess *Session) {
 	if ms < 0 {
 		ms = 0
 	}
-	body := encodePlayerInfoLatency([]playerEntry{{
+	s.broadcastPlayerInfoUpdate(encodePlayerInfoLatency([]playerEntry{{
 		uuid:    sess.getUUID(),
 		latency: ms,
-	}})
-	s.sessions.Range(func(_, v any) bool {
-		other := v.(*Session)
-		if other.state.Load() != StatePlay {
-			return true
-		}
-		_ = other.write(other.ids().PlayPlayerInfoUpd, body)
-		return true
-	})
+	}}))
 }
 
 // encodePlayerInfoRemove builds a Player Info Remove body: VarInt count
@@ -142,6 +149,7 @@ func selfEntry(sess *Session) playerEntry {
 		gamemode: 1, // creative, matching Join Game
 		listed:   true,
 		latency:  0,
+		showHat:  sess.clientInfoSnapshot().hatVisible(),
 	}
 }
 
