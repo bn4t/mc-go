@@ -116,7 +116,7 @@ func TestSharedAvatarRemainsVisibleAfterLastJavaLeavesDimension(t *testing.T) {
 	}()
 	defer func() { _ = conn.Close(); <-drained }()
 	s.simulationAction(func() {
-		s.changeDimension(sess, s.dims[dimNether], .5, 40, .5, 0)
+		s.changeDimension(sess, s.dims[dimNether], .5, 40, .5)
 		if !s.shouldPark(dimOverworld) {
 			t.Fatal("fixture did not unload the last Java observer's dimension")
 		}

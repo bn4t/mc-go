@@ -339,41 +339,38 @@ func (s *Server) sendRespawn(sess *Session, d *dimension, portalCooldown int32, 
 // new dimension's chunk window and entities stream in. Entity fan-out
 // follows: the traveler despawns for the old dimension's residents and
 // spawns for the new one's.
-func (s *Server) changeDimension(sess *Session, dst *dimension, x, y, z float64, portalCooldown int32) {
-	s.changeDimensionFacing(sess, dst, x, y, z, 0, 0, false, 0, portalCooldown)
+func (s *Server) changeDimension(sess *Session, dst *dimension, x, y, z float64) {
+	s.changeDimensionFacing(sess, dst, x, y, z, 0, 0, false, 0)
 }
 
 // changeDimensionFacing is changeDimension arriving with a facing.
 // relative marks a portal trip: the position sync carries the yaw
 // turn as a relative rotation (the client keeps its own facing and
 // motion) instead of an absolute one.
-func (s *Server) changeDimensionFacing(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, relative bool, turn float32, portalCooldown int32) {
+func (s *Server) changeDimensionFacing(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, relative bool, turn float32) {
 	flags := int32(0)
 	if relative {
 		flags = syncRelRotDelta
 	}
-	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, portalCooldown)
+	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0)
 }
 
 // changeDimensionSync is the dimension change with the arrival sync's
 // Relative flags spelled out: syncYaw/syncPitch are what the packet
 // carries (deltas for the relative axes), yaw/pitch the server-side
 // result.
-func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, portalCooldown int32) {
+func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32) {
 	old := sess.dimension()
 	if old == dst {
 		s.teleportWithin(sess, x, y, z)
 		return
 	}
-	// Travel keeps attributes and metadata, and uses the portal's arrival
-	// flags and cooldown. Death has its own client synchronization.
-	if portalCooldown < 0 {
-		portalCooldown = 10
-	}
+	// Travel keeps attributes, metadata and the active player cooldown.
+	// Portal callers set that cooldown before starting the transfer.
 	sess.changingDimension = true
 	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, func() {
 		s.fireChangedDimension(sess, old.name, dst.name)
-		_ = s.sendRespawn(sess, dst, portalCooldown, 3)
+		_ = s.sendRespawn(sess, dst, int32(sess.portalCooldownTicks), 3)
 		if flags != 0 {
 			_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
 		} else {

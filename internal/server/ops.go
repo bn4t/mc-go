@@ -593,7 +593,7 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		yaw = float32(math.Mod(float64(yaw), 360))
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
-				s.changeDimensionFacing(v.sess, destination, x, y, z, yaw, pitch, false, 0, 0)
+				s.changeDimensionFacing(v.sess, destination, x, y, z, yaw, pitch, false, 0)
 				return
 			}
 		}

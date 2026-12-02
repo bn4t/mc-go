@@ -513,6 +513,7 @@ Contact with another portal refreshes an active cooldown. Move clear and let
 the cooldown expire before entering again.
 After an ordinary dimension transfer, the countdown waits for the client's
 matching position confirmation.
+Command teleports between dimensions carry the current cooldown in Respawn.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

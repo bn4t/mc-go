@@ -172,7 +172,7 @@ func (s *Server) travelEndPortal(sess *Session) {
 	s.createEndPlatform(end, world.Pos{X: endSpawn.X, Y: endSpawn.Y - 1, Z: endSpawn.Z})
 	_, _, _, _, pitch, _ := sess.Pos()
 	x, y, z := float64(endSpawn.X)+0.5, float64(endSpawn.Y)-1, float64(endSpawn.Z)+0.5
-	s.changeDimensionSync(sess, end, x, y, z, 90, pitch, syncRelPitchDelta, 90, 0, playerPortalCooldown)
+	s.changeDimensionSync(sess, end, x, y, z, 90, pitch, syncRelPitchDelta, 90, 0)
 }
 
 // createEndPlatform is EndPlatformFeature.createEndPlatform at pos:

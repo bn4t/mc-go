@@ -1225,7 +1225,7 @@ func (s *Server) handleTeleportToEntity(sess *Session, p protocol.Packet) {
 		if dst == nil {
 			return
 		}
-		s.changeDimensionFacing(sess, dst, x, y, z, yaw, pitch, false, 0, 0)
+		s.changeDimensionFacing(sess, dst, x, y, z, yaw, pitch, false, 0)
 		return
 	}
 	s.teleportPlayerRot(sess.getName(), x, y, z, yaw, pitch)

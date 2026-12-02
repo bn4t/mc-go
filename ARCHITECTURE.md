@@ -1049,6 +1049,9 @@ position teleport is confirmed. A confirmation for an earlier teleport
 leaves the hold active. The matching confirmation resumes the countdown
 independently of Player Loaded. In-dimension teleports leave the transfer
 state alone.
+Ordinary dimension transfers encode the active session cooldown in Respawn.
+Portal entry sets the cooldown before the transfer. A command teleport uses
+the existing value.
 For an ordinary forced personal point, both
 routes use the same feet and head clearance and arrival offset as death.
 An obstructed point uses the effective default. The first credits return

@@ -21,6 +21,7 @@ import (
 )
 
 const coldPortalPlayer = "CooldownSave"
+const coldPortalSeed = int32(600)
 const coldPortalYaw, coldPortalPitch = float32(22.5), float32(-11.25)
 
 func TestColdPortalCooldownSaveParity(t *testing.T) {
@@ -31,6 +32,56 @@ func TestColdPortalCooldownSaveParity(t *testing.T) {
 		"gamemode": "adventure", "view-distance": "2", "simulation-distance": "2", "generate-structures": "false",
 	}
 	ops := map[string]string{"ops.json": opsJSONFor(coldPortalPlayer)}
+	source, initial := seedColdPortalWorld(t, ctx, jar, props, ops)
+
+	startOfficial := func(t *testing.T, from string) (string, string, func()) {
+		t.Helper()
+		p, ok := freePort()
+		if !ok {
+			t.Skip("loopback unavailable")
+		}
+		dir := t.TempDir()
+		world := filepath.Join(dir, "world")
+		copyColdPortalWorld(t, from, world)
+		address, stop := startVanillaInDir(t, jar, p, props, ops, dir)
+		return address, world, stop
+	}
+
+	t.Run("official-cold", func(t *testing.T) {
+		address, _, stop := startOfficial(t, source)
+		defer stop()
+		checkColdPortalJoin(t, ctx, address, initial, coldPortalSeed)
+	})
+
+	t.Run("go-cold-and-official-readback", func(t *testing.T) {
+		world := filepath.Join(t.TempDir(), "world")
+		copyColdPortalWorld(t, source, world)
+		runtime, address, stop := nativeSavePublicServer(t, world)
+		defer stop()
+		d := checkColdPortalJoin(t, ctx, address, initial, coldPortalSeed)
+		moved := [3]float64{0.75, initial[1], initial[2]}
+		if err := d.client.Move(moved[0], moved[1], moved[2], coldPortalYaw, coldPortalPitch, true); err != nil {
+			t.Fatal(err)
+		}
+		checkFallSavePose(t, d, "Go accepted move", moved, "if block ~ ~ ~ minecraft:air")
+		if err := runtime.SaveWorld(); err != nil {
+			t.Fatal(err)
+		}
+		remaining := checkColdPortalSave(t, world, moved, coldPortalSeed)
+
+		// Copy the completed public flush before disconnect writes again.
+		address, readbackWorld, stopOfficial := startOfficial(t, world)
+		defer stopOfficial()
+		_ = d.client.Close()
+		stop()
+		official := checkColdPortalJoin(t, ctx, address, moved, remaining)
+		movingBorderReply(t, official.command("save-all flush"), "commands.save.success")
+		checkColdPortalSave(t, readbackWorld, moved, remaining)
+	})
+}
+
+func seedColdPortalWorld(t *testing.T, ctx context.Context, jar string, props, ops map[string]string) (string, [3]float64) {
+	t.Helper()
 	port, ok := freePort()
 	if !ok {
 		t.Skip("loopback unavailable")
@@ -56,8 +107,7 @@ func TestColdPortalCooldownSaveParity(t *testing.T) {
 	}
 	// The longer synthetic cooldown stays positive through readiness and a
 	// public flush. The official player file supplies the rest of the state.
-	const seededCooldown = int32(600)
-	root["PortalCooldown"] = seededCooldown
+	root["PortalCooldown"] = coldPortalSeed
 	var raw bytes.Buffer
 	w := gzip.NewWriter(&raw)
 	if err := nbt.WriteNamed(w, "", root); err != nil {
@@ -69,51 +119,7 @@ func TestColdPortalCooldownSaveParity(t *testing.T) {
 	if err := os.WriteFile(coldPortalPlayerFile(source), raw.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-
-	startOfficial := func(t *testing.T, from string) (string, string, func()) {
-		t.Helper()
-		p, ok := freePort()
-		if !ok {
-			t.Skip("loopback unavailable")
-		}
-		dir := t.TempDir()
-		world := filepath.Join(dir, "world")
-		copyColdPortalWorld(t, from, world)
-		address, stop := startVanillaInDir(t, jar, p, props, ops, dir)
-		return address, world, stop
-	}
-
-	t.Run("official-cold", func(t *testing.T) {
-		address, _, stop := startOfficial(t, source)
-		defer stop()
-		checkColdPortalJoin(t, ctx, address, initial, seededCooldown)
-	})
-
-	t.Run("go-cold-and-official-readback", func(t *testing.T) {
-		world := filepath.Join(t.TempDir(), "world")
-		copyColdPortalWorld(t, source, world)
-		runtime, address, stop := nativeSavePublicServer(t, world)
-		defer stop()
-		d := checkColdPortalJoin(t, ctx, address, initial, seededCooldown)
-		moved := [3]float64{0.75, initial[1], initial[2]}
-		if err := d.client.Move(moved[0], moved[1], moved[2], coldPortalYaw, coldPortalPitch, true); err != nil {
-			t.Fatal(err)
-		}
-		checkFallSavePose(t, d, "Go accepted move", moved, "if block ~ ~ ~ minecraft:air")
-		if err := runtime.SaveWorld(); err != nil {
-			t.Fatal(err)
-		}
-		remaining := checkColdPortalSave(t, world, moved, seededCooldown)
-
-		// Copy the completed public flush before disconnect writes again.
-		address, readbackWorld, stopOfficial := startOfficial(t, world)
-		defer stopOfficial()
-		_ = d.client.Close()
-		stop()
-		official := checkColdPortalJoin(t, ctx, address, moved, remaining)
-		movingBorderReply(t, official.command("save-all flush"), "commands.save.success")
-		checkColdPortalSave(t, readbackWorld, moved, remaining)
-	})
+	return source, initial
 }
 
 func coldPortalPlayerFile(world string) string {

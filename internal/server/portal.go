@@ -227,7 +227,7 @@ func (s *Server) travelNetherPortal(sess *Session, feet world.Pos) {
 	// applies to non-player travelers (a ridden vehicle defers to its
 	// player passenger).
 	sess.portalCooldownTicks = playerPortalCooldown
-	s.changeDimensionFacing(sess, dst, ax, ay, az, yaw+turn, pitch, true, turn, -1)
+	s.changeDimensionFacing(sess, dst, ax, ay, az, yaw+turn, pitch, true, turn)
 	if cur.name == dimNether && sess.portalEntrySet {
 		dx := ax - sess.portalEntryX
 		dz := az - sess.portalEntryZ
@@ -267,6 +267,6 @@ func (s *Server) runExecuteTeleport(player string, d *dimension, args []string) 
 	if err != nil {
 		return "Invalid z: " + coords[2]
 	}
-	s.changeDimension(ts, d, x, y, z, 0)
+	s.changeDimension(ts, d, x, y, z)
 	return fmt.Sprintf("Teleported %s to %s %.2f %.2f %.2f", target, d.name, x, y, z)
 }

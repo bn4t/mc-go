@@ -315,7 +315,8 @@ func TestChunkPumpDimensionHopKeepsOldBatchBeforeRespawn(t *testing.T) {
 		if err := s.pumpChunks(sess); err != nil {
 			t.Fatal(err)
 		}
-		s.changeDimension(sess, destination, .5, 33, .5, 10)
+		sess.portalCooldownTicks = playerPortalCooldown
+		s.changeDimension(sess, destination, .5, 33, .5)
 		var marker protocol.Buffer
 		marker.Long(123)
 		if err := sess.write(IDPlayKeepAliveCB, marker.Bytes()); err != nil {

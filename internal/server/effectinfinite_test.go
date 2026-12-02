@@ -115,7 +115,7 @@ func TestInfiniteEffectBodyClockLifecycle(t *testing.T) {
 		p.entityTicks = 137
 		p.infiniteEffectAge, p.infiniteEffectAgeSet = 137, true
 		p.effects = map[int32]mobEffectInst{effectRegeneration: {expiry: -1}}
-		s.changeDimension(p, s.dims[dimNether], .5, 64, .5, 0)
+		s.changeDimension(p, s.dims[dimNether], .5, 64, .5)
 		if p.entityTicks != 137 || !p.infiniteEffectAgeSet || p.effects[effectRegeneration].expiry != -1 {
 			t.Fatal("dimension transfer replaced current body clock")
 		}

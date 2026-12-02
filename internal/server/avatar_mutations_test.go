@@ -54,7 +54,7 @@ func TestSharedAvatarFeedTracksLegacyJavaMutations(t *testing.T) {
 		assertAvatarFeedEmpty(t, observer)
 		return state
 	}
-	state := check("dimension", func() { s.changeDimension(sess, s.dims[dimNether], .5, 40, .5, 0) })
+	state := check("dimension", func() { s.changeDimension(sess, s.dims[dimNether], .5, 40, .5) })
 	if state.Dimension != dimNether || state.Pose.Y != 40 {
 		t.Fatalf("dimension transition was not atomic: %+v", state)
 	}
