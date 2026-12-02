@@ -51,7 +51,7 @@ in the relevant row or progress entry.
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. `TestWorldEffectiveDeathRespawnParity` checks physical fallback and the ordered arrival group on bedless death. `TestForcedPersonalSpawnParity` checks forced-point obstruction and typed persistence with a raw world spawn outside the border. `TestWorldEffectiveEndReturnParity` checks the bedless return against the effective default and verifies the raw world record. `TestConfiguredForcedEndReturnParity` verifies forced-point persistence through the first credits return and a later portal exit. `TestBedPersonalEndReturnParity` checks the current pose, credits flag and bed record on each flush. `TestNetherAnchorEndReturnParity` verifies the player record, Nether region charge and saved pose on both exits. Forced anchors, removed Nether anchors, additional bed and anchor terrain, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. `TestNetherRespawnAnchorSaveHandoffParity` decodes the Nether anchor and stand-up terrain across both save directions. Full schema, unknown-field preservation and lifecycle coverage remain open. |
-| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. `TestBedPersonalSpawnParity` verifies the typed non-forced head record, angle updates, retention and clearing. `TestNetherRespawnAnchorParity` checks typed anchor records, ordinary charge consumption, forced charges and depleted fallback. `TestNetherRespawnAnchorSaveHandoffParity` verifies the saved anchor record and cold Nether pose in both directions. `TestFractionalPlayerNativeSaveParity` verifies exact rotation, health and XP progress in the packets, live player state and typed files across both save directions. `TestFractionalFoodNativeSaveParity` verifies exact food saturation and exhaustion through the same two-way handoff. The remaining player fields and companion files stay open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. `TestBedPersonalSpawnParity` verifies the typed non-forced head record, angle updates, retention and clearing. `TestNetherRespawnAnchorParity` checks typed anchor records, ordinary charge consumption, forced charges and depleted fallback. `TestNetherRespawnAnchorSaveHandoffParity` verifies the saved anchor record and cold Nether pose in both directions. `TestFractionalPlayerNativeSaveParity` verifies exact rotation, health and XP progress in the packets, live player state and typed files across both save directions. `TestFractionalFoodNativeSaveParity` verifies exact food saturation and exhaustion through the same two-way handoff. `TestFractionalAbsorptionNativeSaveParity` verifies fractional absorption, saved effect and effective cap in both directions. The remaining player fields and companion files stay open. |
 
 ## Runtime verification
 
@@ -397,8 +397,8 @@ the documentation in the same change as the behavior it describes.
   XP, health, food and statistics restore on rejoin. Native player files now
   retain raw attributes/permanent modifiers, active-effect lifetimes and walking
   speed with real cross-server restart controls. Native cold saves also retain
-  fractional rotation, health, XP progress, food saturation and exhaustion in
-  both directions. Full ability and effect mechanics and exhaustive field
+  fractional rotation, health, absorption, XP progress, food saturation and
+  exhaustion in both directions. Full ability and effect mechanics and exhaustive field
   coverage remain partial.
 
 ### Server
@@ -22887,8 +22887,8 @@ the anchor save candidate. The official → Go → official fixture passed
 under race with the same flushed state at both handoffs. The focused codec,
 position and metadata save controls passed under race. Build, both vet modes,
 formatting and both blackbox build modes passed. The fractional food slice
-below verifies saturation and exhaustion. Fractional absorption and fall
-distance still need focused cold-save coverage.
+below verifies saturation and exhaustion. The absorption follow-up verifies
+that field. Fall distance still needs focused cold-save coverage.
 
 ```sh
 go test -race ./internal/server -count=3 \
@@ -23001,7 +23001,8 @@ with the two-field codec change and exact tagged fixture.
 Build, both vet modes, changed-file formatting and both blackbox build modes
 passed. The floating-field codec, exhaustion boundary and Peaceful food
 controls passed three times.
-Fractional absorption, fall distance and other player fields remain open.
+The absorption follow-up verifies the fractional absorption field. Fall
+distance and other player fields remain open.
 
 ```sh
 go test ./internal/server -count=3 \
@@ -23090,4 +23091,27 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(NetherAnchorEndReturnParity|BedPersonalEndReturnParity|ConfiguredForcedEndReturnParity)$'
+```
+
+## Slice — fractional absorption on native cold join (2026-12-02)
+
+- **Measured** Official 26.2 gave an Adventure player infinite Absorption I at full health. After a fenced player-frame interval the measured 1.25 damage reduced the pool from 4 to 2.75. The stopped file carried TagFloat `AbsorptionAmount=2.75` (bits `0x40300000`), TagFloat Health 20, the active effect and a permanent +4 modifier on base max absorption zero. The pinned `a0c23a7` Go build restored 2.0 and flushed that truncated value at a new position. The effect and effective cap of 4 survived the baseline.
+- **Implemented** Decode `AbsorptionAmount` through the existing finite float reader, with zero as the missing-value default.
+- **Pinned** `TestFractionalAbsorptionNativeSaveParity` verifies the exact copied input, live pool, effect and cap on the cold Go join. It moves to `(6.5,-60,0.5)`, verifies the typed public flush and copies it before logout. A fresh official process confirms the new Sync Position, saved angles and live values from that same flush.
+
+The exact tagged fixture SHA-256 was
+`b4dcc1c0b5278d903eee852902ce464e6d5685447de0f7e87305e0223e572e30`.
+The immutable `a0c23a7` baseline reproduced the loss under race. The
+candidate passed the complete official → Go → official handoff under
+race. Build, both vet modes, formatting and both blackbox build modes
+passed on the integrated sources. A separate cold-join capture found official self absorption metadata
+and a max-absorption attribute packet. Both were absent from the Go capture
+through two admitted player frames. The cold effect flags also differed.
+Those wire cases, fall distance and other player fields remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestFractionalAbsorptionNativeSaveParity$'
 ```

@@ -242,7 +242,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = playerDatFloat(root["Health"], 20)
-	p.Absorb = float32(nbtNumberOr(root["AbsorptionAmount"], 0))
+	p.Absorb = playerDatFloat(root["AbsorptionAmount"], 0)
 	p.Food = int32(nbtNumberOr(root["foodLevel"], 20))
 	p.Saturation = playerDatFloat(root["foodSaturationLevel"], 5)
 	p.Exhaustion = playerDatFloat(root["foodExhaustionLevel"], 0)
