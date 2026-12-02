@@ -359,6 +359,11 @@ func vanillaConsole(t *testing.T, jar string, port int, extra, files map[string]
 // Files may name subdirectories; they are created as needed.
 func startVanillaInDir(t *testing.T, jar string, port int, extra, files map[string]string, dir string) (string, func()) {
 	t.Helper()
+	return startVanillaWithProbe(t, jar, port, extra, files, dir, probeStatus)
+}
+
+func startVanillaWithProbe(t *testing.T, jar string, port int, extra, files map[string]string, dir string, ready func(string) bool) (string, func()) {
+	t.Helper()
 	if dir == "" {
 		dir = t.TempDir()
 	}
@@ -384,7 +389,7 @@ func startVanillaInDir(t *testing.T, jar string, port int, extra, files map[stri
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
-		if probeStatus(addr) {
+		if ready(addr) {
 			return addr, stop
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -407,12 +412,17 @@ func startMcGo(t *testing.T, port int) string {
 // skip rather than silently running a different configuration.
 func startMcGoCfg(t *testing.T, port int, mutate func(*server.Server)) string {
 	t.Helper()
+	return startMcGoWithProbe(t, port, mutate, probeStatus)
+}
+
+func startMcGoWithProbe(t *testing.T, port int, mutate func(*server.Server), ready func(string) bool) string {
+	t.Helper()
 	if target := os.Getenv(targetProp); target != "" {
 		if mutate != nil {
 			t.Skipf("%s mode: %s needs in-process mc-go configuration", targetProp, t.Name())
 		}
-		if !probeStatus(target) {
-			t.Fatalf("%s=%s did not answer a status ping", targetProp, target)
+		if !ready(target) {
+			t.Fatalf("%s=%s did not pass the readiness probe", targetProp, target)
 		}
 		return target
 	}
@@ -437,7 +447,7 @@ func startMcGoCfg(t *testing.T, port int, mutate func(*server.Server)) string {
 	// A generated world finds its spawn before it listens.
 	deadline := time.Now().Add(180 * time.Second)
 	for time.Now().Before(deadline) {
-		if probeStatus(addr) {
+		if ready(addr) {
 			return addr
 		}
 		time.Sleep(100 * time.Millisecond)

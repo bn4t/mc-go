@@ -479,7 +479,7 @@ on first start. A saved world’s valid generator seed, including zero, takes
 precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
-`motd`, `max-players`, `hide-online-players`, `online-mode`, `accepts-transfers`,
+`motd`, `max-players`, `enable-status`, `hide-online-players`, `online-mode`, `accepts-transfers`,
 `network-compression-threshold`,
 `gamemode`, `difficulty`, the view/simulation distances,
 `region-file-compression` (deflate/none/lz4 region record codec),
@@ -488,9 +488,10 @@ three codecs are verified to open in the real server, including chunks
 large enough for the external `.mcc` side files.
 Command-line flags still win over it.
 
-`hide-online-players=true` hides the server-list sample while keeping the
-online count and player limit. Players who disable server listings appear
-anonymously in a visible sample.
+`enable-status=false` turns off server-list status and ping. Players can
+still connect normally. `hide-online-players=true` hides the sample while
+keeping the online count and player limit. Players who disable server
+listings appear anonymously in a visible sample.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.

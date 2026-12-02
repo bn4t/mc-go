@@ -35,6 +35,8 @@ type Server struct {
 	Addr            string
 	MOTD            string
 	MaxPlayers      int
+	// EnableStatus allows the Java Status handshake. New enables it by default.
+	EnableStatus bool
 	// HideOnlinePlayers omits the player sample from the Java status response.
 	HideOnlinePlayers bool
 	statusFavicon     string // initialized before the runtime accepts connections
@@ -438,6 +440,7 @@ func New(addr string) *Server {
 		Addr:             addr,
 		MOTD:             MOTD,
 		MaxPlayers:       MaxPlayers,
+		EnableStatus:     true,
 		SpawnProtection:  16,
 		KeepAliveEvery:   10 * time.Second,
 		KeepAliveTimeout: 30 * time.Second,

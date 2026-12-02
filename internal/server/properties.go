@@ -368,6 +368,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			return nil
 		}},
 		{"motd", func(v string) error { s.MOTD = v; return nil }},
+		{"enable-status", func(v string) error { s.EnableStatus = strings.EqualFold(v, "true"); return nil }},
 		{"hide-online-players", func(v string) error { s.HideOnlinePlayers = strings.EqualFold(v, "true"); return nil }},
 		{"max-players", func(v string) error { s.MaxPlayers = atoi(v, 20); return nil }},
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
