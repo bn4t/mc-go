@@ -1112,6 +1112,10 @@ is enabled. A disabled transfer receives a Login Disconnect before Login Start.
 The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves
 the first valid status reply when a client sends consecutive frames together.
+The status JSON carries a literal MOTD string and keeps online and maximum
+player counts when `hide-online-players` is enabled. Empty and hidden samples
+are omitted. Client Information from Configuration or Play controls whether
+the sample includes a player's identity or the anonymous entry.
 
 The public [`conformance`](conformance/README.md) runner and
 `cmd/mc-conformance` use declarative endpoint/version/capability manifests,

@@ -34,6 +34,16 @@ type statusJSON struct {
 
 func fetchStatus(t *testing.T, addr string) statusJSON {
 	t.Helper()
+	js := fetchStatusBody(t, addr)
+	var v statusJSON
+	if err := json.Unmarshal([]byte(js), &v); err != nil {
+		t.Fatalf("%s: bad status json %q: %v", addr, js, err)
+	}
+	return v
+}
+
+func fetchStatusBody(t *testing.T, addr string) string {
+	t.Helper()
 	c, pr, pw := client(t, addr)
 	defer c.Close()
 	if err := handshake(pw, server.NextStatus); err != nil {
@@ -46,15 +56,12 @@ func fetchStatus(t *testing.T, addr string) statusJSON {
 	if err != nil || resp.ID != server.IDStatusResponse {
 		t.Fatalf("%s: status resp = %#x, err %v", addr, resp.ID, err)
 	}
-	js, err := protocol.NewPacketReader(resp.Data).String()
-	if err != nil {
-		t.Fatalf("%s: status string: %v", addr, err)
+	r := protocol.NewPacketReader(resp.Data)
+	js, err := r.String()
+	if err != nil || r.Remaining() != 0 {
+		t.Fatalf("%s: status string: %v, trailing bytes %d", addr, err, r.Remaining())
 	}
-	var v statusJSON
-	if err := json.Unmarshal([]byte(js), &v); err != nil {
-		t.Fatalf("%s: bad status json %q: %v", addr, js, err)
-	}
-	return v
+	return js
 }
 
 func TestStatusParity(t *testing.T) {

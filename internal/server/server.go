@@ -35,6 +35,8 @@ type Server struct {
 	Addr            string
 	MOTD            string
 	MaxPlayers      int
+	// HideOnlinePlayers omits the player sample from the Java status response.
+	HideOnlinePlayers bool
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).

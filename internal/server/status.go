@@ -20,16 +20,16 @@ type statusResponse struct {
 	Players struct {
 		Max    int            `json:"max"`
 		Online int            `json:"online"`
-		Sample []statusSample `json:"sample"`
+		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
-	Description map[string]string `json:"description"`
+	Description string `json:"description"`
 }
 
 // sampleLimit matches vanilla's cap on the status player sample.
 const sampleLimit = 12
 
-// onlineSample lists up to 12 logged-in players (name + dashed UUID),
-// like vanilla's status response.
+// onlineSample lists up to 12 players and anonymizes players who have
+// not allowed server listings through Client Information.
 func (s *Server) onlineSample() []statusSample {
 	var out []statusSample
 	s.sessions.Range(func(_, v any) bool {
@@ -39,6 +39,13 @@ func (s *Server) onlineSample() []statusSample {
 		}
 		name := sess.getName()
 		if name == "" {
+			return true
+		}
+		sess.infoMu.Lock()
+		allow := sess.info.AllowServerListings
+		sess.infoMu.Unlock()
+		if !allow {
+			out = append(out, statusSample{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"})
 			return true
 		}
 		out = append(out, statusSample{Name: name, ID: dashUUID(sess.getUUID())})
@@ -82,8 +89,10 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
 	resp.Players.Online = s.OnlineCount()
-	resp.Players.Sample = s.onlineSample()
-	resp.Description = map[string]string{"text": s.MOTD}
+	if !s.HideOnlinePlayers {
+		resp.Players.Sample = s.onlineSample()
+	}
+	resp.Description = s.MOTD
 	b, _ := json.Marshal(resp)
 	return string(b)
 }

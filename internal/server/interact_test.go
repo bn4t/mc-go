@@ -108,7 +108,7 @@ func TestClientInfoParsed(t *testing.T) {
 	sess.infoMu.Lock()
 	info := sess.info
 	sess.infoMu.Unlock()
-	if info.Locale != "en_US" || info.ViewDistance != 12 || !info.ChatColors || info.MainHand != 1 {
+	if info.Locale != "en_US" || info.ViewDistance != 12 || !info.ChatColors || info.MainHand != 1 || !info.AllowServerListings {
 		t.Fatalf("info = %+v", info)
 	}
 }
