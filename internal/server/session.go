@@ -690,6 +690,7 @@ func (s *Server) handleConn(c net.Conn) {
 		server: s,
 		conn:   c,
 		done:   make(chan struct{}),
+		info:   clientInfo{Locale: "en_us"},
 	}
 	sess.playerRecord.java, sess.playerRecord.core = sess, s
 	sess.initOutbound()

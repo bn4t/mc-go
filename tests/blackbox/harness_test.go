@@ -70,11 +70,25 @@ func requireBlackboxCfg(t *testing.T, vanillaProps map[string]string, mcgo func(
 
 func blackboxProperties(t *testing.T, settings string) func(*server.Server) {
 	t.Helper()
+	return blackboxPropertiesWithFiles(t, settings, nil)
+}
+
+func blackboxPropertiesWithFiles(t *testing.T, settings string, files map[string]string) func(*server.Server) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.properties")
 	base := "online-mode=false\nlevel-type=minecraft:flat\nlevel-seed=1\n"
 	if err := os.WriteFile(path, []byte(base+settings), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	for name, body := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	props, err := server.LoadServerProperties(path)
 	if err != nil {

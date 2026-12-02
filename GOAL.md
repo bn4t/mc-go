@@ -46,7 +46,7 @@ in the relevant row or progress entry.
 | --- | --- | --- |
 | Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestStatusSampleRefreshParity` covers reuse, refresh and snapshot capture. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication and additional framing boundaries remain open. |
-| Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional keepalive error cases, pack cases, custom registry and tag payloads and reconfiguration remain open. |
+| Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Saved spawn dimensions and other supplementary saved data remain open. |
@@ -72,7 +72,7 @@ the documentation in the same change as the behavior it describes.
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
 - [~] Configuration includes known packs, feature flags, registry data, tags,
-      configured resource packs and initial keepalives.
+      code of conduct, configured resource packs and initial keepalives.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: no play route remains
       explicitly assigned to ignoreServerbound. Structure, jigsaw, test-block
@@ -83,13 +83,12 @@ the documentation in the same change as the behavior it describes.
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
 - [x] Encryption / online mode
-- [x] Cookie / transfer / dialog / code-of-conduct packets.
+- [~] Cookie / transfer / dialog / code-of-conduct packets.
       /transfer writes play transfer (host + port); /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
-      Vanilla emits no cookie_request/store_cookie and no
-      code_of_conduct packets under the default datapack, so there is
-      nothing else on the wire to pin.
+      The configured conduct prompt and acknowledgment have a differential
+      pin. Cookie request and storage flows remain open.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -21987,3 +21986,20 @@ cd tests/blackbox
 GOMAXPROCS=1 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
 GOMAXPROCS=4 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
 ```
+
+## Slice — localized Java code of conduct (2026-12-02)
+
+- **Measured** Official 26.2 sent a localized conduct string after registries and tags and before the configured resource pack. It selected the latest mixed-case Client Information locale and used `en_us.txt` for an unknown locale. The fixture observed CRLF normalization, removal of the final line terminator and stripping of legacy formatting. The server issued a keepalive while acceptance was held and released the pack after the empty acknowledgment. Baseline `40ee333` sent the pack first. Factual inspection used `DedicatedServer`, `ServerConfigurationPacketListenerImpl`, `ServerCodeOfConductConfigurationTask` and the packet and text codecs.
+- **Implemented** Load immediate UTF-8 `.txt` files when `enable-code-of-conduct` is enabled. Lowercase locale keys, reject invalid text, and cache the encoded body once per locale. Fallback selects English or the first file in directory order. The Configuration reader waits for acceptance while handling keepalives. Status and conduct share the bounded Java UTF-16-length string encoder.
+- **Pinned** The TCP fixture rejects an offer or Finish before conduct acceptance, checks localized and fallback text, and reaches Join after declining the optional pack. It uses a keepalive packet as the hold barrier. The startup test covers a missing directory, ignored extensions, normalization, fallback without English and invalid UTF-8. The configured text and URL are synthetic. The fixture does not download the pack. The named differential, race and status-string tests passed, along with build, vet, changed-code formatting and both blackbox build modes.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Configuration(CodeOfConduct|ResourcePack|KeepAlive)Parity|StatusStringLengthParity|PortableConformance(Profile|Vanilla))$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(CodeOfConductStartupFiles|ConfigurationKeepAliveWaitsForWriteReceipt|LoginJoinFlow|Java775ConfigurationMatchesCapturedManifest|PacketIDConstantsMatchOfficialReport|VersionTableMatchesConstants)$' -count 3
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestConfigurationCodeOfConductParity$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8. Out-of-phase acceptance,
+malformed acknowledgment disconnects and oversized prompt behavior remain open.

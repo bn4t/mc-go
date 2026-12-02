@@ -25,6 +25,8 @@ type ProtoIDs struct {
 	ConfigDisconnect       int32
 	ConfigKeepAliveCB      int32
 	ConfigKeepAliveSB      int32
+	ConfigCodeOfConduct    int32
+	ConfigAcceptConduct    int32
 	ConfigFinish           int32
 	ConfigFinishAck        int32
 
@@ -230,6 +232,8 @@ var supportedVersions = []Version{
 			ConfigDisconnect:       IDConfigDisconnect,
 			ConfigKeepAliveCB:      IDConfigKeepAliveCB,
 			ConfigKeepAliveSB:      IDConfigKeepAliveSB,
+			ConfigCodeOfConduct:    IDConfigCodeOfConduct,
+			ConfigAcceptConduct:    IDConfigAcceptCodeOfConduct,
 			ConfigFinish:           IDConfigFinish,
 			ConfigFinishAck:        IDConfigFinishAck,
 

@@ -100,7 +100,7 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 //  1. brand plugin message, feature flags, known packs selection
 //  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
-//  4. update tags, then wait for the configured resource pack if any
+//  4. update tags, then run the configured conduct and resource pack tasks
 //  5. Finish Configuration; wait for the ack -> Play
 //
 // Client Information can arrive at either stage before the finish ack.
@@ -130,6 +130,9 @@ func (s *Server) handleConfig(sess *Session) {
 		return
 	}
 	if err := s.sendUpdateTags(sess); err != nil {
+		return
+	}
+	if s.codeOfConduct != nil && !s.codeOfConduct.configure(sess, &keepAlive) {
 		return
 	}
 	if s.resourcePack != nil && !s.resourcePack.configure(sess, &keepAlive) {

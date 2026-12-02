@@ -4,11 +4,29 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"unicode/utf16"
 )
 
 var ErrStringTooLong = errors.New("string too long")
 
 const MaxStringLen = 32767
+
+// EncodeJavaString encodes valid UTF-8 with a byte-length prefix and the
+// Java limit of MaxStringLen UTF-16 units. A string over the limit returns nil.
+func EncodeJavaString(text []byte) []byte {
+	if len(text) > MaxStringLen {
+		units := 0
+		for _, r := range string(text) {
+			units += utf16.RuneLen(r)
+			if units > MaxStringLen {
+				return nil
+			}
+		}
+	}
+	size := int32(len(text))
+	payload := make([]byte, 0, VarIntLen(size)+len(text))
+	return append(AppendVarInt(payload, size), text...)
+}
 
 func WriteString(w io.Writer, s string) error {
 	if len(s) > MaxStringLen {

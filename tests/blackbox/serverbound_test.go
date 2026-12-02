@@ -57,8 +57,12 @@ func sendClientInformationVD(t *testing.T, pw *protocol.Writer, viewDist byte) {
 }
 
 func clientInformationBody(viewDist byte) []byte {
+	return localizedClientInformationBody("en_us", viewDist)
+}
+
+func localizedClientInformationBody(locale string, viewDist byte) []byte {
 	var b protocol.Buffer
-	b.String("en_us")
+	b.String(locale)
 	b.Byte(viewDist) // view distance
 	b.VarInt(0)      // chat mode: enabled
 	b.Bool(true)     // chat colors

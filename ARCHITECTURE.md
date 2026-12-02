@@ -389,6 +389,13 @@ name in wire ID order. Other selections receive the full payloads. Server
 datapacks apply their additions and overrides after this choice, so those
 entries carry their own payloads even when they replace a core entry.
 
+An enabled code of conduct loads localized files at startup and caches the
+encoded text. After reading known packs and sending registries and tags, the
+server selects a prompt using the latest Client Information. The same
+Configuration reader handles keepalives while waiting for an empty acceptance
+packet. Acceptance releases the next task, including any configured resource
+pack.
+
 A configured server resource pack is offered after registry data and tags.
 The server builds the offer once when applying properties and shares the
 immutable payload across session writers. The Configuration reader waits

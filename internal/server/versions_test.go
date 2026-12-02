@@ -25,6 +25,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"ConfigResourcePackPush": IDConfigResourcePackPush, "ConfigResourcePack": IDConfigResourcePack,
 		"ConfigDisconnect":  IDConfigDisconnect,
 		"ConfigKeepAliveCB": IDConfigKeepAliveCB, "ConfigKeepAliveSB": IDConfigKeepAliveSB,
+		"ConfigCodeOfConduct": IDConfigCodeOfConduct, "ConfigAcceptConduct": IDConfigAcceptCodeOfConduct,
 		"ConfigFinishAck": IDConfigFinishAck,
 		"PlayJoinGame":    IDPlayJoinGame, "PlaySyncPos": IDPlaySyncPos,
 		"PlayDisconnect": IDPlayDisconnect, "PlayChunkData": IDPlayChunkData,

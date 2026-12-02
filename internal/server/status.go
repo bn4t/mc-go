@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"math/rand/v2"
 	"time"
-	"unicode/utf16"
 
 	"mc-go/internal/protocol"
 )
@@ -110,24 +109,6 @@ func (s *Server) statusResponseFor(requested int32) statusResponse {
 	return resp
 }
 
-func encodeStatusJSON(body []byte) []byte {
-	// The JSON is valid UTF-8. Count UTF-16 units only when the byte
-	// length alone does not establish that it fits.
-	if len(body) > protocol.MaxStringLen {
-		units := 0
-		for _, ch := range string(body) {
-			units += utf16.RuneLen(ch)
-			if units > protocol.MaxStringLen {
-				return nil
-			}
-		}
-	}
-	size := int32(len(body))
-	payload := make([]byte, 0, protocol.VarIntLen(size)+len(body))
-	payload = protocol.AppendVarInt(payload, size)
-	return append(payload, body...)
-}
-
 func (s *Server) handleStatus(sess *Session, response statusResponse) {
 	// A terminating packet can arrive in the same read burst as a
 	// valid status request. Finish any response already queued.
@@ -144,7 +125,7 @@ func (s *Server) handleStatus(sess *Session, response statusResponse) {
 				return
 			}
 			body, _ := json.Marshal(response)
-			payload := encodeStatusJSON(body)
+			payload := protocol.EncodeJavaString(body)
 			if payload == nil {
 				return
 			}

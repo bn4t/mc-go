@@ -508,6 +508,14 @@ disables compression. After Set Compression, mc-go compresses outbound
 packets whose body, including the packet ID, meets or exceeds the threshold.
 Zero compresses every outbound packet after negotiation.
 
+To require a code of conduct, set `enable-code-of-conduct=true` and put
+UTF-8 `.txt` files in `codeofconduct/` under `-server-dir` or beside the
+properties file. Name each file for its client locale, such as `en_us.txt`.
+The server falls back to `en_us.txt` and then to the first `.txt` file in
+directory order. The client must accept the text before Configuration
+continues. The server normalizes line endings and strips legacy formatting
+codes. An empty folder skips the prompt.
+
 Set `resource-pack` to the client download URL to offer a pack during
 Java Configuration. Set `resource-pack-sha1` to the pack's SHA-1, and
 optionally set `resource-pack-id` to a UUID and `resource-pack-prompt` to a
