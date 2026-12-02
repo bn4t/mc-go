@@ -111,7 +111,8 @@ func (s *Server) sendSavedPlayerEffects(sess *Session) {
 			remaining = -1
 		}
 		body.VarInt(int32(remaining))
-		body.Byte(potionStoredFlags(inst))
+		// Joining restores the effect immediately on the client.
+		body.Byte(potionStoredFlags(inst) &^ 0x08)
 		_ = sess.writeMobEffect776(body.Bytes(), false)
 	}
 }

@@ -1178,8 +1178,10 @@ player file. The writer stores these values as float tags and keeps food level,
 experience level and total as integers. Fall distance retains double precision
 in the player snapshot and native file.
 
-A cold join with restored absorption sends the saved effects and the player's
-own absorption metadata before health, experience and the first chunk batch.
+Cold joins send saved effects before the opening attributes, health and first
+chunk batch. These effect updates preserve ambient, particle and icon flags
+and apply immediately on the client with the blend bit clear. Saved absorption
+also sends the player's own absorption metadata before health and experience.
 A saved dirty max-absorption instance is sent with the other restored dirty
 attributes in that opening group.
 

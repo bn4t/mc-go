@@ -148,10 +148,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
 	syncAbsorptionCap := player.AttrsDirty["max_absorption"]
-	restoreAbsorption := sess.absorb != 0 || syncAbsorptionCap
-	if restoreAbsorption {
-		s.sendSavedPlayerEffects(sess)
-	}
+	s.sendSavedPlayerEffects(sess)
 	if err := s.sendContainerContent(sess); err != nil {
 		return false
 	}
@@ -196,9 +193,6 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		}
 	} else if err := s.sendUpdateAttributes(sess); err != nil {
 		return false
-	}
-	if !restoreAbsorption {
-		s.sendSavedPlayerEffects(sess)
 	}
 	// Remote-player visibility: everyone already online spawns for the
 	// joiner right after their tab-list rows arrive, along with their
