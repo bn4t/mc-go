@@ -1136,9 +1136,9 @@ the native world directory if the first path has no regular file. A valid
 invalid selected file leaves the favicon absent. If the icon alone exceeds
 the status string limit, startup validates it through the file and retains
 an overflow flag. Otherwise the Status handler checks the full serialized
-response against the current 32,767-byte string cap before queuing it.
-On overflow the request connection closes. Standalone ping and ordinary
-login still work.
+response against the 32,767 UTF-16 code unit limit before queuing it. The
+VarInt prefix gives the UTF-8 byte length. On overflow the request
+connection closes. Standalone ping and ordinary login still work.
 
 The public [`conformance`](conformance/README.md) runner and
 `cmd/mc-conformance` use declarative endpoint/version/capability manifests,

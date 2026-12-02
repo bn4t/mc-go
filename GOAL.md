@@ -44,7 +44,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh and additional framing boundaries, including multibyte status JSON near the string limit, remain open. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh and additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21564,12 +21564,32 @@ The differential run used Temurin 25.0.5+8.
 
 The new fixture uses a synthetic PNG and ordinary offline login for
 readiness. The 26.2 status codec declares a 32,767 UTF-16-unit limit.
-mc-go still uses its general 32,767-byte packet string limit in this
-path. The measured ASCII cases agree. Multibyte JSON near the boundary
-remains open.
+This revision used the general 32,767-byte packet string limit. See
+[multibyte status string limits](#slice--multibyte-status-string-limits-2026-12-02)
+for the exact-boundary verification and fix.
 
 ```sh
 MCGO_BLACKBOX=1 go test ./tests/blackbox -count 1 -run '^Test(OversizedStatusFaviconParity|ServerStatusFaviconParity|StatusSessionLifecycleParity|StatusVisibilityParity|DisabledStatusParity|ParallelStatus)$'
+GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(StatusClosesWhenResponseOverflowsString|StatusPing|JavaStatusSelectsAdmittedHandshakeProfile|OnlineCountExcludesStatusProbes)$'
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The fixtures use Go 1.27.3 and Temurin 25.0.5+8.
+
+## Slice — multibyte status string limits (2026-12-02)
+
+- **Measured** Official 26.2 sent 98,119 bytes of JSON for a three-byte BMP fixture and 65,443 for a supplementary-character fixture. Both filled the 32,767 UTF-16 code unit limit. Adding one ASCII unit to the supplementary fixture closed the connection before any reply bytes. Baseline `61f79b4` closed on both valid responses as well.
+- **Implemented** Check the complete serialized JSON in UTF-16 code units. Prefix the original UTF-8 bytes with their byte length. Responses at or below 32,767 bytes fit without a character scan. The change is specific to the Java Status response.
+- **Pinned** Both servers sent the complete MOTD and the expected UTF-8 byte lengths at the limit, and both closed one unit over. The ordinary status, visibility, session lifecycle, oversized favicon, parallel query and portable conformance tests passed. Build, vet, formatting, protocol and conformance unit tests, both blackbox build modes and three four-core race runs passed.
+
+The fixture uses a synthetic MOTD and offline login for readiness. The
+blackbox client validates the UTF-8 and the framed byte length, then
+independently checks the UTF-16 count and the complete decoded MOTD.
+It uses literal characters that do not require JSON escaping.
+
+```sh
+MCGO_BLACKBOX=1 go test ./tests/blackbox -count 1 -run '^Test(Status(StringLengthParity|Parity|SessionLifecycleParity|VisibilityParity)|OversizedStatusFaviconParity|ParallelStatus|PortableConformance(Profile|Vanilla))$'
 GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(StatusClosesWhenResponseOverflowsString|StatusPing|JavaStatusSelectsAdmittedHandshakeProfile|OnlineCountExcludesStatusProbes)$'
 ```
 

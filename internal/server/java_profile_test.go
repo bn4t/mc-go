@@ -232,7 +232,7 @@ func TestJavaStatusSelectsAdmittedHandshakeProfile(t *testing.T) {
 	t.Cleanup(s.Stop)
 	for _, requested := range []int32{775, 776, 774} {
 		var response statusResponse
-		if err := json.Unmarshal([]byte(s.buildStatusJSONFor(requested)), &response); err != nil {
+		if err := json.Unmarshal(s.buildStatusJSONFor(requested), &response); err != nil {
 			t.Fatal(err)
 		}
 		want := requested

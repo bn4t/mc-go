@@ -496,8 +496,8 @@ listings appear anonymously in a visible sample.
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the
-serialized status response exceed its string limit, the status request
-connection closes without a reply. Players can still log in.
+serialized status response exceed 32,767 UTF-16 code units, the status
+request connection closes without a reply. Players can still log in.
 
 Transfer handshakes are refused by default. With `accepts-transfers=true`,
 they enter the same login and configuration sequence as a regular connection.

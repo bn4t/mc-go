@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"time"
+	"unicode/utf16"
 
 	"mc-go/internal/protocol"
 )
@@ -76,7 +77,7 @@ func dashUUID(u [16]byte) string {
 	return string(out[:])
 }
 
-func (s *Server) buildStatusJSONFor(requested int32) string {
+func (s *Server) buildStatusJSONFor(requested int32) []byte {
 	var resp statusResponse
 	version := LatestVersion()
 	if selected, ok := NegotiateVersion(requested); ok {
@@ -92,7 +93,25 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 	resp.Description = s.MOTD
 	resp.Favicon = s.statusFavicon.uri
 	b, _ := json.Marshal(resp)
-	return string(b)
+	return b
+}
+
+func encodeStatusJSON(body []byte) []byte {
+	// The JSON is valid UTF-8. Count UTF-16 units only when the byte
+	// length alone does not establish that it fits.
+	if len(body) > protocol.MaxStringLen {
+		units := 0
+		for _, ch := range string(body) {
+			units += utf16.RuneLen(ch)
+			if units > protocol.MaxStringLen {
+				return nil
+			}
+		}
+	}
+	size := int32(len(body))
+	payload := make([]byte, 0, protocol.VarIntLen(size)+len(body))
+	payload = protocol.AppendVarInt(payload, size)
+	return append(payload, body...)
 }
 
 func (s *Server) handleStatus(sess *Session) {
@@ -110,11 +129,11 @@ func (s *Server) handleStatus(sess *Session) {
 			if sentStatus || len(p.Data) != 0 || s.statusFavicon.tooLarge {
 				return
 			}
-			var b protocol.Buffer
-			if err := protocol.WriteString(&b, s.buildStatusJSONFor(sess.clientProto.Load())); err != nil {
+			payload := encodeStatusJSON(s.buildStatusJSONFor(sess.clientProto.Load()))
+			if payload == nil {
 				return
 			}
-			if err := sess.write(IDStatusResponse, b.Bytes()); err != nil {
+			if err := sess.write(IDStatusResponse, payload); err != nil {
 				return
 			}
 			sentStatus = true

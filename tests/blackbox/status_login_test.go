@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
@@ -57,11 +58,15 @@ func fetchStatusBody(t *testing.T, addr string) string {
 		t.Fatalf("%s: status resp = %#x, err %v", addr, resp.ID, err)
 	}
 	r := protocol.NewPacketReader(resp.Data)
-	js, err := r.String()
-	if err != nil || r.Remaining() != 0 {
-		t.Fatalf("%s: status string: %v, trailing bytes %d", addr, err, r.Remaining())
+	size, err := r.VarInt()
+	if err != nil || size < 0 || int(size) != r.Remaining() {
+		t.Fatalf("%s: status string length %d, remaining %d: %v", addr, size, r.Remaining(), err)
 	}
-	return js
+	js, err := r.Read(int(size))
+	if err != nil || !utf8.Valid(js) {
+		t.Fatalf("%s: invalid UTF-8 status string: %v", addr, err)
+	}
+	return string(js)
 }
 
 func TestStatusParity(t *testing.T) {
