@@ -505,6 +505,13 @@ wall-clock deadlines for liveness.
 encoding and checks each body against the serial codec. The runtime matrix
 records one- and four-core results.
 
+`TestConcurrentPlayJoins` measures one or four simultaneous offline TCP joins
+on a flat world with a prewarmed window and view distance two. Each client
+decodes all 49 columns and reads through the final batch boundary. After
+timing ends, the fixture compares all chunk packet bodies with the observer's
+and checks that every session is still admitted. See the runtime matrix
+for results.
+
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes
 at view distance 10 in the tested flat-world fixture. This checks startup

@@ -57,9 +57,9 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing allocations and throughput for independent writers at one and four cores. End-to-end connection throughput and latency under play load remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. The buffered scalar change reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. End-to-end chunk delivery under concurrent joins remains open. |
-| Saves under load | Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Save latency and throughput under live traffic remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures a cold or warm join alongside live observers. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
+| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Native world save latency and throughput under repeatable live traffic remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
@@ -21596,3 +21596,60 @@ GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(StatusClosesWh
 Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
 The fixtures use Go 1.27.3 and Temurin 25.0.5+8.
+
+## Slice — concurrent warm play joins (2026-12-02)
+
+- **Measured** In the four-client workload, the current server completed 8.57 joins/s at one core and 25.39 joins/s at four cores. The pinned `91f28e1` baseline completed 8.74 and 25.69 joins/s respectively.
+- **Implemented** A prewarmed protocol 776 observer supplies a reference window on a fresh, flat view-distance-two server for each cohort. Release one or four new TCP clients together. Record when each client reaches its own initial attribute packet and when it decodes all 49 columns and completes the final batch.
+- **Pinned** Every measured client received the observer's complete window byte for byte with valid batch counts and a distinct entity ID. All clients remained admitted until their cohort finished. The fixture passed three race-detector runs each at one and four cores. Build, vet, formatting, both blackbox build modes, single cold/warm join responsiveness and both wire-profile movement/teleport regressions passed.
+
+The server and scripted clients share the same Go process. The production
+defaults select one encoder worker at one core and four at four cores. The
+timer covers login, configuration, play traffic, tick pacing and client
+decoding. It starts after observer warmup and ends before the reference
+body comparisons and cleanup. Cohort throughput uses the number of joins
+divided by elapsed time from release until the last ready client. These are
+short warm-join measurements. Concurrent cold joins and sustained play
+traffic remain open.
+
+Each cell summarizes ten cohorts across two five-sample sweeps with
+opposite process order. Measurements used Go 1.27.3 on AMD EPYC 9V74
+with a four-CPU quota, comparing `91f28e1` with `7b08547` plus the
+identical fixture.
+
+| `GOMAXPROCS` | Clients | Baseline ready, median (range) | Current ready, median (range) | Baseline joins/s | Current joins/s |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 108.0 ms (106.9–115.3) | 129.5 ms (111.8–522.8) | 9.26 | 7.75 |
+| 1 | 4 | 457.8 ms (430.7–545.5) | 466.6 ms (443.8–534.3) | 8.74 | 8.57 |
+| 4 | 1 | 43.6 ms (38.5–52.7) | 42.0 ms (35.1–51.8) | 22.95 | 23.86 |
+| 4 | 4 | 155.9 ms (137.1–173.3) | 157.6 ms (133.0–182.3) | 25.69 | 25.39 |
+
+In the current four-client cohort, the nearest-rank per-client 95th percentile
+across 40 joins was 475.8 ms at one core and 177.0 ms at four cores. Four of the
+first five one-core single-client samples on the current revision took
+395–523 ms. The second sweep ranged from 112 to 138 ms. Eight alternating
+fresh-process, single-client runs per revision ranged from 115 to 138 ms
+at baseline and 105 to 138 ms on the current revision. The cause of the
+first sweep's longer tail remains unverified.
+
+Run the same fixture in the current checkout and an archive of the baseline
+with `MCGO_TARGET` unset. Use separate processes for each CPU setting and
+reverse the core and revision order for the second sweep. The verbose logs
+report per-client timestamps and cohort totals.
+
+```sh
+baseline_dir=$(mktemp -d)
+git archive 91f28e1 | tar -x -C "$baseline_dir"
+cp tests/blackbox/concurrent_play_joins_test.go "$baseline_dir/tests/blackbox/"
+for cores in 1 4; do
+  for source_dir in "$baseline_dir" "$PWD"; do
+    (cd "$source_dir" && GOMAXPROCS="$cores" GOFLAGS=-buildvcs=false go test ./tests/blackbox -run '^TestConcurrentPlayJoins$' -count 5 -v)
+  done
+done
+```
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" go test -race ./tests/blackbox -run '^TestConcurrentPlayJoins$' -count 3 -timeout 4m
+done
+```
