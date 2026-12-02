@@ -1037,6 +1037,8 @@ Physical End entry and later exits set the player portal cooldown. The player
 frame refreshes a positive cooldown during portal contact and decrements it
 when the player is clear. The same session value backs live player NBT and the
 saved integer `PortalCooldown`. The first credits return clears it.
+The cross-dimension fixture verifies those fields through two physical
+entries, the first credits return and a later portal exit to the Overworld.
 For an ordinary forced personal point, both
 routes use the same feet and head clearance and arrival offset as death.
 An obstructed point uses the effective default. The first credits return
