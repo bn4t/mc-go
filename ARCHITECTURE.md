@@ -1165,7 +1165,8 @@ same presence flag. For older compact records, a nonzero Y identifies a saved
 position. Native cold loads preserve finite fractional rotation, health,
 absorption, experience progress, food saturation and exhaustion from the
 player file. The writer stores these values as float tags and keeps food level,
-experience level and total as integers.
+experience level and total as integers. Fall distance retains double precision
+in the player snapshot and native file.
 
 The per-player `respawn` record carries a dimension, block position, yaw, pitch
 and forced flag independently of the player's current position. Native saves

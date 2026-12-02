@@ -50,3 +50,33 @@ func TestPlayerDatFloatingFields(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayerDatFallDistance(t *testing.T) {
+	const precise = 0.8125 + 0x1p-26
+	for _, tc := range []struct {
+		name string
+		tag  any
+		want float64
+	}{
+		{name: "native double", tag: float64(precise), want: precise},
+		{name: "legacy float", tag: float32(0.625), want: 0.625},
+		{name: "integer", tag: int32(2), want: 2},
+		{name: "missing"},
+		{name: "nonfinite float", tag: float32(math.NaN())},
+		{name: "nonfinite double", tag: math.Inf(1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := map[string]any{}
+			if tc.tag != nil {
+				root["fall_distance"] = tc.tag
+			}
+			p := playerFromDat(root)
+			if p.FallDistance != tc.want {
+				t.Fatalf("decoded fall_distance = %.17g, want %.17g", p.FallDistance, tc.want)
+			}
+			if got := playerDatCompound(p)["fall_distance"]; got != tc.want {
+				t.Fatalf("written fall_distance = %T %v, want TagDouble %.17g", got, got, tc.want)
+			}
+		})
+	}
+}

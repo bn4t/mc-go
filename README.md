@@ -659,6 +659,7 @@ disconnects and native player-file loading synchronize remembered aliases for
 that UUID before later offline saves. Native player files preserve fractional
 rotation, health, absorption, experience progress, food saturation and
 exhaustion across cold joins in both directions between mc-go and official 26.2.
+Native player fall distance retains double precision across the same handoff.
 See [ARCHITECTURE.md](ARCHITECTURE.md#compact-world-saves) for ordering,
 shutdown and persistence boundaries.
 

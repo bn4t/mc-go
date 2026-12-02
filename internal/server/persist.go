@@ -55,7 +55,7 @@ type playerPersist struct {
 	Air            int32    `json:"air,omitempty"`
 	SleepTimer     int32    `json:"sleep_timer,omitempty"`
 	PortalCooldown int32    `json:"portal_cooldown,omitempty"`
-	FallDistance   float32  `json:"fall_distance,omitempty"`
+	FallDistance   float64  `json:"fall_distance,omitempty"`
 	SeenCredits    bool     `json:"seen_credits,omitempty"`
 	Held           int32    `json:"held,omitempty"`
 	GameMode       int32    `json:"game_mode"`
@@ -174,6 +174,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	}
 	p.Air = int32(sess.airSupply)
 	p.Absorb = sess.absorb
+	p.FallDistance = sess.fallDistance
 	p.PortalCooldown = int32(sess.portalCooldownTicks)
 	p.SeenCredits = sess.seenCredits
 	p.Flying = sess.flying
@@ -477,6 +478,7 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 		sess.airSupply = p.Air
 	}
 	sess.absorb = p.Absorb
+	sess.fallDistance = p.FallDistance
 	sess.portalCooldownTicks = int(p.PortalCooldown)
 	sess.flying = p.Flying
 	sess.fallFlying = p.FallFlying

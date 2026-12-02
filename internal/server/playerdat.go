@@ -116,7 +116,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"previousPlayerGameType":        p.PrevGameMode,
 		"seenCredits":                   boolByte(p.SeenCredits),
 		"spawn_extra_particles_on_fall": int8(0),
-		"fall_distance":                 float32(p.FallDistance),
+		"fall_distance":                 p.FallDistance,
 		"current_impulse_context_reset_grace_time": int64(0),
 		"foodLevel":           p.Food,
 		"foodSaturationLevel": p.Saturation,
@@ -250,7 +250,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Fire = int32(nbtNumberOr(root["Fire"], -20))
 	p.SleepTimer = int32(nbtNumberOr(root["SleepTimer"], 0))
 	p.PortalCooldown = int32(nbtNumberOr(root["PortalCooldown"], 0))
-	p.FallDistance = float32(nbtNumberOr(root["fall_distance"], 0))
+	if distance, ok := nbtDouble(root["fall_distance"]); ok && !badFloat(distance) {
+		p.FallDistance = distance
+	}
 	p.SeenCredits = nbtNumberOr(root["seenCredits"], 0) != 0
 	p.FallFlying = nbtTruth(root["FallFlying"])
 	p.OnGround = nbtTruth(root["OnGround"])
