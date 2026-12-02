@@ -179,8 +179,8 @@ func (s *Server) sendInitializeBorder(sess *Session) error {
 	b.Double(bd.centerX)
 	b.Double(bd.centerZ)
 	b.Double(bd.size)
-	b.Double(bd.size)
-	b.VarLong(0)                  // speed
+	b.Double(bd.targetSize())
+	b.VarLong(bd.lerp.remaining)
 	b.VarInt(maxBorderCoordinate) // portal teleport boundary
 	b.VarInt(bd.warnBlocks)
 	b.VarInt(bd.warnTimeTicks)

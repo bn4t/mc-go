@@ -982,9 +982,18 @@ Native saves capture a value copy under simulation ownership and write it with
 each dimension's other artifacts. Center, diameter, lerp target and
 damage settings use NBT doubles. Warning duration uses an NBT int and wire
 VarInt in ticks, with a 300-tick default. A saved stationary border has a zero
-NBT long duration and equal size and target. Imported moving borders retain
-the saved duration and target across saves until a size edit. Live interpolation,
-border-adjusted player spawn and older warning-time migration remain open.
+NBT long duration and equal size and target.
+
+The simulation owner advances moving borders once per admitted game tick,
+before world age increments. Each border caches its current diameter and
+holds the original segment and remaining ticks. Initialize Border and the
+detached save snapshot read that same state. Reloading starts a new segment
+at the saved diameter for the saved remainder. A timed `add` adds its delta
+to the current diameter and extends the existing remainder. An untimed `add`
+applies its result immediately. Completion replaces the moving border with
+its exact target. `/worldborder get` rounds the display and command result
+to a whole block. Command source dimensions, collision interpolation,
+border-adjusted spawn and older warning-time migration remain open.
 
 Native player and SavedData files reuse gzip writer workspaces. Each operation
 keeps its own NBT and compressed buffers. The writer releases the output buffer

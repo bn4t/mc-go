@@ -4,9 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	"mc-go/internal/server"
 )
 
 // TestWorldBorderParity pins /worldborder against the real server:
@@ -71,21 +68,19 @@ func TestWorldBorderParity(t *testing.T) {
 		`worldborder warning distance x`,
 	}
 
-	run := func(addr string) [][]string {
+	run := func(label, addr string) [][]string {
 		c, pr, pw := joinPlayBlackbox(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		drainToJoinBlackbox(t, label, pr)
+		awaitPlayReadyBlackbox(t, label, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
+		probe := &scheduledProbeBB{t: t, pw: pw, sink: sink}
+		probe.command("tick freeze")
 		var out [][]string
 		for _, cmd := range cmds {
 			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
 			var evs []string
-			for _, line := range sink.take() {
+			for _, line := range probe.command(cmd) {
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 					continue
@@ -104,12 +99,16 @@ func TestWorldBorderParity(t *testing.T) {
 				}
 			}
 			out = append(out, evs)
+			switch cmd {
+			case "worldborder set 40 5", "worldborder add 2 5":
+				probe.step(5)
+			}
 		}
 		return out
 	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
+	want := run("vanilla", targets.vanilla)
+	got := run("mc-go", targets.mcgo)
 	for i, cmd := range cmds {
 		if len(want[i]) != len(got[i]) {
 			t.Errorf("cmd %q: vanilla %v\n  mc-go %v", cmd, want[i], got[i])

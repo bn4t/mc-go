@@ -25,11 +25,50 @@ type border struct {
 	warnTimeTicks    int32
 	damagePerBlock   float64
 	damageSafeZone   float64
-	// Retain an imported moving border's remaining duration and target for
-	// native saves until a size edit replaces them. Live interpolation is
-	// not implemented by this representation.
-	savedLerpTicks  int64
-	savedLerpTarget float64
+	lerp             borderLerp
+}
+
+type borderLerp struct {
+	from, target        float64
+	duration, remaining int64
+}
+
+func (b *border) resize(target float64, ticks int64) {
+	if ticks > 0 && b.size != target {
+		b.lerp = borderLerp{from: b.size, target: target, duration: ticks, remaining: ticks}
+		return
+	}
+	b.size = target
+	b.lerp = borderLerp{}
+}
+
+func (b *border) targetSize() float64 {
+	if b.lerp.remaining > 0 {
+		return b.lerp.target
+	}
+	return b.size
+}
+
+// advanceWorldBordersOwned caches the diameter at each admitted world tick.
+func (s *Server) advanceWorldBordersOwned() {
+	s.borderMu.Lock()
+	defer s.borderMu.Unlock()
+	for _, b := range s.borders {
+		l := &b.lerp
+		if l.remaining == 0 {
+			continue
+		}
+		l.remaining--
+		if l.remaining == 0 {
+			b.resize(l.target, 0)
+			continue
+		}
+		fraction := (float64(l.duration) - float64(l.remaining)) / float64(l.duration)
+		b.size = l.target
+		if fraction < 1 {
+			b.size = l.from + float64(fraction*(l.target-l.from))
+		}
+	}
 }
 
 func defaultBorder() *border {
@@ -61,10 +100,6 @@ func (s *Server) registerWorldBorder() {
 	})
 }
 
-// wbFmt formats the border sizes/durations vanilla echoes: whole
-// numbers without decimals, else plain float text.
-func wbFmt(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-
 func (s *Server) runWorldBorder(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 1)
@@ -80,7 +115,10 @@ func (s *Server) runWorldBorder(player string, args []string) reply {
 		if len(args) > 1 {
 			return errToken("command.unknown.argument", 2)
 		}
-		return componentReply(translatable("commands.worldborder.get", wbFmt(b.size)))
+		size := int(math.Floor(b.size + 0.5))
+		r := componentReply(translatable("commands.worldborder.get", strconv.Itoa(size)))
+		r.result, r.hasResult = size, true
+		return r
 	case "center":
 		return s.runWorldBorderCenter(sender, b, dim, args)
 	case "set":
@@ -164,8 +202,12 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 		return errToken("command.unknown.argument", 4)
 	}
 	old := b.size
+	duration := int64(ticks)
 	if add {
 		v += old
+		if len(args) > 2 {
+			duration += b.lerp.remaining
+		}
 	}
 	if old == v {
 		return componentReply(commandError("commands.worldborder.set.failed.nochange"))
@@ -176,9 +218,8 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 	if v > maxBorderSize {
 		return componentReply(commandError("commands.worldborder.set.failed.big", float64(maxBorderSize)))
 	}
-	b.size = v
-	b.savedLerpTicks, b.savedLerpTarget = 0, 0
-	if ticks <= 0 {
+	b.resize(v, duration)
+	if duration <= 0 {
 		var pkt protocol.Buffer
 		pkt.Double(v)
 		s.broadcastToDim(dim, nil, LatestVersion().IDs.PlaySetBorderSize, pkt.Bytes())
@@ -188,11 +229,15 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 	var pkt protocol.Buffer
 	pkt.Double(old)
 	pkt.Double(v)
-	pkt.VarLong(int64(ticks))
+	pkt.VarLong(duration)
 	s.broadcastToDim(dim, nil, LatestVersion().IDs.PlaySetBorderLerpSize, pkt.Bytes())
-	return opsEchoReply(translatable("commands.worldborder.set.grow",
+	key := "commands.worldborder.set.grow"
+	if v < old {
+		key = "commands.worldborder.set.shrink"
+	}
+	return opsEchoReply(translatable(key,
 		strconv.FormatFloat(v, 'f', 1, 64),
-		strconv.FormatFloat(float64(ticks)*0.05, 'f', 2, 64)))
+		strconv.FormatFloat(float64(duration)/20, 'f', 2, 64)))
 }
 
 // runWorldBorderDamage implements /worldborder damage amount|buffer

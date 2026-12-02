@@ -58,19 +58,15 @@ func decodeNativeBorder(root any) (border, bool) {
 		damagePerBlock: damagePerBlock, damageSafeZone: damageSafeZone,
 	}
 	if ticks > 0 {
-		b.savedLerpTicks, b.savedLerpTarget = ticks, target
+		b.resize(target, ticks)
 	}
 	return b, true
 }
 
 func writeNativeBorder(dir, dim string, b border) error {
-	target := b.size
-	if b.savedLerpTicks > 0 {
-		target = b.savedLerpTarget
-	}
 	root := map[string]any{"DataVersion": int32(world.DataVersion26_2), "data": map[string]any{
 		"center_x": b.centerX, "center_z": b.centerZ,
-		"size": b.size, "lerp_target": target, "lerp_time": b.savedLerpTicks,
+		"size": b.size, "lerp_target": b.targetSize(), "lerp_time": b.lerp.remaining,
 		"warning_blocks": b.warnBlocks, "warning_time": b.warnTimeTicks,
 		"damage_per_block": b.damagePerBlock, "safe_zone": b.damageSafeZone,
 	}}
