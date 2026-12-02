@@ -74,6 +74,50 @@ func assertPumpBatch(t *testing.T, packets []protocol.Packet, count int) {
 	}
 }
 
+func TestChunkPumpHonorsAcknowledgementCadence(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		rate     float32
+		interval int
+	}{
+		{"one chunk per tick", 1, 1},
+		{"one chunk per ten ticks", 0.1, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := simulationTestServer(t)
+			t.Cleanup(s.stopChunkEncoder)
+			sess, _ := chunkPumpFixture(t, s, burstBatches+1, false)
+			sess.rate, sess.burst = 0, 0 // opening batch already delivered
+			s.sessions.Store(sess.id, sess)
+			t.Cleanup(func() { s.sessions.Delete(sess.id) })
+
+			s.simulationAction(s.chunkTickStep)
+			if len(sess.sendCh) != 0 {
+				t.Fatal("pending chunks streamed before acknowledgement")
+			}
+			var ack protocol.Buffer
+			ack.Float(tc.rate)
+			s.simulationAction(func() {
+				s.handleChunkBatchReceived(sess, protocol.Packet{ID: IDPlayChunkBatchRecvSB, Data: ack.Bytes()})
+			})
+			assertPumpBatch(t, readPumpQueue(t, sess), 1)
+
+			for tick := 1; tick <= burstBatches*tc.interval; tick++ {
+				s.simulationAction(s.chunkTickStep)
+				packets := readPumpQueue(t, sess)
+				if tick%tc.interval == 0 && tick < burstBatches*tc.interval {
+					assertPumpBatch(t, packets, 1)
+				} else if len(packets) != 0 {
+					t.Fatalf("tick %d sent %d packets without available pacing credit", tick, len(packets))
+				}
+			}
+			if len(sess.pending) != 1 || sess.burst != 0 {
+				t.Fatalf("remaining columns = %d, batch credit = %d", len(sess.pending), sess.burst)
+			}
+		})
+	}
+}
+
 func TestChunkPumpSaturationPreservesPendingAndPacing(t *testing.T) {
 	s := simulationTestServer(t)
 	t.Cleanup(s.stopChunkEncoder)

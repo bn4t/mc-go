@@ -21,7 +21,7 @@ const MaxPacketLen = 1 << 20 // 1 MiB safety cap, vanilla uses ~2MB+ for chunks 
 
 var ErrPacketTooLarge = errors.New("packet too large")
 
-// Writer buffers packet bodies and flushes framed packets.
+// Writer serializes complete frames to its underlying writer.
 // Compression is off until SetThreshold is called with a value >= 0,
 // mirroring the vanilla Set Compression handshake.
 type Writer struct {
@@ -29,6 +29,7 @@ type Writer struct {
 	w         io.Writer
 	threshold int32
 	noComp    bool
+	header    [15]byte // length, optional data length, and packet ID
 }
 
 func NewWriter(w io.Writer) *Writer { return &Writer{w: w, threshold: -1, noComp: true} }
@@ -50,35 +51,30 @@ func (pw *Writer) SetThreshold(n int32) {
 func (pw *Writer) WritePacket(id int32, data []byte) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
-	body := AppendVarInt(nil, id)
-	body = append(body, data...)
-	if pw.noComp {
-		var hdr bytes.Buffer
-		if err := WriteVarInt(&hdr, int32(len(body))); err != nil {
+	bodyLen := int32(VarIntLen(id) + len(data))
+	if pw.noComp || bodyLen < pw.threshold {
+		length := bodyLen
+		if !pw.noComp {
+			length++ // compression framing adds a one-byte data length of zero
+		}
+		header := AppendVarInt(pw.header[:0], length)
+		if !pw.noComp {
+			header = append(header, 0)
+		}
+		header = AppendVarInt(header, id)
+		if err := pw.writePart(header); err != nil || len(data) == 0 {
 			return err
 		}
-		if err := pw.writePart(hdr.Bytes()); err != nil {
-			return err
-		}
-		return pw.writePart(body)
+		return pw.writePart(data)
 	}
-	if int32(len(body)) < pw.threshold {
-		var frame bytes.Buffer
-		_ = WriteVarInt(&frame, int32(VarIntLen(0)+len(body)))
-		_ = WriteVarInt(&frame, 0) // data length 0 = uncompressed
-		if err := pw.writePart(frame.Bytes()); err != nil {
-			return err
-		}
-		return pw.writePart(body)
-	}
-	deflated, err := Deflate(body)
+	packetID := AppendVarInt(pw.header[:0], id)
+	deflated, err := deflateParts(packetID, data)
 	if err != nil {
 		return err
 	}
-	var frame bytes.Buffer
-	_ = WriteVarInt(&frame, int32(VarIntLen(int32(len(body)))+len(deflated)))
-	_ = WriteVarInt(&frame, int32(len(body)))
-	if err := pw.writePart(frame.Bytes()); err != nil {
+	header := AppendVarInt(pw.header[:0], int32(VarIntLen(bodyLen)+len(deflated)))
+	header = AppendVarInt(header, bodyLen)
+	if err := pw.writePart(header); err != nil {
 		return err
 	}
 	return pw.writePart(deflated)

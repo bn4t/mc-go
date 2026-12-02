@@ -144,16 +144,20 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 // The full heartbeat reaches the reader, which responds before its body
 // write returns. This exposes the completion/echo race deterministically.
 type heldKeepAliveWrite struct {
-	conn    net.Conn
-	id      byte
-	release <-chan struct{}
-	once    sync.Once
+	conn      net.Conn
+	remaining int
+	held      chan struct{}
+	release   <-chan struct{}
 }
 
 func (w *heldKeepAliveWrite) Write(p []byte) (int, error) {
 	n, err := w.conn.Write(p)
-	if err == nil && len(p) == 9 && p[0] == w.id {
-		w.once.Do(func() { <-w.release })
+	if err == nil && w.remaining > 0 {
+		w.remaining -= n
+		if w.remaining == 0 {
+			close(w.held)
+			<-w.release
+		}
 	}
 	return n, err
 }
@@ -165,17 +169,22 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	sess, client := outboundPipe(t, s, false)
 	sess.markAlive()
 	release := make(chan struct{})
+	held := make(chan struct{})
 	var released sync.Once
 	defer released.Do(func() { close(release) })
-	sess.pw = protocol.NewWriter(&heldKeepAliveWrite{conn: sess.conn, id: byte(sess.ids().PlayKeepAliveCB), release: release})
+	id := sess.ids().PlayKeepAliveCB
+	var body protocol.Buffer
+	body.Long(1)
+	length := protocol.VarIntLen(id) + body.Len()
+	sess.pw = protocol.NewWriter(&heldKeepAliveWrite{
+		conn: sess.conn, remaining: protocol.VarIntLen(int32(length)) + length, held: held, release: release,
+	})
 	sess.wg.Add(1)
 	go sess.writeLoop()
 	peer := readKeepAlivePeer(s, sess, client, "echo")
 	sess.kaNext.Store(1)
 	sess.kaTime.Store(time.Now().UnixNano())
-	var body protocol.Buffer
-	body.Long(1)
-	if err := sess.write(sess.ids().PlayKeepAliveCB, body.Bytes()); err != nil {
+	if err := sess.write(id, body.Bytes()); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -184,6 +193,11 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 		t.Fatal(err)
 	case <-time.After(time.Second):
 		t.Fatal("peer did not echo the delivered heartbeat")
+	}
+	select {
+	case <-held:
+	case <-time.After(time.Second):
+		t.Fatal("heartbeat write completion was not held")
 	}
 	// Put unfinished output immediately behind that already-answered ping.
 	// The periodic sender starts only now, so none can overtake this future.

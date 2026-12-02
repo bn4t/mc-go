@@ -28,6 +28,10 @@ var packetDeflaters = sync.Pool{
 
 // Deflate zlib-compresses body.
 func Deflate(body []byte) ([]byte, error) {
+	return deflateParts(body)
+}
+
+func deflateParts(parts ...[]byte) ([]byte, error) {
 	d := packetDeflaters.Get().(*packetDeflater)
 	defer func() {
 		// The caller owns the output and may still be writing it to a socket.
@@ -35,8 +39,10 @@ func Deflate(body []byte) ([]byte, error) {
 		packetDeflaters.Put(d)
 	}()
 	d.writer.Reset(&d.output)
-	if _, err := d.writer.Write(body); err != nil {
-		return nil, err
+	for _, part := range parts {
+		if _, err := d.writer.Write(part); err != nil {
+			return nil, err
+		}
 	}
 	if err := d.writer.Close(); err != nil {
 		return nil, err

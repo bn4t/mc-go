@@ -446,12 +446,8 @@ func startMcGoCfg(t *testing.T, port int, mutate func(*server.Server)) string {
 	return ""
 }
 
-// lockedConn serialises writes to one connection. A framed packet is
-// written with two Write calls - the length prefix, then the body - so
-// two goroutines writing at once, a test body and the sink goroutine
-// answering keep-alives, interleave halves of two frames and desync the
-// server's decoder. Everything the harness hands a test writes through
-// one of these.
+// lockedConn serializes individual writes to the socket adapter.
+// The shared protocol.Writer keeps each frame's parts together.
 type lockedConn struct {
 	mu sync.Mutex
 	c  net.Conn

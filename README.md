@@ -579,9 +579,15 @@ shutdown and persistence boundaries.
 
 ```sh
 go build ./...
+go vet ./...
 go test ./...                          # core, public APIs and Java-free TCP checks
 MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/
 ```
+
+The [runtime verification matrix](GOAL.md#runtime-verification) records
+concurrency checks, benchmark workloads and reproduction commands.
+Parity tests verify functional behavior, including ordering and tick-based
+rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
 
 The blackbox suite boots **both** mc-go (in-process) and the vanilla jar
 per test, drives them with scripted protocol clients, and compares the

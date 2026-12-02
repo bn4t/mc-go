@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"io"
 	"testing"
 )
 
@@ -99,6 +100,38 @@ func TestThresholdBoundary(t *testing.T) {
 	}
 	if dl, err := ReadVarInt(r); err != nil || dl == 0 {
 		t.Fatalf("data length = %d, err %v (want nonzero)", dl, err)
+	}
+}
+
+func TestPacketFramingWithMultiByteID(t *testing.T) {
+	const id = 300
+	for _, threshold := range []int32{-1, 4, 5} {
+		for _, payload := range [][]byte{nil, {0x11, 0x22}} {
+			wire := bytes.NewReader(framed(t, threshold, id, payload))
+			if length, err := ReadVarInt(wire); err != nil || int(length) != wire.Len() {
+				t.Fatalf("threshold %d: frame length %d, remaining %d, error %v", threshold, length, wire.Len(), err)
+			}
+			want := append([]byte{0xac, 0x02}, payload...)
+			dataLen := int32(0)
+			if threshold >= 0 {
+				var err error
+				dataLen, err = ReadVarInt(wire)
+				compressed := len(want) >= int(threshold)
+				if err != nil || compressed != (dataLen > 0) {
+					t.Fatalf("threshold %d: data length %d, error %v", threshold, dataLen, err)
+				}
+			}
+			body, err := io.ReadAll(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dataLen > 0 {
+				body, err = Inflate(body, dataLen)
+			}
+			if err != nil || !bytes.Equal(body, want) {
+				t.Fatalf("threshold %d: body %x, error %v, want %x", threshold, body, err, want)
+			}
+		}
 	}
 }
 

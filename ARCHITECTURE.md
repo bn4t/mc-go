@@ -467,13 +467,15 @@ enforcement requests are queued to avoid recursive ownership.
 ## Slow clients
 
 Each Java session has a FIFO writer queue bounded by both packet count and
-bytes. Defaults are 256 packets, 8 MiB and a five-second socket write
+bytes. Defaults are 4,096 packets, 8 MiB and a five-second socket write
 deadline, configurable before startup. The budgets include the active
 write. Enqueue never waits for a socket or queue space; exceeding a budget
 closes that client because omitting ordered game-state packets would make
 its view inconsistent. Cleanup releases queued payloads and wakes readers.
 Compression changes use the same FIFO. The protocol writer serializes
 complete frames, including threshold changes, and rejects short writes.
+Each writer reuses its frame header and sends the raw payload separately.
+When compression applies, the packet ID and payload feed one zlib stream.
 The configured threshold applies after the uncompressed Set Compression
 packet. Login Acknowledged uses the negotiated framing. A negative threshold
 omits Set Compression and keeps both directions uncompressed.
@@ -491,6 +493,10 @@ synchronous fallback that holds one additional owner-side snapshot at a time.
 That fallback, capture temporaries, encoded outputs and GC overhead are outside
 the asynchronous input quota; the quota is not a total heap cap. Light capture
 reservation includes both edge sections and copied block-entity NBT.
+
+The chunk pacing fixture advances simulation ticks to verify acknowledgment
+credit and batch spacing. The TCP fixture verifies the batch stream and uses
+wall-clock deadlines for liveness.
 
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes

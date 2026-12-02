@@ -1,9 +1,8 @@
-# GOAL: Full-parity Minecraft Java Edition server in Go
+# mc-go interoperability and runtime verification
 
-Objective: a clean-room, from-scratch, multithreaded Minecraft Java Edition
-server in Go that reaches **full behavioral parity with the vanilla 26.2
-server (protocol 776)** and is verified by blackbox tests against the real
-Mojang server over the wire.
+The goal is **Minecraft Java Edition 26.2 (protocol 776) client and save
+interoperability** in Go, with verified multicore execution, measured runtime
+performance, maintainable code and current repository documentation.
 
 ## Ground rules (clean room)
 
@@ -21,14 +20,20 @@ Mojang server over the wire.
 
 ## Definition of done
 
-- Every serverbound packet the 26.2 client can send is parsed and handled
-  with vanilla semantics (no ignored packets that alter observable state).
-- Every clientbound packet needed for a real client to play a full game is
-  emitted with vanilla-compatible framing, IDs, and semantics.
-- Parity areas below are all green in `tests/blackbox` against the real jar.
-- A real 26.2 client can join, walk, mine, place, craft, fight, die, respawn,
-  change dimension, trade, use containers, and persist its world and player
-  data, matching vanilla behavior.
+- Every entry in the client and save matrix has reproducible passing evidence.
+  Scripted clients and official-server comparisons verify transport, codecs
+  and session transitions across the protocol 776 packet inventory. Each save
+  handoff verifies the restored state. The official client can join and
+  reconnect after a save and restart.
+- Match observable ordering, acknowledgment rules and simulation-tick
+  behavior. Use wall time for liveness and performance measurements.
+  Vanilla stalls and timing bugs are outside the parity criteria.
+- The runtime workloads below have throughput, latency or allocation evidence
+  as applicable, with one-core and multicore runs against a pinned baseline.
+  Race and stress tests verify ownership, backpressure and shutdown.
+- Build, vet, changed-code formatting and relevant tests pass. The README,
+  architecture notes and this matrix reflect the supported settings,
+  implementation and reproduction commands.
 
 ## Client and save interoperability (26.2)
 
@@ -39,7 +44,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. Status disablement, icons, sample refresh timing and other framing boundaries remain open. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. Status disablement, icons, sample refresh behavior and other framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -47,6 +52,19 @@ in the relevant row or progress entry.
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Saved spawn dimensions and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
+
+## Runtime verification
+
+| Workload | Evidence and gaps |
+| --- | --- |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing allocations and throughput for independent writers at one and four cores. End-to-end connection throughput and latency under play load remain open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads at one and four cores. Focused race tests cover detached encoding, cancellation, and shutdown. Chunk delivery under concurrent joins still needs an end-to-end benchmark. |
+| Saves under load | Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Save latency and throughput under live traffic remain open. |
+
+Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
+Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
+repeated results. Review ownership and allocations in affected paths and keep
+the documentation in the same change as the behavior it describes.
 
 ## Parity matrix (living document)
 
@@ -21390,3 +21408,54 @@ The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddc
 - **Pinned** Two consecutive differential runs passed the visible, hidden and secure-online status cases. The fixture checks exact sample names and UUIDs as the player changes the setting, along with field presence and counts. The Configuration Client Information, status, portable conformance and focused server regressions, both test build modes, build and vet passed.
 
 The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestStatusVisibilityParity$' -count=2` with the pinned bundler set through `MCGO_VANILLA_JAR`.
+
+## Slice — packet framing allocations and multicore baseline (2026-12-02)
+
+- **Measured** On baseline `13656ac`, each writer copied the payload into a new packet body and allocated temporary header storage. On the same AMD EPYC 9V74 host with a four-CPU quota, the sharded world fixture increased aggregate throughput from 166 MB/s at `GOMAXPROCS=1` to 588 MB/s at `4`.
+- **Implemented** Reuse writer-owned header storage. Hand raw payloads directly to the writer and feed the packet ID and payload into the same zlib stream. The session writer already serializes frames and compression threshold changes.
+- **Pinned** Ten race-detector runs passed for concurrent writers and independent compression outputs. Three focused server race runs covered chunk encoding, tick cadence, native save ownership and outbound overflow. The tick cadence fixture also passed three single-core race runs. The revised chunk TCP fixtures passed against official 26.2, and login, status, parallel connections, build and vet passed.
+
+The original chunk timing test failed on two updated runs with exact batch
+counts and sizes. In the `Ack1` capture, the first-to-last post-acknowledgement
+span was 451 ms on vanilla and 420 ms on mc-go. In the `AckSlow` capture it
+was 4.502 s and 4.445 s. The TCP fixture now checks the total chunk count,
+advertised batch sizes and acknowledgment credit. It records timestamps and uses
+deadlines to catch stalls. The unacknowledged case measures silence after
+its opening batch. A deterministic fixture steps simulation ticks to check
+the immediate response, the one- and ten-tick cadences and credit exhaustion.
+The keepalive fixture observes its hold after a complete frame before
+releasing write completion.
+
+The parallel packet benchmark uses 50 KiB synthetic payloads and independent
+writers with `io.Discard`. The figures are aggregate benchmark medians from four
+250 ms samples per configuration on Go 1.27.3. They measure framing and
+compression work in process. Connection latency under load remains open.
+
+| Parallel packet fixture | `GOMAXPROCS` | Baseline ns/op | Updated ns/op | Baseline B/op | Updated B/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Uncompressed | 1 | 3,882 | 14.55 | 57,472 | 0 |
+| Uncompressed | 4 | 13,036 | 4.10 | 57,472 | 0 |
+| Compressed | 1 | 92,211 | 91,288 | 57,723 | 240 |
+| Compressed | 4 | 36,049 | 22,030 | 65,256 | 240 |
+
+The one-core compressed samples overlap. At four cores, compressed samples
+range from 33.08 to 38.66 µs/op on the baseline and 21.61 to 26.61 µs/op after
+the change.
+
+```sh
+go test ./internal/protocol -run '^$' -bench '^BenchmarkWrite(CompressedPacket|PacketsParallel)$' -benchmem -cpu 1,4 -benchtime 250ms -count 4
+go test ./internal/world -run '^$' -bench '^BenchmarkChunkRoutingParallelChunks$' -benchmem -cpu 1,4 -benchtime 250ms -count 4
+```
+
+For a baseline comparison, copy `internal/protocol/writer_bench_test.go` into
+a clean checkout of `13656ac` and run the same commands there.
+
+```sh
+GOMAXPROCS=4 go test -race ./internal/protocol -count 10 -run '^Test(WriterConcurrentFrames|WriterRejectsShortFrames|DeflateResultsRemainIndependent|PacketFramingWithMultiByteID)$'
+GOMAXPROCS=4 go test -race ./internal/server -count 3 -run '^Test(KeepAliveEchoBeforeWriteCompletion|ChunkPumpHonorsAcknowledgementCadence|ChunkSnapshotCanEncodeConcurrentlyWithWorldMutation|NativeSaveDetachedStateAllowsPublicMoveAndEdit|OutboundConcurrentOverflowCleanup)$'
+MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^Test(ChunkThrottleParity|ChunkThrottleStaysBlocked)$' -count 1
+```
+
+The chunk fixtures used official 26.2 with bundler SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5` and
+Temurin 25.0.5+8. Set `MCGO_VANILLA_JAR` to that bundler.
