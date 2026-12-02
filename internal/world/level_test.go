@@ -28,6 +28,7 @@ func TestLevelRoundTrip(t *testing.T) {
 		GameTime:           4242,
 		DayTime:            6000,
 		Spawn:              [3]int{0, -60, 0},
+		SpawnDimension:     "minecraft:the_nether",
 		SpawnYaw:           -50.5,
 		SpawnPitch:         15.25,
 		GameRules: map[string]string{
@@ -61,8 +62,8 @@ func TestLevelRoundTrip(t *testing.T) {
 	if got.DayTime != want.DayTime {
 		t.Errorf("day time = %d, want %d", got.DayTime, want.DayTime)
 	}
-	if !got.HasSpawn || got.Spawn != want.Spawn || got.SpawnYaw != want.SpawnYaw || got.SpawnPitch != want.SpawnPitch {
-		t.Errorf("spawn = %v at (%v, %v), present=%t, want %v at (%v, %v)", got.Spawn, got.SpawnYaw, got.SpawnPitch, got.HasSpawn, want.Spawn, want.SpawnYaw, want.SpawnPitch)
+	if !got.HasSpawn || got.SpawnDimension != want.SpawnDimension || got.Spawn != want.Spawn || got.SpawnYaw != want.SpawnYaw || got.SpawnPitch != want.SpawnPitch {
+		t.Errorf("spawn = %s %v at (%v, %v), present=%t, want %s %v at (%v, %v)", got.SpawnDimension, got.Spawn, got.SpawnYaw, got.SpawnPitch, got.HasSpawn, want.SpawnDimension, want.Spawn, want.SpawnYaw, want.SpawnPitch)
 	}
 	if got.Difficulty != want.Difficulty {
 		t.Errorf("difficulty = %q, want %q", got.Difficulty, want.Difficulty)

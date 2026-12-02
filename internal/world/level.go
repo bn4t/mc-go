@@ -73,8 +73,10 @@ type LevelData struct {
 	// Nil keeps the DayTime/GameTime projection; an empty map writes no states.
 	ClockStates map[string]any
 	// Spawn is the world spawn block position. Its angles are NBT floats.
+	// An omitted SpawnDimension is written as minecraft:overworld.
 	Spawn                [3]int
 	SpawnYaw, SpawnPitch float32
+	SpawnDimension       string
 	// HasSpawn reports a valid position read from disk, including the origin.
 	HasSpawn bool
 	// GameRules holds each rule's value as the server states it -
@@ -204,6 +206,10 @@ func levelDatCompounds(d LevelData) map[string]any {
 	for _, p := range disabledDataPacks {
 		disabled = append(disabled, p)
 	}
+	spawnDimension := d.SpawnDimension
+	if spawnDimension == "" {
+		spawnDimension = "minecraft:overworld"
+	}
 	return map[string]any{
 		"DataVersion": int32(DataVersion26_2),
 		"Version": map[string]any{
@@ -232,7 +238,7 @@ func levelDatCompounds(d LevelData) map[string]any {
 		},
 		"initialized": int8(1),
 		"spawn": map[string]any{
-			"dimension": "minecraft:overworld",
+			"dimension": spawnDimension,
 			"pitch":     d.SpawnPitch,
 			"pos":       []int32{int32(d.Spawn[0]), int32(d.Spawn[1]), int32(d.Spawn[2])},
 			"yaw":       d.SpawnYaw,
@@ -414,6 +420,7 @@ func ReadLevel(dir string) (LevelData, error) {
 			out.Spawn = [3]int{int(pos[0]), int(pos[1]), int(pos[2])}
 			out.SpawnYaw, _ = spawn["yaw"].(float32)
 			out.SpawnPitch, _ = spawn["pitch"].(float32)
+			out.SpawnDimension, _ = spawn["dimension"].(string)
 			out.HasSpawn = true
 		}
 	}

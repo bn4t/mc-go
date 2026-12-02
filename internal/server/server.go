@@ -292,6 +292,7 @@ type Server struct {
 	spawnMu              sync.Mutex
 	spawnPos             [3]int
 	spawnYaw, spawnPitch float32
+	spawnDimension       string
 	haveSpawn            bool
 	// ServerDir holds the vanilla-format admin files and server-icon.png.
 	// An empty directory setting skips those files.

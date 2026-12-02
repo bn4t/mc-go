@@ -4,8 +4,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-
-	"mc-go/internal/protocol"
 )
 
 // registerSpawnCommands wires /spawnpoint and /setworldspawn.
@@ -228,24 +226,19 @@ func (s *Server) runSetWorldSpawn(player string, args []string) reply {
 	default:
 		return errToken("argument.pos3d.incomplete", 1)
 	}
-	dimName := "minecraft:overworld"
-	if sender != nil {
-		dimName = sender.dimName()
+	dimName := dimOverworld
+	if d := s.dimOf(player); d != nil {
+		dimName = d.name
 	}
-	// The real server fans Set Default Spawn Position out only when the
-	// stored point actually moved.
-	if s.setWorldSpawnAngles(pos, yaw, pitch) {
+	// Vanilla broadcasts when any field of the spawn record changes.
+	if s.setWorldSpawnSettings(dimName, pos, yaw, pitch) {
+		body := encodeDefaultSpawn(dimName, pos, yaw, pitch)
 		s.sessions.Range(func(_, v any) bool {
 			sess := v.(*Session)
 			if sess.state.Load() != StatePlay {
 				return true
 			}
-			var b protocol.Buffer
-			b.String(dimName)
-			b.Position(int32(pos[0]), int32(pos[1]), int32(pos[2]))
-			b.Float(yaw)
-			b.Float(pitch)
-			_ = sess.write(sess.ids().PlayDefaultSpawn, b.Bytes())
+			_ = sess.write(sess.ids().PlayDefaultSpawn, body)
 			return true
 		})
 	}

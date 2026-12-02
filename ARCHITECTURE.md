@@ -47,6 +47,10 @@ of detached block states, block-entity NBT, light bytes and dimension scalars.
 Encoder functions receive no live gameplay objects; completion updates
 synchronized transport accounting.
 
+Terrain prefetch workers can read the same cached structure start from
+neighboring columns. Each start computes and publishes its bounds once, so
+the workers can share the immutable result while generating separate columns.
+
 Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or
 advance digging, hunger, combat, eating or portal state. Transport keepalive
@@ -925,10 +929,13 @@ MCGO_COMPACT_SAVE_REPORT=/tmp/save-probes.jsonl GOMAXPROCS=5 GOFLAGS=-buildvcs=f
 
 ## Native world saves
 
-Overworld spawn metadata in `level.dat` carries a position and two float32
-angles. A valid saved position at the origin is restored like any other
-position. The native save takes all three fields from the same snapshot, and
-join sends the restored values in Set Default Spawn Position.
+The default spawn in `level.dat` carries a dimension, block position and two
+float32 angles. The native save captures these values together under the
+spawn lock. `/setworldspawn` uses the executing command dimension. A change
+to that dimension alone broadcasts Set Default Spawn Position.
+Join preparation and admission use the spawn dimension for new players and
+the player's saved dimension and position for returning players. Both receive
+the global default spawn record.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game

@@ -65,19 +65,17 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if s.ShuttingDown() {
 		return false
 	}
-	overworld := s.dims[dimOverworld]
-	sess.setDimension(overworld)
 	// Joining opens the interaction gate; the client lifts it by
 	// reporting its terrain loaded.
 	sess.joinTick.Store(s.TickCount())
-	x, y, z := s.playerSpawn()
-	sess.setPos(x, y, z, 0, 0, false)
 	sess.initSurvival()
-	s.applySavedPlayer(sess)
-	// A returning player resumes where they logged out; the spawn
-	// position, entity record, and teleport all follow the restored
-	// coordinates, not the world spawn.
-	x, y, z, _, _, _ = sess.Pos()
+	if !s.applySavedPlayer(sess) {
+		d, yaw, pitch := s.worldSpawnLevel()
+		x, y, z := s.playerSpawn(d)
+		sess.setDimension(d)
+		sess.setPos(x, y, z, yaw, pitch, false)
+	}
+	x, y, z, _, _, _ := sess.Pos()
 	sess.setEntityID(s.entities.Spawn(&Entity{
 		UUID: sess.getUUID(), Type: mustEntityType("player"),
 		Dim: sess.dimName(),

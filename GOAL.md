@@ -49,7 +49,7 @@ in the relevant row or progress entry.
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
-| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Saved spawn dimensions and other supplementary saved data remain open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Border-adjusted spawn records and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
@@ -22003,3 +22003,61 @@ Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
 The tests use Go 1.27.3 and Temurin 25.0.5+8. Out-of-phase acceptance,
 malformed acknowledgment disconnects and oversized prompt behavior remain open.
+
+## Slice — default spawn dimensions in native saves (2026-12-02)
+
+- **Measured** Official 26.2 accepted an absolute `/setworldspawn` from a Nether command source, broadcast the Nether record to a player in the Overworld and wrote it to `Data.spawn`. A fresh client entered the Nether and received the same position and angles in Set Default Spawn Position. Baseline `cbcea1d` advertised the copied coordinates and angles in Overworld, emitted no update for the dimension-only change and wrote Overworld back. Factual inspection used `SetWorldSpawnCommand`, `MinecraftServer` and `PrepareSpawnTask`.
+- **Implemented** Carry the dimension, position and rotation together through the native level codec and spawn snapshot. Resolve the executing command dimension. Compare it for updates and share one immutable encoded packet across recipients. Prepare the configured level for fresh joins. Restore a returning player's valid saved pose before doing any default-spawn terrain search.
+- **Pinned** The saved-world fixture verifies the native command update and fresh join, the file imported by mc-go, the Overworld dimension of a returning player, the Nether dimension of a fresh player, and a live switch to the End with unchanged coordinates and angles. It copies the result immediately after `SaveWorld` completes and verifies the exact NBT and a fresh vanilla join on the copy. The named differential and race runs passed, along with the world package tests, build, vet, changed-code formatting, and both blackbox build modes.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^Test(WorldSpawn(Dimension)?SaveParity|PlayerDatSaveParity)$' -count 1
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race -tags blackbox ./tests/blackbox -run '^TestWorldSpawnDimensionSaveParity$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(NormalWorldPlayerSpawn|ReconnectAppliesSavedPlayer|SpawnLocalPosition(Grammar|SourceFrame)|JoinPreparationFinalRevalidationReplansSpawnAndSavedDestination|NativeSaveDetachedStateAllowsPublicMoveAndEdit)$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8. The fixture asserts the advertised
+position and the physical join dimension. Exact safe-position search,
+border-adjusted spawn records, non-Overworld respawn and End return, and other
+spawn-dependent mechanics remain open.
+
+The warm TCP join comparison used `cbcea1d` and the current build on the same
+four-CPU Linux/amd64 instance with Go 1.27.3. Each player decoded the same
+49 warmed columns. The measurements include scripted client work.
+
+| GOMAXPROCS | Clients | Runs per revision | Median cohort ready, baseline → current | Median joins/s, baseline → current |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 3 | 110.82 → 113.47 ms | 9.02 → 8.81 |
+| 1 | 4 | 3 | 707.17 → 800.44 ms | 5.66 → 5.00 |
+| 4 | 1 | 8 | 44.80 → 48.08 ms | 22.37 → 20.80 |
+| 4 | 4 | 8 | 165.33 → 172.63 ms | 24.23 → 23.18 |
+
+The current medians were slower, with overlapping samples throughout. For
+four clients at four cores the baseline times ranged from 141 to 517 ms and
+the current times from 151 to 192 ms. These end-to-end samples leave the
+cause and size of any join-path regression unresolved.
+
+Compile a blackbox test binary per revision. Run the one-core command three
+times and the four-core command eight times per revision, interleaving the
+baseline and current binaries on the same instance.
+
+```sh
+go test -tags blackbox -c -o /tmp/mcgo-warm-joins.test ./tests/blackbox
+cd tests/blackbox
+GOMAXPROCS=1 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
+GOMAXPROCS=4 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
+```
+
+## Slice — concurrent structure bounds during terrain prefetch (2026-12-02)
+
+- **Measured** The four-core normal-world spawn test reported concurrent reads and writes to `StructureStart`'s lazy bounds. An immutable export of baseline `cbcea1d` reproduced it with `GORACE=halt_on_error=1`. Separate terrain prefetch workers already shared the same structure start through the generator cache.
+- **Implemented** Compute and publish the bounding box through a `sync.Once` belonging to that start. Preserve the existing piece union and terrain-adjustment expansion. The terrain workers continue generating different columns in parallel.
+- **Pinned** The concurrent fixture checks both raw and expanded bounds with eight readers. It passed 20 two-core race runs. The existing structure save round trip passed with the race detector. The four-core normal-world spawn test passed after the fix.
+
+```sh
+GOMAXPROCS=2 go test -race ./internal/worldgen -run '^TestStructureStartBoundsConcurrent$' -count 20
+GOMAXPROCS=2 go test -race ./internal/worldgen -run '^TestStructureStartRoundTrip$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^TestNormalWorldPlayerSpawn$' -count 1
+```

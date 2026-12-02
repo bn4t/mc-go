@@ -210,7 +210,7 @@ func (s *Server) loadWorldDir() error {
 			s.FlatPreset = lv.Flat
 		}
 		if lv.HasSpawn {
-			s.setWorldSpawnAngles(lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)
+			s.setWorldSpawnSettings(lv.SpawnDimension, lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)
 		}
 		if lv.DayTime != 0 {
 			s.setDayTime(lv.DayTime)
@@ -315,26 +315,43 @@ func (s *Server) WorldSpawn() (x, y, z float64) {
 	return s.world.Spawn()
 }
 
-func (s *Server) worldSpawnSettings() (pos [3]int, yaw, pitch float32, present bool) {
+func (s *Server) worldSpawnSettings() (dim string, pos [3]int, yaw, pitch float32, present bool) {
 	s.spawnMu.Lock()
 	defer s.spawnMu.Unlock()
-	return s.spawnPos, s.spawnYaw, s.spawnPitch, s.haveSpawn
+	dim = s.spawnDimension
+	if dim == "" {
+		dim = dimOverworld
+	}
+	return dim, s.spawnPos, s.spawnYaw, s.spawnPitch, s.haveSpawn
+}
+
+func (s *Server) worldSpawnLevel() (*dimension, float32, float32) {
+	dim, _, yaw, pitch, _ := s.worldSpawnSettings()
+	d := s.dimensionByName(dim)
+	if d == nil {
+		d = s.dims[dimOverworld]
+	}
+	return d, yaw, pitch
 }
 
 // setWorldSpawn records a generated spawn block.
 func (s *Server) setWorldSpawn(px, py, pz int) {
 	s.spawnMu.Lock()
 	s.spawnPos = [3]int{px, py, pz}
+	s.spawnDimension = dimOverworld
 	s.haveSpawn = true
 	s.spawnMu.Unlock()
 }
 
-// setWorldSpawnAngles stores the spawn point and rotation and returns whether
-// they changed. The command only broadcasts changes.
-func (s *Server) setWorldSpawnAngles(pos [3]int, yaw, pitch float32) bool {
+// setWorldSpawnSettings reports changes to the dimension, position or rotation.
+func (s *Server) setWorldSpawnSettings(dim string, pos [3]int, yaw, pitch float32) bool {
+	if dim == "" {
+		dim = dimOverworld
+	}
 	s.spawnMu.Lock()
 	defer s.spawnMu.Unlock()
-	changed := !s.haveSpawn || s.spawnPos != pos || s.spawnYaw != yaw || s.spawnPitch != pitch
+	changed := !s.haveSpawn || s.spawnDimension != dim || s.spawnPos != pos || s.spawnYaw != yaw || s.spawnPitch != pitch
+	s.spawnDimension = dim
 	s.spawnPos = pos
 	s.spawnYaw, s.spawnPitch = yaw, pitch
 	s.haveSpawn = true

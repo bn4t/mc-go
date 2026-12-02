@@ -1,9 +1,6 @@
 package worldgen
 
-import (
-	"sync"
-
-)
+import "sync"
 
 // Structure starts, pieces and references: the STRUCTURE_STARTS and
 // STRUCTURE_REFERENCES stages (ChunkGenerator.createStructures /
@@ -108,24 +105,22 @@ type StructureStart struct {
 	References int32
 	Pieces     []StructurePiece
 
-	def  *structureDef
-	bb   BoundingBox
-	bbOK bool
+	def    *structureDef
+	bbOnce sync.Once
+	bb     BoundingBox
 }
 
 // BoundingBox is StructureStart.getBoundingBox: the pieces' union,
-// inflated by 12 for structures with terrain adaptation.
+// inflated by 12 for structures with terrain adaptation. Neighboring terrain
+// workers share the cached start and may request its bounds concurrently.
 func (s *StructureStart) BoundingBox() BoundingBox {
-	if !s.bbOK {
-		b := s.Pieces[0].BoundingBox()
-		for _, p := range s.Pieces[1:] {
-			b = b.Encapsulate(p.BoundingBox())
-		}
+	s.bbOnce.Do(func() {
+		b := piecesBox(s.Pieces)
 		if s.def.adaptation != adaptNone {
 			b = b.Inflated(12)
 		}
-		s.bb, s.bbOK = b, true
-	}
+		s.bb = b
+	})
 	return s.bb
 }
 
@@ -565,5 +560,3 @@ func (s *longOpenHashSet) list() []int64 {
 	}
 	return out
 }
-
-

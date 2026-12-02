@@ -440,10 +440,11 @@ func (p playerPersist) hasSavedPosition() bool {
 // applySavedPlayer loads a player's stored state into a joining
 // session, if any. Entries keyed by player name come from the JSON
 // store; entries a vanilla-format world loaded come keyed by uuid.
-func (s *Server) applySavedPlayer(sess *Session) {
+// The result tells the caller whether it restored a usable position.
+func (s *Server) applySavedPlayer(sess *Session) bool {
 	p, ok := s.savedPlayerForSession(sess)
 	if !ok {
-		return
+		return false
 	}
 	sess.invMu.Lock()
 	sess.inv = p.Inv
@@ -533,5 +534,7 @@ func (s *Server) applySavedPlayer(sess *Session) {
 	if d := s.dimensionByName(p.Dim); d != nil && p.hasSavedPosition() {
 		sess.setDimension(d)
 		sess.setPos(p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround)
+		return true
 	}
+	return false
 }

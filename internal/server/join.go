@@ -248,17 +248,21 @@ func (s *Server) broadcastUpdateTimeBody(body []byte) {
 // sendDefaultSpawn syncs the world spawn point, including any angle a
 // /setworldspawn set.
 func (s *Server) sendDefaultSpawn(sess *Session) error {
-	pos, yaw, pitch, have := s.worldSpawnSettings()
+	dim, pos, yaw, pitch, have := s.worldSpawnSettings()
 	if !have {
 		x, y, z := s.WorldSpawn()
 		pos = [3]int{int(x - 0.5), int(y + 1), int(z - 0.5)}
 	}
+	return sess.write(sess.ids().PlayDefaultSpawn, encodeDefaultSpawn(dim, pos, yaw, pitch))
+}
+
+func encodeDefaultSpawn(dim string, pos [3]int, yaw, pitch float32) []byte {
 	var b protocol.Buffer
-	b.String("minecraft:overworld")
+	b.String(dim)
 	b.Position(int32(pos[0]), int32(pos[1]), int32(pos[2]))
 	b.Float(yaw)
 	b.Float(pitch)
-	return sess.write(sess.ids().PlayDefaultSpawn, b.Bytes())
+	return b.Bytes()
 }
 
 // sendGameEvent emits one game event; 13 starts the client's chunk

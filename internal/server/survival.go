@@ -1135,7 +1135,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	} else {
 		dest = s.dims[dimOverworld]
 		spawn.Yaw, spawn.Pitch = 0, 0
-		x, y, z = s.playerSpawn()
+		x, y, z = s.playerSpawn(dest)
 	}
 	if sess.dimension() != dest {
 		// Cross-dimension respawn: entity tracking, chunks, and

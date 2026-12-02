@@ -429,14 +429,15 @@ func (s *Server) levelRespawnY(x, z int) (int, bool) {
 // with a stride coprime to their count, take the first column whose
 // level respawn spot leaves the player's box free of blocks and fluid;
 // adventure mode and an exhausted search keep the spawn with its height
-// fixed up. A flat world keeps the exact spawn.
-func (s *Server) playerSpawn() (float64, float64, float64) {
+// fixed up. Flat Overworld joins keep the exact spawn. Other dimensions
+// currently check clearance in the configured column.
+func (s *Server) playerSpawn(d *dimension) (float64, float64, float64) {
 	x, y, z := s.WorldSpawn()
-	if !s.world.Provided() {
+	if d.name == dimOverworld && !d.w.Provided() {
 		return x, y, z
 	}
 	sx, sy, sz := int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))
-	if s.GameMode != GameModeAdventure {
+	if d.name == dimOverworld && s.GameMode != GameModeAdventure {
 		r := max(0, s.gameRuleInt("minecraft:respawn_radius"))
 		// The world border is 29999984 out; only its distance clamps.
 		if dist := 29999984 - max(absInt(sx), absInt(sz)); dist < r {
@@ -455,20 +456,20 @@ func (s *Server) playerSpawn() (float64, float64, float64) {
 		for i := 0; i < count; i++ {
 			idx := (off + stride*i) % count
 			cx, cz := sx+idx%side-r, sz+idx/side-r
-			if py, ok := s.levelRespawnY(cx, cz); ok && s.spawnBoxFree(cx, py, cz) {
+			if py, ok := s.levelRespawnY(cx, cz); ok && d.spawnBoxFree(cx, py, cz) {
 				return float64(cx) + 0.5, float64(py), float64(cz) + 0.5
 			}
 		}
 	}
-	return s.fixupSpawnHeight(sx, sy, sz)
+	return d.fixupSpawnHeight(sx, sy, sz)
 }
 
 // spawnBoxFree approximates noCollisionNoLiquid for the player's box
 // standing at (x, y, z): its two cells neither block motion nor hold
 // fluid.
-func (s *Server) spawnBoxFree(x, y, z int) bool {
+func (d *dimension) spawnBoxFree(x, y, z int) bool {
 	for dy := 0; dy < 2; dy++ {
-		b := s.world.GetBlock(world.Pos{X: x, Y: y + dy, Z: z})
+		b := d.w.GetBlock(world.Pos{X: x, Y: y + dy, Z: z})
 		if worldgen.BlocksMotion(b) || worldgen.HasFluid(b) {
 			return false
 		}
@@ -478,14 +479,13 @@ func (s *Server) spawnBoxFree(x, y, z int) bool {
 
 // fixupSpawnHeight is PlayerSpawnFinder.fixupSpawnHeight: rise out of
 // anything solid, then drop through free cells to the ground.
-func (s *Server) fixupSpawnHeight(x, y, z int) (float64, float64, float64) {
-	d := s.dims[dimOverworld]
+func (d *dimension) fixupSpawnHeight(x, y, z int) (float64, float64, float64) {
 	maxY, minY := d.minY+d.height-1, d.minY
-	for !s.spawnBoxFree(x, y, z) && y < maxY {
+	for !d.spawnBoxFree(x, y, z) && y < maxY {
 		y++
 	}
 	y--
-	for s.spawnBoxFree(x, y, z) && y > minY {
+	for d.spawnBoxFree(x, y, z) && y > minY {
 		y--
 	}
 	y++

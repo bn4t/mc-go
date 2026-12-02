@@ -219,7 +219,7 @@ func (s *Server) returnThroughEnd(sess *Session) {
 	} else {
 		dest = s.dims[dimOverworld]
 		spawn.Yaw, spawn.Pitch = 0, 0
-		x, y, z = s.playerSpawn()
+		x, y, z = s.playerSpawn(dest)
 	}
 	s.changeDimensionSync(sess, dest, x, y, z, spawn.Yaw, spawn.Pitch, 0, 0, 0, -1)
 }
