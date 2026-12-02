@@ -530,6 +530,8 @@ type sendPkt struct {
 	charge int64
 	// future is resolved by a detached chunk encoder at this FIFO position.
 	future *chunkFuture
+	// writtenAt, when set, has capacity for one successful write receipt.
+	writtenAt chan<- time.Time
 }
 
 // loadedGraceTicks is how long the real server waits for a client's

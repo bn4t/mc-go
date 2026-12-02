@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 const (
 	packPushID              = 0x09
 	configDisconnectID      = 0x02
+	resourcePackLoaded      = 0
 	resourcePackDeclined    = 1
 	resourcePackDownloadErr = 2
 	resourcePackAccepted    = 3
@@ -65,10 +67,10 @@ func TestConfigurationResourcePackParity(t *testing.T) {
 	}
 }
 
-func probeConfigurationResourcePack(t *testing.T, addr, name, wantID string, required bool, status int32, progress ...int32) {
+func openResourcePackConfiguration(t *testing.T, addr, name string) (net.Conn, *protocol.Reader, *protocol.Writer, protocol.Packet) {
 	t.Helper()
 	c, pr, pw := loginStart(t, addr, name)
-	defer c.Close()
+	t.Cleanup(func() { _ = c.Close() })
 	if err := c.SetDeadline(time.Now().Add(25 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +88,13 @@ func probeConfigurationResourcePack(t *testing.T, addr, name, wantID string, req
 			t.Fatal(err)
 		}
 		switch p.ID {
+		case server.IDConfigKeepAliveCB:
+			if len(p.Data) != 8 {
+				t.Fatalf("Configuration Keep Alive has %d bytes", len(p.Data))
+			}
+			if err := pw.WritePacket(server.IDConfigKeepAliveSB, p.Data); err != nil {
+				t.Fatal(err)
+			}
 		case server.IDConfigRegistryData:
 			registry = true
 		case server.IDConfigUpdateTags:
@@ -99,6 +108,13 @@ func probeConfigurationResourcePack(t *testing.T, addr, name, wantID string, req
 	if offer.ID != packPushID || !registry || !tags {
 		t.Fatalf("resource pack push %#x, registry data %t, tags %t", offer.ID, registry, tags)
 	}
+	return c, pr, pw, offer
+}
+
+func probeConfigurationResourcePack(t *testing.T, addr, name, wantID string, required bool, status int32, progress ...int32) {
+	t.Helper()
+	c, pr, pw, offer := openResourcePackConfiguration(t, addr, name)
+	defer c.Close()
 	r := bytes.NewReader(offer.Data)
 	id, idErr := protocol.ReadUUID(r)
 	url, urlErr := protocol.ReadString(r)
@@ -126,37 +142,56 @@ func probeConfigurationResourcePack(t *testing.T, addr, name, wantID string, req
 	}
 	// Required decline after progress must still disconnect before Finish.
 	for _, action := range append(progress, status) {
-		var response protocol.Buffer
-		response.UUID(id)
-		response.VarInt(action)
-		if err := pw.WritePacket(server.IDConfigResourcePack, response.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p, err := pr.ReadPacket()
-	if err != nil {
-		t.Fatal(err)
+		sendPackAction(t, pw, id, action)
 	}
 	if required && status == resourcePackDeclined {
-		if p.ID != configDisconnectID {
-			t.Fatalf("required decline packet ID = %#x, want Configuration Disconnect", p.ID)
-		}
-		r := bytes.NewReader(p.Data)
-		v, err := nbt.ReadUnnamed(r)
-		reason, _ := v.(map[string]any)
-		if err != nil || reason["translate"] != "multiplayer.requiredTexturePrompt.disconnect" || r.Len() != 0 {
-			t.Fatalf("required decline reason = %#v, trailing bytes %d, error %v", v, r.Len(), err)
-		}
-		if p, err := pr.ReadPacket(); !errors.Is(err, io.EOF) {
-			t.Fatalf("after Configuration Disconnect got %#x, error %v, want EOF", p.ID, err)
-		}
+		expectConfigurationDisconnect(t, pr, "multiplayer.requiredTexturePrompt.disconnect")
 		return
 	}
-	if p.ID != server.IDConfigFinish || len(p.Data) != 0 {
-		t.Fatalf("got Configuration packet %#x (%d bytes), want Finish", p.ID, len(p.Data))
-	}
+	expectFinishConfiguration(t, pr)
 	if err := pw.WritePacket(server.IDConfigFinishAck, nil); err != nil {
 		t.Fatal(err)
 	}
 	drainToJoinBlackbox(t, addr, pr)
+}
+
+func sendPackAction(t *testing.T, pw *protocol.Writer, id [16]byte, action int32) {
+	t.Helper()
+	var response protocol.Buffer
+	response.UUID(id)
+	response.VarInt(action)
+	if err := pw.WritePacket(server.IDConfigResourcePack, response.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func expectConfigurationDisconnect(t *testing.T, pr *protocol.Reader, translation string) {
+	t.Helper()
+	p, err := pr.ReadPacket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ID != configDisconnectID {
+		t.Fatalf("packet ID = %#x, want Configuration Disconnect", p.ID)
+	}
+	r := bytes.NewReader(p.Data)
+	v, err := nbt.ReadUnnamed(r)
+	reason, _ := v.(map[string]any)
+	if err != nil || reason["translate"] != translation || r.Len() != 0 {
+		t.Fatalf("disconnect reason = %#v, want %q, trailing bytes %d, error %v", v, translation, r.Len(), err)
+	}
+	if p, err := pr.ReadPacket(); !errors.Is(err, io.EOF) {
+		t.Fatalf("after Configuration Disconnect got %#x, error %v, want EOF", p.ID, err)
+	}
+}
+
+func expectFinishConfiguration(t *testing.T, pr *protocol.Reader) {
+	t.Helper()
+	p, err := pr.ReadPacket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ID != server.IDConfigFinish || len(p.Data) != 0 {
+		t.Fatalf("got Configuration packet %#x (%d bytes), want Finish", p.ID, len(p.Data))
+	}
 }

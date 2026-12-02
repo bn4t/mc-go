@@ -46,7 +46,7 @@ in the relevant row or progress entry.
 | --- | --- | --- |
 | Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestStatusSampleRefreshParity` covers reuse, refresh and snapshot capture. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication and additional framing boundaries remain open. |
-| Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Configuration keepalives, additional pack cases, other custom registry and tag payloads and reconfiguration remain open. |
+| Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional keepalive error cases, pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Saved spawn dimensions and other supplementary saved data remain open. |
@@ -71,7 +71,8 @@ the documentation in the same change as the behavior it describes.
 ### Protocol (776)
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
-- [~] Configuration: known packs, feature flags, registry data, tags
+- [~] Configuration includes known packs, feature flags, registry data, tags,
+      configured resource packs and initial keepalives.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: no play route remains
       explicitly assigned to ignoreServerbound. Structure, jigsaw, test-block
@@ -21937,3 +21938,52 @@ Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
 The tests use Go 1.27.3 and Temurin 25.0.5+8. Configuration keepalives
 for long pack waits, additional property boundaries and Play-stage pack
 responses remain open.
+
+## Slice — Java Configuration keepalives (2026-12-02)
+
+- **Measured** Official 26.2 issued distinct challenges while a pack response was held. It accepted an exact echo for the second challenge between sending Finish Configuration and receiving its acknowledgment, then sent Join Game. An unsolicited echo produced Configuration Disconnect with `disconnect.timeout` and EOF. Baseline `fcd5158` ignored the unsolicited echo and advanced after the terminal pack response. Factual inspection used `ServerCommonPacketListenerImpl`, the Configuration listener and both directional Finish codecs.
+- **Implemented** The initial Configuration reader schedules a single challenge through the bounded FIFO and receives a write timestamp on a capacity-one receipt. Only an exact echo clears the outstanding challenge. The reader uses read-only deadlines and stops scheduling before sending Finish. A pending echo remains valid until the acknowledgment. Play uses its existing watchdog and the same configured interval and timeout.
+- **Pinned** The wire fixture verifies distinct tokens, the directional Finish boundary, typed timeout and socket closure. A pack progress message after a challenge keeps transport active while the client omits the echo. The focused server test advances a controlled clock to check that a queued challenge cannot time out, a stale receipt cannot arm a later challenge, and Finish prevents further scheduling. Deadlines are liveness guards. The default Go send interval and response window are 10 and 30 seconds. The wire fixture shortens them for the Go leg. Resource packs, brand, late Client Information, portable conformance, focused race runs, build, vet, changed-code formatting and both blackbox build modes passed.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Configuration(KeepAlive|ResourcePack|BrandPayload)Parity|LateConfigurationClientInformationParity|PortableConformance(Profile|Vanilla))$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(ConfigurationKeepAliveWaitsForWriteReceipt|OnlineModeLogin|LoginJoinFlow|OutboundCompressionFIFOAndFlush|PacketIDConstantsMatchOfficialReport|VersionTableMatchesConstants)$' -count 3
+GOMAXPROCS=4 go test -race ./internal/server -run '^TestKeepAlive(WaitsForChunkDelivery|EchoBeforeWriteCompletion|AckKeepsSession|TimeoutDropsSilent)$' -count 1
+GOMAXPROCS=2 go test -race ./internal/protocol -run '^TestReader(ResumesEveryFrameDeadline|DeadlineAcrossCompressionNegotiation|DeadlineWithFragmentedPipe)$' -count 3
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestConfigurationKeepAliveParity$/^mc-go$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8. Malformed echo payloads,
+wrong tokens after outbound Finish and Play-to-Configuration transitions
+remain open.
+
+Repeated the warm join workload against `fcd5158` on the same Linux/amd64
+instance with a four-CPU quota and Go 1.27.3. Each connection verified all
+49 warmed columns. The measurements include scripted client decoding.
+
+| GOMAXPROCS | Clients | Runs per revision | Median cohort ready, baseline → current | Median joins/s, baseline → current |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 3 | 125.27 → 127.80 ms | 7.98 → 7.82 |
+| 1 | 4 | 3 | 452.77 → 436.72 ms | 8.83 → 9.16 |
+| 4 | 1 | 8 | 45.23 → 48.26 ms | 22.11 → 20.73 |
+| 4 | 4 | 8 | 177.37 → 164.91 ms | 22.56 → 24.25 |
+
+Both revisions passed every cohort. The initial three four-core runs showed
+a slower current four-client median. After five additional comparisons with
+alternating order, the medians reversed. Four-core cohort times ranged from
+134 to 428 ms at baseline and 149 to 199 ms with the change. The test gives
+an end-to-end throughput check under this quota. The individual medians
+vary with runtime and host scheduling.
+
+Compile the blackbox test binary once per revision and alternate the order
+of the two binaries. Run the one-core comparisons three times and the
+four-core comparisons eight times per revision.
+
+```sh
+go test -c -o /tmp/mcgo-warm-joins.test ./tests/blackbox
+cd tests/blackbox
+GOMAXPROCS=1 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
+GOMAXPROCS=4 /tmp/mcgo-warm-joins.test -test.v -test.run '^TestConcurrentPlayJoins$'
+```

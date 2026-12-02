@@ -582,14 +582,7 @@ func badFloat(v float64) bool {
 // peer; any incoming packet resets it. The caller must close the returned
 // channel when the session ends.
 func (sess *Session) startKeepAlive() chan struct{} {
-	every := sess.server.KeepAliveEvery
-	if every <= 0 {
-		every = 10 * time.Second
-	}
-	timeout := sess.server.KeepAliveTimeout
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
+	every, timeout := sess.server.keepAliveDurations()
 	stop := make(chan struct{})
 	go func() {
 		t := time.NewTicker(every)

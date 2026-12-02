@@ -48,13 +48,13 @@ type Server struct {
 	// while an ops list exists (0 disables).
 	SpawnProtection int
 
-	// KeepAliveEvery schedules play-stage ping requests; non-positive
+	// KeepAliveEvery schedules Java Configuration and Play pings; non-positive
 	// values select the 10s default.
 	KeepAliveEvery time.Duration
 	// KeepAliveTimeout is the response window after the first unanswered
-	// ping is written. Queued requests do not start it, later ping writes
-	// do not extend it, and any client packet resets it. Non-positive
-	// values select the 30s default.
+	// ping is written. In Configuration the exact echo clears the challenge.
+	// In Play any client packet resets the window. Non-positive values select
+	// the 30s default.
 	KeepAliveTimeout time.Duration
 
 	// OutboundPacketLimit and OutboundByteLimit bound each connection's

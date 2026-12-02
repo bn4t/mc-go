@@ -193,6 +193,9 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		}
 		return false
 	}
+	if pkt.writtenAt != nil {
+		pkt.writtenAt <- time.Now()
+	}
 	if pkt.id == sess.ids().PlayKeepAliveCB {
 		sess.keepAliveWritten(started)
 	}

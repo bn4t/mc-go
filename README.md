@@ -513,7 +513,8 @@ Java Configuration. Set `resource-pack-sha1` to the pack's SHA-1, and
 optionally set `resource-pack-id` to a UUID and `resource-pack-prompt` to a
 JSON text component. The server derives the UUID from the URL when omitted.
 With `require-resource-pack=true`, explicitly declining the pack disconnects
-the client. Configuration waits for a terminal pack response.
+the client. The server exchanges keepalives while Configuration waits for a
+terminal pack response.
 
 ```sh
 printf 'online-mode=false\n' > server.properties

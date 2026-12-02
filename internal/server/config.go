@@ -2,6 +2,8 @@ package server
 
 import (
 	"errors"
+	"net"
+	"time"
 
 	"mc-go/internal/protocol"
 )
@@ -103,6 +105,10 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 //
 // Client Information can arrive at either stage before the finish ack.
 func (s *Server) handleConfig(sess *Session) {
+	var keepAlive configurationKeepAlive
+	if sess.state.Load() == StateConfiguration {
+		keepAlive = newConfigurationKeepAlive(s, time.Now())
+	}
 	if err := s.sendConfigBrand(sess); err != nil {
 		return
 	}
@@ -112,7 +118,7 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendKnownPacks(sess); err != nil {
 		return
 	}
-	p, err := sess.readConfigurationUntil(sess.ids().ConfigKnownPacks)
+	p, err := sess.readConfigurationUntil(sess.ids().ConfigKnownPacks, &keepAlive)
 	if err != nil {
 		return
 	}
@@ -126,28 +132,42 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendUpdateTags(sess); err != nil {
 		return
 	}
-	if s.resourcePack != nil && !s.resourcePack.configure(sess) {
+	if s.resourcePack != nil && !s.resourcePack.configure(sess, &keepAlive) {
+		return
+	}
+	if err := keepAlive.finish(sess); err != nil {
 		return
 	}
 	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
 		return
 	}
-	if _, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck); err != nil {
+	if _, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive); err != nil {
 		return
 	}
 	s.handlePlay(sess)
 }
 
-func (sess *Session) readConfigurationUntil(want int32) (protocol.Packet, error) {
+func (sess *Session) readConfigurationUntil(want int32, keepAlive *configurationKeepAlive) (protocol.Packet, error) {
 	for {
-		p, err := sess.pr.ReadPacket()
-		if err != nil {
+		if err := keepAlive.prepareRead(sess, time.Now()); err != nil {
 			return protocol.Packet{}, err
 		}
-		if p.ID == want {
-			return p, nil
+		p, err := sess.pr.ReadPacket()
+		if err != nil {
+			var timeout net.Error
+			if !keepAlive.nextPing.IsZero() && errors.As(err, &timeout) && timeout.Timeout() {
+				continue
+			}
+			return protocol.Packet{}, err
 		}
-		if p.ID == sess.ids().ConfigClientInfo {
+		switch p.ID {
+		case want:
+			return p, nil
+		case sess.ids().ConfigKeepAliveSB:
+			if err := keepAlive.acceptEcho(sess, p.Data); err != nil {
+				return protocol.Packet{}, err
+			}
+		case sess.ids().ConfigClientInfo:
 			if info, ok := parseClientInfo(p.Data); ok {
 				sess.infoMu.Lock()
 				sess.info = info
@@ -155,4 +175,10 @@ func (sess *Session) readConfigurationUntil(want int32) (protocol.Packet, error)
 			}
 		}
 	}
+}
+
+func (sess *Session) sendConfigurationDisconnect(reason component) {
+	sess.closing.Store(true)
+	_ = sess.write(sess.ids().ConfigDisconnect, reason.content())
+	sess.flush(2 * time.Second)
 }

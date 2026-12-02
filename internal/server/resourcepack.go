@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"log"
 	"strings"
-	"time"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -99,12 +98,12 @@ func readResourcePackAction(data []byte) (int32, bool) {
 	return action, err == nil && action >= 0 && action <= resourcePackDiscarded && r.Remaining() == 0
 }
 
-func (pack *serverResourcePack) configure(sess *Session) bool {
+func (pack *serverResourcePack) configure(sess *Session, keepAlive *configurationKeepAlive) bool {
 	if err := sess.write(sess.ids().ConfigResourcePackPush, pack.offer); err != nil {
 		return false
 	}
 	for {
-		p, err := sess.readConfigurationUntil(sess.ids().ConfigResourcePack)
+		p, err := sess.readConfigurationUntil(sess.ids().ConfigResourcePack, keepAlive)
 		if err != nil {
 			return false
 		}
@@ -116,10 +115,7 @@ func (pack *serverResourcePack) configure(sess *Session) bool {
 		case action == resourcePackAccepted || action == resourcePackDownloaded:
 			// Progress responses leave Configuration waiting for a terminal status.
 		case action == resourcePackDeclined && pack.required:
-			sess.closing.Store(true)
-			reason := translatable("multiplayer.requiredTexturePrompt.disconnect").content()
-			_ = sess.write(sess.ids().ConfigDisconnect, reason)
-			sess.flush(2 * time.Second)
+			sess.sendConfigurationDisconnect(translatable("multiplayer.requiredTexturePrompt.disconnect"))
 			return false
 		default:
 			return true

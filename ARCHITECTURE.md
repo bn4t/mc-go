@@ -396,6 +396,16 @@ for a terminal response while continuing to accept Client Information.
 Accepted and Downloaded report progress. A required decline flushes a
 Configuration Disconnect before teardown.
 
+During initial Configuration, the connection reader owns one outstanding
+keepalive token and accepts the matching eight-byte echo. It schedules work
+with socket read deadlines and sends through the session FIFO. A receipt
+from the writer starts the response timeout after the socket write completes.
+Before queuing Finish Configuration the reader stops scheduling
+challenges and clears the read deadline. The client may echo a pending token
+until it acknowledges Finish. Play starts with its own keepalive state.
+The two phases share `Server.KeepAliveEvery` and `Server.KeepAliveTimeout`,
+which default to 10 seconds and 30 seconds.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

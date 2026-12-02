@@ -23,6 +23,8 @@ type ProtoIDs struct {
 	ConfigResourcePackPush int32
 	ConfigResourcePack     int32
 	ConfigDisconnect       int32
+	ConfigKeepAliveCB      int32
+	ConfigKeepAliveSB      int32
 	ConfigFinish           int32
 	ConfigFinishAck        int32
 
@@ -226,6 +228,8 @@ var supportedVersions = []Version{
 			ConfigResourcePackPush: IDConfigResourcePackPush,
 			ConfigResourcePack:     IDConfigResourcePack,
 			ConfigDisconnect:       IDConfigDisconnect,
+			ConfigKeepAliveCB:      IDConfigKeepAliveCB,
+			ConfigKeepAliveSB:      IDConfigKeepAliveSB,
 			ConfigFinish:           IDConfigFinish,
 			ConfigFinishAck:        IDConfigFinishAck,
 
