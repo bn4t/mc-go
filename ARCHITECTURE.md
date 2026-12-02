@@ -864,6 +864,11 @@ angles. A valid saved position at the origin is restored like any other
 position. The native save takes all three fields from the same snapshot, and
 join sends the restored values in Set Default Spawn Position.
 
+The `difficulty_settings` compound in `level.dat` stores the difficulty name
+and lock flag. Startup restores both before sending the join difficulty packet.
+The native save captures both under the rules lock and writes the lock as an
+NBT byte.
+
 Native entity coverage includes registered boats/rafts and chest variants, plus
 plain/chest/hopper/furnace/TNT minecarts. Their measured cargo, subtype state and
 supported passenger trees survive cross-implementation save handoff. Root

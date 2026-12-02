@@ -21,6 +21,7 @@ func TestLevelRoundTrip(t *testing.T) {
 		LevelName:          "parity",
 		GameType:           1,
 		Difficulty:         "normal",
+		DifficultyLocked:   true,
 		Seed:               1,
 		GenerateStructures: true,
 		GameTime:           4242,
@@ -64,6 +65,9 @@ func TestLevelRoundTrip(t *testing.T) {
 	}
 	if got.Difficulty != want.Difficulty {
 		t.Errorf("difficulty = %q, want %q", got.Difficulty, want.Difficulty)
+	}
+	if got.DifficultyLocked != want.DifficultyLocked {
+		t.Errorf("difficulty locked = %t, want %t", got.DifficultyLocked, want.DifficultyLocked)
 	}
 	// The rules come back as the server states them even though the
 	// file holds them as typed NBT: a byte for the boolean rules, an

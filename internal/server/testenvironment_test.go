@@ -36,7 +36,7 @@ func TestWeatherFloat32LevelsAndEffectiveThunder(t *testing.T) {
 }
 func TestTestEnvironmentCompositionRestoresReverseOrder(t *testing.T) {
 	s := New("unused")
-	s.setDifficultyQuiet(0)
+	s.setDifficulty(DifficultyPeaceful)
 	child := func(level string) any { return map[string]any{"type": "minecraft:difficulty", "difficulty": level} }
 	definition := map[string]any{"type": "minecraft:all_of", "definitions": nbt.List{Elem: nbt.TagCompound, Items: []any{child("easy"), child("hard")}}}
 	restore := s.activateTestEnvironment(s.dims[dimOverworld], definition)

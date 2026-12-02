@@ -128,15 +128,6 @@ func (s *Server) handleChangeDifficulty(sess *Session, p protocol.Packet) {
 	s.setDifficulty(d)
 }
 
-// setDifficultyQuiet stores the difficulty without telling anyone,
-// which is what loading a world needs: it happens at boot, before a
-// player is connected to be told.
-func (s *Server) setDifficultyQuiet(d byte) {
-	s.rulesMu.Lock()
-	s.difficulty = d
-	s.rulesMu.Unlock()
-}
-
 // setDifficulty stores the difficulty and fans the Change Difficulty
 // packet out to every player.
 func (s *Server) setDifficulty(d byte) {

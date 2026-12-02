@@ -164,11 +164,11 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	for k, v := range s.gameRules {
 		rules[k] = v
 	}
-	difficulty := s.difficulty
+	difficulty, difficultyLocked := s.difficulty, s.difficultyLocked
 	s.rulesMu.RUnlock()
 	snapshot := &nativeWorldSaveSnapshot{level: world.LevelData{
 		Dir: s.WorldDir, LevelName: s.levelName(), GameType: int32(s.GameMode),
-		Difficulty: difficultyName(difficulty), Seed: s.WorldSeed,
+		Difficulty: difficultyName(difficulty), DifficultyLocked: difficultyLocked, Seed: s.WorldSeed,
 		GenerateStructures: s.GenerateStructures, Generator: s.LevelType, Flat: s.FlatPreset, GameTime: s.gameTime(), DayTime: s.dayTime(),
 		Spawn: spawn, SpawnYaw: spawnYaw, SpawnPitch: spawnPitch, GameRules: rules,
 	}}

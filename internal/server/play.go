@@ -624,7 +624,7 @@ func (sess *Session) startKeepAlive() chan struct{} {
 	return stop
 }
 
-// sendDifficulty syncs the server difficulty (normal, unlocked).
+// sendDifficulty syncs the server difficulty and its lock state.
 func (s *Server) sendDifficulty(sess *Session) error {
 	s.rulesMu.RLock()
 	d, locked := s.difficulty, s.difficultyLocked

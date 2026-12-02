@@ -212,22 +212,21 @@ func (s *Server) loadWorldDir() error {
 		if lv.HasSpawn {
 			s.setWorldSpawnAngles(lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)
 		}
-		if lv.Difficulty != "" {
-			s.setDifficultyQuiet(difficultyByte(lv.Difficulty))
-		}
 		if lv.DayTime != 0 {
 			s.setDayTime(lv.DayTime)
 		}
 		s.setGameTimeBase(lv.GameTime)
-		if len(lv.GameRules) > 0 {
-			s.rulesMu.Lock()
-			for k, v := range lv.GameRules {
-				if _, ok := s.gameRules[k]; ok {
-					s.gameRules[k] = v
-				}
-			}
-			s.rulesMu.Unlock()
+		s.rulesMu.Lock()
+		if lv.Difficulty != "" {
+			s.difficulty = difficultyByte(lv.Difficulty)
 		}
+		s.difficultyLocked = lv.DifficultyLocked
+		for k, v := range lv.GameRules {
+			if _, ok := s.gameRules[k]; ok {
+				s.gameRules[k] = v
+			}
+		}
+		s.rulesMu.Unlock()
 	}
 	if err := s.applyLevelType(); err != nil {
 		return err
