@@ -950,6 +950,7 @@ func (sess *Session) initSurvival() {
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
 	sess.dead = false
+	sess.deathTicks = 0
 	sess.fallDistance = 0
 	sess.airSupply = 300
 	// Vanilla entities spawn with -20 remainingFireTicks — the
@@ -1171,6 +1172,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	newBodyHealth := s.resetPlayerBodyAttributes(sess)
 	s.removePlayerMenus(sess)
 	sess.dead = false
+	sess.deathTicks = 0
 	sess.health = newBodyHealth
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation

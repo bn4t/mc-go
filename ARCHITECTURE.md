@@ -1234,6 +1234,9 @@ The latest death location carries the dimension and containing block at the
 time of death. Native player files and the live save view use the optional
 `LastDeathLocation` compound. Compact JSON preserves the same record, and the
 Java profile sends it in the shared spawn info for Join Game and Respawn.
+Cold load restores a zero-health player as dead without replaying the kill.
+The imported signed-short `DeathTime` appears in live player data and saves
+until a successful body replacement clears it.
 
 Owned `/save-all` waits for any accepted native job, captures its own state and
 waits for its write while retaining ownership. Owned disconnect player and

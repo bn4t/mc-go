@@ -176,11 +176,12 @@ type Session struct {
 	digDelayed      bool
 	digDelayedPos   world.Pos
 	digDelayedTicks int
-	// Survival player state (touched only from the session read loop).
+	// Survival player state owned by the simulation.
 	health     float32
 	food       int32
 	saturation float32
 	dead       bool
+	deathTicks int16
 	// wonGame is set while the end credits run (the player has left
 	// the level); seenCredits records that they were shown.
 	wonGame, seenCredits bool

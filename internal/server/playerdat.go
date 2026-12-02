@@ -94,7 +94,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"Air":                           int16(p.Air),
 		"Brain":                         map[string]any{"memories": map[string]any{}},
 		"DataVersion":                   int32(world.DataVersion26_2),
-		"DeathTime":                     int16(0),
+		"DeathTime":                     p.DeathTime,
 		"Dimension":                     p.Dim,
 		"FallFlying":                    nbtBool(p.FallFlying),
 		"Fire":                          int16(p.Fire),
@@ -242,6 +242,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = playerDatFloat(root["Health"], 20)
+	if age, ok := nbtInt32(root["DeathTime"]); ok {
+		p.DeathTime = int16(age)
+	}
 	p.Absorb = playerDatFloat(root["AbsorptionAmount"], 0)
 	p.Food = int32(nbtNumberOr(root["foodLevel"], 20))
 	p.Saturation = playerDatFloat(root["foodSaturationLevel"], 5)

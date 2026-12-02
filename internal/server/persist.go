@@ -30,6 +30,7 @@ type playerPersist struct {
 	XPLevel    int32                      `json:"xp_level"`
 	XPProgress float32                    `json:"xp_progress"`
 	Health     float32                    `json:"health"`
+	DeathTime  int16                      `json:"death_time,omitempty"`
 	Food       int32                      `json:"food"`
 	Saturation float32                    `json:"saturation"`
 	Dim        string                     `json:"dim,omitempty"`
@@ -164,6 +165,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.XPProgress = sess.xpProgress
 	p.XPSeed = sess.enchantSeed
 	p.Health = sess.health
+	p.DeathTime = sess.deathTicks
 	p.Food = sess.food
 	p.Saturation = sess.saturation
 	p.Exhaustion = sess.exhaustion
@@ -467,6 +469,8 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 		sess.enchantSeed = int32(rand.Uint32())
 	}
 	sess.health = p.Health
+	sess.dead = sess.health <= 0
+	sess.deathTicks = p.DeathTime
 	sess.food = p.Food
 	sess.saturation = p.Saturation
 	sess.exhaustion = p.Exhaustion

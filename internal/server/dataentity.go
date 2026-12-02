@@ -2306,7 +2306,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	m := map[string]any{
 		"AbsorptionAmount":    sess.absorb,
 		"Air":                 int16(sess.airSupply),
-		"DeathTime":           int16(0),
+		"DeathTime":           sess.deathTicks,
 		"Fire":                int16(sess.fireTicks),
 		"Health":              sess.health,
 		"HurtTime":            int16(0),
