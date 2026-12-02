@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"time"
 	"unicode/utf16"
 
@@ -30,29 +31,34 @@ type statusResponse struct {
 // sampleLimit matches vanilla's cap on the status player sample.
 const sampleLimit = 12
 
-// onlineSample lists up to 12 players and anonymizes players who have
-// not allowed server listings through Client Information.
+// onlineSample shuffles a window in Java admission order, keeping an
+// anonymous entry for each selected player who disabled listings.
 func (s *Server) onlineSample() []statusSample {
-	var out []statusSample
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if len(out) >= sampleLimit || sess.state.Load() != StatePlay {
-			return len(out) < sampleLimit
-		}
-		name := sess.getName()
-		if name == "" {
-			return true
-		}
+	var selected [sampleLimit]*Session
+	s.playersMu.RLock()
+	n := min(len(s.statusPlayers), sampleLimit)
+	start := 0
+	if extra := len(s.statusPlayers) - n; extra > 0 {
+		start = rand.IntN(extra + 1)
+	}
+	copy(selected[:n], s.statusPlayers[start:start+n])
+	s.playersMu.RUnlock()
+	if n == 0 {
+		return nil
+	}
+	out := make([]statusSample, n)
+	for i, sess := range selected[:n] {
 		sess.infoMu.Lock()
 		allow := sess.info.AllowServerListings
 		sess.infoMu.Unlock()
 		if !allow {
-			out = append(out, statusSample{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"})
-			return true
+			out[i] = statusSample{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"}
+			continue
 		}
-		out = append(out, statusSample{Name: name, ID: dashUUID(sess.getUUID())})
-		return true
-	})
+		profile := sess.playerRecord.profile()
+		out[i] = statusSample{Name: profile.Name, ID: dashUUID(profile.UUID)}
+	}
+	rand.Shuffle(n, func(i, j int) { out[i], out[j] = out[j], out[i] })
 	return out
 }
 

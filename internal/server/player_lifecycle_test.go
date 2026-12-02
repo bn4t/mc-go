@@ -102,6 +102,7 @@ func TestPlayerLifecycleFailedJavaJoinPreservesPreviousIncarnation(t *testing.T)
 	if replacement == previous || s.OnlineCount() != 2 {
 		t.Fatal("replacement did not obtain an independent pending reservation")
 	}
+	preparePublicationDestination(t, s, replacement)
 	replacement.outMu.Lock()
 	replacement.outByteLimit = 1
 	replacement.outMu.Unlock()

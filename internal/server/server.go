@@ -27,7 +27,8 @@ import (
 type Server struct {
 	playersMu       sync.RWMutex
 	players         map[player.ID]*playerRecord
-	playerRevision  uint64 // simulation-owned replication sequence
+	statusPlayers   []*Session // committed Java sessions in admission order, under playersMu
+	playerRevision  uint64     // simulation-owned replication sequence
 	playerDirtyMu   sync.Mutex
 	playerDirty     map[*playerRecord]struct{}
 	worldviewBudget worldviewBudget

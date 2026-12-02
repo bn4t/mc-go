@@ -44,7 +44,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh and additional framing boundaries remain open. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Sample refresh, online counts during pending admissions and additional framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestLoginCompressionThresholdParity` covers disabled compression and threshold zero through Join Game. Native online authentication and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21824,3 +21824,32 @@ GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(WorldSaveParit
 
 The official runs used the same 26.2 `MCGO_VANILLA_JAR` bundler and
 Temurin 25.0.5+8 as the preceding native save slice.
+
+## Slice — Java status sample admission windows (2026-12-02)
+
+- **Measured** In the original fixture, official 26.2 returned 12 distinct entries from 16 admitted Java sessions. The set came from a contiguous part of admission order, even though those names were unrelated to lexical order. After listing opt-out, the selected slot appeared as the anonymous identity. Baseline `e060880` returned a sample outside those windows. Factual inspection of `MinecraftServer.buildPlayerStatus` and `Mth.nextInt` established the inclusive window-start range and the separate shuffle.
+- **Implemented** Maintain admission order for committed Java sessions under the existing player lock. Status copies at most 12 chosen pointers, releases the lock, resolves listing privacy and shuffles the result. Retirement removes the exact session while preserving the order of the remaining entries.
+- **Pinned** The official 26.2 and mc-go window checks passed in ordinary and four-core race runs. The status visibility, session lifecycle, single-player sample, parallel query and portable conformance regressions passed. Three four-core server race runs passed admission, replacement, capacity and status checks. Build, vet, formatting and both blackbox build modes passed.
+
+The blackbox fixture uses nonalphabetical admission order, an owner-handled
+list reply as a receipt for each Client Information update, and eventual
+status reads after joining, opting out or disconnecting. The interior
+private player belongs to every legal window. The disconnect case checks
+the compacted order and the 15-player count. Cached refresh and responses
+during pending admissions remain open.
+
+The failed-replacement race test also reached its five-second deadline
+on the unchanged baseline while cold join preparation was still running.
+It now uses the shared destination warmup before submitting Finish
+Configuration Acknowledged. The fixture still verifies the failed Join,
+the previous incarnation and the absence of committed lifecycle events.
+
+```sh
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(Status(Sample(Window)?Parity|VisibilityParity|SessionLifecycleParity)|ParallelStatus|PortableConformance(Profile|Vanilla))$' -count 1
+GOMAXPROCS=4 go test -race ./internal/server -run '^Test(PlayerLifecycle|StatusPing|OnlineCountExcludesStatusProbes|JavaStatusSelectsAdmittedHandshakeProfile)' -count 3
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test -race ./tests/blackbox -run '^TestStatusSampleWindowParity$' -count 1
+```
+
+Set `MCGO_VANILLA_JAR` to the official 26.2 bundler with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The tests use Go 1.27.3 and Temurin 25.0.5+8.

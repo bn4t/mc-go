@@ -1153,6 +1153,11 @@ The status JSON carries a literal MOTD string and keeps online and maximum
 player counts when `hide-online-players` is enabled. Empty and hidden samples
 are omitted. Client Information from Configuration or Play controls whether
 the sample includes a player's identity or the anonymous entry.
+The sample takes a uniformly selected contiguous window of up to 12
+committed Java sessions in admission order, then shuffles the entries.
+Admission appends to the roster and retirement removes that session while
+preserving the remaining order. Request handlers copy at most 12 session
+pointers under the roster read lock before reading listing preferences.
 Startup checks `server-icon.png` in the server directory, then `icon.png` in
 the native world directory if the first path has no regular file. A valid
 64 × 64 PNG that fits is base64-encoded once using its original bytes. An

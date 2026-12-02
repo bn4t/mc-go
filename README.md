@@ -490,8 +490,9 @@ Command-line flags still win over it.
 
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. `hide-online-players=true` hides the sample while
-keeping the online count and player limit. Players who disable server
-listings appear anonymously in a visible sample.
+keeping the online count and player limit. A visible sample contains up to
+12 admitted Java players. Players who disable server listings appear
+anonymously when selected.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
