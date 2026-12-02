@@ -23368,3 +23368,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=2 -timeout=7m \
   -run '^TestSameDimensionEndReturnParity$'
 ```
+
+## Slice — Nether return cooldown by applied player frames (2026-12-02)
+
+- **Measured** The older `TestMcGoOnlyPortalCooldownExpiry` reached the Nether but timed out waiting for its return in all three `a7ea06a` race runs. It sent movement to an assumed clear position and waited a fixed interval, with no receipt for the applied pose or cooldown.
+- **Implemented** Use the scripted Play client to verify the generated portal, establish clear supported ground beside it and query the actual player NBT. The probe checks that held contact advances more Play Time frames than the initial cooldown, with the cooldown still positive. Moving clear must apply the intended pose and reach a typed zero before the next movement. Remove the fixture's unused background reader.
+- **Pinned** `TestMcGoOnlyPortalCooldownExpiry` verifies both Respawn destinations and their wire cooldown. The replacement passed three default-build race runs in an immutable tree with the live player cooldown field. Each run saw the generated Nether portal rearm through 11 player frames, expire at the verified outside position and permit renewed travel.
+
+The exact replacement fixture SHA-256 was
+`14fc552cc88a20ae687b2a2d0d9f1194ae50cb8f8a20554fae778059d3b95d23`.
+The probe uses elapsed time to bound reads and player frames to establish
+whether the cooldown should expire.
+The integrated End change and Nether fixture passed formatting, build, both
+vet modes and both blackbox build modes. Two combined race runs passed with
+`TestMcGoOnlyPortalTravel`.
+
+```sh
+GOMAXPROCS=4 go test -race ./tests/blackbox -count=3 -timeout=6m \
+  -run '^TestMcGoOnlyPortalCooldownExpiry$'
+```

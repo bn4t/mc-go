@@ -6,9 +6,16 @@ package blackbox
 // comparison against the real server.
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"math"
+	"slices"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -322,93 +329,182 @@ func TestMcGoOnlyPortalTravel(t *testing.T) {
 	}
 }
 
-// TestMcGoOnlyPortalCooldownExpiry proves the cooldown decays and a
-// second travel fires after it lapses. Vanilla's player
-// dimension-changing delay is 10 ticks, and stepping into a portal
-// while cooling re-arms it — the test first confirms a couple of
-// seconds inside the portal never fire, then steps out to drain the
-// cooldown and re-enters.
+// TestMcGoOnlyPortalCooldownExpiry checks the generated return portal's
+// cooldown across committed movement and actual player frames.
 func TestMcGoOnlyPortalCooldownExpiry(t *testing.T) {
-	addr := requireMcGoOnlyCfg(t, func(s *server.Server) { s.GameMode = server.GameModeCreative })
-	c, pr, pw := joinPlayBlackbox(t, addr, "Looper")
-	defer c.Close()
-	drainToJoinBlackbox(t, "looper", pr)
-	awaitPlayReadyBlackbox(t, "looper", c, pr, pw)
-	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
-
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "setblock 65 -60 0 nether_portal")
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		p, err := pr.ReadPacket()
+	const player = "Looper"
+	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.SetOpLevel(player, 4)
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	c := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, player)
+	wait := func(stage string, match func(conformance.Packet) bool) conformance.Packet {
+		t.Helper()
+		readCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		pkt, err := c.WaitPacket(readCtx, match)
 		if err != nil {
-			t.Fatalf("setblock stream: %v", err)
+			t.Fatalf("%s: %v", stage, err)
 		}
-		if p.ID == server.IDPlaySystemChatCB {
-			break
+		return pkt
+	}
+	send := func(command string) {
+		t.Helper()
+		if err := c.Command(command); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if err := sendMovePosRot(pw, 65.5, -60, 0.5); err != nil {
-		t.Fatal(err)
+	move := func(pos [3]float64) {
+		t.Helper()
+		if err := c.Move(pos[0], pos[1], pos[2], 0, 0, true); err != nil {
+			t.Fatal(err)
+		}
 	}
-	first := readRespawn(t, "looper", pr, pw)
-	if first.dim != "minecraft:the_nether" {
-		t.Fatalf("first travel dim = %q", first.dim)
+	noTravel := func(p conformance.Packet) {
+		t.Helper()
+		if p.ID == server.IDPlayRespawn {
+			t.Fatalf("unexpected transfer during cooldown: %+v", decodeRespawnBlackbox(t, "cooldown gate", p.Data))
+		}
+		if p.ID == server.IDPlaySyncPos {
+			t.Fatalf("unexpected movement correction during cooldown: %x", p.Data)
+		}
 	}
-	// Use the synchronized arrival height: the two portal cells begin at
-	// that height; the obsidian cap is two blocks above it. A hardcoded
-	// y=34 placed the player's head in the cap and the move was rejected.
-	// The arrival stands inside the portal the nether built
-	// (PortalForcer.createPortal), wherever its site search put it.
-	portalX, portalY, portalZ := waitTeleportBlackbox(t, c, pr, pw, 2)
-	packets, errors := streamPlayPacketsBlackbox(t, c, pr, pw)
-	if err := sendMovePosRot(pw, portalX, portalY, portalZ); err != nil {
-		t.Fatal(err)
-	}
-	// One reader continuously decodes complete frames. The negative window
-	// times out channel observation, never a partially consumed socket frame.
-	quiet := time.NewTimer(2 * time.Second)
-	defer quiet.Stop()
-checkCooldown:
-	for {
-		select {
-		case p := <-packets:
-			if p.ID == server.IDPlayRespawn {
-				t.Fatal("travel fired while the re-armed cooldown held")
+	var queryID int32
+	playerState := func(stage, dimension string, pos [3]float64) int32 {
+		t.Helper()
+		queryID++
+		var b protocol.Buffer
+		b.VarInt(queryID)
+		b.VarInt(c.EntityID)
+		mixedSend(t, c, server.IDPlayEntityTagQuerySB, b.Bytes())
+		var data *bytes.Reader
+		wait(stage, func(p conformance.Packet) bool {
+			noTravel(p)
+			if p.ID != server.IDPlayTagQueryCB {
+				return false
 			}
-		case err := <-errors:
-			t.Fatalf("cooldown stream: %v", err)
-		case <-quiet.C:
-			break checkCooldown
+			data = bytes.NewReader(p.Data)
+			id, err := protocol.ReadVarInt(data)
+			return err == nil && id == queryID
+		})
+		root, err := nbt.ReadUnnamed(data)
+		playerTag, ok := root.(map[string]any)
+		if err != nil || !ok || data.Len() != 0 {
+			t.Fatalf("%s: invalid tag query type %T, trailing bytes %d, err %v", stage, root, data.Len(), err)
+		}
+		gotPos, _ := playerTag["Pos"].(nbt.List)
+		if playerTag["Dimension"] != dimension || gotPos.Elem != nbt.TagDouble || !slices.Equal(gotPos.Items, []any{pos[0], pos[1], pos[2]}) {
+			t.Fatalf("%s: applied position %v/%#v, want %s/%v", stage, playerTag["Dimension"], gotPos, dimension, pos)
+		}
+		cooldown, ok := playerTag["PortalCooldown"].(int32)
+		if !ok {
+			t.Fatalf("%s: cooldown type %T, want int32", stage, playerTag["PortalCooldown"])
+		}
+		return cooldown
+	}
+	requireBlockState := func(conditions, token string) {
+		t.Helper()
+		send("execute " + conditions + " run tellraw @s " + fmt.Sprintf("%q", token))
+		wait(token, func(p conformance.Packet) bool {
+			noTravel(p)
+			return compactSaveLiteralToken(p, token)
+		})
+	}
+	readArrival := func(stage, dimension string) [3]float64 {
+		t.Helper()
+		respawn := wait(stage+" Respawn", func(p conformance.Packet) bool { return p.ID == server.IDPlayRespawn })
+		if got := decodeRespawnBlackbox(t, stage, respawn.Data); got.dim != dimension || got.cooldown != 10 {
+			t.Fatalf("%s: arrival %+v, want %s with portal cooldown 10", stage, got, dimension)
+		}
+		position := wait(stage+" position", func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
+		r := protocol.NewPacketReader(position.Data)
+		if _, err := r.VarInt(); err != nil {
+			t.Fatal(err)
+		}
+		var pos [3]float64
+		for i := range pos {
+			var err error
+			if pos[i], err = r.Double(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mixedSend(t, c, server.IDPlayPlayerLoadedSB, nil)
+		return pos
+	}
+	const frameObjective = "PortalExpiryAge"
+	send("scoreboard objectives add " + frameObjective + " minecraft.custom:minecraft.play_time")
+	send("tp @s 64.5 -60 0.5")
+	wait("Overworld staging teleport", func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
+	send("setblock 65 -60 0 minecraft:nether_portal[axis=x]")
+	requireBlockState("if block 65 -60 0 minecraft:nether_portal[axis=x]", "portal-expiry-source")
+	move([3]float64{65.5, -60, 0.5})
+	const nether, overworld = "minecraft:the_nether", "minecraft:overworld"
+	portal := readArrival("first travel", nether)
+	x, y, z := int(math.Floor(portal[0])), int(math.Floor(portal[1])), int(math.Floor(portal[2]))
+	inside := fmt.Sprintf("if block %d %d %d minecraft:nether_portal[axis=x]", x, y, z)
+	requireBlockState(inside, "portal-expiry-generated")
+
+	// Clear the exit path alongside the generated portal and give it a floor.
+	held := [3]float64{float64(x) + 0.5, portal[1], float64(z) + 0.6}
+	outside := [3]float64{held[0], portal[1], float64(z) + 1.5}
+	send(fmt.Sprintf("setblock %d %d %d minecraft:stone", x, y-1, z+1))
+	send(fmt.Sprintf("fill %d %d %d %d %d %d minecraft:air", x, y, z+1, x, y+2, z+1))
+	requireBlockState(fmt.Sprintf("%s if block %d %d %d minecraft:stone if block %d %d %d minecraft:air if block %d %d %d minecraft:air", inside, x, y-1, z+1, x, y, z+1, x, y+1, z+1), "portal-expiry-clearance")
+	move(held)
+	before := playerState("applied contact", nether, held)
+	if before <= 0 {
+		t.Fatalf("portal contact has cooldown %d, want positive", before)
+	}
+	frame := func() int32 {
+		t.Helper()
+		send("scoreboard players get @s " + frameObjective)
+		var value int32
+		wait("Play Time receipt", func(p conformance.Packet) bool {
+			noTravel(p)
+			if p.ID != server.IDPlaySystemChatCB {
+				return false
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if !ok || key != "commands.scoreboard.players.get.success" || len(args) != 3 {
+				return false
+			}
+			wrapped, _ := args[1].(map[string]any)
+			if value, ok = wrapped[""].(int32); !ok {
+				t.Fatalf("invalid Play Time value %#v", args[1])
+			}
+			return true
+		})
+		return value
+	}
+	start := frame()
+	end := start
+	deadline := time.Now().Add(15 * time.Second)
+	for end <= start+before && time.Now().Before(deadline) {
+		end = frame()
+		if end <= start+before {
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	// Step out, wait past the 10-tick cooldown, step back in — the
-	// return trip now fires.
-	if err := sendMovePosRot(pw, portalX, portalY, portalZ+2); err != nil {
-		t.Fatal(err)
+	if end <= start+before {
+		t.Fatalf("contact advanced Play Time from %d to %d, want more than %d frames", start, end, before)
 	}
-	time.Sleep(time.Second)
-	if err := sendMovePosRot(pw, portalX, portalY, portalZ); err != nil {
-		t.Fatal(err)
+	if heldCooldown := playerState("held contact", nether, held); heldCooldown <= 0 {
+		t.Fatalf("cooldown %d after %d frames inside portal, want positive", heldCooldown, end-start)
 	}
-	deadline2 := time.NewTimer(30 * time.Second)
-	defer deadline2.Stop()
-	for {
-		select {
-		case p := <-packets:
-			if p.ID != server.IDPlayRespawn {
-				continue
-			}
-			second := decodeRespawnBlackbox(t, "looper", p.Data)
-			if second.dim != "minecraft:overworld" {
-				t.Fatalf("return travel dim = %q, want overworld", second.dim)
-			}
-			return
-		case err := <-errors:
-			t.Fatalf("return travel stream: %v", err)
-		case <-deadline2.C:
-			t.Fatal("return travel never fired after cooldown expiry")
+
+	move(outside)
+	deadline = time.Now().Add(15 * time.Second)
+	for cooldown := playerState("applied exit", nether, outside); cooldown != 0; cooldown = playerState("waiting outside portal", nether, outside) {
+		if time.Now().After(deadline) {
+			t.Fatalf("cooldown %d did not expire outside portal", cooldown)
 		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	move(held)
+	returned := readArrival("return travel", overworld)
+	t.Logf("generated Nether portal %v rearmed cooldown %d across %d player frames, then expired at %v and returned to %v", portal, before, end-start, outside, returned)
 }
 
 // TestMcGoOnlyDimensionEntityScope proves entity visibility is
