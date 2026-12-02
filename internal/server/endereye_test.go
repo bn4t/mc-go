@@ -59,21 +59,17 @@ func TestEnderEyeUseAttachSnapshot(t *testing.T) {
 	}{{0, false, 0}, {1, false, 1}, {2, true, 3}, {0, true, 2}, {1, false, 1}, {0, false, 0}} {
 		sess.eyeUseHand = tc.hand
 		sess.eyeUseOffhand = tc.off
-		got := s.playerAttachEyeUseFlags(e)
-		if got != tc.flags {
-			t.Fatalf("hand%d attachflags%d want%d", tc.hand, got, tc.flags)
-		}
-		payload := encodePlayerAttachMeta(20, 0, got)
-		if got == 0 {
+		payload := s.playerAttachMetadata(e)
+		if tc.flags == 0 {
 			if payload[0] != 9 {
 				t.Fatalf("idle attach has extra metadata: %v", payload)
 			}
-		} else if payload[0] != 8 || payload[1] != 0 || payload[2] != got {
+		} else if payload[0] != 8 || payload[1] != 0 || payload[2] != tc.flags {
 			t.Fatalf("active attach missing living-use flags: %v", payload)
 		}
 	}
-	if got := s.playerAttachEyeUseFlags(&Entity{ID: 456}); got != 0 {
-		t.Fatalf("unowned player flags=%d", got)
+	if payload := s.playerAttachMetadata(&Entity{ID: 456}); payload[0] != 9 {
+		t.Fatalf("unowned player has extra metadata: %v", payload)
 	}
 }
 

@@ -82,6 +82,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		X:   x, Y: y, Z: z,
 	})
 	sess.setEntityID(player.ID)
+	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)
 	s.applySavedPlayerAttributes(sess)
 	if err := s.sendJoinGame(sess); err != nil {
 		return false

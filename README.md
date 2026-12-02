@@ -586,6 +586,10 @@ With `require-resource-pack=true`, explicitly declining the pack disconnects
 the client. The server exchanges keepalives while Configuration waits for a
 terminal pack response.
 
+The last Client Information packet in Configuration sets the player's visible
+skin parts and main hand on join. Changes made in Play update the player and
+clients tracking them.
+
 ```sh
 printf 'online-mode=false\n' > server.properties
 ./mc-go

@@ -847,6 +847,61 @@ type clientInfo struct {
 	AllowServerListings bool
 }
 
+const (
+	playerAppearanceHand byte = 1 << iota
+	playerAppearanceSkin
+)
+
+var defaultClientAppearance = clientInfo{MainHand: 1}
+
+func (info clientInfo) appearanceChanges(previous clientInfo) byte {
+	var fields byte
+	if (info.MainHand == 0) != (previous.MainHand == 0) {
+		fields |= playerAppearanceHand
+	}
+	if info.SkinParts != previous.SkinParts {
+		fields |= playerAppearanceSkin
+	}
+	return fields
+}
+
+func (info clientInfo) appendAppearance(b *protocol.Buffer, fields byte) {
+	if fields&playerAppearanceHand != 0 {
+		b.Byte(15)   // player main hand
+		b.VarInt(42) // HumanoidArm serializer
+		var hand int32
+		if info.MainHand != 0 {
+			hand = 1
+		}
+		b.VarInt(hand)
+	}
+	if fields&playerAppearanceSkin != 0 {
+		b.Byte(16)  // player model customization
+		b.VarInt(0) // Byte serializer
+		b.Byte(info.SkinParts)
+	}
+}
+
+func (sess *Session) clientInfoSnapshot() clientInfo {
+	sess.infoMu.Lock()
+	defer sess.infoMu.Unlock()
+	return sess.info
+}
+
+// flushPlayerAppearance sends the latest model settings in the dirty player
+// metadata pass, including the initial nondefault settings from Configuration.
+func (s *Server) flushPlayerAppearance(sess *Session) {
+	fields := sess.appearanceDirty
+	if fields == 0 {
+		return
+	}
+	sess.appearanceDirty = 0
+	var b protocol.Buffer
+	sess.clientInfoSnapshot().appendAppearance(&b, fields)
+	b.Byte(255)
+	s.broadcastEntityMetadata(sess.entityID.Load(), b.Bytes())
+}
+
 // parseClientInfo decodes a Client Information body.
 func parseClientInfo(data []byte) (clientInfo, bool) {
 	r := protocol.NewPacketReader(data)
@@ -905,6 +960,9 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 	}
 	before := sess.viewRadius(s.ViewDistance)
 	sess.infoMu.Lock()
+	if sess.state.Load() == StatePlay {
+		sess.appearanceDirty |= info.appearanceChanges(sess.info)
+	}
 	sess.info = info
 	sess.infoMu.Unlock()
 	if sess.viewRadius(s.ViewDistance) == before || sess.state.Load() != StatePlay {

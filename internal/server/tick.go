@@ -736,6 +736,7 @@ func (s *Server) playerTickOwned() {
 		s.rideTickStep(sess)
 		s.fallFlyingTick(sess)
 		s.poseFlush(sess)
+		s.flushPlayerAppearance(sess)
 		if sess.spawned.Load() && !sess.dead {
 			s.updatePlayerPose(sess)
 		}

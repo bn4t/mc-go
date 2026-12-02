@@ -1855,14 +1855,9 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 	return first
 }
 
-// encodePlayerAttachMeta packs the player entity's attach-burst
-// entries: health (index 9, float — the player's real health rides the
-// record-less player entity) and DATA_PLAYER_MODE_CUSTOMISATION (index
-// 16, byte) — vanilla marks skin parts dirty when client information
-// applies, so the pairing stream ships 0x7f (all parts shown).
-// DATA_PLAYER_MAIN_HAND (index 15) sits at its right-hand default and
-// stays off the wire.
-func encodePlayerAttachMeta(health float32, pose int32, useFlags byte) []byte {
+// encodePlayerAttachMeta packs health and the nondefault appearance, pose
+// and use entries for an observer that starts tracking this player.
+func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clientInfo) []byte {
 	var b protocol.Buffer
 	if pose != 0 {
 		b.Byte(6)  // index: DATA_POSE
@@ -1877,36 +1872,16 @@ func encodePlayerAttachMeta(health float32, pose int32, useFlags byte) []byte {
 	b.Byte(9) // index: DATA_HEALTH_ID
 	b.Byte(3) // type: float
 	b.Float(health)
-	b.Byte(16) // index: skin parts
-	b.Byte(0)  // type: byte
-	b.Byte(0x7f)
+	info.appendAppearance(&b, info.appearanceChanges(defaultClientAppearance))
 	b.Byte(0xFF)
 	return b.Bytes()
 }
 
-// playerAttachEyeUseFlags includes active zero-duration eye use when a
-// viewer starts tracking a player after the flag's original dirty update.
-func (s *Server) playerAttachEyeUseFlags(e *Entity) byte {
+func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	if owner := s.sessionByEntityID(e.ID); owner != nil {
-		return enderEyeUseFlags(owner)
+		return encodePlayerAttachMeta(owner.health, e.Pose, enderEyeUseFlags(owner), owner.clientInfoSnapshot())
 	}
-	return 0
-}
-
-// playerAttachHealth resolves the health a player entity's attach meta
-// carries: the owning session's live value, falling back to full
-// health when the session isn't visible (record-only entities).
-func (s *Server) playerAttachHealth(e *Entity) float32 {
-	health := float32(20)
-	s.sessions.Range(func(_, v any) bool {
-		os := v.(*Session)
-		if os.entityID.Load() == e.ID {
-			health = os.health
-			return false
-		}
-		return true
-	})
-	return health
+	return encodePlayerAttachMeta(20, e.Pose, 0, clientInfo{MainHand: 1, SkinParts: 0x7f})
 }
 
 // encodeBoatMeta packs the non-default AbstractBoat entries for the
@@ -1975,7 +1950,7 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	case e.Item.ID != 0:
 		meta = encodeItemMetadata(e.Item)
 	case e.Type == mustEntityType("player"):
-		meta = encodePlayerAttachMeta(s.playerAttachHealth(e), e.Pose, s.playerAttachEyeUseFlags(e))
+		meta = s.playerAttachMetadata(e)
 	case e.Living:
 		meta = encodeLivingMetadata(e, nil)
 		gravityPacked = true

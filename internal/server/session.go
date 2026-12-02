@@ -162,6 +162,8 @@ type Session struct {
 	// Client settings from Client Information.
 	infoMu sync.Mutex
 	info   clientInfo
+	// appearanceDirty belongs to the simulation owner.
+	appearanceDirty byte
 	// Survival digging state (see digTickStep): the latched dig, plus
 	// vanilla's hasDelayedDestroy arm — a stop that arrived before the
 	// progress completed still breaks the block once the tick count
@@ -690,7 +692,7 @@ func (s *Server) handleConn(c net.Conn) {
 		server: s,
 		conn:   c,
 		done:   make(chan struct{}),
-		info:   clientInfo{Locale: "en_us"},
+		info:   clientInfo{Locale: "en_us", MainHand: 1},
 	}
 	sess.playerRecord.java, sess.playerRecord.core = sess, s
 	sess.initOutbound()
