@@ -68,6 +68,25 @@ func requireBlackboxCfg(t *testing.T, vanillaProps map[string]string, mcgo func(
 	return requireBlackboxFiles(t, vanillaProps, nil, mcgo)
 }
 
+func blackboxProperties(t *testing.T, settings string) func(*server.Server) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.properties")
+	base := "online-mode=false\nlevel-type=minecraft:flat\nlevel-seed=1\n"
+	if err := os.WriteFile(path, []byte(base+settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	props, err := server.LoadServerProperties(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(s *server.Server) {
+		if err := s.ApplyProperties(props, dir, map[string]bool{"server-port": true, "level-name": true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // requireBlackboxFiles is requireBlackboxCfg plus extra files written
 // into the vanilla working directory before the server boots (ops.json
 // is the main user: several serverbound packets are op-gated, so

@@ -232,8 +232,13 @@ func readLoginSuccess(t *testing.T, pr *protocol.Reader, pw *protocol.Writer, ad
 
 func loginStart(t *testing.T, addr, name string) (c net.Conn, pr *protocol.Reader, pw *protocol.Writer) {
 	t.Helper()
+	return loginStartIntent(t, addr, name, server.NextLogin)
+}
+
+func loginStartIntent(t *testing.T, addr, name string, intent int32) (net.Conn, *protocol.Reader, *protocol.Writer) {
+	t.Helper()
 	cc, prr, pww := client(t, addr)
-	if err := handshake(pww, server.NextLogin); err != nil {
+	if err := handshake(pww, intent); err != nil {
 		t.Fatal(err)
 	}
 	var b protocol.Buffer

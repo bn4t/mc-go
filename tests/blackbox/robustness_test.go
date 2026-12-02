@@ -234,6 +234,12 @@ func joinPlayQuietView(t *testing.T, addr, name string, view int8) (net.Conn, *p
 	t.Helper()
 	c, pr, pw := loginStart(t, addr, name)
 	readLoginSuccess(t, pr, pw, addr)
+	finishPlayLogin(t, addr, pr, pw, view)
+	return c, pr, pw
+}
+
+func finishPlayLogin(t *testing.T, addr string, pr *protocol.Reader, pw *protocol.Writer, view int8) {
+	t.Helper()
 	if err := pw.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +271,6 @@ func joinPlayQuietView(t *testing.T, addr, name string, view int8) (net.Conn, *p
 	if err := pw.WritePacket(server.IDConfigFinishAck, nil); err != nil {
 		t.Fatal(err)
 	}
-	return c, pr, pw
 }
 
 func sendMovePosRot(pw *protocol.Writer, x, y, z float64) error {
