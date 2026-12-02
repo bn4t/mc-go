@@ -550,6 +550,13 @@ timing ends, the fixture compares all chunk packet bodies with the observer's
 and checks that every session is still admitted. See the runtime matrix
 for results.
 
+`TestConcurrentColdPlayJoins` starts one or four clients together after
+the observer confirms a distant flat-world window is untracked. Each
+client completes all 49 columns, which the fixture compares with a
+subsequent warm join. The original observer keeps issuing commands
+throughout admission. The goal log records cohort readiness and observer
+replies on one and four cores.
+
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes
 at view distance 10 in the tested flat-world fixture. This checks startup

@@ -57,8 +57,8 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` repeats the one- and four-client cohorts at an untracked flat window with a live observer. Sustained Play traffic and concurrent cold joins at distinct destinations or in normal terrain remain open. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares the same complete cold window from every client with a subsequent warm reference. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -23114,4 +23114,54 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestFractionalAbsorptionNativeSaveParity$'
+```
+
+## Slice — concurrent cold Play joins with a live observer (2026-12-02)
+
+- **Measured** A fresh flat runtime admits an Adventure observer at the original spawn. The observer moves the world spawn to chunk `(256,-256)` and proves all 49 destination columns are untracked through seven fenced command replies. One or four protocol 776 clients then start together, with view and simulation distance two. Readiness runs from release to the last complete window and batch acknowledgment.
+- **Implemented** Add `TestConcurrentColdPlayJoins`. It checks each unique admitted entity ID and exact 49-column window, then compares every full chunk body with a subsequent warm client. The observer sends commands throughout admission, and the test records replies completed before cohort readiness.
+- **Pinned** Twenty-four clean cohorts passed with 60 measured joins and at least one observer response before every cohort finished. All comparable windows produced SHA-256 `d0d242760bf5c4945e0ec856b4853141e541177536ac07196a6273f0e3914bdb`. The fixture SHA-256 was `1eb36aa20d7ae925d0a6d0597726e1f65d1ad828d7ae3a4c6f880823b9c662cb`.
+
+Go 1.27.3 on Linux/amd64, AMD EPYC 9V74 and a four-core quota compared
+`30845d2` with `a0c23a7`. Each clean revision and core setting used three
+fresh-process samples, alternating revision and core order. Each process
+created a fresh world per cohort. The test measures Go and local client
+scheduling, TCP, and the final batch receipt.
+
+| GOMAXPROCS | Clients | Baseline median (range), ms | Candidate median (range), ms | Baseline → candidate median joins/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 655.0 (637.7–949.6) | 629.3 (620.8–634.9) | 1.53 → 1.59 |
+| 1 | 4 | 1,479.5 (1,030.1–1,503.8) | 981.0 (972.9–1,414.9) | 2.70 → 4.08 |
+| 4 | 1 | 441.8 (440.3–469.7) | 458.4 (444.3–475.9) | 2.26 → 2.18 |
+| 4 | 4 | 828.8 (567.6–920.5) | 563.3 (525.7–703.2) | 4.83 → 7.10 |
+
+The four-client revision ranges overlap at both core settings. Current
+four-client cohorts completed 18–22 observer replies before readiness at
+one core and 20–22 at four. Active compile, link and vet jobs were sampled
+every 250 ms. Three trials in the first sample group overlapped a build,
+so the comparison uses the next two groups and a full replacement group
+with no sampled build overlap. The original group also passed the functional
+assertions. Sustained Play traffic and simultaneous cold joins at distinct
+destinations or in normal terrain remain open.
+
+The cold fixture and warm control each passed three race runs at four cores.
+Both cold cohorts produced the same digest in every run. The integrated
+build, both vet modes, formatting and both blackbox build modes passed.
+
+Precompile with the identical fixture in both revisions. Alternate revision
+and core order over three clean samples.
+
+```sh
+cold_join_bin=$(mktemp -d)/cold-join.test
+go test -c -o "$cold_join_bin" ./tests/blackbox
+cd tests/blackbox
+for cores in 1 4; do
+  GOMAXPROCS=$cores MCGO_BLACKBOX=1 "$cold_join_bin" \
+    -test.run '^TestConcurrentColdPlayJoins$' -test.count=1 -test.timeout=4m -test.v
+done
+```
+
+```sh
+MCGO_BLACKBOX=1 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=3 -timeout=12m -run '^TestConcurrent(Cold)?PlayJoins$'
 ```
