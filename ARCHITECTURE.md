@@ -394,9 +394,11 @@ string limit produces a Configuration Disconnect at that point.
 
 In protocol 776, echoing the advertised known-pack list lets the server omit
 the built-in registry payloads. It still sends each registry key and entry
-name in wire ID order. Other selections receive the full payloads. Server
-datapacks apply their additions and overrides after this choice, so those
-entries carry their own payloads even when they replace a core entry.
+name in wire ID order. Other selections receive the full payloads. Startup
+GameTest registry overlays apply their additions and replacements after this
+choice, so those entries carry their own payloads even when they replace a
+core entry. Default Update Tags uses the captured membership. The differential
+check compares every ordered member list by registry and tag name.
 
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the

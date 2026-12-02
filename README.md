@@ -665,10 +665,11 @@ concurrency checks, benchmark workloads and reproduction commands.
 Parity tests verify functional behavior, including ordering and tick-based
 rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
 
-The blackbox suite boots **both** mc-go (in-process) and the vanilla jar
-per test, drives them with scripted protocol clients, and compares the
-wire-visible behavior. Oracle comparisons skip with an explicit reason unless
-`MCGO_BLACKBOX=1` is set and their Java/jar prerequisites exist. Environment knobs:
+Differential blackbox tests boot mc-go and the vanilla jar and compare wire
+behavior using scripted protocol clients. The suite also exercises mc-go
+directly in tests that need a single runtime. Oracle comparisons skip with
+an explicit reason unless `MCGO_BLACKBOX=1` is set and Java and the oracle jar
+are available. Environment knobs:
 
 - `MCGO_VANILLA_JAR` — path to the oracle jar (default
   `vanilla/server-26.2.jar`).

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 type configRegistryEntry struct {
 	name    string
 	present bool
+	payload any
 }
 
 type configRegistryReceipt struct {
@@ -22,7 +24,9 @@ type configRegistryReceipt struct {
 	entries []configRegistryEntry
 }
 
-func readSelectedRegistryStream(t *testing.T, addr string, selection []packStrings) []configRegistryReceipt {
+type configTags map[string]map[string][]int32
+
+func readSelectedRegistryStream(t *testing.T, addr string, selection []packStrings) ([]configRegistryReceipt, configTags) {
 	t.Helper()
 	c, pr, pw := loginStart(t, addr, "PackSelection")
 	defer c.Close()
@@ -47,7 +51,7 @@ func readSelectedRegistryStream(t *testing.T, addr string, selection []packStrin
 
 	var registries []configRegistryReceipt
 	seen := map[string]bool{}
-	tags := false
+	var tags configTags
 	for {
 		p, err := pr.ReadPacket()
 		if err != nil {
@@ -56,21 +60,21 @@ func readSelectedRegistryStream(t *testing.T, addr string, selection []packStrin
 		switch p.ID {
 		case server.IDConfigRegistryData:
 			registry := decodeSelectedRegistry(t, p.Data)
-			if tags || seen[registry.key] {
+			if tags != nil || seen[registry.key] {
 				t.Fatalf("%s unexpected registry %s", addr, registry.key)
 			}
 			seen[registry.key] = true
 			registries = append(registries, registry)
 		case server.IDConfigUpdateTags:
-			if tags || len(p.Data) == 0 {
-				t.Fatalf("%s missing or duplicate tags", addr)
+			if tags != nil {
+				t.Fatalf("%s duplicate Update Tags", addr)
 			}
-			tags = true
+			tags = decodeConfigurationTags(t, p.Data)
 		case server.IDConfigFinish:
-			if !tags || len(p.Data) != 0 || !seen["minecraft:dimension_type"] || !seen["minecraft:worldgen/biome"] {
-				t.Fatalf("%s incomplete configuration: registries=%d tags=%t finish=%x", addr, len(registries), tags, p.Data)
+			if len(tags) == 0 || len(p.Data) != 0 || !seen["minecraft:dimension_type"] || !seen["minecraft:worldgen/biome"] {
+				t.Fatalf("%s incomplete configuration: registries=%d tag groups=%d finish=%x", addr, len(registries), len(tags), p.Data)
 			}
-			return registries
+			return registries, tags
 		}
 	}
 }
@@ -98,17 +102,86 @@ func decodeSelectedRegistry(t *testing.T, body []byte) configRegistryReceipt {
 		if err != nil || present > 1 {
 			t.Fatalf("%s %s payload flag = %d, error %v", key, name, present, err)
 		}
-		if present == 1 {
-			if value, err := nbt.ReadUnnamed(r); err != nil || value == nil {
+		entry := configRegistryEntry{name: name, present: present == 1}
+		if entry.present {
+			entry.payload, err = nbt.ReadUnnamed(r)
+			if err != nil || entry.payload == nil {
 				t.Fatalf("%s %s missing registry payload: %v", key, name, err)
 			}
 		}
-		entries = append(entries, configRegistryEntry{name, present == 1})
+		entries = append(entries, entry)
 	}
 	if r.Len() != 0 {
 		t.Fatalf("%s has %d trailing bytes", key, r.Len())
 	}
 	return configRegistryReceipt{key, entries}
+}
+
+func decodeConfigurationTags(t *testing.T, body []byte) configTags {
+	t.Helper()
+	r := protocol.NewPacketReader(body)
+	count := func(label string, minBytes int) int32 {
+		n, err := r.VarInt()
+		if err != nil || n < 0 || int64(n)*int64(minBytes) > int64(r.Remaining()) {
+			t.Fatalf("Update Tags %s count %d: %v", label, n, err)
+		}
+		return n
+	}
+
+	groups := make(configTags)
+	for range count("registry", 2) {
+		key, err := r.String()
+		if err != nil || key == "" || groups[key] != nil {
+			t.Fatalf("Update Tags invalid or duplicate registry %q: %v", key, err)
+		}
+		tags := make(map[string][]int32)
+		for range count(key, 2) {
+			name, err := r.String()
+			if err != nil || name == "" || tags[name] != nil {
+				t.Fatalf("Update Tags %s invalid or duplicate tag %q: %v", key, name, err)
+			}
+			members := make([]int32, count(name, 1))
+			for i := range members {
+				id, err := r.VarInt()
+				if err != nil || id < 0 {
+					t.Fatalf("Update Tags %s %s member %d = %d: %v", key, name, i, id, err)
+				}
+				members[i] = id
+			}
+			tags[name] = members
+		}
+		groups[key] = tags
+	}
+	if r.Remaining() != 0 {
+		t.Fatalf("Update Tags has %d trailing bytes", r.Remaining())
+	}
+	return groups
+}
+
+func checkConfigurationTags(t *testing.T, got, want configTags) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("Update Tags registry count = %d, want %d", len(got), len(want))
+	}
+	var tagCount, memberCount int
+	for key, tags := range want {
+		gotTags, present := got[key]
+		if !present || len(gotTags) != len(tags) {
+			t.Fatalf("Update Tags %s tag count = %d, present %t, want %d", key, len(gotTags), present, len(tags))
+		}
+		tagCount += len(tags)
+		for name, members := range tags {
+			gotMembers, ok := gotTags[name]
+			if !ok || !slices.Equal(gotMembers, members) {
+				t.Fatalf("Update Tags %s %s = %v, present %t, want %v", key, name, gotMembers, ok, members)
+			}
+			memberCount += len(members)
+		}
+	}
+	t.Logf("Update Tags: %d registry groups, %d tags, %d members", len(want), tagCount, memberCount)
+	if len(want) != 15 || tagCount != 697 || memberCount != 8644 {
+		t.Fatal("want 15 default tag groups, 697 tags and 8644 members")
+	}
 }
 
 func TestKnownPackRegistryPayloadParity(t *testing.T) {
@@ -127,7 +200,7 @@ func TestKnownPackRegistryPayloadParity(t *testing.T) {
 		{"duplicate", []packStrings{core, core}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want := readSelectedRegistryStream(t, tg.vanilla, tc.selection)
+			want, wantTags := readSelectedRegistryStream(t, tg.vanilla, tc.selection)
 			count, omitted := 0, 0
 			for _, reg := range want {
 				count += len(reg.entries)
@@ -141,7 +214,7 @@ func TestKnownPackRegistryPayloadParity(t *testing.T) {
 			if len(want) != 29 || count != 397 || omitted != tc.omitted {
 				t.Fatalf("vanilla registry coverage changed, want 29 registries, 397 entries and %d omitted payloads", tc.omitted)
 			}
-			got := readSelectedRegistryStream(t, tg.mcgo, tc.selection)
+			got, gotTags := readSelectedRegistryStream(t, tg.mcgo, tc.selection)
 			if len(got) != len(want) {
 				t.Fatalf("registry count = %d, want %d", len(got), len(want))
 			}
@@ -150,11 +223,12 @@ func TestKnownPackRegistryPayloadParity(t *testing.T) {
 					t.Fatalf("registry %d = %s (%d entries), want %s (%d entries)", i, got[i].key, len(got[i].entries), reg.key, len(reg.entries))
 				}
 				for j, entry := range reg.entries {
-					if got[i].entries[j] != entry {
+					if !reflect.DeepEqual(got[i].entries[j], entry) {
 						t.Fatalf("%s entry %d = %+v, want %+v", reg.key, j, got[i].entries[j], entry)
 					}
 				}
 			}
+			checkConfigurationTags(t, gotTags, wantTags)
 		})
 	}
 }
@@ -165,6 +239,18 @@ func TestKnownPackRegistryOverlayParity(t *testing.T) {
 		"pack.mcmeta": `{"pack":{"description":"configuration interoperability fixture","min_format":107,"max_format":107}}`,
 		"data/minecraft/test_environment/default.json": `{"type":"minecraft:all_of","definitions":[{"type":"minecraft:difficulty","difficulty":"easy"}]}`,
 		"data/interop/test_environment/added.json":     `{"type":"minecraft:all_of","definitions":[]}`,
+	}
+	wantPayloads := map[string]any{
+		"interop:added": map[string]any{
+			"type":        "minecraft:all_of",
+			"definitions": nbt.List{Elem: nbt.TagEnd, Items: []any{}},
+		},
+		"minecraft:default": map[string]any{
+			"type": "minecraft:all_of",
+			"definitions": nbt.List{Elem: nbt.TagCompound, Items: []any{
+				map[string]any{"type": "minecraft:difficulty", "difficulty": "easy"},
+			}},
+		},
 	}
 	files := map[string]string{}
 	for name, data := range resources {
@@ -182,12 +268,15 @@ func TestKnownPackRegistryOverlayParity(t *testing.T) {
 	defer tg.cleanup()
 	for _, target := range []struct{ label, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(target.label, func(t *testing.T) {
-			registries := readSelectedRegistryStream(t, target.addr, []packStrings{{"minecraft", "core", "26.2"}})
+			registries, _ := readSelectedRegistryStream(t, target.addr, []packStrings{{"minecraft", "core", "26.2"}})
 			var present, environments []string
 			for _, registry := range registries {
 				for _, entry := range registry.entries {
 					if registry.key == "minecraft:test_environment" {
 						environments = append(environments, entry.name)
+						if want := wantPayloads[entry.name]; !reflect.DeepEqual(entry.payload, want) {
+							t.Fatalf("%s payload = %#v, want %#v", entry.name, entry.payload, want)
+						}
 					}
 					if entry.present {
 						present = append(present, registry.key+"/"+entry.name)

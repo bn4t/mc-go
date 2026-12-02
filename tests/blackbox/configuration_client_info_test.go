@@ -40,7 +40,8 @@ func TestLateConfigurationClientInformationParity(t *testing.T) {
 			write(server.IDConfigClientInformation, clientInformationBody(3))
 			write(server.IDConfigFinishAck, nil)
 
-			if err := c.SetDeadline(time.Now().Add(12 * time.Second)); err != nil {
+			// Bound a stalled transfer without imposing a cold-window speed target.
+			if err := c.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			var center [2]int32
