@@ -109,8 +109,9 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 		})
 	}
 	if p.java != nil {
-		_ = s.sendWindow(p.java, int(move.X)>>4, int(move.Z)>>4)
-		s.sendCenterChunk(p.java, int(move.X)>>4, int(move.Z)>>4)
+		cx, cz := chunkCenterAt(move.X, move.Z)
+		_ = s.sendWindow(p.java, cx, cz)
+		s.sendCenterChunk(p.java, cx, cz)
 	}
 	return true
 }

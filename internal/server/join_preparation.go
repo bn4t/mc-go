@@ -47,7 +47,8 @@ func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarge
 	if d == nil || radius < 1 || radius > maxJoinPreparationRadius {
 		return joinPreparationTarget{}, false
 	}
-	return joinPreparationTarget{dimension: d, cx: int(x) >> 4, cz: int(z) >> 4,
+	cx, cz := chunkCenterAt(x, z)
+	return joinPreparationTarget{dimension: d, cx: cx, cz: cz,
 		radius: radius, skylight: d.skylight, incarnation: sess.ID()}, true
 }
 

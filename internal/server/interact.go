@@ -906,7 +906,8 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 		return
 	}
 	x, _, z, _, _, _ := sess.Pos()
-	_ = s.sendWindow(sess, int(x)>>4, int(z)>>4)
+	cx, cz := chunkCenterAt(x, z)
+	_ = s.sendWindow(sess, cx, cz)
 }
 
 // viewRadius returns the effective streamed-window radius: the server's

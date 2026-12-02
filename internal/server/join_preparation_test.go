@@ -129,11 +129,9 @@ func TestJoinPreparationTargetUsesFinalRestoreRulesWithoutPublishing(t *testing.
 		sess.getName():           {Dim: dimEnd, X: -16.5, Y: 75, Z: -0.5},
 	}
 	s.savedPlayersMu.Unlock()
-	// Match the existing join's int(coordinate)>>4 convention, including
-	// negative fractions; this change does not alter movement geometry.
 	saved := joinPrepTestTarget(t, s, sess)
 	// The 26.2 end dimension type has skylight.
-	if saved.dimension != s.dims[dimEnd] || saved.cx != -1 || saved.cz != 0 || !saved.skylight {
+	if saved.dimension != s.dims[dimEnd] || saved.cx != -2 || saved.cz != -1 || !saved.skylight {
 		t.Fatalf("name-keyed restore target=%+v", saved)
 	}
 	s.savedPlayersMu.Lock()
@@ -493,31 +491,41 @@ func TestJoinPreparationFinalRevalidationReplansSpawnAndSavedDestination(t *test
 			}
 			pose := sess.position()
 			wantZ := -159.5
+			wantCenterZ := -10
 			if saved {
 				wantZ = -160.5
+				wantCenterZ = -11
 			}
 			if pose.X != 320.5 || pose.Y != 3 || pose.Z != wantZ || !sess.active.Load() || !sess.admitted || !sess.spawned.Load() {
 				t.Fatalf("join restored stale destination: %+v", pose)
 			}
-			if _, warm := s.dims[dimOverworld].skyTops[[2]int{20, -10}]; !warm {
+			if _, warm := s.dims[dimOverworld].skyTops[[2]int{20, wantCenterZ}]; !warm {
 				t.Fatal("new destination was not prepared before final join")
 			}
-			joins, centerChunks := 0, 0
+			joins, announcedCenters, centerChunks := 0, 0, 0
 			for _, packet := range readPumpQueue(t, sess) {
-				if packet.ID == sess.ids().PlayJoinGame {
+				switch packet.ID {
+				case sess.ids().PlayJoinGame:
 					joins++
-				}
-				if packet.ID == sess.ids().PlayChunkData {
+				case sess.ids().PlaySetCenterChunk:
+					r := protocol.NewPacketReader(packet.Data)
+					x, xErr := r.VarInt()
+					z, zErr := r.VarInt()
+					if xErr != nil || zErr != nil || r.Remaining() != 0 || x != 20 || int(z) != wantCenterZ {
+						t.Fatalf("announced center (%d, %d), want (20, %d)", x, z, wantCenterZ)
+					}
+					announcedCenters++
+				case sess.ids().PlayChunkData:
 					r := protocol.NewPacketReader(packet.Data)
 					x, _ := r.Int()
 					z, _ := r.Int()
-					if x == 20 && z == -10 {
+					if x == 20 && int(z) == wantCenterZ {
 						centerChunks++
 					}
 				}
 			}
-			if joins != 1 || centerChunks != 1 || len(s.entities.All()) != 1 {
-				t.Fatalf("replanning duplicated publication: joins=%d center chunks=%d entities=%d", joins, centerChunks, len(s.entities.All()))
+			if joins != 1 || announcedCenters != 1 || centerChunks != 1 || len(s.entities.All()) != 1 {
+				t.Fatalf("replanning published joins=%d centers=%d center chunks=%d entities=%d", joins, announcedCenters, centerChunks, len(s.entities.All()))
 			}
 		})
 	}

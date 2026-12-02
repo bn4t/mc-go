@@ -1164,7 +1164,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	_ = s.sendHealth(sess)
 	_ = s.sendContainerContent(sess)
 	sess.resetChunks()
-	scx, scz := int(x)>>4, int(z)>>4
+	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
 	_ = s.sendWindow(sess, scx, scz)
 }

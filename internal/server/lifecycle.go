@@ -297,8 +297,7 @@ func difficultyByte(name string) byte {
 	}
 }
 
-// floor is int(math.Floor) for the whole-number spawn coordinates the
-// level file holds.
+// floor converts a world coordinate to its containing block coordinate.
 func floor(v float64) int { return int(math.Floor(v)) }
 
 // WorldSpawn is the world's spawn point. A world loaded from disk can

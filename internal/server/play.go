@@ -164,7 +164,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	}
 	// The chunk-cache center the client culls render distance around,
 	// then the player window state and inventory.
-	scx, scz := int(x)>>4, int(z)>>4
+	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
 	if err := s.sendContainerContent(sess); err != nil {
 		return false

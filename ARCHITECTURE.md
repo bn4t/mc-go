@@ -705,6 +705,11 @@ GOMAXPROCS=5 go test ./internal/server -run '^$' -bench '^BenchmarkJoinPreparati
 
 ## Live window preparation
 
+Java chunk windows derive their center from the containing blocks of the
+player's X and Z position. Join preparation and the advertised Play center use
+the same conversion, including when a saved pose is just below a negative
+chunk boundary.
+
 Already admitted Java players share the initial-join preparation scheduler and
 its global limit of 32 reserved/building/queued/running jobs. Movement, teleport,
 respawn and dimension-change transactions commit their existing pose and control

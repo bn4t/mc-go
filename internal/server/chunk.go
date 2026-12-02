@@ -746,6 +746,10 @@ func (s *Server) chunkTickStep() {
 	})
 }
 
+func chunkCenterAt(x, z float64) (int, int) {
+	return floor(x) >> 4, floor(z) >> 4
+}
+
 // sendWindow takes on every column in the effective view window around
 // (ccx, ccz) that the session is not already tracking, and forgets the
 // ones outside it. Unstreamed columns are dropped from the queue. For

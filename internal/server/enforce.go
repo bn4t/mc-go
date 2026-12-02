@@ -103,7 +103,7 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 	// not leave the client floating over unloaded columns until its
 	// next movement packet arrives.
 	if sess := p.java; sess != nil {
-		cx, cz := int(pose.X)>>4, int(pose.Z)>>4
+		cx, cz := chunkCenterAt(pose.X, pose.Z)
 		_ = s.sendWindow(sess, cx, cz)
 		s.sendCenterChunk(sess, cx, cz)
 	}
