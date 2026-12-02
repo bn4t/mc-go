@@ -491,7 +491,8 @@ Command-line flags still win over it.
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn
 dimension when that level is loaded. Returning players resume their saved
-dimension and position.
+dimension and position. Players without a personal spawn respawn in the
+default spawn dimension after death.
 
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. The server-list count includes Java players after

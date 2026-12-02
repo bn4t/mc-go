@@ -365,11 +365,31 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		s.teleportWithin(sess, x, y, z)
 		return
 	}
+	// Travel keeps attributes and metadata, and uses the portal's arrival
+	// flags and cooldown. Death has its own client synchronization.
+	if portalCooldown < 0 {
+		portalCooldown = 10
+	}
+	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, func() {
+		s.fireChangedDimension(sess, old.name, dst.name)
+		_ = s.sendRespawn(sess, dst, portalCooldown, 3)
+		if flags != 0 {
+			_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
+		} else {
+			_ = s.sendSyncPos(sess, x, y, z)
+		}
+		_ = s.sendHealth(sess)
+	})
+}
+
+// moveToDimension updates ownership and tracking, synchronizes arrival, then
+// streams the destination window. The caller supplies the arrival packets.
+func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, sendArrival func()) {
+	old := sess.dimension()
 	eid := sess.entityID.Load()
 	from := old.name
 	sess.setDimension(dst)
 	sess.setPos(x, y, z, yaw, pitch, false)
-	s.fireChangedDimension(sess, from, dst.name)
 	s.entities.Update(eid, x, y, z, yaw, pitch, false)
 	s.entities.SetDimension(eid, dst.name)
 	// Old-dimension residents drop the traveler; the client's own
@@ -379,19 +399,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()
 
-	// Vanilla reports a 10-tick client-side portal cooldown after
-	// travel (measured on the real server in creative) and keeps
-	// attributes + metadata across the crossing (dataKept 0b11).
-	if portalCooldown < 0 {
-		portalCooldown = 10
-	}
-	_ = s.sendRespawn(sess, dst, portalCooldown, 3)
-	if flags != 0 {
-		_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
-	} else {
-		_ = s.sendSyncPos(sess, x, y, z)
-	}
-	_ = s.sendHealth(sess)
+	sendArrival()
 
 	// Restream: drop the old window, center and fill the new one.
 	sess.resetChunks()

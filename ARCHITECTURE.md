@@ -937,6 +937,13 @@ Join preparation and admission use the spawn dimension for new players and
 the player's saved dimension and position for returning players. Both receive
 the global default spawn record.
 
+Death without a personal spawn resolves the default spawn level and rotation.
+Same-dimension and cross-dimension deaths both send Respawn with a zero
+data-kept mask, then an absolute position sync and the default spawn record.
+Cross-dimension death uses the existing tracking and chunk-window transition.
+Travel keeps its arrival fields, relative movement rules and destination
+advancement trigger.
+
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game
 and Change Difficulty. The native save captures them under the rules lock

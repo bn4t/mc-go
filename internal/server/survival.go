@@ -1098,9 +1098,7 @@ func (s *Server) dropInventory(sess *Session) {
 
 // respawnPlayer resets survival state and re-syncs the client: the
 // Respawn packet, a fresh position, health, inventory, and the chunk
-// window around spawn. Vanilla respawns dead players at their spawn
-// point, which lives in the overworld, so dying elsewhere also crosses
-// dimensions.
+// window around the personal or default world spawn.
 func (s *Server) respawnPlayer(sess *Session) {
 	// Respawn creates a fresh ServerPlayer; copied scale attributes refresh
 	// its constructor bounding box on the next living tick.
@@ -1133,31 +1131,28 @@ func (s *Server) respawnPlayer(sess *Session) {
 	if dest != nil {
 		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	} else {
-		dest = s.dims[dimOverworld]
-		spawn.Yaw, spawn.Pitch = 0, 0
+		dest, spawn.Yaw, spawn.Pitch = s.worldSpawnLevel()
 		x, y, z = s.playerSpawn(dest)
 	}
-	if sess.dimension() != dest {
-		// Cross-dimension respawn: entity tracking, chunks, and
-		// dimension bookkeeping all run through changeDimension.
-		s.changeDimension(sess, dest, x, y, z, 0)
+	sendArrival := func() {
+		_ = s.sendRespawn(sess, dest, 0, 0)
+		_ = s.sendSyncPos(sess, x, y, z)
+		_ = s.sendDefaultSpawn(sess)
 		_ = s.sendAbilities(sess)
-		// changeDimension zeroes the view rotation; restore the spawn
-		// point's angles on the session side for selectors/tracking.
-		sess.setPos(x, y, z, spawn.Yaw, spawn.Pitch, false)
+		_ = s.sendHealth(sess)
+	}
+	if sess.dimension() != dest {
+		s.moveToDimension(sess, dest, x, y, z, spawn.Yaw, spawn.Pitch, sendArrival)
 		_ = s.sendContainerContent(sess)
 		return
 	}
 
-	_ = s.sendRespawn(sess, dest, 0, 0)
-	_ = s.sendAbilities(sess)
-
 	sess.setPos(x, y, z, spawn.Yaw, spawn.Pitch, false)
+	s.entities.Update(sess.entityID.Load(), x, y, z, spawn.Yaw, spawn.Pitch, false)
 	sess.trackMu.Lock()
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()
-	_ = s.sendSyncPos(sess, x, y, z)
-	_ = s.sendHealth(sess)
+	sendArrival()
 	_ = s.sendContainerContent(sess)
 	sess.resetChunks()
 	scx, scz := chunkCenterAt(x, z)
