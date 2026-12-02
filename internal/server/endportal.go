@@ -206,20 +206,47 @@ func (s *Server) showEndCredits(sess *Session) {
 	_ = s.sendGameEvent(sess, 4, 0)
 }
 
-// returnThroughEnd sends a player home from the End with everything
-// kept (PlayerList.respawn after the credits or through an exit
-// portal): its respawn point, else the world spawn.
+// returnThroughEnd retains the player's state. Closing the credits rebuilds
+// the client's play state, while subsequent exits use portal travel fields.
 func (s *Server) returnThroughEnd(sess *Session) {
+	fromCredits := sess.wonGame
 	sess.wonGame = false
 	spawn := sess.respawnPoint()
 	dest := s.dimensionByName(spawn.Dimension)
 	var x, y, z float64
+	yaw, pitch := spawn.Yaw, spawn.Pitch
 	if dest != nil {
 		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	} else {
-		dest = s.dims[dimOverworld]
-		spawn.Yaw, spawn.Pitch = 0, 0
-		x, y, z = s.playerSpawn(dest)
+		effective := s.effectiveDefaultSpawnOwned()
+		dest = s.defaultSpawnDimension(effective.dimension)
+		yaw, pitch = effective.yaw, effective.pitch
+		x, y, z = s.playerSpawnAt(dest, effective.pos)
 	}
-	s.changeDimensionSync(sess, dest, x, y, z, spawn.Yaw, spawn.Pitch, 0, 0, 0, -1)
+	old := sess.dimension()
+	if !fromCredits && old == dest {
+		s.teleportWithin(sess, x, y, z)
+		return
+	}
+	s.moveToDimension(sess, dest, x, y, z, yaw, pitch, func() {
+		if old != dest {
+			s.fireChangedDimension(sess, old.name, dest.name)
+		}
+		if fromCredits {
+			_ = s.sendAbilities(sess)
+			_ = s.sendRespawn(sess, dest, 0, 1)
+			_ = s.sendSyncPos(sess, x, y, z)
+			_ = s.sendDefaultSpawn(sess)
+			_ = s.sendDifficulty(sess)
+			_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
+		} else {
+			_ = s.sendRespawn(sess, dest, 10, 3)
+			_ = s.sendDifficulty(sess)
+			_ = s.sendSyncPos(sess, x, y, z)
+			_ = s.sendAbilities(sess)
+		}
+		_ = s.sendLevelInfo(sess)
+		_ = s.sendHealth(sess)
+		_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
+	})
 }

@@ -493,8 +493,9 @@ Command-line flags still win over it.
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn
 dimension when that level is loaded. Returning players resume their saved
-dimension and position. After death, players without a personal spawn search
-from the effective default spawn in its configured dimension.
+dimension and position. Players without a personal spawn search from the
+effective default spawn after death and when leaving the End. An End return
+keeps the player's health, inventory and experience.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

@@ -981,9 +981,9 @@ by about 42 percent at both CPU settings. The goal log records the samples
 and reproduction commands.
 
 The simulation owner keeps a separate effective default spawn record for
-the Set Default Spawn Position packet on Join and death respawn. The stored
-dimension and angles carry through. A stored block on the minimum border
-edge is inside. One on the maximum edge is outside. An outside record uses
+the Set Default Spawn Position packet on Join, death respawn and End return.
+The stored dimension and angles carry through. A stored block on the minimum
+border edge is inside. One on the maximum edge is outside. An outside record uses
 the containing block of the border center at the `MOTION_BLOCKING` height.
 The height read uses FULL ticket coverage and existing terrain. A missing
 column contributes the dimension's minimum Y without a generation request.
@@ -1001,6 +1001,16 @@ state, a second Default Spawn, weather when applicable, the chunk loading
 event and tick state. Join shares that level information group. Cross-dimension
 death uses the existing tracking and chunk-window transition. Travel uses its
 own arrival fields, relative movement rules and destination advancement trigger.
+
+End return without a loaded personal destination uses the same effective
+default search. Closing the first credits sends Abilities, Respawn with
+data-kept mask 1 and cooldown zero, an absolute Sync Position, Default Spawn,
+difficulty and experience. The level information group carries the second
+Default Spawn. A later cross-dimension exit sends Respawn with mask 3 and
+cooldown 10, difficulty, absolute Sync Position, Abilities and the level
+information group. Both send health followed by the retained experience
+after level synchronization. Personal-point validation during End return and
+the complete credits and post-arrival lifecycle still need coverage.
 
 The new body retains experience when `minecraft:keep_inventory` applies or
 the player was a spectator. Otherwise, the dying player drops seven XP per
@@ -1064,7 +1074,7 @@ Border commands use the active command frame's dimension and origin. An
 `execute in` transform applies before a relative center is resolved. The
 center and size changes fan out to clients in the selected dimension.
 Scheduled cross-dimension order, collision interpolation, full chunk-ticket
-lifecycle, effective physical fallback for End return, non-Overworld spawn
+lifecycle, personal End-return validation, non-Overworld spawn
 search, and older warning-time migration remain open.
 The fresh-player fixture pins the border geometry on the observed game tick.
 Native capture at the start of asynchronous spawn preparation still needs a
