@@ -185,10 +185,7 @@ func (s *Server) playSoundAt(dim string, x, y, z float64, soundID int32, vol, pi
 	s.playSoundSrc(dim, x, y, z, soundID, 6, vol, pitch, nil)
 }
 
-// playSoundSrc is playSoundAt with an explicit SoundSource id and an
-// optional exclusion — vanilla's playSound(except, ...) leaves the
-// causer's own client to play the sound locally.
-func (s *Server) playSoundSrc(dim string, x, y, z float64, soundID, src int32, vol, pitch float32, except *Session) {
+func registeredSoundBody(soundID, src int32, x, y, z float64, vol, pitch float32, seed int64) []byte {
 	var b protocol.Buffer
 	b.VarInt(soundID + 1)
 	b.VarInt(src)
@@ -197,8 +194,15 @@ func (s *Server) playSoundSrc(dim string, x, y, z float64, soundID, src int32, v
 	b.Int(int32(z * 8))
 	b.Float(vol)
 	b.Float(pitch)
-	b.Long(0)
-	body := b.Bytes()
+	b.Long(seed)
+	return b.Bytes()
+}
+
+// playSoundSrc is playSoundAt with an explicit SoundSource id and an
+// optional exclusion — vanilla's playSound(except, ...) leaves the
+// causer's own client to play the sound locally.
+func (s *Server) playSoundSrc(dim string, x, y, z float64, soundID, src int32, vol, pitch float32, except *Session) {
+	body := registeredSoundBody(soundID, src, x, y, z, vol, pitch, 0)
 	// sendToAllNearExcept: the sound only ships to listeners within
 	// 16*max(1,volume) blocks of the position.
 	r := 16.0

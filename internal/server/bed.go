@@ -125,8 +125,8 @@ func withinBedReach(pos world.Pos, x, y, z float64) bool {
 		math.Abs(y-float64(pos.Y)) <= 2 && math.Abs(z-(float64(pos.Z)+0.5)) <= 3
 }
 
-func bedRespawnYaw(bed world.Pos, stand [3]float64) float32 {
-	dx, dy, dz := float64(bed.X)+0.5-stand[0], float64(bed.Y)-stand[1], float64(bed.Z)+0.5-stand[2]
+func respawnFacingYaw(point world.Pos, stand [3]float64) float32 {
+	dx, dy, dz := float64(point.X)+0.5-stand[0], float64(point.Y)-stand[1], float64(point.Z)+0.5-stand[2]
 	if length := math.Sqrt(dx*dx + dy*dy + dz*dz); length > 0 {
 		dx, dz = dx/length, dz/length
 	}

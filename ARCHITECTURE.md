@@ -1023,8 +1023,17 @@ to either half. Neither overhead cell may suffocate the player. A repeat
 interaction updates the angles and suppresses the spawn confirmation when the
 dimension and position match. The native codec omits the false forced flag.
 On death the bed stand-up search takes precedence. The arrival turns toward
-the bed with zero pitch. Anchor stand-up, charge consumption and additional
-bed terrain cases need separate coverage.
+the bed with zero pitch. Additional bed terrain cases need separate coverage.
+
+The default interaction with a charged Nether anchor stores zero rotation
+and leaves an existing record at the same position intact. An anchor death
+arrival checks the ring at anchor height, one block below and one above, then
+the cell directly above. The strict pass precedes the relaxed danger pass.
+Both require the standing box to fit inside the border. An accepted ordinary
+arrival spends one charge. A forced arrival can use zero charge and preserves
+the count. The anchor check and mutation run on the simulation owner. After
+arrival synchronization, the returning player alone receives the deplete
+sound from the anchor's integer coordinates.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
 lock flag and hardcore flag. Startup restores them before sending Join Game
