@@ -1056,7 +1056,8 @@ independently of Player Loaded. In-dimension teleports leave the transfer
 state alone.
 Ordinary dimension transfers encode the active session cooldown in Respawn.
 Portal entry sets the cooldown before the transfer. A command teleport uses
-the existing value.
+the existing value. Death respawn clears the old body's cooldown, matching the
+zero in Respawn, live player NBT and the next player save.
 For an ordinary forced personal point, both
 routes use the same feet and head clearance and arrival offset as death.
 An obstructed point uses the effective default. The first credits return

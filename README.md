@@ -514,6 +514,7 @@ the cooldown expire before entering again.
 After an ordinary dimension transfer, the countdown waits for the client's
 matching position confirmation.
 Command teleports between dimensions carry the current cooldown in Respawn.
+Respawn after death clears it from the new player body and its save.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

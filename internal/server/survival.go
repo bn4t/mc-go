@@ -1175,6 +1175,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
 	sess.fallDistance = 0
+	sess.portalCooldownTicks = 0
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
 		sess.xpLevel, sess.xpTotal, sess.xpProgress = 0, 0, 0
 	}
