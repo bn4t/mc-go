@@ -422,7 +422,8 @@ Mojang server over the wire.
       region-file-compression)
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
       (4 movers, 20s): mc-go 20.138 / vanilla 20.038 TPS (pre-fix 18.478);
-      bounded to the fixture, no capacity/tail-latency envelope.
+      packet-writer microbenchmarks track zlib allocation costs separately.
+      Server capacity and tail-latency targets remain open.
 
 ## Progress log
 
@@ -21226,3 +21227,11 @@ Scope: the two-player admission and kick fixtures, not all command ordering or j
 - **Pinned:** `TestAdvancementPackRewardsParity` passed twice on both servers with the explicit receipts and negative control, using an immutable export with the owned test-file overlay hash checked. Both blackbox build modes compiled, and default and tagged vet passed.
 
 Scope: this advancement-reward fixture, not the unobserved cause of the original false reading or arbitrary command scheduling. Native source: official 26.2 runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
+
+## Slice — packet frame compression allocations (2026-12-02)
+
+- **Measured** `BenchmarkWriteCompressedPacket` took three 300 ms samples per payload with Go 1.27.3 on Linux/amd64 and `GOMAXPROCS=2`. Median write time fell from 54.5 to 4.97 µs for 1 KiB of repetitive data, from 270 to 92.9 µs for 50 KiB of repetitive data, and from 231 to 40.0 µs for 50 KiB of incompressible data. Allocations fell from 23–24 to 7–8 per frame.
+- **Implemented** Reuse the zlib compressor through `sync.Pool`. Each reset starts a fresh default-level stream, and each result retains ownership of its compressed buffer after the compressor returns to the pool.
+- **Pinned** `TestDeflateResultsRemainIndependent` checks retained outputs after subsequent compressions across parallel callers. The protocol race suite passed three runs. The outbound FIFO and login checks, portable TCP conformance and chunk window checks for protocols 775 and 776, and `TestChunkThrottleParity` passed. `go build ./...` and `go vet ./...` passed.
+
+The packet benchmark measures a single writer with an `io.Discard` sink. Server-wide throughput, tail latency and retained heap under sustained load remain open. The wire checks used official 26.1 (bundler SHA-256 `98ab064389a8b34d48ac3d4c5ed858dd9433d0dfd1a12e1cbbda916448d92994`), official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) and Temurin 25.0.5+8.

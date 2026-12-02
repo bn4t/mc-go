@@ -1034,6 +1034,28 @@ baseline exports and whole-process counters remain outside the repository.
 MCGO_DATA_SAVE_REPORT=/tmp/data-save-probes.jsonl GOMAXPROCS=5 GOFLAGS=-buildvcs=false go test ./tests/blackbox -run '^TestServerDataSaveResponsiveness$' -count=5 -timeout=10m -v
 ```
 
+## Packet frame compression
+
+The framed packet writer borrows a zlib compressor for each compressed frame.
+Reset starts a fresh stream at the default compression level. The resulting
+bytes belong to the frame, so the compressor returns to the pool before the
+connection writes the payload. This lets concurrent sessions share idle
+compressors and bounds the time each write holds one to the compression work.
+
+The packet-writer benchmark uses synthetic payloads and an `io.Discard` sink.
+These are medians of three 300 ms runs with Go 1.27.3 on Linux/amd64 and
+`GOMAXPROCS=2`. The timings cover encoding and compression in one writer.
+
+| Payload | Time before | Time with pooling | Bytes allocated before / with pooling | Allocations before / with pooling |
+| --- | ---: | ---: | ---: | ---: |
+| 1 KiB repetitive | 54.5 µs | 4.97 µs | 1,077,344 / 1,393 | 23 / 7 |
+| 50 KiB repetitive | 270 µs | 92.9 µs | 1,133,712 / 58,024 | 24 / 8 |
+| 50 KiB incompressible | 231 µs | 40.0 µs | 1,190,880 / 118,562 | 24 / 8 |
+
+```sh
+GOMAXPROCS=2 go test ./internal/protocol -run '^$' -bench '^BenchmarkWriteCompressedPacket$' -benchtime 300ms -count 3
+```
+
 ## Conformance and provenance
 
 The public [`conformance`](conformance/README.md) runner and

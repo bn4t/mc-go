@@ -49,6 +49,32 @@ func TestLargePacketRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDeflateResultsRemainIndependent(t *testing.T) {
+	for _, marker := range []string{"first", "second", "third", "fourth"} {
+		t.Run(marker, func(t *testing.T) {
+			t.Parallel()
+			inputs := [][]byte{
+				bytes.Repeat([]byte(marker), 1000),
+				bytes.Repeat([]byte(marker+" again"), 400),
+			}
+			outputs := make([][]byte, len(inputs))
+			for i, input := range inputs {
+				var err error
+				outputs[i], err = Deflate(input)
+				if err != nil {
+					t.Fatalf("compress payload %d: %v", i, err)
+				}
+			}
+			for i, output := range outputs {
+				decoded, err := Inflate(output, int32(len(inputs[i])))
+				if err != nil || !bytes.Equal(decoded, inputs[i]) {
+					t.Fatalf("payload %d changed after reuse: decoded length %d, error %v", i, len(decoded), err)
+				}
+			}
+		})
+	}
+}
+
 func TestThresholdBoundary(t *testing.T) {
 	// Body = id varint + data. id 0x00 -> 1 byte, so with
 	// threshold 5 a 4-byte data payload (body 5) must compress
