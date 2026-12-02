@@ -213,17 +213,35 @@ func (s *Server) returnThroughEnd(sess *Session) {
 	sess.wonGame = false
 	spawn := sess.respawnPoint()
 	dest := s.dimensionByName(spawn.Dimension)
-	var x, y, z float64
+	x, y, z := float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	yaw, pitch := spawn.Yaw, spawn.Pitch
-	if dest != nil {
-		x, y, z = float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
-	} else {
+	missing := false
+	if dest != nil && spawn.Forced {
+		pos := world.Pos{X: spawn.Pos[0], Y: spawn.Pos[1], Z: spawn.Pos[2]}
+		feet := dest.forcedRespawnBlock(pos)
+		// Beds and anchors have their own stand-up rules.
+		if !isBedBlock(feet) && bstate(feet) != "respawn_anchor" {
+			var valid bool
+			y, valid = dest.forcedDeathRespawnY(pos, feet)
+			if !valid {
+				missing = true
+				dest = nil
+				if fromCredits {
+					sess.setRespawnPoint(playerRespawnPoint{})
+				}
+			}
+		}
+	}
+	if dest == nil {
 		effective := s.effectiveDefaultSpawnOwned()
 		dest = s.defaultSpawnDimension(effective.dimension)
 		yaw, pitch = effective.yaw, effective.pitch
 		x, y, z = s.playerSpawnAt(dest, effective.pos)
 	}
 	old := sess.dimension()
+	if !fromCredits && missing {
+		_ = s.sendGameEvent(sess, 0, 0)
+	}
 	if !fromCredits && old == dest {
 		s.teleportWithin(sess, x, y, z)
 		return
@@ -234,6 +252,9 @@ func (s *Server) returnThroughEnd(sess *Session) {
 		}
 		if fromCredits {
 			_ = s.sendAbilities(sess)
+			if missing {
+				_ = s.sendGameEvent(sess, 0, 0)
+			}
 			_ = s.sendRespawn(sess, dest, 0, 1)
 			_ = s.sendSyncPos(sess, x, y, z)
 			_ = s.sendDefaultSpawn(sess)

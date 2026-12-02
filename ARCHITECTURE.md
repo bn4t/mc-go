@@ -1009,8 +1009,13 @@ difficulty and experience. The level information group carries the second
 Default Spawn. A later cross-dimension exit sends Respawn with mask 3 and
 cooldown 10, difficulty, absolute Sync Position, Abilities and the level
 information group. Both send health followed by the retained experience
-after level synchronization. Personal-point validation during End return and
-the complete credits and post-arrival lifecycle still need coverage.
+after level synchronization. For an ordinary forced personal point, both
+routes use the same feet and head clearance and arrival offset as death.
+An obstructed point uses the effective default. The first credits return
+clears the point and emits the missing-spawn event between Abilities and
+Respawn. Later portal travel keeps the point and sends the event before
+dimension transfer. Bed and anchor destinations and the complete credits
+and post-arrival lifecycle still need coverage.
 
 The new body retains experience when `minecraft:keep_inventory` applies or
 the player was a spectator. Otherwise, the dying player drops seven XP per
