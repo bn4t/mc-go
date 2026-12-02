@@ -49,7 +49,7 @@ in the relevant row or progress entry.
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. `TestConfigurationServerLinksParity` covers the configured bug report link, omitted links and the string length boundary. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether, including the initial respawn packet sequence. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
-| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. Border-adjusted spawn records and other supplementary saved data remain open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity` covers static border files and the join packet in both directions. Moving borders, border-adjusted spawns and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
@@ -59,7 +59,7 @@ in the relevant row or progress entry.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
-| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
+| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
@@ -22197,3 +22197,93 @@ The native oracle was the official 26.2 bundler with SHA-256
 using Go 1.27.3 and Temurin 25.0.5+8. The 775 packet ID is checked through
 profile negotiation. General Play server-link updates and reconfiguration
 remain open.
+
+## Slice — static world borders in native saves (2026-12-02)
+
+- **Measured** — An official 26.2 server saved each built-in dimension's
+  `data/minecraft/world_border.dat` with data version 4903. An Overworld
+  border centered at (-23.25, 31.75) had diameter 4096 and warning distance
+  13. The source file and Initialize Border both carried warning duration 300
+  ticks. The old mc-go runtime sent default border state on import and left
+  the source file unchanged after editing and saving the world. The oracle jar
+  SHA-256 was `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+- **Implemented** — Load border SavedData per dimension and capture its value
+  under simulation ownership for the detached native writer. Keep warning
+  duration in ticks, with a 300-tick default, and preserve damage settings as
+  doubles. Static saves write zero remaining lerp time and equal size and
+  target. Preserve an imported moving border's saved tuple until a size edit.
+  Reject non-finite command inputs and resulting diameters below one block
+  before they can enter a save. Live interpolation, border-adjusted player
+  spawn and older warning-time migration remain open.
+- **Pinned** — `TestWorldBorderNativeSaveParity` checks every typed SavedData
+  and static Initialize Border field. Vanilla boots a copy
+  of the completed mc-go save and reads back the edited sentinel, including a
+  45-tick warning from `2.25s`. `TestNativeWorldBorderSavePreservesImportedLerpUntilSizeEdit`
+  covers retention through a warning edit and replacement on a size edit.
+  `TestNativeSaveDetachedStateAllowsPublicMoveAndEdit` changes the live border
+  while a save is held and checks both captured and subsequent values.
+  Both focused Go tests passed. An isolated export of `9d474eb` with only the
+  border patch passed `TestWorldBorderNativeSaveParity` (22.91 s) and the
+  extended `TestWorldBorderParity` (45.40 s) at `GOMAXPROCS=4`. The final
+  code passed both tests with the pooled writer and the extra invalid-command
+  cases. `TestPlayerDatSaveParity`, `TestWorldSpawnDimensionSaveParity` and
+  `TestNativeSaveWorldCompletionRestartWire` passed in the same invocation.
+  The focused native save and player data tests, three race iterations,
+  build, vet, changed-code formatting and both blackbox build modes passed.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  go test -tags blackbox -count=1 -v -run '^TestWorldBorder(NativeSave)?Parity$' ./tests/blackbox/ -timeout 5m
+go test ./internal/server -count=1 \
+  -run '^TestNative(WorldBorderSavePreservesImportedLerpUntilSizeEdit|SaveDetachedStateAllowsPublicMoveAndEdit)$'
+```
+
+The first public `SaveWorld` comparison against `9d474eb` used a fresh gzip
+writer for each record. Median elapsed time rose from 42.51 to 44.40 ms at
+one core and from 18.33 to 26.20 ms at four cores. The focused border writer
+benchmark traced the added allocations to the three fresh gzip workspaces.
+Native player and SavedData writes now reuse the compressor workspace and
+release the private output buffer before returning the writer to its pool.
+
+`BenchmarkNativeWorldBordersWrite` writes the three border records to paths
+prepared outside the timed loop. Five alternating 150 ms samples per revision
+and core setting used Go 1.27.3 on Linux/amd64, AMD EPYC 9V74 and a four-core
+quota. The benchmark fixture SHA-256 is
+`eced6eae55d7b1c3ba96f9624c3aa899ea77f1e7a482beb0b83a8168dd150863`.
+
+| GOMAXPROCS | Fresh → pooled median time (range), ms | Median allocated bytes | Allocations per write of three records |
+| --- | ---: | ---: | ---: |
+| 1 | 1.086 (1.021–4.367) → 0.056 (0.053–0.059) | 3,236,738 → 8,736 | 276 → 234 |
+| 4 | 0.615 (0.458–0.678) → 0.052 (0.049–0.056) | 3,236,745 → 9,058 | 276 → 234 |
+
+`TestNativeSaveResponsiveness` repeated the public save comparison with pooled
+gzip. Three alternating fresh-server runs per revision and core setting used
+an exact archive of `9d474eb` and the same archive with the border and gzip
+changes. All runs reopened the sixteen-column save captured before shutdown.
+The terrain region was 73,728 bytes in every sample. The longest overlapping
+TCP token round trip changed from 42.54 to 38.67 ms at one core and from 23.55
+to 12.67 ms at four cores. Each revision and setting had three or four
+round trips per protocol, so the token results describe this sample only.
+
+| GOMAXPROCS | Baseline save median (range), ms | Border records with pooled gzip median (range), ms |
+| --- | ---: | ---: |
+| 1 | 39.19 (35.81–40.00) | 35.89 (35.69–37.06) |
+| 4 | 22.01 (17.98–24.79) | 19.04 (18.77–19.79) |
+
+The end-to-end ranges overlap. The repeat covers a single save on a small
+world per run. Sustained saves and larger worlds remain open. Use the final
+border code and substitute `internal/server/playerdat.go` from `9d474eb` in a
+scratch copy for the fresh-gzip benchmark. Use clean builds of `9d474eb` and
+the final code for the public save test. Alternate revisions and avoid other
+CPU-heavy work during samples.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS=$cores go test ./internal/server -run '^$' \
+    -bench '^BenchmarkNativeWorldBordersWrite$' -benchmem -benchtime=150ms -count=1
+  GOMAXPROCS=$cores go test ./tests/blackbox \
+    -run '^TestNativeSaveResponsiveness$' -count=1 -v -timeout=4m
+done
+GOMAXPROCS=2 go test -race ./internal/server -count=3 -timeout=4m \
+  -run '^TestNative(WorldBorderSavePreservesImportedLerpUntilSizeEdit|SaveDetachedStateAllowsPublicMoveAndEdit|SaveWriteFailureReleasesAdmission|SaveBusyCallerWaitsOutsideOwnerAndCapturesLatest|SaveShutdownDrainsAcceptedAndRejectsWaiting)$'
+```

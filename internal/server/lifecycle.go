@@ -229,6 +229,7 @@ func (s *Server) loadWorldDir() error {
 		}
 		s.rulesMu.Unlock()
 	}
+	s.loadWorldBorders()
 	if err := s.applyLevelType(); err != nil {
 		return err
 	}

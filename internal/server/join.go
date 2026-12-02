@@ -172,8 +172,7 @@ func (s *Server) sendServerData(sess *Session) error {
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 
-// sendInitializeBorder sends the world border state: full vanilla
-// border at the origin, static, with default warnings.
+// sendInitializeBorder sends the joining dimension's loaded border and warnings.
 func (s *Server) sendInitializeBorder(sess *Session) error {
 	bd := s.borderFor(sess.dimName())
 	var b protocol.Buffer
@@ -181,10 +180,10 @@ func (s *Server) sendInitializeBorder(sess *Session) error {
 	b.Double(bd.centerZ)
 	b.Double(bd.size)
 	b.Double(bd.size)
-	b.VarLong(0)       // speed
-	b.VarInt(29999984) // portal teleport boundary
+	b.VarLong(0)                  // speed
+	b.VarInt(maxBorderCoordinate) // portal teleport boundary
 	b.VarInt(bd.warnBlocks)
-	b.VarInt(bd.warnTime)
+	b.VarInt(bd.warnTimeTicks)
 	return sess.write(sess.ids().PlayInitializeBorder, b.Bytes())
 }
 

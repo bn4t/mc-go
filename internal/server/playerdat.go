@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
@@ -394,15 +395,23 @@ func writeNativePlayerFile(worldDir string, p playerPersist) error {
 	return writePlayerGzipNBT(filepath.Join(dir, DashUUID(u)+".dat"), playerDatCompound(p))
 }
 
-// writePlayerGzipNBT writes the player file's gzipped NBT — every
-// non-region file in a world directory takes this form.
+var savedDataGzipWriters = sync.Pool{
+	New: func() any { return gzip.NewWriter(io.Discard) },
+}
+
+// writePlayerGzipNBT writes native gzipped NBT, including player and SavedData files.
 func writePlayerGzipNBT(path string, v any) error {
 	var raw bytes.Buffer
 	if err := nbt.WriteNamed(&raw, "", v); err != nil {
 		return err
 	}
 	var out bytes.Buffer
-	zw := gzip.NewWriter(&out)
+	zw := savedDataGzipWriters.Get().(*gzip.Writer)
+	zw.Reset(&out)
+	defer func() {
+		zw.Reset(io.Discard)
+		savedDataGzipWriters.Put(zw)
+	}()
 	if _, err := zw.Write(raw.Bytes()); err != nil {
 		return err
 	}

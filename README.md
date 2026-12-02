@@ -496,6 +496,11 @@ dimension when that level is loaded. Returning players resume their saved
 dimension and position. Players without a personal spawn respawn in the
 default spawn dimension after death.
 
+Native 26.2 worlds preserve static world borders per dimension. The saved settings
+include center, diameter, warnings and damage settings. Warning duration uses
+ticks on the wire and in the save. The command accepts durations such as `15s`.
+Live interpolation remains open.
+
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. The server-list count includes Java players after
 Play admission. `hide-online-players=true` hides the sample while keeping

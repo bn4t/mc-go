@@ -60,6 +60,8 @@ func TestNativeSaveDetachedStateAllowsPublicMoveAndEdit(t *testing.T) {
 	pos := world.Pos{X: 1, Y: 0, Z: 1}
 	shared := nestedDataSaveStack(7)
 	sign := &signText{Front: [4]string{"captured"}, frontColor: "blue", waxed: true}
+	borderAtCapture := *defaultBorder()
+	borderAtCapture.centerX, borderAtCapture.size = -23.25, 4096
 	s.simulationAction(func() {
 		for _, d := range s.dims {
 			d.w.SetBlock(pos, world.Dirt)
@@ -69,6 +71,7 @@ func TestNativeSaveDetachedStateAllowsPublicMoveAndEdit(t *testing.T) {
 		signBlock, _ := world.BlockState("oak_sign")
 		s.world.SetBlock(world.Pos{X: 2}, signBlock)
 		s.setDayTime(6000)
+		*s.borderFor(dimOverworld) = borderAtCapture
 	})
 	started, open := nativeSaveBarrier(t, s)
 	saved := make(chan error, 1)
@@ -87,6 +90,7 @@ func TestNativeSaveDetachedStateAllowsPublicMoveAndEdit(t *testing.T) {
 		shared.Contents[1].Contents[2].Count = 99
 		sign.Front[0], sign.frontColor, sign.waxed = "after", "red", false
 		s.setDayTime(9000)
+		s.borderFor(dimOverworld).centerX = 75.25
 		s.dims[dimNether].w.SetBlock(pos, world.Stone)
 		s.dims[dimEnd].w.SetBlock(pos, world.Stone)
 	})
@@ -123,6 +127,9 @@ func TestNativeSaveDetachedStateAllowsPublicMoveAndEdit(t *testing.T) {
 	if restarted.dayTime() != 6000 {
 		t.Fatalf("captured day time=%d", restarted.dayTime())
 	}
+	if got := *restarted.borderFor(dimOverworld); got != borderAtCapture {
+		t.Fatalf("captured border = %+v, want %+v", got, borderAtCapture)
+	}
 	if err := s.SaveWorld(); err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +140,9 @@ func TestNativeSaveDetachedStateAllowsPublicMoveAndEdit(t *testing.T) {
 	}
 	if latest.world.GetBlock(pos) != world.Stone || latest.dayTime() != 9000 {
 		t.Fatal("later native save did not capture committed edit/time")
+	}
+	if got := latest.borderFor(dimOverworld).centerX; got != 75.25 {
+		t.Fatalf("later native save border center X = %g, want 75.25", got)
 	}
 }
 

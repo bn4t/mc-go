@@ -976,6 +976,21 @@ lock flag and hardcore flag. Startup restores them before sending Join Game
 and Change Difficulty. The native save captures them under the rules lock
 and writes both flags as NBT bytes.
 
+On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
+each dimension's directory. The protocol 776 join sends that dimension's border.
+Native saves capture a value copy under simulation ownership and write it with
+each dimension's other artifacts. Center, diameter, lerp target and
+damage settings use NBT doubles. Warning duration uses an NBT int and wire
+VarInt in ticks, with a 300-tick default. A saved stationary border has a zero
+NBT long duration and equal size and target. Imported moving borders retain
+the saved duration and target across saves until a size edit. Live interpolation,
+border-adjusted player spawn and older warning-time migration remain open.
+
+Native player and SavedData files reuse gzip writer workspaces. Each operation
+keeps its own NBT and compressed buffers. The writer releases the output buffer
+before returning to the pool, and the native save worker retains the existing
+snapshot ownership and file write order.
+
 Native entity coverage includes registered boats/rafts and chest variants, plus
 plain/chest/hopper/furnace/TNT minecarts. Their measured cargo, subtype state and
 supported passenger trees survive cross-implementation save handoff. Root

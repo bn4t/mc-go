@@ -1,10 +1,20 @@
 package server
 
 import (
+	"math"
 	"strconv"
 
 	"mc-go/internal/protocol"
 )
+
+const (
+	maxBorderCoordinate = 29999984
+	maxBorderSize       = 2 * maxBorderCoordinate
+)
+
+func borderCenterInRange(x, z float64) bool {
+	return x >= -maxBorderCoordinate && x <= maxBorderCoordinate && z >= -maxBorderCoordinate && z <= maxBorderCoordinate
+}
 
 // border is one dimension's world border state, mirrored from the
 // vanilla WorldBorder fields the command and join packet read.
@@ -12,16 +22,21 @@ type border struct {
 	centerX, centerZ float64
 	size             float64
 	warnBlocks       int32
-	warnTime         int32
-	damagePerBlock   float32
-	damageSafeZone   float32
+	warnTimeTicks    int32
+	damagePerBlock   float64
+	damageSafeZone   float64
+	// Retain an imported moving border's remaining duration and target for
+	// native saves until a size edit replaces them. Live interpolation is
+	// not implemented by this representation.
+	savedLerpTicks  int64
+	savedLerpTarget float64
 }
 
 func defaultBorder() *border {
 	return &border{
-		size:           59999968,
+		size:           maxBorderSize,
 		warnBlocks:     5,
-		warnTime:       15,
+		warnTimeTicks:  300,
 		damagePerBlock: 0.2,
 		damageSafeZone: 5,
 	}
@@ -101,6 +116,14 @@ func (s *Server) runWorldBorderCenter(sender *Session, b *border, dim string, ar
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 4)
 	}
+	// The two command coordinates arrive at the border as a float vector.
+	x, z = float64(float32(x)), float64(float32(z))
+	if x == b.centerX && z == b.centerZ {
+		return componentReply(commandError("commands.worldborder.center.failed"))
+	}
+	if !borderCenterInRange(x, z) {
+		return componentReply(commandError("commands.worldborder.set.failed.far", float64(maxBorderCoordinate)))
+	}
 	b.centerX, b.centerZ = x, z
 	var pkt protocol.Buffer
 	pkt.Double(x)
@@ -116,17 +139,14 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
 	v, err := strconv.ParseFloat(args[1], 64)
-	if err != nil {
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return errToken("parsing.double.expected", 2)
 	}
-	if add {
-		v += b.size
+	if v < -maxBorderSize {
+		return errToken("argument.double.low", 2, float64(-maxBorderSize), v)
 	}
-	if v < 0 {
-		return errToken("argument.double.low", 2, float64(0), v)
-	}
-	if v > 59999968 {
-		return errToken("argument.double.big", 2, float64(59999968), v)
+	if v > maxBorderSize {
+		return errToken("argument.double.big", 2, float64(maxBorderSize), v)
 	}
 	var ticks int32
 	if len(args) > 2 {
@@ -144,10 +164,20 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 		return errToken("command.unknown.argument", 4)
 	}
 	old := b.size
+	if add {
+		v += old
+	}
 	if old == v {
 		return componentReply(commandError("commands.worldborder.set.failed.nochange"))
 	}
+	if v < 1 {
+		return componentReply(commandError("commands.worldborder.set.failed.small"))
+	}
+	if v > maxBorderSize {
+		return componentReply(commandError("commands.worldborder.set.failed.big", float64(maxBorderSize)))
+	}
 	b.size = v
+	b.savedLerpTicks, b.savedLerpTarget = 0, 0
 	if ticks <= 0 {
 		var pkt protocol.Buffer
 		pkt.Double(v)
@@ -184,7 +214,7 @@ func (s *Server) runWorldBorderDamage(b *border, args []string) reply {
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
 	v, err := strconv.ParseFloat(args[2], 32)
-	if err != nil {
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return errToken("parsing.float.expected", 3)
 	}
 	if v < 0 {
@@ -194,16 +224,15 @@ func (s *Server) runWorldBorderDamage(b *border, args []string) reply {
 		return errToken("command.unknown.argument", 4)
 	}
 	if args[1] == "amount" {
-		b.damagePerBlock = float32(v)
+		b.damagePerBlock = v
 	} else {
-		b.damageSafeZone = float32(v)
+		b.damageSafeZone = v
 	}
 	return opsEchoReply(translatable(key, strconv.FormatFloat(v, 'f', 2, 32)))
 }
 
-// runWorldBorderWarning implements /worldborder warning time|distance
-// <n> — both arguments parse as floats on the wire even though time
-// stores whole seconds.
+// runWorldBorderWarning takes a tick duration or an integer distance.
+// The time update and SavedData store ticks. The reply displays seconds.
 func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) reply {
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
@@ -225,7 +254,10 @@ func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) rep
 		if bad < 0 {
 			return errTokenEnd("argument.time.tick_count_too_low", 3, int32(0), bad)
 		}
-		b.warnTime = t
+		if t == b.warnTimeTicks {
+			return componentReply(commandError("commands.worldborder.warning.time.failed"))
+		}
+		b.warnTimeTicks = t
 		var pkt protocol.Buffer
 		pkt.VarInt(t)
 		s.broadcastToDim(dim, nil, LatestVersion().IDs.PlaySetBorderWarningDelay, pkt.Bytes())
