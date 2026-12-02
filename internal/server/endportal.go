@@ -230,8 +230,8 @@ func (s *Server) returnThroughEnd(sess *Session) {
 				x, y, z = stand[0], stand[1], stand[2]
 				yaw, pitch = respawnFacingYaw(pos, stand), 0
 			}
-		case anchor && dest.name == dimNether && !spawn.Forced:
-			if respawnAnchorCharges(feet) == 0 {
+		case anchor && dest.name == dimNether:
+			if !spawn.Forced && respawnAnchorCharges(feet) == 0 {
 				missing = true
 				break
 			}

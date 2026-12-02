@@ -1024,12 +1024,13 @@ An obstructed point uses the effective default. The first credits return
 clears the point and emits the missing-spawn event between Abilities and
 Respawn. Later portal travel keeps the point and sends the event before
 dimension transfer. An intact Overworld bed uses the shared stand-up search
-and faces the bed at zero pitch. A charged ordinary Nether anchor uses the
-shared anchor stand-up search and facing calculation. Both End routes retain
-its charge and omit anchor sounds. A removed bed or depleted ordinary anchor
-follows the fallback and record-retention rules for an obstructed forced
-point. Forced anchors and the complete credits and post-arrival lifecycle
-still need coverage.
+and faces the bed at zero pitch. Charged Nether anchors and forced empty
+anchors use the shared stand-up search and facing calculation. Both End
+routes retain the charge and omit anchor sounds. A removed bed or depleted
+non-forced anchor follows the fallback and record-retention rules for an
+obstructed forced point. After anchor removal, a forced record can use the
+generic landing and saved angles when clearance permits. The complete
+credits and post-arrival lifecycle still need coverage.
 
 The new body retains experience when `minecraft:keep_inventory` applies or
 the player was a spectator. Otherwise, the dying player drops seven XP per
