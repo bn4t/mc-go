@@ -1101,6 +1101,9 @@ GOMAXPROCS=2 go test ./internal/protocol -run '^$' -bench '^BenchmarkWriteCompre
 
 ## Conformance and provenance
 
+The Java handshake accepts an address of up to 255 UTF-16 code units. The
+next-state field ends the packet body before dispatch to Status or Login.
+
 The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves
 the first valid status reply when a client sends consecutive frames together.

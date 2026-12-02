@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -738,17 +739,26 @@ func (sess *Session) readLoop() {
 	if err != nil {
 		return
 	}
-	sess.clientProto.Store(proto)
-	if _, err := r.String(); err != nil { // server address
+	address, err := r.String()
+	if err != nil {
 		return
+	}
+	const maxAddressUnits = 255
+	units := 0
+	for _, ch := range address {
+		units += utf16.RuneLen(ch)
+		if units > maxAddressUnits {
+			return
+		}
 	}
 	if _, err := r.UShort(); err != nil { // port
 		return
 	}
 	next, err := r.VarInt()
-	if err != nil {
+	if err != nil || r.Remaining() != 0 {
 		return
 	}
+	sess.clientProto.Store(proto)
 
 	switch next {
 	case NextStatus:

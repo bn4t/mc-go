@@ -39,7 +39,7 @@ in the relevant row or progress entry.
 
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
-| Handshake, framing and status | Partial | `TestPortableConformanceProfile` and `TestPortableConformanceVanilla` pin status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers a single status response, exact ping and pong bodies, duplicate and invalid request handling, and connection closure. Complete handshake fields, state transitions and framing boundaries still need an inventory. |
+| Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers status request counts, body sizes and closure. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data in the handshake. Transfer intent, optional status fields and other framing boundaries remain open. |
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises the encrypted login path with a scripted authentication service. A complete native comparison of authentication and compression negotiation is open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. The release-wide inventory of body codecs and lifecycle transitions is open. |
@@ -21358,3 +21358,11 @@ This fixture targets imported native world metadata and the protocol 776 Join Ga
 - **Pinned** `TestStatusSessionLifecycleParity` passed three consecutive differential runs. The fixture checks the exact signed ping bytes and observes peer closure in all six scenarios. Portable profile, status, runtime teardown, build and vet checks passed.
 
 The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestStatusSessionLifecycleParity$' -count=3` with the pinned bundler set through `MCGO_VANILLA_JAR`.
+
+## Slice — handshake address and body bounds (2026-12-02)
+
+- **Measured** Official 26.2 accepted an empty address, both unsigned port extremes and addresses of 255 UTF-16 units. Its accepted cases included 255 three-byte characters and 127 supplementary characters followed by an ASCII character. It closed on 256 ASCII units, 128 supplementary characters and a byte after the next-state field. Baseline `2d8da8f` entered Status and echoed ping in all three cases.
+- **Implemented** Count handshake address length in UTF-16 units and require the next-state field to consume the rest of the handshake packet before dispatch.
+- **Pinned** Three consecutive differential runs passed all seven cases. A valid handshake reaches Status and gets an exact pong. Rejected handshakes close the connection before a pong. The portable conformance, login, status lifecycle and play join regressions, build and vet passed.
+
+The wire fixture used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`), Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestHandshakeFieldBoundsParity$' -count=3` with the pinned bundler set through `MCGO_VANILLA_JAR`.
