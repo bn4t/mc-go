@@ -57,7 +57,7 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` repeats the one- and four-client cohorts at an untracked flat window with a live observer. Sustained Play traffic and concurrent cold joins at distinct destinations or in normal terrain remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` repeats the one- and four-client cohorts at an untracked flat window with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and concurrent cold joins at distinct destinations or in normal terrain remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares the same complete cold window from every client with a subsequent warm reference. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Sustained larger-world workloads remain open. |
 
@@ -23290,4 +23290,51 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(ColdAbsorptionWireParity|FractionalAbsorptionNativeSaveParity|MixedJavaEntityProfiles)$'
+```
+
+## Slice — sustained Play traffic over four TCP sessions (2026-12-02)
+
+- **Measured** Four protocol 776 Adventure clients warm their flat-world windows and start together. Each runs 96 rounds of eight pipelined pings, a fractional rotation with a typed query, and a buried block edit. Readiness ends when the last peer receives its final block delta. Per-kind latency runs from request write to the matching typed reply.
+- **Implemented** `TestSustainedPlayTCP` checks exact Pong order, the queried angles, a successful edit receipt before the issuer's block update, and every peer's ordered block stream. It verifies stable chunk windows, echoed keepalives and final live block states.
+- **Pinned** All 12 fresh-process trials passed, verifying 46,080 logical operations and 18,432 Block Update deliveries. The exact fixture SHA-256 was `cd17f519dd6ac94bca8f74978b396a3d15c8deac2205bf760d76563152313bde`.
+
+Go 1.27.3 on Linux/amd64, AMD EPYC 9V74 and a four-core quota compared
+the pinned `a0c23a7` baseline with `f6e4399`. Three samples per revision
+and core setting alternated revision and core order. The process-state
+sampler checked every 250 ms and observed idle build lanes throughout.
+The table gives medians of per-run p50 and p95 values. Warm-up and the
+final state queries are outside the measurement.
+
+| Revision | GOMAXPROCS | Median operations/s (range) | Ping p50/p95, ms | Rotation p50/p95, ms | Block edit p50/p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| a0c23a7 | 1 | 798.88 (708.04–804.36) | 0.300 / 0.763 | 0.648 / 1.344 | 48.811 / 50.902 |
+| a0c23a7 | 4 | 793.00 (783.28–801.03) | 0.130 / 0.692 | 0.506 / 1.904 | 49.188 / 51.682 |
+| f6e4399 | 1 | 801.98 (792.18–804.34) | 0.293 / 0.615 | 0.650 / 1.382 | 49.030 / 50.336 |
+| f6e4399 | 4 | 802.35 (785.58–803.27) | 0.130 / 0.555 | 0.476 / 1.614 | 49.213 / 50.679 |
+
+The revision throughput ranges overlap at both core settings. Each round
+waits for its tick-published block delta, which bounds aggregate operation
+rate in this workload. Distinct cold destinations, mixed protocol cohorts
+and larger sustained populations remain open.
+
+The exact fixture passed three four-core race runs with the same operation
+and delivery counts. The integrated build, formatting, both vet modes and
+both blackbox build modes passed.
+
+Precompile with the identical tagged fixture in both revisions and
+alternate revision and core order over three fresh-process samples.
+
+```sh
+sustained_bin=$(mktemp -d)/sustained-play.test
+go test -tags blackbox -c -o "$sustained_bin" ./tests/blackbox
+cd tests/blackbox
+for cores in 1 4; do
+  GOMAXPROCS=$cores MCGO_BLACKBOX=1 "$sustained_bin" \
+    -test.run '^TestSustainedPlayTCP$' -test.count=1 -test.timeout=5m -test.v
+done
+```
+
+```sh
+MCGO_BLACKBOX=1 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=3 -timeout=10m -run '^TestSustainedPlayTCP$'
 ```

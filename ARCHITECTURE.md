@@ -561,6 +561,12 @@ subsequent warm join. The original observer keeps issuing commands
 throughout admission. The goal log records cohort readiness and observer
 replies on one and four cores.
 
+`TestSustainedPlayTCP` measures four already admitted sessions with warmed
+windows. It checks ordered ping replies, typed rotation queries and block
+edits on all four streams. Each round waits for the block update published
+by the simulation tick. The runtime matrix records throughput and per-kind
+latency at one and four cores.
+
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes
 at view distance 10 in the tested flat-world fixture. This checks startup
