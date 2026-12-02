@@ -224,6 +224,13 @@ func playerDatCompound(p playerPersist) map[string]any {
 	return m
 }
 
+func playerDatFloat(value any, fallback float32) float32 {
+	if number, ok := nbtFloat(value); ok && !badFloat(float64(number)) {
+		return number
+	}
+	return fallback
+}
+
 // playerFromDat reads a player file back into a playerPersist. Fields
 // mc-go does not model (score, warden tracker) are dropped;
 // everything it does model restores.
@@ -234,7 +241,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Respawn = playerRespawnFromNBT(root["respawn"])
 	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
 	p.Dim, _ = root["Dimension"].(string)
-	p.Health = float32(nbtNumberOr(root["Health"], 20))
+	p.Health = playerDatFloat(root["Health"], 20)
 	p.Absorb = float32(nbtNumberOr(root["AbsorptionAmount"], 0))
 	p.Food = int32(nbtNumberOr(root["foodLevel"], 20))
 	p.Saturation = float32(nbtNumberOr(root["foodSaturationLevel"], 5))
@@ -248,7 +255,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.FallFlying = nbtTruth(root["FallFlying"])
 	p.OnGround = nbtTruth(root["OnGround"])
 	p.XPLevel = int32(nbtNumberOr(root["XpLevel"], 0))
-	p.XPProgress = float32(nbtNumberOr(root["XpP"], 0))
+	p.XPProgress = playerDatFloat(root["XpP"], 0)
 	p.XPSeed = int32(nbtNumberOr(root["XpSeed"], 0))
 	p.XPTotal = int32(nbtNumberOr(root["XpTotal"], 0))
 	p.Held = int32(nbtNumberOr(root["SelectedItemSlot"], 0))
@@ -262,9 +269,8 @@ func playerFromDat(root map[string]any) playerPersist {
 		}
 	}
 	if rot, ok := root["Rotation"].(nbt.List); ok && len(rot.Items) == 2 {
-		yaw, _ := nbtNumber(rot.Items[0])
-		pitch, _ := nbtNumber(rot.Items[1])
-		p.Yaw, p.Pitch = float32(yaw), float32(pitch)
+		p.Yaw = playerDatFloat(rot.Items[0], 0)
+		p.Pitch = playerDatFloat(rot.Items[1], 0)
 	}
 	if u, ok := root["UUID"].([]int32); ok && len(u) == 4 {
 		binary.BigEndian.PutUint32(p.UUID[0:4], uint32(u[0]))
