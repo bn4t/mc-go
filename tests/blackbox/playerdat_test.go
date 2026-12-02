@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,9 +171,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 		}
 		return matches[0]
 	}
-	// statFile returns the one players/stats/*.json body — quit bumps
-	// leave_game, so the file must always exist after a save.
-	statFile := func(t *testing.T, worldDir string) string {
+	checkQuitCount := func(t *testing.T, worldDir string, want int32) {
 		t.Helper()
 		matches, err := filepath.Glob(filepath.Join(worldDir, "players", "stats", "*.json"))
 		if err != nil || len(matches) == 0 {
@@ -182,7 +181,15 @@ func TestPlayerDatSaveParity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(raw)
+		var saved struct {
+			Stats map[string]map[string]int32 `json:"stats"`
+		}
+		if err := json.Unmarshal(raw, &saved); err != nil {
+			t.Fatalf("parsing stats from %s: %v", worldDir, err)
+		}
+		if got := saved.Stats["minecraft:custom"]["minecraft:leave_game"]; got != want {
+			t.Fatalf("%s leave_game = %d, want %d", worldDir, got, want)
+		}
 	}
 	// advFile returns the one players/advancements/*.json body.
 	advFile := func(t *testing.T, worldDir string) string {
@@ -216,9 +223,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if fi, err := os.Stat(dat); err != nil || fi.Size() == 0 {
 		t.Fatalf("vanilla player file empty: %v", err)
 	}
-	if s := statFile(t, filepath.Join(vDir, "world")); !strings.Contains(s, "minecraft:leave_game") {
-		t.Fatalf("vanilla stats file missing leave_game: %s", s)
-	}
+	checkQuitCount(t, filepath.Join(vDir, "world"), 1)
 	if s := advFile(t, filepath.Join(vDir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla advancements file missing mine_diamond: %s", s)
 	}
@@ -261,6 +266,15 @@ func TestPlayerDatSaveParity(t *testing.T) {
 		}
 	})
 	grant(t, m2Addr)
+	// Closing the client socket can precede the owned disconnect action
+	// that increments leave_game. Wait for retirement before saving.
+	deadline := time.Now().Add(10 * time.Second)
+	for m2.OnlineCount() != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if m2.OnlineCount() != 0 {
+		t.Fatal("mc-go did not retire the source player before save")
+	}
 	if err := m2.SaveWorld(); err != nil {
 		t.Fatalf("mc-go save: %v", err)
 	}
@@ -268,9 +282,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if fi, err := os.Stat(dat); err != nil || fi.Size() == 0 {
 		t.Fatalf("mc-go player file empty: %v", err)
 	}
-	if s := statFile(t, filepath.Join(m2Dir, "world")); !strings.Contains(s, "minecraft:leave_game") {
-		t.Fatalf("mc-go stats file missing leave_game: %s", s)
-	}
+	checkQuitCount(t, filepath.Join(m2Dir, "world"), 1)
 	if s := advFile(t, filepath.Join(m2Dir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("mc-go advancements file missing mine_diamond: %s", s)
 	}
@@ -292,9 +304,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if code := wait2(); code != 0 {
 		t.Fatalf("vanilla (reload) exited %d", code)
 	}
-	if s := statFile(t, filepath.Join(v2Dir, "world")); !strings.Contains(s, "minecraft:leave_game") {
-		t.Fatalf("vanilla dropped mc-go's stats on its own save: %s", s)
-	}
+	checkQuitCount(t, filepath.Join(v2Dir, "world"), 2)
 	if s := advFile(t, filepath.Join(v2Dir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla dropped mc-go's advancement on its own save: %s", s)
 	}

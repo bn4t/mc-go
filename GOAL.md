@@ -46,7 +46,7 @@ in the relevant row or progress entry.
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` verifies the difficulty lock in both directions. Saved spawn dimensions, the hardcore flag and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
-| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers a two-way handoff of selected inventory, pose, experience, stats and advancement data. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
 ## Parity matrix (living document)
 
@@ -21336,3 +21336,9 @@ The native fixture covers command-created overworld points. It used official 26.
 The oracle fixture covers deaths and save handoff in the overworld. It used official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test -tags blackbox ./tests/blackbox -run '^TestPlayerLastDeathNativeSaveParity$' -count=3` with the pinned bundler set through `MCGO_VANILLA_JAR`.
 
 The standalone player-data regression passed on rerun after one `leave_game` assertion failed. That test requests a save after closing the TCP connection without waiting for server-side disconnect processing.
+
+## Slice — player save handoff waits for disconnect (2026-12-02)
+
+- **Measured** The prior player-data handoff run observed a valid stats file without `minecraft:leave_game` when the public save ran before the server retired its client. The disconnect action increments the counter and records the player. Closing the client socket alone does not establish that the action has started.
+- **Implemented** Wait for the source player to retire before requesting the mc-go snapshot. Read the numeric counter from the stats JSON. Each source starts with one quit, and the official readback increments the imported count to two on its own quit.
+- **Pinned** Three consecutive runs of `TestPlayerDatSaveParity` passed against official 26.2 (bundler SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestPlayerDatSaveParity$' -count=3` with the pinned bundler set through `MCGO_VANILLA_JAR`.
