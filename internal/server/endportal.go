@@ -211,6 +211,11 @@ func (s *Server) showEndCredits(sess *Session) {
 func (s *Server) returnThroughEnd(sess *Session) {
 	fromCredits := sess.wonGame
 	sess.wonGame = false
+	if fromCredits {
+		sess.portalCooldownTicks = 0
+	} else {
+		sess.portalCooldownTicks = playerPortalCooldown
+	}
 	spawn := sess.respawnPoint()
 	dest := s.dimensionByName(spawn.Dimension)
 	x, y, z := float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
@@ -287,7 +292,7 @@ func (s *Server) returnThroughEnd(sess *Session) {
 			_ = s.sendDifficulty(sess)
 			_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
 		} else {
-			_ = s.sendRespawn(sess, dest, 10, 3)
+			_ = s.sendRespawn(sess, dest, playerPortalCooldown, 3)
 			_ = s.sendDifficulty(sess)
 			_ = s.sendSyncPos(sess, x, y, z)
 			_ = s.sendAbilities(sess)

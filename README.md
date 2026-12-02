@@ -507,7 +507,10 @@ forced point or a removed bed sends the missing-spawn notice and uses the
 effective default. The first credits return clears the failed point. Later
 portal exits keep it.
 For a valid saved point in the End, the later exit updates position and
-facing in that dimension and moves the chunk center if needed.
+facing in that dimension and moves the chunk center if needed. Closing the
+credits clears the portal cooldown. On a later exit, contact with another
+portal keeps the cooldown active. Move clear of the portal to let it expire
+before entering again.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

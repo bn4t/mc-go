@@ -8,6 +8,8 @@ import (
 	"mc-go/internal/world"
 )
 
+const playerPortalCooldown = 10
+
 // Nether portal travel, the player-visible part of the dimension
 // milestone. Vanilla's rules the code mirrors:
 //   - standing inside a nether_portal block counts ticks toward a
@@ -42,8 +44,7 @@ func (s *Server) gameRuleBool(name string) bool {
 	return s.gameRules[name] == "true"
 }
 
-// portalTickStep counts portal occupancy and fires the travel once the
-// per-mode delay elapses. Runs on the 20 TPS coordinator.
+// portalTickStep handles contact and cooldown on the player frame.
 func (s *Server) portalTickStep() {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
@@ -55,14 +56,16 @@ func (s *Server) portalTickStep() {
 		if sess.wonGame {
 			return true
 		}
-		// EndPortalBlock has no transition time: the first tick
-		// inside travels.
-		if endPortalTouch(d, x, y, z) {
+		insideEnd := endPortalTouch(d, x, y, z)
+		// First credits bypass the travel gate. Other End trips have no
+		// dwell time once the cooldown clears.
+		firstCredits := d.name == dimEnd && !sess.seenCredits
+		if insideEnd && (firstCredits || sess.portalCooldownTicks <= 0) {
 			s.travelEndPortal(sess)
 			return true
 		}
 		feet := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
-		insidePortal := isNetherPortal(d.w.GetBlock(feet))
+		insidePortal := insideEnd || isNetherPortal(d.w.GetBlock(feet))
 		// Vanilla (Entity.handlePortal + setAsInsidePortal +
 		// PortalProcessor): the cooldown decrements every tick; while a
 		// cooling entity stands inside a portal, entry re-arms the
@@ -72,7 +75,6 @@ func (s *Server) portalTickStep() {
 		// portal the accumulated portal time decays 4/tick rather than
 		// resetting. A player's dimension-changing delay is 10 ticks;
 		// non-players get 300 (only players travel here).
-		const playerPortalCooldown = 10
 		if insidePortal && sess.portalCooldownTicks > 0 {
 			sess.portalCooldownTicks = playerPortalCooldown
 		} else if sess.portalCooldownTicks > 0 {
@@ -224,7 +226,7 @@ func (s *Server) travelNetherPortal(sess *Session, feet world.Pos) {
 	// Player.getDimensionChangingDelay is 10 ticks; Entity's 300 only
 	// applies to non-player travelers (a ridden vehicle defers to its
 	// player passenger).
-	sess.portalCooldownTicks = 10
+	sess.portalCooldownTicks = playerPortalCooldown
 	s.changeDimensionFacing(sess, dst, ax, ay, az, yaw+turn, pitch, true, turn, -1)
 	if cur.name == dimNether && sess.portalEntrySet {
 		dx := ax - sess.portalEntryX

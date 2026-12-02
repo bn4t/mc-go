@@ -1031,6 +1031,10 @@ information group. Both send health followed by the retained experience
 after level synchronization. A later exit to the current dimension uses
 the ordinary teleport path with the resolved angles. If the chunk center
 changes, the measured exit sends Sync Position followed by the new center.
+Later End exits set the player portal cooldown. The player frame refreshes a
+positive cooldown during portal contact and decrements it when the player is
+clear. The same session value backs live player NBT and the saved integer
+`PortalCooldown`. The first credits return clears it.
 For an ordinary forced personal point, both
 routes use the same feet and head clearance and arrival offset as death.
 An obstructed point uses the effective default. The first credits return

@@ -2313,7 +2313,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		"Invulnerable":        int8(0),
 		"Motion":              nbt.List{Elem: nbt.TagDouble, Items: []any{0.0, 0.0, 0.0}},
 		"OnGround":            nbtBool(onGround),
-		"PortalCooldown":      int32(0),
+		"PortalCooldown":      int32(sess.portalCooldownTicks),
 		"Pos":                 nbt.List{Elem: nbt.TagDouble, Items: []any{x, y, z}},
 		"Rotation":            nbt.List{Elem: nbt.TagFloat, Items: []any{yaw, pitch}},
 		"SelectedItemSlot":    sess.held.Load(),
