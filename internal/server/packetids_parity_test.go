@@ -56,6 +56,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "serverbound", "select_known_packs", IDConfigKnownPacks},
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
 		{"configuration", "clientbound", "custom_payload", IDConfigPluginMessageCB},
+		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
 		{"configuration", "clientbound", "disconnect", IDConfigDisconnect},
 		{"configuration", "clientbound", "finish_configuration", IDConfigFinish},
 		{"configuration", "clientbound", "keep_alive", IDConfigKeepAliveCB},

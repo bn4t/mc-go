@@ -64,6 +64,7 @@ const (
 	IDConfigFeatureFlags     = 0x0C
 	IDConfigUpdateTags       = 0x0D
 	IDConfigKnownPacksCB     = 0x0E
+	IDConfigServerLinks      = 0x10
 	IDConfigCodeOfConduct    = 0x13
 	// Play clientbound (join + core sync set)
 	IDPlayJoinGame         = 0x31

@@ -516,6 +516,11 @@ disables compression. After Set Compression, mc-go compresses outbound
 packets whose body, including the packet ID, meets or exceeds the threshold.
 Zero compresses every outbound packet after negotiation.
 
+Set `bug-report-link` to an HTTP or HTTPS URI to display a built-in bug report
+link in the Java client's Server Links menu. The server sends it during
+Configuration and leaves it out when the setting is blank or invalid. A valid
+link longer than 32,767 UTF-16 code units disconnects the configuring client.
+
 To require a code of conduct, set `enable-code-of-conduct=true` and put
 UTF-8 `.txt` files in `codeofconduct/` under `-server-dir` or beside the
 properties file. Name each file for its client locale, such as `en_us.txt`.

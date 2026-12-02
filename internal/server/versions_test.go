@@ -19,6 +19,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"LoginSetCompression":   IDLoginSetCompression,
 		"ConfigClientInfo":      IDConfigClientInformation,
 		"ConfigPluginMessageCB": IDConfigPluginMessageCB,
+		"ConfigServerLinks":     IDConfigServerLinks,
 		"ConfigKnownPacks":      IDConfigKnownPacks, "ConfigKnownPacksCB": IDConfigKnownPacksCB,
 		"ConfigRegistryData": IDConfigRegistryData, "ConfigFeatureFlags": IDConfigFeatureFlags,
 		"ConfigUpdateTags": IDConfigUpdateTags, "ConfigFinish": IDConfigFinish,
@@ -167,6 +168,10 @@ func TestNegotiateVersion(t *testing.T) {
 	v, ok := NegotiateVersion(ProtocolVersion)
 	if !ok || v.Name != VersionName {
 		t.Fatalf("negotiate current = %+v,%v", v, ok)
+	}
+	previous, ok := NegotiateVersion(775)
+	if !ok || previous.IDs.ConfigServerLinks != IDConfigServerLinks {
+		t.Fatalf("775 Configuration Server Links ID = %#x, negotiated = %v", previous.IDs.ConfigServerLinks, ok)
 	}
 	if _, ok := NegotiateVersion(0); ok {
 		t.Fatal("negotiated protocol 0")

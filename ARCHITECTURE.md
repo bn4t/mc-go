@@ -387,6 +387,11 @@ classification. Incoming slots and recipe displays resolve to canonical values
 before mutation. Public `server.JavaProfiles` distinguishes admission from
 complete content representation.
 
+The server parses `bug-report-link` when applying properties and caches an
+immutable Server Links payload for session writers. It sends the built-in bug
+report entry after Brand and before Feature Flags. A valid URI beyond the Java
+string limit produces a Configuration Disconnect at that point.
+
 In protocol 776, echoing the advertised known-pack list lets the server omit
 the built-in registry payloads. It still sends each registry key and entry
 name in wire ID order. Other selections receive the full payloads. Server

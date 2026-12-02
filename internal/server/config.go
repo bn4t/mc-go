@@ -97,7 +97,7 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 }
 
 // handleConfig runs the Configuration stage in vanilla order:
-//  1. brand plugin message, feature flags, known packs selection
+//  1. brand plugin message, optional server links, feature flags, known packs selection
 //  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
 //  4. update tags, then run the configured conduct and resource pack tasks
@@ -111,6 +111,16 @@ func (s *Server) handleConfig(sess *Session) {
 	}
 	if err := s.sendConfigBrand(sess); err != nil {
 		return
+	}
+	if links := s.serverLinks; links != nil {
+		if links.body == nil {
+			const reason = "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:server_links'"
+			sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
+			return
+		}
+		if err := sess.write(sess.ids().ConfigServerLinks, links.body); err != nil {
+			return
+		}
 	}
 	if err := s.sendFeatureFlags(sess); err != nil {
 		return

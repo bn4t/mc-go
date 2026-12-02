@@ -15,6 +15,7 @@ type ProtoIDs struct {
 
 	ConfigClientInfo       int32
 	ConfigPluginMessageCB  int32
+	ConfigServerLinks      int32
 	ConfigKnownPacks       int32
 	ConfigKnownPacksCB     int32
 	ConfigRegistryData     int32
@@ -222,6 +223,7 @@ var supportedVersions = []Version{
 			LoginSetCompression:    IDLoginSetCompression,
 			ConfigClientInfo:       IDConfigClientInformation,
 			ConfigPluginMessageCB:  IDConfigPluginMessageCB,
+			ConfigServerLinks:      IDConfigServerLinks,
 			ConfigKnownPacks:       IDConfigKnownPacks,
 			ConfigKnownPacksCB:     IDConfigKnownPacksCB,
 			ConfigRegistryData:     IDConfigRegistryData,

@@ -102,6 +102,7 @@ type Server struct {
 	AcceptsTransfers bool
 	resourcePack     *serverResourcePack // initialized by ApplyProperties before startup
 	codeOfConduct    *codeOfConductTexts // initialized by ApplyProperties before startup
+	serverLinks      *serverLinks        // initialized by ApplyProperties before startup
 
 	// NetworkCompressionThreshold is the minimum packet body size for
 	// login-negotiated zlib compression. Negative disables compression,
