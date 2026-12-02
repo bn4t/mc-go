@@ -928,6 +928,12 @@ NBT encoding, compression and file writing run outside ownership; the caller
 waits for its own write result. Busy public callers wait outside ownership,
 then recheck shutdown and capture their own state when admitted.
 
+`TestNativeSaveResponsiveness` measures public `SaveWorld` while two live
+TCP clients send one request at a time. It checks the copied 26.2 save for
+`level.dat`, both player files and the 16 edited overworld columns, then
+restarts from that copy and verifies the saved blocks. See the
+[runtime matrix](GOAL.md#runtime-verification) for the one- and four-core results.
+
 Native capture materializes full terrain columns selected by the existing
 override-based region selection, in addition to nested data copies. Capture
 and memory cost grow with the selected world and can pause gameplay; the one-job

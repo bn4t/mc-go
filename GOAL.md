@@ -59,7 +59,7 @@ in the relevant row or progress entry.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. Sustained play traffic and concurrent cold joins remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkChunkEncodingPool` measures completed detached encodes at one and four cores and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures a cold or warm join alongside live observers. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. |
-| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. Native world save latency and throughput under repeatable live traffic remain open. |
+| Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. The one-core save overhead and sustained larger-world workloads remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
@@ -21653,3 +21653,64 @@ for cores in 1 4; do
   GOMAXPROCS="$cores" go test -race ./tests/blackbox -run '^TestConcurrentPlayJoins$' -count 3 -timeout 4m
 done
 ```
+
+## Slice — native world saves under live traffic (2026-12-02)
+
+- **Measured** At four cores the current runtime returned from a native save in a median 28.40 ms and delivered 18 observer replies during six calls. The pre-detachment baseline returned in 29.55 ms and delivered seven replies. At one core the current save took 59.81 ms versus 52.71 ms for the baseline.
+- **Implemented** Prepare a flat overworld with one alternating X- or Z-axis oak log in each of 16 columns. Use admitted 775 and 776 clients, with the world clock frozen for the workload. After the public save finishes, copy the directory before disconnect or shutdown. Parse the copied level and region, check both UUID-named player files, then reconnect the original 776 player to a runtime reopened from the copy and verify all 16 edited blocks.
+- **Pinned** All 24 measured runs passed the copy and restart checks. The initial smoke test caught legacy paths in the fixture. The measured runs used the corrected 26.2 layout and reconnected an original observer by name. The native completion/restart test and the two-way official 26.2 world handoff passed. The new fixture passed with the race detector at one and four cores, and three four-core race runs passed save admission, concurrent edits, write failure recovery and shutdown. Build, vet, formatting and both blackbox build modes passed.
+
+The first requests are submitted before calling `SaveWorld`. Each observer
+sends one `tellraw` token at a time and waits 20 ms after its exact reply
+before sending another. The client timestamps count a reply during the call
+when the receipt lands after call entry and by API return. Request latency
+below includes any request whose lifetime overlaps that interval. The
+measurements include loopback transport, scheduling, capture, serialization
+and filesystem effects. Timestamps describe API and client events. The
+individual capture and I/O phases are outside this measurement.
+
+Each row summarizes six saves across two three-sample sweeps run in opposite
+process order. Both revisions wrote 16 decoded columns in a 73,728-byte region
+file in every case. The baseline, `4ec9dd1881e2fedcff6629f3246e16ccb35b64ac`,
+held simulation ownership through the full native save. The measured current
+revision was `5b42b71` plus the new fixture. This comparison covers both full
+revisions and includes intervening changes. The tests ran on Go 1.27.3 and an
+AMD EPYC 9V74 host with a four-CPU quota.
+
+| Revision | `GOMAXPROCS` | Save median (range) | 775 overlapping / replies during | 776 overlapping / replies during |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1 | 52.71 ms (52.18–54.93) | 6 / 0 | 6 / 0 |
+| Current | 1 | 59.81 ms (55.64–61.34) | 6 / 1 | 6 / 1 |
+| Baseline | 4 | 29.55 ms (27.05–34.83) | 9 / 3 | 10 / 4 |
+| Current | 4 | 28.40 ms (26.33–32.51) | 8 / 8 | 10 / 10 |
+
+At four cores, the longest overlapping request took 15.52 ms on 775
+and 13.31 ms on 776 in the current runtime, compared with 33.50 and
+33.49 ms at baseline. The extra one-core save latency remains unlocalized.
+These results cover a single fresh-world save per run. Sustained saves
+and larger regions need separate measurements.
+
+```sh
+baseline_dir=$(mktemp -d)
+git archive 4ec9dd1 | tar -x -C "$baseline_dir"
+cp tests/blackbox/native_save_responsiveness_test.go tests/blackbox/native_save_wire_test.go tests/blackbox/compact_save_wire_test.go "$baseline_dir/tests/blackbox/"
+for cores in 1 4; do
+  for source_dir in "$baseline_dir" "$PWD"; do
+    (cd "$source_dir" && GOMAXPROCS="$cores" GOFLAGS=-buildvcs=false go test ./tests/blackbox -run '^TestNativeSaveResponsiveness$' -count 3 -v)
+  done
+done
+```
+
+Run with `MCGO_TARGET` unset. Reverse both loop orders for the second sweep.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" go test -race ./tests/blackbox -run '^TestNativeSaveResponsiveness$' -count 1 -timeout 4m
+done
+GOMAXPROCS=4 go test -race ./internal/server -run '^TestNativeSave(DetachedStateAllowsPublicMoveAndEdit|WriteFailureReleasesAdmission|BusyCallerWaitsOutsideOwnerAndCapturesLatest|ShutdownDrainsAcceptedAndRejectsWaiting)$' -count 3
+GOMAXPROCS=2 MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^Test(WorldSaveParity|NativeSaveWorldCompletionRestartWire)$' -count 1
+```
+
+The handoff used Temurin 25.0.5+8 and the official 26.2 bundler, set through
+`MCGO_VANILLA_JAR`, with SHA-256
+`cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
