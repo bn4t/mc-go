@@ -512,7 +512,9 @@ default spawn. The failed point is cleared from the player save.
 Using a charged Nether respawn anchor sets a personal spawn there. Death
 uses a nearby stand-up position and spends one charge on a successful
 ordinary respawn. A forced point can use an empty anchor and preserves its
-charge count.
+charge count. End returns to a charged, non-forced anchor use the stand-up
+position and preserve the charge. A depleted anchor follows the same End
+fallback and saved-point rules as a removed bed.
 
 Fresh Overworld players in Survival, Creative and Spectator search for a
 standable column around the stored spawn. `minecraft:respawn_radius` and the

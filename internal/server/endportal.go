@@ -216,10 +216,11 @@ func (s *Server) returnThroughEnd(sess *Session) {
 	x, y, z := float64(spawn.Pos[0])+0.5, float64(spawn.Pos[1]), float64(spawn.Pos[2])+0.5
 	yaw, pitch := spawn.Yaw, spawn.Pitch
 	missing := false
-	if dest != nil && (spawn.Forced || dest.name == dimOverworld) {
+	if dest != nil && (spawn.Forced || dest.name == dimOverworld || dest.name == dimNether) {
 		pos := world.Pos{X: spawn.Pos[0], Y: spawn.Pos[1], Z: spawn.Pos[2]}
 		feet := dest.forcedRespawnBlock(pos)
 		bed := isBedBlock(feet)
+		anchor := bstate(feet) == "respawn_anchor"
 		switch {
 		case bed && dest.name == dimOverworld:
 			facing, _ := world.StateProperty(feet, "facing")
@@ -229,13 +230,24 @@ func (s *Server) returnThroughEnd(sess *Session) {
 				x, y, z = stand[0], stand[1], stand[2]
 				yaw, pitch = respawnFacingYaw(pos, stand), 0
 			}
-		case bed, bstate(feet) == "respawn_anchor":
-			// Other block-specific destinations use their separate rules.
+		case anchor && dest.name == dimNether && !spawn.Forced:
+			if respawnAnchorCharges(feet) == 0 {
+				missing = true
+				break
+			}
+			stand, valid := s.anchorStandUpPosition(dest, pos)
+			missing = !valid
+			if valid {
+				x, y, z = stand[0], stand[1], stand[2]
+				yaw, pitch = respawnFacingYaw(pos, stand), 0
+			}
+		case bed, anchor:
+			// Other block-specific End destinations retain their saved pose.
 		case spawn.Forced:
 			var valid bool
 			y, valid = dest.forcedDeathRespawnY(pos, feet)
 			missing = !valid
-		default:
+		case dest.name == dimOverworld:
 			// A non-forced Overworld record names a bed that is now absent.
 			missing = true
 		}
