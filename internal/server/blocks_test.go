@@ -264,6 +264,7 @@ func TestSetblockUpdatesWorldAndBroadcasts(t *testing.T) {
 
 func TestSetblockRelativeAndOtherSessionGetsUpdate(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Watcher")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -278,8 +279,8 @@ func TestSetblockRelativeAndOtherSessionGetsUpdate(t *testing.T) {
 	waitPlayerInfo(t, pra, "Builder")
 	expectPlayerSpawnAnnouncement(t, pra, "Builder")
 
-	// Builder at spawn (0.5,-60,0.5) - the flat world's spawn, where the
-	// real server puts it; ~ ~1 ~ targets (0,-59,0).
+	// Builder starts at the fixed spawn (0.5,-60,0.5), so ~ ~1 ~
+	// targets (0,-59,0).
 	sendChat(t, pwb, IDPlayChatCommandSB, "setblock ~ ~1 ~ dirt")
 	// Builder gets its own update + confirm.
 	for i := 0; i < 2; i++ {
@@ -423,6 +424,7 @@ func TestOnlineCountExcludesStatusProbes(t *testing.T) {
 
 func TestBuiltinListAndHelp(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Scout")
 	defer c.Close()
 	drainJoinBurst(t, pr)

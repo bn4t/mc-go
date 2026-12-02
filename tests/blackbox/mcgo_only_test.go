@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"crypto/md5"
 	"fmt"
+	"math"
 	"net"
 	"strings"
 	"testing"
@@ -220,9 +221,16 @@ func TestMcGoOnlyStatusOnline(t *testing.T) {
 	if v.Players.Online != 0 {
 		t.Fatalf("empty online = %d, want 0", v.Players.Online)
 	}
-	c, pr, _ := joinPlayBlackbox(t, addr, "Solo")
+	c, pr, pw := joinPlayBlackbox(t, addr, "Solo")
 	defer c.Close()
 	drainToJoinBlackbox(t, "solo", pr)
+	awaitPlayReadyBlackbox(t, "solo", c, pr, pw)
+	// The initial packets can arrive before admission commits. A /list
+	// response naming Solo proves the player has entered the roster.
+	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "list")
+	if got := readSystemChatBlackbox(t, pr, 5*time.Second); !strings.Contains(got, "Solo") {
+		t.Fatalf("list after solo admission = %q", got)
+	}
 	v2 := fetchStatus(t, addr)
 	if v2.Players.Online != 1 {
 		t.Fatalf("online with 1 player = %d, want 1", v2.Players.Online)
@@ -386,14 +394,14 @@ func TestMcGoOnlyJoinSync(t *testing.T) {
 			if tid, err := r.VarInt(); err != nil || tid != 1 {
 				t.Fatalf("teleport id = %d, err %v", tid, err)
 			}
-			x, _ := r.Double()
-			y, _ := r.Double()
-			z, _ := r.Double()
-			// The flat world's spawn is the origin block: the real 26.2
-			// server writes spawn.pos (0,-60,0) into level.dat for a
-			// default superflat world, so a joining player stands on it.
-			if x != 0.5 || y != -60 || z != 0.5 {
-				t.Fatalf("spawn = %v,%v,%v", x, y, z)
+			x, xErr := r.Double()
+			y, yErr := r.Double()
+			z, zErr := r.Double()
+			// The default radius selects a centered column within ten
+			// blocks of the flat world's spawn at (0,-60,0).
+			if xErr != nil || yErr != nil || zErr != nil || y != -60 ||
+				x != math.Floor(x)+0.5 || z != math.Floor(z)+0.5 || math.Abs(x-0.5) > 10 || math.Abs(z-0.5) > 10 {
+				t.Fatalf("spawn = %v,%v,%v, errors %v/%v/%v, want a centered flat-world column within the spawn radius", x, y, z, xErr, yErr, zErr)
 			}
 		}
 	}
@@ -518,7 +526,7 @@ func TestMcGoOnlyDigBreaksBlock(t *testing.T) {
 	t.Fatal("watcher never received air update (6,70,6)")
 }
 
-// TestMcGoOnlyForgetChunkOnFarMove jumps ten chunks east and requires a
+// TestMcGoOnlyForgetChunkOnFarMove jumps to a distant chunk and requires a
 // Forget Level Chunk for every column of the spawn window the client was
 // holding - the whole 7x7 a client that announces no view distance is
 // sent, all of it now past the prune border.
@@ -549,16 +557,26 @@ func TestMcGoOnlyForgetChunkOnFarMove(t *testing.T) {
 			}
 		}
 	}
-	if len(chunks) != 49 {
-		t.Fatalf("spawn window = %d columns, want 49", len(chunks))
+	const want = 49
+	if len(chunks) != want {
+		t.Fatalf("spawn window = %d columns, want %d", len(chunks), want)
+	}
+	held := make(map[[2]int32]bool, want)
+	for _, chunk := range chunks {
+		r := protocol.NewPacketReader(chunk.Data)
+		x, xErr := r.Int()
+		z, zErr := r.Int()
+		k := [2]int32{x, z}
+		if xErr != nil || zErr != nil || held[k] {
+			t.Fatalf("invalid or duplicate spawn column %v: %v/%v", k, xErr, zErr)
+		}
+		held[k] = true
 	}
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	if err := sendMovePosRot(pw, 168.5, 66, 8.5); err != nil {
 		t.Fatal(err)
 	}
-	const want = 49
-	seen := map[[2]int32]bool{}
-	for i := 0; i < 400 && len(seen) < want; i++ {
+	for i := 0; i < 400 && len(held) > 0; i++ {
 		p, err := pr.ReadPacket()
 		if err != nil {
 			t.Fatalf("move stream: %v", err)
@@ -571,13 +589,13 @@ func TestMcGoOnlyForgetChunkOnFarMove(t *testing.T) {
 			t.Fatalf("forget long: %v", err)
 		}
 		k := [2]int32{int32(uint64(v) & 0xFFFFFFFF), int32(uint64(v) >> 32)}
-		if k[0] < -3 || k[0] > 3 || k[1] < -3 || k[1] > 3 {
-			t.Fatalf("forgot %d,%d, which the client never held", k[0], k[1])
+		if !held[k] {
+			t.Fatalf("forgot an unexpected or already forgotten column %v", k)
 		}
-		seen[k] = true
+		delete(held, k)
 	}
-	if len(seen) != want {
-		t.Fatalf("forgets = %d, want %d", len(seen), want)
+	if len(held) != 0 {
+		t.Fatalf("forgets = %d, want %d", want-len(held), want)
 	}
 }
 
@@ -619,11 +637,12 @@ func TestMcGoOnlyOpsCommands(t *testing.T) {
 	if out := runCmd(pwa, pra, "pos"); !strings.HasPrefix(out, "100.50 70.00 100.50") {
 		t.Fatalf("/pos after tp = %q", out)
 	}
+	if out := runCmd(pwa, pra, "tp Bob 0.5 -60 0.5"); !strings.Contains(out, "commands.teleport.success.location.single") || !strings.Contains(out, "Bob") {
+		t.Fatalf("/tp sets Bob's position = %q", out)
+	}
 	if out := runCmd(pwa, pra, "tp Bob"); !strings.Contains(out, "commands.teleport.success.entity.single") || !strings.Contains(out, "Bob") {
 		t.Fatalf("/tp player = %q", out)
 	}
-	// Bob has never moved, so teleporting to him lands on the world
-	// spawn, which is the origin block of the flat world.
 	if out := runCmd(pwa, pra, "pos"); !strings.HasPrefix(out, "0.50 -60.00 0.50") {
 		t.Fatalf("/pos after tp player = %q", out)
 	}

@@ -26,6 +26,7 @@ package blackbox
 // for, and which columns land in them is a size question, which is what
 // TestChunkThrottleParity measures.
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -43,15 +44,11 @@ func TestChunkOpeningBatchParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
 
-	// The client's own column: the shared harness spawns players at the
-	// flat world's origin, which is the corner of column (0,0).
-	own := [2]int{0, 0}
-
 	for _, srv := range []struct{ tag, addr string }{
 		{"vanilla", tg.vanilla},
 		{"mc-go", tg.mcgo},
 	} {
-		cols, done := openingColumns(t, srv.addr, "Open"+srv.tag)
+		own, cols, done := openingColumns(t, srv.addr, "Open"+srv.tag)
 		if len(cols) != openingBatch {
 			t.Errorf("%s: opening batch of %d columns, want %d", srv.tag, len(cols), openingBatch)
 		}
@@ -85,9 +82,8 @@ func TestChunkOpeningBatchParity(t *testing.T) {
 }
 
 // openingColumns joins a server, announces a view distance, and returns
-// the columns of the first chunk batch it is sent - the batch that
-// arrives before the client has acknowledged anything.
-func openingColumns(t *testing.T, addr, name string) ([][2]int, []int) {
+// the spawn column and the first chunk batch, before any batch acknowledgment.
+func openingColumns(t *testing.T, addr, name string) ([2]int, [][2]int, []int) {
 	t.Helper()
 	c, pr, pw := joinPlayQuiet(t, addr, name)
 	defer c.Close()
@@ -95,6 +91,8 @@ func openingColumns(t *testing.T, addr, name string) ([][2]int, []int) {
 
 	var cols [][2]int
 	var sizes []int
+	var own [2]int
+	var havePosition bool
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if err := c.SetReadDeadline(deadline); err != nil {
@@ -105,6 +103,13 @@ func openingColumns(t *testing.T, addr, name string) ([][2]int, []int) {
 			t.Fatalf("%s: no opening batch: %v", name, err)
 		}
 		switch p.ID {
+		case server.IDPlaySyncPos:
+			x, _, z, ok := parseSyncPos(p.Data)
+			if !ok {
+				t.Fatalf("%s: malformed spawn position %x", name, p.Data)
+			}
+			own = [2]int{int(math.Floor(x / 16)), int(math.Floor(z / 16))}
+			havePosition = true
 		case server.IDPlayChunkData:
 			r := protocol.NewPacketReader(p.Data)
 			x, e1 := r.Int()
@@ -113,16 +118,19 @@ func openingColumns(t *testing.T, addr, name string) ([][2]int, []int) {
 				cols = append(cols, [2]int{int(x), int(z)})
 			}
 		case server.IDPlayChunkBatchDone:
+			if !havePosition {
+				t.Fatalf("%s: opening batch finished before spawn position", name)
+			}
 			if n, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 				sizes = append(sizes, int(n))
 			}
-			return cols, sizes
+			return own, cols, sizes
 		case server.IDPlayKeepAliveCB:
 			_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
 		}
 	}
 	t.Fatalf("%s: the first batch never finished", name)
-	return nil, nil
+	return [2]int{}, nil, nil
 }
 
 // abs is the absolute value of an int.

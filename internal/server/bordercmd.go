@@ -29,13 +29,13 @@ type border struct {
 }
 
 type borderLerp struct {
-	from, target        float64
-	duration, remaining int64
+	from, target, previous float64
+	duration, remaining    int64
 }
 
 func (b *border) resize(target float64, ticks int64) {
 	if ticks > 0 && b.size != target {
-		b.lerp = borderLerp{from: b.size, target: target, duration: ticks, remaining: ticks}
+		b.lerp = borderLerp{from: b.size, target: target, previous: b.size, duration: ticks, remaining: ticks}
 		return
 	}
 	b.size = target
@@ -64,6 +64,7 @@ func (s *Server) advanceWorldBordersOwned() {
 			continue
 		}
 		fraction := (float64(l.duration) - float64(l.remaining)) / float64(l.duration)
+		l.previous = b.size
 		b.size = l.target
 		if fraction < 1 {
 			b.size = l.from + float64(fraction*(l.target-l.from))

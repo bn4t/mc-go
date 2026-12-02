@@ -373,9 +373,11 @@ func (s *Server) findInitialSpawn(src *terrainSource) (int, int, int) {
 }
 
 func (s *Server) spawnPosInChunk(cx, cz int) (int, int, int, bool) {
+	d := s.dims[dimOverworld]
+	col := make([]world.Block, d.height)
 	for lx := 0; lx < 16; lx++ {
 		for lz := 0; lz < 16; lz++ {
-			if y, ok := s.levelRespawnY(cx*16+lx, cz*16+lz); ok {
+			if y, ok := d.levelRespawnY(cx*16+lx, cz*16+lz, col); ok {
 				return cx*16 + lx, y, cz*16 + lz, true
 			}
 		}
@@ -383,85 +385,83 @@ func (s *Server) spawnPosInChunk(cx, cz int) (int, int, int, bool) {
 	return 0, 0, 0, false
 }
 
-// levelRespawnY is PlayerSpawnFinder.getLevelRespawnPos for a column of
-// the generated overworld: the cell above the first full-topped block
+// levelRespawnY finds the spawn height for a column of the Overworld.
+// It returns the cell above the first full-topped block
 // at or below the motion-blocking top, unless a fluid comes first or
 // the surface is a non-blocking cover over the ocean floor.
-func (s *Server) levelRespawnY(x, z int) (int, bool) {
-	c := s.world.BaseChunk(x>>4, z>>4)
-	if c == nil {
-		return 0, false
-	}
-	at := func(y int) world.Block { return s.world.GetBlock(world.Pos{X: x, Y: y, Z: z}) }
-	col := make([]world.Block, c.Height)
-	s.world.FillBox(world.Pos{X: x, Y: c.MinY, Z: z}, world.Pos{X: x, Y: c.MinY + c.Height - 1, Z: z}, col)
+func (d *dimension) levelRespawnY(x, z int, col []world.Block) (int, bool) {
+	d.w.FillBox(world.Pos{X: x, Y: d.minY, Z: z}, world.Pos{X: x, Y: d.minY + d.height - 1, Z: z}, col)
 	top := func(pred func(world.Block) bool) int {
 		for i := len(col) - 1; i >= 0; i-- {
 			if pred(col[i]) {
-				return c.MinY + i
+				return i
 			}
 		}
-		return c.MinY - 1
+		return -1
 	}
 	mb := top(worldgen.MotionBlocking)
-	if mb < c.MinY {
+	if mb < 0 {
 		return 0, false
 	}
 	ws := top(func(b world.Block) bool { return !worldgen.IsAir(b) })
 	if ws <= mb && ws > top(worldgen.BlocksMotion) {
 		return 0, false
 	}
-	for y := mb + 1; y >= c.MinY; y-- {
-		b := at(y)
+	for i := min(mb+1, len(col)-1); i >= 0; i-- {
+		b := col[i]
 		if worldgen.HasFluid(b) {
 			return 0, false
 		}
 		if worldgen.SturdyUp(b) {
-			return y + 1, true
+			return d.minY + i + 1, true
 		}
 	}
 	return 0, false
 }
 
-// playerSpawn is PlayerSpawnFinder.findSpawn for a new or bed-less
-// player in the generated overworld: candidates over the square of
-// respawn_radius around the world spawn, visited from a random offset
-// with a stride coprime to their count, take the first column whose
-// level respawn spot leaves the player's box free of blocks and fluid;
-// adventure mode and an exhausted search keep the spawn with its height
-// fixed up. Flat Overworld joins keep the exact spawn. Other dimensions
-// currently check clearance in the configured column.
+// playerSpawn searches for standable Overworld terrain around the configured
+// spawn. It examines up to 1,024 candidates from a random offset. Adventure
+// mode and an exhausted search resolve height in the configured column, as
+// does the current fallback for other dimensions.
 func (s *Server) playerSpawn(d *dimension) (float64, float64, float64) {
 	x, y, z := s.WorldSpawn()
-	if d.name == dimOverworld && !d.w.Provided() {
-		return x, y, z
-	}
 	sx, sy, sz := int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))
 	if d.name == dimOverworld && s.GameMode != GameModeAdventure {
-		r := max(0, s.gameRuleInt("minecraft:respawn_radius"))
-		// The world border is 29999984 out; only its distance clamps.
-		if dist := 29999984 - max(absInt(sx), absInt(sz)); dist < r {
-			r = dist
-		}
-		if r < 1 {
-			r = 1
-		}
+		r := s.spawnSearchRadius(d, sx, sz)
 		side := 2*r + 1
-		count := min(1024, side*side)
+		count := int(min(1024, int64(side)*int64(side)))
 		stride := 17
 		if count <= 16 {
 			stride = count - 1
 		}
 		off := rand.Intn(count)
+		col := make([]world.Block, d.height)
 		for i := 0; i < count; i++ {
 			idx := (off + stride*i) % count
 			cx, cz := sx+idx%side-r, sz+idx/side-r
-			if py, ok := s.levelRespawnY(cx, cz); ok && d.spawnBoxFree(cx, py, cz) {
+			if py, ok := d.levelRespawnY(cx, cz, col); ok && d.spawnBoxFree(cx, py, cz) {
 				return float64(cx) + 0.5, float64(py), float64(cz) + 0.5
 			}
 		}
 	}
 	return d.fixupSpawnHeight(sx, sy, sz)
+}
+
+func (s *Server) spawnSearchRadius(d *dimension, x, z int) int {
+	b := s.borderFor(d.name)
+	diameter := b.size
+	if b.lerp.remaining > 0 {
+		// Border distance uses the previous tick's plane during a transition.
+		diameter = b.lerp.previous
+	}
+	half := diameter / 2
+	minX, maxX := max(-maxBorderCoordinate, b.centerX-half), min(maxBorderCoordinate, b.centerX+half)
+	minZ, maxZ := max(-maxBorderCoordinate, b.centerZ-half), min(maxBorderCoordinate, b.centerZ+half)
+	distance := int(math.Floor(min(float64(x)-minX, maxX-float64(x), float64(z)-minZ, maxZ-float64(z))))
+	if distance <= 1 {
+		return 1
+	}
+	return min(max(0, s.gameRuleInt("minecraft:respawn_radius")), distance)
 }
 
 // spawnBoxFree approximates noCollisionNoLiquid for the player's box
@@ -490,13 +490,6 @@ func (d *dimension) fixupSpawnHeight(x, y, z int) (float64, float64, float64) {
 	}
 	y++
 	return float64(x) + 0.5, float64(y), float64(z) + 0.5
-}
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 // applyFlatPreset swaps the flat overworld for a custom preset's layers

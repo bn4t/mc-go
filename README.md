@@ -496,6 +496,12 @@ dimension when that level is loaded. Returning players resume their saved
 dimension and position. Players without a personal spawn respawn in the
 default spawn dimension after death.
 
+Fresh Overworld players in Survival, Creative and Spectator search for a
+standable column around the stored spawn. `minecraft:respawn_radius` and the
+nearest world border edge limit that search. Adventure checks the stored
+column directly. The server sends the default spawn record separately from
+the player's physical position.
+
 Native 26.2 worlds preserve world borders per dimension. The saved settings
 include center, current and target diameters, remaining ticks, warnings and
 damage settings. A moving border resumes after restart and advances on game

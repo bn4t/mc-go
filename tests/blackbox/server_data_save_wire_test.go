@@ -412,6 +412,16 @@ func serverDataCreativeBody(t *testing.T, fixture serverDataSlotFixture) []byte 
 
 func serverDataPlayerSetup(t *testing.T, ctx context.Context, c *conformance.PlayClient, plainCount, levels int32) []byte {
 	t.Helper()
+	// Persist a position within reach of the shared chest, barrel and ender
+	// chest regardless of which flat-world spawn candidate the client joined.
+	if err := c.Command("tp @s 0.5 -60 0.5"); err != nil {
+		t.Fatal(err)
+	}
+	positionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := c.WaitPacket(positionCtx, serverDataMenuPosition); err != nil {
+		t.Fatalf("protocol %d menu position receipt: %v", c.Protocol(), err)
+	}
 	fixture := serverDataNestedFixture(t, c.Protocol())
 	// Replay the measured stack through the measured creative-slot layout.
 	// The legacy item command parser omits nested child custom names; do not
@@ -455,6 +465,15 @@ func serverDataPlayerSetup(t *testing.T, ctx context.Context, c *conformance.Pla
 	}
 	return xp
 }
+
+func serverDataMenuPosition(p conformance.Packet) bool {
+	if p.ID != 0x48 {
+		return false
+	}
+	x, y, z, ok := parseSyncPos(p.Data)
+	return ok && x == 0.5 && y == -60 && z == 0.5
+}
+
 func serverDataMenu(t *testing.T, ctx context.Context, c *conformance.PlayClient, x, z, sequence int32, plainCount int32, kind string) {
 	t.Helper()
 	body := mixedVI(nil, 0)
@@ -516,8 +535,9 @@ func serverDataVerify(t *testing.T, ctx context.Context, c *conformance.PlayClie
 	t.Helper()
 	fixture := serverDataNestedFixture(t, c.Protocol())
 	facts := serverDataItems(t, c.Protocol())
-	inventory, xp := false, false
+	inventory, xp, position := false, false, false
 	for _, p := range c.InitialPackets() {
+		position = position || serverDataMenuPosition(p)
 		switch p.ID {
 		case 0x12:
 			r := bytes.NewReader(p.Data)
@@ -533,8 +553,8 @@ func serverDataVerify(t *testing.T, ctx context.Context, c *conformance.PlayClie
 			xp = true
 		}
 	}
-	if !inventory || !xp {
-		t.Fatalf("initial restored inventory=%v XP=%v", inventory, xp)
+	if !inventory || !xp || !position {
+		t.Fatalf("initial restored inventory=%v XP=%v menu position=%v", inventory, xp, position)
 	}
 	shape := liveWindowShape(t, c.Protocol())
 	w := &liveWindowTrace{}

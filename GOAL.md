@@ -49,7 +49,7 @@ in the relevant row or progress entry.
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. `TestConfigurationServerLinksParity` covers the configured bug report link, omitted links and the string length boundary. The known-pack tests verify selection, registry payload presence and two custom entries. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Additional conduct, keepalive and pack cases, custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether, including the initial respawn packet sequence. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. `TestWorldBorderSourceFrameParity` verifies that a framed center update reaches the selected dimension. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
-| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity` covers static borders. `TestWorldBorderLerpParity` pins stepped movement, the join packet and typed midpoint data. `TestWorldBorderLerpNativeRestartParity` covers moving-border handoff in both directions. Border-adjusted spawns, moving collision geometry and other supplementary saved data remain open. |
+| World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity` covers static borders. `TestWorldBorderLerpParity` pins stepped movement, the join packet and typed midpoint data. `TestWorldBorderLerpNativeRestartParity` covers moving-border handoff in both directions. `TestWorldBorderAdjustedSpawnParity` pins the physical Overworld join search at stationary and moving border edges. Effective default spawn records outside the border, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. The complete field and companion-file inventory is open. |
 
@@ -21632,17 +21632,22 @@ fresh-process, single-client runs per revision ranged from 115 to 138 ms
 at baseline and 105 to 138 ms on the current revision. The cause of the
 first sweep's longer tail remains unverified.
 
-Run the same fixture in the current checkout and an archive of the baseline
-with `MCGO_TARGET` unset. Use separate processes for each CPU setting and
-reverse the core and revision order for the second sweep. The verbose logs
-report per-client timestamps and cohort totals.
+For this historical comparison, use clean archives of both measured commits
+and the fixture version available in `1092545`. Keep `MCGO_TARGET` unset.
+Use separate processes for each CPU setting and reverse the core and revision
+order for the second sweep. The verbose logs report per-client timestamps and
+cohort totals.
 
 ```sh
 baseline_dir=$(mktemp -d)
+sample_dir=$(mktemp -d)
 git archive 91f28e1 | tar -x -C "$baseline_dir"
-cp tests/blackbox/concurrent_play_joins_test.go "$baseline_dir/tests/blackbox/"
+git archive 7b08547 | tar -x -C "$sample_dir"
+fixture=tests/blackbox/concurrent_play_joins_test.go
+git show "1092545:$fixture" > "$baseline_dir/$fixture"
+cp "$baseline_dir/$fixture" "$sample_dir/$fixture"
 for cores in 1 4; do
-  for source_dir in "$baseline_dir" "$PWD"; do
+  for source_dir in "$baseline_dir" "$sample_dir"; do
     (cd "$source_dir" && GOMAXPROCS="$cores" GOFLAGS=-buildvcs=false go test ./tests/blackbox -run '^TestConcurrentPlayJoins$' -count 5 -v)
   done
 done
@@ -22323,3 +22328,64 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
 The native oracle was the same official 26.2 bundler and toolchain as the
 moving-border fixture. Scheduled cross-dimension tick order and unframed
 console defaults remain open.
+
+## Slice — Overworld spawn search at the border (2026-12-02)
+
+- **Measured** In official 26.2, a frozen Creative flat world stored the spawn at `(0,-45,0)` and had one dry column at X=4 inside a water-covered square. With radius six and the border centered at `(7.75,0)`, diameter 20 yielded `(0.5,-53,0.5)` and diameter 64 reached `(4.5,-48,0.5)`. A second dry column at X=1 separated a zero radius with room from the forced one-block search near an edge. The same zero rule returned the wet-column fallback at diameter 48 and `(1.5,-50,0.5)` at diameter 17. After one step of a two-tick transition from 21 to 17, Initialize Border exposed `(19,17,1)` while spawn search still used diameter 21. Completion exposed `(17,17,0)` and reached the dry X=1 column. The advertised spawn stayed at `(0,-45,0)`. Baseline `1092545` placed every observer at `(0.5,-45,0.5)` while passing the terrain and border controls. The native finder floors the nearest-edge distance from the raw integer column and samples the previous border plane during a transition.
+- **Implemented** Apply the measured radius and edge rules to the physical Overworld spawn search for both flat and generated terrain. Use a randomized candidate order, cap the count at 1,024, and reuse one copied terrain buffer across candidates. Adventure and an exhausted search resolve height in the stored column. The border owner records the previous diameter while advancing the current diameter. Returning players enter at their recorded poses.
+- **Pinned** `TestWorldBorderAdjustedSpawnParity` checks all six join positions, the Initialize Border fields and the separately advertised spawn record. Block changes and the frozen age have independent receipts. The regular and race runs also covered the moving-border restart and interpolation cases. The regular run covered both world spawn save handoffs and the default death dimension. `TestChunkOpeningBatchParity` passed against both servers using the physical spawn chunk from the initial position packet. Geometry-specific fixtures set a fixed rule or game mode when the test needs a particular column. Chunk-window checks that can start anywhere derive their expected columns from the received center or physical position. Combat and saved-container controls require the actual in-range position before interaction.
+
+The oracle SHA-256 is `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`.
+The fixture exercises the six observed game-tick checkpoints. Capture during
+asynchronous preparation, effective advertised and fallback spawn positions
+outside the border, and non-Overworld candidate search remain open.
+
+Build, vet, changed-file formatting, both blackbox build modes, the ordinary
+blackbox suite, all internal packages, conformance and the public server tests
+passed. The ordinary blackbox run had 107 passing and 754 skipped test rows.
+The separate official-server runs above cover the named comparisons.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=2 \
+  go test -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(WorldBorder(AdjustedSpawn|Lerp(NativeRestart)?)|WorldSpawn(Dimension)?Save|DefaultDeathRespawnDimension)Parity$'
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^TestWorldBorder(AdjustedSpawn|Lerp(NativeRestart)?)Parity$'
+```
+
+`BenchmarkOverworldSpawnSearch` warms terrain and block predicates before it
+times one exhausted search at a time. The provider holds stone under source
+water in every candidate, so all 25 columns are visited and each operation
+checks the fallback. Five alternating fresh-process samples of 500 operations
+per revision and core setting used Go 1.27.3 on Linux/amd64, AMD EPYC 9V74 and
+a four-core CPU quota. Both builds use the same fixture, SHA-256
+`605b975c2373a5f1ebe6dadb67e67b2734dbe08030ec6b047926b404fc565500`.
+
+| GOMAXPROCS | `1092545` median time (range), µs | Candidate median time (range), µs | Allocated bytes per search | Allocations per search |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 357.0 (336.1–635.0) | 302.0 (291.7–310.7) | 88,552 → 51,688 | 234 → 210 |
+| 4 | 508.8 (465.9–704.6) | 459.3 (439.3–778.8) | 88,556 → 51,692 | 234 → 210 |
+
+The four-core timing ranges overlap. These serial searches measure terrain
+and allocation costs. TCP join throughput and cold generation are outside
+this benchmark's workload.
+
+```sh
+spawn_bench_dir=$(mktemp -d)
+mkdir "$spawn_bench_dir/baseline"
+git archive 1092545 | tar -x -C "$spawn_bench_dir/baseline"
+cp internal/server/spawn_search_bench_test.go "$spawn_bench_dir/baseline/internal/server/"
+(cd "$spawn_bench_dir/baseline" && GOFLAGS=-buildvcs=false go test -c -o "$spawn_bench_dir/baseline.test" ./internal/server)
+GOFLAGS=-buildvcs=false go test -c -o "$spawn_bench_dir/candidate.test" ./internal/server
+for sample in 1 2 3 4 5; do
+  revisions='baseline candidate'
+  if [ "$((sample % 2))" -eq 0 ]; then revisions='candidate baseline'; fi
+  for cores in 1 4; do
+    for revision in $revisions; do
+      GOMAXPROCS=$cores "$spawn_bench_dir/$revision.test" -test.run '^$' \
+        -test.bench '^BenchmarkOverworldSpawnSearch$' -test.benchmem -test.benchtime=500x
+    done
+  done
+done
+```

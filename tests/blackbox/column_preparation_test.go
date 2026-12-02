@@ -34,6 +34,8 @@ func TestColumnPreparationColdWarmWire(t *testing.T) {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {
 			addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 				s.ViewDistance, s.SimulationDistance = 2, 2
+				// The edit and return use the same surveyed origin column.
+				s.GameMode = server.GameModeAdventure
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
@@ -120,9 +122,24 @@ func TestColumnPreparationColdWarmWire(t *testing.T) {
 // keepalive controls; a matching position packet separates successive windows.
 func columnPreparationWindow(t *testing.T, ctx context.Context, c *conformance.PlayClient, shape conformance.ChunkShape, stage string, center int32, initial []conformance.Packet, teleport bool) []byte {
 	t.Helper()
-	x := float64(center*16) + 8.5
+	return columnPreparationWindowAt(t, ctx, c, shape, stage, [2]int32{center, center}, initial, teleport)
+}
+
+func columnPreparationInitialWindow(t *testing.T, ctx context.Context, c *conformance.PlayClient, shape conformance.ChunkShape, stage string) {
+	t.Helper()
+	initial := c.InitialPackets()
+	center, err := liveWindowCenter(initial)
+	if err != nil {
+		t.Fatalf("%s: %v", stage, err)
+	}
+	columnPreparationWindowAt(t, ctx, c, shape, stage, center, initial, false)
+}
+
+func columnPreparationWindowAt(t *testing.T, ctx context.Context, c *conformance.PlayClient, shape conformance.ChunkShape, stage string, center [2]int32, initial []conformance.Packet, teleport bool) []byte {
+	t.Helper()
+	x, z := float64(center[0]*16)+8.5, float64(center[1]*16)+8.5
 	if teleport {
-		if err := c.Command(fmt.Sprintf("tp @s %.1f 71 %.1f", x, x)); err != nil {
+		if err := c.Command(fmt.Sprintf("tp @s %.1f 71 %.1f", x, z)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -151,14 +168,14 @@ func columnPreparationWindow(t *testing.T, ctx context.Context, c *conformance.P
 			if err := binary.Read(r, binary.BigEndian, &xyz); err != nil {
 				t.Fatal(err)
 			}
-			synced = xyz == [3]float64{x, 71, x}
+			synced = xyz == [3]float64{x, 71, z}
 		}
 		if p.ID == 0x2d && synced {
 			chunk, err := conformance.DecodeChunk(c.Protocol(), p.Data, shape)
 			if err != nil {
 				t.Fatalf("%s chunk: %v", stage, err)
 			}
-			if chunk.X < center-3 || chunk.X > center+3 || chunk.Z < center-3 || chunk.Z > center+3 {
+			if chunk.X < center[0]-3 || chunk.X > center[0]+3 || chunk.Z < center[1]-3 || chunk.Z > center[1]+3 {
 				t.Fatalf("%s unexpected column (%d,%d)", stage, chunk.X, chunk.Z)
 			}
 			key := [2]int32{chunk.X, chunk.Z}
@@ -166,7 +183,7 @@ func columnPreparationWindow(t *testing.T, ctx context.Context, c *conformance.P
 				t.Fatalf("%s duplicate column %v", stage, key)
 			}
 			columns[key] = true
-			if key == [2]int32{center, center} {
+			if key == center {
 				sample = p.Data
 			}
 		}

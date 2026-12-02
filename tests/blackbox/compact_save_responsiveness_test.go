@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/server"
 	publicserver "mc-go/server"
 )
 
@@ -84,6 +85,8 @@ func TestCompactSaveResponsiveness(t *testing.T) {
 	s := publicserver.New(ln.Addr().String())
 	s.WorldPath = path
 	s.ViewDistance, s.SimulationDistance = 2, 2
+	// Both observers warm the same origin window before timing starts.
+	s.GameMode = server.GameModeAdventure
 	t.Cleanup(func() { _ = ln.Close(); s.Stop() })
 	if err := s.InitPlugins(); err != nil {
 		t.Fatal(err)

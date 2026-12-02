@@ -541,7 +541,8 @@ encoding and checks each body against the serial codec. The runtime matrix
 records one- and four-core results.
 
 `TestConcurrentPlayJoins` measures one or four simultaneous offline TCP joins
-on a flat world with a prewarmed window and view distance two. Each client
+on a flat world with a prewarmed window and view distance two. The current
+fixture uses Adventure so each client joins at the warmed center. Each client
 decodes all 49 columns and reads through the final batch boundary. After
 timing ends, the fixture compares all chunk packet bodies with the observer's
 and checks that every session is still admitted. See the runtime matrix
@@ -722,9 +723,11 @@ the scheduler before retiring world workers. Native world/player files, owned
 command/disconnect saves and other long actions retain synchronous behavior;
 public compact saves and live-window preparation are described separately below.
 
-The unchanged public TCP harness is
+The recorded TCP measurements used
 `tests/blackbox/cold_join_responsiveness_test.go`, SHA-256
 `b529308fcde7e4fbbc912c1134f1cfec366a2c446850a6565c76318f812b5272`.
+The measured version is available in `1092545`. The current fixture reads the
+initial cache centers from the observers' actual Play packets.
 Its baseline is a clean archive of
 `b4e3e692e0ed3d492a60bf67deded1dbad4e6b3a` with only that file added.
 Five sequential baseline and five optimized runs used the same flat world,
@@ -786,9 +789,9 @@ GOMAXPROCS=5 go test ./internal/server -run '^$' -bench '^BenchmarkJoinPreparati
 ## Live window preparation
 
 Java chunk windows derive their center from the containing blocks of the
-player's X and Z position. Join preparation and the advertised Play center use
-the same conversion, including when a saved pose is just below a negative
-chunk boundary.
+player's X and Z position, including just below a negative chunk boundary.
+Initial preparation uses the saved pose or stored spawn suggestion. For a
+fresh player, the advertised Play center follows the selected physical column.
 
 Already admitted Java players share the initial-join preparation scheduler and
 its global limit of 32 reserved/building/queued/running jobs. Movement, teleport,
@@ -828,9 +831,11 @@ light floods, metadata scans, final snapshot capture, plugin callbacks and
 unrelated gameplay work have no hard
 deadline; simulation remains serial and cache preparation remains owner work.
 
-The public TCP comparison uses
+The recorded TCP measurements used
 `tests/blackbox/live_window_responsiveness_test.go`, SHA-256
 `c41f3b7d7c5265e54c79488dad7ffe9be6ab16c59bacb04f902f1c87601178b4`.
+The measured version is available in `1092545`. The current fixture reads
+each observer's initial cache center from Play.
 The baseline is a clean archive of
 `d837805394d025626654fa07e26b9d87e5884fce` with only that test added.
 Five sequential fresh-server runs per implementation use ready 775/776
@@ -903,9 +908,11 @@ stores or across dimension files. Its periodic timer still does not consult
 the existing `/save-off` state. Native player-file errors retain their existing
 recording/propagation behavior. Shutdown adds no independent autosave.
 
-The public API/TCP performance fixture is
+The recorded API and TCP measurements used
 `tests/blackbox/compact_save_responsiveness_test.go`, SHA-256
 `0ebafbc3fd1a5b97618f438e76044cba20d0aa86f7832e645b2df187dd6acbe6`.
+The measured version is available in `1092545`. The current fixture uses
+Adventure to keep both observers at the origin during setup.
 Its baseline is clean archive `d31459f6ea9a8b8ef468c300b04f95e39d93b47f`
 with only that test added. Five sequential runs per implementation load a fixed
 canonical-v2 fixture: 262,144 overrides, split 131,072 overworld and 65,536 each
@@ -962,7 +969,17 @@ spawn lock. `/setworldspawn` uses the executing command dimension. A change
 to that dimension alone broadcasts Set Default Spawn Position.
 Join preparation and admission use the spawn dimension for new players and
 the player's saved dimension and position for returning players. Both receive
-the global default spawn record.
+the global default spawn record. When admitting a fresh Overworld player,
+the simulation owner resolves the physical position from standable terrain
+near the stored column. The test for a dry, standable surface reads one copied
+column at a time into reusable scratch space. Outside Adventure, the floored
+distance to the nearest border edge limits `minecraft:respawn_radius`. A
+distance of one block or less forces a one-block search. An exhausted search
+and Adventure both resolve height in the stored column. Admission uses a
+returning player's explicit saved pose when present. In the warm, exhausted
+25-column benchmark, the reusable buffer reduced bytes allocated per search
+by about 42 percent at both CPU settings. The goal log records the samples
+and reproduction commands.
 
 Death without a personal spawn resolves the default spawn level and rotation.
 Same-dimension and cross-dimension deaths both send Respawn with a zero
@@ -987,8 +1004,10 @@ NBT long duration and equal size and target.
 The simulation owner advances moving borders once per admitted game tick,
 before world age increments. Each border caches its current diameter and
 holds the original segment and remaining ticks. Initialize Border and the
-detached save snapshot read that same state. Reloading starts a new segment
-at the saved diameter for the saved remainder. A timed `add` adds its delta
+detached save snapshot read that same state. The spawn search uses the
+previous tick's diameter while the border is moving and the exact target
+at completion. Reloading starts a new segment at the saved diameter for the
+saved remainder. A timed `add` adds its delta
 to the current diameter and extends the existing remainder. An untimed `add`
 applies its result immediately. Completion replaces the moving border with
 its exact target. `/worldborder get` rounds the display and command result
@@ -997,8 +1016,12 @@ to a whole block.
 Border commands use the active command frame's dimension and origin. An
 `execute in` transform applies before a relative center is resolved. The
 center and size changes fan out to clients in the selected dimension.
-Scheduled cross-dimension order, collision interpolation, border-adjusted
-spawn and older warning-time migration remain open.
+Scheduled cross-dimension order, collision interpolation, the effective
+default spawn record outside the border and its use for death and End return,
+non-Overworld spawn search, and older warning-time migration remain open.
+The fresh-player fixture pins the border geometry on the observed game tick.
+Native capture at the start of asynchronous spawn preparation still needs a
+probe with a border update during preparation.
 
 Native player and SavedData files reuse gzip writer workspaces. Each operation
 keeps its own NBT and compressed buffers. The writer releases the output buffer
@@ -1161,9 +1184,12 @@ the two exact function bodies are
 `ed6afd887475d322a12e4dc7e14a7f5373e050612cf2065101a3900f02f81003`.
 The committed tests pin those failures independently of asynchronous writing.
 
-The API/TCP performance harness is
+The recorded API and TCP measurements used
 `tests/blackbox/server_data_save_responsiveness_test.go`, SHA-256
 `eb31a9b9f5037b352f78c7f1e6d6786d7b1c629c028d21a98938886a5a1b7d0a`.
+The measured version is available in `1092545`. The current fixture uses
+Adventure during join setup and switches the observers to Creative before
+sampling.
 Five sequential baseline and five optimized samples use a clean archive of that
 same commit with only the harness added. A fixed schema-three seed contains
 2,048 chests, 2,048 generic containers and 2,048 signs, with nested item contents;

@@ -107,7 +107,7 @@ func TestNormalWorldPlayerSpawn(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		x, y, z := s.playerSpawn(d)
 		bx, by, bz := int(x-0.5), int(y), int(z-0.5)
-		if absInt(bx-int(wx-0.5)) > 10 || absInt(bz-int(wz-0.5)) > 10 {
+		if x < wx-10 || x > wx+10 || z < wz-10 || z > wz+10 {
 			t.Fatalf("spawn %v,%v,%v outside the radius of %v,%v", x, y, z, wx, wz)
 		}
 		if !worldgen.SturdyUp(s.world.GetBlock(world.Pos{X: bx, Y: by - 1, Z: bz})) || !d.spawnBoxFree(bx, by, bz) {

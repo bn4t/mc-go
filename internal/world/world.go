@@ -187,9 +187,7 @@ func (w *World) TopMotionBlocking(x, z, minY, maxY int) int {
 
 // Spawn returns the flat-world spawn point, matching vanilla's for a
 // default flat world: block (0,-60,0), which the real 26.2 server
-// writes into level.dat's spawn.pos, centered on that block - the
-// world origin, because the flat world is solid there and vanilla's
-// spawn search stops at the first position it tries.
+// writes into level.dat's spawn.pos, centered on the origin column.
 func (w *World) Spawn() (x, y, z float64) { return 0.5, -60, 0.5 }
 
 // FillBox reads every block in the inclusive box [min, max] into out,

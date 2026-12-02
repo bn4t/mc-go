@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/server"
 	publicserver "mc-go/server"
 )
 
@@ -98,6 +99,8 @@ func TestServerDataSaveResponsiveness(t *testing.T) {
 	s := publicserver.New(ln.Addr().String())
 	s.DataPath = filepath.Join(t.TempDir(), "server-data.json")
 	s.ViewDistance, s.SimulationDistance, s.StartFrozen = 2, 2, true
+	// Pin the observer positions while keeping their saved Creative state.
+	s.GameMode = server.GameModeAdventure
 	t.Cleanup(func() { _ = ln.Close(); s.Stop() })
 	ids := make(map[string]int32)
 	for _, name := range []string{"shulker_box", "diamond"} {
@@ -145,6 +148,9 @@ func TestServerDataSaveResponsiveness(t *testing.T) {
 		defer c.Close()
 		f := measured.Profiles[fmt.Sprint(protocol)]
 		columnPreparationWindow(t, ctx, c, conformance.ChunkShape{Sections: 24, BlockStates: f.BlockStates, Biomes: f.Biomes}, "data-save observer ready", 0, c.InitialPackets(), false)
+		if err := c.Command("gamemode creative @s"); err != nil {
+			t.Fatal(err)
+		}
 		if err := coldJoinToken(ctx, c, "data-save-ready-"+runID+fmt.Sprint(protocol), nil); err != nil {
 			t.Fatal(err)
 		}

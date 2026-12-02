@@ -471,7 +471,7 @@ func TestJoinPreparationFinalRevalidationReplansSpawnAndSavedDestination(t *test
 			var s *Server
 			var sess *Session
 			var once sync.Once
-			s = joinPrepTestServer(t, func(world.Pos) world.Block {
+			s = joinPrepTestServer(t, func(pos world.Pos) world.Block {
 				once.Do(func() {
 					s.queueSimulationAction(func() {
 						if saved {
@@ -483,8 +483,13 @@ func TestJoinPreparationFinalRevalidationReplansSpawnAndSavedDestination(t *test
 						}
 					})
 				})
+				// Give the new spawn column a standable surface at Y=3.
+				if pos == (world.Pos{X: 320, Y: 2, Z: -160}) {
+					return world.Stone
+				}
 				return world.Air
 			})
+			s.gameRules["minecraft:respawn_radius"] = "0"
 			sess = joinPrepTestSession(t, s, "PrepReplan")
 			if !s.joinPlayPrepared(sess) {
 				t.Fatal("changed destination did not replan and join")

@@ -292,6 +292,7 @@ func TestForgetEncoding(t *testing.T) {
 
 func TestForgetChunkOnFarMove(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
 	drainJoinBurst(t, pr)

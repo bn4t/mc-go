@@ -372,16 +372,16 @@ func TestSurvivalDeathRespawnPackets(t *testing.T) {
 
 // TestSurvivalAttackPackets proves player melee at the packet level:
 // Bob attacks Alice (entity id learned from her spawn in his join
-// burst); Alice receives Set Health 19 and Hurt Animation, and Bob
-// receives the hurt Entity Event.
+// burst). Alice receives Set Health 19 and Hurt Animation, and Bob's
+// stream stays free of hurt Entity Events.
 func TestSurvivalAttackPackets(t *testing.T) {
 	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
 	})
-	ca, pra, _ := joinPlayBlackbox(t, addr, "Alice")
+	ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
 	defer ca.Close()
 	drainToJoinBlackbox(t, "alice", pra)
-	drainToQuietBlackbox(t, ca, pra, 400*time.Millisecond)
+	positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
@@ -412,6 +412,7 @@ func TestSurvivalAttackPackets(t *testing.T) {
 		aliceEID = eid
 		break
 	}
+	positionCombatPacketPlayer(t, cb, prb, pwb, 6.5)
 
 	// The attack-strength ticker starts at zero on join and advances
 	// on player ticks, separately from /tick sprint's world ticks. The
@@ -435,7 +436,7 @@ func TestSurvivalAttackPackets(t *testing.T) {
 		t.Fatal("attacker did not complete five player ticks")
 	}
 
-	// Bob attacks Alice (both stand at spawn, within reach).
+	// Bob attacks Alice from two blocks away.
 	var atk protocol.Buffer
 	atk.VarInt(aliceEID)
 	if err := pwb.WritePacket(server.IDPlayAttackSB, atk.Bytes()); err != nil {
@@ -2746,6 +2747,14 @@ func TestEquipmentPackets(t *testing.T) {
 	}
 }
 
+func positionCombatPacketPlayer(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, wantZ float64) {
+	t.Helper()
+	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, fmt.Sprintf("tp @s 8.5 -60 %g", wantZ))
+	if x, y, z := waitTeleportBlackbox(t, c, pr, pw, 2); x != 8.5 || y != -60 || z != wantZ {
+		t.Fatalf("combat position = (%g,%g,%g), want (8.5,-60,%g)", x, y, z, wantZ)
+	}
+}
+
 // TestDamageEventPackets proves the Damage Event packet content: Bob's
 // attack on Alice carries the damage type, and both the cause and
 // direct ids are Bob's entity id plus one.
@@ -2753,10 +2762,10 @@ func TestDamageEventPackets(t *testing.T) {
 	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
 	})
-	ca, pra, _ := joinPlayBlackbox(t, addr, "Alice")
+	ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
 	defer ca.Close()
 	drainToJoinBlackbox(t, "alice", pra)
-	drainToQuietBlackbox(t, ca, pra, 400*time.Millisecond)
+	positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
 
@@ -2799,6 +2808,7 @@ func TestDamageEventPackets(t *testing.T) {
 			bobEID = eid
 		}
 	}
+	positionCombatPacketPlayer(t, cb, prb, pwb, 6.5)
 
 	var atk protocol.Buffer
 	atk.VarInt(aliceEID)
@@ -2851,10 +2861,10 @@ func TestCombatEnterPackets(t *testing.T) {
 	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
 	})
-	ca, pra, _ := joinPlayBlackbox(t, addr, "Alice")
+	ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
 	defer ca.Close()
 	drainToJoinBlackbox(t, "alice", pra)
-	drainToQuietBlackbox(t, ca, pra, 400*time.Millisecond)
+	positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
 
@@ -2877,6 +2887,7 @@ func TestCombatEnterPackets(t *testing.T) {
 			aliceEID = eid
 		}
 	}
+	positionCombatPacketPlayer(t, cb, prb, pwb, 6.5)
 	var atk protocol.Buffer
 	atk.VarInt(aliceEID)
 	if err := pwb.WritePacket(server.IDPlayAttackSB, atk.Bytes()); err != nil {
@@ -3129,10 +3140,10 @@ func TestWeaponDamagePackets(t *testing.T) {
 				s.GameMode = server.GameModeSurvival
 				s.SetTickRate(rate)
 			})
-			ca, pra, _ := joinPlayBlackbox(t, addr, "Alice")
+			ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
 			defer ca.Close()
 			drainToJoinBlackbox(t, "alice", pra)
-			drainToQuietBlackbox(t, ca, pra, 400*time.Millisecond)
+			positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 			cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 			defer cb.Close()
 
@@ -3155,6 +3166,7 @@ func TestWeaponDamagePackets(t *testing.T) {
 					aliceEID = eid
 				}
 			}
+			positionCombatPacketPlayer(t, cb, prb, pwb, 6.5)
 			sendChatBlackbox(t, pwb, server.IDPlayChatCommandSB, "give iron_sword 1")
 			// Observe the actual hotbar update before selecting the weapon. A
 			// command write and a wall-clock delay do not establish its receipt.

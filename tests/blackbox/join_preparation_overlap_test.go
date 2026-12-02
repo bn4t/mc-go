@@ -57,14 +57,21 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 	}
 	f := measured.Profiles["776"]
 	observer := open(776, "OverlapObserver")
-	// Chunk (3,3) is the observer's loaded corner, inside the next join's
-	// window. The new center (3,3) extends preparation beyond the old halo.
-	baseline := overlapJoinWindow(t, ctx, observer, f, 0)
+	origin, err := liveWindowCenter(observer.InitialPackets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The next join centers on the observer's loaded corner and extends
+	// preparation beyond the observer's old halo.
+	target := [2]int32{origin[0] + 3, origin[1] + 3}
+	x, z := target[0]*16+8, target[1]*16+8
+	baseline := overlapJoinWindow(t, ctx, observer, f, origin, target)
 	view := parseChunkView(t, "existing border", baseline)
 	state, updates, targetUpdates := int32(-1), 0, 0
 	apply := func(p conformance.Packet) error {
 		if p.ID == lightID.ID {
 			cx, cz, snap := decodeLightUpdate(t, &protocol.Packet{ID: p.ID, Data: p.Data})
+			atTarget := [2]int32{cx, cz} == target
 			updates++
 			for kind, mask := range [][]uint64{snap.skyMask, snap.blockMask} {
 				empty, arrays := snap.emptySky, snap.skyArrays
@@ -93,7 +100,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 					} else if zero {
 						value = make([]byte, 2048)
 					}
-					if cx == 3 && cz == 3 && bit >= 1 && bit <= 24 && value != nil {
+					if atTarget && bit >= 1 && bit <= 24 && value != nil {
 						if kind == 0 {
 							view.sky[bit-1] = value
 						} else {
@@ -105,7 +112,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 					t.Fatal("light packet carries arrays absent from mask")
 				}
 			}
-			if cx == 3 && cz == 3 {
+			if atTarget {
 				targetUpdates++
 			}
 		}
@@ -114,7 +121,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if chunk.X == 3 && chunk.Z == 3 {
+			if [2]int32{chunk.X, chunk.Z} == target {
 				view = parseChunkView(t, "resent border", p.Data)
 				state = chunk.Blocks[(40+64)*256+8*16+8]
 			}
@@ -129,7 +136,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 			if err != nil || r.Len() != 0 {
 				return fmt.Errorf("single block update framing: %v", err)
 			}
-			if position == mixedPos(56, 40, 56) {
+			if position == mixedPos(x, 40, z) {
 				state = value
 			}
 		}
@@ -146,7 +153,8 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mixedBarrier(t, observer, "setworldspawn 56 71 56")
+	mixedBarrier(t, observer, "gamerule minecraft:respawn_radius 0")
+	mixedBarrier(t, observer, fmt.Sprintf("setworldspawn %d 71 %d", x, z))
 	type opened struct {
 		client *conformance.PlayClient
 		err    error
@@ -158,7 +166,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 	}()
 	// Request the edit concurrently with the join. Its exact placement among
 	// preparation units is unconstrained here; gated unit tests pin overlap.
-	if err := observer.Command("setblock 56 40 56 minecraft:stone"); err != nil {
+	if err := observer.Command(fmt.Sprintf("setblock %d 40 %d minecraft:stone", x, z)); err != nil {
 		t.Fatal(err)
 	}
 	fence("overlap-edit-fence")
@@ -178,7 +186,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 		t.Fatal(joined.err)
 	}
 	defer joined.client.Close()
-	overlapJoinWindow(t, ctx, joined.client, measured.Profiles["775"], 3)
+	overlapJoinWindow(t, ctx, joined.client, measured.Profiles["775"], target, target)
 	fence("overlap-join-fence")
 	if targetUpdates == 0 || state != f.States["minecraft:stone"] {
 		t.Fatalf("existing viewer target light updates=%d, block=%d, want measured stone=%d", targetUpdates, state, f.States["minecraft:stone"])
@@ -186,7 +194,7 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 	// Compare all 24 materialized light sections against a fresh same-profile
 	// chunk. The two-column halo may suppress extra init packets entirely.
 	fresh := open(776, "OverlapFresh")
-	body := overlapJoinWindow(t, ctx, fresh, f, 3)
+	body := overlapJoinWindow(t, ctx, fresh, f, target, target)
 	want := parseChunkView(t, "fresh border", body)
 	var dark [2048]byte
 	for section := 0; section < 24; section++ {
@@ -205,11 +213,11 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 	t.Logf("existing 776 viewer consumed %d well-formed light updates (%d for loaded corner) during overlapping 775 join", updates, targetUpdates)
 }
 
-func overlapJoinWindow(t *testing.T, ctx context.Context, c *conformance.PlayClient, facts coldJoinFacts, center int32) []byte {
+func overlapJoinWindow(t *testing.T, ctx context.Context, c *conformance.PlayClient, facts coldJoinFacts, center, target [2]int32) []byte {
 	t.Helper()
 	initial := c.InitialPackets()
 	columns := map[[2]int32]bool{}
-	var target []byte
+	var body []byte
 	for {
 		var p conformance.Packet
 		if len(initial) != 0 {
@@ -227,19 +235,19 @@ func overlapJoinWindow(t *testing.T, ctx context.Context, c *conformance.PlayCli
 				t.Fatal(err)
 			}
 			key := [2]int32{chunk.X, chunk.Z}
-			if columns[key] || chunk.X < center-3 || chunk.X > center+3 || chunk.Z < center-3 || chunk.Z > center+3 {
+			if columns[key] || chunk.X < center[0]-3 || chunk.X > center[0]+3 || chunk.Z < center[1]-3 || chunk.Z > center[1]+3 {
 				t.Fatalf("overlap unexpected/duplicate column %v", key)
 			}
 			columns[key] = true
-			if key == [2]int32{3, 3} {
-				target = p.Data
+			if key == target {
+				body = p.Data
 			}
 		}
 		if p.ID == 0x0b && len(columns) == 49 {
-			if target == nil {
+			if body == nil {
 				t.Fatal("overlap target chunk missing")
 			}
-			return target
+			return body
 		}
 	}
 }

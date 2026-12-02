@@ -24,6 +24,8 @@ func TestConcurrentPlayJoins(t *testing.T) {
 				running = s
 				s.ViewDistance = 2
 				s.SimulationDistance = 2
+				// Each cohort must receive byte-identical warmed columns.
+				s.GameMode = server.GameModeAdventure
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()

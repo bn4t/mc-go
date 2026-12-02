@@ -193,6 +193,7 @@ func attackPacket(t *testing.T, target int32) protocol.Packet {
 func TestAttackDamagesPlayer(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -270,6 +271,7 @@ func TestAttackOutOfReachIgnored(t *testing.T) {
 func TestAttackLethalSendsCombatDeath(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -295,6 +297,7 @@ func TestAttackLethalSendsCombatDeath(t *testing.T) {
 func TestAttackSendsDamageEvent(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -365,6 +368,7 @@ func TestFallSendsDamageEvent(t *testing.T) {
 func TestCombatStatePackets(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -457,6 +461,7 @@ func TestVoidDamageKills(t *testing.T) {
 func TestWeaponDamage(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
@@ -480,6 +485,7 @@ func TestWeaponDamage(t *testing.T) {
 func TestArmorReducesDamage(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)

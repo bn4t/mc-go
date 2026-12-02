@@ -322,6 +322,8 @@ func TestLiveWindowObserverProgressAndCanonicalLight(t *testing.T) {
 					trace = w
 				}
 			}
+			// The later fresh join must capture the exact edited destination.
+			mixedBarrier(t, observer, "gamerule minecraft:respawn_radius 0")
 			mixedBarrier(t, observer, "tick freeze")
 			defer observer.Command("tick unfreeze")
 			synced := make(chan struct{}, 1)

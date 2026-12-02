@@ -99,6 +99,7 @@ func TestStatusPing(t *testing.T) {
 
 func TestLoginJoinFlow(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := pipePair(t, s)
 	defer c.Close()
 
@@ -570,6 +571,7 @@ func readMovementChunkBatchStart(t *testing.T, next func() (protocol.Packet, err
 
 func TestMovementUpdatesPos(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Mover")
 	defer c.Close()
 	drainJoinBurst(t, pr)
@@ -769,6 +771,7 @@ func TestChatBroadcastsMessage(t *testing.T) {
 
 func TestChunkStreamingOnMove(t *testing.T) {
 	s := New("unused")
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
 	drainJoinBurst(t, pr)

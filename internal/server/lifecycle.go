@@ -302,11 +302,8 @@ func difficultyByte(name string) byte {
 // floor converts a world coordinate to its containing block coordinate.
 func floor(v float64) int { return int(math.Floor(v)) }
 
-// WorldSpawn is the world's spawn point. A world loaded from disk can
-// have moved it; a fresh one uses the generator's own spawn, which for
-// the flat world is the block the real server writes into level.dat.
-// The caller gets the player's position on that block, not the block
-// itself, because that is where a joining player stands.
+// WorldSpawn returns the centered coordinates of the stored spawn block.
+// A world without a stored spawn uses its generator's suggestion.
 func (s *Server) WorldSpawn() (x, y, z float64) {
 	s.spawnMu.Lock()
 	defer s.spawnMu.Unlock()

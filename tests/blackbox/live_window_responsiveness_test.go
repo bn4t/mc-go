@@ -53,7 +53,7 @@ func TestLiveWindowResponsiveness(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = c.Close() })
 		f := measured.Profiles[fmt.Sprint(protocol)]
-		columnPreparationWindow(t, ctx, c, conformance.ChunkShape{Sections: 24, BlockStates: f.BlockStates, Biomes: f.Biomes}, "initial ready", 0, c.InitialPackets(), false)
+		columnPreparationInitialWindow(t, ctx, c, conformance.ChunkShape{Sections: 24, BlockStates: f.BlockStates, Biomes: f.Biomes}, "initial ready")
 		return c
 	}
 	for _, protocol := range []int32{775, 776} {

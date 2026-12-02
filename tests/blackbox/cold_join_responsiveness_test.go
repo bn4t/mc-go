@@ -69,10 +69,12 @@ func TestColdJoinResponsiveness(t *testing.T) {
 		defer c.Close()
 		observers = append(observers, c)
 		f := measured.Profiles[fmt.Sprint(protocol)]
-		columnPreparationWindow(t, ctx, c, conformance.ChunkShape{Sections: 24, BlockStates: f.BlockStates, Biomes: f.Biomes}, "observer ready", 0, c.InitialPackets(), false)
+		columnPreparationInitialWindow(t, ctx, c, conformance.ChunkShape{Sections: 24, BlockStates: f.BlockStates, Biomes: f.Biomes}, "observer ready")
 	}
 	// A new player at the old spawn would reuse the observers' warm terrain.
+	// Restrict fresh participants to the destination column with the edit.
 	// This command's semantics are pinned by TestSpawnCommandParity.
+	mixedBarrier(t, observers[0], "gamerule minecraft:respawn_radius 0")
 	mixedBarrier(t, observers[0], "setworldspawn 328 71 328")
 
 	var phases []coldJoinPhase
