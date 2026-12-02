@@ -592,6 +592,7 @@ func TestMovementUpdatesPos(t *testing.T) {
 	// the session writer.
 	fresh := freshColumns(2, 0, 0, 0, -1)
 	readMovementChunkCenter(t, next, 0, -1)
+	readMovementForgets(t, next, forgotColumns(2, 0, 0, 0, -1))
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(fresh); i++ {
 		ch, err := next()
@@ -786,6 +787,7 @@ func TestChunkStreamingOnMove(t *testing.T) {
 		t.Fatal("the move streams nothing")
 	}
 	readMovementChunkCenter(t, next, 2, 0)
+	readMovementForgets(t, next, forgotColumns(2, 0, 0, 2, 0))
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(want); i++ {
 		ch, err := next()

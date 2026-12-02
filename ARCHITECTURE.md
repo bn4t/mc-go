@@ -728,17 +728,19 @@ cold facts-column scan or light initialization/flood. Final metadata checks may
 visit the entire bounded plan, refill at most one invalidated facts column and
 yield again. Continual edits can delay completion. The final owned transaction
 revalidates the session incarnation, dimension and generation before publishing
-tracking sets and performing the existing append/pump/prune sequence. Terminal
-live scheduler bookkeeping retires the reservation before deferred actions run,
-so a successor staged at that boundary can reserve its own job. Running
+the replacement tracking set. Terminal live scheduler bookkeeping retires the
+reservation before deferred actions run, so a successor staged at that boundary
+can reserve its own job. Running
 cancellation retains its quota until the whole unit returns; shutdown joins the
 shared worker before world workers retire.
 
-This preserves mc-go's historical pending FIFO and batch-before-forget order.
-That order is not an exact vanilla ordering claim: both new wire measurements
-observe old-window forgets before destination batches. New-dimension entities
-remain gated on delivered chunks. Whole light floods, metadata scans, final
-snapshot capture, plugin callbacks and unrelated gameplay work have no hard
+Publication drops pending columns outside the replacement window and queues
+Forget Level Chunk for streamed columns that left it before pumping a destination
+batch. Still-needed pending columns retain their FIFO order. The 775 and 776
+wire comparisons cover one-column movement and disjoint teleports at view
+distance two. New-dimension entities remain gated on delivered chunks. Whole
+light floods, metadata scans, final snapshot capture, plugin callbacks and
+unrelated gameplay work have no hard
 deadline; simulation remains serial and cache preparation remains owner work.
 
 The public TCP comparison uses

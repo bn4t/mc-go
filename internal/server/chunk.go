@@ -417,10 +417,6 @@ func encodeLightFor(d *dimension, cx, cz int) []byte {
 	return b.Bytes()
 }
 
-// pruneBorder is how many columns past the view window the server
-// keeps before forgetting them, avoiding churn on small movements.
-const pruneBorder = 2
-
 // minViewDistance is the smallest client view distance the real server
 // works with, and the one it falls back to for a client that never
 // announced one.
@@ -752,10 +748,9 @@ func (s *Server) chunkTickStep() {
 
 // sendWindow takes on every column in the effective view window around
 // (ccx, ccz) that the session is not already tracking, and forgets the
-// ones past the prune border: queued but unstreamed columns are simply
-// dropped, while streamed ones are told to the client via Forget Level
-// Chunk. The new columns are queued nearest first (see queueOrder);
-// forgets are sorted ascending (x, z) so tests and captures are stable.
+// ones outside it. Unstreamed columns are dropped from the queue. For
+// streamed columns the client receives Forget Level Chunk before the
+// next batch. New columns are queued nearest first (see queueOrder).
 //
 // What goes out on the wire is up to pumpChunks: the opening batch, or
 // whatever the client's last acknowledgement allows.
@@ -827,6 +822,7 @@ func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 
 // finishWindowOwned publishes an already prepared window under ownership.
 func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh [][2]int) error {
+	var forgot [][2]int
 	sess.sentMu.Lock()
 	if sess.queued == nil {
 		sess.queued = make(map[[2]int]bool)
@@ -835,20 +831,9 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 		sess.queued[key] = true
 	}
 	sess.pending = append(sess.pending, fresh...)
-	sess.sentMu.Unlock()
-	// Preserve the existing Go ordering: admit this batch before forgetting
-	// columns outside the window. This is compatibility with the prior Go
-	// path, not a claim of vanilla batch-versus-forget ordering.
-	if err := s.pumpChunks(sess); err != nil {
-		return err
-	}
-
-	prune := radius + pruneBorder
-	var forgot [][2]int
-	sess.sentMu.Lock()
 	for k := range sess.queued {
 		dx, dz := k[0]-ccx, k[1]-ccz
-		if chunkInWindow(prune, dx, dz) {
+		if chunkInWindow(radius, dx, dz) {
 			continue
 		}
 		delete(sess.queued, k)
@@ -868,7 +853,7 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 			return err
 		}
 	}
-	return nil
+	return s.pumpChunks(sess)
 }
 
 // unpairChunk drops pairings for entities standing in a column that

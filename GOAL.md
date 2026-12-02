@@ -43,7 +43,7 @@ in the relevant row or progress entry.
 | Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises the encrypted login path with a scripted authentication service. A complete native comparison of authentication and compression negotiation is open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. The known-pack tests verify selection, registry payload presence and two custom entries. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. Other custom registry and tag payloads and reconfiguration remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. The release-wide inventory of body codecs and lifecycle transitions is open. |
-| Chunk transport | Partial | `TestPortablePlayChunkWindowProfiles`, `TestPortablePlayChunkWindowVanilla` and `TestChunkThrottleParity` cover the initial window, section decoding and acknowledgement pacing. Moving-window pruning and forget ordering are open. |
+| Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. `TestLiveWindowMovementTeleportWire` and `TestLiveWindowMovementTeleportVanilla` cover pruning and forget-before-batch order at view distance two. Individual forget order and delivery through other moving windows remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies overworld spawn position and rotation. `TestWorldDifficultyLockSaveParity` verifies the difficulty lock in both directions. Saved spawn dimensions, the hardcore flag and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers a two-way handoff of selected inventory, pose, experience, stats and advancement data. The complete field and companion-file inventory is open. |
@@ -97,9 +97,10 @@ in the relevant row or progress entry.
       acknowledgement and nothing after it, then ten batches per
       acknowledgement, at the acknowledged rate truncated and clamped to
       [1, 64], one batch a tick - `TestChunkThrottleParity`,
-      `TestChunkThrottleStaysBlocked`. Live preparation retains mc-go's
-      historical pending/forget order; near-window pruning and forget/batch
-      ordering differences remain, as documented in the live-window slice.
+      `TestChunkThrottleStaysBlocked`. Live preparation prunes the old
+      window before the next batch. The public movement and teleport probes
+      pin the forget count, final tracked set and forget-before-batch order
+      at view distance two.
 - [~] Vanilla terrain generation (seed, noise, biomes, structures):
       noise stage (density functions, cell interpolation, aquifers, ore
       veins) matches the real server block for block -
@@ -21293,3 +21294,11 @@ The official 26.1 and 26.2 conformance transcripts had identical configuration b
 - **Pinned** `TestLateConfigurationClientInformationParity` passed on both servers. It checks all 81 unique columns within four chunks of the advertised center and requires the batch containing the final column to finish. The existing chunk-window, configuration-stage and known-pack tests, the 775 and 776 portable chunk-window checks, focused server tests, build and vet passed.
 
 The wire fixture used the official 26.2 bundler (SHA-256 `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestLateConfigurationClientInformationParity$' -count=1` with the pinned bundler set through `MCGO_VANILLA_JAR`.
+
+## Slice — prune the moving chunk window before the next batch (2026-12-02)
+
+- **Measured** Official 26.1 and 26.2 forgot seven columns during a one-column move at view distance two and maintained a 49-column window. Both official servers sent every forget before the destination batch during that move and two disjoint teleports. The `f2225b9` baseline kept 56 columns after the small move and started destination batches before any forgets on all three transitions.
+- **Implemented** Drop queued and streamed columns outside the replacement view before selecting the next batch. Emit Forget Level Chunk for streamed columns that left the view and keep earlier pending columns in FIFO order if they are still needed.
+- **Pinned** The public TCP movement and teleport probes passed against mc-go and both official versions. They assert decoded destination chunks, the full 49-column tracked set, and each stage's forget count before the first batch opens. The owned handoff test covers retained pending FIFO, removal of stale unstreamed columns, delivery of the live edit and the batch pacing receipt. The chunk-window, dimension-retarget, canonical-light and focused server tests, build and vet also passed.
+
+The wire fixtures used official 26.1 and 26.2 (bundler SHA-256 `98ab064389a8b34d48ac3d4c5ed858dd9433d0dfd1a12e1cbbda916448d92994` and `cdacdfb25898de5e4b4b0e5ddcc2722f77067e46605709c2d886c000ebb63ec5`) with Go 1.27.3 and Temurin 25.0.5+8. Run `MCGO_BLACKBOX=1 go test ./tests/blackbox -run '^TestLiveWindowMovementTeleport(Wire|Vanilla)$' -count=1` with both pinned bundlers configured.

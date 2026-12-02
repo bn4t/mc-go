@@ -185,9 +185,7 @@ func liveWindowFence(t *testing.T, ctx context.Context, c *conformance.PlayClien
 
 // The same scripted movement and teleport contract runs against both official
 // profiles and Go: complete, independently decoded destination windows, matching
-// centers, exact batch counts and eventual removal of a distant prior window.
-// Vanilla's measured center/forget/batch ordering is recorded as evidence;
-// batch segmentation and the existing Go near-window prune margin may differ.
+// centers, exact batch counts and removal of every column that leaves the view.
 func TestLiveWindowMovementTeleportWire(t *testing.T) {
 	for _, number := range []int32{775, 776} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) { runLiveWindowMovement(t, requireMcGoOnly(t), number) })
@@ -263,15 +261,24 @@ func runLiveWindowMovement(t *testing.T, addr string, number int32) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := readLiveWindow(ctx, c, shape, w, stage.center, nil, nil); err != nil {
+		forgetsBeforeBatch := -1
+		observe := func(p conformance.Packet) {
+			if p.ID == 0x0c && forgetsBeforeBatch < 0 {
+				forgetsBeforeBatch = w.forgets - beforeForgets
+			}
+		}
+		if err := readLiveWindow(ctx, c, shape, w, stage.center, nil, observe); err != nil {
 			t.Fatalf("%s: %v", stage.name, err)
 		}
 		liveWindowFence(t, ctx, c, shape, w, "live-"+stage.name+"-fence")
 		if got := w.chunks - beforeChunks; got != stage.newColumns {
 			t.Fatalf("%s: %d new columns, want %d", stage.name, got, stage.newColumns)
 		}
-		if !stage.move && len(w.loaded) != 49 {
-			t.Fatalf("%s retained %d columns after far prune", stage.name, len(w.loaded))
+		if got := w.forgets - beforeForgets; got != stage.newColumns || len(w.loaded) != 49 {
+			t.Errorf("%s forgot %d columns and retained %d, want %d and 49", stage.name, got, len(w.loaded), stage.newColumns)
+		}
+		if forgetsBeforeBatch != stage.newColumns {
+			t.Errorf("%s began destination batches after %d forgets, want %d", stage.name, forgetsBeforeBatch, stage.newColumns)
 		}
 		t.Logf("protocol %d %s: %d new columns, %d forgets, events=%v", number, stage.name, w.chunks-beforeChunks, w.forgets-beforeForgets, w.events)
 	}

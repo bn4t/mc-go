@@ -301,13 +301,18 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 	// Jump from chunk (0,0) to chunk (10,0): the columns of the window
 	// around the new column that the old window did not hold stream as
 	// chunk packets (light rides inside them), and every column the old
-	// window held is past the prune border and is forgotten.
+	// window held is outside the new window and is forgotten.
 	sendPosRot(t, pw, 168.5, -60, 8.5, 0, 0, true)
 	fresh := freshColumns(2, 0, 0, 10, 0)
 	if len(fresh) == 0 {
 		t.Fatal("the jump streams nothing")
 	}
 	readMovementChunkCenter(t, next, 10, 0)
+	want := forgotColumns(2, 0, 0, 10, 0)
+	if len(want) == 0 {
+		t.Fatal("the jump forgets nothing")
+	}
+	readMovementForgets(t, next, want)
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(fresh); i++ {
 		ch, err := next()
@@ -318,14 +323,14 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 	if p, err := next(); err != nil || p.ID != IDPlayChunkBatchDone {
 		t.Fatalf("batch done = %#x, err %v", p.ID, err)
 	}
-	want := forgotColumns(2, 0, 0, 10, 0)
-	if len(want) == 0 {
-		t.Fatal("the jump forgets nothing")
-	}
+}
+
+func readMovementForgets(t *testing.T, next func() (protocol.Packet, error), want [][2]int32) {
+	t.Helper()
 	for i, w := range want {
 		p, err := next()
-		if err != nil || p.ID != IDPlayForgetChunk {
-			t.Fatalf("forget %d = %#x, err %v", i, p.ID, err)
+		if err != nil || p.ID != IDPlayForgetChunk || len(p.Data) != 8 {
+			t.Fatalf("forget %d = %#x, body bytes %d, err %v", i, p.ID, len(p.Data), err)
 		}
 		v, err := protocol.NewPacketReader(p.Data).Long()
 		if err != nil {
@@ -363,10 +368,9 @@ func freshColumns(viewDistance, fromCX, fromCZ, toCX, toCZ int) [][2]int32 {
 }
 
 // forgotColumns lists what the same move forgets: every column of the
-// old window past the prune border, told to the client in the ascending
+// old window outside the new window, told to the client in the ascending
 // (x, z) order the forget pass sorts to.
 func forgotColumns(viewDistance, fromCX, fromCZ, toCX, toCZ int) [][2]int32 {
-	prune := viewDistance + pruneBorder
 	var out [][2]int32
 	for dx := -viewDistance - 1; dx <= viewDistance+1; dx++ {
 		for dz := -viewDistance - 1; dz <= viewDistance+1; dz++ {
@@ -374,7 +378,7 @@ func forgotColumns(viewDistance, fromCX, fromCZ, toCX, toCZ int) [][2]int32 {
 				continue
 			}
 			cx, cz := fromCX+dx, fromCZ+dz
-			if chunkInWindow(prune, cx-toCX, cz-toCZ) {
+			if chunkInWindow(viewDistance, cx-toCX, cz-toCZ) {
 				continue
 			}
 			out = append(out, [2]int32{int32(cx), int32(cz)})

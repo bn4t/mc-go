@@ -90,16 +90,19 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 	view, _ := watchTestVolume(t, s, worldview.Request{Dimension: dimOverworld,
 		Bounds: worldview.Box{Min: pos, Max: worldview.Pos{X: 322, Y: 1, Z: 322}}})
 	_ = readPumpQueue(t, sess) // existing observer's admission/tab-list fanout
-	old, oldPending := [2]int{-1000, -1000}, [2]int{-999, -1000}
+	old, stalePending := [2]int{-1000, -1000}, [2]int{-999, -1000}
+	retainedPending := [2]int{17, 17}
 	s.simulationAction(func() {
 		d := s.dims[dimOverworld]
-		s.warmSectionFlags(d, oldPending[0], oldPending[1])
-		d.lightMu.Lock()
-		ensureSkyChunk(d, oldPending[0], oldPending[1])
-		d.lightMu.Unlock()
-		sess.queued = map[[2]int]bool{old: true, oldPending: true}
+		for _, key := range [][2]int{stalePending, retainedPending} {
+			s.warmSectionFlags(d, key[0], key[1])
+			d.lightMu.Lock()
+			ensureSkyChunk(d, key[0], key[1])
+			d.lightMu.Unlock()
+		}
+		sess.queued = map[[2]int]bool{old: true, stalePending: true, retainedPending: true}
 		sess.sent = map[[2]int]bool{old: true}
-		sess.pending = [][2]int{oldPending}
+		sess.pending = [][2]int{stalePending, retainedPending}
 	})
 	g.armed.Store(true)
 	job := livePrepRequest(t, s, sess, 20, 20)
@@ -132,7 +135,7 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 	}
 	stone, _ := s.BlockCatalog().State(world.Stone)
 	s.simulationAction(func() {
-		if sess.livePreparation != job || len(sess.queued) != 2 || len(sess.pending) != 1 || len(sess.sent) != 1 {
+		if sess.livePreparation != job || len(sess.queued) != 3 || len(sess.pending) != 2 || len(sess.sent) != 1 {
 			t.Fatal("detached preparation changed published chunk tracking")
 		}
 		var ack protocol.Buffer
@@ -142,7 +145,7 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 		if err := s.pumpChunks(sess); err != nil {
 			t.Fatal(err)
 		}
-		if sess.burst != burstBatches || sess.cool != 0 || len(sess.pending) != 1 || len(sess.sent) != 1 || len(sess.sendCh) != 0 {
+		if sess.burst != burstBatches || sess.cool != 0 || len(sess.pending) != 2 || len(sess.sent) != 1 || len(sess.sendCh) != 0 {
 			t.Fatalf("ack/tick exposed unprepared chunks or spent pacing credit: burst=%d cool=%d pending=%d sent=%d packets=%d", sess.burst, sess.cool, len(sess.pending), len(sess.sent), len(sess.sendCh))
 		}
 		result, err := s.editBlockOwned(ctx, worldview.Edit{Dimension: dimOverworld, Position: pos, State: stone}, "test")
@@ -173,14 +176,22 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 		}
 	})
 	packets := readPumpQueue(t, sess)
-	lastDone, forget, chunks, edited := -1, -1, 0, false
+	start, lastDone, forget, chunks, edited := -1, -1, -1, 0, false
 	for i, packet := range packets {
 		switch packet.ID {
+		case sess.ids().PlayChunkBatchStart:
+			start = i
 		case sess.ids().PlayChunkData:
 			chunks++
 			r := protocol.NewPacketReader(packet.Data)
 			x, _ := r.Int()
 			z, _ := r.Int()
+			if x < 17 || x > 23 || z < 17 || z > 23 {
+				t.Fatalf("sent stale column (%d, %d) after moving", x, z)
+			}
+			if chunks == 1 && [2]int{int(x), int(z)} != retainedPending {
+				t.Fatalf("first column = (%d, %d), want retained pending column %v", x, z, retainedPending)
+			}
 			if x == 20 && z == 20 {
 				mapping, _ := world.BlockMapping(776)
 				wireStone, _ := mapping.Lookup(world.Stone)
@@ -189,11 +200,14 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 		case sess.ids().PlayChunkBatchDone:
 			lastDone = i
 		case sess.ids().PlayForgetChunk:
+			if forget >= 0 {
+				t.Fatal("more than one column was forgotten")
+			}
 			forget = i
 		}
 	}
-	if chunks != 50 || !edited || lastDone < 0 || forget <= lastDone {
-		t.Fatalf("published window/FIFO chunks=%d edited=%v done=%d forget=%d", chunks, edited, lastDone, forget)
+	if chunks != 49 || !edited || forget < 0 || start <= forget || lastDone <= start {
+		t.Fatalf("published window/FIFO chunks=%d edited=%v forget=%d start=%d done=%d", chunks, edited, forget, start, lastDone)
 	}
 }
 
