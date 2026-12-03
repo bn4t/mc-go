@@ -56,8 +56,8 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
-	checkCapacityAfterWhitelist := s.usesOfflineUUIDWhitelist(ver.Protocol) && s.whitelistOn.Load()
-	if !checkCapacityAfterWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
+	offlineWhitelist := s.usesOfflineUUIDWhitelist(ver.Protocol) && s.whitelistOn.Load()
+	if !offlineWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}
@@ -77,10 +77,9 @@ func (s *Server) handleLogin(sess *Session) {
 	} else {
 		sess.setIdentity(name, offlineUUID(name))
 	}
-	// Bans and ip-bans reject at login like vanilla: the disconnect is
-	// the translated reason, the typed text when one was given.
-	if reason, banned := s.bannedReason(name, sess); banned {
-		s.sendLoginDisconnect(sess, reason)
+	beforeWhitelist, afterWhitelist := s.loginBanReasons(name, sess, offlineWhitelist)
+	if beforeWhitelist != "" {
+		s.sendLoginDisconnect(sess, beforeWhitelist)
 		return
 	}
 	if !s.whitelistAllows(&sess.playerRecord, false) {
@@ -88,7 +87,11 @@ func (s *Server) handleLogin(sess *Session) {
 			`{"translate":"`+notWhitelistedTranslation+`"}`)
 		return
 	}
-	if checkCapacityAfterWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
+	if afterWhitelist != "" {
+		s.sendLoginDisconnect(sess, afterWhitelist)
+		return
+	}
+	if offlineWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}

@@ -83,6 +83,8 @@ the documentation in the same change as the behavior it describes.
       and the configured operator UUID through Login and initial Play.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
+      `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
+      literal Login reason at both occupancy levels.
       `TestHeldConfigurationWhitelistParity` checks current membership and
       the configured operator UUID when a held connection returns to Play.
       `TestHeldConfigurationProfileBanParity` checks literal and default
@@ -25510,7 +25512,7 @@ and `7fe70bf029a53955c10d42f5604ccf950fbf1fb942251c7e9b76dfc3e6088f8f`.
 
 - **Measured** With both Play slots occupied and whitelist enforcement active, Java 26.2 sent `not_whitelisted` for the unlisted UUID and `server_full` for a listed UUID. Go's early capacity check sent `server_full` for both. The paired candidate probe verifies a literal profile-ban reason at capacity and the two configured operator capacity flags.
 - **Implemented** With the whitelist active on offline protocol 776, evaluate the profile policy before applying the capacity check. The same checks apply to both ordinary and enabled Transfer-intent Login.
-- **Pinned** `TestJavaWhitelistCapacityOrderParity` checks the exact refusal shapes, successful operator exception, live peer Pong and unchanged whitelist bytes. It passed under race alongside both whitelist pins, the fenced admin-file test and five internal controls. Build and both vet modes passed. The native IP-ban ordering has a separate coverage gap.
+- **Pinned** `TestJavaWhitelistCapacityOrderParity` checks the exact refusal shapes, successful operator exception, live peer Pong and unchanged whitelist bytes. It passed under race alongside both whitelist pins, the fenced admin-file test and five internal controls. Build and both vet modes passed. The later IP-ban slice covers custom IPv4 reasons at this boundary.
 
 The baseline, corrected fixture and candidate receipts are under
 `/workspace/mcgo-tools/java-whitelist-order-fix.1TQnEF`. The stacked
@@ -25564,4 +25566,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestHeldConfigurationProfileBanParity$'
+```
+
+## Slice — check the offline whitelist before an IP ban at Login (2026-12-03)
+
+- **Measured** With the offline whitelist active and a custom IPv4 ban, Java 26.2 sent `not_whitelisted` for an unlisted profile and the literal `banned_ip.reason` argument for a listed profile. The results held with one free slot and at capacity. Unchanged Go sent the IP-ban reason as a text object for all four cases.
+- **Implemented** Read the profile and address ban lists in one snapshot. In the offline 776 whitelist path, handle a profile ban first, then membership, then a typed address-ban refusal before capacity.
+- **Pinned** `TestJavaLoginIPBanOrderParity` verifies the exact first Login Disconnect and closure in all four cases on both endpoints, including the unaffected peers and persisted ban record. It passed with the whitelist-capacity, early profile-ban and Transfer controls under race. Seven internal race controls and build, both vet modes and tagged compile passed.
+
+The native and unchanged Go probes and candidate receipts are under
+`/workspace/mcgo-tools/java-login-ip-ban.MTk7Fs`, candidate manifest SHA-256
+`5a25f37177dd4c980eac89f4df91787e101d8e6653f74c0664a47803dd4f5ecd`.
+The probe covers custom IPv4 reasons in offline 776 Login with an active
+whitelist. IP-ban defaults, expiry, IPv6, whitelist-off ordering and
+Configuration-stage address checks remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(JavaLoginIPBanOrderParity|JavaWhitelistCapacityOrderParity|EarlyProfileBanRestartParity|ConfiguredTransferPlayerLimitFlagParity)$'
 ```

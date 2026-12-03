@@ -392,9 +392,9 @@ func (s *Server) profileBanDisconnect(name string) (component, bool) {
 	return translatable(profileBanTranslation, ban.text), true
 }
 
-// bannedReason reports the login-disconnect JSON for a banned name or
-// banned source address, and whether either list matched.
-func (s *Server) bannedReason(name string, sess *Session) (string, bool) {
+// loginBanReasons reads both ban lists under the same lock and returns the
+// applicable Login Disconnect reason before or after the whitelist check.
+func (s *Server) loginBanReasons(name string, sess *Session, deferIPBan bool) (beforeWhitelist, afterWhitelist string) {
 	s.banMu.Lock()
 	defer s.banMu.Unlock()
 	if reason, ok := s.bannedNames[name]; ok {
@@ -402,13 +402,17 @@ func (s *Server) bannedReason(name string, sess *Session) (string, bool) {
 		if !reason.useDefault {
 			argument = jsonString(reason.text)
 		}
-		return `{"translate":"` + profileBanTranslation + `","with":[` + argument + `]}`, true
+		return `{"translate":"` + profileBanTranslation + `","with":[` + argument + `]}`, ""
 	}
 	if reason, ok := s.bannedIPs[sessionIP(sess)]; ok {
-		return `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[{"text":` +
-			jsonString(reason) + `}]}`, true
+		const prefix = `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[`
+		argument := jsonString(reason)
+		if deferIPBan {
+			return "", prefix + argument + `]}`
+		}
+		return prefix + `{"text":` + argument + `}]}`, ""
 	}
-	return "", false
+	return "", ""
 }
 
 // jsonString renders one string as a JSON literal.
