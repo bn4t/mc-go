@@ -26081,3 +26081,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=11m \
   -run '^Test(JavaAdminProfileResolutionParity|IPv6CanonicalBans|IPv6PardonAddressBehavior|JavaConfigurationPackResponseAfterFinishParity|JavaConfigurationPackResponseBoundsParity|ConfigurationResourcePackParity|JavaActiveIPv4BanParity|JavaPostBanReconnectInventoryParity)$'
 ```
+
+## Slice — compare the terrain prefetch worker budget (2026-12-03)
+
+- **Measured** On exact `ce7c50d` at four cores, four generated Overworld joins reached their full windows in 37.212 and 36.228 seconds. The already connected observer's p95 round trip was 123.305 and 130.321 ms.
+- **Implemented** Tested a scratch candidate that limits each prefetch to the Go scheduler's core count and assigns cached job indices to workers. In reversed run order, the candidate took 38.346 and 37.991 seconds for full windows, with p95 of 156.347 and 146.250 ms. Kept the existing production path after both comparisons.
+- **Pinned** `TestConcurrentColdPlayJoins/normal-distinct=4` passed all four runs. Each compared all 196 cold chunk and light payloads to its warm controls and had the same window digest. Each run recorded one to three throttled cgroup periods. These results cover this four-core workload.
+
+The test export, binaries and runner are under
+`/workspace/mcgo-tools/terrain-prefetch-worker-budget.hN6idc`.
+Baseline-first and candidate-first receipt manifest SHA-256 values are
+`782d0e56519388b2095e1bc1eef7509cb4c04c308a060b6a3c9cad9c8bb3a443` and
+`9bb9bf7441c5ca5784ae6de8d7041200f34095517cde9bd2b9a304bee9b416e5`.
+
+```sh
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=8m \
+  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$'
+```
