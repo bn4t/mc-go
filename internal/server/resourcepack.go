@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 
@@ -89,13 +90,16 @@ func resourcePackPrompt(setting string) []byte {
 	return nil
 }
 
-func readResourcePackAction(data []byte) (int32, bool) {
+func readResourcePackAction(data []byte) (action int32, trailing int, valid bool) {
 	r := protocol.NewPacketReader(data)
 	if _, err := r.UUID(); err != nil {
-		return 0, false
+		return 0, 0, false
 	}
 	action, err := r.VarInt()
-	return action, err == nil && action >= 0 && action <= resourcePackDiscarded && r.Remaining() == 0
+	if err != nil || action < 0 || action > resourcePackDiscarded {
+		return 0, 0, false
+	}
+	return action, r.Remaining(), true
 }
 
 func (pack *serverResourcePack) configure(sess *Session, keepAlive *configurationKeepAlive) bool {
@@ -107,8 +111,18 @@ func (pack *serverResourcePack) configure(sess *Session, keepAlive *configuratio
 		if err != nil {
 			return false
 		}
-		action, ok := readResourcePackAction(p.Data)
-		if !ok {
+		action, trailing, valid := readResourcePackAction(p.Data)
+		if !valid || trailing != 0 {
+			if sess.ver.Protocol == ProtocolVersion {
+				const prefix = "Internal Exception: io.netty.handler.codec.DecoderException: "
+				const packet = "serverbound/minecraft:resource_pack"
+				diagnostic := prefix + "Failed to decode packet '" + packet + "'"
+				if trailing != 0 {
+					diagnostic = fmt.Sprintf(prefix+"java.io.IOException: Packet configuration/"+packet+
+						" (ServerboundResourcePackPacket) was larger than I expected, found %d bytes extra whilst reading packet "+packet, trailing)
+				}
+				sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", diagnostic))
+			}
 			return false
 		}
 		switch {

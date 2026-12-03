@@ -430,7 +430,9 @@ The server builds the offer once when applying properties and shares the
 immutable payload across session writers. The Configuration reader waits
 for a terminal response while continuing to accept Client Information.
 Accepted and Downloaded report progress. A required decline flushes a
-Configuration Disconnect before teardown.
+Configuration Disconnect before teardown. A malformed 26.2 response
+to the configured offer sends a typed decoder diagnostic and closes
+the connection.
 
 During initial Configuration, the connection reader owns one outstanding
 keepalive token and accepts the matching eight-byte echo. It schedules work

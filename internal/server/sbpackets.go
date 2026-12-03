@@ -557,7 +557,7 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 
 // Configuration handles the active offer. Play has no pending pack task.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
-	_, _ = readResourcePackAction(p.Data)
+	readResourcePackAction(p.Data)
 }
 
 // handlePlayerLoaded records that the client finished loading terrain,
