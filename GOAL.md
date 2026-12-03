@@ -25706,3 +25706,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(OfflineJavaIPv4BanReasonParity|JavaLoginIPBanOrderParity|JavaLoginBanExpiryParity)$'
 ```
+
+## Slice — list saved profile and address bans (2026-12-03)
+
+- **Measured** Java 26.2 reports the count followed by individual profile and address rows. The filtered forms report only the requested list. Custom reasons are literal strings and omitted reasons use the default translation. All empty forms return `commands.banlist.none`. Unchanged Go reports an empty list for all three forms.
+- **Implemented** Snapshot the selected lists under the ban lock, then order and encode the replies after releasing it. Listing leaves expiry cleanup to admission lookups and preserves the saved files.
+- **Pinned** `TestJavaBanlistParity` checks 14 wire replies with populated and empty lists. Both endpoints emitted byte-identical packets. The admin file persistence and admission expiry controls passed under race. An internal race test verifies listing leaves expired rows intact until admission checks them.
+
+The candidate and baseline receipts are under
+`/workspace/mcgo-tools/java-banlist-fix.HnDOK8`. The focused wire log SHA-256
+is `9db846fdb941468bdfb4f74a18a751766e36b748c3a2f3a083eca6db46f5b2ab`.
+Build, both vet modes and both blackbox compile modes passed. The broader
+utility fixture reproduced a chat-sink race and the same 19 unrelated capture
+differences on the candidate and exact `6fdca0b`. Its baseline log SHA-256
+is `a910071ee4aa41f5d302b77a2a7bfccd815b0baa6ec539a2adc97558122fcbd4`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(JavaBanlistParity|JavaLoginBanExpiryParity|AdminFilesParity)$'
+```

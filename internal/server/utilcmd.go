@@ -241,11 +241,12 @@ func (s *Server) runWhitelist(args []string) reply {
 	return opsEchoReply(translatable(key))
 }
 
-// runBanlist implements /banlist: both forms report the empty ban
-// table.
+// runBanlist snapshots the current ban rows without pruning them.
 func (s *Server) runBanlist(args []string) reply {
+	var filter string
 	if len(args) > 0 {
-		switch args[0] {
+		filter = args[0]
+		switch filter {
 		case "ips", "players":
 		default:
 			return errToken("command.unknown.argument", 1)
@@ -254,7 +255,43 @@ func (s *Server) runBanlist(args []string) reply {
 			return errToken("command.unknown.argument", 2)
 		}
 	}
-	return componentReply(translatable("commands.banlist.none"))
+
+	var profiles []adminBanEntry
+	var addresses []adminIPBanEntry
+	s.banMu.Lock()
+	if filter != "ips" {
+		profiles = append(profiles, s.bansList...)
+	}
+	if filter != "players" {
+		addresses = append(addresses, s.ipBansList...)
+	}
+	s.banMu.Unlock()
+
+	count := len(profiles) + len(addresses)
+	if count == 0 {
+		r := componentReply(translatable("commands.banlist.none"))
+		r.hasResult = true
+		return r
+	}
+	adminFilesOrder(profiles, func(entry adminBanEntry) string { return entry.UUID })
+	adminFilesOrder(addresses, func(entry adminIPBanEntry) string { return entry.IP })
+	entries := make([]component, 0, count)
+	for _, entry := range profiles {
+		entries = append(entries, banlistEntry(entry.Name, entry.Source, entry.Reason))
+	}
+	for _, entry := range addresses {
+		entries = append(entries, banlistEntry(entry.IP, entry.Source, entry.Reason))
+	}
+	r := componentReplyWith(translatable("commands.banlist.list", count), entries...)
+	r.result, r.hasResult = count, true
+	return r
+}
+
+func banlistEntry(subject, source string, reason *string) component {
+	if reason == nil {
+		return translatable("commands.banlist.entry", subject, source, translatable(defaultProfileBanTranslation))
+	}
+	return translatable("commands.banlist.entry", subject, source, *reason)
 }
 
 // runSetIdleTimeout implements /setidletimeout <minutes>.

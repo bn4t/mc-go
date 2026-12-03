@@ -46,6 +46,9 @@ func TestExpiredAdminBansPruneInMemory(t *testing.T) {
 	if err := s.LoadAdminFiles(); err != nil {
 		t.Fatal(err)
 	}
+	if listed := s.runBanlist(nil); !listed.hasResult || listed.result != 5 || len(listed.extra) != 5 {
+		t.Fatalf("banlist before admission lookups has result %d and %d rows, want five", listed.result, len(listed.extra))
+	}
 	ver, _ := NegotiateVersion(ProtocolVersion)
 	s.banMu.Lock()
 	defer s.banMu.Unlock()
