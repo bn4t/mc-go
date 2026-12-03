@@ -12,6 +12,8 @@ type ProtoIDs struct {
 	LoginDisconnect     int32
 	LoginSuccess        int32
 	LoginSetCompression int32
+	LoginCookieRequest  int32
+	LoginCookieResponse int32
 
 	ConfigClientInfo       int32
 	ConfigCookieRequest    int32
@@ -225,6 +227,8 @@ var supportedVersions = []Version{
 			LoginDisconnect:        IDLoginDisconnect,
 			LoginSuccess:           IDLoginSuccess,
 			LoginSetCompression:    IDLoginSetCompression,
+			LoginCookieRequest:     IDLoginCookieRequest,
+			LoginCookieResponse:    IDLoginCookieResponse,
 			ConfigClientInfo:       IDConfigClientInformation,
 			ConfigCookieRequest:    IDConfigCookieRequest,
 			ConfigStoreCookie:      IDConfigStoreCookie,

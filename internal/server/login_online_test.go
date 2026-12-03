@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"mc-go/api/player"
 	"mc-go/internal/protocol"
 )
 
@@ -21,6 +23,12 @@ import (
 // stubbed hasJoined whose profile UUID + properties land in Login
 // Success — the same end-to-end path vanilla runs against Mojang.
 func TestOnlineModeLogin(t *testing.T) {
+	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, false) })
+	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, true) })
+}
+
+func testOnlineModeLogin(t *testing.T, withCookie bool) {
+	t.Helper()
 	profileID := "069a79f444e94726a5befca90e38aaf5"
 	var stub *httptest.Server
 	stub = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +54,20 @@ func TestOnlineModeLogin(t *testing.T) {
 	s := New("unused")
 	s.OnlineMode = true
 	s.HasJoinedURL = stub.URL
+	const cookieKey = "mcgo:encrypted_login_cookie"
+	cookieBytes := []byte{0x00, 0x45, 0xff, 0x36}
+	type cookieSelection struct {
+		profile player.Profile
+		id      player.ID
+		receipt <-chan JavaCookieResult
+	}
+	selections := make(chan cookieSelection, 1)
+	if withCookie {
+		s.SelectLoginJavaCookie = func(profile player.Profile, id player.ID, receipt <-chan JavaCookieResult) (string, bool) {
+			selections <- cookieSelection{profile: profile, id: id, receipt: receipt}
+			return cookieKey, true
+		}
+	}
 	c, pr, pw := pipePair(t, s)
 	defer c.Close()
 
@@ -136,6 +158,28 @@ func TestOnlineModeLogin(t *testing.T) {
 	pr = protocol.NewReader(cr)
 	pw = protocol.NewWriter(cw)
 
+	if withCookie {
+		request, err := pr.ReadPacket()
+		if err != nil || request.ID != IDLoginCookieRequest {
+			t.Fatalf("encrypted Login packet = %#x, error %v, want Cookie Request", request.ID, err)
+		}
+		r := protocol.NewPacketReader(request.Data)
+		key, err := r.String()
+		if err != nil || key != cookieKey || r.Remaining() != 0 {
+			t.Fatalf("encrypted Login Cookie Request key = %q, error %v, trailing %d", key, err, r.Remaining())
+		}
+		t.Logf("received encrypted pre-compression Login Cookie Request body %x", request.Data)
+		var response protocol.Buffer
+		response.String(key)
+		response.Bool(true)
+		response.VarInt(int32(len(cookieBytes)))
+		response.Raw(cookieBytes)
+		if err := pw.WritePacket(IDLoginCookieResponse, response.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("sent encrypted Login Cookie Response body %x", response.Bytes())
+	}
+
 	// Compression is negotiated inside the encrypted stream.
 	setComp, err := pr.ReadPacket()
 	if err != nil || setComp.ID != IDLoginSetCompression {
@@ -182,6 +226,40 @@ func TestOnlineModeLogin(t *testing.T) {
 	psig, _ := sr.String()
 	if pname != "textures" || pval != "dGV4dHVyZQ==" || !hasSig || psig != "c2ln" {
 		t.Fatalf("property = {%q %q sig=%q}, want textures/dGV4dHVyZQ==/c2ln", pname, pval, psig)
+	}
+	sessionID, err := sr.UUID()
+	if err != nil || sessionID == zero || sr.Remaining() != 0 {
+		t.Fatalf("Login Success session ID = %x, error %v, trailing %d", sessionID, err, sr.Remaining())
+	}
+	if withCookie {
+		var selected cookieSelection
+		select {
+		case selected = <-selections:
+		default:
+			t.Fatal("encrypted cookie request had no verified selection")
+		}
+		wantProfile := player.Profile{Name: name, UUID: wantUUID}
+		if selected.profile != wantProfile || selected.id == (player.ID{}) {
+			t.Fatalf("online cookie selection = %v with admission %x, want verified profile %v",
+				selected.profile, selected.id, wantProfile)
+		}
+		select {
+		case result, open := <-selected.receipt:
+			if !open || result.Err != nil || !result.Present || !bytes.Equal(result.Data, cookieBytes) {
+				t.Fatalf("encrypted Login cookie result = %+v, channel open %t, want %x", result, open, cookieBytes)
+			}
+		default:
+			t.Fatal("encrypted cookie receipt stayed pending past Login Success")
+		}
+		select {
+		case result, open := <-selected.receipt:
+			if open {
+				t.Fatalf("encrypted Login receipt delivered another result %+v", result)
+			}
+		default:
+			t.Fatal("encrypted Login receipt remained open")
+		}
+		t.Logf("encrypted Login Success retained verified profile %s %x and signed texture properties", name, uuid)
 	}
 	if wantServerID == "0" {
 		t.Fatal("client-side serverId collapsed to 0")

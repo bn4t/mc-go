@@ -394,6 +394,13 @@ classification. Incoming slots and recipe displays resolve to canonical values
 before mutation. Public `server.JavaProfiles` distinguishes admission from
 complete content representation.
 
+An optional Java 26.2 Login cookie request runs on the connection reader
+after identity checks and capacity reservation. It uses the existing writer
+before compression, with encryption already active in online mode. The
+reader bounds the response with `KeepAliveTimeout`. It delivers the client
+value through the admission's buffered cookie receipt. Identity, policy and
+reservation decisions retain the results established by Login.
+
 The server parses `bug-report-link` when applying properties and caches an
 immutable Server Links payload for session writers. It sends the built-in bug
 report entry after Brand and before Feature Flags. A valid URI beyond the Java

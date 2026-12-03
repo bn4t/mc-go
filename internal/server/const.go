@@ -46,6 +46,7 @@ const (
 	IDLoginEncryptionReq  = 0x01
 	IDLoginSuccess        = 0x02
 	IDLoginSetCompression = 0x03
+	IDLoginCookieRequest  = 0x05
 	// Compression threshold, matching the vanilla default
 	// (network-compression-threshold=256).
 	CompressionThreshold = 256

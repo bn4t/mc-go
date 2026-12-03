@@ -93,6 +93,14 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	log.Printf("%s logged in from %s", name, sess.conn.RemoteAddr())
 
+	profile, ok := javaProfileFor(sess.ver.Protocol)
+	if !ok || profile.admissionError() != nil {
+		return
+	}
+	if !s.requestLoginJavaCookie(sess) {
+		return
+	}
+
 	if threshold := s.NetworkCompressionThreshold; threshold >= 0 {
 		// Set Compression uses the original framing. The queued writer
 		// switch applies to the next outbound packet, and the reader
@@ -106,10 +114,6 @@ func (s *Server) handleLogin(sess *Session) {
 		sess.pr.SetServerboundThreshold(threshold)
 	}
 
-	profile, ok := javaProfileFor(sess.ver.Protocol)
-	if !ok || profile.admissionError() != nil {
-		return
-	}
 	login := javaLoginSuccess{UUID: sess.uuid, Name: name}
 	if s.OnlineMode {
 		login.Properties = sess.profileProps

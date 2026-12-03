@@ -56,6 +56,9 @@ type Server struct {
 	// In Play any client packet resets the window. Non-positive values select
 	// the 30s default.
 	KeepAliveTimeout time.Duration
+	// SelectLoginJavaCookie optionally requests one 26.2 cookie after the
+	// Login admission checks. Set it before Serve.
+	SelectLoginJavaCookie LoginJavaCookieSelector
 	// SelectInitialJavaCookie optionally selects one cookie exchange for a
 	// 26.2 connection during initial Configuration. Set it before Serve.
 	SelectInitialJavaCookie InitialJavaCookieSelector

@@ -96,8 +96,9 @@ the documentation in the same change as the behavior it describes.
       acknowledgment have a differential pin. `TestPlayCookieExchange`
       covers Play cookie storage and correlated scripted responses.
       `TestHeldConfigurationCookieExchange` and `TestInitialConfigurationCookieExchange`
-      cover both 26.2 Configuration exchanges. Login and official-client
-      retention across transfers remain open.
+      cover both 26.2 Configuration exchanges. `TestLoginCookieExchange`
+      covers the Login request and correlated result. Official-client
+      retention across transfers remains open.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -24405,8 +24406,8 @@ The integrated snapshot passed build, both vet and blackbox compile modes,
 and the cookie, reentry, Status and transfer tests under race. The
 integrated receipt manifest SHA-256 was
 `7836ee717dc42a67f0e55b31aa9440c024988b0cde4235242458b60a322cfe2b`.
-The held-Configuration slice checks another phase of the same exchange.
-Login, initial Configuration and official-client transfer retention remain open.
+Later slices check the Login and Configuration exchanges.
+Official-client transfer retention remains open.
 
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
@@ -24536,8 +24537,7 @@ The integrated snapshot passed build, both vet and blackbox compile modes,
 and five race tests covering the cookie exchanges, Java reentry and both
 same-dimension respawn paths. The integrated receipt manifest SHA-256 was
 `a4165f2cb835e331cbd5a9d12cc1d3ac0473ed7a11280d18ac296d8d543528a2`.
-The initial-Configuration slice checks the corresponding admission path.
-Login cookie requests remain open.
+The initial-Configuration and Login slices check the earlier admission paths.
 
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
@@ -24601,8 +24601,8 @@ The Go race wire SHA-256 was
 `5fe4eff460a58fdde7e82041ad689c8fea129d35a4b726d58d6a7daa9b4423e6`.
 The archive and receipts are under
 `/workspace/mcgo-tools/initial-config-cookie.WJOd3E/deadline`.
-The native reentry control also passed under race. Login cookie requests
-and official-client transfer retention remain open.
+The native reentry control also passed under race. Official-client
+transfer retention remains open.
 
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
@@ -24670,4 +24670,25 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(ColdSelectedSlotNativeSaveParity|JavaConfigurationReentryParity|FractionalPlayerNativeSaveParity)$'
+```
+
+## Slice — cookie requests during Java Login (2026-12-03)
+
+- **Measured** The 776 packet table assigns clientbound Login Cookie Request `0x05` and serverbound Login Cookie Response `0x04`. The scripted clients exchanged those packets after identity resolution and reservation, before Set Compression and Login Success. The online fixture used a local session-verification stub and sent the cookie response on the encrypted stream.
+- **Implemented** A trusted selector can opt an exact protocol 776 Login admission into one request. The Login reader applies a bounded liveness deadline and returns a buffered result to the embedding. The resolved identity, signed profile properties and admission checks lead into the ordinary Login Success path.
+- **Pinned** `TestLoginCookieExchange` covers missing and present synthetic values, the original offline identity, Set Compression and same-socket Play. `TestLoginCookieDeadline` checks the JSON disconnect, peer closure and release of the reserved slot. `TestOnlineModeLogin` checks the encrypted response before compression and the verified UUID and properties. The ordinary official 26.2 compression and UUID controls also passed under race.
+
+The offline wire and server race receipt SHA-256 values were
+`f6948d694e56b93576ee2465f3c04efb9b960e0bbbda6fabf9ba89d4c2189dc8`
+and `62ec70ff16dd6dc5488badacc2eee598301317596b46e5555846d06cae74b592`.
+The source and verification manifest is under
+`/workspace/mcgo-tools/login-cookie-draft.O5oZPx` and has SHA-256
+`d6a330c0de74c8062282cbea2374db4b9b94a5364fc396ceb39c7d7716dc488c`.
+Official-client cookie retention during transfer remains open.
+
+```sh
+GOMAXPROCS=4 go test -race ./internal/server -count=1 \
+  -run '^Test(OnlineModeLogin|LoginJoinFlow)$'
+GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=1 -timeout=5m -run '^Test(LoginCookieExchange|LoginCookieDeadline)$'
 ```

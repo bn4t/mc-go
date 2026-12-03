@@ -597,6 +597,13 @@ preserves the profile UUID, position, rotation, game mode and experience
 level, and restores the selected hotbar slot. Java Status excludes the
 held profile until it returns to Play.
 
+For 26.2 Login, an embedding can set `SelectLoginJavaCookie` before Serve.
+It selects one key after the server checks identity and reserves admission,
+and receives the client response through a buffered result channel. Return
+promptly and collect the result outside the selector. Requests precede Set
+Compression and use `KeepAliveTimeout` as their read budget. Online requests
+travel inside the verified connection's encrypted stream.
+
 Go embeddings can call `StoreJavaCookie` and `RequestJavaCookie` by player
 name during 26.2 Play. Keys are Minecraft identifiers and values are
 client-side bytes up to 5 KiB. Store success confirms outbound queue

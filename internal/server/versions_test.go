@@ -17,6 +17,8 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 	pinned := map[string]int32{
 		"LoginDisconnect": IDLoginDisconnect, "LoginSuccess": IDLoginSuccess,
 		"LoginSetCompression":   IDLoginSetCompression,
+		"LoginCookieRequest":    IDLoginCookieRequest,
+		"LoginCookieResponse":   IDLoginCookieResponse,
 		"ConfigClientInfo":      IDConfigClientInformation,
 		"ConfigCookieRequest":   IDConfigCookieRequest,
 		"ConfigStoreCookie":     IDConfigStoreCookie,
