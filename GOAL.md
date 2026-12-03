@@ -24920,3 +24920,19 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 go test -race ./internal/server -count=1 \
   -run '^TestOnlineMode(Login|Transfer)UsesVerifiedLimitException$'
 ```
+
+## Slice — enforce the vanilla recipe-book byte comparison (2026-12-03)
+
+- **Measured** The existing 26.2 capture matched all 91,865 bytes for 1,568 recipe displays. The old `TestGiveAllBytes` printed `equal=false` after byte 1,000 of a separate fixture copy was changed and still reported PASS.
+- **Implemented** Require the checked-in capture and compare the full body with test assertions. Report the length or first byte difference on failure.
+- **Pinned** The unmodified capture passed under race. The single-byte negative control failed at byte 1,000, with `06` produced and `07` in the changed fixture. The production build and server vet in both modes passed.
+
+The checked-in capture SHA-256 was
+`47aedaf8f8c9fa78d3e6d3ffbd0b009cc3c909409e3173d560d8e02575badcff`.
+The immutable archive and receipts are under
+`/workspace/mcgo-tools/recipe-giveall-assertion.PKUdh4`, manifest SHA-256
+`bcbc467fc9640a8a20b99000d0bc2b0502929c45301f499e615251916dad1ed8`.
+
+```sh
+go test -race ./internal/server -count=1 -run '^TestGiveAllBytes$'
+```

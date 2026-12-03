@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"os"
 	"testing"
 
@@ -28,23 +27,15 @@ func TestGiveAllBytes(t *testing.T) {
 
 	want, err := os.ReadFile("testdata/vanilla-26.2/play/recipe_book_giveall.bin")
 	if err != nil {
-		t.Skip("no vanilla capture")
+		t.Fatal(err)
 	}
-	fmt.Printf("mc-go n=%d bytes=%d, vanilla bytes=%d\n", n, len(b.Bytes()), len(want))
-	fmt.Printf("equal=%v\n", bytesEqualLog(b.Bytes(), want))
-}
-
-func bytesEqualLog(a, c []byte) bool {
-	m := len(a)
-	if len(c) < m {
-		m = len(c)
+	got := b.Bytes()
+	if len(got) != len(want) {
+		t.Fatalf("RecipeBookAdd with %d entries has %d bytes, want %d", n, len(got), len(want))
 	}
-	for i := 0; i < m; i++ {
-		if a[i] != c[i] {
-			fmt.Printf("first diff at %d: got %02x want %02x\n", i, a[i], c[i])
-			fmt.Printf(" got ctx %x\n want ctx %x\n", a[max(0, i-30):i+30], c[max(0, i-30):i+30])
-			return false
+	for i, expected := range want {
+		if got[i] != expected {
+			t.Fatalf("RecipeBookAdd differs at byte %d: got %02x, want %02x", i, got[i], expected)
 		}
 	}
-	return len(a) == len(c)
 }
