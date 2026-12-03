@@ -643,7 +643,8 @@ current players with `/whitelist add @a` and filter by name with
 `/whitelist add @a[name=Name]`.
 For an unseen name they derive and cache the lowercase offline profile.
 An ordinary Play admission also writes or refreshes the player's cache
-entry. Login derives its offline UUID from the exact spelling entered.
+entry. The file stores up to 1,000 of the most recently used profiles.
+Login derives its offline UUID from the exact spelling entered.
 For IPv6, `ban-ip <player>` stores the bare address and disconnects the
 player. Go enforces that address on reconnect and accepts both `::1` and
 `[::1]` forms with `pardon-ip`. Java 26.2's measured IPv6 reconnect admits

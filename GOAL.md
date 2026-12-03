@@ -91,6 +91,8 @@ the documentation in the same change as the behavior it describes.
       for `@a`, a name filter, no matching players and the bare `@s` error.
       `TestJavaProfileCacheAdmissionParity` covers a live cache write and
       refresh, held acknowledgements and a rejected Login control.
+      `TestJavaUsercacheCapacityParity` checks the saved 1,000-row limit,
+      recent-use order and lookups of older retained profiles.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
       the settings persisted by the on and off commands.
       `TestJavaActiveWhitelistParity` checks live enable, remove and reload
@@ -26161,4 +26163,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(JavaWhitelistSelectorParity|AdminFilesParity|RconParity)$'
+```
+
+## Slice — bound the persisted offline profile cache (2026-12-03)
+
+- **Measured** With 1,005 seeded profiles, Java 26.2 writes 1,000 rows at startup and on later saves. A profile omitted from the file still resolves to its imported UUID and name. Its lookup leaves the file untouched, and the next cache miss saves that promoted row in second position. Earlier Go grew its file to 1,008 entries in this workload.
+- **Implemented** Clip the recent-use-ordered file snapshot to 1,000 entries and rewrite an oversized cache after startup load. Keep all imported and admitted profiles in the live indexes. The save uses the existing serialized atomic replacement.
+- **Pinned** `TestJavaUsercacheCapacityParity` verifies the complete 1,000-row UUID and name order through startup, ordinary admission, a first cache miss, a lookup of an omitted row and its promotion on the next save. Both endpoints passed under race and matched all seeded expiry instants. Both profile-cache wire controls and three server controls passed under race. Default vet passed for the affected packages.
+
+The baseline receipts are under `/workspace/mcgo-tools/java-usercache-capacity.cykdeX`.
+The exact `23c225d` candidate is under
+`/workspace/mcgo-tools/java-usercache-cap-candidate.0T0yG7`, log manifest
+SHA-256 `012f6b95b6880bb7276eaa8990bd173e5d243470db9bf3a13b9f919ee027d176`.
+Raw JSON formatting and local timestamp offsets can differ across the two
+endpoints. The comparison checks ordering, identity and expiry instants.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=3m \
+  -run '^TestJavaUsercacheCapacityParity$'
 ```

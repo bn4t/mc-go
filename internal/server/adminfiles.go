@@ -154,8 +154,8 @@ func (s *Server) LoadAdminFiles() error {
 	s.ipBansList = ips
 	s.rebuildIPBans()
 	s.banMu.Unlock()
-	if !s.OnlineMode {
-		s.loadAdminProfiles()
+	if !s.OnlineMode && s.loadAdminProfiles() {
+		s.saveAdminProfiles()
 	}
 	return nil
 }

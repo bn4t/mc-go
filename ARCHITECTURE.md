@@ -1585,7 +1585,10 @@ membership. A removal uses the UUID even if the saved list carries a stale
 name. A command miss inserts the lowercase offline identity and saves the
 cache. Graceful shutdown retries dirty rows. The saver serializes atomic
 file replacements and releases the index lock before encoding and I/O.
-Login retains its case-sensitive UUID calculation.
+The saved cache contains at most 1,000 profiles ordered by recent use. The
+live indexes retain older entries, so a later lookup can promote a profile
+back into the next save. Startup applies the same file limit to an oversized
+cache. Login retains its case-sensitive UUID calculation.
 The 26.2 Java whitelist-add command uses the admitted roster for `@a`
 selection. It applies selector filters to that roster and emits per-profile
 replies in selection order. The list commits the selected UUIDs together

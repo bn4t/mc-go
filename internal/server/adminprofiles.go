@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-const adminProfileCacheFile = "usercache.json"
+const (
+	adminProfileCacheFile  = "usercache.json"
+	adminProfileCacheLimit = 1000
+)
 
 type adminProfile struct {
 	UUID string `json:"uuid"`
@@ -45,7 +48,8 @@ type adminProfileCache struct {
 	canSave  bool
 }
 
-func (s *Server) loadAdminProfiles() {
+// loadAdminProfiles reports whether startup needs to rewrite the saved cache.
+func (s *Server) loadAdminProfiles() bool {
 	cache := &s.adminProfiles
 	cache.saveMu.Lock()
 	defer cache.saveMu.Unlock()
@@ -55,14 +59,16 @@ func (s *Server) loadAdminProfiles() {
 	if err != nil {
 		cache.canSave = false
 		log.Printf("read admin profiles: %v", err)
-		return
+		return false
 	}
 	cache.profiles = make(map[string]cachedAdminProfile, len(rows))
 	cache.names = make(map[string]string, len(rows))
-	cache.dirty, cache.canSave = false, true
+	rewrite := len(rows) > adminProfileCacheLimit
+	cache.dirty, cache.canSave = rewrite, true
 	for i := len(rows) - 1; i >= 0; i-- {
 		cache.put(rows[i])
 	}
+	return rewrite
 }
 
 func readAdminProfiles(path string) ([]cachedAdminProfile, error) {
@@ -195,6 +201,8 @@ func (s *Server) saveAdminProfiles() {
 	cache.mu.Unlock()
 
 	slices.SortFunc(rows, func(a, b cachedAdminProfile) int { return cmp.Compare(b.order, a.order) })
+	// Older profiles stay resolvable in memory and may be saved after a lookup.
+	rows = rows[:min(len(rows), adminProfileCacheLimit)]
 	if err := replaceAdminProfileCache(s.ServerDir, rows); err != nil {
 		cache.mu.Lock()
 		cache.dirty = true
