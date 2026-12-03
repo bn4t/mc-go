@@ -26398,3 +26398,17 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^TestPlayerObserver(Frozen)?HeadParity$'
 ```
+
+## Verification — integrated Java and Go runtime (2026-12-03)
+
+The exact `40aac28` archive passed build, default and tagged vet, and both
+blackbox compile modes. Four server race tests covered profile cache startup,
+admin completion admission, column classification and unpublished sessions.
+Nine race-enabled differential tests passed against Java 26.2 and Go. They
+covered advancement namespaces, admin completion, profile removal, cache
+capacity, whitelist selectors, normal and frozen observer head rotation,
+RCON operator feedback and the selector options matrix.
+
+The archive and raw results are under
+`/workspace/mcgo-tools/integrated-java-runtime.K3HOiT`. Results manifest
+SHA-256 `4722fe0f2b2512c56bb9ebf08ec8d9b28a379df06f242f42a55326e59a62a42a`.
