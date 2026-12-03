@@ -230,6 +230,13 @@ func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *confi
 		switch p.ID {
 		case want:
 			return p, nil
+		case sess.ids().ConfigResourcePack:
+			if sess.ver.Protocol == ProtocolVersion && want == sess.ids().ConfigFinishAck {
+				_, trailing, valid := readResourcePackAction(p.Data)
+				if !valid || trailing != 0 {
+					return protocol.Packet{}, net.ErrClosed
+				}
+			}
 		}
 		if err := sess.handleConfigurationPacket(p, keepAlive); err != nil {
 			return protocol.Packet{}, err

@@ -432,7 +432,8 @@ for a terminal response while continuing to accept Client Information.
 Accepted and Downloaded report progress. A required decline flushes a
 Configuration Disconnect before teardown. A malformed 26.2 response
 to the configured offer sends a typed decoder diagnostic and closes
-the connection.
+the connection. After Finish Configuration has been sent, a malformed
+resource-pack response closes before Play admission.
 
 During initial Configuration, the connection reader owns one outstanding
 keepalive token and accepts the matching eight-byte echo. It schedules work

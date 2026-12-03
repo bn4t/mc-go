@@ -25999,3 +25999,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(JavaConfigurationPackResponseBoundsParity|ConfigurationResourcePackParity)$'
 ```
+
+## Slice — validate resource-pack responses after Finish Configuration (2026-12-03)
+
+- **Measured** With no server pack configured and Finish already sent, Java 26.2 closes on an unsolicited out-of-range pack status before Play. Unchanged Go ignores the packet and enters Play after the acknowledgement. Both endpoints reach Join and Pong after a valid unsolicited loaded response.
+- **Implemented** Validate late resource-pack response bodies on the 776 Finish-acknowledgement path. A malformed body ends the connection before Play.
+- **Pinned** `TestJavaConfigurationPackResponseAfterFinishParity` compares the valid control, an unsolicited loaded response, invalid status, trailing bytes and invalid status while the Finish acknowledgement is still withheld. It passed under race alongside the active offer, Finish body and initial IPv4 ban controls.
+
+The unchanged observations are under
+`/workspace/mcgo-tools/config-pack-outside-task.mKzlfh`, manifest SHA-256
+`a1f96526db302e3ad75e21265d9bb1de523e782ee1195dd967a85f9c2e562a8a`.
+The candidate is under `/workspace/mcgo-tools/config-pack-after-finish-fix.tuc8D4`,
+manifest SHA-256 `19f812003aac7f51568254e058aad38a69aaefd9c77ad50b3170d5b79a8d3dbd`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaConfigurationPackResponseAfterFinishParity|JavaConfigurationPackResponseBoundsParity|ConfigurationFinishBodyParity|InitialConfigurationIPv4BanParity)$'
+```
