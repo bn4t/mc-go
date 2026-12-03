@@ -49,6 +49,9 @@ func TestJavaReconfigurationHeldDisconnectPreservesState(t *testing.T) {
 	if err != nil || held.ID != IDConfigKeepAliveCB || len(held.Data) != 8 {
 		t.Fatalf("held Configuration keepalive: %#x, %v", held.ID, err)
 	}
+	if got := s.OnlineCount(); got != 0 {
+		t.Errorf("acknowledged Configuration hold retained %d reservations", got)
+	}
 	if err := writer.WritePacket(IDConfigKeepAliveSB, held.Data); err != nil {
 		t.Fatal(err)
 	}

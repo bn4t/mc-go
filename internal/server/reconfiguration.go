@@ -74,7 +74,10 @@ func (s *Server) acknowledgeReconfiguration(sess *Session) *playReconfiguration 
 	s.simulationAction(func() {
 		if sess.state.Load() == stateAwaitingReconfigurationAck && !sess.gone() && !s.ShuttingDown() {
 			reentry = sess.reconfiguration.Load()
-			sess.state.Store(StateConfiguration)
+			if reentry != nil {
+				s.releasePlayerSlotOwned(&sess.playerRecord)
+				sess.state.Store(StateConfiguration)
+			}
 		}
 	})
 	return reentry
@@ -161,7 +164,28 @@ func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration
 		return false
 	}
 	ack, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive)
-	return err == nil && len(ack.Data) == 0
+	if err != nil || len(ack.Data) != 0 {
+		return false
+	}
+
+	reservationErr := net.ErrClosed
+	s.simulationAction(func() {
+		if s.ShuttingDown() || sess.gone() || sess.left || sess.persistenceSuperseded ||
+			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
+			return
+		}
+		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
+	})
+	if errors.Is(reservationErr, errPlayerCapacity) {
+		// Finish was acknowledged, so the peer is reading Play. Leave
+		// broadcast eligibility closed and send the terminal packet before
+		// this reader returns to ordinary connection teardown.
+		sess.closing.Store(true)
+		if err := sess.write(sess.ids().PlayDisconnect, translatable(serverFullTranslation).content()); err == nil {
+			sess.flush(2 * time.Second)
+		}
+	}
+	return reservationErr == nil
 }
 
 func (s *Server) restoreReconfiguredPlayer(sess *Session, reentry *playReconfiguration) {

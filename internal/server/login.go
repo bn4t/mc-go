@@ -44,8 +44,9 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.ver = ver
 	sess.profile, _ = javaProfileFor(ver.Protocol)
+	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
 	if s.OnlineCount() >= s.MaxPlayers {
-		s.sendLoginDisconnect(sess, `{"text":"Server is full"}`)
+		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}
 
@@ -78,6 +79,10 @@ func (s *Server) handleLogin(sess *Session) {
 	var reservationErr error
 	s.simulationAction(func() { reservationErr = s.reservePlayerOwned(s.runtimeCtx, &sess.playerRecord) })
 	if reservationErr != nil {
+		if errors.Is(reservationErr, errPlayerCapacity) {
+			s.sendLoginDisconnect(sess, serverFullLogin)
+			return
+		}
 		message := reservationErr.Error()
 		var callbackErr *plugin.CallbackError
 		if errors.As(reservationErr, &callbackErr) {

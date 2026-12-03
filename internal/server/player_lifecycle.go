@@ -13,8 +13,12 @@ import (
 	"mc-go/internal/event"
 )
 
-// reservePlayerOwned is the single capacity reservation for avatars and Java
-// logins still configuring. Identity alone never implies a counted player.
+const serverFullTranslation = "multiplayer.disconnect.server_full"
+
+var errPlayerCapacity = fmt.Errorf("%w: server is full", player.ErrAdmissionRejected)
+
+// reservePlayerOwned admits a new identity and reserves its place while a
+// Java login configures. An existing held Java identity reuses its record.
 func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error {
 	if p.counted {
 		return nil
@@ -65,22 +69,39 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	if s.ShuttingDown() {
 		return player.ErrClosed
 	}
-	if s.OnlineCount() >= s.MaxPlayers {
-		return fmt.Errorf("%w: server is full", player.ErrAdmissionRejected)
-	}
 	if _, err := rand.Read(p.incarnation[:]); err != nil {
 		return err
 	}
+	if err := s.reservePlayerSlotOwned(p); err != nil {
+		return err
+	}
 	p.core = s
-	p.counted = true
 	s.playersMu.Lock()
 	if s.players == nil {
 		s.players = make(map[player.ID]*playerRecord)
 	}
 	s.players[p.ID()] = p
 	s.playersMu.Unlock()
+	return nil
+}
+
+func (s *Server) reservePlayerSlotOwned(p *playerRecord) error {
+	if p.counted {
+		return nil
+	}
+	if s.OnlineCount() >= s.MaxPlayers {
+		return errPlayerCapacity
+	}
+	p.counted = true
 	s.online.Add(1)
 	return nil
+}
+
+func (s *Server) releasePlayerSlotOwned(p *playerRecord) {
+	if p.counted {
+		p.counted = false
+		s.online.Add(-1)
+	}
 }
 
 // Replacement is committed only after admission policy and resource preflight
@@ -155,10 +176,7 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	s.playersMu.Lock()
 	delete(s.players, p.ID())
 	s.playersMu.Unlock()
-	if p.counted {
-		p.counted = false
-		s.online.Add(-1)
-	}
+	s.releasePlayerSlotOwned(p)
 	if p.avatar != nil {
 		p.avatar.finish(player.ErrClosed)
 	}
@@ -169,8 +187,8 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	return update
 }
 
-// deactivatePlayerPresenceOwned removes visibility without finalizing a
-// configuring Java connection's identity and capacity reservation.
+// deactivatePlayerPresenceOwned removes visibility. The lifecycle caller
+// still owns the transport, identity, and capacity reservation.
 func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *player.Update {
 	if !p.active.Swap(false) {
 		return nil

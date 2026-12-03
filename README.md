@@ -595,7 +595,9 @@ Go embeddings can call `BeginJavaReconfiguration` and
 The return uses the same socket and a fresh Play entity. The measured path
 preserves the profile UUID, position, rotation, game mode and experience
 level, and restores the selected hotbar slot. Java Status excludes the
-held profile until it returns to Play.
+held profile until it returns to Play. An acknowledged hold frees an
+admission slot. Returning checks capacity again and disconnects the
+connection with the server-full reason if all slots are occupied.
 
 For 26.2 Login, an embedding can set `SelectLoginJavaCookie` before Serve.
 It selects one key after the server checks identity and reserves admission,

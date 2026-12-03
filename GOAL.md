@@ -76,6 +76,8 @@ the documentation in the same change as the behavior it describes.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
+      `TestJavaConfigurationReentryCapacityParity` covers admission during
+      the acknowledged hold and a return to a full server.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
@@ -24241,9 +24243,9 @@ the existing latency replay comparison. The integrated manifest SHA-256 was
 `1b31a5c0feb7fd4622247facc427e724bfbaaed751892a1760ffcbde587ec429`.
 
 A later slice checks Java Status during the hold and selected slot replay.
-Admission capacity, transient gameplay state and protocol 775 reentry
-remain open. The fixture uses keepalive
-and packet acknowledgments to establish phases.
+The later capacity slice checks the acknowledged hold and terminal full
+return. Transient gameplay state and protocol 775 reentry remain open.
+The fixture uses keepalive and packet acknowledgments to establish phases.
 
 ```sh
 go test -race ./internal/server -count=1 \
@@ -24381,8 +24383,8 @@ The baseline and corrected native race logs had SHA-256 values
 and `bfb5ae10e76547789da7daf752f8b99e38c5b1beeffb55f371fd0776ca43fcbc`.
 The patch, typed receipts and build gates are under
 `/workspace/mcgo-tools/config-reentry-held-slot.s9tEYA`.
-The cold selected-slot slice checks the saved-player case. Admission capacity
-during the hold and UDP Query remain open.
+The cold selected-slot slice checks the saved-player case. The capacity
+slice checks login and return during a hold. UDP Query remains open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -24770,4 +24772,33 @@ cookie retention remains open.
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
   -count=2 -timeout=5m -run '^TestGoCookieTransferHandoff$'
+```
+
+## Slice — admission capacity during Configuration holds (2026-12-03)
+
+- **Measured** With `max-players=2`, official 26.2 refused an ordinary guest in Login using `multiplayer.disconnect.server_full`. Once the actor acknowledged the Configuration hold, that guest joined and the roster listed guest and watcher. The original actor acknowledged Finish and then received the translated Play Disconnect as its first Play frame. After the guest left, the actor's same UUID could join again. Unchanged Go refused the guest during the hold and returned the actor to Play.
+- **Implemented** Release the acknowledged hold's slot while retaining its connection and saved data. After Finish acknowledgment, the simulation owner reserves capacity before preparing the Play return. A full return sends the terminal Play packet outside simulation ownership and then tears down the connection. Ordinary full Login uses the observed translated reason.
+- **Pinned** `TestJavaConfigurationReentryCapacityParity` checks both Login and Play full replies, guest admission, the held and active Java Status rosters, watcher continuity, same-profile recovery and terminal Status 0/2. Reentry, held cookies, initial Status and 19 server lifecycle controls passed under race.
+
+The fixture and production patch SHA-256 values were
+`dcc95e4937232103c631dbf9907b072d9591c5b0ae5ce8770f2064a2080932b0`
+and `a4b74899296d202990f55c8ddba1962602e87f2acb3509892142072c011554f9`.
+Native and unchanged Go observations are under
+`/workspace/mcgo-tools/config-reentry-capacity.1VYreH`.
+The candidate archive is under
+`/workspace/mcgo-tools/config-reentry-capacity-fix.PXCRMj`.
+Its paired wire log SHA-256 was
+`4c50e9eb84f8823cf732bf1bca89bfe4c524626ba431bdd6a066e734163cf363`.
+The integrated build, vet and both blackbox compile modes passed, with
+five race checks across capacity, reentry, Java Status, Login and Transfer.
+The integrated receipt manifest SHA-256 was
+`ec010bb24d25d2a72ccc2e4f2bc147a23f2108fb6526d48a6710bd424c0d293a`.
+Native capacity between acknowledgments, operator bypass settings and UDP
+Query remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
+  -run '^Test(JavaConfigurationReentryCapacityParity|JavaConfigurationReentryParity|StatusCountsAdmittedPlayersParity)$'
 ```

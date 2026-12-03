@@ -444,13 +444,14 @@ which default to 10 seconds and 30 seconds.
 
 An embedding can start a server-triggered 26.2 Configuration hold on the
 simulation owner and request the held profile's return by UUID. The owner
-captures the persistent state and withdraws the old Play presence while
-keeping the connection's admission reservation. The connection reader owns
-both acknowledgments and runs Configuration keepalives. It wakes on the
-return request and uses the normal prepared Play admission with a fresh
-entity. Java Status removes the profile during the hold and restores it on
-admission. The return's Set Held Slot uses the retained selection. A
-disconnect during the hold uses the captured save.
+captures the persistent state and withdraws the old Play presence. The
+Start Configuration acknowledgment releases its admission slot. The
+connection reader runs Configuration keepalives until the return request.
+After Finish Configuration is acknowledged, the owner attempts to reserve
+a slot for prepared Play admission with a fresh entity. A full server sends
+the translated Play Disconnect before any Join Game. Java Status lists the
+profile again on successful admission. Set Held Slot uses the retained
+selection. A disconnect during the hold uses the captured save.
 
 Java Play cookie requests and stores use the connection's outbound FIFO.
 The simulation owner correlates the response by key on that session and
