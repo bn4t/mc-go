@@ -83,6 +83,8 @@ the documentation in the same change as the behavior it describes.
       and the configured operator UUID through Login and initial Play.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
+      `TestHeldConfigurationWhitelistParity` checks current membership and
+      the configured operator UUID when a held connection returns to Play.
       `TestInitialConfigurationProfileBanParity` checks the profile ban,
       translated and custom reasons, and its precedence at initial Finish.
       `TestEarlyProfileBanRestartParity` checks the Login reasons and their
@@ -25146,7 +25148,8 @@ SHA-256 `3baeb9d3e2ba440714247c9f7b8969587af73721d2104a90c496516ab52c3f6f`.
 The combined archive receipts are under
 `/workspace/mcgo-tools/integrated-config-finish.jwvadf`, manifest SHA-256
 `20e3efb1e0ce2aab4101b8f2661910d8684ffed5178cd57b80c75a2745dba33d`.
-Held-return whitelist policy and native online UUID membership remain open.
+Native online UUID membership remains open. The held-return slice verifies
+the whitelist removal rule at the shared Finish acknowledgment.
 The later profile-ban slice covers bans applied during initial Configuration.
 
 ```sh
@@ -25517,4 +25520,27 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(JavaWhitelistCapacityOrderParity|JavaWhitelistIdentityParity|AdminFilesParity)$'
+```
+
+## Slice — recheck the whitelist when a held connection returns to Play (2026-12-03)
+
+- **Measured** With spare capacity, Java 26.2 accepted a listed profile's ordinary return. Removing an ordinary profile during an acknowledged Configuration hold produced the first Play `not_whitelisted` Disconnect and closure after Finish acknowledgment. Unchanged Go admitted that connection and answered Pong. Both denied a fresh Login after removal. A configured operator UUID remained eligible for the held return after its whitelist entry was removed.
+- **Implemented** Run the current whitelist predicate inside the shared simulation-owned Play reservation after Finish acknowledgment. Return the typed refusal before claiming a slot or creating the replacement body.
+- **Pinned** `TestHeldConfigurationWhitelistParity` checks all three returns, including the separate operator control, exact disconnect and EOF, same-socket Pong, and the live Status roster. The full Java and Go comparison passed under race.
+
+The native and unchanged Go receipts are under
+`/workspace/mcgo-tools/held-whitelist.HOwCFk`. The three-row baseline log
+SHA-256 was `52f99b22f771103b4695c9161c5efe6cb1bf258b2301fb6312f2e83c89dac919`.
+All eight race tests in the combined archive passed, including ordinary
+reentry, occupied capacity, the held operator flag, strict Finish framing
+and the initial whitelist controls. Build, both vet modes and both blackbox
+compile modes passed. The archive is under
+`/workspace/mcgo-tools/integrated-whitelist-order.CLqpYO`, manifest SHA-256
+`462833cef102cea8e93ba558b26b5683b5029c59ab119b3cf44a15360509ad81`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestHeldConfigurationWhitelistParity$'
 ```

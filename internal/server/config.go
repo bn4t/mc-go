@@ -182,10 +182,10 @@ func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration
 				disconnectReason = reason
 				return
 			}
-			if !s.initialJavaPlayWhitelistAllows(&sess.playerRecord) {
-				disconnectReason = translatable(notWhitelistedTranslation)
-				return
-			}
+		}
+		if !s.whitelistAllows(&sess.playerRecord, true) {
+			disconnectReason = translatable(notWhitelistedTranslation)
+			return
 		}
 		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
 	})

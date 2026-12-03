@@ -647,6 +647,10 @@ During an acknowledged 26.2 Configuration hold, embeddings can use
 the same keys, size limit and buffered result as the Play methods.
 `FinishJavaReconfiguration` returns false while a cookie request is
 pending. A held disconnect completes the request with `net.ErrClosed`.
+After the client acknowledges Finish, the server checks current whitelist
+membership before returning to Play. A configured operator UUID passes this
+check. A refused return sends the not-whitelisted Play Disconnect and closes
+the connection.
 
 For initial 26.2 Configuration, an embedding can configure
 `SelectInitialJavaCookie` before Serve. The selector receives the login profile,

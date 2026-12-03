@@ -347,10 +347,6 @@ func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 	return false
 }
 
-func (s *Server) initialJavaPlayWhitelistAllows(p *playerRecord) bool {
-	return s.whitelistAllows(p, true)
-}
-
 // adminFilesOrder sorts entries the way vanilla writes them: each
 // StoredUserList iterates its HashMap<String, entry>, so file order
 // is bucket order of the spread String hash of the key — the dashed
