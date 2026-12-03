@@ -430,7 +430,9 @@ The server builds the offer once when applying properties and shares the
 immutable payload across session writers. The Configuration reader waits
 for a terminal response while continuing to accept Client Information.
 Accepted and Downloaded report progress. A required decline flushes a
-Configuration Disconnect before teardown. A malformed 26.2 response
+Configuration Disconnect before teardown. A failed download or a discard
+following withdrawal completes the Configuration task with either required
+setting. A malformed 26.2 response
 to the configured offer sends a typed decoder diagnostic and closes
 the connection. After Finish Configuration has been sent, a malformed
 resource-pack response closes before Play admission.
