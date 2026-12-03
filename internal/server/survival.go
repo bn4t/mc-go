@@ -1260,6 +1260,12 @@ func (s *Server) respawnPlayer(sess *Session) {
 		return
 	}
 
+	// An early return replaces a body that still has tracking pairs.
+	// Remove those pairs before sending the new body's arrival packets.
+	if !trackingRetired {
+		s.broadcastEntityRemoveIn(dest.name, sess, []int32{sess.entityID.Load()})
+		s.untrackAll(sess)
+	}
 	sess.setPos(x, y, z, yaw, pitch, false)
 	s.entities.Update(sess.entityID.Load(), x, y, z, yaw, pitch, false)
 	sess.trackMu.Lock()
@@ -1268,12 +1274,10 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sendArrival()
 	sendInventoryAndAnchorSound()
 	sess.resetChunks()
-	if trackingRetired {
-		sess.deferChunkPairing = true
-		sess.lastTrackSect = sectOf(x, y, z)
-		if entity, ok := playerEntity(sess); ok {
-			s.broadcastEntitySpawn(sess, entity)
-		}
+	sess.deferChunkPairing = true
+	sess.lastTrackSect = sectOf(x, y, z)
+	if entity, ok := playerEntity(sess); ok {
+		s.broadcastEntitySpawn(sess, entity)
 	}
 	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
