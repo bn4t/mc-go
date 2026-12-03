@@ -98,6 +98,17 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 			sess.setDimension(d)
 			sess.setPos(x, y, z, yaw, pitch, false)
 		}
+		if s.forceGameMode {
+			sess.modeMu.Lock()
+			sess.gameMode = s.GameMode
+			sess.modeMu.Unlock()
+			switch s.GameMode {
+			case GameModeSpectator:
+				sess.flying = true
+			case GameModeSurvival, GameModeAdventure:
+				sess.flying = false
+			}
+		}
 	} else {
 		s.restoreReconfiguredPlayer(sess, reentry)
 	}
@@ -115,7 +126,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	} else {
 		s.applyPlayerAttributes(sess, reentry.saved)
 	}
-	if err := s.sendJoinGame(sess); err != nil {
+	if err := s.sendJoinGame(sess, reentry == nil); err != nil {
 		return false
 	}
 	// Publish broadcast eligibility only after Join Game occupies its FIFO
@@ -706,7 +717,7 @@ func (s *Server) sendAbilities(sess *Session) error {
 }
 
 // sendJoinGame captures authoritative fields; the selected profile owns layout.
-func (s *Server) sendJoinGame(sess *Session) error {
+func (s *Server) sendJoinGame(sess *Session, initial bool) error {
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return err
@@ -719,13 +730,19 @@ func (s *Server) sendJoinGame(sess *Session) error {
 	s.rulesMu.RLock()
 	hardcore := s.hardcore
 	s.rulesMu.RUnlock()
+	sess.modeMu.RLock()
+	mode, previousMode := sess.gameMode, sess.prevGameMode
+	sess.modeMu.RUnlock()
+	if !initial || profile.version.Protocol != ProtocolVersion || previousMode < GameModeSurvival || previousMode > GameModeSpectator {
+		previousMode = -1
+	}
 	join := javaJoinGame{
 		EntityID:   sess.entityID.Load(),
 		Hardcore:   hardcore,
 		Dimensions: []string{dimOverworld, dimEnd, dimNether},
 		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
-		HashedSeed: hashedSeed(s.worldSeed()), GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat,
+		HashedSeed: hashedSeed(s.worldSeed()), GameMode: mode, PreviousGameMode: byte(previousMode), Flat: d.flat,
 		LastDeath:      sess.lastDeathLocation(),
 		PortalCooldown: int32(sess.portalCooldownTicks), SeaLevel: d.seaLevel,
 	}

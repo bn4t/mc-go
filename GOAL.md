@@ -537,6 +537,8 @@ the documentation in the same change as the behavior it describes.
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
+      `TestJavaForceGameModeParity` checks configured current-mode selection,
+      saved previous mode, abilities, Player Info and native save readback.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
@@ -26516,4 +26518,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(ConfiguredHardcoreWorldParity|WorldHardcoreSaveParity|WorldDifficultyLockSaveParity)$'
+```
+
+## Slice — apply the forced default game mode on Java admission (2026-12-03)
+
+- **Measured** Java 26.2 restored a saved Spectator current mode and Adventure previous mode with `force-gamemode=false`. With forcing enabled and a Survival default, Join Game sent Survival and retained Adventure as the previous mode. Abilities, Player Info and saved flight followed the current mode. Unchanged Go stayed in Spectator with either property value and sent previous mode −1 while retaining Adventure in the file.
+- **Implemented** Apply the forced default after restoring the player and before emitting initial Play state. Reconcile loaded flight with the forced mode. Include the saved previous mode in protocol 776 initial Join Game.
+- **Pinned** `TestJavaForceGameModeParity` used verified copies of a native save and checked the mode pair, exact abilities, owner Player Info, Pong and the saved typed modes and flight state. The fresh-player, Player Info and Configuration reentry controls passed under race. Live `/defaultgamemode` propagation and the fresh player's saved previous-mode field remain open.
+
+The exact `ba40c87` measurements and overlays are under
+`/workspace/mcgo-tools/forced-gamemode.7p8NRJ`. Baseline manifest SHA-256
+`bf2f3163b27c53cd4275b865c8a745bd0e93a6da65e74dc7584b1a85b0c3288b`.
+Candidate results manifest SHA-256
+`9379a980257d678015a66d6153962e36a559b743ca41a76b3953dcb7e2fddf33`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
+  -run '^Test(JavaForceGameModeParity|PlayerInfoGamemodeParity|JavaConfigurationReentryParity)$'
 ```

@@ -44,7 +44,10 @@ light initialization/flood, or checks at most 64 already warm entries. Sessions
 remain in Configuration until preparation completes; the existing atomic Join,
 opening chunk batch, attributes, entities and admission transaction then runs.
 Join readiness tests distinguish this preparation and the complete streamed
-window from merely receiving Play Login. Live movement and teleport windows
+window from merely receiving Play Login. Initial admission applies
+`force-gamemode` after restoring the player. Join Game, initial abilities and
+the owner's tab row use the resolved current mode. Protocol 776 initial Join
+Game carries the separately restored previous mode. Live movement and teleport windows
 share that scheduler, preserving whole gameplay transactions while preparing
 their destination in separate owned units before final stream publication.
 Chunk packet encoding can run on bounded workers after owner-side capture

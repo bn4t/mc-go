@@ -215,7 +215,8 @@ type Server struct {
 	// GameMode is the default game mode for joining players. The
 	// zero value is creative to keep library embeddings predictable;
 	// the mc-go binary defaults to survival (vanilla's default).
-	GameMode byte
+	GameMode      byte
+	forceGameMode bool // Use the world default on initial Java admission.
 
 	// RconAddr/RconPassword configure the RCON listener: an empty
 	// password disables it like vanilla's unset rcon.password.

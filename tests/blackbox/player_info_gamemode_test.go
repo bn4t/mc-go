@@ -7,7 +7,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func readJoinGameMode(t *testing.T, p protocol.Packet) int32 {
+func readJoinGameModes(t *testing.T, p protocol.Packet) (current, previous int32) {
 	t.Helper()
 	r := protocol.NewPacketReader(p.Data)
 	if _, err := r.Read(5); err != nil { // entity ID and hardcore flag
@@ -43,7 +43,11 @@ func readJoinGameMode(t *testing.T, p protocol.Packet) int32 {
 	if err != nil || mode > server.GameModeSpectator {
 		t.Fatalf("Join Game mode %d: %v", mode, err)
 	}
-	return int32(mode)
+	last, err := r.Byte()
+	if err != nil || (last > server.GameModeSpectator && last != 255) {
+		t.Fatalf("Join Game previous mode %d: %v", int8(last), err)
+	}
+	return int32(mode), int32(int8(last))
 }
 
 func fullTabListRows(t *testing.T, p protocol.Packet) []tabListRow {
@@ -60,7 +64,7 @@ func joinTabListPlayer(t *testing.T, addr, name string) (playSession, []tabListR
 	var rows []tabListRow
 	observe := func(p protocol.Packet) {
 		if p.ID == server.IDPlayJoinGame {
-			joinMode = readJoinGameMode(t, p)
+			joinMode, _ = readJoinGameModes(t, p)
 		}
 		rows = append(rows, fullTabListRows(t, p)...)
 	}

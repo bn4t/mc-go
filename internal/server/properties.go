@@ -473,6 +473,10 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			}
 			return nil
 		}},
+		{"force-gamemode", func(v string) error {
+			s.forceGameMode = strings.EqualFold(v, "true")
+			return nil
+		}},
 		{"difficulty", func(v string) error {
 			switch strings.ToLower(v) {
 			case "peaceful", "0":
