@@ -12,13 +12,14 @@ import (
 // Each server owns its loaded pack definitions; built-in generated metadata
 // remains immutable and is also the fallback for small unit-test servers.
 type advancementRegistry struct {
-	entries  map[string]*advMeta
-	children map[string][]string
-	roots    []string
-	custom   map[string]bool
-	wire     map[string][]byte
-	attached map[string]bool
-	tickers  map[string]map[string]advancementPlayerPredicate
+	entries     map[string]*advMeta
+	children    map[string][]string
+	roots       []string
+	custom      map[string]bool
+	wire        map[string][]byte
+	attached    map[string]bool
+	tickers     map[string]map[string]advancementPlayerPredicate
+	enterBlocks map[string]bool
 }
 
 func (s *Server) gameAdvTable() map[string]*advMeta {
@@ -134,6 +135,7 @@ func (s *Server) loadAdvancementPacks() {
 	}
 	finishAdvancementDisplayWires(reg)
 	prepareAdvancementTickPredicates(reg)
+	reg.enterBlocks = indexGameEnterBlocks(reg.entries)
 
 	s.advancementPack = reg
 }

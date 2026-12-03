@@ -26851,3 +26851,26 @@ SHA-256 `52efb31e0986b4ae74329c703793c23fe570a6cf6d40f39cf99cd9501f5d3ed4`.
 - **Measured** The older `TestMiscParity` grouped Go's delayed opening command replies into a later request and attributed Java's asynchronous reload packets to the next command. Its in-process Go boot also lacked a save path, so the save commands could only fail.
 - **Implemented** Open the tested Play connection with the existing readiness probe. Fence each command with an addressed receipt on the same stream and wait for the specific asynchronous reload and profiling replies. Provide a temporary world file for the local Go boot.
 - **Pinned** The same command sequence and normalized reply and packet checks passed against both endpoints under race. The exact verified fixture is in the `36a0a7e` candidate under `/workspace/mcgo-tools/actor-move-and-misc-candidate.ung6cG`, manifest SHA-256 `52efb31e0986b4ae74329c703793c23fe570a6cf6d40f39cf99cd9501f5d3ed4`.
+
+## Slice — skip unrelated enter-block advancement checks (2026-12-03)
+
+- **Measured** Enter-block advancement traversal used 0.47 of 5.94 sampled CPU seconds in the isolated four-mover profile. Every player frame walked the game advancement table and the generated recipe list even for air.
+- **Implemented** Index recipe candidates by feet block in generated grant order. Rebuild the game registry's matching-block set after data-pack replacements. Keep the existing criterion traversal and rewards when a block can match.
+- **Pinned** Built-in water grants, ordered recipe progress and overriding packs passed the same dispatch test on both versions. The race-enabled Java and Go End Gateway fixture compares complete advancement updates and checks the grant before a separate selector query. Startup override, reward and tick-predicate controls passed with the optimized path.
+
+Six isolated samples per variant on four cores measured median air dispatch
+at 34.084 µs before and 0.689 µs after. Completed water dispatch went from
+34.664 µs to 21.238 µs. Both builds used 128 bytes and one allocation per
+operation. These are per-dispatch measurements.
+
+The exact `c01f214` microbenchmark archive, candidate and receipts are
+under `/workspace/mcgo-tools/enter-block-bench.DNKNgd`, manifest SHA-256
+`7405dbb28068183bbfbbd720b639a609496fe8cdde2bb2c333105cb7bf83ca48`.
+The earlier startup fixture reproduced its missing early receipts without
+the optimization under `/workspace/mcgo-tools/startup-advancement-unoptimized.a7jboQ`,
+manifest SHA-256 `5831c7235c2ec8531ff4463eb80da1545622032a652951d362c8af5dbba7bc8b`.
+The revised startup and gateway fixtures establish Play readiness and
+player frames before asserting the advancement progress. Both passed on
+the exact `6e5a705` archive with verified overlays under
+`/workspace/mcgo-tools/enter-block-native-receipts.I6uTtS`, manifest SHA-256
+`7ed23187d7164fdb20c487907531e1c438270d4d0df3a08f291b28cdf9c796a5`.

@@ -3724,6 +3724,22 @@ type enterCond struct {
 	impossible bool
 }
 
+var builtinEnterBlocks = indexGameEnterBlocks(gameAdvs)
+
+// A membership test skips ordinary feet blocks. Positive matches still use
+// the registry traversal, keeping its existing grant and reward behavior.
+func indexGameEnterBlocks(entries map[string]*advMeta) map[string]bool {
+	blocks := make(map[string]bool)
+	for _, meta := range entries {
+		for _, c := range meta.enters {
+			if !c.impossible && c.block != "" {
+				blocks[c.block] = true
+			}
+		}
+	}
+	return blocks
+}
+
 // parseEnterCond reads conditions.block; any other condition key locks
 // the criterion until state/entity sub-predicates are modeled.
 func parseEnterCond(cname string, conds any) enterCond {
@@ -3745,6 +3761,13 @@ func parseEnterCond(cname string, conds any) enterCond {
 // player's feet sit inside the named block — same feet check the
 // recipe listener runs, one trigger pass per tick.
 func (s *Server) fireGameEnterBlock(sess *Session, feet string) {
+	blocks := builtinEnterBlocks
+	if s != nil && s.advancementPack != nil {
+		blocks = s.advancementPack.enterBlocks
+	}
+	if blocks != nil && !blocks[feet] {
+		return
+	}
 	for _, meta := range s.gameAdvTable() {
 		for _, ec := range meta.enters {
 			if ec.impossible || ec.block == "" || ec.block != feet {

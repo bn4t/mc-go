@@ -698,6 +698,12 @@ takes ownership. Client movement continues to supply the player's position.
 Movement counters follow the accepted movement, including Spectator
 movement. Creative and Spectator players accrue zero movement exhaustion.
 
+Enter-block recipe checks look up criteria by the block at the player's
+feet and keep the generated order for grants. The active game advancement
+registry records which blocks have a supported criterion after data-pack
+replacements are loaded. Ordinary blocks skip the game advancement scan.
+Blocks with a match still use the existing criterion and reward path.
+
 Movement reevaluation still visits all entities for one moving player. It
 now builds a pass-local lookup from entity ID to live player session once,
 instead of scanning every session for every entity. This reduces that

@@ -249,6 +249,25 @@ func (s *Server) fireInventoryChanged(sess *Session) {
 	s.fireGameInventoryChanged(sess)
 }
 
+// Recipe criteria keep the generated definition and criterion order.
+type recipeEnterBlockCriterion struct {
+	advancement *data.RecipeAdv
+	name        string
+}
+
+var recipeEnterBlockCriteria = func() map[string][]recipeEnterBlockCriterion {
+	byBlock := make(map[string][]recipeEnterBlockCriterion)
+	for i := range data.RecipeAdvs {
+		adv := &data.RecipeAdvs[i]
+		for _, c := range adv.Conds {
+			if c.Trigger == "enter_block" {
+				byBlock[c.Block] = append(byBlock[c.Block], recipeEnterBlockCriterion{advancement: adv, name: c.Name})
+			}
+		}
+	}
+	return byBlock
+}()
+
 // fireEnterBlock grants enter_block criteria when the player's feet sit
 // inside the named block - the boat/raft recipe advancements fire on
 // "water" this way.
@@ -261,25 +280,8 @@ func (s *Server) fireEnterBlock(sess *Session) {
 	if feet == "" {
 		return
 	}
-	for i := range data.RecipeAdvs {
-		adv := &data.RecipeAdvs[i]
-		if s.customAdvancement(adv.ID) {
-			continue
-		}
-		for _, c := range adv.Conds {
-			if c.Trigger != "enter_block" || c.Block != feet {
-				continue
-			}
-			sess.advMu.Lock()
-			done := sess.advCrits[adv.ID] != nil
-			if done {
-				_, done = sess.advCrits[adv.ID][c.Name]
-			}
-			sess.advMu.Unlock()
-			if !done {
-				sess.grantAdvCriterion(adv, c.Name)
-			}
-		}
+	for _, c := range recipeEnterBlockCriteria[feet] {
+		sess.grantAdvCriterion(c.advancement, c.name)
 	}
 	s.fireGameEnterBlock(sess, feet)
 }

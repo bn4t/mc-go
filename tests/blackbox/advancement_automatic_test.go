@@ -3,12 +3,16 @@
 package blackbox
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
+	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -37,109 +41,188 @@ func TestAdvancementAutomaticAndStartupOverrideParity(t *testing.T) {
 	}
 	tg := requireBlackboxFiles(t, nil, files, func(s *server.Server) { s.WorldDir = directory })
 	defer tg.cleanup()
-	run := func(addr string) []bool {
-		conn, pr, pw := joinPlayBlackbox(t, addr, name)
-		t.Cleanup(func() { conn.Close() })
-		d := &clickDriver{t: t, name: name, pw: pw, sink: newUseClient(pr, pw, true, server.IDPlayUpdateAdvance)}
-		sendClientInformation(t, pw)
-		packets := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		stale := false
-		resets := 0
-		fold := func(ps []usePkt) {
-			for _, p := range ps {
-				if p.id == server.IDPlayUpdateAdvance {
-					reset, err := protocol.NewPacketReader(p.data).Bool()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if reset {
-						resets++
-					}
-					decodePackRewardAdvancementWithOverrides(t, p.data, packets, map[string]bool{"minecraft:recipes/decorations/crafting_table": true, "minecraft:recipes/root": true})
-					if _, exists := packets.prog["minecraft:recipes/decorations/crafting_table"]["unlock_right_away"]; exists {
-						stale = true
-					}
-					if _, exists := packets.prog["minecraft:recipes/root"]["impossible"]; exists {
-						stale = true
-					}
-				}
-			}
-		}
-		settleUse(t, d.sink, fold, "automatic-advancement-initial")
-		if stale {
-			t.Errorf("%s leaked static crafting_table progress for overridden definition", addr)
-		}
-		command := func(c string) {
-			sendCommand(t, d.pw, c)
-			settleUse(t, d.sink, fold, "automatic-advancement-command")
-		}
-		command("tick freeze")
-		command("scoreboard objectives add auto_xp dummy")
-		command("scoreboard objectives add auto_recipe dummy")
-		command("execute store result score @s auto_recipe run recipe give @s minecraft:crafting_table")
-		sendCommand(t, d.pw, "execute if score @s auto_recipe matches 1 run say AUTO-RECIPE-NEW")
-		recipeNew := false
-		settleUse(t, d.sink, func(ps []usePkt) {
-			fold(ps)
-			for _, p := range ps {
-				if structureSaidBB([]string{fmt.Sprintf("0x%x:%s", p.id, p.data)}, "AUTO-RECIPE-NEW") {
-					recipeNew = true
-				}
-			}
-		}, "automatic-startup-recipe")
-		if !recipeNew {
-			t.Errorf("%s overridden advancement leaked captured crafting_table recipe unlock", addr)
-		}
-		answers := []bool{recipeNew}
-		for index, control := range []struct {
-			command string
-			xp      int
-		}{
-			{"", 5},
-			{"advancement grant @s only minecraft:recipes/decorations/crafting_table", 12},
-			{"advancement grant @s only minecraft:recipes/decorations/crafting_table", 12},
-			{"advancement revoke @s only autopin:ticking", 17},
-			{"advancement grant @s only autopin:empty", 17},
-			{"advancement grant @s only autopin:ticking", 17},
-			{"advancement grant @s only minecraft:recipes/root", 19},
-			{"advancement grant @s only minecraft:recipes/root", 19},
-		} {
-			if control.command != "" {
-				command(control.command)
-			}
-			command("execute store result score @s auto_xp run data get entity @s XpTotal")
-			marker := fmt.Sprintf("AUTO_XP_%d", index)
-			sendCommand(t, d.pw, fmt.Sprintf("execute if score @s auto_xp matches %d run say %s", control.xp, marker))
-			got := false
-			settleUse(t, d.sink, func(ps []usePkt) {
-				fold(ps)
-				for _, p := range ps {
-					if structureSaidBB([]string{fmt.Sprintf("0x%x:%s", p.id, p.data)}, marker) {
-						got = true
-					}
-				}
-			}, "automatic-advancement-probe")
-			if !got {
-				t.Errorf("%s control%d %q XP wanted%d", addr, index, control.command, control.xp)
-			}
-			if index == 1 && !packets.prog["minecraft:recipes/decorations/crafting_table"]["manual"] {
-				t.Errorf("%s replacement manual criterion progress missing", addr)
-			}
-			if index == 6 && !packets.prog["minecraft:recipes/root"]["root_manual"] {
-				t.Errorf("%s replacement root criterion missing", addr)
-			}
-			answers = append(answers, got)
-		}
-		if stale {
-			t.Errorf("%s leaked captured startup criteria", addr)
-		}
-		if resets != 1 {
-			t.Errorf("%s initial advancement reset packets%d wanted1", addr, resets)
-		}
-		return answers
+	for _, leg := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(leg.name, func(t *testing.T) { checkAutomaticAdvancements(t, leg.addr, name) })
 	}
-	v, g := run(tg.vanilla), run(tg.mcgo)
-	if !reflect.DeepEqual(v, g) {
-		t.Errorf("automatic advancement checks differ vanilla%v mcgo%v", v, g)
+}
+
+func checkAutomaticAdvancements(t *testing.T, addr, name string) {
+	t.Helper()
+	const (
+		frameObjective = "auto_frames"
+		crafting       = "minecraft:recipes/decorations/crafting_table"
+		recipeRoot     = "minecraft:recipes/root"
+	)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	client := compactSaveOpen(t, ctx, addr, 776, name)
+	defer client.Close()
+	progress := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
+	overrides := map[string]bool{crafting: true, recipeRoot: true}
+	var resets int
+	var frame int32
+	observe := func(p conformance.Packet) {
+		switch p.ID {
+		case server.IDPlayUpdateAdvance:
+			reset, err := protocol.NewPacketReader(p.Data).Bool()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reset {
+				resets++
+			}
+			decodePackRewardAdvancementWithOverrides(t, p.Data, progress, overrides)
+		case server.IDPlayUpdateScore:
+			r := protocol.NewPacketReader(p.Data)
+			holder, holderErr := r.String()
+			objective, objectiveErr := r.String()
+			score, scoreErr := r.VarInt()
+			if holderErr != nil || objectiveErr != nil || scoreErr != nil {
+				t.Fatalf("malformed Update Score packet %x", p.Data)
+			}
+			if holder == name && objective == frameObjective {
+				frame = score
+			}
+		}
+	}
+	for _, p := range client.InitialPackets() {
+		observe(p)
+	}
+	wait := func(reason string, match func(conformance.Packet) bool) {
+		t.Helper()
+		deadline, stop := context.WithTimeout(ctx, 20*time.Second)
+		defer stop()
+		if _, err := client.WaitPacket(deadline, func(p conformance.Packet) bool {
+			observe(p)
+			return match(p)
+		}); err != nil {
+			t.Fatalf("%s at player frame %d: %v", reason, frame, err)
+		}
+	}
+	serial := 0
+	command := func(text string) []conformance.Packet {
+		t.Helper()
+		if err := client.Command(text); err != nil {
+			t.Fatal(err)
+		}
+		serial++
+		deadline, stop := context.WithTimeout(ctx, 20*time.Second)
+		defer stop()
+		var replies []conformance.Packet
+		if err := compactSaveFence(deadline, client, fmt.Sprintf("automatic-advancement-%d", serial), func(p conformance.Packet) {
+			observe(p)
+			if p.ID == server.IDPlaySystemChatCB {
+				replies = append(replies, p)
+			}
+		}); err != nil {
+			t.Fatalf("%q command receipt: %v", text, err)
+		}
+		return replies
+	}
+	nextPlayerFrame := func(reason string) {
+		t.Helper()
+		before := frame
+		wait(reason, func(conformance.Packet) bool { return frame > before })
+	}
+	tx := int32(0)
+	checkXP := func(reason string, want int32) {
+		t.Helper()
+		tx++
+		var query protocol.Buffer
+		query.VarInt(tx)
+		query.VarInt(client.EntityID)
+		if err := client.SendPacket(server.IDPlayEntityTagQuerySB, query.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		wait(reason+" XpTotal query", func(p conformance.Packet) bool {
+			if p.ID != server.IDPlayTagQueryCB {
+				return false
+			}
+			r := bytes.NewReader(p.Data)
+			gotTx, err := protocol.ReadVarInt(r)
+			if err != nil || gotTx != tx {
+				t.Fatalf("%s Tag Query transaction = %d, want %d: %v", reason, gotTx, tx, err)
+			}
+			raw, err := nbt.ReadUnnamed(r)
+			tag, _ := raw.(map[string]any)
+			if err != nil || r.Len() != 0 {
+				t.Fatalf("%s malformed XpTotal query result: %v (%d bytes remain)", reason, err, r.Len())
+			}
+			if xp, ok := tag["XpTotal"].(int32); !ok || xp != want {
+				t.Errorf("%s XpTotal = %v (%T), want TAG_Int %d", reason, tag["XpTotal"], tag["XpTotal"], want)
+			}
+			return true
+		})
+	}
+
+	movingBorderReply(t, command("scoreboard objectives add "+frameObjective+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+	movingBorderReply(t, command("scoreboard objectives setdisplay sidebar "+frameObjective), "commands.scoreboard.objectives.display.set")
+	nextPlayerFrame("admitted player tick before startup assertions")
+	const clockMarker = "automatic-clock-earned"
+	clockEarned := false
+	for _, reply := range command(`execute if entity @s[advancements={autopin:ticking={clock=true}}] run tellraw @s "` + clockMarker + `"`) {
+		clockEarned = clockEarned || compactSaveLiteralToken(reply, clockMarker)
+	}
+	if !clockEarned {
+		t.Errorf("startup player frame %d did not award autopin:ticking.clock", frame)
+	}
+	checkXP("startup before freeze", 5)
+	if resets != 1 {
+		t.Errorf("startup advancement reset packets = %d, want 1", resets)
+	}
+
+	movingBorderReply(t, command("tick freeze"), "commands.tick.status.frozen")
+	movingBorderReply(t, command("scoreboard objectives add auto_recipe dummy"), "commands.scoreboard.objectives.add.success")
+	movingBorderReply(t, command("scoreboard players set @s auto_recipe 99"), "commands.scoreboard.players.set.success.single")
+	command("execute store result score @s auto_recipe run recipe give @s minecraft:crafting_table")
+	args := movingBorderReply(t, command("scoreboard players get @s auto_recipe"), "commands.scoreboard.players.get.success")
+	if len(args) != 3 {
+		t.Fatalf("startup recipe result arguments = %#v", args)
+	}
+	result, _ := args[1].(map[string]any)
+	if count, ok := result[""].(int32); len(result) != 1 || !ok || count != 1 {
+		t.Errorf("startup crafting_table recipe grant result = %#v, want TAG_Int 1", args[1])
+	}
+	checkXP("startup after freeze and recipe grant", 5)
+
+	mustSeeProgress := func(id, criterion string) {
+		t.Helper()
+		if !progress.prog[id][criterion] {
+			wait("progress for "+id+"."+criterion, func(conformance.Packet) bool {
+				return progress.prog[id][criterion]
+			})
+		}
+	}
+	for _, control := range []struct {
+		command        string
+		xp             int32
+		adv, criterion string
+		nextFrame      bool
+	}{
+		{"advancement grant @s only " + crafting, 12, crafting, "manual", false},
+		{"advancement grant @s only " + crafting, 12, "", "", false},
+		{"advancement revoke @s only autopin:ticking", 17, "", "", true},
+		{"advancement grant @s only autopin:empty", 17, "", "", false},
+		{"advancement grant @s only autopin:ticking", 17, "", "", false},
+		{"advancement grant @s only " + recipeRoot, 19, recipeRoot, "root_manual", false},
+		{"advancement grant @s only " + recipeRoot, 19, "", "", false},
+	} {
+		command(control.command)
+		if control.nextFrame {
+			nextPlayerFrame("automatic reacquisition after revoke")
+		}
+		if control.adv != "" {
+			mustSeeProgress(control.adv, control.criterion)
+		}
+		checkXP(control.command, control.xp)
+	}
+	if _, exists := progress.prog[crafting]["unlock_right_away"]; exists {
+		t.Error("overridden crafting_table advancement leaked captured unlock_right_away progress")
+	}
+	if _, exists := progress.prog[recipeRoot]["impossible"]; exists {
+		t.Error("overridden recipe root leaked captured impossible progress")
+	}
+	if resets != 1 {
+		t.Errorf("total advancement reset packets = %d, want 1", resets)
 	}
 }
