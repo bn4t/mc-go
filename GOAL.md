@@ -26457,3 +26457,29 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^TestDedicatedConsoleParity$'
 ```
+
+## Verification — mixed-version Play throughput and latency (2026-12-03)
+
+`TestSustainedPlayTCP/mixed=8` passed all four runs on the exact `40aac28`
+archive under race. Each run completed 7,680 operations and delivered
+6,144 ordered block updates to four protocol 775 and four protocol 776
+clients. The workload used the same binary, a four-core CPU quota and
+`GOMAXPROCS` in the order 1, 4, 4, 1.
+
+| `GOMAXPROCS` | Operations per second | Block-edit p95 | Ping p95 |
+| --- | ---: | ---: | ---: |
+| 1 | 522–547 | 128.2–128.4 ms | 87.2–98.1 ms |
+| 4 | 546–555 | 99.3–104.5 ms | 102.2–108.9 ms |
+
+Block-edit tail latency improved with four cores in both repetitions.
+Ping tail latency increased, and the throughput ranges overlapped. The
+measurements cover this cohort on the race-enabled binary.
+
+The raw timings and CPU quota are under
+`/workspace/mcgo-tools/sustained-play-java-runtime.ygEJLr`. Results manifest
+SHA-256 `97d335ace3edfc0e389c2bb2a9775b491f5a7486a1b4a7421b4f0725a27c10e0`.
+
+```sh
+GOMAXPROCS=4 go test -race ./tests/blackbox -count=1 -timeout=2m \
+  -run '^TestSustainedPlayTCP$/^mixed=8$'
+```
