@@ -144,37 +144,6 @@ func checkInitialConfigurationWhitelist(t *testing.T, addr string) {
 	t.Log("terminal Status 0/2")
 }
 
-func checkAdminCommandReply(t *testing.T, op playSession, command, reason string, wantArgs ...string) {
-	t.Helper()
-	sendCommand(t, op.pw, command)
-	appearanceReadUntil(t, op, func(p protocol.Packet) bool {
-		if p.ID != server.IDPlaySystemChatCB {
-			return false
-		}
-		r := bytes.NewReader(p.Data)
-		root, err := nbt.ReadUnnamed(r)
-		component, _ := root.(map[string]any)
-		if err != nil || component["translate"] != reason {
-			return false
-		}
-		overlay, err := r.ReadByte()
-		if err != nil || overlay != 0 || r.Len() != 0 {
-			t.Fatalf("%s invalid System Chat body %x", command, p.Data)
-		}
-		args := nbtArgs(component)
-		if len(args) != len(wantArgs) {
-			t.Fatalf("%s translated arguments = %#v, want %q", command, args, wantArgs)
-		}
-		for i, want := range wantArgs {
-			if componentPlain(unwrapComponentArgument(args[i])) != want {
-				t.Fatalf("%s translated argument %d = %#v, want %q", command, i, args[i], want)
-			}
-		}
-		t.Logf("operator command %q received %s %v", command, reason, args)
-		return true
-	})
-}
-
 func withholdInitialConfigurationFinish(t *testing.T, addr, name string) playSession {
 	t.Helper()
 	conn, reader, writer := loginStart(t, addr, name)

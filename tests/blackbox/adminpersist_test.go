@@ -1,12 +1,13 @@
 package blackbox
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
-	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -48,33 +49,28 @@ func TestAdminFilesParity(t *testing.T) {
 	// run drives one server: P and Q join, P runs the admin command
 	// list, then a fresh R login must be rejected as not whitelisted.
 	run := func(addr string) map[string]string {
-		pc, pr, pw := joinPlayQuiet(t, addr, "P")
-		defer pc.Close()
-		qc, _, _ := joinPlayQuiet(t, addr, "Q")
-		defer qc.Close()
-		_ = pc.SetDeadline(time.Time{})
-		_ = qc.SetDeadline(time.Time{})
-		sendClientInformation(t, pw)
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		time.Sleep(4 * time.Second)
-		sink.take()
-		for _, cmd := range []string{
-			"whitelist on",
-			"whitelist add P",
-			"whitelist add Q",
-			"whitelist remove Q",
-			"op Q",
-			"ban-ip 10.1.2.3 botnet",
-			"ban-ip 10.9.8.7",
-			"pardon-ip 10.9.8.7",
-			"ban Q bad actor",
+		op, _ := appearanceJoin(t, addr, "P", appearanceSettings(0x7f, 1), nil, nil)
+		target, _ := appearanceJoin(t, addr, "Q", appearanceSettings(0x7f, 1), nil, nil)
+		defer op.conn.Close()
+		defer target.conn.Close()
+		newChatSink(target.pr, target.pw)
+		for _, cmd := range []struct {
+			input, translation string
+			args               []string
+		}{
+			{"whitelist on", "commands.whitelist.enabled", nil},
+			{"whitelist add P", "commands.whitelist.add.success", []string{"P"}},
+			{"whitelist add Q", "commands.whitelist.add.success", []string{"Q"}},
+			{"whitelist remove Q", "commands.whitelist.remove.success", []string{"Q"}},
+			{"op Q", "commands.op.success", []string{"Q"}},
+			{"ban-ip 10.1.2.3 botnet", "commands.banip.success", []string{"10.1.2.3", "botnet"}},
+			{"ban-ip 10.9.8.7", "commands.banip.success", []string{"10.9.8.7", "multiplayer.disconnect.banned.reason.default"}},
+			{"pardon-ip 10.9.8.7", "commands.pardonip.success", []string{"10.9.8.7"}},
+			{"ban Q bad actor", "commands.ban.success", []string{"Q", "bad actor"}},
 		} {
-			sendCommand(t, pw, cmd)
-			time.Sleep(600 * time.Millisecond)
-			sink.take()
+			checkAdminCommandReply(t, op, cmd.input, cmd.translation, cmd.args...)
 		}
-		time.Sleep(500 * time.Millisecond)
+		visibilityPing(t, op, 8540, nil)
 
 		// R is not whitelisted: the login must be rejected.
 		rc, rpr, _ := loginStart(t, addr, "R")
@@ -121,4 +117,35 @@ func TestAdminFilesParity(t *testing.T) {
 			t.Errorf("%s:\n  vanilla %s\n  mc-go   %s", name, v, m)
 		}
 	}
+}
+
+func checkAdminCommandReply(t *testing.T, op playSession, command, reason string, wantArgs ...string) {
+	t.Helper()
+	sendCommand(t, op.pw, command)
+	appearanceReadUntil(t, op, func(p protocol.Packet) bool {
+		if p.ID != server.IDPlaySystemChatCB {
+			return false
+		}
+		r := bytes.NewReader(p.Data)
+		root, err := nbt.ReadUnnamed(r)
+		component, _ := root.(map[string]any)
+		if err != nil || component["translate"] != reason {
+			return false
+		}
+		overlay, err := r.ReadByte()
+		if err != nil || overlay != 0 || r.Len() != 0 {
+			t.Fatalf("%s invalid System Chat body %x", command, p.Data)
+		}
+		args := nbtArgs(component)
+		if len(args) != len(wantArgs) {
+			t.Fatalf("%s translated arguments = %#v, want %q", command, args, wantArgs)
+		}
+		for i, want := range wantArgs {
+			if componentPlain(unwrapComponentArgument(args[i])) != want {
+				t.Fatalf("%s translated argument %d = %#v, want %q", command, i, args[i], want)
+			}
+		}
+		t.Logf("operator command %q received %s %v", command, reason, args)
+		return true
+	})
 }

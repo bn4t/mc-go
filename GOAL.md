@@ -25478,3 +25478,18 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(GiveVisualStackCountParity|GiveOverflowDropsParity|StatsParity)$'
 ```
+
+## Verification — fence admin-file persistence on command receipts (2026-12-03)
+
+The old `TestAdminFilesParity` waited a fixed time between commands. One of
+two unchanged race runs reached the Login probe before the command files
+had been populated. The fixture now waits for Play readiness and each of
+the nine typed command results before comparing the Login refusal and the
+same persisted files. The corrected test passed with unchanged server code
+and again alongside the whitelist identity and capacity-order changes.
+
+The unchanged failure is under `/workspace/mcgo-tools/java-whitelist-identity.MBxdJ5`.
+The corrected baseline and stacked results are under
+`/workspace/mcgo-tools/java-whitelist-order-fix.1TQnEF`, with log SHA-256
+`d23de9780dba052bcc92a2d607e2fa238b597ec90a3f776b21acd4b3683fbd5c`
+and `7fe70bf029a53955c10d42f5604ccf950fbf1fb942251c7e9b76dfc3e6088f8f`.
