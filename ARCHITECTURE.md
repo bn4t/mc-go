@@ -1269,6 +1269,8 @@ Native statistics export preserves registered counters from legacy compact
 player records with a missing or partial `stats_order`. It writes recorded
 categories and entries in their original sequence, then sorts the unlisted
 categories and entries.
+Cold Login replays the saved insertion order and adds unlisted registered
+counters before sending the first statistics reply.
 
 The native player codec records whether `Pos` contains three valid double coordinates.
 Join preparation and Play restore use that presence when choosing the player's

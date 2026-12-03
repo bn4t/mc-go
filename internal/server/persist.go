@@ -522,15 +522,7 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 	}
 	if len(p.Stats) > 0 {
 		sess.statMu.Lock()
-		st := sess.ensureStats()
-		for _, key := range p.StatsOrder {
-			k, ok := parseStatPersistKey(key)
-			if !ok {
-				continue
-			}
-			st.counts[k] = p.Stats[key]
-			st.insertOrder = append(st.insertOrder, k)
-		}
+		sess.ensureStats().restoreSavedStats(p)
 		sess.statMu.Unlock()
 	}
 	sess.setRespawnPoint(p.Respawn)

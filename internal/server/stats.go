@@ -1,6 +1,8 @@
 package server
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,6 +65,38 @@ func (sess *Session) ensureStats() *statStore {
 		}
 	}
 	return sess.stats
+}
+
+// restoreSavedStats replays recorded insertion order, then adds any registered
+// counters left unlisted by a legacy compact save.
+func (st *statStore) restoreSavedStats(p playerPersist) {
+	var restored int
+	for _, key := range p.StatsOrder {
+		k, ok := parseStatPersistKey(key)
+		if !ok {
+			continue
+		}
+		value, saved := p.Stats[key]
+		if _, seen := st.counts[k]; saved && !seen {
+			restored++
+		}
+		st.counts[k] = value
+		st.insertOrder = append(st.insertOrder, k)
+	}
+	if restored == len(p.Stats) {
+		return
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(p.Stats)) {
+		k, ok := parseStatPersistKey(key)
+		if _, seen := st.counts[k]; !ok || seen {
+			continue
+		}
+		if _, _, registered := statFileName(k); registered {
+			st.counts[k] = p.Stats[key]
+			st.insertOrder = append(st.insertOrder, k)
+		}
+	}
 }
 
 // addStat increments one counter, ignoring negative deltas that would
