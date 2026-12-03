@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. Larger or longer sustained workloads and additional normal terrain profiles remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. The generated-column scan benchmark measures the shared block-state classification table at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -26183,4 +26183,29 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=3m \
   -run '^TestJavaUsercacheCapacityParity$'
+```
+
+## Slice — share block-state classification across column scans (2026-12-03)
+
+- **Measured** On an exact `0942f96` export, the detached scan classified three seed-12345 Overworld columns in a median 0.851 ms at one core and 0.787 ms at four cores, with five samples per setting. The table candidate measured 0.413 and 0.394 ms. The existing flat-column preparation benchmark had overlapping baseline and candidate times.
+- **Implemented** Build a single immutable byte table for canonical states. The scan still counts non-air independently from the three indexed classification flags. Unknown states contribute to the nonempty count without adding flags or blocking sky.
+- **Pinned** Seven server facts tests passed under race, including independent scans, native cache restoration and owned edit/light comparisons. Flat one- and four-client joins, distinct flat joins and the mixed observer check passed under race. The production build delivered all 196 cold generated chunk and light payloads with the existing window digest and matched its warm controls. Warm boundary movement also passed.
+
+The flat preparation and generated scan manifests are
+`1794ec9e9e15c1e8fc7bbf151c6abfb2aae7e283e0c2f61c28a50cb7508f8b0a` and
+`4fea8c915d02a78f6b8904ad4d6918595591b58adc8671b66cb9f6dab2fcf6f7`
+under `/workspace/mcgo-tools/column-facts-state-index.QEek5N`.
+The exact `23c225d` wire candidate is under
+`/workspace/mcgo-tools/column-facts-state-index-wire.3WFeNv`. Its production
+wire manifest SHA-256 is `544d8912e0fd7da01f5e86f4ce18b57f74dbc99f5710a8467507fd4f4f33ea97`.
+The combined race attempt reached the six-minute generated window deadline,
+then the nine-minute suite timeout during the warm movement test. Its raw
+manifest SHA-256 is `1139f428dc073361583a60cb3e4d234255f17194de621390965e89e7850943a9`.
+Generated terrain race coverage remains partial.
+
+```sh
+GOMAXPROCS=4 go test -race ./internal/server -count=1 \
+  -run '^Test(AnalyzeColumnFacts|ColumnFacts)'
+GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(ConcurrentColdPlayJoins|NormalProviderWarmMovement)$'
 ```

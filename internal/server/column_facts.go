@@ -1,6 +1,10 @@
 package server
 
-import "mc-go/internal/world"
+import (
+	"sync"
+
+	"mc-go/internal/world"
+)
 
 // analyzedColumnFacts contains independent summaries of one detached canonical
 // column. Counts use exact Air identity, section flags use block-name rules,
@@ -9,6 +13,40 @@ type analyzedColumnFacts struct {
 	sectionFlags []uint8
 	nonEmpty     []int
 	skyTops      [256]int32
+}
+
+// columnSkyBlocking is a private classification bit beside the section flags.
+const columnSkyBlocking uint8 = 1 << 2
+
+var (
+	columnClassOnce sync.Once
+	columnClasses   []uint8
+)
+
+func columnStateClasses() []uint8 {
+	columnClassOnce.Do(func() {
+		columnClasses = make([]uint8, world.StateCount())
+		rules := randRules()
+		for i := range columnClasses {
+			state := world.Block(i)
+			name, ok := world.StateOwner(state)
+			if state == world.Air || !ok {
+				continue
+			}
+			var bits uint8
+			if _, ok := rules[name]; ok {
+				bits |= secTickable
+			}
+			if !lightPassable[name] {
+				bits |= secOpaque
+			}
+			if blocksSky(state) {
+				bits |= columnSkyBlocking
+			}
+			columnClasses[i] = bits
+		}
+	})
+	return columnClasses
 }
 
 // analyzeColumnFacts reads a whole number of sections in FillBox order (x, z,
@@ -22,11 +60,7 @@ func analyzeColumnFacts(states []world.Block, minY int) analyzedColumnFacts {
 	for i := range facts.skyTops {
 		facts.skyTops[i] = emptyTop
 	}
-	// Repeated states share immutable classification during this analysis.
-	// The extra bit is private to the scan, outside the section flag bits.
-	const skyBlocking uint8 = 1 << 2
-	classified := make(map[world.Block]uint8)
-	rules := randRules()
+	classes := columnStateClasses()
 	for i := len(states) - 1; i >= 0; i-- {
 		b := states[i]
 		if b == world.Air {
@@ -34,24 +68,13 @@ func analyzeColumnFacts(states []world.Block, minY int) analyzedColumnFacts {
 		}
 		sec := i / 4096
 		facts.nonEmpty[sec]++
-		bits, known := classified[b]
-		if !known {
-			if name, ok := world.StateOwner(b); ok {
-				if _, ok := rules[name]; ok {
-					bits |= secTickable
-				}
-				if !lightPassable[name] {
-					bits |= secOpaque
-				}
-			}
-			if blocksSky(b) {
-				bits |= skyBlocking
-			}
-			classified[b] = bits
+		if b >= world.Block(len(classes)) {
+			continue
 		}
+		bits := classes[b]
 		facts.sectionFlags[sec] |= bits & (secTickable | secOpaque)
 		column := i % 256
-		if bits&skyBlocking != 0 && facts.skyTops[column] == emptyTop {
+		if bits&columnSkyBlocking != 0 && facts.skyTops[column] == emptyTop {
 			facts.skyTops[column] = int32(minY + i/256)
 		}
 	}
