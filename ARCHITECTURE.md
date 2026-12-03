@@ -695,8 +695,10 @@ Sprint adds a horizontal impulse and Jump Boost increases the vertical
 velocity. Survival and Adventure takeoffs apply exhaustion once.
 Protocol 776 observers receive Set Entity Motion
 followed by the absolute airborne pose with the same velocity. Owner entity
-queries expose that motion until another pose or a replacement velocity
-takes ownership. Client movement continues to supply the player's position.
+queries expose the current motion. In ordinary air travel, gravity and drag
+advance on the player frame even while world time is frozen. Accepted
+airborne movement preserves that motion and sends relative updates from
+the established observer pose. Client movement supplies the player's position.
 Movement counters follow the accepted movement, including Spectator
 movement. Creative and Spectator players accrue zero movement exhaustion.
 

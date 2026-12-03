@@ -2304,7 +2304,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	}
 	var motion [3]float64
 	if ents != nil {
-		motion = ents.playerJumpMotion(sess.entityID.Load())
+		motion, _ = ents.playerJumpMotion(sess.entityID.Load())
 	}
 	u := sess.getUUID()
 	m := map[string]any{

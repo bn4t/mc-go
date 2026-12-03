@@ -383,7 +383,7 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 func (s *Server) pairEnt(sess *Session, e *Entity) {
 	sess.setTracked(e.ID, true)
 	_ = s.sendEntityTo(sess, e)
-	if e.groundedPlayerTracker() != nil {
+	if e.playerBodyTracker() != nil {
 		// The new observer receives the last sent tracker pose and will
 		// see the next delta from that base alongside existing viewers.
 		return

@@ -95,7 +95,13 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	if trackJavaMovement && from.OnGround && !move.OnGround && move.Y > from.Y {
 		takeoff = s.supportedPlayerTakeoffOwned(p.java, from)
 	}
-	s.commitPlayerPoseWithEffectsOwned(p, move, trackGrounded, takeoff, func() {
+	trackBody := trackGrounded || takeoff.impulse[1] > 0
+	if trackJavaMovement && !from.OnGround && !move.OnGround {
+		if _, airborne := s.entities.playerJumpMotion(p.entityID.Load()); airborne {
+			trackBody = s.canContinueAirborneMotion(p.java, move.X, move.Y, move.Z)
+		}
+	}
+	s.commitPlayerPoseWithEffectsOwned(p, move, trackBody, takeoff, func() {
 		if decision.correct {
 			s.correctPlayerOwned(p, move)
 		}
@@ -176,6 +182,32 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 	return takeoff
 }
 
+// canContinueAirborneMotion selects ordinary air travel after takeoff.
+func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool {
+	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || sess.mode() == GameModeSpectator {
+		return false
+	}
+	sess.effMu.Lock()
+	_, slow := sess.effects[effectSlowFalling]
+	_, levitating := sess.effects[effectLevitation]
+	sess.effMu.Unlock()
+	d := sess.dimension()
+	return !slow && !levitating && d != nil &&
+		!sessInFluidCell(sess, d, x, y, z, "water", "lava", "bubble_column")
+}
+
+func (s *Server) advanceJavaAirborneMotionOwned(sess *Session, id int32) {
+	x, y, z, _, _, _ := sess.Pos()
+	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
+	gravity := 0.08
+	if ordinary {
+		if e, base, ok := s.attrInstance(&dataEntity{sess: sess}, "gravity"); ok {
+			gravity = sanitizeAttributeValue("gravity", attrValue(base, e.AttrMods["gravity"]))
+		}
+	}
+	s.entities.advancePlayerJumpMotion(id, gravity, ordinary)
+}
+
 // commitPlayerPoseOwned is also the teleport commit seam. It requires ownership
 // and a validated finite pose; movement validation is intentionally separate
 // because privileged teleports may enter blocks.
@@ -194,31 +226,31 @@ func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) 
 	}
 }
 
-func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackGrounded bool, takeoff playerTakeoff, afterPosition func()) {
+func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackBody bool, takeoff playerTakeoff, afterPosition func()) {
 	p.setPosition(pose)
 	if afterPosition != nil {
 		afterPosition()
 	}
 	if p.java != nil && (p.java.dead || p.java.riding.Load() != 0) {
-		trackGrounded, takeoff = false, playerTakeoff{}
+		trackBody, takeoff = false, playerTakeoff{}
 	}
 	if takeoff.exhaustion > 0 {
 		p.java.addExhaustion(takeoff.exhaustion)
 	}
 	if eid := p.entityID.Load(); eid != 0 {
-		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackGrounded, takeoff.impulse)
+		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, takeoff.impulse)
 		e, ok := s.entities.GetPtr(eid)
 		if p.java == nil && ok {
 			// A neutral avatar has no client-side chunk window. Reevaluate
 			// each real viewer so range crossings pair/unpair immediately.
 			s.sessions.Range(func(_, v any) bool { s.evalPair(v.(*Session), e); return true })
 		}
-		// The first grounded absolute establishes the observer base. The
-		// regular tracker can then measure subsequent grounded inputs.
-		if !trackGrounded || !ok || e.groundedPlayerTracker() == nil || !e.wasOnGround {
+		// Establish an absolute base for the first tracked pose and
+		// when takeoff changes the ground state. Later moves can use deltas.
+		if !trackBody || !ok || e.playerBodyTracker() == nil || e.wasOnGround != pose.OnGround || takeoff.impulse[1] > 0 {
 			var motion [3]float64
 			if takeoff.impulse[1] > 0 {
-				motion = s.entities.playerJumpMotion(eid)
+				motion, _ = s.entities.playerJumpMotion(eid)
 			}
 			s.broadcastEntityPositionSync(p.java, eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, pose.OnGround, motion)
 			if ok {
@@ -226,9 +258,9 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 				lastHead := e.lastYHeadB
 				s.latchSyncBaseline(e)
 				e.lastYHeadB = lastHead
-				if trackGrounded {
-					p.java.groundedBodyEntityID = eid
-					p.java.groundedBodyPosition = [3]float64{pose.X, pose.Y, pose.Z}
+				if trackBody {
+					p.java.trackedBodyEntityID = eid
+					p.java.trackedBodyPosition = [3]float64{pose.X, pose.Y, pose.Z}
 				}
 			}
 		}

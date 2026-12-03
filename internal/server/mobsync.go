@@ -529,8 +529,8 @@ func (s *Server) mobMoveSync(e *Entity) {
 	}
 	if sentPos {
 		e.syncPX, e.syncPY, e.syncPZ = sx, sy, sz
-		if owner := e.groundedPlayerTracker(); owner != nil {
-			owner.groundedBodyPosition = [3]float64{e.X, e.Y, e.Z}
+		if owner := e.playerBodyTracker(); owner != nil {
+			owner.trackedBodyPosition = [3]float64{e.X, e.Y, e.Z}
 		}
 	}
 	if sentRot {

@@ -1320,16 +1320,16 @@ func (m *Manager) SetDimension(id int32, dim string) {
 // Update moves an entity, reporting whether it existed. Movers publish
 // the change; the manager only stores it.
 func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, _ bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, false, false, [3]float64{})
+	return m.updatePose(id, x, y, z, yaw, pitch, false, false, false, [3]float64{})
 }
 
 // updatePlayerPose is the explicit authoritative player-record commit path.
 // Generic world simulation cannot reposition a presence-only incarnation.
-func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool, impulse [3]float64) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded, impulse)
+func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackBody, onGround bool, impulse [3]float64) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, true, trackBody, onGround, impulse)
 }
 
-func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool, impulse [3]float64) bool {
+func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackBody, onGround bool, impulse [3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1339,12 +1339,12 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, play
 	e.X, e.Y, e.Z = x, y, z
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
 	if owner := e.javaPlayer; owner != nil {
-		e.updatePlayerTakeoffMotion(&owner.jumpMotion, impulse)
+		e.updatePlayerTakeoffMotion(&owner.jumpMotion, impulse, trackBody && !onGround)
 	}
-	if trackGrounded {
-		e.Grounded = true
-	} else if owner := e.javaPlayer; owner != nil && owner.groundedBodyEntityID == e.ID {
-		owner.groundedBodyEntityID = 0
+	if trackBody {
+		e.Grounded = onGround
+	} else if owner := e.javaPlayer; owner != nil && owner.trackedBodyEntityID == e.ID {
+		owner.trackedBodyEntityID = 0
 		e.Grounded = false
 	}
 	return true
@@ -1371,9 +1371,12 @@ type playerJumpMotion struct {
 	before, after [3]float64
 }
 
-// updatePlayerTakeoffMotion retires the previous pose's impulse and applies
-// a new one. Components owned by a replacement motion keep their values.
-func (e *Entity) updatePlayerTakeoffMotion(jump *playerJumpMotion, impulse [3]float64) {
+// updatePlayerTakeoffMotion retains motion on ordinary airborne moves.
+// Leaving that path restores the components the jump was still controlling.
+func (e *Entity) updatePlayerTakeoffMotion(jump *playerJumpMotion, impulse [3]float64, airborne bool) {
+	if airborne && impulse[1] <= 0 {
+		return
+	}
 	if jump.entityID == e.ID {
 		for i, component := range [...]*float64{&e.MotionX, &e.MotionY, &e.MotionZ} {
 			if *component == jump.after[i] {
@@ -1393,17 +1396,41 @@ func (e *Entity) updatePlayerTakeoffMotion(jump *playerJumpMotion, impulse [3]fl
 	}
 }
 
-func (m *Manager) playerJumpMotion(id int32) [3]float64 {
+func (m *Manager) playerJumpMotion(id int32) ([3]float64, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	e := m.byID[id]
 	if e != nil && e.javaPlayer != nil && e.javaPlayer.jumpMotion.entityID == id {
 		motion := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 		if e.javaPlayer.jumpMotion.after == motion {
-			return motion
+			return motion, true
 		}
 	}
-	return [3]float64{}
+	return [3]float64{}, false
+}
+
+// advancePlayerJumpMotion applies air drag and gravity to the server's
+// motion. The player record still takes its position from accepted input.
+func (m *Manager) advancePlayerJumpMotion(id int32, gravity float64, ordinary bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil || e.javaPlayer.jumpMotion.entityID != id {
+		return
+	}
+	owner := e.javaPlayer
+	jump := &owner.jumpMotion
+	if !ordinary || jump.after != [3]float64{e.MotionX, e.MotionY, e.MotionZ} {
+		e.updatePlayerTakeoffMotion(jump, [3]float64{}, false)
+		owner.trackedBodyEntityID = 0
+		return
+	}
+	const horizontalDrag = float64(float32(0.91))
+	const verticalDrag = float64(float32(0.98))
+	e.MotionX *= horizontalDrag
+	e.MotionY = (e.MotionY - gravity) * verticalDrag
+	e.MotionZ *= horizontalDrag
+	jump.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 }
 
 // Damage applies damage to a living entity: the hit lands fully
@@ -1750,8 +1777,8 @@ func encodeSpawn(e *Entity) []byte {
 	x, y, z := e.X, e.Y, e.Z
 	vx, vy, vz := float64(e.VX)/8000, float64(e.VY)/8000, float64(e.VZ)/8000
 	xRot, yRot, head := angleByte(e.Pitch), angleByte(e.Yaw), angleByte(e.HeadYaw)
-	if owner := e.groundedPlayerTracker(); owner != nil {
-		base := owner.groundedBodyPosition
+	if owner := e.playerBodyTracker(); owner != nil {
+		base := owner.trackedBodyPosition
 		x, y, z = base[0], base[1], base[2]
 		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
 		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB

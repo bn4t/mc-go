@@ -2,9 +2,9 @@ package server
 
 import "mc-go/internal/protocol"
 
-func (e *Entity) groundedPlayerTracker() *Session {
+func (e *Entity) playerBodyTracker() *Session {
 	owner := e.javaPlayer
-	if owner != nil && owner.groundedBodyEntityID == e.ID && e.syncInit && owner.riding.Load() == 0 {
+	if owner != nil && owner.trackedBodyEntityID == e.ID && e.syncInit && owner.riding.Load() == 0 {
 		return owner
 	}
 	return nil
@@ -18,8 +18,8 @@ func (e *Entity) groundedPlayerTracker() *Session {
 // zero-delta move_entity_pos, then forced tickCount%60 zero-delta
 // periodics every 60 ticks, and one entity_position_sync once
 // teleportDelay passes 400 gate-opens (401 × interval 2 = 802 ticks
-// after the last absolute). The 776 grounded path sends ordinary motion
-// through this pass once an absolute has established its observer base.
+// after the last absolute). Ordinary 776 movement uses this pass once
+// an absolute has established the observer base.
 // Immediate position updates re-latch the base in the movement path.
 //
 // Riders keep the head-only half: mc-go seats a riding player through
@@ -49,6 +49,9 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		}
 		e.SyncCount++
 		return
+	}
+	if !e.Grounded && e.playerBodyTracker() != nil {
+		s.advanceJavaAirborneMotionOwned(sess, e.ID)
 	}
 	s.mobSyncFlush(e)
 }

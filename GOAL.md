@@ -143,6 +143,8 @@ the documentation in the same change as the behavior it describes.
       head rotation on accepted grounded protocol 776 player moves.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion and observer velocity order on ordinary supported takeoffs.
+      `TestPlayerAirborneFrameParity` checks motion across player frames and
+      the next accepted position while the world clock is frozen.
       `TestActorMovementStatsParity` checks actor-mode movement exhaustion and
       distance counters against contrasting world defaults.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
@@ -26932,3 +26934,21 @@ The candidate uses the exact `a73da05` archive with verified overlays.
 Receipts under `/workspace/mcgo-tools/player-takeoff-verification.lb612T`
 have manifest SHA-256
 `446c31e130ceee49f8c5c00c99669244a6cc35c0799a7ab6a321eba20c155a47`.
+
+## Slice — carry ordinary airborne motion across accepted movement (2026-12-03)
+
+- **Measured** With world time frozen, Java 26.2 applied gravity and drag on each observed player frame. After the next accepted Move Position the player kept the resulting velocity and observers received the relative position delta `[0, 820, 0]`. Go held its launch velocity during those frames, then cleared it and sent an absolute update.
+- **Implemented** Advance the tracked takeoff velocity on player frames during ordinary air travel. Retain it across accepted airborne position updates and use the body tracker's established base for relative movement.
+- **Pinned** `TestPlayerAirborneFrameParity` checks exact sampled velocity changes, accepted positions, the relative tracker body and the separate frozen world time. It passed under race on both endpoints along with takeoff, grounded movement and collision controls. Both pairing cases and two neutral-avatar behavior checks also passed under race.
+
+The exact `bfc5f9f` observation is under
+`/workspace/mcgo-tools/airborne-frame-observer.Q1Z17i/verification`,
+manifest SHA-256 `a4e384dacedd6522eedf32c7d0e74d9281ba94056d29e5ed405b839b011211fb`.
+The exact `ffd2172` archive and verified overlays are under
+`/workspace/mcgo-tools/airborne-continuation-verification.sPyq6o`.
+The wire manifest SHA-256 is
+`eb12216bccd45862a67c6c35c5dbf81ec1063b97fd784aa5af57548820bad70c`.
+The unit manifest SHA-256 is
+`9085f42bd1207b945cd76fc0134c426d66c6a91f529012d03d5fbda862ad1ba6`.
+Standing support and landing velocity, fluid transitions and special
+flight retain separate coverage gaps.
