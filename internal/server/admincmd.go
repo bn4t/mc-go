@@ -381,11 +381,14 @@ func (s *Server) disconnectWithComponent(sess *Session, c component) {
 
 // profileBanLocked selects the admission identity while banMu is held.
 func (s *Server) profileBanLocked(profile player.Profile, sess *Session) (profileBanReason, bool) {
+	bans, key := s.bannedNames, profile.Name
 	if sess != nil && s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
-		ban, banned := s.bannedUUIDs[DashUUID(profile.UUID)]
-		return ban, banned
+		bans, key = s.bannedUUIDs, DashUUID(profile.UUID)
 	}
-	ban, banned := s.bannedNames[profile.Name]
+	ban, banned := bans[key]
+	if banned && s.pruneExpiredProfileBans() {
+		ban, banned = bans[key]
+	}
 	return ban, banned
 }
 
@@ -416,7 +419,12 @@ func (s *Server) loginBanReasons(sess *Session, deferIPBan bool) (beforeWhitelis
 		}
 		return `{"translate":"` + profileBanTranslation + `","with":[` + argument + `]}`, ""
 	}
-	if reason, ok := s.bannedIPs[sessionIP(sess)]; ok {
+	ip := sessionIP(sess)
+	reason, addressBanned := s.bannedIPs[ip]
+	if addressBanned && s.pruneExpiredIPBans() {
+		reason, addressBanned = s.bannedIPs[ip]
+	}
+	if addressBanned {
 		const prefix = `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[`
 		argument := jsonString(reason)
 		if deferIPBan {

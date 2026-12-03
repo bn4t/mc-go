@@ -87,6 +87,8 @@ the documentation in the same change as the behavior it describes.
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
       literal Login reason at both occupancy levels.
+      `TestJavaLoginBanExpiryParity` checks expired and permanent profile
+      and IPv4 bans at Login and the unchanged persisted files.
       `TestHeldConfigurationWhitelistParity` checks current membership and
       the configured operator UUID when a held connection returns to Play.
       `TestHeldConfigurationProfileBanParity` checks literal and default
@@ -25582,7 +25584,7 @@ The native and unchanged Go probes and candidate receipts are under
 `/workspace/mcgo-tools/java-login-ip-ban.MTk7Fs`, candidate manifest SHA-256
 `5a25f37177dd4c980eac89f4df91787e101d8e6653f74c0664a47803dd4f5ecd`.
 The probe covers custom IPv4 reasons in offline 776 Login with an active
-whitelist. IP-ban defaults, expiry, IPv6, whitelist-off ordering and
+whitelist. IP-ban defaults, IPv6, whitelist-off ordering and
 Configuration-stage address checks remain open.
 
 ```sh
@@ -25658,4 +25660,25 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(LoginVersionRejectionParity|LoginBodyFramingParity|TransferHandshakeParity|MixedJavaProtocolSharedWorld)$'
+```
+
+## Slice — honor expiry in profile and IP ban lookups (2026-12-03)
+
+- **Measured** Java 26.2 denied the permanent profile and IPv4 controls and admitted their expired peers after pruning the corresponding lists in memory. Both JSON files retained their rows on disk. Unchanged Go denied the expired profiles and addresses. With a fresh list and an expired entry first, Java briefly closed the connection before any Login packet, then admitted a retry.
+- **Implemented** Track the earliest parsed expiry for each saved list and prune due records and indexes under the ban lock during lookup. Admit an expired entry from the first attempt. Missing and malformed expiry values retain their earlier indefinite behavior. Lookup preserves the files on disk.
+- **Pinned** `TestJavaLoginBanExpiryParity` compares the permanent-first path against Java, checks Go first-attempt admission after expiry, and verifies retained file bytes. It passed under race. The unit pin checks expired-row removal, the retained future and legacy records, list isolation and both files.
+
+The native and unchanged Go baselines are under
+`/workspace/mcgo-tools/java-login-ban-expiry.ijNzOF`, expired-first manifest
+SHA-256 `9f12e2fb631b5f9527ea60468819575eee032bd00b73cf01dd54aadc2318e3ce`.
+The combined archive passed six wire and three internal tests under race,
+along with build, both vet modes and both blackbox compile modes. Its
+receipts are under `/workspace/mcgo-tools/integrated-ban-expiry.DiWN1F`,
+manifest SHA-256 `39e9d74e1a3acd12eacb463dc2e456f428ceefb8007f6588e4972227f3820b13`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestJavaLoginBanExpiryParity$'
 ```

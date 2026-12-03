@@ -613,6 +613,8 @@ Play Disconnect.
 
 Profile bans use the custom text or translated default at Login, including
 after restart. The ban file omits the reason for a default ban.
+Dated profile and IP bans take effect until their saved expiry. A lookup
+prunes expired entries from live admission policy and preserves the ban file.
 
 Offline 26.2 Java connections use the profile UUID for profile bans and
 whitelist membership at Login and when entering Play. A matching configured

@@ -65,11 +65,10 @@ func TestPlayerLifecycleRejectedJavaHasNoReservationOrLeave(t *testing.T) {
 func TestProfileBanAdmissionIdentityScope(t *testing.T) {
 	bannedUUID := offlineUUID("OldBanName")
 	s := &Server{
-		bannedNames: map[string]profileBanReason{"OldBanName": {useDefault: true}},
-		bansList:    []adminBanEntry{{UUID: DashUUID(bannedUUID), Name: "OldBanName"}},
+		bansList: []adminBanEntry{{UUID: DashUUID(bannedUUID), Name: "OldBanName"}},
 	}
 	s.banMu.Lock()
-	s.rebuildBannedUUIDs()
+	s.rebuildProfileBans()
 	s.banMu.Unlock()
 	wrongUUID := player.Profile{Name: "OldBanName", UUID: offlineUUID("DifferentAccount")}
 	staleName := player.Profile{Name: "NewBanName", UUID: bannedUUID}

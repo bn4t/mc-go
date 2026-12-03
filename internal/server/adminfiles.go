@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type adminBanEntry struct {
 	Source  string  `json:"source"`
 	Expires string  `json:"expires"`
 	Reason  *string `json:"reason,omitempty"`
+	expiry  time.Time
 }
 
 func (e adminBanEntry) profileReason() profileBanReason {
@@ -50,11 +52,32 @@ type adminIPBanEntry struct {
 	Source  string `json:"source"`
 	Expires string `json:"expires"`
 	Reason  string `json:"reason"`
+	expiry  time.Time
 }
+
+const adminTimeLayout = "2006-01-02 15:04:05 -0700"
 
 // adminStamp renders created the way vanilla's ban entries do.
 func adminStamp(t time.Time) string {
-	return t.Format("2006-01-02 15:04:05 -0700")
+	return t.Format(adminTimeLayout)
+}
+
+func adminBanExpiry(value string) time.Time {
+	if value == "" || value == "forever" {
+		return time.Time{}
+	}
+	parsed, err := time.Parse(adminTimeLayout, value)
+	if err != nil {
+		return time.Time{}
+	}
+	return parsed
+}
+
+func earlierBanExpiry(earliest, expiry time.Time) time.Time {
+	if !expiry.IsZero() && (earliest.IsZero() || expiry.Before(earliest)) {
+		return expiry
+	}
+	return earliest
 }
 
 // writeAdminFile writes one file under ServerDir, pretty-printed like
@@ -118,23 +141,18 @@ func (s *Server) LoadAdminFiles() error {
 	if err := read("banned-ips.json", &ips); err != nil {
 		return err
 	}
+	for i := range bans {
+		bans[i].expiry = adminBanExpiry(bans[i].Expires)
+	}
+	for i := range ips {
+		ips[i].expiry = adminBanExpiry(ips[i].Expires)
+	}
 	s.banMu.Lock()
 	s.setWhitelistEntries(wl)
-	if s.bannedNames == nil {
-		s.bannedNames = map[string]profileBanReason{}
-	}
-	for _, e := range bans {
-		s.bannedNames[e.Name] = e.profileReason()
-	}
 	s.bansList = bans
-	s.rebuildBannedUUIDs()
-	if s.bannedIPs == nil {
-		s.bannedIPs = map[string]string{}
-	}
-	for _, e := range ips {
-		s.bannedIPs[e.IP] = e.Reason
-	}
+	s.rebuildProfileBans()
 	s.ipBansList = ips
+	s.rebuildIPBans()
 	s.banMu.Unlock()
 	return nil
 }
@@ -249,8 +267,7 @@ func (s *Server) reloadWhitelist() {
 	}
 }
 
-// banListAdd/banListDel keep the banned-players list in vanilla order
-// (banMu held); the name-keyed reason map is updated by the caller.
+// banListAdd and banListDel update the ordered profile-ban rows under banMu.
 func (s *Server) banListAdd(name string, reason *string, source string) {
 	for _, e := range s.bansList {
 		if e.Name == name {
@@ -279,19 +296,28 @@ func (s *Server) banListDel(name string) {
 	s.saveBanList()
 }
 
-// rebuildBannedUUIDs derives the offline 776 admission index from the saved
-// rows. Rebuilding keeps other entries for the same UUID after a name-based
-// pardon. The caller holds banMu.
-func (s *Server) rebuildBannedUUIDs() {
-	uuids := make(map[string]profileBanReason, len(s.bansList))
-	for _, entry := range s.bansList {
-		uuids[strings.ToLower(entry.UUID)] = entry.profileReason()
+// rebuildProfileBans refreshes both identity indexes and the earliest expiry.
+// The caller holds banMu. Keep the map instances for an in-progress lookup.
+func (s *Server) rebuildProfileBans() {
+	if s.bannedNames == nil {
+		s.bannedNames = make(map[string]profileBanReason, len(s.bansList))
 	}
-	s.bannedUUIDs = uuids
+	if s.bannedUUIDs == nil {
+		s.bannedUUIDs = make(map[string]profileBanReason, len(s.bansList))
+	}
+	clear(s.bannedNames)
+	clear(s.bannedUUIDs)
+	s.nextProfileBanExpiry = time.Time{}
+	for _, entry := range s.bansList {
+		reason := entry.profileReason()
+		s.bannedNames[entry.Name] = reason
+		s.bannedUUIDs[strings.ToLower(entry.UUID)] = reason
+		s.nextProfileBanExpiry = earlierBanExpiry(s.nextProfileBanExpiry, entry.expiry)
+	}
 }
 
 func (s *Server) saveBanList() {
-	s.rebuildBannedUUIDs()
+	s.rebuildProfileBans()
 	out := append([]adminBanEntry(nil), s.bansList...)
 	adminFilesOrder(out, func(e adminBanEntry) string { return e.UUID })
 	s.writeAdminFile("banned-players.json", out)
@@ -310,9 +336,7 @@ func (s *Server) ipBanListAdd(ip, reason, source string) {
 		Expires: "forever",
 		Reason:  reason,
 	})
-	out := append([]adminIPBanEntry(nil), s.ipBansList...)
-	adminFilesOrder(out, func(e adminIPBanEntry) string { return e.IP })
-	s.writeAdminFile("banned-ips.json", out)
+	s.saveIPBanList()
 }
 
 func (s *Server) ipBanListDel(ip string) {
@@ -323,9 +347,52 @@ func (s *Server) ipBanListDel(ip string) {
 		}
 	}
 	s.ipBansList = append([]adminIPBanEntry(nil), keep...)
+	s.saveIPBanList()
+}
+
+func (s *Server) rebuildIPBans() {
+	if s.bannedIPs == nil {
+		s.bannedIPs = make(map[string]string, len(s.ipBansList))
+	}
+	clear(s.bannedIPs)
+	s.nextIPBanExpiry = time.Time{}
+	for _, entry := range s.ipBansList {
+		s.bannedIPs[entry.IP] = entry.Reason
+		s.nextIPBanExpiry = earlierBanExpiry(s.nextIPBanExpiry, entry.expiry)
+	}
+}
+
+func (s *Server) saveIPBanList() {
+	s.rebuildIPBans()
 	out := append([]adminIPBanEntry(nil), s.ipBansList...)
 	adminFilesOrder(out, func(e adminIPBanEntry) string { return e.IP })
 	s.writeAdminFile("banned-ips.json", out)
+}
+
+// Ban lookups prune due entries in memory. An admin list mutation writes
+// the new rows to disk through saveBanList or saveIPBanList.
+func (s *Server) pruneExpiredProfileBans() bool {
+	now := time.Now()
+	if s.nextProfileBanExpiry.IsZero() || !s.nextProfileBanExpiry.Before(now) {
+		return false
+	}
+	s.bansList = slices.DeleteFunc(s.bansList, func(entry adminBanEntry) bool {
+		return !entry.expiry.IsZero() && entry.expiry.Before(now)
+	})
+	s.rebuildProfileBans()
+	return true
+}
+
+func (s *Server) pruneExpiredIPBans() bool {
+	now := time.Now()
+	if s.nextIPBanExpiry.IsZero() || !s.nextIPBanExpiry.Before(now) {
+		return false
+	}
+	s.ipBansList = slices.DeleteFunc(s.ipBansList, func(entry adminIPBanEntry) bool {
+		return !entry.expiry.IsZero() && entry.expiry.Before(now)
+	})
+	s.rebuildIPBans()
+	return true
 }
 
 func (s *Server) usesOfflineUUIDAdmission(protocol int32) bool {

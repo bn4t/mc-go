@@ -1540,6 +1540,9 @@ preparation. At that boundary, the simulation owner checks profile bans,
 whitelist membership and capacity in that order. A configured operator UUID
 passes the whitelist check. Refusals use the corresponding Play Disconnect
 reason. Profile bans carry the custom reason or the translated default.
+Saved ban expiry times are parsed on load. A matching lookup prunes due
+rows and rebuilds their indexes under the ban lock before making the
+admission decision. Lookup leaves the persisted files untouched.
 Offline 26.2 Java Login and Play admission use the current profile UUID
 for profile bans and whitelist membership. A matching configured operator
 UUID passes the whitelist checks. With the offline 26.2 whitelist active,

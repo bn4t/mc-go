@@ -318,14 +318,16 @@ type Server struct {
 	opsList []adminOpEntry
 
 	// banMu guards ban and whitelist indexes and their persisted list order.
-	banMu         sync.Mutex
-	bannedNames   map[string]profileBanReason
-	bannedUUIDs   map[string]profileBanReason
-	bannedIPs     map[string]string
-	whitelisted   map[string]bool
-	whitelistList []adminWLEntry
-	bansList      []adminBanEntry
-	ipBansList    []adminIPBanEntry
+	banMu                sync.Mutex
+	bannedNames          map[string]profileBanReason
+	bannedUUIDs          map[string]profileBanReason
+	bannedIPs            map[string]string
+	whitelisted          map[string]bool
+	whitelistList        []adminWLEntry
+	bansList             []adminBanEntry
+	ipBansList           []adminIPBanEntry
+	nextProfileBanExpiry time.Time
+	nextIPBanExpiry      time.Time
 
 	whitelistedUUIDs map[string]struct{} // rebuilt from whitelistList under banMu
 
