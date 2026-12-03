@@ -25467,6 +25467,10 @@ The exact input, baseline and tagged race candidate are under
 `12965dc7a2ff9969b19e8fe80a1e20489247e5cd5d931d4c3955faaa1966013e`.
 The candidate log SHA-256 was
 `086ec3cadef1c7d534a94285b45aeec46df2f2d77e0fda64a25484b0d19032df`.
+The committed archive passed build, default and tagged vet and compilation,
+and the protocol, NBT, conformance and API tests. Its receipts are under
+`/workspace/mcgo-tools/current-static.yptWd9`, manifest SHA-256
+`111e05f68baa2abe44f53c5d9fbad5a67abb223c0fc2040618351ec123ace94b`.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
