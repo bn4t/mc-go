@@ -36,7 +36,7 @@ func rideTameObserve(t *testing.T, tag, addr string, temper int) rideTameResult 
 	// drainChunkWindow here: a second reader splits the packet
 	// stream and starves both sides.
 	sink := newChatSinkTP(pr, pw)
-	sink.cap = 1 << 20
+	sink.setCaptureLimit(1 << 20)
 	time.Sleep(400 * time.Millisecond)
 
 	sendCommand(t, pw, "kill @e[type=minecraft:horse]")

@@ -180,6 +180,13 @@ func newChatSinkPositionMode(pr *protocol.Reader, pw *protocol.Writer, confirmTP
 }
 
 // take returns and clears the chat seen so far.
+// setCaptureLimit synchronizes changes with the reader's packet capture.
+func (s *chatSink) setCaptureLimit(limit int) {
+	s.mu.Lock()
+	s.cap = limit
+	s.mu.Unlock()
+}
+
 func (s *chatSink) take() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -59,7 +59,7 @@ func TestIceDigMeltParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 

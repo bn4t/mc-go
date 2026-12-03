@@ -49,7 +49,7 @@ func TestSpawnProtectionParity(t *testing.T) {
 		defer vc.Close()
 		_ = vc.SetDeadline(time.Time{})
 		sink := newChatSinkTP(vpr, vpw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		_ = vpw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		time.Sleep(2 * time.Second)
 		sendCommand(t, apw, "gamemode survival Visitor")

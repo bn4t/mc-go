@@ -486,7 +486,7 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 	} {
 		c, pr, pw := joinPlayBlackbox(t, tg.addr, "DeflH")
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendClientInformationVD(t, pw, 24)
 		sendCommand(t, pw, "tp @s 0 -59 0 0 0")
 		dataGetLine(t, sink, pw, "@s", "Pos")

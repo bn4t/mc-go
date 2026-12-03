@@ -54,7 +54,7 @@ func TestSpawnerParity(t *testing.T) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sendCommand(t, pw, "tick freeze")
 		sendCommand(t, pw, "gamerule random_tick_speed 0")

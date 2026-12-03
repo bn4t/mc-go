@@ -87,7 +87,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		// P must be admitted before Q joins, or P can miss Q's join
 		// broadcast entirely. A receipt from Q alone cannot establish it.
 		sendCommand(t, pw, `tellraw P "AdminTagIssuerReady"`)
@@ -97,7 +97,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		_ = c2.SetDeadline(time.Time{})
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSink(pr2, pw2)
-		sink2.cap = 1 << 20
+		sink2.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, `tellraw Q "AdminTagTargetReady"`)
 		_ = waitForMarker(t, sink2, "AdminTagTargetReady", 15*time.Second)
 		sendCommand(t, pw, `tellraw P "AdminTagReady"`)
@@ -254,7 +254,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		_ = observer.SetDeadline(time.Time{})
 		_ = wo.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		observed := newChatSink(ro, wo)
-		observed.cap = 1 << 20
+		observed.setCaptureLimit(1 << 20)
 		// Explicitly admit the observer as an operator on both servers;
 		// default harness permissions differ and cannot pin admin echoes.
 		sendCommand(t, pw, "op R")

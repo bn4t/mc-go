@@ -321,7 +321,7 @@ func TestBucketMobNameParity(t *testing.T) {
 		c, pr, pw := joinPlayBlackbox(t, addr, "NameBucket")
 		defer c.Close()
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		sendCommand(t, pw, "gamerule doMobSpawning false")
 		sendCommand(t, pw, "tick freeze")
 		sendCommand(t, pw, "tp @s 31.5 -60 32.5 90 0")
@@ -607,7 +607,7 @@ func TestBucketStructuredNameParity(t *testing.T) {
 			}
 		}
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		waitStep := func(before int64) []string {
 			t.Helper()
 			deadline := time.Now().Add(10 * time.Second)
@@ -1157,7 +1157,7 @@ func TestBucketStructuredNameIngressParity(t *testing.T) {
 	for _, leg := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		c, pr, pw := joinPlayBlackbox(t, leg.addr, "IngressBucket")
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		for _, cmd := range []string{"gamerule doMobSpawning false", "tick freeze", "tp @s 31.5 -60 32.5 90 0", "say INGRESS_READY"} {
 			sendCommand(t, pw, cmd)
 		}
@@ -1881,7 +1881,7 @@ func TestCreativeFullMobBucketParity(t *testing.T) {
 		c, pr, pw := joinPlayBlackbox(t, addr, "FullBucket")
 		defer c.Close()
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		for _, cmd := range []string{
 			"gamerule doMobSpawning false",
 			"tick freeze",
@@ -2090,7 +2090,7 @@ func TestCreativeDuplicateNamedMobBucketParity(t *testing.T) {
 			}
 		}
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		for _, cmd := range []string{"gamerule doMobSpawning false", "tick freeze", "tp @s 31.5 -60 32.5 90 0", "say DUP_POSITION"} {
 			sendCommand(t, pw, cmd)
 		}

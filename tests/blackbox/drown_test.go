@@ -45,7 +45,7 @@ func TestMobDrownParity(t *testing.T) {
 			awaitPlayReadyBlackbox(t, s.label, c, pr, pw)
 			sendClientInformation(t, pw)
 			sink := newChatSinkTP(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			collect := func(marker string) []string {
 				var lines []string
 				deadline := time.Now().Add(15 * time.Second)
@@ -226,7 +226,7 @@ func TestAirSupplyRestoreParity(t *testing.T) {
 			defer c.Close()
 			sendClientInformation(t, pw)
 			sink := newChatSink(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			time.Sleep(400 * time.Millisecond)
 			sendCommand(t, pw, "gamerule do_mob_spawning false")
 			sendCommand(t, pw, "kill @e[type=!minecraft:player]")

@@ -149,7 +149,7 @@ func TestRedstoneParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -336,7 +336,7 @@ func TestRedstoneWireParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -518,7 +518,7 @@ func TestRepeaterParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -683,7 +683,7 @@ func TestComparatorParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -940,7 +940,7 @@ func TestPistonParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -1089,7 +1089,7 @@ func TestPoweredRailChainParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -1181,7 +1181,7 @@ func TestTorchBurnoutParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -1347,7 +1347,7 @@ func TestObserverParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -1516,7 +1516,7 @@ func TestDispenserDropperParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -1717,7 +1717,7 @@ func TestDispenseProjectileParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		var out []string
@@ -2034,7 +2034,7 @@ func TestDispenseBehaviorParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		// Spawn sits ~100 blocks from the fixture rows — hover the probe
 		// client over their middle so every cell lands inside the loaded
 		// chunk ring (otherwise edge cells silently refuse setblock).

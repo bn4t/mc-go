@@ -117,7 +117,7 @@ func TestEntParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		// The join's spawn SyncPos (teleport id 1) is the first
 		// position sync on the stream; mc-go's whole join bundle can
 		// land later than any fixed budget (measured on this host:

@@ -75,7 +75,7 @@ func TestWaterCurrentPushParity(t *testing.T) {
 			defer c.Close()
 			sendClientInformation(t, pw)
 			sink := newChatSink(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			time.Sleep(400 * time.Millisecond)
 			sendCommand(t, pw, "gamerule spawn_mobs false")
 			sendCommand(t, pw, "kill @e[type=!minecraft:player]")

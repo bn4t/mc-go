@@ -173,7 +173,7 @@ func TestMobHurtDeathSoundParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 22
+		sink.setCaptureLimit(1 << 22)
 		time.Sleep(400 * time.Millisecond)
 		for _, cmd := range []string{
 			"gamemode creative @s",
@@ -290,9 +290,9 @@ func TestPlayerHurtSoundParity(t *testing.T) {
 		_ = pw1.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sinkP := newChatSink(pr1, pw1)
-		sinkP.cap = 1 << 22
+		sinkP.setCaptureLimit(1 << 22)
 		sinkQ := newChatSink(pr2, pw2)
-		sinkQ.cap = 1 << 22
+		sinkQ.setCaptureLimit(1 << 22)
 		time.Sleep(600 * time.Millisecond)
 		for _, cmd := range []string{
 			"gamemode survival P", "gamemode spectator Q",
@@ -368,7 +368,7 @@ func TestGuardianWaterVoiceParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 22
+		sink.setCaptureLimit(1 << 22)
 		time.Sleep(500 * time.Millisecond)
 		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
 		sendCommand(t, pw, "gamemode spectator P")

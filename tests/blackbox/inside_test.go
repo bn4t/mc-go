@@ -209,7 +209,7 @@ func TestInsideEffectsParity(t *testing.T) {
 			defer ca.Close()
 			awaitPlayReadyBlackbox(t, s.addr, ca, pra, pwA)
 			sink := newChatSinkTP(pra, pwA)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			collect := func(marker string) []string {
 				var lines []string
 				deadline := time.Now().Add(15 * time.Second)

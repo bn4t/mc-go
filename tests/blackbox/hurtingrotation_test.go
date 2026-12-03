@@ -137,7 +137,7 @@ func TestHurtingRotationParity(t *testing.T) {
 	} {
 		c, pr, pw := joinPlayBlackbox(t, tg.addr, "HR")
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendClientInformation(t, pw)
 		time.Sleep(300 * time.Millisecond)
 		sendCommand(t, pw, "tp @s 10 -40 0 0 0")

@@ -101,7 +101,7 @@ func TestWorldCmdParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, "say WORLD_COMMAND_READY")
 		waitForExactSayBB(t, sink, "WORLD_COMMAND_READY", 10*time.Second)
 		var out [][]string

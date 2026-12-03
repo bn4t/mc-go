@@ -137,6 +137,8 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   bounds plus displacement/velocity relations. Observe the exact first tick;
   unrelated random samples and accumulated impulses are not exact parity pins.
 - Capture filters must explicitly retain large packets relevant to a probe.
+  Use `setCaptureLimit` to change the limit on a running chat sink, or set
+  it while holding the sink mutex for a coordinated capture edit.
   Advancement tab updates can exceed 4 KiB; decode runtime definitions and
   assert meaningful counts before comparing geometry or progress.
 - For item-on-block interactions, verify default block/menu priority as well

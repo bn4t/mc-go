@@ -120,7 +120,7 @@ func TestStructuredBucketChestRestartParity(t *testing.T) {
 					defer conn.Close()
 					opening := awaitPlayReadyBlackbox(t, kind, conn, pr, pw)
 					sink := newChatSinkTP(pr, pw)
-					sink.cap = 1 << 20
+					sink.setCaptureLimit(1 << 20)
 					arenaChunk := false
 					noteChunk := func(data []byte) {
 						r := protocol.NewPacketReader(data)

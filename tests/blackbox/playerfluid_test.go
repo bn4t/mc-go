@@ -29,7 +29,7 @@ func TestPlayerFluidParity(t *testing.T) {
 			defer c.Close()
 			awaitPlayReadyBlackbox(t, s.addr, c, pr, pw)
 			sink := newChatSinkTP(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			var captured []string
 			collect := func(marker string) []string {
 				var lines []string

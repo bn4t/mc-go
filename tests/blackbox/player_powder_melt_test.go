@@ -18,7 +18,7 @@ func TestPlayerBurningPowderMeltParity(t *testing.T) {
 			defer c.Close()
 			awaitPlayReadyBlackbox(t, leg.addr, c, pr, pw)
 			sink := newChatSinkTP(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			collect := func(marker string) []string {
 				var lines []string
 				until := time.Now().Add(15 * time.Second)

@@ -99,7 +99,7 @@ func TestPufferfishParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		sendCommand(t, pw, "gamerule doMobSpawning false")
 		time.Sleep(200 * time.Millisecond)

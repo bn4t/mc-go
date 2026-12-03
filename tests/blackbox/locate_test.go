@@ -42,7 +42,7 @@ func TestLocateParity(t *testing.T) {
 			c, pr, pw = joinPlayQuiet(t, addr, "P")
 			_ = c.SetDeadline(time.Time{})
 			sink = newChatSink(pr, pw)
-			sink.cap = 1 << 20
+			sink.setCaptureLimit(1 << 20)
 			time.Sleep(2 * time.Second)
 		}
 		rejoin()

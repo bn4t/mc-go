@@ -93,7 +93,7 @@ func runXpScript(t *testing.T, addr, name string) []string {
 	defer c2.Close()
 	sink := newChatSink(pr, pw)
 	_ = newChatSink(pr2, pw2)
-	sink.cap = 1 << 20
+	sink.setCaptureLimit(1 << 20)
 	time.Sleep(2 * time.Second)
 	sink.take()
 

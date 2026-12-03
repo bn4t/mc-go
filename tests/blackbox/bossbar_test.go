@@ -81,7 +81,7 @@ func TestBossbarParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, "say BOSSBAR_READY")
 		waitForExactSayBB(t, sink, "BOSSBAR_READY", 20*time.Second)
 		var out [][]string

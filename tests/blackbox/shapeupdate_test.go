@@ -116,7 +116,7 @@ func TestShapeUpdateParity(t *testing.T) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
 			t.Fatal(err)
 		}

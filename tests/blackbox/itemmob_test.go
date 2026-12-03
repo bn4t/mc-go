@@ -65,7 +65,7 @@ func TestItemMobParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, "say ITEM_MOB_READY")
 		waitForExactSayBB(t, sink, "ITEM_MOB_READY", 15*time.Second)
 		var out [][]string
@@ -127,7 +127,7 @@ func TestMobWeaponWearParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		// Armor 30 shaves husk hits to ~0.5 so the player stays alive
 		// and in reach; cramming off so the slime swarm can't kill
@@ -191,7 +191,7 @@ func TestMobBodyArmorParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		for _, cmd := range []string{
 			"summon minecraft:wolf 4.5 -60 4.5 {NoAI:1b}",
@@ -282,7 +282,7 @@ func TestWolfArmorFeedbackParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		for _, cmd := range []string{
 			// Sounds only ship within 16*vol of the position — pin the
@@ -410,7 +410,7 @@ func TestHelmetWearParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		sendCommand(t, pw, "gamemode survival @s")
 		sendCommand(t, pw, "item replace entity @s armor.head with minecraft:leather_helmet")
@@ -488,7 +488,7 @@ func TestBreachParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		sendCommand(t, pw, "gamemode creative @s")
 		time.Sleep(300 * time.Millisecond)

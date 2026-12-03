@@ -38,7 +38,7 @@ func equineBreedObserve(t *testing.T, tag, addr string, lane breedLane) breedRes
 	c, pr, pw := joinPlayBlackbox(t, addr, "P")
 	defer c.Close()
 	sink := newChatSinkTP(pr, pw)
-	sink.cap = 1 << 20
+	sink.setCaptureLimit(1 << 20)
 	time.Sleep(400 * time.Millisecond)
 
 	for _, ty := range []string{lane.momType, lane.paType, lane.babyType} {
@@ -274,7 +274,7 @@ func camelFeedObserve(t *testing.T, tag, addr string, lane camelFeedLane) (heart
 	c, pr, pw := joinPlayBlackbox(t, addr, "P")
 	defer c.Close()
 	sink := newChatSinkTP(pr, pw)
-	sink.cap = 1 << 20
+	sink.setCaptureLimit(1 << 20)
 	time.Sleep(400 * time.Millisecond)
 
 	for _, ty := range []string{"camel", "camel_husk"} {

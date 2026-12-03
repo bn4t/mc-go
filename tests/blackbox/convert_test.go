@@ -247,7 +247,7 @@ func TestConvertCarryParity(t *testing.T) {
 			ca, pra, pwA, _ := joinPlayEid(t, s.addr, "CV")
 			defer ca.Close()
 			sink := newChatSinkTP(pra, pwA)
-			sink.cap = 1 << 20 // full entity NBT replies are >4KB
+			sink.setCaptureLimit(1 << 20) // full entity NBT replies are >4KB
 			sendCommand(t, pwA, "tp CV 0.5 -60 0.5")
 
 			// Piglin → zombified_piglin after 300 overworld ticks.

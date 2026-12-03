@@ -63,7 +63,7 @@ func TestAgeableMetaParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
 		time.Sleep(1400 * time.Millisecond)

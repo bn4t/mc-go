@@ -67,7 +67,7 @@ func TestLocateStructureParity(t *testing.T) {
 		c, pr, pw := joinPlayBlackbox(t, addr, "LocateProbe")
 		defer c.Close()
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		var out []string
 		for i, cmd := range cmds {
 			sink.take()

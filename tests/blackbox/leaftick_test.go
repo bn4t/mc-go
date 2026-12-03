@@ -121,7 +121,7 @@ func TestLeafDecayParity(t *testing.T) {
 		// use_item_on without it is dropped whole.
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		sink.take()
 		for _, cmd := range setup {

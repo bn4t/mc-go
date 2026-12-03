@@ -266,7 +266,7 @@ func TestAttrSavePackParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(500 * time.Millisecond)
 		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
 		sendCommand(t, pw, "gamerule do_mob_spawning false")

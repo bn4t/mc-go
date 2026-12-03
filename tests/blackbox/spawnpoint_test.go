@@ -90,7 +90,7 @@ func TestSpawnCommandParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(400 * time.Millisecond)
 		// Drain the join burst through a command barrier so a delayed
 		// default-spawn packet cannot be attributed to the first command.

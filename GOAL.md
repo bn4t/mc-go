@@ -26328,3 +26328,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=4m \
   -run '^TestAdvancementSelectorNamespaceParity$'
 ```
+
+## Slice — synchronize blackbox chat capture limits (2026-12-03)
+
+- **Measured** The integrated race run reported the capture goroutine reading the packet limit while the Data Entity and Selector Options tests changed it. The packet filter already read under the sink mutex.
+- **Implemented** Use the same mutex for standalone capture-limit writes. Keep existing coordinated capture updates under their original lock and preserve each fixture's packet-size threshold.
+- **Pinned** The committed Data Entity fixture, Block Tag Query, Entity Tag Query and native palette handoff passed under race with the capture changes. Default and tagged vet and blackbox compilation passed.
+
+The exact `d9e3c23` archive with the committed Data Entity test and capture
+overlays is under `/workspace/mcgo-tools/blackbox-capture-lock.Gordvo`.
+Results manifest SHA-256 `834124b51e95ad50d4bb7378f2930fd803416ab4cee9c3e4b55dbd432c612125`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(BlockTagQueryParity|EntityTagQueryParity|NativePaletteComponentsSaveParity|DataEntityParity)$'
+```

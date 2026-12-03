@@ -124,7 +124,7 @@ func TestEntCmdParity(t *testing.T) {
 		sendClientInformation(t, pw)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		time.Sleep(4 * time.Second)
 		var out [][]string
 		for i, cmd := range cmds {

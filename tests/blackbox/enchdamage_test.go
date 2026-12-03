@@ -73,7 +73,7 @@ func TestEnchantDamageParity(t *testing.T) {
 		_ = cv.SetDeadline(time.Now().Add(180 * time.Second))
 		_ = cc.SetDeadline(time.Now().Add(180 * time.Second))
 		sink := newChatSinkTP(prc, pwc)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		sendClientInformation(t, pwv)
 
 		var posA, posV [3]float64

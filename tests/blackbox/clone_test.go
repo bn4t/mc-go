@@ -107,7 +107,7 @@ func TestCloneParity(t *testing.T) {
 		sendClientInformation(t, pw)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 		// The far all-air controls need chunk (4,0). Wait for actual
 		// command-visible loading; a fixed sleep races the initial stream.
 		ready := false

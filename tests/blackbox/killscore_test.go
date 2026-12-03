@@ -116,7 +116,7 @@ func TestKillScoreParity(t *testing.T) {
 		sendClientInformation(t, pw)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 20
+		sink.setCaptureLimit(1 << 20)
 
 		c2, pr2, pw2 := joinPlayQuiet(t, addr, "Q")
 		defer c2.Close()
@@ -124,7 +124,7 @@ func TestKillScoreParity(t *testing.T) {
 		sendClientInformation(t, pw2)
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSinkTP(pr2, pw2)
-		sink2.cap = 1 << 20
+		sink2.setCaptureLimit(1 << 20)
 
 		time.Sleep(4 * time.Second)
 		sink.take()

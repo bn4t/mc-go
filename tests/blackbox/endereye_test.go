@@ -45,7 +45,7 @@ func TestEnderEyeThrowParity(t *testing.T) {
 		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
 		_ = c.SetDeadline(time.Time{})
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sendCommand(t, pw, "gamemode creative @s")
 		time.Sleep(time.Second)

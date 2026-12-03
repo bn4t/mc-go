@@ -30,7 +30,7 @@ func TestBucketEntityDataParity(t *testing.T) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Now().Add(120 * time.Second))
 		sink := newChatSinkTP(pr, pw)
-		sink.cap = 1 << 16
+		sink.setCaptureLimit(1 << 16)
 		var lines []string
 		collect := func() { lines = append(lines, sink.take()...) }
 		waitFor := func(sel, marker string) string {
