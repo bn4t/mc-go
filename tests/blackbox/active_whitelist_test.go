@@ -5,8 +5,6 @@ package blackbox
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -76,6 +74,7 @@ func TestJavaActiveWhitelistParity(t *testing.T) {
 					checkReentryStatus(t, addr, "before enabling", opProfile, offlineStatusSample(unlisted), additionalOpProfile)
 					checkInvalidActiveWhitelistCommand(t, op, "whitelist on extra")
 					visibilityPing(t, actor, 9303, nil)
+					visibilityPing(t, unlistedOp, 9306, nil)
 					checkAdminCommandReply(t, op, "whitelist on", "commands.whitelist.enabled")
 					checkActiveWhitelistOutcome(t, actor, "enabled while unlisted", enforce)
 					checkActiveWhitelistOutcome(t, unlistedOp, "enabled with unlisted operator", enforce)
@@ -187,44 +186,25 @@ func checkInvalidActiveWhitelistCommand(t *testing.T, op playSession, command st
 
 func checkActiveWhitelistOutcome(t *testing.T, peer playSession, phase string, kick bool) bool {
 	t.Helper()
-	var ping protocol.Buffer
-	ping.Long(9301)
 	if err := peer.conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	writeErr := peer.pw.WritePacket(server.IDPlayPingRequestSB, ping.Bytes())
-	var sawPong bool
+	if !kick {
+		visibilityPing(t, peer, 9301, nil)
+		t.Logf("%s still active with Pong", phase)
+		return false
+	}
+	// The command can already have closed the server's input. Read the
+	// terminal from that connection without sending another request.
 	for {
 		packet, err := peer.pr.ReadPacket()
 		if err != nil {
-			var networkError net.Error
-			if kick && sawPong && errors.As(err, &networkError) && networkError.Timeout() {
-				t.Errorf("%s received Pong and remained connected, want whitelist disconnect", phase)
-				return false
-			}
-			t.Fatalf("%s read error %v, Ping write error %v", phase, err, writeErr)
+			t.Fatalf("%s read before Play Disconnect: %v", phase, err)
 		}
-		switch packet.ID {
-		case server.IDPlayDisconnect:
+		if packet.ID == server.IDPlayDisconnect {
 			checkHeldWhitelistDisconnect(t, peer, packet, false)
 			t.Logf("%s Play Disconnect %x and closure", phase, packet.Data)
-			if !kick {
-				t.Errorf("%s disconnected, want active player", phase)
-			}
 			return true
-		case server.IDPlayPongResponseCB:
-			if !bytes.Equal(packet.Data, ping.Bytes()) {
-				t.Fatalf("%s unexpected Pong body %x", phase, packet.Data)
-			}
-			t.Logf("%s still active with Pong %x", phase, packet.Data)
-			sawPong = true
-			if !kick {
-				return false
-			}
-		default:
-			if !kick {
-				answerLiveness(t, peer, packet)
-			}
 		}
 	}
 }

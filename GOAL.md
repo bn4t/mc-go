@@ -26228,3 +26228,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(RCONBroadcastToOpsPropertyParity|RCONActiveIPv4BanParity)$'
 ```
+
+## Slice — read active whitelist disconnects without a competing Ping (2026-12-03)
+
+- **Measured** Exact `e7af8d9` passed both Go whitelist modes. The official enabled leg failed on the second kicked socket with an unexpected EOF and reset during the fixture's post-command Ping write. The integrated profile resolution, admission, removal, capacity and selection cases passed under race, along with build, both vet and blackbox compile modes.
+- **Implemented** Check both connected targets before enabling enforcement. In an expected kick case, read the typed Play Disconnect and the connection closure without sending another request to the closing peer. For a retained peer, require the matching post-command Pong.
+- **Pinned** `TestJavaActiveWhitelistParity` passed twice under race on the exact overlay, including both settings on both endpoints and the prior malformed-command controls.
+
+The integrated attempt is under `/workspace/mcgo-tools/integrated-profile-policy.PSvskX`,
+manifest SHA-256 `fa9c59f103113479a766e7c71ff1687f05a1427014183e212a33436b56bc67ab`.
+The attempted Data Entity and Selector Options controls exposed a shared
+capture race and further behavior and fixture work. The whitelist proof is
+under `/workspace/mcgo-tools/blackbox-capture-and-whitelist-close.m3IcAJ`.
+Whitelist receipt manifest SHA-256 `f68ff6dd7b57b3eb6ac6f8c09284749d528bb788e8a1ad91007ae1a0327bf016`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=2 -timeout=6m \
+  -run '^TestJavaActiveWhitelistParity$'
+```
