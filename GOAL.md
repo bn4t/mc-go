@@ -26483,3 +26483,15 @@ SHA-256 `97d335ace3edfc0e389c2bb2a9775b491f5a7486a1b4a7421b4f0725a27c10e0`.
 GOMAXPROCS=4 go test -race ./tests/blackbox -count=1 -timeout=2m \
   -run '^TestSustainedPlayTCP$/^mixed=8$'
 ```
+
+## Verification — integrated console, RCON and idle policy (2026-12-03)
+
+The exact `ba51c41` archive passed build, default and tagged vet, and both
+blackbox compile modes. The CLI and tagged tests built with the race detector.
+The Java 26.2 and Go console, RCON broadcast, idle activity and idle timeout
+comparisons all passed under race. The console test used the CLI built from
+the same archive as the fixtures.
+
+The archive and logs are under
+`/workspace/mcgo-tools/integrated-console-idle.o2jiHk`. Results manifest
+SHA-256 `ab4ccc506393973999d3aa90e59715b00c9d1a23a710681a78962eea1bdc6703`.
