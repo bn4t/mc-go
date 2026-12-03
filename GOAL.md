@@ -558,8 +558,10 @@ the documentation in the same change as the behavior it describes.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
       and a changed hotbar slot, with a transport-only disconnect control.
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
-      (4 movers, 20s): mc-go 20.138 / vanilla 20.038 TPS (pre-fix 18.478);
-      packet-writer microbenchmarks track zlib allocation costs separately.
+      (4 movers, 20s): a race run after grounded tracking measured Go
+      12.637 / 15.914 TPS at one / four cores against Java 20.038 / 19.987.
+      The earlier pacing slice passed at Go 20.138 / Java 20.038 TPS.
+      Packet-writer microbenchmarks track zlib allocation costs separately.
       Server capacity and tail-latency targets remain open.
 
 ## Progress log
@@ -26743,3 +26745,25 @@ are in its `candidate` directory, with receipts manifest SHA-256
 `9bc4bafae1a490ba656566871f15cf5e0ba93b775406326ae38180fbde8b2406`.
 The same binary includes a separate scratch jump probe. Its Java leg
 failed to establish the second grounded pose and supplied no jump comparison.
+
+## Verification — sustained movement after grounded tracking (2026-12-03)
+
+The four-mover load stayed observable and the connections remained healthy.
+The Go legs fell short of the 19.5 TPS floor with race instrumentation
+enabled. The Java legs passed at both core counts.
+
+| Runtime core setting | Go TPS | Java TPS | Go tick p95 |
+| --- | ---: | ---: | ---: |
+| 1 | 12.637 | 20.038 | 121.2 ms |
+| 4 | 15.914 | 19.987 | 72.7 ms |
+
+The fixture starts the measurement two seconds after joining the movers.
+Its tick timings cover the game pass and its lock wait. The earlier player
+pass and any concurrent chunk preparation can affect sustained TPS.
+These runs used one binary and supply no before-and-after comparison of
+the tracker change.
+
+Results are under `/workspace/mcgo-tools/sustained-grounded-movement.USPctn`.
+The receipts identify the exact `0480f87` archive, the verified grounded
+movement overlays and the four-core CPU quota. Manifest SHA-256
+`9b8971f02938444dd2e644c77d414c37d715a48da014aa4a706286a2780fd93b`.

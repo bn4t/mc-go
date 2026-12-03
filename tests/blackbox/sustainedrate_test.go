@@ -189,11 +189,8 @@ func sustainedRateLeg(t *testing.T, tag, addr string) {
 	dt := time.Since(t0).Seconds()
 	avg, p50, p95 := sustainedTickQuery(t, ppw, probe)
 
-	// The load must have been real: the probe saw the movers' tracked
-	// movement broadcasts during the window. mc-go broadcasts a moving
-	// player as entity_position_sync absolutes (0x23, the recorded
-	// moving-player tracking divergence) while vanilla rides
-	// move_entity_pos/_rot deltas, so all three broadcast ids count.
+	// Verify the probe saw the movers' tracked position updates. Count
+	// both relative movement packets and absolute position synchronization.
 	ids := server.LatestVersion().IDs
 	probe.mu.Lock()
 	moveSeen := probe.ids[ids.PlayMoveEntityPos] + probe.ids[ids.PlayMoveEntityPosRot] + probe.ids[server.IDPlayEntityTeleportCB]
@@ -222,8 +219,8 @@ func sustainedRateLeg(t *testing.T, tag, addr string) {
 	t.Logf("%s sustained=%.3f TPS (gametime +%d over %.2fs) movers=%d avg_mspt=%s p50=%s p95=%s",
 		tag, tps, g1-g0, dt, sustainedMovers, avg, p50, p95)
 	if tps < sustainedFloor {
-		t.Errorf("%s: sustained %.3f TPS under %d movers over %.0fs, floor is %.1f (gametime +%d over %.2fs, avg mspt %s) — the loop lost %.2f ticks/s to pacing",
-			tag, tps, sustainedMovers, sustainedWindow.Seconds(), sustainedFloor, g1-g0, dt, avg, 20-tps)
+		t.Errorf("%s: sustained %.3f TPS under %d movers over %.0fs, floor is %.1f (gametime +%d over %.2fs, avg mspt %s)",
+			tag, tps, sustainedMovers, sustainedWindow.Seconds(), sustainedFloor, g1-g0, dt, avg)
 	}
 	if !strings.Contains(probe.health(), "err=<nil>") {
 		t.Errorf("%s: probe stream unhealthy: %s", tag, probe.health())
