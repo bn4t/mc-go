@@ -43,6 +43,7 @@ type Server struct {
 	statusPlayers     []*Session    // simulation-owned Java admission order
 	statusRefreshAt   time.Time     // simulation-owned, zero after roster changes
 	statusListing     atomic.Pointer[statusPlayerSnapshot]
+	queryRoster       atomic.Pointer[[]string] // committed Java names in admission order
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).

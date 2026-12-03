@@ -131,6 +131,7 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	if p.java != nil {
 		s.statusPlayers = append(s.statusPlayers, p.java)
 		s.statusRefreshAt = time.Time{}
+		s.refreshQueryRosterOwned()
 	}
 	state := p.snapshot()
 	p.published.Store(&state)
@@ -203,6 +204,7 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 		if index := slices.Index(s.statusPlayers, p.java); index >= 0 {
 			s.statusPlayers = slices.Delete(s.statusPlayers, index, index+1)
 			s.statusRefreshAt = time.Time{}
+			s.refreshQueryRosterOwned()
 		}
 	}
 	if s.bus != nil {

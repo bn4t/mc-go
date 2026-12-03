@@ -1498,8 +1498,11 @@ Empty and hidden samples are omitted. Client Information from Configuration
 or Play controls whether the next snapshot includes a player's identity
 or the anonymous entry.
 The runtime's shared capacity counter also includes pending reservations
-and neutral avatars. Login admission, UDP Query and the embedding API use
-that counter.
+and neutral avatars. Login admission and the embedding API use that
+counter. UDP Query reads an immutable list of committed Java players in
+admission order. Basic and Full count that list, and Full emits the names.
+Basic encodes the TCP port as a little-endian short. Full uses a decimal
+string for the port.
 The sample takes a uniformly selected contiguous window of up to 12
 committed Java sessions in admission order, then shuffles the entries.
 The simulation owner publishes roster changes at the end of its action.

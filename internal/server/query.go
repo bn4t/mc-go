@@ -114,19 +114,40 @@ func qstr(b []byte, s string) []byte {
 	return append(append(b, s...), 0)
 }
 
+// refreshQueryRosterOwned publishes the committed Java admission order to
+// the Query listener. The TCP Status sample has its own visibility rules.
+func (s *Server) refreshQueryRosterOwned() {
+	if !s.EnableQuery {
+		return
+	}
+	names := make([]string, len(s.statusPlayers))
+	for i, sess := range s.statusPlayers {
+		names[i] = sess.playerRecord.profile().Name
+	}
+	s.queryRoster.Store(&names)
+}
+
+func (s *Server) queryPlayerNames() []string {
+	if roster := s.queryRoster.Load(); roster != nil {
+		return *roster
+	}
+	return nil
+}
+
 func (s *Server) queryBasicStat(ident []byte) []byte {
 	b := []byte{0}
 	b = append(b, ident...)
 	b = qstr(b, s.MOTD)
 	b = qstr(b, "SMP")
 	b = qstr(b, s.queryWorldName())
-	b = qstr(b, fmt.Sprint(s.OnlineCount()))
+	b = qstr(b, fmt.Sprint(len(s.queryPlayerNames())))
 	b = qstr(b, fmt.Sprint(s.MaxPlayers))
-	b = binary.BigEndian.AppendUint16(b, uint16(s.queryPort()))
+	b = binary.LittleEndian.AppendUint16(b, uint16(s.queryPort()))
 	return qstr(b, s.queryHostIP())
 }
 
 func (s *Server) queryFullStat(ident []byte) []byte {
+	names := s.queryPlayerNames()
 	b := []byte{0}
 	b = append(b, ident...)
 	b = qstr(b, "splitnum")
@@ -138,7 +159,7 @@ func (s *Server) queryFullStat(ident []byte) []byte {
 		{"version", "26.2"},
 		{"plugins", ""},
 		{"map", s.queryWorldName()},
-		{"numplayers", fmt.Sprint(s.OnlineCount())},
+		{"numplayers", fmt.Sprint(len(names))},
 		{"maxplayers", fmt.Sprint(s.MaxPlayers)},
 		{"hostport", fmt.Sprint(s.queryPort())},
 		{"hostip", s.queryHostIP()},
@@ -148,10 +169,9 @@ func (s *Server) queryFullStat(ident []byte) []byte {
 	b = append(b, 0, 1)
 	b = qstr(b, "player_")
 	b = append(b, 0)
-	s.sessions.Range(func(_, v any) bool {
-		b = qstr(b, v.(*Session).getName())
-		return true
-	})
+	for _, name := range names {
+		b = qstr(b, name)
+	}
 	return append(b, 0)
 }
 
