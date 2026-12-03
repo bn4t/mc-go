@@ -20,9 +20,10 @@ func (s *Server) RunConsoleCommand(line string) (lines []string, stop bool) {
 		if s.ShuttingDown() {
 			return
 		}
+		spawn := s.effectiveDefaultSpawnOwned()
 		source := &commandSourceFrame{
-			dim:     s.dimOf(neutralCommandActor),
-			pos:     s.execOrigin(neutralCommandActor),
+			dim:     s.defaultSpawnDimension(spawn.dimension),
+			pos:     [3]float64{float64(spawn.pos[0]), float64(spawn.pos[1]), float64(spawn.pos[2])},
 			display: literal("Server"),
 			level:   4,
 			output:  func(message component) { result.lines = append(result.lines, message.plain()) },

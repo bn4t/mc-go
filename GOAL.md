@@ -535,6 +535,8 @@ the documentation in the same change as the behavior it describes.
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
+      `TestDedicatedConsoleSpawnParity` checks the effective console origin,
+      dimension and zero rotation for local coordinates.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
@@ -26542,7 +26544,7 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 ## Slice — count observed frames in the stationary tracker comparison (2026-12-03)
 
 - **Measured** The fitted wall-clock fixture missed the 60-tick grid on unchanged Go and on the head-update candidate. In two fresh samples per endpoint, consecutive watched-player `play_time` packets anchored every stationary position update. Both endpoints emitted the pairing delta at frame 1 and all fourteen zero-delta periodics at frames 61 through 841. The sole late absolute followed the reset gate by 802 frames.
-- **Implemented** Use consecutive scoreboard frames from the observer connection and exact packet bodies. Anchor Java's late update to the last early tracker absolute and Go's to the completed interval gate before its ingress-triggered absolute. The fixture covers these two measured implementations. Runtime tracker behavior stayed unchanged.
+- **Implemented** Use consecutive scoreboard frames from the observer connection and exact packet bodies. Anchor Java's late update to the last early tracker absolute and Go's to the completed interval gate before its ingress-triggered absolute. The fixture covers these two measured implementations.
 - **Pinned** The exact `3d302a1` test overlay passed the named differential fixture under race. The default and tagged builds also exercised its explicit external-target skip. Moving body packet selection, mounted tracking and separate frozen cadence comparisons remain open.
 
 The diagnostics and test overlay are under
@@ -26554,4 +26556,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=4m \
   -run '^TestStationaryPlayerTrackerCadenceParity$'
+```
+
+## Slice — resolve the dedicated console's spawn origin (2026-12-03)
+
+- **Measured** Java 26.2 applied local console coordinates from the lower corner of the effective default spawn block, with zero source rotation. The border-projected Overworld command wrote at `(-5, -46, -4)`. After moving the saved spawn to the Nether, the command wrote there at `(12, 202, -5)`. Unchanged Go used the centered raw spawn and wrote in the Overworld in both cases.
+- **Implemented** Resolve the console source through the existing effective default-spawn record and dimension lookup under simulation ownership. Use its integer block position and the command source's zero rotation.
+- **Pinned** `TestDedicatedConsoleSpawnParity` verified both actual subprocess commands, typed operator replies, absolute block predicates in both dimensions and the saved spawn. The ordinary dedicated console suite passed under race on the same candidate.
+
+The exact `ba51c41` fixture and original CLI observations are under
+`/workspace/mcgo-tools/dedicated-console-spawn.nQ6yi2`, manifest SHA-256
+`ded98aa8d36c242d8fce2c1857c1c15aac5686fb9e2c3650bb2b39e07341cc13`.
+The exact `6243d27` candidate is in its `candidate` directory, with results
+manifest SHA-256 `0d4517720562549be92e822cfc2c4b284795054f0cbabea13a07af1afd9f2c9e`.
+
+```sh
+go build -race -o /tmp/mc-go-console ./cmd/mc-go
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  MCGO_DEDICATED_CONSOLE_BINARY=/tmp/mc-go-console \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestDedicatedConsole(Spawn)?Parity$'
 ```

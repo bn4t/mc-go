@@ -28,10 +28,12 @@ outside ownership. Public native `WorldDir` saves likewise detach world, entity
 and player state before writing. Capture still pauses gameplay; `/save-all` and
 owned disconnect saves also wait for writes under ownership.
 The dedicated CLI reads stdin on its own goroutine. Each line enters the
-simulation owner as a level-four `Server` command source. The CLI writes
-the returned replies, then routes a console stop request through the same
-one-shot save and shutdown path as SIGINT and SIGTERM. The main goroutine
-joins runtime shutdown before exiting.
+simulation owner as a level-four `Server` command source. Relative console
+coordinates use the lower corner of the effective default spawn block in
+its resolved dimension, with zero source rotation. The CLI writes the
+returned replies, then routes a console stop request through the same one-shot
+save and shutdown path as SIGINT and SIGTERM. The main goroutine joins
+runtime shutdown before exiting.
 Internal helpers whose names end in
 `Owned` require ownership and must not recursively acquire it. Sprints
 yield between complete ticks so commands can interleave. Deferred plugin
