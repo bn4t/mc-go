@@ -657,10 +657,14 @@ func readRegionFile(path string) (map[chunkKey]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	rx, rz := regionFileCoords(path)
+	return decodeRegionFile(path, raw, rx, rz)
+}
+
+func decodeRegionFile(path string, raw []byte, rx, rz int) (map[chunkKey]map[string]any, error) {
 	if len(raw) < 2*regionSectors {
 		return nil, fmt.Errorf("region %s: truncated header", path)
 	}
-	rx, rz := regionFileCoords(path)
 	out := map[chunkKey]map[string]any{}
 	for i := 0; i < regionChunks*regionChunks; i++ {
 		loc := binary.BigEndian.Uint32(raw[i*4 : i*4+4])

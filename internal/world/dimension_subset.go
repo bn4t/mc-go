@@ -93,11 +93,19 @@ func (s *DimensionSaveSnapshot) WriteMerged(worldDir, dimension string) error {
 }
 
 func storedRegionRecords(raw []byte) (map[int][]byte, []byte, error) {
-	if len(raw) < 8192 {
-		return nil, nil, fmt.Errorf("short region header")
-	}
 	records := map[int][]byte{}
-	timestamps := append([]byte(nil), raw[4096:8192]...)
+	if err := scanStoredRegionRecords(raw, records); err != nil {
+		return nil, nil, err
+	}
+	return records, append([]byte(nil), raw[4096:8192]...), nil
+}
+
+// scanStoredRegionRecords validates the complete region allocation and record
+// framing. A nonnil output map collects independent record copies for merges.
+func scanStoredRegionRecords(raw []byte, records map[int][]byte) error {
+	if len(raw) < 8192 {
+		return fmt.Errorf("short region header")
+	}
 	used := map[uint32]bool{0: true, 1: true}
 	fileSize := int64(len(raw))
 	// A live native save may end inside the final allocated sector.
@@ -110,21 +118,23 @@ func storedRegionRecords(raw []byte) (map[int][]byte, []byte, error) {
 		offset, count := location>>8, location&255
 		start, span := int64(offset)*regionSectors, int64(count)*regionSectors
 		if offset < 2 || count == 0 || int64(offset+count) > fileSectors || start+5 > fileSize {
-			return nil, nil, fmt.Errorf("invalid chunk location at slot %d", slot)
+			return fmt.Errorf("invalid chunk location at slot %d", slot)
 		}
 		for sector := offset; sector < offset+count; sector++ {
 			if used[sector] {
-				return nil, nil, fmt.Errorf("overlapping chunk allocation at slot %d", slot)
+				return fmt.Errorf("overlapping chunk allocation at slot %d", slot)
 			}
 			used[sector] = true
 		}
 		length := int64(binary.BigEndian.Uint32(raw[start:]))
 		if length < 1 || length+4 > span || start+4+length > fileSize {
-			return nil, nil, fmt.Errorf("invalid chunk length at slot %d", slot)
+			return fmt.Errorf("invalid chunk length at slot %d", slot)
 		}
-		records[slot] = append([]byte(nil), raw[start+4:start+4+length]...)
+		if records != nil {
+			records[slot] = append([]byte(nil), raw[start+4:start+4+length]...)
+		}
 	}
-	return records, timestamps, nil
+	return nil
 }
 
 // encodeStoredRegion renders one region file from raw records keyed by

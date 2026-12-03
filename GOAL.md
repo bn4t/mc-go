@@ -25385,3 +25385,21 @@ The first run is under `/workspace/mcgo-tools/world-race-audit.J6chEN`.
 The 26.1 report generation, official 26.2 report hash and complete race
 output are under `/workspace/mcgo-tools/world-official-reports.XhV0TZ`,
 manifest SHA-256 `7da157155011301fc25a733f5b23d1157aee9d3b682792ce6fc4a419528761d5`.
+
+## Slice — validate and decode entity regions from one read (2026-12-03)
+
+- **Measured** On the `af78afe` loader, 12 cached regions containing 1,152 local records and 9,216 entities yielded 9,633,889 process read characters and about 102.80 MiB allocated per load. Validation copied every stored record, and decoding reopened the same path.
+- **Implemented** Scan the region's allocation and record framing without copying records on the load path, then decode the validated file bytes. The same framing scanner supplies independent raw records to the merge path. Keep physical slot ownership and the existing compression and external-file decoder.
+- **Pinned** Four reversed-order baseline and candidate pairs at each of one and four effective cores returned the same typed entity digest in all 16 fresh processes. Fourteen region race tests passed, including every compression version, external side files, malformed framing, and empty or unpadded regions. The candidate recorded 4,816,993–4,816,997 read characters and about 96.97 MiB allocated in both core settings. Physical disk reads were zero in every run.
+
+The median paired load-time change was −7.58% at one core and −0.58% at
+four. The candidate was faster in three and two of four pairs, respectively.
+At four cores the median absolute load time rose from 119.52 to 124.06 ms.
+The benchmark fixture, paired results and exact source are under
+`/workspace/mcgo-tools/entity-region-startup.sir2op`, manifest SHA-256
+`e0edc4c11c2ec974986bfe0211ae5aa020864aaa3c6c43ea729c3557df1d448f`.
+
+```sh
+go test -race ./internal/world -count=1 \
+  -run '^Test(LoadEntityRegionRecordVersions|EntityRegionsNativeUnpaddedTail|LoadEntityRegionRejectsPartialAuthority)$'
+```

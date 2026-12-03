@@ -89,6 +89,49 @@ func TestEntityRegionsNativeUnpaddedTail(t *testing.T) {
 	}
 }
 
+func TestLoadEntityRegionRecordVersions(t *testing.T) {
+	dir := t.TempDir()
+	versions := map[int]byte{
+		0: compressZlib,
+		1: compressGzip,
+		2: compressNone,
+		3: compressLZ4,
+		4: compressZlib | 0x80,
+		5: compressLZ4 | 0x80,
+		6: compressZlib,
+		7: compressZlib | 0x80,
+	}
+	frames := make(map[int][]byte)
+	for slot := range 7 {
+		list := nbt.List{Elem: nbt.TagCompound}
+		if slot < 6 {
+			list.Items = []any{map[string]any{"id": "minecraft:pig", "marker": int32(slot)}}
+		}
+		root := map[string]any{"Position": []int32{120, -93}, "Entities": list}
+		frames[slot] = regionTestFrame(t, versions[slot], root)
+	}
+	path := regionTestFile(t, dir, frames, versions)
+	if err := os.Rename(filepath.Dir(path), filepath.Join(dir, "entities")); err != nil {
+		t.Fatal(err)
+	}
+	chunks, err := LoadEntityRegionChunks(dir)
+	if err != nil || len(chunks) != 7 {
+		t.Fatalf("record versions returned %d physical chunks, error %v", len(chunks), err)
+	}
+	for slot := range int32(6) {
+		list := chunks[[2]int32{slot, 0}]
+		if len(list) != 1 || list[0]["marker"] != slot {
+			t.Errorf("slot %d decoded as %#v", slot, list)
+		}
+	}
+	if list, ok := chunks[[2]int32{6, 0}]; !ok || len(list) != 0 {
+		t.Errorf("empty entity record = %#v, present=%t", list, ok)
+	}
+	if _, ok := chunks[[2]int32{7, 0}]; ok {
+		t.Error("missing external side file established entity authority")
+	}
+}
+
 func TestLoadEntityRegionRejectsPartialAuthority(t *testing.T) {
 	for _, mode := range []string{"missing-list", "wrong-list", "invalid-location", "allocation-past-tail", "overlapping-sector", "truncated-length"} {
 		t.Run(mode, func(t *testing.T) {

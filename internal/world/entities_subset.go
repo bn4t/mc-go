@@ -42,10 +42,10 @@ func LoadEntityRegionChunks(dir string) (map[[2]int32][]map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, _, err := storedRegionRecords(raw); err != nil {
+		if err := scanStoredRegionRecords(raw, nil); err != nil {
 			return nil, fmt.Errorf("entity region %s: %w", file, err)
 		}
-		chunks, err := readRegionFile(file)
+		chunks, err := decodeRegionFile(file, raw, rx, rz)
 		if err != nil {
 			return nil, err
 		}
