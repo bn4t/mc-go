@@ -2,12 +2,15 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -23,13 +26,24 @@ import (
 // stubbed hasJoined whose profile UUID + properties land in Login
 // Success — the same end-to-end path vanilla runs against Mojang.
 func TestOnlineModeLogin(t *testing.T) {
-	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, false) })
-	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, true) })
+	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, false, "") })
+	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, true, "") })
 }
 
-func testOnlineModeLogin(t *testing.T, withCookie bool) {
+const onlineLoginFixtureProfile = "069a79f444e94726a5befca90e38aaf5"
+
+func TestOnlineModeLoginUsesVerifiedLimitException(t *testing.T) {
+	t.Run("matching verified UUID", func(t *testing.T) {
+		testOnlineModeLogin(t, false, onlineLoginFixtureProfile)
+	})
+	t.Run("same configured name and different UUID", func(t *testing.T) {
+		testOnlineModeLogin(t, false, "2f57cc1f5d164f499d3fcba9e4a9ad73")
+	})
+}
+
+func testOnlineModeLogin(t *testing.T, withCookie bool, configuredLimitUUID string) {
 	t.Helper()
-	profileID := "069a79f444e94726a5befca90e38aaf5"
+	profileID := onlineLoginFixtureProfile
 	var stub *httptest.Server
 	stub = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("username") != "AuthPlayer" {
@@ -54,6 +68,32 @@ func testOnlineModeLogin(t *testing.T, withCookie bool) {
 	s := New("unused")
 	s.OnlineMode = true
 	s.HasJoinedURL = stub.URL
+	if configuredLimitUUID != "" {
+		configured, err := parseProfileUUID(configuredLimitUUID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.MaxPlayers = 1
+		s.OpsRequired = true
+		s.ServerDir = t.TempDir()
+		s.writeAdminFile("ops.json", []adminOpEntry{{
+			UUID: DashUUID(configured), Name: "AuthPlayer", Level: 4, BypassesPlayerLimit: true,
+		}})
+		if err := s.LoadAdminFiles(); err != nil {
+			t.Fatal(err)
+		}
+		occupant := &playerRecord{name: "LimitOccupant", uuid: offlineUUID("LimitOccupant")}
+		s.simulationAction(func() { err = s.reservePlayerOwned(context.Background(), occupant) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if count := s.OnlineCount(); count != 1 {
+				t.Errorf("after Login transport cleanup, occupied slots = %d, want one", count)
+			}
+			s.simulationAction(func() { s.retirePlayerOwned(occupant, "Test cleanup") })
+		})
+	}
 	const cookieKey = "mcgo:encrypted_login_cookie"
 	cookieBytes := []byte{0x00, 0x45, 0xff, 0x36}
 	type cookieSelection struct {
@@ -158,6 +198,26 @@ func testOnlineModeLogin(t *testing.T, withCookie bool) {
 	pr = protocol.NewReader(cr)
 	pw = protocol.NewWriter(cw)
 
+	if configuredLimitUUID != "" && configuredLimitUUID != profileID {
+		packet, err := pr.ReadPacket()
+		if err != nil || packet.ID != IDLoginDisconnect {
+			t.Fatalf("Login with unrelated configured UUID returned %#x, error %v", packet.ID, err)
+		}
+		r := protocol.NewPacketReader(packet.Data)
+		value, err := r.String()
+		var reason struct {
+			Translate string `json:"translate"`
+		}
+		if err != nil || json.Unmarshal([]byte(value), &reason) != nil || r.Remaining() != 0 ||
+			reason.Translate != "multiplayer.disconnect.server_full" {
+			t.Fatalf("encrypted full Login Disconnect reason %q, error %v", value, err)
+		}
+		if next, err := pr.ReadPacket(); !errors.Is(err, io.EOF) {
+			t.Fatalf("after full Login Disconnect got %#x, error %v, want EOF", next.ID, err)
+		}
+		return
+	}
+
 	if withCookie {
 		request, err := pr.ReadPacket()
 		if err != nil || request.ID != IDLoginCookieRequest {
@@ -260,6 +320,9 @@ func testOnlineModeLogin(t *testing.T, withCookie bool) {
 			t.Fatal("encrypted Login receipt remained open")
 		}
 		t.Logf("encrypted Login Success retained verified profile %s %x and signed texture properties", name, uuid)
+	}
+	if configuredLimitUUID != "" && s.OnlineCount() != 2 {
+		t.Fatalf("verified operator Login reserved %d slots, want two", s.OnlineCount())
 	}
 	if wantServerID == "0" {
 		t.Fatal("client-side serverId collapsed to 0")

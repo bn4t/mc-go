@@ -174,7 +174,7 @@ func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration
 			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
 			return
 		}
-		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
+		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord, false)
 	})
 	if errors.Is(reservationErr, errPlayerCapacity) {
 		// Finish was acknowledged, so the peer is reading Play. Leave

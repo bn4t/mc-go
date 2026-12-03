@@ -599,6 +599,11 @@ held profile until it returns to Play. An acknowledged hold frees an
 admission slot. Returning checks capacity again and disconnects the
 connection with the server-full reason if all slots are occupied.
 
+For ordinary Java Login, an operator entry with `bypassesPlayerLimit: true`
+in `ops.json` admits that profile even when the configured player limit has
+been reached. The server checks the offline UUID or the verified online UUID.
+Operator permission level alone does not grant the exception.
+
 For 26.2 Login, an embedding can set `SelectLoginJavaCookie` before Serve.
 It selects one key after the server checks identity and reserves admission,
 and receives the client response through a buffered result channel. Return

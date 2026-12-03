@@ -45,7 +45,7 @@ func (s *Server) handleLogin(sess *Session) {
 	sess.ver = ver
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
-	if s.OnlineCount() >= s.MaxPlayers {
+	if s.OnlineCount() >= s.MaxPlayers && !s.canCheckLoginLimitException(sess, name) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}
@@ -137,6 +137,17 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.state.Store(StateConfiguration)
 	s.handleConfig(sess)
+}
+
+func (s *Server) canCheckLoginLimitException(sess *Session, name string) bool {
+	if sess.loginIntent != NextLogin {
+		return false
+	}
+	if s.OnlineMode {
+		return s.hasPlayerLimitException(nil)
+	}
+	uuid := offlineUUID(name)
+	return s.hasPlayerLimitException(&uuid)
 }
 
 func (s *Server) sendLoginDisconnect(sess *Session, reason string) {

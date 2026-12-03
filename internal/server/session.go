@@ -47,6 +47,8 @@ type Session struct {
 	profile *javaProfile
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
+	// loginIntent is fixed before the reader starts Login.
+	loginIntent int32
 	// Keep-alive bookkeeping (play stage only).
 	lastAck atomic.Int64 // unix nanos of last client response
 	kaNext  atomic.Int64 // next keep-alive id to send
@@ -787,6 +789,7 @@ func (sess *Session) readLoop() {
 		sess.state.Store(StateStatus)
 		sess.server.handleStatus(sess, response)
 	case NextLogin, NextTransfer:
+		sess.loginIntent = next
 		sess.state.Store(StateLogin)
 		if next == NextTransfer && !sess.server.AcceptsTransfers {
 			sess.server.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.transfers_disabled"}`)

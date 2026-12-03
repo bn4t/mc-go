@@ -1499,7 +1499,11 @@ or Play controls whether the next snapshot includes a player's identity
 or the anonymous entry.
 The runtime's shared capacity counter also includes pending reservations
 and neutral avatars. Login admission and the embedding API use that
-counter. UDP Query reads an immutable list of committed Java players in
+counter. Ordinary Java Login can reserve above capacity when `ops.json`
+grants the profile UUID `bypassesPlayerLimit`. At capacity, an online Login
+can proceed to authentication when a configured exception exists. The
+simulation owner applies the exception using the verified profile UUID.
+UDP Query reads an immutable list of committed Java players in
 admission order. Basic and Full count that list, and Full emits the names.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal
 string for the port.

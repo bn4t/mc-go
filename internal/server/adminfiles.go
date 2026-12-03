@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -143,6 +144,24 @@ func (s *Server) setWhitelistEntries(wl []adminWLEntry) {
 		s.whitelisted[e.Name] = true
 	}
 	s.whitelistList = wl
+}
+
+// hasPlayerLimitException checks the flag on the configured profile UUID.
+// A nil UUID checks whether an online login at capacity needs authentication
+// before the server can make the UUID-specific decision.
+func (s *Server) hasPlayerLimitException(uuid *[16]byte) bool {
+	var id string
+	if uuid != nil {
+		id = DashUUID(*uuid)
+	}
+	s.rulesMu.RLock()
+	defer s.rulesMu.RUnlock()
+	for _, entry := range s.opsList {
+		if entry.BypassesPlayerLimit && (uuid == nil || strings.EqualFold(entry.UUID, id)) {
+			return true
+		}
+	}
+	return false
 }
 
 // persistOpsLocked writes ops.json from opsList (rulesMu held).
