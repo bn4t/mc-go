@@ -25455,3 +25455,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(JavaWhitelistIdentityParity|InitialConfigurationWhitelistParity)$'
 ```
+
+## Slice — use one item in a successful give visual toss (2026-12-03)
+
+- **Measured** A fully granted five-diamond command produced one visual item with count one in Java 26.2 and count five in Go. A fully granted 130-stone command produced visual counts `[1,1,1]` in Java and `[64,64,2]` in Go. Both servers granted the exact inventory amounts. No paired visual entity was collected.
+- **Implemented** Set the successful toss's visual stack count to one for each granted chunk. The inventory uses the grant count and an owned overflow entity uses the remainder count.
+- **Pinned** `TestGiveVisualStackCountParity` pairs each item spawn and metadata, checks all successful toss counts and verifies the typed inventory totals. It passed against Java and Go under race with the owned overflow and general statistics controls.
+
+The exact input, baseline and tagged race candidate are under
+`/workspace/mcgo-tools/give-visual-count.pevmHe`. The baseline log SHA-256 was
+`12965dc7a2ff9969b19e8fe80a1e20489247e5cd5d931d4c3955faaa1966013e`.
+The candidate log SHA-256 was
+`086ec3cadef1c7d534a94285b45aeec46df2f2d77e0fda64a25484b0d19032df`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(GiveVisualStackCountParity|GiveOverflowDropsParity|StatsParity)$'
+```

@@ -485,7 +485,7 @@ func (s *Server) runGive(player string, args []string) reply {
 				e.Owner = sess.getUUID()
 				e.HasOwner = true
 			}
-		} else if e := s.dropPlayerItem(sess, chunk, false); e != nil {
+		} else if e := s.dropPlayerItem(sess, chunk.withCount(1), false); e != nil {
 			// Fully added chunks still spawn a fake visual toss —
 			// makeFakeItem = never pick up, despawn next tick.
 			e.FakeItem = true
