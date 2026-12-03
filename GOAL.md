@@ -25371,3 +25371,17 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestGiveOverflowDropsParity$'
 ```
+
+## Verification — world race suite with official block reports (2026-12-03)
+
+The combined archive's `internal/world` race binary passed all 79 top-level
+tests with no skipped subtests. The first run omitted the block reports and
+skipped four top-level tests and both protocol mapping subtests. The second
+run supplied both generated official reports at the fixture paths. It
+checked every native state mapping for 26.1 and 26.2, the default-state and
+property tables, the unpadded region boundaries, and the other world tests.
+
+The first run is under `/workspace/mcgo-tools/world-race-audit.J6chEN`.
+The 26.1 report generation, official 26.2 report hash and complete race
+output are under `/workspace/mcgo-tools/world-official-reports.XhV0TZ`,
+manifest SHA-256 `7da157155011301fc25a733f5b23d1157aee9d3b682792ce6fc4a419528761d5`.
