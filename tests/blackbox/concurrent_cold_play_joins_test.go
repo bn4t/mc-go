@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -154,10 +155,12 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				index               int
 				err                 error
 			}
+			type observerProbe struct {
+				sent, received time.Duration
+			}
 			type observerResult struct {
-				replies    []time.Duration
-				maxLatency time.Duration
-				err        error
+				probes []observerProbe
+				err    error
 			}
 			start, done := make(chan struct{}), make(chan struct{})
 			results := make(chan joinResult, count)
@@ -166,9 +169,9 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 			parked.Add(count + 1)
 			var release time.Time
 			go func() {
+				result := observerResult{probes: make([]observerProbe, 0, 1024)}
 				parked.Done()
 				<-start
-				var result observerResult
 				defer func() { observed <- result }()
 				for i := 0; ; i++ {
 					sent := time.Now()
@@ -176,8 +179,7 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 					if result.err != nil {
 						return
 					}
-					result.maxLatency = max(result.maxLatency, time.Since(sent))
-					result.replies = append(result.replies, time.Since(release))
+					result.probes = append(result.probes, observerProbe{sent.Sub(release), time.Since(release)})
 					delay := time.NewTimer(20 * time.Millisecond)
 					select {
 					case <-done:
@@ -215,8 +217,8 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 			}
 			close(done)
 			observation := <-observed
-			if observation.err != nil || len(observation.replies) == 0 {
-				t.Fatalf("observer command replies = %d: %v", len(observation.replies), observation.err)
+			if observation.err != nil || len(observation.probes) == 0 {
+				t.Fatalf("observer command replies = %d: %v", len(observation.probes), observation.err)
 			}
 			if online := running.OnlineCount(); online != count+1 {
 				t.Errorf("cohort completed with %d online, want %d including observer", online, count+1)
@@ -284,14 +286,29 @@ func TestConcurrentColdPlayJoins(t *testing.T) {
 				t.Logf("warm reference center=%v matched_columns=%d", center, len(warm))
 			}
 			var during int
-			for _, received := range observation.replies {
-				if received <= elapsed {
+			var peak time.Duration
+			latencies := make([]time.Duration, 0, len(observation.probes))
+			for _, probe := range observation.probes {
+				latency := probe.received - probe.sent
+				peak = max(peak, latency)
+				if probe.received <= elapsed {
 					during++
+				}
+				if probe.sent <= elapsed {
+					latencies = append(latencies, latency)
 				}
 			}
 			if !t.Failed() {
 				t.Logf("cold cohort clients=%d gomaxprocs=%d ready_ns=%d joins_per_second=%.2f observer_replies=%d observer_before_ready=%d observer_max_ns=%d window_sha256=%x destinations=%d",
-					count, runtime.GOMAXPROCS(0), elapsed.Nanoseconds(), float64(count)/elapsed.Seconds(), len(observation.replies), during, observation.maxLatency.Nanoseconds(), digest.Sum(nil), len(targets))
+					count, runtime.GOMAXPROCS(0), elapsed.Nanoseconds(), float64(count)/elapsed.Seconds(), len(observation.probes), during, peak.Nanoseconds(), digest.Sum(nil), len(targets))
+				if len(latencies) > 0 {
+					slices.Sort(latencies)
+					nearestRank := func(percentile int) int64 {
+						return latencies[(percentile*len(latencies)-1)/100].Nanoseconds()
+					}
+					t.Logf("observer latency probes=%d p50_ns=%d p95_ns=%d p99_ns=%d max_ns=%d",
+						len(latencies), nearestRank(50), nearestRank(95), nearestRank(99), nearestRank(100))
+				}
 			}
 		})
 	}

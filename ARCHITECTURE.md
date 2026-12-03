@@ -576,8 +576,10 @@ join at its destination. The original observer keeps issuing commands
 throughout admission. The opt-in `normal-distinct=4` case starts with four
 absent generated base-cache windows in a seeded normal Overworld. It checks
 resident terrain after admission and compares all 196 bodies against warm
-references. The goal log records readiness, observer replies and peak memory
-on one and four cores.
+references. The observer log includes p50, p95 and p99 for commands sent
+before cohort readiness, including a reply still in flight at that point.
+The goal log records readiness, observer replies and peak memory on one and
+four cores.
 
 `TestSustainedPlayTCP` measures four already admitted sessions with warmed
 windows. It checks ordered ping replies, typed rotation queries and block

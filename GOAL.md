@@ -23763,14 +23763,13 @@ Run the paired timing comparison from the repository root. Build both snapshots 
 processes. Use the same Go toolchain and quota, with other workloads idle.
 
 ```sh
-repo=$PWD
 scratch=$(mktemp -d)
 for revision in 30845d2d7504df12f76b3bb9d91ddda9048cd53d 83c3386f9eaecc52e01ff2016d8cda9e68dd5bc5; do
   tree=$scratch/$revision
   mkdir "$tree"
   git archive "$revision" | tar -x -C "$tree"
   fixture=tests/blackbox/concurrent_cold_play_joins_test.go
-  cp "$repo/$fixture" "$tree/$fixture"
+  git show "7b12bb0:$fixture" > "$tree/$fixture"
   (cd "$tree" && go test -buildvcs=false -c -o "$tree/normal-cold.test" ./tests/blackbox)
 done
 baseline=30845d2d7504df12f76b3bb9d91ddda9048cd53d
@@ -23858,10 +23857,12 @@ whole-process profiles. This includes spawn setup and warm readback.
 ```sh
 profile_dir=$(mktemp -d)
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=7m \
-  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir"   -o "$profile_dir/blackbox.test" \
+  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir" \
+  -o "$profile_dir/blackbox.test" \
   -cpuprofile cpu.pprof
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=7m \
-  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir"   -o "$profile_dir/blackbox.test" \
+  -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -outputdir "$profile_dir" \
+  -o "$profile_dir/blackbox.test" \
   -blockprofile block.pprof -blockprofilerate 1000000 \
   -mutexprofile mutex.pprof -mutexprofilefraction 1
 go tool pprof -top -cum "$profile_dir/cpu.pprof"
@@ -23974,4 +23975,47 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(PlayerDeathTimeFrameParity|ColdDeadPlayerRespawnParity)$'
+```
+
+## Slice — observer latency during detached terrain preparation (2026-12-03)
+
+- **Measured** Compare immutable baseline `6ebc7a2296597efa5a5892f0854ad6020db2442e` with the facts-only scratch prototype. Two fresh processes per revision and core setting ran in reversed revision order on Go 1.27.3 linux/amd64 with a four-CPU quota. Four protocol 776 clients joined separate cold normal Overworld windows while one observer sent response-paced commands. The fixture used seed 12345, structures disabled and view distance two.
+- **Implemented** Record observer send and receive times in the repository's cold join workload. Report nearest-rank p50, p95, p99 and maximum for probes sent by readiness. Keep the existing reply count and maximum for all replies.
+- **Pinned** All eight scratch runs matched the pinned chunk digest and all 1,568 cold-to-warm packet bodies. Focused prototype race checks covered owner progress, cancellation, cleanup and resident terrain taking precedence. The prototype stays in scratch while the CPU and join-readiness costs are investigated.
+
+Values are medians of two samples for each revision and core setting.
+Readiness ends at the last client's complete batch acknowledgement write.
+CPU and peak RSS cover the process, including setup and warm readback.
+
+| Metric | One core, baseline → prototype | Four cores, baseline → prototype |
+| --- | ---: | ---: |
+| Cohort readiness | 63.38 → 67.59 s | 40.83 → 42.74 s |
+| Observer p95 | 349 → 242 ms | 162 → 119 ms |
+| Observer p99 | 1,057 → 444 ms | 465 → 197 ms |
+| Replies by readiness | 482.5 → 774.5 | 568 → 953 |
+| Process CPU | 88.20 → 94.64 s | 95.69 → 98.28 s |
+| Peak RSS | 1,605 → 1,610 MiB | 1,630 → 1,646 MiB |
+
+The common digest was
+`3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`.
+The final one-core baseline produced a complete passing test log, probe
+record and exit-zero resource receipt before the pause interrupted the
+orchestration finish marker. Sampled activity showed no competing build
+or oracle processes. The recovered summary SHA-256 was
+`b9ff7e0493e4ada5d2dc9c71fe0f6b2265570843ead765f93fd32aa6a60ad676`.
+Exact prototype sources, timestamp overlay and raw receipts are in
+`/workspace/mcgo-tools/join-facts-detached.hrIB2m` in the measurement workspace.
+
+The repository fixture now prints percentiles directly. Build both revisions
+with the same fixture before timing. Use fresh processes with other work
+idle and reverse revision order in the second pair.
+
+```sh
+cold_bin="$(mktemp -d)/cold.test"
+go test -buildvcs=false -c -o "$cold_bin" ./tests/blackbox
+(cd tests/blackbox
+ for cores in 1 4; do
+   GOMAXPROCS=$cores MCGO_BLACKBOX=1 "$cold_bin" -test.count=1 -test.timeout=7m \
+     -test.run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$' -test.v
+ done)
 ```
