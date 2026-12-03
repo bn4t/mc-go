@@ -27015,3 +27015,19 @@ manifest SHA-256 `03db2583249d121920e69361e4264dd056f98e0b5a45d04555a2682ea8e936
 The initial build exhausted temporary storage and the same source compiled
 on retry. The independent saved-motion observation completed its Go leg and
 its Java leg stopped before saving when the startup score was missed.
+
+## Verification — integrated Configuration and landing changes (2026-12-04)
+
+The exact `3940085` archive passed default and tagged vet, both blackbox
+compile modes and the full internal suite. The server package completed in
+257.204 seconds and world generation in 14.135 seconds. The all-package
+link exhausted temporary storage. The same archive then built all 62
+buildable packages in batches with DWARF debug data omitted. The test-only
+blackbox package compiled separately in both modes.
+
+The source and test logs are under
+`/workspace/mcgo-tools/integrated-current-parity.2bSOfB/verified`, manifest
+SHA-256 `d2b75a3a610894c1a43c0c9b7cb82b9a813593d25cdf8bcdfadd328a411d5539`.
+The package coverage list and build receipts are in `verified-build-packages`
+under the same directory, manifest SHA-256
+`cc56e925a41f573a2b34494db46b9e193896d33ea5d8671031b3c780d44e291b`.
