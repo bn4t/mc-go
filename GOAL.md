@@ -75,6 +75,8 @@ the documentation in the same change as the behavior it describes.
       configured server links, code of conduct, resource packs and initial keepalives.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
+      `TestConfigurationFinishBodyParity` checks the empty Finish
+      acknowledgment in both initial and held Configuration.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
@@ -25064,4 +25066,26 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(ColdDeadPlayerRespawnParity|ColdLateDeathTrackingParity|GoWrittenColdDeadPlayerRespawnParity)$'
+```
+
+## Slice — validate the initial Finish Configuration acknowledgment (2026-12-03)
+
+- **Measured** Official 26.2 closed the transport without a reply after a one-byte Finish Configuration acknowledgment, both on initial entry and on held return. Unchanged Go closed the held connection but sent Join Game after the initial malformed acknowledgment. Valid empty acknowledgments reached Play Pong at both boundaries.
+- **Implemented** Check the 776 acknowledgment body before claiming a Play slot from initial Configuration.
+- **Pinned** `TestConfigurationFinishBodyParity` passed against Java and Go under race. The existing initial capacity, cookie and Login framing checks and two server controls passed. Build, both vet modes and both blackbox compile modes passed. The first run picked up JDK 21 and failed to start the official server. The successful rerun recorded the JDK 25 version and retained the original log.
+
+The original wire observations are under
+`/workspace/mcgo-tools/config-finish-body-baseline.QeCGsb`.
+The two wire log SHA-256 values were
+`15b932a6b38f3b406fc0fcac4e31607dcca2944c37623151b3ae076ec54976b5` and
+`a40fb30232b6fb399c14fbce66120dcddc6de607d97ab0a4d9d1cfe199fcef2f`.
+The verification receipts are under
+`/workspace/mcgo-tools/config-finish-body-fix.Jrizsr`, manifest SHA-256
+`b86ce9122f77651bd331dfdada2ddccf418e8db147369ae4bea00594f95041ce`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestConfigurationFinishBodyParity$'
 ```

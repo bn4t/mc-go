@@ -1501,6 +1501,8 @@ is enabled. A disabled transfer receives a Login Disconnect before Login Start.
 For protocol 776, trailing Login Start bytes elicit a Login Disconnect with
 the decoder reason. A Login Acknowledged packet with a body closes the
 connection before Configuration begins.
+Initial and held Configuration both require an empty Finish acknowledgment.
+A body on either acknowledgment closes the connection before Play admission.
 
 The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves

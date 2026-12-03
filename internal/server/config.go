@@ -159,10 +159,11 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
 		return
 	}
-	if _, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive); err != nil {
+	ack, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive)
+	if err != nil {
 		return
 	}
-	if sess.ver.Protocol == ProtocolVersion && !s.reserveJavaPlaySlot(sess, nil) {
+	if sess.ver.Protocol == ProtocolVersion && (len(ack.Data) != 0 || !s.reserveJavaPlaySlot(sess, nil)) {
 		return
 	}
 	s.handlePlay(sess)
