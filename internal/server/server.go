@@ -223,6 +223,8 @@ type Server struct {
 	// password disables it like vanilla's unset rcon.password.
 	RconAddr     string
 	RconPassword string
+	// RCON broadcasts to operators by default, including for embeddings.
+	rconBroadcastDisabled bool
 	// EnableQuery/QueryAddr configure the GameSpy4 UDP listener;
 	// an empty QueryAddr binds the main port like vanilla's
 	// query.port default.

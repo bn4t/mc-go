@@ -495,6 +495,10 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			}
 			return nil
 		}},
+		{"broadcast-rcon-to-ops", func(v string) error {
+			s.rconBroadcastDisabled = !strings.EqualFold(v, "true")
+			return nil
+		}},
 		{"enable-query", func(v string) error {
 			if v == "true" {
 				s.EnableQuery = true

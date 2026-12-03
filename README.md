@@ -494,6 +494,9 @@ RCON and query come from the file. Worlds mc-go saves under any of the
 three codecs are verified to open in the real server, including chunks
 large enough for the external `.mcc` side files.
 Command-line flags still win over it.
+Set `broadcast-rcon-to-ops=false` to suppress RCON command feedback in
+operator chat. RCON still returns the command result and players receive
+the command's ordinary state updates.
 
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn

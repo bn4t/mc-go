@@ -194,15 +194,17 @@ func (s *Server) rconRunOwned(line string) string {
 	} else {
 		b.WriteString(r.text)
 	}
-	// RconConsoleSource is still a CommandSourceStack: a reply flagged
-	// broadcastToOps echoes to every op online as "[Rcon: ...]".
-	source := literal(rconSourceName)
-	if r.opsEcho {
-		s.sendOpsEchoNamed(nil, source, r.comp, r.omitFeedbackFor)
-	}
-	for i, c := range r.extra {
-		if i < len(r.extraEcho) && r.extraEcho[i] {
-			s.sendOpsEchoNamed(nil, source, c, r.omitFeedbackFor)
+	// RconConsoleSource sends flagged replies to operators as "[Rcon: ...]"
+	// when broadcast-rcon-to-ops allows it.
+	if !s.rconBroadcastDisabled {
+		source := literal(rconSourceName)
+		if r.opsEcho {
+			s.sendOpsEchoNamed(nil, source, r.comp, r.omitFeedbackFor)
+		}
+		for i, c := range r.extra {
+			if i < len(r.extraEcho) && r.extraEcho[i] {
+				s.sendOpsEchoNamed(nil, source, c, r.omitFeedbackFor)
+			}
 		}
 	}
 	if r.fail != nil {

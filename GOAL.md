@@ -527,6 +527,8 @@ the documentation in the same change as the behavior it describes.
       `TestServerPropertiesParity`; applied to port, motd, world,
       generator, seed, mode, difficulty, distances, RCON, query,
       region-file-compression)
+      `TestRCONBroadcastToOpsPropertyParity` checks RCON replies, broadcast
+      state, and operator chat for both `broadcast-rcon-to-ops` settings.
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
       (4 movers, 20s): mc-go 20.138 / vanilla 20.038 TPS (pre-fix 18.478);
       packet-writer microbenchmarks track zlib allocation costs separately.
@@ -26208,4 +26210,21 @@ GOMAXPROCS=4 go test -race ./internal/server -count=1 \
   -run '^Test(AnalyzeColumnFacts|ColumnFacts)'
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(ConcurrentColdPlayJoins|NormalProviderWarmMovement)$'
+```
+
+## Slice — respect the RCON operator broadcast setting (2026-12-03)
+
+- **Measured** Java 26.2 returned the same RCON command results and delivered the same difficulty packet to both players with either broadcast setting. The operator received the typed Rcon echo with broadcasting enabled. The ordinary player received no echo in either case. Earlier Go sent the operator echo with both settings.
+- **Implemented** Apply `broadcast-rcon-to-ops` to the primary and additional RCON operator echoes. Retain the default enabled behavior for programmatic servers. Command execution and its replies use the existing paths.
+- **Pinned** `TestRCONBroadcastToOpsPropertyParity` compares initial and final RCON values, request IDs, actual Difficulty packets and typed chat before matching Pongs from each recipient. All four Java and candidate cases and the default active IPv4 RCON Go control passed under race.
+
+The exact `7a04e2b` baseline and candidate are under
+`/workspace/mcgo-tools/rcon-operator-broadcast.f0z4wV`, results manifest
+SHA-256 `f3eb52db9f6914ded0149de76a065dd5e6193d912315b4fee88014cec97b98c3`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(RCONBroadcastToOpsPropertyParity|RCONActiveIPv4BanParity)$'
 ```
