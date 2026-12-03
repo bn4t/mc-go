@@ -25219,11 +25219,30 @@ The integrated receipts are under `/workspace/mcgo-tools/integrated-legacy-stats
 manifest SHA-256 `fc613c81394124db8add2761742d893a4c633471853810daf6b6028da2825a05`.
 The existing event-driven `TestStatsParity` timed out before the first
 Go statistics receipt on both the unchanged and the exporter-only trees.
-The separate readiness comparison reached all four phases and found drop
-and pickup counter differences.
+The following slice records the readiness repair and distinguishes the drop
+counter mismatch from pickup after the client reports its fall.
 
 ```sh
 MCGO_BLACKBOX=1 JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestLegacyPlayerStatsLoginBeforeNativeSave$'
+```
+
+## Slice — exclude the successful give visual toss from drop statistics (2026-12-03)
+
+- **Measured** Official 26.2 placed the granted dirt in the selected slot and left the item and custom drop counters unchanged. Unchanged Go had already incremented both counters before the client sent Q. One Q produced a total of one in Java and two in Go. After the client reported its fall into the mined block's space, both servers sent the same pickup receipt for the mined entity.
+- **Implemented** Spawn the visual toss for a fully granted stack through the existing drop operation with statistics disabled. The fixture waits for typed Play readiness and the selected item, queries before and after Q, and verifies the mined entity and collector in the pickup receipt before continuing its movement checks.
+- **Pinned** `TestStatsParity`, `TestGiveOverflowDropsParity` and `TestSurvivalBreakDropPickupPackets` passed under race in the combined archive. The isolated statistics test passed twice under race, alongside the Give packet and held-drop controls. Build, both vet modes and both blackbox compile modes passed.
+
+The measured baseline and repeated candidate are under
+`/workspace/mcgo-tools/legacy-player-stats.tFPsXi`. The baseline log SHA-256
+was `bc672b18f0e28d971ad84474a5267063e06e6975633de6aa192405bd725c2975`.
+The integrated receipts are under `/workspace/mcgo-tools/integrated-give-stats.Wn9w2k`,
+manifest SHA-256 `c2663d568dab02ae3e756c820510420180fde9e176104f3bb759093cafc07db2`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(StatsParity|GiveOverflowDropsParity|SurvivalBreakDropPickupPackets)$'
 ```

@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 // statEntry is one decoded Award Statistics row.
@@ -112,32 +114,151 @@ func drainAlive(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writ
 
 // runStatsScenario executes the join → drop → mine → walk script on one
 // target and returns the four emitted stats packets in order.
-func runStatsScenario(t *testing.T, addr string) []statsPhase {
+func runStatsScenario(t *testing.T, label, addr string) []statsPhase {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, "StatMan")
+	c, pr, pw := joinPlayQuietView(t, addr, "StatMan", 2)
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(120 * time.Second))
+	if err := c.SetDeadline(time.Now().Add(120 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
 	var pos [3]float64
+	var entityID int32
+	var synced, ready bool
+	session := playSession{conn: c, pr: pr, pw: pw}
+	readUntil(t, "stats Play readiness", session, func(p protocol.Packet) bool {
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case server.IDPlayJoinGame:
+			id, err := r.Int()
+			if err != nil || id <= 0 {
+				t.Fatalf("stats Play Login entity %d: %v", id, err)
+			}
+			entityID = id
+		case server.IDPlaySyncPos:
+			known := [3]bool{synced, synced, synced}
+			id, resolved, known, ok := resolveSinkTeleport(p.Data, pos, known)
+			if !ok || known != [3]bool{true, true, true} {
+				t.Fatalf("stats opening Sync Position must resolve to an absolute pose: %x", p.Data)
+			}
+			pos, synced = resolved, true
+			if err := pw.WritePacket(server.IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id)); err != nil {
+				t.Fatal(err)
+			}
+		case server.IDPlayUpdateAttributes:
+			id, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready = ready || (entityID != 0 && id == entityID)
+		}
+		// The self attribute report follows the initial terrain burst.
+		return synced && ready
+	})
+	t.Logf("%s stats Play ready at %v for entity %d", label, pos, entityID)
+	if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
 	var out []statsPhase
 
 	drainAlive(t, c, pr, pw, &pos, 1400*time.Millisecond)
 	out = append(out, statsPhase{drainStats(t, c, pr, pw, &pos, 5*time.Second)})
 
-	// Give + Q-drop one dirt.
+	// A successful give puts one dirt into the selected hotbar slot. It
+	// does not record a voluntary throw before the Q action.
+	dirtID, _ := world.ItemID("dirt")
+	dropID, _ := server.CustomStatID("drop")
 	sendCommand(t, pw, "give @s dirt")
-	drainAlive(t, c, pr, pw, &pos, 300*time.Millisecond)
-	sendDig(t, pw, 4, 0, 0, 0, 1) // drop held item
-	drainAlive(t, c, pr, pw, &pos, 500*time.Millisecond)
-	out = append(out, statsPhase{drainStats(t, c, pr, pw, &pos, 5*time.Second)})
+	if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var gave, selected bool
+	readUntil(t, "give dirt and selected slot", session, func(p protocol.Packet) bool {
+		if p.ID == server.IDPlaySystemChatCB {
+			component, err := compactSaveComponent(conformance.Packet{ID: p.ID, Data: p.Data})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if component["translate"] == "commands.give.success.single" {
+				gave = true
+				t.Logf("%s Give receipt %x", label, p.Data)
+			}
+		} else if item, ok := statsSelectedSlot(t, p); ok && item.ID == dirtID && item.Count == 1 {
+			selected = true
+			t.Logf("%s selected dirt x1 packet %#x %x", label, p.ID, p.Data)
+		}
+		return gave && selected
+	})
+	beforeDrop := drainStats(t, c, pr, pw, &pos, 5*time.Second)
+	checkStatsDrop(t, label+" after Give and before Q", beforeDrop, dirtID, dropID, 0)
 
-	// Place dirt underfoot and break it; the drop lands near the
-	// player and may be picked up.
-	bx, by, bz := int(math.Floor(pos[0])), int(math.Floor(pos[1]))-1, int(math.Floor(pos[2]))
-	sendCommand(t, pw, "setblock "+itoa(int32(bx))+" "+itoa(int32(by))+" "+itoa(int32(bz))+" dirt")
+	sendDig(t, pw, 4, 0, 0, 0, 1) // drop one held item
+	drainAlive(t, c, pr, pw, &pos, 500*time.Millisecond)
+	afterDrop := drainStats(t, c, pr, pw, &pos, 5*time.Second)
+	checkStatsDrop(t, label+" after one Q", afterDrop, dirtID, dropID, 1)
+	out = append(out, statsPhase{afterDrop})
+
+	// Break the supporting dirt and report the fall a real client makes
+	// into the hole. Tie the pickup receipt to the mined item entity.
+	bx, by, bz := int32(math.Floor(pos[0])), int32(math.Floor(pos[1]))-1, int32(math.Floor(pos[2]))
+	sendCommand(t, pw, "setblock "+itoa(bx)+" "+itoa(by)+" "+itoa(bz)+" dirt")
 	drainAlive(t, c, pr, pw, &pos, 300*time.Millisecond)
-	sendDig(t, pw, 0, int32(bx), int32(by), int32(bz), 1) // start
-	sendDig(t, pw, 2, int32(bx), int32(by), int32(bz), 1) // finish
-	drainAlive(t, c, pr, pw, &pos, 1400*time.Millisecond)
+	sendDig(t, pw, 0, bx, by, bz, 2)
+	sendDig(t, pw, 2, bx, by, bz, 3)
+	if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	itemType, _ := server.EntityTypeID("item")
+	var minedItem int32
+	var broken bool
+	readUntil(t, "mined dirt item and air update", session, func(p protocol.Packet) bool {
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case server.IDPlaySpawnEntity:
+			id, idErr := r.VarInt()
+			_, uuidErr := r.UUID()
+			kind, kindErr := r.VarInt()
+			x, xErr := r.Double()
+			y, yErr := r.Double()
+			z, zErr := r.Double()
+			if idErr != nil || uuidErr != nil || kindErr != nil || xErr != nil || yErr != nil || zErr != nil {
+				t.Fatalf("malformed mined item spawn %x", p.Data)
+			}
+			if kind == itemType && int32(math.Floor(x)) == bx && int32(math.Floor(y)) == by && int32(math.Floor(z)) == bz {
+				minedItem = id
+				t.Logf("%s mined item entity %d at %v", label, id, [3]float64{x, y, z})
+			}
+		case server.IDPlayBlockUpdateCB:
+			x, y, z, posErr := r.Position()
+			block, blockErr := r.VarInt()
+			if posErr != nil || blockErr != nil {
+				t.Fatalf("malformed mining block update %x", p.Data)
+			}
+			broken = broken || (x == bx && y == by && z == bz && block == int32(world.Air))
+		}
+		return minedItem != 0 && broken
+	})
+	if err := sendMovePosRot(pw, pos[0], pos[1]-1, pos[2]); err != nil {
+		t.Fatal(err)
+	}
+	p := readUntil(t, "take mined dirt item", session, func(p protocol.Packet) bool {
+		if p.ID != server.IDPlayTakeItem {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		item, itemErr := r.VarInt()
+		collector, collectorErr := r.VarInt()
+		count, countErr := r.VarInt()
+		if itemErr != nil || collectorErr != nil || countErr != nil || r.Remaining() != 0 {
+			t.Fatalf("malformed Take Item Entity %x", p.Data)
+		}
+		return item == minedItem && collector == entityID && count == 1
+	})
+	t.Logf("%s Take Item Entity %x", label, p.Data)
+	// Restore the original walking height after observing the pickup.
+	if err := sendMovePosRot(pw, pos[0], pos[1], pos[2]); err != nil {
+		t.Fatal(err)
+	}
 	out = append(out, statsPhase{drainStats(t, c, pr, pw, &pos, 5*time.Second)})
 
 	// Two short walks.
@@ -147,6 +268,59 @@ func runStatsScenario(t *testing.T, addr string) []statsPhase {
 	drainAlive(t, c, pr, pw, &pos, 400*time.Millisecond)
 	out = append(out, statsPhase{drainStats(t, c, pr, pw, &pos, 5*time.Second)})
 	return out
+}
+
+func statsSelectedSlot(t *testing.T, p protocol.Packet) (server.ItemStack, bool) {
+	t.Helper()
+	r := protocol.NewPacketReader(p.Data)
+	switch p.ID {
+	case server.IDPlaySetPlayerInventory:
+		if slot, err := r.VarInt(); err != nil || slot != 0 {
+			return server.ItemStack{}, false
+		}
+	case server.IDPlayContainerSlot:
+		window, windowErr := r.VarInt()
+		_, stateErr := r.VarInt()
+		slot, slotErr := r.Short()
+		if windowErr != nil || stateErr != nil || slotErr != nil || window != 0 || slot != 36 {
+			return server.ItemStack{}, false
+		}
+	case server.IDPlayContainerContent:
+		window, windowErr := r.VarInt()
+		_, stateErr := r.VarInt()
+		count, countErr := r.VarInt()
+		if windowErr != nil || stateErr != nil || countErr != nil || window != 0 || count <= 36 {
+			return server.ItemStack{}, false
+		}
+		for i := 0; i < 36; i++ {
+			if _, err := readSlotBB(r); err != nil {
+				t.Fatalf("inventory slot %d: %v", i, err)
+			}
+		}
+	default:
+		return server.ItemStack{}, false
+	}
+	item, err := readSlotBB(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return item, true
+}
+
+func checkStatsDrop(t *testing.T, label string, rows []statEntry, dirtID, dropID, count int32) {
+	t.Helper()
+	t.Logf("%s Award Statistics rows %+v", label, rows)
+	for _, want := range [...]statEntry{{5, dirtID, count}, {8, dropID, count}} {
+		var got []int32
+		for _, row := range rows {
+			if row.cat == want.cat && row.id == want.id {
+				got = append(got, row.val)
+			}
+		}
+		if (count == 0 && len(got) != 0) || (count != 0 && (len(got) != 1 || got[0] != count)) {
+			t.Errorf("%s counter %d/%d values %v, want no row or one row of %d", label, want.cat, want.id, got, count)
+		}
+	}
 }
 
 // isTimedStat marks the tick-driven custom counters whose absolute
@@ -174,8 +348,8 @@ func TestStatsParity(t *testing.T) {
 		}
 	}()
 
-	want := runStatsScenario(t, tg.vanilla)
-	got := runStatsScenario(t, tg.mcgo)
+	want := runStatsScenario(t, "official", tg.vanilla)
+	got := runStatsScenario(t, "Go", tg.mcgo)
 
 	if len(want) != len(got) {
 		t.Fatalf("phase count: vanilla %d mc-go %d", len(want), len(got))
