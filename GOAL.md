@@ -26248,3 +26248,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=2 -timeout=6m \
   -run '^TestJavaActiveWhitelistParity$'
 ```
+
+## Slice — capture entity commands through Play readiness and world ticks (2026-12-03)
+
+- **Measured** On `e7af8d9`, wall-clock capture put several Go command replies and tracked entity updates into later commands' windows. The test began issuing commands before the opening Play receipts. The asynchronous sink also reported a race on its capture limit.
+- **Implemented** Read Join Game and the initial Play attributes, acknowledge terrain, and use one packet reader per endpoint. Capture through actual world-tick receipts following the command and keep the original System Chat, entity metadata and attribute comparisons.
+- **Pinned** `TestDataEntityParity` passed under race on exact `e7af8d9` with the fixture overlay. Each endpoint produced 67 command captures with 14 metadata, 13 attribute and 71 chat packets.
+
+The verified wire receipt is under
+`/workspace/mcgo-tools/data-entity-capture.cvJ3EX/verified.E2x7Hf`, manifest
+SHA-256 `1a7915eab20ac9e9a716b4f03d9423b1ae5fee0994292b682dde6ae2082b7f03`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestDataEntityParity$'
+```

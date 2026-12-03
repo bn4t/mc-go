@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -136,29 +137,33 @@ func TestDataEntityParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+		c, pr, pw := loginStart(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		if err := c.SetDeadline(time.Now().Add(90 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		readLoginSuccess(t, pr, pw, addr)
+		finishPlayLogin(t, addr, pr, pw, -1)
+		peer := playSession{conn: c, pr: pr, pw: pw}
+		join := readUntil(t, addr, peer, func(p protocol.Packet) bool { return p.ID == server.IDPlayJoinGame })
+		entity, err := protocol.NewPacketReader(join.Data).Int()
+		if err != nil || entity == 0 {
+			t.Fatalf("%s invalid Join Game body %x, error %v", addr, join.Data, err)
+		}
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		t.Logf("%s ready after Join Game entity %d and the initial Play attributes", addr, entity)
 		// Chunk-generated animals wander into the flat vanilla world
 		// and emit entity packets on their own schedule. Wipe every
 		// non-player entity — twice, so the first pass's drops/orbs go
 		// too — and let the death animations drain before comparing.
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(1400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(800 * time.Millisecond)
-		sink.take()
+		captureDataEntityTicks(t, addr, peer, "kill @e[type=!minecraft:player]", 28)
+		captureDataEntityTicks(t, addr, peer, "kill @e[type=!minecraft:player]", 16)
 		var out [][]string
+		var metadata, attributes, chat int
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
 			var evs []string
-			for _, line := range sink.take() {
+			beforeChat := chat
+			for _, line := range captureDataEntityTicks(t, addr, peer, cmd, 9) {
 				// Entity-data / update_attributes bodies compare minus
 				// the leading VarInt entity id.
 				if strings.HasPrefix(line, "0x63:") || strings.HasPrefix(line, "0x83:") {
@@ -170,14 +175,24 @@ func TestDataEntityParity(t *testing.T) {
 						continue
 					}
 					evs = append(evs, "pkt "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", body)))
+					if strings.HasPrefix(line, "0x63:") {
+						metadata++
+					} else {
+						attributes++
+					}
 					continue
 				}
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
+					chat++
 				}
+			}
+			if beforeChat == chat {
+				t.Fatalf("%s: no command chat captured for %q", addr, cmd)
 			}
 			out = append(out, evs)
 		}
+		t.Logf("%s captured %d commands with %d metadata, %d attributes and %d chat packets", addr, len(cmds), metadata, attributes, chat)
 		return out
 	}
 
@@ -188,6 +203,52 @@ func TestDataEntityParity(t *testing.T) {
 			t.Errorf("cmd %q:\n  vanilla %v\n  mc-go   %v", cmd, want[i], got[i])
 		}
 	}
+}
+
+// Capture through the command receipt and subsequent live world ticks so
+// queued tracker frames stay associated with their initiating command.
+func captureDataEntityTicks(t *testing.T, addr string, peer playSession, command string, ticks int64) []string {
+	t.Helper()
+	if err := peer.conn.SetDeadline(time.Now().Add(35 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sendCommand(t, peer.pw, command)
+	var lines []string
+	clock := func() int64 {
+		t.Helper()
+		sendCommand(t, peer.pw, "time query gametime")
+		var now int64
+		readUntil(t, addr+" after "+command, peer, func(p protocol.Packet) bool {
+			switch p.ID {
+			case server.IDPlayDisconnect:
+				t.Fatalf("%s after %q: %s", addr, command, chatTextBlackbox(t, p.Data))
+			case server.IDPlaySystemChatCB, 0x63, 0x83:
+				line := fmt.Sprintf("%#x:%s", p.ID, p.Data)
+				if p.ID == server.IDPlaySystemChatCB {
+					key, args, ok := componentArgs(line)
+					if ok && key == "commands.time.query.gametime" {
+						if len(args) != 1 {
+							t.Fatalf("%s game-time receipt has arguments %#v", addr, args)
+						}
+						now, ok = unwrapComponentArgument(args[0]).(int64)
+						if !ok {
+							t.Fatalf("%s game-time receipt has invalid argument %#v", addr, args[0])
+						}
+						return true
+					}
+				}
+				lines = append(lines, line)
+			}
+			return false
+		})
+		return now
+	}
+	start := clock()
+	for last := start; last-start < ticks; {
+		time.Sleep(20 * time.Millisecond)
+		last = clock()
+	}
+	return lines
 }
 
 // TestDataMergeHealthParity pins the Health write path of entity
