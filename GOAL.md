@@ -559,6 +559,8 @@ the documentation in the same change as the behavior it describes.
       for game, RCON and Query listeners and the advertised Query host.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
       saved previous mode, abilities, Player Info and native save readback.
+      It also checks omission of an unset previous mode and legacy sentinel
+      normalization on save.
       `TestLiveDefaultGameModeParity` checks forced live updates, the
       changed-player result and the new default for fresh joins.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
@@ -26961,3 +26963,18 @@ in 248.073 seconds and world generation in 14.370 seconds.
 Source and verified receipts are under
 `/workspace/mcgo-tools/integrated-airborne.9TdqEy`. Results manifest SHA-256
 `53d39bbdc9017916a203fb281347f2229a49a8e5907fee89f25f8acd18f9f547`.
+
+## Slice — omit unset previous mode in native player saves (2026-12-03)
+
+- **Measured** Java 26.2 omitted `previousPlayerGameType` for new players under both force-game-mode settings. Initial Join Game still carried previous mode `-1`. The Go file wrote TAG_Int `-1`. An existing Go-format record with this sentinel and Spectator current mode restored the expected modes, then wrote the sentinel again.
+- **Implemented** Omit the disk field when the previous mode is unset. Retain the load fallback, stored TAG_Int for recorded modes and the protocol sentinel.
+- **Pinned** `TestJavaForceGameModeParity` passed under race for both force settings and the legacy sentinel case. It compares the initial Join, complete abilities and tab row, raw current and previous tags, and omission after fresh and legacy saves. `TestPlayerDatSaveParity` passed on the same build.
+
+The exact `221b845` observation is under
+`/workspace/mcgo-tools/fresh-previous-mode-observer.PQVawJ/verification`,
+manifest SHA-256 `c9354e44161b36192abe1a7fa4b72465582ca2cb6c8c7069b4ed26540449bd53`.
+The exact `1d7523b` candidate with verified save and landing overlays has
+receipts under `/workspace/mcgo-tools/saved-previous-mode-verification.Mrkqwo`,
+manifest SHA-256 `a7570d3306fdc0de40e5b5eefcad3697c175f055ee1ac0826951058b8fee435e`.
+The two named save tests passed in that run. An independent landing fixture
+failed on its Java leg when the tracker published after support had settled.

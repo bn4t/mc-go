@@ -942,8 +942,7 @@ const (
 
 // initSurvival initializes a joining player's survival state.
 func (sess *Session) initSurvival() {
-	// A first join writes previousPlayerGameType -1 no matter the
-	// server's default mode; seeding is not a switch.
+	// Joining uses the default mode without recording a previous mode.
 	sess.prevGameMode = -1
 	sess.gameMode = sess.server.GameMode
 	sess.health = defaultHealth

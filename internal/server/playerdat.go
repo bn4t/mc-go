@@ -113,7 +113,6 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"XpSeed":                        p.XPSeed,
 		"XpTotal":                       p.XPTotal,
 		"playerGameType":                p.GameMode,
-		"previousPlayerGameType":        p.PrevGameMode,
 		"seenCredits":                   boolByte(p.SeenCredits),
 		"spawn_extra_particles_on_fall": int8(0),
 		"fall_distance":                 p.FallDistance,
@@ -128,6 +127,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 			"warning_level":            int32(0),
 		},
 		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{0.0, 0.0, 0.0}},
+	}
+	if p.PrevGameMode >= 0 {
+		m["previousPlayerGameType"] = p.PrevGameMode
 	}
 	if p.hasSavedPosition() {
 		m["Pos"] = nbt.List{Elem: nbt.TagDouble, Items: []any{p.X, p.Y, p.Z}}

@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -83,9 +85,9 @@ func TestJavaForceGameModeParity(t *testing.T) {
 					t.Fatalf("official restored modes = Join %+v / saved %+v, want saved %+v",
 						native.restoredJoin.modes, native.restoredFile, want)
 				}
-				if native.freshJoin.modes.current != forceGameModeDefault || native.freshFileMode != forceGameModeDefault {
-					t.Fatalf("official fresh current mode = Join %d / saved %d, want %d",
-						native.freshJoin.modes.current, native.freshFileMode, forceGameModeDefault)
+				if fresh := (forceGameModePair{forceGameModeDefault, -1}); native.freshJoin.modes != fresh || native.freshFileMode != fresh.current {
+					t.Fatalf("official fresh modes = Join %+v / saved current %d, want Join %+v / saved current %d",
+						native.freshJoin.modes, native.freshFileMode, fresh, fresh.current)
 				}
 			}) {
 				return
@@ -105,6 +107,59 @@ func TestJavaForceGameModeParity(t *testing.T) {
 			})
 		})
 	}
+	t.Run("legacy-sentinel", func(t *testing.T) { checkLegacyPreviousMode(t, ctx, seedWorld) })
+}
+
+func checkLegacyPreviousMode(t *testing.T, ctx context.Context, seedWorld string) {
+	t.Helper()
+	dir := t.TempDir()
+	world := filepath.Join(dir, "world")
+	// Keep the native record's UUID and distinct Spectator current mode.
+	// Only project the previous-mode sentinel written by older Go saves.
+	root := readPlayerSaveNBT(t, seedWorld, forceGameModeActor)
+	root["previousPlayerGameType"] = int32(-1)
+	players := filepath.Join(world, "players", "data")
+	if err := os.MkdirAll(players, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	zw := gzip.NewWriter(&raw)
+	if err := nbt.WriteNamed(zw, "", root); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	id := server.DashUUID(server.OfflineUUID(forceGameModeActor))
+	if err := os.WriteFile(filepath.Join(players, id+".dat"), raw.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed := readPlayerSaveNBT(t, world, forceGameModeActor)
+	if seed["previousPlayerGameType"] != int32(-1) {
+		t.Fatalf("old-save sentinel field = %#v, want TAG_Int -1", seed["previousPlayerGameType"])
+	}
+	addr, stop := startForceGameModeWorld(t, "", dir, false)
+	defer stop()
+	actor := compactSaveOpen(t, ctx, addr, 776, forceGameModeActor)
+	defer actor.Close()
+	join := observeForceGameModeJoin(t, ctx, actor, forceGameModeActor)
+	if want := (forceGameModePair{server.GameModeSpectator, -1}); join.modes != want {
+		t.Fatalf("legacy-sentinel Join modes = %+v, want %+v", join.modes, want)
+	}
+	driver := movingBorderDriver{t: t, ctx: ctx, client: actor}
+	movingBorderReply(t, driver.command("save-all flush"), "commands.save.success")
+	resaved := readPlayerSaveNBT(t, world, forceGameModeActor)
+	if got := resaved["playerGameType"]; got != int32(server.GameModeSpectator) {
+		t.Errorf("legacy-sentinel saved playerGameType = %v (%T), want Spectator TAG_Int", got, got)
+	}
+	checkAbsentSavedPreviousMode(t, "legacy-sentinel resave", resaved)
+}
+
+func checkAbsentSavedPreviousMode(t *testing.T, label string, root map[string]any) {
+	t.Helper()
+	if previous, present := root["previousPlayerGameType"]; present {
+		t.Errorf("%s previousPlayerGameType = %v (%T), want absent", label, previous, previous)
+	}
 }
 
 func observeForceGameModeBoot(t *testing.T, ctx context.Context, jar, seed string, force bool) forceGameModeBoot {
@@ -121,6 +176,7 @@ func observeForceGameModeBoot(t *testing.T, ctx context.Context, jar, seed strin
 	movingBorderReply(t, driver.command("save-all flush"), "commands.save.success")
 	stop()
 	freshNBT := readPlayerSaveNBT(t, world, forceGameModeFresh)
+	checkAbsentSavedPreviousMode(t, forceGameModeFresh+" fresh save", freshNBT)
 	freshMode, ok := freshNBT["playerGameType"].(int32)
 	if !ok {
 		t.Fatalf("%s playerGameType = %T, want TAG_Int", forceGameModeFresh, freshNBT["playerGameType"])
