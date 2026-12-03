@@ -1205,6 +1205,8 @@ lock flag and hardcore flag. A fresh world starts from server properties,
 with `hardcore=true` selecting Hard. A native world restores its saved
 settings before sending Join Game and Change Difficulty. The native save
 captures them under the rules lock and writes both flags as NBT bytes.
+Live difficulty updates apply the hardcore Hard setting under the same lock
+before publishing the effective value to players.
 
 On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
 each dimension's directory. The protocol 776 join sends that dimension's border.

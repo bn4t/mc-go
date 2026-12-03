@@ -539,6 +539,8 @@ the documentation in the same change as the behavior it describes.
       dimension and zero rotation for local coordinates.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
+      `TestLiveHardcoreDifficultyCommandParity` checks effective difficulty
+      and typed command feedback on live hardcore and ordinary worlds.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
       saved previous mode, abilities, Player Info and native save readback.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
@@ -26506,7 +26508,7 @@ SHA-256 `ab4ccc506393973999d3aa90e59715b00c9d1a23a710681a78962eea1bdc6703`.
 
 - **Measured** Java 26.2 created a Hard, unlocked hardcore world with `hardcore=true` and `difficulty=easy`. An ordinary world started Easy and unlocked. Both kept their original settings when reopened with the opposite hardcore property. Unchanged Go started the configured hardcore world as Easy with the flag clear and saved those values.
 - **Implemented** Apply the startup hardcore property after the configured difficulty. Reuse the native difficulty settings on saved-world startup and the existing Join Game and native save codecs.
-- **Pinned** `TestConfiguredHardcoreWorldParity` checked one Join Game and Change Difficulty, an exact Play Pong, and the NBT difficulty name and flag bytes after all eight starts. Both endpoints passed under race. The existing hardcore save and difficulty-lock save handoffs passed under race, and server vet passed. Live hardcore difficulty changes and death behavior remain open.
+- **Pinned** `TestConfiguredHardcoreWorldParity` checked one Join Game and Change Difficulty, an exact Play Pong, and the NBT difficulty name and flag bytes after all eight starts. Both endpoints passed under race. The existing hardcore save and difficulty-lock save handoffs passed under race, and server vet passed.
 
 The exact `3d302a1` baseline and fixture are under
 `/workspace/mcgo-tools/configured-hardcore.4fAwkk`, with baseline manifest
@@ -26576,4 +26578,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   MCGO_DEDICATED_CONSOLE_BINARY=/tmp/mc-go-console \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^TestDedicatedConsole(Spawn)?Parity$'
+```
+
+## Slice — apply the effective Hard difficulty to live hardcore worlds (2026-12-03)
+
+- **Measured** Java 26.2 reported the requested Easy or Peaceful mode in the successful difficulty command reply. Both players received Hard in Change Difficulty, and the query independently reported Hard. Unchanged Go applied the requested lower difficulty. In ordinary worlds, both servers applied the requested command difficulty.
+- **Implemented** Resolve the effective value under the rules lock before storing and broadcasting a difficulty change. Preserve the command's requested argument in its feedback.
+- **Pinned** `TestLiveHardcoreDifficultyCommandParity` checked two requested values, exact command feedback, both players' Change Difficulty packets and an independent final query. Each command window ended at an exact broadcast marker observed by both players. The ordinary world, difficulty-lock save and GameTest environment controls passed under race, and server vet passed. Additional raw difficulty and lock ingress cases remain open.
+
+The baseline `ba51c41` archive with the startup and marker overlays is under
+`/workspace/mcgo-tools/hardcore-live-difficulty.yqpWAR`, manifest SHA-256
+`9425b8c0683a3ded1671116a669cdea92e4378f759a7d5e54736d4dac6e62684`.
+The exact `6243d27` command candidate is in `command-candidate`, with results
+manifest SHA-256 `88d9b92ac64585a4ac84dfdb808d627d5bc5947849de5d5aabc2065bccf1ef3f`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(LiveHardcoreDifficultyCommandParity|WorldDifficultyLockSaveParity|TestInstanceEnvironmentParity)$'
 ```

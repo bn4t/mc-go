@@ -132,6 +132,9 @@ func (s *Server) handleChangeDifficulty(sess *Session, p protocol.Packet) {
 // packet out to every player.
 func (s *Server) setDifficulty(d byte) {
 	s.rulesMu.Lock()
+	if s.hardcore {
+		d = DifficultyHard
+	}
 	s.difficulty = d
 	locked := s.difficultyLocked
 	s.rulesMu.Unlock()
