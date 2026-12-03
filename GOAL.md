@@ -26952,3 +26952,12 @@ The unit manifest SHA-256 is
 `9085f42bd1207b945cd76fc0134c426d66c6a91f529012d03d5fbda862ad1ba6`.
 Standing support and landing velocity, fluid transitions and special
 flight retain separate coverage gaps.
+
+## Verification — integrated player takeoff and airborne motion (2026-12-03)
+
+The exact `221b845` archive passed the build, both vet and blackbox
+compile modes, and the full internal suite. The server package completed
+in 248.073 seconds and world generation in 14.370 seconds.
+Source and verified receipts are under
+`/workspace/mcgo-tools/integrated-airborne.9TdqEy`. Results manifest SHA-256
+`53d39bbdc9017916a203fb281347f2229a49a8e5907fee89f25f8acd18f9f547`.
