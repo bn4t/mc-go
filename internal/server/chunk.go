@@ -183,15 +183,18 @@ func encodePalettedContainer(b *protocol.Buffer, vals []int32, entries, minIndir
 // writePackedLongs writes vals as fixed-size padded longs, using index
 // to map to palette indices when non-nil.
 func writePackedLongs(b *protocol.Buffer, vals []int32, index map[int32]int, bits int) {
-	packed := make([]int32, len(vals))
-	for i, v := range vals {
-		if index != nil {
-			packed[i] = int32(index[v])
-		} else {
-			packed[i] = v
+	perLong := 64 / bits
+	for start := 0; start < len(vals); start += perLong {
+		end := min(start+perLong, len(vals))
+		var word uint64
+		for i, v := range vals[start:end] {
+			if index != nil {
+				v = int32(index[v])
+			}
+			word |= uint64(v) << (uint(i) * uint(bits))
 		}
+		b.Long(int64(word))
 	}
-	writeLongs(b, packPadded(packed, bits))
 }
 
 // lightSections is Sections plus the below/above edge arrays vanilla

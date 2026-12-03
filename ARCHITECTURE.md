@@ -606,6 +606,10 @@ wall-clock deadlines for liveness.
 `BenchmarkChunkEncodingPool` measures reservation through completed detached
 encoding and checks each body against the serial codec. The runtime matrix
 records one- and four-core results.
+Mixed block and biome palettes write each padded 64-bit word directly into
+the packet buffer. This removes the temporary mapped IDs and packed word
+array. With four workers and four cores, the measured 32-column batch
+median fell from 4.36 ms to 3.27 ms and allocated about 1.77 MB less.
 
 `TestConcurrentPlayJoins` measures one or four simultaneous offline TCP joins
 on a flat world with a prewarmed window and view distance two. The current

@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and additional normal terrain profiles remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -25001,11 +25001,47 @@ SHA-256 was
 The matched Disconnect body SHA-256 was
 `bf5629c386f3fab000529b9c8b5d812dc96c8f90ab9919da8cac5dd7fbc0ec6c`.
 The integration patch and receipts are under
-`/workspace/mcgo-tools/integrated-login-body.kavGcS`.
+`/workspace/mcgo-tools/integrated-login-body.kavGcS`, manifest SHA-256
+`3443418d1e25a5e663eac3e9169a77fd212da35b7ab472947b19151039f530b1`.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(LoginBodyFramingParity|LoginCompressionInboundThresholdParity)$'
+```
+
+## Slice — stream padded chunk palette words (2026-12-03)
+
+- **Measured** Six paired batches per worker and core setting compared immutable `f31c85b` with the palette change. Each operation encoded 32 detached columns and checked every output. The streaming encoder used 2,529 allocations per batch compared with 2,721, saving about 1.77 MB of allocations. The first timing run gave inconsistent effective core counts for a mixed `-cpu` list. The valid retry used a fresh process per setting and verified all 48 benchmark rows.
+- **Implemented** Map values to palette indices while assembling each padded 64-bit word, then write that word to the packet buffer. Direct registry IDs and final padding use the same format.
+- **Pinned** `TestChunkPalettePacking` checks 19 block and biome palette cases against the original 41,688-byte output digest. The historical 776 chunk body, round trip, older-version projection, concurrent snapshot and FIFO controls passed. The integrated race run passed 13 server checks and six blackbox checks, including exact chunk and light digests for both directions of the normal-world boundary crossing. Build, both vet modes and both blackbox compile modes passed.
+
+| Workers | Cores | Baseline median | Streaming median |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 16.234 ms | 12.359 ms |
+| 1 | 4 | 15.625 ms | 13.038 ms |
+| 4 | 1 | 15.490 ms | 12.117 ms |
+| 4 | 4 | 4.357 ms | 3.266 ms |
+
+Four workers on four cores increased detached throughput from 53.41 to
+71.25 MB/s. The candidate was faster in 23 of 24 paired cases. One
+single-worker, four-core pair was 27.61% slower. These measurements cover
+detached encoding throughput and allocations.
+
+Correctness receipts are under `/workspace/mcgo-tools/chunk-packed-stream.OJ2sg5`,
+manifest SHA-256 `9384232154e2286c987d832b696023dac1df8a2b586008fe2eefc7024a4508a2`.
+The valid paired timing report is in `timing-by-core.lEzqIJ`, manifest SHA-256
+`965eb0d10932721c1b497481309e4889aed17f01b0e175eedbb61dd320ffb6b5`.
+The integrated receipt manifest is under
+`/workspace/mcgo-tools/integrated-login-body.kavGcS`, SHA-256
+`3443418d1e25a5e663eac3e9169a77fd212da35b7ab472947b19151039f530b1`.
+
+```sh
+for cores in 1 4; do
+  GOMAXPROCS="$cores" go test ./internal/server -run '^$' \
+    -bench '^BenchmarkChunkEncodingPool$' -cpu "$cores" -benchmem -benchtime=500ms -count=1
+done
+go test -race ./internal/server -count=1 \
+  -run '^Test(ChunkPalettePacking|ChunkSnapshotHistorical776BodyGolden)$'
 ```
