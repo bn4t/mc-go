@@ -24441,3 +24441,49 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(PlayerDeathTimeTrackingParity|PlayerDeathTimeFrameParity|WorldEffectiveDeathRespawnParity|GoWrittenColdDeadPlayerRespawnParity)$'
 ```
+
+## Slice — cold-join cost with the reused noise context (2026-12-03)
+
+- **Measured** Compare immutable `b032f9e987b867b26d1cd1c326d84e7ffe57f022` with the same snapshot using the noise context from `e37c9a2`. Run the four-client normal Overworld workload with its paced observer at one and four Go cores. Two fresh four-core pairs reverse revision order. The one-core batch is a single observational pair.
+- **Implemented** The runner uses the same fixture, toolchain and CPU quota, verifies both binary hashes, samples competing processes and records process CPU and peak RSS. The candidate changes only `internal/worldgen/noisechunk.go`.
+- **Pinned** All six runs compared 1,176 exact cold-to-warm packet bodies across 24 clients. Every run retained digest `3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`.
+
+Four-core values are medians across two runs per revision. CPU and RSS
+cover the full process, including setup and warm readback.
+
+| Metric | One core, baseline → candidate | Four cores, baseline → candidate |
+| --- | ---: | ---: |
+| Cohort readiness | 61.039 → 59.965 s | 39.377 → 39.311 s |
+| Observer p95 | 323.031 → 309.124 ms | 156.841 → 147.254 ms |
+| Observer p99 | 1,287.588 → 1,413.469 ms | 424.466 → 429.417 ms |
+| Maximum observer RTT | 1,847.101 → 1,906.741 ms | 903.045 → 1,456.788 ms |
+| Process CPU | 83.459 → 83.959 s | 92.772 → 90.126 s |
+| Peak RSS | 1,577.793 → 1,567.762 MiB | 1,621.586 → 1,592.832 MiB |
+
+Four-core CPU decreased by 2.46% and 3.23% across the two pairs.
+Readiness changed by +1.06% and −1.37%. Observer p95 decreased in both
+pairs and the maximum increased in both. The one-core pair completed
+473 and 479 probe samples. Each four-core pair had the same completed
+sample count on both revisions. The monitor sampled no competing
+workload. The cgroup recorded zero one-core throttling and 184 ms across
+the four-core batch.
+
+The combined manifest and report SHA-256 values were
+`d1821554f04b2798a0166260343914bfcc93de6025e74705f359a18dd681f64d` and
+`1462875fb7157908826958901f57c977f6655be2880ec35d64b300264d3a5b6a`.
+Matched archives, scripts and raw receipts are under
+`/workspace/mcgo-tools/noise-ctx-cold-joins.OJG6Ri`.
+
+Build the test binary in each archive and run from its blackbox package
+directory. Repeat with `GOMAXPROCS=1` and reverse revision order in the
+second four-core pair.
+
+```sh
+cohort_bin="$(mktemp -d)/cohort.test"
+go test -buildvcs=false -c -o "$cohort_bin" ./tests/blackbox
+(
+  cd tests/blackbox
+  MCGO_BLACKBOX=1 GOMAXPROCS=4 "$cohort_bin" -test.v -test.count=1 -test.timeout=7m \
+    -test.run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$'
+)
+```
