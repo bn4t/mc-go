@@ -95,8 +95,8 @@ the documentation in the same change as the behavior it describes.
       and mc-go with offline identity. The configured conduct prompt and
       acknowledgment have a differential pin. `TestPlayCookieExchange`
       covers Play cookie storage and correlated scripted responses.
-      `TestHeldConfigurationCookieExchange` covers a 26.2 Configuration
-      hold and return. Login, initial Configuration and official-client
+      `TestHeldConfigurationCookieExchange` and `TestInitialConfigurationCookieExchange`
+      cover both 26.2 Configuration exchanges. Login and official-client
       retention across transfers remain open.
 
 ### World
@@ -24536,7 +24536,8 @@ The integrated snapshot passed build, both vet and blackbox compile modes,
 and five race tests covering the cookie exchanges, Java reentry and both
 same-dimension respawn paths. The integrated receipt manifest SHA-256 was
 `a4165f2cb835e331cbd5a9d12cc1d3ac0473ed7a11280d18ac296d8d543528a2`.
-Login and initial Configuration remain open.
+The initial-Configuration slice checks the corresponding admission path.
+Login cookie requests remain open.
 
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
@@ -24586,4 +24587,24 @@ as in the noise-context cold-join comparison.
 ```sh
 GOMAXPROCS=4 go test ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestNormalProviderWarmMovement$'
+```
+
+## Slice — cookies during initial Configuration (2026-12-03)
+
+- **Measured** The Go scripted client completed conduct and resource-pack setup before the selected Configuration exchange. It decoded Cookie Request, returned a missing value or the stored synthetic bytes, then acknowledged Finish and reached Play on the same socket.
+- **Implemented** A trusted selector can opt one protocol 776 admission into a single cookie request and optional preceding Store. It sees the resolved profile and exact admission ID. The Configuration reader owns the exchange and applies the existing keepalive timeout as its liveness budget. Ordinary joins proceed directly to Finish when the selector is unset or declines.
+- **Pinned** `TestInitialConfigurationCookieExchange` checks both opt-out paths, the resolved profile and admission IDs, absence, Store-before-Request and exact readback, a Configuration keepalive and same-socket Play. `TestInitialConfigurationCookieDeadline` echoes the pending keepalive while leaving the cookie request unanswered. It verifies `disconnect.timeout`, peer closure and `context.DeadlineExceeded` on the result channel.
+
+The final fixture SHA-256 was
+`d087eec034f7e366b3942a7aaeaf11bc7f36a5abe48a384b3b584b01dff6c403`.
+The Go race wire SHA-256 was
+`5fe4eff460a58fdde7e82041ad689c8fea129d35a4b726d58d6a7daa9b4423e6`.
+The archive and receipts are under
+`/workspace/mcgo-tools/initial-config-cookie.WJOd3E/deadline`.
+The native reentry control also passed under race. Login cookie requests
+and official-client transfer retention remain open.
+
+```sh
+GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=1 -timeout=6m -run '^Test(InitialConfigurationCookieExchange|InitialConfigurationCookieDeadline|HeldConfigurationCookieExchange|PlayCookieExchange)$'
 ```

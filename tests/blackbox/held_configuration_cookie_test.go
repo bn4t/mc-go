@@ -12,12 +12,12 @@ import (
 	"mc-go/internal/server"
 )
 
-func readHeldCookieConfigPacket(t *testing.T, client playSession, want int32) protocol.Packet {
+func readCookieConfigPacket(t *testing.T, client playSession, want int32) protocol.Packet {
 	t.Helper()
 	for {
 		p, err := client.pr.ReadPacket()
 		if err != nil {
-			t.Fatalf("held Configuration read waiting for %#x: %v", want, err)
+			t.Fatalf("Configuration read waiting for %#x: %v", want, err)
 		}
 		if p.ID == server.IDConfigKeepAliveCB {
 			if len(p.Data) != 8 {
@@ -25,7 +25,7 @@ func readHeldCookieConfigPacket(t *testing.T, client playSession, want int32) pr
 			}
 			appearanceWrite(t, client, server.IDConfigKeepAliveSB, p.Data)
 		} else if p.ID != want {
-			t.Fatalf("held Configuration packet = %#x, want %#x", p.ID, want)
+			t.Fatalf("Configuration packet = %#x, want %#x", p.ID, want)
 		}
 		if p.ID == want {
 			return p
@@ -33,9 +33,9 @@ func readHeldCookieConfigPacket(t *testing.T, client playSession, want int32) pr
 	}
 }
 
-func readHeldCookieRequest(t *testing.T, client playSession, key string) string {
+func readConfigurationCookieRequest(t *testing.T, client playSession, key string) string {
 	t.Helper()
-	p := readHeldCookieConfigPacket(t, client, server.IDConfigCookieRequest)
+	p := readCookieConfigPacket(t, client, server.IDConfigCookieRequest)
 	r := protocol.NewPacketReader(p.Data)
 	got, err := r.String()
 	if err != nil || got != key || r.Remaining() != 0 {
@@ -46,7 +46,28 @@ func readHeldCookieRequest(t *testing.T, client playSession, key string) string 
 	return got
 }
 
-func sendHeldCookieResponse(t *testing.T, client playSession, key string, data []byte, present bool) {
+func readConfigurationCookieStore(t *testing.T, client playSession, key string, data []byte) []byte {
+	t.Helper()
+	store := readCookieConfigPacket(t, client, server.IDConfigStoreCookie)
+	r := protocol.NewPacketReader(store.Data)
+	storedKey, err := r.String()
+	if err != nil || storedKey != key {
+		t.Fatalf("Configuration Store Cookie key = %q, error %v, want %q", storedKey, err, key)
+	}
+	size, err := r.VarInt()
+	if err != nil || size != int32(len(data)) || int(size) != r.Remaining() {
+		t.Fatalf("Configuration Store Cookie length = %d, error %v, remaining %d, want %d",
+			size, err, r.Remaining(), len(data))
+	}
+	stored, err := r.Read(int(size))
+	if err != nil || !bytes.Equal(stored, data) {
+		t.Fatalf("Configuration Store Cookie value = %x, error %v, want %x", stored, err, data)
+	}
+	t.Logf("received Configuration Store Cookie body %x", store.Data)
+	return stored
+}
+
+func sendConfigurationCookieResponse(t *testing.T, client playSession, key string, data []byte, present bool) {
 	t.Helper()
 	var body protocol.Buffer
 	body.String(key)
@@ -99,7 +120,7 @@ func TestHeldConfigurationCookieExchange(t *testing.T) {
 			return true
 		})
 		appearanceWrite(t, client, server.IDPlayConfigurationAcknowledgedSB, nil)
-		readHeldCookieConfigPacket(t, client, server.IDConfigKeepAliveCB)
+		readCookieConfigPacket(t, client, server.IDConfigKeepAliveCB)
 		return client, entity, beforePosition
 	}
 
@@ -112,15 +133,15 @@ func TestHeldConfigurationCookieExchange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		requestedKey := readHeldCookieRequest(t, client, key)
+		requestedKey := readConfigurationCookieRequest(t, client, key)
 		if _, err := backend.RequestHeldJavaCookie(uuid, key); !errors.Is(err, player.ErrBusy) {
 			t.Fatalf("second held request error = %v, want %v", err, player.ErrBusy)
 		}
 		if backend.FinishJavaReconfiguration(uuid) {
 			t.Fatal("Configuration return started with a pending cookie request")
 		}
-		readHeldCookieConfigPacket(t, client, server.IDConfigKeepAliveCB)
-		sendHeldCookieResponse(t, client, requestedKey, nil, false)
+		readCookieConfigPacket(t, client, server.IDConfigKeepAliveCB)
+		sendConfigurationCookieResponse(t, client, requestedKey, nil, false)
 		if result := awaitJavaCookieResult(t, missing); result.Err != nil || result.Present || result.Data != nil {
 			t.Fatalf("missing Configuration cookie result = %+v", result)
 		}
@@ -133,24 +154,9 @@ func TestHeldConfigurationCookieExchange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		store := readHeldCookieConfigPacket(t, client, server.IDConfigStoreCookie)
-		r := protocol.NewPacketReader(store.Data)
-		storedKey, err := r.String()
-		if err != nil || storedKey != key {
-			t.Fatalf("Configuration Store Cookie key = %q, error %v, want %q", storedKey, err, key)
-		}
-		size, err := r.VarInt()
-		if err != nil || size != int32(len(data)) || int(size) != r.Remaining() {
-			t.Fatalf("Configuration Store Cookie length = %d, error %v, remaining %d, want %d",
-				size, err, r.Remaining(), len(data))
-		}
-		stored, err := r.Read(int(size))
-		if err != nil || !bytes.Equal(stored, data) {
-			t.Fatalf("Configuration Store Cookie value = %x, error %v, want %x", stored, err, data)
-		}
-		t.Logf("received Configuration Store Cookie body %x before the next request", store.Data)
-		requestedKey = readHeldCookieRequest(t, client, storedKey)
-		sendHeldCookieResponse(t, client, requestedKey, stored, true)
+		stored := readConfigurationCookieStore(t, client, key, data)
+		requestedKey = readConfigurationCookieRequest(t, client, key)
+		sendConfigurationCookieResponse(t, client, requestedKey, stored, true)
 		if result := awaitJavaCookieResult(t, present); result.Err != nil || !result.Present || !bytes.Equal(result.Data, data) {
 			t.Fatalf("present Configuration cookie result = %+v, want %x", result, data)
 		}
@@ -158,7 +164,7 @@ func TestHeldConfigurationCookieExchange(t *testing.T) {
 		if !backend.FinishJavaReconfiguration(uuid) {
 			t.Fatal("failed to request Play return after the cookie result")
 		}
-		finish := readHeldCookieConfigPacket(t, client, server.IDConfigFinish)
+		finish := readCookieConfigPacket(t, client, server.IDConfigFinish)
 		if len(finish.Data) != 0 {
 			t.Fatalf("Finish Configuration body = %x, want empty", finish.Data)
 		}
@@ -218,7 +224,7 @@ func TestHeldConfigurationCookieExchange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		readHeldCookieRequest(t, client, key)
+		readConfigurationCookieRequest(t, client, key)
 		if err := client.conn.Close(); err != nil {
 			t.Fatal(err)
 		}

@@ -56,6 +56,9 @@ type Server struct {
 	// In Play any client packet resets the window. Non-positive values select
 	// the 30s default.
 	KeepAliveTimeout time.Duration
+	// SelectInitialJavaCookie optionally selects one cookie exchange for a
+	// 26.2 connection during initial Configuration. Set it before Serve.
+	SelectInitialJavaCookie InitialJavaCookieSelector
 
 	// OutboundPacketLimit and OutboundByteLimit bound each connection's
 	// retained outbound work, including its active socket write. Exhaustion

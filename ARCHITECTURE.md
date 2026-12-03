@@ -456,6 +456,13 @@ Play. The Configuration reader matches the response by key and delivers
 the result without taking simulation ownership. A pending response keeps
 the hold open, and reader exit completes the pending request.
 
+Initial Configuration can run one selected cookie exchange after conduct and
+resource packs, before Finish. The reader keeps the request local to that
+admission and resolves it by key. The read deadline stays at the earlier of
+the task budget and the keepalive deadline. The embedding receives the
+result on a buffered channel. A nil selector or plan proceeds directly to
+Finish.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

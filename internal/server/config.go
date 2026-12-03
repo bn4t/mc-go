@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net"
 	"time"
@@ -101,7 +102,8 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 //  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
 //  4. update tags, then run the configured conduct and resource pack tasks
-//  5. Finish Configuration; wait for the ack -> Play
+//  5. run the embedding's optional initial cookie exchange
+//  6. Finish Configuration; wait for the ack -> Play
 //
 // Client Information can arrive at either stage before the finish ack.
 func (s *Server) handleConfig(sess *Session) {
@@ -148,6 +150,9 @@ func (s *Server) handleConfig(sess *Session) {
 	if s.resourcePack != nil && !s.resourcePack.configure(sess, &keepAlive) {
 		return
 	}
+	if !s.configureInitialJavaCookie(sess, &keepAlive) {
+		return
+	}
 	if err := keepAlive.finish(sess); err != nil {
 		return
 	}
@@ -161,14 +166,22 @@ func (s *Server) handleConfig(sess *Session) {
 }
 
 func (sess *Session) readConfigurationUntil(want int32, keepAlive *configurationKeepAlive) (protocol.Packet, error) {
+	return sess.readConfigurationUntilDeadline(want, keepAlive, time.Time{})
+}
+
+func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *configurationKeepAlive, limit time.Time) (protocol.Packet, error) {
 	for {
-		if err := keepAlive.prepareRead(sess, time.Now()); err != nil {
+		now := time.Now()
+		if !limit.IsZero() && !now.Before(limit) {
+			return protocol.Packet{}, context.DeadlineExceeded
+		}
+		if err := keepAlive.prepareReadUntil(sess, now, limit); err != nil {
 			return protocol.Packet{}, err
 		}
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
 			var timeout net.Error
-			if !keepAlive.nextPing.IsZero() && errors.As(err, &timeout) && timeout.Timeout() {
+			if (!keepAlive.nextPing.IsZero() || !limit.IsZero()) && errors.As(err, &timeout) && timeout.Timeout() {
 				continue
 			}
 			return protocol.Packet{}, err

@@ -612,6 +612,13 @@ the same keys, size limit and buffered result as the Play methods.
 `FinishJavaReconfiguration` returns false while a cookie request is
 pending. A held disconnect completes the request with `net.ErrClosed`.
 
+For initial 26.2 Configuration, an embedding can configure
+`SelectInitialJavaCookie` before Serve. The selector receives the login profile,
+its admission ID and a result channel. Return nil to skip the exchange, or
+return a key to request with optional Store bytes. Return promptly and collect
+the result outside the selector. The exchange runs after conduct and resource
+pack completion and uses `KeepAliveTimeout` as its time budget.
+
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
 clients tracking them. Tab-list rows carry the current game mode, hat visibility and

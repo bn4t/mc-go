@@ -38,7 +38,20 @@ func newConfigurationKeepAlive(s *Server, now time.Time) configurationKeepAlive 
 }
 
 func (k *configurationKeepAlive) prepareRead(sess *Session, now time.Time) error {
+	return k.prepareReadUntil(sess, now, time.Time{})
+}
+
+func (k *configurationKeepAlive) prepareReadUntil(sess *Session, now, limit time.Time) error {
+	setDeadline := func(deadline time.Time) error {
+		if !limit.IsZero() && limit.Before(deadline) {
+			deadline = limit
+		}
+		return sess.conn.SetReadDeadline(deadline)
+	}
 	if k.nextPing.IsZero() {
+		if !limit.IsZero() {
+			return sess.conn.SetReadDeadline(limit)
+		}
 		return nil
 	}
 	if k.writtenAt != nil {
@@ -48,16 +61,16 @@ func (k *configurationKeepAlive) prepareRead(sess *Session, now time.Time) error
 				k.expiresAt = written.Add(k.timeout)
 			default:
 				// Wake to check the writer without counting queue delay against the peer.
-				return sess.conn.SetReadDeadline(now.Add(min(k.every, k.timeout)))
+				return setDeadline(now.Add(min(k.every, k.timeout)))
 			}
 		}
 		if !now.Before(k.expiresAt) {
 			return k.fail(sess)
 		}
-		return sess.conn.SetReadDeadline(k.expiresAt)
+		return setDeadline(k.expiresAt)
 	}
 	if now.Before(k.nextPing) {
-		return sess.conn.SetReadDeadline(k.nextPing)
+		return setDeadline(k.nextPing)
 	}
 	k.token++
 	var body protocol.Buffer
@@ -69,7 +82,7 @@ func (k *configurationKeepAlive) prepareRead(sess *Session, now time.Time) error
 	}
 	k.writtenAt = writtenAt
 	k.nextPing = now.Add(k.every)
-	return sess.conn.SetReadDeadline(now.Add(min(k.every, k.timeout)))
+	return setDeadline(now.Add(min(k.every, k.timeout)))
 }
 
 func (k *configurationKeepAlive) acceptEcho(sess *Session, data []byte) error {
