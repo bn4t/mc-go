@@ -70,6 +70,8 @@ the documentation in the same change as the behavior it describes.
 
 ### Protocol (776)
 - [x] Handshake / status / ping
+      `TestLoginVersionRejectionParity` checks the first typed refusal and
+      closure from an unsupported Login handshake.
 - [x] Login (offline), compression
 - [~] Configuration includes known packs, feature flags, registry data, tags,
       configured server links, code of conduct, resource packs and initial keepalives.
@@ -25636,4 +25638,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(OfflineJavaProfileBanUUIDParity|EarlyProfileBanRestartParity|HeldConfigurationProfileBanParity|JavaLoginIPBanOrderParity)$'
+```
+
+## Slice — reject unsupported Login versions directly after Handshake (2026-12-03)
+
+- **Measured** Java 26.2 received Login handshakes for protocols 774 and 777 and sent the first Login Disconnect with `multiplayer.disconnect.incompatible` and a literal `26.2` argument. Both connections closed before the client sent Login Start. Unchanged Go sent its text refusal after Login Start. Supported 776 joined and answered Pong on both servers.
+- **Implemented** Select the Java packet profile at the Login handshake boundary. Send the translated refusal and close for an unsupported version. Supported connections advance to the existing Login Start parser with their negotiated profile.
+- **Pinned** `TestLoginVersionRejectionParity` verifies the exact typed reason and EOF for both versions, followed by a successful supported Login. It passed with mixed 775/776 Play, handshake bounds, strict Login bodies, offline UUID-ban admission and the Transfer control under race. Build, both vet modes and both blackbox compile modes passed.
+
+The native and unchanged Go observations are under
+`/workspace/mcgo-tools/login-version.Ix99Tr`, manifest SHA-256
+`91fb017a72212d5fd2febedc40c069ac21c505f9699147f7ad6f634de267e6fc`.
+The corrected archive and its tests are under
+`/workspace/mcgo-tools/integrated-login-version.xz4Mok`, manifest SHA-256
+`5121a5a6d6afa36abe4495581709275af4e3a41e0e13240a7fcc5dc15678d992`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(LoginVersionRejectionParity|LoginBodyFramingParity|TransferHandshakeParity|MixedJavaProtocolSharedWorld)$'
 ```

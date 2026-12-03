@@ -1510,7 +1510,9 @@ The Java handshake accepts an address of up to 255 UTF-16 code units. The
 next-state field ends the packet body before dispatch to Status, Login or
 Transfer. The Transfer intent enters normal login when `accepts-transfers`
 is enabled. A disabled transfer receives a Login Disconnect before Login Start.
-For protocol 776, trailing Login Start bytes elicit a Login Disconnect with
+An unsupported protocol in a Login handshake receives the typed incompatible
+version reason and closes before Login Start. For protocol 776, trailing
+Login Start bytes elicit a Login Disconnect with
 the decoder reason. A Login Acknowledged packet with a body closes the
 connection before Configuration begins.
 Profile-ban Login Disconnects carry the reason as a literal string or a

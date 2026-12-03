@@ -792,6 +792,13 @@ func (sess *Session) readLoop() {
 			sess.server.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.transfers_disabled"}`)
 			return
 		}
+		ver, ok := NegotiateVersion(proto)
+		if !ok {
+			reason := `{"translate":"multiplayer.disconnect.incompatible","with":[` + jsonString(LatestVersion().Name) + `]}`
+			sess.server.sendLoginDisconnect(sess, reason)
+			return
+		}
+		sess.ver = ver
 		sess.server.handleLogin(sess)
 	default:
 		return

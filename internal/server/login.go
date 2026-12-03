@@ -37,14 +37,7 @@ func (s *Server) handleLogin(sess *Session) {
 	if _, err := r.UUID(); err != nil {
 		return
 	}
-	// The handshake protocol selects the packet-ID table. Unknown
-	// versions are rejected like vanilla rejects outdated clients.
-	ver, ok := NegotiateVersion(sess.clientProto.Load())
-	if !ok {
-		s.sendLoginDisconnect(sess, `{"text":"Outdated client! This server speaks `+LatestVersion().Name+`"}`)
-		return
-	}
-	sess.ver = ver
+	ver := sess.ver
 	strictLoginBody := ver.Protocol == ProtocolVersion
 	if trailing := r.Remaining(); strictLoginBody && trailing != 0 {
 		message := fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: "+
