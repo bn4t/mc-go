@@ -19,17 +19,43 @@ type tabHatTrace struct {
 
 func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byte) {
 	t.Helper()
+	actions, rows := readTabListRows(t, p)
+	for _, row := range rows {
+		if row.uuid != actor {
+			continue
+		}
+		if actions == tabListFull {
+			trace.initial = append(trace.initial, row.hat)
+		} else {
+			trace.updates = append(trace.updates, row.hat)
+		}
+	}
+}
+
+const (
+	tabListFull      = 0xff
+	tabListUpdateHat = 0x80
+)
+
+type tabListRow struct {
+	uuid [16]byte
+	name string
+	mode int32
+	hat  bool
+}
+
+func readTabListRows(t *testing.T, p protocol.Packet) (byte, []tabListRow) {
+	t.Helper()
 	if p.ID != server.IDPlayPlayerInfoUpdate {
-		return
+		return 0, nil
 	}
 	r := bytes.NewReader(p.Data)
 	actions, err := r.ReadByte()
 	if err != nil {
 		t.Fatal(err)
 	}
-	const allActions, updateHat = 0xff, 0x80
-	if actions != allActions && actions != updateHat {
-		return
+	if actions != tabListFull && actions != tabListUpdateHat {
+		return actions, nil
 	}
 	readVarInt := func() int32 {
 		t.Helper()
@@ -39,11 +65,13 @@ func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byt
 		}
 		return n
 	}
-	readText := func() {
+	readText := func() string {
 		t.Helper()
-		if _, err := protocol.ReadString(r); err != nil {
+		name, err := protocol.ReadString(r)
+		if err != nil {
 			t.Fatal(err)
 		}
+		return name
 	}
 	readBool := func() bool {
 		t.Helper()
@@ -53,17 +81,19 @@ func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byt
 		}
 		return b != 0
 	}
-	rows := readVarInt()
-	if rows < 0 || int64(rows)*17 > int64(r.Len()) || actions == updateHat && rows != 1 {
-		t.Fatalf("invalid Player Info row count %d for actions %#x", rows, actions)
+	count := readVarInt()
+	if count < 0 || int64(count)*17 > int64(r.Len()) || actions == tabListUpdateHat && count != 1 {
+		t.Fatalf("invalid Player Info row count %d for actions %#x", count, actions)
 	}
-	for range rows {
+	rows := make([]tabListRow, 0, count)
+	for range count {
 		uuid, err := protocol.ReadUUID(r)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if actions == allActions {
-			readText() // profile name
+		row := tabListRow{uuid: uuid}
+		if actions == tabListFull {
+			row.name = readText()
 			properties := readVarInt()
 			if properties < 0 || int64(properties)*3 > int64(r.Len()) {
 				t.Fatalf("invalid Player Info property count %d", properties)
@@ -78,7 +108,7 @@ func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byt
 			if readBool() {
 				t.Fatal("unexpected chat key data for the offline fixture")
 			}
-			readVarInt() // game mode
+			row.mode = readVarInt()
 			readBool()   // listed
 			readVarInt() // latency
 			if readBool() {
@@ -88,18 +118,13 @@ func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byt
 			}
 			readVarInt() // list priority
 		}
-		hat := readBool()
-		if uuid == actor {
-			if actions == allActions {
-				trace.initial = append(trace.initial, hat)
-			} else {
-				trace.updates = append(trace.updates, hat)
-			}
-		}
+		row.hat = readBool()
+		rows = append(rows, row)
 	}
 	if r.Len() != 0 {
 		t.Fatalf("Player Info actions %#x has %d trailing bytes", actions, r.Len())
 	}
+	return actions, rows
 }
 
 func tabHatAbsoluteX(t *testing.T, p protocol.Packet) float64 {

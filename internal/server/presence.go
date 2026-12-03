@@ -146,7 +146,7 @@ func selfEntry(sess *Session) playerEntry {
 	return playerEntry{
 		uuid:     sess.getUUID(),
 		name:     sess.getName(),
-		gamemode: 1, // creative, matching Join Game
+		gamemode: int32(sess.mode()),
 		listed:   true,
 		latency:  0,
 		showHat:  sess.clientInfoSnapshot().hatVisible(),
