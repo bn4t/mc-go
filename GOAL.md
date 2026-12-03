@@ -26728,3 +26728,18 @@ own race-enabled unit and differential verification.
 The exact archive and logs are under
 `/workspace/mcgo-tools/integrated-play-safety.rsd8Br`. Results manifest
 SHA-256 `92f10a7f2d37e59f0440e3a9c66cddcae278214d5709edac639b752add709bfd`.
+
+## Slice — reject malformed acknowledgments during Configuration reentry (2026-12-03)
+
+- **Measured** After Start Configuration, Java 26.2 answered an acknowledgment with one extra byte using Configuration Disconnect `0x02` and closed. Unchanged Go accepted a valid acknowledgment pipelined after the malformed packet and sent a Configuration Keep Alive.
+- **Implemented** Reject the malformed acknowledgment at the connection reader. The pending transition uses the Configuration Disconnect packet and the existing typed extra-bytes diagnostic. Unsolicited acknowledgments continue to use Play Disconnect.
+- **Pinned** The malformed pending and unsolicited cases, normal reentry and Configuration Finish body controls passed on both endpoints under race. The pending test checks the packet phase, exact reason and transport closure.
+
+The baseline trace is under
+`/workspace/mcgo-tools/pending-play-config-ack.grtUhH`, with wire SHA-256
+`3a45eced9e38462d12d1e39d5cb3cc05b030f26f946ccf660c4073c236bb0788`.
+The exact `94839ad` candidate archive, verified overlays and `wire.txt`
+are in its `candidate` directory, with receipts manifest SHA-256
+`9bc4bafae1a490ba656566871f15cf5e0ba93b775406326ae38180fbde8b2406`.
+The same binary includes a separate scratch jump probe. Its Java leg
+failed to establish the second grounded pose and supplied no jump comparison.

@@ -17,6 +17,10 @@ import (
 	"mc-go/internal/server"
 )
 
+const malformedConfigurationAckReason = "Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet " +
+	"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) " +
+	"was larger than I expected, found 1 bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged"
+
 func TestUnexpectedPlayConfigurationAckParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, map[string]string{
 		"view-distance": "2", "simulation-distance": "2", "network-compression-threshold": "-1",
@@ -26,15 +30,12 @@ func TestUnexpectedPlayConfigurationAckParity(t *testing.T) {
 	})
 	defer targets.cleanup()
 	const unexpected = "Internal Exception: java.lang.IllegalStateException: Client acknowledged config, but none was requested"
-	const trailing = "Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet " +
-		"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) " +
-		"was larger than I expected, found 1 bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged"
 	for _, endpoint := range []struct{ name, addr string }{{"official", targets.vanilla}, {"go", targets.mcgo}} {
 		t.Run(endpoint.name, func(t *testing.T) {
 			for _, row := range []struct {
 				name, player, reason string
 				body                 []byte
-			}{{"empty", "UnsolicitedAck", unexpected, nil}, {"trailing", "TrailingAck", trailing, []byte{0x7f}}} {
+			}{{"empty", "UnsolicitedAck", unexpected, nil}, {"trailing", "TrailingAck", malformedConfigurationAckReason, []byte{0x7f}}} {
 				t.Run(row.name, func(t *testing.T) {
 					ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 					defer cancel()
@@ -48,22 +49,27 @@ func TestUnexpectedPlayConfigurationAckParity(t *testing.T) {
 					if err != nil {
 						t.Fatalf("ack body %x did not get Play Disconnect: %v", row.body, err)
 					}
-					reader := bytes.NewReader(packet.Data)
-					reason, err := nbt.ReadUnnamed(reader)
-					want := map[string]any{
-						"translate": "disconnect.genericReason",
-						"with":      nbt.List{Elem: nbt.TagString, Items: []any{row.reason}},
-					}
-					if err != nil || reader.Len() != 0 || !reflect.DeepEqual(reason, want) {
-						t.Fatalf("ack body %x Play Disconnect = %#v, %v, want %#v", row.body, reason, err, want)
-					}
+					checkConfigurationAckDisconnectReason(t, packet.Data, row.reason)
 					next, err := c.ReadPacket(resultCtx)
 					if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
 						t.Fatalf("ack body %x after Play Disconnect = %#x, %v, want peer closure", row.body, next.ID, err)
 					}
-					t.Logf("ack body %x Play Disconnect %#v followed by %v", row.body, reason, err)
+					t.Logf("ack body %x Play Disconnect followed by %v", row.body, err)
 				})
 			}
 		})
+	}
+}
+
+func checkConfigurationAckDisconnectReason(t *testing.T, data []byte, message string) {
+	t.Helper()
+	reader := bytes.NewReader(data)
+	reason, err := nbt.ReadUnnamed(reader)
+	want := map[string]any{
+		"translate": "disconnect.genericReason",
+		"with":      nbt.List{Elem: nbt.TagString, Items: []any{message}},
+	}
+	if err != nil || reader.Len() != 0 || !reflect.DeepEqual(reason, want) {
+		t.Fatalf("Configuration acknowledgment disconnect = %#v, %v, want %#v", reason, err, want)
 	}
 }

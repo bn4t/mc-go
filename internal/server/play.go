@@ -45,10 +45,15 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 			return nil
 		}
 		if sess.state.Load() == stateAwaitingReconfigurationAck {
-			if p.ID == sess.ids().PlayConfigurationAckSB && len(p.Data) == 0 {
-				return s.acknowledgeReconfiguration(sess)
+			if p.ID != sess.ids().PlayConfigurationAckSB {
+				continue
 			}
-			continue
+			if len(p.Data) != 0 {
+				reason := malformedConfigurationAcknowledgmentReason(len(p.Data))
+				sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
+				return nil
+			}
+			return s.acknowledgeReconfiguration(sess)
 		}
 		// Any packet proves liveness; keep-alive echoes feed the
 		// timeout watchdog explicitly.

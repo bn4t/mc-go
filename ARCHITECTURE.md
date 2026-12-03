@@ -1646,6 +1646,8 @@ preparing a new Play body.
 An unsolicited Configuration acknowledgment in protocol 776 Play queues
 a typed disconnect and retires the admission. An empty body reports the
 unexpected phase. Extra bytes report the packet decode failure.
+While a requested acknowledgment is pending, extra bytes use the same
+decode diagnostic in a Configuration Disconnect and close the connection.
 UDP Query reads an immutable list of committed Java players in
 admission order. Basic and Full count that list, and Full emits the names.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal

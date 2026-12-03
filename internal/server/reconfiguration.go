@@ -26,11 +26,15 @@ func (s *Server) handleUnexpectedConfigurationAcknowledgment(sess *Session, pack
 	}
 	reason := "Internal Exception: java.lang.IllegalStateException: Client acknowledged config, but none was requested"
 	if len(packet.Data) != 0 {
-		reason = fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet "+
-			"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) "+
-			"was larger than I expected, found %d bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged", len(packet.Data))
+		reason = malformedConfigurationAcknowledgmentReason(len(packet.Data))
 	}
 	s.disconnectPlayOwned(sess, translatable("disconnect.genericReason", reason), "unexpected configuration acknowledgment")
+}
+
+func malformedConfigurationAcknowledgmentReason(extra int) string {
+	return fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet "+
+		"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) "+
+		"was larger than I expected, found %d bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged", extra)
 }
 
 // BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration
