@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -135,13 +136,17 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 	if err != nil || slot < 0 || slot > 8 {
 		return
 	}
-	if sess.bundleUseHand == 1 && sess.held.Load() != int32(slot) {
+	if sess.held.Load() == int32(slot) {
+		return
+	}
+	if sess.bundleUseHand == 1 {
 		s.stopBundleUse(sess)
 	}
-	if sess.eyeUseHand == 1 && sess.held.Load() != int32(slot) {
+	if sess.eyeUseHand == 1 {
 		s.stopEnderEyeUse(sess)
 	}
 	sess.held.Store(int32(slot))
+	sess.lastPlayerAction = time.Now()
 }
 
 // handleCreativeSlot accepts only fully decoded, representable creative stacks.

@@ -503,8 +503,10 @@ operator chat. RCON still returns the command result and players receive
 the command's ordinary state updates.
 Use `player-idle-timeout` to set the Java Play inactivity limit in minutes.
 The default `0` disables retirement. `/setidletimeout` changes the live
-setting and saves it when a properties file is configured. Transport
-keepalives and Play pings do not refresh activity.
+setting and saves it when a properties file is configured. Ordinary player
+chat, successful unsigned commands, accepted coordinate changes, and changed
+hotbar selections refresh activity. Players sending only keepalives and Play
+pings can still idle out.
 
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn

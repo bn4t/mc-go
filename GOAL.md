@@ -535,6 +535,8 @@ the documentation in the same change as the behavior it describes.
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
       transport traffic, activity refresh and persisted live disable.
+      `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
+      and a changed hotbar slot, with a transport-only disconnect control.
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
       (4 movers, 20s): mc-go 20.138 / vanilla 20.038 TPS (pre-fix 18.478);
       packet-writer microbenchmarks track zlib allocation costs separately.
@@ -26412,3 +26414,25 @@ RCON operator feedback and the selector options matrix.
 The archive and raw results are under
 `/workspace/mcgo-tools/integrated-java-runtime.K3HOiT`. Results manifest
 SHA-256 `4722fe0f2b2512c56bb9ebf08ec8d9b28a379df06f242f42a55326e59a62a42a`.
+
+## Slice — chat and hotbar activity reset the Java idle timeout (2026-12-03)
+
+- **Measured** With a one-minute limit, Java 26.2 kept the speaker and slot selector in Play after one delivered unsigned chat and one confirmed selection from slot 0 to 4. Each returned the checkpoint Pong. The transport-only control received the typed idle Play Disconnect and EOF. Unchanged Go delivered the same chat and applied the same slot selection, then retired both actors alongside the transport-only player.
+- **Implemented** Refresh the existing Java Play activity clock for an ordinary emitted chat message and a valid changed hotbar selection. The slot-change path retains the existing main-hand item-use stops and slot update.
+- **Pinned** `TestJavaPlayerIdleActivityParity` ties unsigned Player Chat to the sender UUID and exact text, independently queries the selected slot before and after one selection, and checks typed idle retirement, peer closure, two checkpoint Pongs and exact Status membership through a broad liveness window. Java also produced a TCP reset after the identical typed terminal in a later run. The test accepts either observed peer closure.
+
+The unchanged observations are under
+`/workspace/mcgo-tools/player-idle-activity.Uu6FAh`, with wire receipt SHA-256
+`213ff8da7d718027d5a97d12d2ce1cb145c5c08dbf37eeb3dcd639e3a667cc7b`.
+The exact candidate passed tagged race checks for the idle activity, cold
+selected-slot save, and Configuration chat visibility. The exact `78edf8e`
+archive and overlays are under `/workspace/mcgo-tools/idle-activity-candidate.vc3r3Q`,
+with results manifest SHA-256
+`7f5711bb7440de96d073b894ae9c6b0a64c6ebc6915afa6d6239965a49a4e6ff`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
+  -run '^TestJavaPlayerIdleActivityParity$'
+```

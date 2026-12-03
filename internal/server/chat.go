@@ -108,6 +108,7 @@ func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
 		}
 		return
 	}
+	sess.lastPlayerAction = time.Now()
 	s.broadcastPlayerChat(sess, text)
 }
 

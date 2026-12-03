@@ -68,10 +68,11 @@ Configuring, unadmitted and retired sessions do not accrue attack charge or
 advance digging, hunger, combat, eating or portal state. Transport keepalive
 and connection lifetime work retain their separate wall-clock behavior.
 Idle policy uses the same admitted Play pass and an independent monotonic
-activity clock. A successful unsigned command or an accepted position change
-refreshes the clock. The simulation owner retires expired players through
-the typed disconnect path. Both idle and whitelist commands serialize their
-properties writes through the server's shared configuration lock.
+activity clock. Accepted position changes, changed hotbar selections,
+successful unsigned commands and ordinary emitted chat refresh the clock.
+The simulation owner retires expired players through the typed disconnect
+path. Both idle and whitelist commands serialize their properties writes
+through the server's shared configuration lock.
 
 The block world already partitions block overrides among shard workers.
 Each worker owns its map and services read/write messages. This does not

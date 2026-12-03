@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -31,6 +32,11 @@ const (
 )
 
 func TestJavaPlayerIdleTimeoutParity(t *testing.T) {
+	runJavaIdleProbe(t, checkIdlePolicy)
+}
+
+func runJavaIdleProbe(t *testing.T, probe func(*testing.T, string, string)) {
+	t.Helper()
 	props := map[string]string{
 		"player-idle-timeout": "1", "view-distance": "2", "simulation-distance": "2",
 		"max-players": "8", "network-compression-threshold": "-1", "gamemode": "survival",
@@ -48,7 +54,7 @@ func TestJavaPlayerIdleTimeoutParity(t *testing.T) {
 		jar := blackboxJar(t)
 		dir := t.TempDir()
 		addr, _ := startVanillaInDir(t, jar, port(t), props, files, dir)
-		checkIdlePolicy(t, addr, filepath.Join(dir, "server.properties"))
+		probe(t, addr, filepath.Join(dir, "server.properties"))
 	})
 	t.Run("mc-go", func(t *testing.T) {
 		dir := t.TempDir()
@@ -76,7 +82,7 @@ func TestJavaPlayerIdleTimeoutParity(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		checkIdlePolicy(t, addr, path)
+		probe(t, addr, path)
 	})
 }
 
@@ -107,7 +113,7 @@ func idleProbeOpen(t *testing.T, ctx context.Context, addr, name string) *idlePr
 			switch p.ID {
 			case server.IDPlayKeepAliveCB:
 				peer.keepalives.Add(1) // PlayClient already echoed its validated long.
-			case server.IDPlaySystemChatCB, server.IDPlayPongResponseCB:
+			case server.IDPlaySystemChatCB, server.IDPlayPongResponseCB, server.IDPlayPlayerChatCB:
 				select {
 				case peer.packets <- p:
 				case <-ctx.Done():
@@ -374,8 +380,8 @@ func checkIdleProbePeer(t *testing.T, peer *idleProbePeer, phase string, wantCon
 		t.Errorf("%s %s wanted the typed idle Play Disconnect, got %#x %#v raw %x, error %v", phase, name, peer.disconnect.ID, reason, peer.disconnect.Data, peer.err)
 		return
 	}
-	if !errors.Is(peer.err, io.EOF) {
-		t.Errorf("%s %s Disconnect followed by packet %#x and error %v, want EOF", phase, name, peer.following.ID, peer.err)
+	if !errors.Is(peer.err, io.EOF) && !errors.Is(peer.err, syscall.ECONNRESET) {
+		t.Errorf("%s %s Disconnect followed by packet %#x and error %v, want EOF or connection reset", phase, name, peer.following.ID, peer.err)
 	}
 	t.Logf("%s %s Play Disconnect %#x reason %#v raw %x closure %v after %d keepalive echoes, %d matching Pongs, last Pong %x",
 		phase, name, peer.disconnect.ID, reason, peer.disconnect.Data, peer.err, keepalives, peer.pongs, peer.lastPong)
