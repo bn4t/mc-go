@@ -26345,3 +26345,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(BlockTagQueryParity|EntityTagQueryParity|NativePaletteComponentsSaveParity|DataEntityParity)$'
 ```
+
+## Slice — synchronize selector comparisons on command receipts (2026-12-03)
+
+- **Measured** The integrated Selector Options test captured a late player-join message in a command's reply window. A separate official-server probe isolated the default advancement namespace mismatch. The capture race and the namespace behavior have their own pins.
+- **Implemented** Wait for both Play admissions and clear their setup packets before issuing the selector commands. Keep the ordinary player connected through liveness replies. Capture each operator command through its exact typed marker and require an actual response.
+- **Pinned** The full `TestSelectorOptionsParity` command matrix passed against Java 26.2 and Go under race with the namespace fix and receipt-driven fixture.
+
+The exact `d9e3c23` archive with the fixture and namespace code overlays is
+under `/workspace/mcgo-tools/selector-options-fences.MyNYWI`, manifest SHA-256
+`3d92ef72a1bb55678b1102aade7e08ea9edcdb00dacb2db8eed2c62bc76f94c1`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestSelectorOptionsParity$'
+```

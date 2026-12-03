@@ -1,9 +1,8 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
-	"net"
-	"strings"
 	"testing"
 	"time"
 
@@ -179,79 +178,50 @@ func TestSelectorOptionsParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		var c net.Conn
-		var pw *protocol.Writer
-		var sink *chatSink
-		rejoin := func() {
-			if c != nil {
-				c.Close()
+		open := func(name string) playSession {
+			c, pr, pw := joinPlayQuietView(t, addr, name, 2)
+			t.Cleanup(func() { _ = c.Close() })
+			if err := c.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+				t.Fatal(err)
 			}
-			var pr *protocol.Reader
-			c, pr, pw = joinPlayQuiet(t, addr, "P")
-			_ = c.SetDeadline(time.Time{})
-			sink = newChatSink(pr, pw)
-			sink.setCaptureLimit(1 << 20)
-			time.Sleep(2 * time.Second)
+			peer := playSession{conn: c, pr: pr, pw: pw}
+			appearanceReadUntil(t, peer, func(p protocol.Packet) bool { return p.ID == server.IDPlayJoinGame })
+			awaitPlayReadyBlackbox(t, addr+" "+name, c, pr, pw)
+			return peer
 		}
-		rejoin()
-		defer c.Close()
-		cQ, _, _ := joinPlayQuiet(t, addr, "Q")
-		defer cQ.Close()
-		time.Sleep(1500 * time.Millisecond)
+		operator := open("P")
+		defer operator.conn.Close()
+		other := open("Q")
+		defer other.conn.Close()
+		_ = newChatSinkTP(other.pr, other.pw)
+		checkReentryStatus(t, addr, "selector participants admitted", offlineStatusSample("P"), offlineStatusSample("Q"))
 
-		send := func(cmd string) error {
-			var b protocol.Buffer
-			b.String(cmd)
-			return pw.WritePacket(server.IDPlayChatCommandSB, b.Bytes())
+		if err := operator.conn.SetDeadline(time.Now().Add(25 * time.Second)); err != nil {
+			t.Fatal(err)
 		}
-		collect := func(marker string) []string {
-			var evs []string
-			end := time.Now().Add(5 * time.Second)
-			for time.Now().Before(end) {
-				for _, line := range sink.take() {
-					if strings.Contains(line, marker) {
-						return evs
-					}
-					var ev string
-					if tree, ok := componentTree(line, true); ok {
-						ev = tree
-					} else if strings.HasPrefix(line, "0x79:") {
-						i2 := strings.Index(line, ":")
-						if root, err := nbt.ReadUnnamed(strings.NewReader(line[i2+1:])); err == nil {
-							ev = renderNBT(root, true)
-						}
-					}
-					if ev != "" {
-						evs = append(evs, maskUUID(ev))
-					}
-				}
-				time.Sleep(30 * time.Millisecond)
-			}
-			return append(evs, "<TIMEOUT>")
-		}
-
+		appearanceFence(t, operator, "selector-fixture-ready", nil)
 		var out [][]string
 		for i, cmd := range append(setup, cmds...) {
-			var evs []string
-			for attempt := 0; attempt < 4; attempt++ {
-				sink.take()
-				if err := send(cmd); err != nil {
-					rejoin()
-					continue
-				}
-				time.Sleep(160 * time.Millisecond)
-				if err := send(fmt.Sprintf("me ZZ%d", i)); err != nil {
-					rejoin()
-					continue
-				}
-				evs = collect(fmt.Sprintf("ZZ%d", i))
-				if len(evs) > 0 && evs[len(evs)-1] == "<TIMEOUT>" {
-					rejoin()
-					continue
-				}
-				break
+			if err := operator.conn.SetDeadline(time.Now().Add(25 * time.Second)); err != nil {
+				t.Fatal(err)
 			}
-			out = append(out, evs)
+			marker := fmt.Sprintf("selector-fixture-reply-%d", i)
+			sendCommand(t, operator.pw, cmd)
+			var events []string
+			appearanceFence(t, operator, marker, func(p protocol.Packet) {
+				if p.ID != server.IDPlaySystemChatCB || chatTextBlackbox(t, p.Data) == marker {
+					return
+				}
+				root, err := nbt.ReadUnnamed(bytes.NewReader(p.Data))
+				if err != nil {
+					t.Fatalf("%s invalid chat for %q: %v", addr, cmd, err)
+				}
+				events = append(events, maskUUID(renderNBT(root, true)))
+			})
+			if len(events) == 0 {
+				t.Fatalf("%s no System Chat response for %q", addr, cmd)
+			}
+			out = append(out, events)
 		}
 		return out
 	}
