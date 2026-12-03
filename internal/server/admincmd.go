@@ -280,16 +280,17 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	sort.Slice(kicked, func(i, j int) bool { return kicked[i].id < kicked[j].id })
 	success := translatable("commands.banip.success", ip, reasonArg)
 	var info component
-	if len(kicked) > 0 {
-		var parts []component
-		for i, sess := range kicked {
-			if i > 0 {
-				parts = append(parts, component{color: "gray", text: ", "})
+	if count := len(kicked); count > 0 {
+		names := s.entityTargetComponent(kicked[0])
+		if count > 1 {
+			parts := make([]component, 1, 2*count-1)
+			parts[0] = names
+			for _, sess := range kicked[1:] {
+				parts = append(parts, component{color: "gray", text: ", "}, s.entityTargetComponent(sess))
 			}
-			parts = append(parts, s.entityTargetComponent(sess))
+			names = component{extra: parts}
 		}
-		info = translatable("commands.banip.info",
-			int32(len(kicked)), component{text: "", extra: parts})
+		info = translatable("commands.banip.info", int32(count), names)
 	}
 	out := opsEchoReply(success)
 	if len(kicked) > 0 {

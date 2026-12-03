@@ -25900,3 +25900,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(RCONActiveIPv4BanParity|JavaActiveIPv4BanParity|RconParity)$'
 ```
+
+## Slice — preserve affected names in IPv4 ban feedback (2026-12-03)
+
+- **Measured** Java 26.2 passes a single affected player's clickable display-name component directly to `commands.banip.info`. Unchanged Go places the same name in an extra wrapper. Both servers use the same comma-separated component for two players and list them in join order, including a pair joined in reverse lexical order.
+- **Implemented** Reuse the single player's display-name component directly. Build the separated component for multiple affected players.
+- **Pinned** `TestJavaBanIPAffectedNamesParity` checks the full typed replies, live Status and operator Pong, saved reasons and closure for each affected connection. The candidate's 292-byte singleton and 589-byte pair replies matched the original Java captures byte-for-byte. The RCON active IPv4 control also passed under race.
+
+The baseline and verified candidate receipts are under
+`/workspace/mcgo-tools/ipv4-ban-affected-names.I5fgJ7`, candidate manifest SHA-256
+`f994046362ed595bb54f6684d92ee1ba1f4dfb249a0b743269afd538792ddd89`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaBanIPAffectedNamesParity|RCONActiveIPv4BanParity)$'
+```
