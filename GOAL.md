@@ -27067,3 +27067,23 @@ manifest SHA-256 `b913d45e5e210697ce1716a2665a670b21f015545426ac47d430d398a741f8
 The paired precipitation logs are under
 `/workspace/mcgo-tools/crop-pressure-and-precipitation.FqfmjO/precipitation-before-profile`,
 manifest SHA-256 `a03d5d127126507dc2adaac252ddae707692d4b6ded2bec46b5b5f2adecd9222`.
+
+## Verification — high-speed crop sprint profile (2026-12-04)
+
+The native crop comparison passed all outcomes at random tick speed 4096.
+All five sprint requests advanced 101 game ticks. Java's replies arrived in
+1.12–2.10 seconds and Go's replies in 30.48–30.91 seconds at two cores.
+
+Four isolated Go profiles used one fresh sprint per world in baseline,
+candidate, candidate, baseline order. The baseline took 35.83–36.87 seconds
+and the column-flag candidate took 34.15–34.89 seconds. All four samples
+advanced 101 ticks and recorded zero throttled CPU periods. Each process
+allocated about 5.73 GB across about 44 million allocations during the window.
+
+The candidate sampled 11.86–12.10 CPU seconds in the shard point-read call,
+about 30% of sampled CPU. Channel creation accounted for 1.93–1.99 cumulative
+CPU seconds. The point-read call also recorded 10.11–10.40 seconds of sampled
+block-profile delay across threads. The profiles and matching command and
+allocation receipts are under
+`/workspace/mcgo-tools/crop-pressure-and-precipitation.FqfmjO/verified`,
+manifest SHA-256 `11d50e22c58e98d5c46e9336a7d612fff8fa4bf96f9332f1b1d3ed0c54c990d9`.
