@@ -39,6 +39,17 @@ type crossDeathSample struct {
 // TestCrossDimensionDeathTrackingParity verifies the early death return
 // on the returning player's and both dimensions' observer connections.
 func TestCrossDimensionDeathTrackingParity(t *testing.T) {
+	runCrossDimensionDeathTracking(t, 4)
+}
+
+// TestLateCrossDimensionDeathTrackingParity verifies the death return
+// after both Overworld pairings retired on the admitted frame.
+func TestLateCrossDimensionDeathTrackingParity(t *testing.T) {
+	runCrossDimensionDeathTracking(t, 32)
+}
+
+func runCrossDimensionDeathTracking(t *testing.T, requestAge int32) {
+	t.Helper()
 	goWorld := t.TempDir()
 	names := []string{crossDeathVictim, crossDeathOrigin, crossDeathArrival}
 	files := map[string]string{"ops.json": opsJSONFor(names...)}
@@ -89,7 +100,7 @@ func TestCrossDimensionDeathTrackingParity(t *testing.T) {
 	})
 	defer targets.cleanup()
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
-		t.Run(target.name, func(t *testing.T) { checkCrossDimensionDeathTracking(t, target.addr) })
+		t.Run(target.name, func(t *testing.T) { checkCrossDimensionDeathTracking(t, target.addr, requestAge) })
 	}
 }
 
@@ -110,6 +121,7 @@ type crossDeathWire struct {
 	lastHealth       float32
 	respawns         int
 	tracking         []crossDeathPairPacket
+	sampleEnd        int
 }
 
 func (w *crossDeathWire) read(t *testing.T, ctx context.Context, phase string, match func(conformance.Packet) bool) conformance.Packet {
@@ -231,8 +243,10 @@ func (w *crossDeathWire) observe(t *testing.T, phase string, p conformance.Packe
 	}
 }
 
-func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
+func checkCrossDimensionDeathTracking(t *testing.T, addr string, requestAge int32) {
 	t.Helper()
+	const retirementAge = 20
+	late := requestAge >= retirementAge
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	ids := make(map[int32]string)
@@ -352,6 +366,7 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 			victim.observe(t, phase+edge, p)
 			if compactSaveLiteralToken(p, "cross-death-atomic") {
 				sampled = true
+				victim.sampleEnd = len(victim.tracking)
 			}
 			if p.ID != server.IDPlaySystemChatCB {
 				return
@@ -376,6 +391,7 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 			w.read(t, ctx, phase+" before marker", func(p conformance.Packet) bool {
 				return compactSaveLiteralToken(p, "cross-death-atomic")
 			})
+			w.sampleEnd = len(w.tracking)
 		}
 		if !sampled || len(values) != len(crossDeathFields) {
 			t.Fatalf("%s incomplete score receipt %v", phase, values)
@@ -412,7 +428,7 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 		t.Fatal("pre-death fixture did not stay paired under world freeze")
 	}
 	logState("frozen living state", living)
-	victimStart, originStart, arrivalStart := len(victim.tracking), len(origin.tracking), len(arrival.tracking)
+	victimStart, originStart, arrivalStart := victim.sampleEnd, origin.sampleEnd, arrival.sampleEnd
 	victimRespawns, originRespawns, arrivalRespawns := victim.respawns, origin.respawns, arrival.respawns
 	anchorID := arrival.pairs[crossDeathAnchor]
 	checkFrozen := func(got crossDeathSample) {
@@ -429,20 +445,44 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 	if err != nil || id != victim.client.EntityID {
 		t.Fatalf("Combat Death id=%d, error %v, want %d", id, err, victim.client.EntityID)
 	}
+	removeOrigin := crossDeathPairPacket{server.IDPlayRemoveEntity, origin.client.EntityID, crossDeathOrigin}
+	removeVictim := crossDeathPairPacket{server.IDPlayRemoveEntity, victim.client.EntityID, crossDeathVictim}
+	age20Event := crossDeathPairPacket{server.IDPlayEntityEvent, victim.client.EntityID, crossDeathVictim}
 	deadline = time.Now().Add(10 * time.Second)
-	const requestAge = 4
+	previous := living
 	for got := sample(); ; got = sample() {
 		checkFrozen(got)
-		if got.age < 0 || got.age > requestAge || got.health != 0 || got.kills != 1 ||
-			victim.pairs[crossDeathOrigin] != origin.client.EntityID || origin.pairs[crossDeathVictim] != victim.client.EntityID {
-			t.Fatalf("did not observe the still-paired dead body at or before DeathTime %d: %+v", requestAge, got)
+		if got.age < 0 || got.age > requestAge || got.health != 0 || got.kills != 1 {
+			t.Fatalf("did not observe the dead body at or before DeathTime %d: %+v", requestAge, got)
 		}
-		if got.age == requestAge {
-			if len(victim.tracking) != victimStart || len(origin.tracking) != originStart || len(arrival.tracking) != arrivalStart {
-				t.Fatalf("tracking changed before the early request: victim %v, origin %v, arrival %v",
-					victim.tracking[victimStart:], origin.tracking[originStart:], arrival.tracking[arrivalStart:])
+		var wantVictim, wantOrigin []crossDeathPairPacket
+		if got.age >= retirementAge {
+			wantVictim = []crossDeathPairPacket{age20Event, removeOrigin}
+			wantOrigin = []crossDeathPairPacket{age20Event, removeVictim}
+		}
+		for _, stream := range []struct {
+			wire  *crossDeathWire
+			start int
+			want  []crossDeathPairPacket
+		}{{victim, victimStart, wantVictim}, {origin, originStart, wantOrigin}, {arrival, arrivalStart, nil}} {
+			if packets := stream.wire.tracking[stream.start:stream.wire.sampleEnd]; !slices.Equal(packets, stream.want) {
+				t.Fatalf("%s DeathTime %d tracking packets %v, want %v", stream.wire.name, got.age, packets, stream.want)
 			}
-			logState("before the one early respawn request", got)
+		}
+		if previous.age < retirementAge && got.age >= retirementAge {
+			t.Logf("age-20 Overworld tracking bracket: before %+v, after %+v", previous, got)
+		}
+		previous = got
+		if got.age == requestAge {
+			if late {
+				if len(victim.pairs) != 0 || len(origin.pairs) != 0 {
+					t.Fatalf("late request started with nonempty origin tracking: victim %v, origin %v", victim.pairs, origin.pairs)
+				}
+				victimStart, originStart, arrivalStart = victim.sampleEnd, origin.sampleEnd, arrival.sampleEnd
+			} else if victim.pairs[crossDeathOrigin] != origin.client.EntityID || origin.pairs[crossDeathVictim] != victim.client.EntityID {
+				t.Fatalf("early request started without both Overworld pairs: victim %v, origin %v", victim.pairs, origin.pairs)
+			}
+			logState("before the one respawn request", got)
 			break
 		}
 		if time.Now().After(deadline) {
@@ -450,11 +490,15 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 		}
 	}
 
+	var wantVictimReturn, wantOriginReturn []crossDeathPairPacket
+	if !late {
+		wantVictimReturn = []crossDeathPairPacket{removeOrigin}
+		wantOriginReturn = []crossDeathPairPacket{removeVictim}
+	}
 	mixedSend(t, victim.client, server.IDPlayClientStatusSB, []byte{0})
-	respawn := victim.read(t, ctx, "one early respawn request", func(p conformance.Packet) bool { return p.ID == server.IDPlayRespawn })
-	removeOrigin := crossDeathPairPacket{server.IDPlayRemoveEntity, origin.client.EntityID, crossDeathOrigin}
-	if got := victim.tracking[victimStart:]; !slices.Equal(got, []crossDeathPairPacket{removeOrigin}) {
-		t.Errorf("victim tracking packets before dimension Respawn %v, want only %v", got, removeOrigin)
+	respawn := victim.read(t, ctx, "one respawn request", func(p conformance.Packet) bool { return p.ID == server.IDPlayRespawn })
+	if got := victim.tracking[victimStart:]; !slices.Equal(got, wantVictimReturn) {
+		t.Errorf("victim tracking packets before dimension Respawn %v, want %v", got, wantVictimReturn)
 	}
 	info := decodeRespawnBlackbox(t, "cross-dimension death return", respawn.Data)
 	if info.dim != crossDeathNether || info.dimType != 3 || info.mode != server.GameModeAdventure || !info.deathLoc || info.dataKept != 0 {
@@ -493,9 +537,8 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 		if victim.dimension != crossDeathNether || origin.dimension != crossDeathWorld || arrival.dimension != crossDeathNether || victim.lastHealth != 20 {
 			t.Errorf("%s victim %s wire Health %g, origin %s, arrival %s", label, victim.dimension, victim.lastHealth, origin.dimension, arrival.dimension)
 		}
-		removeVictim := crossDeathPairPacket{server.IDPlayRemoveEntity, victim.client.EntityID, crossDeathVictim}
-		if got := origin.tracking[originStart:]; !slices.Equal(got, []crossDeathPairPacket{removeVictim}) || len(origin.pairs) != 0 {
-			t.Errorf("%s origin tracking %v and pairs %v, want only %v and an empty view", label, got, origin.pairs, removeVictim)
+		if got := origin.tracking[originStart:]; !slices.Equal(got, wantOriginReturn) || len(origin.pairs) != 0 {
+			t.Errorf("%s origin tracking %v and pairs %v, want %v and an empty view", label, got, origin.pairs, wantOriginReturn)
 		}
 		spawnVictim := crossDeathPairPacket{server.IDPlaySpawnEntity, victim.client.EntityID, crossDeathVictim}
 		if got := arrival.tracking[arrivalStart:]; !slices.Equal(got, []crossDeathPairPacket{spawnVictim}) ||
@@ -504,16 +547,18 @@ func checkCrossDimensionDeathTracking(t *testing.T, addr string) {
 		}
 		got := victim.tracking[victimStart:]
 		if !afterMove {
-			if !slices.Equal(got, []crossDeathPairPacket{removeOrigin}) || len(victim.pairs) != 0 {
-				t.Errorf("%s victim tracking %v and pairs %v, want only %v and an empty view", label, got, victim.pairs, removeOrigin)
+			if !slices.Equal(got, wantVictimReturn) || len(victim.pairs) != 0 {
+				t.Errorf("%s victim tracking %v and pairs %v, want %v and an empty view", label, got, victim.pairs, wantVictimReturn)
 			}
 			return
 		}
 		spawnWatcher := crossDeathPairPacket{server.IDPlaySpawnEntity, arrival.client.EntityID, crossDeathArrival}
 		spawnAnchor := crossDeathPairPacket{server.IDPlaySpawnEntity, anchorID, crossDeathAnchor}
-		if len(got) != 3 || got[0] != removeOrigin || !slices.Contains(got[1:], spawnWatcher) || !slices.Contains(got[1:], spawnAnchor) ||
+		prefix := len(wantVictimReturn)
+		if len(got) != prefix+2 || !slices.Equal(got[:prefix], wantVictimReturn) ||
+			!slices.Contains(got[prefix:], spawnWatcher) || !slices.Contains(got[prefix:], spawnAnchor) ||
 			len(victim.pairs) != 2 || victim.pairs[crossDeathArrival] != arrival.client.EntityID || victim.pairs[crossDeathAnchor] != anchorID {
-			t.Errorf("%s victim tracking %v and pairs %v, want %v followed by %v and %v", label, got, victim.pairs, removeOrigin, spawnWatcher, spawnAnchor)
+			t.Errorf("%s victim tracking %v and pairs %v, want %v followed by %v and %v", label, got, victim.pairs, wantVictimReturn, spawnWatcher, spawnAnchor)
 		}
 	}
 	window("destination chunk acknowledged")

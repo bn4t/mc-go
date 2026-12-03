@@ -1261,7 +1261,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		if earlyDeath {
 			s.untrackAll(sess)
 		}
-		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, earlyDeath, sendArrival)
+		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, earlyDeath || trackingRetired, sendArrival)
 		sendInventoryAndAnchorSound()
 		return
 	}

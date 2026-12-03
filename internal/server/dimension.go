@@ -381,8 +381,8 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 }
 
 // moveToDimension updates ownership and tracking, synchronizes arrival, then
-// streams the destination window. An early death return introduces the new
-// body to destination trackers immediately and pairs its view on movement.
+// streams the destination window. Death returns can introduce the new body
+// to destination trackers immediately while pairing its view on movement.
 func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, deferDestinationPairs bool, sendArrival func()) {
 	old := sess.dimension()
 	eid := sess.entityID.Load()

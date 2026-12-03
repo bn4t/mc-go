@@ -1301,8 +1301,9 @@ arrival. A same-dimension respawn sends the replacement body to its watcher.
 The returning player's existing-neighbor pairings resume on its first
 accepted movement, including rotation alone. Its chunk acknowledgment and
 Player Loaded leave that pairing state unchanged.
-An early cross-dimension respawn sends old pair removals before Respawn
-and introduces the body to destination trackers. The returning player's
+Cross-dimension death returns introduce the body to destination trackers.
+Early returns send old pair removals before Respawn. A return after the
+age-20 retirement uses the removals already sent. The returning player's
 destination pairs resume on accepted movement.
 The reverse handoff captures a completed Go save while the dead player remains
 connected, then verifies the exact copied player file on Java.
