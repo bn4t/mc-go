@@ -541,6 +541,8 @@ the documentation in the same change as the behavior it describes.
       dimension and zero rotation for local coordinates.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
+      `TestHardcoreDeathRespawnParity` checks the Spectator transition
+      after the dead owner's replacement and the watcher's Player Info.
       `TestLiveHardcoreDifficultyCommandParity` checks effective difficulty
       and typed command feedback on live hardcore and ordinary worlds.
       `TestLiveDifficultyLockParity` checks packet changes under both lock
@@ -26673,4 +26675,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(UnexpectedPlayConfigurationAckParity|JavaConfigurationReentryParity)$'
+```
+
+## Slice — enter Spectator after a hardcore death respawn (2026-12-03)
+
+- **Measured** A same-handler Statistics receipt fenced the living player's respawn request before the death probe. Both servers kept the dead body in Survival until the explicit request. Java 26.2 sent the old mode in Respawn, synchronized the replacement, then emitted Spectator abilities, Player Info, the mode event and refreshed abilities before full health. The watcher received the actor's Spectator mode and stayed in Survival. Unchanged Go ended the replacement in Survival.
+- **Implemented** Apply the hardcore mode transition after replacement position synchronization and before the replacement vitals. Publish the new mode through the existing ability, Game Event and Player Info paths.
+- **Pinned** `TestHardcoreDeathRespawnParity` used identical native worlds and pinned both players' typed packets and queried state across the living request, death and replacement. Default death and cold native respawn controls passed under race, including ordinary cross-dimension death return.
+
+The revised observation is `death-wire.txt` under
+`/workspace/mcgo-tools/raw-live-difficulty.j4TOXn/candidate`, manifest SHA-256
+`c988df1d6943828a8c1cca74acf7338cf938417c43db8ce8500dc8fdc12ae237`.
+The exact `6f73cdf` candidate and scoped overlays are under
+`/workspace/mcgo-tools/login-and-configuration-dispatch.zqR73D/candidate`,
+manifest SHA-256 `88992c2d8544f11e898e55750363c565d6328c42cb29bd66aabc273afdb44126`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(HardcoreDeathRespawnParity|ColdDeadPlayerRespawnParity|DefaultDeathRespawnDimensionParity)$'
 ```

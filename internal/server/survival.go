@@ -1249,6 +1249,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 	}
 	x, y, z := arrival.position[0], arrival.position[1], arrival.position[2]
 	yaw, pitch := arrival.yaw, arrival.pitch
+	s.rulesMu.RLock()
+	hardcore := s.hardcore
+	s.rulesMu.RUnlock()
 	sendArrival := func() {
 		_ = s.sendAbilities(sess)
 		if missing {
@@ -1256,6 +1259,16 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 		_ = s.sendRespawn(sess, dest, 0, 0)
 		_ = s.sendSyncPos(sess, x, y, z)
+		if hardcore && sess.mode() != GameModeSpectator {
+			// The replacement uses the old mode through Sync Position.
+			// Enter Spectator before publishing the new body's vitals.
+			sess.setMode(GameModeSpectator)
+			sess.flying = true
+			_ = s.sendAbilities(sess)
+			s.broadcastPlayerInfoGamemode(sess)
+			_ = s.sendGameEvent(sess, 3, float32(GameModeSpectator))
+			_ = s.sendAbilities(sess)
+		}
 		_ = s.sendDefaultSpawn(sess)
 		_ = s.sendDifficulty(sess)
 		_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)

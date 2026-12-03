@@ -1212,6 +1212,10 @@ Live difficulty updates apply the hardcore Hard setting under the same lock
 before publishing the effective value to players.
 Play difficulty requests honor the difficulty lock. Both lock changes and
 accepted difficulty changes publish the current state to Play recipients.
+In a hardcore world, a death respawn sends the replacement's Respawn and
+Sync Position with its prior mode. The owner then receives Spectator
+abilities and the mode event before the restored vitals. The Player Info
+update publishes the mode to the owner and the other Play recipients.
 
 On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
 each dimension's directory. The protocol 776 join sends that dimension's border.
