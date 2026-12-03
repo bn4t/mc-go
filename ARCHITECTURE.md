@@ -1262,6 +1262,10 @@ The Join Game spawn information uses the restored portal cooldown before
 player frames can advance it. Public world saves capture the current integer
 alongside the updated player pose.
 
+The initial Play burst sends Set Held Slot after applying the native
+`SelectedItemSlot` and inventory. Cold admission and Play reentry both
+send the session's restored selection.
+
 Cold joins send saved effects before the opening attributes, health and first
 chunk batch. These effect updates preserve ambient, particle and icon flags
 and apply immediately on the client with the blend bit clear. Saved absorption

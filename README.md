@@ -703,6 +703,8 @@ disconnects and native player-file loading synchronize remembered aliases for
 that UUID before later offline saves. Native player files preserve fractional
 rotation, health, absorption, experience progress, food saturation and
 exhaustion across cold joins in both directions between mc-go and official 26.2.
+The initial Play slot reflects the saved hotbar selection, including
+nonzero slots.
 The normal Overworld save handoff checks terrain edits and the saved player
 pose through mc-go, official 26.2 and back to mc-go.
 Native player fall distance retains double precision across the same handoff

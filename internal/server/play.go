@@ -125,11 +125,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendAbilities(sess); err != nil {
 		return false
 	}
-	var heldSlot int32
-	if reentry != nil {
-		heldSlot = sess.held.Load()
-	}
-	if err := s.sendSetHeldSlot(sess, heldSlot); err != nil {
+	if err := s.sendSetHeldSlot(sess, sess.held.Load()); err != nil {
 		return false
 	}
 	if err := s.sendUpdateRecipes(sess); err != nil {
