@@ -25286,6 +25286,20 @@ The retained source world manifest SHA-256 is
 `533a851717b86ac51e9758f0dbc22dc08871e6995f9d67a3b5aeb905bcc71da4`.
 The wider cold respawn probe and its runner are retained with those receipts.
 
+A repeat against the same native world reached the saved Nether destination
+and accepted movement, with a different opening sequence. The first Java
+health metadata was already 20 and the old body was removed without event 60.
+The initial immediate-request sample had health 0 and event 60. Both runs
+sent the request directly after Join Game. The repeat is retained in
+`/workspace/mcgo-tools/integrated-profile-ban.sF3ERR`, manifest SHA-256
+`f24bbfa2a89c7fcbdc5c7eeedda68b100f755531af8b3e00c9c9da8bb6af2e9e`.
+Waiting for owner metadata and Set Health to both report zero produced the
+same retirement and three tracking streams in two Java and Go race runs.
+The saved input remained identical and opening acknowledgments stayed held
+until Respawn. The witnessed runs are under
+`/workspace/mcgo-tools/cold-cross-health-witness.aC27vV`, manifest SHA-256
+`79e855965b6b9ec0d04e37c6cf5f2a60c697bd74b79644549025217c5fbe297e`.
+
 ```sh
 go test -race ./internal/world -count=1 \
   -run '^Test(EntityRegionsNativeUnpaddedTail|LoadEntityRegionRejectsPartialAuthority)$'
