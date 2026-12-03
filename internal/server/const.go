@@ -15,6 +15,7 @@ const (
 	StateLogin
 	StateConfiguration
 	StatePlay
+	stateAwaitingReconfigurationAck
 )
 
 // Next-state values sent in Handshake packet.

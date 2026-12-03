@@ -419,19 +419,6 @@ func (s *Server) handleDebugSubscriptionRequest(sess *Session, p protocol.Packet
 	sess.debugSubs.Store(&subs)
 }
 
-// handleConfigurationAcknowledged re-runs the configuration stage when
-// the client asks for it, matching vanilla's Start Configuration +
-// configuration handshake.
-func (s *Server) handleConfigurationAcknowledged(sess *Session, p protocol.Packet) {
-	if sess.state.Load() != StatePlay {
-		return
-	}
-	if err := sess.write(sess.ids().PlayStartConfiguration, nil); err != nil {
-		return
-	}
-	s.handleConfig(sess)
-}
-
 // debugSampleTick flushes one debug_sample per wall-clock tick to every
 // subscribed session — ServerDebugSubscribers.tick for
 // dedicated_server_tick_time ships the tick's measured nanos as the

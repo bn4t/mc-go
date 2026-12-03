@@ -101,7 +101,7 @@ func (s *Server) replacePlayersOwned(p *playerRecord) {
 }
 
 func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
-	if p.left || p.admitted {
+	if p.left || p.active.Load() {
 		return
 	}
 	s.supersedePlayerSavesOwned(p)
@@ -134,6 +134,9 @@ func (s *Server) supersedePlayerSavesOwned(p *playerRecord) {
 		previous := value.(*Session)
 		if previous != p.java && previous.playerRecord.admitted && previous.playerRecord.profile().UUID == uuid {
 			previous.persistenceSuperseded = true
+			if previous.reconfiguration.Load() != nil {
+				previous.closeQueue()
+			}
 		}
 		return true
 	})
@@ -143,26 +146,15 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	if p == nil || p.left {
 		return nil
 	}
-	state := p.snapshot()
 	if p.java != nil {
 		p.java.retiredAttributes = snapshotPlayerAttributes(p.java)
 		p.java.retiredEffects = snapshotPlayerEffects(p.java)
 		p.java.cancelLivePreparationOwned()
 	}
 	p.left = true
-	p.active.Store(false)
-	s.playerDirtyMu.Lock()
-	delete(s.playerDirty, p)
-	s.playerDirtyMu.Unlock()
 	s.playersMu.Lock()
 	delete(s.players, p.ID())
 	s.playersMu.Unlock()
-	if p.java != nil && p.admitted {
-		if index := slices.Index(s.statusPlayers, p.java); index >= 0 {
-			s.statusPlayers = slices.Delete(s.statusPlayers, index, index+1)
-			s.statusRefreshAt = time.Time{}
-		}
-	}
 	if p.counted {
 		p.counted = false
 		s.online.Add(-1)
@@ -170,11 +162,29 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	if p.avatar != nil {
 		p.avatar.finish(player.ErrClosed)
 	}
-	if !p.admitted {
-		if id := p.entityID.Load(); id != 0 {
-			s.entities.Remove(id)
-		}
+	update := s.deactivatePlayerPresenceOwned(p, reason)
+	if id := p.entityID.Load(); id != 0 {
+		s.entities.Remove(id)
+	}
+	return update
+}
+
+// deactivatePlayerPresenceOwned removes visibility without finalizing a
+// configuring Java connection's identity and capacity reservation.
+func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *player.Update {
+	if !p.active.Swap(false) {
 		return nil
+	}
+	state := p.snapshot()
+	p.published.Store(nil)
+	s.playerDirtyMu.Lock()
+	delete(s.playerDirty, p)
+	s.playerDirtyMu.Unlock()
+	if p.java != nil {
+		if index := slices.Index(s.statusPlayers, p.java); index >= 0 {
+			s.statusPlayers = slices.Delete(s.statusPlayers, index, index+1)
+			s.statusRefreshAt = time.Time{}
+		}
 	}
 	if s.bus != nil {
 		s.bus.Publish(event.TopicPlayerLeft, event.PlayerLeft{Player: state, Reason: reason})
@@ -185,9 +195,6 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 		s.broadcastSystemChatComponent(component{color: "yellow", translate: "multiplayer.player.left", with: []any{playerChatComponent(p.java)}})
 	}
 	s.removePlayerPresenceOwned(p)
-	if id := p.entityID.Load(); id != 0 {
-		s.entities.Remove(id)
-	}
 	return &player.Update{Kind: player.Removed, Player: state, Reason: reason}
 }
 

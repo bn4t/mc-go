@@ -38,7 +38,17 @@ func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarge
 	}
 	d, _, _ := s.worldSpawnLevel()
 	x, _, z := s.WorldSpawn()
-	if saved, ok := s.savedPlayerForSession(sess); ok && saved.hasSavedPosition() {
+	var saved playerPersist
+	var ok bool
+	if reentry := sess.reconfiguration.Load(); reentry != nil {
+		if sess.persistenceSuperseded {
+			return joinPreparationTarget{}, false
+		}
+		saved, ok = reentry.saved, true
+	} else {
+		saved, ok = s.savedPlayerForSession(sess)
+	}
+	if ok && saved.hasSavedPosition() {
 		if restored := s.dimensionByName(saved.Dim); restored != nil {
 			d, x, z = restored, saved.X, saved.Z
 		}

@@ -176,18 +176,25 @@ func (sess *Session) readConfigurationUntil(want int32, keepAlive *configuration
 		switch p.ID {
 		case want:
 			return p, nil
-		case sess.ids().ConfigKeepAliveSB:
-			if err := keepAlive.acceptEcho(sess, p.Data); err != nil {
-				return protocol.Packet{}, err
-			}
-		case sess.ids().ConfigClientInfo:
-			if info, ok := parseClientInfo(p.Data); ok {
-				sess.infoMu.Lock()
-				sess.info = info
-				sess.infoMu.Unlock()
-			}
+		}
+		if err := sess.handleConfigurationPacket(p, keepAlive); err != nil {
+			return protocol.Packet{}, err
 		}
 	}
+}
+
+func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *configurationKeepAlive) error {
+	switch p.ID {
+	case sess.ids().ConfigKeepAliveSB:
+		return keepAlive.acceptEcho(sess, p.Data)
+	case sess.ids().ConfigClientInfo:
+		if info, ok := parseClientInfo(p.Data); ok {
+			sess.infoMu.Lock()
+			sess.info = info
+			sess.infoMu.Unlock()
+		}
+	}
+	return nil
 }
 
 func (sess *Session) sendConfigurationDisconnect(reason component) {

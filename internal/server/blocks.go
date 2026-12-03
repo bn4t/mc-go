@@ -90,7 +90,7 @@ func (s *Server) findSessionByName(name string) *Session {
 		sess := v.(*Session)
 		// A session whose disconnect was issued keeps resolving
 		// nowhere: the same-named fresh join must win the name.
-		if sess.gone() {
+		if sess.gone() || sess.reconfiguration.Load() != nil {
 			return true
 		}
 		if sess.getName() == name {

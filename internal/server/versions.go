@@ -130,6 +130,7 @@ type ProtoIDs struct {
 	PlayCommandSuggestionsCB  int32
 	PlayGameRuleValuesCB      int32
 	PlayStartConfiguration    int32
+	PlayConfigurationAckSB    int32
 	PlayChangeDifficultyCB    int32
 	PlaySetCursorItem         int32
 	PlaySetPlayerInventory    int32
@@ -338,6 +339,7 @@ var supportedVersions = []Version{
 			PlayCommandSuggestionsCB:  cb("command_suggestions"),
 			PlayGameRuleValuesCB:      cb("game_rule_values"),
 			PlayStartConfiguration:    cb("start_configuration"),
+			PlayConfigurationAckSB:    IDPlayConfigurationAcknowledgedSB,
 			PlayChangeDifficultyCB:    cb("change_difficulty"),
 			PlaySetCursorItem:         cb("set_cursor_item"),
 			PlaySetPlayerInventory:    cb("set_player_inventory"),

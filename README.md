@@ -590,6 +590,12 @@ With `require-resource-pack=true`, explicitly declining the pack disconnects
 the client. The server exchanges keepalives while Configuration waits for a
 terminal pack response.
 
+Go embeddings can call `BeginJavaReconfiguration` and
+`FinishJavaReconfiguration` to hold and return an admitted 26.2 connection.
+The return uses the same socket and a fresh Play entity. The measured path
+preserves the profile UUID, position, rotation, game mode and experience
+level. Other restored state remains under verification.
+
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
 clients tracking them. Tab-list rows carry the current game mode, hat visibility and

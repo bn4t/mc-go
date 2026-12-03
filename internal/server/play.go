@@ -20,18 +20,30 @@ import (
 // Chat/keep-alive handling lands with the signed-chat milestone;
 // unknown play packets are ignored so the session stays up.
 func (s *Server) handlePlay(sess *Session) {
-	if !s.joinPlayPrepared(sess) {
-		return
+	for s.joinPlayPrepared(sess) {
+		reentry := s.readPlayPackets(sess)
+		if reentry == nil || !s.holdReconfiguration(sess, reentry) {
+			return
+		}
 	}
+}
+
+func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 	stopKA := sess.startKeepAlive()
-	defer close(stopKA)
+	defer stopKA()
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
 			if !sess.closing.Load() && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
 				log.Printf("%s dropped: read: %v", sess.getName(), err)
 			}
-			return
+			return nil
+		}
+		if sess.state.Load() == stateAwaitingReconfigurationAck {
+			if p.ID == sess.ids().PlayConfigurationAckSB && len(p.Data) == 0 {
+				return s.acknowledgeReconfiguration(sess)
+			}
+			continue
 		}
 		// Any packet proves liveness; keep-alive echoes feed the
 		// timeout watchdog explicitly.
@@ -42,11 +54,15 @@ func (s *Server) handlePlay(sess *Session) {
 		// an unknown id.
 		profile, profileErr := sess.javaProfile()
 		if profileErr != nil {
-			return
+			return nil
 		}
 		if h, ok := profile.playHandler(p.ID); ok {
 			sess.busy.Add(1)
-			s.simulationAction(func() { h(s, sess, p) })
+			s.simulationAction(func() {
+				if sess.state.Load() == StatePlay {
+					h(s, sess, p)
+				}
+			})
 			sess.busy.Add(-1)
 			// A handler can take a while — /tick step runs its ticks
 			// inline, the way vanilla blocks its server thread — and by
@@ -68,12 +84,17 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// Joining opens the interaction gate; the client lifts it by
 	// reporting its terrain loaded.
 	sess.joinTick.Store(s.TickCount())
-	sess.initSurvival()
-	if !s.applySavedPlayer(sess) {
-		d, yaw, pitch := s.worldSpawnLevel()
-		x, y, z := s.playerSpawn(d)
-		sess.setDimension(d)
-		sess.setPos(x, y, z, yaw, pitch, false)
+	reentry := sess.reconfiguration.Load()
+	if reentry == nil {
+		sess.initSurvival()
+		if !s.applySavedPlayer(sess) {
+			d, yaw, pitch := s.worldSpawnLevel()
+			x, y, z := s.playerSpawn(d)
+			sess.setDimension(d)
+			sess.setPos(x, y, z, yaw, pitch, false)
+		}
+	} else {
+		s.restoreReconfiguredPlayer(sess, reentry)
 	}
 	x, y, z, _, _, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{
@@ -83,7 +104,11 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	})
 	sess.setEntityID(player.ID)
 	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)
-	s.applySavedPlayerAttributes(sess)
+	if reentry == nil {
+		s.applySavedPlayerAttributes(sess)
+	} else {
+		s.applyPlayerAttributes(sess, reentry.saved)
+	}
 	if err := s.sendJoinGame(sess); err != nil {
 		return false
 	}
@@ -207,6 +232,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// Preserve the older incarnation until every required initial packet
 	// has successfully entered this connection's bounded FIFO.
 	s.replacePlayersOwned(&sess.playerRecord)
+	sess.reconfiguration.Store(nil)
 	s.commitPlayerAdmissionOwned(&sess.playerRecord)
 	s.broadcastSystemChatComponentExcept(sess, component{
 		color:     "yellow",
@@ -580,12 +606,14 @@ func badFloat(v float64) bool {
 
 // startKeepAlive schedules pings on Server.KeepAliveEvery. Its response
 // timeout starts with the first unanswered ping actually written to the
-// peer; any incoming packet resets it. The caller must close the returned
-// channel when the session ends.
-func (sess *Session) startKeepAlive() chan struct{} {
+// peer; any incoming packet resets it. The returned function stops and
+// reaps this Play period's worker before switching phases.
+func (sess *Session) startKeepAlive() func() {
 	every, timeout := sess.server.keepAliveDurations()
 	stop := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
@@ -597,7 +625,7 @@ func (sess *Session) startKeepAlive() chan struct{} {
 				sess.kaTime.Store(time.Now().UnixNano())
 				var b protocol.Buffer
 				b.Long(id)
-				if err := sess.write(sess.ids().PlayKeepAliveCB, b.Bytes()); err != nil {
+				if err := sess.writePlayOnly(sess.ids().PlayKeepAliveCB, b.Bytes()); err != nil {
 					return
 				}
 				// A queued ping may still be behind a detached chunk encoder.
@@ -605,7 +633,10 @@ func (sess *Session) startKeepAlive() chan struct{} {
 				// establish a client timeout; server work is not peer silence.
 				awaiting := sess.kaAwaitingSince.Load()
 				if awaiting != 0 && sess.busy.Load() == 0 && time.Since(time.Unix(0, awaiting)) > timeout && time.Since(sess.lastAlive()) > timeout {
-					sess.server.SendPlayDisconnect(sess, "Timed out")
+					if err := sess.writePlayOnly(sess.ids().PlayDisconnect, literal("Timed out").content()); err != nil {
+						return
+					}
+					sess.closing.Store(true)
 					// Let the writer flush the kick before the socket
 					// goes away; the read loop exits on the close.
 					time.Sleep(200 * time.Millisecond)
@@ -615,7 +646,10 @@ func (sess *Session) startKeepAlive() chan struct{} {
 			}
 		}
 	}()
-	return stop
+	return func() {
+		close(stop)
+		<-done
+	}
 }
 
 // sendDifficulty syncs the server difficulty and its lock state.

@@ -75,8 +75,16 @@ func (sess *Session) write(id int32, data []byte) error {
 	return sess.enqueue(sendPkt{id: id, data: data, charge: int64(len(data)) + int64(protocol.VarIntLen(id))})
 }
 
+func (sess *Session) writePlayOnly(id int32, data []byte) error {
+	return sess.enqueue(sendPkt{id: id, data: data, charge: int64(len(data) + protocol.VarIntLen(id)), playOnly: true})
+}
+
 func (sess *Session) enqueue(pkt sendPkt) error {
 	sess.outMu.Lock()
+	if pkt.playOnly && sess.state.Load() != StatePlay {
+		sess.outMu.Unlock()
+		return net.ErrClosed
+	}
 	select {
 	case <-sess.done:
 		sess.outMu.Unlock()

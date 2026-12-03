@@ -141,6 +141,10 @@ func (s *Server) applySavedPlayerAttributes(sess *Session) {
 	if !ok {
 		return
 	}
+	s.applyPlayerAttributes(sess, p)
+}
+
+func (s *Server) applyPlayerAttributes(sess *Session, p playerPersist) {
 	e, ok := s.entities.GetPtr(sess.entityID.Load())
 	if !ok {
 		return

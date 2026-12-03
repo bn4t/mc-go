@@ -355,7 +355,11 @@ func (s *Server) setWorldSpawnSettings(dim string, pos [3]int, yaw, pitch float3
 // disconnectSoon kicks one session and closes the socket after the
 // writer flushes the kick.
 func (s *Server) disconnectSoon(sess *Session, reason string) {
-	s.SendPlayDisconnect(sess, reason)
+	if err := sess.writePlayOnly(sess.ids().PlayDisconnect, literal(reason).content()); err != nil {
+		sess.closeQueue()
+		return
+	}
+	sess.closing.Store(true)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
 		_ = sess.conn.Close()

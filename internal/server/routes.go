@@ -21,11 +21,7 @@ type playHandler func(*Server, *Session, protocol.Packet)
 // unimplemented privileged editor workflows. Coverage requires an explicit
 // registration; it does not establish behavior parity for ignored packets.
 //
-// It is filled in init rather than a var initializer because the
-// configuration handshake loops back into the play stage
-// (Acknowledge Configuration re-runs handleConfig, which ends in
-// handlePlay): a var initializer would make Go's static dependency
-// analysis report an initialization cycle through those handlers.
+// Configuration Acknowledged is routed by the connection reader.
 var playServerbound map[int32]playHandler
 
 func init() {
@@ -49,7 +45,7 @@ func init() {
 		IDPlayClientTickEndSB:             (*Server).handleClientTickEnd,
 		IDPlayClientInfoSB:                (*Server).handleClientInfo,
 		IDPlayCommandSuggestionSB:         (*Server).handleCommandSuggestion,
-		IDPlayConfigurationAcknowledgedSB: (*Server).handleConfigurationAcknowledged,
+		IDPlayConfigurationAcknowledgedSB: (*Server).ignoreServerbound,
 
 		IDPlayContainerButtonClickSB:      (*Server).handleContainerButtonClick,
 		IDPlayClickContainerSB:            (*Server).routeClickContainer,

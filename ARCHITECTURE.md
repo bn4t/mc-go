@@ -430,6 +430,14 @@ until it acknowledges Finish. Play starts with its own keepalive state.
 The two phases share `Server.KeepAliveEvery` and `Server.KeepAliveTimeout`,
 which default to 10 seconds and 30 seconds.
 
+An embedding can start a server-triggered 26.2 Configuration hold on the
+simulation owner and request the held profile's return by UUID. The owner
+captures the persistent state and withdraws the old Play presence while
+keeping the connection's admission reservation. The connection reader owns
+both acknowledgments and runs Configuration keepalives. It wakes on the
+return request and uses the normal prepared Play admission with a fresh
+entity. A disconnect during the hold uses the captured save.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

@@ -33,6 +33,7 @@ type Session struct {
 	pw                *protocol.Writer
 	wmu               sync.Mutex
 	state             atomic.Int32
+	reconfiguration   atomic.Pointer[playReconfiguration]
 	// profileProps is the session-server GameProfile properties
 	// attached to Login Success in online mode; empty offline.
 	profileProps []profileProperty
@@ -538,6 +539,8 @@ type sendPkt struct {
 	future *chunkFuture
 	// writtenAt, when set, has capacity for one successful write receipt.
 	writtenAt chan<- time.Time
+	// playOnly guards asynchronous producers at the outbound phase boundary.
+	playOnly bool
 }
 
 // loadedGraceTicks is how long the real server waits for a client's

@@ -664,6 +664,19 @@ func (s *Server) untrack(sess *Session) {
 		return
 	}
 	s.sessions.Delete(sess.id)
+	if sess.reconfiguration.Load() == nil {
+		s.releasePlayerWorldLinksOwned(sess)
+	}
+	name := sess.getName()
+	s.retirePlayerOwned(&sess.playerRecord, "Disconnected")
+	if name == "" {
+		return
+	}
+	s.reparkDim(sess.dimName())
+	s.saveDisconnectedPlayerOwned(sess, name)
+}
+
+func (s *Server) releasePlayerWorldLinksOwned(sess *Session) {
 	// ServerWaypointManager.removePlayer: the leaver's receiver row is
 	// dropped; its transmitter conns unwind via the dead-source path
 	// next tick (UNTRACK to every remaining receiver).
@@ -676,30 +689,31 @@ func (s *Server) untrack(sess *Session) {
 	// A player who leaves is no longer editing anything: measured on 26.2,
 	// the sign its editor was open on is free for the next player at once.
 	s.releaseSignEdits(sess)
-	name := sess.getName()
-	s.retirePlayerOwned(&sess.playerRecord, "Disconnected")
-	if name == "" {
-		return
-	}
-	// If they were the last one standing in that dimension, its chunks
-	// unload: everything still live there parks dormant until someone
-	// returns (vanilla's chunk unload on the entity side).
-	s.reparkDim(sess.dimName())
+}
+
+func (s *Server) saveDisconnectedPlayerOwned(sess *Session, name string) {
 	// Persist the leaving player's state so a reconnect resumes it —
 	// in memory always, to disk when a data path is configured. A
 	// vanilla-layout world writes the player's .dat here, the same file
 	// vanilla's PlayerList.save touches on disconnect.
 	if sess.playerRecord.admitted {
-		sess.addCustomStat("leave_game", 1)
-		s.savedPlayersMu.Lock()
-		p := snapshotPlayer(sess)
-		// A successfully replaced incarnation may tear down after its successor
-		// has saved newer state. A retired kick/rejoin predecessor is superseded
-		// too: remembered state feeds later JSON and native snapshots.
-		if !sess.replacement && !sess.persistenceSuperseded {
-			s.rememberPlayerLocked(name, p)
+		var p playerPersist
+		if reentry := sess.reconfiguration.Load(); reentry != nil {
+			// The held cut already owns remembered state. A failed rejoin
+			// may have created an unpublished body that cannot replace it.
+			p = reentry.saved
+		} else {
+			sess.addCustomStat("leave_game", 1)
+			p = snapshotPlayer(sess)
+			// A successfully replaced incarnation may tear down after its successor
+			// has saved newer state. A retired kick/rejoin predecessor is superseded
+			// too: remembered state feeds later JSON and native snapshots.
+			if !sess.replacement && !sess.persistenceSuperseded {
+				s.savedPlayersMu.Lock()
+				s.rememberPlayerLocked(name, p)
+				s.savedPlayersMu.Unlock()
+			}
 		}
-		s.savedPlayersMu.Unlock()
 		if s.dataPath() != "" {
 			if err := s.saveServerDataOwned(); err != nil && s.dataSaveErr == nil {
 				s.dataSaveErr = err

@@ -1,0 +1,164 @@
+package server
+
+import (
+	"errors"
+	"net"
+	"sync"
+	"time"
+)
+
+// playReconfiguration keeps the last committed persistent cut while the
+// connection has no admitted player. The reader performs the return handshake.
+type playReconfiguration struct {
+	saved     playerPersist
+	mu        sync.Mutex
+	returning bool
+}
+
+// BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration
+// hold for an admitted Java player. It queues Start Configuration on the
+// existing connection. The peer's acknowledgment completes the switch.
+func (s *Server) BeginJavaReconfiguration(name string) bool {
+	var started bool
+	s.simulationAction(func() {
+		player := s.findPlayerByNameOwned(name)
+		if player == nil || player.java == nil || s.ShuttingDown() {
+			return
+		}
+		sess := player.java
+		if sess.ver.Protocol != ProtocolVersion || sess.gone() || !sess.spawned.Load() || sess.state.Load() != StatePlay {
+			return
+		}
+
+		s.releasePlayerWorldLinksOwned(sess)
+		var clone dataSaveCloner
+		reentry := &playReconfiguration{saved: clone.player(snapshotPlayer(sess))}
+		sess.reconfiguration.Store(reentry)
+		sess.state.Store(stateAwaitingReconfigurationAck)
+		sess.spawned.Store(false)
+		sess.loaded.Store(false)
+		if removed := s.deactivatePlayerPresenceOwned(player, "Reconfiguring"); removed != nil {
+			s.publishPlayerUpdateOwned(*removed, nil)
+		}
+		s.entities.Remove(sess.entityID.Load())
+		sess.setEntityID(0)
+		sess.cancelLivePreparationOwned()
+		sess.resetChunks()
+		sess.sentMu.Lock()
+		sess.centerSet, sess.opened = false, false
+		sess.rate, sess.burst, sess.interval, sess.cool = 0, 0, 0, 0
+		sess.sentMu.Unlock()
+		sess.trackMu.Lock()
+		sess.trackedEnts = nil
+		sess.lastTrackSect = [3]int{}
+		sess.trackMu.Unlock()
+		s.savedPlayersMu.Lock()
+		s.rememberPlayerLocked(name, reentry.saved)
+		s.savedPlayersMu.Unlock()
+		s.reparkDim(sess.dimName())
+
+		_, timeout := s.keepAliveDurations()
+		if err := sess.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+			sess.closeQueue()
+			return
+		}
+		started = sess.write(sess.ids().PlayStartConfiguration, nil) == nil
+	})
+	return started
+}
+
+func (s *Server) acknowledgeReconfiguration(sess *Session) *playReconfiguration {
+	var reentry *playReconfiguration
+	s.simulationAction(func() {
+		if sess.state.Load() == stateAwaitingReconfigurationAck && !sess.gone() && !s.ShuttingDown() {
+			reentry = sess.reconfiguration.Load()
+			sess.state.Store(StateConfiguration)
+		}
+	})
+	return reentry
+}
+
+// FinishJavaReconfiguration requests return of the held profile. The reader
+// owns Finish Configuration, its acknowledgment, and the subsequent join.
+func (s *Server) FinishJavaReconfiguration(uuid [16]byte) bool {
+	var requested bool
+	s.simulationAction(func() {
+		if s.ShuttingDown() {
+			return
+		}
+		s.sessions.Range(func(_, value any) bool {
+			sess := value.(*Session)
+			reentry := sess.reconfiguration.Load()
+			if reentry == nil || sess.state.Load() != StateConfiguration || sess.getUUID() != uuid || sess.gone() || sess.persistenceSuperseded {
+				return true
+			}
+			reentry.mu.Lock()
+			defer reentry.mu.Unlock()
+			if reentry.returning {
+				return false
+			}
+			// A read timeout preserves the partially received frame. Publish
+			// the request with the wake so it cannot interrupt the Finish ack.
+			if err := sess.conn.SetReadDeadline(time.Now()); err != nil {
+				sess.closeQueue()
+				return false
+			}
+			reentry.returning, requested = true, true
+			return false
+		})
+	})
+	return requested
+}
+
+func (reentry *playReconfiguration) returnRequested() bool {
+	reentry.mu.Lock()
+	defer reentry.mu.Unlock()
+	return reentry.returning
+}
+
+func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration) bool {
+	keepAlive := newConfigurationKeepAlive(s, time.Now())
+	for !reentry.returnRequested() {
+		if err := keepAlive.prepareRead(sess, time.Now()); err != nil {
+			return false
+		}
+		// prepareRead may have replaced the return request's wake deadline.
+		if reentry.returnRequested() {
+			break
+		}
+		packet, err := sess.pr.ReadPacket()
+		if err != nil {
+			var timeout net.Error
+			if errors.As(err, &timeout) && timeout.Timeout() {
+				continue
+			}
+			return false
+		}
+		if err := sess.handleConfigurationPacket(packet, &keepAlive); err != nil {
+			return false
+		}
+	}
+	if err := keepAlive.finish(sess); err != nil {
+		return false
+	}
+	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
+		return false
+	}
+	ack, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive)
+	return err == nil && len(ack.Data) == 0
+}
+
+func (s *Server) restoreReconfiguredPlayer(sess *Session, reentry *playReconfiguration) {
+	// Reuse the Session's persistent state and rebuild the fresh body's
+	// client projections from the held cut.
+	p := reentry.saved
+	sess.setDimension(s.dimensionByName(p.Dim))
+	sess.setPos(p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround)
+	s.restoreSavedPlayerEffects(sess, p.Effects)
+	sess.advMu.Lock()
+	sess.pendingAdv = p.Advancements
+	sess.advDirty, sess.advDirtyOrder = nil, nil
+	sess.advMu.Unlock()
+	sess.equipInit = false
+	sess.invSnapOK = false
+}

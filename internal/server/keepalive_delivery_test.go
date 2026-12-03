@@ -90,7 +90,7 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 			}
 			peer := readKeepAlivePeer(s, sess, client, mode)
 			stop := sess.startKeepAlive()
-			defer close(stop)
+			defer stop()
 			time.Sleep(3 * s.KeepAliveTimeout)
 			if peer.pings.Load() != 0 {
 				t.Fatal("heartbeat overtook the unfinished chunk")
@@ -207,7 +207,7 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	}
 	released.Do(func() { close(release) })
 	stop := sess.startKeepAlive()
-	defer close(stop)
+	defer stop()
 	time.Sleep(3 * s.KeepAliveTimeout)
 	if sess.gone() {
 		t.Fatal("writer completion rearmed a heartbeat the client had already answered")
