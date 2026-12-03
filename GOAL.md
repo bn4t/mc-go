@@ -25158,6 +25158,14 @@ existing entity-state controls. The three receipts and both regions are under
 `/workspace/mcgo-tools/creeper-native-export-rerun.uQf21E`, manifest SHA-256
 `b8d44beb439fffb3f05bdc9431de50d53b044b55f7371fc22306ca060ea00da0`.
 
+The same native input also passed `TestNativeLoadedEntityTagPersistenceProof`
+under race. The scratch test updated its fixture checksum guard for the
+regenerated input. It verified tag insertion, duplicate handling, cold reload,
+removal and a second save across all four entities. This run covered Go's
+tag round trip. Its fixture checksum and both executed race results are under
+`/workspace/mcgo-tools/regenerated-entity-tag-proof.OBweUc`, manifest SHA-256
+`ac7733f37148e4e2837ef0519c90fbe7c11d55c02100413c896b940fa0c949ac`.
+
 ## Slice — retire a late saved body before immediate respawn (2026-12-03)
 
 - **Measured** From the same native save at `DeathTime=33`, official 26.2 sent the old body's event 60 before Respawn when the actor sent one request immediately after Join Game. The watcher saw the old spawn, event 60, removal and fresh spawn in that order. The order held with opening acknowledgments sent or withheld and with the slower player-frame control. Unchanged Go omitted event 60 on both streams.
