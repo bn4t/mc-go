@@ -39,7 +39,7 @@ func registerMiscCommands(s *Server) {
 		return s.runSaveOffOn(player, args, true)
 	})
 	s.registerComponentCommand("stop", func(player string, args []string) reply {
-		return s.runStopCmd(args)
+		return s.runStopCmd(player, args)
 	})
 	s.registerComponentCommand("defaultgamemode", func(player string, args []string) reply {
 		return s.runDefaultGamemode(args)
@@ -108,13 +108,15 @@ func (s *Server) runSaveOffOn(player string, args []string, on bool) reply {
 	return opsEchoReply(msg)
 }
 
-func (s *Server) runStopCmd(args []string) reply {
+func (s *Server) runStopCmd(player string, args []string) reply {
 	if len(args) > 0 {
 		return errToken("command.unknown.argument", 1)
 	}
-	// The reply is queued ahead of the kicks, so the issuer sees it
-	// before the disconnect lands.
-	go s.Shutdown("Server closed")
+	if source := s.commandFrame(player); source != nil && source.console != nil {
+		source.console.stop = true
+	} else {
+		go s.Shutdown("Server closed")
+	}
 	return opsEchoReply(translatable("commands.stop.stopping"))
 }
 

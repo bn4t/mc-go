@@ -498,6 +498,10 @@ RCON and query come from the file. Worlds mc-go saves under any of the
 three codecs are verified to open in the real server, including chunks
 large enough for the external `.mcc` side files.
 Command-line flags still win over it.
+The dedicated executable reads commands from standard input. `stop` saves
+the world and server data before shutdown. Closing standard input leaves the
+server running. Set `broadcast-console-to-ops=false` to suppress console
+command feedback in operator chat while keeping the console replies.
 Set `broadcast-rcon-to-ops=false` to suppress RCON command feedback in
 operator chat. RCON still returns the command result and players receive
 the command's ordinary state updates.
@@ -836,6 +840,8 @@ are available. Environment knobs:
   `vanilla/server-26.2.jar`).
 - `MCGO_VANILLA_775_JAR` — optional 26.1 oracle for the measured
   775 profile (default `vanilla/server-26.1.jar`).
+- `MCGO_DEDICATED_CONSOLE_BINARY` — absolute path to a built `mc-go`
+  executable for the dedicated stdin and shutdown tests.
 - `MCGO_TARGET=host:port` — run the same suite against an already
   running external server instead of an in-process mc-go; this is how
   other implementations get parity-checked.

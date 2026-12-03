@@ -19,7 +19,7 @@ terminal shutdown. A stopped server cannot restart its retired world
 workers. Configure server fields before starting it.
 
 One simulation executor serializes gameplay actions. Java play handlers,
-player initialization and teardown, RCON commands, frontend actions,
+player initialization and teardown, console and RCON commands, frontend actions,
 persistence snapshots and ticks use that ownership boundary. Public compact
 JSON `SaveWorld` captures overrides under ownership, then sorts, serializes and
 writes the detached snapshot outside it while the caller waits. Public
@@ -27,6 +27,11 @@ writes the detached snapshot outside it while the caller waits. Public
 outside ownership. Public native `WorldDir` saves likewise detach world, entity
 and player state before writing. Capture still pauses gameplay; `/save-all` and
 owned disconnect saves also wait for writes under ownership.
+The dedicated CLI reads stdin on its own goroutine. Each line enters the
+simulation owner as a level-four `Server` command source. The CLI writes
+the returned replies, then routes a console stop request through the same
+one-shot save and shutdown path as SIGINT and SIGTERM. The main goroutine
+joins runtime shutdown before exiting.
 Internal helpers whose names end in
 `Owned` require ownership and must not recursively acquire it. Sprints
 yield between complete ticks so commands can interleave. Deferred plugin

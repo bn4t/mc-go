@@ -533,6 +533,8 @@ the documentation in the same change as the behavior it describes.
       region-file-compression)
       `TestRCONBroadcastToOpsPropertyParity` checks RCON replies, broadcast
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
+      `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
+      operator echoes, `stop` save and shutdown, and continued Go service at EOF.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
@@ -26435,4 +26437,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^TestJavaPlayerIdleActivityParity$'
+```
+
+## Slice — dedicated stdin commands and shutdown (2026-12-03)
+
+- **Measured** Java 26.2 accepted `difficulty`, `difficulty hard`, and `stop` on stdin. Both players received the typed Hard difficulty update. The operator received the typed `Server` echo with console broadcasting enabled. The process exited successfully and saved Hard unlocked. The exact `581f577` dedicated executable had no stdin command path. Its RCON and SIGTERM controls succeeded.
+- **Implemented** Read stdin on the dedicated CLI and route command execution through the simulation owner. The console uses its own operator broadcast setting and returns direct replies to the CLI. `stop` prints its reply and then uses the shared signal save and shutdown path. EOF retires the stdin reader.
+- **Pinned** `TestDedicatedConsoleParity` passed all five real-process legs under race, including both broadcast values, RCON readback, both peers' typed updates and Pongs, saved settings and clean exits. The Go EOF leg applied the final unterminated input, kept serving and saved on SIGTERM. The two Go RCON broadcast controls also passed under race. Console positioning from a moved default spawn remains open.
+
+The baseline logs are under `/workspace/mcgo-tools/dedicated-console-baseline.SwoY1L`.
+The exact `4abc5d8` archive with the console and fixture overlays is under
+`/workspace/mcgo-tools/dedicated-console-candidate.ToCEkd`. Results manifest
+SHA-256 `84b38fa1d34f2dcef39b86215041f697c98713e088b09be8369ab3f308456927`.
+
+```sh
+go build -race -o /tmp/mc-go-console ./cmd/mc-go
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  MCGO_DEDICATED_CONSOLE_BINARY=/tmp/mc-go-console \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestDedicatedConsoleParity$'
 ```

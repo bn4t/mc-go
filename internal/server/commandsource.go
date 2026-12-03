@@ -16,6 +16,7 @@ type commandSourceFrame struct {
 	level      int
 	output     func(component)
 	admin      bool
+	console    *consoleCommandResult
 	results    *commandExecutionResults
 	forked     bool
 }
@@ -90,10 +91,10 @@ func (s *Server) finishSourceCommand(source *commandSourceFrame, name string, be
 		if failure && source.forked && r.fail == nil {
 			return
 		}
-		if source.output != nil && (failure || s.gameRuleBool("minecraft:send_command_feedback")) {
+		if source.output != nil && (source.console != nil || failure || s.gameRuleBool("minecraft:send_command_feedback")) {
 			source.output(c)
 		}
-		if echo && source.admin && !failure && s.gameRuleBool("minecraft:command_block_output") {
+		if echo && source.admin && !failure && (source.console != nil || s.gameRuleBool("minecraft:command_block_output")) {
 			s.sendOpsEchoNamed(nil, source.display, c, r.omitFeedbackFor)
 		}
 	}

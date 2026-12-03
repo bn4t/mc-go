@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -130,10 +131,7 @@ func main() {
 			}
 		}()
 	}
-	go func() {
-		ch := make(chan os.Signal, 1)
-		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-		<-ch
+	shutdown := sync.OnceFunc(func() {
 		log.Print("shutting down, saving world")
 		if err := s.SaveWorld(); err != nil {
 			log.Printf("save on shutdown: %v", err)
@@ -142,6 +140,13 @@ func main() {
 			log.Printf("save on shutdown: %v", err)
 		}
 		s.Shutdown("Server closed")
+	})
+	go func() {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+		defer signal.Stop(ch)
+		<-ch
+		shutdown()
 	}()
 
 	ln, err := net.Listen("tcp", s.Addr)
@@ -149,16 +154,22 @@ func main() {
 		log.Fatal(err)
 	}
 	defer ln.Close()
+	if err := s.Start(); err != nil {
+		if s.ShuttingDown() {
+			s.Stop()
+			return
+		}
+		log.Fatal(err)
+	}
+	go readConsole(s, os.Stdin, shutdown)
 	var vers []string
 	for _, v := range fe.Versions() {
 		vers = append(vers, v.Name)
 	}
 	log.Printf("mc-go listening on %s via %s frontend (versions %s, plugins %d)",
 		s.Addr, fe.Name(), strings.Join(vers, ","), len(plugin.All()))
-	if err := s.ServeFrontend(*frontendName, ln); err != nil {
-		if s.ShuttingDown() {
-			return // planned /stop or signal: clean exit
-		}
+	if err := s.ServeFrontend(*frontendName, ln); err != nil && !s.ShuttingDown() {
 		log.Fatal(err)
 	}
+	s.Stop()
 }
