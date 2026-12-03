@@ -1071,12 +1071,14 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	s.broadcastSystemChatComponent(message)
 }
 
+const playerDeathTrackingAge = 20
+
 // tickDeadPlayer advances on admitted player frames and retires the dead
 // body from both sides of entity tracking after its death animation.
 func (s *Server) tickDeadPlayer(sess *Session) {
 	age := int32(sess.deathTicks) + 1
 	sess.deathTicks = int16(age)
-	if age < 20 || sess.deathTrackingRetired {
+	if age < playerDeathTrackingAge || sess.deathTrackingRetired {
 		return
 	}
 	sess.deathTrackingRetired = true
@@ -1183,6 +1185,7 @@ func (s *Server) personalDeathRespawn(d *dimension, point playerRespawnPoint) (p
 // window around the personal or default world spawn.
 func (s *Server) respawnPlayer(sess *Session) {
 	trackingRetired := sess.deathTrackingRetired
+	earlyDeath := !trackingRetired && sess.deathTicks < playerDeathTrackingAge
 	// Respawn creates a fresh ServerPlayer; copied scale attributes refresh
 	// its constructor bounding box on the next living tick.
 	sess.collisionScale = 1
@@ -1255,7 +1258,10 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 	}
 	if sess.dimension() != dest {
-		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, sendArrival)
+		if earlyDeath {
+			s.untrackAll(sess)
+		}
+		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, earlyDeath, sendArrival)
 		sendInventoryAndAnchorSound()
 		return
 	}

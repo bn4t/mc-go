@@ -368,7 +368,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	// Travel keeps attributes, metadata and the active player cooldown.
 	// Portal callers set that cooldown before starting the transfer.
 	sess.changingDimension = true
-	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, func() {
+	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, false, func() {
 		s.fireChangedDimension(sess, old.name, dst.name)
 		_ = s.sendRespawn(sess, dst, int32(sess.portalCooldownTicks), 3)
 		if flags != 0 {
@@ -381,8 +381,9 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 }
 
 // moveToDimension updates ownership and tracking, synchronizes arrival, then
-// streams the destination window. The caller supplies the arrival packets.
-func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, sendArrival func()) {
+// streams the destination window. An early death return introduces the new
+// body to destination trackers immediately and pairs its view on movement.
+func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, deferDestinationPairs bool, sendArrival func()) {
 	old := sess.dimension()
 	eid := sess.entityID.Load()
 	from := old.name
@@ -401,6 +402,10 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 
 	// Restream: drop the old window, center and fill the new one.
 	sess.resetChunks()
+	if deferDestinationPairs {
+		sess.deferChunkPairing = true
+		sess.lastTrackSect = sectOf(x, y, z)
+	}
 	sess.sentMu.Lock()
 	sess.centerSet = false
 	sess.sentMu.Unlock()
@@ -417,9 +422,9 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	// live there goes dormant again (vanilla's chunk unload).
 	s.reparkDim(from)
 
-	// New-dimension entities (players and mobs) spawn for the
-	// traveler; the traveler spawns for them.
-	_ = s.sendEntitySpawnsTo(sess)
+	if !deferDestinationPairs {
+		_ = s.sendEntitySpawnsTo(sess)
+	}
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawnIn(dst.name, sess, e)
 	}

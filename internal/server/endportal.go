@@ -279,7 +279,7 @@ func (s *Server) returnThroughEnd(sess *Session) {
 		return
 	}
 	sess.changingDimension = old != dest && !fromCredits
-	s.moveToDimension(sess, dest, x, y, z, yaw, pitch, func() {
+	s.moveToDimension(sess, dest, x, y, z, yaw, pitch, false, func() {
 		if old != dest {
 			s.fireChangedDimension(sess, old.name, dest.name)
 		}
