@@ -215,10 +215,14 @@ func (s *shard) stop() {
 	<-s.done
 }
 
+var blockReadReplies = sync.Pool{New: func() any { return make(chan Block, 1) }}
+
 func (s *shard) get(p Pos) Block {
-	resp := make(chan Block, 1)
+	resp := blockReadReplies.Get().(chan Block)
+	defer blockReadReplies.Put(resp)
 	select {
 	case s.ops <- shardOp{get: true, pos: p, resp: resp}:
+		// Drain the accepted request before returning its reply channel.
 		return <-resp
 	case <-s.done:
 		b, ok := s.data[p]
