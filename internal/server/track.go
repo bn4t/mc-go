@@ -383,6 +383,11 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 func (s *Server) pairEnt(sess *Session, e *Entity) {
 	sess.setTracked(e.ID, true)
 	_ = s.sendEntityTo(sess, e)
+	if e.groundedPlayerTracker() != nil {
+		// The new observer receives the last sent tracker pose and will
+		// see the next delta from that base alongside existing viewers.
+		return
+	}
 	// The pairing add_entity carries the current position, so the
 	// shared send baseline re-latches here like vanilla's
 	// VecDeltaCodec on re-add — otherwise the next flush emits a

@@ -81,6 +81,10 @@ type Session struct {
 	trackMu       sync.Mutex
 	trackedEnts   map[int32]struct{}
 	lastTrackSect [3]int
+	// Simulation-owned precise position used by the grounded body tracker.
+	// An entity ID of zero disables the grounded movement path.
+	groundedBodyEntityID int32
+	groundedBodyPosition [3]float64
 	// A late same-dimension death return pairs existing entities on the
 	// first accepted movement rather than as its chunks are sent.
 	deferChunkPairing bool

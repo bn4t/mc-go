@@ -2,6 +2,14 @@ package server
 
 import "mc-go/internal/protocol"
 
+func (e *Entity) groundedPlayerTracker() *Session {
+	owner := e.javaPlayer
+	if owner != nil && owner.groundedBodyEntityID == e.ID && e.syncInit && owner.riding.Load() == 0 {
+		return owner
+	}
+	return nil
+}
+
 // playerHeadTrackingTick advances the real player's tracker independently of
 // world simulation. Vanilla's ChunkMap.tick walks the whole entityMap —
 // ServerPlayer included — so a player's TrackedEntity rides the same
@@ -10,11 +18,9 @@ import "mc-go/internal/protocol"
 // zero-delta move_entity_pos, then forced tickCount%60 zero-delta
 // periodics every 60 ticks, and one entity_position_sync once
 // teleportDelay passes 400 gate-opens (401 × interval 2 = 802 ticks
-// after the last absolute). mc-go's session path owns the movement echo
-// and commitPlayerPoseWithEffectsOwned re-latches the send baselines
-// behind each echo, so this pass measures the committed record: a
-// stationary player rides the plain cadence and a moving one measures
-// zero delta. Body movement still uses its existing presentation path.
+// after the last absolute). The 776 grounded path sends ordinary motion
+// through this pass once an absolute has established its observer base.
+// Immediate position updates re-latch the base in the movement path.
 //
 // Riders keep the head-only half: mc-go seats a riding player through
 // rideTickStep's session weld and the rider's movement echoes, never a

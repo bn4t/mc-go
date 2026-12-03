@@ -679,6 +679,13 @@ production backlog.
 
 ## Tracking and performance evidence
 
+For ordinary grounded protocol 776 player movement, the observer tracker
+sends relative position and body rotation from its last transmitted pose.
+The session keeps the exact sent position. A watcher pairing before the next
+update receives that position and the last-sent angles. The pending update
+can then advance both the existing and newly paired watchers. Immediate
+teleports and corrections establish a fresh basis for subsequent movement.
+
 Movement reevaluation still visits all entities for one moving player. It
 now builds a pass-local lookup from entity ID to live player session once,
 instead of scanning every session for every entity. This reduces that

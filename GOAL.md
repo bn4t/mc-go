@@ -139,6 +139,8 @@ the documentation in the same change as the behavior it describes.
       signal-driven block tests and difficulty/weather environments have scoped pins.
       `TestJavaAdminCompletionParity` checks operator name sources, replacement
       ranges and typed selector tooltips.
+      `TestGroundedPlayerTrackerParity` checks relative observer packets and
+      head rotation on accepted grounded protocol 776 player moves.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
@@ -26555,7 +26557,7 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 
 - **Measured** The fitted wall-clock fixture missed the 60-tick grid on unchanged Go and on the head-update candidate. In two fresh samples per endpoint, consecutive watched-player `play_time` packets anchored every stationary position update. Both endpoints emitted the pairing delta at frame 1 and all fourteen zero-delta periodics at frames 61 through 841. The sole late absolute followed the reset gate by 802 frames.
 - **Implemented** Use consecutive scoreboard frames from the observer connection and exact packet bodies. Anchor Java's late update to the last early tracker absolute and Go's to the completed interval gate before its ingress-triggered absolute. The fixture covers these two measured implementations.
-- **Pinned** The exact `3d302a1` test overlay passed the named differential fixture under race. The default and tagged builds also exercised its explicit external-target skip. Moving body packet selection, mounted tracking and separate frozen cadence comparisons remain open.
+- **Pinned** The exact `3d302a1` test overlay passed the named differential fixture under race. The default and tagged builds also exercised its explicit external-target skip. Mounted tracking and separate frozen cadence comparisons remain open.
 
 The diagnostics and test overlay are under
 `/workspace/mcgo-tools/player-stationary-score-observation.ojClLW`. Results
@@ -26695,4 +26697,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(HardcoreDeathRespawnParity|ColdDeadPlayerRespawnParity|DefaultDeathRespawnDimensionParity)$'
+```
+
+## Slice — send relative updates for grounded Java players (2026-12-03)
+
+- **Measured** Java 26.2 sent a relative position delta `[513, 0, -257]`, body rotation for angle-only changes and a combined `[512, 0, 256]` delta with body rotation. The head updated separately. Go sent absolute position packets for those accepted grounded changes. For the one-byte entity ID in this trace, the body sizes were 8 bytes for relative position, 4 for rotation, 10 for the combined update and 58 for the prior absolute.
+- **Implemented** Use the common tracker after a grounded observer position has been sent for a clean protocol 776 movement. Store the exact last-sent position in the Java session. A pairing during an outstanding update sends the same base and angles, allowing both watchers to receive the pending delta.
+- **Pinned** `TestGroundedPlayerTrackerParity` checked the exact movement families, offsets, rotations and head bytes against authoritative actor poses and consecutive observer scores. A race unit test verified that an old and a newly paired viewer receive the same pending delta with the new viewer seeded from the exact position. Both head fixtures, stationary cadence, movement collision shapes and mixed-version avatar controls passed under race. Jump motion and mounted movement retain separate coverage gaps.
+
+The native and Go observation is in `/workspace/mcgo-tools/native-observation-pair.EbbpU1`,
+manifest SHA-256 `53516e927cfaad1d0150ac0b983efb590aae370eaef255ca2ec080f2702e534e`.
+The exact `0480f87` candidate archive and verified overlays are in
+`/workspace/mcgo-tools/moving-ground-tracker-candidate.EISuql/verification`,
+manifest SHA-256 `029d43a422799412ed37d1533e0c9fab0034712c161dc9c30e955594498245ce`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(GroundedPlayerTrackerParity|PlayerObserverHeadParity|PlayerObserverFrozenHeadParity|StationaryPlayerTrackerCadenceParity|PlayerMovementShapeParity)$'
 ```

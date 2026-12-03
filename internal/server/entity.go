@@ -1319,17 +1319,17 @@ func (m *Manager) SetDimension(id int32, dim string) {
 
 // Update moves an entity, reporting whether it existed. Movers publish
 // the change; the manager only stores it.
-func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, onGround bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, onGround, false)
+func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, _ bool) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, false, false)
 }
 
 // updatePlayerPose is the explicit authoritative player-record commit path.
 // Generic world simulation cannot reposition a presence-only incarnation.
-func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, onGround bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, onGround, true)
+func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded)
 }
 
-func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, onGround bool, playerCommit bool) bool {
+func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1338,7 +1338,12 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, onGr
 	}
 	e.X, e.Y, e.Z = x, y, z
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
-	_ = onGround
+	if trackGrounded {
+		e.Grounded = true
+	} else if owner := e.javaPlayer; owner != nil && owner.groundedBodyEntityID == e.ID {
+		owner.groundedBodyEntityID = 0
+		e.Grounded = false
+	}
 	return true
 }
 
@@ -1696,6 +1701,15 @@ func encodeSpawn(e *Entity) []byte {
 	b.VarInt(e.ID)
 	b.UUID(e.UUID)
 	b.VarInt(e.Type)
+	x, y, z := e.X, e.Y, e.Z
+	vx, vy, vz := float64(e.VX)/8000, float64(e.VY)/8000, float64(e.VZ)/8000
+	xRot, yRot, head := angleByte(e.Pitch), angleByte(e.Yaw), angleByte(e.HeadYaw)
+	if owner := e.groundedPlayerTracker(); owner != nil {
+		base := owner.groundedBodyPosition
+		x, y, z = base[0], base[1], base[2]
+		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
+		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
+	}
 	if e.HangSet {
 		// Painting/ItemFrame.getAddEntityPacket: the (entity, data,
 		// BlockPos) form ships the attachment block's integer
@@ -1704,14 +1718,14 @@ func encodeSpawn(e *Entity) []byte {
 		b.Double(float64(e.HangPos.Y))
 		b.Double(float64(e.HangPos.Z))
 	} else {
-		b.Double(e.X)
-		b.Double(e.Y)
-		b.Double(e.Z)
+		b.Double(x)
+		b.Double(y)
+		b.Double(z)
 	}
-	b.Raw(lpVec3(float64(e.VX)/8000, float64(e.VY)/8000, float64(e.VZ)/8000))
-	b.Byte(angleByte(e.Pitch))
-	b.Byte(angleByte(e.Yaw))
-	b.Byte(angleByte(e.HeadYaw))
+	b.Raw(lpVec3(vx, vy, vz))
+	b.Byte(xRot)
+	b.Byte(yRot)
+	b.Byte(head)
 	b.VarInt(e.Data)
 	return b.Bytes()
 }
