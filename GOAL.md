@@ -26311,3 +26311,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^TestJavaPlayerIdleTimeoutParity$'
 ```
+
+## Slice — resolve the default namespace in advancement selectors (2026-12-03)
+
+- **Measured** Java 26.2 treats `minecraft:story/root`, `story/root` and `:story/root` as the same key. Both fresh players match incomplete advancement and criterion filters. After one player's typed grant receipt, exactly one player matches each Boolean state. Unchanged Go matched only the fully qualified spelling.
+- **Implemented** Canonicalize the advancement identifier at selector parsing. Registry and progress lookups use the existing canonical ID and criterion matcher.
+- **Pinned** `TestAdvancementSelectorNamespaceParity` compares both players' typed command counts, the actual advancement update, the unknown and missing keys and the non-player control. The frozen fixture passed both endpoints under race.
+
+The exact `14851e1` baseline and candidate are under
+`/workspace/mcgo-tools/advancement-selector-namespace.eTogaf`.
+Results manifest SHA-256 `b6a0b3c1df3a293f6bdecfef47c9c9cbb478aff48d5afba625ab46ba2017a102`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=4m \
+  -run '^TestAdvancementSelectorNamespaceParity$'
+```

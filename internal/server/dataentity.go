@@ -2990,6 +2990,9 @@ func parseSelector(tok string, tokIdx int) (selectorSpec, *reply) {
 					b := true
 					ad.done = &b
 				}
+				if id, err := advancementReferenceID(ad.id); err == nil {
+					ad.id = id
+				}
 				spec.advs = append(spec.advs, ad)
 			}
 		case "predicate":

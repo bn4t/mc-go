@@ -293,7 +293,8 @@ coercion, including fractions and overflow wrapping. Custom tick criteria suppor
 measured player mode/level, flags, NBT, equipment, location/biome and boolean
 conditions, plus advancement completion and individual criterion requirements.
 Rewards fire once per completion; startup recipe replacements use
-their own progress and rewards. Selectors query custom advancement completion
+their own progress and rewards. Advancement selector IDs default to
+`minecraft`. Selectors query custom advancement completion
 and criterion maps using that server's definitions; unknown IDs or criteria
 remain nonmatching.
 Registered startup file functions support `/schedule function` with append or
