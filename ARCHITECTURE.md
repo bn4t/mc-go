@@ -438,7 +438,9 @@ captures the persistent state and withdraws the old Play presence while
 keeping the connection's admission reservation. The connection reader owns
 both acknowledgments and runs Configuration keepalives. It wakes on the
 return request and uses the normal prepared Play admission with a fresh
-entity. A disconnect during the hold uses the captured save.
+entity. Java Status removes the profile during the hold and restores it on
+admission. The return's Set Held Slot uses the retained selection. A
+disconnect during the hold uses the captured save.
 
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
