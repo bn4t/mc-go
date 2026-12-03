@@ -343,6 +343,8 @@ the documentation in the same change as the behavior it describes.
       rejection is wire-pinned before authority gates. Player pose and movement use
       positioned collision shapes, measured fit tolerances and effective scale; spectator UUID teleport
       copies target position/orientation and crosses dimensions (wire-pinned).
+      Observer head tracking pins a single yaw update and pitch-only silence
+      in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
       contact, expiry off the portal and transfer on renewed contact.
 - [~] Full inventory + container protocol (pick-block hotbar selection and
@@ -26372,3 +26374,26 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 The exact `78edf8e` archive and overlay are under
 `/workspace/mcgo-tools/shared-status-fixture-build.8fnKWV`, manifest SHA-256
 `fc11b0e4b71fa5dac018757f1cc39f488c9d1499c39b6e66d109757151067bf9`.
+
+## Slice — preserve the pending player head update after body movement (2026-12-03)
+
+- **Measured** A watched player changed yaw to −0.1°. Java 26.2 sent a body rotation and one head byte of 255. Unchanged Go sent the applied body pose while the observer missed the head update. The movement path had already overwritten the last-sent head byte when resetting the body baselines.
+- **Implemented** Preserve the last-sent head angle when refreshing the body and motion baselines after a player movement packet. The existing player tracker sends the changed head angle on its normal pass.
+- **Pinned** `TestPlayerObserverHeadParity` and `TestPlayerObserverFrozenHeadParity` passed under race with one head update, a fresh body receipt and an authoritative pitch-only action with no extra head update. The frozen world age stayed fixed. Body packet selection still differs in the measured moving case.
+
+The exact `e7af8d9` failing Go receipt is under
+`/workspace/mcgo-tools/player-observer-head-baseline.kqBGxs`, manifest SHA-256
+`ef8eaa09e4a494a11b618f7011903fd19832445bcdf68a6592d8421117ba5c5e`.
+The exact `58c4922` candidate is under
+`/workspace/mcgo-tools/player-observer-head-candidate.CyodSD`, manifest
+SHA-256 `8461175315917d0a7eb9db54c6e8d91dfe8b64787bb648580c18d9e8f4e770a3`.
+The broader stationary wall-clock comparison missed the fitted 60-tick grid
+on the candidate Go run. That receipt has SHA-256
+`1ebe53382044b6ed80fa4f88a7884ef7b9864591015043b6e7d42e89bcb7cbd8`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestPlayerObserver(Frozen)?HeadParity$'
+```

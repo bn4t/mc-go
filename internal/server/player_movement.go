@@ -158,7 +158,10 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		// periodics, teleportDelay absolute — like vanilla's
 		// TrackedEntity.
 		if e, ok := s.entities.GetPtr(eid); ok {
+			// Keep the baseline for the separately sent head angle.
+			lastHead := e.lastYHeadB
 			s.latchSyncBaseline(e)
+			e.lastYHeadB = lastHead
 		}
 	}
 	s.publishPlayerMovedOwned(p)
