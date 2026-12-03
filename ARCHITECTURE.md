@@ -1521,7 +1521,9 @@ reservations, so the embedding count can temporarily exceed the Java limit.
 Java 26.2 Login checks occupied slots, which include neutral
 avatars. The initial Login and Configuration phases reserve the identity
 and claim the Play slot after the client acknowledges Finish, before join
-preparation. A full connection receives a Play Disconnect at that boundary.
+preparation. At that boundary, the simulation owner checks the current
+whitelist before checking capacity. A configured operator UUID passes that
+whitelist check. Refusals use the corresponding Play Disconnect reason.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks

@@ -20,6 +20,8 @@ import (
 	"mc-go/internal/protocol"
 )
 
+const notWhitelistedTranslation = "multiplayer.disconnect.not_whitelisted"
+
 // handleLogin authenticates the client and negotiates framing before
 // advancing the session into Configuration.
 func (s *Server) handleLogin(sess *Session) {
@@ -82,7 +84,7 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	if s.whitelistOn.Load() && !s.onWhitelist(name) {
 		s.sendLoginDisconnect(sess,
-			`{"translate":"multiplayer.disconnect.not_whitelisted"}`)
+			`{"translate":"`+notWhitelistedTranslation+`"}`)
 		return
 	}
 	var reservationErr error

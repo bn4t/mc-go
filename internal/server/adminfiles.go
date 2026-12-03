@@ -314,6 +314,27 @@ func (s *Server) onWhitelist(name string) bool {
 	return s.whitelisted[name]
 }
 
+// initialJavaPlayWhitelistAllows checks current membership and the verified
+// profile's configured operator entry before initial Play admission.
+func (s *Server) initialJavaPlayWhitelistAllows(p *playerRecord) bool {
+	if !s.whitelistOn.Load() {
+		return true
+	}
+	profile := p.profile()
+	if s.onWhitelist(profile.Name) {
+		return true
+	}
+	id := DashUUID(profile.UUID)
+	s.rulesMu.RLock()
+	defer s.rulesMu.RUnlock()
+	for _, entry := range s.opsList {
+		if strings.EqualFold(entry.UUID, id) {
+			return true
+		}
+	}
+	return false
+}
+
 // adminFilesOrder sorts entries the way vanilla writes them: each
 // StoredUserList iterates its HashMap<String, entry>, so file order
 // is bucket order of the spread String hash of the key — the dashed

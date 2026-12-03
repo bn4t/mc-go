@@ -77,6 +77,8 @@ the documentation in the same change as the behavior it describes.
       before Login Success and Finish Configuration acknowledgments.
       `TestConfigurationFinishBodyParity` checks the empty Finish
       acknowledgment in both initial and held Configuration.
+      `TestInitialConfigurationWhitelistParity` checks the current whitelist
+      and configured operator UUID at initial Finish acknowledgment.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
@@ -25121,4 +25123,26 @@ for cores in 1 4; do
       -cpu "$cores" -count=1 -timeout=5m -v -run "^TestSustainedPlayTCP$/^${cohort}$"
   done
 done
+```
+
+## Slice — recheck the whitelist before initial Play admission (2026-12-03)
+
+- **Measured** An operator removed a pending profile after initial Finish was sent. Official 26.2 sent the translated `multiplayer.disconnect.not_whitelisted` Play Disconnect followed by closure after the acknowledgment, both with a spare slot and at capacity. Unchanged Go sent Join Game with space and `server_full` at capacity. Native admitted a removed profile with a matching configured operator UUID.
+- **Implemented** Recheck the current whitelist under simulation ownership after a valid initial Finish acknowledgment and before claiming the Play slot. Apply the configured operator exception by profile UUID and send the applicable translated Play Disconnect on refusal.
+- **Pinned** `TestInitialConfigurationWhitelistParity` matches both native refusal cases and verifies that an operator entry with the same name and a different UUID cannot pass the check. The matching operator joins and the watcher remains responsive. The integrated Finish, whitelist and capacity comparisons and five server controls passed under race. Build, both vet modes and both blackbox compile modes passed.
+
+The native-first and candidate receipts are under
+`/workspace/mcgo-tools/initial-config-whitelist.hMenKi`, log manifest
+SHA-256 `3baeb9d3e2ba440714247c9f7b8969587af73721d2104a90c496516ab52c3f6f`.
+The combined archive receipts are under
+`/workspace/mcgo-tools/integrated-config-finish.jwvadf`, manifest SHA-256
+`20e3efb1e0ce2aab4101b8f2661910d8684ffed5178cd57b80c75a2745dba33d`.
+Held-return whitelist policy, late bans and native whitelist UUID membership
+remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(InitialConfigurationWhitelistParity|ConfigurationFinishBodyParity|InitialConfigurationCapacityParity)$'
 ```

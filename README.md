@@ -605,6 +605,9 @@ An initial 26.2 Login reserves its identity through Configuration. It takes
 a Play slot after the client acknowledges Finish, provided a slot is still
 available or the configured operator exception applies. A capacity refusal
 at that boundary sends the server-full Play Disconnect and closes.
+The server checks the whitelist again at that boundary before capacity. A
+configured operator UUID passes the whitelist check. Other profiles removed
+from the whitelist receive the not-whitelisted Play Disconnect.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled
