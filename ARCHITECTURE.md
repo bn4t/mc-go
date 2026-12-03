@@ -1548,6 +1548,8 @@ for profile bans and whitelist membership. A matching configured operator
 UUID passes the whitelist checks. With the offline 26.2 whitelist active,
 Login checks profile bans, whitelist membership, IP bans and capacity in
 that order.
+Offline IPv4 Login encodes custom reasons as literal strings and omitted
+reasons as the default translation. IP-ban file writes preserve omission.
 The server rebuilds its membership indexes from the persisted whitelist
 rows whenever they change.
 Ordinary Login, enabled Transfer and held Configuration return share the

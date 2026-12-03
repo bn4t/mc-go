@@ -321,7 +321,7 @@ type Server struct {
 	banMu                sync.Mutex
 	bannedNames          map[string]profileBanReason
 	bannedUUIDs          map[string]profileBanReason
-	bannedIPs            map[string]string
+	bannedIPs            map[string]*string // nil reason for a ban with no saved reason
 	whitelisted          map[string]bool
 	whitelistList        []adminWLEntry
 	bansList             []adminBanEntry

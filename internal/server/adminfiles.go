@@ -47,11 +47,11 @@ func (e adminBanEntry) profileReason() profileBanReason {
 }
 
 type adminIPBanEntry struct {
-	IP      string `json:"ip"`
-	Created string `json:"created"`
-	Source  string `json:"source"`
-	Expires string `json:"expires"`
-	Reason  string `json:"reason"`
+	IP      string  `json:"ip"`
+	Created string  `json:"created"`
+	Source  string  `json:"source"`
+	Expires string  `json:"expires"`
+	Reason  *string `json:"reason,omitempty"`
 	expiry  time.Time
 }
 
@@ -334,7 +334,7 @@ func (s *Server) ipBanListAdd(ip, reason, source string) {
 		Created: adminStamp(time.Now()),
 		Source:  source,
 		Expires: "forever",
-		Reason:  reason,
+		Reason:  &reason,
 	})
 	s.saveIPBanList()
 }
@@ -352,7 +352,7 @@ func (s *Server) ipBanListDel(ip string) {
 
 func (s *Server) rebuildIPBans() {
 	if s.bannedIPs == nil {
-		s.bannedIPs = make(map[string]string, len(s.ipBansList))
+		s.bannedIPs = make(map[string]*string, len(s.ipBansList))
 	}
 	clear(s.bannedIPs)
 	s.nextIPBanExpiry = time.Time{}

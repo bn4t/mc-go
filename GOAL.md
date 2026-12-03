@@ -87,6 +87,8 @@ the documentation in the same change as the behavior it describes.
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
       literal Login reason at both occupancy levels.
+      `TestOfflineJavaIPv4BanReasonParity` checks custom and omitted IPv4
+      reasons with either whitelist setting and through admin file writes.
       `TestJavaLoginBanExpiryParity` checks expired and permanent profile
       and IPv4 bans at Login and the unchanged persisted files.
       `TestHeldConfigurationWhitelistParity` checks current membership and
@@ -25584,8 +25586,8 @@ The native and unchanged Go probes and candidate receipts are under
 `/workspace/mcgo-tools/java-login-ip-ban.MTk7Fs`, candidate manifest SHA-256
 `5a25f37177dd4c980eac89f4df91787e101d8e6653f74c0664a47803dd4f5ecd`.
 The probe covers custom IPv4 reasons in offline 776 Login with an active
-whitelist. IP-ban defaults, IPv6, whitelist-off ordering and
-Configuration-stage address checks remain open.
+whitelist. The subsequent reason slice covers saved defaults. IPv6,
+whitelist-off ordering and Configuration-stage address checks remain open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -25681,4 +25683,26 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestJavaLoginBanExpiryParity$'
+```
+
+## Slice — preserve saved IPv4 ban reasons during offline Login (2026-12-03)
+
+- **Measured** With either whitelist setting, Java 26.2 sent a bare string for a custom IPv4 ban and the nested `multiplayer.disconnect.banned.reason.default` translation when the saved record omitted `reason`. Unchanged Go differed in three of four cases and wrote an empty reason to disk when an unrelated address was banned.
+- **Implemented** Keep omitted IPv4 reasons distinct from empty strings in the file and admission index. Use the corresponding literal or default component for offline protocol 776 Login. The address-ban gate retains its existing position in admission.
+- **Pinned** `TestOfflineJavaIPv4BanReasonParity` verifies all four exact Login replies and EOF, whitelist eligibility, and preservation of both saved rows through successful `/ban-ip` and `/pardon-ip` mutations to a separate address. It passed with four blackbox controls and two internal race controls covering the legacy wire shape and expiry pruning.
+
+The baseline, native comparison and candidate receipts are under
+`/workspace/mcgo-tools/java-ipv4-ban-reasons.K7hySi/receipt.ajLZH8`, raw
+manifest SHA-256 `02394af852f2bf6fe035a21af8e5c814f06ad4f9b9332af496adb6545bf4cba5`.
+Build, both vet modes and both blackbox compile modes passed in the
+combined archive under `/workspace/mcgo-tools/integrated-ipv4-reason.KTnRx4`,
+manifest SHA-256 `ae5433e8bedc872df24a886e90697cd098b7d37e1b7423bb6175ea729463ad19`.
+This slice covers loaded forever records with present and omitted reasons.
+The default reason created by `/ban-ip` remains a separate command case.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(OfflineJavaIPv4BanReasonParity|JavaLoginIPBanOrderParity|JavaLoginBanExpiryParity)$'
 ```

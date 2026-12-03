@@ -620,8 +620,8 @@ Offline 26.2 Java connections use the profile UUID for profile bans and
 whitelist membership at Login and when entering Play. A matching configured
 operator UUID passes the whitelist checks. When the whitelist is active,
 offline 26.2 Login checks profile bans, whitelist membership, IP bans, and
-capacity in that order. A custom IP-ban reason appears as literal text in the
-translated Login Disconnect.
+capacity in that order. Offline 26.2 IPv4 refusals use literal custom text
+or the translated default when the saved ban omits its reason.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled

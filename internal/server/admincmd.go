@@ -254,12 +254,8 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		ip = sessionIP(sess)
 	}
 	s.banMu.Lock()
-	if s.bannedIPs == nil {
-		s.bannedIPs = map[string]string{}
-	}
 	_, dup := s.bannedIPs[ip]
 	if !dup {
-		s.bannedIPs[ip] = reasonText
 		s.ipBanListAdd(ip, reasonText, player)
 	}
 	s.banMu.Unlock()
@@ -426,11 +422,23 @@ func (s *Server) loginBanReasons(sess *Session, deferIPBan bool) (beforeWhitelis
 	}
 	if addressBanned {
 		const prefix = `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[`
-		argument := jsonString(reason)
-		if deferIPBan {
-			return "", prefix + argument + `]}`
+		text := ""
+		if reason != nil {
+			text = *reason
 		}
-		return prefix + `{"text":` + argument + `}]}`, ""
+		argument := jsonString(text)
+		if s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
+			if reason == nil {
+				argument = `{"translate":"` + defaultProfileBanTranslation + `"}`
+			}
+		} else {
+			argument = `{"text":` + argument + `}`
+		}
+		refusal := prefix + argument + `]}`
+		if deferIPBan {
+			return "", refusal
+		}
+		return refusal, ""
 	}
 	return "", ""
 }
