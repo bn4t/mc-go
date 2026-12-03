@@ -286,6 +286,12 @@ func vanillaConsole(t *testing.T, jar string, port int, extra, files map[string]
 		dir = t.TempDir()
 	}
 	writeVanillaServerDir(t, dir, port, extra, files)
+	return vanillaConsoleExisting(t, jar, port, dir)
+}
+
+// vanillaConsoleExisting starts a server from its existing configuration and world.
+func vanillaConsoleExisting(t *testing.T, jar string, port int, dir string) (addr string, say func(string), wait func() int) {
+	t.Helper()
 	cmd := exec.Command("java", "-jar", jar, "--nogui")
 	cmd.Dir = dir
 	log, err := os.Create(filepath.Join(dir, "vanilla.log"))

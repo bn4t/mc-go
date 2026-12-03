@@ -1552,7 +1552,10 @@ that order.
 Offline IPv4 Login encodes custom reasons as literal strings and omitted
 reasons as the default translation. IP-ban file writes preserve omission.
 The server rebuilds its membership indexes from the persisted whitelist
-rows whenever they change.
+rows whenever they change. Startup reads `white-list` from the configured
+properties. The whitelist commands serialize flag changes and write the
+configured file when one is present. A file write failure leaves the live
+admission change in effect.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks

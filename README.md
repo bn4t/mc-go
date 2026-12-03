@@ -487,7 +487,7 @@ precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
 `motd`, `max-players`, `enable-status`, `hide-online-players`, `online-mode`, `accepts-transfers`,
-`network-compression-threshold`,
+`network-compression-threshold`, `white-list`,
 `gamemode`, `difficulty`, the view/simulation distances,
 `region-file-compression` (deflate/none/lz4 region record codec),
 RCON and query come from the file. Worlds mc-go saves under any of the
@@ -620,7 +620,9 @@ prunes expired entries from live admission policy and preserves the ban file.
 
 Offline 26.2 Java connections use the profile UUID for profile bans and
 whitelist membership at Login and when entering Play. A matching configured
-operator UUID passes the whitelist checks. When the whitelist is active,
+operator UUID passes the whitelist checks. The `white-list` property sets
+admission policy at startup. `/whitelist on` and `/whitelist off` save the
+new value in the configured properties file. When the whitelist is active,
 offline 26.2 Login checks profile bans, whitelist membership, IP bans, and
 capacity in that order. Offline 26.2 IPv4 refusals use literal custom text
 or the translated default when the saved ban omits its reason. The

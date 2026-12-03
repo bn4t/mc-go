@@ -2,10 +2,11 @@ package server
 
 import (
 	"bufio"
-	"encoding/json"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -506,7 +507,34 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			return err
 		}
 	}
+	s.whitelistConfigMu.Lock()
+	if !skip["white-list"] {
+		s.whitelistOn.Store(strings.EqualFold(p.Get("white-list"), "true"))
+	}
+	s.whitelistProperties = nil
+	if p.path != "" {
+		s.whitelistProperties = &ServerProperties{path: p.path, values: maps.Clone(p.values)}
+	}
+	s.whitelistConfigMu.Unlock()
 	return nil
+}
+
+// setWhitelistEnabled changes the live flag and, when configured, stores it
+// in the properties file. A store failure leaves the live change in effect.
+func (s *Server) setWhitelistEnabled(on bool) bool {
+	s.whitelistConfigMu.Lock()
+	defer s.whitelistConfigMu.Unlock()
+	if s.whitelistOn.Load() == on {
+		return false
+	}
+	s.whitelistOn.Store(on)
+	if p := s.whitelistProperties; p != nil {
+		p.values["white-list"] = strconv.FormatBool(on)
+		if err := p.store(); err != nil {
+			log.Printf("save white-list property: %v", err)
+		}
+	}
+	return true
 }
 
 // parseFlatSettings reads a flat world's generator-settings JSON: its

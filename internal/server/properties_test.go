@@ -45,3 +45,50 @@ func TestRegionCompressionProperty(t *testing.T) {
 		})
 	}
 }
+
+func TestWhitelistToggleWithoutPropertiesFile(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.ServerDir = t.TempDir()
+	if !s.setWhitelistEnabled(true) || !s.whitelistOn.Load() {
+		t.Fatal("whitelist did not enable in memory")
+	}
+	if s.setWhitelistEnabled(true) {
+		t.Fatal("enabling an enabled whitelist reported another change")
+	}
+	if !s.setWhitelistEnabled(false) || s.whitelistOn.Load() {
+		t.Fatal("whitelist did not disable in memory")
+	}
+	if _, err := os.Stat(filepath.Join(s.ServerDir, "server.properties")); !os.IsNotExist(err) {
+		t.Fatalf("whitelist toggle without properties did not preserve file absence: %v", err)
+	}
+}
+
+func TestWhitelistToggleKeepsLiveFlagOnStoreFailure(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "instance.properties")
+	properties, err := LoadServerProperties(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ApplyProperties(properties, dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".seed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !s.setWhitelistEnabled(true) || !s.whitelistOn.Load() {
+		t.Fatal("properties write failure prevented the live whitelist change")
+	}
+	if got := properties.Get("white-list"); got != "false" {
+		t.Fatalf("applied properties object mutated to %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		t.Fatalf("failed store replaced the directory: %v", err)
+	}
+}

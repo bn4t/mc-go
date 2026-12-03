@@ -83,6 +83,8 @@ the documentation in the same change as the behavior it describes.
       and configured operator UUID at initial Finish acknowledgment.
       `TestJavaWhitelistIdentityParity` checks offline 26.2 UUID membership
       and the configured operator UUID through Login and initial Play.
+      `TestJavaWhitelistPropertiesParity` checks startup and restarts from
+      the settings persisted by the on and off commands.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
@@ -25782,4 +25784,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(InitialConfigurationIPv4BanParity|HeldConfigurationIPv4BanParity)$'
+```
+
+## Slice — load and persist the white-list setting (2026-12-03)
+
+- **Measured** Java 26.2 applies `white-list=true` with `enforce-whitelist=false` at startup. The on and off commands both change the saved setting. The next boot from those bytes enforces the saved value. With only `enforce-whitelist=true`, a fresh unlisted player can still enter until the whitelist is enabled. Unchanged Go ignores the startup flag and keeps the old file value after a command toggle.
+- **Implemented** Apply the configured startup flag and write it back to the same properties file after a successful command transition. Embeddings without a properties file retain an in-memory toggle. Keep the new live flag if the file write fails and log the error.
+- **Pinned** `TestJavaWhitelistPropertiesParity` covers eight Java and Go boots, the typed Login success and refusal paths, both persisted values, the independent enforcement setting and the exact bytes of an unrelated file in the admin directory. The server-properties and utility wire controls passed under race. Three internal race controls covered the no-file path, a write failure and compression property parsing.
+
+The native baseline, unchanged Go and candidate receipts are under
+`/workspace/mcgo-tools/java-whitelist-properties.g3XA7o`. The candidate
+manifest SHA-256 is `ced4506972cb4cb1fb70ae30b4231b930b71d09d1d315aea5f9113c2329f7921`.
+Build, both vet modes and both blackbox compile modes passed.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaWhitelistPropertiesParity|ServerPropertiesParity|UtilCommandParity)$'
 ```

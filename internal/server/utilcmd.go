@@ -174,14 +174,16 @@ func (s *Server) runWhitelist(args []string) reply {
 	var key string
 	switch args[0] {
 	case "on", "off":
+		if len(args) > 1 {
+			return errToken("command.unknown.argument", 2)
+		}
 		on := args[0] == "on"
-		if s.whitelistOn.Load() == on {
+		if !s.setWhitelistEnabled(on) {
 			if on {
 				return componentReply(commandError("commands.whitelist.alreadyOn"))
 			}
 			return componentReply(commandError("commands.whitelist.alreadyOff"))
 		}
-		s.whitelistOn.Store(on)
 		if on {
 			key = "commands.whitelist.enabled"
 		} else {

@@ -153,9 +153,12 @@ type Server struct {
 	// world directory's base name, which is how vanilla names it.
 	LevelName string
 
-	// whitelistOn tracks the /whitelist flag; enforcement is not yet
-	// implemented. idleTimeoutMinutes is the /setidletimeout value.
-	whitelistOn        atomic.Bool
+	// whitelistOn gates admissions. whitelistConfigMu serializes changes
+	// to the flag and its optional backing configuration.
+	whitelistOn         atomic.Bool
+	whitelistConfigMu   sync.Mutex
+	whitelistProperties *ServerProperties
+	// idleTimeoutMinutes is the /setidletimeout value.
 	idleTimeoutMinutes atomic.Int32
 	// autosaveOff holds the /save-off flag; debugRun and perfRun track
 	// /debug and /perf profiling windows; jfrRunning is /jfr's.
