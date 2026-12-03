@@ -172,6 +172,7 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	p.admitted = true
 	p.active.Store(true)
 	if p.java != nil {
+		p.java.lastPlayerAction = time.Now()
 		s.statusPlayers = append(s.statusPlayers, p.java)
 		s.statusRefreshAt = time.Time{}
 		s.refreshQueryRosterOwned()

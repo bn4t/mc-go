@@ -45,6 +45,9 @@ type Session struct {
 	// profile is selected once at login and owns codec/projection choices.
 	// Legacy in-tree fixtures that set only ver resolve the same immutable profile.
 	profile *javaProfile
+	// lastPlayerAction is the idle clock for an admitted Java player. The
+	// simulation owns it independently of the connection keepalive clock.
+	lastPlayerAction time.Time
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping (play stage only).

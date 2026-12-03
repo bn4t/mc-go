@@ -155,14 +155,12 @@ type Server struct {
 
 	// EnforceWhitelist reapplies whitelist admission to connected Java
 	// players when the active list is enabled, narrowed or reloaded.
-	EnforceWhitelist bool
-	// whitelistOn gates admissions. whitelistConfigMu serializes changes
-	// to the flag and its optional backing configuration.
-	whitelistOn         atomic.Bool
-	whitelistConfigMu   sync.Mutex
-	whitelistProperties *ServerProperties
-	// idleTimeoutMinutes is the /setidletimeout value.
+	EnforceWhitelist   bool
+	whitelistOn        atomic.Bool
 	idleTimeoutMinutes atomic.Int32
+	// runtimePropertiesMu serializes updates to settings saved by commands.
+	runtimePropertiesMu sync.Mutex
+	runtimeProperties   *ServerProperties
 	// autosaveOff holds the /save-off flag; debugRun and perfRun track
 	// /debug and /perf profiling windows; jfrRunning is /jfr's.
 	autosaveOff atomic.Bool

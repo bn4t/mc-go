@@ -360,7 +360,7 @@ func (s *Server) runSetIdleTimeout(args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
-	n, err := strconv.Atoi(args[0])
+	n, err := strconv.ParseInt(args[0], 10, 32)
 	if err != nil {
 		return errToken("parsing.int.expected", 1)
 	}
@@ -370,7 +370,7 @@ func (s *Server) runSetIdleTimeout(args []string) reply {
 	if len(args) > 1 {
 		return errToken("command.unknown.argument", 2)
 	}
-	s.idleTimeoutMinutes.Store(int32(n))
+	s.setPlayerIdleTimeout(int32(n))
 	if n == 0 {
 		return opsEchoReply(translatable("commands.setidletimeout.success.disabled"))
 	}

@@ -361,6 +361,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// location_changed fires on a real position change — a same-pos
 	// resend does not retrigger frost walker (measured).
 	if x != ox || y != oy || z != oz {
+		sess.lastPlayerAction = at
 		s.frostWalkerStep(sess, x, y, z, onGround)
 	}
 	sess.setKnownMovement([3]float64{x - ox, y - oy, z - oz})

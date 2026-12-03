@@ -531,6 +531,8 @@ the documentation in the same change as the behavior it describes.
       region-file-compression)
       `TestRCONBroadcastToOpsPropertyParity` checks RCON replies, broadcast
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
+      `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
+      transport traffic, activity refresh and persisted live disable.
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
       (4 movers, 20s): mc-go 20.138 / vanilla 20.038 TPS (pre-fix 18.478);
       packet-writer microbenchmarks track zlib allocation costs separately.
@@ -26285,4 +26287,27 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(JavaAdminCompletionParity|CommandSuggestionsShape|TimeSuggestionsParity)$'
+```
+
+## Slice — configured Java player idle timeout (2026-12-03)
+
+- **Measured** With a one-minute timeout, official Java 26.2 retired a transport-only player and a player sending regular Play Ping requests. Both received the typed `multiplayer.disconnect.idling` Play Disconnect and EOF, and Status removed their profiles. A successful `/list` and a separately queried coordinate change kept their respective players in Play at that checkpoint. `/setidletimeout 0` saved the new value immediately and the activity controls remained connected beyond the prior timeout. Unchanged Go kept the two idle players in Play and left the property at `1` after the disable reply.
+- **Implemented** Read and persist the timeout through the configured properties file. Check the admission-gated Java Play loop and retire idle players through the existing typed terminal path. A successful unsigned command or an accepted coordinate-changing player move updates the activity clock. The work uses elapsed time and the existing player pass. Other activity routes remain open.
+- **Pinned** `TestJavaPlayerIdleTimeoutParity` checks the two typed disconnects, EOF, successful Keep Alive and Play Ping/Pong receipts, independently witnessed command and movement controls, exact Status profiles, and persisted live disable across broad liveness windows. Both endpoints passed under race.
+
+The unchanged observations and candidate are under
+`/workspace/mcgo-tools/player-idle-policy.EDnQag`. The corrected baseline
+receipt SHA-256 is `6b80d8e2d1569fd7dd933875172b2115571cc27776da7f5f8c836327b5391833`.
+The passing idle receipt SHA-256 is
+`a87f05e4ce420eef8d8b4a9e7ece7deea8ff33f38c4819b28275a0d7976fe760`.
+Whitelist persistence, finite rotation and admitted Status wire controls
+also passed under race, along with six focused server controls and default
+vet. The full candidate receipt manifest SHA-256 is
+`a650a8d085be262c6560518276137bf42bba34fa5afc0c91ee26941fb5df4c32`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^TestJavaPlayerIdleTimeoutParity$'
 ```

@@ -679,9 +679,18 @@ func (s *Server) playerTickOwned() {
 	s.combatTickStep()
 	s.eatTickStep()
 	s.portalTickStep()
+	idleTimeoutMinutes := time.Duration(s.idleTimeoutMinutes.Load())
+	var now time.Time
+	if idleTimeoutMinutes > 0 {
+		now = time.Now()
+	}
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if !sess.gameplayTickReady() {
+			return true
+		}
+		if idleTimeoutMinutes > 0 && now.Sub(sess.lastPlayerAction)/time.Minute >= idleTimeoutMinutes {
+			s.disconnectPlayOwned(sess, translatable("multiplayer.disconnect.idling"), "Idle timeout")
 			return true
 		}
 		s.playerHeadTrackingTick(sess)

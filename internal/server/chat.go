@@ -95,6 +95,9 @@ func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
 			// past the start of the input.
 			r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 		}
+		if command && r.outcome == commandSucceeded {
+			sess.lastPlayerAction = time.Now()
+		}
 		// send_command_feedback gates every message a command emits —
 		// replies and parse-error context alike.
 		if s.gameRuleBool("minecraft:send_command_feedback") {
