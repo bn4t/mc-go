@@ -25603,6 +25603,13 @@ The allocation profile is under
 The paired fixture and world tests are under
 `/workspace/mcgo-tools/region-deflate-reuse.00SNSu`, manifest SHA-256
 `7f9197e3323ee7f53bbece97999a316fadfac04934c819bc79b22cc20c5380a4`.
+The follow-up allocation profile attributed 452.41 kB to zlib reader
+construction. It is under the same directory in `profile-after`, manifest
+SHA-256 `87e88e3f7d3f4d189212f27cf497682cfb95c6fd40eb4c771cf3506f124ddcce`.
+The combined commit with the Login changes passed build, both vet modes,
+both blackbox compile modes, and the protocol, NBT, conformance and API
+tests. Its receipts are under `/workspace/mcgo-tools/current-combined-static.yUa6AF`,
+manifest SHA-256 `46e46d4886d0bcee87f10dd7dbda82d63d72a2f5de1721ee203168500947d08f`.
 
 ```sh
 go test -race ./internal/world -count=1 \
