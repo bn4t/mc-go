@@ -25315,3 +25315,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(EarlyProfileBanRestartParity|InitialConfigurationProfileBanParity|InitialConfigurationWhitelistParity)$'
 ```
+
+## Slice — exclude give overflow from drop statistics (2026-12-03)
+
+- **Measured** With all 36 storage slots full and the offhand occupied, Java 26.2 spawned an owned item carrying five diamonds. The item remained uncollected through the first Award Statistics reply, which had no drop counters. Unchanged Go spawned the same remainder and assigned the same owner, then recorded five dropped diamonds and one additional custom drop.
+- **Implemented** Spawn `/give` overflow through the existing path with drop statistics disabled. Keep the recipient ownership, pickup delay and world entity.
+- **Pinned** `TestGiveOverflowDropsParity` now verifies the full inventory, overflow entity and stack, live owner UUID, absence of a pickup through the statistics reply, and unchanged drop counters. It passed twice against Java and Go under race, and four Give, voluntary drop and ownership controls passed. The combined run also passed the overflow and general statistics scenarios.
+
+The baseline and candidate are under `/workspace/mcgo-tools/give-overflow-stats.iHQ0zV`.
+The baseline log SHA-256 was `edcb0cf853ddf2bb7a0066437955c87a6d25a3668de858424946ac68e3422c9f`.
+The repeated candidate log SHA-256 was
+`b06e4e557f08d1edbff421c50adeae89df09bc869e10cfe08b36d4d38b0e3850`.
+The combined archive and run are under
+`/workspace/mcgo-tools/integrated-profile-ban.sF3ERR`, manifest SHA-256
+`f24bbfa2a89c7fcbdc5c7eeedda68b100f755531af8b3e00c9c9da8bb6af2e9e`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestGiveOverflowDropsParity$'
+```

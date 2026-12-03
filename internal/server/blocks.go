@@ -480,7 +480,7 @@ func (s *Server) runGive(player string, args []string) reply {
 		if !remainder.Empty() {
 			// Vanilla GiveCommand.giveItem: the leftover drops at the
 			// player (no pickup delay, Owner set to the recipient).
-			if e := s.dropItemLocked(sess, remainder); e != nil {
+			if e := s.dropPlayerItem(sess, remainder, false); e != nil {
 				e.PickupDelay = 0
 				e.Owner = sess.getUUID()
 				e.HasOwner = true
