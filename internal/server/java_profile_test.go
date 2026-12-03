@@ -165,23 +165,7 @@ func TestJavaProfilesAdmitMeasuredVersionsAndPreserveReadinessGate(t *testing.T)
 }
 
 func TestJavaUnmeasuredProtocolRejectedOverWire(t *testing.T) {
-	s := New("unused")
-	t.Cleanup(s.Stop)
-	c, reader, writer := pipePair(t, s)
-	defer c.Close()
-	if err := sendHandshake(writer, 774, "localhost", 25565, NextLogin); err != nil {
-		t.Fatal(err)
-	}
-	var b protocol.Buffer
-	b.String("Unmeasured")
-	b.Raw(make([]byte, 16))
-	if err := writer.WritePacket(IDLoginStart, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	packet, err := reader.ReadPacket()
-	if err != nil || packet.ID != IDLoginDisconnect {
-		t.Fatalf("unmeasured response=%#x,%v", packet.ID, err)
-	}
+	checkUnsupportedProtocolRefusal(t, 774)
 }
 
 func TestJava775LoginAdmittedOverWire(t *testing.T) {

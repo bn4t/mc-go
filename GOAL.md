@@ -26641,3 +26641,16 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(LiveDifficultyLockParity|WorldDifficultyLockSaveParity|LiveHardcoreDifficultyCommandParity)$'
 ```
+
+## Slice — read unsupported-version refusals at the handshake boundary (2026-12-03)
+
+- **Measured** The exact `0480f87` archive passed build, both vet runs and both blackbox compile modes. Its full internal run found two version tests still writing Login Start after an incompatible handshake. A routing check also flagged the Play Configuration Acknowledged registration for investigation.
+- **Implemented** Both version tests read the first response immediately after Handshake. Assert the exact incompatible-version component, body consumption, connection closure and zero online players. The tests share this admission check.
+- **Pinned** The two repaired tests, the version-table and 775 login controls, and the tagged 26.2 wire comparison all passed. The routing finding has a separate protocol probe.
+
+The original internal suite log is under
+`/workspace/mcgo-tools/integrated-dedicated-settings.AdPdgd`, manifest SHA-256
+`586824378d3e8a63511f8c9ed2fb366fddffdf4507f1ce24c39275b5066aaa12`.
+The exact `a9cf711` test overlays are under
+`/workspace/mcgo-tools/login-and-configuration-dispatch.zqR73D`, manifest
+SHA-256 `05e059f2511b217361ab1c3076eb6ae23c2d8645d8b9434a62afd0c6af2f8569`.

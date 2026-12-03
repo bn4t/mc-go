@@ -1,6 +1,8 @@
 package server
 
 import (
+	"errors"
+	"io"
 	"reflect"
 	"testing"
 
@@ -212,30 +214,31 @@ func TestFrontendRegistry(t *testing.T) {
 	}
 }
 
-// TestOutdatedClientRejected proves the negotiated table is enforced:
-// a handshake protocol nobody speaks gets a login disconnect, not a
-// session on the latest table.
 func TestOutdatedClientRejected(t *testing.T) {
-	s := New("unused")
-	c, pr, pw := pipePair(t, s)
-	defer c.Close()
+	checkUnsupportedProtocolRefusal(t, 9999)
+}
 
-	if err := sendHandshake(pw, 9999, "localhost", 25565, NextLogin); err != nil {
-		t.Fatal(err)
-	}
-	var b protocol.Buffer
-	b.String("OldClient")
-	var zero [16]byte
-	b.Raw(zero[:])
-	if err := pw.WritePacket(IDLoginStart, b.Bytes()); err != nil {
+func checkUnsupportedProtocolRefusal(t *testing.T, number int32) {
+	t.Helper()
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	_, pr, pw := pipePair(t, s)
+
+	if err := sendHandshake(pw, number, "localhost", 25565, NextLogin); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := pr.ReadPacket()
-	if err != nil {
-		t.Fatalf("outdated login read: %v", err)
+	if err != nil || resp.ID != IDLoginDisconnect {
+		t.Fatalf("protocol %d first response = %#x %x, %v, want Login Disconnect", number, resp.ID, resp.Data, err)
 	}
-	if resp.ID != IDLoginDisconnect {
-		t.Fatalf("outdated login resp = %#x, want disconnect %#x", resp.ID, IDLoginDisconnect)
+	body := protocol.NewPacketReader(resp.Data)
+	reason, err := body.String()
+	const want = `{"translate":"multiplayer.disconnect.incompatible","with":["26.2"]}`
+	if err != nil || body.Remaining() != 0 || reason != want {
+		t.Fatalf("protocol %d Login Disconnect reason = %q, %v, want %q", number, reason, err, want)
+	}
+	if p, err := pr.ReadPacket(); !errors.Is(err, io.EOF) {
+		t.Fatalf("protocol %d after Login Disconnect = %#x, %v, want peer closure", number, p.ID, err)
 	}
 	if s.OnlineCount() != 0 {
 		t.Fatalf("rejected client counted online: %d", s.OnlineCount())
