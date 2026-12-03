@@ -71,23 +71,57 @@ type randSectionKey struct {
 	x, y, z int
 }
 
+type randColumnKey struct {
+	dim  string
+	x, z int
+}
+
+func (key randSectionKey) column() randColumnKey {
+	return randColumnKey{dim: key.dim, x: key.x, z: key.z}
+}
+
 // Section cache flag bits.
 const (
 	secTickable uint8 = 1 << iota // holds a block with a random-tick rule
 	secOpaque                     // holds a block that is neither air nor light-passable
 )
 
+// A warm empty section has this bit set. Zero marks a cold entry.
+const secFlagsKnown uint8 = 1 << 7
+
+// randColumnLocked requires randMu. A dimension's height stays fixed during
+// dispatch. Invalidation clears entries in place, so the dispatcher can keep
+// the column and reread it under the lock after each rule runs.
+func (s *Server) randColumnLocked(d *dimension, key randColumnKey, create bool) []uint8 {
+	column := s.randColumns[key]
+	if create && s.randColumns != nil && len(column) < d.sections() {
+		grown := make([]uint8, d.sections())
+		copy(grown, column)
+		column = grown
+		s.randColumns[key] = column
+	}
+	return column
+}
+
+func (s *Server) cacheSectionFlags(d *dimension, sec randSectionKey, flags uint8) {
+	if sec.y < 0 || sec.y >= d.sections() {
+		return
+	}
+	s.randMu.Lock()
+	defer s.randMu.Unlock()
+	if column := s.randColumnLocked(d, sec.column(), true); column != nil {
+		column[sec.y] = flags | secFlagsKnown
+	}
+}
+
 // sectionFlags returns the cached flags for a section, scanning it once
 // on first use. The scan doubles as the cropLit shortcut: a section with
 // no opaque blocks can never shade a crop column, so cropLit skips it
 // without a single block read.
 func (s *Server) sectionFlags(d *dimension, sec randSectionKey) uint8 {
-	s.randMu.Lock()
-	if v, ok := s.randSections[sec]; ok {
-		s.randMu.Unlock()
-		return v
+	if flags, warm := s.sectionFlagsWarm(sec); warm {
+		return flags
 	}
-	s.randMu.Unlock()
 
 	min := world.Pos{X: sec.x * 16, Y: d.minY + sec.y*16, Z: sec.z * 16}
 	max := world.Pos{X: min.X + 15, Y: min.Y + 15, Z: min.Z + 15}
@@ -112,9 +146,7 @@ func (s *Server) sectionFlags(d *dimension, sec randSectionKey) uint8 {
 			break
 		}
 	}
-	s.randMu.Lock()
-	s.randSections[sec] = flags
-	s.randMu.Unlock()
+	s.cacheSectionFlags(d, sec, flags)
 	return flags
 }
 
@@ -131,18 +163,34 @@ func (s *Server) sectionHasRandomTicks(d *dimension, sec randSectionKey) bool {
 	return s.sectionFlags(d, sec)&secTickable != 0
 }
 
-// sectionFlagsWarm reads the cached flags without ever scanning. The
-// random-tick pass uses it to keep a cold join cheap: building a flag
-// costs a 4096-block FillBox, and a freshly streamed window holds on
-// the order of ten thousand cold sections — scanning them all in one
-// tick stalls the whole world for several hundred milliseconds. The
-// pass therefore warms only randScanBudget cold sections per call and
-// treats the rest as untickable for that tick; they join on later ticks.
+// sectionFlagsWarm reads the cached classification without scanning.
 func (s *Server) sectionFlagsWarm(sec randSectionKey) (uint8, bool) {
 	s.randMu.Lock()
-	v, ok := s.randSections[sec]
-	s.randMu.Unlock()
-	return v, ok
+	defer s.randMu.Unlock()
+	column := s.randColumns[sec.column()]
+	if sec.y < 0 || sec.y >= len(column) {
+		return 0, false
+	}
+	flags := column[sec.y]
+	return flags &^ secFlagsKnown, flags&secFlagsKnown != 0
+}
+
+// nextRandomTickSection skips a run containing no work at this step.
+// Each returned section is processed after releasing randMu, so any
+// mutation it makes can affect the next lookup in the same column.
+func (s *Server) nextRandomTickSection(column []uint8, start, end int, scanCold bool) (section int, warm bool) {
+	s.randMu.Lock()
+	defer s.randMu.Unlock()
+	for ; start < min(len(column), end); start++ {
+		flags := column[start]
+		if flags&secTickable != 0 || scanCold && flags&secFlagsKnown == 0 {
+			return start, flags&secFlagsKnown != 0
+		}
+	}
+	if scanCold && start < end {
+		return start, false
+	}
+	return end, false
 }
 
 // randScanBudget caps how many cold section-flag scans one tick pays
@@ -156,7 +204,7 @@ const randScanBudget = 64
 // Cold skylight columns share one detached scan with light preparation;
 // later flag invalidation still pays only for the affected sections.
 func (s *Server) warmSectionFlags(d *dimension, cx, cz int) {
-	if s.randSections == nil {
+	if s.randColumns == nil {
 		return
 	}
 	if d.skylight {
@@ -170,7 +218,7 @@ func (s *Server) warmSectionFlags(d *dimension, cx, cz int) {
 // invalidateRandomTickSection drops the cached answer for the section a
 // block write touched.
 func (s *Server) invalidateRandomTickSection(d *dimension, pos world.Pos) {
-	if s.randSections == nil {
+	if s.randColumns == nil {
 		return
 	}
 	key := randSectionKey{
@@ -180,7 +228,10 @@ func (s *Server) invalidateRandomTickSection(d *dimension, pos world.Pos) {
 		z:   floorDiv(pos.Z, 16),
 	}
 	s.randMu.Lock()
-	delete(s.randSections, key)
+	column := s.randColumns[key.column()]
+	if key.y >= 0 && key.y < len(column) {
+		column[key.y] = 0
+	}
 	s.randMu.Unlock()
 }
 
@@ -252,23 +303,21 @@ func (s *Server) randomTickDimension(d *dimension, speed int) {
 				s.tickPrecipitation(d, cx, cz)
 			}
 		}
+		s.randMu.Lock()
+		column := s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, scans > 0)
+		s.randMu.Unlock()
 		for sec := 0; sec < sections; sec++ {
-			// Sections with nothing to random-tick cost one cached map
-			// lookup instead of a 4096-block snapshot. A cold section
-			// costs a scan of that snapshot, so only a bounded number
-			// warm per tick (see randScanBudget); the rest are skipped
-			// as if untickable and join on later ticks.
-			key := randSectionKey{dim: d.name, x: cx, y: sec, z: cz}
-			flags, warm := s.sectionFlagsWarm(key)
+			var warm bool
+			sec, warm = s.nextRandomTickSection(column, sec, sections, scans > 0)
+			if sec == sections {
+				break
+			}
 			if !warm {
-				if scans <= 0 {
+				scans--
+				key := randSectionKey{dim: d.name, x: cx, y: sec, z: cz}
+				if s.sectionFlags(d, key)&secTickable == 0 {
 					continue
 				}
-				scans--
-				flags = s.sectionFlags(d, key)
-			}
-			if flags&secTickable == 0 {
-				continue
 			}
 			// Each roll is one uniform position inside the section read
 			// live, exactly what vanilla's chunkSource.tickChunk does —

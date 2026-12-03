@@ -324,13 +324,17 @@ func (s *Server) joinColumnFactsWarmOwned(d *dimension, key [2]int) bool {
 			return false
 		}
 	}
-	if s.randSections == nil {
+	if s.randColumns == nil {
 		return true
 	}
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
-	for sec := 0; sec < d.sections(); sec++ {
-		if _, warm := s.randSections[randSectionKey{dim: d.name, x: key[0], y: sec, z: key[1]}]; !warm {
+	column := s.randColumns[randColumnKey{dim: d.name, x: key[0], z: key[1]}]
+	if len(column) < d.sections() {
+		return false
+	}
+	for _, flags := range column[:d.sections()] {
+		if flags&secFlagsKnown == 0 {
 			return false
 		}
 	}

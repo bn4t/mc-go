@@ -124,13 +124,13 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 	}
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
-	if s.randSections == nil {
+	if s.randColumns == nil {
 		return
 	}
+	column := s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, true)
 	for sec, flags := range facts.sectionFlags {
-		key := randSectionKey{dim: d.name, x: cx, y: sec, z: cz}
-		if _, warm := s.randSections[key]; !warm {
-			s.randSections[key] = flags
+		if column[sec]&secFlagsKnown == 0 {
+			column[sec] = flags | secFlagsKnown
 		}
 	}
 }

@@ -17,7 +17,7 @@ func columnFactsDimension(t *testing.T, name string, minY, height int, gen func(
 }
 
 func columnFactsServer(ds ...*dimension) *Server {
-	s := &Server{randSections: map[randSectionKey]uint8{}, dims: map[string]*dimension{}}
+	s := &Server{randColumns: map[randColumnKey][]uint8{}, dims: map[string]*dimension{}}
 	for _, d := range ds {
 		s.dims[d.name] = d
 	}
@@ -125,7 +125,7 @@ func TestColumnFactsPreservePartialCachesAndDimensionIsolation(t *testing.T) {
 	delete(counts, 99)
 	tops := a.skyTops[ck]
 	delete(a.nonEmptyCnt, ck)
-	delete(s.randSections, randSectionKey{dim: a.name, x: cx, y: 2, z: cz})
+	s.invalidateRandomTickSection(a, world.Pos{X: cx * 16, Y: a.minY + 32, Z: cz * 16})
 	s.warmSectionFlags(a, cx, cz)
 	if a.skyTops[ck] != tops {
 		t.Fatal("existing sky-top cache was replaced")
@@ -152,7 +152,7 @@ func TestColumnFactsPreservePopulatedFlags(t *testing.T) {
 	key := randSectionKey{dim: d.name, x: -2, y: 1, z: -1}
 	// Existing entries are authoritative to the cache lifecycle, including
 	// when the detached scan would produce a different classification.
-	s.randSections[key] = secTickable | secOpaque
+	s.cacheSectionFlags(d, key, secTickable|secOpaque)
 	s.warmSectionFlags(d, key.x, key.z)
 	if got, warm := s.sectionFlagsWarm(key); !warm || got != secTickable|secOpaque {
 		t.Fatalf("existing flags=%d warm=%v", got, warm)

@@ -27045,3 +27045,25 @@ manifest SHA-256 `2be4fa995daf970a1077b1732206ba9f480f5bd24515837635fae1d0a32742
 The strict candidate comparison and its six files are under
 `/workspace/mcgo-tools/native-player-motion-writer.eNPX1J/verified`,
 manifest SHA-256 `370b02f672561e011bafd99fff28041514cc2cef836df78f44d22d653dfaefef`.
+
+## Slice — scan cached random-tick flags by column (2026-12-04)
+
+- **Measured** Warm section-flag map lookups accounted for 0.25–0.29 seconds of sampled CPU in two four-mover profiles. In four isolated samples per variant on four cores, median random-tick dispatch for 324 warm flat Overworld columns with 24 sections each fell from 2.268 to 1.671 ms. Each sample ran the usual speed of three, including precipitation rolls. The benchmark recorded zero throttled CPU periods.
+- **Implemented** Store the existing random-tick and opacity flags in a dimension-sized row per column. Look up the row once while preserving section order, live invalidation and the 64-scan budget. Keep rule application outside the flag lock.
+- **Pinned** Forty-two race-enabled checks passed, including the two-pass cold scan budget, same-pass invalidation, join and live-window preparation, crop rules, column facts and copper. The native column-growth, crop-growth and rain-hydration comparisons passed. A release build with four moving clients sustained 20.040 TPS on Go and 19.988 TPS on Java over 20.01 seconds, with game-pass p95 of 2.7 and 3.4 ms respectively.
+
+The original wall-timed precipitation fixture missed the same four Go
+outcomes before and after the cache change. The first equal-tick fixture
+stopped at identical setup preconditions in both variants. Precipitation
+verification continues with destination streaming and independent biome
+receipts.
+
+The exact `0a3626e` benchmark and overlay are under
+`/workspace/mcgo-tools/random-tick-column-benchmark.5AVrTg/results`,
+manifest SHA-256 `fb993fe185827945220ccd5ce7f51faa5a3179fd6225739a7743e68cb83860b8`.
+The behavior and sustained workload receipts are under
+`/workspace/mcgo-tools/random-tick-column-verification.lghRgz/verified`,
+manifest SHA-256 `b913d45e5e210697ce1716a2665a670b21f015545426ac47d430d398a741f897`.
+The paired precipitation logs are under
+`/workspace/mcgo-tools/crop-pressure-and-precipitation.FqfmjO/precipitation-before-profile`,
+manifest SHA-256 `a03d5d127126507dc2adaac252ddae707692d4b6ded2bec46b5b5f2adecd9222`.

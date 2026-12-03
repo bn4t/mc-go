@@ -176,7 +176,7 @@ func TestJoinPreparationStepHasOneColdUnitAndBoundedWarmSkips(t *testing.T) {
 			d.nonEmptyCnt[key] = map[int]int{}
 			d.skyTops[key] = &[256]int32{}
 			for sec := 0; sec < d.sections(); sec++ {
-				s.randSections[randSectionKey{dim: d.name, x: key[0], y: sec, z: key[1]}] = 0
+				s.cacheSectionFlags(d, randSectionKey{dim: d.name, x: key[0], y: sec, z: key[1]}, 0)
 			}
 		}
 		d.skyGen = map[[2]int]bool{}

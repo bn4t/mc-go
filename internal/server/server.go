@@ -407,10 +407,10 @@ type Server struct {
 	rng *randState
 	// naturalSpawn is NaturalSpawner's bookkeeping (naturalspawn.go).
 	naturalSpawn naturalSpawnState
-	// randSections caches, per 16^3 section, whether it holds any block
-	// with a random-tick rule. randMu guards it.
-	randMu       sync.Mutex
-	randSections map[randSectionKey]uint8
+	// randColumns stores section flags in ascending Y within each column.
+	// randMu guards the map and its section entries.
+	randMu      sync.Mutex
+	randColumns map[randColumnKey][]uint8
 
 	// dirtyBlocks accumulates changed block positions per chunk
 	// section across a tick; blockChangesFlushStep emits them the way
@@ -501,7 +501,7 @@ func New(addr string) *Server {
 		bossbars:           map[string]*bossBar{},
 		ticks:              newTickScheduler(),
 		rng:                newRandState(0x5DEECE66D),
-		randSections:       map[randSectionKey]uint8{},
+		randColumns:        map[randColumnKey][]uint8{},
 		dirtyBlocks:        map[blockSectionKey]map[uint16]bool{},
 		dirtyBEs:           map[dirtyBEKey]bool{},
 		sleepSkipNotified:  map[string]bool{},

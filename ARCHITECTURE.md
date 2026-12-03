@@ -85,6 +85,12 @@ Each byte records random-tick eligibility, the section opacity flag and
 sky obstruction separately. On three pre-generated Overworld columns, this
 reduced median analysis time from 0.851 to 0.413 ms at one core and from
 0.787 to 0.394 ms at four cores.
+Random-tick and opacity flags share one ordered row per dimension and chunk
+column. The tick pass looks up the column once and scans its current section
+flags under the existing lock. It releases the lock before scanning a cold
+section or applying a rule. Block edits invalidate entries in place, so later
+sections see writes from earlier rules in the same pass. Cold scans retain
+their per-pass budget.
 
 Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or
