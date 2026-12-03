@@ -26387,9 +26387,10 @@ The exact `e7af8d9` failing Go receipt is under
 The exact `58c4922` candidate is under
 `/workspace/mcgo-tools/player-observer-head-candidate.CyodSD`, manifest
 SHA-256 `8461175315917d0a7eb9db54c6e8d91dfe8b64787bb648580c18d9e8f4e770a3`.
-The broader stationary wall-clock comparison missed the fitted 60-tick grid
-on the candidate Go run. That receipt has SHA-256
-`1ebe53382044b6ed80fa4f88a7884ef7b9864591015043b6e7d42e89bcb7cbd8`.
+Both the candidate and unchanged Go runs missed the fitted 60-tick grid in
+the broader stationary wall-clock comparison. Their receipts have SHA-256
+`1ebe53382044b6ed80fa4f88a7884ef7b9864591015043b6e7d42e89bcb7cbd8` and
+`a39b8dad744a06e2569409d1551cad157cac989714e0b33f3e6401010b6490c7`.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
