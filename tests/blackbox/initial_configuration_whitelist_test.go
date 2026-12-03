@@ -93,10 +93,6 @@ func TestInitialConfigurationWhitelistParity(t *testing.T) {
 	})
 }
 
-func offlineStatusSample(name string) statusSampleJSON {
-	return statusSampleJSON{Name: name, ID: server.DashUUID(offlineUUIDBlackbox(name))}
-}
-
 func checkInitialConfigurationWhitelist(t *testing.T, addr string) {
 	t.Helper()
 	op, outcome := capacityLogin(t, addr, lateWhitelistOperator, "whitelist operator")

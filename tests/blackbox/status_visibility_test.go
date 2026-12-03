@@ -3,6 +3,7 @@ package blackbox
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,6 +39,30 @@ func waitForStatusVisibility(t *testing.T, addr string, match func(statusVisibil
 			return status
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func offlineStatusSample(name string) statusSampleJSON {
+	return statusSampleJSON{Name: name, ID: server.DashUUID(offlineUUIDBlackbox(name))}
+}
+
+func checkReentryStatus(t *testing.T, addr, phase string, want ...statusSampleJSON) {
+	t.Helper()
+	status := waitForStatusVisibility(t, addr, func(status statusVisibilityFields) bool {
+		var sample []statusSampleJSON
+		if err := json.Unmarshal(status.Players.Sample, &sample); err != nil || len(sample) != len(want) {
+			return false
+		}
+		for _, entry := range want {
+			if !slices.Contains(sample, entry) {
+				return false
+			}
+		}
+		return true
+	})
+	t.Logf("%s Status online=%d sample=%s", phase, status.Players.Online, status.Players.Sample)
+	if status.Players.Online != len(want) {
+		t.Errorf("%s Status online=%d, want %d", phase, status.Players.Online, len(want))
 	}
 }
 

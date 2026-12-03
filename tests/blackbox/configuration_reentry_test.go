@@ -4,7 +4,6 @@ package blackbox
 
 import (
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -303,24 +302,4 @@ func reentrySelectionMatches(t *testing.T, actor playSession, phase string, obse
 		matched = matched || p.ID == server.IDPlaySystemChatCB && chatTextBlackbox(t, p.Data) == marker
 	})
 	return matched
-}
-
-func checkReentryStatus(t *testing.T, addr, phase string, want ...statusSampleJSON) {
-	t.Helper()
-	status := waitForStatusVisibility(t, addr, func(status statusVisibilityFields) bool {
-		var sample []statusSampleJSON
-		if err := json.Unmarshal(status.Players.Sample, &sample); err != nil || len(sample) != len(want) {
-			return false
-		}
-		for _, entry := range want {
-			if !slices.Contains(sample, entry) {
-				return false
-			}
-		}
-		return true
-	})
-	t.Logf("%s Status online=%d sample=%s", phase, status.Players.Online, status.Players.Sample)
-	if status.Players.Online != len(want) {
-		t.Errorf("%s Status online=%d, want %d", phase, status.Players.Online, len(want))
-	}
 }

@@ -26362,3 +26362,13 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestSelectorOptionsParity$'
 ```
+
+## Slice — share roster assertions across blackbox build modes (2026-12-03)
+
+- **Measured** Default vet on `78edf8e` reported that the selector comparison referenced Status helpers defined only in tagged Configuration tests. The tagged race oracle had passed.
+- **Implemented** Move the existing roster assertion and offline UUID fixture to the shared Status tests so both build modes use the same checks.
+- **Pinned** The exact archive and helper overlay passed default and tagged vet and both blackbox compile modes. The previous slice records the selector comparison's behavioral run.
+
+The exact `78edf8e` archive and overlay are under
+`/workspace/mcgo-tools/shared-status-fixture-build.8fnKWV`, manifest SHA-256
+`fc11b0e4b71fa5dac018757f1cc39f488c9d1499c39b6e66d109757151067bf9`.
