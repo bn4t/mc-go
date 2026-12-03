@@ -1554,6 +1554,11 @@ Login checks profile bans, whitelist membership, IP bans and capacity in
 that order.
 Offline IPv4 Login encodes custom reasons as literal strings and omitted
 reasons as the default translation. IP-ban file writes preserve omission.
+IPv6 bans resolve the numeric endpoint from the TCP address. They save
+bare canonical addresses and load older bracketed rows into the same
+index. Go denies a fresh connection from this index and accepts either
+literal spelling for a pardon. Java 26.2's measured reconnect and pardon
+behavior differs for IPv6.
 The server rebuilds its membership indexes from the persisted whitelist
 rows whenever they change. Startup reads `white-list` from the configured
 properties. The whitelist commands serialize flag changes and write the

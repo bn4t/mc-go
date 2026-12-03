@@ -640,6 +640,11 @@ name from `usercache.json` or a previously admitted player with `/ban` and
 `/whitelist add`. These commands use the resolved profile UUID and name.
 For an unseen name they derive and cache the lowercase offline profile.
 Login continues to derive its offline UUID from the exact spelling entered.
+For IPv6, `ban-ip <player>` stores the bare address and disconnects the
+player. Go enforces that address on reconnect and accepts both `::1` and
+`[::1]` forms with `pardon-ip`. Java 26.2's measured IPv6 reconnect admits
+the banned address and its pardon command rejects both literals. Existing
+Go bracketed rows continue to work when loaded.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled

@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -305,7 +307,13 @@ func (s *Server) runPardonIP(player string, args []string) reply {
 	}
 	ip := args[0]
 	if !isIPArg(ip) {
-		return componentReply(commandError("commands.pardonip.invalid"))
+		// Java rejects literal IPv6 pardons. Go accepts both spellings
+		// here so an enforced IPv6 player-name ban can be removed.
+		key, ok := canonicalIPv6BanKey(ip)
+		if !ok {
+			return componentReply(commandError("commands.pardonip.invalid"))
+		}
+		ip = key
 	}
 	s.banMu.Lock()
 	_, was := s.bannedIPs[ip]
@@ -344,11 +352,31 @@ func isIPArg(tok string) bool {
 	return true
 }
 
+// canonicalIPv6BanKey also accepts the bracketed keys saved by earlier
+// mc-go versions. IPv4 and mapped IPv4 keep their separate grammar.
+func canonicalIPv6BanKey(key string) (string, bool) {
+	if strings.HasPrefix(key, "[") && strings.HasSuffix(key, "]") {
+		key = key[1 : len(key)-1]
+	}
+	addr, err := netip.ParseAddr(key)
+	if err != nil || !addr.Is6() || addr.Is4In6() {
+		return "", false
+	}
+	return addr.String(), true
+}
+
 // sessionIP is the numeric host part of the client's remote address.
 func sessionIP(sess *Session) string {
-	addr := sess.conn.RemoteAddr().String()
+	remote := sess.conn.RemoteAddr()
+	if tcp, ok := remote.(*net.TCPAddr); ok {
+		return tcp.AddrPort().Addr().Unmap().String()
+	}
+	addr := remote.String()
 	if i := strings.LastIndex(addr, ":"); i >= 0 {
-		return addr[:i]
+		addr = addr[:i]
+	}
+	if key, ok := canonicalIPv6BanKey(addr); ok {
+		return key
 	}
 	return addr
 }

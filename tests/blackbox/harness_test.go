@@ -292,6 +292,13 @@ func vanillaConsole(t *testing.T, jar string, port int, extra, files map[string]
 // vanillaConsoleExisting starts a server from its existing configuration and world.
 func vanillaConsoleExisting(t *testing.T, jar string, port int, dir string) (addr string, say func(string), wait func() int) {
 	t.Helper()
+	addr = fmt.Sprintf("127.0.0.1:%d", port)
+	say, wait = vanillaConsoleExistingAt(t, jar, addr, dir)
+	return addr, say, wait
+}
+
+func vanillaConsoleExistingAt(t *testing.T, jar, addr, dir string) (say func(string), wait func() int) {
+	t.Helper()
 	cmd := exec.Command("java", "-jar", jar, "--nogui")
 	cmd.Dir = dir
 	log, err := os.Create(filepath.Join(dir, "vanilla.log"))
@@ -329,7 +336,6 @@ func vanillaConsoleExisting(t *testing.T, jar string, port int, dir string) (add
 		}
 	})
 
-	addr = fmt.Sprintf("127.0.0.1:%d", port)
 	deadline := time.Now().Add(90 * time.Second)
 	ready := false
 	for time.Now().Before(deadline) {
@@ -368,7 +374,7 @@ func vanillaConsoleExisting(t *testing.T, jar string, port int, dir string) (add
 			return -1
 		}
 	}
-	return addr, say, wait
+	return say, wait
 }
 
 // startVanillaInDir is startVanillaCfgFiles with the working directory

@@ -95,6 +95,9 @@ the documentation in the same change as the behavior it describes.
       literal Login reason at both occupancy levels.
       `TestOfflineJavaIPv4BanReasonParity` checks custom and omitted IPv4
       reasons with either whitelist setting and through admin file writes.
+      `TestIPv6CanonicalBans` checks the native bare-address format and Go
+      enforcement across restart, including legacy bracketed rows. Go keeps
+      IPv6 bans effective and supports either literal spelling for pardon.
       `TestJavaLoginBanExpiryParity` checks expired and permanent profile
       and IPv4 bans at Login and the unchanged persisted files.
       `TestInitialConfigurationIPv4BanParity` and `TestHeldConfigurationIPv4BanParity`
@@ -26023,7 +26026,7 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 
 ## Slice — resolve offline Java ban and whitelist additions by profile (2026-12-03)
 
-- **Measured** Java 26.2 resolves seeded and admitted names case-insensitively for `/ban` and `/whitelist add`. Its feedback and saved entries use the resolved name and UUID. For unseen mixed-case targets it uses a lowercase offline identity and writes a cache entry before reporting success. Unchanged Go derives the entered name's UUID when there is no exact attribute match in the session list.
+- **Measured** Java 26.2 resolves seeded and admitted names case-insensitively for `/ban` and `/whitelist add`. Its feedback and saved entries use the resolved name and UUID. For unseen mixed-case targets it uses a lowercase offline identity and writes a cache entry before reporting success. Unchanged Go derives the entered name's UUID when there is no exact session name match.
 - **Implemented** Resolve these two commands through an offline profile cache for admitted 26.2 Java operators. Use UUID membership for the resolved operation. Remember profiles at first Play admission, persist on a command miss and at shutdown, and preserve case-sensitive Login identity.
 - **Pinned** `TestJavaAdminProfileResolutionParity` verifies seeded aliases, generated profiles, live and departed identities, command components, exact UUID admission, and the saved cache and policy. It and seven related blackbox tests passed under race. Eight server controls passed under race and default vet passed for the affected packages.
 
@@ -26039,4 +26042,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=3m \
   -run '^TestJavaAdminProfileResolutionParity$'
+```
+
+## Slice — store IPv6 bans in Java's address format (2026-12-03)
+
+- **Measured** A Java 26.2 operator banning a live IPv6 player by name disconnects that player and saves a bare `::1` address. It admitted fresh IPv6 connections after closure, including from a seeded bare row. Java rejected both IPv6 literal pardon forms. Earlier Go wrote brackets around the address, enforced its own rows and ignored the bare native rows.
+- **Implemented** Write a canonical bare IPv6 key when banning a connected player. Read legacy bracketed addresses and native bare addresses through the same index. Keep the Go reconnect check effective and accept both IPv6 spellings for pardon so the rule can be removed.
+- **Pinned** `TestIPv6CanonicalBans` verifies the saved key, typed disconnect, reconnect refusal, restart, bare and bracketed seed forms, both pardons and healthy post-pardon Play. `TestIPv6PardonAddressBehavior` compares Java's two literal rejections with Go's pardons and checks successful IPv4 controls on both. Both passed under race.
+
+The named-ban and reconnect observations are under
+`/workspace/mcgo-tools/ipv6-ban-probe.t9mifM`, Java raw manifest SHA-256
+`e3becd6506282411cc2ea44656e12f150d06091393d22c50f3e934e39a8be043`.
+Pardon observations and the candidate are under
+`/workspace/mcgo-tools/ipv6-ban-canonical.YTE1Qn`, raw manifest SHA-256
+`c233dd5adc073e9bf8506d4494a14279d29541cb8e7c8172d01bab75a71812a8`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestIPv6(CanonicalBans|PardonAddressBehavior)$'
 ```

@@ -142,6 +142,9 @@ func (s *Server) LoadAdminFiles() error {
 		bans[i].expiry = adminBanExpiry(bans[i].Expires)
 	}
 	for i := range ips {
+		if key, ok := canonicalIPv6BanKey(ips[i].IP); ok {
+			ips[i].IP = key
+		}
 		ips[i].expiry = adminBanExpiry(ips[i].Expires)
 	}
 	s.banMu.Lock()
