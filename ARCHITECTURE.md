@@ -639,7 +639,8 @@ rotation queries and each actor's block edits on every viewer's stream.
 The mixed cohort uses a block with distinct wire IDs to check both client
 projections. Each round waits for the block update published by the
 simulation tick. The goal log records throughput and per-kind latency on
-one and four cores.
+one and four cores, including paired runs of a scratch 16-client mixed
+cohort with the same warmed-window and delivery checks.
 
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes

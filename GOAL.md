@@ -57,7 +57,7 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed its four-core run. Repeated larger-cohort measurements and additional normal terrain profiles remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. Larger or longer sustained workloads and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
@@ -25272,6 +25272,27 @@ overlay and `build.sh` and `run.sh` are under
 `/workspace/mcgo-tools/sustained-mixed16.bfQdHM`. The run is in `p4.8wBfMQ`,
 report manifest SHA-256
 `3ce4651ae311d2139ec6fcd48c0735e042611bd4b5f8839da8157dabdc14dfde`.
+
+Three subsequent pairs used the same binary and workload in fresh processes,
+alternating which core setting ran first. Each run verified all 15,360
+logical operations and 24,576 ordered block updates. Four-core throughput
+changed by +9.64%, −6.46% and +6.93% within the three pairs. The sample
+ranges overlap, and the run medians were 2,995.23 operations/s on one core
+and 2,934.09 on four. Block-edit p99 fell in all three pairs.
+
+| Median of three runs | One core | Four cores |
+| --- | ---: | ---: |
+| Process CPU | 6.128 s | 9.294 s |
+| Peak RSS | 187.344 MiB | 181.934 MiB |
+| Ping p99 | 60.470 ms | 39.281 ms |
+| Rotation query p99 | 14.066 ms | 19.072 ms |
+| Block edit p99 | 171.506 ms | 74.257 ms |
+
+The cgroup recorded zero throttling in 442 quota periods. A short world-test
+process appeared between the first pair's two runs. The paired runner,
+all six receipts and per-case percentiles are in `paired.KitRQv` under the
+same fixture directory, report manifest SHA-256
+`e7b431838e2c776a8063792abd60d357fe8323bab3dd5dffd50be906e5a0c116`.
 
 ## Slice — load and merge regions with an unpadded final sector (2026-12-03)
 
