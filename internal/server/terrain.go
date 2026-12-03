@@ -107,6 +107,9 @@ func (t *terrainSource) prefetch(keys [][2]int32) {
 		}
 	}
 	t.tmu.Unlock()
+	if len(todo) == 0 {
+		return
+	}
 	var wg sync.WaitGroup
 	next := make(chan [2]int32)
 	for i := 0; i < min(t.workers, len(todo)); i++ {

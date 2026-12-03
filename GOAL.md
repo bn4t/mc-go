@@ -24172,3 +24172,38 @@ go test -buildvcs=false -c -o "$bench_bin" ./internal/worldgen
 GOMAXPROCS=4 "$bench_bin" -test.run '^$' -test.bench '^BenchmarkZoomBiome$' \
   -test.cpu 1,4 -test.benchtime 500ms -test.benchmem -test.count=1 -test.timeout=2m
 ```
+
+## Slice — skip worker setup for warm terrain requests (2026-12-03)
+
+- **Measured** Six fresh pairs compared `1a29bc35ba0c6f457857a3ceb544c0247ce81bcc` with an early return using the same 49-column request, half resident and half pruned. The runs used Go 1.27.3 on the four-CPU AMD EPYC 9V74 host with native tests and builds idle.
+- **Implemented** Return after the cache scan when no column needs generation. Requests with pending columns allocate and run the worker queue.
+- **Pinned** All 24 paired comparisons improved. Allocations dropped from 128 bytes and two allocations to zero per call in every serial and parallel run. The integrated normal world save/reload passed, and the four-client cold-window check kept the previous digest across all 196 bodies.
+
+| Workload | Cores | Baseline (ns/op) | Candidate (ns/op) | Paired median change |
+| --- | ---: | ---: | ---: | ---: |
+| Serial | 1 | 587.35 | 498.00 | −14.59% |
+| Serial | 4 | 627.30 | 496.70 | −19.51% |
+| Parallel | 1 | 648.60 | 504.95 | −22.26% |
+| Parallel | 4 | 649.20 | 540.95 | −17.79% |
+
+The timings cover the cache scan and worker setup for warm requests.
+The candidate `internal/server/terrain.go` SHA-256 was
+`af8802f0c32413f36508d25359503fbf1251181fef4618a4e1431acded80e929`.
+The shared benchmark fixture SHA-256 was
+`0f78308992705f9789bbc3c8cc650eed1d15e58fe9273a2fa70903fe8d10171c`.
+The timing summary SHA-256 was
+`0ea11f5af12ba3be2e4ca0cfe2a9d963799c5364cfb1ec2f63c8b8dd4f90de48`.
+The paired receipts are under
+`/workspace/mcgo-tools/warm-terrain-prefetch.0PLmFd/timing.h6SCv6`.
+
+Export the baseline and copy the same
+`internal/server/terrain_prefetch_bench_test.go` into that tree. Build each
+benchmark before timing. Alternate revision order and reverse core order
+in every second pair.
+
+```sh
+bench_bin="$(mktemp -d)/server.test"
+go test -buildvcs=false -c -o "$bench_bin" ./internal/server
+GOMAXPROCS=4 "$bench_bin" -test.run '^$' -test.bench '^BenchmarkTerrainPrefetchWarmHalo$' \
+  -test.cpu 1,4 -test.benchtime 400ms -test.benchmem -test.count=1 -test.timeout=2m
+```

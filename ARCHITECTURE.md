@@ -50,6 +50,8 @@ synchronized transport accounting.
 Terrain prefetch workers can read the same cached structure start from
 neighboring columns. Each start computes and publishes its bounds once, so
 the workers can share the immutable result while generating separate columns.
+Prefetch returns after its cache scan when every requested column is either
+resident or pruned, before allocating the worker queue.
 
 Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or
