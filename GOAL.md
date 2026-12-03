@@ -85,6 +85,8 @@ the documentation in the same change as the behavior it describes.
       at full capacity with the whitelist active.
       `TestHeldConfigurationWhitelistParity` checks current membership and
       the configured operator UUID when a held connection returns to Play.
+      `TestHeldConfigurationProfileBanParity` checks literal and default
+      profile bans at the same held return boundary.
       `TestInitialConfigurationProfileBanParity` checks the profile ban,
       translated and custom reasons, and its precedence at initial Finish.
       `TestEarlyProfileBanRestartParity` checks the Login reasons and their
@@ -25347,9 +25349,9 @@ whitelist, capacity, Login-body and command Transfer controls. The combined
 archive also passed build, both vet modes and both blackbox compile modes.
 Its receipts are under `/workspace/mcgo-tools/integrated-profile-ban.sF3ERR`,
 manifest SHA-256 `f24bbfa2a89c7fcbdc5c7eeedda68b100f755531af8b3e00c9c9da8bb6af2e9e`.
-The scope is profile bans during initial admission. Held Configuration,
-active-player kick behavior, IP bans and native UUID membership have separate
-coverage requirements.
+This slice covers initial admission. The held profile-ban slice verifies
+the return boundary. Active-player kick behavior, IP bans and native UUID
+membership have separate coverage requirements.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -25543,4 +25545,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestHeldConfigurationWhitelistParity$'
+```
+
+## Slice — check profile bans when a held connection returns to Play (2026-12-03)
+
+- **Measured** Java 26.2 kept the held connection active through a Configuration keepalive after the operator's typed ban receipt. After Finish acknowledgment, it sent Play Disconnect first and closed. The literal ban used its string argument and the default used its nested translation. Unchanged Go returned both profiles to Play. Both endpoints rejected their subsequent fresh Logins and returned the unbanned control to Play.
+- **Implemented** Check the existing typed profile-ban reason in the shared Finish acknowledgment gate before whitelist and capacity. The return uses the same rejection packet and cleanup path as initial Play admission.
+- **Pinned** `TestHeldConfigurationProfileBanParity` checks the control and both ban reasons, the saved literal and omitted default fields, exact disconnect and EOF, and independent fresh Login refusals. It passed under race alongside the held whitelist and initial profile-ban controls. Build, both vet modes and both blackbox compile modes passed on the current archive.
+
+The exact comparison is under `/workspace/mcgo-tools/held-ban-finish.40ov9k`.
+The baseline log SHA-256 was `7e2cdfabe72602991820812653deaf800ea1bbb2f43736f43569556d5517ea46`.
+The candidate log SHA-256 was `a9b5769946a3244d316e587001d4f9530ef1a77ee761b3180cf14981f0d61891`.
+The build receipts are under `/workspace/mcgo-tools/integrated-held-ban.bueW5J`,
+manifest SHA-256 `1cc3a1828c5ba75deb3e591dc0cb807c26dc7dda09ae2a59e0d9e0c18f5efdcd`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestHeldConfigurationProfileBanParity$'
 ```

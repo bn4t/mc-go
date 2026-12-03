@@ -177,11 +177,9 @@ func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration
 			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
 			return
 		}
-		if reentry == nil {
-			if reason, banned := s.profileBanDisconnect(sess.getName()); banned {
-				disconnectReason = reason
-				return
-			}
+		if reason, banned := s.profileBanDisconnect(sess.getName()); banned {
+			disconnectReason = reason
+			return
 		}
 		if !s.whitelistAllows(&sess.playerRecord, true) {
 			disconnectReason = translatable(notWhitelistedTranslation)

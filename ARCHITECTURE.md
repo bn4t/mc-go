@@ -1550,8 +1550,8 @@ authentication when an exception exists. The simulation owner checks
 A server-triggered Configuration hold releases the slot with Play presence
 when it queues Start. The reader still waits for the client's Start
 acknowledgment before entering Configuration. It asks the simulation owner
-to recheck the whitelist and reserve again after the client acknowledges
-Finish, before preparing a new Play body.
+to recheck profile bans and the whitelist, then reserve again after the
+client acknowledges Finish and before preparing a new Play body.
 UDP Query reads an immutable list of committed Java players in
 admission order. Basic and Full count that list, and Full emits the names.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal
