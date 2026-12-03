@@ -25746,3 +25746,15 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(JavaBanIPCommandReasonParity|OfflineJavaIPv4BanReasonParity|AdminFilesParity)$'
 ```
+
+## Slice — synchronize utility command comparisons with packet receipts (2026-12-03)
+
+- **Measured** The unmodified utility fixture races on its capture limit. It reported 20 command differences on exact `77bb182`; earlier runs showed 19. The captures used fixed delays and could begin before Play was ready.
+- **Implemented** Give the fixture one reader and writer. Wait for admitted Play, then read each existing command's events through a unique decoded Disguised Chat marker. Keep the structured System Chat, raw Difficulty and Disguised Chat comparisons and require a positive response for each command.
+- **Pinned** All 34 commands matched under race with the fixture change alone. Default and tagged vet and tagged compilation passed. The baseline and candidate logs are under `/workspace/mcgo-tools/util-command-fixture.WjZAcg`. The candidate log SHA-256 is `16a40f6059ce6b7c284accfff50051d94c6e63160f926171e60d72be962c278c`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race ./tests/blackbox -count=1 -timeout=5m -run '^TestUtilCommandParity$'
+```
