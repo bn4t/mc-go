@@ -623,7 +623,8 @@ Offline 26.2 Java connections use the profile UUID for profile bans and
 whitelist membership at Login and when entering Play. A matching configured
 operator UUID passes the whitelist checks. The `white-list` property sets
 admission policy at startup. `/whitelist on` and `/whitelist off` save the
-new value in the configured properties file. When the whitelist is active,
+new value in the configured properties file. `/whitelist list` follows
+Java's UUID-based ordering. When the whitelist is active,
 offline 26.2 Login checks profile bans, whitelist membership, IP bans, and
 capacity in that order. Offline 26.2 IPv4 refusals use literal custom text
 or the translated default when the saved ban omits its reason. The

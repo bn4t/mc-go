@@ -25938,3 +25938,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaActiveIPv4BanParity|JavaActiveProfileBanParity|RCONActiveIPv4BanParity|JavaActiveWhitelistParity)$'
 ```
+
+## Slice — order whitelist names as Java reports them (2026-12-03)
+
+- **Measured** With three profiles seeded in Zed, Cato, Ada order, Java 26.2 reports Cato, Ada, Zed. Unchanged Go reports Ada, Cato, Zed. Both produce the same typed count and name arguments for a single profile.
+- **Implemented** Snapshot the whitelist rows and use the existing UUID ordering helper for display. Build the typed reply after releasing the admin lock.
+- **Pinned** `TestJavaWhitelistListParity` checks byte-identical System Chat packets for one and three profiles, exact saved whitelist bytes, and operator command and Pong receipts. The identity and utility controls passed alongside it under race. Build, both vet modes and tagged compilation passed.
+
+The baseline and candidate receipts are under
+`/workspace/mcgo-tools/java-whitelist-list.a80jxi`, candidate manifest SHA-256
+`edc4a1fb2d744556c06a872f6bec6401c189da765ec52385d459cba22afab408`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaWhitelistListParity|JavaWhitelistIdentityParity|UtilCommandParity)$'
+```

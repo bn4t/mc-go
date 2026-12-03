@@ -189,14 +189,19 @@ func (s *Server) runWhitelist(player string, args []string) reply {
 		return opsEchoReply(translatable("commands.whitelist.disabled"))
 	case "list":
 		s.banMu.Lock()
-		names := make([]string, 0, len(s.whitelisted))
-		for n := range s.whitelisted {
-			names = append(names, n)
-		}
+		rows := append([]adminWLEntry(nil), s.whitelistList...)
 		s.banMu.Unlock()
-		sort.Strings(names)
-		if len(names) == 0 {
+		if len(rows) == 0 {
 			return componentReply(translatable("commands.whitelist.none"))
+		}
+		adminFilesOrder(rows, func(row adminWLEntry) string { return row.UUID })
+		names := make([]string, 0, len(rows))
+		seen := make(map[string]bool, len(rows))
+		for _, row := range rows {
+			if !seen[row.Name] {
+				names = append(names, row.Name)
+				seen[row.Name] = true
+			}
 		}
 		// The names arg rides the with list as a compound so the int
 		// count serializes as the {"":n} form vanilla's NBT codec
