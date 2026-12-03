@@ -25473,6 +25473,11 @@ The committed archive passed build, default and tagged vet and compilation,
 and the protocol, NBT, conformance and API tests. Its receipts are under
 `/workspace/mcgo-tools/current-static.yptWd9`, manifest SHA-256
 `111e05f68baa2abe44f53c5d9fbad5a67abb223c0fc2040618351ec123ace94b`.
+The same archive passed all four `server` package tests under race, including
+the separate public Go modules for avatar lifecycle and world access across
+775 and 776. Those results are under
+`/workspace/mcgo-tools/public-runtime-audit.RoJc1l`, manifest SHA-256
+`8ac6b7135d3e1c51238f57579cccba0d350aa76c3425fbb35eb0114b84079296`.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
