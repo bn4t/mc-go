@@ -635,7 +635,11 @@ or RCON operator issuing `ban-ip` on a connected address sends the
 address-banned Play Disconnect to the affected connections. With
 `enforce-whitelist=true`, enabling or reloading the whitelist or removing
 an entry disconnects connected Play players absent from the current list,
-including unlisted operators.
+including unlisted operators. An admitted offline 26.2 operator can use a
+name from `usercache.json` or a previously admitted player with `/ban` and
+`/whitelist add`. These commands use the resolved profile UUID and name.
+For an unseen name they derive and cache the lowercase offline profile.
+Login continues to derive its offline UUID from the exact spelling entered.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled

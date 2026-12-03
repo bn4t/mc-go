@@ -323,6 +323,8 @@ type Server struct {
 	ops     map[string]int
 	opsList []adminOpEntry
 
+	adminProfiles adminProfileCache
+
 	// banMu guards ban and whitelist indexes and their persisted list order.
 	banMu                sync.Mutex
 	bannedNames          map[string]profileBanReason

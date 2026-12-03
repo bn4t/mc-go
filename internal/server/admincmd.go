@@ -151,36 +151,45 @@ func (s *Server) runBan(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
-	name := args[0]
-	// GameProfileArgument resolves to the profile's canonical name —
-	// an online player's session name, the typed literal otherwise.
-	target := s.findSessionByName(name)
-	if target != nil {
-		name = target.getName()
+	issuer := s.findSessionByName(player)
+	profile, resolved := s.resolveOfflineAdminProfile(issuer, args[0])
+	var target *Session
+	if resolved {
+		for _, sess := range s.statusPlayers {
+			if DashUUID(sess.getUUID()) == profile.UUID {
+				target = sess
+				break
+			}
+		}
+	} else {
+		target = s.findSessionByName(args[0])
+		name := args[0]
+		if target != nil {
+			name = target.getName()
+		}
+		profile = offlineAdminProfile(name)
 	}
 	var reasonArg any = translatable(defaultProfileBanTranslation)
-	ban := profileBanReason{useDefault: true}
 	var persistedReason *string
 	if len(args) > 1 {
-		ban = profileBanReason{text: strings.Join(args[1:], " ")}
-		persistedReason = &ban.text
-		reasonArg = ban.text
+		text := strings.Join(args[1:], " ")
+		persistedReason = &text
+		reasonArg = text
 	}
 	s.banMu.Lock()
-	if s.bannedNames == nil {
-		s.bannedNames = map[string]profileBanReason{}
+	_, dup := s.bannedNames[profile.Name]
+	if resolved {
+		_, dup = s.bannedUUIDs[profile.UUID]
 	}
-	_, dup := s.bannedNames[name]
 	if !dup {
-		s.bannedNames[name] = ban
-		s.banListAdd(name, persistedReason, player)
+		s.banListAdd(profile, persistedReason, player)
 	}
 	s.banMu.Unlock()
 	if dup {
 		return componentReply(commandError("commands.ban.failed"))
 	}
-	out := opsEchoReply(translatable("commands.ban.success", name, reasonArg))
-	if issuer := s.findSessionByName(player); issuer != nil {
+	out := opsEchoReply(translatable("commands.ban.success", profile.Name, reasonArg))
+	if issuer != nil {
 		// A player banning their own profile receives feedback before the
 		// disconnect packet seals their outbound queue.
 		s.sendReply(issuer, out)

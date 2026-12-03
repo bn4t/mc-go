@@ -166,6 +166,9 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 		return
 	}
 	s.supersedePlayerSavesOwned(p)
+	if !p.admitted && p.java != nil && s.usesOfflineUUIDAdmission(p.java.ver.Protocol) {
+		s.rememberAdmittedAdminProfile(p.java)
+	}
 	p.admitted = true
 	p.active.Store(true)
 	if p.java != nil {

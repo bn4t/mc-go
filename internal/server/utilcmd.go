@@ -215,24 +215,30 @@ func (s *Server) runWhitelist(player string, args []string) reply {
 		if len(args) > 2 {
 			return errToken("command.unknown.argument", 3)
 		}
-		name := args[1]
-		if sess := s.findSessionByName(name); sess != nil {
-			name = sess.getName()
-		}
-		s.banMu.Lock()
-		has := s.whitelisted[name]
 		if args[0] == "add" {
-			s.whitelistAdd(name)
-		} else {
-			s.whitelistRemove(name)
-		}
-		s.banMu.Unlock()
-		if args[0] == "add" {
+			profile, resolved := s.resolveOfflineAdminProfile(s.findSessionByName(player), args[1])
+			if !resolved {
+				profile = offlineAdminProfile(s.opName(args[1]))
+			}
+			s.banMu.Lock()
+			has := s.whitelisted[profile.Name]
+			if resolved {
+				_, has = s.whitelistedUUIDs[profile.UUID]
+			}
+			if !has {
+				s.whitelistAdd(profile)
+			}
+			s.banMu.Unlock()
 			if has {
 				return componentReply(commandError("commands.whitelist.add.failed"))
 			}
-			return opsEchoReply(translatable("commands.whitelist.add.success", name))
+			return opsEchoReply(translatable("commands.whitelist.add.success", profile.Name))
 		}
+		name := s.opName(args[1])
+		s.banMu.Lock()
+		has := s.whitelisted[name]
+		s.whitelistRemove(name)
+		s.banMu.Unlock()
 		if !has {
 			return componentReply(commandError("commands.whitelist.remove.failed"))
 		}

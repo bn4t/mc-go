@@ -1,0 +1,215 @@
+package server
+
+import (
+	"cmp"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const adminProfileCacheFile = "usercache.json"
+
+type adminProfile struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+}
+
+func offlineAdminProfile(name string) adminProfile {
+	return adminProfile{UUID: DashUUID(offlineUUID(name)), Name: name}
+}
+
+type cachedAdminProfile struct {
+	adminProfile
+	ExpiresOn string `json:"expiresOn"`
+	expiry    time.Time
+	order     uint64
+}
+
+// adminProfileCache keeps offline command resolution independent of Login's
+// case-sensitive identity. Admissions update memory only. Commands that
+// generate a profile and graceful shutdown persist the cached rows.
+type adminProfileCache struct {
+	mu       sync.Mutex
+	profiles map[string]cachedAdminProfile // UUID
+	names    map[string]string             // folded name to UUID
+	order    uint64
+	dirty    bool
+	canSave  bool
+}
+
+func (s *Server) loadAdminProfiles() {
+	cache := &s.adminProfiles
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	rows, err := readAdminProfiles(filepath.Join(s.ServerDir, adminProfileCacheFile))
+	if err != nil {
+		cache.canSave = false
+		log.Printf("read admin profiles: %v", err)
+		return
+	}
+	cache.profiles = make(map[string]cachedAdminProfile, len(rows))
+	cache.names = make(map[string]string, len(rows))
+	cache.dirty, cache.canSave = false, true
+	for i := len(rows) - 1; i >= 0; i-- {
+		cache.put(rows[i])
+	}
+}
+
+func readAdminProfiles(path string) ([]cachedAdminProfile, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rows []cachedAdminProfile
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	for i := range rows {
+		row := &rows[i]
+		id, err := hex.DecodeString(strings.ReplaceAll(row.UUID, "-", ""))
+		if err != nil || len(id) != 16 || !validAdminProfileName(row.Name) {
+			return nil, fmt.Errorf("%s: invalid profile row %d", path, i+1)
+		}
+		row.UUID = DashUUID([16]byte(id))
+		row.expiry, err = time.Parse(adminTimeLayout, row.ExpiresOn)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return rows, nil
+}
+
+func validAdminProfileName(name string) bool {
+	if len(name) == 0 || len(name) > 16 {
+		return false
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *adminProfileCache) put(row cachedAdminProfile) {
+	if c.profiles == nil {
+		c.profiles = make(map[string]cachedAdminProfile)
+		c.names = make(map[string]string)
+	}
+	name := strings.ToLower(row.Name)
+	if previous, ok := c.profiles[row.UUID]; ok {
+		priorName := strings.ToLower(previous.Name)
+		if priorName != name && c.names[priorName] == row.UUID {
+			delete(c.names, priorName)
+		}
+	}
+	c.order++
+	row.order = c.order
+	c.profiles[row.UUID] = row
+	c.names[name] = row.UUID
+}
+
+func (c *adminProfileCache) remember(profile adminProfile, now time.Time) {
+	expiry := now.AddDate(0, 1, 0)
+	if expiry.Day() != now.Day() {
+		expiry = expiry.AddDate(0, 0, -expiry.Day())
+	}
+	c.put(cachedAdminProfile{adminProfile: profile, ExpiresOn: adminStamp(expiry), expiry: expiry})
+	c.dirty = true
+}
+
+func (s *Server) rememberAdmittedAdminProfile(sess *Session) {
+	identity := sess.playerRecord.profile()
+	if !validAdminProfileName(identity.Name) {
+		return
+	}
+	profile := adminProfile{UUID: DashUUID(identity.UUID), Name: identity.Name}
+	cache := &s.adminProfiles
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	now := time.Now()
+	row := cache.profiles[cache.names[strings.ToLower(identity.Name)]]
+	if row.adminProfile != profile || !now.Before(row.expiry) {
+		cache.remember(profile, now)
+	}
+}
+
+func (s *Server) resolveOfflineAdminProfile(issuer *Session, name string) (adminProfile, bool) {
+	if issuer == nil || !issuer.active.Load() || !s.usesOfflineUUIDAdmission(issuer.ver.Protocol) || !validAdminProfileName(name) {
+		return adminProfile{}, false
+	}
+	if target := s.findSessionByName(name); target != nil && target.ver.Protocol != ProtocolVersion {
+		return adminProfile{}, false
+	}
+	key := strings.ToLower(name)
+	cache := &s.adminProfiles
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	now := time.Now()
+	if row, ok := cache.profiles[cache.names[key]]; ok {
+		if now.Before(row.expiry) {
+			cache.order++
+			row.order = cache.order
+			cache.profiles[row.UUID] = row
+			return row.adminProfile, true
+		}
+		delete(cache.profiles, row.UUID)
+		delete(cache.names, key)
+	}
+	profile := offlineAdminProfile(key)
+	cache.remember(profile, now)
+	cache.save(s.ServerDir)
+	return profile, true
+}
+
+func (s *Server) saveAdminProfiles() {
+	cache := &s.adminProfiles
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cache.save(s.ServerDir)
+}
+
+// save replaces the optional cache as one file. Any failed write leaves
+// both the previous file and the in-memory profiles available.
+func (c *adminProfileCache) save(dir string) {
+	if !c.dirty || !c.canSave || dir == "" {
+		return
+	}
+	rows := make([]cachedAdminProfile, 0, len(c.profiles))
+	for _, row := range c.profiles {
+		rows = append(rows, row)
+	}
+	slices.SortFunc(rows, func(a, b cachedAdminProfile) int { return cmp.Compare(b.order, a.order) })
+	if err := replaceAdminProfileCache(dir, rows); err != nil {
+		log.Printf("write admin profiles: %v", err)
+		return
+	}
+	c.dirty = false
+}
+
+func replaceAdminProfileCache(dir string, rows []cachedAdminProfile) error {
+	f, err := os.CreateTemp(dir, ".usercache-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	writeErr := json.NewEncoder(f).Encode(rows)
+	closeErr := f.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, adminProfileCacheFile))
+}

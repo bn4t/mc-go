@@ -83,6 +83,8 @@ the documentation in the same change as the behavior it describes.
       and configured operator UUID at initial Finish acknowledgment.
       `TestJavaWhitelistIdentityParity` checks offline 26.2 UUID membership
       and the configured operator UUID through Login and initial Play.
+      `TestJavaAdminProfileResolutionParity` covers cached, live, departed
+      and unseen profiles for offline Java operator ban and whitelist add.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
       the settings persisted by the on and off commands.
       `TestJavaActiveWhitelistParity` checks live enable, remove and reload
@@ -26017,4 +26019,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaConfigurationPackResponseAfterFinishParity|JavaConfigurationPackResponseBoundsParity|ConfigurationFinishBodyParity|InitialConfigurationIPv4BanParity)$'
+```
+
+## Slice — resolve offline Java ban and whitelist additions by profile (2026-12-03)
+
+- **Measured** Java 26.2 resolves seeded and admitted names case-insensitively for `/ban` and `/whitelist add`. Its feedback and saved entries use the resolved name and UUID. For unseen mixed-case targets it uses a lowercase offline identity and writes a cache entry before reporting success. Unchanged Go derives the entered name's UUID when there is no exact attribute match in the session list.
+- **Implemented** Resolve these two commands through an offline profile cache for admitted 26.2 Java operators. Use UUID membership for the resolved operation. Remember profiles at first Play admission, persist on a command miss and at shutdown, and preserve case-sensitive Login identity.
+- **Pinned** `TestJavaAdminProfileResolutionParity` verifies seeded aliases, generated profiles, live and departed identities, command components, exact UUID admission, and the saved cache and policy. It and seven related blackbox tests passed under race. Eight server controls passed under race and default vet passed for the affected packages.
+
+The unchanged observations are under `/workspace/mcgo-tools/java-admin-profile-resolution.YY7tva`.
+The exact `c5cf372` candidate and verification are under
+`/workspace/mcgo-tools/java-admin-profile-candidate.QJMEwb`, log manifest SHA-256
+`06a96ed566723f7faf5bfe473ca623453fe83288a60485135b459c45d075dfad`.
+Cache age refresh, collisions, ordering and scale, month-boundary behavior,
+and online account resolution remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=3m \
+  -run '^TestJavaAdminProfileResolutionParity$'
 ```

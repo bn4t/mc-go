@@ -420,6 +420,7 @@ func (s *Server) Shutdown(reason string) {
 		s.closeAllWorldviewsOwned()
 		s.retireAvatarsOwned("Server closed")
 	})
+	s.saveAdminProfiles()
 	// Admitted saves own detached values and must finish even after cancellation.
 	// Disconnect cleanup may have submitted its last data save during shutdown;
 	// connections have now joined. Read the latest receipts under ownership and

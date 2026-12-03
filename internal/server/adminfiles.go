@@ -24,10 +24,7 @@ type adminOpEntry struct {
 	BypassesPlayerLimit bool   `json:"bypassesPlayerLimit"`
 }
 
-type adminWLEntry struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
-}
+type adminWLEntry = adminProfile
 
 type adminBanEntry struct {
 	UUID    string  `json:"uuid"`
@@ -154,6 +151,9 @@ func (s *Server) LoadAdminFiles() error {
 	s.ipBansList = ips
 	s.rebuildIPBans()
 	s.banMu.Unlock()
+	if !s.OnlineMode {
+		s.loadAdminProfiles()
+	}
 	return nil
 }
 
@@ -222,15 +222,8 @@ func (s *Server) opListDel(name string) {
 }
 
 // whitelistAdd/whitelistRemove keep list and map together (banMu held).
-func (s *Server) whitelistAdd(name string) {
-	for _, e := range s.whitelistList {
-		if e.Name == name {
-			return
-		}
-	}
-	s.setWhitelistEntries(append(s.whitelistList, adminWLEntry{
-		UUID: DashUUID(offlineUUID(name)), Name: name,
-	}))
+func (s *Server) whitelistAdd(profile adminProfile) {
+	s.setWhitelistEntries(append(s.whitelistList, profile))
 	out := append([]adminWLEntry(nil), s.whitelistList...)
 	adminFilesOrder(out, func(e adminWLEntry) string { return e.UUID })
 	s.writeAdminFile("whitelist.json", out)
@@ -268,15 +261,10 @@ func (s *Server) reloadWhitelist() {
 }
 
 // banListAdd and banListDel update the ordered profile-ban rows under banMu.
-func (s *Server) banListAdd(name string, reason *string, source string) {
-	for _, e := range s.bansList {
-		if e.Name == name {
-			return
-		}
-	}
+func (s *Server) banListAdd(profile adminProfile, reason *string, source string) {
 	s.bansList = append(s.bansList, adminBanEntry{
-		UUID:    DashUUID(offlineUUID(name)),
-		Name:    name,
+		UUID:    profile.UUID,
+		Name:    profile.Name,
 		Created: adminStamp(time.Now()),
 		Source:  source,
 		Expires: "forever",
