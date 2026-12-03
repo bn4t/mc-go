@@ -97,7 +97,8 @@ the documentation in the same change as the behavior it describes.
       covers Play cookie storage and correlated scripted responses.
       `TestHeldConfigurationCookieExchange` and `TestInitialConfigurationCookieExchange`
       cover both 26.2 Configuration exchanges. `TestLoginCookieExchange`
-      covers the Login request and correlated result. Official-client
+      covers the Login request and correlated result. `TestGoCookieTransferHandoff`
+      links Play store, Transfer intent and destination Login. Official-client
       retention across transfers remains open.
 
 ### World
@@ -24743,4 +24744,30 @@ The verified manifest SHA-256 was
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race ./tests/blackbox -count=2 -timeout=8m -run '^TestPlayerDatSaveParity$'
+```
+
+## Slice — cookie handoff from Play to Transfer Login (2026-12-03)
+
+- **Measured** A scripted client decoded a Play Store on its source server, then followed a targeted Transfer to a second mc-go server. The destination requested the same key during Transfer Login before compression. The script returned its stored synthetic bytes, and Login Success and Play retained the same offline profile.
+- **Implemented** Add `TestGoCookieTransferHandoff`. It checks the exact source target and departure, destination Transfer intent, pre-compression request, typed cookie result and admitted Play identity.
+- **Pinned** Both runs passed under race. Each carried bytes `0054ff26` and observed one source Player Info Remove. The destination admitted the same traveler profile after the exchange.
+
+The fixture SHA-256 was
+`bef4f89b27dd00782f594de1b2d95c439e60fc49b8525f9fe314305d21af2533`.
+The wire log and verified manifest SHA-256 were
+`ea184319175c9baaf50b4ef1aae8b36948a524a70669736db0ac119a52d7a62f` and
+`ce17028cca9dd24713557f2940c1ab9cd1034e2bdc782f01f83322d041cadbe1`.
+The archives and receipts are under
+`/workspace/mcgo-tools/cookie-transfer-integration.ErdYXQ`.
+The integrated build, vet and both blackbox compile modes passed. The
+protocol, world, worldgen and conformance package suites passed, as did
+the linked transfer test and both native player save checks under race.
+The integrated receipt manifest SHA-256 was
+`8762bf7567ed04599e8bf73f43544ee1d1148aa2f3388ebc94e8c9bf8c3cea13`.
+The two-server fixture uses a scripted client. Official-client
+cookie retention remains open.
+
+```sh
+GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=2 -timeout=5m -run '^TestGoCookieTransferHandoff$'
 ```
