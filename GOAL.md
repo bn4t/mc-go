@@ -535,6 +535,8 @@ the documentation in the same change as the behavior it describes.
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
+      `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
+      hardcore flag for fresh and reopened worlds with changed settings.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
@@ -26495,3 +26497,23 @@ the same archive as the fixtures.
 The archive and logs are under
 `/workspace/mcgo-tools/integrated-console-idle.o2jiHk`. Results manifest
 SHA-256 `ab4ccc506393973999d3aa90e59715b00c9d1a23a710681a78962eea1bdc6703`.
+
+## Slice — initialize hardcore worlds from server properties (2026-12-03)
+
+- **Measured** Java 26.2 created a Hard, unlocked hardcore world with `hardcore=true` and `difficulty=easy`. An ordinary world started Easy and unlocked. Both kept their original settings when reopened with the opposite hardcore property. Unchanged Go started the configured hardcore world as Easy with the flag clear and saved those values.
+- **Implemented** Apply the startup hardcore property after the configured difficulty. Reuse the native difficulty settings on saved-world startup and the existing Join Game and native save codecs.
+- **Pinned** `TestConfiguredHardcoreWorldParity` checked one Join Game and Change Difficulty, an exact Play Pong, and the NBT difficulty name and flag bytes after all eight starts. Both endpoints passed under race. The existing hardcore save and difficulty-lock save handoffs passed under race, and server vet passed. Live hardcore difficulty changes and death behavior remain open.
+
+The exact `3d302a1` baseline and fixture are under
+`/workspace/mcgo-tools/configured-hardcore.4fAwkk`, with baseline manifest
+SHA-256 `1767ef1eef5c70262a9a088046b2f5ab799ad72b3341fd0529b91feb3cf5a4ff`.
+The exact `ba51c41` archive and tested overlays are in its `candidate`
+directory, with manifest SHA-256
+`df5ca485bbfb12d9fe811aa9b4ddb7a76ce5e0ce161a07a767e7fab87a3eacf1`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(ConfiguredHardcoreWorldParity|WorldHardcoreSaveParity|WorldDifficultyLockSaveParity)$'
+```

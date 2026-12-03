@@ -492,12 +492,14 @@ default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
 `motd`, `max-players`, `enable-status`, `hide-online-players`, `online-mode`, `accepts-transfers`,
 `network-compression-threshold`, `white-list`, `enforce-whitelist`,
-`gamemode`, `difficulty`, the view/simulation distances,
+`gamemode`, `difficulty`, `hardcore`, the view/simulation distances,
 `region-file-compression` (deflate/none/lz4 region record codec),
 RCON and query come from the file. Worlds mc-go saves under any of the
 three codecs are verified to open in the real server, including chunks
 large enough for the external `.mcc` side files.
 Command-line flags still win over it.
+`hardcore=true` creates a fresh world on Hard difficulty. Native worlds
+retain their saved difficulty, lock and hardcore settings on restart.
 The dedicated executable reads commands from standard input. `stop` saves
 the world and server data before shutdown. Closing standard input leaves the
 server running. Set `broadcast-console-to-ops=false` to suppress console

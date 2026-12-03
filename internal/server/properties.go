@@ -488,6 +488,13 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			}
 			return nil
 		}},
+		{"hardcore", func(v string) error {
+			s.hardcore = strings.EqualFold(v, "true")
+			if s.hardcore {
+				s.difficulty = DifficultyHard
+			}
+			return nil
+		}},
 		{"enable-rcon", func(v string) error {
 			if v == "true" {
 				s.RconAddr = fmt.Sprintf("%s:%d", p.Get("server-ip"), atoi(p.Get("rcon.port"), 25575))

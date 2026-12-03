@@ -1196,9 +1196,10 @@ simulation owner. After synchronization, the returning player alone receives
 the deplete sound from the anchor's integer coordinates.
 
 The `difficulty_settings` compound in `level.dat` stores the difficulty name,
-lock flag and hardcore flag. Startup restores them before sending Join Game
-and Change Difficulty. The native save captures them under the rules lock
-and writes both flags as NBT bytes.
+lock flag and hardcore flag. A fresh world starts from server properties,
+with `hardcore=true` selecting Hard. A native world restores its saved
+settings before sending Join Game and Change Difficulty. The native save
+captures them under the rules lock and writes both flags as NBT bytes.
 
 On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
 each dimension's directory. The protocol 776 join sends that dimension's border.
