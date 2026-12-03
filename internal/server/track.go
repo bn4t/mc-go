@@ -350,6 +350,11 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 	if sess.state.Load() != StatePlay || sess.deathTrackingRetired {
 		return false
 	}
+	// A restored late corpse can still be seen until its first admitted
+	// death tick, but it does not start tracking entities as a viewer.
+	if sess.dead && sess.deathTicks >= playerDeathTrackingAge {
+		return false
+	}
 	if sess.entityID.Load() == e.ID {
 		return false // updatePlayer early-outs on player == entity
 	}

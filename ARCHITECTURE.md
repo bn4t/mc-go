@@ -1300,6 +1300,9 @@ advances the dead body's age and Play Time independently of the world clock.
 At age 20 the body and its trackers receive the completion event before
 removal packets in their respective streams. The simulation owner retires
 both directions of pairing while retaining the respawnable session.
+A cold body restored past the death tracking threshold begins with an
+empty entity view. An existing watcher can still see that body until it
+receives the retirement event and removal.
 An early same-dimension respawn removes any remaining pairs before the
 arrival. A same-dimension respawn sends the replacement body to its watcher.
 The returning player's existing-neighbor pairings resume on its first

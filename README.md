@@ -733,6 +733,8 @@ The handoff checks native dead-player files written by both servers.
 The admitted dead body's age and Play Time advance on player frames,
 including while world time is frozen. The death animation ends at age 20
 and both sides remove entity tracking while the client can still respawn.
+When a late dead body loads from a save, an existing watcher sees its
+retirement. The returning player sees that watcher after accepted movement.
 A cold join sends saved effects before the opening attributes, health and
 chunk batch. Saved absorption also sends the pool and restored cap before
 health and experience.
