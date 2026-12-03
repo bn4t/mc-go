@@ -17,6 +17,30 @@ func parseGameMode(tok string) (byte, bool) {
 	return 0, false
 }
 
+// changePlayerGameModeOwned applies a server-driven mode change and publishes
+// the player's new abilities and roster entry before its mode event.
+func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
+	old := sess.mode()
+	if old == mode {
+		return false
+	}
+	sess.setMode(mode)
+	switch mode {
+	case GameModeSpectator:
+		sess.flying = true
+	case GameModeSurvival, GameModeAdventure:
+		sess.flying = false
+	}
+	_ = s.sendAbilities(sess)
+	s.broadcastPlayerInfoGamemode(sess)
+	_ = s.sendGameEvent(sess, 3, float32(mode))
+	_ = s.sendAbilities(sess)
+	if old == GameModeCreative || mode == GameModeCreative {
+		_ = sess.writeAttributes776(updateAttributesMode(sess.entityID.Load(), mode))
+	}
+	return true
+}
+
 // runGamemode implements /gamemode, measured against vanilla 26.2. A
 // mode change sends the target GameEvent reason 3 with the mode, a
 // commands.gamemode.success.self chat to the issuer (or

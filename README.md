@@ -508,6 +508,9 @@ The difficulty lock blocks client difficulty requests. Operators can still
 use `/difficulty`.
 Set `force-gamemode=true` to apply the world default game mode at Java login.
 With the default `false`, returning players resume the mode in their save.
+`/defaultgamemode` always changes the mode for new players. With forcing
+enabled, it also changes the mode for connected players and returns how
+many players changed.
 The dedicated executable reads commands from standard input. `stop` saves
 the world and server data before shutdown. Closing standard input leaves the
 server running. Set `broadcast-console-to-ops=false` to suppress console

@@ -1259,15 +1259,10 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 		_ = s.sendRespawn(sess, dest, 0, 0)
 		_ = s.sendSyncPos(sess, x, y, z)
-		if hardcore && sess.mode() != GameModeSpectator {
+		if hardcore {
 			// The replacement uses the old mode through Sync Position.
 			// Enter Spectator before publishing the new body's vitals.
-			sess.setMode(GameModeSpectator)
-			sess.flying = true
-			_ = s.sendAbilities(sess)
-			s.broadcastPlayerInfoGamemode(sess)
-			_ = s.sendGameEvent(sess, 3, float32(GameModeSpectator))
-			_ = s.sendAbilities(sess)
+			s.changePlayerGameModeOwned(sess, GameModeSpectator)
 		}
 		_ = s.sendDefaultSpawn(sess)
 		_ = s.sendDifficulty(sess)

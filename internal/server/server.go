@@ -216,7 +216,7 @@ type Server struct {
 	// zero value is creative to keep library embeddings predictable;
 	// the mc-go binary defaults to survival (vanilla's default).
 	GameMode      byte
-	forceGameMode bool // Use the world default on initial Java admission.
+	forceGameMode bool // Apply the default on Java admission and when the default changes.
 
 	// RconAddr/RconPassword configure the RCON listener: an empty
 	// password disables it like vanilla's unset rcon.password.

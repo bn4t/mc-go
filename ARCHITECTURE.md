@@ -52,9 +52,14 @@ Join readiness tests distinguish this preparation and the complete streamed
 window from merely receiving Play Login. Initial admission applies
 `force-gamemode` after restoring the player. Join Game, initial abilities and
 the owner's tab row use the resolved current mode. Protocol 776 initial Join
-Game carries the separately restored previous mode. Live movement and teleport
-windows share that scheduler, preserving whole gameplay transactions while
-preparing their destination in separate owned units before final stream publication.
+Game carries the separately restored previous mode. With forcing enabled,
+`/defaultgamemode` also applies the new default to admitted players on the
+simulation owner and returns the number whose current mode changed. The
+changed player gets abilities, a Player Info update, the mode event and
+refreshed abilities. Other players receive the changed roster row.
+Live movement and teleport windows share that scheduler, preserving gameplay
+transactions while preparing their destination in separate owned units before
+final stream publication.
 Chunk packet encoding can run on bounded workers after owner-side capture
 of detached block states, block-entity NBT, light bytes and dimension scalars.
 Encoder functions receive no live gameplay objects; completion updates

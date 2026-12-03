@@ -132,8 +132,18 @@ func (s *Server) runDefaultGamemode(args []string) reply {
 		return errToken("command.unknown.argument", 2)
 	}
 	s.GameMode = mode
-	return opsEchoReply(translatable("commands.defaultgamemode.success",
+	var changed int
+	if s.forceGameMode {
+		for _, sess := range s.playSessionsOrdered() {
+			if sess.gameplayTickReady() && s.changePlayerGameModeOwned(sess, mode) {
+				changed++
+			}
+		}
+	}
+	out := opsEchoReply(translatable("commands.defaultgamemode.success",
 		translatable("gameMode."+args[0])))
+	out.result, out.hasResult = changed, true
+	return out
 }
 
 // Reload-order packet bodies captured from the vanilla jar: the same

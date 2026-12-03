@@ -553,6 +553,8 @@ the documentation in the same change as the behavior it describes.
       for game, RCON and Query listeners and the advertised Query host.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
       saved previous mode, abilities, Player Info and native save readback.
+      `TestLiveDefaultGameModeParity` checks forced live updates, the
+      changed-player result and the new default for fresh joins.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
@@ -26782,3 +26784,27 @@ The exact source archive and profiling fixture are under
 `/workspace/mcgo-tools/isolated-sustained-profile.L7JdNc/profile`.
 The `profile-cold` results manifest SHA-256 is
 `5ce12ee5b17d12e5697b4dc0f575ff4cc18daf8e948739c56f9aa2848110c645`.
+
+The same nonrace binary passed the four-core differential workload. Go
+and Java each advanced 400 ticks over 20.01 seconds. Go reported 2.8 ms
+mean and 3.4 ms p95 game-pass time. Java reported 2.1 ms mean and 2.7 ms
+p95. The endpoints both held the target with tracked movement and live
+connections. The results are under
+`/workspace/mcgo-tools/sustained-nonrace-differential.mwWIfd`. Manifest
+SHA-256 `8559339e51b51aa916b1dd1b21688ac3d2f1de4396214ff85333c3e065f73f32`.
+
+## Slice — apply forced default modes to connected players (2026-12-03)
+
+- **Measured** With `force-gamemode=true`, Java 26.2 applied a new Creative default to a connected Survival player and returned one to `execute store result`. The connected player already in Creative stayed in that mode. With forcing disabled, both connected modes stayed the same and the command returned zero. A fresh player joined Creative in both cases. Unchanged Go applied the new default only to the fresh player and left the scoreboard sentinel unchanged.
+- **Implemented** Apply forced changes to the admitted roster on the simulation owner and return the changed-player count. Reuse the ordered server-driven mode synchronization used on hardcore respawn.
+- **Pinned** `TestLiveDefaultGameModeParity` checks the return count, current modes, exact owner and peer packet sequences and the next player's Join, abilities and Player Info. It passed under race with the saved-mode login, direct `/gamemode` and hardcore death controls.
+
+The exact `94839ad` baseline is under
+`/workspace/mcgo-tools/live-default-mode-observer.Z6ACjj/baseline.lpkTUl`,
+manifest SHA-256 `a0727eca4508b652e4524622527163c595d76af402085c69856c47471cfdad00`.
+The exact `c01f214` candidate archive and verified overlays are under
+`/workspace/mcgo-tools/forced-live-default-candidate.6j5sHn`, manifest
+SHA-256 `01e2590001f88ef6089433123a6bf182e5da0a440d360f0c2b27c05218cd0609`.
+Its `TestMiscParity` control failed. The test started Go without a save
+path and grouped late admission and reload replies into later commands
+using fixed capture windows.
