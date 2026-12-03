@@ -82,12 +82,12 @@ func TestPendingGroundedMovementSharesPairingBase(t *testing.T) {
 	later.spawned.Store(true)
 
 	start := frontend.Movement{X: .5 + 1.0/16384, Y: 65, Z: .5, OnGround: true}
-	s.commitPlayerPoseWithEffectsOwned(&owner.playerRecord, start, true, 0, nil)
+	s.commitPlayerPoseWithEffectsOwned(&owner.playerRecord, start, true, playerTakeoff{}, nil)
 	entityPacketOf(t, entityPackets(t, first), first.ids().PlayEntityTeleportCB)
 	move := start
 	move.X += .125
 	move.Yaw, move.Pitch = 22.6, -11.3
-	s.commitPlayerPoseWithEffectsOwned(&owner.playerRecord, move, true, 0, nil)
+	s.commitPlayerPoseWithEffectsOwned(&owner.playerRecord, move, true, playerTakeoff{}, nil)
 	if packets := entityPackets(t, first); len(packets) != 0 {
 		t.Fatalf("grounded movement was published before the tracker pass: %v", packets)
 	}

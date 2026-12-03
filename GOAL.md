@@ -26918,3 +26918,17 @@ enter-block overlay and raw profiles are under
 `/workspace/mcgo-tools/enter-block-profile-ab.iqX6V2/isolated-ab`.
 Results manifest SHA-256
 `a59f6f391b0be4ccfcb0f03055e3af1ddc5389ff4dc818812ef1e507d3fc9b7f`.
+
+## Slice — apply sprint, Jump Boost and exhaustion at takeoff (2026-12-03)
+
+- **Measured** A supported Survival takeoff charged `0.05f` exhaustion in Java 26.2. Sprinting charged `0.20f` and added `+0.2` Z velocity at yaw zero. Jump Boost II increased the same upward takeoff to `0.62000000476837158` and charged `0.05f`. Go reported the jump counts and client poses for all cases, with zero exhaustion and zero sprint and boosted takeoff velocity.
+- **Implemented** Resolve the impulse from the player mode, sprint state, effective jump attribute and active Jump Boost. Store the horizontal and vertical components and apply takeoff exhaustion once for Survival and Adventure. Preserve the observer velocity and absolute position sequence.
+- **Pinned** The strict takeoff comparison checks Creative, Survival, sprint, Jump Boost II and a supported release with no rise. Owner NBT, counters and exact observer motion passed under race on both endpoints. Both pairing tests, neutral-avatar collision exclusion, grounded tracking, movement counters and actor-mode exhaustion also passed.
+
+The exact `29831ef` observation is under
+`/workspace/mcgo-tools/jump-variants-and-stat-receipts.MrtKHn`, manifest
+SHA-256 `2658a209d87c4e687c6e855c7953fb9988958eab4157bbf590c5072f37ea02c8`.
+The candidate uses the exact `a73da05` archive with verified overlays.
+Receipts under `/workspace/mcgo-tools/player-takeoff-verification.lb612T`
+have manifest SHA-256
+`446c31e130ceee49f8c5c00c99669244a6cc35c0799a7ab6a321eba20c155a47`.

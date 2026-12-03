@@ -371,6 +371,9 @@ type Session struct {
 	// glide tick wears the glider one damage point.
 	fallFlying   bool
 	fallFlyTicks int32
+	// jumpMotion tracks the transient takeoff impulse on this player's
+	// entity. Its entity manager guards it alongside the motion components.
+	jumpMotion playerJumpMotion
 	// glideDelta is the server-side deltaMovement the fall-flying
 	// sim carries between ticks (vanilla keeps it on the entity even
 	// though the player's position stays packet-driven — collisions

@@ -779,9 +779,6 @@ type Entity struct {
 	// MotionX/MotionZ carry a thrown item's horizontal drift, applied
 	// each tick with vanilla's 0.98 air / ~0.55 grounded decay.
 	MotionX, MotionZ float64
-	// The supported player takeoff impulse owns MotionY until the next
-	// pose commit or replacement velocity.
-	playerJumpVelocity float64
 	// CustomName is the entity's custom_name. When CustomNameComp is
 	// set the string is a serialized component (SNBT or JSON — code-set
 	// names and compound-tag reads); when clear it is literal text —
@@ -1323,16 +1320,16 @@ func (m *Manager) SetDimension(id int32, dim string) {
 // Update moves an entity, reporting whether it existed. Movers publish
 // the change; the manager only stores it.
 func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, _ bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, false, false, 0)
+	return m.updatePose(id, x, y, z, yaw, pitch, false, false, [3]float64{})
 }
 
 // updatePlayerPose is the explicit authoritative player-record commit path.
 // Generic world simulation cannot reposition a presence-only incarnation.
-func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool, jumpVelocity float64) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded, jumpVelocity)
+func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool, impulse [3]float64) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded, impulse)
 }
 
-func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool, jumpVelocity float64) bool {
+func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool, impulse [3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1341,14 +1338,8 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, play
 	}
 	e.X, e.Y, e.Z = x, y, z
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
-	if e.playerJumpVelocity > 0 {
-		if e.MotionY == e.playerJumpVelocity {
-			e.MotionY = 0
-		}
-		e.playerJumpVelocity = 0
-	}
-	if jumpVelocity > 0 && jumpVelocity > e.MotionY {
-		e.MotionY, e.playerJumpVelocity = jumpVelocity, jumpVelocity
+	if owner := e.javaPlayer; owner != nil {
+		e.updatePlayerTakeoffMotion(&owner.jumpMotion, impulse)
 	}
 	if trackGrounded {
 		e.Grounded = true
@@ -1369,16 +1360,48 @@ func (m *Manager) SetMotion(id int32, x, y, z float64) bool {
 		return false
 	}
 	e.MotionX, e.MotionY, e.MotionZ = x, y, z
-	e.playerJumpVelocity = 0
+	if owner := e.javaPlayer; owner != nil && owner.jumpMotion.entityID == id {
+		owner.jumpMotion = playerJumpMotion{}
+	}
 	return true
+}
+
+type playerJumpMotion struct {
+	entityID      int32
+	before, after [3]float64
+}
+
+// updatePlayerTakeoffMotion retires the previous pose's impulse and applies
+// a new one. Components owned by a replacement motion keep their values.
+func (e *Entity) updatePlayerTakeoffMotion(jump *playerJumpMotion, impulse [3]float64) {
+	if jump.entityID == e.ID {
+		for i, component := range [...]*float64{&e.MotionX, &e.MotionY, &e.MotionZ} {
+			if *component == jump.after[i] {
+				*component = jump.before[i]
+			}
+		}
+		*jump = playerJumpMotion{}
+	}
+	if impulse[1] <= 0 {
+		return
+	}
+	before := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	after := [3]float64{before[0] + impulse[0], max(before[1], impulse[1]), before[2] + impulse[2]}
+	if after != before {
+		e.MotionX, e.MotionY, e.MotionZ = after[0], after[1], after[2]
+		*jump = playerJumpMotion{entityID: e.ID, before: before, after: after}
+	}
 }
 
 func (m *Manager) playerJumpMotion(id int32) [3]float64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	e := m.byID[id]
-	if e != nil && e.playerJumpVelocity > 0 && e.MotionY == e.playerJumpVelocity {
-		return [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	if e != nil && e.javaPlayer != nil && e.javaPlayer.jumpMotion.entityID == id {
+		motion := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+		if e.javaPlayer.jumpMotion.after == motion {
+			return motion
+		}
 	}
 	return [3]float64{}
 }

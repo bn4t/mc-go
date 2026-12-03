@@ -91,11 +91,11 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	}
 	trackJavaMovement := p.java != nil && p.java.ver.Protocol == ProtocolVersion && !decision.correct
 	trackGrounded := trackJavaMovement && move.OnGround && from.Y == move.Y
-	var jumpVelocity float64
+	var takeoff playerTakeoff
 	if trackJavaMovement && from.OnGround && !move.OnGround && move.Y > from.Y {
-		jumpVelocity = s.supportedPlayerJumpVelocityOwned(p.java, from)
+		takeoff = s.supportedPlayerTakeoffOwned(p.java, from)
 	}
-	s.commitPlayerPoseWithEffectsOwned(p, move, trackGrounded, jumpVelocity, func() {
+	s.commitPlayerPoseWithEffectsOwned(p, move, trackGrounded, takeoff, func() {
 		if decision.correct {
 			s.correctPlayerOwned(p, move)
 		}
@@ -123,44 +123,64 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	return true
 }
 
-// supportedPlayerJumpVelocityOwned resolves an ordinary takeoff from the
-// previous supported pose. The client still supplies the next position.
-func (s *Server) supportedPlayerJumpVelocityOwned(sess *Session, from frontend.Movement) float64 {
-	if sess.dead || sess.sprinting || sess.flying || sess.fallFlying || sess.swimming || sess.mode() == GameModeSpectator {
-		return 0
-	}
-	if id, ok := MobEffectID("jump_boost"); ok {
-		if _, active := sess.effects[id]; active {
-			return 0
-		}
+type playerTakeoff struct {
+	impulse    [3]float64
+	exhaustion float32
+}
+
+// supportedPlayerTakeoffOwned resolves takeoff from the previous supported
+// pose. The client still supplies the next position.
+func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Movement) playerTakeoff {
+	mode := sess.mode()
+	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || mode == GameModeSpectator {
+		return playerTakeoff{}
 	}
 	if !s.supportedBelow(sess, from.X, from.Y, from.Z) {
-		return 0
+		return playerTakeoff{}
 	}
 	// Honey changes the takeoff factor at the feet or on the block below.
 	for _, y := range [...]float64{from.Y, from.Y - .5} {
 		pos := world.Pos{X: int(math.Floor(from.X)), Y: int(math.Floor(y)), Z: int(math.Floor(from.Z))}
 		if name, _ := world.StateOwner(sess.world().GetBlock(pos)); name == "honey_block" {
-			return 0
+			return playerTakeoff{}
 		}
 	}
 	const name = "jump_strength"
 	e, base, ok := s.attrInstance(&dataEntity{sess: sess}, name)
 	if !ok {
-		return 0
+		return playerTakeoff{}
+	}
+	var takeoff playerTakeoff
+	if mode == GameModeSurvival || mode == GameModeAdventure {
+		if sess.sprinting {
+			takeoff.exhaustion = 0.2
+		} else {
+			takeoff.exhaustion = 0.05
+		}
 	}
 	strength := float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name])))
-	if strength <= 1e-5 {
-		return 0
+	if id, ok := MobEffectID("jump_boost"); ok {
+		if effect, active := sess.effects[id]; active {
+			boost := float32(0.1 * (float32(effect.amplifier) + 1))
+			strength += boost
+		}
 	}
-	return float64(strength)
+	if strength > 1e-5 {
+		takeoff.impulse[1] = float64(strength)
+		if sess.sprinting {
+			yaw := float64(from.Yaw * (math.Pi / 180))
+			takeoff.impulse[0] = -0.2 * float64(mthSin(yaw))
+			takeoff.impulse[2] = 0.2 * float64(mthCos(yaw))
+		}
+	}
+	return takeoff
 }
 
 // commitPlayerPoseOwned is also the teleport commit seam. It requires ownership
 // and a validated finite pose; movement validation is intentionally separate
 // because privileged teleports may enter blocks.
 func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) {
-	s.commitPlayerPoseWithEffectsOwned(p, pose, false, 0, nil)
+	s.commitPlayerPoseWithEffectsOwned(p, pose, false, playerTakeoff{}, nil)
 	// The teleport seam played vanilla's absolute role, and
 	// ServerEntity resets teleportDelay on every absolute send —
 	// measured: the next forced absolute lands 401 gate-opens (802
@@ -174,16 +194,19 @@ func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) 
 	}
 }
 
-func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackGrounded bool, jumpVelocity float64, afterPosition func()) {
+func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackGrounded bool, takeoff playerTakeoff, afterPosition func()) {
 	p.setPosition(pose)
 	if afterPosition != nil {
 		afterPosition()
 	}
 	if p.java != nil && (p.java.dead || p.java.riding.Load() != 0) {
-		trackGrounded, jumpVelocity = false, 0
+		trackGrounded, takeoff = false, playerTakeoff{}
+	}
+	if takeoff.exhaustion > 0 {
+		p.java.addExhaustion(takeoff.exhaustion)
 	}
 	if eid := p.entityID.Load(); eid != 0 {
-		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackGrounded, jumpVelocity)
+		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackGrounded, takeoff.impulse)
 		e, ok := s.entities.GetPtr(eid)
 		if p.java == nil && ok {
 			// A neutral avatar has no client-side chunk window. Reevaluate
@@ -193,12 +216,11 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		// The first grounded absolute establishes the observer base. The
 		// regular tracker can then measure subsequent grounded inputs.
 		if !trackGrounded || !ok || e.groundedPlayerTracker() == nil || !e.wasOnGround {
-			if jumpVelocity > 0 && ok && e.playerJumpVelocity > 0 {
-				motion := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
-				s.broadcastEntityPositionSync(p.java, eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, pose.OnGround, motion)
-			} else {
-				s.broadcastEntityTeleport(p.java, eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, pose.OnGround)
+			var motion [3]float64
+			if takeoff.impulse[1] > 0 {
+				motion = s.entities.playerJumpMotion(eid)
 			}
+			s.broadcastEntityPositionSync(p.java, eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, pose.OnGround, motion)
 			if ok {
 				// Keep the baseline for the separately sent head angle.
 				lastHead := e.lastYHeadB

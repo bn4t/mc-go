@@ -690,8 +690,10 @@ The session keeps the exact sent position. A watcher pairing before the next
 update receives that position and the last-sent angles. The pending update
 can then advance both the existing and newly paired watchers. Immediate
 teleports and corrections establish a fresh basis for subsequent movement.
-For an ordinary supported takeoff, the player body records the effective
-vertical jump impulse. Protocol 776 observers receive Set Entity Motion
+For a supported takeoff, the player body records the effective jump impulse.
+Sprint adds a horizontal impulse and Jump Boost increases the vertical
+velocity. Survival and Adventure takeoffs apply exhaustion once.
+Protocol 776 observers receive Set Entity Motion
 followed by the absolute airborne pose with the same velocity. Owner entity
 queries expose that motion until another pose or a replacement velocity
 takes ownership. Client movement continues to supply the player's position.
