@@ -601,6 +601,11 @@ capacity after the client acknowledges Finish. A return above the limit
 requires the operator exception. Otherwise the connection receives the
 server-full reason and closes.
 
+An initial 26.2 Login reserves its identity through Configuration. It takes
+a Play slot after the client acknowledges Finish, provided a slot is still
+available or the configured operator exception applies. A capacity refusal
+at that boundary sends the server-full Play Disconnect and closes.
+
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled
 Transfer, and return from a server-triggered Configuration hold. The server
@@ -608,7 +613,7 @@ matches the offline UUID or the verified online UUID. The flag is independent
 of the operator's command permission level.
 
 For 26.2 Login, an embedding can set `SelectLoginJavaCookie` before Serve.
-It selects one key after the server checks identity and reserves admission,
+It selects one key after the server checks and reserves the identity,
 and receives the client response through a buffered result channel. Return
 promptly and collect the result outside the selector. Requests precede Set
 Compression and use `KeepAliveTimeout` as their read budget. Online requests

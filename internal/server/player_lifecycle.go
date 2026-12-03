@@ -17,8 +17,8 @@ const serverFullTranslation = "multiplayer.disconnect.server_full"
 
 var errPlayerCapacity = fmt.Errorf("%w: server is full", player.ErrAdmissionRejected)
 
-// reservePlayerOwned admits a new identity and reserves its place while a
-// Java login configures. An existing held Java identity reuses its record.
+// reservePlayerOwned admits a new identity and registers it for host lifecycle
+// and capacity accounting. An existing held Java identity reuses its record.
 func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error {
 	if p.counted {
 		return nil
@@ -72,7 +72,14 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	if _, err := rand.Read(p.incarnation[:]); err != nil {
 		return err
 	}
-	if err := s.reservePlayerSlotOwned(p); err != nil {
+	if p.java != nil && p.java.ver.Protocol == ProtocolVersion && p.java.state.Load() == StateLogin {
+		// In 26.2 the initial Login and Configuration phases track an
+		// identity while the connection waits to claim a Java Play slot.
+		if err := s.checkPlayerCapacityOwned(p); err != nil {
+			return err
+		}
+		s.countPlayerOwned(p)
+	} else if err := s.reservePlayerSlotOwned(p); err != nil {
 		return err
 	}
 	p.core = s
@@ -85,22 +92,52 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	return nil
 }
 
-func (s *Server) reservePlayerSlotOwned(p *playerRecord) error {
-	if p.counted {
-		return nil
+func (s *Server) javaAdmissionCount(version int32) int {
+	if version == ProtocolVersion {
+		return int(s.occupiedSlots.Load())
 	}
-	if s.OnlineCount() >= s.MaxPlayers {
+	return s.OnlineCount()
+}
+
+func (s *Server) checkPlayerCapacityOwned(p *playerRecord) error {
+	count := s.OnlineCount()
+	if p.java != nil {
+		count = s.javaAdmissionCount(p.java.ver.Protocol)
+	}
+	if count >= s.MaxPlayers {
 		uuid := p.profile().UUID
 		if p.java == nil || !s.hasPlayerLimitException(&uuid) {
 			return errPlayerCapacity
 		}
 	}
-	p.counted = true
-	s.online.Add(1)
+	return nil
+}
+
+func (s *Server) countPlayerOwned(p *playerRecord) {
+	if !p.counted {
+		p.counted = true
+		s.online.Add(1)
+	}
+}
+
+func (s *Server) reservePlayerSlotOwned(p *playerRecord) error {
+	if p.hasSlot {
+		return nil
+	}
+	if err := s.checkPlayerCapacityOwned(p); err != nil {
+		return err
+	}
+	s.countPlayerOwned(p)
+	p.hasSlot = true
+	s.occupiedSlots.Add(1)
 	return nil
 }
 
 func (s *Server) releasePlayerSlotOwned(p *playerRecord) {
+	if p.hasSlot {
+		p.hasSlot = false
+		s.occupiedSlots.Add(-1)
+	}
 	if p.counted {
 		p.counted = false
 		s.online.Add(-1)
@@ -109,7 +146,7 @@ func (s *Server) releasePlayerSlotOwned(p *playerRecord) {
 
 // Replacement is committed only after admission policy and resource preflight
 // succeed. Names retain Java's case-sensitive policy; UUID conflicts also share
-// the same namespace. Pending configuring logins reserve capacity, not presence.
+// the same namespace. Pending configuring logins have an identity reservation.
 func (s *Server) replacePlayersOwned(p *playerRecord) {
 	profile := p.profile()
 	for _, previous := range s.activePlayersOwned() {

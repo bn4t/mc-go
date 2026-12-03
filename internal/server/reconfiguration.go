@@ -169,24 +169,7 @@ func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration
 		return false
 	}
 
-	reservationErr := net.ErrClosed
-	s.simulationAction(func() {
-		if s.ShuttingDown() || sess.gone() || sess.left || sess.persistenceSuperseded ||
-			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
-			return
-		}
-		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
-	})
-	if errors.Is(reservationErr, errPlayerCapacity) {
-		// Finish was acknowledged, so the peer is reading Play. Leave
-		// broadcast eligibility closed and send the terminal packet before
-		// this reader returns to ordinary connection teardown.
-		sess.closing.Store(true)
-		if err := sess.write(sess.ids().PlayDisconnect, translatable(serverFullTranslation).content()); err == nil {
-			sess.flush(2 * time.Second)
-		}
-	}
-	return reservationErr == nil
+	return s.reserveJavaPlaySlot(sess, reentry)
 }
 
 func (s *Server) restoreReconfiguredPlayer(sess *Session, reentry *playReconfiguration) {

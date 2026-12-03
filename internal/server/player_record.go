@@ -19,7 +19,8 @@ type playerRecord struct {
 	avatar      *avatarConnection
 	active      atomic.Bool
 	published   atomic.Pointer[player.State] // immutable last committed observation
-	counted     bool                         // simulation-owned reservation, including configuring Java
+	counted     bool                         // simulation-owned OnlineCount reservation, including pending Java
+	hasSlot     bool                         // simulation-owned slot counted by the 26.2 Java admission gate
 	admitted    bool                         // committed presence, simulation-owned
 	left        bool                         // terminal incarnation, simulation-owned
 	replacement bool                         // an exact-profile successor retains the Java tab row

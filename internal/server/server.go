@@ -376,11 +376,12 @@ type Server struct {
 	seenMu   sync.Mutex
 	seenJoin map[string]bool
 
-	sessions sync.Map // int64 -> *Session
-	nextID   atomic.Int64
-	online   atomic.Int32
-	sem      chan struct{} // caps concurrent sessions
-	started  time.Time     // server boot, for world age sync
+	sessions      sync.Map // int64 -> *Session
+	nextID        atomic.Int64
+	online        atomic.Int32
+	occupiedSlots atomic.Int32  // simulation-owned writes, lock-free Java Login read
+	sem           chan struct{} // caps concurrent sessions
+	started       time.Time     // server boot, for world age sync
 
 	// clock is the game clock: 20 TPS, freezable and steppable.
 	clock tickClock
@@ -523,8 +524,8 @@ func (s *Server) World() *world.World { return s.world }
 // Entities exposes the entity manager.
 func (s *Server) Entities() *Manager { return s.entities }
 
-// OnlineCount returns the number of occupied player slots, including
-// reservations for Java clients completing admission.
+// OnlineCount returns the number of player reservations exposed to embeddings,
+// including Java clients completing initial admission.
 func (s *Server) OnlineCount() int { return int(s.online.Load()) }
 
 // Online keeps the old status-hook shape working.

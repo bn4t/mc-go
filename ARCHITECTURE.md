@@ -1503,13 +1503,16 @@ captures the snapshot at the Status handshake and uses it for the request.
 Empty and hidden samples are omitted. Client Information from Configuration
 or Play controls whether the next snapshot includes a player's identity
 or the anonymous entry.
-The runtime's shared capacity counter also includes pending reservations
-and neutral avatars. Login admission and the embedding API use that
-counter. Ordinary Login, enabled Transfer and held Configuration return
-share the same Java slot policy. At capacity, an online Login can proceed
-to authentication when a configured exception exists. The simulation owner
-checks `bypassesPlayerLimit` in `ops.json` using the profile UUID. Neutral
-avatars use the configured limit.
+The embedding's `OnlineCount` and avatar admission include pending Java
+reservations, so the embedding count can temporarily exceed the Java limit.
+Java 26.2 Login checks occupied slots, which include neutral
+avatars. The initial Login and Configuration phases reserve the identity
+and claim the Play slot after the client acknowledges Finish, before join
+preparation. A full connection receives a Play Disconnect at that boundary.
+Ordinary Login, enabled Transfer and held Configuration return share the
+configured operator exception. At capacity, an online Login can proceed to
+authentication when an exception exists. The simulation owner checks
+`bypassesPlayerLimit` in `ops.json` using the profile UUID.
 A server-triggered Configuration hold releases the slot with Play presence
 when it queues Start. The reader still waits for the client's Start
 acknowledgment before entering Configuration. It asks the simulation owner

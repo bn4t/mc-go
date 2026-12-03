@@ -162,7 +162,30 @@ func (s *Server) handleConfig(sess *Session) {
 	if _, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive); err != nil {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && !s.reserveJavaPlaySlot(sess, nil) {
+		return
+	}
 	s.handlePlay(sess)
+}
+
+func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration) bool {
+	reservationErr := net.ErrClosed
+	s.simulationAction(func() {
+		if s.ShuttingDown() || sess.gone() || sess.left || sess.persistenceSuperseded ||
+			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
+			return
+		}
+		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
+	})
+	if errors.Is(reservationErr, errPlayerCapacity) {
+		// Finish was acknowledged, so the peer is reading Play. Keep the
+		// connection outside Play presence while delivering its terminal packet.
+		sess.closing.Store(true)
+		if err := sess.write(sess.ids().PlayDisconnect, translatable(serverFullTranslation).content()); err == nil {
+			sess.flush(2 * time.Second)
+		}
+	}
+	return reservationErr == nil
 }
 
 func (sess *Session) readConfigurationUntil(want int32, keepAlive *configurationKeepAlive) (protocol.Packet, error) {

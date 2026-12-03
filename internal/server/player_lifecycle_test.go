@@ -77,6 +77,9 @@ func TestPlayerLifecyclePendingJavaSharesCapacityAndReleases(t *testing.T) {
 	if s.OnlineCount() != 1 {
 		t.Fatalf("configuring Java did not reserve shared capacity: %d", s.OnlineCount())
 	}
+	if got := s.javaAdmissionCount(ProtocolVersion); got != 0 {
+		t.Fatalf("configuring Java occupied %d Play slots, want zero", got)
+	}
 	if got := s.statusResponseFor(ProtocolVersion).Players; got.Online != 0 || len(got.Sample) != 0 {
 		t.Fatalf("pending Java client appeared in Status: %+v", got)
 	}
@@ -89,6 +92,34 @@ func TestPlayerLifecyclePendingJavaSharesCapacityAndReleases(t *testing.T) {
 	waitPlayerConnections(t, s)
 	if s.OnlineCount() != 0 || len(joins) != 0 || len(leaves) != 0 || len(s.players) != 0 {
 		t.Fatal("configuring disconnect leaked a reservation or emitted ghost presence")
+	}
+}
+
+func TestPlayerLifecycleInitialJavaCapacityReleasedOnShutdown(t *testing.T) {
+	s := New("unused")
+	s.MaxPlayers, s.ViewDistance = 1, 2
+	t.Cleanup(s.Stop)
+	pending, _, _, _ := configurationBeforePlay(t, s, ProtocolVersion, "PendingShutdown")
+	_, reader, writer, joining := configurationBeforePlay(t, s, ProtocolVersion, "JoiningShutdown")
+	if err := writer.WritePacket(IDConfigFinishAck, nil); err != nil {
+		t.Fatal(err)
+	}
+	packet, err := reader.ReadPacket()
+	if err != nil || packet.ID != joining.ids().PlayJoinGame {
+		t.Fatalf("first Play packet = %#x, error %v, want Join Game", packet.ID, err)
+	}
+	if total, occupied := s.OnlineCount(), s.javaAdmissionCount(ProtocolVersion); total != 2 || occupied != 1 {
+		t.Fatalf("before shutdown reservations = %d, Play slots = %d, want 2 and 1", total, occupied)
+	}
+	closed := make(chan struct{})
+	go func() {
+		_ = pending.Close()
+		close(closed)
+	}()
+	s.Stop()
+	<-closed
+	if total, occupied := s.OnlineCount(), s.javaAdmissionCount(ProtocolVersion); total != 0 || occupied != 0 || len(s.players) != 0 {
+		t.Fatalf("after shutdown reservations = %d, Play slots = %d, identities = %d", total, occupied, len(s.players))
 	}
 }
 
