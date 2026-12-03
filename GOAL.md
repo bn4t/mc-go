@@ -90,8 +90,10 @@ the documentation in the same change as the behavior it describes.
       /transfer writes play transfer (host + port); /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
-      The configured conduct prompt and acknowledgment have a differential
-      pin. Cookie request and storage flows remain open.
+      `TestCommandTransferHandoffParity` checks both directions between Java
+      and mc-go with offline identity. The configured conduct prompt and
+      acknowledgment have a differential pin. Cookie request and storage
+      flows remain open.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -24282,4 +24284,30 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(PlayerDeathTimeTrackingParity|PlayerDeathTimeFrameParity|(GoWritten)?ColdDeadPlayerRespawnParity)$'
+```
+
+## Slice — offline command transfer between servers (2026-12-03)
+
+- **Measured** An operator used `/transfer` for one admitted player in both directions between official 26.2 and unchanged `928d924`. The operator received the translated success with the targeted player, host and port. The player received a typed Play Transfer with that host and port, closed the source connection and entered the other server using the Transfer intent.
+- **Implemented** Add `TestCommandTransferHandoffParity` for both directions. Use distinct marker blocks on the two servers and check the exact offline identity on the new connection. On the source watcher, match the same UUID's Player Info Remove.
+- **Pinned** Both directions passed under race with one official process and one mc-go process. Each leg verified destination Play admission and its marker. The existing handshake comparison covers default refusal and enabled admission.
+
+The fixture SHA-256 was
+`71f8950b99e9b470ffc52d35bfa06c34be377cacad5d9d2dd6af576e08057aa6`.
+The paired wire log SHA-256 was
+`2b3dc698b206f7550cd6121f4e210ecf5a039c4c882d463af868aad889ff6234`.
+The immutable archive and receipts are under
+`/workspace/mcgo-tools/transfer-handoff-revised.EUV1nY`.
+The integrated snapshot passed build, vet, both blackbox compile modes,
+six server race tests and four tagged race comparisons. The integrated
+receipt manifest SHA-256 was
+`fe400ead158f7d82f67ee64c8dad7938db9a9cf9f3944e14aef0551bdc8af973`.
+Online authentication during transfer and cookie storage and requests remain
+open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(CommandTransferHandoffParity|TransferHandshakeParity)$'
 ```
