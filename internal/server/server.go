@@ -328,6 +328,8 @@ type Server struct {
 	bansList      []adminBanEntry
 	ipBansList    []adminIPBanEntry
 
+	whitelistedUUIDs map[string]struct{} // rebuilt from whitelistList under banMu
+
 	// borders holds one world-border state per dimension, keyed by the
 	// dimension's minecraft: name.
 	borderMu sync.Mutex

@@ -36,7 +36,7 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	s.banMu.Lock()
 	_, banned := s.bannedNames[profile.Name]
 	s.banMu.Unlock()
-	if banned || (s.whitelistOn.Load() && !s.onWhitelist(profile.Name)) {
+	if banned || !s.whitelistAllows(p, false) {
 		return fmt.Errorf("%w: identity policy", player.ErrAdmissionRejected)
 	}
 	s.playersMu.RLock()

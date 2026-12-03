@@ -135,18 +135,17 @@ func (s *Server) LoadAdminFiles() error {
 	return nil
 }
 
-// setWhitelistEntries installs the whitelist map and list together;
-// banMu must be held.
+// setWhitelistEntries rebuilds the admission and command indexes from the
+// persisted rows. The caller holds banMu.
 func (s *Server) setWhitelistEntries(wl []adminWLEntry) {
-	if s.whitelisted == nil {
-		s.whitelisted = map[string]bool{}
-	}
-	for k := range s.whitelisted {
-		delete(s.whitelisted, k)
-	}
+	names := make(map[string]bool, len(wl))
+	uuids := make(map[string]struct{}, len(wl))
 	for _, e := range wl {
-		s.whitelisted[e.Name] = true
+		names[e.Name] = true
+		uuids[strings.ToLower(e.UUID)] = struct{}{}
 	}
+	s.whitelisted = names
+	s.whitelistedUUIDs = uuids
 	s.whitelistList = wl
 }
 
@@ -207,9 +206,9 @@ func (s *Server) whitelistAdd(name string) {
 			return
 		}
 	}
-	s.whitelistList = append(s.whitelistList, adminWLEntry{
+	s.setWhitelistEntries(append(s.whitelistList, adminWLEntry{
 		UUID: DashUUID(offlineUUID(name)), Name: name,
-	})
+	}))
 	out := append([]adminWLEntry(nil), s.whitelistList...)
 	adminFilesOrder(out, func(e adminWLEntry) string { return e.UUID })
 	s.writeAdminFile("whitelist.json", out)
@@ -222,7 +221,7 @@ func (s *Server) whitelistRemove(name string) {
 			keep = append(keep, e)
 		}
 	}
-	s.whitelistList = append([]adminWLEntry(nil), keep...)
+	s.setWhitelistEntries(append([]adminWLEntry(nil), keep...))
 	out := append([]adminWLEntry(nil), s.whitelistList...)
 	adminFilesOrder(out, func(e adminWLEntry) string { return e.UUID })
 	s.writeAdminFile("whitelist.json", out)
@@ -311,24 +310,29 @@ func (s *Server) ipBanListDel(ip string) {
 	s.writeAdminFile("banned-ips.json", out)
 }
 
-// onWhitelist reports whether name is whitelisted (banMu read inside).
-func (s *Server) onWhitelist(name string) bool {
-	s.banMu.Lock()
-	defer s.banMu.Unlock()
-	return s.whitelisted[name]
-}
-
-// initialJavaPlayWhitelistAllows checks current membership and the verified
-// profile's configured operator entry before initial Play admission.
-func (s *Server) initialJavaPlayWhitelistAllows(p *playerRecord) bool {
+// whitelistAllows uses the established offline 26.2 profile UUID. Other
+// admissions retain their name lookup and existing Play operator exception.
+func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 	if !s.whitelistOn.Load() {
 		return true
 	}
 	profile := p.profile()
-	if s.onWhitelist(profile.Name) {
+	id := DashUUID(profile.UUID)
+	matchUUID := p.java != nil && p.java.ver.Protocol == ProtocolVersion && !s.OnlineMode
+	s.banMu.Lock()
+	var listed bool
+	if matchUUID {
+		_, listed = s.whitelistedUUIDs[id]
+	} else {
+		listed = s.whitelisted[profile.Name]
+	}
+	s.banMu.Unlock()
+	if listed {
 		return true
 	}
-	id := DashUUID(profile.UUID)
+	if !matchUUID && !playAdmission {
+		return false
+	}
 	s.rulesMu.RLock()
 	defer s.rulesMu.RUnlock()
 	for _, entry := range s.opsList {
@@ -337,6 +341,10 @@ func (s *Server) initialJavaPlayWhitelistAllows(p *playerRecord) bool {
 		}
 	}
 	return false
+}
+
+func (s *Server) initialJavaPlayWhitelistAllows(p *playerRecord) bool {
+	return s.whitelistAllows(p, true)
 }
 
 // adminFilesOrder sorts entries the way vanilla writes them: each

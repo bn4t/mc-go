@@ -79,6 +79,8 @@ the documentation in the same change as the behavior it describes.
       acknowledgment in both initial and held Configuration.
       `TestInitialConfigurationWhitelistParity` checks the current whitelist
       and configured operator UUID at initial Finish acknowledgment.
+      `TestJavaWhitelistIdentityParity` checks offline 26.2 UUID membership
+      and the configured operator UUID through Login and initial Play.
       `TestInitialConfigurationProfileBanParity` checks the profile ban,
       translated and custom reasons, and its precedence at initial Finish.
       `TestEarlyProfileBanRestartParity` checks the Login reasons and their
@@ -25142,7 +25144,7 @@ SHA-256 `3baeb9d3e2ba440714247c9f7b8969587af73721d2104a90c496516ab52c3f6f`.
 The combined archive receipts are under
 `/workspace/mcgo-tools/integrated-config-finish.jwvadf`, manifest SHA-256
 `20e3efb1e0ce2aab4101b8f2661910d8684ffed5178cd57b80c75a2745dba33d`.
-Held-return whitelist policy and native whitelist UUID membership remain open.
+Held-return whitelist policy and native online UUID membership remain open.
 The later profile-ban slice covers bans applied during initial Configuration.
 
 ```sh
@@ -25424,4 +25426,32 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestGiveOffhandPlacementParity$'
+```
+
+## Slice — use profile UUIDs for offline Java whitelist admission (2026-12-03)
+
+- **Measured** At spare capacity, Java 26.2 admitted the UUID listed under a stale name and rejected a profile whose name matched a row with a different UUID. It also admitted a matching configured operator UUID with no whitelist entry. Unchanged Go reversed both ordinary mismatch cases and rejected the operator at Login. Both servers preserved the exact whitelist input bytes.
+- **Implemented** Check the offline 26.2 UUID during Login and initial Play admission, including the configured operator UUID exception. Rebuild the command and admission indexes from the ordered whitelist rows under their existing lock. Scope the new UUID membership check to offline protocol 776.
+- **Pinned** `TestJavaWhitelistIdentityParity` covers the four seeded rows through both gates, including a matching ordinary row and EOF after the typed Login refusal. It and `TestInitialConfigurationWhitelistParity` passed under race. Build and both vet modes passed. The sleep-paced `TestAdminFilesParity` failed once on the candidate and once in two unchanged runs. The unchanged failure admitted the probe before the commands persisted.
+
+The native baseline, paired validation and separate occupied-capacity probe
+are under `/workspace/mcgo-tools/java-whitelist-identity.MBxdJ5`. The focused
+paired log SHA-256 was
+`6bf456e90cff4ec4da094114509fa5227c0f031ae435026111ef6a4641679d98`.
+The combined archive passed both build modes, both vet modes, all 80 world
+tests with the official reports, and 13 focused race tests. These include
+the whitelist, profile bans, ordinary and Transfer operator limits, and
+the Give and statistics controls. The archive is under
+`/workspace/mcgo-tools/integrated-whitelist-offhand.JYKnT5`, manifest SHA-256
+`7e0e5c196fc519b421d552a6a401d92b4521d7cf1e68d8f07518f13d4ba2a9d4`.
+The occupied-capacity probe also found a separate ordering gap. Java sent
+`not_whitelisted` for the unlisted profile and `server_full` for the listed
+profile, while Go sent `server_full` for both. The order proof manifest
+SHA-256 was `1ae33356deddbac07f76d92e31a2bd0cfcf2422d05fea6e7e0149a478f58dddf`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(JavaWhitelistIdentityParity|InitialConfigurationWhitelistParity)$'
 ```

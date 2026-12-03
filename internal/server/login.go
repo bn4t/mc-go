@@ -82,7 +82,7 @@ func (s *Server) handleLogin(sess *Session) {
 		s.sendLoginDisconnect(sess, reason)
 		return
 	}
-	if s.whitelistOn.Load() && !s.onWhitelist(name) {
+	if !s.whitelistAllows(&sess.playerRecord, false) {
 		s.sendLoginDisconnect(sess,
 			`{"translate":"`+notWhitelistedTranslation+`"}`)
 		return

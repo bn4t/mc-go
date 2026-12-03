@@ -212,15 +212,10 @@ func (s *Server) runWhitelist(args []string) reply {
 			name = sess.getName()
 		}
 		s.banMu.Lock()
-		if s.whitelisted == nil {
-			s.whitelisted = map[string]bool{}
-		}
 		has := s.whitelisted[name]
 		if args[0] == "add" {
-			s.whitelisted[name] = true
 			s.whitelistAdd(name)
 		} else {
-			delete(s.whitelisted, name)
 			s.whitelistRemove(name)
 		}
 		s.banMu.Unlock()

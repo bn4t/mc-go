@@ -1538,6 +1538,10 @@ preparation. At that boundary, the simulation owner checks profile bans,
 whitelist membership and capacity in that order. A configured operator UUID
 passes the whitelist check. Refusals use the corresponding Play Disconnect
 reason. Profile bans carry the custom reason or the translated default.
+Offline 26.2 Java Login and initial Play admission use the current profile
+UUID for whitelist membership. A matching configured operator UUID also
+passes both checks. The server rebuilds its membership indexes from the
+persisted whitelist rows whenever they change.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks
