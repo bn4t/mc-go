@@ -356,7 +356,7 @@ func (s *Server) sendOpsEcho(from *Session, c component, excluded ...*Session) {
 }
 
 // sendOpsEchoNamed is sendOpsEcho with the source name chosen by the
-// caller — RCON reports as "RCON", the server's own source as "Server".
+// caller. RCON reports as "Rcon" and the server's own source as "Server".
 func (s *Server) sendOpsEchoNamed(from *Session, name, c component, excluded ...*Session) {
 	if !s.gameRuleBool("minecraft:send_command_feedback") {
 		return

@@ -253,10 +253,15 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		}
 		ip = sessionIP(sess)
 	}
+	issuer := s.findSessionByName(player)
+	source := player
+	if issuer == nil && player == rconCommandActor {
+		source = rconSourceName
+	}
 	s.banMu.Lock()
 	_, dup := s.bannedIPs[ip]
 	if !dup {
-		s.ipBanListAdd(ip, persistedReason, player)
+		s.ipBanListAdd(ip, persistedReason, source)
 	}
 	s.banMu.Unlock()
 	if dup {
@@ -286,7 +291,6 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		info = translatable("commands.banip.info",
 			int32(len(kicked)), component{text: "", extra: parts})
 	}
-	issuer := s.findSessionByName(player)
 	out := opsEchoReply(success)
 	if len(kicked) > 0 {
 		out = opsEchoReplyWith(success, info)

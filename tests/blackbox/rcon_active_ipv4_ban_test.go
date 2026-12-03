@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"mc-go/internal/nbt"
@@ -131,7 +130,7 @@ func checkRCONActiveIPv4Ban(t *testing.T, addr string, rconPort int, dir string)
 		}
 		label := componentPlain(unwrapComponentArgument(args[0]))
 		innerArgs := nbtArgs(inner)
-		if overlay != 0 || root["color"] != "gray" || root["italic"] != int8(1) || !strings.EqualFold(label, "Rcon") ||
+		if overlay != 0 || root["color"] != "gray" || root["italic"] != int8(1) || label != "Rcon" ||
 			len(innerArgs) != 2 || componentPlain(unwrapComponentArgument(innerArgs[0])) != first ||
 			componentPlain(unwrapComponentArgument(innerArgs[1])) != second {
 			t.Fatalf("unexpected typed ban echo %#v", body)
@@ -151,7 +150,7 @@ func checkRCONActiveIPv4Ban(t *testing.T, addr string, rconPort int, dir string)
 	}
 	rows := ipv4ReasonRecords(t, body)
 	rule := rows[actorHost]
-	if len(rows) != 1 || !strings.EqualFold(rule["source"], "Rcon") || rule["expires"] != "forever" || rule["reason"] != reason {
+	if len(rows) != 1 || rule["source"] != "Rcon" || rule["expires"] != "forever" || rule["reason"] != reason {
 		t.Fatalf("saved address ban %#v", rows)
 	}
 	t.Logf("saved address ban %#v", rule)

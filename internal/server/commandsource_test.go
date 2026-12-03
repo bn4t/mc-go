@@ -6,6 +6,17 @@ import (
 	"mc-go/internal/world"
 )
 
+func TestRCONPluginCommandActor(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.commands.Register("sourcefixture", func(actor string, args []string) string {
+		return actor
+	})
+	if got := s.rconRun("sourcefixture"); got != "RCON" {
+		t.Fatalf("RCON plugin command actor = %q, want RCON", got)
+	}
+}
+
 func TestCommandSourceFrameIsolation(t *testing.T) {
 	s, overworld := randSim(t)
 	nether := s.dims[dimNether]

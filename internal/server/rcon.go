@@ -28,6 +28,10 @@ const (
 	rconMaxPayload  = 4096
 )
 
+// Keep the dispatch actor stable for command callbacks.
+const rconCommandActor = "RCON"
+const rconSourceName = "Rcon"
+
 // startRcon binds the RCON listener when a password is configured. It
 // returns a stop func closing the listener and every open connection.
 func (s *Server) startRcon() (func(), error) {
@@ -177,7 +181,7 @@ func (s *Server) rconRunOwned(line string) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	r, ok := s.runCommandAt("RCON", 4, fields[0], fields[1:])
+	r, ok := s.runCommandAt(rconCommandActor, 4, fields[0], fields[1:])
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
@@ -191,13 +195,14 @@ func (s *Server) rconRunOwned(line string) string {
 		b.WriteString(r.text)
 	}
 	// RconConsoleSource is still a CommandSourceStack: a reply flagged
-	// broadcastToOps echoes to every op online as "[RCON: ...]".
+	// broadcastToOps echoes to every op online as "[Rcon: ...]".
+	source := literal(rconSourceName)
 	if r.opsEcho {
-		s.sendOpsEchoNamed(nil, component{text: "RCON"}, r.comp, r.omitFeedbackFor)
+		s.sendOpsEchoNamed(nil, source, r.comp, r.omitFeedbackFor)
 	}
 	for i, c := range r.extra {
 		if i < len(r.extraEcho) && r.extraEcho[i] {
-			s.sendOpsEchoNamed(nil, component{text: "RCON"}, c, r.omitFeedbackFor)
+			s.sendOpsEchoNamed(nil, source, c, r.omitFeedbackFor)
 		}
 	}
 	if r.fail != nil {

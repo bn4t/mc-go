@@ -25884,3 +25884,19 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaActiveWhitelistParity|JavaWhitelistPropertiesParity|JavaActiveIPv4BanParity|UtilCommandParity)$'
 ```
+
+## Slice — match the RCON source label for IPv4 bans (2026-12-03)
+
+- **Measured** Java 26.2 sends the exact source label `Rcon` in both operator echoes and saves it in the IPv4 ban row. Unchanged Go emits and saves the uppercase spelling.
+- **Implemented** Use `Rcon` in RCON operator feedback and for saved IPv4 bans from the neutral RCON source. Plugins receive the established `RCON` dispatch actor.
+- **Pinned** `TestRCONActiveIPv4BanParity` requires the exact source spelling in both typed echoes and the saved record. The RCON text, single Play disconnect, closure, fresh Login refusal and both rosters also passed. The existing RCON and active IPv4 wire controls and two command-source race controls passed. Build, both vet modes and tagged compilation passed.
+
+The candidate receipts are under `/workspace/mcgo-tools/rcon-source-case.IKniKS`,
+manifest SHA-256 `fcc367663706fc5e9da41609d5088e4914165ab2e7e2bb0f44cf0e55ce28e364`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(RCONActiveIPv4BanParity|JavaActiveIPv4BanParity|RconParity)$'
+```
