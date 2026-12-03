@@ -232,17 +232,18 @@ func (s *Server) whitelistAdd(profile adminProfile) {
 	s.writeAdminFile("whitelist.json", out)
 }
 
-func (s *Server) whitelistRemove(name string) {
-	keep := s.whitelistList[:0]
-	for _, e := range s.whitelistList {
-		if e.Name != name {
-			keep = append(keep, e)
-		}
+func (s *Server) whitelistRemove(profile adminProfile) bool {
+	keep := slices.DeleteFunc(s.whitelistList, func(e adminWLEntry) bool {
+		return profile.matchesEntry(e.UUID, e.Name)
+	})
+	if len(keep) == len(s.whitelistList) {
+		return false
 	}
-	s.setWhitelistEntries(append([]adminWLEntry(nil), keep...))
-	out := append([]adminWLEntry(nil), s.whitelistList...)
+	s.setWhitelistEntries(keep)
+	out := append([]adminWLEntry{}, keep...)
 	adminFilesOrder(out, func(e adminWLEntry) string { return e.UUID })
 	s.writeAdminFile("whitelist.json", out)
+	return true
 }
 
 // reloadWhitelist re-reads whitelist.json from ServerDir — vanilla's
@@ -276,15 +277,24 @@ func (s *Server) banListAdd(profile adminProfile, reason *string, source string)
 	s.saveBanList()
 }
 
-func (s *Server) banListDel(name string) {
-	keep := s.bansList[:0]
-	for _, e := range s.bansList {
-		if e.Name != name {
-			keep = append(keep, e)
-		}
+func (s *Server) banListDel(profile adminProfile) bool {
+	keep := slices.DeleteFunc(s.bansList, func(e adminBanEntry) bool {
+		return profile.matchesEntry(e.UUID, e.Name)
+	})
+	if len(keep) == len(s.bansList) {
+		return false
 	}
-	s.bansList = append([]adminBanEntry(nil), keep...)
+	s.bansList = keep
 	s.saveBanList()
+	return true
+}
+
+// Unresolved command profiles carry only the legacy exact-name key.
+func (profile adminProfile) matchesEntry(uuid, name string) bool {
+	if profile.UUID != "" {
+		return strings.EqualFold(profile.UUID, uuid)
+	}
+	return profile.Name == name
 }
 
 // rebuildProfileBans refreshes both identity indexes and the earliest expiry.
@@ -309,7 +319,7 @@ func (s *Server) rebuildProfileBans() {
 
 func (s *Server) saveBanList() {
 	s.rebuildProfileBans()
-	out := append([]adminBanEntry(nil), s.bansList...)
+	out := append([]adminBanEntry{}, s.bansList...)
 	adminFilesOrder(out, func(e adminBanEntry) string { return e.UUID })
 	s.writeAdminFile("banned-players.json", out)
 }

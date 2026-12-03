@@ -636,8 +636,9 @@ address-banned Play Disconnect to the affected connections. With
 `enforce-whitelist=true`, enabling or reloading the whitelist or removing
 an entry disconnects connected Play players absent from the current list,
 including unlisted operators. An admitted offline 26.2 operator can use a
-name from `usercache.json` or a previously admitted player with `/ban` and
-`/whitelist add`. These commands use the resolved profile UUID and name.
+name from `usercache.json` or a previously admitted player with `/ban`,
+`/pardon`, `/whitelist add` and `/whitelist remove`. These commands use the
+resolved profile UUID and name.
 For an unseen name they derive and cache the lowercase offline profile.
 An ordinary Play admission also writes or refreshes the player's cache
 entry. Login derives its offline UUID from the exact spelling entered.

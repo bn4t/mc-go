@@ -1579,11 +1579,12 @@ capture under the same incarnation checks as an ordinary disconnect.
 The offline command profile cache indexes `usercache.json` by UUID and
 folded name. First Play admission records the profile and its refreshed expiry.
 The connection writes the cache off the simulation owner before processing
-its first Play input. An admitted offline 26.2 operator's `/ban` and
-`/whitelist add` use the cache before testing UUID membership. A command
-miss inserts the lowercase offline identity and saves the cache. Graceful
-shutdown retries dirty rows. The saver serializes atomic file replacements
-and releases the index lock before encoding and I/O. Login retains its
+its first Play input. An admitted offline 26.2 operator's `/ban`, `/pardon`,
+`/whitelist add` and `/whitelist remove` use the cache before testing UUID
+membership. A removal uses the UUID even if the saved list carries a stale
+name. A command miss inserts the lowercase offline identity and saves the
+cache. Graceful shutdown retries dirty rows. The saver serializes atomic
+file replacements and releases the index lock before encoding and I/O. Login retains its
 case-sensitive UUID calculation.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to

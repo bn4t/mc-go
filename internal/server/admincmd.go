@@ -207,19 +207,17 @@ func (s *Server) runPardon(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
-	name := args[0]
-	if sess := s.findSessionByName(name); sess != nil {
-		name = sess.getName()
+	profile, resolved := s.resolveOfflineAdminProfile(s.findSessionByName(player), args[0])
+	if !resolved {
+		profile = adminProfile{Name: s.opName(args[0])}
 	}
 	s.banMu.Lock()
-	_, was := s.bannedNames[name]
-	delete(s.bannedNames, name)
-	s.banListDel(name)
+	removed := s.banListDel(profile)
 	s.banMu.Unlock()
-	if !was {
+	if !removed {
 		return componentReply(commandError("commands.pardon.failed"))
 	}
-	return opsEchoReply(translatable("commands.pardon.success", name))
+	return opsEchoReply(translatable("commands.pardon.success", profile.Name))
 }
 
 func (s *Server) runBanIP(player string, args []string) reply {

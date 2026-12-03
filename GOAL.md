@@ -85,6 +85,8 @@ the documentation in the same change as the behavior it describes.
       and the configured operator UUID through Login and initial Play.
       `TestJavaAdminProfileResolutionParity` covers cached, live, departed
       and unseen profiles for offline Java operator ban and whitelist add.
+      `TestJavaAdminProfileRemovalParity` covers UUID-based pardon and
+      whitelist removal through cached aliases and generated names.
       `TestJavaProfileCacheAdmissionParity` covers a live cache write and
       refresh, held acknowledgements and a rejected Login control.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
@@ -26111,12 +26113,30 @@ The exact `ce7c50d` test export is under
 `/workspace/mcgo-tools/java-profile-cache-admission.k4SysL`. Its baseline log
 manifest SHA-256 is `32defc32aadf53fad6be6856e73fddd14da6229a41619320d4851cb4dc3ef615`.
 The candidate manifest SHA-256 is `e93ad42fc9e920c2e9b13d65b70a32e9decd37645249ae8c3335b9893e2408a6`.
-The fixture compares expiry instants across time zones. Normalized or exact
-JSON field ordering, capacity and online identity behavior are separate.
+The fixture compares expiry instants across time zones. Cache ordering,
+capacity and online identity behavior remain open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(JavaProfileCacheAdmissionParity|JavaAdminProfileResolutionParity|ConfigurationFinishBodyParity|JavaPostBanReconnectInventoryParity)$'
+```
+
+## Slice — resolve offline pardons and whitelist removals by UUID (2026-12-03)
+
+- **Measured** Java 26.2 uses the case-folded profile resolver for `/pardon` and `/whitelist remove`. It removes by UUID and uses the resolved name in its reply, preserving unrelated rows that display the same name. A miss can write a generated lowercase cache entry while leaving the policy file unchanged. Unchanged Go used the entered name for the policy operation and returned different replies and admission outcomes.
+- **Implemented** Use the existing resolver for admitted offline 26.2 Java operators. Remove only matching profile rows, rebuild the live indexes on a successful change and save an empty policy as `[]`. Existing legacy callers retain exact-name matching.
+- **Pinned** `TestJavaAdminProfileRemovalParity` compares typed replies, untouched files after failure, the exact UUID rows, and fresh admission after removal. Both cases passed against Java and the candidate under race. Related active whitelist, profile resolution and post-ban reconnect controls passed on the candidate.
+
+The native probe is under `/workspace/mcgo-tools/profile-alias-removal.ilRAf3`.
+The exact `ce7c50d` baseline and candidate are under
+`/workspace/mcgo-tools/profile-alias-removal-fix.lGoSHu`, results manifest SHA-256
+`cbad5bf00f2f72ee9db708f139ac046df1e8e12776967eff9ebc12d9f8402944`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestJavaAdminProfileRemovalParity$'
 ```

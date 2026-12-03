@@ -234,15 +234,17 @@ func (s *Server) runWhitelist(player string, args []string) reply {
 			}
 			return opsEchoReply(translatable("commands.whitelist.add.success", profile.Name))
 		}
-		name := s.opName(args[1])
+		profile, resolved := s.resolveOfflineAdminProfile(s.findSessionByName(player), args[1])
+		if !resolved {
+			profile = adminProfile{Name: s.opName(args[1])}
+		}
 		s.banMu.Lock()
-		has := s.whitelisted[name]
-		s.whitelistRemove(name)
+		removed := s.whitelistRemove(profile)
 		s.banMu.Unlock()
-		if !has {
+		if !removed {
 			return componentReply(commandError("commands.whitelist.remove.failed"))
 		}
-		return s.enforceActiveWhitelistOwned(player, opsEchoReply(translatable("commands.whitelist.remove.success", name)))
+		return s.enforceActiveWhitelistOwned(player, opsEchoReply(translatable("commands.whitelist.remove.success", profile.Name)))
 	case "reload":
 		if len(args) > 1 {
 			return errToken("command.unknown.argument", 2)
