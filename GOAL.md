@@ -26717,3 +26717,14 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(GroundedPlayerTrackerParity|PlayerObserverHeadParity|PlayerObserverFrozenHeadParity|StationaryPlayerTrackerCadenceParity|PlayerMovementShapeParity)$'
 ```
+
+## Verification — full internal suite with configuration and hardcore fixes (2026-12-03)
+
+The exact `b519554` archive passed `go build ./...`, default and tagged vet,
+both blackbox compile modes and `go test ./internal/...`. The server package
+completed in 262.814 seconds. The grounded movement slice above records its
+own race-enabled unit and differential verification.
+
+The exact archive and logs are under
+`/workspace/mcgo-tools/integrated-play-safety.rsd8Br`. Results manifest
+SHA-256 `92f10a7f2d37e59f0440e3a9c66cddcae278214d5709edac639b752add709bfd`.
