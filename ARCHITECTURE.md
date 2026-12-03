@@ -1298,6 +1298,8 @@ time of death. Native player files and the live save view use the optional
 `LastDeathLocation` compound. Compact JSON preserves the same record, and the
 Java profile sends it in the shared spawn info for Join Game and Respawn.
 Cold load restores a zero-health player as dead without replaying the kill.
+The first metadata for the local player and the opening Set Health packet
+encode the restored float health.
 The imported signed-short `DeathTime` appears in live player data and saves
 until a successful body replacement clears it. The admitted player frame
 advances the dead body's age and Play Time independently of the world clock.

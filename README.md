@@ -735,6 +735,8 @@ Cold joins announce the saved portal cooldown in Join Game. Player frames
 advance it while the player is clear of portals. A cold join with saved zero
 health also restores the dead body and accepts the client's respawn request.
 The handoff checks native dead-player files written by both servers.
+The owner's opening entity metadata and Health packet both reflect saved
+health, including fractional values and zero.
 The admitted dead body's age and Play Time advance on player frames,
 including while world time is frozen. The death animation ends at age 20
 and both sides remove entity tracking while the client can still respawn.

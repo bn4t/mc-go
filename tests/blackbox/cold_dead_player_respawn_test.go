@@ -291,6 +291,28 @@ func coldDeadShort(t *testing.T, value string) int16 {
 	return int16(parsed)
 }
 
+func checkOpeningPlayerMetadataHealth(t *testing.T, body []byte, playerID int32, label string, want float32) bool {
+	t.Helper()
+	r := bytes.NewReader(body)
+	eid, err := protocol.ReadVarInt(r)
+	if err != nil {
+		t.Fatalf("%s Entity Metadata %x has invalid entity ID: %v", label, body, err)
+	}
+	if eid != playerID {
+		return false
+	}
+	metadata, err := readCompatMetadata(r)
+	if err != nil {
+		t.Fatalf("%s Entity Metadata %x: %v", label, body, err)
+	}
+	health, typed := metadata[9].(float32)
+	t.Logf("%s first Entity Metadata entity=%d health=%T(%v) raw=%x", label, eid, metadata[9], metadata[9], body)
+	if !typed || health != want {
+		t.Errorf("%s first Entity Metadata health=%T(%v), want Float %g", label, metadata[9], metadata[9], want)
+	}
+	return true
+}
+
 func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHealth float32, initialDeathTime int16, initial, destination endCreditsPose, lastDeath *[3]int32) {
 	t.Helper()
 	conn, pr, pw := joinPlayQuietView(t, addr, name, 2)
@@ -300,6 +322,7 @@ func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHeal
 	}
 	client := playSession{conn: conn, pr: pr, pw: pw}
 	var actorID int32
+	var openingMetadataSeen bool
 	var poses []endCreditsPose
 	var healths []float32
 	respawns := 0
@@ -316,8 +339,16 @@ func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHeal
 				checkLastDeathLocation(t, conformance.Packet{ID: p.ID, Data: p.Data}, lastDeath)
 			case server.IDPlayCombatDeath:
 				t.Errorf("%s emitted Combat Death after the cold join", phase)
+			case server.IDPlayEntityMetadata:
+				if actorID != 0 && !openingMetadataSeen {
+					openingMetadataSeen = checkOpeningPlayerMetadataHealth(t, p.Data, actorID, "cold owner", initialHealth)
+				}
 			case server.IDPlaySetHealth:
-				healths = append(healths, decodeFractionalPlayerHealth(t, conformance.Packet{ID: p.ID, Data: p.Data}))
+				health := decodeFractionalPlayerHealth(t, conformance.Packet{ID: p.ID, Data: p.Data})
+				if len(healths) == 0 {
+					t.Logf("cold owner opening Set Health health=%g raw=%x", health, p.Data)
+				}
+				healths = append(healths, health)
 			case server.IDPlayRespawn:
 				respawns++
 				info := decodeRespawnBlackbox(t, phase, p.Data)
@@ -434,6 +465,9 @@ func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHeal
 
 	capture("opening", func(p protocol.Packet) bool { return p.ID == server.IDPlayJoinGame })
 	fence("opening", nil)
+	if !openingMetadataSeen {
+		t.Error("cold owner had no opening Entity Metadata")
+	}
 	if respawns != 0 || !slices.Equal(poses, []endCreditsPose{initial}) || len(healths) == 0 || healths[0] != initialHealth {
 		t.Errorf("opening Respawns=%d positions=%+v health=%v, want saved body %+v with health %g", respawns, poses, healths, initial, initialHealth)
 	}

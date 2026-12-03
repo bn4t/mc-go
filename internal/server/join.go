@@ -344,7 +344,7 @@ func (s *Server) sendJoinPlayerMetadata(sess *Session, eid int32) error {
 	b.VarInt(eid)
 	b.Byte(9) // index: living entity health
 	b.Byte(3) // serializer: Float
-	b.Float(20)
+	b.Float(sess.health)
 	if sess.absorb != 0 {
 		b.Byte(17) // index: player absorption
 		b.Byte(3)  // serializer: Float

@@ -149,6 +149,7 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 	actor := playSession{conn: conn, pr: pr, pw: pw}
 	actorWire := deathTrackingTrace{role: "victim", ids: map[int32]string{watcher.EntityID: "watcher"}}
 	var actorID int32
+	var actorMetadataSeen, watcherMetadataSeen bool
 	var healths []float32
 	var poses []endCreditsPose
 	var respawns, combatDeaths int
@@ -185,6 +186,10 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 					t.Fatalf("unexpected Respawn %+v", info)
 				}
 				actorWire.centerSeen, actorWire.centerDelivered = false, false
+			case server.IDPlayEntityMetadata:
+				if actorID != 0 && !actorMetadataSeen {
+					actorMetadataSeen = checkOpeningPlayerMetadataHealth(t, p.Data, actorID, "cold owner", 0)
+				}
 			case server.IDPlaySetHealth:
 				r := protocol.NewPacketReader(p.Data)
 				health, healthErr := r.Float()
@@ -193,7 +198,7 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 				if healthErr != nil || foodErr != nil || saturationErr != nil || r.Remaining() != 0 {
 					t.Fatalf("%s invalid Set Health %x", phase, p.Data)
 				}
-				t.Logf("%s Set Health health=%g food=%d saturation=%g", phase, health, food, saturation)
+				t.Logf("%s Set Health health=%g food=%d saturation=%g raw=%x", phase, health, food, saturation, p.Data)
 				healths = append(healths, health)
 			case server.IDPlayCombatDeath:
 				combatDeaths++
@@ -218,6 +223,9 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 		defer stop()
 		if err := compactSaveFence(fctx, watcher, "late-watch-"+phase, func(p conformance.Packet) {
 			watcherWire.observe(t, phase, p)
+			if p.ID == server.IDPlayEntityMetadata && actorID != 0 && !watcherMetadataSeen {
+				watcherMetadataSeen = checkOpeningPlayerMetadataHealth(t, p.Data, actorID, "cold body seen by watcher", 0)
+			}
 			if p.ID != server.IDPlaySystemChatCB {
 				return
 			}
@@ -289,6 +297,9 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 			t.Fatalf("restored body's retirement/frame receipt missing: saved=%d current=%d terminal=%v/%v", savedAge, age, actorWire.retirement, watcherWire.retirement)
 		}
 		age = state(fmt.Sprintf("unloaded-witness-%d", i))
+	}
+	if !actorMetadataSeen || !watcherMetadataSeen {
+		t.Errorf("cold body health metadata witnessed by owner=%t watcher=%t", actorMetadataSeen, watcherMetadataSeen)
 	}
 	if actorWire.peerSpawns != 0 || !slices.Equal(actorWire.retirement, []deathTrackingPacket{retirementEvent}) {
 		t.Errorf("cold dead actor paired with its watcher: spawns=%d retirement=%v, want no spawns and only event 60", actorWire.peerSpawns, actorWire.retirement)
