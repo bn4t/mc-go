@@ -1512,6 +1512,9 @@ is enabled. A disabled transfer receives a Login Disconnect before Login Start.
 For protocol 776, trailing Login Start bytes elicit a Login Disconnect with
 the decoder reason. A Login Acknowledged packet with a body closes the
 connection before Configuration begins.
+Profile-ban Login Disconnects carry the reason as a literal string or a
+nested default translation. The persisted ban omits a default reason and
+retains any explicit literal. The distinction survives restart.
 Initial and held Configuration both require an empty Finish acknowledgment.
 A body on either acknowledgment closes the connection before Play admission.
 
@@ -1530,9 +1533,10 @@ reservations, so the embedding count can temporarily exceed the Java limit.
 Java 26.2 Login checks occupied slots, which include neutral
 avatars. The initial Login and Configuration phases reserve the identity
 and claim the Play slot after the client acknowledges Finish, before join
-preparation. At that boundary, the simulation owner checks the current
-whitelist before checking capacity. A configured operator UUID passes that
-whitelist check. Refusals use the corresponding Play Disconnect reason.
+preparation. At that boundary, the simulation owner checks profile bans,
+whitelist membership and capacity in that order. A configured operator UUID
+passes the whitelist check. Refusals use the corresponding Play Disconnect
+reason. Profile bans carry the custom reason or the translated default.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks

@@ -36,8 +36,7 @@ func TestPlayerLifecycleRejectedJavaHasNoReservationOrLeave(t *testing.T) {
 			defer stopLeaves()
 			if policy == "ban" {
 				s.banMu.Lock()
-				s.bannedNames = make(map[string]string)
-				s.bannedNames["DeniedUser"] = "denied"
+				s.bannedNames = map[string]profileBanReason{"DeniedUser": {text: "denied"}}
 				s.banMu.Unlock()
 			} else {
 				s.whitelistOn.Store(true)

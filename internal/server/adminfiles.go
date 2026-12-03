@@ -29,12 +29,12 @@ type adminWLEntry struct {
 }
 
 type adminBanEntry struct {
-	UUID    string `json:"uuid"`
-	Name    string `json:"name"`
-	Created string `json:"created"`
-	Source  string `json:"source"`
-	Expires string `json:"expires"`
-	Reason  string `json:"reason"`
+	UUID    string  `json:"uuid"`
+	Name    string  `json:"name"`
+	Created string  `json:"created"`
+	Source  string  `json:"source"`
+	Expires string  `json:"expires"`
+	Reason  *string `json:"reason,omitempty"`
 }
 
 type adminIPBanEntry struct {
@@ -114,10 +114,14 @@ func (s *Server) LoadAdminFiles() error {
 	s.banMu.Lock()
 	s.setWhitelistEntries(wl)
 	if s.bannedNames == nil {
-		s.bannedNames = map[string]string{}
+		s.bannedNames = map[string]profileBanReason{}
 	}
 	for _, e := range bans {
-		s.bannedNames[e.Name] = e.Reason
+		reason := profileBanReason{useDefault: e.Reason == nil}
+		if e.Reason != nil {
+			reason.text = *e.Reason
+		}
+		s.bannedNames[e.Name] = reason
 	}
 	s.bansList = bans
 	if s.bannedIPs == nil {
@@ -244,7 +248,7 @@ func (s *Server) reloadWhitelist() {
 
 // banListAdd/banListDel keep the banned-players list in vanilla order
 // (banMu held); the name-keyed reason map is updated by the caller.
-func (s *Server) banListAdd(name, reason, source string) {
+func (s *Server) banListAdd(name string, reason *string, source string) {
 	for _, e := range s.bansList {
 		if e.Name == name {
 			return

@@ -19,7 +19,7 @@ func witnessTransferMarker(t *testing.T, client playSession, block, marker strin
 	})
 }
 
-func transferReplyArgument(value any) any {
+func unwrapComponentArgument(value any) any {
 	if compound, ok := value.(map[string]any); ok && len(compound) == 1 {
 		if wrapped, found := compound[""]; found {
 			return wrapped
@@ -42,7 +42,7 @@ func witnessTransferCommand(t *testing.T, watcher playSession, traveler, hostnam
 			return false
 		}
 		if len(args) != 3 || componentPlain(args[0]) != traveler ||
-			transferReplyArgument(args[1]) != hostname || transferReplyArgument(args[2]) != port {
+			unwrapComponentArgument(args[1]) != hostname || unwrapComponentArgument(args[2]) != port {
 			t.Fatalf("transfer command result %q %v, want %s to %s:%d", key, args, traveler, hostname, port)
 		}
 		t.Logf("source operator got %s for %s to %s:%d", key, traveler, hostname, port)

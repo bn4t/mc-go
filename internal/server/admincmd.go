@@ -136,6 +136,16 @@ func (s *Server) runKickCmd(player string, args []string) reply {
 	return r
 }
 
+const (
+	profileBanTranslation        = "multiplayer.disconnect.banned.reason"
+	defaultProfileBanTranslation = "multiplayer.disconnect.banned.reason.default"
+)
+
+type profileBanReason struct {
+	text       string
+	useDefault bool // a missing reason uses the translated default
+}
+
 func (s *Server) runBan(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
@@ -147,21 +157,23 @@ func (s *Server) runBan(player string, args []string) reply {
 	if target != nil {
 		name = target.getName()
 	}
-	reason := translatable("multiplayer.disconnect.banned.reason.default")
+	reason := translatable(defaultProfileBanTranslation)
 	var reasonArg any = reason
-	reasonText := "Banned by an operator."
+	ban := profileBanReason{useDefault: true}
+	var persistedReason *string
 	if len(args) > 1 {
-		reasonText = strings.Join(args[1:], " ")
-		reasonArg = reasonText
+		ban = profileBanReason{text: strings.Join(args[1:], " ")}
+		persistedReason = &ban.text
+		reasonArg = ban.text
 	}
 	s.banMu.Lock()
 	if s.bannedNames == nil {
-		s.bannedNames = map[string]string{}
+		s.bannedNames = map[string]profileBanReason{}
 	}
 	_, dup := s.bannedNames[name]
 	if !dup {
-		s.bannedNames[name] = reasonText
-		s.banListAdd(name, reasonText, player)
+		s.bannedNames[name] = ban
+		s.banListAdd(name, persistedReason, player)
 	}
 	s.banMu.Unlock()
 	if dup {
@@ -172,7 +184,7 @@ func (s *Server) runBan(player string, args []string) reply {
 	if issuer == nil {
 		if target != nil && target.state.Load() == StatePlay {
 			s.disconnectWithComponent(target,
-				translatable("multiplayer.disconnect.banned.reason", reason))
+				translatable(profileBanTranslation, reason))
 		}
 		return opsEchoReply(success)
 	}
@@ -181,7 +193,7 @@ func (s *Server) runBan(player string, args []string) reply {
 	s.sendReply(issuer, opsEchoReply(success))
 	if target != nil && target.state.Load() == StatePlay {
 		s.disconnectWithComponent(target,
-			translatable("multiplayer.disconnect.banned.reason", reason))
+			translatable(profileBanTranslation, reason))
 		s.waitUntracked(target)
 	}
 	return reply{}
@@ -367,14 +379,30 @@ func (s *Server) disconnectWithComponent(sess *Session, c component) {
 	}
 }
 
+func (s *Server) profileBanDisconnect(name string) (component, bool) {
+	s.banMu.Lock()
+	ban, banned := s.bannedNames[name]
+	s.banMu.Unlock()
+	if !banned {
+		return component{}, false
+	}
+	if ban.useDefault {
+		return translatable(profileBanTranslation, translatable(defaultProfileBanTranslation)), true
+	}
+	return translatable(profileBanTranslation, ban.text), true
+}
+
 // bannedReason reports the login-disconnect JSON for a banned name or
 // banned source address, and whether either list matched.
 func (s *Server) bannedReason(name string, sess *Session) (string, bool) {
 	s.banMu.Lock()
 	defer s.banMu.Unlock()
 	if reason, ok := s.bannedNames[name]; ok {
-		return `{"translate":"multiplayer.disconnect.banned.reason","with":[{"text":` +
-			jsonString(reason) + `}]}`, true
+		argument := `{"translate":"` + defaultProfileBanTranslation + `"}`
+		if !reason.useDefault {
+			argument = jsonString(reason.text)
+		}
+		return `{"translate":"` + profileBanTranslation + `","with":[` + argument + `]}`, true
 	}
 	if reason, ok := s.bannedIPs[sessionIP(sess)]; ok {
 		return `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[{"text":` +

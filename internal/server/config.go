@@ -171,26 +171,32 @@ func (s *Server) handleConfig(sess *Session) {
 
 func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration) bool {
 	reservationErr := net.ErrClosed
-	var disconnectReason string
+	var disconnectReason component
 	s.simulationAction(func() {
 		if s.ShuttingDown() || sess.gone() || sess.left || sess.persistenceSuperseded ||
 			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
 			return
 		}
-		if reentry == nil && !s.initialJavaPlayWhitelistAllows(&sess.playerRecord) {
-			disconnectReason = notWhitelistedTranslation
-			return
+		if reentry == nil {
+			if reason, banned := s.profileBanDisconnect(sess.getName()); banned {
+				disconnectReason = reason
+				return
+			}
+			if !s.initialJavaPlayWhitelistAllows(&sess.playerRecord) {
+				disconnectReason = translatable(notWhitelistedTranslation)
+				return
+			}
 		}
 		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
 	})
 	if errors.Is(reservationErr, errPlayerCapacity) {
-		disconnectReason = serverFullTranslation
+		disconnectReason = translatable(serverFullTranslation)
 	}
-	if disconnectReason != "" {
+	if disconnectReason.hasTranslation() {
 		// Finish was acknowledged, so the peer is reading Play. Keep the
 		// connection outside Play presence while delivering its terminal packet.
 		sess.closing.Store(true)
-		if err := sess.write(sess.ids().PlayDisconnect, translatable(disconnectReason).content()); err == nil {
+		if err := sess.write(sess.ids().PlayDisconnect, disconnectReason.content()); err == nil {
 			sess.flush(2 * time.Second)
 		}
 	}

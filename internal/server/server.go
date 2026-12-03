@@ -321,7 +321,7 @@ type Server struct {
 	// /pardon /ban-ip /pardon-ip and /whitelist add/remove tables —
 	// plus the list order the json files keep them in.
 	banMu         sync.Mutex
-	bannedNames   map[string]string
+	bannedNames   map[string]profileBanReason
 	bannedIPs     map[string]string
 	whitelisted   map[string]bool
 	whitelistList []adminWLEntry

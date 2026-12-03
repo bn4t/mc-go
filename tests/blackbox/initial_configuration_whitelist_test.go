@@ -28,9 +28,9 @@ const (
 
 func TestInitialConfigurationWhitelistParity(t *testing.T) {
 	whitelist := []statusSampleJSON{
-		lateWhitelistRow(lateWhitelistOperator), lateWhitelistRow(lateWhitelistFree),
-		lateWhitelistRow(lateWhitelistFull), lateWhitelistRow(lateWhitelistWatcher),
-		lateWhitelistRow(lateWhitelistExempt),
+		offlineStatusSample(lateWhitelistOperator), offlineStatusSample(lateWhitelistFree),
+		offlineStatusSample(lateWhitelistFull), offlineStatusSample(lateWhitelistWatcher),
+		offlineStatusSample(lateWhitelistExempt),
 	}
 	var entries, cache []map[string]string
 	for _, profile := range whitelist {
@@ -46,10 +46,10 @@ func TestInitialConfigurationWhitelistParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ops, err := json.Marshal([]playerLimitOperator{
-		{Name: lateWhitelistOperator, UUID: lateWhitelistRow(lateWhitelistOperator).ID, Level: 4},
-		{Name: lateWhitelistExempt, UUID: lateWhitelistRow(lateWhitelistExempt).ID, Level: 4},
+		{Name: lateWhitelistOperator, UUID: offlineStatusSample(lateWhitelistOperator).ID, Level: 4},
+		{Name: lateWhitelistExempt, UUID: offlineStatusSample(lateWhitelistExempt).ID, Level: 4},
 		// A configured name with a different UUID must still receive the whitelist denial.
-		{Name: lateWhitelistFull, UUID: lateWhitelistRow("OtherOperator").ID, Level: 4},
+		{Name: lateWhitelistFull, UUID: offlineStatusSample("OtherOperator").ID, Level: 4},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestInitialConfigurationWhitelistParity(t *testing.T) {
 	})
 }
 
-func lateWhitelistRow(name string) statusSampleJSON {
+func offlineStatusSample(name string) statusSampleJSON {
 	return statusSampleJSON{Name: name, ID: server.DashUUID(offlineUUIDBlackbox(name))}
 }
 
@@ -103,26 +103,26 @@ func checkInitialConfigurationWhitelist(t *testing.T, addr string) {
 	if outcome != "Play" {
 		t.Fatalf("operator outcome = %s, want Play", outcome)
 	}
-	checkWhitelistCommand(t, op, "whitelist on", "commands.whitelist.enabled", "")
-	operatorRow := lateWhitelistRow(lateWhitelistOperator)
+	checkAdminCommandReply(t, op, "whitelist on", "commands.whitelist.enabled")
+	operatorRow := offlineStatusSample(lateWhitelistOperator)
 	checkReentryStatus(t, addr, "operator admitted with spare capacity", operatorRow)
 
-	free := withholdInitialWhitelistFinish(t, addr, lateWhitelistFree)
+	free := withholdInitialConfigurationFinish(t, addr, lateWhitelistFree)
 	checkReentryStatus(t, addr, "first identity pending with spare capacity", operatorRow)
-	checkWhitelistCommand(t, op, "whitelist remove "+lateWhitelistFree, "commands.whitelist.remove.success", lateWhitelistFree)
+	checkAdminCommandReply(t, op, "whitelist remove "+lateWhitelistFree, "commands.whitelist.remove.success", lateWhitelistFree)
 	checkInitialWhitelistFinish(t, free, "spare-capacity client", server.IDPlayDisconnect)
 	_ = free.conn.Close()
 	visibilityPing(t, op, 8101, nil)
 	checkReentryStatus(t, addr, "first actor retired", operatorRow)
 
-	full := withholdInitialWhitelistFinish(t, addr, lateWhitelistFull)
+	full := withholdInitialConfigurationFinish(t, addr, lateWhitelistFull)
 	watcher, outcome := capacityLogin(t, addr, lateWhitelistWatcher, "allowed watcher fills final slot")
 	if outcome != "Play" {
 		t.Fatalf("watcher outcome = %s, want Play", outcome)
 	}
-	watcherRow := lateWhitelistRow(lateWhitelistWatcher)
+	watcherRow := offlineStatusSample(lateWhitelistWatcher)
 	checkReentryStatus(t, addr, "operator and permitted watcher fill capacity", operatorRow, watcherRow)
-	checkWhitelistCommand(t, op, "whitelist remove "+lateWhitelistFull, "commands.whitelist.remove.success", lateWhitelistFull)
+	checkAdminCommandReply(t, op, "whitelist remove "+lateWhitelistFull, "commands.whitelist.remove.success", lateWhitelistFull)
 	checkInitialWhitelistFinish(t, full, "full-capacity client", server.IDPlayDisconnect)
 	_ = full.conn.Close()
 	visibilityPing(t, op, 8102, nil)
@@ -131,10 +131,10 @@ func checkInitialConfigurationWhitelist(t *testing.T, addr string) {
 	_ = watcher.conn.Close()
 	checkReentryStatus(t, addr, "operator with room for an exempt profile", operatorRow)
 
-	exempt := withholdInitialWhitelistFinish(t, addr, lateWhitelistExempt)
-	checkWhitelistCommand(t, op, "whitelist remove "+lateWhitelistExempt, "commands.whitelist.remove.success", lateWhitelistExempt)
+	exempt := withholdInitialConfigurationFinish(t, addr, lateWhitelistExempt)
+	checkAdminCommandReply(t, op, "whitelist remove "+lateWhitelistExempt, "commands.whitelist.remove.success", lateWhitelistExempt)
 	checkInitialWhitelistFinish(t, exempt, "configured operator client", server.IDPlayJoinGame)
-	checkReentryStatus(t, addr, "both configured operators remain admitted", operatorRow, lateWhitelistRow(lateWhitelistExempt))
+	checkReentryStatus(t, addr, "both configured operators remain admitted", operatorRow, offlineStatusSample(lateWhitelistExempt))
 	_ = exempt.conn.Close()
 	_ = op.conn.Close()
 	closed := waitForStatusVisibility(t, addr, func(status statusVisibilityFields) bool { return status.Players.Online == 0 })
@@ -144,7 +144,7 @@ func checkInitialConfigurationWhitelist(t *testing.T, addr string) {
 	t.Log("terminal Status 0/2")
 }
 
-func checkWhitelistCommand(t *testing.T, op playSession, command, reason, target string) {
+func checkAdminCommandReply(t *testing.T, op playSession, command, reason string, wantArgs ...string) {
 	t.Helper()
 	sendCommand(t, op.pw, command)
 	appearanceReadUntil(t, op, func(p protocol.Packet) bool {
@@ -161,15 +161,21 @@ func checkWhitelistCommand(t *testing.T, op playSession, command, reason, target
 		if err != nil || overlay != 0 || r.Len() != 0 {
 			t.Fatalf("%s invalid System Chat body %x", command, p.Data)
 		}
-		if args := nbtArgs(component); target != "" && (len(args) != 1 || componentPlain(args[0]) != target) {
-			t.Fatalf("%s translated arguments = %#v, want %q", command, args, target)
+		args := nbtArgs(component)
+		if len(args) != len(wantArgs) {
+			t.Fatalf("%s translated arguments = %#v, want %q", command, args, wantArgs)
 		}
-		t.Logf("operator command %q received %s %v", command, reason, nbtArgs(component))
+		for i, want := range wantArgs {
+			if componentPlain(unwrapComponentArgument(args[i])) != want {
+				t.Fatalf("%s translated argument %d = %#v, want %q", command, i, args[i], want)
+			}
+		}
+		t.Logf("operator command %q received %s %v", command, reason, args)
 		return true
 	})
 }
 
-func withholdInitialWhitelistFinish(t *testing.T, addr, name string) playSession {
+func withholdInitialConfigurationFinish(t *testing.T, addr, name string) playSession {
 	t.Helper()
 	conn, reader, writer := loginStart(t, addr, name)
 	t.Cleanup(func() { _ = conn.Close() })
@@ -187,7 +193,7 @@ func withholdInitialWhitelistFinish(t *testing.T, addr, name string) playSession
 	if err != nil || finish.ID != server.IDConfigFinish || len(finish.Data) != 0 {
 		t.Fatalf("pending Configuration packet %#x %x, error %v, want empty Finish", finish.ID, finish.Data, err)
 	}
-	t.Logf("%s %s received Login Success and empty Finish Configuration before whitelist change", name, server.DashUUID(uuid))
+	t.Logf("%s %s received Login Success and empty Finish Configuration, acknowledgment withheld", name, server.DashUUID(uuid))
 	return peer
 }
 

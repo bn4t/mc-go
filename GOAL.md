@@ -79,6 +79,10 @@ the documentation in the same change as the behavior it describes.
       acknowledgment in both initial and held Configuration.
       `TestInitialConfigurationWhitelistParity` checks the current whitelist
       and configured operator UUID at initial Finish acknowledgment.
+      `TestInitialConfigurationProfileBanParity` checks the profile ban,
+      translated and custom reasons, and its precedence at initial Finish.
+      `TestEarlyProfileBanRestartParity` checks the Login reasons and their
+      native ban-file representation before and after restart.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
@@ -25138,8 +25142,8 @@ SHA-256 `3baeb9d3e2ba440714247c9f7b8969587af73721d2104a90c496516ab52c3f6f`.
 The combined archive receipts are under
 `/workspace/mcgo-tools/integrated-config-finish.jwvadf`, manifest SHA-256
 `20e3efb1e0ce2aab4101b8f2661910d8684ffed5178cd57b80c75a2745dba33d`.
-Held-return whitelist policy, late bans and native whitelist UUID membership
-remain open.
+Held-return whitelist policy and native whitelist UUID membership remain open.
+The later profile-ban slice covers bans applied during initial Configuration.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -25285,4 +25289,29 @@ The wider cold respawn probe and its runner are retained with those receipts.
 ```sh
 go test -race ./internal/world -count=1 \
   -run '^Test(EntityRegionsNativeUnpaddedTail|LoadEntityRegionRejectsPartialAuthority)$'
+```
+
+## Slice — check profile bans at initial Finish and preserve Login reasons (2026-12-03)
+
+- **Measured** A newly banned profile waiting at initial Finish Configuration remained connected until its acknowledgment. Java 26.2 then sent a Play Disconnect before evaluating whitelist membership or capacity. A default ban carried a nested translation, and a custom ban carried its literal reason. Login used those same argument forms before and after an orderly restart. The native ban file omitted the default reason and retained the literal `Banned by an operator.` when explicitly supplied.
+- **Implemented** Check the current profile ban at initial Finish before whitelist and capacity. Retain the distinction between a default reason and an explicit string in memory and on disk. Use it in the early Login Disconnect, including after loading `banned-players.json`. Existing explicit strings are read as literal reasons.
+- **Pinned** `TestInitialConfigurationProfileBanParity` verifies both Play Disconnect forms, EOF, policy precedence and recovery after pardon. `TestEarlyProfileBanRestartParity` verifies exact Login arguments and saved reason fields across restart. Both native comparisons and three lifecycle controls passed under race. Build and both vet modes passed on the stacked candidate.
+
+The stacked candidate receipts are under
+`/workspace/mcgo-tools/early-profile-ban-restart.FUmpKr`, manifest SHA-256
+`2ab571e209b339eb0a663da06ea85184d4ab37863f65308e83f2a3bf12daeda7`.
+Both profile-ban tests passed in the combined race run with the initial
+whitelist, capacity, Login-body and command Transfer controls. The combined
+archive also passed build, both vet modes and both blackbox compile modes.
+Its receipts are under `/workspace/mcgo-tools/integrated-profile-ban.sF3ERR`,
+manifest SHA-256 `f24bbfa2a89c7fcbdc5c7eeedda68b100f755531af8b3e00c9c9da8bb6af2e9e`.
+The scope is profile bans during initial admission. Held Configuration,
+active-player kick behavior, IP bans and native UUID membership have separate
+coverage requirements.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(EarlyProfileBanRestartParity|InitialConfigurationProfileBanParity|InitialConfigurationWhitelistParity)$'
 ```
