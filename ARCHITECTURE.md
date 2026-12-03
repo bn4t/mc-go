@@ -2091,6 +2091,8 @@ slot codecs and dye recipes, so black contributes to subsequent color mixing.
 Native entity persistence owns physical source slots after supported hydration.
 Startup validates entity-region framing and decodes the same file bytes from
 one read. Merges retain independent copies of the raw records and timestamps.
+Terrain and entity readers reuse the zlib decoder within each region scan.
+Each zlib record validates its own stream checksum.
 Saves select previous, current and unsettled submission slots; successful IO
 advances ownership. Registered but unsupported roots and passenger composites remain opaque
 and unhydrated, including cloud, experience-orb and marker roots. Unregistered

@@ -95,7 +95,7 @@ func TestReadRegionFileAllRecordVersions(t *testing.T) {
 		2: compressNone,
 		3: compressLZ4,
 		4: 0x80 | compressZlib, // external zlib
-		5: 0x80 | compressLZ4, // external lz4
+		5: 0x80 | compressLZ4,  // external lz4
 	}
 	records := map[int][]byte{}
 	for slot, ver := range frames {
@@ -128,7 +128,8 @@ func TestReadRegionFileSkipsUnreadableRecords(t *testing.T) {
 	// the real server never registers, an external stub whose side
 	// file is missing, an allocated-but-missing stream, a declared
 	// size running backwards, a payload past its sector allocation,
-	// and a payload that is not NBT. The zlib control survives.
+	// a payload that is not NBT, and invalid zlib headers and checksums.
+	// Subsequent inline and external records must still decode.
 	dir := t.TempDir()
 	junk := func() []byte {
 		var c bytes.Buffer
@@ -137,24 +138,34 @@ func TestReadRegionFileSkipsUnreadableRecords(t *testing.T) {
 		zw.Close()
 		return c.Bytes()
 	}()
+	badChecksum := regionTestFrame(t, compressZlib, regionTestCompound(10))
+	badChecksum[len(badChecksum)-1] ^= 1
 	versions := map[int]byte{
-		0: compressZlib,             // control
-		1: 7,                        // unknown version
-		2: 127,                      // custom, never registered
-		3: 0x80 | compressZlib,      // external without its .mcc
-		4: compressZlib,             // length zero: allocated, missing
-		5: compressZlib,             // declared size negative
-		6: compressZlib,             // payload past its sector count
-		7: compressZlib,             // payload is not NBT
+		0:  compressZlib,        // control
+		1:  7,                   // unknown version
+		2:  127,                 // custom, never registered
+		3:  0x80 | compressZlib, // external without its .mcc
+		4:  compressZlib,        // length zero: allocated, missing
+		5:  compressZlib,        // declared size negative
+		6:  compressZlib,        // payload past its sector count
+		7:  compressZlib,        // payload is not NBT
+		8:  compressZlib,        // invalid header
+		9:  0x80 | compressZlib, // valid external zlib after the invalid header
+		10: compressZlib,        // invalid checksum
+		11: compressZlib,        // valid inline zlib after the invalid checksum
 	}
 	records := map[int][]byte{
-		0: regionTestFrame(t, compressZlib, regionTestCompound(0)),
-		1: regionTestFrame(t, compressZlib, regionTestCompound(1)),
-		2: regionTestFrame(t, compressZlib, regionTestCompound(2)),
-		4: junk,
-		5: junk,
-		6: junk,
-		7: junk,
+		0:  regionTestFrame(t, compressZlib, regionTestCompound(0)),
+		1:  regionTestFrame(t, compressZlib, regionTestCompound(1)),
+		2:  regionTestFrame(t, compressZlib, regionTestCompound(2)),
+		4:  junk,
+		5:  junk,
+		6:  junk,
+		7:  junk,
+		8:  {0, 0},
+		9:  regionTestFrame(t, compressZlib, regionTestCompound(9)),
+		10: badChecksum,
+		11: regionTestFrame(t, compressZlib, regionTestCompound(11)),
 	}
 	path := regionTestFile(t, dir, records, versions)
 	raw, err := os.ReadFile(path)
@@ -175,10 +186,13 @@ func TestReadRegionFileSkipsUnreadableRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unreadable records must not fail the file: %v", err)
 	}
-	if len(chunks) != 1 {
-		t.Fatalf("want only the control chunk, got %d: %v", len(chunks), chunks)
+	validSlots := []int32{0, 9, 11}
+	if len(chunks) != len(validSlots) {
+		t.Fatalf("want only the control chunks, got %d: %v", len(chunks), chunks)
 	}
-	if c := chunks[[2]int32{0, 0}]; c == nil || c["Slot"] != int32(0) {
-		t.Fatalf("control chunk damaged: %v", c)
+	for _, slot := range validSlots {
+		if c := chunks[[2]int32{slot, 0}]; c == nil || c["Slot"] != slot {
+			t.Errorf("control chunk %d damaged: %v", slot, c)
+		}
 	}
 }

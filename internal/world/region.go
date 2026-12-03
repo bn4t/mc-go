@@ -665,6 +665,7 @@ func decodeRegionFile(path string, raw []byte, rx, rz int) (map[chunkKey]map[str
 	if len(raw) < 2*regionSectors {
 		return nil, fmt.Errorf("region %s: truncated header", path)
 	}
+	var decoder regionRecordDecoder
 	out := map[chunkKey]map[string]any{}
 	for i := 0; i < regionChunks*regionChunks; i++ {
 		loc := binary.BigEndian.Uint32(raw[i*4 : i*4+4])
@@ -680,7 +681,7 @@ func decodeRegionFile(path string, raw []byte, rx, rz int) (map[chunkKey]map[str
 		recLen := int(binary.BigEndian.Uint32(raw[start : start+4]))
 		comp := raw[start+4]
 		lx, lz := i%regionChunks, i/regionChunks
-		plain, ok := regionRecordPayload(path, raw, start, count, recLen, comp,
+		plain, ok := decoder.readPayload(path, raw, start, count, recLen, comp,
 			rx*regionChunks+lx, rz*regionChunks+lz)
 		if !ok {
 			continue
@@ -699,10 +700,15 @@ func decodeRegionFile(path string, raw []byte, rx, rz int) (map[chunkKey]map[str
 	return out, nil
 }
 
-// regionRecordPayload decodes one record, mirroring the real reader's
+// regionRecordDecoder owns the reusable deflate state for one region scan.
+type regionRecordDecoder struct {
+	zlibReader io.ReadCloser
+}
+
+// readPayload decodes one record, mirroring the real reader's
 // per-record outcomes. ok=false means the record is treated as never
 // saved: its column regenerates from the generator.
-func regionRecordPayload(path string, raw []byte, start, sectors, recLen int, comp byte, cx, cz int) ([]byte, bool) {
+func (d *regionRecordDecoder) readPayload(path string, raw []byte, start, sectors, recLen int, comp byte, cx, cz int) ([]byte, bool) {
 	if recLen == 0 {
 		// "Chunk {} is allocated, but stream is missing".
 		return nil, false
@@ -723,7 +729,7 @@ func regionRecordPayload(path string, raw []byte, start, sectors, recLen int, co
 		if err != nil {
 			return nil, false
 		}
-		return decompressRecordPayload(payload, comp&0x7F)
+		return d.decompress(payload, comp&0x7F)
 	}
 	// The payload must fit inside the record's own sector allocation
 	// ("Chunk {} stream is truncated"), and its declared size must not
@@ -734,23 +740,29 @@ func regionRecordPayload(path string, raw []byte, start, sectors, recLen int, co
 	if 5+payloadLen > sectors*regionSectors || start+5+payloadLen > len(raw) {
 		return nil, false
 	}
-	return decompressRecordPayload(raw[start+5:start+5+payloadLen], comp)
+	return d.decompress(raw[start+5:start+5+payloadLen], comp)
 }
 
-// decompressRecordPayload unwraps one payload under its record version
+// decompress unwraps one payload under its record version
 // byte. The versions are the real reader's RegionFileVersion table: 1
 // gzip, 2 zlib, 3 none, 4 the jpountz LZ4 block stream; an unknown id,
 // and the custom codec id 127 the real server never registers, is
 // reported as invalid and skipped.
-func decompressRecordPayload(payload []byte, version byte) ([]byte, bool) {
+func (d *regionRecordDecoder) decompress(payload []byte, version byte) ([]byte, bool) {
 	switch version {
 	case compressZlib:
-		zr, err := zlib.NewReader(bytes.NewReader(payload))
+		input := bytes.NewReader(payload)
+		var err error
+		if d.zlibReader == nil {
+			d.zlibReader, err = zlib.NewReader(input)
+		} else {
+			err = d.zlibReader.(zlib.Resetter).Reset(input, nil)
+		}
 		if err != nil {
 			return nil, false
 		}
-		plain, err := io.ReadAll(zr)
-		zr.Close()
+		plain, err := io.ReadAll(d.zlibReader)
+		d.zlibReader.Close()
 		if err != nil {
 			return nil, false
 		}

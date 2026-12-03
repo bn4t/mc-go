@@ -25587,3 +25587,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(JavaLoginIPBanOrderParity|JavaWhitelistCapacityOrderParity|EarlyProfileBanRestartParity|ConfiguredTransferPlayerLimitFlagParity)$'
 ```
+
+## Slice — reuse the zlib decoder within each region scan (2026-12-03)
+
+- **Measured** The single-read entity-region loader's allocation profile attributed 44.66 MB cumulatively to `compress/zlib.NewReaderDict`. A fresh deflate reader allocated its history and tables for each record. The workload contained 12 cached regions, 1,152 records and 9,216 entities.
+- **Implemented** Keep one zlib decoder local to each region scan and reset it for each inline or external zlib record. Read each stream through its checksum and retain the existing malformed-record handling and other codecs.
+- **Pinned** All 80 world tests passed under race with the official block reports. The malformed-record test now checks both a bad zlib header and a bad checksum, each followed by a valid record. All 16 fresh benchmark processes returned the same typed entity digest. Allocations fell from 96.97 MiB to about 52.88 MiB per load at both core settings. At four cores the median load fell from 112.66 to 100.25 ms, with four of four pairs faster.
+
+On one core, three of four pairs were faster and the median load fell
+from 132.92 to 99.42 ms. One pair ran from 151.33 to 447.64 ms. The cgroup
+recorded zero throttling in 37 periods, and every run used cached input.
+The allocation profile is under
+`/workspace/mcgo-tools/entity-region-read-profile.swlO4v`, manifest SHA-256
+`95a0b2d1e80f1365d943cff0fbf67f8cb9c824512115811645089fe321283030`.
+The paired fixture and world tests are under
+`/workspace/mcgo-tools/region-deflate-reuse.00SNSu`, manifest SHA-256
+`7f9197e3323ee7f53bbece97999a316fadfac04934c819bc79b22cc20c5380a4`.
+
+```sh
+go test -race ./internal/world -count=1 \
+  -run '^Test(ReadRegionFileSkipsUnreadableRecords|ReadRegionFileAllRecordVersions|LoadEntityRegionRecordVersions)$'
+```
