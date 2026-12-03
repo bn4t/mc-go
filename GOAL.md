@@ -141,6 +141,8 @@ the documentation in the same change as the behavior it describes.
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
       head rotation on accepted grounded protocol 776 player moves.
+      `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
+      owner Motion and observer velocity order on ordinary supported takeoffs.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
@@ -26808,3 +26810,23 @@ SHA-256 `01e2590001f88ef6089433123a6bf182e5da0a440d360f0c2b27c05218cd0609`.
 Its `TestMiscParity` control failed. The test started Go without a save
 path and grouped late admission and reload replies into later commands
 using fixed capture windows.
+
+## Slice — send velocity for an ordinary supported player jump (2026-12-03)
+
+- **Measured** For the same accepted 0.42-block rise from stone, Java 26.2 stored the vertical impulse as `0.41999998688697815` with the default attribute and `0.75` with the override. Each observer received the packed motion packet before the absolute airborne position carrying the full velocity. Go incremented the jump statistic and applied both poses with zero velocity.
+- **Implemented** Store the effective jump strength on the player entity at an ordinary protocol 776 takeoff. Publish its velocity before the airborne position on the existing tracking fan-out. The next pose commit or a replacement velocity retires that impulse.
+- **Pinned** `TestSupportedPlayerJumpVelocityParity` checks authoritative pose and Motion NBT, the jump statistic, exact observer packet bodies and their order relative to witnessed player frames. It also checks a supported no-rise release. Grounded tracking, head tracking and movement collision tests passed under race.
+
+The exact `c01f214` observation and fixture are under
+`/workspace/mcgo-tools/player-jump-repaired.EO3sSG`, manifest SHA-256
+`34f0e9fb7d27c670d755029800b4ef1dc33a8a9e78b7545d2adf3c2d4fd8a038`.
+The exact `36a0a7e` archive and independently verified jump and advancement
+overlays are under `/workspace/mcgo-tools/jump-enter-block-candidate.LPqN38`,
+manifest SHA-256 `8b89ec62785ec76137b68bb371cd2af04e0b42fead0bfdbfb9d9166607d8f28d`.
+That combined run includes two failing advancement controls awaiting
+separate verification. The two pairing and two neutral-avatar tests passed
+under race on the same source, with receipts under
+`/workspace/mcgo-tools/jump-pairing-unit.fYwX4I` and manifest SHA-256
+`b52114c71ff9a263f4acb5881dd48779188584a1f63c97f6379332fc1aef9fb8`.
+Resting gravity, sprint impulses, jump modifiers
+from effects and blocks, and broader airborne tracking remain open.

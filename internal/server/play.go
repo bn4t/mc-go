@@ -393,8 +393,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	sess.lastMoveAt = at
 	// handleMovePlayer's jump check: the server-side onGround flag was
 	// up, the packet reports airborne, and the move rose — that's the
-	// client's jump, so jumpFromGround banks the jump stat. Motion
-	// stays client-driven; only the counter applies.
+	// client's jump, so jumpFromGround banks the jump stat.
 	if og && !onGround && y > oy {
 		sess.addCustomStat("jump", 1)
 	}

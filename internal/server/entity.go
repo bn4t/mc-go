@@ -779,6 +779,9 @@ type Entity struct {
 	// MotionX/MotionZ carry a thrown item's horizontal drift, applied
 	// each tick with vanilla's 0.98 air / ~0.55 grounded decay.
 	MotionX, MotionZ float64
+	// The supported player takeoff impulse owns MotionY until the next
+	// pose commit or replacement velocity.
+	playerJumpVelocity float64
 	// CustomName is the entity's custom_name. When CustomNameComp is
 	// set the string is a serialized component (SNBT or JSON — code-set
 	// names and compound-tag reads); when clear it is literal text —
@@ -1320,16 +1323,16 @@ func (m *Manager) SetDimension(id int32, dim string) {
 // Update moves an entity, reporting whether it existed. Movers publish
 // the change; the manager only stores it.
 func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, _ bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, false, false)
+	return m.updatePose(id, x, y, z, yaw, pitch, false, false, 0)
 }
 
 // updatePlayerPose is the explicit authoritative player-record commit path.
 // Generic world simulation cannot reposition a presence-only incarnation.
-func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded)
+func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackGrounded bool, jumpVelocity float64) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, true, trackGrounded, jumpVelocity)
 }
 
-func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool) bool {
+func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackGrounded bool, jumpVelocity float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1338,6 +1341,15 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, play
 	}
 	e.X, e.Y, e.Z = x, y, z
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
+	if e.playerJumpVelocity > 0 {
+		if e.MotionY == e.playerJumpVelocity {
+			e.MotionY = 0
+		}
+		e.playerJumpVelocity = 0
+	}
+	if jumpVelocity > 0 && jumpVelocity > e.MotionY {
+		e.MotionY, e.playerJumpVelocity = jumpVelocity, jumpVelocity
+	}
 	if trackGrounded {
 		e.Grounded = true
 	} else if owner := e.javaPlayer; owner != nil && owner.groundedBodyEntityID == e.ID {
@@ -1357,7 +1369,18 @@ func (m *Manager) SetMotion(id int32, x, y, z float64) bool {
 		return false
 	}
 	e.MotionX, e.MotionY, e.MotionZ = x, y, z
+	e.playerJumpVelocity = 0
 	return true
+}
+
+func (m *Manager) playerJumpMotion(id int32) [3]float64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	e := m.byID[id]
+	if e != nil && e.playerJumpVelocity > 0 && e.MotionY == e.playerJumpVelocity {
+		return [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	}
+	return [3]float64{}
 }
 
 // Damage applies damage to a living entity: the hit lands fully
@@ -1774,14 +1797,18 @@ func lpVec3(x, y, z float64) []byte {
 // encodeEntityTeleport builds a 776 Teleport Entity (Entity Position
 // Sync) body: VarInt id, position, velocity, rotation, on-ground flag.
 func encodeEntityTeleport(id int32, x, y, z float64, yaw, pitch float32, onGround bool) []byte {
+	return encodeEntityPositionSync(id, x, y, z, yaw, pitch, onGround, [3]float64{})
+}
+
+func encodeEntityPositionSync(id int32, x, y, z float64, yaw, pitch float32, onGround bool, motion [3]float64) []byte {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.Double(x)
 	b.Double(y)
 	b.Double(z)
-	b.Double(0) // velocity x
-	b.Double(0) // velocity y
-	b.Double(0) // velocity z
+	for _, component := range motion {
+		b.Double(component)
+	}
 	b.Float(yaw)
 	b.Float(pitch)
 	b.Bool(onGround)
@@ -2149,6 +2176,10 @@ func (s *Server) broadcastSetPassengers(veh *Entity) {
 // broadcastEntityTeleport fans one entity movement to every other
 // spawned play-stage session sharing the entity's dimension.
 func (s *Server) broadcastEntityTeleport(except *Session, id int32, x, y, z float64, yaw, pitch float32, onGround bool) {
+	s.broadcastEntityPositionSync(except, id, x, y, z, yaw, pitch, onGround, [3]float64{})
+}
+
+func (s *Server) broadcastEntityPositionSync(except *Session, id int32, x, y, z float64, yaw, pitch float32, onGround bool, motion [3]float64) {
 	dim := dimOverworld
 	if except != nil {
 		dim = except.dimName()
@@ -2156,6 +2187,11 @@ func (s *Server) broadcastEntityTeleport(except *Session, id int32, x, y, z floa
 		dim = e.Dim
 	}
 	body := encodeEntityTeleport(id, x, y, z, yaw, pitch, onGround)
+	var motionBody, movingBody []byte
+	if motion != [3]float64{} {
+		motionBody = encodeEntityMotion(id, motion[0], motion[1], motion[2])
+		movingBody = encodeEntityPositionSync(id, x, y, z, yaw, pitch, onGround, motion)
+	}
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess == except || sess.state.Load() != StatePlay || !sess.spawned.Load() {
@@ -2167,7 +2203,16 @@ func (s *Server) broadcastEntityTeleport(except *Session, id int32, x, y, z floa
 		if e, ok := s.entities.Get(id); ok && !s.isPlayerEntity(id) && !s.pairable(sess, &e) {
 			return true
 		}
-		_ = sess.write(sess.ids().PlayEntityTeleportCB, body)
+		ids := sess.ids()
+		if motionBody != nil && sess.ver.Protocol == ProtocolVersion {
+			// A takeoff sends the standalone impulse before its absolute pose.
+			if err := sess.write(ids.PlaySetEntityMotion, motionBody); err != nil {
+				return true
+			}
+			_ = sess.write(ids.PlayEntityTeleportCB, movingBody)
+		} else {
+			_ = sess.write(ids.PlayEntityTeleportCB, body)
+		}
 		return true
 	})
 }

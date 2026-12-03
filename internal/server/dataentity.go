@@ -2302,6 +2302,10 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 			x, z = vehicle.X, vehicle.Z
 		}
 	}
+	var motion [3]float64
+	if ents != nil {
+		motion = ents.playerJumpMotion(sess.entityID.Load())
+	}
 	u := sess.getUUID()
 	m := map[string]any{
 		"AbsorptionAmount":    sess.absorb,
@@ -2311,7 +2315,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		"Health":              sess.health,
 		"HurtTime":            int16(0),
 		"Invulnerable":        int8(0),
-		"Motion":              nbt.List{Elem: nbt.TagDouble, Items: []any{0.0, 0.0, 0.0}},
+		"Motion":              nbt.List{Elem: nbt.TagDouble, Items: []any{motion[0], motion[1], motion[2]}},
 		"OnGround":            nbtBool(onGround),
 		"PortalCooldown":      int32(sess.portalCooldownTicks),
 		"Pos":                 nbt.List{Elem: nbt.TagDouble, Items: []any{x, y, z}},
