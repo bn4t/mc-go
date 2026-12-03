@@ -34,7 +34,7 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 		return fmt.Errorf("%w: invalid identity", player.ErrAdmissionRejected)
 	}
 	s.banMu.Lock()
-	_, banned := s.bannedNames[profile.Name]
+	_, banned := s.profileBanLocked(profile, p.java)
 	s.banMu.Unlock()
 	if banned || !s.whitelistAllows(p, false) {
 		return fmt.Errorf("%w: identity policy", player.ErrAdmissionRejected)

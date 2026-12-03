@@ -317,11 +317,10 @@ type Server struct {
 	ops     map[string]int
 	opsList []adminOpEntry
 
-	// banMu guards bannedNames, bannedIPs and whitelisted — the /ban
-	// /pardon /ban-ip /pardon-ip and /whitelist add/remove tables —
-	// plus the list order the json files keep them in.
+	// banMu guards ban and whitelist indexes and their persisted list order.
 	banMu         sync.Mutex
 	bannedNames   map[string]profileBanReason
+	bannedUUIDs   map[string]profileBanReason
 	bannedIPs     map[string]string
 	whitelisted   map[string]bool
 	whitelistList []adminWLEntry

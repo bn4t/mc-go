@@ -1538,10 +1538,11 @@ preparation. At that boundary, the simulation owner checks profile bans,
 whitelist membership and capacity in that order. A configured operator UUID
 passes the whitelist check. Refusals use the corresponding Play Disconnect
 reason. Profile bans carry the custom reason or the translated default.
-Offline 26.2 Java Login and Play admission use the current profile
-UUID for whitelist membership. A matching configured operator UUID also
-passes both checks. With the offline 26.2 whitelist active, Login checks
-profile bans, whitelist membership, IP bans and capacity in that order.
+Offline 26.2 Java Login and Play admission use the current profile UUID
+for profile bans and whitelist membership. A matching configured operator
+UUID passes the whitelist checks. With the offline 26.2 whitelist active,
+Login checks profile bans, whitelist membership, IP bans and capacity in
+that order.
 The server rebuilds its membership indexes from the persisted whitelist
 rows whenever they change.
 Ordinary Login, enabled Transfer and held Configuration return share the

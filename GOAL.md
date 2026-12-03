@@ -93,6 +93,8 @@ the documentation in the same change as the behavior it describes.
       translated and custom reasons, and its precedence at initial Finish.
       `TestEarlyProfileBanRestartParity` checks the Login reasons and their
       native ban-file representation before and after restart.
+      `TestOfflineJavaProfileBanUUIDParity` checks banned UUIDs through Login
+      and Play admission when their stored names differ.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
@@ -25614,4 +25616,24 @@ manifest SHA-256 `46e46d4886d0bcee87f10dd7dbda82d63d72a2f5de1721ee203168500947d0
 ```sh
 go test -race ./internal/world -count=1 \
   -run '^Test(ReadRegionFileSkipsUnreadableRecords|ReadRegionFileAllRecordVersions|LoadEntityRegionRecordVersions)$'
+```
+
+## Slice — match offline Java profile bans by UUID (2026-12-03)
+
+- **Measured** Java 26.2 refused the banned UUID listed under a stale name, and admitted a profile whose current name matched a record with a different UUID. Go reversed those outcomes. Both servers denied the exact profile with the typed default reason and closure.
+- **Implemented** Derive an offline 776 admission index from the persisted ban rows, and use it in Login, owned reservation and Configuration Finish. Update it when bans load or the admin list changes. The default and literal reason forms use the same native file fields.
+- **Pinned** `TestOfflineJavaProfileBanUUIDParity` checks both identity mismatches, the exact profile, typed refusal and EOF, full Join and Pong on admission, and retained typed file records. It passed under race with five Login and Configuration tests and three internal identity controls. Admission for authenticated, 775 and neutral profiles and stale-name command resolution have separate coverage.
+
+The unchanged comparison is under
+`/workspace/mcgo-tools/offline-profile-ban-uuid.WzzHCR/typed-records.NBleqw/receipt.MUL8af`,
+manifest SHA-256 `c5b39dd1de1010afa72635defbeeffec3ecfdd5dacd954fc5693db0db4fd7931`.
+The candidate is under
+`/workspace/mcgo-tools/offline-ban-uuid-admission.J4NXaR/receipt.U7YppX`,
+manifest SHA-256 `ecdf34b56afe925c4b55ac9b8c3c6411b176d35b55d17ff7cd0ac1f6882c9886`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(OfflineJavaProfileBanUUIDParity|EarlyProfileBanRestartParity|HeldConfigurationProfileBanParity|JavaLoginIPBanOrderParity)$'
 ```

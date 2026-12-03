@@ -56,7 +56,7 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
-	offlineWhitelist := s.usesOfflineUUIDWhitelist(ver.Protocol) && s.whitelistOn.Load()
+	offlineWhitelist := s.usesOfflineUUIDAdmission(ver.Protocol) && s.whitelistOn.Load()
 	if !offlineWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
@@ -77,7 +77,7 @@ func (s *Server) handleLogin(sess *Session) {
 	} else {
 		sess.setIdentity(name, offlineUUID(name))
 	}
-	beforeWhitelist, afterWhitelist := s.loginBanReasons(name, sess, offlineWhitelist)
+	beforeWhitelist, afterWhitelist := s.loginBanReasons(sess, offlineWhitelist)
 	if beforeWhitelist != "" {
 		s.sendLoginDisconnect(sess, beforeWhitelist)
 		return

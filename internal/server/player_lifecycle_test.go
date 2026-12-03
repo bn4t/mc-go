@@ -35,9 +35,7 @@ func TestPlayerLifecycleRejectedJavaHasNoReservationOrLeave(t *testing.T) {
 			leaves, stopLeaves := s.Bus().Subscribe(event.TopicPlayerLeave, 4)
 			defer stopLeaves()
 			if policy == "ban" {
-				s.banMu.Lock()
-				s.bannedNames = map[string]profileBanReason{"DeniedUser": {text: "denied"}}
-				s.banMu.Unlock()
+				s.runBan("Server", []string{"DeniedUser", "denied"})
 			} else {
 				s.whitelistOn.Store(true)
 			}
@@ -59,6 +57,43 @@ func TestPlayerLifecycleRejectedJavaHasNoReservationOrLeave(t *testing.T) {
 			waitPlayerConnections(t, s)
 			if s.OnlineCount() != 0 || len(joins) != 0 || len(leaves) != 0 || len(s.players) != 0 {
 				t.Fatalf("denied identity changed lifecycle: online=%d joins=%d leaves=%d records=%d", s.OnlineCount(), len(joins), len(leaves), len(s.players))
+			}
+		})
+	}
+}
+
+func TestProfileBanAdmissionIdentityScope(t *testing.T) {
+	bannedUUID := offlineUUID("OldBanName")
+	s := &Server{
+		bannedNames: map[string]profileBanReason{"OldBanName": {useDefault: true}},
+		bansList:    []adminBanEntry{{UUID: DashUUID(bannedUUID), Name: "OldBanName"}},
+	}
+	s.banMu.Lock()
+	s.rebuildBannedUUIDs()
+	s.banMu.Unlock()
+	wrongUUID := player.Profile{Name: "OldBanName", UUID: offlineUUID("DifferentAccount")}
+	staleName := player.Profile{Name: "NewBanName", UUID: bannedUUID}
+	for _, tc := range []struct {
+		name   string
+		sess   *Session
+		online bool
+		byUUID bool
+	}{
+		{name: "offline-776", sess: &Session{ver: LatestVersion()}, byUUID: true},
+		{name: "offline-775", sess: &Session{ver: java775Version()}},
+		{name: "online-776", sess: &Session{ver: LatestVersion()}, online: true},
+		{name: "neutral"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s.OnlineMode = tc.online
+			wantNameBan := !tc.byUUID
+			s.banMu.Lock()
+			defer s.banMu.Unlock()
+			if _, banned := s.profileBanLocked(wrongUUID, tc.sess); banned != wantNameBan {
+				t.Errorf("matching name with different UUID: banned=%t, want %t", banned, wantNameBan)
+			}
+			if _, banned := s.profileBanLocked(staleName, tc.sess); banned != tc.byUUID {
+				t.Errorf("matching UUID with stale name: banned=%t, want %t", banned, tc.byUUID)
 			}
 		})
 	}

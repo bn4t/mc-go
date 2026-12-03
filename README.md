@@ -614,11 +614,11 @@ Play Disconnect.
 Profile bans use the custom text or translated default at Login, including
 after restart. The ban file omits the reason for a default ban.
 
-Offline 26.2 Java clients are checked by profile UUID during Login and
-initial Play admission. A matching configured operator UUID also grants
-admission through the whitelist. When the whitelist is active, offline
-26.2 Login checks profile bans, whitelist membership, IP bans, and capacity
-in that order. A custom IP-ban reason appears as literal text in the
+Offline 26.2 Java connections use the profile UUID for profile bans and
+whitelist membership at Login and when entering Play. A matching configured
+operator UUID passes the whitelist checks. When the whitelist is active,
+offline 26.2 Login checks profile bans, whitelist membership, IP bans, and
+capacity in that order. A custom IP-ban reason appears as literal text in the
 translated Login Disconnect.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed

@@ -37,6 +37,13 @@ type adminBanEntry struct {
 	Reason  *string `json:"reason,omitempty"`
 }
 
+func (e adminBanEntry) profileReason() profileBanReason {
+	if e.Reason == nil {
+		return profileBanReason{useDefault: true}
+	}
+	return profileBanReason{text: *e.Reason}
+}
+
 type adminIPBanEntry struct {
 	IP      string `json:"ip"`
 	Created string `json:"created"`
@@ -117,13 +124,10 @@ func (s *Server) LoadAdminFiles() error {
 		s.bannedNames = map[string]profileBanReason{}
 	}
 	for _, e := range bans {
-		reason := profileBanReason{useDefault: e.Reason == nil}
-		if e.Reason != nil {
-			reason.text = *e.Reason
-		}
-		s.bannedNames[e.Name] = reason
+		s.bannedNames[e.Name] = e.profileReason()
 	}
 	s.bansList = bans
+	s.rebuildBannedUUIDs()
 	if s.bannedIPs == nil {
 		s.bannedIPs = map[string]string{}
 	}
@@ -261,9 +265,7 @@ func (s *Server) banListAdd(name string, reason *string, source string) {
 		Expires: "forever",
 		Reason:  reason,
 	})
-	out := append([]adminBanEntry(nil), s.bansList...)
-	adminFilesOrder(out, func(e adminBanEntry) string { return e.UUID })
-	s.writeAdminFile("banned-players.json", out)
+	s.saveBanList()
 }
 
 func (s *Server) banListDel(name string) {
@@ -274,6 +276,22 @@ func (s *Server) banListDel(name string) {
 		}
 	}
 	s.bansList = append([]adminBanEntry(nil), keep...)
+	s.saveBanList()
+}
+
+// rebuildBannedUUIDs derives the offline 776 admission index from the saved
+// rows. Rebuilding keeps other entries for the same UUID after a name-based
+// pardon. The caller holds banMu.
+func (s *Server) rebuildBannedUUIDs() {
+	uuids := make(map[string]profileBanReason, len(s.bansList))
+	for _, entry := range s.bansList {
+		uuids[strings.ToLower(entry.UUID)] = entry.profileReason()
+	}
+	s.bannedUUIDs = uuids
+}
+
+func (s *Server) saveBanList() {
+	s.rebuildBannedUUIDs()
 	out := append([]adminBanEntry(nil), s.bansList...)
 	adminFilesOrder(out, func(e adminBanEntry) string { return e.UUID })
 	s.writeAdminFile("banned-players.json", out)
@@ -310,7 +328,7 @@ func (s *Server) ipBanListDel(ip string) {
 	s.writeAdminFile("banned-ips.json", out)
 }
 
-func (s *Server) usesOfflineUUIDWhitelist(protocol int32) bool {
+func (s *Server) usesOfflineUUIDAdmission(protocol int32) bool {
 	return protocol == ProtocolVersion && !s.OnlineMode
 }
 
@@ -322,7 +340,7 @@ func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 	}
 	profile := p.profile()
 	id := DashUUID(profile.UUID)
-	matchUUID := p.java != nil && s.usesOfflineUUIDWhitelist(p.java.ver.Protocol)
+	matchUUID := p.java != nil && s.usesOfflineUUIDAdmission(p.java.ver.Protocol)
 	s.banMu.Lock()
 	var listed bool
 	if matchUUID {

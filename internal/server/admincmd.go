@@ -1,12 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
 
-	"encoding/json"
-
+	"mc-go/api/player"
 	"mc-go/internal/protocol"
 )
 
@@ -379,9 +379,20 @@ func (s *Server) disconnectWithComponent(sess *Session, c component) {
 	}
 }
 
-func (s *Server) profileBanDisconnect(name string) (component, bool) {
+// profileBanLocked selects the admission identity while banMu is held.
+func (s *Server) profileBanLocked(profile player.Profile, sess *Session) (profileBanReason, bool) {
+	if sess != nil && s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
+		ban, banned := s.bannedUUIDs[DashUUID(profile.UUID)]
+		return ban, banned
+	}
+	ban, banned := s.bannedNames[profile.Name]
+	return ban, banned
+}
+
+func (s *Server) profileBanDisconnect(sess *Session) (component, bool) {
+	profile := sess.playerRecord.profile()
 	s.banMu.Lock()
-	ban, banned := s.bannedNames[name]
+	ban, banned := s.profileBanLocked(profile, sess)
 	s.banMu.Unlock()
 	if !banned {
 		return component{}, false
@@ -394,10 +405,11 @@ func (s *Server) profileBanDisconnect(name string) (component, bool) {
 
 // loginBanReasons reads both ban lists under the same lock and returns the
 // applicable Login Disconnect reason before or after the whitelist check.
-func (s *Server) loginBanReasons(name string, sess *Session, deferIPBan bool) (beforeWhitelist, afterWhitelist string) {
+func (s *Server) loginBanReasons(sess *Session, deferIPBan bool) (beforeWhitelist, afterWhitelist string) {
+	profile := sess.playerRecord.profile()
 	s.banMu.Lock()
 	defer s.banMu.Unlock()
-	if reason, ok := s.bannedNames[name]; ok {
+	if reason, ok := s.profileBanLocked(profile, sess); ok {
 		argument := `{"translate":"` + defaultProfileBanTranslation + `"}`
 		if !reason.useDefault {
 			argument = jsonString(reason.text)
