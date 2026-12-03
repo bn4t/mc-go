@@ -57,7 +57,7 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. Larger sustained cohorts and additional normal terrain profiles remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed its four-core run. Repeated larger-cohort measurements and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
@@ -25246,3 +25246,25 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(StatsParity|GiveOverflowDropsParity|SurvivalBreakDropPickupPackets)$'
 ```
+
+## Verification — 16-client mixed Play traffic on four cores (2026-12-03)
+
+One fresh `GOMAXPROCS=4` process used an archive of `0b7d69f` and a
+scratch-only extension of `TestSustainedPlayTCP`. Eight 775 and eight 776
+clients held warmed flat-world windows. The fixture verified 15,360 ordered
+operations and 24,576 block updates, with 6,144 on each version-to-version
+route. The client workload took 5.874 s at 2,615.12 operations/s. The process
+used 10.477 CPU seconds and 187.688 MiB peak RSS.
+
+| Operation | p95 | p99 | Max |
+| --- | ---: | ---: | ---: |
+| Ping | 12.160 ms | 103.431 ms | 168.882 ms |
+| Rotation query | 9.868 ms | 20.369 ms | 63.243 ms |
+| Block edit | 73.904 ms | 318.998 ms | 330.357 ms |
+
+The cgroup registered 416.710 ms of aggregate throttling in six periods.
+The measurement has one sample at one core setting. The exact fixture
+overlay and `build.sh` and `run.sh` are under
+`/workspace/mcgo-tools/sustained-mixed16.bfQdHM`. The run is in `p4.8wBfMQ`,
+report manifest SHA-256
+`3ce4651ae311d2139ec6fcd48c0735e042611bd4b5f8839da8157dabdc14dfde`.
