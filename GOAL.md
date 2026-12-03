@@ -25803,3 +25803,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaWhitelistPropertiesParity|ServerPropertiesParity|UtilCommandParity)$'
 ```
+
+## Slice — send the active IPv4 ban disconnect (2026-12-03)
+
+- **Measured** When an operator bans the separately bound address of an admitted player, Java 26.2 sends the bare `multiplayer.disconnect.ip_banned` translation and closes the connection. The default and custom command forms produce the same Play component. Unchanged Go adds a nested default-reason argument to a different translation in both cases.
+- **Implemented** Use the measured component in the active Play command path. The ban row and the admission checks retain the optional reason for their own replies.
+- **Pinned** `TestJavaActiveIPv4BanParity` checks both command forms, the saved row, the exact Play component, closure and an unaffected operator's Pong and Status roster on both endpoints. The initial Finish and command reason controls passed alongside it under race.
+
+The unchanged wire log is under `/workspace/mcgo-tools/active-ipv4-ban.sfYivG`,
+SHA-256 `a48d932e6d7f802284d17afb7df1e3b97b66bc319d159a691a46a76207c2a375`.
+The candidate receipts are under `/workspace/mcgo-tools/active-ipv4-ban-fix.Ea1lad`,
+manifest SHA-256 `721a8faf806b8b7d5a326b1a668e8dbfb6a7948c9d88b7c28b27110ac78ef93b`.
+This comparison uses a player-issued command on a distinct IPv4 address.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(JavaActiveIPv4BanParity|JavaBanIPCommandReasonParity|InitialConfigurationIPv4BanParity)$'
+```

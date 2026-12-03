@@ -626,7 +626,9 @@ new value in the configured properties file. When the whitelist is active,
 offline 26.2 Login checks profile bans, whitelist membership, IP bans, and
 capacity in that order. Offline 26.2 IPv4 refusals use literal custom text
 or the translated default when the saved ban omits its reason. The
-`ban-ip` command omits the saved reason when called without one.
+`ban-ip` command omits the saved reason when called without one. A player
+issuing `ban-ip` on a connected address sends the address-banned Play
+Disconnect to the affected connections.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled

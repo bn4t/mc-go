@@ -301,8 +301,7 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	}
 	s.sendReply(issuer, out)
 	for _, sess := range kicked {
-		s.disconnectWithComponent(sess,
-			translatable(ipBanTranslation, reason))
+		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.ip_banned"))
 		s.waitUntracked(sess)
 	}
 	return reply{}
