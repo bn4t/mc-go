@@ -3080,13 +3080,6 @@ func splitKV(body string) []string {
 // level a world-limited selector scopes to — and defaults to the
 // sender's current dimension when nil.
 func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, single bool, srcDim *dimension) ([]*dataEntity, *reply) {
-	var source *commandSourceFrame
-	if sender == nil {
-		// Dispatch for a different actor clears the scoped frame first.
-		source = s.activeCommandSource
-	} else {
-		source = s.commandFrame(sender.getName())
-	}
 	if len(tok) == 0 || tok[0] != '@' {
 		if sess := s.findSessionByName(tok); sess != nil {
 			return []*dataEntity{{sess: sess}}, nil
@@ -3097,6 +3090,17 @@ func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, sin
 	spec, serr := parseSelector(tok, tokIdx)
 	if serr != nil {
 		return nil, serr
+	}
+	return s.matchDataEntities(sender, spec, single, srcDim, false)
+}
+
+func (s *Server) matchDataEntities(sender *Session, spec selectorSpec, single bool, srcDim *dimension, admittedJava bool) ([]*dataEntity, *reply) {
+	var source *commandSourceFrame
+	if sender == nil {
+		// Dispatch for a different actor clears the scoped frame first.
+		source = s.activeCommandSource
+	} else {
+		source = s.commandFrame(sender.getName())
 	}
 	// A single-entity argument (/data) rejects a multi-target selector
 	// upfront unless it caps at limit=1; multi-target commands like
@@ -3179,6 +3183,18 @@ func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, sin
 	}
 	var cands []*dataEntity
 	addSess := func(sess *Session) {
+		if sess.state.Load() != StatePlay {
+			return
+		}
+		// A world-limited selector searches only the source's level.
+		if spec.worldLimited && sess.dimName() != dim {
+			return
+		}
+		// @e/@n run the entity list, which drops dead players;
+		// @a/@p/@r walk the player list that still holds them.
+		if (spec.variable == 'e' || spec.variable == 'n') && sess.dead {
+			return
+		}
 		if !s.selMatch(&spec, &dataEntity{sess: sess}, ax, ay, az) {
 			return
 		}
@@ -3186,25 +3202,16 @@ func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, sin
 	}
 	switch spec.variable {
 	case 'a', 'p', 'r', 'e', 'n':
-		s.sessions.Range(func(_, v any) bool {
-			sess := v.(*Session)
-			if sess.state.Load() != StatePlay {
-				return true
+		if admittedJava {
+			for _, sess := range s.statusPlayers {
+				addSess(sess)
 			}
-			// A world-limited selector (x/y/z/dx/dy/dz/distance given)
-			// searches only the source's level; a free selector walks
-			// the whole player list like vanilla's findPlayers does.
-			if spec.worldLimited && sess.dimName() != dim {
+		} else {
+			s.sessions.Range(func(_, v any) bool {
+				addSess(v.(*Session))
 				return true
-			}
-			// @e/@n run the entity list, which drops dead players;
-			// @a/@p/@r walk the player list that still holds them.
-			if (spec.variable == 'e' || spec.variable == 'n') && sess.dead {
-				return true
-			}
-			addSess(sess)
-			return true
-		})
+			})
+		}
 	}
 	if spec.variable == 'e' || spec.variable == 'n' {
 		var mobs []*dataEntity

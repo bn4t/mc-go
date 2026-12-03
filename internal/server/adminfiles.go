@@ -225,8 +225,8 @@ func (s *Server) opListDel(name string) {
 }
 
 // whitelistAdd/whitelistRemove keep list and map together (banMu held).
-func (s *Server) whitelistAdd(profile adminProfile) {
-	s.setWhitelistEntries(append(s.whitelistList, profile))
+func (s *Server) whitelistAdd(profiles ...adminProfile) {
+	s.setWhitelistEntries(append(s.whitelistList, profiles...))
 	out := append([]adminWLEntry(nil), s.whitelistList...)
 	adminFilesOrder(out, func(e adminWLEntry) string { return e.UUID })
 	s.writeAdminFile("whitelist.json", out)

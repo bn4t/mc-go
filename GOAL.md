@@ -87,6 +87,8 @@ the documentation in the same change as the behavior it describes.
       and unseen profiles for offline Java operator ban and whitelist add.
       `TestJavaAdminProfileRemovalParity` covers UUID-based pardon and
       whitelist removal through cached aliases and generated names.
+      `TestJavaWhitelistSelectorParity` covers roster order and saved UUIDs
+      for `@a`, a name filter, no matching players and the bare `@s` error.
       `TestJavaProfileCacheAdmissionParity` covers a live cache write and
       refresh, held acknowledgements and a rejected Login control.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
@@ -26139,4 +26141,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestJavaAdminProfileRemovalParity$'
+```
+
+## Slice — add selected Java profiles to the whitelist (2026-12-03)
+
+- **Measured** Java 26.2 accepts `/whitelist add @a` and emits one typed success per newly added player in admission order. Native file rows use the actual UUIDs in whitelist file order. A name filter selects one profile. A no-match filter and bare `@s` produce different typed errors without changing the file. Unchanged Go stored synthetic profiles named after the selector strings.
+- **Implemented** Reuse the selector evaluator with the admitted Java roster for `@a` on the 26.2 Play command. Add the selected profiles in one list update and send their success replies in selection order. Match the measured bare `@s` parse error and context.
+- **Pinned** `TestJavaWhitelistSelectorParity` compares `@a`, filtered match and no-match, bare `@s`, literal addition, reply order and the persisted rows. The Java and Go cases, AdminFiles and RCON controls passed under race. Affected package vet and both blackbox compile modes also passed.
+
+The exact `ce7c50d` observations are under `/workspace/mcgo-tools/whitelist-selector-observation.l4kmXo`,
+manifest SHA-256 `bd8ca89bf6667cd6c4a9ab7ac44bb0ab28904d35d1d12408142ab9bd0aec85d7`.
+The candidate runtime receipt is under
+`/workspace/mcgo-tools/whitelist-selector-candidate.htEkLt/verified.oh5oYc`,
+manifest SHA-256 `583152aec62ce313d664a6c17d63806714b7a0fe940c577d73682e1ded877a56`.
+Additional selector forms and other profile commands remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(JavaWhitelistSelectorParity|AdminFilesParity|RconParity)$'
 ```

@@ -638,7 +638,9 @@ an entry disconnects connected Play players absent from the current list,
 including unlisted operators. An admitted offline 26.2 operator can use a
 name from `usercache.json` or a previously admitted player with `/ban`,
 `/pardon`, `/whitelist add` and `/whitelist remove`. These commands use the
-resolved profile UUID and name.
+resolved profile UUID and name. A 26.2 Java operator can also add the
+current players with `/whitelist add @a` and filter by name with
+`/whitelist add @a[name=Name]`.
 For an unseen name they derive and cache the lowercase offline profile.
 An ordinary Play admission also writes or refreshes the player's cache
 entry. Login derives its offline UUID from the exact spelling entered.

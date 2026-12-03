@@ -216,7 +216,17 @@ func (s *Server) runWhitelist(player string, args []string) reply {
 			return errToken("command.unknown.argument", 3)
 		}
 		if args[0] == "add" {
-			profile, resolved := s.resolveOfflineAdminProfile(s.findSessionByName(player), args[1])
+			issuer := s.findSessionByName(player)
+			if player != rconCommandActor && issuer != nil && issuer.ver.Protocol == 776 &&
+				issuer.state.Load() == StatePlay && issuer.active.Load() {
+				switch {
+				case args[1] == "@s":
+					return errTokenEnd("argument.player.entities", 2)
+				case args[1] == "@a" || strings.HasPrefix(args[1], "@a["):
+					return s.whitelistAddSelectedProfiles(issuer, args[1])
+				}
+			}
+			profile, resolved := s.resolveOfflineAdminProfile(issuer, args[1])
 			if !resolved {
 				profile = offlineAdminProfile(s.opName(args[1]))
 			}
@@ -254,6 +264,42 @@ func (s *Server) runWhitelist(player string, args []string) reply {
 	default:
 		return errToken("command.unknown.argument", 1)
 	}
+}
+
+func (s *Server) whitelistAddSelectedProfiles(issuer *Session, target string) reply {
+	spec, parseErr := parseSelector(target, 2)
+	if parseErr != nil {
+		return *parseErr
+	}
+	matches, selectionErr := s.matchDataEntities(issuer, spec, false, nil, true)
+	if selectionErr != nil {
+		return *selectionErr
+	}
+	if len(matches) == 0 {
+		return componentReply(commandError("argument.entity.notfound.player"))
+	}
+
+	added := make([]adminProfile, 0, len(matches))
+	s.banMu.Lock()
+	for _, match := range matches {
+		identity := match.sess.playerRecord.profile()
+		uuid := DashUUID(identity.UUID)
+		if _, exists := s.whitelistedUUIDs[uuid]; !exists {
+			added = append(added, adminProfile{UUID: uuid, Name: identity.Name})
+		}
+	}
+	if len(added) != 0 {
+		s.whitelistAdd(added...)
+	}
+	s.banMu.Unlock()
+	if len(added) == 0 {
+		return componentReply(commandError("commands.whitelist.add.failed"))
+	}
+	responses := make([]component, len(added))
+	for i, profile := range added {
+		responses[i] = translatable("commands.whitelist.add.success", profile.Name)
+	}
+	return opsEchoReplyWith(responses[0], responses[1:]...)
 }
 
 // runBanlist snapshots the current ban rows without pruning them.

@@ -1584,8 +1584,12 @@ its first Play input. An admitted offline 26.2 operator's `/ban`, `/pardon`,
 membership. A removal uses the UUID even if the saved list carries a stale
 name. A command miss inserts the lowercase offline identity and saves the
 cache. Graceful shutdown retries dirty rows. The saver serializes atomic
-file replacements and releases the index lock before encoding and I/O. Login retains its
-case-sensitive UUID calculation.
+file replacements and releases the index lock before encoding and I/O.
+Login retains its case-sensitive UUID calculation.
+The 26.2 Java whitelist-add command uses the admitted roster for `@a`
+selection. It applies selector filters to that roster and emits per-profile
+replies in selection order. The list commits the selected UUIDs together
+and retains its existing file order.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks
