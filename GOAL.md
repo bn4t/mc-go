@@ -25917,3 +25917,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaBanIPAffectedNamesParity|RCONActiveIPv4BanParity)$'
 ```
+
+## Slice — keep the simulation responsive during ban disconnects (2026-12-03)
+
+- **Measured** On exact `fdec7cd`, the Go profile- and IPv4-ban commands waited for transport cleanup from inside the simulation action. The cleanup itself needs that owner. Across 12 loopback samples, the unaffected operator's Play Ping after the ban reply took 2.01–2.08 seconds, with a 2.02-second median.
+- **Implemented** Retire the affected Play presence and slot in the command action. Use the terminal writer for the typed disconnect and independent socket cleanup. Player-issued command feedback still precedes the terminal packet.
+- **Pinned** `TestProfileBanRetiresBeforeTransportCleanup` checks that the slot is released and the terminal packet is queued while the old transport is still tracked. The Java active profile, IPv4, RCON and whitelist checks passed under race. The same 12 Go Ping samples took 1.39–11.53 ms, with a 4.07 ms median.
+
+Both timing batches ran the same two admitted-player fixtures three times at
+four Go cores under race, with the build and native runtime gates reserved.
+The kernel recorded zero throttled CPU periods in both batches. The baseline
+receipt is under `/workspace/mcgo-tools/active-ban-owner-ping.XXv5dC`, manifest
+SHA-256 `c85d6cfa9329c7c66489c3e0357e62e94c5305b2e82c799b7e6d2fc3e2bb93d5`.
+The candidate is under `/workspace/mcgo-tools/active-ban-owner-fix.08KhSE`,
+manifest SHA-256 `ce36e5f12037b3ed2e54eaf24e4b73c40d4d6a714b74e046aaa8d765e5bcd4e3`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaActiveIPv4BanParity|JavaActiveProfileBanParity|RCONActiveIPv4BanParity|JavaActiveWhitelistParity)$'
+```

@@ -14,6 +14,11 @@ import (
 // movement spike instead of flagging it.
 type PlayerTeleport = event.PlayerTeleport
 
+func (s *Server) disconnectPlayOwned(sess *Session, reason component, retirementReason string) {
+	sess.disconnectPlayAfterWrite(reason)
+	s.retirePlayerOwned(&sess.playerRecord, retirementReason)
+}
+
 // KickPlayer disconnects a live player with a plain-text reason.
 // It reports whether an admitted player was retired.
 func (s *Server) KickPlayer(name, reason string) bool {

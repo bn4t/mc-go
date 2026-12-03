@@ -179,37 +179,17 @@ func (s *Server) runBan(player string, args []string) reply {
 	if dup {
 		return componentReply(commandError("commands.ban.failed"))
 	}
-	success := translatable("commands.ban.success", name, reasonArg)
-	kickReason := translatable("multiplayer.disconnect.banned")
-	issuer := s.findSessionByName(player)
-	if issuer == nil {
-		if target != nil && target.state.Load() == StatePlay {
-			s.disconnectWithComponent(target, kickReason)
-		}
-		return opsEchoReply(success)
+	out := opsEchoReply(translatable("commands.ban.success", name, reasonArg))
+	if issuer := s.findSessionByName(player); issuer != nil {
+		// A player banning their own profile receives feedback before the
+		// disconnect packet seals their outbound queue.
+		s.sendReply(issuer, out)
+		out = reply{}
 	}
-	// The issuer's reply and the operator broadcast land before the
-	// kick — a ban on your own name still reports first.
-	s.sendReply(issuer, opsEchoReply(success))
 	if target != nil && target.state.Load() == StatePlay {
-		s.disconnectWithComponent(target, kickReason)
-		s.waitUntracked(target)
+		s.disconnectPlayOwned(target, translatable("multiplayer.disconnect.banned"), "Disconnected")
 	}
-	return reply{}
-}
-
-// waitUntracked blocks until the session's read loop has untracked it
-// — the deferred disconnect close and the leave broadcast ride that
-// path — so follow-on work observes the player gone, the way vanilla's
-// sequential disconnect handling publishes each removal in order.
-func (s *Server) waitUntracked(sess *Session) {
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, ok := s.sessions.Load(sess.id); !ok {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	return out
 }
 
 func (s *Server) runPardon(player string, args []string) reply {
@@ -301,17 +281,13 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	// rather than through the post-dispatch reply path.
 	if issuer != nil {
 		s.sendReply(issuer, out)
+		out = reply{}
 	}
+	disconnect := translatable("multiplayer.disconnect.ip_banned")
 	for _, sess := range kicked {
-		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.ip_banned"))
-		if issuer != nil {
-			s.waitUntracked(sess)
-		}
+		s.disconnectPlayOwned(sess, disconnect, "Disconnected")
 	}
-	if issuer == nil {
-		return out
-	}
-	return reply{}
+	return out
 }
 
 func (s *Server) runPardonIP(player string, args []string) reply {

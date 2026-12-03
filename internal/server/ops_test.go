@@ -163,6 +163,30 @@ func TestKickCommand(t *testing.T) {
 }
 
 // Changing the executor must not change the actual feedback recipient.
+func TestProfileBanRetiresBeforeTransportCleanup(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	op, _ := enforceSession(t, s, "Op")
+	target, _ := enforceSession(t, s, "Warden")
+	s.simulationAction(func() {
+		s.runBan("Op", []string{"Warden"})
+	})
+
+	if target.playerRecord.active.Load() || target.untracked.Load() || target.state.Load() != stateDisconnecting {
+		t.Fatal("ban did not retire Play presence before transport teardown")
+	}
+	if !op.playerRecord.active.Load() || s.online.Load() != 1 || s.occupiedSlots.Load() != 1 {
+		t.Fatal("ban failed to release only the affected player's slot")
+	}
+	for len(target.sendCh) > 0 {
+		pkt := <-target.sendCh
+		if pkt.id == target.ids().PlayDisconnect && pkt.closeAfter {
+			return
+		}
+	}
+	t.Fatal("retired target has no terminal Play Disconnect")
+}
+
 func TestKickExecuteRecipientAndResult(t *testing.T) {
 	for _, executor := range []string{"P", "Q"} {
 		t.Run(executor, func(t *testing.T) {

@@ -454,8 +454,7 @@ func (s *Server) enforceActiveWhitelistOwned(issuer string, feedback reply) repl
 			}
 			feedback = reply{outcome: feedback.outcome}
 		}
-		sess.disconnectPlayAfterWrite(translatable(notWhitelistedTranslation))
-		s.retirePlayerOwned(&sess.playerRecord, "Removed from the whitelist")
+		s.disconnectPlayOwned(sess, translatable(notWhitelistedTranslation), "Removed from the whitelist")
 	}
 	return feedback
 }
