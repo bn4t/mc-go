@@ -489,7 +489,7 @@ real server does. Its world is then the vanilla-layout directory
 on first start. A saved world’s valid generator seed, including zero, takes
 precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
-the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
+the in-process normal generator’s former implicit seed 0 to 1. `server-ip`, `server-port`,
 `motd`, `max-players`, `enable-status`, `hide-online-players`, `online-mode`, `accepts-transfers`,
 `network-compression-threshold`, `white-list`, `enforce-whitelist`,
 `gamemode`, `difficulty`, `hardcore`, the view/simulation distances,
@@ -498,6 +498,8 @@ RCON and query come from the file. Worlds mc-go saves under any of the
 three codecs are verified to open in the real server, including chunks
 large enough for the external `.mcc` side files.
 Command-line flags still win over it.
+`server-ip` accepts bare or bracketed IPv6 literals for the game, RCON and
+Query listeners. Query advertises the configured spelling.
 `hardcore=true` creates a fresh world on Hard difficulty. Native worlds
 retain their saved difficulty, lock and hardcore settings on restart.
 Difficulty commands leave the effective difficulty of a hardcore world at Hard.

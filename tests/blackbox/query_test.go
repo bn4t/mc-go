@@ -98,6 +98,7 @@ func queryTCPPort(t *testing.T, addr string) int {
 
 type queryStats struct {
 	online, max, port int
+	host              string
 	names             []string
 }
 
@@ -134,10 +135,11 @@ func decodeBasicQuery(t *testing.T, body []byte) queryStats {
 	}
 	port := binary.LittleEndian.Uint16(body[:2])
 	body = body[2:]
-	if host := queryString(t, &body); host == "" || len(body) != 0 {
+	host := queryString(t, &body)
+	if host == "" || len(body) != 0 {
 		t.Fatalf("Basic Query host %q, trailing %x", host, body)
 	}
-	return queryStats{online: online, max: maxPlayers, port: int(port)}
+	return queryStats{online: online, max: maxPlayers, port: int(port), host: host}
 }
 
 func decodeFullQuery(t *testing.T, body []byte) queryStats {
@@ -163,6 +165,7 @@ func decodeFullQuery(t *testing.T, body []byte) queryStats {
 		online: queryDecimalField(t, "Full numplayers", values["numplayers"]),
 		max:    queryDecimalField(t, "Full maxplayers", values["maxplayers"]),
 		port:   queryDecimalField(t, "Full hostport", values["hostport"]),
+		host:   values["hostip"],
 	}
 	for {
 		name := queryString(t, &roster)

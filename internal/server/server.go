@@ -228,8 +228,9 @@ type Server struct {
 	// EnableQuery/QueryAddr configure the GameSpy4 UDP listener;
 	// an empty QueryAddr binds the main port like vanilla's
 	// query.port default.
-	EnableQuery bool
-	QueryAddr   string
+	EnableQuery        bool
+	QueryAddr          string
+	queryBracketedHost string // Configured spelling for Query advertisements.
 	// StartFrozen starts the game clock frozen, as though /tick freeze
 	// had been issued before the first tick. It exists for tests that
 	// need a loaded world handed over untouched - a furnace's saved

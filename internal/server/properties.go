@@ -8,6 +8,7 @@ import (
 	"log"
 	"maps"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -360,12 +361,22 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		}
 		return def
 	}
+	host := p.Get("server-ip")
+	var bracketedHost string
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		bracketedHost = host
+		host = host[1 : len(host)-1]
+	}
+	listenAddress := func(port int) string {
+		return net.JoinHostPort(host, strconv.Itoa(port))
+	}
 	steps := []struct {
 		key string
 		fn  func(string) error
 	}{
 		{"server-port", func(v string) error {
-			s.Addr = fmt.Sprintf("%s:%d", p.Get("server-ip"), atoi(v, 25565))
+			s.Addr = listenAddress(atoi(v, 25565))
+			s.queryBracketedHost = bracketedHost
 			return nil
 		}},
 		{"motd", func(v string) error { s.MOTD = v; return nil }},
@@ -501,7 +512,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		}},
 		{"enable-rcon", func(v string) error {
 			if v == "true" {
-				s.RconAddr = fmt.Sprintf("%s:%d", p.Get("server-ip"), atoi(p.Get("rcon.port"), 25575))
+				s.RconAddr = listenAddress(atoi(p.Get("rcon.port"), 25575))
 				s.RconPassword = p.Get("rcon.password")
 			}
 			return nil
@@ -517,7 +528,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"enable-query", func(v string) error {
 			if v == "true" {
 				s.EnableQuery = true
-				s.QueryAddr = fmt.Sprintf("%s:%d", p.Get("server-ip"), atoi(p.Get("query.port"), 25565))
+				s.QueryAddr = listenAddress(atoi(p.Get("query.port"), 25565))
 			}
 			return nil
 		}},

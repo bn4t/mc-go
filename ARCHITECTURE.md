@@ -13,6 +13,9 @@ benchmarks establish only the paths they exercise.
 
 `Server.Start` initializes one runtime, including the game loop, periodic
 time synchronization, RCON and Query. Repeated starts share that runtime.
+The property loader forms the game, RCON and Query listen addresses from
+one configured host. IPv6 socket addresses use brackets around the literal.
+Query Basic and Full replies retain the configured IPv6 spelling.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world

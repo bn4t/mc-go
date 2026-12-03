@@ -197,5 +197,8 @@ func (s *Server) queryHostIP() string {
 	if err != nil || host == "" || host == "0.0.0.0" {
 		return "127.0.0.1"
 	}
+	if configured := s.queryBracketedHost; configured != "" && configured == "["+host+"]" {
+		return configured
+	}
 	return host
 }

@@ -541,6 +541,8 @@ the documentation in the same change as the behavior it describes.
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestLiveHardcoreDifficultyCommandParity` checks effective difficulty
       and typed command feedback on live hardcore and ordinary worlds.
+      `TestIPv6ListenerPropertiesParity` checks both IPv6 property spellings
+      for game, RCON and Query listeners and the advertised Query host.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
       saved previous mode, abilities, Player Info and native save readback.
       `TestJavaPlayerIdleTimeoutParity` checks idle admission retirement,
@@ -26597,4 +26599,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(LiveHardcoreDifficultyCommandParity|WorldDifficultyLockSaveParity|TestInstanceEnvironmentParity)$'
+```
+
+## Slice — bind configured IPv6 game, RCON and Query listeners (2026-12-03)
+
+- **Measured** Java 26.2 served Status, Play, authenticated RCON and UDP Query with either `server-ip=::1` or `server-ip=[::1]`. Query Basic and Full used the original spelling. Unchanged Go rejected bare IPv6 addresses for each of the three sockets. Its bracketed listeners worked and both Query replies omitted the brackets.
+- **Implemented** Build the listen addresses from one parsed host and each service port. Keep the configured bracketed spelling available to Query when the corresponding game host is still active.
+- **Pinned** `TestIPv6ListenerPropertiesParity` verified actual TCP and UDP IPv6 endpoints, Play liveness and Status identity, authenticated RCON, and Query port, host and roster on both spellings. The standard `server.properties`, Query wire and Configuration hold Query controls passed under race. Server vet passed.
+
+The exact `2b6dcaf` observation with fixture overlays is under
+`/workspace/mcgo-tools/native-observation-pair.EbbpU1`. Observations manifest
+SHA-256 `53516e927cfaad1d0150ac0b983efb590aae370eaef255ca2ec080f2702e534e`.
+The exact `0480f87` candidate is in `ipv6-candidate`, results manifest
+SHA-256 `20141bfb0474502c03c1d37b90e824258e133b4410d5745850b8af0bdcfe2d3e`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(IPv6ListenerPropertiesParity|QueryParity|ConfigurationHoldQueryParity|ServerPropertiesParity)$'
 ```
