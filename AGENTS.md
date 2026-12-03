@@ -100,6 +100,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - A frozen command poll is not a player frame. Compare independent base and
   living counters against actual play_time with world age fixed. Establish
   matching mode, health and admission before attributing physiology differences.
+- Count consecutive watched-player `play_time` scoreboard updates on the
+  same observer stream for tracker cadence. Anchor ingress-triggered packets
+  between observed frames and use socket deadlines for liveness.
 - Separate a periodic predicate's phase from evidence that its entity tick ran.
   Test a due-age tick and a second call with no age advance; distinguish fresh
   respawn body clocks from live dimension-transfer continuity.

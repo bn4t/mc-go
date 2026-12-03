@@ -26538,3 +26538,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(JavaForceGameModeParity|PlayerInfoGamemodeParity|JavaConfigurationReentryParity)$'
 ```
+
+## Slice — count observed frames in the stationary tracker comparison (2026-12-03)
+
+- **Measured** The fitted wall-clock fixture missed the 60-tick grid on unchanged Go and on the head-update candidate. In two fresh samples per endpoint, consecutive watched-player `play_time` packets anchored every stationary position update. Both endpoints emitted the pairing delta at frame 1 and all fourteen zero-delta periodics at frames 61 through 841. The sole late absolute followed the reset gate by 802 frames.
+- **Implemented** Use consecutive scoreboard frames from the observer connection and exact packet bodies. Anchor Java's late update to the last early tracker absolute and Go's to the completed interval gate before its ingress-triggered absolute. The fixture covers these two measured implementations. Runtime tracker behavior stayed unchanged.
+- **Pinned** The exact `3d302a1` test overlay passed the named differential fixture under race. The default and tagged builds also exercised its explicit external-target skip. Moving body packet selection, mounted tracking and separate frozen cadence comparisons remain open.
+
+The diagnostics and test overlay are under
+`/workspace/mcgo-tools/player-stationary-score-observation.ojClLW`. Results
+manifest SHA-256 `cd8eb315ef377e198a97aff9be63e52e45fb3bf07b501fee38547113de61d0c3`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=4m \
+  -run '^TestStationaryPlayerTrackerCadenceParity$'
+```
