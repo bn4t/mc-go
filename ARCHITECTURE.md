@@ -1020,6 +1020,11 @@ returning player's explicit saved pose when present. In the warm, exhausted
 by about 42 percent at both CPU settings. The goal log records the samples
 and reproduction commands.
 
+The generated Overworld handoff fixture joins a distant cold window, then
+checks the same player pose and both terrain edits in the native copies
+and initial streams. The compact record that seeds the pose stays outside
+the copied world.
+
 The simulation owner keeps a separate effective default spawn record for
 the Set Default Spawn Position packet on Join, death respawn and End return.
 The stored dimension and angles carry through. A stored block on the minimum
