@@ -24725,3 +24725,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(CrossDimensionDeathTrackingParity|LateCrossDimensionDeathTrackingParity|DimensionRespawnParity)$'
 ```
+
+## Slice — wait for Play readiness before native player save queries (2026-12-03)
+
+- **Measured** The existing Inventory query returned an empty receipt on unchanged `1c1af1d`. The original Java file contained the typed slot-0 diamond sword. In the diagnostic run the query window ended before the server sent Join Game, the level-four permission event and the initial attributes. The original typed Inventory reply then arrived with the sword. A repeat on the same admitted connection confirmed the value.
+- **Implemented** The fixture waits for Play readiness before Player Loaded and uses typed feedback receipts with unique fences. On the source it witnesses and echoes the setup teleport, then checks sword data in the native file. The original setup, admin configuration and two save directions remain covered.
+- **Pinned** The full `TestPlayerDatSaveParity` passed twice under race after the fixture repair, including the inventory, equipment, Ender chest, experience, pose, game mode, advancement and quit-count checks.
+
+The fixture SHA-256 was
+`8d17b60ba22e14a0e2fd7b15a44a41cace394664a014c1d47adac963b8c6e3f6`.
+The baseline, diagnostic and corrected receipts are under
+`/workspace/mcgo-tools/playerdat-readiness.I2xhS5`.
+The verified manifest SHA-256 was
+`e189c356cca72d21fc8996c3a10bcc3950cda59601e7295f082b6c7842861e2e`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race ./tests/blackbox -count=2 -timeout=8m -run '^TestPlayerDatSaveParity$'
+```

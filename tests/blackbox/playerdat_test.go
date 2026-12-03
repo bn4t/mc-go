@@ -1,13 +1,16 @@
 package blackbox
 
 import (
+	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -41,125 +44,115 @@ func TestPlayerDatSaveParity(t *testing.T) {
 		"tp @s 5.5 -60 -3.25 100 20",
 	}
 
-	// queryLine sends `data get entity @s <path>` and returns the
-	// rendered value (the text before the query translate key), like
-	// nbtFloatOf but keeping the whole line for compound asserts.
-	queryLine := func(t *testing.T, sink *chatSink, pw *protocol.Writer, path string) string {
+	joinReady := func(t *testing.T, addr string) playSession {
 		t.Helper()
-		sendCommand(t, pw, "data get entity @s "+path)
-		sendCommand(t, pw, "say ZEND")
-		deadline := time.Now().Add(6 * time.Second)
-		got := ""
-		for time.Now().Before(deadline) {
-			end := false
-			for _, line := range sink.take() {
-				if i := strings.Index(line, "data.entity.query"); i >= 0 {
-					got = line[:i]
-				}
-				if strings.Contains(line, "ZEND") {
-					end = true
-				}
-			}
-			if end {
-				break
-			}
-			time.Sleep(30 * time.Millisecond)
-		}
-		return got
+		c, pr, pw := joinPlayQuietView(t, addr, "P", -1)
+		t.Cleanup(func() { _ = c.Close() })
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		return playSession{conn: c, pr: pr, pw: pw}
 	}
-	// queryNum is nbtFloatOf on @s.
-	queryNum := func(t *testing.T, sink *chatSink, pw *protocol.Writer, path string) float64 {
-		return nbtFloatOf(t, sink, pw, "@s", path)
+	fence := func(t *testing.T, client playSession, marker string, observe func(protocol.Packet)) {
+		t.Helper()
+		if err := client.conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		appearanceFence(t, client, marker, observe)
+	}
+	queryLine := func(t *testing.T, client playSession, path string) string {
+		t.Helper()
+		sendCommand(t, client.pw, "data get entity @s "+path)
+		var value string
+		var received bool
+		var keys []string
+		fence(t, client, "playerdat-query-"+path, func(p protocol.Packet) {
+			if p.ID != server.IDPlaySystemChatCB {
+				return
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if !ok {
+				return
+			}
+			keys = append(keys, key)
+			if key == "commands.data.entity.query" && len(args) == 2 {
+				value = componentPlain(args[1])
+				received = true
+			}
+		})
+		if !received {
+			t.Fatalf("data get entity @s %s missing query receipt, reply keys %v", path, keys)
+		}
+		return value
 	}
 
-	// verify is what both directions check after the load: the fields
-	// the commands set must report the same values on the other server.
 	verify := func(t *testing.T, addr, label string) {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		sink := newChatSinkTP(pr, pw)
-		if got := queryLine(t, sink, pw, "Inventory"); !strings.Contains(got, "diamond_sword") {
+		t.Helper()
+		client := joinReady(t, addr)
+		defer client.conn.Close()
+		if got := queryLine(t, client, "Inventory"); !strings.Contains(got, "diamond_sword") {
 			t.Fatalf("%s: Inventory missing diamond_sword: %q", label, got)
 		}
-		if got := queryLine(t, sink, pw, "equipment"); !strings.Contains(got, "diamond_helmet") {
+		if got := queryLine(t, client, "equipment"); !strings.Contains(got, "diamond_helmet") {
 			t.Fatalf("%s: equipment missing diamond_helmet: %q", label, got)
 		}
-		if got := queryLine(t, sink, pw, "EnderItems"); !strings.Contains(got, "apple") {
+		if got := queryLine(t, client, "EnderItems"); !strings.Contains(got, "apple") {
 			t.Fatalf("%s: EnderItems missing apple: %q", label, got)
 		}
-		if n := queryNum(t, sink, pw, "XpLevel"); n != 7 {
-			t.Fatalf("%s: XpLevel = %v, want 7", label, n)
+		if got := queryLine(t, client, "XpLevel"); got != "7" {
+			t.Fatalf("%s: XpLevel = %q, want 7", label, got)
 		}
-		pos := queryLine(t, sink, pw, "Pos")
+		pos := queryLine(t, client, "Pos")
 		for _, want := range []string{"5.5", "-60", "-3.25"} {
 			if !strings.Contains(pos, want) {
 				t.Fatalf("%s: Pos %q missing %q", label, pos, want)
 			}
 		}
-		rot := queryLine(t, sink, pw, "Rotation")
+		rot := queryLine(t, client, "Rotation")
 		if !strings.Contains(rot, "100") {
 			t.Fatalf("%s: Rotation %q missing yaw 100", label, rot)
 		}
-		// Adventure mode round-trips through playerGameType.
-		sendCommand(t, pw, "execute if entity @a[name=P,gamemode=adventure] run say PDMODE")
-		sendCommand(t, pw, "say ZEND")
-		deadline := time.Now().Add(4 * time.Second)
-		seen := false
-		for time.Now().Before(deadline) {
-			end := false
-			for _, line := range sink.take() {
-				if strings.Contains(line, "PDMODE") {
-					seen = true
-				}
-				if strings.Contains(line, "ZEND") {
-					end = true
-				}
+		for _, check := range []struct{ selector, marker string }{
+			{"@a[name=P,gamemode=adventure]", "playerdat-adventure"},
+			{"@a[name=P,advancements={minecraft:story/mine_diamond=true}]", "playerdat-advancement"},
+		} {
+			sendCommand(t, client.pw, fmt.Sprintf("execute if entity %s run tellraw @s %q", check.selector, check.marker))
+			var seen bool
+			fence(t, client, check.marker+"-fence", func(p protocol.Packet) {
+				seen = seen || p.ID == server.IDPlaySystemChatCB && chatTextBlackbox(t, p.Data) == check.marker
+			})
+			if !seen {
+				t.Fatalf("%s: saved state did not match %s", label, check.selector)
 			}
-			if end {
-				break
-			}
-			time.Sleep(30 * time.Millisecond)
-		}
-		if !seen {
-			t.Fatalf("%s: gamemode adventure did not restore", label)
-		}
-		// The advancement grant must ride back through the file.
-		sendCommand(t, pw, "execute if entity @a[name=P,advancements={minecraft:story/mine_diamond=true}] run say PDADV")
-		sendCommand(t, pw, "say ZEND")
-		deadline = time.Now().Add(4 * time.Second)
-		seen = false
-		for time.Now().Before(deadline) {
-			end := false
-			for _, line := range sink.take() {
-				if strings.Contains(line, "PDADV") {
-					seen = true
-				}
-				if strings.Contains(line, "ZEND") {
-					end = true
-				}
-			}
-			if end {
-				break
-			}
-			time.Sleep(30 * time.Millisecond)
-		}
-		if !seen {
-			t.Fatalf("%s: advancement story/mine_diamond did not restore", label)
 		}
 	}
 
-	// grant joins, runs the setup list, waits a moment for the
-	// commands to land, and closes the conn so the server writes the
-	// player file on disconnect.
 	grant := func(t *testing.T, addr string) {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		sink := newChatSinkTP(pr, pw)
+		t.Helper()
+		client := joinReady(t, addr)
+		defer client.conn.Close()
 		for _, cmd := range setup {
-			sendCommand(t, pw, cmd)
+			sendCommand(t, client.pw, cmd)
 		}
-		time.Sleep(1500 * time.Millisecond)
-		_ = sink
-		_ = c.Close()
+		var sawTeleport bool
+		fence(t, client, "playerdat-setup", func(p protocol.Packet) {
+			if p.ID != server.IDPlaySyncPos {
+				return
+			}
+			x, y, z, ok := parseSyncPos(p.Data)
+			if !ok || x != 5.5 || y != -60 || z != -3.25 {
+				return
+			}
+			var move protocol.Buffer
+			move.Double(x)
+			move.Double(y)
+			move.Double(z)
+			move.Byte(0)
+			appearanceWrite(t, client, server.IDPlayMovePosSB, move.Bytes())
+			sawTeleport = true
+		})
+		if !sawTeleport {
+			t.Fatal("missing setup teleport to the saved pose")
+		}
+		fence(t, client, "playerdat-setup-position", nil)
 	}
 
 	// countDats asserts exactly one players/data/*.dat exists.
@@ -223,6 +216,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if fi, err := os.Stat(dat); err != nil || fi.Size() == 0 {
 		t.Fatalf("vanilla player file empty: %v", err)
 	}
+	assertPlayerDatSourceSword(t, dat)
 	checkQuitCount(t, filepath.Join(vDir, "world"), 1)
 	if s := advFile(t, filepath.Join(vDir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla advancements file missing mine_diamond: %s", s)
@@ -308,4 +302,37 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if s := advFile(t, filepath.Join(v2Dir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla dropped mc-go's advancement on its own save: %s", s)
 	}
+}
+
+func assertPlayerDatSourceSword(t *testing.T, path string) {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	gz, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	_, value, err := nbt.ReadNamed(gz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, ok := value.(map[string]any)
+	if !ok {
+		t.Fatalf("official player file root is %T, want compound", value)
+	}
+	inventory, ok := root["Inventory"].(nbt.List)
+	if !ok || inventory.Elem != nbt.TagCompound {
+		t.Fatalf("official player file Inventory = %#v", root["Inventory"])
+	}
+	for _, item := range inventory.Items {
+		row, ok := item.(map[string]any)
+		if ok && row["Slot"] == int8(0) && row["id"] == "minecraft:diamond_sword" && row["count"] == int32(1) {
+			return
+		}
+	}
+	t.Fatalf("official player file missing slot-0 diamond sword: %#v", inventory)
 }
