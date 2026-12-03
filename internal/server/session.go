@@ -78,6 +78,9 @@ type Session struct {
 	trackMu       sync.Mutex
 	trackedEnts   map[int32]struct{}
 	lastTrackSect [3]int
+	// A late same-dimension death return pairs existing entities on the
+	// first accepted movement rather than as its chunks are sent.
+	deferChunkPairing bool
 	// wpConns is the session's waypoint connection table — one conn per
 	// tracked locator-bar transmitter entity id, ticked by
 	// waypointTickStep (vanilla's ServerWaypointManager row for this

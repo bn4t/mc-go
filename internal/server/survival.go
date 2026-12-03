@@ -1182,6 +1182,7 @@ func (s *Server) personalDeathRespawn(d *dimension, point playerRespawnPoint) (p
 // Respawn packet, a fresh position, health, inventory, and the chunk
 // window around the personal or default world spawn.
 func (s *Server) respawnPlayer(sess *Session) {
+	trackingRetired := sess.deathTrackingRetired
 	// Respawn creates a fresh ServerPlayer; copied scale attributes refresh
 	// its constructor bounding box on the next living tick.
 	sess.collisionScale = 1
@@ -1267,6 +1268,13 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sendArrival()
 	sendInventoryAndAnchorSound()
 	sess.resetChunks()
+	if trackingRetired {
+		sess.deferChunkPairing = true
+		sess.lastTrackSect = sectOf(x, y, z)
+		if entity, ok := playerEntity(sess); ok {
+			s.broadcastEntitySpawn(sess, entity)
+		}
+	}
 	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
 	_ = s.sendWindow(sess, scx, scz)

@@ -1269,6 +1269,10 @@ advances the dead body's age and Play Time independently of the world clock.
 At age 20 the body and its trackers receive the completion event before
 removal packets in their respective streams. The simulation owner retires
 both directions of pairing while retaining the respawnable session.
+A late same-dimension respawn sends the replacement body to its watcher.
+The returning player's existing-neighbor pairings resume on its first
+accepted movement, including rotation alone. Its chunk acknowledgment and
+Player Loaded leave that pairing state unchanged.
 The reverse handoff captures a completed Go save while the dead player remains
 connected, then verifies the exact copied player file on Java.
 

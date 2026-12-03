@@ -417,6 +417,7 @@ func checkDeathTracking(t *testing.T, ctx context.Context, victim, watcher *conf
 		t.Fatalf("late dead body re-paired: victim tracks %d, watcher tracks %d", victimWire.peerID, watcherWire.peerID)
 	}
 	t.Logf("late frozen sample %+v", previous)
+	victimSpawns, watcherSpawns := victimWire.peerSpawns, watcherWire.peerSpawns
 	if err := victim.SendPacket(server.IDPlayClientStatusSB, []byte{0}); err != nil {
 		t.Fatalf("one respawn request: %v", err)
 	}
@@ -429,6 +430,8 @@ func checkDeathTracking(t *testing.T, ctx context.Context, victim, watcher *conf
 		switch p.ID {
 		case server.IDPlayRespawn:
 			respawns++
+			victimWire.centerSeen = false
+			victimWire.centerDelivered = false
 		case server.IDPlaySyncPos:
 			if respawns != 1 {
 				t.Fatalf("late respawn position before one Respawn, got %d Respawn packets", respawns)
@@ -444,24 +447,89 @@ func checkDeathTracking(t *testing.T, ctx context.Context, victim, watcher *conf
 		t.Fatalf("one late respawn request: Respawn packets %d, position packets %d, Health %g, read result %v", respawns, positions, health, err)
 	}
 
-	// Capture both streams after the arrival group. The post-respawn
-	// pairing order is checked separately from the death transition.
-	firstPost := sample()
-	post := firstPost
-	deadline = time.Now().Add(10 * time.Second)
-	for {
+	checkAlive := func(post deathFrameSample) {
+		t.Helper()
 		if post.world != living.world || post.age != 0 || post.health != 20000 || post.deaths != 1 {
 			t.Fatalf("unexpected frozen counters after the one late respawn request: %+v", post)
 		}
-		if post.observer-firstPost.observer >= 4 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("post-request observer frames did not advance: before %+v, after %+v", firstPost, post)
-		}
-		post = sample()
 	}
-	t.Logf("post-request frozen sample %+v", post)
+	waitFrames := func(label string) {
+		t.Helper()
+		const frames = 4
+		first := sample()
+		checkAlive(first)
+		deadline := time.Now().Add(10 * time.Second)
+		for post := first; ; post = sample() {
+			checkAlive(post)
+			if post.observer-first.observer >= frames {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s observer frames did not advance: before %+v, after %+v", label, first, post)
+			}
+		}
+	}
+	checkPairing := func(label string, victimPaired bool) {
+		t.Helper()
+		wantVictimID, wantVictimSpawns := int32(0), victimSpawns
+		if victimPaired {
+			wantVictimID, wantVictimSpawns = watcher.EntityID, victimSpawns+1
+		}
+		if victimWire.peerID != wantVictimID || victimWire.peerSpawns != wantVictimSpawns {
+			t.Errorf("%s victim tracks %d with %d peer spawns, want %d with %d",
+				label, victimWire.peerID, victimWire.peerSpawns, wantVictimID, wantVictimSpawns)
+		}
+		if watcherWire.peerID != victim.EntityID || watcherWire.peerSpawns != watcherSpawns+1 {
+			t.Errorf("%s watcher tracks %d with %d peer spawns, want %d with %d",
+				label, watcherWire.peerID, watcherWire.peerSpawns, victim.EntityID, watcherSpawns+1)
+		}
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for !victimWire.centerDelivered {
+		if time.Now().After(deadline) {
+			t.Fatal("late return center chunk batch was not acknowledged")
+		}
+		checkAlive(sample())
+	}
+	waitFrames("destination chunk")
+	checkPairing("after destination chunk batch", false)
+
+	if err := victim.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFrames("Player Loaded")
+	checkPairing("after Player Loaded", false)
+
+	var rotation protocol.Buffer
+	rotation.Float(15)
+	rotation.Float(0)
+	rotation.Byte(1)
+	if err := victim.SendPacket(server.IDPlayMoveRotSB, rotation.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	const rotated = "death-tracking-rotation-accepted"
+	const command = `execute if entity @s[nbt={Pos:[0.5d,-60d,0.5d],Rotation:[15f,0f]}] run tellraw @s "` + rotated + `"`
+	deadline = time.Now().Add(10 * time.Second)
+	for accepted := false; !accepted; {
+		if time.Now().After(deadline) {
+			t.Fatal("late return rotation was not accepted at its unchanged position")
+		}
+		if err := victim.Command(command); err != nil {
+			t.Fatal(err)
+		}
+		fence, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := compactSaveFence(fence, victim, "death-tracking-rotation-checked", func(p conformance.Packet) {
+			victimWire.observe(t, "after late return rotation", p)
+			accepted = accepted || compactSaveLiteralToken(p, rotated)
+		})
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkAlive(sample())
+	}
+	waitFrames("accepted rotation")
+	checkPairing("after accepted rotation", true)
 }
 
 type deathTrackingPacket struct {
@@ -473,6 +541,7 @@ type deathTrackingTrace struct {
 	role            string
 	ids             map[int32]string
 	peerID          int32
+	peerSpawns      int
 	centerSeen      bool
 	centerDelivered bool
 	retirement      []deathTrackingPacket
@@ -528,6 +597,7 @@ func (trace *deathTrackingTrace) observe(t *testing.T, phase string, p conforman
 			trace.ids[id] = subject
 			if subject != trace.role {
 				trace.peerID = id
+				trace.peerSpawns++
 			}
 		}
 		t.Logf("%s %s spawn %s entity %d type %d UUID %x raw %x", phase, trace.role, subject, id, kind, uuid, p.Data)

@@ -692,7 +692,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 // (a static entity whose chunk was still queued at spawn time pairs as
 // soon as its column actually goes out).
 func (s *Server) evalChunkPairs(sess *Session, keys [][2]int) {
-	if len(keys) == 0 {
+	if len(keys) == 0 || sess.deferChunkPairing {
 		return
 	}
 	set := make(map[[2]int]bool, len(keys))
@@ -943,6 +943,7 @@ func pruneQueue(pending [][2]int, queued map[[2]int]bool) [][2]int {
 // dimension, so streaming carries on at the same pace in the new world.
 func (sess *Session) resetChunks() {
 	sess.invalidateLivePreparationOwned()
+	sess.deferChunkPairing = false
 	sess.sentMu.Lock()
 	sess.queued = nil
 	sess.sent = nil

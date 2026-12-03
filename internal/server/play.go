@@ -353,8 +353,9 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// the occupied cells (measured: a teleport echo into lava lands
 	// the ignite and the four-damage hit).
 	s.playerInsideBlocks(sess)
-	// ChunkMap.updatePlayerPos: a position packet re-evaluates the
-	// entity map against this player.
+	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
+	// movement, including rotation alone after a late death return.
+	sess.deferChunkPairing = false
 	s.retrackSession(sess)
 	// location_changed fires on a real position change — a same-pos
 	// resend does not retrigger frost walker (measured).
