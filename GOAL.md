@@ -58,7 +58,7 @@ in the relevant row or progress entry.
 | Workload | Evidence and gaps |
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and additional normal terrain profiles remain open. |
-| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. |
+| Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -24541,4 +24541,49 @@ Login and initial Configuration remain open.
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
   -count=2 -timeout=5m -run '^Test(HeldConfigurationCookieExchange|PlayCookieExchange)$'
+```
+
+## Slice — prefetch the normal Overworld decoration inputs (2026-12-03)
+
+- **Measured** The built-in normal Overworld with structures disabled and no worldgen overlay generated 49 resident protos on its first provider miss. A 5×5 prefetch generated 25. Both variants completed the nine decoration centers and shared one published chunk across eight concurrent readers. The initial and adjacent base chunk digests matched.
+- **Implemented** In that scope, prefetch the union of the nine decoration centers' 3×3 terrain inputs. Generation runs on the configured workers and the provider publishes the finished column.
+- **Pinned** The 776 movement fixture delivered and forgot seven columns in each direction across the column edge, retaining 49 and matching exact chunk and light bodies. The candidate passed race save/reload and player spawn controls and the Go → Java → Go native handoff. All six timed cold joins compared 1,176 cold packet bodies with warm references and kept the historical digest.
+
+The matched baseline was `562636ccf3f59f0b524f5a839ded22ffb29d17c1`.
+Four-core values are medians of two fresh pairs with reversed revision
+order. One core used a single observational pair. CPU and RSS cover the
+full process.
+
+| Metric | One core, baseline → candidate | Four cores, baseline → candidate |
+| --- | ---: | ---: |
+| Cohort readiness | 59.253 → 52.109 s | 38.694 → 36.189 s |
+| Observer p95 | 307.492 → 262.209 ms | 146.837 → 125.913 ms |
+| Observer p99 | 1,231.202 → 737.505 ms | 403.588 → 297.544 ms |
+| Maximum observer RTT | 1,966.388 → 1,711.058 ms | 1,163.974 → 863.304 ms |
+| Process CPU | 81.037 → 73.622 s | 88.341 → 76.337 s |
+| Peak RSS | 1,588.863 → 1,347.496 MiB | 1,590.242 → 1,330.902 MiB |
+
+The two four-core pairs reduced readiness by 7.32% and 5.62%, and CPU
+by 15.15% and 11.99%. Their before-readiness reply counts stayed within
+1.4% per pair. The one-core observer answered 468 and 455 before readiness.
+The process samplers recorded no competing workloads. CPU throttling
+totaled 25 ms in the four-core batch and zero in the one-core pair.
+
+The production file SHA-256 was
+`45b78d16a4d3a55e58b6127a2fd3a174fe8735c4cd2b227c50d6c667f047ccc9`.
+The matched timing manifest and summary SHA-256 values were
+`49a327c06954d7a80cffc6a5dd72c3c4ea99509b17e9725cc376d5ace83208b2`
+and `1f67359b272fdc75cd92ca9e39c91765255a5e75d9b7550396f1494c3733c2b5`.
+The timed sources, scripts and receipts are under
+`/workspace/mcgo-tools/radius-two-cold-joins.EfrsOl`.
+The integrated snapshot passed build, both vet and blackbox compile modes,
+the permanent movement digest test, the four-client cold-window check
+and the Java native handoff under race. Its receipt manifest SHA-256 was
+`5c20fe61dad54bec31e4e79099a6855301500b7d7af84a0af90112148a928a61`.
+The same one- and four-core command and package working directory apply
+as in the noise-context cold-join comparison.
+
+```sh
+GOMAXPROCS=4 go test ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestNormalProviderWarmMovement$'
 ```

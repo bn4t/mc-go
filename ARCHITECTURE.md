@@ -52,6 +52,9 @@ neighboring columns. Each start computes and publishes its bounds once, so
 the workers can share the immutable result while generating separate columns.
 Prefetch returns after its cache scan when every requested column is either
 resident or pruned, before allocating the worker queue.
+The built-in normal Overworld without structures or a worldgen overlay
+prefetches the 5×5 union of its decoration inputs. Each of the nine
+decoration centers reads a 3×3 area.
 Each noise chunk reuses its sampling context for synchronous density
 evaluation. Concurrent columns use separate chunks and contexts.
 

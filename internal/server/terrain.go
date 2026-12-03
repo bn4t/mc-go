@@ -31,12 +31,12 @@ const (
 // pending decoration can still read them.
 //
 // Terrain is a pure function of the seed, so it is generated in
-// parallel and ahead of need (a request warms the 7x7 around it, which
-// covers the next requests of a player's window); decoration writes
-// across chunk borders and runs one chunk at a time.
+// parallel. Decoration writes across chunk borders and runs one chunk
+// at a time.
 type terrainSource struct {
-	g       *worldgen.Generator
-	workers int
+	g              *worldgen.Generator
+	workers        int
+	prefetchRadius int32
 	// onGenerated sees every chunk the first time it is handed out —
 	// the SPAWN status, where chunk-generation mobs are placed. The
 	// biome is the zoomed one at (minX, maxY, minZ).
@@ -78,8 +78,14 @@ func newTerrainSource(seed int64, overlay map[string]json.RawMessage, settings, 
 	}
 	g.RS.SetLevelBounds(int32(minY), int32(height))
 	g.Structures = structures
+	prefetchRadius := int32(3)
+	if settings == "overworld" && biomes == "overworld" && !structures && len(overlay) == 0 {
+		// Each of the nine decoration centers needs its own 3x3 of
+		// terrain. Their union is the 5x5 around the requested chunk.
+		prefetchRadius = 2
+	}
 	return &terrainSource{
-		g: g, workers: max(1, runtime.NumCPU()), maxY: int32(minY + height - 1),
+		g: g, workers: max(1, runtime.NumCPU()), prefetchRadius: prefetchRadius, maxY: int32(minY + height - 1),
 		terr: map[[2]int32]*terrainEntry{}, pruned: map[[2]int32]bool{}, deco: map[[2]int32]bool{}, provided: map[[2]int32]bool{},
 	}, nil
 }
@@ -142,7 +148,7 @@ func around(cx, cz, r int32) [][2]int32 {
 // chunk (each needing its own 3x3 of terrain) and return it finished.
 func (t *terrainSource) ProvideChunk(x, z int) *world.BaseChunk {
 	cx, cz := int32(x), int32(z)
-	t.prefetch(around(cx, cz, 3))
+	t.prefetch(around(cx, cz, t.prefetchRadius))
 	t.dmu.Lock()
 	defer t.dmu.Unlock()
 	for _, k := range around(cx, cz, 1) {
