@@ -20,6 +20,9 @@ type tabHatTrace struct {
 func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byte) {
 	t.Helper()
 	actions, rows := readTabListRows(t, p)
+	if actions != tabListFull && actions != tabListUpdateHat {
+		return
+	}
 	for _, row := range rows {
 		if row.uuid != actor {
 			continue
@@ -33,15 +36,17 @@ func (trace *tabHatTrace) observe(t *testing.T, p protocol.Packet, actor [16]byt
 }
 
 const (
-	tabListFull      = 0xff
-	tabListUpdateHat = 0x80
+	tabListFull          = 0xff
+	tabListUpdateHat     = 0x80
+	tabListUpdateLatency = 0x10
 )
 
 type tabListRow struct {
-	uuid [16]byte
-	name string
-	mode int32
-	hat  bool
+	uuid    [16]byte
+	name    string
+	mode    int32
+	latency int32
+	hat     bool
 }
 
 func readTabListRows(t *testing.T, p protocol.Packet) (byte, []tabListRow) {
@@ -54,7 +59,7 @@ func readTabListRows(t *testing.T, p protocol.Packet) (byte, []tabListRow) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actions != tabListFull && actions != tabListUpdateHat {
+	if actions != tabListFull && actions != tabListUpdateHat && actions != tabListUpdateLatency {
 		return actions, nil
 	}
 	readVarInt := func() int32 {
@@ -109,8 +114,8 @@ func readTabListRows(t *testing.T, p protocol.Packet) (byte, []tabListRow) {
 				t.Fatal("unexpected chat key data for the offline fixture")
 			}
 			row.mode = readVarInt()
-			readBool()   // listed
-			readVarInt() // latency
+			readBool() // listed
+			row.latency = readVarInt()
 			if readBool() {
 				if _, err := nbt.ReadUnnamed(r); err != nil {
 					t.Fatalf("invalid display-name component: %v", err)
@@ -118,7 +123,11 @@ func readTabListRows(t *testing.T, p protocol.Packet) (byte, []tabListRow) {
 			}
 			readVarInt() // list priority
 		}
-		row.hat = readBool()
+		if actions == tabListUpdateLatency {
+			row.latency = readVarInt()
+		} else {
+			row.hat = readBool()
+		}
 		rows = append(rows, row)
 	}
 	if r.Len() != 0 {

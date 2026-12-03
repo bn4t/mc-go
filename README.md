@@ -592,8 +592,8 @@ terminal pack response.
 
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
-clients tracking them. Tab-list rows carry the current game mode and hat
-visibility. Play updates reach every connected Play client.
+clients tracking them. Tab-list rows carry the current game mode, hat visibility and
+measured latency. Play updates reach every connected Play client.
 Chat Visibility from Configuration or Play controls which chat messages the
 client receives. System mode keeps system messages and action bars. Hidden
 mode keeps action bars and returns a disabled-chat notice for attempted chat.

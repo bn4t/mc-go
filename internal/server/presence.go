@@ -113,20 +113,20 @@ func encodePlayerInfoLatency(entries []playerEntry) []byte {
 	return b.Bytes()
 }
 
+// playerInfoLatency reports the measured latency in whole milliseconds.
+func (sess *Session) playerInfoLatency() int32 {
+	return max(0, int32(sess.latency()/time.Millisecond))
+}
+
 // broadcastPlayerLatency announces one player's measured ping to every
 // play-stage session (including the subject, like vanilla).
 func (s *Server) broadcastPlayerLatency(sess *Session) {
 	if sess.state.Load() != StatePlay {
 		return
 	}
-	rtt := sess.latency()
-	ms := int32(rtt / time.Millisecond)
-	if ms < 0 {
-		ms = 0
-	}
 	s.broadcastPlayerInfoUpdate(encodePlayerInfoLatency([]playerEntry{{
 		uuid:    sess.getUUID(),
-		latency: ms,
+		latency: sess.playerInfoLatency(),
 	}}))
 }
 
@@ -148,7 +148,7 @@ func selfEntry(sess *Session) playerEntry {
 		name:     sess.getName(),
 		gamemode: int32(sess.mode()),
 		listed:   true,
-		latency:  0,
+		latency:  sess.playerInfoLatency(),
 		showHat:  sess.clientInfoSnapshot().hatVisible(),
 	}
 }
