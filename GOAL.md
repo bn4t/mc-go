@@ -275,7 +275,9 @@ the documentation in the same change as the behavior it describes.
       cover fire spread/decay, cactus/sugar cane/bamboo/chorus column growth,
       selected sapling growth, snow-layer melting and frosted ice
       (TestFireSpreadParity, TestColumnGrowthParity, TestSaplingParity,
-      TestSnowMeltParity, TestFrostedIceParity). This is scoped coverage,
+      TestSnowMeltParity, TestFrostedIceParity). `TestPrecipitationParity`
+      checks ice, snow accumulation, water and powder snow cauldrons,
+      and adjacent biome controls after equal world ticks. This is scoped coverage,
       not complete random-growth or weather parity. Cave-vine offspring fruit
       independence is wire-pinned; bonemeal promotes two-block vegetation
       and regular moss patches with measured gates and consumption.
@@ -27087,3 +27089,13 @@ block-profile delay across threads. The profiles and matching command and
 allocation receipts are under
 `/workspace/mcgo-tools/crop-pressure-and-precipitation.FqfmjO/verified`,
 manifest SHA-256 `11d50e22c58e98d5c46e9336a7d612fff8fa4bf96f9332f1b1d3ed0c54c990d9`.
+
+## Slice — measure precipitation over equal game ticks (2026-12-04)
+
+- **Measured** The wall-timed fixture missed the same four Go outcomes on the unchanged `0a3626e` baseline and the column-flag candidate. On the measured fixture with destination streaming and 768 equal game ticks, both variants matched Java on all 11 outcomes. The warm-up advanced exactly 120 game ticks on each runtime before the initial block states were placed. The sampled control at the quart boundary resolved to `the_void`, with `plains` confirmed at the interior control and the rain cauldron.
+- **Implemented** Replace the wall-clock wait in `TestPrecipitationParity` with a frozen arena, exact game-time receipts and typed setup checks. Confirm the owner pose, destination chunk batch, rain strength, edits and sampled biomes before evaluating snowfall, freezing, cauldrons and controls. Use view and simulation distance two on both locally started comparison targets to bound the high-speed test workload.
+- **Pinned** Both native comparisons passed all 11 original precipitation outcomes, including snow at eight layers and water in the rain cauldron. The verified source ran as `TestPrecipitationTickParity` in each immutable export. The fixture retains the original public name in the repository.
+
+The matching exact `0a3626e` baseline and column-flag candidate receipts are
+under `/workspace/mcgo-tools/precipitation-exact-ticks.Al0tVI/verified`,
+manifest SHA-256 `f860048a1a0d5be7993bb29c9e87059151149f646d6036193f71ebeeeba930cc`.

@@ -292,6 +292,10 @@ Freeze pauses test progression and weather interpolation, but not environment se
 Weather state preserves float32 recurrence. Ongoing level packets carry rain/raw
 thunder; initial join sends effective thunder (rain × thunder). Continuous level
 broadcasts are dimension-filtered; threshold transitions use native global routing.
+The precipitation comparison warms rain over 120 measured world ticks, confirms
+the destination chunk batch and biome samples, then checks ice, snow layers and
+cauldrons after 768 equal world ticks at random tick speed 4096. Frozen setup
+keeps scheduled water flow from aging the initial block arrangement.
 Native Weather.Type.apply writes global server weather while capture uses the
 initiating level's effective weather (clear in non-weather dimensions). This slice's
 wire coverage is Overworld; cross-dimension routing remains unpinned. Random cycles,

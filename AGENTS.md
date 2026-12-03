@@ -133,6 +133,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Initial play readiness does not prove destination visibility after a teleport.
   Before transient-entity probes, observe the arena chunk and authoritative
   actor position; retain the original spawn/survivor/outcome assertions.
+- For precipitation, confirm the destination batch and observe rain strength,
+  effective biome and exact game-time deltas. Warm rain before placing water
+  so scheduled fluid flow cannot change the frozen starting arrangement.
 - Physics fixtures must witness the actual block state around the measured tick.
   A requested farmland state can become dirt under a solid cover. Inspect full
   aggregate results and both native/Go failure rows before claiming a baseline.
