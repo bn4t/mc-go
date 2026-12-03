@@ -26874,3 +26874,13 @@ player frames before asserting the advancement progress. Both passed on
 the exact `6e5a705` archive with verified overlays under
 `/workspace/mcgo-tools/enter-block-native-receipts.I6uTtS`, manifest SHA-256
 `7ed23187d7164fdb20c487907531e1c438270d4d0df3a08f291b28cdf9c796a5`.
+
+## Slice — wait for Play readiness before reading movement statistics (2026-12-03)
+
+- **Measured** The older Go leg timed out waiting for Award Statistics while the initial admission was still completing. Both endpoints send the response even when there are no dirty counters.
+- **Implemented** Start the fixture with a two-chunk view. Wait for Join Game and the existing Play readiness exchange before requesting the initial statistics. Label initial and post-movement requests separately.
+- **Pinned** `TestMoveStatParity` passed under race with actual responses from both endpoints and the original movement script and counter assertions. `TestSupportedPlayerJumpVelocityParity` also passed on the same build.
+
+The exact `29831ef` archive and verified overlays are under
+`/workspace/mcgo-tools/jump-variants-and-stat-receipts.MrtKHn`, manifest
+SHA-256 `2658a209d87c4e687c6e855c7953fb9988958eab4157bbf590c5072f37ea02c8`.

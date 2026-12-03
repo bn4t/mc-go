@@ -19,11 +19,21 @@ import (
 	"mc-go/internal/server"
 )
 
-func moveStatRun(t *testing.T, addr string) []statEntry {
+func moveStatRun(t *testing.T, label, addr string) []statEntry {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, "MoveStat")
+	c, pr, pw := joinPlayQuietView(t, addr, "MoveStat", 2)
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(180 * time.Second))
+	if err := c.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	session := playSession{conn: c, pr: pr, pw: pw}
+	readUntil(t, label+" Join Game", session, func(p protocol.Packet) bool {
+		return p.ID == server.IDPlayJoinGame
+	})
+	awaitPlayReadyBlackbox(t, label, c, pr, pw)
+	if err := c.SetDeadline(time.Now().Add(180 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	var pos [3]float64
 
 	move := func(x, y, z float64, onGround bool) {
@@ -63,8 +73,9 @@ func moveStatRun(t *testing.T, addr string) []statEntry {
 		}
 	}
 
-	drainAlive(t, c, pr, pw, &pos, 1400*time.Millisecond)
-	drainStats(t, c, pr, pw, &pos, 5*time.Second)
+	t.Logf("%s requesting initial Award Statistics after Play readiness", label)
+	initial := drainStats(t, c, pr, pw, &pos, 5*time.Second)
+	t.Logf("%s initial Award Statistics %v", label, initial)
 
 	// The rig is a stone shell with a 3x3 hollow at y=200 — water
 	// poured inside the hollow is walled in, so nothing wets the
@@ -163,6 +174,7 @@ func moveStatRun(t *testing.T, addr string) []statEntry {
 	sendCommand(t, pw, "ride @s mount @e[type=minecraft:minecart,limit=1]")
 	drainAlive(t, c, pr, pw, &pos, 1500*time.Millisecond)
 
+	t.Logf("%s requesting post-movement Award Statistics", label)
 	return drainStats(t, c, pr, pw, &pos, 5*time.Second)
 }
 
@@ -187,8 +199,8 @@ func TestMoveStatParity(t *testing.T) {
 		}
 	}()
 
-	want := moveStatRun(t, tg.vanilla)
-	got := moveStatRun(t, tg.mcgo)
+	want := moveStatRun(t, "vanilla", tg.vanilla)
+	got := moveStatRun(t, "mc-go", tg.mcgo)
 
 	if len(want) != len(got) {
 		t.Fatalf("row count: vanilla %v, mc-go %v", want, got)
