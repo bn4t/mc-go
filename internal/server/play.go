@@ -20,7 +20,12 @@ import (
 // Chat/keep-alive handling lands with the signed-chat milestone;
 // unknown play packets are ignored so the session stays up.
 func (s *Server) handlePlay(sess *Session) {
-	for s.joinPlayPrepared(sess) {
+	for first := true; s.joinPlayPrepared(sess); first = false {
+		if first && s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
+			// Admission remembered the profile under simulation ownership.
+			// Publish its cache file before accepting this client's Play input.
+			s.saveAdminProfiles()
+		}
 		reentry := s.readPlayPackets(sess)
 		if reentry == nil || !s.holdReconfiguration(sess, reentry) {
 			return

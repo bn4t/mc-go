@@ -639,7 +639,8 @@ including unlisted operators. An admitted offline 26.2 operator can use a
 name from `usercache.json` or a previously admitted player with `/ban` and
 `/whitelist add`. These commands use the resolved profile UUID and name.
 For an unseen name they derive and cache the lowercase offline profile.
-Login continues to derive its offline UUID from the exact spelling entered.
+An ordinary Play admission also writes or refreshes the player's cache
+entry. Login derives its offline UUID from the exact spelling entered.
 For IPv6, `ban-ip <player>` stores the bare address and disconnects the
 player. Go enforces that address on reconnect and accepts both `::1` and
 `[::1]` forms with `pardon-ip`. Java 26.2's measured IPv6 reconnect admits

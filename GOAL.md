@@ -85,6 +85,8 @@ the documentation in the same change as the behavior it describes.
       and the configured operator UUID through Login and initial Play.
       `TestJavaAdminProfileResolutionParity` covers cached, live, departed
       and unseen profiles for offline Java operator ban and whitelist add.
+      `TestJavaProfileCacheAdmissionParity` covers a live cache write and
+      refresh, held acknowledgements and a rejected Login control.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
       the settings persisted by the on and off commands.
       `TestJavaActiveWhitelistParity` checks live enable, remove and reload
@@ -26097,4 +26099,24 @@ Baseline-first and candidate-first receipt manifest SHA-256 values are
 ```sh
 GOMAXPROCS=4 MCGO_BLACKBOX=1 go test ./tests/blackbox -count=1 -timeout=8m \
   -run '^TestConcurrentColdPlayJoins$/^normal-distinct=4$'
+```
+
+## Slice — persist the offline profile cache during Play admission (2026-12-03)
+
+- **Measured** Java 26.2 keeps the same cache entries through a banned Login, while the client withholds Login Success acknowledgement and while it withholds Configuration Finish acknowledgement. After Play admission and Pong, a new profile is in `usercache.json`. The same admission of a cached profile refreshes its expiry. Unchanged `ce7c50d` left only the seeded rows on disk after a live admission.
+- **Implemented** Record the profile and expiry at committed offline 26.2 admission. Save from the connection goroutine before handling Play input. A single saver serializes atomic replacements, with the index available to other admissions during encoding and I/O. Concurrent updates and failed replacements retain dirty state for a subsequent write.
+- **Pinned** `TestJavaProfileCacheAdmissionParity` checks the saved UUID, name and expiry after actual Join, Pong and Status, with unchanged seeded identities at the earlier fences. The two endpoints passed under race, as did the profile command, Finish body and post-ban reconnect controls. Default vet passed for the affected packages.
+
+The exact `ce7c50d` test export is under
+`/workspace/mcgo-tools/java-profile-cache-admission.k4SysL`. Its baseline log
+manifest SHA-256 is `32defc32aadf53fad6be6856e73fddd14da6229a41619320d4851cb4dc3ef615`.
+The candidate manifest SHA-256 is `e93ad42fc9e920c2e9b13d65b70a32e9decd37645249ae8c3335b9893e2408a6`.
+The fixture compares expiry instants across time zones. Normalized or exact
+JSON field ordering, capacity and online identity behavior are separate.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(JavaProfileCacheAdmissionParity|JavaAdminProfileResolutionParity|ConfigurationFinishBodyParity|JavaPostBanReconnectInventoryParity)$'
 ```

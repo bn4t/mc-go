@@ -33,9 +33,10 @@ type cachedAdminProfile struct {
 }
 
 // adminProfileCache keeps offline command resolution independent of Login's
-// case-sensitive identity. Admissions update memory only. Commands that
-// generate a profile and graceful shutdown persist the cached rows.
+// case-sensitive identity. Writes serialize detached rows outside the index
+// lock so a slow replacement does not block a new admission's cache update.
 type adminProfileCache struct {
+	saveMu   sync.Mutex
 	mu       sync.Mutex
 	profiles map[string]cachedAdminProfile // UUID
 	names    map[string]string             // folded name to UUID
@@ -46,9 +47,11 @@ type adminProfileCache struct {
 
 func (s *Server) loadAdminProfiles() {
 	cache := &s.adminProfiles
+	cache.saveMu.Lock()
+	defer cache.saveMu.Unlock()
+	rows, err := readAdminProfiles(filepath.Join(s.ServerDir, adminProfileCacheFile))
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-	rows, err := readAdminProfiles(filepath.Join(s.ServerDir, adminProfileCacheFile))
 	if err != nil {
 		cache.canSave = false
 		log.Printf("read admin profiles: %v", err)
@@ -137,11 +140,7 @@ func (s *Server) rememberAdmittedAdminProfile(sess *Session) {
 	cache := &s.adminProfiles
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-	now := time.Now()
-	row := cache.profiles[cache.names[strings.ToLower(identity.Name)]]
-	if row.adminProfile != profile || !now.Before(row.expiry) {
-		cache.remember(profile, now)
-	}
+	cache.remember(profile, time.Now())
 }
 
 func (s *Server) resolveOfflineAdminProfile(issuer *Session, name string) (adminProfile, bool) {
@@ -154,13 +153,13 @@ func (s *Server) resolveOfflineAdminProfile(issuer *Session, name string) (admin
 	key := strings.ToLower(name)
 	cache := &s.adminProfiles
 	cache.mu.Lock()
-	defer cache.mu.Unlock()
 	now := time.Now()
 	if row, ok := cache.profiles[cache.names[key]]; ok {
 		if now.Before(row.expiry) {
 			cache.order++
 			row.order = cache.order
 			cache.profiles[row.UUID] = row
+			cache.mu.Unlock()
 			return row.adminProfile, true
 		}
 		delete(cache.profiles, row.UUID)
@@ -168,33 +167,40 @@ func (s *Server) resolveOfflineAdminProfile(issuer *Session, name string) (admin
 	}
 	profile := offlineAdminProfile(key)
 	cache.remember(profile, now)
-	cache.save(s.ServerDir)
+	cache.mu.Unlock()
+	s.saveAdminProfiles()
 	return profile, true
 }
 
+// saveAdminProfiles replaces the optional cache atomically. Multiple joins
+// may update the index during a write. Their rows remain dirty for the next
+// write, and a failed replacement also marks the snapshot for retry.
 func (s *Server) saveAdminProfiles() {
-	cache := &s.adminProfiles
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	cache.save(s.ServerDir)
-}
-
-// save replaces the optional cache as one file. Any failed write leaves
-// both the previous file and the in-memory profiles available.
-func (c *adminProfileCache) save(dir string) {
-	if !c.dirty || !c.canSave || dir == "" {
+	if s.ServerDir == "" {
 		return
 	}
-	rows := make([]cachedAdminProfile, 0, len(c.profiles))
-	for _, row := range c.profiles {
+	cache := &s.adminProfiles
+	cache.saveMu.Lock()
+	defer cache.saveMu.Unlock()
+	cache.mu.Lock()
+	if !cache.dirty || !cache.canSave {
+		cache.mu.Unlock()
+		return
+	}
+	rows := make([]cachedAdminProfile, 0, len(cache.profiles))
+	for _, row := range cache.profiles {
 		rows = append(rows, row)
 	}
+	cache.dirty = false
+	cache.mu.Unlock()
+
 	slices.SortFunc(rows, func(a, b cachedAdminProfile) int { return cmp.Compare(b.order, a.order) })
-	if err := replaceAdminProfileCache(dir, rows); err != nil {
+	if err := replaceAdminProfileCache(s.ServerDir, rows); err != nil {
+		cache.mu.Lock()
+		cache.dirty = true
+		cache.mu.Unlock()
 		log.Printf("write admin profiles: %v", err)
-		return
 	}
-	c.dirty = false
 }
 
 func replaceAdminProfileCache(dir string, rows []cachedAdminProfile) error {
