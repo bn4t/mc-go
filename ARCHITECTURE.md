@@ -633,11 +633,13 @@ before cohort readiness, including a reply still in flight at that point.
 The goal log records readiness, observer replies and peak memory on one and
 four cores.
 
-`TestSustainedPlayTCP` measures four already admitted sessions with warmed
-windows. It checks ordered ping replies, typed rotation queries and block
-edits on all four streams. Each round waits for the block update published
-by the simulation tick. The runtime matrix records throughput and per-kind
-latency at one and four cores.
+`TestSustainedPlayTCP` measures a four-client 776 control and an eight-client
+775/776 cohort with warmed windows. It checks ordered ping replies, typed
+rotation queries and each actor's block edits on every viewer's stream.
+The mixed cohort uses a block with distinct wire IDs to check both client
+projections. Each round waits for the block update published by the
+simulation tick. The goal log records throughput and per-kind latency on
+one and four cores.
 
 The deterministic default-budget test queues the combined configuration
 and play join burst without a writer: 68 packets and 227,844 payload bytes

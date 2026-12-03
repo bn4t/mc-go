@@ -57,7 +57,7 @@ in the relevant row or progress entry.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures four warm sessions with ordered ping replies, rotation queries and peer block-update delivery. Larger or mixed-protocol sustained cohorts and additional normal terrain profiles remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. Larger sustained cohorts and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
@@ -25088,4 +25088,37 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^TestConfigurationFinishBodyParity$'
+```
+
+## Slice — sustained Play traffic across eight mixed-version clients (2026-12-03)
+
+- **Measured** The warmed flat-world workload completed the four-client 776 control and an eight-client cohort with four clients each on 775 and 776. Each cohort ran once at one core and once at four. Across four runs, it verified 23,040 ordered operations and 15,360 block updates.
+- **Implemented** Use per-profile packet dispatch and block IDs in the sustained TCP fixture. Mixed clients edit distinct cells inside every warmed view. They alternate dirt with waxed copper, which projects to wire ID 25671 on 775 and 27786 on 776. Each viewer verifies every writer's ordered updates.
+- **Pinned** Each mixed run checked 7,680 logical operations and 6,144 block updates, with 1,536 updates in each of the four protocol directions. The original four-client control checked 3,840 operations and 1,536 updates. Both integrated cohorts and the conformance package passed under race, with the build, both vet modes and both blackbox compile modes passing.
+
+| Cohort | Cores | Operations/s | Ping p95 / p99 (ms) | Rotation p95 / p99 (ms) | Block edit p95 / p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four 776 clients | 1 | 734.94 | 0.592 / 137.718 | 1.959 / 10.156 | 50.581 / 145.618 |
+| Four 776 clients | 4 | 784.23 | 0.686 / 3.285 | 1.728 / 4.662 | 52.211 / 89.238 |
+| Eight mixed clients | 1 | 1,404.00 | 2.483 / 19.432 | 5.923 / 183.103 | 55.240 / 227.553 |
+| Eight mixed clients | 4 | 1,424.18 | 2.704 / 64.612 | 4.035 / 11.649 | 54.090 / 276.529 |
+
+The cohorts use different population sizes and edited materials. Brief
+archive activity was observed during the one-core mixed run's warmup.
+The four runs recorded zero CPU throttling.
+
+The single-file fixture patch was verified on `a1a71ce` under
+`/workspace/mcgo-tools/mixed-sustained-play.mkBLqE`. The timing report
+manifest SHA-256 was
+`1af2b9ab32994af75b5dee8f8e994c99bf83e202b2d0a8d114b5d6fceae7ecfb`.
+Integrated receipts are under `/workspace/mcgo-tools/integrated-mixed-play.LfFtZL`,
+manifest SHA-256 `da4e664510a13aeff3253f9e596c8b40ec04a87d7308e912bb9d5d13ec8ea167`.
+
+```sh
+for cores in 1 4; do
+  for cohort in 776=4 mixed=8; do
+    MCGO_BLACKBOX=1 GOMAXPROCS="$cores" go test -tags blackbox ./tests/blackbox \
+      -cpu "$cores" -count=1 -timeout=5m -v -run "^TestSustainedPlayTCP$/^${cohort}$"
+  done
+done
 ```
