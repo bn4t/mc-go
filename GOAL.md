@@ -25822,3 +25822,20 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(JavaActiveIPv4BanParity|JavaBanIPCommandReasonParity|InitialConfigurationIPv4BanParity)$'
 ```
+
+## Slice — send the active profile ban disconnect (2026-12-03)
+
+- **Measured** For a connected target, Java 26.2 sends exactly the `multiplayer.disconnect.banned` component for both explicit and omitted command reasons. The command reports the requested reason and the stored row preserves it. Unchanged Go sends the nested default reason in the Play disconnect for both forms.
+- **Implemented** Use the generic Play component for connected targets. Keep the stored reason for the command reply and future admission checks.
+- **Pinned** `TestJavaActiveProfileBanParity` verifies typed replies, saved UUID and reasons, byte-identical Play disconnect bodies, EOF, the resulting Status roster and an unaffected operator's Pong. It passed against Java under race alongside the active IPv4 and cold-restart profile controls.
+
+The exact baseline and candidate receipts are under
+`/workspace/mcgo-tools/active-profile-ban-fix.P26wCK/receipt.ff2L50`,
+manifest SHA-256 `91ee002dd108c10f85ba6e001255ce8a8525a31c1a1af40d43402d1eec966f59`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(JavaActiveProfileBanParity|JavaActiveIPv4BanParity|EarlyProfileBanRestartParity)$'
+```

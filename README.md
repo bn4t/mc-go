@@ -612,7 +612,8 @@ passes the whitelist check. Other profiles removed from the whitelist
 receive the not-whitelisted Play Disconnect.
 
 Profile bans use the custom text or translated default at Login, including
-after restart. The ban file omits the reason for a default ban.
+after restart. The ban file omits the reason for a default ban. A player
+already in Play receives the generic profile-ban disconnect when banned.
 Dated profile and IP bans take effect until their saved expiry. A lookup
 prunes expired entries from live admission policy and preserves the ban file.
 `banlist` shows the current in-memory entries with profiles first, and

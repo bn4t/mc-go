@@ -158,8 +158,7 @@ func (s *Server) runBan(player string, args []string) reply {
 	if target != nil {
 		name = target.getName()
 	}
-	reason := translatable(defaultProfileBanTranslation)
-	var reasonArg any = reason
+	var reasonArg any = translatable(defaultProfileBanTranslation)
 	ban := profileBanReason{useDefault: true}
 	var persistedReason *string
 	if len(args) > 1 {
@@ -181,11 +180,11 @@ func (s *Server) runBan(player string, args []string) reply {
 		return componentReply(commandError("commands.ban.failed"))
 	}
 	success := translatable("commands.ban.success", name, reasonArg)
+	kickReason := translatable("multiplayer.disconnect.banned")
 	issuer := s.findSessionByName(player)
 	if issuer == nil {
 		if target != nil && target.state.Load() == StatePlay {
-			s.disconnectWithComponent(target,
-				translatable(profileBanTranslation, reason))
+			s.disconnectWithComponent(target, kickReason)
 		}
 		return opsEchoReply(success)
 	}
@@ -193,8 +192,7 @@ func (s *Server) runBan(player string, args []string) reply {
 	// kick — a ban on your own name still reports first.
 	s.sendReply(issuer, opsEchoReply(success))
 	if target != nil && target.state.Load() == StatePlay {
-		s.disconnectWithComponent(target,
-			translatable(profileBanTranslation, reason))
+		s.disconnectWithComponent(target, kickReason)
 		s.waitUntracked(target)
 	}
 	return reply{}
