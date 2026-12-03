@@ -103,19 +103,15 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 			sess.setDimension(d)
 			sess.setPos(x, y, z, yaw, pitch, false)
 		}
-		if s.forceGameMode {
-			sess.modeMu.Lock()
-			sess.gameMode = s.GameMode
-			sess.modeMu.Unlock()
-			switch s.GameMode {
-			case GameModeSpectator:
-				sess.flying = true
-			case GameModeSurvival, GameModeAdventure:
-				sess.flying = false
-			}
-		}
 	} else {
 		s.restoreReconfiguredPlayer(sess, reentry)
+	}
+	if s.forceGameMode {
+		mode := s.GameMode
+		sess.modeMu.Lock()
+		sess.gameMode = mode
+		sess.modeMu.Unlock()
+		sess.applyGameModeFlight(mode)
 	}
 	x, y, z, _, _, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{
@@ -131,7 +127,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	} else {
 		s.applyPlayerAttributes(sess, reentry.saved)
 	}
-	if err := s.sendJoinGame(sess, reentry == nil); err != nil {
+	if err := s.sendJoinGame(sess); err != nil {
 		return false
 	}
 	// Publish broadcast eligibility only after Join Game occupies its FIFO
@@ -720,7 +716,7 @@ func (s *Server) sendAbilities(sess *Session) error {
 }
 
 // sendJoinGame captures authoritative fields; the selected profile owns layout.
-func (s *Server) sendJoinGame(sess *Session, initial bool) error {
+func (s *Server) sendJoinGame(sess *Session) error {
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return err
@@ -736,7 +732,7 @@ func (s *Server) sendJoinGame(sess *Session, initial bool) error {
 	sess.modeMu.RLock()
 	mode, previousMode := sess.gameMode, sess.prevGameMode
 	sess.modeMu.RUnlock()
-	if !initial || profile.version.Protocol != ProtocolVersion || previousMode < GameModeSurvival || previousMode > GameModeSpectator {
+	if profile.version.Protocol != ProtocolVersion || previousMode < GameModeSurvival || previousMode > GameModeSpectator {
 		previousMode = -1
 	}
 	join := javaJoinGame{

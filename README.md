@@ -506,11 +506,11 @@ Difficulty commands leave the effective difficulty of a hardcore world at Hard.
 After death, the respawn request returns the player in Spectator mode.
 The difficulty lock blocks client difficulty requests. Operators can still
 use `/difficulty`.
-Set `force-gamemode=true` to apply the world default game mode at Java login.
-With the default `false`, returning players resume the mode in their save.
-`/defaultgamemode` always changes the mode for new players. With forcing
-enabled, it also changes the mode for connected players and returns how
-many players changed.
+Set `force-gamemode=true` to apply the world default game mode when entering
+Play, including after a 26.2 Configuration hold. With the default `false`,
+returning players resume their recorded mode. `/defaultgamemode` sets the
+world default. With forcing enabled, it also updates admitted Play players
+and returns how many changed mode.
 The dedicated executable reads commands from standard input. `stop` saves
 the world and server data before shutdown. Closing standard input leaves the
 server running. Set `broadcast-console-to-ops=false` to suppress console

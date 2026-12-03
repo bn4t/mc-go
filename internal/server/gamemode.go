@@ -17,6 +17,17 @@ func parseGameMode(tok string) (byte, bool) {
 	return 0, false
 }
 
+// applyGameModeFlight updates flight when a server chooses the player's mode.
+// Creative keeps the current flight state.
+func (sess *Session) applyGameModeFlight(mode byte) {
+	switch mode {
+	case GameModeSpectator:
+		sess.flying = true
+	case GameModeSurvival, GameModeAdventure:
+		sess.flying = false
+	}
+}
+
 // changePlayerGameModeOwned applies a server-driven mode change and publishes
 // the player's new abilities and roster entry before its mode event.
 func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
@@ -25,12 +36,7 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 		return false
 	}
 	sess.setMode(mode)
-	switch mode {
-	case GameModeSpectator:
-		sess.flying = true
-	case GameModeSurvival, GameModeAdventure:
-		sess.flying = false
-	}
+	sess.applyGameModeFlight(mode)
 	_ = s.sendAbilities(sess)
 	s.broadcastPlayerInfoGamemode(sess)
 	_ = s.sendGameEvent(sess, 3, float32(mode))
@@ -91,12 +97,7 @@ func (s *Server) runGamemode(player string, args []string) reply {
 		return reply{result: 0, hasResult: true, outcome: commandSucceeded}
 	}
 	target.setMode(mode)
-	if mode != GameModeCreative && mode != GameModeSpectator {
-		// Leaving a flighted mode grounds the player: a later switch
-		// back to creative resends the bare creative flags, with no
-		// flying bit, exactly as the real server does.
-		target.flying = false
-	}
+	target.applyGameModeFlight(mode)
 	_ = s.sendAbilities(target)
 	_ = s.sendGameEvent(target, 3, float32(mode))
 	modeName := translatable("gameMode." + args[0])

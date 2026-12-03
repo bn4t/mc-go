@@ -124,6 +124,8 @@ the documentation in the same change as the behavior it describes.
       `TestJavaConfigurationReentryParity` covers the server-triggered 26.2
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
+      `TestHeldConfigurationForceGameModeParity` checks current and previous
+      modes, abilities and Player Info on return under both force settings.
       `TestJavaConfigurationReentryCapacityParity` covers admission during
       the acknowledged hold, while either acknowledgment is pending, and a
       return to a full server. `TestHeldOperatorLimitFlagParity` covers
@@ -26978,3 +26980,17 @@ receipts under `/workspace/mcgo-tools/saved-previous-mode-verification.Mrkqwo`,
 manifest SHA-256 `a7570d3306fdc0de40e5b5eefcad3697c175f055ee1ac0826951058b8fee435e`.
 The two named save tests passed in that run. An independent landing fixture
 failed on its Java leg when the tracker published after support had settled.
+
+## Slice — restore game mode and flight when returning to Play (2026-12-03)
+
+- **Measured** An acknowledged 26.2 Configuration hold removes the actor from the active roster. With forcing disabled, a held Spectator returned as Spectator with Adventure still recorded as the previous mode. With forcing enabled, changing the default to Creative while the actor was held returned that actor as flying Creative with Adventure still recorded. Go returned Spectator in both cases and sent `-1` as the previous mode in the replacement Join.
+- **Implemented** Resolve the current mode after either initial or held player restoration. Use the restored previous mode in both protocol 776 Join paths. Apply the same flight rules for direct commands, server-driven changes and forced admission. The first candidate exposed a direct command that advertised Spectator flight while leaving its stored flight bit clear.
+- **Pinned** `TestHeldConfigurationForceGameModeParity` checks both force settings across the acknowledged hold, including the actor and operator's modes, replacement Join, full abilities body, both Player Info recipients and live typed mode records. The strict check and the direct, live-default and saved-mode controls passed under race. The existing Configuration return and capacity controls passed in the first candidate run.
+
+The exact `1d7523b` observation is under
+`/workspace/mcgo-tools/held-configuration-mode-wire.c47cXf/verified`,
+manifest SHA-256 `86c90dbe5e5e8e68d5b386bede21a45971af6ba55e7c53dc35dcb78095184734`.
+The final standalone candidate uses the exact `0a3626e` archive and verified
+game-mode overlays. Its receipts are under
+`/workspace/mcgo-tools/held-flight-state-candidate.2TLHK8/verified`, manifest
+SHA-256 `76689fc316ccce0f2290df29526b050b21f015545426ac47d430d398a741f897`.

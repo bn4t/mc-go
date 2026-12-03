@@ -49,13 +49,15 @@ light initialization/flood, or checks at most 64 already warm entries. Sessions
 remain in Configuration until preparation completes; the existing atomic Join,
 opening chunk batch, attributes, entities and admission transaction then runs.
 Join readiness tests distinguish this preparation and the complete streamed
-window from merely receiving Play Login. Initial admission applies
-`force-gamemode` after restoring the player. Join Game, initial abilities and
-the owner's tab row use the resolved current mode. Protocol 776 initial Join
-Game carries the separately restored previous mode or `-1` when unset. The
-native player file omits `previousPlayerGameType` when unset and stores a
-recorded mode as TAG_Int. Older Go saves with TAG_Int `-1` load as unset and
-are normalized on save. With forcing enabled,
+window from receiving Play Login. Admission applies `force-gamemode` after
+restoring the player, including on return from Configuration. Join Game,
+initial abilities and the owner's tab row use the resolved current mode.
+Both protocol 776 Join paths carry the separately restored previous mode or
+`-1` when unset. The native player file omits `previousPlayerGameType` when
+unset and stores a recorded mode as TAG_Int. Older Go saves with TAG_Int `-1`
+load as unset and are normalized on save. Switching to Spectator enables
+flight. A forced Creative admission keeps the restored flight state.
+With forcing enabled,
 `/defaultgamemode` also applies the new default to admitted players on the
 simulation owner and returns the number whose current mode changed. The
 changed player gets abilities, a Player Info update, the mode event and
