@@ -33,10 +33,73 @@ type Move struct {
 // that action; canceling an idle subscription removes it from future actions.
 type MoveHandler func(context.Context, *Move) bool
 
+// hookLifetime checks the caller and owner directly. The linked context
+// delivers cancellation to active handlers and removes expired entries.
+type hookLifetime struct {
+	ctx          context.Context
+	subscription context.Context
+	owner        *Hooks
+}
+
+func (l hookLifetime) err() error {
+	if err := l.ctx.Err(); err != nil {
+		return err
+	}
+	if l.subscription != nil {
+		if err := l.subscription.Err(); err != nil {
+			return err
+		}
+	}
+	for scope := l.owner; scope != nil && scope.root != nil; scope = scope.root {
+		if err := scope.scope.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (l hookLifetime) linkScope(scope context.Context) (hookLifetime, func()) {
+	if l.subscription == nil {
+		l.subscription = l.ctx
+	}
+	ctx, cancel := context.WithCancel(l.ctx)
+	stop := context.AfterFunc(scope, cancel)
+	l.ctx = ctx
+	return l, func() { stop(); cancel() }
+}
+
+// invoke admits the actual handler only while its subscription is
+// active. Scope cancellation after admission still rejects its decision.
+func (l hookLifetime) invoke(action context.Context, plugin, phase string, fn func(context.Context)) error {
+	if err := action.Err(); err != nil {
+		return err
+	}
+	if l.err() != nil {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(action)
+	stop := context.AfterFunc(l.ctx, cancel)
+	defer cancel()
+	defer stop()
+	return callPlugin(plugin, phase, func() error {
+		if err := action.Err(); err != nil {
+			return err
+		}
+		if l.err() != nil {
+			return nil
+		}
+		fn(ctx)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return l.err()
+	})
+}
+
 type moveHook struct {
 	id       uint64
 	priority int
-	ctx      context.Context
+	lifetime hookLifetime
 	fn       MoveHandler
 	plugin   string
 }
@@ -67,34 +130,26 @@ func (h *Hooks) withContext(ctx context.Context) *Hooks {
 
 // OnMove subscribes until unsubscribe, context cancellation, or Close.
 func (h *Hooks) OnMove(ctx context.Context, priority int, fn MoveHandler) func() {
-	return h.onMove(ctx, priority, fn, h.plugin)
+	return h.onMove(hookLifetime{ctx: ctx, owner: h}, priority, fn, h.plugin)
 }
 
-func (h *Hooks) onMove(ctx context.Context, priority int, fn MoveHandler, owner string) func() {
+func (h *Hooks) onMove(lifetime hookLifetime, priority int, fn MoveHandler, owner string) func() {
 	if h.root != nil {
-		if h.scope.Err() != nil || fn == nil {
+		if lifetime.err() != nil || fn == nil {
 			return func() {}
 		}
-		lifetime, cancel := context.WithCancel(ctx)
-		stop := context.AfterFunc(h.scope, cancel)
-		unsubscribe := h.root.onMove(lifetime, priority, func(action context.Context, move *Move) bool {
-			if h.scope.Err() != nil || ctx.Err() != nil {
-				return true
-			}
-			accepted := fn(action, move)
-			return accepted && h.scope.Err() == nil && ctx.Err() == nil
-		}, owner)
-		return func() { stop(); cancel(); unsubscribe() }
+		linked, unlink := lifetime.linkScope(h.scope)
+		unsubscribe := h.root.onMove(linked, priority, fn, owner)
+		return func() { unlink(); unsubscribe() }
 	}
-
 	h.mu.Lock()
-	if h.closed || ctx.Err() != nil || fn == nil {
+	if h.closed || lifetime.err() != nil || fn == nil {
 		h.mu.Unlock()
 		return func() {}
 	}
 	h.next++
 	id := h.next
-	h.moves = append(h.moves, moveHook{id: id, priority: priority, ctx: ctx, fn: fn, plugin: owner})
+	h.moves = append(h.moves, moveHook{id: id, priority: priority, lifetime: lifetime, fn: fn, plugin: owner})
 	sort.SliceStable(h.moves, func(i, j int) bool { return h.moves[i].priority < h.moves[j].priority })
 	h.mu.Unlock()
 	remove := func() {
@@ -107,7 +162,7 @@ func (h *Hooks) onMove(ctx context.Context, priority int, fn MoveHandler, owner 
 			}
 		}
 	}
-	stop := context.AfterFunc(ctx, remove)
+	stop := context.AfterFunc(lifetime.ctx, remove)
 	return func() { stop(); remove() }
 }
 
@@ -142,17 +197,9 @@ func (h *Hooks) BeforeMoveE(ctx context.Context, proposal Move) (result Move, ac
 	defer h.running.Done()
 	result, accepted = proposal, true
 	for _, callback := range callbacks {
-		if ctx.Err() != nil {
-			return proposal, false, ctx.Err()
-		}
-		if callback.ctx.Err() != nil {
-			continue
-		}
-		ok := false
-		if err = callPlugin(callback.plugin, "movement hook", func() error {
-			var callbackErr error
-			ok, callbackErr = invokeMoveHandler(ctx, callback, &result)
-			return callbackErr
+		ok := true
+		if err = callback.lifetime.invoke(ctx, callback.plugin, "movement hook", func(action context.Context) {
+			ok = callback.fn(action, &result)
 		}); err != nil {
 			return proposal, false, err
 		}
@@ -165,23 +212,6 @@ func (h *Hooks) BeforeMoveE(ctx context.Context, proposal Move) (result Move, ac
 		return proposal, false, err
 	}
 	return result, true, nil
-}
-
-// invokeMoveHandler delivers both action and subscription cancellation without
-// leaving a goroutine waiting on either context after a completed callback.
-func invokeMoveHandler(action context.Context, callback moveHook, move *Move) (bool, error) {
-	ctx, cancel := context.WithCancel(action)
-	stop := context.AfterFunc(callback.ctx, cancel)
-	defer cancel()
-	defer stop()
-	accepted := callback.fn(ctx, move)
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	if err := callback.ctx.Err(); err != nil {
-		return false, err
-	}
-	return accepted, nil
 }
 
 // Close must be called outside a handler, after the host stops accepting actions.

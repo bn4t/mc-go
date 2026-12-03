@@ -22,7 +22,7 @@ type AdmissionHandler func(context.Context, player.Profile) AdmissionDecision
 type admissionHook struct {
 	id       uint64
 	priority int
-	ctx      context.Context
+	lifetime hookLifetime
 	fn       AdmissionHandler
 	plugin   string
 }
@@ -30,36 +30,26 @@ type admissionHook struct {
 // OnAdmission installs a synchronous admission policy until cancellation,
 // unsubscribe or Close. Lower priority values run first; ties preserve order.
 func (h *Hooks) OnAdmission(ctx context.Context, priority int, fn AdmissionHandler) func() {
-	return h.onAdmission(ctx, priority, fn, h.plugin)
+	return h.onAdmission(hookLifetime{ctx: ctx, owner: h}, priority, fn, h.plugin)
 }
 
-func (h *Hooks) onAdmission(ctx context.Context, priority int, fn AdmissionHandler, owner string) func() {
+func (h *Hooks) onAdmission(lifetime hookLifetime, priority int, fn AdmissionHandler, owner string) func() {
 	if h.root != nil {
-		if h.scope.Err() != nil || fn == nil {
+		if lifetime.err() != nil || fn == nil {
 			return func() {}
 		}
-		lifetime, cancel := context.WithCancel(ctx)
-		stop := context.AfterFunc(h.scope, cancel)
-		unsubscribe := h.root.onAdmission(lifetime, priority, func(action context.Context, profile player.Profile) AdmissionDecision {
-			if h.scope.Err() != nil || ctx.Err() != nil {
-				return AdmissionDecision{}
-			}
-			decision := fn(action, profile)
-			if h.scope.Err() != nil || ctx.Err() != nil {
-				return AdmissionDecision{Denied: true}
-			}
-			return decision
-		}, owner)
-		return func() { stop(); cancel(); unsubscribe() }
+		linked, unlink := lifetime.linkScope(h.scope)
+		unsubscribe := h.root.onAdmission(linked, priority, fn, owner)
+		return func() { unlink(); unsubscribe() }
 	}
 	h.mu.Lock()
-	if h.closed || ctx.Err() != nil || fn == nil {
+	if h.closed || lifetime.err() != nil || fn == nil {
 		h.mu.Unlock()
 		return func() {}
 	}
 	h.next++
 	id := h.next
-	h.admissions = append(h.admissions, admissionHook{id: id, priority: priority, ctx: ctx, fn: fn, plugin: owner})
+	h.admissions = append(h.admissions, admissionHook{id: id, priority: priority, lifetime: lifetime, fn: fn, plugin: owner})
 	sort.SliceStable(h.admissions, func(i, j int) bool { return h.admissions[i].priority < h.admissions[j].priority })
 	h.mu.Unlock()
 	remove := func() {
@@ -72,7 +62,7 @@ func (h *Hooks) onAdmission(ctx context.Context, priority int, fn AdmissionHandl
 			}
 		}
 	}
-	stop := context.AfterFunc(ctx, remove)
+	stop := context.AfterFunc(lifetime.ctx, remove)
 	return func() { stop(); remove() }
 }
 
@@ -101,22 +91,8 @@ func (h *Hooks) BeforeAdmission(ctx context.Context, profile player.Profile) (de
 	h.mu.Unlock()
 	defer h.running.Done()
 	for _, callback := range callbacks {
-		if err = ctx.Err(); err != nil {
-			return AdmissionDecision{Denied: true}, err
-		}
-		if callback.ctx.Err() != nil {
-			continue
-		}
-		err = callPlugin(callback.plugin, "admission hook", func() error {
-			lifetime, cancel := context.WithCancel(ctx)
-			stop := context.AfterFunc(callback.ctx, cancel)
-			defer cancel()
-			defer stop()
-			decision = callback.fn(lifetime, profile)
-			if err := lifetime.Err(); err != nil {
-				return err
-			}
-			return callback.ctx.Err()
+		err = callback.lifetime.invoke(ctx, callback.plugin, "admission hook", func(action context.Context) {
+			decision = callback.fn(action, profile)
 		})
 		if err != nil {
 			return AdmissionDecision{Denied: true}, err

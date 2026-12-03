@@ -24852,3 +24852,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   -run '^TestConfiguredPlayerLimitFlagParity$'
 go test -race ./internal/server -count=1 -run '^TestOnlineModeLoginUsesVerifiedLimitException$'
 ```
+
+## Slice — skip expired plugin hooks at dispatch (2026-12-03)
+
+- **Measured** The race-enabled package sweep on immutable `06fb9f5` found an expired block-edit subscription could reject a later edit. In 1,000 runs of each affected lifecycle test, the unchanged code reproduced 63 block-edit denials, 148 admission denials and one movement denial. The subscription could still appear active while its owner's cancellation was propagating asynchronously.
+- **Implemented** Check the subscription and owning scopes synchronously before calling the handler. The linked context still delivers cancellation to running handlers and removes expired registrations. Cancellation during a handler rejects the action with an error.
+- **Pinned** Four lifecycle tests passed 10,000 race repetitions each. Both plugin packages and 12 focused server tests passed under race. The integrated archive passed all 13 test-bearing API, internal non-server and conformance packages under race, plus five server checks for movement, admission, block edits and encrypted Login. Build, vet in both modes and both blackbox compile modes passed.
+
+The original package sweep and its named reproductions are under
+`/workspace/mcgo-tools/portable-reentry-capacity.LNqFQD` and
+`/workspace/mcgo-tools/plugin-hook-expiration.53yDC4`.
+The patch SHA-256 was
+`8ce6810664770b9febd8f52b8653a43fbafb8ac9d5a125ab4dd8c25bdafa39c4`.
+The integrated receipts are under
+`/workspace/mcgo-tools/integrated-hook-lifetime.hdEGWf` with manifest SHA-256
+`40f5fb9d977bb336c9ac27302133bf0e1900726e3ffcf468b2aefdec09724973`.
+
+```sh
+go test -race ./api/plugin ./internal/plugin -count=1
+go test -race ./internal/server -count=1 \
+  -run '^Test(ClientTickEndAcceptedMovementAndPluginGate|PlayerLifecycleMoveRechecksCancellationAndCloseAfterHook|PluginAdmissionPoliciesGuardJavaAndNeutral|PluginBlockEditCancellationInsideRunningHook)$'
+```

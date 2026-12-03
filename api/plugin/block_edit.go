@@ -66,39 +66,32 @@ type BlockEditHandler func(context.Context, *BlockEdit) bool
 type blockEditHook struct {
 	id       uint64
 	priority int
-	ctx      context.Context
+	lifetime hookLifetime
 	fn       BlockEditHandler
 	plugin   string
 }
 
 func (h *Hooks) OnBlockEdit(ctx context.Context, priority int, fn BlockEditHandler) func() {
-	return h.onBlockEdit(ctx, priority, fn, h.plugin)
+	return h.onBlockEdit(hookLifetime{ctx: ctx, owner: h}, priority, fn, h.plugin)
 }
 
-func (h *Hooks) onBlockEdit(ctx context.Context, priority int, fn BlockEditHandler, owner string) func() {
+func (h *Hooks) onBlockEdit(lifetime hookLifetime, priority int, fn BlockEditHandler, owner string) func() {
 	if h.root != nil {
-		if h.scope.Err() != nil || fn == nil {
+		if lifetime.err() != nil || fn == nil {
 			return func() {}
 		}
-		lifetime, cancel := context.WithCancel(ctx)
-		stop := context.AfterFunc(h.scope, cancel)
-		unsubscribe := h.root.onBlockEdit(lifetime, priority, func(action context.Context, edit *BlockEdit) bool {
-			if h.scope.Err() != nil || ctx.Err() != nil {
-				return true
-			}
-			accepted := fn(action, edit)
-			return accepted && h.scope.Err() == nil && ctx.Err() == nil
-		}, owner)
-		return func() { stop(); cancel(); unsubscribe() }
+		linked, unlink := lifetime.linkScope(h.scope)
+		unsubscribe := h.root.onBlockEdit(linked, priority, fn, owner)
+		return func() { unlink(); unsubscribe() }
 	}
 	h.mu.Lock()
-	if h.closed || ctx.Err() != nil || fn == nil {
+	if h.closed || lifetime.err() != nil || fn == nil {
 		h.mu.Unlock()
 		return func() {}
 	}
 	h.next++
 	id := h.next
-	h.blockEdits = append(h.blockEdits, blockEditHook{id: id, priority: priority, ctx: ctx, fn: fn, plugin: owner})
+	h.blockEdits = append(h.blockEdits, blockEditHook{id: id, priority: priority, lifetime: lifetime, fn: fn, plugin: owner})
 	sort.SliceStable(h.blockEdits, func(i, j int) bool { return h.blockEdits[i].priority < h.blockEdits[j].priority })
 	h.mu.Unlock()
 	remove := func() {
@@ -111,7 +104,7 @@ func (h *Hooks) onBlockEdit(ctx context.Context, priority int, fn BlockEditHandl
 			}
 		}
 	}
-	stop := context.AfterFunc(ctx, remove)
+	stop := context.AfterFunc(lifetime.ctx, remove)
 	return func() { stop(); remove() }
 }
 
@@ -141,23 +134,9 @@ func (h *Hooks) BeforeBlockEdit(ctx context.Context, proposal BlockEdit) (BlockE
 	defer h.running.Done()
 	result := proposal
 	for _, callback := range callbacks {
-		if err := ctx.Err(); err != nil {
-			return proposal, false, err
-		}
-		if callback.ctx.Err() != nil {
-			continue
-		}
-		accepted := false
-		err := callPlugin(callback.plugin, "block edit hook", func() error {
-			lifetime, cancel := context.WithCancel(ctx)
-			stop := context.AfterFunc(callback.ctx, cancel)
-			defer cancel()
-			defer stop()
-			accepted = callback.fn(lifetime, &result)
-			if err := lifetime.Err(); err != nil {
-				return err
-			}
-			return callback.ctx.Err()
+		accepted := true
+		err := callback.lifetime.invoke(ctx, callback.plugin, "block edit hook", func(action context.Context) {
+			accepted = callback.fn(action, &result)
 		})
 		if err != nil || !accepted {
 			return proposal, false, err

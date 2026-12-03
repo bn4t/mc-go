@@ -136,8 +136,8 @@ func TestCanceledActiveSubscriptionCannotCommitAllowedDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer manager.Close()
-	if decision, _ := api.hooks.BeforeAdmission(context.Background(), player.Profile{}); !decision.Denied {
-		t.Fatal("closed plugin scope accepted active decision")
+	if decision, err := api.hooks.BeforeAdmission(context.Background(), player.Profile{}); !decision.Denied || !errors.Is(err, context.Canceled) {
+		t.Fatalf("closed plugin scope active decision=%+v err=%v", decision, err)
 	}
 }
 

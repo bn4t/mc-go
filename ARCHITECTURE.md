@@ -556,7 +556,10 @@ The event bus supplies lossy, asynchronous observations of committed
 actions. It cannot cancel or modify gameplay. Movement hooks are separate
 synchronous decisions before commit: lower priorities run first, ties use
 registration order, cancellation stops dispatch and a panic rejects the
-move. Hook changes are validated again before session/entity state or
+move. Movement, admission and block-edit dispatch check the subscription and
+its owning scopes when admitting a handler. Expired handlers are skipped.
+Cancellation during a running handler rejects the current action. Hook
+changes are validated again before session/entity state or
 movement observations are committed. Hooks must return promptly and must
 not retain proposal pointers or wait on another simulation action; plugin
 enforcement requests are queued to avoid recursive ownership.
