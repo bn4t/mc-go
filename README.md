@@ -503,6 +503,8 @@ Query listeners. Query advertises the configured spelling.
 `hardcore=true` creates a fresh world on Hard difficulty. Native worlds
 retain their saved difficulty, lock and hardcore settings on restart.
 Difficulty commands leave the effective difficulty of a hardcore world at Hard.
+The difficulty lock blocks client difficulty requests. Operators can still
+use `/difficulty`.
 Set `force-gamemode=true` to apply the world default game mode at Java login.
 With the default `false`, returning players resume the mode in their save.
 The dedicated executable reads commands from standard input. `stop` saves

@@ -1210,6 +1210,8 @@ settings before sending Join Game and Change Difficulty. The native save
 captures them under the rules lock and writes both flags as NBT bytes.
 Live difficulty updates apply the hardcore Hard setting under the same lock
 before publishing the effective value to players.
+Play difficulty requests honor the difficulty lock. Both lock changes and
+accepted difficulty changes publish the current state to Play recipients.
 
 On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
 each dimension's directory. The protocol 776 join sends that dimension's border.

@@ -125,6 +125,12 @@ func (s *Server) handleChangeDifficulty(sess *Session, p protocol.Packet) {
 	if sess.opLevel() < 2 {
 		return
 	}
+	s.rulesMu.RLock()
+	locked := s.difficultyLocked
+	s.rulesMu.RUnlock()
+	if locked {
+		return
+	}
 	s.setDifficulty(d)
 }
 
@@ -138,6 +144,10 @@ func (s *Server) setDifficulty(d byte) {
 	s.difficulty = d
 	locked := s.difficultyLocked
 	s.rulesMu.Unlock()
+	s.broadcastDifficulty(d, locked)
+}
+
+func (s *Server) broadcastDifficulty(d byte, locked bool) {
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
 		if !ok || sess.state.Load() != StatePlay {
@@ -170,7 +180,7 @@ func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
 	s.difficultyLocked = locked
 	d := s.difficulty
 	s.rulesMu.Unlock()
-	_ = s.sendDifficultyLocked(sess, d, locked)
+	s.broadcastDifficulty(d, locked)
 }
 
 // handleChangeGameMode applies the Change Game Mode packet (op level 2).

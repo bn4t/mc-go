@@ -541,6 +541,8 @@ the documentation in the same change as the behavior it describes.
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestLiveHardcoreDifficultyCommandParity` checks effective difficulty
       and typed command feedback on live hardcore and ordinary worlds.
+      `TestLiveDifficultyLockParity` checks packet changes under both lock
+      states and the shared Play broadcast of lock and unlock.
       `TestIPv6ListenerPropertiesParity` checks both IPv6 property spellings
       for game, RCON and Query listeners and the advertised Query host.
       `TestJavaForceGameModeParity` checks configured current-mode selection,
@@ -26618,4 +26620,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(IPv6ListenerPropertiesParity|QueryParity|ConfigurationHoldQueryParity|ServerPropertiesParity)$'
+```
+
+## Slice — enforce and broadcast the live difficulty lock (2026-12-03)
+
+- **Measured** In Java 26.2, raw lock and unlock packets sent the effective difficulty and lock flag to both players. A locked client request for Easy produced zero difficulty packets and the independent query reported Normal. After unlock, a client request for Peaceful produced `00 00` on both streams. Unchanged Go sent lock updates only to the issuer and applied the locked request to both players.
+- **Implemented** Check the current lock before applying a client difficulty request. Reuse one Play broadcast for difficulty value and lock changes.
+- **Pinned** `TestLiveDifficultyLockParity` required direct positive owner receipts, the matching watcher payloads and an authoritative query while locked and after unlock. Both endpoints passed under race, with the hardcore difficulty command and native difficulty-lock save controls.
+
+The direct native and Go observation is `raw-wire.txt` in
+`/workspace/mcgo-tools/native-observation-pair.EbbpU1/ipv6-candidate`, manifest
+SHA-256 `20141bfb0474502c03c1d37b90e824258e133b4410d5745850b8af0bdcfe2d3e`.
+The exact `a9cf711` candidate and fixture overlays are under
+`/workspace/mcgo-tools/raw-live-difficulty.j4TOXn/candidate`, manifest SHA-256
+`c988df1d6943828a8c1cca74acf7338cf938417c43db8ce8500dc8fdc12ae237`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(LiveDifficultyLockParity|WorldDifficultyLockSaveParity|LiveHardcoreDifficultyCommandParity)$'
 ```
