@@ -561,6 +561,7 @@ the documentation in the same change as the behavior it describes.
       (4 movers, 20s): a race run after grounded tracking measured Go
       12.637 / 15.914 TPS at one / four cores against Java 20.038 / 19.987.
       The earlier pacing slice passed at Go 20.138 / Java 20.038 TPS.
+      An isolated four-core profile without race instrumentation held 19.989 TPS.
       Packet-writer microbenchmarks track zlib allocation costs separately.
       Server capacity and tail-latency targets remain open.
 
@@ -26767,3 +26768,17 @@ Results are under `/workspace/mcgo-tools/sustained-grounded-movement.USPctn`.
 The receipts identify the exact `0480f87` archive, the verified grounded
 movement overlays and the four-core CPU quota. Manifest SHA-256
 `9b8971f02938444dd2e644c77d414c37d715a48da014aa4a706286a2780fd93b`.
+
+An isolated Go run on exact `07ed0f2` production sources, using the same
+four movers without race instrumentation, held 19.989 TPS over 20.01
+seconds with 3.9 ms mean game-pass time and 8.6 ms p95. During the
+measured window the five clients received 468 chunk data packets and
+3,228 relative movement updates. The timed CPU profile attributes
+1.17 of 5.94 sampled CPU seconds to the random tick pass and 0.47
+seconds of direct work to the game advancement enter-block scan.
+The isolated environment and build mode differ from the race comparison above.
+
+The exact source archive and profiling fixture are under
+`/workspace/mcgo-tools/isolated-sustained-profile.L7JdNc/profile`.
+The `profile-cold` results manifest SHA-256 is
+`5ce12ee5b17d12e5697b4dc0f575ff4cc18daf8e948739c56f9aa2848110c645`.
