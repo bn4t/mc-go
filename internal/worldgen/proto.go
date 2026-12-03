@@ -3,6 +3,7 @@ package worldgen
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"math"
 	"sort"
 	"strings"
 
@@ -272,49 +273,24 @@ func fiddledDistance(seed int64, x, y, z int32, fx, fy, fz float64) float64 {
 // zoomBiome is BiomeManager.getBiome: the voronoi-jittered choice among
 // the eight surrounding quart cells.
 func zoomBiome(zoomSeed int64, x, y, z int32, quart func(qx, qy, qz int32) string) string {
-	i := x - 2
-	j := y - 2
-	k := z - 2
-	l := i >> 2
-	m := j >> 2
-	n := k >> 2
-	d := float64(i&3) / 4
-	e := float64(j&3) / 4
-	f := float64(k&3) / 4
-	best := 0
-	bestD := 0.0
-	for o := 0; o < 8; o++ {
-		ax, ay, az := o&4 == 0, o&2 == 0, o&1 == 0
-		px, py, pz := l, m, n
-		fx, fy, fz := d, e, f
-		if !ax {
-			px++
-			fx = d - 1
-		}
-		if !ay {
-			py++
-			fy = e - 1
-		}
-		if !az {
-			pz++
-			fz = f - 1
-		}
-		g := fiddledDistance(zoomSeed, px, py, pz, fx, fy, fz)
-		if o == 0 || bestD > g {
-			best, bestD = o, g
+	x, y, z = x-2, y-2, z-2
+	qx, qy, qz := x>>2, y>>2, z>>2
+	fx, fy, fz := float64(x&3)/4, float64(y&3)/4, float64(z&3)/4
+	xDistance := [2]float64{fx, fx - 1}
+	yDistance := [2]float64{fy, fy - 1}
+	zDistance := [2]float64{fz, fz - 1}
+
+	var bestCorner int32
+	bestDistance := math.Inf(1)
+	for corner := int32(0); corner < 8; corner++ {
+		dx, dy, dz := corner>>2&1, corner>>1&1, corner&1
+		distance := fiddledDistance(zoomSeed, qx+dx, qy+dy, qz+dz,
+			xDistance[dx], yDistance[dy], zDistance[dz])
+		if distance < bestDistance {
+			bestCorner, bestDistance = corner, distance
 		}
 	}
-	px, py, pz := l, m, n
-	if best&4 != 0 {
-		px++
-	}
-	if best&2 != 0 {
-		py++
-	}
-	if best&1 != 0 {
-		pz++
-	}
-	return quart(px, py, pz)
+	return quart(qx+(bestCorner>>2), qy+(bestCorner>>1&1), qz+(bestCorner&1))
 }
 
 // PostProcessFluids returns the post-processing marks (aquifer, carver

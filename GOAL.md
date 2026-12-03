@@ -24136,3 +24136,39 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(PlayerInfoLatencyReplayParity|ConfigurationPlayerInfoHatParity|McGoOnlyLatencyUpdate)$'
 ```
+
+## Slice — precompute biome zoom corner distances (2026-12-03)
+
+- **Measured** Six fresh pairs compared `6c6b055089f0e65f817a5b84553db9ef0ac03e02` with the corner-distance change on Go 1.27.3 and the four-CPU AMD EPYC 9V74 host. Revision and core order reversed between pairs. Native tests and builds were idle.
+- **Implemented** Calculate both distances on each axis once and select them with the corner bits. The eight corners retain their order, including which corner wins a tie.
+- **Pinned** `TestBiomeFiddleExact`, `TestZoomBiomeSelectedQuartGolden` and `TestTerrainGolden` passed on both revisions and on the integrated snapshot. The integrated four-client normal Overworld cold-window check matched all 196 bodies against warm readbacks with the previous digest.
+
+All 24 paired comparisons improved. Both revisions reported zero allocations
+per call. The benchmark measures coordinate selection with a synthetic quart
+lookup.
+
+| Workload | Cores | Baseline (ns/op) | Candidate (ns/op) | Paired median change |
+| --- | ---: | ---: | ---: | ---: |
+| Serial | 1 | 94.09 | 82.91 | −12.24% |
+| Serial | 4 | 94.76 | 82.68 | −13.63% |
+| Parallel | 1 | 92.70 | 81.23 | −13.95% |
+| Parallel | 4 | 23.45 | 20.13 | −14.11% |
+
+The candidate `internal/worldgen/proto.go` SHA-256 was
+`4313f9289c0315abea10e8a2436d07e607027313f46dce54c8cc08ebd0cd1ef5`.
+The timing summary SHA-256 was
+`96ec5609b5fdd2421261168d7ac22e318b639075fc00a83f20f976edc6236b22`.
+The source and paired receipts are under
+`/workspace/mcgo-tools/zoom-corner-proof.nzXXEH`.
+
+Build the benchmark in an export of each revision and alternate run order.
+Reverse `-test.cpu 1,4` to `4,1` in every second pair.
+
+```sh
+go test ./internal/worldgen -count=1 \
+  -run '^Test(BiomeFiddleExact|ZoomBiomeSelectedQuartGolden|TerrainGolden)$'
+bench_bin="$(mktemp -d)/worldgen.test"
+go test -buildvcs=false -c -o "$bench_bin" ./internal/worldgen
+GOMAXPROCS=4 "$bench_bin" -test.run '^$' -test.bench '^BenchmarkZoomBiome$' \
+  -test.cpu 1,4 -test.benchtime 500ms -test.benchmem -test.count=1 -test.timeout=2m
+```
