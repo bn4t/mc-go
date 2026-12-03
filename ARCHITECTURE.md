@@ -1265,6 +1265,11 @@ this corrects the previous collector's stale remembered-player precedence and
 excludes configuring, retired and replaced sessions from the active overlay.
 Neutral avatars retain their existing transient persistence policy.
 
+Native statistics export preserves registered counters from legacy compact
+player records with a missing or partial `stats_order`. It writes recorded
+categories and entries in their original sequence, then sorts the unlisted
+categories and entries.
+
 The native player codec records whether `Pos` contains three valid double coordinates.
 Join preparation and Play restore use that presence when choosing the player's
 dimension and position, including at Y = 0. Compact JSON snapshots carry the

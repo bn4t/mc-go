@@ -107,9 +107,9 @@ func statsFileJSON(p playerPersist) []byte {
 		}
 	}
 	firstCat := true
-	for cat := range cats {
-		sort.Strings(extra[cat])
-		cats[cat] = append(cats[cat], extra[cat]...)
+	for cat, values := range extra {
+		sort.Strings(values)
+		cats[cat] = append(cats[cat], values...)
 	}
 	// Category order is the order StatsOrder first mentioned them in;
 	// categories only reachable through Stats' extras sort after.
