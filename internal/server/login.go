@@ -56,7 +56,8 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
-	if s.javaAdmissionCount(ver.Protocol) >= s.MaxPlayers && !s.canCheckLoginLimitException(name) {
+	checkCapacityAfterWhitelist := s.usesOfflineUUIDWhitelist(ver.Protocol) && s.whitelistOn.Load()
+	if !checkCapacityAfterWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}
@@ -85,6 +86,10 @@ func (s *Server) handleLogin(sess *Session) {
 	if !s.whitelistAllows(&sess.playerRecord, false) {
 		s.sendLoginDisconnect(sess,
 			`{"translate":"`+notWhitelistedTranslation+`"}`)
+		return
+	}
+	if checkCapacityAfterWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
+		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
 	}
 	var reservationErr error
@@ -148,6 +153,10 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	sess.state.Store(StateConfiguration)
 	s.handleConfig(sess)
+}
+
+func (s *Server) loginCapacityRejects(name string, protocol int32) bool {
+	return s.javaAdmissionCount(protocol) >= s.MaxPlayers && !s.canCheckLoginLimitException(name)
 }
 
 func (s *Server) canCheckLoginLimitException(name string) bool {

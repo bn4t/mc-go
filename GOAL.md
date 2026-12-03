@@ -81,6 +81,8 @@ the documentation in the same change as the behavior it describes.
       and configured operator UUID at initial Finish acknowledgment.
       `TestJavaWhitelistIdentityParity` checks offline 26.2 UUID membership
       and the configured operator UUID through Login and initial Play.
+      `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
+      at full capacity with the whitelist active.
       `TestInitialConfigurationProfileBanParity` checks the profile ban,
       translated and custom reasons, and its precedence at initial Finish.
       `TestEarlyProfileBanRestartParity` checks the Login reasons and their
@@ -25493,3 +25495,21 @@ The corrected baseline and stacked results are under
 `/workspace/mcgo-tools/java-whitelist-order-fix.1TQnEF`, with log SHA-256
 `d23de9780dba052bcc92a2d607e2fa238b597ec90a3f776b21acd4b3683fbd5c`
 and `7fe70bf029a53955c10d42f5604ccf950fbf1fb942251c7e9b76dfc3e6088f8f`.
+
+## Slice — check offline whitelist admission before capacity (2026-12-03)
+
+- **Measured** With both Play slots occupied and whitelist enforcement active, Java 26.2 sent `not_whitelisted` for the unlisted UUID and `server_full` for a listed UUID. Go's early capacity check sent `server_full` for both. The paired candidate probe verifies a literal profile-ban reason at capacity and the two configured operator capacity flags.
+- **Implemented** With the whitelist active on offline protocol 776, evaluate the profile policy before applying the capacity check. The same checks apply to both ordinary and enabled Transfer-intent Login.
+- **Pinned** `TestJavaWhitelistCapacityOrderParity` checks the exact refusal shapes, successful operator exception, live peer Pong and unchanged whitelist bytes. It passed under race alongside both whitelist pins, the fenced admin-file test and five internal controls. Build and both vet modes passed. The native IP-ban ordering has a separate coverage gap.
+
+The baseline, corrected fixture and candidate receipts are under
+`/workspace/mcgo-tools/java-whitelist-order-fix.1TQnEF`. The stacked
+paired log SHA-256 was
+`7fe70bf029a53955c10d42f5604ccf950fbf1fb942251c7e9b76dfc3e6088f8f`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(JavaWhitelistCapacityOrderParity|JavaWhitelistIdentityParity|AdminFilesParity)$'
+```

@@ -310,6 +310,10 @@ func (s *Server) ipBanListDel(ip string) {
 	s.writeAdminFile("banned-ips.json", out)
 }
 
+func (s *Server) usesOfflineUUIDWhitelist(protocol int32) bool {
+	return protocol == ProtocolVersion && !s.OnlineMode
+}
+
 // whitelistAllows uses the established offline 26.2 profile UUID. Other
 // admissions retain their name lookup and existing Play operator exception.
 func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
@@ -318,7 +322,7 @@ func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 	}
 	profile := p.profile()
 	id := DashUUID(profile.UUID)
-	matchUUID := p.java != nil && p.java.ver.Protocol == ProtocolVersion && !s.OnlineMode
+	matchUUID := p.java != nil && s.usesOfflineUUIDWhitelist(p.java.ver.Protocol)
 	s.banMu.Lock()
 	var listed bool
 	if matchUUID {
