@@ -25839,3 +25839,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(JavaActiveProfileBanParity|JavaActiveIPv4BanParity|EarlyProfileBanRestartParity)$'
 ```
+
+## Slice — disconnect active IPv4 clients banned through RCON (2026-12-03)
+
+- **Measured** Java 26.2 returns the RCON command replies and disconnects the active connection from the banned IPv4 address. Both Status and the RCON roster then contain only the unaffected operator. Unchanged Go saves the new rule and refuses a fresh Login, while the previously admitted client still receives Play Pongs and remains on both rosters.
+- **Implemented** Run the existing active disconnect loop for the RCON command as well as the player command. Preserve RCON response delivery and the saved rule.
+- **Pinned** `TestRCONActiveIPv4BanParity` checks byte-identical RCON response text, the single typed Play disconnect and EOF, typed operator feedback, the saved row, fresh Login refusal and both rosters. It passed under race with the player-issued command and RCON controls. Build, both vet modes and tagged compilation passed.
+
+The native and unchanged Go captures are under
+`/workspace/mcgo-tools/rcon-active-ipv4-ban.MgE2JX`. The candidate receipts are
+under `/workspace/mcgo-tools/rcon-ipv4-ban-fix.4V98ld`, manifest SHA-256
+`4eba32d5354c3cc7da228d8ab40baad8ce40033f73c2bc8e53002811d1ed0832`.
+RCON source-label casing and the extra component wrapper in the one-player
+operator echo remain separate wire and file cases.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(RCONActiveIPv4BanParity|JavaActiveIPv4BanParity|RconParity)$'
+```

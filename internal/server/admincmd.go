@@ -294,13 +294,17 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	// A player issuer who banned their own address is kicked by this
 	// command — the replies have to land first, so they flush inline
 	// rather than through the post-dispatch reply path.
-	if issuer == nil {
-		return out
+	if issuer != nil {
+		s.sendReply(issuer, out)
 	}
-	s.sendReply(issuer, out)
 	for _, sess := range kicked {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.ip_banned"))
-		s.waitUntracked(sess)
+		if issuer != nil {
+			s.waitUntracked(sess)
+		}
+	}
+	if issuer == nil {
+		return out
 	}
 	return reply{}
 }
