@@ -714,6 +714,11 @@ queries expose the current motion. In ordinary air travel, gravity and drag
 advance on the player frame even while world time is frozen. Accepted
 airborne movement preserves that motion and sends relative updates from
 the established observer pose. Client movement supplies the player's position.
+For an unsupported ordinary airborne pose loaded from a player file, the
+opening owner Sync Position and observer Add Entity both carry zero velocity.
+The admitted player tracker then advances gravity and drag from zero on the
+first player frame, including while world time is frozen. The saved velocity
+stays available to persistence without seeding the live tracker.
 An accepted supported landing carries its current travel motion until the
 player frame resolves contact against the block's collision shape. The
 frame settles vertical motion using the effective gravity and drag, and can

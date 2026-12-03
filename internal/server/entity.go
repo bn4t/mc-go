@@ -1410,6 +1410,19 @@ func (m *Manager) playerTravelMotion(id int32) ([3]float64, bool) {
 	return [3]float64{}, false
 }
 
+// startPlayerAirborneMotion claims the initial zero motion of a restored
+// player for ordinary air travel. Existing velocity belongs to its source.
+func (m *Manager) startPlayerAirborneMotion(id int32) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil || e.MotionX != 0 || e.MotionY != 0 || e.MotionZ != 0 {
+		return false
+	}
+	e.javaPlayer.travelMotion = playerTravelMotion{entityID: id}
+	return true
+}
+
 const playerVerticalDrag = float64(float32(0.98))
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving

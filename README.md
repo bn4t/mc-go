@@ -810,6 +810,8 @@ The normal Overworld save handoff checks terrain edits and the saved player
 pose through mc-go, official 26.2 and back to mc-go.
 Native player fall distance retains double precision across the same handoff
 and uses vanilla's per-move rounding for landing damage.
+A restored ordinary airborne pose opens with zero live velocity. Gravity and
+drag advance on the player's first admitted frame.
 Cold joins announce the saved portal cooldown in Join Game. Player frames
 advance it while the player is clear of portals. A cold join with saved zero
 health also restores the dead body and accepts the client's respawn request.
@@ -857,7 +859,8 @@ are available. Environment knobs:
   executable for the dedicated stdin and shutdown tests.
 - `MCGO_TARGET=host:port` — run the same suite against an already
   running external server instead of an in-process mc-go; this is how
-  other implementations get parity-checked.
+  other implementations get parity-checked. Fixtures that seed player files
+  or configure the embedded server run with local targets.
 
 The test package is also discoverable without `-tags blackbox`. Oracle
 comparisons explicitly skip when their prerequisites are absent; tests never

@@ -209,7 +209,23 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 	return takeoff
 }
 
-// canContinueAirborneMotion selects ordinary air travel after takeoff.
+// startRestoredPlayerMotionOwned establishes the tracker for a cold airborne
+// pose after the initial sync and pairing. Its first player frame starts from
+// the same zero motion those packets carry.
+func (s *Server) startRestoredPlayerMotionOwned(sess *Session, e *Entity) {
+	pose := sess.position()
+	if sess.ver.Protocol != ProtocolVersion || pose.OnGround ||
+		!s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) ||
+		s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) ||
+		!s.entities.startPlayerAirborneMotion(e.ID) {
+		return
+	}
+	s.latchSyncBaseline(e)
+	sess.trackedBodyEntityID = e.ID
+	sess.trackedBodyPosition = [3]float64{e.X, e.Y, e.Z}
+}
+
+// canContinueAirborneMotion selects ordinary air travel.
 func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool {
 	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || sess.mode() == GameModeSpectator {
 		return false

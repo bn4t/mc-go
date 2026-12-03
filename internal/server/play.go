@@ -95,9 +95,11 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// reporting its terrain loaded.
 	sess.joinTick.Store(s.TickCount())
 	reentry := sess.reconfiguration.Load()
+	var restoredPosition bool
 	if reentry == nil {
 		sess.initSurvival()
-		if !s.applySavedPlayer(sess) {
+		restoredPosition = s.applySavedPlayer(sess)
+		if !restoredPosition {
 			d, yaw, pitch := s.worldSpawnLevel()
 			x, y, z := s.playerSpawn(d)
 			sess.setDimension(d)
@@ -261,6 +263,9 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// ...and the joiner spawns for everyone already online.
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawn(sess, e)
+	}
+	if restoredPosition {
+		s.startRestoredPlayerMotionOwned(sess, player)
 	}
 	// The burst is complete: leave fan-out may now reference us.
 	sess.spawned.Store(true)
