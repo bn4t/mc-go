@@ -26,22 +26,31 @@ import (
 // stubbed hasJoined whose profile UUID + properties land in Login
 // Success — the same end-to-end path vanilla runs against Mojang.
 func TestOnlineModeLogin(t *testing.T) {
-	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, false, "") })
-	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, true, "") })
+	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, false, "") })
+	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, true, "") })
 }
 
 const onlineLoginFixtureProfile = "069a79f444e94726a5befca90e38aaf5"
 
 func TestOnlineModeLoginUsesVerifiedLimitException(t *testing.T) {
+	testOnlineModeUsesVerifiedLimitException(t, NextLogin)
+}
+
+func TestOnlineModeTransferUsesVerifiedLimitException(t *testing.T) {
+	testOnlineModeUsesVerifiedLimitException(t, NextTransfer)
+}
+
+func testOnlineModeUsesVerifiedLimitException(t *testing.T, intent int32) {
+	t.Helper()
 	t.Run("matching verified UUID", func(t *testing.T) {
-		testOnlineModeLogin(t, false, onlineLoginFixtureProfile)
+		testOnlineModeLogin(t, intent, false, onlineLoginFixtureProfile)
 	})
 	t.Run("same configured name and different UUID", func(t *testing.T) {
-		testOnlineModeLogin(t, false, "2f57cc1f5d164f499d3fcba9e4a9ad73")
+		testOnlineModeLogin(t, intent, false, "2f57cc1f5d164f499d3fcba9e4a9ad73")
 	})
 }
 
-func testOnlineModeLogin(t *testing.T, withCookie bool, configuredLimitUUID string) {
+func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configuredLimitUUID string) {
 	t.Helper()
 	profileID := onlineLoginFixtureProfile
 	var stub *httptest.Server
@@ -67,6 +76,7 @@ func testOnlineModeLogin(t *testing.T, withCookie bool, configuredLimitUUID stri
 
 	s := New("unused")
 	s.OnlineMode = true
+	s.AcceptsTransfers = intent == NextTransfer
 	s.HasJoinedURL = stub.URL
 	if configuredLimitUUID != "" {
 		configured, err := parseProfileUUID(configuredLimitUUID)
@@ -111,7 +121,7 @@ func testOnlineModeLogin(t *testing.T, withCookie bool, configuredLimitUUID stri
 	c, pr, pw := pipePair(t, s)
 	defer c.Close()
 
-	if err := sendHandshake(pw, ProtocolVersion, "localhost", 25565, NextLogin); err != nil {
+	if err := sendHandshake(pw, ProtocolVersion, "localhost", 25565, intent); err != nil {
 		t.Fatal(err)
 	}
 	var b protocol.Buffer

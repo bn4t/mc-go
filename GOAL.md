@@ -45,7 +45,7 @@ in the relevant row or progress entry.
 | Area | Coverage | Evidence and gaps |
 | --- | --- | --- |
 | Handshake, framing and status | Partial | The portable conformance tests cover status, ping and selected frame rejection cases. `TestStatusSessionLifecycleParity` covers request counts, body sizes and closure. `TestConfigurationHoldQueryParity` covers the UDP Basic and Full roster through a hold and return. `TestHandshakeFieldBoundsParity` covers address length, unsigned port extremes and trailing data. `TestTransferHandshakeParity` covers the default refusal and opt-in offline transfer. `TestStatusVisibilityParity` covers the MOTD, sample omission, counts and player-controlled identity. `TestStatusSampleWindowParity` covers the 12-entry admission window, anonymization and retirement. `TestStatusCountsAdmittedPlayersParity` covers a held Configuration and the transition to Play. `TestStatusSampleRefreshParity` covers reuse, refresh and snapshot capture. `TestServerStatusFaviconParity` covers PNG data URIs, file precedence and invalid-file omission. `TestOversizedStatusFaviconParity` covers response overflow, standalone ping and login. `TestStatusStringLengthParity` covers multibyte JSON at the UTF-16 boundary and closure one unit over. `TestDisabledStatusParity` covers the disabled Status intent and successful ordinary login. Additional framing boundaries remain open. |
-| Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestConfiguredPlayerLimitFlagParity` covers admission at capacity using the UUID flag in `ops.json` during ordinary offline Login. `TestOnlineModeLoginUsesVerifiedLimitException` checks the verified UUID against a local authentication service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication, the Transfer limit exception and additional framing boundaries remain open. |
+| Login and compression | Partial | The portable conformance tests pin offline identity. `TestOnlineModeLogin` exercises encrypted login with a scripted authentication service. `TestConfiguredPlayerLimitFlagParity` and `TestConfiguredTransferPlayerLimitFlagParity` cover the UUID flag in `ops.json` during ordinary and Transfer-intent offline Login at capacity. The encrypted Login and Transfer limit controls check the verified UUID against a local service. `TestLoginCompressionThresholdParity` covers disabled, zero, and positive boundary thresholds through Join Game. `TestLoginCompressionInboundThresholdParity` covers raw and compressed acknowledgment frames at and below the threshold. Native online authentication, initial Configuration capacity, and additional framing boundaries remain open. |
 | Configuration | Partial | The portable conformance tests decode a default configuration stream. `TestConfigurationBrandPayloadParity` pins the server brand. `TestConfigurationServerLinksParity` covers the configured bug report link, omitted links and the string length boundary. `TestKnownPackRegistryPayloadParity` compares all 29 ordered registries, typed payloads for 397 entries and all 697 default tag member lists. `TestKnownPackRegistryOverlayParity` verifies the typed GameTest addition and replacement. `TestDatapackItemTagsConfigurationMeasurement` checks startup item tag additions and a replacement. `TestConfigurationCodeOfConductParity` covers locale selection and acceptance before the next task. `TestConfigurationResourcePackParity` covers the configured offer, progress, terminal responses and required decline. `TestConfigurationKeepAliveParity` covers initial Configuration challenges, timeout rejection and an echo between Finish and its acknowledgment. `TestLateConfigurationClientInformationParity` verifies that settings sent before the finish acknowledgement feed initial chunk delivery. `TestConfigurationPlayerAppearanceParity` checks the final Configuration hand and skin, pairing and Play appearance changes. `TestConfigurationPlayerInfoHatParity` checks the initial tab-list hat and global Play updates. `TestConfigurationChatVisibilityParity` checks Configuration and Play filtering, action bars and Hidden outbound rejection. `TestJavaConfigurationReentryParity` covers a server-triggered 26.2 hold, keepalive, acknowledged return, selected hotbar slot, Java Status counts and the watcher’s removal and re-add. Additional conduct, keepalive and pack cases, other custom registries and tags, and reentry state beyond the measured fields remain open. |
 | Play packet schemas and session lifecycle | Partial | `TestPlayJoinParity`, `TestJoinGameFields` and the scripted restart and replacement checks cover selected paths. `TestTellrawTitleParity` covers selected command component codecs, including a literal root with a styled sibling. `TestGamemodeParity` checks command replies, Player Info, abilities and the changed player's reach attributes. `TestPlayerInfoGamemodeParity` covers current modes in the initial tab-list rows and existing-player replay. `TestPlayerInfoLatencyReplayParity` covers measured latency in the existing-player replay. `TestPlayerLastDeathNativeSaveParity` verifies the optional last death location in Join Game and Respawn. `TestDefaultDeathRespawnDimensionParity` covers default-spawn deaths in and across the Nether. `TestCrossDimensionDeathPortalCooldownParity` checks that the new body clears an active cooldown. `TestColdDeadPlayerRespawnParity` checks admission and a single respawn request after reconnecting to a saved dead body. `TestPlayerDeathTimeFrameParity` pins early dead-body age and Play Time on admitted player frames. `TestWorldEffectiveDeathRespawnParity` pins the bedless arrival group through Ticking Step. `TestForcedPersonalSpawnParity` checks the missing-spawn event between Abilities and Respawn. `TestBedPersonalSpawnParity` covers daytime bed interaction and death arrivals with the bed intact and removed. `TestNetherRespawnAnchorParity` checks registration, charge-dependent arrivals and anchor sounds. `TestNetherAnchorStandUpTerrainParity` checks the stand-up choice with hazard, border, slab and pane controls. `TestWorldEffectiveEndReturnParity` pins the first credits re-entry and ordinary End exit sequences. `TestConfiguredForcedEndReturnParity` pins the valid forced arrival and route-specific missing-spawn event ordering. `TestBedPersonalEndReturnParity` verifies both routes with an intact and a removed personal bed. `TestNetherAnchorEndReturnParity` checks charged and depleted ordinary anchor arrivals and their selected packet order. `TestForcedNetherAnchorEndReturnParity` checks stand-ups at both charge states and the generic arrival after removal. `TestSameDimensionEndReturnParity` checks saved facing, the later position and center sequence, and re-entry after cooldown in the End. `TestPhysicalEndEntryCooldownParity` checks the arrival packets and positive live and saved cooldown after Overworld portal contact. `TestCrossDimensionEndPortalCooldownParity` covers two physical entries, first credits and the repeat Overworld exit across stale and current position confirmations. `TestCommandDimensionCooldownParity` covers the active cooldown in command-triggered Nether Respawn. `TestDeathRespawnExperienceParity` checks the initial XP state and recoverable death reward. `TestPlayerDeathTimeTrackingParity` covers the final death animation event and both tracking removals on admitted player frame 20, then both streams across a late same-dimension respawn. `TestEarlyPlayerRespawnTrackingParity` checks the earlier replacement and the order of the tracking removals. `TestCrossDimensionDeathTrackingParity` and `TestLateCrossDimensionDeathTrackingParity` check the three streams across the early and late Overworld-to-Nether death returns. `TestWorldHardcoreSaveParity` covers the Join Game hardcore flag from a native save. `TestWorldBorderSourceFrameParity` verifies that a framed center update reaches the selected dimension. `TestCustomBeaconPaymentParity` verifies admission and consumption for a world-specific payment tag. `TestColdAbsorptionWireParity` checks the restored effect, own pool and cap before initial vitals and terrain. `TestColdRestoredEffectFieldsParity` pins cold packet flags and placement for three saved effects. The release-wide inventory of body codecs and lifecycle transitions is open. |
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
@@ -78,7 +78,8 @@ the documentation in the same change as the behavior it describes.
       retained selected slot and Java Status roster transitions.
       `TestJavaConfigurationReentryCapacityParity` covers admission during
       the acknowledged hold, while either acknowledgment is pending, and a
-      return to a full server.
+      return to a full server. `TestHeldOperatorLimitFlagParity` covers
+      the configured exception on return.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
@@ -89,7 +90,8 @@ the documentation in the same change as the behavior it describes.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
-- [x] Encryption / online mode
+- [~] Encryption and profile verification against a local authentication
+      service. Native online authentication remains open.
 - [~] Cookie / transfer / dialog / code-of-conduct packets.
       /transfer writes play transfer (host + port); /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
@@ -24843,8 +24845,8 @@ The production and test patch SHA-256 was
 The integrated receipts are under
 `/workspace/mcgo-tools/integrated-op-limit-flag.Bpatfj` with manifest SHA-256
 `859123fb3d638b07e7a8fd7e7fcc8f6900934c62e4931c2417020558e6e3fcdb`.
-Native authenticated Login, Transfer admission above the limit and held
-Configuration return above the limit remain open.
+Native authenticated Login remains open. The later Transfer and held-return
+slice extends the capacity comparison.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -24893,4 +24895,28 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^TestJavaConfigurationReentryCapacityParity$'
+```
+
+## Slice — configured operator limit on Transfer and held return (2026-12-03)
+
+- **Measured** At `max-players=1`, official 26.2 admitted a flagged UUID through enabled Transfer Login and reported Status 2/1. It also returned a flagged held UUID to Play after Finish acknowledgment with a fresh entity ID and Status 2/1. Unchanged `8c94182` sent the translated full-server reason in Login and Play respectively. The clear-flag Transfer was refused at capacity and admitted after a slot opened.
+- **Implemented** Apply one UUID-based Java slot rule for ordinary Login, enabled Transfer and held return. The handshake retains its existing Transfer setting check. The simulation owner enforces capacity for Java and neutral players.
+- **Pinned** Both native comparisons passed under race, including flagged identity, watcher continuity, full replies and terminal Status 0/1. The same-name, different-verified-UUID control received a translated full-server Login reply over the encrypted connection. The integrated archive passed seven blackbox tests and 14 server tests under race. The build, both vet modes and both blackbox compile modes passed.
+
+The native and unchanged Go observations are under
+`/workspace/mcgo-tools/transfer-limit-baseline.sl0MxS` and
+`/workspace/mcgo-tools/held-operator-limit.yY1HfS`.
+The combined patch SHA-256 was
+`44c8827dbdc96496363751fe2f212c96ba8dfcdf258e2a9fed8f5a80f130c9f8`.
+The integrated receipts are under
+`/workspace/mcgo-tools/combined-java-capacity.x10whY`, manifest SHA-256
+`f2097e40c7e43a8f3aee0197eca233df76ed08df65c9ff5b674d47a4892f8f61`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(Configured(Transfer)?PlayerLimitFlagParity|HeldOperatorLimitFlagParity)$'
+go test -race ./internal/server -count=1 \
+  -run '^TestOnlineMode(Login|Transfer)UsesVerifiedLimitException$'
 ```

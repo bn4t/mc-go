@@ -6,22 +6,34 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"mc-go/internal/server"
 )
 
+type playerLimitOperator struct {
+	UUID                string `json:"uuid"`
+	Name                string `json:"name"`
+	Level               int    `json:"level"`
+	BypassesPlayerLimit bool   `json:"bypassesPlayerLimit"`
+}
+
 func TestConfiguredPlayerLimitFlagParity(t *testing.T) {
+	configuredPlayerLimitFlagParity(t, server.NextLogin)
+}
+
+func TestConfiguredTransferPlayerLimitFlagParity(t *testing.T) {
+	configuredPlayerLimitFlagParity(t, server.NextTransfer)
+}
+
+func configuredPlayerLimitFlagParity(t *testing.T, intent int32) {
+	t.Helper()
 	const watcher, withoutFlag, withFlag = "LimitWatcher", "LimitFlagFalse", "LimitFlagTrue"
-	type operator struct {
-		UUID                string `json:"uuid"`
-		Name                string `json:"name"`
-		Level               int    `json:"level"`
-		BypassesPlayerLimit bool   `json:"bypassesPlayerLimit"`
-	}
-	ops, err := json.Marshal([]operator{
-		{server.DashUUID(offlineUUIDBlackbox(withoutFlag)), withoutFlag, 4, false},
-		{server.DashUUID(offlineUUIDBlackbox(withFlag)), withFlag, 4, true},
+	acceptsTransfers := intent == server.NextTransfer
+	ops, err := json.Marshal([]playerLimitOperator{
+		{UUID: server.DashUUID(offlineUUIDBlackbox(withoutFlag)), Name: withoutFlag, Level: 4},
+		{UUID: server.DashUUID(offlineUUIDBlackbox(withFlag)), Name: withFlag, Level: 4, BypassesPlayerLimit: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -35,8 +47,9 @@ func TestConfiguredPlayerLimitFlagParity(t *testing.T) {
 		}
 		addr, _, _ := vanillaConsole(t, jar, port, map[string]string{
 			"max-players": "1", "view-distance": "2", "simulation-distance": "2", "network-compression-threshold": "-1",
+			"accepts-transfers": strconv.FormatBool(acceptsTransfers),
 		}, map[string]string{"ops.json": string(ops)}, "")
-		checkOperatorLimitFlag(t, addr, watcher, withoutFlag, withFlag)
+		checkOperatorLimitFlag(t, addr, watcher, withoutFlag, withFlag, intent)
 	})
 	t.Run("mc-go", func(t *testing.T) {
 		port, ok := freePort()
@@ -50,6 +63,7 @@ func TestConfiguredPlayerLimitFlagParity(t *testing.T) {
 		addr := startMcGoCfg(t, port, func(s *server.Server) {
 			s.ServerDir = dir
 			s.OpsRequired = true
+			s.AcceptsTransfers = acceptsTransfers
 			s.MaxPlayers = 1
 			s.NetworkCompressionThreshold = -1
 			s.ViewDistance, s.SimulationDistance = 2, 2
@@ -57,11 +71,11 @@ func TestConfiguredPlayerLimitFlagParity(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		checkOperatorLimitFlag(t, addr, watcher, withoutFlag, withFlag)
+		checkOperatorLimitFlag(t, addr, watcher, withoutFlag, withFlag, intent)
 	})
 }
 
-func checkOperatorLimitFlag(t *testing.T, addr, watcherName, withoutFlag, withFlag string) {
+func checkOperatorLimitFlag(t *testing.T, addr, watcherName, withoutFlag, withFlag string, intent int32) {
 	t.Helper()
 	statusRow := func(name string) statusSampleJSON {
 		return statusSampleJSON{Name: name, ID: server.DashUUID(offlineUUIDBlackbox(name))}
@@ -84,21 +98,23 @@ func checkOperatorLimitFlag(t *testing.T, addr, watcherName, withoutFlag, withFl
 	watcherRow := statusRow(watcherName)
 	checkRoster("watcher occupies configured slot", watcherRow)
 
-	_, outcome = capacityLogin(t, addr, withoutFlag, "level-four false flag at capacity")
+	_, outcome = capacityLoginIntent(t, addr, withoutFlag, "level-four false flag at capacity", intent)
 	if outcome != "Login" {
 		t.Fatalf("false flag at capacity ended in %s, want Login Disconnect", outcome)
 	}
 	checkRoster("after false flag refusal", watcherRow)
 
-	exempt, outcome := capacityLogin(t, addr, withFlag, "level-four true flag at capacity")
+	exempt, outcome := capacityLoginIntent(t, addr, withFlag, "level-four true flag at capacity", intent)
 	if outcome != "Play" {
-		t.Fatalf("true flag at capacity ended in %s, want Play admission", outcome)
+		t.Errorf("true flag at capacity ended in %s, want Play admission", outcome)
+		checkRoster("after true flag refusal", watcherRow)
+	} else {
+		appearanceFence(t, exempt, "true-limit-flag-operator-play", nil)
+		visibilityPing(t, watcher, 8202, nil)
+		checkRoster("true flag admitted at capacity", watcherRow, statusRow(withFlag))
+		_ = exempt.conn.Close()
+		checkRoster("true flag transport closed", watcherRow)
 	}
-	appearanceFence(t, exempt, "true-limit-flag-operator-play", nil)
-	visibilityPing(t, watcher, 8202, nil)
-	checkRoster("true flag admitted at capacity", watcherRow, statusRow(withFlag))
-	_ = exempt.conn.Close()
-	checkRoster("true flag transport closed", watcherRow)
 
 	_ = watcher.conn.Close()
 	empty := waitForStatusVisibility(t, addr, func(s statusVisibilityFields) bool {
@@ -107,7 +123,7 @@ func checkOperatorLimitFlag(t *testing.T, addr, watcherName, withoutFlag, withFl
 	if empty.Players.Max != 1 || empty.Players.Online != 0 {
 		t.Fatalf("freed slot Status %d/%d, want 0/1", empty.Players.Online, empty.Players.Max)
 	}
-	admitted, outcome := capacityLogin(t, addr, withoutFlag, "same false flag operator with a free slot")
+	admitted, outcome := capacityLoginIntent(t, addr, withoutFlag, "same false flag operator with a free slot", intent)
 	if outcome != "Play" {
 		t.Fatalf("false flag free-slot control ended in %s, want Play", outcome)
 	}

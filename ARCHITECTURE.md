@@ -1502,10 +1502,11 @@ or Play controls whether the next snapshot includes a player's identity
 or the anonymous entry.
 The runtime's shared capacity counter also includes pending reservations
 and neutral avatars. Login admission and the embedding API use that
-counter. Ordinary Java Login can reserve above capacity when `ops.json`
-grants the profile UUID `bypassesPlayerLimit`. At capacity, an online Login
-can proceed to authentication when a configured exception exists. The
-simulation owner applies the exception using the verified profile UUID.
+counter. Ordinary Login, enabled Transfer and held Configuration return
+share the same Java slot policy. At capacity, an online Login can proceed
+to authentication when a configured exception exists. The simulation owner
+checks `bypassesPlayerLimit` in `ops.json` using the profile UUID. Neutral
+avatars use the configured limit.
 A server-triggered Configuration hold releases the slot with Play presence
 when it queues Start. The reader still waits for the client's Start
 acknowledgment before entering Configuration. It asks the simulation owner

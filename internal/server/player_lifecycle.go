@@ -72,8 +72,7 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	if _, err := rand.Read(p.incarnation[:]); err != nil {
 		return err
 	}
-	ordinaryJavaLogin := p.java != nil && p.java.loginIntent == NextLogin
-	if err := s.reservePlayerSlotOwned(p, ordinaryJavaLogin); err != nil {
+	if err := s.reservePlayerSlotOwned(p); err != nil {
 		return err
 	}
 	p.core = s
@@ -86,16 +85,13 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	return nil
 }
 
-func (s *Server) reservePlayerSlotOwned(p *playerRecord, allowOperatorException bool) error {
+func (s *Server) reservePlayerSlotOwned(p *playerRecord) error {
 	if p.counted {
 		return nil
 	}
 	if s.OnlineCount() >= s.MaxPlayers {
-		if !allowOperatorException {
-			return errPlayerCapacity
-		}
 		uuid := p.profile().UUID
-		if !s.hasPlayerLimitException(&uuid) {
+		if p.java == nil || !s.hasPlayerLimitException(&uuid) {
 			return errPlayerCapacity
 		}
 	}

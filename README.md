@@ -597,13 +597,15 @@ preserves the profile UUID, position, rotation, game mode and experience
 level, and restores the selected hotbar slot. Java Status excludes the
 held profile until it returns to Play. Starting the hold frees an
 admission slot before the client's Start acknowledgment. Returning checks
-capacity after the client acknowledges Finish. A full return sends the
-server-full reason and closes the connection.
+capacity after the client acknowledges Finish. A return above the limit
+requires the operator exception. Otherwise the connection receives the
+server-full reason and closes.
 
-For ordinary Java Login, an operator entry with `bypassesPlayerLimit: true`
-in `ops.json` admits that profile even when the configured player limit has
-been reached. The server checks the offline UUID or the verified online UUID.
-Operator permission level alone does not grant the exception.
+An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
+the configured limit during ordinary Java Login, Login after an enabled
+Transfer, and return from a server-triggered Configuration hold. The server
+matches the offline UUID or the verified online UUID. The flag is independent
+of the operator's command permission level.
 
 For 26.2 Login, an embedding can set `SelectLoginJavaCookie` before Serve.
 It selects one key after the server checks identity and reserves admission,

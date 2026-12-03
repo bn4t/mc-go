@@ -189,7 +189,13 @@ func runReentryCapacity(t *testing.T, addr, actorName, watcherName, guestName st
 
 func capacityLogin(t *testing.T, addr, name, phase string) (playSession, string) {
 	t.Helper()
-	conn, reader, writer := loginStart(t, addr, name)
+	return capacityLoginIntent(t, addr, name, phase, server.NextLogin)
+}
+
+func capacityLoginIntent(t *testing.T, addr, name, phase string, intent int32) (playSession, string) {
+	t.Helper()
+	conn, reader, writer := loginStartIntent(t, addr, name, intent)
+	t.Logf("%s handshake intent=%d profile=%s", phase, intent, name)
 	t.Cleanup(func() { _ = conn.Close() })
 	if err := conn.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
 		t.Fatal(err)
