@@ -1632,6 +1632,9 @@ acknowledgment before entering Configuration. It asks the simulation owner
 to recheck profile bans, the whitelist and the applicable address ban,
 then reserve again after the client acknowledges Finish and before
 preparing a new Play body.
+An unsolicited Configuration acknowledgment in protocol 776 Play queues
+a typed disconnect and retires the admission. An empty body reports the
+unexpected phase. Extra bytes report the packet decode failure.
 UDP Query reads an immutable list of committed Java players in
 admission order. Basic and Full count that list, and Full emits the names.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal

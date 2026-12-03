@@ -2,9 +2,12 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
+
+	"mc-go/internal/protocol"
 )
 
 // playReconfiguration keeps the last committed persistent cut while the
@@ -15,6 +18,19 @@ type playReconfiguration struct {
 	returning     bool
 	closed        bool
 	cookieRequest *javaCookieRequest
+}
+
+func (s *Server) handleUnexpectedConfigurationAcknowledgment(sess *Session, packet protocol.Packet) {
+	if sess.ver.Protocol != ProtocolVersion {
+		return
+	}
+	reason := "Internal Exception: java.lang.IllegalStateException: Client acknowledged config, but none was requested"
+	if len(packet.Data) != 0 {
+		reason = fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet "+
+			"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) "+
+			"was larger than I expected, found %d bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged", len(packet.Data))
+	}
+	s.disconnectPlayOwned(sess, translatable("disconnect.genericReason", reason), "unexpected configuration acknowledgment")
 }
 
 // BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration

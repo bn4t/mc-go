@@ -128,6 +128,8 @@ the documentation in the same change as the behavior it describes.
       the acknowledged hold, while either acknowledgment is pending, and a
       return to a full server. `TestHeldOperatorLimitFlagParity` covers
       the configured exception on return.
+      `TestUnexpectedPlayConfigurationAckParity` checks the two typed
+      disconnects for unsolicited Play acknowledgments.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
@@ -26654,3 +26656,21 @@ The original internal suite log is under
 The exact `a9cf711` test overlays are under
 `/workspace/mcgo-tools/login-and-configuration-dispatch.zqR73D`, manifest
 SHA-256 `05e059f2511b217361ab1c3076eb6ae23c2d8645d8b9434a62afd0c6af2f8569`.
+
+## Slice — reject unsolicited Configuration acknowledgments in Play (2026-12-03)
+
+- **Measured** Java 26.2 sent a typed Play Disconnect and closed for unsolicited Configuration Acknowledged. The empty form reported an unexpected acknowledgment. The one-byte form reported extra bytes in the packet. Unchanged Go answered a subsequent Ping in both cases.
+- **Implemented** Route unexpected protocol 776 acknowledgments to the typed Play disconnect and admission retirement path. The connection reader still handles the requested switch to Configuration.
+- **Pinned** `TestUnexpectedPlayConfigurationAckParity` checked both exact NBT reasons and transport closure on both endpoints. The requested reentry control passed under race. The Play routing and both unsupported-version unit checks passed under race on the same build.
+
+The baseline observation is in `/workspace/mcgo-tools/login-and-configuration-dispatch.zqR73D`.
+The exact `6f73cdf` candidate and scoped overlays are in its `candidate`
+directory, with manifest SHA-256
+`88992c2d8544f11e898e55750363c565d6328c42cb29bd66aabc273afdb44126`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 GOMAXPROCS=2 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(UnexpectedPlayConfigurationAckParity|JavaConfigurationReentryParity)$'
+```

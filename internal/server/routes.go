@@ -21,7 +21,8 @@ type playHandler func(*Server, *Session, protocol.Packet)
 // unimplemented privileged editor workflows. Coverage requires an explicit
 // registration; it does not establish behavior parity for ignored packets.
 //
-// Configuration Acknowledged is routed by the connection reader.
+// The connection reader admits Configuration Acknowledged after Start
+// Configuration. The normal Play route handles unsolicited acknowledgments.
 var playServerbound map[int32]playHandler
 
 func init() {
@@ -45,7 +46,7 @@ func init() {
 		IDPlayClientTickEndSB:             (*Server).handleClientTickEnd,
 		IDPlayClientInfoSB:                (*Server).handleClientInfo,
 		IDPlayCommandSuggestionSB:         (*Server).handleCommandSuggestion,
-		IDPlayConfigurationAcknowledgedSB: (*Server).ignoreServerbound,
+		IDPlayConfigurationAcknowledgedSB: (*Server).handleUnexpectedConfigurationAcknowledgment,
 
 		IDPlayContainerButtonClickSB:      (*Server).handleContainerButtonClick,
 		IDPlayClickContainerSB:            (*Server).routeClickContainer,
