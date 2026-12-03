@@ -1071,6 +1071,22 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	s.broadcastSystemChatComponent(message)
 }
 
+// tickDeadPlayer advances on admitted player frames and retires the dead
+// body from both sides of entity tracking after its death animation.
+func (s *Server) tickDeadPlayer(sess *Session) {
+	age := int32(sess.deathTicks) + 1
+	sess.deathTicks = int16(age)
+	if age < 20 || sess.deathTrackingRetired {
+		return
+	}
+	sess.deathTrackingRetired = true
+	id := sess.entityID.Load()
+	dim := sess.dimName()
+	s.broadcastEntityEventTo(nil, dim, id, 60)
+	s.broadcastEntityRemoveIn(dim, sess, []int32{id})
+	s.untrackAll(sess)
+}
+
 // dropInventory scatters every item stack at the player's death spot
 // and clears the inventory, syncing the client.
 func (s *Server) dropInventory(sess *Session) {
@@ -1173,6 +1189,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	s.removePlayerMenus(sess)
 	sess.dead = false
 	sess.deathTicks = 0
+	sess.deathTrackingRetired = false
 	sess.health = newBodyHealth
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation

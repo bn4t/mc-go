@@ -20,7 +20,10 @@ type Entity struct {
 	// presenceOnly is an immutable capability marker stamped when a neutral
 	// player record allocates this entity. It excludes that incarnation from
 	// automatic gameplay without classifying other non-living/player entities.
-	presenceOnly        bool
+	presenceOnly bool
+	// javaPlayer is set for Java player entities at admission and retained
+	// across respawn. Other player-shaped entities have no Java session.
+	javaPlayer          *Session
 	Dim                 string
 	X, Y, Z             float64
 	Yaw, Pitch, HeadYaw float32

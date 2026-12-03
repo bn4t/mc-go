@@ -347,7 +347,7 @@ func (sess *Session) trackedPairs() []int32 {
 
 // pairable is the vanilla pairing predicate for one session/entity.
 func (s *Server) pairable(sess *Session, e *Entity) bool {
-	if sess.state.Load() != StatePlay {
+	if sess.state.Load() != StatePlay || sess.deathTrackingRetired {
 		return false
 	}
 	if sess.entityID.Load() == e.ID {
@@ -356,7 +356,7 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 	// A dormant entity is parked in an unticketed chunk — vanilla
 	// keeps it out of the tracker until its chunk loads. A dying mob
 	// remains trackable until removal, including for new observers.
-	if e.Dormant || e.Dim != sess.dimName() {
+	if e.Dormant || e.Dim != sess.dimName() || e.javaPlayer != nil && e.javaPlayer.deathTrackingRetired {
 		return false
 	}
 	px, _, pz, _, _, _ := sess.Pos()

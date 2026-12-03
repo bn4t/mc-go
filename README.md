@@ -689,7 +689,8 @@ advance it while the player is clear of portals. A cold join with saved zero
 health also restores the dead body and accepts the client's respawn request.
 The handoff checks native dead-player files written by both servers.
 The admitted dead body's age and Play Time advance on player frames,
-including while world time is frozen.
+including while world time is frozen. The death animation ends at age 20
+and both sides remove entity tracking while the client can still respawn.
 A cold join sends saved effects before the opening attributes, health and
 chunk batch. Saved absorption also sends the pool and restored cap before
 health and experience.

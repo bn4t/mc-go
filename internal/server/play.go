@@ -99,8 +99,9 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	x, y, z, _, _, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{
 		UUID: sess.getUUID(), Type: mustEntityType("player"),
-		Dim: sess.dimName(),
-		X:   x, Y: y, Z: z,
+		javaPlayer: sess,
+		Dim:        sess.dimName(),
+		X:          x, Y: y, Z: z,
 	})
 	sess.setEntityID(player.ID)
 	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)

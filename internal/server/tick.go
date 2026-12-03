@@ -710,7 +710,7 @@ func (s *Server) playerTickOwned() {
 		if sess.spawned.Load() {
 			sess.addCustomStat("play_time", 1)
 			if sess.dead {
-				sess.deathTicks++
+				s.tickDeadPlayer(sess)
 			} else {
 				sess.addCustomStat("total_world_time", 1)
 				sess.addCustomStat("time_since_death", 1)
