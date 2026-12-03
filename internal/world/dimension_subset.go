@@ -99,14 +99,17 @@ func storedRegionRecords(raw []byte) (map[int][]byte, []byte, error) {
 	records := map[int][]byte{}
 	timestamps := append([]byte(nil), raw[4096:8192]...)
 	used := map[uint32]bool{0: true, 1: true}
+	fileSize := int64(len(raw))
+	// A live native save may end inside the final allocated sector.
+	fileSectors := (fileSize + regionSectors - 1) / regionSectors
 	for slot := 0; slot < 1024; slot++ {
 		location := binary.BigEndian.Uint32(raw[slot*4:])
 		if location == 0 {
 			continue
 		}
 		offset, count := location>>8, location&255
-		start, span := int64(offset)*4096, int64(count)*4096
-		if offset < 2 || count == 0 || start+span > int64(len(raw)) {
+		start, span := int64(offset)*regionSectors, int64(count)*regionSectors
+		if offset < 2 || count == 0 || int64(offset+count) > fileSectors || start+5 > fileSize {
 			return nil, nil, fmt.Errorf("invalid chunk location at slot %d", slot)
 		}
 		for sector := offset; sector < offset+count; sector++ {
@@ -116,7 +119,7 @@ func storedRegionRecords(raw []byte) (map[int][]byte, []byte, error) {
 			used[sector] = true
 		}
 		length := int64(binary.BigEndian.Uint32(raw[start:]))
-		if length < 1 || length+4 > span {
+		if length < 1 || length+4 > span || start+4+length > fileSize {
 			return nil, nil, fmt.Errorf("invalid chunk length at slot %d", slot)
 		}
 		records[slot] = append([]byte(nil), raw[start+4:start+4+length]...)

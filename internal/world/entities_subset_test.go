@@ -2,6 +2,7 @@ package world
 
 import (
 	"bytes"
+	"encoding/binary"
 	"mc-go/internal/nbt"
 	"os"
 	"path/filepath"
@@ -49,8 +50,47 @@ func TestMergeEntityRegionsDeletionAndRawNeighbor(t *testing.T) {
 	}
 }
 
+func TestEntityRegionsNativeUnpaddedTail(t *testing.T) {
+	dir := t.TempDir()
+	const slot = 959
+	source := [2]int32{-1, -3}
+	row := map[string]any{"id": "minecraft:strider", "marker": "retained native row"}
+	payload, err := encodeEntityChunk(source, []map[string]any{row}, RegionDeflate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := append([]byte{compressZlib}, payload...)
+	raw := subsetTestAppendRecord(make([]byte, 2*regionSectors), slot, frame)
+	const timestamp = 0x12345678
+	binary.BigEndian.PutUint32(raw[regionSectors+slot*4:], timestamp)
+	raw = raw[:2*regionSectors+4+len(frame)]
+	path := filepath.Join(dir, "entities", "r.-1.-1.mca")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0644); err != nil {
+		t.Fatal(err)
+	}
+	chunks, err := LoadEntityRegionChunks(dir)
+	if err != nil || len(chunks) != 1 || len(chunks[source]) != 1 || chunks[source][0]["marker"] != row["marker"] {
+		t.Fatalf("native unpadded tail read = %#v, error %v", chunks, err)
+	}
+
+	neighbor := [2]int32{-2, -3}
+	if err := MergeEntityRegions(dir, RegionDeflate, map[[2]int32][]map[string]any{neighbor: {{"id": "minecraft:pig"}}}); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(subsetTestRecord(t, merged, slot), frame) || binary.BigEndian.Uint32(merged[regionSectors+slot*4:]) != timestamp {
+		t.Fatal("merge changed the unselected native record or timestamp")
+	}
+}
+
 func TestLoadEntityRegionRejectsPartialAuthority(t *testing.T) {
-	for _, mode := range []string{"missing-list", "wrong-list", "invalid-location", "truncated-length"} {
+	for _, mode := range []string{"missing-list", "wrong-list", "invalid-location", "allocation-past-tail", "overlapping-sector", "truncated-length"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "entities", "r.0.0.mca")
@@ -68,16 +108,23 @@ func TestLoadEntityRegionRejectsPartialAuthority(t *testing.T) {
 			if err := nbt.WriteNamed(&buf, "", root); err != nil {
 				t.Fatal(err)
 			}
-			raw, _, err := encodeStoredRegion(map[int][]byte{0: append([]byte{compressNone}, buf.Bytes()...)}, make([]byte, 4096))
+			record := append([]byte{compressNone}, buf.Bytes()...)
+			raw, _, err := encodeStoredRegion(map[int][]byte{0: record}, make([]byte, regionSectors))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if mode == "invalid-location" {
+			recordEnd := 2*regionSectors + 4 + len(record)
+			switch mode {
+			case "invalid-location":
 				raw[2] = 1
 				raw[3] = 0
-			}
-			if mode == "truncated-length" {
-				raw = raw[:len(raw)-1]
+			case "allocation-past-tail":
+				raw[3] = 2
+				raw = raw[:recordEnd]
+			case "overlapping-sector":
+				copy(raw[4:8], raw[:4])
+			case "truncated-length":
+				raw = raw[:recordEnd-1]
 			}
 			if err := os.WriteFile(path, raw, 0644); err != nil {
 				t.Fatal(err)

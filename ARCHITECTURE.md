@@ -2083,16 +2083,17 @@ advances ownership. Registered but unsupported roots and passenger composites re
 and unhydrated, including cloud, experience-orb and marker roots. Unregistered
 passenger nodes are skipped so valid siblings can load; unregistered standalone
 roots remain opaque. Exactly zero-byte native entity-region files contain no
-records and can receive their first selected write. Nonzero truncated headers
-still block saving. Physical slots
+records and can receive their first selected write. The final allocated sector
+can end immediately after a complete record. A truncated header or record,
+an overlapping allocation or a sector beyond the file blocks a merge.
+Physical slots
 establish replacement authority independently of declared NBT Position. Failed
 loads block writes, and partial writes retain their footprint for the next save.
 Unselected compressed records and timestamps survive unchanged. Writes remain
 nontransactional across files and provide no fsync guarantee. Entity and chunk
 region records now read in every version the real reader accepts — zlib, gzip,
-none, LZ4 block streams and external c.<x>.<z>.mcc stubs — and a record that
-fails to decode is a chunk that was never saved, so only a truncated nonzero
-header still blocks saves. The writer honors server.properties
+none, LZ4 block streams and external c.<x>.<z>.mcc stubs. A record that fails
+to decode is treated as absent during chunk loading. The writer honors server.properties
 region-file-compression — deflate, the default, none or lz4 — for every region
 it writes, and a record of 256 or more sectors is stored externally, its
 c.<x>.<z>.mcc side file reclaimed on in-file replacement or deletion. gzip
