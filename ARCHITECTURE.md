@@ -442,6 +442,11 @@ entity. Java Status removes the profile during the hold and restores it on
 admission. The return's Set Held Slot uses the retained selection. A
 disconnect during the hold uses the captured save.
 
+Java Play cookie requests and stores use the connection's outbound FIFO.
+The simulation owner correlates the response by key on that session and
+releases its pending request on completion or Play departure. The caller
+receives the result on a buffered channel. The client owns stored bytes.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

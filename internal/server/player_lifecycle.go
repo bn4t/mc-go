@@ -181,6 +181,7 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 	delete(s.playerDirty, p)
 	s.playerDirtyMu.Unlock()
 	if p.java != nil {
+		p.java.finishJavaCookieRequestOwned(JavaCookieResult{Err: net.ErrClosed})
 		if index := slices.Index(s.statusPlayers, p.java); index >= 0 {
 			s.statusPlayers = slices.Delete(s.statusPlayers, index, index+1)
 			s.statusRefreshAt = time.Time{}

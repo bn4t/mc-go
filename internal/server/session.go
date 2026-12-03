@@ -34,6 +34,7 @@ type Session struct {
 	wmu               sync.Mutex
 	state             atomic.Int32
 	reconfiguration   atomic.Pointer[playReconfiguration]
+	cookieRequest     *javaCookieRequest // simulation-owned
 	// profileProps is the session-server GameProfile properties
 	// attached to Login Success in online mode; empty offline.
 	profileProps []profileProperty

@@ -93,8 +93,10 @@ the documentation in the same change as the behavior it describes.
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
       `TestCommandTransferHandoffParity` checks both directions between Java
       and mc-go with offline identity. The configured conduct prompt and
-      acknowledgment have a differential pin. Cookie request and storage
-      flows remain open.
+      acknowledgment have a differential pin. `TestPlayCookieExchange`
+      covers Play cookie storage and correlated scripted responses.
+      Login and Configuration cookie exchanges and official-client
+      retention across transfers remain open.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -24304,8 +24306,8 @@ The integrated snapshot passed build, vet, both blackbox compile modes,
 six server race tests and four tagged race comparisons. The integrated
 receipt manifest SHA-256 was
 `fe400ead158f7d82f67ee64c8dad7938db9a9cf9f3944e14aef0551bdc8af973`.
-Online authentication during transfer and cookie storage and requests remain
-open.
+Online authentication during transfer and official-client cookie retention
+across transfers remain open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -24384,4 +24386,28 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=7m \
   -run '^Test(JavaConfigurationReentryParity|StatusCountsAdmittedPlayersParity)$'
+```
+
+## Slice — Java Play cookie exchange (2026-12-03)
+
+- **Measured** Mojang documents Cookie Request and Store Cookie as custom-server features with a 5 KiB limit. The 776 packet table lists clientbound Play Cookie Request `0x15` and Store Cookie `0x78`, and serverbound Cookie Response `0x15`. [Mojang protocol notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-1-20-5)
+- **Implemented** An embedding can queue a Play cookie store or request by player name. The session tracks one pending request and resolves it by key with a typed missing or present result. Leaving Play resolves a pending request with a connection-closed error.
+- **Pinned** `TestPlayCookieExchange` uses a protocol 776 scripted client with synthetic values. Both race runs verified the exact request and store bodies, missing, present `007aff15` and present-empty responses, a live Pong receipt and completion of a pending request on ordinary disconnect.
+
+The fixture SHA-256 was
+`47d51bfae445c236b7e24aaed3c76731f0cbca792fb8d2f762841beb3376bc6e`.
+The wire receipt SHA-256 was
+`b315f12112af21d768e70bfe47b1d467267669dfdab7291dd926194a4866d726`.
+The immutable archive and receipts are under
+`/workspace/mcgo-tools/play-cookie-proof.mQkVSP`.
+The integrated snapshot passed build, both vet and blackbox compile modes,
+and the cookie, reentry, Status and transfer tests under race. The
+integrated receipt manifest SHA-256 was
+`7836ee717dc42a67f0e55b31aa9440c024988b0cde4235242458b60a322cfe2b`.
+Login and Configuration cookie exchanges and official-client transfer
+retention remain open.
+
+```sh
+GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=2 -timeout=4m -run '^TestPlayCookieExchange$'
 ```

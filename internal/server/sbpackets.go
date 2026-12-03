@@ -555,19 +555,6 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 	s.broadcastContainerProp(c, int16(slot), val)
 }
 
-// handleCookieResponse consumes a response to a Cookie Request. mc-go
-// never sends cookie requests, so there is nothing to correlate; the
-// shape is still parsed so a client that volunteers one is not an error.
-func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.String(); err != nil {
-		return
-	}
-	if _, err := r.ByteArray(); err != nil {
-		return
-	}
-}
-
 // Configuration handles the active offer. Play has no pending pack task.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 	_, _ = readResourcePackAction(p.Data)

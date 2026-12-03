@@ -597,6 +597,15 @@ preserves the profile UUID, position, rotation, game mode and experience
 level, and restores the selected hotbar slot. Java Status excludes the
 held profile until it returns to Play.
 
+Go embeddings can call `StoreJavaCookie` and `RequestJavaCookie` by player
+name during 26.2 Play. Keys are Minecraft identifiers and values are
+client-side bytes up to 5 KiB. Store success confirms outbound queue
+admission. A request delivers one result on a buffered channel and closes
+it. `Present` distinguishes a missing cookie from an empty value. Call
+and wait outside synchronous simulation hooks. A second request returns
+`player.ErrBusy` until the previous response arrives or the connection
+leaves Play. Leaving Play completes a pending request with `net.ErrClosed`.
+
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
 clients tracking them. Tab-list rows carry the current game mode, hat visibility and
