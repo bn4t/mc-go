@@ -476,7 +476,7 @@ func (s *Server) runGive(player string, args []string) reply {
 		}
 		chunk := st
 		chunk.Count = k
-		remainder, _ := sess.addStack(chunk)
+		remainder, _ := sess.addStackToSlots(chunk, false)
 		if !remainder.Empty() {
 			// Vanilla GiveCommand.giveItem: the leftover drops at the
 			// player (no pickup delay, Owner set to the recipient).

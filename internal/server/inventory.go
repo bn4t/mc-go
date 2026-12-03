@@ -1771,6 +1771,12 @@ func (s *Server) quickMoveLocked(sess *Session, slot int16, from, to int16, touc
 // the remainder and whether anything was picked up. Slot updates are
 // sent for every slot the stack touched.
 func (sess *Session) addStack(it ItemStack) (ItemStack, bool) {
+	return sess.addStackToSlots(it, true)
+}
+
+// addStackToSlots can reserve an empty offhand for commands that only place
+// new stacks in storage. An existing compatible offhand stack can still merge.
+func (sess *Session) addStackToSlots(it ItemStack, allowEmptyOffhand bool) (ItemStack, bool) {
 	if it.Empty() {
 		return ItemStack{}, false
 	}
@@ -1809,7 +1815,7 @@ func (sess *Session) addStack(it ItemStack) (ItemStack, bool) {
 		if it.Empty() {
 			break
 		}
-		if !sess.inv[sl].Empty() {
+		if !sess.inv[sl].Empty() || (!allowEmptyOffhand && sl == slotOffhand) {
 			continue
 		}
 		put := it.Count

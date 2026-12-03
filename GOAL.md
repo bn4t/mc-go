@@ -25403,3 +25403,25 @@ The benchmark fixture, paired results and exact source are under
 go test -race ./internal/world -count=1 \
   -run '^Test(LoadEntityRegionRecordVersions|EntityRegionsNativeUnpaddedTail|LoadEntityRegionRejectsPartialAuthority)$'
 ```
+
+## Slice — keep new give stacks out of an empty offhand (2026-12-03)
+
+- **Measured** With an empty offhand and 36 full storage slots, Java 26.2 spawned a recipient-owned remainder of five diamonds. With one empty storage slot, it placed the diamonds there. Unchanged Go placed the stack in the offhand in both cases. With a compatible 62-diamond offhand stack and full storage, both servers reached 64 in the live inventory and spawned a recipient-owned remainder of three.
+- **Implemented** Keep the existing merge pass for `/give` and reserve an empty offhand during new-stack placement. The common pickup path retains its existing slot policy.
+- **Pinned** `TestGiveOffhandPlacementParity` verifies the three independent inventory and owner outcomes. The final guard passed against Java 26.2 under race with the overflow and general statistics tests. Five inventory controls also passed under race, including normal pickup order and a typed recipe swap.
+
+The exact baseline, final guard and controls are under
+`/workspace/mcgo-tools/give-offhand.lDiCO8`. The baseline log SHA-256 was
+`e06fd3d114244f2cd6a31e2915de65c0438ae0a49470f8b70b9677264689ff29`.
+The final paired log SHA-256 was
+`f4e19844913d9e6e3911a1e5425f66d1d620d3382ae38278cd0f319f4e587a2c`.
+The compatible case checked the live count directly. Java's last visible
+offhand update still showed 62 through the owner receipt in that capture.
+The successful grant's visual entity count has its own measurement.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestGiveOffhandPlacementParity$'
+```
