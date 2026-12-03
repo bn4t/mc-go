@@ -26900,3 +26900,21 @@ The archive and logs are under
 `/workspace/mcgo-tools/integrated-movement-advancements.fQVPdt`.
 The `verified` receipts manifest SHA-256 is
 `404440ab21faa70919588b0a9eecbc0df42a1e21926b2305491e7bfb8dcbd24f`.
+
+## Verification — sustained enter-block profile comparison (2026-12-03)
+
+All four isolated four-core runs passed in baseline, candidate, candidate,
+baseline order. Each ran 400 ticks over 20.01 seconds and delivered
+3,228 relative movement updates. The clients received 461–465 chunk
+data packets per run, and the runtime recorded zero throttled CPU periods.
+
+The baseline profiles sampled 0.14 and 0.09 seconds in enter-block checks.
+Neither candidate profile sampled that stack. Median total sampled CPU
+was 3.300 seconds before and 3.395 after, with median game-pass p95 of
+3.95 and 4.15 ms and median sustained TPS of 19.989 on both.
+
+The exact `c01f214` archive, identical workload fixture, verified
+enter-block overlay and raw profiles are under
+`/workspace/mcgo-tools/enter-block-profile-ab.iqX6V2/isolated-ab`.
+Results manifest SHA-256
+`a59f6f391b0be4ccfcb0f03055e3af1ddc5389ff4dc818812ef1e507d3fc9b7f`.
