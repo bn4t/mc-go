@@ -25975,3 +25975,9 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(JavaPostBanReconnectInventoryParity|JavaActiveProfileBanParity|JavaActiveIPv4BanParity|JavaActiveWhitelistParity|RCONActiveIPv4BanParity)$'
 ```
+
+## Verification — mixed clients and native player files after retirement changes (2026-12-03)
+
+- The exact `8e90c23` archive passed build, default and tagged vet, and both blackbox compile modes. The archive receipts are under `/workspace/mcgo-tools/integrated-retirement-runtime.J0BqCt`, manifest SHA-256 `2c18dceb3be897f71fcc801605a867cc1cc121cdfb918248aedbf7ba546eaf14`.
+- `TestPlayerDatSaveParity` and `TestColdSelectedSlotNativeSaveParity` passed under race on the same source. Both verify native player-file handoffs in each direction, including the selected hotbar slot and item stack sentinels. The receipts are under `/workspace/mcgo-tools/native-playerfiles-after-retirement.QR9tSS`, manifest SHA-256 `78d3fc166cd157dcffe4ccb340c6830797f67e5b7c9976482e8b739241b2f28b`.
+- Four race-enabled `TestSustainedPlayTCP/mixed=8` runs passed with the same binary in reversed one- and four-core pairs. Each run completed 7,680 operations and 6,144 ordered block deliveries across the 775 and 776 clients. One-core throughput was 565–602 operations per second, with block-edit p99 of 124–133 ms. Four-core throughput was 530–579 operations per second, with block-edit p99 of 110–131 ms. The runtime recorded one throttled CPU period across 1,204 periods. The receipts are under `/workspace/mcgo-tools/sustained-play-after-admin.iiURCG`, manifest SHA-256 `01121a09543ce93b5a153b914b49bfd807542b8c174146057de8bc64d0aa2eed`.
