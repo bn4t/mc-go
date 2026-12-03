@@ -25727,3 +25727,22 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
   -run '^Test(JavaBanlistParity|JavaLoginBanExpiryParity|AdminFilesParity)$'
 ```
+
+## Slice — persist default IPv4 bans created by command (2026-12-03)
+
+- **Measured** With no reason argument, Java 26.2 replies with the default translation, omits the saved `reason` field and sends that translation on the next offline IPv4 Login. An explicitly supplied `Banned by an operator.` stays literal in all three places. Unchanged Go writes that literal for both command forms and then sends it on Login.
+- **Implemented** Carry the optional command reason into the saved ban row. Existing rows with explicit reasons retain their text. The command reply and admission order use their existing paths.
+- **Pinned** `TestJavaBanIPCommandReasonParity` checks both command replies, the saved fields, the first Login Disconnect and EOF on each endpoint. It passed under race alongside the saved-reason matrix and admin-file controls.
+
+The strict baseline and candidate receipts are under
+`/workspace/mcgo-tools/java-ban-ip-command-reason.L5JCO5/strict-receipt.uheO1V`,
+manifest SHA-256 `14e50980e8a5eda3d9841f9994395acaa64880ee99e36ec4b8ce0d31df6b2b7b`.
+The command case covers a separate client address. The active Play kick
+component and Configuration-stage checks have their own boundaries.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^Test(JavaBanIPCommandReasonParity|OfflineJavaIPv4BanReasonParity|AdminFilesParity)$'
+```

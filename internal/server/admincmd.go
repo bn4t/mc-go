@@ -237,11 +237,12 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		return errTokenEnd("command.unknown.command", 0)
 	}
 	ip := args[0]
-	reason := translatable("multiplayer.disconnect.banned.reason.default")
+	reason := translatable(defaultProfileBanTranslation)
 	var reasonArg any = reason
-	reasonText := "Banned by an operator."
+	var persistedReason *string
 	if len(args) > 1 {
-		reasonText = strings.Join(args[1:], " ")
+		reasonText := strings.Join(args[1:], " ")
+		persistedReason = &reasonText
 		reasonArg = reasonText
 	}
 	// The target is either a literal address or a player to resolve to
@@ -256,7 +257,7 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	s.banMu.Lock()
 	_, dup := s.bannedIPs[ip]
 	if !dup {
-		s.ipBanListAdd(ip, reasonText, player)
+		s.ipBanListAdd(ip, persistedReason, player)
 	}
 	s.banMu.Unlock()
 	if dup {

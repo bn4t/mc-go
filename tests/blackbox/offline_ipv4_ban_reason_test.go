@@ -140,6 +140,14 @@ func ipv4ReasonRecords(t *testing.T, body []byte) map[string]map[string]string {
 
 func checkOfflineIPv4LoginReason(t *testing.T, addr, host, name string, argument any) {
 	t.Helper()
+	got := readOfflineIPv4LoginReason(t, addr, host, name)
+	if !reflect.DeepEqual(got, argument) {
+		t.Errorf("IP-ban Login reason argument = %#v, want %#v", got, argument)
+	}
+}
+
+func readOfflineIPv4LoginReason(t *testing.T, addr, host, name string) any {
+	t.Helper()
 	source := net.ParseIP(host)
 	dialer := net.Dialer{Timeout: 10 * time.Second, LocalAddr: &net.TCPAddr{IP: source}}
 	conn, err := dialer.Dial("tcp4", addr)
@@ -173,13 +181,14 @@ func checkOfflineIPv4LoginReason(t *testing.T, addr, host, name string, argument
 	if err != nil || r.Remaining() != 0 || json.Unmarshal([]byte(body), &root) != nil {
 		t.Fatalf("invalid IP-ban Login Disconnect %q: %v", body, err)
 	}
-	want := map[string]any{"translate": "multiplayer.disconnect.banned_ip.reason", "with": []any{argument}}
-	if !reflect.DeepEqual(root, want) {
-		t.Errorf("IP-ban Login Disconnect = %s, want %v", body, want)
+	args, ok := root["with"].([]any)
+	if len(root) != 2 || root["translate"] != "multiplayer.disconnect.banned_ip.reason" || !ok || len(args) != 1 {
+		t.Fatalf("unexpected IP-ban Login Disconnect = %s", body)
 	}
 	next, err := reader.ReadPacket()
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("after Login Disconnect packet %#x, error %v, want EOF", next.ID, err)
 	}
 	t.Logf("source=%s first Login Disconnect id=%#x body=%x JSON=%s then EOF", source, first.ID, first.Data, body)
+	return args[0]
 }

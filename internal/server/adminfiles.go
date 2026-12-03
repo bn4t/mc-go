@@ -323,7 +323,7 @@ func (s *Server) saveBanList() {
 	s.writeAdminFile("banned-players.json", out)
 }
 
-func (s *Server) ipBanListAdd(ip, reason, source string) {
+func (s *Server) ipBanListAdd(ip string, reason *string, source string) {
 	for _, e := range s.ipBansList {
 		if e.IP == ip {
 			return
@@ -334,7 +334,7 @@ func (s *Server) ipBanListAdd(ip, reason, source string) {
 		Created: adminStamp(time.Now()),
 		Source:  source,
 		Expires: "forever",
-		Reason:  &reason,
+		Reason:  reason,
 	})
 	s.saveIPBanList()
 }
