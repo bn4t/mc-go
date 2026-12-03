@@ -548,7 +548,7 @@ func moveNoCollision(b world.Block) bool {
 }
 
 func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGround bool) {
-	if s.GameMode == GameModeSpectator || sess.riding.Load() != 0 {
+	if sess.riding.Load() != 0 {
 		return
 	}
 	dx, dy, dz := x-ox, y-oy, z-oz
@@ -569,10 +569,9 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 	} else {
 		sess.swimming = sess.sprinting && eyeName == "water" && feetName == "water"
 	}
-	// causeFoodExhaustion is gated by invulnerable in vanilla —
-	// creative and spectator never accumulate exhaustion; spectator
-	// already returned above.
-	exhaust := s.GameMode != GameModeCreative
+	// Invulnerable players still earn movement stats.
+	mode := sess.mode()
+	exhaust := mode != GameModeCreative && mode != GameModeSpectator
 	switch {
 	case sess.swimming:
 		sess.addCustomStat("swim_one_cm", cm3)

@@ -695,6 +695,8 @@ vertical jump impulse. Protocol 776 observers receive Set Entity Motion
 followed by the absolute airborne pose with the same velocity. Owner entity
 queries expose that motion until another pose or a replacement velocity
 takes ownership. Client movement continues to supply the player's position.
+Movement counters follow the accepted movement, including Spectator
+movement. Creative and Spectator players accrue zero movement exhaustion.
 
 Movement reevaluation still visits all entities for one moving player. It
 now builds a pass-local lookup from entity ID to live player session once,

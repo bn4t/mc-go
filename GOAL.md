@@ -143,6 +143,8 @@ the documentation in the same change as the behavior it describes.
       head rotation on accepted grounded protocol 776 player moves.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion and observer velocity order on ordinary supported takeoffs.
+      `TestActorMovementStatsParity` checks actor-mode movement exhaustion and
+      distance counters against contrasting world defaults.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
@@ -26830,3 +26832,16 @@ under race on the same source, with receipts under
 `b52114c71ff9a263f4acb5881dd48779188584a1f63c97f6379332fc1aef9fb8`.
 Resting gravity, sprint impulses, jump modifiers
 from effects and blocks, and broader airborne tracking remain open.
+
+## Slice — use the moving player's mode for movement exhaustion (2026-12-03)
+
+- **Measured** Java 26.2 reported the exact 50 cm sprint stat and `0.049999997` exhaustion for a Survival actor in either a Survival or Spectator-default world. It counted the same Creative sprint and a Spectator walk with zero additional exhaustion. Go charged the Creative actor in a Survival-default world and suppressed the Survival actor's sprint stat and exhaustion in a Spectator-default world.
+- **Implemented** Use the moving player's own mode for the exhaustion gate. Continue ordinary movement accounting for all accepted modes and retain the passenger exclusion.
+- **Pinned** `TestActorMovementStatsParity` checks exact movement rows and binary32 exhaustion values with a transaction-matched owner pose on both endpoints. The exhaustion-threshold and Peaceful food controls also passed under race. The separate older `TestMoveStatParity` passed its Java leg and failed on Go while waiting for a Statistics packet. Its shared helper supplied no indication of which request timed out.
+
+The exact `c01f214` baseline is under
+`/workspace/mcgo-tools/actor-movement-mode-baseline.K7iOsq`, manifest
+SHA-256 `9be0914986fd6dbafab151156b5fdb739ec8cd3c87fa5ccaaa224699459ca47b`.
+The exact `36a0a7e` candidate and verified overlays are under
+`/workspace/mcgo-tools/actor-move-and-misc-candidate.ung6cG`, manifest
+SHA-256 `52efb31e0986b4ae74329c703793c23fe570a6cf6d40f39cf99cd9501f5d3ed4`.
