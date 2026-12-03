@@ -1,12 +1,17 @@
 package blackbox
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -17,9 +22,15 @@ import (
 // world seed, profiler timings, jfr filenames and dice rolls differ
 // per run and are normalized out.
 func TestMiscParity(t *testing.T) {
+	// An external target supplies its own writable save location.
+	var configure func(*server.Server)
+	if os.Getenv(targetProp) == "" {
+		path := filepath.Join(t.TempDir(), "world.json")
+		configure = func(s *server.Server) { s.WorldPath = path }
+	}
 	targets := requireBlackboxFiles(t, nil, map[string]string{
 		"ops.json": opsJSONFor("P"),
-	}, nil)
+	}, configure)
 	defer targets.cleanup()
 
 	cmds := []string{
@@ -94,13 +105,6 @@ func TestMiscParity(t *testing.T) {
 		`transfer localhost x @s`,
 	}
 
-	keep := func(line string) bool {
-		return strings.HasPrefix(line, "0x81:") ||
-			strings.HasPrefix(line, "0x85:") ||
-			strings.HasPrefix(line, "0x86:") ||
-			strings.HasPrefix(line, "0x4c:") ||
-			strings.HasPrefix(line, "0x5d:")
-	}
 	jfrRe := regexp.MustCompile(`debug/server-\d{4}-\d{2}-\d{2}-\d{6}\.jfr`)
 	numRe := regexp.MustCompile(`"(-?\d+\.?\d*)"|i\(-?\d+\)`)
 	seedRe := regexp.MustCompile(`"(-?\d+)"`)
@@ -122,42 +126,94 @@ func TestMiscParity(t *testing.T) {
 		return line
 	}
 
-	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+	ids := server.LatestVersion().IDs
+	run := func(leg, addr string) [][]string {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+		defer cancel()
+		c := compactSaveOpen(t, ctx, addr, 776, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		var out [][]string
+		ready, cancelReady := context.WithTimeout(ctx, 30*time.Second)
+		err := compactSaveFence(ready, c, "misc-ready", nil)
+		cancelReady()
+		if err != nil {
+			t.Fatalf("%s command-stream readiness: %v", leg, err)
+		}
+		out := make([][]string, 0, len(cmds))
 		for i, cmd := range cmds {
-			sink.take()
-			t.Logf("send %d %q", i, cmd)
-			sendCommand(t, pw, cmd)
-			time.Sleep(500 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if tree, ok := componentTree(line, true); ok {
-					if strings.Contains(tree, "commands.perf.reportSaved") {
-						continue
+			t.Logf("%s send %d %q", leg, i, cmd)
+			if err := c.Command(cmd); err != nil {
+				t.Fatalf("%s command %q: %v", leg, cmd, err)
+			}
+			var evs, reloadPackets []string
+			seenReload := make(map[int32]bool)
+			replies := make(map[string]bool)
+			observe := func(p conformance.Packet) {
+				switch p.ID {
+				case server.IDPlaySystemChatCB:
+					line := fmt.Sprintf("%#x:%s", p.ID, p.Data)
+					if key, _, ok := componentArgs(line); ok {
+						if key == "commands.perf.reportSaved" {
+							return
+						}
+						replies[key] = true
 					}
-					evs = append(evs, "chat "+maskUUID(mask(tree)))
-				} else if keep(line) {
-					// The tag/recipe bodies reload sends iterate the
-					// registries in a nondeterministic order, so only
-					// the id and length are pinned.
-					i := strings.Index(line, ":")
-					evs = append(evs, "pkt "+line[:i]+": len "+strconv.Itoa(len(line)-i-1))
+					if tree, ok := componentTree(line, true); ok {
+						evs = append(evs, "chat "+maskUUID(mask(tree)))
+					}
+				case ids.PlayUpdateTags, ids.PlayUpdateRecipes, server.IDPlayRecipeBookSet:
+					// Reload sends these bodies after resource application.
+					// Registry entry order varies across runs. Compare the
+					// packet sequence, IDs and lengths.
+					seenReload[p.ID] = true
+					reloadPackets = append(reloadPackets, fmt.Sprintf("pkt %#x: len %d", p.ID, len(p.Data)))
+				case ids.PlayTransfer, ids.PlaySetCamera:
+					evs = append(evs, fmt.Sprintf("pkt %#x: len %d", p.ID, len(p.Data)))
 				}
 			}
-			out = append(out, evs)
+			complete := func() bool {
+				switch cmd {
+				case "reload":
+					return replies["commands.reload.success"] && len(seenReload) == 3
+				case "perf stop":
+					return replies["commands.perf.stopped"] || replies["commands.perf.notRunning"]
+				default:
+					return true
+				}
+			}
+			commandCtx, cancelCommand := context.WithTimeout(ctx, 30*time.Second)
+			if !complete() {
+				_, err := c.WaitPacket(commandCtx, func(p conformance.Packet) bool {
+					observe(p)
+					return complete()
+				})
+				if err != nil {
+					cancelCommand()
+					t.Fatalf("%s %q completion: %v (replies %v, reload packets %v)", leg, cmd, err, evs, reloadPackets)
+				}
+			}
+			if err := compactSaveFence(commandCtx, c, "misc-command-"+strconv.Itoa(i), observe); err != nil {
+				cancelCommand()
+				t.Fatalf("%s %q command receipt: %v", leg, cmd, err)
+			}
+			if cmd == "perf start" && replies["commands.perf.started"] {
+				// Java installs the metrics recorder on a subsequent server
+				// tick. Observe a live time update after the activation reply.
+				if _, err := c.WaitPacket(commandCtx, func(p conformance.Packet) bool {
+					observe(p)
+					return p.ID == server.IDPlayUpdateTime
+				}); err != nil {
+					cancelCommand()
+					t.Fatalf("%s %q activation tick: %v", leg, cmd, err)
+				}
+			}
+			cancelCommand()
+			out = append(out, append(evs, reloadPackets...))
 		}
 		return out
 	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
+	want := run("vanilla", targets.vanilla)
+	got := run("mc-go", targets.mcgo)
 	for i, cmd := range cmds {
 		if len(want[i]) != len(got[i]) {
 			t.Errorf("cmd %q: vanilla %v\n  mc-go %v", cmd, want[i], got[i])

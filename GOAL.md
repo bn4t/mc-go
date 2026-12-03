@@ -26845,3 +26845,9 @@ SHA-256 `9be0914986fd6dbafab151156b5fdb739ec8cd3c87fa5ccaaa224699459ca47b`.
 The exact `36a0a7e` candidate and verified overlays are under
 `/workspace/mcgo-tools/actor-move-and-misc-candidate.ung6cG`, manifest
 SHA-256 `52efb31e0986b4ae74329c703793c23fe570a6cf6d40f39cf99cd9501f5d3ed4`.
+
+## Slice — attribute miscellaneous command replies to their requests (2026-12-03)
+
+- **Measured** The older `TestMiscParity` grouped Go's delayed opening command replies into a later request and attributed Java's asynchronous reload packets to the next command. Its in-process Go boot also lacked a save path, so the save commands could only fail.
+- **Implemented** Open the tested Play connection with the existing readiness probe. Fence each command with an addressed receipt on the same stream and wait for the specific asynchronous reload and profiling replies. Provide a temporary world file for the local Go boot.
+- **Pinned** The same command sequence and normalized reply and packet checks passed against both endpoints under race. The exact verified fixture is in the `36a0a7e` candidate under `/workspace/mcgo-tools/actor-move-and-misc-candidate.ung6cG`, manifest SHA-256 `52efb31e0986b4ae74329c703793c23fe570a6cf6d40f39cf99cd9501f5d3ed4`.
