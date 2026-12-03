@@ -681,7 +681,7 @@ func (s *Server) untrack(sess *Session) {
 		return
 	}
 	s.sessions.Delete(sess.id)
-	if sess.reconfiguration.Load() == nil {
+	if sess.disconnectSnapshot == nil && sess.reconfiguration.Load() == nil {
 		s.releasePlayerWorldLinksOwned(sess)
 	}
 	name := sess.getName()
@@ -708,44 +708,48 @@ func (s *Server) releasePlayerWorldLinksOwned(sess *Session) {
 	s.releaseSignEdits(sess)
 }
 
+// snapshotDisconnectedPlayerOwned remembers the disconnected player's state
+// for the next join and returns it for file persistence.
+func (s *Server) snapshotDisconnectedPlayerOwned(sess *Session, name string) playerPersist {
+	if reentry := sess.reconfiguration.Load(); reentry != nil {
+		// A body that failed to return from Configuration cannot replace
+		// the already remembered state of the held player.
+		return reentry.saved
+	}
+	sess.addCustomStat("leave_game", 1)
+	p := snapshotPlayer(sess)
+	// A replaced connection may tear down after its successor is admitted.
+	if !sess.replacement && !sess.persistenceSuperseded {
+		s.savedPlayersMu.Lock()
+		s.rememberPlayerLocked(name, p)
+		s.savedPlayersMu.Unlock()
+	}
+	return p
+}
+
 func (s *Server) saveDisconnectedPlayerOwned(sess *Session, name string) {
-	// Persist the leaving player's state so a reconnect resumes it —
-	// in memory always, to disk when a data path is configured. A
-	// vanilla-layout world writes the player's .dat here, the same file
-	// vanilla's PlayerList.save touches on disconnect.
-	if sess.playerRecord.admitted {
-		var p playerPersist
-		if reentry := sess.reconfiguration.Load(); reentry != nil {
-			// The held cut already owns remembered state. A failed rejoin
-			// may have created an unpublished body that cannot replace it.
-			p = reentry.saved
-		} else {
-			sess.addCustomStat("leave_game", 1)
-			p = snapshotPlayer(sess)
-			// A successfully replaced incarnation may tear down after its successor
-			// has saved newer state. A retired kick/rejoin predecessor is superseded
-			// too: remembered state feeds later JSON and native snapshots.
-			if !sess.replacement && !sess.persistenceSuperseded {
-				s.savedPlayersMu.Lock()
-				s.rememberPlayerLocked(name, p)
-				s.savedPlayersMu.Unlock()
-			}
+	if !sess.playerRecord.admitted {
+		return
+	}
+	p := sess.disconnectSnapshot
+	if p == nil {
+		snapshot := s.snapshotDisconnectedPlayerOwned(sess, name)
+		p = &snapshot
+	}
+	if s.dataPath() != "" {
+		if err := s.saveServerDataOwned(); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
-		if s.dataPath() != "" {
-			if err := s.saveServerDataOwned(); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
+	}
+	// A newer admitted Java incarnation owns this UUID's native files.
+	// Its authority survives retirement: late transport cleanup must not
+	// overwrite its inventory, statistics or advancements after it leaves.
+	if !sess.replacement && !sess.persistenceSuperseded {
+		if err := s.savePlayerFile(*p); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
-		// A newer admitted Java incarnation owns this UUID's native files.
-		// Its authority survives retirement: late transport cleanup must not
-		// overwrite its inventory, statistics or advancements after it leaves.
-		if !sess.replacement && !sess.persistenceSuperseded {
-			if err := s.savePlayerFile(p); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
-			if err := s.savePlayerMetaFile(p); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
+		if err := s.savePlayerMetaFile(*p); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
 	}
 }

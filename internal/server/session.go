@@ -522,9 +522,11 @@ type Session struct {
 	// answered-closed — so name lookups stop resolving it before the
 	// socket finishes tearing down.
 	closing atomic.Bool
-	// The transport teardown may follow an earlier core retirement (kick or
-	// replacement), but its menus/persistence/stat cleanup must run once.
+	// untracked guards the deferred transport cleanup.
 	untracked atomic.Bool
+	// disconnectSnapshot is simulation-owned and captures Play state
+	// when retirement precedes the end of the TCP drain.
+	disconnectSnapshot *playerPersist
 	// persistenceSuperseded is simulation-owned and sticky: a later admitted
 	// Java session owns this UUID's remembered/native state, even after leaving.
 	persistenceSuperseded bool

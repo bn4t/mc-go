@@ -1563,7 +1563,9 @@ half-closes TCP output after the packet, and the read deadline bounds
 transport cleanup while pending input drains. Profile and IPv4 bans use the
 same disconnect path. Player-issued bans queue their feedback before
 the terminal packet, and roster retirement finishes in the command's
-simulation action. Socket teardown proceeds on the connection.
+simulation action. The owner releases world links and remembers the
+retired player's state in that action. TCP teardown later persists the
+capture under the same incarnation checks as an ordinary disconnect.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks

@@ -16,7 +16,15 @@ type PlayerTeleport = event.PlayerTeleport
 
 func (s *Server) disconnectPlayOwned(sess *Session, reason component, retirementReason string) {
 	sess.disconnectPlayAfterWrite(reason)
+	admitted := sess.playerRecord.admitted
+	if admitted && sess.reconfiguration.Load() == nil {
+		s.releasePlayerWorldLinksOwned(sess)
+	}
 	s.retirePlayerOwned(&sess.playerRecord, retirementReason)
+	if admitted {
+		snapshot := s.snapshotDisconnectedPlayerOwned(sess, sess.getName())
+		sess.disconnectSnapshot = &snapshot
+	}
 }
 
 // KickPlayer disconnects a live player with a plain-text reason.
