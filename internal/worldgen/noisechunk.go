@@ -50,13 +50,22 @@ type NoiseChunk struct {
 	psl                                map[[2]int32]int32
 	aq                                 *aquifer
 	beard                              func(x, y, z int32) float64
+	sampleCtx                          Ctx
 	// lazyCell computes cache_all_in_cell values on demand instead of
 	// filling the whole cell (single-column height queries).
 	lazyCell bool
 }
 
+// ctx returns a borrowed context valid until the next call on this chunk.
 func (nc *NoiseChunk) ctx() *Ctx {
-	return &Ctx{X: nc.cellStartX + nc.inCellX, Y: nc.cellStartY + nc.inCellY, Z: nc.cellStartZ + nc.inCellZ, nc: nc, inChunk: true}
+	nc.sampleCtx = Ctx{
+		X:       nc.cellStartX + nc.inCellX,
+		Y:       nc.cellStartY + nc.inCellY,
+		Z:       nc.cellStartZ + nc.inCellZ,
+		nc:      nc,
+		inChunk: true,
+	}
+	return &nc.sampleCtx
 }
 
 func quartFromBlock(v int32) int32 { return v >> 2 }

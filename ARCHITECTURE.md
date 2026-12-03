@@ -52,6 +52,8 @@ neighboring columns. Each start computes and publishes its bounds once, so
 the workers can share the immutable result while generating separate columns.
 Prefetch returns after its cache scan when every requested column is either
 resident or pruned, before allocating the worker queue.
+Each noise chunk reuses its sampling context for synchronous density
+evaluation. Concurrent columns use separate chunks and contexts.
 
 Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or

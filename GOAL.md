@@ -24311,3 +24311,52 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   go test -race ./tests/blackbox -count=1 -timeout=6m \
   -run '^Test(CommandTransferHandoffParity|TransferHandshakeParity)$'
 ```
+
+## Slice — reuse the noise sampling context per column (2026-12-03)
+
+- **Measured** Six fresh pairs compared `928d9244b982f14104e7ff6cc8d95475fb2d2099` with context reuse on Go 1.27.3 and the four-CPU AMD EPYC 9V74 host. Compiler escape diagnostics showed a heap allocation at all three hot sample sites in the baseline. Each operation fills the same four seed-12345 Overworld columns used by the normal cold-join fixture. Revision and core order reversed between pairs.
+- **Implemented** Reuse one context per noise chunk across synchronous samples. Each sampling call sets the position, owner and interpolation flag. Nested surface and aquifer probes use their own contexts. Noise chunks remain private to their generating worker.
+- **Pinned** Noise and terrain goldens passed on both variants. All 393,216 cells and 29 ordered fluid marks matched across revisions and between concurrent and serial generation.
+
+The candidate was faster in 22 of 24 pairs, including every parallel pair.
+Medians below are per operation, which fills all four columns.
+
+| Workload | Cores | Baseline time (ms) | Candidate time (ms) | Baseline allocations | Candidate allocations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial | 1 | 63.027 | 57.794 | 831,691 | 6,059 |
+| Serial | 4 | 63.653 | 58.667 | 831,691 | 6,059 |
+| Parallel | 1 | 62.870 | 55.849 | 831,691 | 6,059 |
+| Parallel | 4 | 19.450 | 15.396 | 831,692 | 6,059 |
+
+Allocation fell from about 27.205 MB to 0.785 MB per operation.
+The timing covers noise fill. The ordered column receipt SHA-256 was
+`f76531e0369bc007316672a3f76e3052b8b291f28c11951f1557a079d1f2216f`.
+The candidate source SHA-256 was
+`41a28fcdf18ba727e7e064106fc34895da08dce674aa98cb146f89a8c0644b67`.
+The timing manifest and summary SHA-256 values were
+`06aa56ef72ead20eaccc4e662500986374a18251d4531ee0835e34fb00227dab` and
+`e9829476032881a319724a2b1cd0252ac922b96c491342cef253265e660ab077`.
+The archive, compiler diagnostics and raw pairs are under
+`/workspace/mcgo-tools/noise-ctx-reuse.eJhdM2`.
+The repository fixture keeps the benchmark construction and checks the
+captured receipt digest directly.
+
+The integrated snapshot passed build, vet, both blackbox compile modes
+and four worldgen race checks. The four-client generated cold join matched
+all 196 bodies against the warm reference and kept its previous combined
+digest. The integrated receipt manifest SHA-256 was
+`d7045d2558d48dccb23ffa37b7ed61c0962c267b39571bf2fe09cb30b4a6c965`.
+
+Export the baseline and copy the same
+`internal/worldgen/noise_fill_bench_test.go` into that tree. Build each
+benchmark before timing. Alternate revision order and reverse core order in
+every second pair.
+
+```sh
+go test -race ./internal/worldgen -count=1 \
+  -run '^Test(NoiseGolden|NoiseFillConcurrentGolden|TerrainGolden)$'
+bench_bin="$(mktemp -d)/worldgen.test"
+go test -buildvcs=false -c -o "$bench_bin" ./internal/worldgen
+GOMAXPROCS=4 "$bench_bin" -test.run '^$' -test.bench '^BenchmarkNoiseFillColdColumns$' \
+  -test.cpu 1,4 -test.benchtime 500ms -test.benchmem -test.count=1 -test.timeout=2m
+```
