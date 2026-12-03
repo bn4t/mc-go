@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"testing"
@@ -198,6 +199,98 @@ func TestOutboundCompressionFIFOAndFlush(t *testing.T) {
 	case <-flushed:
 	case <-time.After(time.Second):
 		t.Fatal("flush did not observe completed writes")
+	}
+}
+
+func TestOutboundPlayDisconnectSealsQueue(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.OutboundPacketLimit = 2
+	sess, client := outboundPipe(t, s, false)
+	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var pong protocol.Buffer
+	pong.Long(42)
+	if err := sess.writePlayOnly(IDPlayPongResponseCB, pong.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	reason := translatable(notWhitelistedTranslation)
+	sess.disconnectPlayAfterWrite(reason)
+	if phase := sess.state.Load(); phase != stateDisconnecting || !sess.gone() {
+		t.Fatalf("session after admitting disconnect is in state %d, want disconnecting", phase)
+	}
+	if err := sess.writePlayOnly(IDPlayPongResponseCB, pong.Bytes()); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("queue admission after terminal packet returned %v", err)
+	}
+	sess.wg.Add(1)
+	go sess.writeLoop()
+	reader := protocol.NewReader(client)
+	for _, want := range []protocol.Packet{
+		{ID: IDPlayPongResponseCB, Data: pong.Bytes()},
+		{ID: sess.ids().PlayDisconnect, Data: reason.content()},
+	} {
+		got, err := reader.ReadPacket()
+		if err != nil || got.ID != want.ID || !bytes.Equal(got.Data, want.Data) {
+			t.Fatalf("packet = %#v, %v, want %#v", got, err, want)
+		}
+	}
+	if next, err := reader.ReadPacket(); !errors.Is(err, io.EOF) {
+		t.Fatalf("after disconnect: packet %#v, error %v, want EOF", next, err)
+	}
+	sess.wg.Wait()
+	if packets, size := outboundPending(sess); packets != 0 || size != 0 {
+		t.Fatalf("closed writer retains %d packets and %d bytes", packets, size)
+	}
+}
+
+func TestOutboundTCPFlushesTerminalWithUnreadInput(t *testing.T) {
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	client, err := net.DialTCP("tcp4", nil, listener.Addr().(*net.TCPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	conn, err := listener.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{conn: conn, pw: protocol.NewWriter(conn), done: make(chan struct{}), ver: LatestVersion()}
+	sess.initOutbound()
+	sess.state.Store(StatePlay)
+	sess.wg.Add(1)
+	go sess.writeLoop()
+	defer func() {
+		sess.closeQueue()
+		sess.wg.Wait()
+	}()
+
+	input := []byte{1, 2, 3}
+	if _, err := client.Write(input); err != nil {
+		t.Fatal(err)
+	}
+	reason := translatable(notWhitelistedTranslation)
+	sess.disconnectPlayAfterWrite(reason)
+	reader := protocol.NewReader(client)
+	got, err := reader.ReadPacket()
+	if err != nil || got.ID != sess.ids().PlayDisconnect || !bytes.Equal(got.Data, reason.content()) {
+		t.Fatalf("terminal packet = %#v, %v", got, err)
+	}
+	if next, err := reader.ReadPacket(); !errors.Is(err, io.EOF) {
+		t.Fatalf("after terminal packet: packet %#v, error %v, want EOF", next, err)
+	}
+	sess.wg.Wait()
+	unread := make([]byte, len(input))
+	if _, err := io.ReadFull(conn, unread); err != nil || !bytes.Equal(unread, input) {
+		t.Fatalf("reader could not drain pending input %x: %v", unread, err)
 	}
 }
 

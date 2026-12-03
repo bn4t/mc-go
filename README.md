@@ -487,7 +487,7 @@ precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
 `motd`, `max-players`, `enable-status`, `hide-online-players`, `online-mode`, `accepts-transfers`,
-`network-compression-threshold`, `white-list`,
+`network-compression-threshold`, `white-list`, `enforce-whitelist`,
 `gamemode`, `difficulty`, the view/simulation distances,
 `region-file-compression` (deflate/none/lz4 region record codec),
 RCON and query come from the file. Worlds mc-go saves under any of the
@@ -629,7 +629,10 @@ capacity in that order. Offline 26.2 IPv4 refusals use literal custom text
 or the translated default when the saved ban omits its reason. The
 `ban-ip` command omits the saved reason when called without one. A player
 or RCON operator issuing `ban-ip` on a connected address sends the
-address-banned Play Disconnect to the affected connections.
+address-banned Play Disconnect to the affected connections. With
+`enforce-whitelist=true`, enabling or reloading the whitelist or removing
+an entry disconnects connected Play players absent from the current list,
+including unlisted operators.
 
 An operator entry with `bypassesPlayerLimit: true` in `ops.json` can exceed
 the configured limit during ordinary Java Login, Login after an enabled

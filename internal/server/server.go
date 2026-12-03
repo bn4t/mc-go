@@ -153,6 +153,9 @@ type Server struct {
 	// world directory's base name, which is how vanilla names it.
 	LevelName string
 
+	// EnforceWhitelist reapplies whitelist admission to connected Java
+	// players when the active list is enabled, narrowed or reloaded.
+	EnforceWhitelist bool
 	// whitelistOn gates admissions. whitelistConfigMu serializes changes
 	// to the flag and its optional backing configuration.
 	whitelistOn         atomic.Bool

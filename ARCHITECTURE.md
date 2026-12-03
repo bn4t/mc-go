@@ -1555,7 +1555,12 @@ The server rebuilds its membership indexes from the persisted whitelist
 rows whenever they change. Startup reads `white-list` from the configured
 properties. The whitelist commands serialize flag changes and write the
 configured file when one is present. A file write failure leaves the live
-admission change in effect.
+admission change in effect. With enforcement enabled, successful enable,
+remove and reload commands check active Java Play membership. The
+simulation owner retires unlisted connections from the roster. Each
+connection's terminal packet seals its outbound queue. The writer
+half-closes TCP output after the packet, and the read deadline bounds
+transport cleanup while pending input drains.
 Ordinary Login, enabled Transfer and held Configuration return share the
 configured operator exception. At capacity, an online Login can proceed to
 authentication when an exception exists. The simulation owner checks

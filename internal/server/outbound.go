@@ -79,9 +79,17 @@ func (sess *Session) writePlayOnly(id int32, data []byte) error {
 	return sess.enqueue(sendPkt{id: id, data: data, charge: int64(len(data) + protocol.VarIntLen(id)), playOnly: true})
 }
 
+func (sess *Session) disconnectPlayAfterWrite(reason component) {
+	id, data := sess.ids().PlayDisconnect, reason.content()
+	_ = sess.enqueue(sendPkt{
+		id: id, data: data, charge: int64(len(data) + protocol.VarIntLen(id)),
+		playOnly: true, closeAfter: true,
+	})
+}
+
 func (sess *Session) enqueue(pkt sendPkt) error {
 	sess.outMu.Lock()
-	if pkt.playOnly && sess.state.Load() != StatePlay {
+	if sess.outTerminal || pkt.playOnly && sess.state.Load() != StatePlay {
 		sess.outMu.Unlock()
 		return net.ErrClosed
 	}
@@ -103,6 +111,11 @@ func (sess *Session) enqueue(pkt sendPkt) error {
 		case sess.sendCh <- pkt:
 			sess.outPackets++
 			sess.outBytes += pkt.charge
+			if pkt.closeAfter {
+				sess.outTerminal = true
+				sess.state.Store(stateDisconnecting)
+				sess.closing.Store(true)
+			}
 			sess.outMu.Unlock()
 			return nil
 		default:
@@ -143,7 +156,11 @@ func (sess *Session) retireOutbound(pkt sendPkt) {
 // payloads; a write error also closes the connection to wake its read loop.
 func (sess *Session) writeLoop() {
 	defer sess.wg.Done()
+	var halfClosed bool
 	defer func() {
+		if halfClosed {
+			return
+		}
 		sess.closeQueue()
 		for {
 			select {
@@ -168,8 +185,29 @@ func (sess *Session) writeLoop() {
 			if !sess.applyOne(pkt) {
 				return
 			}
+			if pkt.closeAfter {
+				halfClosed = sess.finishTerminalWrite()
+				return
+			}
 		}
 	}
+}
+
+// Closing the whole TCP connection with unread input can reset the stream.
+// Send the write-side EOF first and bound the reader's wait for the peer.
+func (sess *Session) finishTerminalWrite() bool {
+	conn, ok := sess.conn.(interface{ CloseWrite() error })
+	if !ok {
+		return false
+	}
+	timeout := sess.writeTimeout
+	if timeout <= 0 {
+		timeout = defaultWriteTimeout
+	}
+	if err := sess.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		return false
+	}
+	return conn.CloseWrite() == nil
 }
 
 func (sess *Session) applyOne(pkt sendPkt) bool {

@@ -511,6 +511,7 @@ type Session struct {
 	outMu          sync.Mutex
 	outPackets     int
 	outBytes       int64
+	outTerminal    bool
 	outPacketLimit int
 	outByteLimit   int64
 	writeTimeout   time.Duration
@@ -547,6 +548,8 @@ type sendPkt struct {
 	writtenAt chan<- time.Time
 	// playOnly guards asynchronous producers at the outbound phase boundary.
 	playOnly bool
+	// closeAfter ends the connection when the terminal packet is written.
+	closeAfter bool
 }
 
 // loadedGraceTicks is how long the real server waits for a client's

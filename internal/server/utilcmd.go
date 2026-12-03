@@ -22,7 +22,7 @@ func (s *Server) registerUtilCommands() {
 		return s.runList(args)
 	})
 	s.registerComponentCommand("whitelist", func(player string, args []string) reply {
-		return s.runWhitelist(args)
+		return s.runWhitelist(player, args)
 	})
 	s.registerComponentCommand("banlist", func(player string, args []string) reply {
 		return s.runBanlist(args)
@@ -167,11 +167,10 @@ func (s *Server) runList(args []string) reply {
 // runWhitelist implements /whitelist on|off|add <name>|remove <name>|
 // list|reload. on/off and the name ops each have their own
 // already/failed keys; none of them broadcast to the other operators.
-func (s *Server) runWhitelist(args []string) reply {
+func (s *Server) runWhitelist(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
-	var key string
 	switch args[0] {
 	case "on", "off":
 		if len(args) > 1 {
@@ -185,10 +184,9 @@ func (s *Server) runWhitelist(args []string) reply {
 			return componentReply(commandError("commands.whitelist.alreadyOff"))
 		}
 		if on {
-			key = "commands.whitelist.enabled"
-		} else {
-			key = "commands.whitelist.disabled"
+			return s.enforceActiveWhitelistOwned(player, opsEchoReply(translatable("commands.whitelist.enabled")))
 		}
+		return opsEchoReply(translatable("commands.whitelist.disabled"))
 	case "list":
 		s.banMu.Lock()
 		names := make([]string, 0, len(s.whitelisted))
@@ -208,6 +206,9 @@ func (s *Server) runWhitelist(args []string) reply {
 	case "add", "remove":
 		if len(args) < 2 {
 			return errTokenEnd("command.unknown.command", 2)
+		}
+		if len(args) > 2 {
+			return errToken("command.unknown.argument", 3)
 		}
 		name := args[1]
 		if sess := s.findSessionByName(name); sess != nil {
@@ -230,17 +231,16 @@ func (s *Server) runWhitelist(args []string) reply {
 		if !has {
 			return componentReply(commandError("commands.whitelist.remove.failed"))
 		}
-		return opsEchoReply(translatable("commands.whitelist.remove.success", name))
+		return s.enforceActiveWhitelistOwned(player, opsEchoReply(translatable("commands.whitelist.remove.success", name)))
 	case "reload":
+		if len(args) > 1 {
+			return errToken("command.unknown.argument", 2)
+		}
 		s.reloadWhitelist()
-		key = "commands.whitelist.reloaded"
+		return s.enforceActiveWhitelistOwned(player, opsEchoReply(translatable("commands.whitelist.reloaded")))
 	default:
 		return errToken("command.unknown.argument", 1)
 	}
-	if len(args) > 1 {
-		return errToken("command.unknown.argument", 2)
-	}
-	return opsEchoReply(translatable(key))
 }
 
 // runBanlist snapshots the current ban rows without pruning them.

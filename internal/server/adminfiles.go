@@ -408,15 +408,7 @@ func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 	profile := p.profile()
 	id := DashUUID(profile.UUID)
 	matchUUID := p.java != nil && s.usesOfflineUUIDAdmission(p.java.ver.Protocol)
-	s.banMu.Lock()
-	var listed bool
-	if matchUUID {
-		_, listed = s.whitelistedUUIDs[id]
-	} else {
-		listed = s.whitelisted[profile.Name]
-	}
-	s.banMu.Unlock()
-	if listed {
+	if s.whitelistContains(profile.Name, id, matchUUID) {
 		return true
 	}
 	if !matchUUID && !playAdmission {
@@ -430,6 +422,42 @@ func (s *Server) whitelistAllows(p *playerRecord, playAdmission bool) bool {
 		}
 	}
 	return false
+}
+
+func (s *Server) whitelistContains(name, uuid string, matchUUID bool) bool {
+	s.banMu.Lock()
+	defer s.banMu.Unlock()
+	if matchUUID {
+		_, listed := s.whitelistedUUIDs[uuid]
+		return listed
+	}
+	return s.whitelisted[name]
+}
+
+func (s *Server) enforceActiveWhitelistOwned(issuer string, feedback reply) reply {
+	if !s.EnforceWhitelist || !s.whitelistOn.Load() {
+		return feedback
+	}
+	for _, sess := range slices.Clone(s.statusPlayers) {
+		if sess.gone() || sess.state.Load() != StatePlay {
+			continue
+		}
+		profile := sess.playerRecord.profile()
+		if s.whitelistContains(profile.Name, DashUUID(profile.UUID), s.usesOfflineUUIDAdmission(sess.ver.Protocol)) {
+			continue
+		}
+		if profile.Name == issuer {
+			// The issuing player receives the command reply before its
+			// terminal packet seals the outbound queue.
+			if s.gameRuleBool("minecraft:send_command_feedback") {
+				s.sendReply(sess, feedback)
+			}
+			feedback = reply{outcome: feedback.outcome}
+		}
+		sess.disconnectPlayAfterWrite(translatable(notWhitelistedTranslation))
+		s.retirePlayerOwned(&sess.playerRecord, "Removed from the whitelist")
+	}
+	return feedback
 }
 
 // adminFilesOrder sorts entries the way vanilla writes them: each

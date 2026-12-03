@@ -85,6 +85,8 @@ the documentation in the same change as the behavior it describes.
       and the configured operator UUID through Login and initial Play.
       `TestJavaWhitelistPropertiesParity` checks startup and restarts from
       the settings persisted by the on and off commands.
+      `TestJavaActiveWhitelistParity` checks live enable, remove and reload
+      with both enforcement settings, operator admission and disconnect closure.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
@@ -25858,4 +25860,27 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(RCONActiveIPv4BanParity|JavaActiveIPv4BanParity|RconParity)$'
+```
+
+## Slice — enforce the active whitelist for connected players (2026-12-03)
+
+- **Measured** With `enforce-whitelist=true`, Java 26.2 disconnects connected profiles absent from the whitelist when it is enabled, narrowed or reloaded. This includes connected operators. A fresh operator Login still passes admission. With enforcement off, those command changes leave the connected players responsive. Unchanged Go leaves the clients in Play even with enforcement requested.
+- **Implemented** Apply the enforcement property to the real whitelist commands, reject malformed trailing arguments before changing membership, and retire rejected players on the simulation owner. Queue the typed disconnect as the connection's last Play packet. The writer half-closes TCP output after sending it, and the read deadline bounds cleanup of any pending client input.
+- **Pinned** `TestJavaActiveWhitelistParity` checks both enforcement settings, typed syntax errors, each of the three operations, a fresh operator admission, command feedback before self-removal, the exact Play reason and closure. It passed against Java under race. Five further Go-only runs passed on four cores. Ten internal race tests covered outbound FIFO, unread TCP input, write timeouts, stalled peers, queue limits and properties.
+
+The earlier direct-close candidate recorded a successful terminal write
+before the client reported EOF or a reset without the packet. The
+diagnostic log SHA-256 is
+`16dde00605e7fc1f79979113a43832e3715e2d0511e9510e7e75cbd7d5871118`
+under `/workspace/mcgo-tools/whitelist-terminal-diagnostic.D5zt31`.
+The final wire, repeated Go and internal receipts are under
+`/workspace/mcgo-tools/active-whitelist-tcp.Bjve9a`, manifest SHA-256
+`1106847331ea3d9dc9b8dd73bcfa3c9a4badd5b68110ee973b2d2400e44c4854`.
+The property, active IPv4 and utility controls also passed.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(JavaActiveWhitelistParity|JavaWhitelistPropertiesParity|JavaActiveIPv4BanParity|UtilCommandParity)$'
 ```
