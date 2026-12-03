@@ -135,6 +135,8 @@ the documentation in the same change as the behavior it describes.
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
       signal-driven block tests and difficulty/weather environments have scoped pins.
+      `TestJavaAdminCompletionParity` checks operator name sources, replacement
+      ranges and typed selector tooltips.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
@@ -26264,4 +26266,23 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
   -run '^TestDataEntityParity$'
+```
+
+## Slice — complete Java operator profile arguments (2026-12-03)
+
+- **Measured** Java 26.2 completes `/whitelist add` from live profiles absent from the UUID list, `/whitelist remove` from saved whitelist names, `/ban` from live names and selectors, and `/pardon` from saved ban names. Mixed-case words match canonical names. Bare `/ban` and `/ban @` include typed selector tooltips. Unchanged Go returned empty replies for all four command arguments.
+- **Implemented** Resolve these 26.2 Play suggestions at the existing command permission level, use the appropriate roster and saved lists, and encode the typed tooltips. Preserve the native replacement range and the empty range when nothing matches.
+- **Pinned** `TestJavaAdminCompletionParity` compared 19 byte-identical replies including names, ranges, tooltips, permission denials and the time completion control. Existing suggestion wire tests and focused protocol and phase unit tests passed under race.
+
+The exact baseline observation is under
+`/workspace/mcgo-tools/java-admin-completion.Ckel68`. The exact `14851e1`
+candidate is under `/workspace/mcgo-tools/java-admin-completion-candidate.TUXY8c`,
+log manifest SHA-256 `73d008ceda765d96aaea40da0e9b9602d6097bce5df200fec4d368f9abca8914`.
+Nested selector options and case-fold ordering ties remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^Test(JavaAdminCompletionParity|CommandSuggestionsShape|TimeSuggestionsParity)$'
 ```

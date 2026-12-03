@@ -99,10 +99,10 @@ func timeResourceSuggestions(word string, candidates []string) []string {
 		}
 		matched := false
 		if strings.Contains(prefix, ":") {
-			matched = timeResourceWordPrefix(candidate, prefix)
+			matched = suggestionWordPrefix(candidate, prefix)
 		} else {
 			namespace, path, _ := strings.Cut(candidate, ":")
-			matched = timeResourceWordPrefix(namespace, prefix) || timeResourceWordPrefix(path, prefix)
+			matched = suggestionWordPrefix(namespace, prefix) || suggestionWordPrefix(path, prefix)
 		}
 		if matched {
 			matches = append(matches, candidate)
@@ -111,7 +111,7 @@ func timeResourceSuggestions(word string, candidates []string) []string {
 	return matches
 }
 
-func timeResourceWordPrefix(value, prefix string) bool {
+func suggestionWordPrefix(value, prefix string) bool {
 	if strings.HasPrefix(value, prefix) {
 		return true
 	}

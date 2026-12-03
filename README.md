@@ -347,7 +347,10 @@ markers and default-namespace aliases, advance to their next occurrence.
 Time syntax checks numeric-unit boundaries, marker identifiers and extra
 arguments before changing clocks; nested execute errors retain their input
 positions. Builtin time completion includes clock/marker/timeline choices and
-numeric unit suffixes; root completion combines builtin and plugin commands.
+numeric unit suffixes. Root completion combines builtin and plugin commands.
+Java 26.2 also completes live profiles for `/ban` and `/whitelist add`, saved
+profiles for `/pardon` and `/whitelist remove`, and the top-level `/ban`
+selector names with their tooltips. These suggestions require command permission.
 Custom resources, nested completions and broader parser cases remain partial.
 
 Weather intensities preserve native float32 steps and project rain/thunder

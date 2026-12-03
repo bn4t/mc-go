@@ -516,7 +516,7 @@ func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	start, length, matches := s.suggestCompletions(sess, text)
+	start, length, matches, tooltips := s.suggestCompletions(sess, text)
 	var b protocol.Buffer
 	b.VarInt(tx)
 	b.VarInt(int32(start))
@@ -524,7 +524,11 @@ func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
 	b.VarInt(int32(len(matches)))
 	for _, m := range matches {
 		b.String(m)
-		b.Bool(false) // no tooltip
+		tooltip := tooltips[m]
+		b.Bool(tooltip != "")
+		if tooltip != "" {
+			b.Raw(translatable(tooltip).content())
+		}
 	}
 	_ = sess.write(sess.ids().PlayCommandSuggestionsCB, b.Bytes())
 }
@@ -532,7 +536,7 @@ func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
 // suggestCompletions returns the replacement range and matching values
 // at the command cursor. text is the request body, which
 // includes the leading slash for commands.
-func (s *Server) suggestCompletions(sess *Session, text string) (start, length int, matches []string) {
+func (s *Server) suggestCompletions(sess *Session, text string) (start, length int, matches []string, tooltips map[string]string) {
 	body := text
 	offset := 0
 	if strings.HasPrefix(body, "/") {
@@ -555,17 +559,24 @@ func (s *Server) suggestCompletions(sess *Session, text string) (start, length i
 			}
 		}
 		if len(matches) == 0 {
-			return 0, 0, nil
+			return 0, 0, nil, nil
 		}
 		sort.Strings(matches)
-		return start, length, matches
+		return start, length, matches, nil
 	}
 	if prior[0] == "time" {
-		return s.suggestTimeArguments(sess, prior[1:], word, start)
+		start, length, matches = s.suggestTimeArguments(sess, prior[1:], word, start)
+		return start, length, matches, nil
+	}
+	if matches, tooltips, handled := s.suggestAdminArguments(sess, prior, word); handled {
+		if len(matches) == 0 {
+			return 0, 0, nil, nil
+		}
+		return len(utf16Of(text[:start])), len(utf16Of(word)), matches, tooltips
 	}
 	provider := commandArgSuggesters[prior[0]]
 	if provider == nil {
-		return start, length, nil
+		return start, length, nil, nil
 	}
 	for _, cand := range provider(s, sess, prior[1:]) {
 		if strings.HasPrefix(cand, word) {
@@ -576,7 +587,7 @@ func (s *Server) suggestCompletions(sess *Session, text string) (start, length i
 	if len(matches) > 64 {
 		matches = matches[:64]
 	}
-	return start, length, matches
+	return start, length, matches, nil
 }
 
 // onlinePlayerNames lists the names of players in the play stage.

@@ -29,13 +29,13 @@ func TestTimeSuggestionsBuiltinRanges(t *testing.T) {
 		{"/time of the_end query day ", 27, 0, []string{"repetition"}},
 		{"/time set minecraft:roll", 0, 0, nil},
 	} {
-		start, length, values := s.suggestCompletions(sess, tc.text)
+		start, length, values, _ := s.suggestCompletions(sess, tc.text)
 		if start != tc.start || length != tc.length || !reflect.DeepEqual(values, tc.values) {
 			t.Fatalf("%q (%d,%d)%q want(%d,%d)%q", tc.text, start, length, values, tc.start, tc.length, tc.values)
 		}
 	}
 	sess.setName("NoOp")
-	if start, length, values := s.suggestCompletions(sess, "/time set n"); start != 0 || length != 0 || len(values) != 0 {
+	if start, length, values, _ := s.suggestCompletions(sess, "/time set n"); start != 0 || length != 0 || len(values) != 0 {
 		t.Fatalf("nonop completion(%d,%d)%q", start, length, values)
 	}
 }
@@ -54,7 +54,7 @@ func TestTimeSuggestionsRootRegistries(t *testing.T) {
 		{"/gi", 1, 2, []string{"give"}}, {"/GI", 1, 2, []string{"give"}},
 		{"/plugin_p", 1, 8, []string{"plugin_probe"}}, {"/time", 0, 0, nil}, {"/zz_no_command", 0, 0, nil},
 	} {
-		start, length, values := s.suggestCompletions(sess, tc.text)
+		start, length, values, _ := s.suggestCompletions(sess, tc.text)
 		if start != tc.start || length != tc.length || !reflect.DeepEqual(values, tc.values) {
 			t.Fatalf("%q (%d,%d)%q want(%d,%d)%q", tc.text, start, length, values, tc.start, tc.length, tc.values)
 		}
