@@ -77,7 +77,8 @@ the documentation in the same change as the behavior it describes.
       hold and return to Play on the existing TCP connection, with its
       retained selected slot and Java Status roster transitions.
       `TestJavaConfigurationReentryCapacityParity` covers admission during
-      the acknowledged hold and a return to a full server.
+      the acknowledged hold, while either acknowledgment is pending, and a
+      return to a full server.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
@@ -24793,8 +24794,8 @@ The integrated build, vet and both blackbox compile modes passed, with
 five race checks across capacity, reentry, Java Status, Login and Transfer.
 The integrated receipt manifest SHA-256 was
 `ec010bb24d25d2a72ccc2e4f2bc147a23f2108fb6526d48a6710bd424c0d293a`.
-Native capacity between acknowledgments and the operator limit exception on
-held return remain open.
+The later acknowledgment-boundary slice extends the capacity measurement.
+The operator limit exception on held return remains open in this slice.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -24872,4 +24873,24 @@ The integrated receipts are under
 go test -race ./api/plugin ./internal/plugin -count=1
 go test -race ./internal/server -count=1 \
   -run '^Test(ClientTickEndAcceptedMovementAndPluginGate|PlayerLifecycleMoveRechecksCancellationAndCloseAfterHook|PluginAdmissionPoliciesGuardJavaAndNeutral|PluginBlockEditCancellationInsideRunningHook)$'
+```
+
+## Slice — Configuration capacity at Start and Finish acknowledgments (2026-12-03)
+
+- **Measured** With `max-players=2`, official 26.2 admitted a guest while the detached actor withheld Start acknowledgment. Unchanged `8c94182` refused the guest in Login during that phase. Both servers admitted a guest after the actor received Finish and before its acknowledgment, then sent the actor a typed Play Disconnect on the full return.
+- **Implemented** Release the slot when the simulation owner retires Play presence and queues Start. The Start acknowledgment still advances the connection into Configuration. Capacity is checked again after the Finish acknowledgment.
+- **Pinned** The extended `TestJavaConfigurationReentryCapacityParity` matched Java at both boundaries and preserved the acknowledged-hold, watcher continuity, recovery and terminal cleanup checks. Five blackbox tests and 12 server lifecycle tests passed under race. The build, both vet modes and both blackbox compile modes passed.
+
+The unchanged observations are under
+`/workspace/mcgo-tools/reentry-ack-boundaries.49D5Ga`, manifest SHA-256
+`f902f128e24aec69947ea29612670bf1b02e618f0e1deeee1e58ad855349ce76`.
+The verified archive is under
+`/workspace/mcgo-tools/reentry-ack-boundary-fix.q6GLiL`, manifest SHA-256
+`3618a901ac6b611b7d79dac4c3cb73dd0b887457ac22dd0dacc23327dbec11c6`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=6m \
+  -run '^TestJavaConfigurationReentryCapacityParity$'
 ```

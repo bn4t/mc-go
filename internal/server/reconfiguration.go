@@ -18,8 +18,9 @@ type playReconfiguration struct {
 }
 
 // BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration
-// hold for an admitted Java player. It queues Start Configuration on the
-// existing connection. The peer's acknowledgment completes the switch.
+// hold for an admitted Java player. It releases the Play slot and queues
+// Start Configuration on the existing connection. The peer's acknowledgment
+// completes the protocol switch.
 func (s *Server) BeginJavaReconfiguration(name string) bool {
 	var started bool
 	s.simulationAction(func() {
@@ -39,6 +40,7 @@ func (s *Server) BeginJavaReconfiguration(name string) bool {
 		sess.state.Store(stateAwaitingReconfigurationAck)
 		sess.spawned.Store(false)
 		sess.loaded.Store(false)
+		s.releasePlayerSlotOwned(player)
 		if removed := s.deactivatePlayerPresenceOwned(player, "Reconfiguring"); removed != nil {
 			s.publishPlayerUpdateOwned(*removed, nil)
 		}
@@ -75,7 +77,6 @@ func (s *Server) acknowledgeReconfiguration(sess *Session) *playReconfiguration 
 		if sess.state.Load() == stateAwaitingReconfigurationAck && !sess.gone() && !s.ShuttingDown() {
 			reentry = sess.reconfiguration.Load()
 			if reentry != nil {
-				s.releasePlayerSlotOwned(&sess.playerRecord)
 				sess.state.Store(StateConfiguration)
 			}
 		}

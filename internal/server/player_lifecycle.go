@@ -196,7 +196,7 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 }
 
 // deactivatePlayerPresenceOwned removes visibility. The lifecycle caller
-// still owns the transport, identity, and capacity reservation.
+// manages the transport, identity, and capacity reservation.
 func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *player.Update {
 	if !p.active.Swap(false) {
 		return nil

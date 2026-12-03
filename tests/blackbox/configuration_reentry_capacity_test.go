@@ -101,6 +101,14 @@ func runReentryCapacity(t *testing.T, addr, actorName, watcherName, guestName st
 		}
 		return true
 	})
+	t.Log("actor received Start Configuration and withheld its acknowledgment")
+	preAck, preAckOutcome := capacityLogin(t, addr, guestName, "before Start acknowledgment")
+	if preAckOutcome != "Play" {
+		t.Fatalf("before Start acknowledgment, guest ended in %s, want Play admission", preAckOutcome)
+	}
+	visibilityPing(t, preAck, 8100, nil)
+	checkReentryStatus(t, addr, "Start pending/guest admitted", watcherRow, guestRow)
+	_ = preAck.conn.Close()
 	appearanceWrite(t, actor, server.IDPlayConfigurationAcknowledgedSB, nil)
 
 	// One reader owns the actor's Configuration period and answers its
@@ -133,13 +141,20 @@ func runReentryCapacity(t *testing.T, addr, actorName, watcherName, guestName st
 	visibilityPing(t, guest, 8101, nil)
 	checkReentryStatus(t, addr, "held/guest admitted", watcherRow, guestRow)
 	appearanceFence(t, watcher, "capacity-watcher-before-return", nil)
+	_ = guest.conn.Close()
+	checkReentryStatus(t, addr, "held/guest left before Finish", watcherRow)
 
 	finish(profile)
 	held := <-heldDone
 	if held.err != nil || held.packet.ID != server.IDConfigFinish {
 		t.Fatalf("actor return Configuration packet %#x, error %v, want Finish", held.packet.ID, held.err)
 	}
-	t.Log("actor return received empty Finish Configuration and sent its acknowledgment")
+	t.Log("actor return received empty Finish Configuration and withheld its acknowledgment")
+	guest, guestOutcome = capacityLogin(t, addr, guestName, "before Finish acknowledgment")
+	if guestOutcome != "Play" {
+		t.Fatalf("before Finish acknowledgment, guest ended in %s, want Play admission", guestOutcome)
+	}
+	checkReentryStatus(t, addr, "Finish pending/guest admitted", watcherRow, guestRow)
 	appearanceWrite(t, actor, server.IDConfigFinishAck, nil)
 	packet, err := actor.pr.ReadPacket()
 	if err != nil || packet.ID != server.IDPlayDisconnect {

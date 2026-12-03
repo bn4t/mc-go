@@ -595,9 +595,10 @@ Go embeddings can call `BeginJavaReconfiguration` and
 The return uses the same socket and a fresh Play entity. The measured path
 preserves the profile UUID, position, rotation, game mode and experience
 level, and restores the selected hotbar slot. Java Status excludes the
-held profile until it returns to Play. An acknowledged hold frees an
-admission slot. Returning checks capacity again and disconnects the
-connection with the server-full reason if all slots are occupied.
+held profile until it returns to Play. Starting the hold frees an
+admission slot before the client's Start acknowledgment. Returning checks
+capacity after the client acknowledges Finish. A full return sends the
+server-full reason and closes the connection.
 
 For ordinary Java Login, an operator entry with `bypassesPlayerLimit: true`
 in `ops.json` admits that profile even when the configured player limit has
