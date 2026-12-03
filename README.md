@@ -681,6 +681,7 @@ and uses vanilla's per-move rounding for landing damage.
 Cold joins announce the saved portal cooldown in Join Game. Player frames
 advance it while the player is clear of portals. A cold join with saved zero
 health also restores the dead body and accepts the client's respawn request.
+The handoff checks native dead-player files written by both servers.
 The admitted dead body's age and Play Time advance on player frames,
 including while world time is frozen.
 A cold join sends saved effects before the opening attributes, health and

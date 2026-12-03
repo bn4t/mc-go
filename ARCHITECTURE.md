@@ -1246,6 +1246,8 @@ Cold load restores a zero-health player as dead without replaying the kill.
 The imported signed-short `DeathTime` appears in live player data and saves
 until a successful body replacement clears it. The admitted player frame
 advances the dead body's age and Play Time independently of the world clock.
+The reverse handoff captures a completed Go save while the dead player remains
+connected, then verifies the exact copied player file on Java.
 
 Owned `/save-all` waits for any accepted native job, captures its own state and
 waits for its write while retaining ownership. Owned disconnect player and

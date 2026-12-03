@@ -126,10 +126,10 @@ func TestColdDeadPlayerRespawnParity(t *testing.T) {
 	check := func(t *testing.T, addr, world string) {
 		t.Helper()
 		t.Run("dead", func(t *testing.T) {
-			checkColdSavedPlayer(t, addr, world, coldDeadActor, 0, deadPose, respawnPose, &deadAt)
+			checkColdSavedPlayer(t, addr, world, coldDeadActor, 0, deathTime, deadPose, respawnPose, &deadAt)
 		})
 		t.Run("living", func(t *testing.T) {
-			checkColdSavedPlayer(t, addr, world, coldLivingActor, 14.75, alivePose, alivePose, nil)
+			checkColdSavedPlayer(t, addr, world, coldLivingActor, 14.75, 0, alivePose, alivePose, nil)
 		})
 	}
 
@@ -160,6 +160,97 @@ func TestColdDeadPlayerRespawnParity(t *testing.T) {
 		})
 		check(t, addr, world)
 	})
+}
+
+func TestGoWrittenColdDeadPlayerRespawnParity(t *testing.T) {
+	jar := blackboxJar(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
+	defer cancel()
+	source := filepath.Join(t.TempDir(), "world")
+	s, addr, stop := nativeSavePublicServer(t, source)
+	actor := compactSaveOpen(t, ctx, addr, 776, coldDeadActor)
+	defer actor.Close()
+	d := movingBorderDriver{t: t, ctx: ctx, client: actor}
+	spawn := savedWorldSpawn{dimension: "minecraft:overworld", pos: [3]int32{8, -60, 4}, yaw: -37.5, pitch: 12.25}
+	for _, command := range [][2]string{
+		{"tick freeze", "commands.tick.status.frozen"},
+		{"defaultgamemode adventure", "commands.defaultgamemode.success"},
+		{"gamemode adventure @s", "commands.gamemode.success.self"},
+		{spawn.command(), "commands.setworldspawn.success"},
+		{"scoreboard objectives add " + effectiveSpawnFrameObjective + " minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success"},
+	} {
+		movingBorderReply(t, d.command(command[0]), command[1])
+	}
+	deadAt := [3]int32{4, -60, -4}
+	pose := endCreditsPose{pos: [3]float64{4.5, -60, -3.5}, yaw: 22.5, pitch: -11.25}
+	if err := actor.Command("tp @s 4.5 -60 -3.5 22.5 -11.25"); err != nil {
+		t.Fatal(err)
+	}
+	checkAnchorSync(t, "Go death pose", waitFractionalPlayerPosition(t, actor, pose.pos).Data, pose.pos, pose.yaw, pose.pitch)
+	waitEffectiveSpawnFrames(t, &d, "Go actor admitted")
+	if err := actor.Command("kill @s"); err != nil {
+		t.Fatal(err)
+	}
+	death := mixedWait(t, actor, func(p conformance.Packet) bool { return p.ID == server.IDPlayCombatDeath })
+	eid, err := protocol.NewPacketReader(death.Data).VarInt()
+	if err != nil || eid != actor.EntityID {
+		t.Fatalf("Go Combat Death entity %d, error %v, want %d", eid, err, actor.EntityID)
+	}
+	waitEffectiveSpawnFrames(t, &d, "Go dead body")
+	ageArgs := movingBorderReply(t, d.command("data get entity @s DeathTime"), "commands.data.entity.query")
+	if len(ageArgs) != 2 {
+		t.Fatalf("Go live DeathTime query returned %#v", ageArgs)
+	}
+	liveAge := coldDeadShort(t, playerRotationTextBB(ageArgs[1]))
+	if liveAge <= 0 {
+		t.Fatalf("Go live dead age = %d, want positive", liveAge)
+	}
+	t.Logf("Go Combat Death entity %d, live age %ds", eid, liveAge)
+	if err := s.SaveWorld(); err != nil {
+		t.Fatal(err)
+	}
+
+	saved := readPlayerSaveNBT(t, source, coldDeadActor)
+	logColdDeadSave(t, "completed Go source", saved)
+	age, typed := saved["DeathTime"].(int16)
+	position, _ := saved["Pos"].(nbt.List)
+	rotation, _ := saved["Rotation"].(nbt.List)
+	lastDeath := map[string]any{"dimension": "minecraft:overworld", "pos": deadAt[:]}
+	if !typed || age < liveAge || saved["Health"] != float32(0) ||
+		saved["Dimension"] != "minecraft:overworld" || saved["playerGameType"] != int32(server.GameModeAdventure) ||
+		!reflect.DeepEqual(saved["LastDeathLocation"], lastDeath) ||
+		position.Elem != nbt.TagDouble || !slices.Equal(position.Items, []any{pose.pos[0], pose.pos[1], pose.pos[2]}) ||
+		rotation.Elem != nbt.TagFloat || !slices.Equal(rotation.Items, []any{pose.yaw, pose.pitch}) {
+		t.Fatalf("completed Go save lacks the dead body at %+v with age at least %d", pose, liveAge)
+	}
+
+	// Copy the completed save before disconnect or shutdown writes a new cut.
+	officialDir := t.TempDir()
+	world := filepath.Join(officialDir, "world")
+	copyTree(t, source, world)
+	body := coldDeadPlayerBytes(t, world, coldDeadActor)
+	if !bytes.Equal(body, coldDeadPlayerBytes(t, source, coldDeadActor)) {
+		t.Fatal("copied Go player file differs from the completed write")
+	}
+	t.Logf("exact Go-written dead player input SHA-256 %x", sha256.Sum256(body))
+	checkSavedWorldSpawn(t, world, spawn)
+	if err := actor.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+
+	port, ok := freePort()
+	if !ok {
+		t.Fatal("no loopback port for official readback")
+	}
+	props := map[string]string{
+		"gamemode": "adventure", "view-distance": "2", "simulation-distance": "2", "generate-structures": "false",
+	}
+	ops := map[string]string{"ops.json": opsJSONFor(coldDeadActor)}
+	addr, stopOfficial := startVanillaInDir(t, jar, port, props, ops, officialDir)
+	defer stopOfficial()
+	respawn := endCreditsPose{pos: [3]float64{8.5, -60, 4.5}, yaw: spawn.yaw, pitch: spawn.pitch}
+	checkColdSavedPlayer(t, addr, world, coldDeadActor, 0, age, pose, respawn, &deadAt)
 }
 
 func coldDeadPlayerBytes(t *testing.T, world, name string) []byte {
@@ -200,7 +291,7 @@ func coldDeadShort(t *testing.T, value string) int16 {
 	return int16(parsed)
 }
 
-func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHealth float32, initial, destination endCreditsPose, lastDeath *[3]int32) {
+func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHealth float32, initialDeathTime int16, initial, destination endCreditsPose, lastDeath *[3]int32) {
 	t.Helper()
 	conn, pr, pw := joinPlayQuietView(t, addr, name, 2)
 	defer conn.Close()
@@ -291,7 +382,7 @@ func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHeal
 			t.Errorf("%s live Health=%q, want %g as a float", phase, value, want)
 		}
 		deathTime := coldDeadShort(t, query(phase, "DeathTime"))
-		if want == 0 && deathTime <= 0 || want > 0 && deathTime != 0 {
+		if want == 0 && deathTime < max(1, initialDeathTime) || want > 0 && deathTime != 0 {
 			t.Errorf("%s live Health=%g and DeathTime=%d do not describe the expected body", phase, want, deathTime)
 		}
 		pos := query(phase, "Pos")
@@ -328,7 +419,7 @@ func checkColdSavedPlayer(t *testing.T, addr, worldDir, name string, initialHeal
 		logColdDeadSave(t, phase+" flushed", saved)
 		age, typed := saved["DeathTime"].(int16)
 		pos, _ := saved["Pos"].(nbt.List)
-		if saved["Health"] != want || !typed || want == 0 && age <= 0 || want > 0 && age != 0 ||
+		if saved["Health"] != want || !typed || want == 0 && age < max(1, initialDeathTime) || want > 0 && age != 0 ||
 			saved["Dimension"] != "minecraft:overworld" || pos.Elem != nbt.TagDouble || !slices.Equal(pos.Items, []any{pose.pos[0], pose.pos[1], pose.pos[2]}) {
 			t.Errorf("%s completed save did not describe the expected body", phase)
 		}

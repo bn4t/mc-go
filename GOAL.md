@@ -51,7 +51,7 @@ in the relevant row or progress entry.
 | Chunk transport | Partial | The portable chunk-window checks and `TestChunkThrottleParity` cover initial delivery, section decoding and acknowledgement pacing. The movement and teleport probes cover pruning and forget-before-batch order at view distance two. `TestNegativeFractionalChunkWindowParity` covers centers during movement, view expansion and teleport at negative boundaries. The generated End TCP workload verifies window framing and repeatable payloads on mc-go. Individual forget order and additional moving-window cases remain open. |
 | World metadata and saved data | Partial | `TestWorldSaveParity` covers a two-way world handoff with the day clock and selected terrain. `TestWorldSpawnSaveParity` verifies Overworld spawn position and rotation. `TestWorldSpawnDimensionSaveParity` covers the Nether and End spawn records, join dimensions, and a live dimension-only update. `TestWorldDifficultyLockSaveParity` and `TestWorldHardcoreSaveParity` verify the difficulty settings flags in both directions. `TestWorldBorderNativeSaveParity`, `TestWorldBorderLerpParity` and `TestWorldBorderLerpNativeRestartParity` cover static and moving borders, including both restart directions. `TestWorldBorderAdjustedSpawnParity` checks the physical Overworld join search. `TestWorldEffectiveDefaultSpawnParity`, `TestWorldEffectiveDefaultSpawnFrozenParity` and `TestEffectiveDefaultSpawnColumnLoadParity` check the advertised record against stored coordinates, tick receipts, center column readiness and half-open edges. `TestWorldEffectiveDeathRespawnParity` checks physical fallback and the ordered arrival group on bedless death. `TestForcedPersonalSpawnParity` checks forced-point obstruction and typed persistence with a raw world spawn outside the border. `TestWorldEffectiveEndReturnParity` checks the bedless return against the effective default and verifies the raw world record. `TestConfiguredForcedEndReturnParity` verifies forced-point persistence through the first credits return and a later portal exit. `TestBedPersonalEndReturnParity` checks the current pose, credits flag and bed record on each flush. `TestNetherAnchorEndReturnParity` verifies the player record, Nether region charge and saved pose on both exits. `TestForcedNetherAnchorEndReturnParity` checks the forced record, saved pose and Nether region at both charge states and after removal. `TestSameDimensionEndReturnParity` verifies the typed End point and current facing on each flush. Non-forced removed Nether anchors, additional bed and anchor terrain, full ticket lifecycle, moving collision geometry and other supplementary saved data remain open. |
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. `TestNormalColdJoinNativeSaveHandoff` checks two normal Overworld terrain edits through a copied Go → Java → Go world. `TestNetherRespawnAnchorSaveHandoffParity` decodes the Nether anchor and stand-up terrain across both save directions. Full schema, unknown-field preservation and lifecycle coverage remain open. |
-| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. `TestBedPersonalSpawnParity` verifies the typed non-forced head record, angle updates, retention and clearing. `TestNetherRespawnAnchorParity` checks typed anchor records, ordinary charge consumption, forced charges and depleted fallback. `TestNetherRespawnAnchorSaveHandoffParity` verifies the saved anchor record and cold Nether pose in both directions. `TestFractionalPlayerNativeSaveParity` verifies exact rotation, health and XP progress in the packets, live player state and typed files across both save directions. `TestFractionalFoodNativeSaveParity` verifies exact food saturation and exhaustion through the same two-way handoff. `TestFractionalAbsorptionNativeSaveParity` verifies fractional absorption, saved effect and effective cap in both directions. `TestFractionalFallDistanceNativeSaveParity` verifies a native double through cold loads and new flushes on both servers. `TestSameDimensionEndReturnParity` checks the saved integer cooldown at first credits and during held portal contact. `TestColdPortalCooldownSaveParity` checks the exact cold Join Game field and positive cooldown across the two native save directions. `TestCrossDimensionDeathPortalCooldownParity` checks the saved integer zero at the arrival pose after death. `TestColdDeadPlayerRespawnParity` verifies restored zero health, positive signed-short death age before respawn and fresh typed state afterward. The remaining player fields and companion files stay open. |
+| Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. `TestBedPersonalSpawnParity` verifies the typed non-forced head record, angle updates, retention and clearing. `TestNetherRespawnAnchorParity` checks typed anchor records, ordinary charge consumption, forced charges and depleted fallback. `TestNetherRespawnAnchorSaveHandoffParity` verifies the saved anchor record and cold Nether pose in both directions. `TestFractionalPlayerNativeSaveParity` verifies exact rotation, health and XP progress in the packets, live player state and typed files across both save directions. `TestFractionalFoodNativeSaveParity` verifies exact food saturation and exhaustion through the same two-way handoff. `TestFractionalAbsorptionNativeSaveParity` verifies fractional absorption, saved effect and effective cap in both directions. `TestFractionalFallDistanceNativeSaveParity` verifies a native double through cold loads and new flushes on both servers. `TestSameDimensionEndReturnParity` checks the saved integer cooldown at first credits and during held portal contact. `TestColdPortalCooldownSaveParity` checks the exact cold Join Game field and positive cooldown across the two native save directions. `TestCrossDimensionDeathPortalCooldownParity` checks the saved integer zero at the arrival pose after death. `TestColdDeadPlayerRespawnParity` verifies restored zero health, positive signed-short death age before respawn and fresh typed state afterward. `TestGoWrittenColdDeadPlayerRespawnParity` verifies official readback of a dead body saved by mc-go. The remaining player fields and companion files stay open. |
 
 ## Runtime verification
 
@@ -23885,8 +23885,9 @@ The exact fixture SHA-256 was
 A receipt used before the arrival group can precede completion on Java.
 The test waits for the arrival packets and uses wall time for liveness.
 The [dead player frame slice](#slice--dead-player-frame-counters-2026-12-02)
-covers early age progression on a newly killed player. Later death ages
-and cold Java readback of a Go-written dead file remain open.
+covers early age progression on a newly killed player. The
+[Go-written dead save slice](#slice--go-written-dead-player-save-handoff-2026-12-03)
+covers the reverse handoff. Later death ages remain open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
@@ -23967,8 +23968,9 @@ The thawed world age advanced on both endpoints. Its delta is a clock
 control. The pace of those world ticks is outside the comparison.
 The cold-dead and living reconnect controls passed under race. Formatting,
 build, both vet and blackbox build modes, and focused owner tests passed.
-Ages near and beyond 20, other statistics, unadmitted bodies and the
-Go-to-Java dead save handoff remain open.
+Ages near and beyond 20, other statistics and unadmitted bodies remain
+open. The [Go-written dead save slice](#slice--go-written-dead-player-save-handoff-2026-12-03)
+checks a saved early death age through official readback.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
@@ -24058,4 +24060,24 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
   go test -tags blackbox ./tests/blackbox -count=1 -timeout=10m \
   -run '^TestNormalColdJoinNativeSaveHandoff$'
+```
+
+## Slice — Go-written dead player save handoff (2026-12-03)
+
+- **Measured** An admitted mc-go player died at a fixed Overworld pose and advanced across witnessed player frames. A completed public save held zero float Health, a positive signed-short DeathTime, the exact pose and the containing block as LastDeathLocation. Official 26.2 opened the byte-identical player file and retained the dead body and death location.
+- **Implemented** Add the reverse handoff to the cold-dead fixtures. Capture the completed save while the player remains connected, before teardown can write a later cut. Use the imported age as the minimum in both readback directions.
+- **Pinned** `TestGoWrittenColdDeadPlayerRespawnParity` checks the initial zero Health and exact pose, live and flushed age, and the actual packet group following one respawn request. Java saved Health 20 and DeathTime zero at the configured arrival pose and retained LastDeathLocation. The existing Java-written dead and living controls passed on the same isolated candidate under race.
+
+The fixture SHA-256 was
+`661226654697dae9fd005b187e5c616c2577e6206f07df229a01cb66dadc65d2`.
+The saved age is a minimum because admitted player frames may advance the
+counter before query and flush. The fixture covers an early death age.
+The integrated branch passed both cold-dead handoffs and the death-frame
+comparison under race, plus tagged build and vet.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test((GoWritten)?ColdDeadPlayerRespawnParity|PlayerDeathTimeFrameParity)$'
 ```
