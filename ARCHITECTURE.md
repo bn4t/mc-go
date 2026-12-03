@@ -1361,6 +1361,11 @@ player file. The writer stores these values as float tags and keeps food level,
 experience level and total as integers. Fall distance retains double precision
 in the player snapshot and native file. Player movement rounds each descent to
 float32 before adding it to the double accumulator used by landing damage.
+The native save snapshot captures tracked player travel motion under simulation
+ownership and encodes `Motion` as three TAG_Double components. The live player
+save query uses the same motion lookup. The persistence record retains finite
+motion read from native files. Standing, airborne and supported-landing writes
+are covered by typed file and live-query comparisons.
 The Join Game spawn information uses the restored portal cooldown before
 player frames can advance it. Public world saves capture the current integer
 alongside the updated player pose.

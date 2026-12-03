@@ -83,6 +83,14 @@ func playerDeathLocationFromNBT(value any) playerDeathLocation {
 	return playerDeathLocation{Dimension: dim, Pos: [3]int32(pos)}
 }
 
+func playerMotionForSave(sess *Session, ents *Manager) [3]float64 {
+	if ents == nil || sess.riding.Load() != 0 {
+		return [3]float64{}
+	}
+	motion, _ := ents.playerTravelMotion(sess.entityID.Load())
+	return motion
+}
+
 // playerDatCompound renders a playerPersist the way vanilla's
 // Player.save writes it: inventory slots are menu slots on mc-go's
 // side but vanilla numbers the hotbar 0-8 and keeps armour plus the
@@ -126,7 +134,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 			"ticks_since_last_warning": int32(0),
 			"warning_level":            int32(0),
 		},
-		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{0.0, 0.0, 0.0}},
+		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{p.Motion[0], p.Motion[1], p.Motion[2]}},
 	}
 	if p.PrevGameMode >= 0 {
 		m["previousPlayerGameType"] = p.PrevGameMode
@@ -233,9 +241,7 @@ func playerDatFloat(value any, fallback float32) float32 {
 	return fallback
 }
 
-// playerFromDat reads a player file back into a playerPersist. Fields
-// mc-go does not model (score, warden tracker) are dropped;
-// everything it does model restores.
+// playerFromDat decodes the modeled fields into the persistence record.
 func playerFromDat(root map[string]any) playerPersist {
 	var p playerPersist
 	p.Attributes = playerAttributesFromSave(root["attributes"])
@@ -261,6 +267,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.SeenCredits = nbtNumberOr(root["seenCredits"], 0) != 0
 	p.FallFlying = nbtTruth(root["FallFlying"])
 	p.OnGround = nbtTruth(root["OnGround"])
+	if motion, ok := nbtVec3(root["Motion"]); ok && !badFloat(motion[0]) && !badFloat(motion[1]) && !badFloat(motion[2]) {
+		p.Motion = motion
+	}
 	p.XPLevel = int32(nbtNumberOr(root["XpLevel"], 0))
 	p.XPProgress = playerDatFloat(root["XpP"], 0)
 	p.XPSeed = int32(nbtNumberOr(root["XpSeed"], 0))

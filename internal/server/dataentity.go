@@ -2302,10 +2302,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 			x, z = vehicle.X, vehicle.Z
 		}
 	}
-	var motion [3]float64
-	if ents != nil && sess.riding.Load() == 0 {
-		motion, _ = ents.playerTravelMotion(sess.entityID.Load())
-	}
+	motion := playerMotionForSave(sess, ents)
 	u := sess.getUUID()
 	m := map[string]any{
 		"AbsorptionAmount":    sess.absorb,

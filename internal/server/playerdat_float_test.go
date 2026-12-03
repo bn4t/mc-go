@@ -80,3 +80,35 @@ func TestPlayerDatFallDistance(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayerDatMotion(t *testing.T) {
+	standing := math.Float64frombits(0xbfb41205c28f5c29)
+	for _, tc := range []struct {
+		name string
+		tag  any
+		want [3]float64
+	}{
+		{
+			name: "native doubles",
+			tag:  nbt.List{Elem: nbt.TagDouble, Items: []any{0.2, standing, -0.4}},
+			want: [3]float64{0.2, standing, -0.4},
+		},
+		{name: "missing"},
+		{name: "short", tag: nbt.List{Elem: nbt.TagDouble, Items: []any{1.0, 2.0}}},
+		{name: "nonfinite", tag: nbt.List{Elem: nbt.TagDouble, Items: []any{1.0, math.Inf(1), 2.0}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := playerFromDat(map[string]any{"Motion": tc.tag})
+			if p.Motion != tc.want {
+				t.Fatalf("decoded Motion = %v, want %v", p.Motion, tc.want)
+			}
+			tag, ok := playerDatCompound(p)["Motion"].(nbt.List)
+			if !ok || tag.Elem != nbt.TagDouble || len(tag.Items) != 3 {
+				t.Fatalf("written Motion = %#v, want three TAG_Double components", tag)
+			}
+			if got, ok := nbtVec3(tag); !ok || got != tc.want {
+				t.Fatalf("written Motion = %v, want %v", tag.Items, tc.want)
+			}
+		})
+	}
+}

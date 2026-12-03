@@ -41,6 +41,7 @@ type playerPersist struct {
 	PositionSaved bool                `json:"position_saved,omitempty"`
 	Respawn       playerRespawnPoint  `json:"respawn,omitzero"`
 	LastDeath     playerDeathLocation `json:"last_death_location,omitzero"`
+	Motion        [3]float64          `json:"motion,omitzero"`
 	// The fields below back the vanilla-format player file
 	// (players/data/<uuid>.dat); the JSON store carries them too.
 	UUID           [16]byte `json:"uuid,omitempty"`
@@ -184,6 +185,9 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.UUID = sess.getUUID()
 	p.Dim = sess.dimName()
 	p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround = sess.Pos()
+	if sess.server != nil {
+		p.Motion = playerMotionForSave(sess, sess.server.entities)
+	}
 	p.PositionSaved = true
 	p.Respawn = sess.respawnPoint()
 	p.LastDeath = sess.lastDeathLocation()
