@@ -51,6 +51,35 @@ func playerBoxCollidesWithShapes(w *world.World, ox, oy, oz, nx, ny, nz, half, h
 	return false
 }
 
+// playerHasFootSupportAt tests contact with the upper face of a collision
+// box. The layer below covers shapes taller than a block, such as fences.
+func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
+	const epsilon = float64(float32(1e-5))
+	half, _ := s.playerCollisionDims(&sess.playerRecord)
+	feet := aabb{x - half + epsilon, y - epsilon, z - half + epsilon, x + half - epsilon, y + epsilon, z + half - epsilon}
+	context := playerPoseContext(sess)
+	context.feet = y
+	d := sess.dimension()
+	floor := int(math.Floor(feet[1]))
+	for by := floor; by >= floor-1; by-- {
+		for bx := int(math.Floor(feet[0])); float64(bx) < feet[3]; bx++ {
+			for bz := int(math.Floor(feet[2])); float64(bz) < feet[5]; bz++ {
+				pos := world.Pos{X: bx, Y: by, Z: bz}
+				for _, shape := range s.playerWorldContextShapeAt(d, d.w.GetBlock(pos), pos, context) {
+					top := float64(by) + shape[4]
+					if math.Abs(top-y) <= epsilon && feet.intersects(aabb{
+						float64(bx) + shape[0], float64(by) + shape[1], float64(bz) + shape[2],
+						float64(bx) + shape[3], top, float64(bz) + shape[5],
+					}) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (s *Server) playerCollisionDims(player *playerRecord) (float64, float64) {
 	pose := int32(0)
 	if entity, ok := s.entities.Get(player.entityID.Load()); ok {

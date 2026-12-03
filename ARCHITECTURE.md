@@ -704,6 +704,12 @@ queries expose the current motion. In ordinary air travel, gravity and drag
 advance on the player frame even while world time is frozen. Accepted
 airborne movement preserves that motion and sends relative updates from
 the established observer pose. Client movement supplies the player's position.
+An accepted supported landing carries its current travel motion until the
+player frame resolves contact against the block's collision shape. The
+frame settles vertical motion using the effective gravity and drag, and can
+restore the grounded flag after a same-height release. The support check runs
+on entry, ground-state transitions and gravity refresh. Steady grounded moves
+reuse their established tracker state.
 Movement counters follow the accepted movement, including Spectator
 movement. Creative and Spectator players accrue zero movement exhaustion.
 

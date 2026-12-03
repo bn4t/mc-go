@@ -2303,8 +2303,8 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		}
 	}
 	var motion [3]float64
-	if ents != nil {
-		motion, _ = ents.playerJumpMotion(sess.entityID.Load())
+	if ents != nil && sess.riding.Load() == 0 {
+		motion, _ = ents.playerTravelMotion(sess.entityID.Load())
 	}
 	u := sess.getUUID()
 	m := map[string]any{

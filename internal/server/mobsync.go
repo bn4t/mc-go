@@ -496,7 +496,11 @@ func (s *Server) mobMoveSync(e *Entity) {
 	switch {
 	case deltaTooBig || e.teleportDelay > 400 || e.wasOnGround != e.Grounded:
 		e.teleportDelay = 0
-		s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded)
+		var motion [3]float64
+		if e.playerBodyTracker() != nil {
+			motion, _ = s.entities.playerTravelMotion(e.ID)
+		}
+		s.broadcastEntityPositionSync(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded, motion, false)
 		sentPos, sentRot = true, true
 	case (pos && rotChanged) || isArrow:
 		var b protocol.Buffer

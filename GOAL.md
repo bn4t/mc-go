@@ -147,6 +147,8 @@ the documentation in the same change as the behavior it describes.
       owner Motion and observer velocity order on ordinary supported takeoffs.
       `TestPlayerAirborneFrameParity` checks motion across player frames and
       the next accepted position while the world clock is frozen.
+      `TestPlayerSupportedLandingParity` checks carried landing motion,
+      standing support and recovery from a same-height airborne claim.
       `TestActorMovementStatsParity` checks actor-mode movement exhaustion and
       distance counters against contrasting world defaults.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
@@ -26954,8 +26956,7 @@ The wire manifest SHA-256 is
 `eb12216bccd45862a67c6c35c5dbf81ec1063b97fd784aa5af57548820bad70c`.
 The unit manifest SHA-256 is
 `9085f42bd1207b945cd76fc0134c426d66c6a91f529012d03d5fbda862ad1ba6`.
-Standing support and landing velocity, fluid transitions and special
-flight retain separate coverage gaps.
+Fluid transitions and special flight retain separate coverage gaps.
 
 ## Verification — integrated player takeoff and airborne motion (2026-12-03)
 
@@ -26994,3 +26995,23 @@ The final standalone candidate uses the exact `0a3626e` archive and verified
 game-mode overlays. Its receipts are under
 `/workspace/mcgo-tools/held-flight-state-candidate.2TLHK8/verified`, manifest
 SHA-256 `76689fc316ccce0f2290df29526b050b21f015545426ac47d430d398a741f897`.
+
+## Slice — settle motion after an ordinary supported landing (2026-12-03)
+
+- **Measured** Java 26.2 carried the airborne velocity into an accepted landing on stone. The next supported player frame settled vertical velocity at `-0.0784000015258789` with default gravity. A same-height airborne claim kept that standing velocity and recovered grounded state without another Jump. Observer traffic sometimes included both ground-state changes and sometimes published after they had settled. Go previously cleared landing motion and could leave the player airborne after the same-height claim.
+- **Implemented** Preserve tracked travel motion through landing ingress. Resolve support on the player frame using the collision shape and player bounds. Send the tracked motion in the absolute pose when emitted. Grounded movement uses its established tracker without a fresh support scan on every packet.
+- **Pinned** `TestPlayerSupportedLandingParity` checks exact carried and settled velocity, the absolute payload, position, typed ground state and unchanged Jump count through support recovery. The takeoff fixture brackets the owner reply with observed player frames and checks exact recurrence from the verified initial impulse. It also checks the separate LpVec3, initial absolute payload, scoreboard and exhaustion. Both fixtures, airborne continuation, grounded tracking and both movement-stat comparisons passed under race. Pairing and neutral-avatar controls passed in the preceding combined run.
+
+The exact `221b845` observation is under
+`/workspace/mcgo-tools/supported-landing-observation.VOzDc7`, manifest
+SHA-256 `f6da773b2d129d7a77c607812ebe737d7f2b906ab913cea7d4191b35399c1414`.
+The exact `0a3626e` combined candidate reproduced the older takeoff fixture's
+one-frame owner sample and passed the landing and pairing controls. Its
+receipts are under `/workspace/mcgo-tools/admission-and-landing-candidate.tlGvsb/verified`,
+manifest SHA-256 `51d59905ea37a50be9cf2facfc458337cee7bae988a05409ef36e7a5487a33c7`.
+The final race comparison uses the exact `53c8a10` archive and verified
+overlays under `/workspace/mcgo-tools/landing-takeoff-and-save-motion.DeTbBD/verified`,
+manifest SHA-256 `03db2583249d121920e69361e4264dd056f98e0b5a45d04555a2682ea8e936d2`.
+The initial build exhausted temporary storage and the same source compiled
+on retry. The independent saved-motion observation completed its Go leg and
+its Java leg stopped before saving when the startup score was missed.

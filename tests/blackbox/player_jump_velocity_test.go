@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
@@ -52,10 +54,17 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 			command("scoreboard objectives setdisplay sidebar " + stationaryTime)
 			command("scoreboard objectives add " + jumps + " minecraft.custom:minecraft.jump")
 
-			ac, apr, apw, id := joinPlayEid(t, endpoint.addr, stationaryPlayer)
-			defer ac.Close()
-			awaitPlayReadyBlackbox(t, endpoint.addr, ac, apr, apw)
-			owner := newFtCadenceSink(apr, apw)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer cancel()
+			actor := compactSaveOpen(t, ctx, endpoint.addr, 776, stationaryPlayer)
+			defer actor.Close()
+			id := actor.EntityID
+			owner := airborneFrameObserver{t: t, ctx: ctx, client: actor, tracked: stationaryPlayerFrames{id: id}}
+			for _, p := range actor.InitialPackets() {
+				if p.ID == server.IDPlayUpdateScore {
+					owner.tracked.read(t, []string{fmt.Sprintf("%#x:%s", p.ID, p.Data)})
+				}
+			}
 			ids := server.LatestVersion().IDs
 			capture := stationaryPlayerFrames{id: id}
 			motionPrefix := fmt.Sprintf("%#x:", ids.PlaySetEntityMotion)
@@ -120,9 +129,7 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 				input.VarInt(id)
 				input.VarInt(action)
 				input.VarInt(0)
-				if err := apw.WritePacket(server.IDPlayPlayerCommandSB, input.Bytes()); err != nil {
-					t.Fatal(err)
-				}
+				mixedSend(t, actor, server.IDPlayPlayerCommandSB, input.Bytes())
 				deadline := time.Now().Add(10 * time.Second)
 				for sprintReceipts == priorReceipts || sprinting != want {
 					if time.Now().After(deadline) {
@@ -150,9 +157,11 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 				return ""
 			}
 			tx := int32(0)
-			queryPose := func() map[string]any {
+			queryPose := func() (map[string]any, int32) {
+				t.Helper()
 				tx++
-				return movingTrackerOwnerQuery(t, owner, apw, id, tx)
+				tag := queryJumpOwner(t, &owner, tx)
+				return tag, owner.tracked.frame
 			}
 			move := func(pos [3]float64, ground bool) []byte {
 				var body protocol.Buffer
@@ -160,9 +169,7 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 					body.Double(coordinate)
 				}
 				body.Bool(ground)
-				if err := apw.WritePacket(server.IDPlayMovePosSB, body.Bytes()); err != nil {
-					t.Fatal(err)
-				}
+				mixedSend(t, actor, server.IDPlayMovePosSB, body.Bytes())
 				return body.Bytes()
 			}
 			const defaultStrength = 0.41999998688697815
@@ -210,6 +217,14 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 				read(observer.take())
 				firstSetupBody := len(capture.body)
 				read(command(fmt.Sprintf("tp %s %g 162 0.5 0 0", stationaryPlayer, sample.x)))
+				owner.wait("owner setup teleport", func(p conformance.Packet) bool {
+					if p.ID != server.IDPlaySyncPos {
+						return false
+					}
+					t.Logf("owner position correction during %s setup raw=%x", sample.name, p.Data)
+					x, y, z, ok := parseSyncPos(p.Data)
+					return ok && [3]float64{x, y, z} == start
+				})
 				support := command(fmt.Sprintf("execute if block %g 161 0 minecraft:stone run say JUMP_STONE_SUPPORT", sample.x-.5))
 				read(support)
 				if !structureSaidBB(support, "JUMP_STONE_SUPPORT") {
@@ -249,7 +264,7 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 					read(command("effect give " + stationaryPlayer + " minecraft:jump_boost infinite 1 true"))
 				}
 				beforeScore := jumpScore()
-				before := queryPose()
+				before, ownerBeforeFrame := queryPose()
 				checkJumpProbePose(t, sample.name+" grounded start", before, start)
 				if before["OnGround"] != int8(1) {
 					t.Fatalf("%s owner was not grounded at %v: %v", sample.name, start, before["OnGround"])
@@ -266,19 +281,49 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 				firstBody, beforeFrame := len(capture.body), capture.frame
 				end := start
 				end[1] += sample.rise
-				input := move(end, false)
-				after := queryPose()
-				checkJumpProbePose(t, sample.name+" applied input", after, end)
+				var input []byte
+				var after map[string]any
+				var ownerAfterFrame int32
+				var noRiseGround int8
+				for attempt := 1; ; attempt++ {
+					input = move(end, false)
+					after, ownerAfterFrame = queryPose()
+					checkJumpProbePose(t, sample.name+" applied input", after, end)
+					if sample.rise != 0 {
+						break
+					}
+					ground, ok := after["OnGround"].(int8)
+					if !ok || (ground != 0 && ground != 1) {
+						t.Fatalf("%s owner OnGround=%T %v, want TAG_Byte 0 or 1", sample.name, after["OnGround"], after["OnGround"])
+					}
+					noRiseGround = ground
+					if actual := playerJumpNBTMotion(t, after); actual[0] != 0 || actual[1] > 0 || actual[2] != 0 {
+						t.Fatalf("%s unexpected owner motion %v", sample.name, actual)
+					}
+					if noRiseGround == 0 || ownerAfterFrame == ownerBeforeFrame || attempt == 3 {
+						break
+					}
+					// This no-rise owner receipt can follow the supported
+					// frame. Reuse its unchanged grounded pose to sample
+					// another claim without losing the first wire events.
+					ownerBeforeFrame = ownerAfterFrame
+				}
 				read(observer.take())
 				receiptFrame := capture.frame
 				waitFrames(8)
+				owner.wait("score closing the owner receipt bracket", func(p conformance.Packet) bool {
+					if p.ID == server.IDPlaySyncPos {
+						t.Logf("owner position correction after transaction %d raw=%x", tx, p.Data)
+					}
+					return owner.tracked.frame == ownerAfterFrame+1
+				})
 				afterScore := jumpScore()
 				if len(capture.body) > firstBody && capture.body[len(capture.body)-1].frame() > capture.frame {
 					waitFrames(1)
 				}
-				t.Logf("%s input=%#x/%x jump_strength=%.17g owner Before Pos=%v OnGround=%v Motion=%v After Pos=%v OnGround=%v Motion=%v; jump score %s -> %s; request after frame %d, pose receipt observed after %d, capture through %d",
+				t.Logf("%s input=%#x/%x jump_strength=%.17g owner Before Pos=%v OnGround=%v Motion=%v After Pos=%v OnGround=%v Motion=%v; jump score %s -> %s; owner receipt bracket (%d,%d), observer requested after %d and read through %d at receipt, capture through %d",
 					sample.name, server.IDPlayMovePosSB, input, strength, before["Pos"], before["OnGround"], before["Motion"], after["Pos"], after["OnGround"], after["Motion"],
-					beforeScore, afterScore, beforeFrame, receiptFrame, capture.frame)
+					beforeScore, afterScore, ownerAfterFrame, ownerAfterFrame+1, beforeFrame, receiptFrame, capture.frame)
 				if beforeScore != wantBeforeScore || afterScore != sample.score {
 					t.Fatalf("%s jump score %s -> %s, want %s -> %s", sample.name, beforeScore, afterScore, wantBeforeScore, sample.score)
 				}
@@ -288,24 +333,64 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 					t.Fatalf("%s owner exhaustion %T %v -> %T %v, want %g -> %g", sample.name, beforeExhaustion, beforeExhaustion, afterExhaustion, afterExhaustion, wantBeforeExhaustion, sample.exhaustion)
 				}
 				wantBeforeExhaustion = sample.exhaustion
-				if after["OnGround"] != int8(0) {
-					t.Fatalf("%s owner OnGround=%v after release", sample.name, after["OnGround"])
-				}
 				if initial := playerJumpNBTMotion(t, before); initial[1] > 0 {
 					t.Fatalf("%s grounded owner retained positive velocity %v", sample.name, initial)
 				}
-				actual := playerJumpNBTMotion(t, after)
+				observed := checkPlayerJumpObserver(t, sample.name, capture.body[firstBody:], end, sample.motion, sample.motionHex)
 				if sample.rise == 0 {
-					if actual[0] != 0 || actual[1] > 0 || actual[2] != 0 {
-						t.Fatalf("%s unexpected owner motion %v", sample.name, actual)
+					if noRiseGround == 1 &&
+						(ownerAfterFrame <= ownerBeforeFrame || observed.releaseFrame < 0 || ownerAfterFrame <= observed.releaseFrame) {
+						t.Fatalf("%s grounded owner at frame %d without a preceding release and later player frame, input after %d, observer release after %d",
+							sample.name, ownerAfterFrame, ownerBeforeFrame, observed.releaseFrame)
 					}
-				} else if actual != sample.motion {
-					t.Fatalf("%s owner Motion=%v, want %v", sample.name, actual, sample.motion)
+				} else {
+					if after["OnGround"] != int8(0) {
+						t.Fatalf("%s owner OnGround=%v after takeoff", sample.name, after["OnGround"])
+					}
+					want := observed.motion
+					// An owner query can precede the tracker flush and
+					// still observe the initial impulse.
+					for frame := observed.takeoffFrame; frame < ownerAfterFrame; frame++ {
+						want[0] *= float64(float32(.91))
+						want[1] = (want[1] - .08) * float64(float32(.98))
+						want[2] *= float64(float32(.91))
+					}
+					if actual := playerJumpNBTMotion(t, after); actual != want {
+						t.Fatalf("%s owner frame %d Motion=%v, want %v from observer takeoff after frame %d",
+							sample.name, ownerAfterFrame, actual, want, observed.takeoffFrame)
+					}
 				}
-				checkPlayerJumpObserver(t, sample.name, capture.body[firstBody:], end, sample.motion, sample.motionHex)
 			}
 		})
 	}
+}
+
+func queryJumpOwner(t *testing.T, owner *airborneFrameObserver, tx int32) map[string]any {
+	t.Helper()
+	var query protocol.Buffer
+	query.VarInt(tx)
+	query.VarInt(owner.tracked.id)
+	mixedSend(t, owner.client, server.IDPlayEntityTagQuerySB, query.Bytes())
+	var tag map[string]any
+	owner.wait(fmt.Sprintf("owner Tag Query %d", tx), func(p conformance.Packet) bool {
+		if p.ID == server.IDPlaySyncPos {
+			t.Logf("owner position correction around transaction %d raw=%x", tx, p.Data)
+		}
+		if p.ID != server.IDPlayTagQueryCB {
+			return false
+		}
+		r := bytes.NewReader(p.Data)
+		got, txErr := protocol.ReadVarInt(r)
+		value, err := nbt.ReadUnnamed(r)
+		var ok bool
+		tag, ok = value.(map[string]any)
+		if txErr != nil || got != tx || err != nil || !ok || r.Len() != 0 {
+			t.Fatalf("invalid owner Tag Query transaction=%d want=%d value=%T remaining=%d errors=%v/%v",
+				got, tx, value, r.Len(), txErr, err)
+		}
+		return true
+	})
+	return tag
 }
 
 func checkPlayerJumpBoost(t *testing.T, label string, tag map[string]any, want bool) {
@@ -326,10 +411,16 @@ func checkPlayerJumpBoost(t *testing.T, label string, tag map[string]any, want b
 	}
 }
 
-func checkPlayerJumpObserver(t *testing.T, label string, events []stationaryPlayerBodyFrame, end, wantMotion [3]float64, motionHex string) {
+type playerJumpObserverSample struct {
+	takeoffFrame, releaseFrame int32
+	motion                     [3]float64
+}
+
+func checkPlayerJumpObserver(t *testing.T, label string, events []stationaryPlayerBodyFrame, end, wantMotion [3]float64, motionHex string) playerJumpObserverSample {
 	t.Helper()
 	ids := server.LatestVersion().IDs
 	motionIndex, absoluteIndex := -1, -1
+	result := playerJumpObserverSample{releaseFrame: -1}
 	for i, event := range events {
 		r := bytes.NewReader(event.raw)
 		if _, err := protocol.ReadVarInt(r); err != nil {
@@ -361,19 +452,30 @@ func checkPlayerJumpObserver(t *testing.T, label string, events []stationaryPlay
 				t.Fatalf("%s invalid Entity Position Sync %x: %v, remaining %d", label, event.raw, err, r.Len())
 			}
 			t.Logf("  observer scores (%d,%d) absolute %+v raw=%#x/%x", event.previous, event.frame(), sync, event.packet, event.raw)
+			if motionHex == "" && result.releaseFrame < 0 && sync.Position == end && !sync.Ground {
+				result.releaseFrame = event.previous
+			}
 			if sync.Velocity[1] > 0 || (motionHex != "" && sync.Position == end) {
 				if motionHex == "" || absoluteIndex != -1 || sync.Position != end || sync.Velocity != wantMotion || sync.Rotation != [2]float32{} || sync.Ground {
 					t.Fatalf("%s unexpected moving absolute %+v, want one %v with velocity %v and no rotation or ground", label, sync, end, wantMotion)
 				}
 				absoluteIndex = i
+				result.takeoffFrame = event.previous
+				result.motion = sync.Velocity
 			}
 		default:
 			t.Logf("  observer scores (%d,%d) %s raw=%#x/%x", event.previous, event.frame(), movingTrackerBody(t, event), event.packet, event.raw)
+			if motionHex == "" && result.releaseFrame < 0 &&
+				(event.packet == ids.PlayMoveEntityPos || event.packet == ids.PlayMoveEntityPosRot) &&
+				ftZeroDelta(event.raw) && event.raw[len(event.raw)-1] == 0 {
+				result.releaseFrame = event.previous
+			}
 		}
 	}
 	if motionHex != "" && (motionIndex < 0 || absoluteIndex <= motionIndex || events[motionIndex].previous != events[absoluteIndex].previous) {
 		t.Fatalf("%s observer want positive motion followed by its absolute in one observed frame, got indexes %d and %d", label, motionIndex, absoluteIndex)
 	}
+	return result
 }
 
 // Read the observer's full position stream so a setup completed by a relative
