@@ -24729,8 +24729,8 @@ The integrated build, vet and both blackbox compile modes passed, along
 with eight race tests across death returns, ordinary dimension travel,
 Login and Configuration. The integrated receipt manifest SHA-256 was
 `37406cfb89bf2aa1e8966c4179eb5b66305ecd332dae64f6624e1537e94141a1`.
-The later cold-death slice measures receiver pairing for a same-dimension
-saved body. Immediate request ordering before first retirement remains open.
+The later cold-death slices measure receiver pairing and immediate request
+ordering for a same-dimension saved body.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -24959,7 +24959,8 @@ The integrated static manifest SHA-256 was
 `18e459f751406986e1951b906a04c015127e561e71eed2583eba6ade0808377a` under
 `/workspace/mcgo-tools/integrated-cold-late-tracking.1n08rP`.
 The later cold-health slice pins initial self-health entity metadata.
-Immediate request ordering and cold cross-dimension late tracking remain open.
+The immediate-request slice pins due retirement before replacement.
+Cold cross-dimension late tracking remains open.
 
 ```sh
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
@@ -25156,3 +25157,24 @@ bytes, and official 26.2 reopened the Go-written region and passed the
 existing entity-state controls. The three receipts and both regions are under
 `/workspace/mcgo-tools/creeper-native-export-rerun.uQf21E`, manifest SHA-256
 `b8d44beb439fffb3f05bdc9431de50d53b044b55f7371fc22306ca060ea00da0`.
+
+## Slice — retire a late saved body before immediate respawn (2026-12-03)
+
+- **Measured** From the same native save at `DeathTime=33`, official 26.2 sent the old body's event 60 before Respawn when the actor sent one request immediately after Join Game. The watcher saw the old spawn, event 60, removal and fresh spawn in that order. The order held with opening acknowledgments sent or withheld and with the slower player-frame control. Unchanged Go omitted event 60 on both streams.
+- **Implemented** Reuse the dead-player tracking retirement operation before an immediate respawn resets an already-due body. Keep event delivery and removal idempotent in the player-frame path and the respawn path.
+- **Pinned** The permanent late cold fixture retains the age-witnessed request and adds the immediate held-acknowledgment case. Both rows passed against Java and Go under race with one retirement sequence and accepted replacement movement. Six diagnostic and existing respawn tests passed under race. The integrated build, both vet modes and both blackbox compile modes passed.
+
+The complete copied native source, baseline, diagnostic candidate and
+permanent fixture results are under
+`/workspace/mcgo-tools/immediate-late-death.Syxq7L`, manifest SHA-256
+`6e84ad88472850ed3726de850832fa4aeb69851e1bc003cdd47371347996feac`.
+The integrated static receipts are under
+`/workspace/mcgo-tools/integrated-immediate-retirement.ruGAQt`, manifest
+SHA-256 `f7ee5ab7f6dc8124ea83aed195b7b27f3af21cf6fa4862ed3513b1c0c42b03f7`.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=5m \
+  -run '^TestColdLateDeathTrackingParity$'
+```

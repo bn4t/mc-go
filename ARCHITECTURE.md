@@ -1311,6 +1311,8 @@ both directions of pairing while retaining the respawnable session.
 A cold body restored past the death tracking threshold begins with an
 empty entity view. An existing watcher can still see that body until it
 receives the retirement event and removal.
+An immediate respawn request for that body completes any due retirement
+before the replacement, even when the client has yet to send Player Loaded.
 An early same-dimension respawn removes any remaining pairs before the
 arrival. A same-dimension respawn sends the replacement body to its watcher.
 The returning player's existing-neighbor pairings resume on its first

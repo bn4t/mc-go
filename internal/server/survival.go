@@ -1078,7 +1078,13 @@ const playerDeathTrackingAge = 20
 func (s *Server) tickDeadPlayer(sess *Session) {
 	age := int32(sess.deathTicks) + 1
 	sess.deathTicks = int16(age)
-	if age < playerDeathTrackingAge || sess.deathTrackingRetired {
+	if age >= playerDeathTrackingAge {
+		s.retireDeadPlayerTracking(sess)
+	}
+}
+
+func (s *Server) retireDeadPlayerTracking(sess *Session) {
+	if sess.deathTrackingRetired {
 		return
 	}
 	sess.deathTrackingRetired = true
@@ -1184,6 +1190,11 @@ func (s *Server) personalDeathRespawn(d *dimension, point playerRespawnPoint) (p
 // Respawn packet, a fresh position, health, inventory, and the chunk
 // window around the personal or default world spawn.
 func (s *Server) respawnPlayer(sess *Session) {
+	// A restored dead body can already be due for retirement when its
+	// first respawn request arrives.
+	if sess.deathTicks >= playerDeathTrackingAge {
+		s.retireDeadPlayerTracking(sess)
+	}
 	trackingRetired := sess.deathTrackingRetired
 	earlyDeath := !trackingRetired && sess.deathTicks < playerDeathTrackingAge
 	// Respawn creates a fresh ServerPlayer; copied scale attributes refresh

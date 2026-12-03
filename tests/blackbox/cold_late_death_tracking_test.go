@@ -103,26 +103,36 @@ func TestColdLateDeathTrackingParity(t *testing.T) {
 			t.Fatal("cold actor input bytes changed")
 		}
 	}
-	t.Run("official", func(t *testing.T) {
-		dir := t.TempDir()
-		copyInput(t, filepath.Join(dir, "world"))
-		addr, stop := startVanillaInDir(t, jar, port(t), props, ops, dir)
-		defer stop()
-		checkColdLateDeathTracking(t, ctx, addr, age, deadPose, destination)
-	})
-	t.Run("mc-go", func(t *testing.T) {
-		world := filepath.Join(t.TempDir(), "world")
-		copyInput(t, world)
-		addr := startMcGoCfg(t, port(t), func(s *server.Server) {
-			s.WorldDir, s.GameMode = world, server.GameModeAdventure
-			s.ViewDistance, s.SimulationDistance = 2, 2
-			s.GenerateStructures = false
+	for _, row := range []struct {
+		name          string
+		requestAtJoin bool
+	}{
+		{name: "retirement-witnessed"},
+		{name: "immediate-held-ack", requestAtJoin: true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Run("official", func(t *testing.T) {
+				dir := t.TempDir()
+				copyInput(t, filepath.Join(dir, "world"))
+				addr, stop := startVanillaInDir(t, jar, port(t), props, ops, dir)
+				defer stop()
+				checkColdLateDeathTracking(t, ctx, addr, age, deadPose, destination, row.requestAtJoin)
+			})
+			t.Run("mc-go", func(t *testing.T) {
+				world := filepath.Join(t.TempDir(), "world")
+				copyInput(t, world)
+				addr := startMcGoCfg(t, port(t), func(s *server.Server) {
+					s.WorldDir, s.GameMode = world, server.GameModeAdventure
+					s.ViewDistance, s.SimulationDistance = 2, 2
+					s.GenerateStructures = false
+				})
+				checkColdLateDeathTracking(t, ctx, addr, age, deadPose, destination, row.requestAtJoin)
+			})
 		})
-		checkColdLateDeathTracking(t, ctx, addr, age, deadPose, destination)
-	})
+	}
 }
 
-func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, savedAge int16, dead, destination endCreditsPose) {
+func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, savedAge int16, dead, destination endCreditsPose, requestAtJoin bool) {
 	t.Helper()
 	watcher := compactSaveOpen(t, ctx, addr, 776, deathFrameObserver)
 	defer watcher.Close()
@@ -152,7 +162,8 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 	var actorMetadataSeen, watcherMetadataSeen bool
 	var healths []float32
 	var poses []endCreditsPose
-	var respawns, combatDeaths int
+	var watcherBodyOrder []int32
+	var respawns, combatDeaths, heldOpeningBatches int
 	capture := func(phase string, match func(protocol.Packet) bool) {
 		t.Helper()
 		if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
@@ -178,10 +189,24 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 				if err != nil {
 					t.Fatal(err)
 				}
-				appearanceWrite(t, actor, server.IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id))
+				if !requestAtJoin || len(poses) > 0 {
+					appearanceWrite(t, actor, server.IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id))
+				} else {
+					t.Logf("held opening teleport ACK id=%d", id)
+				}
 				poses = append(poses, decodeEndCreditsPose(t, p.Data))
 			case server.IDPlayRespawn:
+				wantEvent := []deathTrackingPacket{{server.IDPlayEntityEvent, actorID}}
+				if !slices.Equal(actorWire.retirement, wantEvent) {
+					t.Errorf("owner received Respawn with retirement=%v, want exactly one prior old-body event 60", actorWire.retirement)
+				} else {
+					t.Log("owner received one old-body event 60 before Respawn")
+				}
 				respawns++
+				for ; heldOpeningBatches > 0; heldOpeningBatches-- {
+					answerLiveness(t, actor, protocol.Packet{ID: server.IDPlayChunkBatchDone})
+					t.Log("released held opening chunk batch ACK after Respawn")
+				}
 				if info := decodeRespawnBlackbox(t, phase, p.Data); info.dim != "minecraft:overworld" {
 					t.Fatalf("unexpected Respawn %+v", info)
 				}
@@ -206,7 +231,11 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 				t.Fatalf("%s cold actor disconnected: %s", phase, chatTextBlackbox(t, p.Data))
 			}
 			actorWire.observe(t, phase, conformance.Packet{ID: p.ID, Data: p.Data})
-			answerLiveness(t, actor, p)
+			if requestAtJoin && respawns == 0 && p.ID == server.IDPlayChunkBatchDone {
+				heldOpeningBatches++
+			} else {
+				answerLiveness(t, actor, p)
+			}
 			if match(p) {
 				return
 			}
@@ -222,7 +251,16 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 		fctx, stop := context.WithTimeout(ctx, 15*time.Second)
 		defer stop()
 		if err := compactSaveFence(fctx, watcher, "late-watch-"+phase, func(p conformance.Packet) {
+			spawns, retired := watcherWire.peerSpawns, len(watcherWire.retirement)
 			watcherWire.observe(t, phase, p)
+			if watcherWire.peerSpawns > spawns && watcherWire.peerID == actorID {
+				watcherBodyOrder = append(watcherBodyOrder, server.IDPlaySpawnEntity)
+			}
+			for _, terminal := range watcherWire.retirement[retired:] {
+				if terminal.entity == actorID {
+					watcherBodyOrder = append(watcherBodyOrder, terminal.packet)
+				}
+			}
 			if p.ID == server.IDPlayEntityMetadata && actorID != 0 && !watcherMetadataSeen {
 				watcherMetadataSeen = checkOpeningPlayerMetadataHealth(t, p.Data, actorID, "cold body seen by watcher", 0)
 			}
@@ -282,37 +320,36 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 	capture("cold opening", func(p protocol.Packet) bool {
 		return actorID != 0 && p.ID == server.IDPlayJoinGame
 	})
-	age := state("before-Player-Loaded")
-	if respawns != 0 || combatDeaths != 0 || !slices.Equal(poses, []endCreditsPose{dead}) || len(healths) == 0 || healths[0] != 0 {
-		t.Fatalf("cold Join did not project the saved dead body: poses=%+v health=%v respawns=%d death=%d", poses, healths, respawns, combatDeaths)
-	}
 	retirementEvent := deathTrackingPacket{server.IDPlayEntityEvent, actorID}
 	watcherRemoval := deathTrackingPacket{server.IDPlayRemoveEntity, actorID}
-	retirementSent := func() bool {
-		return slices.Contains(actorWire.retirement, retirementEvent) && slices.Contains(watcherWire.retirement, retirementEvent) && slices.Contains(watcherWire.retirement, watcherRemoval)
-	}
-	deadline := time.Now().Add(10 * time.Second)
-	for i := 0; age < savedAge+4 || !retirementSent(); i++ {
-		if time.Now().After(deadline) {
-			t.Fatalf("restored body's retirement/frame receipt missing: saved=%d current=%d terminal=%v/%v", savedAge, age, actorWire.retirement, watcherWire.retirement)
-		}
-		age = state(fmt.Sprintf("unloaded-witness-%d", i))
-	}
-	if !actorMetadataSeen || !watcherMetadataSeen {
-		t.Errorf("cold body health metadata witnessed by owner=%t watcher=%t", actorMetadataSeen, watcherMetadataSeen)
-	}
-	if actorWire.peerSpawns != 0 || !slices.Equal(actorWire.retirement, []deathTrackingPacket{retirementEvent}) {
-		t.Errorf("cold dead actor paired with its watcher: spawns=%d retirement=%v, want no spawns and only event 60", actorWire.peerSpawns, actorWire.retirement)
-	}
 	wantWatcherRetirement := []deathTrackingPacket{retirementEvent, watcherRemoval}
-	if watcherWire.peerSpawns != 1 || watcherWire.peerID != 0 || !slices.Equal(watcherWire.retirement, wantWatcherRetirement) {
-		t.Fatalf("watcher saw spawns=%d retained peer=%d retirement=%v, want one cold spawn then event 60 and removal", watcherWire.peerSpawns, watcherWire.peerID, watcherWire.retirement)
+	if !requestAtJoin {
+		age := state("before-Player-Loaded")
+		if respawns != 0 || combatDeaths != 0 || !slices.Equal(poses, []endCreditsPose{dead}) || len(healths) == 0 || healths[0] != 0 {
+			t.Fatalf("cold Join did not project the saved dead body: poses=%+v health=%v respawns=%d death=%d", poses, healths, respawns, combatDeaths)
+		}
+		retirementSent := func() bool {
+			return slices.Contains(actorWire.retirement, retirementEvent) && slices.Contains(watcherWire.retirement, retirementEvent) && slices.Contains(watcherWire.retirement, watcherRemoval)
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for i := 0; age < savedAge+4 || !retirementSent(); i++ {
+			if time.Now().After(deadline) {
+				t.Fatalf("restored body's retirement/frame receipt missing: saved=%d current=%d terminal=%v/%v", savedAge, age, actorWire.retirement, watcherWire.retirement)
+			}
+			age = state(fmt.Sprintf("unloaded-witness-%d", i))
+		}
+		if actorWire.peerSpawns != 0 || !slices.Equal(actorWire.retirement, []deathTrackingPacket{retirementEvent}) {
+			t.Errorf("cold dead actor paired with its watcher: spawns=%d retirement=%v, want no spawns and only event 60", actorWire.peerSpawns, actorWire.retirement)
+		}
+		if watcherWire.peerSpawns != 1 || watcherWire.peerID != 0 || !slices.Equal(watcherWire.retirement, wantWatcherRetirement) {
+			t.Fatalf("watcher saw spawns=%d retained peer=%d retirement=%v, want one cold spawn then event 60 and removal", watcherWire.peerSpawns, watcherWire.peerID, watcherWire.retirement)
+		}
+		t.Logf("one request at witnessed dead age %ds with Player Loaded held", age)
 	}
-
-	// Hold Player Loaded for this body. The retirement proof above is a
-	// wire receipt and a player-frame witness, independent of client readiness.
-	t.Logf("one request at witnessed dead age %ds with Player Loaded held", age)
 	appearanceWrite(t, actor, server.IDPlayClientStatusSB, []byte{0})
+	if requestAtJoin {
+		t.Log("sent one respawn request immediately after Join Game with opening ACKs and Player Loaded held")
+	}
 	capture("replacement center and health", func(protocol.Packet) bool {
 		return respawns == 1 && actorWire.centerDelivered && slices.Contains(healths, float32(20))
 	})
@@ -324,6 +361,9 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 		}
 	}
 	checkUnpaired("replacement-center-ack")
+	if !actorMetadataSeen || !watcherMetadataSeen || len(healths) == 0 || healths[0] != 0 {
+		t.Errorf("cold body health metadata witnessed by owner=%t watcher=%t, Set Health=%v", actorMetadataSeen, watcherMetadataSeen, healths)
+	}
 	appearanceWrite(t, actor, server.IDPlayPlayerLoadedSB, nil)
 	checkUnpaired("replacement-Player-Loaded")
 
@@ -332,7 +372,7 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 	move.Float(0)
 	move.Byte(1)
 	appearanceWrite(t, actor, server.IDPlayMoveRotSB, move.Bytes())
-	deadline = time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		rotation := strings.ReplaceAll(query("accepted-move", "Rotation"), " ", "")
 		if rotation == "[15.0f,0.0f]" || rotation == "[15f,0f]" {
@@ -349,6 +389,12 @@ func checkColdLateDeathTracking(t *testing.T, ctx context.Context, addr string, 
 	}
 	if watcherWire.peerSpawns != 2 || watcherWire.peerID != actorID || !slices.Equal(watcherWire.retirement, wantWatcherRetirement) {
 		t.Errorf("movement pairing watcher spawns=%d peer=%d retirement=%v, want one replacement following cold retirement", watcherWire.peerSpawns, watcherWire.peerID, watcherWire.retirement)
+	}
+	wantWatcherOrder := []int32{server.IDPlaySpawnEntity, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlaySpawnEntity}
+	if !slices.Equal(watcherBodyOrder, wantWatcherOrder) {
+		t.Errorf("watcher actor packet order=%x, want original spawn, event 60, removal, and replacement spawn", watcherBodyOrder)
+	} else {
+		t.Log("watcher received original spawn, event 60, removal, and replacement spawn")
 	}
 	if respawns != 1 || combatDeaths != 0 || !slices.Equal(poses, []endCreditsPose{dead, destination}) {
 		t.Fatalf("replacement result Respawns=%d CombatDeaths=%d poses=%+v, want one arrival %+v", respawns, combatDeaths, poses, destination)
