@@ -24081,3 +24081,40 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test((GoWritten)?ColdDeadPlayerRespawnParity|PlayerDeathTimeFrameParity)$'
 ```
+
+## Slice — staged terrain biome cache reuse (2026-12-03)
+
+- **Measured** The original detached facts prototype recomputed 22 and 23 authoritative biome arrays at two cold provider units, even though their staged protos already held the same 1,536 quart cells per array. The diagnostic compared each recomputed array and both decorated halos.
+- **Implemented** In scratch, reuse the immutable staged biome slice only when the authoritative terrain cache consumes that proto. Keep an existing cache entry authoritative. Cancellation and unused protos do not publish cells. The existing prune operation removes the biome cache entry with its terrain entry.
+- **Pinned** Reuse reduced authoritative refills to zero at both diagnostic sites. The decorated protos stayed equal. Three race repetitions covered publication, cache precedence, unused results, pruning and cancellation. The six timed four-core processes matched all 1,176 cold-to-warm bodies and retained the pinned generated chunk digest.
+
+The four-core timing base was `ce28571c06bb68945702112aae4a07df72b6e06f`.
+The isolated idle pair compared the original prototype with the cache
+variant. Both observers offered zero application commands during admission.
+Readiness was 41.98 to 42.50 seconds, and process CPU was 95.80 to 97.48
+seconds. This one pair did not establish a CPU or readiness gain.
+
+Two fresh paced pairs compared the stock base with the cache variant and
+reversed run order. Values are medians.
+
+| Metric | Stock → cache variant |
+| --- | ---: |
+| Cohort readiness | 38.88 → 41.14 s |
+| Observer replies by readiness | 570 → 928 |
+| Observer p95 | 149 → 117 ms |
+| Observer p99 | 444 → 182 ms |
+| Process CPU | 89.97 → 93.98 s |
+| Peak RSS | 1,626 → 1,650 MiB |
+
+The paced observer offered another command after each reply, so faster
+replies changed application traffic volume. Maximum RTT varied between
+pairs. The cache variant stays in scratch with the slower measured cohort
+readiness and higher CPU. The original prototype has separate one- and
+four-core receipts. This cache variant was measured at four cores.
+
+The shared chunk digest was
+`3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`.
+The combined source manifest SHA-256 was
+`ca7507430d73d332e79a7d9e315b09ab19e620fdee963103d0a4b5569021a9a4`.
+In the measurement workspace, the exact variants, commands and receipts
+are under `/workspace/mcgo-tools/terrain-paired-next.ADpS96`.
