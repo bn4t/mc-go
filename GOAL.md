@@ -26884,3 +26884,19 @@ the exact `6e5a705` archive with verified overlays under
 The exact `29831ef` archive and verified overlays are under
 `/workspace/mcgo-tools/jump-variants-and-stat-receipts.MrtKHn`, manifest
 SHA-256 `2658a209d87c4e687c6e855c7953fb9988958eab4157bbf590c5072f37ea02c8`.
+
+## Verification — integrated movement, command and advancement changes (2026-12-03)
+
+The exact `29831ef` archive passed the build, default and tagged vet,
+both blackbox compile modes and the full internal test suite. The initial
+internal run was interrupted when the workspace ran out of space. The
+retry kept the same source archive and completed using a separate
+filesystem for temporary test and compiler files. The server package
+completed in 256.048 seconds and world generation in 14.919 seconds.
+The movement statistics fixture added afterward has its own race
+comparison on this same archive with the verified overlay.
+
+The archive and logs are under
+`/workspace/mcgo-tools/integrated-movement-advancements.fQVPdt`.
+The `verified` receipts manifest SHA-256 is
+`404440ab21faa70919588b0a9eecbc0df42a1e21926b2305491e7bfb8dcbd24f`.
