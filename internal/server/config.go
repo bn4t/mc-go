@@ -187,6 +187,10 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 	switch p.ID {
 	case sess.ids().ConfigKeepAliveSB:
 		return keepAlive.acceptEcho(sess, p.Data)
+	case sess.ids().ConfigCookieResponse:
+		if reentry := sess.reconfiguration.Load(); reentry != nil {
+			reentry.acceptCookieResponse(p.Data)
+		}
 	case sess.ids().ConfigClientInfo:
 		if info, ok := parseClientInfo(p.Data); ok {
 			sess.infoMu.Lock()

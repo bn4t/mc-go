@@ -447,6 +447,12 @@ The simulation owner correlates the response by key on that session and
 releases its pending request on completion or Play departure. The caller
 receives the result on a buffered channel. The client owns stored bytes.
 
+Held Configuration cookies share the Play encoding and outbound FIFO. The
+hold mutex protects one pending request and the decision to return to
+Play. The Configuration reader matches the response by key and delivers
+the result without taking simulation ownership. A pending response keeps
+the hold open, and reader exit completes the pending request.
+
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.

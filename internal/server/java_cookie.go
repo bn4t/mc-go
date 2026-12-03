@@ -25,12 +25,32 @@ type javaCookieRequest struct {
 	result chan JavaCookieResult
 }
 
+func (request *javaCookieRequest) complete(result JavaCookieResult) {
+	request.result <- result
+	close(request.result)
+}
+
 func javaCookieKey(raw string) (string, error) {
 	key, ok := jigsawIdentifier(raw)
 	if !ok || len(key) > protocol.MaxStringLen {
 		return "", fmt.Errorf("%w: Java cookie key", fs.ErrInvalid)
 	}
 	return key, nil
+}
+
+func encodeJavaCookieStore(key string, data []byte) ([]byte, error) {
+	key, err := javaCookieKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxJavaCookieBytes {
+		return nil, fmt.Errorf("%w: Java cookie exceeds %d bytes", fs.ErrInvalid, maxJavaCookieBytes)
+	}
+	var body protocol.Buffer
+	body.String(key)
+	body.VarInt(int32(len(data)))
+	body.Raw(data)
+	return body.Bytes(), nil
 }
 
 func (s *Server) javaCookieSessionOwned(name string) (*Session, error) {
@@ -52,22 +72,15 @@ func (s *Server) javaCookieSessionOwned(name string) (*Session, error) {
 // admitted 26.2 Play connection. Success means admission to the outbound queue.
 // Call from outside synchronous simulation hooks.
 func (s *Server) StoreJavaCookie(name, key string, data []byte) error {
-	key, err := javaCookieKey(key)
+	body, err := encodeJavaCookieStore(key, data)
 	if err != nil {
 		return err
 	}
-	if len(data) > maxJavaCookieBytes {
-		return fmt.Errorf("%w: Java cookie exceeds %d bytes", fs.ErrInvalid, maxJavaCookieBytes)
-	}
-	var body protocol.Buffer
-	body.String(key)
-	body.VarInt(int32(len(data)))
-	body.Raw(data)
 	s.simulationAction(func() {
 		var sess *Session
 		sess, err = s.javaCookieSessionOwned(name)
 		if err == nil {
-			err = sess.writePlayOnly(sess.ids().PlayStoreCookie, body.Bytes())
+			err = sess.writePlayOnly(sess.ids().PlayStoreCookie, body)
 		}
 	})
 	return err
@@ -112,36 +125,37 @@ func (sess *Session) finishJavaCookieRequestOwned(result JavaCookieResult) {
 		return
 	}
 	sess.cookieRequest = nil
-	request.result <- result
-	close(request.result)
+	request.complete(result)
 }
 
 func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
-	request := sess.cookieRequest
-	if request == nil {
-		return
+	if request := sess.cookieRequest; request != nil {
+		if result, ok := decodeJavaCookieResponse(request.key, p.Data); ok {
+			sess.finishJavaCookieRequestOwned(result)
+		}
 	}
-	r := protocol.NewPacketReader(p.Data)
+}
+
+func decodeJavaCookieResponse(wantKey string, body []byte) (JavaCookieResult, bool) {
+	r := protocol.NewPacketReader(body)
 	key, err := r.String()
-	if err != nil || key != request.key {
-		return
+	if err != nil || key != wantKey {
+		return JavaCookieResult{}, false
 	}
 	present, err := r.Bool()
 	if err != nil {
-		return
+		return JavaCookieResult{}, false
 	}
-	var data []byte
-	if present {
-		size, err := r.VarInt()
-		if err != nil || size < 0 || size > maxJavaCookieBytes || int(size) != r.Remaining() {
-			return
-		}
-		data, err = r.Read(int(size))
-		if err != nil {
-			return
-		}
+	if !present {
+		return JavaCookieResult{}, r.Remaining() == 0
 	}
-	if r.Remaining() == 0 {
-		sess.finishJavaCookieRequestOwned(JavaCookieResult{Present: present, Data: data})
+	size, err := r.VarInt()
+	if err != nil || size < 0 || size > maxJavaCookieBytes || int(size) != r.Remaining() {
+		return JavaCookieResult{}, false
 	}
+	data, err := r.Read(int(size))
+	if err != nil {
+		return JavaCookieResult{}, false
+	}
+	return JavaCookieResult{Present: true, Data: data}, true
 }

@@ -10,9 +10,11 @@ import (
 // playReconfiguration keeps the last committed persistent cut while the
 // connection has no admitted player. The reader performs the return handshake.
 type playReconfiguration struct {
-	saved     playerPersist
-	mu        sync.Mutex
-	returning bool
+	saved         playerPersist
+	mu            sync.Mutex
+	returning     bool
+	closed        bool
+	cookieRequest *javaCookieRequest
 }
 
 // BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration
@@ -78,36 +80,49 @@ func (s *Server) acknowledgeReconfiguration(sess *Session) *playReconfiguration 
 	return reentry
 }
 
-// FinishJavaReconfiguration requests return of the held profile. The reader
-// owns Finish Configuration, its acknowledgment, and the subsequent join.
+// FinishJavaReconfiguration requests return of a held profile with no pending
+// cookie request. The reader owns Finish Configuration, its acknowledgment,
+// and the subsequent join.
 func (s *Server) FinishJavaReconfiguration(uuid [16]byte) bool {
 	var requested bool
 	s.simulationAction(func() {
-		if s.ShuttingDown() {
+		sess, reentry := s.heldJavaConfigurationOwned(uuid)
+		if reentry == nil {
 			return
 		}
-		s.sessions.Range(func(_, value any) bool {
-			sess := value.(*Session)
-			reentry := sess.reconfiguration.Load()
-			if reentry == nil || sess.state.Load() != StateConfiguration || sess.getUUID() != uuid || sess.gone() || sess.persistenceSuperseded {
-				return true
-			}
-			reentry.mu.Lock()
-			defer reentry.mu.Unlock()
-			if reentry.returning {
-				return false
-			}
-			// A read timeout preserves the partially received frame. Publish
-			// the request with the wake so it cannot interrupt the Finish ack.
-			if err := sess.conn.SetReadDeadline(time.Now()); err != nil {
-				sess.closeQueue()
-				return false
-			}
-			reentry.returning, requested = true, true
-			return false
-		})
+		reentry.mu.Lock()
+		defer reentry.mu.Unlock()
+		if reentry.returning || reentry.closed || reentry.cookieRequest != nil {
+			return
+		}
+		// A read timeout preserves the partially received frame. Publish
+		// the request with the wake so it cannot interrupt the Finish ack.
+		if err := sess.conn.SetReadDeadline(time.Now()); err != nil {
+			sess.closeQueue()
+			return
+		}
+		reentry.returning, requested = true, true
 	})
 	return requested
+}
+
+func (s *Server) heldJavaConfigurationOwned(uuid [16]byte) (*Session, *playReconfiguration) {
+	if s.ShuttingDown() {
+		return nil, nil
+	}
+	var session *Session
+	var reentry *playReconfiguration
+	s.sessions.Range(func(_, value any) bool {
+		sess := value.(*Session)
+		hold := sess.reconfiguration.Load()
+		if hold == nil || sess.ver.Protocol != ProtocolVersion || sess.state.Load() != StateConfiguration ||
+			sess.getUUID() != uuid || sess.gone() || sess.persistenceSuperseded {
+			return true
+		}
+		session, reentry = sess, hold
+		return false
+	})
+	return session, reentry
 }
 
 func (reentry *playReconfiguration) returnRequested() bool {
@@ -117,6 +132,7 @@ func (reentry *playReconfiguration) returnRequested() bool {
 }
 
 func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration) bool {
+	defer reentry.closeCookies()
 	keepAlive := newConfigurationKeepAlive(s, time.Now())
 	for !reentry.returnRequested() {
 		if err := keepAlive.prepareRead(sess, time.Now()); err != nil {

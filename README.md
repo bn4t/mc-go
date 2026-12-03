@@ -606,6 +606,12 @@ and wait outside synchronous simulation hooks. A second request returns
 `player.ErrBusy` until the previous response arrives or the connection
 leaves Play. Leaving Play completes a pending request with `net.ErrClosed`.
 
+During an acknowledged 26.2 Configuration hold, embeddings can use
+`StoreHeldJavaCookie` and `RequestHeldJavaCookie` by profile UUID. They use
+the same keys, size limit and buffered result as the Play methods.
+`FinishJavaReconfiguration` returns false while a cookie request is
+pending. A held disconnect completes the request with `net.ErrClosed`.
+
 The last Client Information packet in Configuration sets the player's visible
 skin parts and main hand on join. Changes made in Play update the player and
 clients tracking them. Tab-list rows carry the current game mode, hat visibility and

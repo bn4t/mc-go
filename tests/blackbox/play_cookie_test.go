@@ -12,7 +12,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func awaitPlayCookieResult(t *testing.T, results <-chan server.JavaCookieResult) server.JavaCookieResult {
+func awaitJavaCookieResult(t *testing.T, results <-chan server.JavaCookieResult) server.JavaCookieResult {
 	t.Helper()
 	deadline := time.NewTimer(20 * time.Second)
 	defer deadline.Stop()
@@ -111,7 +111,7 @@ func TestPlayCookieExchange(t *testing.T) {
 			body.Raw(data)
 		}
 		appearanceWrite(t, client, cookieResponseSB, body.Bytes())
-		result := awaitPlayCookieResult(t, results)
+		result := awaitJavaCookieResult(t, results)
 		if result.Err != nil || result.Present != wantPresent || !bytes.Equal(result.Data, wantData) {
 			t.Fatalf("cookie result = %+v, want present %t and bytes %x", result, wantPresent, wantData)
 		}
@@ -146,7 +146,7 @@ func TestPlayCookieExchange(t *testing.T) {
 	if err := client.conn.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result := awaitPlayCookieResult(t, pending)
+	result := awaitJavaCookieResult(t, pending)
 	if !errors.Is(result.Err, net.ErrClosed) || result.Present || result.Data != nil {
 		t.Fatalf("pending result after disconnect = %+v, want connection closed", result)
 	}

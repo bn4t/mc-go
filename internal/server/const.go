@@ -56,12 +56,14 @@ const (
 	IDConfigPongSB            = 0x05
 	IDConfigKnownPacks        = 0x07
 	// Configuration clientbound
+	IDConfigCookieRequest    = 0x00
 	IDConfigPluginMessageCB  = 0x01
 	IDConfigDisconnect       = 0x02
 	IDConfigFinish           = 0x03
 	IDConfigKeepAliveCB      = 0x04
 	IDConfigRegistryData     = 0x07
 	IDConfigResourcePackPush = 0x09
+	IDConfigStoreCookie      = 0x0A
 	IDConfigFeatureFlags     = 0x0C
 	IDConfigUpdateTags       = 0x0D
 	IDConfigKnownPacksCB     = 0x0E

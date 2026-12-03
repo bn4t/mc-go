@@ -95,7 +95,8 @@ the documentation in the same change as the behavior it describes.
       and mc-go with offline identity. The configured conduct prompt and
       acknowledgment have a differential pin. `TestPlayCookieExchange`
       covers Play cookie storage and correlated scripted responses.
-      Login and Configuration cookie exchanges and official-client
+      `TestHeldConfigurationCookieExchange` covers a 26.2 Configuration
+      hold and return. Login, initial Configuration and official-client
       retention across transfers remain open.
 
 ### World
@@ -24404,8 +24405,8 @@ The integrated snapshot passed build, both vet and blackbox compile modes,
 and the cookie, reentry, Status and transfer tests under race. The
 integrated receipt manifest SHA-256 was
 `7836ee717dc42a67f0e55b31aa9440c024988b0cde4235242458b60a322cfe2b`.
-Login and Configuration cookie exchanges and official-client transfer
-retention remain open.
+The held-Configuration slice checks another phase of the same exchange.
+Login, initial Configuration and official-client transfer retention remain open.
 
 ```sh
 GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
@@ -24517,4 +24518,27 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
   -run '^Test(EarlyPlayerRespawnTrackingParity|PlayerDeathTimeTrackingParity|WorldEffectiveDeathRespawnParity)$'
+```
+
+## Slice — cookies during a held Configuration session (2026-12-03)
+
+- **Measured** The 776 packet table lists Configuration clientbound Cookie Request `0x00` and Store Cookie `0x0a`, and serverbound Cookie Response `0x01`. The scripted client exchanges these packets after acknowledging Start Configuration and observing the hold's Keep Alive.
+- **Implemented** The embedding can request and store cookies for the held UUID. Queue order preserves Store before Request. The connection reader resolves the pending response under the hold's mutex and delivers a buffered result. Finish rejects the request while a cookie response is pending.
+- **Pinned** `TestHeldConfigurationCookieExchange` checks an absent response, a store and readback of `0043ff19`, Finish while a request is pending, a fresh Join Game and the same position before a same-socket Play Pong. An ordinary disconnect completes a pending request with `net.ErrClosed`. The held and Play scripted exchanges passed twice under race.
+
+The fixture SHA-256 was
+`1bce4326c6710d4cdc52a8a4e53e07ce79a85d01771ec3e1b7efa05ad9fd3493`.
+The wire receipt SHA-256 was
+`ef039dcf1bb031d2cadd6a53ee2377984243bbcf666720dbe46dc203a4d852c3`.
+The archive and receipts are under
+`/workspace/mcgo-tools/held-config-cookie.s0qNnm/revised`.
+The integrated snapshot passed build, both vet and blackbox compile modes,
+and five race tests covering the cookie exchanges, Java reentry and both
+same-dimension respawn paths. The integrated receipt manifest SHA-256 was
+`a4165f2cb835e331cbd5a9d12cc1d3ac0473ed7a11280d18ac296d8d543528a2`.
+Login and initial Configuration remain open.
+
+```sh
+GOMAXPROCS=4 go test -race -tags blackbox ./tests/blackbox \
+  -count=2 -timeout=5m -run '^Test(HeldConfigurationCookieExchange|PlayCookieExchange)$'
 ```

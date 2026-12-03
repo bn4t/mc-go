@@ -48,6 +48,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"login", "clientbound", "login_compression", IDLoginSetCompression},
 
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
+		{"configuration", "serverbound", "cookie_response", IDConfigCookieResponse},
 		{"configuration", "serverbound", "finish_configuration", IDConfigFinishAck},
 		{"configuration", "serverbound", "keep_alive", IDConfigKeepAliveSB},
 		{"configuration", "serverbound", "pong", IDConfigPongSB},
@@ -55,6 +56,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "serverbound", "accept_code_of_conduct", IDConfigAcceptCodeOfConduct},
 		{"configuration", "serverbound", "select_known_packs", IDConfigKnownPacks},
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
+		{"configuration", "clientbound", "cookie_request", IDConfigCookieRequest},
 		{"configuration", "clientbound", "custom_payload", IDConfigPluginMessageCB},
 		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
 		{"configuration", "clientbound", "disconnect", IDConfigDisconnect},
@@ -62,6 +64,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "clientbound", "keep_alive", IDConfigKeepAliveCB},
 		{"configuration", "clientbound", "registry_data", IDConfigRegistryData},
 		{"configuration", "clientbound", "resource_pack_push", IDConfigResourcePackPush},
+		{"configuration", "clientbound", "store_cookie", IDConfigStoreCookie},
 		{"configuration", "clientbound", "code_of_conduct", IDConfigCodeOfConduct},
 		{"configuration", "clientbound", "update_enabled_features", IDConfigFeatureFlags},
 		{"configuration", "clientbound", "update_tags", IDConfigUpdateTags},
