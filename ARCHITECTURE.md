@@ -1492,6 +1492,9 @@ The Java handshake accepts an address of up to 255 UTF-16 code units. The
 next-state field ends the packet body before dispatch to Status, Login or
 Transfer. The Transfer intent enters normal login when `accepts-transfers`
 is enabled. A disabled transfer receives a Login Disconnect before Login Start.
+For protocol 776, trailing Login Start bytes elicit a Login Disconnect with
+the decoder reason. A Login Acknowledged packet with a body closes the
+connection before Configuration begins.
 
 The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves

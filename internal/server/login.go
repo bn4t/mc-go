@@ -43,6 +43,15 @@ func (s *Server) handleLogin(sess *Session) {
 		return
 	}
 	sess.ver = ver
+	strictLoginBody := ver.Protocol == ProtocolVersion
+	if trailing := r.Remaining(); strictLoginBody && trailing != 0 {
+		message := fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: "+
+			"Packet login/serverbound/minecraft:hello (ServerboundHelloPacket) was larger than I expected, "+
+			"found %d bytes extra whilst reading packet serverbound/minecraft:hello", trailing)
+		reason, _ := json.Marshal(map[string]any{"translate": "disconnect.genericReason", "with": []string{message}})
+		s.sendLoginDisconnect(sess, string(reason))
+		return
+	}
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
 	if s.javaAdmissionCount(ver.Protocol) >= s.MaxPlayers && !s.canCheckLoginLimitException(name) {
@@ -132,7 +141,7 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 
 	ack, err := sess.pr.ReadPacket()
-	if err != nil || ack.ID != IDLoginAcknowledged {
+	if err != nil || ack.ID != IDLoginAcknowledged || (strictLoginBody && len(ack.Data) != 0) {
 		return
 	}
 	sess.state.Store(StateConfiguration)
