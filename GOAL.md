@@ -91,6 +91,9 @@ the documentation in the same change as the behavior it describes.
       reasons with either whitelist setting and through admin file writes.
       `TestJavaLoginBanExpiryParity` checks expired and permanent profile
       and IPv4 bans at Login and the unchanged persisted files.
+      `TestInitialConfigurationIPv4BanParity` and `TestHeldConfigurationIPv4BanParity`
+      check an IPv4 ban imposed before Finish acknowledgment and the typed
+      first Play refusal.
       `TestHeldConfigurationWhitelistParity` checks current membership and
       the configured operator UUID when a held connection returns to Play.
       `TestHeldConfigurationProfileBanParity` checks literal and default
@@ -25757,4 +25760,26 @@ MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
 MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
   JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
   go test -race ./tests/blackbox -count=1 -timeout=5m -run '^TestUtilCommandParity$'
+```
+
+## Slice — recheck offline IPv4 bans at Finish Configuration (2026-12-03)
+
+- **Measured** After both initial and held Configuration, Java 26.2 refused an address banned before the client acknowledged Finish. The first Play packet was the typed IPv4 ban disconnect followed by EOF. With spare capacity, unchanged Go admitted the player and answered Play Ping. The initial comparison verified both the custom string and the nested default translation.
+- **Implemented** Reuse the expiry-aware address lookup at the shared Finish gate. Put the address refusal after profile and whitelist checks and before capacity. The scope is offline 26.2. The positive controls cover independent connections from the same address before the ban.
+- **Pinned** `TestInitialConfigurationIPv4BanParity` covers custom and default reasons. `TestHeldConfigurationIPv4BanParity` covers a custom ban during the hold, continued Configuration keepalive, an empty Finish, the first Play packet, EOF and the resulting Status roster. Both passed against Java under race. The initial profile-ban and Login IP-order controls also passed.
+
+The exact initial baseline and candidate are under
+`/workspace/mcgo-tools/java-config-ip-ban.2aBzVb`. The baseline manifest SHA-256
+is `eb2aa4dfb4cb39821b32b4ec7941e797f60110be87bf9fe1fd1c54104707d33c`.
+The held rerun serviced the operator's keepalive during the hold and passed
+with the same production source. Its manifest SHA-256 is
+`5027c169345ecef7ebe78b900a0b17cb9449ae604e1d9f3532cf8bfb771d75ff`.
+These Finish tests use spare capacity and an inactive whitelist. The combined
+refusal cases at Finish remain open.
+
+```sh
+MCGO_BLACKBOX=1 MCGO_VANILLA_JAR=/path/to/server-26.2.jar \
+  JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=4 GOMAXPROCS=4 \
+  go test -race -tags blackbox ./tests/blackbox -count=1 -timeout=8m \
+  -run '^Test(InitialConfigurationIPv4BanParity|HeldConfigurationIPv4BanParity)$'
 ```

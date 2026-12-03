@@ -605,11 +605,11 @@ An initial 26.2 Login reserves its identity through Configuration. It takes
 a Play slot after the client acknowledges Finish, provided a slot is still
 available or the configured operator exception applies. A capacity refusal
 at that boundary sends the server-full Play Disconnect and closes.
-The server checks profile bans and the whitelist again at that boundary
-before capacity. A profile ban sends the Play Disconnect with its custom or
-default reason. A configured operator UUID passes the whitelist check.
-Other profiles removed from the whitelist receive the not-whitelisted
-Play Disconnect.
+The server rechecks profile bans, whitelist membership and offline 26.2
+IPv4 bans at that boundary before capacity. A matching ban sends the Play
+Disconnect with its custom or default reason. A configured operator UUID
+passes the whitelist check. Other profiles removed from the whitelist
+receive the not-whitelisted Play Disconnect.
 
 Profile bans use the custom text or translated default at Login, including
 after restart. The ban file omits the reason for a default ban.
@@ -653,10 +653,10 @@ During an acknowledged 26.2 Configuration hold, embeddings can use
 the same keys, size limit and buffered result as the Play methods.
 `FinishJavaReconfiguration` returns false while a cookie request is
 pending. A held disconnect completes the request with `net.ErrClosed`.
-After the client acknowledges Finish, the server checks profile bans and
-current whitelist membership before returning to Play. A configured operator
-UUID passes the whitelist check. A refusal sends the corresponding typed
-Play Disconnect and closes the connection.
+After the client acknowledges Finish, the server checks profile bans,
+current whitelist membership and offline 26.2 IPv4 bans before returning
+to Play. A configured operator UUID passes the whitelist check. A refusal
+sends the corresponding typed Play Disconnect and closes the connection.
 
 For initial 26.2 Configuration, an embedding can configure
 `SelectInitialJavaCookie` before Serve. The selector receives the login profile,

@@ -1537,9 +1537,10 @@ Java 26.2 Login checks occupied slots, which include neutral
 avatars. The initial Login and Configuration phases reserve the identity
 and claim the Play slot after the client acknowledges Finish, before join
 preparation. At that boundary, the simulation owner checks profile bans,
-whitelist membership and capacity in that order. A configured operator UUID
-passes the whitelist check. Refusals use the corresponding Play Disconnect
-reason. Profile bans carry the custom reason or the translated default.
+whitelist membership, offline 26.2 IPv4 bans and capacity in that order.
+A configured operator UUID passes the whitelist check. Refusals use the
+corresponding Play Disconnect reason. Profile and address bans carry the
+custom reason or the translated default.
 Saved ban expiry times are parsed on load. A matching lookup prunes due
 rows and rebuilds their indexes under the ban lock before making the
 admission decision. Lookup leaves the persisted files untouched.
@@ -1559,8 +1560,9 @@ authentication when an exception exists. The simulation owner checks
 A server-triggered Configuration hold releases the slot with Play presence
 when it queues Start. The reader still waits for the client's Start
 acknowledgment before entering Configuration. It asks the simulation owner
-to recheck profile bans and the whitelist, then reserve again after the
-client acknowledges Finish and before preparing a new Play body.
+to recheck profile bans, the whitelist and the applicable address ban,
+then reserve again after the client acknowledges Finish and before
+preparing a new Play body.
 UDP Query reads an immutable list of committed Java players in
 admission order. Basic and Full count that list, and Full emits the names.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal

@@ -138,6 +138,7 @@ func (s *Server) runKickCmd(player string, args []string) reply {
 
 const (
 	profileBanTranslation        = "multiplayer.disconnect.banned.reason"
+	ipBanTranslation             = "multiplayer.disconnect.banned_ip.reason"
 	defaultProfileBanTranslation = "multiplayer.disconnect.banned.reason.default"
 )
 
@@ -301,7 +302,7 @@ func (s *Server) runBanIP(player string, args []string) reply {
 	s.sendReply(issuer, out)
 	for _, sess := range kicked {
 		s.disconnectWithComponent(sess,
-			translatable("multiplayer.disconnect.banned_ip.reason", reason))
+			translatable(ipBanTranslation, reason))
 		s.waitUntracked(sess)
 	}
 	return reply{}
@@ -389,18 +390,43 @@ func (s *Server) profileBanLocked(profile player.Profile, sess *Session) (profil
 	return ban, banned
 }
 
-func (s *Server) profileBanDisconnect(sess *Session) (component, bool) {
+// ipBanLocked reads the persisted address reason while banMu is held.
+func (s *Server) ipBanLocked(sess *Session) (*string, bool) {
+	if len(s.bannedIPs) == 0 {
+		return nil, false
+	}
+	ip := sessionIP(sess)
+	reason, banned := s.bannedIPs[ip]
+	if banned && s.pruneExpiredIPBans() {
+		reason, banned = s.bannedIPs[ip]
+	}
+	return reason, banned
+}
+
+// configurationBanReasons reads the bans for the Play admission after Finish.
+// The profile refusal precedes the whitelist, and the offline 776 address
+// refusal follows it.
+func (s *Server) configurationBanReasons(sess *Session) (beforeWhitelist, afterWhitelist component) {
 	profile := sess.playerRecord.profile()
 	s.banMu.Lock()
-	ban, banned := s.profileBanLocked(profile, sess)
-	s.banMu.Unlock()
+	defer s.banMu.Unlock()
+	if ban, banned := s.profileBanLocked(profile, sess); banned {
+		if ban.useDefault {
+			return translatable(profileBanTranslation, translatable(defaultProfileBanTranslation)), component{}
+		}
+		return translatable(profileBanTranslation, ban.text), component{}
+	}
+	if !s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
+		return component{}, component{}
+	}
+	reason, banned := s.ipBanLocked(sess)
 	if !banned {
-		return component{}, false
+		return component{}, component{}
 	}
-	if ban.useDefault {
-		return translatable(profileBanTranslation, translatable(defaultProfileBanTranslation)), true
+	if reason == nil {
+		return component{}, translatable(ipBanTranslation, translatable(defaultProfileBanTranslation))
 	}
-	return translatable(profileBanTranslation, ban.text), true
+	return component{}, translatable(ipBanTranslation, *reason)
 }
 
 // loginBanReasons reads both ban lists under the same lock and returns the
@@ -416,13 +442,8 @@ func (s *Server) loginBanReasons(sess *Session, deferIPBan bool) (beforeWhitelis
 		}
 		return `{"translate":"` + profileBanTranslation + `","with":[` + argument + `]}`, ""
 	}
-	ip := sessionIP(sess)
-	reason, addressBanned := s.bannedIPs[ip]
-	if addressBanned && s.pruneExpiredIPBans() {
-		reason, addressBanned = s.bannedIPs[ip]
-	}
-	if addressBanned {
-		const prefix = `{"translate":"multiplayer.disconnect.banned_ip.reason","with":[`
+	if reason, banned := s.ipBanLocked(sess); banned {
+		const prefix = `{"translate":"` + ipBanTranslation + `","with":[`
 		text := ""
 		if reason != nil {
 			text = *reason
