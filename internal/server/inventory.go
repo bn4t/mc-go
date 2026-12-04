@@ -1963,20 +1963,25 @@ func (s *Server) dropPlayerItem(sess *Session, it ItemStack, awardStats bool) *E
 	// Vanilla's Player.drop tosses the stack forward along the look
 	// vector at ~0.3 blocks/tick with a small upward pop.
 	lx, _, lz := lookVector(yaw, pitch)
-	e := s.entities.Spawn(&Entity{
+	e := &Entity{
 		Type:        itemType,
 		Dim:         sess.dimName(),
 		X:           x + lx*0.3,
 		Y:           y + 1.32, // eye height minus vanilla's 0.3 offset
 		Z:           z + lz*0.3,
+		Yaw:         yaw,
 		MotionX:     lx * 0.3,
 		MotionZ:     lz * 0.3,
 		MotionY:     0.2,
 		Item:        it,
 		PickupDelay: 40,
 		Thrower:     sess.entityID.Load(),
-	})
-	e.Yaw = yaw
+	}
+	if awardStats {
+		e.ThrowerUUID = sess.getUUID()
+		e.HasThrowerUUID = true
+	}
+	s.entities.Spawn(e)
 	s.broadcastEntitySpawn(nil, *e)
 	if awardStats {
 		sess.recordStackDrop(it)

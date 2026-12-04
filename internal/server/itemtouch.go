@@ -70,15 +70,27 @@ func (s *Server) touchItemEntity(sess *Session, e *Entity) {
 	s.entities.Remove(e.ID)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 	sess.addItemStat(statPickedUp, original.ID, original.Count)
-	if e.Thrower != 0 {
-		if owner, ok := s.entities.Get(e.Thrower); ok {
+	if thrower := s.itemThrowerID(e); thrower != 0 {
+		if owner, ok := s.entities.GetPtr(thrower); ok {
 			if name, ok := EntityTypeName(owner.Type); ok {
 				s.fireThrownItemPickedUpByPlayer(sess, original, name)
 			}
-		} else if s.sessionByEntityID(e.Thrower) != nil {
+		} else if s.sessionByEntityID(thrower) != nil {
 			s.fireThrownItemPickedUpByPlayer(sess, original, "player")
 		}
 	}
+}
+
+// itemThrowerID resolves saved throwers on pickup, after entities and players
+// have received their runtime IDs. Live drops usually retain a valid ID.
+func (s *Server) itemThrowerID(item *Entity) int32 {
+	if !item.HasThrowerUUID {
+		return item.Thrower
+	}
+	if thrower, ok := s.entities.GetPtr(item.Thrower); ok && thrower.UUID == item.ThrowerUUID {
+		return thrower.ID
+	}
+	return s.entityIDByUUID(item.ThrowerUUID)
 }
 
 // insertPickupStack models Inventory.add's ordering without changing the
@@ -159,7 +171,11 @@ func applyItemTouchSave(e *Entity, save map[string]any) {
 		e.Owner = owner
 		e.HasOwner = true
 	}
-	e.ThrowerUUID, e.HasThrowerUUID = foxTrustedUUID(save["Thrower"])
+	thrower, hasThrower := foxTrustedUUID(save["Thrower"])
+	if hasThrower != e.HasThrowerUUID || thrower != e.ThrowerUUID {
+		e.Thrower = 0
+	}
+	e.ThrowerUUID, e.HasThrowerUUID = thrower, hasThrower
 	e.PickupDelay = int(itemSavedShort(save["PickupDelay"], 0))
 	e.ItemAge = int32(itemSavedShort(save["Age"], 0))
 }

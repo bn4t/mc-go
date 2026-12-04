@@ -353,6 +353,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       First-hit player XP/value/pickup has a live-oracle pin; broader
       damage, death and drop parity remains incomplete. Live XP-orb counters
       have summon/data codec pins; disk restart and orb health damage remain open.
+      `TestColdItemThrowerNativeSaveParity` checks the original thrower UUID
+      and pickup criterion after both directions of native world handoff.
       Mob falls now use
       effective attributes, Jump Boost, landing block factors and fractional
       support tops, with seven vanilla comparisons. Ordinary player/mob knockback
@@ -28829,3 +28831,29 @@ SHA-256 `f3b08533570c9dd825794d9448ee597a63e91812132308950014032946eb109c`.
 The strict `fabb047` archive with the verified overlay is under
 `/workspace/mcgo-tools/tadpole-growth-strict.dwb3WV/verified`, manifest
 SHA-256 `3c429df510877617ec4e2a4ae6c545330fb9f1be620d8fd8daf428c9b724c540`.
+
+## Slice — retain the thrower across a native save (2026-12-04)
+
+A Survival player threw a named emerald stack, which was saved while
+the item was still in the world. After restart, the picker collected
+all three emeralds. The saved thrower UUID identified the original
+player and the pickup granted the picker's authored criterion once.
+
+Go writes the thrower UUID for ordinary player throws. Pickup resolves
+a saved UUID against current entities when the recorded runtime ID
+cannot identify the thrower. The UUID is separate from the pickup
+restriction.
+
+`TestColdItemThrowerNativeSaveParity` verifies the copied item and
+profile records, pairing receipts and actual pickup in Java → Java,
+Java → Go and Go → Java handoffs. The warm player pickup, mob pickup
+and Creative drop comparisons also passed under race.
+
+The prior Go and official Java comparison is under
+`/workspace/mcgo-tools/cold-item-thrower-readiness.711ZmZ/verified`,
+manifest SHA-256
+`59ac45ad43424c4d48a514437f943d989aff471df5527dfc9aff7874199852e6`.
+The strict `fabb047` archive with the verified overlay is under
+`/workspace/mcgo-tools/cold-item-thrower-traced.SnPuPR/verified`,
+manifest SHA-256
+`b487c2a00407a5886f3adb1c640af9b41dd5a0627e21a3807ac18b33fd9e7e35`.

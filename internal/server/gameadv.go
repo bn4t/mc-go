@@ -2577,9 +2577,8 @@ func (pc *pickupCond) addArmor(v any) {
 	}
 }
 
-// fireThrownItemPickedUp runs the thrown_item_picked_up_by_entity
-// criteria: sess is the item's thrower (the item entity's Owner), etype
-// the picking mob's type name, iname the picked stack's item name.
+// fireThrownItemPickedUp checks the thrower's criteria against the picked
+// stack and the collecting mob's type.
 func (s *Server) fireThrownItemPickedUp(sess *Session, it ItemStack, etype string) {
 	for _, meta := range s.gameAdvTable() {
 		s.runPickupConds(sess, it, etype, meta.pickups, meta)

@@ -111,7 +111,7 @@ func (s *Server) mobPickUpItem(m *Entity, it *Entity) {
 		take = 1
 		m.BodyItem = it.Item.withCount(1)
 	}
-	if sess := s.sessionByEntityID(it.Thrower); sess != nil {
+	if sess := s.sessionByEntityID(s.itemThrowerID(it)); sess != nil {
 		s.fireThrownItemPickedUp(sess, it.Item, name)
 	}
 	it.Item.Count -= take

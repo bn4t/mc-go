@@ -86,6 +86,9 @@ Creative inventory drops spawn the supplied stack without changing either
 hand. The drop records the throwing player's UUID and increments the drop
 statistics. The allowance recovers on player ticks, including while the
 world is frozen.
+An ordinary player throw preserves its thrower UUID in native saves.
+After a restart, picking up that item can satisfy a criterion that
+checks who threw it.
 Ordinary main-hand use tunes a note block before held-item placement.
 The tuning comparison covers an empty hand, a stick, a placeable block,
 and the offhand and sneak controls. Registered playback covers measured
