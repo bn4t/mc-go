@@ -20,6 +20,7 @@ type cellBox [6]float64
 // (the caller then treats it as the full unit cube); a true result
 // with an empty box list means vanilla's collision shape is empty —
 // powder_snow and the open fence gate are the live cases.
+// Returned boxes are read-only.
 func collisionBoxesOf(blk world.Block) ([]cellBox, bool) {
 	name, ok := world.StateOwner(blk)
 	if !ok {
@@ -190,12 +191,9 @@ func collisionBoxesOf(blk world.Block) ([]cellBox, bool) {
 		}, true
 
 	case short == "cake":
-		// CakeBlock: box(1,0,1, 15-2·bites, 8, 15).
-		bites, _ := strconv.Atoi(prop("bites"))
-		if bites < 0 || bites > 6 {
-			bites = 0
-		}
-		return []cellBox{{0.0625, 0, 0.0625, (15 - 2*float64(bites)) / 16, 0.5, 0.9375}}, true
+		// Cake has no position offset. Its registered shape keeps
+		// the east face fixed as bites advance the west face.
+		return measuredCollisionShapeAt(blk, world.Pos{}), true
 
 	case short == "anvil" || short == "chipped_anvil" || short == "damaged_anvil":
 		// AnvilBlock: base column(12,0,4) + step column(8,10,4,5) +

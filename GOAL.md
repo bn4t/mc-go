@@ -343,8 +343,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       actual removal. XP-orb escape overlap/direction, first-tick damping and standing
       scaled-player attraction have scoped native pins; general physical pushing
       and broader orb trajectories remain incomplete. Nonplayer scale refresh now
-      has next-frame box, collision-adjustment and exact movement-packet pins;
-      mounted attachment scaling and dynamic collision shapes remain partial.
+      has next-frame box, collision-adjustment and exact movement-packet pins.
+      `TestBoatCakeCollisionParity` checks both sides of the last cake slice,
+      with air and intact cake as controls. Mounted attachment scaling and
+      dynamic collision shapes remain partial.
 - [~] Damage, health, death, drops, XP
       First-hit player XP/value/pickup has a live-oracle pin; broader
       damage, death and drop parity remains incomplete. Live XP-orb counters
@@ -28142,3 +28144,25 @@ for the command targets, chest inventory and Allay memory changes.
 The integrated receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.eUNIKu/verified`, manifest
 SHA-256 `0feb1a0c375db11c33f41cc6e09ae67f2aeacc3731ece7fae5f2aa2b8354d6ef`.
+
+## Slice — boat placement beside bitten cake (2026-12-04)
+
+- **Measured** Vanilla allows a boat on the west side of a cake with six
+  bites and obstructs it on the east side. Go used a mirrored obstruction
+  for the boat check. Both endpoints already allowed placement beside air
+  and blocked it on either side of an intact cake.
+- **Implemented** Reuse the registered collision geometry for every cake
+  state in the shared block-box lookup. Player collision already used this
+  geometry.
+- **Pinned** `TestBoatCakeCollisionParity` passed all six lanes on both
+  endpoints under race. It checks the exact action acknowledgment, actor
+  and watcher spawn identity and position, held slot, use statistic, and
+  untouched offhand. Cake progression, candle attachment and spear boat
+  dismount all passed.
+
+The `896d3ae` native observation is under
+`/workspace/mcgo-tools/boat-cake-collision-observation-retry.pJfKVT/verified`,
+manifest SHA-256 `d16e057d3eae45d790175c04954a6cd0e705cf1c7fc6edad523553d3ced94`.
+The `2421973` race comparison with the verified overlay is under
+`/workspace/mcgo-tools/boat-cake-collision-strict.vvruA4/verified`, manifest
+SHA-256 `dff2cc370b1cd6b6b0f44b5ac024c237fd9f7b82561981083bef3fdc35c55391`.
