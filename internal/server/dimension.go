@@ -159,6 +159,8 @@ type dimension struct {
 	// chunk -> marked sky sections for the next update_light.
 	skyTops  map[[2]int]*[256]int32
 	skyDirty map[[2]int]map[int]bool
+	// columnFactsScratch is a private FillBox destination protected by lightMu.
+	columnFactsScratch []world.Block
 	// lightMu serializes every read and write of the sectioned light
 	// state: floods run on session goroutines, the tick-end flush and
 	// the chunk-stream encoders read on other goroutines.

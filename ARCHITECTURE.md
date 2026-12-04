@@ -914,6 +914,14 @@ cache, and does not add invalidation for raw `World.Restore` calls that bypass
 the existing light-write pipeline. Preparation and light materialization still
 run synchronously under simulation ownership.
 
+Cold facts scans reuse a private `World.FillBox` destination under the
+dimension's existing `lightMu`. Each dimension lazily retains at most
+384 KiB, the size of one built-in Overworld column. The world read
+overwrites the destination on each scan. Published counts, tops and flags
+own their storage and remain valid after the next scan. The
+[cold join comparison](GOAL.md#slice--reuse-the-cold-column-facts-destination-2026-12-04)
+records allocations, readiness and observer latency at one and four cores.
+
 The matching before/after harness is
 `internal/server/column_preparation_bench_test.go`, SHA-256
 `d4787091a42c78a82d6dbacb3abf5d384d30336c2e30b81d438251f4e60d5ff3`.

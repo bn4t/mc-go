@@ -28408,3 +28408,36 @@ its admission, and the destination received Player Loaded and rendered its
 own Play chat marker in the stock client. The receipts are under
 `/workspace/mcgo-tools/stock-cookie-transfer-run.FRuGMT`, manifest SHA-256
 `28c85e7153e4f1c0d41411467ec74ab1d5089044114e4ab02737fe75c22aa1bb`.
+
+## Slice — reuse the cold column facts destination (2026-12-04)
+
+Cold sky-column analysis reuses a private `World.FillBox` destination
+under the dimension's existing light mutex. One buffer is allocated lazily
+per dimension and retained up to 384 KiB. Section counts, sky tops and
+random-tick flags are detached before publication.
+
+Alternating runs over the exact `be2a68e` archive used Go 1.27.3
+and the four-CPU cgroup quota. The focused one-core scan allocated
+120,536,616 to 101,662,248 bytes per cold workload (15.7% less), with zero
+warm allocations. Every run processed the same 171 cold facts operations.
+All seven correctness checks passed three times under race.
+
+The TCP comparison ran four one-core pairs and two four-core pairs with
+four clients joining distinct cold Normal Overworld destinations. Every
+run reproduced the same 196-column wire digest and four warm readbacks.
+Cold allocation fell by 1.8% in every pair, from a median 4,128 to
+4,053 MiB on one core and 4,121 to 4,046 MiB on four. Readiness medians
+were 48.82 to 48.36 s and 33.08 to 32.61 s respectively.
+At one core observer p95 moved from 238.4 to 245.6 ms across mixed pairs,
+and median per-run maximum fell from 1,136 to 962.4 ms. Peak RSS moved
+from 1,318 to 1,336 MiB. At four cores observer p95 fell from 109 to
+104.2 ms, while p99 rose from 142.9 to 150.8 ms.
+
+The candidate passed the five column, light and two-way native save
+controls. The focused receipts are under
+`/workspace/mcgo-tools/column-facts-scratch-micro.J41c4N/verified`, manifest
+SHA-256 `72aa45b0440f4e3b83d9f536e91883a6ce3293a4da4076c1db5fca9c1509bbdf`.
+The full comparison is under
+`/workspace/mcgo-tools/column-facts-scratch-workloads.3GUR2u/verified`,
+manifest SHA-256
+`9450a38c24a1d319f39336b9ba723a11d04fe76253481d9c38171c66872fd64d`.

@@ -98,7 +98,16 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 	if countsWarm && topsWarm {
 		return
 	}
-	states := make([]world.Block, 256*d.height)
+	blockCount := 256 * d.height
+	states := d.columnFactsScratch
+	if cap(states) < blockCount {
+		states = make([]world.Block, blockCount)
+		// Bound retained storage to one built-in Overworld column.
+		if blockCount <= 256*Height {
+			d.columnFactsScratch = states
+		}
+	}
+	states = states[:blockCount]
 	d.w.FillBox(
 		world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
 		world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15},
