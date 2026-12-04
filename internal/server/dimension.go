@@ -77,7 +77,6 @@ type dimension struct {
 	containers containerStore
 	// maps is the dimension's MapIdDataStorage — the map_id data
 	// entries a filled_map's component points at.
-	maps    mapStore
 	beacons map[world.Pos]*beaconEnt
 	// comparatorOut is ComparatorBlockEntity.output by position —
 	// the analog level a powered comparator last published.

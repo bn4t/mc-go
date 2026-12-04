@@ -284,6 +284,7 @@ type Server struct {
 	bus      *event.Bus
 	world    *world.World // overworld; also dims["minecraft:overworld"].w
 	dims     map[string]*dimension
+	maps     mapStore
 	commands *plugin.Commands
 	// activeCommandSource is scoped to neutralCommandActor under simulation
 	// ownership. Normal player/network paths never read this frame.

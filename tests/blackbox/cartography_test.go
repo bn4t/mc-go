@@ -51,20 +51,24 @@ func TestCartographyParity(t *testing.T) {
 				d.snap.menu[30], d.snap.menu[31], d.snap.menu[32], d.snap.menu[33], d.soundIDs)
 		}
 		click := func(tag string, slot int16, btn byte, mode int32) {
-			d.click(tag, slot, btn, mode, false, false)
+			clickMapMenu(d, tag, slot, btn, mode)
 			step(tag)
 		}
 		useMap := func(tag string, held int16) int16 {
 			var hb protocol.Buffer
 			hb.Short(held)
-			_ = d.pw.WritePacket(server.IDPlayHeldChangeSB, hb.Bytes())
+			if err := d.pw.WritePacket(server.IDPlayHeldChangeSB, hb.Bytes()); err != nil {
+				t.Fatal(err)
+			}
 			var ub protocol.Buffer
 			ub.VarInt(0)
 			ub.VarInt(0)
 			ub.Float(0)
 			ub.Float(0)
-			_ = d.pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-			settleUse(d.t, d.sink, func(pkts []usePkt) { d.foldPkts(pkts) }, tag)
+			if err := d.pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			awaitMapMenuAction(d, tag, false)
 			step(tag)
 			// creative: consume() leaves the hand alone and the filled
 			// map lands via Inventory.add in the first free slot — find it.
@@ -86,21 +90,37 @@ func TestCartographyParity(t *testing.T) {
 		if got := d.snap.menu[2]; !(strings.HasPrefix(got, "1133#1[mid") && strings.HasSuffix(got, "[mpp1]")) {
 			t.Fatalf("%s: paper-in result=%s want 1133#1[mid*][mpp1]: %v", name, got, d.snap.menu)
 		}
-		click("take-1", 2, 0, 0)
-		click("scaled1-in", 0, 0, 0)
-		click("take-2", 2, 0, 0)
-		click("scaled2-in", 0, 0, 0)
-		click("take-3", 2, 0, 0)
-		click("scaled3-in", 0, 0, 0)
-		click("take-4", 2, 0, 0)
-		click("scaled4-in", 0, 0, 0)
-		// scale-4 data refuses paper: no result.
+		for level := int32(1); level <= 4; level++ {
+			click(fmt.Sprintf("take-%d", level), 2, 0, 0)
+			derived := mapMenuFilled(level)
+			if d.snap.carried != derived || d.snap.menu[0] != "-" {
+				t.Fatalf("%s scale %d take cursor=%s input=%s, want %s and empty input",
+					name, level, d.snap.carried, d.snap.menu[0], derived)
+			}
+			click(fmt.Sprintf("scaled%d-in", level), 0, 0, 0)
+			if d.snap.menu[0] != derived || d.snap.carried != "-" {
+				t.Fatalf("%s scale %d placement input=%s cursor=%s, want %s and empty cursor",
+					name, level, d.snap.menu[0], d.snap.carried, derived)
+			}
+		}
+		// Scale-4 data refuses paper.
 		if got := d.snap.menu[2]; got != "-" {
 			t.Fatalf("%s: scaled4-in result=%s want empty: %v", name, got, d.snap.menu)
 		}
 		click("paper-out", 1, 0, 0)
+		if d.snap.carried != mapMenuPaper(4) || d.snap.menu[1] != "-" {
+			t.Fatalf("%s paper removal slot1=%s cursor=%s", name, d.snap.menu[1], d.snap.carried)
+		}
 		click("paper-back", 3, 0, 0)
+		if d.snap.menu[3] != mapMenuPaper(4) || d.snap.carried != "-" || d.snap.menu[0] != mapMenuFilled(4) {
+			t.Fatalf("%s paper return input=%s player slot3=%s cursor=%s",
+				name, d.snap.menu[0], d.snap.menu[3], d.snap.carried)
+		}
+		glass := d.snap.menu[4]
 		click("glass-pick", 4, 0, 0)
+		if glass == "-" || d.snap.carried != glass || d.snap.menu[4] != "-" {
+			t.Fatalf("%s glass lift slot4=%s cursor=%s want %s", name, d.snap.menu[4], d.snap.carried, glass)
+		}
 		click("glass-in", 1, 0, 0)
 		if got := d.snap.menu[2]; !(strings.HasPrefix(got, "1133#1[mid") && strings.HasSuffix(got, "[mpp0]")) {
 			t.Fatalf("%s: glass-in result=%s want 1133#1[mid*][mpp0]: %v", name, got, d.snap.menu)

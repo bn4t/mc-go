@@ -115,7 +115,7 @@ func (s *Server) closeCraftTable(sess *Session, table *craftTable, dropped bool)
 // whether it changed.
 func (s *Server) refreshTableResult(sess *Session, table *craftTable) bool {
 	grid := craftGrid(table.slots[1:10])
-	want, _, ok := craftResult(grid, &sess.dimension().maps)
+	want, _, ok := craftResult(grid, &s.maps)
 	if !ok {
 		want = ItemStack{}
 	}
@@ -298,7 +298,7 @@ func (s *Server) takeTableResult(sess *Session, w *openWindow, table *craftTable
 		// resolved — vanilla passes craftSlots.getItems() in onTake,
 		// before the ingredients are consumed.
 		grid := craftGrid(table.slots[1:10])
-		_, rid, ridOK := craftResult(grid, &sess.dimension().maps)
+		_, rid, ridOK := craftResult(grid, &s.maps)
 		if ridOK {
 			s.fireRecipeCrafted(sess, rid, grid)
 		}

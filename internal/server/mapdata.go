@@ -1,59 +1,75 @@
 package server
 
 import (
+	"math"
 	"sync"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
-// Maps carry two component values on the wire: minecraft:map_id (a
-// VarInt MapId) and minecraft:map_post_processing (a VarInt enum —
-// lock 0, scale 1 — that resolves when a cartography result is
-// taken). Everything else about a map lives server-side in the
-// level's data storage; this store models just scale and locked, the
-// two fields the cartography recipes read.
-//
-// Measured on 26.2 (MapItem, EmptyMapItem, MapItemSavedData bytecode):
-//   - EmptyMapItem.use: consume(1), award item_used, play
-//     ui.cartography_table.take_result at the player's own position,
-//     then MapItem.create → createNewSavedData → getFreeMapId + a
-//     createFresh entry (player block pos, scale 0, unlocked). An
-//     emptied hand becomes the filled map; a leftover empty-map stack
-//     keeps it and the filled map lands in the inventory instead.
-//   - scaleMap/lockMap: getFreeMapId + setMapData(scaled()/locked())
-//     + rewrite the stack's map_id — the post-processing component is
-//     gone by then (onCraftedPostProcess removed it first).
-
-// mapData is the slice of MapItemSavedData the menu gates on.
+// A map ID belongs to the world, while its terrain belongs to one
+// dimension. Published records are immutable so a save worker and a
+// derived map may share their pixel and marker values.
 type mapData struct {
-	scale  int32
-	locked bool
+	dimension                   string
+	centerX, centerZ            int32
+	scale                       int32
+	locked, tracking, unlimited bool
+	colors                      []byte
+	banners, frames             nbt.List
 }
 
-// mapStore is a dimension's MapIdDataStorage: a free-id counter and
-// the per-id data, both guarded because use paths and menu clicks run
-// on different goroutines.
+const mapColorCount = 128 * 128
+
 type mapStore struct {
-	mu   sync.Mutex
-	next int32
-	data map[int32]mapData
+	mu    sync.Mutex
+	next  int64
+	data  map[int32]mapData
+	dirty map[int32]mapData
 }
 
-// create stores a fresh scale-0 unlocked entry and returns its id.
-func (ms *mapStore) create() int32 {
-	ms.mu.Lock()
-	defer ms.mu.Unlock()
-	if ms.data == nil {
-		ms.data = map[int32]mapData{}
+func freshMapData(dimension string, x, z, scale int32, tracking, unlimited bool) mapData {
+	return mapData{
+		dimension: dimension, centerX: mapCenter(x, scale), centerZ: mapCenter(z, scale), scale: scale,
+		tracking: tracking, unlimited: unlimited,
 	}
-	id := ms.next
+}
+
+func mapCenter(block, scale int32) int32 {
+	width := int64(128) << scale
+	offset := int64(block) + 64
+	cell := offset / width
+	if offset < 0 && offset%width != 0 {
+		cell--
+	}
+	return int32(cell*width + width/2 - 64)
+}
+
+func (ms *mapStore) putLocked(md mapData) int32 {
+	// A positive component value stores the wire map ID plus one.
+	if ms.next >= math.MaxInt32 {
+		return -1
+	}
+	if ms.data == nil {
+		ms.data = make(map[int32]mapData)
+	}
+	if ms.dirty == nil {
+		ms.dirty = make(map[int32]mapData)
+	}
+	id := int32(ms.next)
 	ms.next++
-	ms.data[id] = mapData{}
+	ms.data[id] = md
+	ms.dirty[id] = md
 	return id
 }
 
-// get reads one id's data; a stack carrying a never-created map_id
-// has no saved data, which the cartography recipes treat as no result.
+func (ms *mapStore) create(dimension string, x, z int32) int32 {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	return ms.putLocked(freshMapData(dimension, x, z, 0, true, false))
+}
+
 func (ms *mapStore) get(id int32) (mapData, bool) {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
@@ -61,11 +77,7 @@ func (ms *mapStore) get(id int32) (mapData, bool) {
 	return md, ok
 }
 
-// derive stores src's data under a fresh id with the post-processing
-// mutation applied — scale+1 for mapPostScale, locked for
-// mapPostLock. A missing source id leaves the stack's map_id
-// untouched, matching scaleMap/lockMap's null-data bail.
-func (ms *mapStore) derive(src int32, post int32) int32 {
+func (ms *mapStore) derive(src, post int32) int32 {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
 	md, ok := ms.data[src]
@@ -74,26 +86,31 @@ func (ms *mapStore) derive(src int32, post int32) int32 {
 	}
 	switch post {
 	case mapPostScale:
-		md.scale++
+		md = freshMapData(md.dimension, md.centerX, md.centerZ, min(md.scale+1, 4), md.tracking, md.unlimited)
 	case mapPostLock:
 		md.locked = true
+		md.frames = nbt.List{}
+	default:
+		return -1
 	}
-	nid := ms.next
-	ms.next++
-	ms.data[nid] = md
-	return nid
+	return ms.putLocked(md)
 }
 
 // useEmptyMap is EmptyMapItem.use: the hand's empty map becomes a
 // filled_map keyed to a new scale-0 data entry, playing
 // ui.cartography_table.take_result at the player.
 func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
+	d := sess.dimension()
+	x, _, z, _, _, _ := sess.Pos()
+	id := s.maps.create(d.name, int32(math.Floor(x)), int32(math.Floor(z)))
+	if id < 0 {
+		return
+	}
 	if sess.mode() != GameModeCreative {
 		st.Count--
 	}
-	d := sess.dimension()
-	filled := ItemStack{ID: int32(world.ItemIDs["filled_map"]), Count: 1}
-	filled.MapID = d.maps.create() + 1
+	filled := ItemStack{ID: world.ItemIDs["filled_map"], Count: 1, MapID: id + 1}
+	sess.addItemStat(statUsed, st.ID, 1)
 	if id, ok := SoundEventID("ui.cartography_table.take_result"); ok {
 		s.playSoundEntity(d.name, sess.entityID.Load(), id, 7, 1, 1, nil)
 	}

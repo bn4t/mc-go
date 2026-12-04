@@ -1405,6 +1405,15 @@ keeps its own NBT and compressed buffers. The writer releases the output buffer
 before returning to the pool, and the native save worker retains the existing
 snapshot ownership and file write order.
 
+Filled maps use a server-owned store shared by all dimensions. Startup reads
+the allocation index and records in `data/minecraft/maps`. Existing numeric
+filenames also set a lower bound on the next map ID. A save captures the dirty
+records under simulation ownership, then the worker atomically replaces each
+record and the index before writing captured player inventories. A successful
+save retires only allocations included in its snapshot. Locking a map carries
+over its colors and banner markers. Scaling it aligns the new center to the
+larger grid and starts with a blank color array.
+
 Native entity coverage includes registered boats/rafts and chest variants, plus
 plain/chest/hopper/furnace/TNT minecarts. Their measured cargo, subtype state and
 supported passenger trees survive cross-implementation save handoff. Root

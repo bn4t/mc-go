@@ -865,6 +865,9 @@ then writes the detached snapshot outside it while the caller waits. Public
 `-world-dir` saves also capture native world, entity and player state before
 writing outside ownership. Capture can still pause gameplay and increase memory;
 owned disconnect saves and `/save-all` still wait under ownership.
+Filled maps share one ID sequence across dimensions. Native world saves
+preserve the sequence and newly created map records across restarts and between
+mc-go and official 26.2, including maps created by cartography and crafting.
 Public `SaveServerData` also writes a detached player/block-entity JSON snapshot;
 its schema-three numeric item IDs are unchanged, and remembered offline players
 survive subsequent saves. A committed newer Java session also prevents delayed

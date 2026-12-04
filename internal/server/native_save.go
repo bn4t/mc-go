@@ -13,11 +13,12 @@ import (
 // nativeWorldSaveJob is published before capture. Closing done publishes both
 // error fields; its worker never reads live gameplay state or acquires ownership.
 type nativeWorldSaveJob struct {
-	done                    chan struct{}
-	err                     error
-	playerErr               error
-	entityOwnership         map[string]nativeEntityOwnership
-	entityOwnershipRecorded bool
+	done            chan struct{}
+	err             error
+	playerErr       error
+	entityOwnership map[string]nativeEntityOwnership
+	recorded        bool
+	mapSaveThrough  int64
 }
 
 type nativeDimensionSave struct {
@@ -34,6 +35,7 @@ type nativeDimensionSave struct {
 // time and bytes; one unfinished job bounds concurrency, not heap usage.
 type nativeWorldSaveSnapshot struct {
 	scheduledEvents map[string]any
+	maps            nativeMapSnapshot
 	level           world.LevelData
 	dimensions      []nativeDimensionSave
 	players         map[[16]byte]playerPersist
@@ -74,6 +76,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 			}
 		}
 	}
+	if err := snapshot.maps.write(snapshot.level.Dir); err != nil {
+		return err
+	}
 	// Preserve legacy native SaveWorld behavior: player-file failures are recorded
 	// separately, while level/chunk/entity write failures are returned to callers.
 	for _, p := range snapshot.players {
@@ -90,11 +95,12 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 }
 
 func (s *Server) recordNativeSaveOwned(job *nativeWorldSaveJob) {
-	if job != nil && !job.entityOwnershipRecorded {
+	if job != nil && !job.recorded {
 		if job.err == nil {
 			s.completeNativeEntityWritesOwned(job.entityOwnership)
+			s.maps.completeNativeSave(job.mapSaveThrough)
 		}
-		job.entityOwnershipRecorded = true
+		job.recorded = true
 	}
 	if job != nil && job.playerErr != nil && s.dataSaveErr == nil {
 		s.dataSaveErr = job.playerErr
@@ -137,6 +143,7 @@ func (s *Server) startNativeWorldSaveOwned() (*nativeWorldSaveJob, error) {
 	s.nativeSave = job
 	snapshot := s.captureNativeWorldSaveOwned()
 	job.entityOwnership = snapshot.entityOwnership
+	job.mapSaveThrough = snapshot.maps.next
 	if snapshot.captureErr == nil {
 		s.beginNativeEntityWritesOwned(job.entityOwnership)
 	}
@@ -174,6 +181,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	}}
 	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
 	snapshot.compression = s.RegionCompression
+	snapshot.maps = s.maps.captureNativeSave()
 	scheduledTicks := s.captureScheduledChunkTicksOwned()
 	for name, d := range s.dims {
 		selection := s.captureNativeEntitySelectionOwned(d)

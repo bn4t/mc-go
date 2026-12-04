@@ -41,7 +41,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	var requested int32
 	var repeating, replaceOccupied bool
 	if !makeAll {
-		_, currentRecipe, ok := craftResult(originalCraftGrid, &sess.dimension().maps)
+		_, currentRecipe, ok := craftResult(originalCraftGrid, &s.maps)
 		repeating = ok && currentRecipe == recipe.ID
 		if repeating {
 			smallest := int32(math.MaxInt32)
@@ -87,7 +87,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 			resultGrid[cell/side*3+cell%side] = stack
 		}
 		var match bool
-		result, _, match = craftResult(resultGrid, &sess.dimension().maps)
+		result, _, match = craftResult(resultGrid, &s.maps)
 		if !match {
 			return true
 		}
@@ -204,7 +204,7 @@ func (s *Server) sendPlayerRecipePlacement(sess *Session, before, after *[slotCo
 	for i, cell := range cells {
 		grid[cell] = before[slotCraftStart+i]
 	}
-	maps := &sess.dimension().maps
+	maps := &s.maps
 	var result ItemStack
 	for i, cell := range cells {
 		occupied := !grid[cell].Empty()

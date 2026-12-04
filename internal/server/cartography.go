@@ -56,7 +56,7 @@ func (s *Server) cartographySync(sess *Session, w *openWindow, touched *[]int) {
 	if mapSt.Empty() || addSt.Empty() {
 		return
 	}
-	md, ok := w.dim.maps.get(mapSt.MapID - 1)
+	md, ok := s.maps.get(mapSt.MapID - 1)
 	if !ok {
 		return
 	}
@@ -204,7 +204,7 @@ func (s *Server) cartographyApplyPost(sess *Session, it *ItemStack) {
 	}
 	post := it.MapPost
 	it.MapPost = 0
-	if nid := sess.dimension().maps.derive(it.MapID-1, post); nid >= 0 {
+	if nid := s.maps.derive(it.MapID-1, post); nid >= 0 {
 		it.MapID = nid + 1
 	}
 }

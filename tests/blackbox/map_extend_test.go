@@ -46,20 +46,24 @@ func TestMapExtendingParity(t *testing.T) {
 				d.snap.menu[37], d.snap.menu[38], d.snap.menu[45])
 		}
 		click := func(tag string, slot int16, btn byte, mode int32) {
-			d.click(tag, slot, btn, mode, false, false)
+			clickMapMenu(d, tag, slot, btn, mode)
 			step(tag)
 		}
 		useMap := func(tag string, held int16) int16 {
 			var hb protocol.Buffer
 			hb.Short(held)
-			_ = d.pw.WritePacket(server.IDPlayHeldChangeSB, hb.Bytes())
+			if err := d.pw.WritePacket(server.IDPlayHeldChangeSB, hb.Bytes()); err != nil {
+				t.Fatal(err)
+			}
 			var ub protocol.Buffer
 			ub.VarInt(0)
 			ub.VarInt(0)
 			ub.Float(0)
 			ub.Float(0)
-			_ = d.pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-			settleUse(d.t, d.sink, func(pkts []usePkt) { d.foldPkts(pkts) }, tag)
+			if err := d.pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			awaitMapMenuAction(d, tag, false)
 			step(tag)
 			// creative: consume() leaves the hand alone and the filled
 			// map lands via Inventory.add in the first free slot — the
@@ -76,21 +80,37 @@ func TestMapExtendingParity(t *testing.T) {
 		mapSlot := useMap("use-map", 0)
 		click("map-lift", mapSlot, 0, 0)
 		click("map-center", 5, 0, 0)
+		if d.snap.menu[5] != mapMenuFilled(0) || d.snap.carried != "-" {
+			t.Fatalf("%s center map before paper ring=%s cursor=%s", name, d.snap.menu[5], d.snap.carried)
+		}
 		// Fill the ring: each hotbar stack carries paper 4 — left-click
 		// places the whole stack, so the ring has 4 paper per slot.
 		ring := []int16{1, 2, 3, 4, 6, 7, 8, 9}
 		for k, gslot := range ring {
-			click(fmt.Sprintf("ring-lift-%d", k), int16(38+k), 0, 0)
+			source := int16(38 + k)
+			click(fmt.Sprintf("ring-lift-%d", k), source, 0, 0)
+			if d.snap.carried != mapMenuPaper(4) || d.snap.menu[int32(source)] != "-" {
+				t.Fatalf("%s ring lift %d: source=%s cursor=%s", name, k, d.snap.menu[int32(source)], d.snap.carried)
+			}
 			click(fmt.Sprintf("ring-place-%d", k), gslot, 0, 0)
+			if d.snap.carried != "-" || d.snap.menu[int32(gslot)] != mapMenuPaper(4) {
+				t.Fatalf("%s ring placement %d: grid slot %d=%s cursor=%s", name, k, gslot, d.snap.menu[int32(gslot)], d.snap.carried)
+			}
 		}
 		if got := d.snap.menu[0]; !(strings.HasPrefix(got, "1133#1[mid") && strings.HasSuffix(got, "[mpp1]")) {
 			t.Fatalf("%s: ring-filled result=%s want 1133#1[mid*][mpp1]: %v", name, got, d.snap.menu)
 		}
 		// Four extends take the map from scale 0 to scale 4; each take
 		// re-centers the derived map for the next level.
-		for k := 1; k <= 4; k++ {
+		for k := int32(1); k <= 4; k++ {
 			click(fmt.Sprintf("take-%d", k), 0, 0, 0)
+			if d.snap.carried != mapMenuFilled(k) || d.snap.menu[5] != "-" {
+				t.Fatalf("%s crafted map %d center=%s cursor=%s", name, k, d.snap.menu[5], d.snap.carried)
+			}
 			click(fmt.Sprintf("re-%d", k), 5, 0, 0)
+			if d.snap.menu[5] != mapMenuFilled(k) || d.snap.carried != "-" {
+				t.Fatalf("%s replaced map %d center=%s cursor=%s", name, k, d.snap.menu[5], d.snap.carried)
+			}
 		}
 		// scale-4 data refuses the recipe: no result.
 		if got := d.snap.menu[0]; got != "-" {

@@ -525,7 +525,7 @@ func matchMapExtending(g craftGrid, filled []bool, ms *mapStore) (ItemStack, boo
 // craftResult computes the grid's result stack, iterating the recipe
 // table in registry order so the first matching recipe wins like
 // vanilla's CraftingManager. It also reports the winning recipe's id —
-// recipe_crafted needs it at take time. ms is the dimension's map
+// recipe_crafted needs it at take time. ms is the world's map
 // data store — MapExtendingRecipe reads the source map's saved data
 // (MapItem.getSavedData, its null and scale>=4 gates).
 func craftResult(g craftGrid, ms *mapStore) (ItemStack, string, bool) {
@@ -596,7 +596,7 @@ func (sess *Session) playerCraftGrid() craftGrid {
 // changed.
 func (s *Server) refreshCraftResult(sess *Session) {
 	grid := sess.playerCraftGrid()
-	want, _, ok := craftResult(grid, &sess.dimension().maps)
+	want, _, ok := craftResult(grid, &sess.server.maps)
 	if !ok {
 		want = ItemStack{}
 	}
@@ -679,7 +679,7 @@ func (sess *Session) takeCraftResult(n int32) (ItemStack, []int16, []ItemStack, 
 			sess.inv[slotCraftStart+3], {}, {},
 			{}, {},
 		}
-		_, rid, ridOK := craftResult(grid, &sess.dimension().maps)
+		_, rid, ridOK := craftResult(grid, &sess.server.maps)
 		if ridOK {
 			sess.server.fireRecipeCrafted(sess, rid, grid)
 		}
@@ -751,7 +751,7 @@ func (sess *Session) takeCraftResult(n int32) (ItemStack, []int16, []ItemStack, 
 			sess.inv[slotCraftStart+2],
 			sess.inv[slotCraftStart+3], {}, {},
 			{}, {},
-		}, &sess.dimension().maps); ok {
+		}, &sess.server.maps); ok {
 			sess.inv[slotCraftResult] = next
 		}
 	}

@@ -207,6 +207,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       stored enchantments, repair costs, maps, colors, banner layers, stew effects
       pot decorations, fireworks, instrument removal and ominous banners have disk/wire controls; arbitrary components remain
       incomplete.
+      Native filled maps preserve their shared allocation sequence and saved
+      records across dimensions and both directions of the 26.2 handoff.
 - [x] Chunk streaming, light packet. The streamed window is measured
       and matched exactly (square radius viewDistance+1 less a circular
       corner cut at viewDistance+2.75, 49/81/117/213/329 columns for view
@@ -28920,3 +28922,27 @@ The `8312fb8` archive, trace overlay, raw measurements and readbacks
 are under `/workspace/mcgo-tools/native-save-capture-breakdown.j90FVg/verified`,
 manifest SHA-256
 `f68a343015776fa6134de9e16ef4d9a9a65977c578cf50bbcb2041ea8efeebaf`.
+
+## Verification — native filled map saves (2026-12-04)
+
+Official 26.2 created map 0 in the Overworld and map 1 in the Nether.
+mc-go reopened that world, created and saved map 2, and official 26.2 then
+sent the held map's data and created map 3 in the Nether. The original two
+map records remained byte-identical. The baseline mc-go run reused map 0
+after loading the same world. `TestNativeMapDerivationAndSaveReceipts`
+also covers negative centers, locking, scaling and save completion.
+
+The native round-trip, scalar component, cartography and crafting-grid
+map extending tests passed under race. The two menu fixtures now wait
+for a same-queue statistics receipt and verify decoded cursor and slot
+state before dependent clicks. The old cartography fixture reproduced its
+failure twice on the pre-map server.
+
+The baseline is under
+`/workspace/mcgo-tools/native-map-index-survival.Wj5jrz/verified`,
+manifest SHA-256
+`4f77f6446e60ddd6391f55f499cd9e1457608911ab18d750128ae3b663fb4142`.
+The strict `8312fb8` archive and overlays are under
+`/workspace/mcgo-tools/native-map-menu-fenced.YvUiKu/verified`,
+manifest SHA-256
+`3b58d05e71edac09989015233690b232b2054f5a2ddaecd7aae8667784542979`.
