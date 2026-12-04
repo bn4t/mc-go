@@ -668,6 +668,8 @@ JSON text component. The server derives the UUID from the URL when omitted.
 With `require-resource-pack=true`, explicitly declining the pack disconnects
 the client. The server exchanges keepalives while Configuration waits for a
 terminal pack response.
+The stock Java 26.2 client has been verified to download, apply and enter
+Play with a required pack. [Resource pack verification](GOAL.md#verification--stock-client-application-of-a-required-resource-pack-2026-12-04).
 
 Go embeddings can call `BeginJavaReconfiguration` and
 `FinishJavaReconfiguration` to hold and return an admitted 26.2 connection.

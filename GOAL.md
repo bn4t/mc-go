@@ -28554,3 +28554,21 @@ The strict `d05339f` archive with the verified overlay is under
 `/workspace/mcgo-tools/allay-note-delivery-candidate.FTXZ1u/verified`,
 manifest SHA-256
 `f8e7e1be4c59e87e7594e89be9b46a471bbee05d0713570af638d62720dc40bd`.
+
+## Verification — stock client application of a required resource pack (2026-12-04)
+
+The stock Java 26.2 client used the immutable `8482020` Go archive
+through a scratch embedding. Configuration offered an authored
+443-byte language pack with its exact UUID, local URL and SHA-1.
+The loopback server recorded the client downloading the complete file.
+The same game connection returned Accepted, Downloaded and
+Successfully Loaded before acknowledging Finish Configuration.
+
+The client entered Play and sent Player Loaded. It rendered the
+pack's English translation in chat from a component supplying the
+key and a distinct fallback. The stock client log and screenshot
+both show the pack text.
+
+The harness, packet receipts, HTTP and client logs, and screenshot are under
+`/workspace/mcgo-tools/stock-resource-pack-run.Y2N8LG`, manifest SHA-256
+`76b472e8b22c3d4a097f183a0c0f88973678d229635b8260731e484f8b37c549`.
