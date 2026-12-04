@@ -751,6 +751,8 @@ it. `Present` distinguishes a missing cookie from an empty value. Call
 and wait outside synchronous simulation hooks. A second request returns
 `player.ErrBusy` until the previous response arrives or the connection
 leaves Play. Leaving Play completes a pending request with `net.ErrClosed`.
+The official 26.2 client retained a stored cookie across an offline Transfer
+between two mc-go servers and returned it to the destination during Login.
 
 During an acknowledged 26.2 Configuration hold, embeddings can use
 `StoreHeldJavaCookie` and `RequestHeldJavaCookie` by profile UUID. They use

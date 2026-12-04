@@ -189,8 +189,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestHeldConfigurationCookieExchange` and `TestInitialConfigurationCookieExchange`
       cover both 26.2 Configuration exchanges. `TestLoginCookieExchange`
       covers the Login request and correlated result. `TestGoCookieTransferHandoff`
-      links Play store, Transfer intent and destination Login. Official-client
-      retention across transfers remains open.
+      links Play store, Transfer intent and destination Login. The stock 26.2
+      client retained a synthetic cookie between two offline mc-go endpoints.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -28393,3 +28393,18 @@ native race verification entries above.
 The integrated receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.KAzibt/verified`, manifest
 SHA-256 `c6f581910df64fab755c2d4ad932ee5e3fc027e19336b8188f74c84dfaafe71b`.
+
+## Verification — stock client cookie retention through Transfer (2026-12-04)
+
+Two offline mc-go listeners used the immutable `157664a` archive through a
+scratch embedding. The official 26.2 client first reported the synthetic
+cookie absent, then returned the exact four bytes after the source stored
+them in Play. The source sent Transfer. The client opened a separate
+connection with intent 3 and returned those bytes to the destination's
+Login selector before entering Play.
+
+The two admissions used the same offline profile UUID. The source retired
+its admission, and the destination received Player Loaded and rendered its
+own Play chat marker in the stock client. The receipts are under
+`/workspace/mcgo-tools/stock-cookie-transfer-run.FRuGMT`, manifest SHA-256
+`28c85e7153e4f1c0d41411467ec74ab1d5089044114e4ab02737fe75c22aa1bb`.

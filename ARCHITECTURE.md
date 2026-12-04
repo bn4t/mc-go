@@ -538,6 +538,9 @@ Java Play cookie requests and stores use the connection's outbound FIFO.
 The simulation owner correlates the response by key on that session and
 releases its pending request on completion or Play departure. The caller
 receives the result on a buffered channel. The client owns stored bytes.
+During a Transfer, the destination can request the same key in Login. An
+official 26.2 client retained the value across independent offline listeners
+while the source admission retired and a separate destination admission began.
 
 Held Configuration cookies share the Play encoding and outbound FIFO. The
 hold mutex protects one pending request and the decision to return to
