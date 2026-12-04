@@ -95,6 +95,9 @@ Crop light checks use the same row to skip runs of known clear sections.
 They classify cold sections on demand and read live blocks in opaque sections.
 Turf growth reads the source's cover once and each dirt target's cover once
 per roll. Each new roll reads the current target so it sees earlier writes.
+The shared random stream reserves each draw with an atomic increment and
+mixes the reserved value locally. Serial draws still replay from the seed,
+and concurrent callers each reserve a distinct value in the stream.
 
 Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or

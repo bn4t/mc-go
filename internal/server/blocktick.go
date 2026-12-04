@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"mc-go/internal/world"
 )
@@ -27,17 +28,19 @@ import (
 // needed but matching vanilla's exact sequence is not required, and it
 // is seeded explicitly so a test can replay a run.
 type randState struct {
-	mu   sync.Mutex
-	seed uint64
+	seed atomic.Uint64
 }
 
-func newRandState(seed uint64) *randState { return &randState{seed: seed} }
+func newRandState(seed uint64) *randState {
+	r := &randState{}
+	r.seed.Store(seed)
+	return r
+}
 
 func (r *randState) next() uint64 {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.seed += 0x9E3779B97F4A7C15
-	z := r.seed
+	// The increment reserves one value from the shared stream. The mix
+	// only uses that value, so other callers can reserve their draws.
+	z := r.seed.Add(0x9E3779B97F4A7C15)
 	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
 	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
 	return z ^ (z >> 31)

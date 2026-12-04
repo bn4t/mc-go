@@ -27319,3 +27319,16 @@ matched the previous direct-read runs
 The build, workload and CPU accounting receipts are under
 `/workspace/mcgo-tools/current-four-core-workloads.fvtsTl/verified`,
 manifest SHA-256 `665655f8f119d36da90eb9faf506069df1fbaf9e4a228d0bd41efa1ad898e906`.
+
+## Slice — reserve shared random draws with an atomic increment (2026-12-04)
+
+- **Measured** In the alternating runs at exact `870ace2`, the median serial draw fell from 5.88 to 3.48 ns at one core. Four callers sharing the stream fell from 22.91 to 7.30 ns per draw at four cores. Both variants allocated zero bytes per draw. The two candidate benchmark processes recorded six throttled periods each, adding 32.7 and 8.3 ms of throttled CPU time. Neither baseline process recorded a throttled period.
+- **Implemented** Advance the existing splitmix64 seed with one atomic addition, then mix the reserved value locally. Keep the same seed initialization, serial sequence, wraparound and caller sites.
+- **Pinned** Both variants passed the 19 focused race checks, including the seeded wraparound sequence and all 8,192 draws from 16 concurrent callers. All four profiled crop runs passed with 101 ticks and the expected crop outcomes. The two-run median fell from 3.75 to 3.62 seconds, with no CPU throttling in those runs. The sampled time in the draw function fell from 0.44–0.52 to 0.11–0.12 CPU seconds. The candidate passed the native `TestCropGrowthParity` and `TestPrecipitationParity` controls, with all 11 precipitation outcomes after 768 measured ticks per endpoint.
+
+The race and draw-benchmark receipts are under
+`/workspace/mcgo-tools/random-state-micro.ozO2gx/verified`, manifest
+SHA-256 `4093c36900f718d4f06101c99da7761629ece0d24b132ce69486a82582e51d28`.
+The workload profiles and native controls are under
+`/workspace/mcgo-tools/random-state-crop-comparison.vQPqYp/verified`,
+manifest SHA-256 `113a65004b94ce6c3470ada65694e69656f68c0b956c6ac683e16bcc8feed04d`.
