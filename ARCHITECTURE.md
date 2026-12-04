@@ -91,6 +91,8 @@ flags under the existing lock. It releases the lock before scanning a cold
 section or applying a rule. Block edits invalidate entries in place, so later
 sections see writes from earlier rules in the same pass. Cold scans retain
 their per-pass budget.
+Crop light checks use the same row to skip runs of known clear sections.
+They classify cold sections on demand and read live blocks in opaque sections.
 Turf growth reads the source's cover once and each dirt target's cover once
 per roll. Each new roll reads the current target so it sees earlier writes.
 

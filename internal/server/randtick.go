@@ -358,34 +358,30 @@ func (s *Server) cropLit(d *dimension, pos world.Pos) bool {
 		return false
 	}
 	top := d.minY + d.height
+	sectionLimit := floorDiv(d.height-1, 16) + 1
+	key := randSectionKey{dim: d.name, x: floorDiv(pos.X, 16), z: floorDiv(pos.Z, 16)}
 	for y := pos.Y + 1; y < top; {
-		// Whole sections that hold nothing opaque skip without a read;
-		// the flag comes from the same cached scan the tickable check
-		// uses, so the walk is short except where buildings exist.
-		sy := floorDiv(y-d.minY, 16)
-		if s.sectionFlags(d, randSectionKey{
-			dim: d.name,
-			x:   floorDiv(pos.X, 16),
-			y:   sy,
-			z:   floorDiv(pos.Z, 16),
-		})&secOpaque == 0 {
-			y = d.minY + (sy+1)*16
-			continue
+		key.y = floorDiv(y-d.minY, 16)
+		section, warm := s.nextOpaqueSection(key, sectionLimit)
+		if section == sectionLimit {
+			break
 		}
-		end := d.minY + (sy+1)*16
-		if end > top {
-			end = top
-		}
-		for ; y < end; y++ {
-			nb := s.rtBlock(d, world.Pos{X: pos.X, Y: y, Z: pos.Z})
-			if nb == world.Air {
-				continue
+		key.y = section
+		sectionY := d.minY + section*16
+		end := min(sectionY+16, top)
+		if warm || s.sectionFlags(d, key)&secOpaque != 0 {
+			for cellY := max(y, sectionY); cellY < end; cellY++ {
+				nb := s.rtBlock(d, world.Pos{X: pos.X, Y: cellY, Z: pos.Z})
+				if nb == world.Air {
+					continue
+				}
+				if name, _ := world.StateOwner(nb); lightPassable[name] {
+					continue
+				}
+				return false
 			}
-			if name, _ := world.StateOwner(nb); lightPassable[name] {
-				continue
-			}
-			return false
 		}
+		y = end
 	}
 	return true
 }

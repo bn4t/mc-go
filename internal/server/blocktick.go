@@ -181,9 +181,25 @@ func (s *Server) sectionFlagsWarm(sec randSectionKey) (uint8, bool) {
 func (s *Server) nextRandomTickSection(column []uint8, start, end int, scanCold bool) (section int, warm bool) {
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
+	return nextSectionWithFlag(column, start, end, secTickable, scanCold)
+}
+
+// nextOpaqueSection skips known nonopaque sections, returning cold or
+// below-world sections for the original on-demand classification.
+func (s *Server) nextOpaqueSection(start randSectionKey, end int) (section int, warm bool) {
+	if start.y < 0 {
+		return start.y, false
+	}
+	s.randMu.Lock()
+	defer s.randMu.Unlock()
+	return nextSectionWithFlag(s.randColumns[start.column()], start.y, end, secOpaque, true)
+}
+
+// nextSectionWithFlag reads a cache row under randMu with a nonnegative start.
+func nextSectionWithFlag(column []uint8, start, end int, flag uint8, scanCold bool) (section int, warm bool) {
 	for ; start < min(len(column), end); start++ {
 		flags := column[start]
-		if flags&secTickable != 0 || scanCold && flags&secFlagsKnown == 0 {
+		if flags&flag != 0 || scanCold && flags&secFlagsKnown == 0 {
 			return start, flags&secFlagsKnown != 0
 		}
 	}

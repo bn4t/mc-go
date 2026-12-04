@@ -27245,3 +27245,17 @@ motion, supported cold motion and restored observer rotation under race on
 both endpoints. Receipts are under
 `/workspace/mcgo-tools/cold-motion-clearance.0pgiho/verified`, manifest SHA-256
 `0bc12b2b27c73c5f801009290aac31869a5bd5b69eefe35049b6e2b29a0ecf0a`.
+
+## Slice — skip cached clear sections in crop light checks (2026-12-04)
+
+- **Measured** At exact `7913109` with direct shard reads, crop light checks sampled 1.41–1.49 CPU seconds during the high-speed crop sprints. The candidate sampled 0.38–0.60 seconds in the same check. Across two runs per variant, median time for 101 game ticks fell from 5.43 to 3.77 seconds. All four runs passed the same crop outcomes and recorded zero throttled CPU periods.
+- **Implemented** Read a consecutive run of known clear sections under one cache lock. Reuse the random-tick column scan, classify cold sections on demand, and preserve live cell reads within opaque sections.
+- **Pinned** All 18 light and random-tick checks passed under race on both variants. They cover cold and distant opacity, owned roof changes, live reads in opaque sections, dimension separation and world-height boundaries. Native crop growth and rain hydration both passed with the exact same release executable after reclaiming compiler scratch space.
+
+The profiles and race receipts are under
+`/workspace/mcgo-tools/crop-light-section-comparison.ymdUlq/verified`,
+manifest SHA-256 `72a3192c7b548eaec794dc6929ee6ddb437263a4a123a591ce93c72563f60640`.
+Both initial native controls stopped during Java startup when scratch storage
+filled. The successful native retry is in the adjacent `native-retry`
+directory, manifest SHA-256
+`41d9cb875e147e1b656a34321d311f8d79a0c0d71913056ca7b1761b9acdc474`.
