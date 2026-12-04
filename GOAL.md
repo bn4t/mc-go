@@ -27414,3 +27414,18 @@ manifest SHA-256 `c73bb1b07c96b1802110f686cb4c978c0490ec8ff91df43418c1160b215a39
 The strict `fbf91cf` archive with the owned overlays is under
 `/workspace/mcgo-tools/interaction-grace-frames-strict.Frgy76/verified`,
 manifest SHA-256 `8c6c151e060c9da5705b163804a99b2aa3e0a060109fdfbb7857b2781c0359c4`.
+
+## Measurement — compare a power-of-two shard-routing shortcut (2026-12-04)
+
+Both variants passed 84 world race checks at exact `fbf91cf` plus the
+measured overlays. The routing check covered one, three, five, eight and
+sixteen shards and machine-extreme coordinates. The alternating runs
+recorded zero throttled CPU periods. The one-core point-read median
+moved from 27.35 to 27.71 ns, and the four-core median moved from 27.89
+to 27.38 ns. The four-chunk read moved from 4.29 to 4.47 ms at one core
+and from 2.12 to 2.03 ms at four cores. We kept the original router after
+the mixed readings.
+
+The race checks and benchmarks are under
+`/workspace/mcgo-tools/shard-routing-comparison.DqGoyS/verified`, manifest
+SHA-256 `08ed9c48b701a1c96fac81e2775531112806fd7bb5803ea8a4aec01f48125283`.
