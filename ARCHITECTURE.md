@@ -2297,6 +2297,11 @@ and record the giver as `Brain.memories.minecraft:liked_player`.
 Cold pairing restores the sample before the entity sends equipment, so
 the original player can take it back with an empty hand after a handoff
 between the Go and Java servers.
+For a delivery within reach, the Allay creates a distinct item below its
+eyes with velocity directed upward and toward the destination. The
+spawn packet carries that launch motion and regular item physics
+advances the arc. West and south note fixtures check the collected
+item's replacement and passage through the note's neighborhood.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

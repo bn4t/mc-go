@@ -28530,3 +28530,27 @@ The observation is under
 `/workspace/mcgo-tools/join-light-owner-observation.HvSNZ3/verified`,
 manifest SHA-256
 `8c954a3438307af2d4fafc35c44c9e61c9b4ac3a2ed39fccb2f1b4e481c6ba8e`.
+
+## Slice — toss Allay deliveries toward the remembered note (2026-12-04)
+
+In two separate arenas, a Java Allay collected a matching emerald and
+launched a distinct item toward a note one block west or south. Each
+delivery approached the note to within 0.23 blocks horizontally. The Go
+baseline collected and replaced the item in both arenas with zero
+horizontal launch motion, leaving it one block from the note.
+
+Go now spawns the delivery below the Allay's eyes and applies a directed
+upward launch to both item simulation and the spawn packet.
+`TestAllayNoteDeliveryParity` requires the actual pickup and retirement,
+the distinct emerald's directed launch and its arrival in the note's
+neighborhood. The Go deliveries approached within 0.26 blocks in both
+lanes. Note memory, pickup and interaction controls passed under race.
+
+The exact `0290fed` measurement is under
+`/workspace/mcgo-tools/allay-note-directed-delivery-retry.ZtY5vM/verified`,
+manifest SHA-256
+`7de2343a1f7ba2c7ae6ea6f0b1b4b78fcb3155d9cbcdc65d326c7f496119492a`.
+The strict `d05339f` archive with the verified overlay is under
+`/workspace/mcgo-tools/allay-note-delivery-candidate.FTXZ1u/verified`,
+manifest SHA-256
+`f8e7e1be4c59e87e7594e89be9b46a471bbee05d0713570af638d62720dc40bd`.

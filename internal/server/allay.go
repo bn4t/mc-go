@@ -21,6 +21,7 @@ const (
 	allayNoteblockRange     = 1024.0
 	allayThrowDist          = 3.0
 	allayPickupReach        = 1.5
+	allayEyeHeight          = 0.36
 	// allayJukeboxRadius is GameEvent.JUKEBOX_PLAY's notificationRadius
 	// — the JukeboxListener only hears plays within 10 blocks.
 	allayJukeboxRadius = 10.0
@@ -63,7 +64,7 @@ func (s *Server) allayNoteEvent(d *dimension, pos world.Pos, source [16]byte) {
 		}
 		// The listener position is the Allay's eye. Dispatch measures
 		// integer cells while travel retains the precise distance.
-		ey := e.Y + 0.36
+		ey := e.Y + allayEyeHeight
 		dx := math.Floor(e.X) - float64(pos.X)
 		dy := math.Floor(ey) - float64(pos.Y)
 		dz := math.Floor(e.Z) - float64(pos.Z)
@@ -541,12 +542,26 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 	}
 	s.entities.mu.Unlock()
 
-	// Vanilla tosses the item entity from the allay's position with a
-	// (0.2,0.3,0.2) drift — it never teleports to the target.
+	// Aim above the destination to give the item room to arc. The
+	// launch starts just below the Allay's eyes.
+	aimY := ty + 1 - e.Y
+	length := math.Sqrt(dx*dx + aimY*aimY + dz*dz)
+	var vx, vy, vz float64
+	if length >= 1e-5 {
+		vx, vy, vz = 0.2*dx/length, 0.3*aimY/length, 0.2*dz/length
+	}
 	it := &Entity{
-		Type: mustEntityType("item"),
-		Dim:  e.Dim,
-		X:    e.X, Y: e.Y + 0.6, Z: e.Z,
+		Type:        mustEntityType("item"),
+		Dim:         e.Dim,
+		X:           e.X,
+		Y:           e.Y + allayEyeHeight - 0.2,
+		Z:           e.Z,
+		MotionX:     vx,
+		MotionY:     vy,
+		MotionZ:     vz,
+		VX:          int16(vx * 8000),
+		VY:          int16(vy * 8000),
+		VZ:          int16(vz * 8000),
 		Item:        thrown,
 		PickupDelay: 60, // ITEM_PICKUP_COOLDOWN on a thrown item
 	}

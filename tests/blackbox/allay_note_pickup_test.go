@@ -241,9 +241,9 @@ func checkAllayNotePickup(t *testing.T, ctx context.Context, c *conformance.Play
 }
 
 type allayPickupItemSpawn struct {
-	id       int32
-	uuid     [4]int32
-	position [3]float64
+	id               int32
+	uuid             [4]int32
+	position, motion [3]float64
 }
 
 type allayPickupReceipt struct {
@@ -283,10 +283,17 @@ func (w *allayPickupWire) observe(p conformance.Packet) {
 		x, a := r.Double()
 		y, b := r.Double()
 		z, c := r.Double()
-		if a != nil || b != nil || c != nil {
-			w.t.Fatalf("invalid item spawn position %x", p.Data)
+		vx, vy, vz, motionErr := r.ReadLpVec3()
+		if a != nil || b != nil || c != nil || motionErr != nil {
+			w.t.Fatalf("invalid item spawn position or motion %x", p.Data)
 		}
-		spawn := allayPickupItemSpawn{id: id, position: [3]float64{x, y, z}}
+		spawn := allayPickupItemSpawn{id: id, position: [3]float64{x, y, z}, motion: [3]float64{vx, vy, vz}}
+		for i, coordinate := range spawn.position {
+			speed := spawn.motion[i]
+			if math.IsNaN(coordinate) || math.IsInf(coordinate, 0) || math.IsNaN(speed) || math.IsInf(speed, 0) {
+				w.t.Fatalf("nonfinite item spawn position or motion %x", p.Data)
+			}
+		}
 		for i := range spawn.uuid {
 			spawn.uuid[i] = int32(binary.BigEndian.Uint32(uuid[4*i:]))
 		}
