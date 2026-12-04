@@ -28328,3 +28328,24 @@ movement report.
 The `81c5c22` receipts are under
 `/workspace/mcgo-tools/jump-ground-state-observation.OAo44Y/verified`,
 manifest SHA-256 `27c1cb4b53f39c088ae26f85e7715972f4fe06cb3d56c1ec74241de9e5a59185`.
+
+## Verification — pickup-all menu and click receipts (2026-12-04)
+
+`TestPickupAllParity` now establishes the loaded station, ready player,
+active menu, seeded slots and action acknowledgment before driving clicks.
+Each changed click checks its slots, cursor and current menu state before
+the next gesture. The crafting lane uses the warm column from the forward
+lane, with a separate crafting table and player position.
+
+All five lanes passed on both endpoints under race on the `896d3ae`
+baseline and the `488048f` archive with stale chest collection support.
+The crafting result stayed in its output slot while the collect gesture
+raised the cursor to nine planks. The stale chest, double-chest menu and
+shared-view controls passed in the second run.
+
+The baseline receipts are under
+`/workspace/mcgo-tools/pickup-all-warm-craft-baseline.ih9WPN/verified`,
+manifest SHA-256 `a3f1059fb9cf2f8f1cbe015934ea4a8de2aef9693cbdaebcb1dfc2e07907e685`.
+The current chest comparison is under
+`/workspace/mcgo-tools/pickup-all-warm-craft-candidate.ZjtO4s/verified`,
+manifest SHA-256 `55cb96e6a9890ae153aae5e81f481dc9d404458cf636416ae052fd9b7ee43695`.
