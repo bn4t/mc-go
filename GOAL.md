@@ -513,7 +513,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   firework_star/firework_star_fade all measured + differential-pinned;
   decorated_pot (pot_decorations assemble), crafting_dye (applyDyes
   channel mix) and crafting_imbue (potion ringed by material) all
-  measured + pinned)
+  measured + pinned). `TestRecipeBookPlacementQuantityParity` checks
+  repeat clicks and mixed materials in the crafting-table menu.
 - [~] Advancements (recipe advancements: recipe_unlocked,
   inventory_changed, enter_block and the tick trigger all grant, the
   requirements-group semantics (every group needs one satisfied
@@ -28478,3 +28479,34 @@ The strict `0290fed` archive with the verified overlay is under
 `/workspace/mcgo-tools/allay-held-native-save-strict.KjgzQj/verified`,
 manifest SHA-256
 `f8accfe35e85442824508d208c78bea5750a319206505156300cbed3ac60c670`.
+
+## Slice — place repeated and maximum recipe quantities (2026-12-04)
+
+For the crafting-table recipe, consecutive normal recipe-book clicks
+put one, two and three oak planks in each of four cells. Shift placement
+used all 20 oak planks from a seeded grid and inventory. With 13 oak
+and 7 birch planks, Shift put four planks in each cell. The first three
+cells used oak, the fourth used birch, and the inventory retained one
+oak and three birch planks.
+
+The active menu now plans those quantities on detached copies of its
+grid and storage. Each cell receives one compatible stack variant. The
+server commits the result only after the ingredient withdrawals and
+displaced-grid returns fit. Both new quantity tests and the four
+pickup-all, crafting and recipe-book persistence controls passed under
+race. The native receipts also record an ordered result update followed
+by individual slot revisions. Go sends a complete menu update for
+these placements.
+
+The exact `8481419` Shift observation is under
+`/workspace/mcgo-tools/recipe-book-shift-observation-retry.FywoBF/verified`,
+manifest SHA-256
+`023427766ac635970f40da47749aae55e1a235a5525a9e2906aab595acd6a766`.
+The `3a12de0` repeated and mixed observation is under
+`/workspace/mcgo-tools/recipe-book-quantity-observation.CvuvIH/verified`,
+manifest SHA-256
+`5dd2c884112ec1a5d87993fa5c5195c51769444e8042a0fb69509728929d07b3`.
+The race comparison with the verified overlay is under
+`/workspace/mcgo-tools/recipe-book-quantity-candidate.UmeoUT/verified`,
+manifest SHA-256
+`7340598b6b2740bc1015bda1fcb30be3e82e3d8e82905768867cbfc4ff7d7246`.

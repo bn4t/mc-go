@@ -38,10 +38,8 @@ func (s *Server) gridSide(sess *Session) int {
 	return 0
 }
 
-// handlePlaceRecipe fills the open crafting grid from a recipe-book
-// click: the grid is emptied back into the inventory, then one of each
-// required ingredient is drawn from the inventory. makeAll repeats the
-// draw as far as the inventory allows, matching shift-click.
+// placeRecipe fills the active crafting grid from a recipe-book click.
+// Shift-click places as many complete sets of ingredients as possible.
 func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, makeAll bool) {
 	side := s.gridSide(sess)
 	if side == 0 {
@@ -61,15 +59,14 @@ func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, make
 	if !ok {
 		return
 	}
+	if makeAll && w == nil && windowID != 0 {
+		return
+	}
+	if s.placeStackedRecipe(sess, w, side, rec.ID, shape, makeAll) {
+		return
+	}
 	s.clearGrid(sess, w, side)
 	s.fillGrid(sess, w, side, shape)
-	if makeAll {
-		// Vanilla repeats while the inventory still satisfies the
-		// recipe; mc-go draws once per click and lets the client
-		// re-click, which keeps the packet flow identical without
-		// modelling the repeat count.
-		_ = makeAll
-	}
 	s.syncCraftGrid(sess, w, side)
 }
 
@@ -182,8 +179,7 @@ func (s *Server) setGridStack(sess *Session, w *openWindow, slot int16, it ItemS
 	sess.setStack(slot, it)
 }
 
-// syncCraftGrid re-sends the grid, the result, and the whole player
-// window after a placement, which is the packet set vanilla produces.
+// syncCraftGrid sends a complete menu snapshot after a placement.
 func (s *Server) syncCraftGrid(sess *Session, w *openWindow, side int) {
 	if w != nil && w.craft != nil {
 		s.refreshTableResult(sess, w.craft)
