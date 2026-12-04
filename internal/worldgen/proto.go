@@ -251,12 +251,10 @@ func fiddle(l int64) float64 {
 	return float64((d - 0.5) * 0.9)
 }
 
-func fiddledDistance(seed int64, x, y, z int32, fx, fy, fz float64) float64 {
-	l := seed
-	l = lcgNext(l, int64(x))
-	l = lcgNext(l, int64(y))
-	l = lcgNext(l, int64(z))
-	l = lcgNext(l, int64(x))
+// fiddledDistance continues the corner's seed after its first X, Y, Z
+// salt round.
+func fiddledDistance(seed, prefix int64, x, y, z int32, fx, fy, fz float64) float64 {
+	l := lcgNext(prefix, int64(x))
 	l = lcgNext(l, int64(y))
 	l = lcgNext(l, int64(z))
 	d := fiddle(l)
@@ -280,11 +278,24 @@ func zoomBiome(zoomSeed int64, x, y, z int32, quart func(qx, qy, qz int32) strin
 	yDistance := [2]float64{fy, fy - 1}
 	zDistance := [2]float64{fz, fz - 1}
 
+	// Corners share the first salt round up to the coordinate where
+	// they diverge. The high neighbor adds one to the low result.
+	lowX := lcgNext(zoomSeed, int64(qx))
+	lowXLowY := lcgNext(lowX, int64(qy))
+	highXLowY := lcgNext(lowX+1, int64(qy))
+	lowZPrefixes := [4]int64{
+		lcgNext(lowXLowY, int64(qz)),
+		lcgNext(lowXLowY+1, int64(qz)),
+		lcgNext(highXLowY, int64(qz)),
+		lcgNext(highXLowY+1, int64(qz)),
+	}
+
 	var bestCorner int32
 	bestDistance := math.Inf(1)
 	for corner := int32(0); corner < 8; corner++ {
 		dx, dy, dz := corner>>2&1, corner>>1&1, corner&1
-		distance := fiddledDistance(zoomSeed, qx+dx, qy+dy, qz+dz,
+		prefix := lowZPrefixes[corner>>1] + int64(dz)
+		distance := fiddledDistance(zoomSeed, prefix, qx+dx, qy+dy, qz+dz,
 			xDistance[dx], yDistance[dy], zDistance[dz])
 		if distance < bestDistance {
 			bestCorner, bestDistance = corner, distance

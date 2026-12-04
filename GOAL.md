@@ -27656,3 +27656,21 @@ manifest SHA-256 `74da64f05592153b0d1ce978f10acb2f4f4d5cd53583b316d3ad60c6eb9771
 The strict `2286447` archive with its verified overlays is under
 `/workspace/mcgo-tools/custom-note-head-strict.5dHjZZ/verified`,
 manifest SHA-256 `fdb58d9025631a8d71c6285bb7e3bc0427359640aff0fd3473f5e1acb8f5b293`.
+
+## Slice — share biome zoom seed calculations across corners (2026-12-04)
+
+- **Measured** Six reversed pairs on the four-core host compared exact `fb952b7` with the candidate on Go 1.27.3. The median single-core serial lookup fell from 82.37 to 70.58 ns. The four-core parallel median fell from 20.95 to 17.59 ns. Both variants allocated zero bytes per lookup.
+- **Implemented** Share the first three coordinate salt steps among corners, using seven evaluations in place of 24. Preserve signed wraparound, each corner's remaining seed steps, floating-point order and tie behavior.
+- **Pinned** The race-enabled fiddle, selected-quart, overflow and terrain goldens passed on both variants. Java surface comparison passed across 60 chunks and the generated biome lookup matched four measured positions. Eight fresh four-client normal Overworld cohorts retained the complete 196-column digest and received observer replies during preparation.
+
+The four-core cohorts used the same quota and reversed revision order.
+Median readiness fell from 32.25 to 31.92 seconds, cgroup CPU from 68.31 to
+67.48 seconds and observer p95 from 122.2 to 121.4 ms. The sample ranges
+overlapped. The lookup benchmark had a larger and more consistent effect.
+
+The microbenchmark and race receipts are under
+`/workspace/mcgo-tools/biome-zoom-prefix-micro.F64DF6/verified`, manifest
+SHA-256 `0be73e1fd87094b149e0dbd14667b6d369336bf64c7a767ac7af242add667f15`.
+The native comparisons and cohorts are under
+`/workspace/mcgo-tools/biome-zoom-prefix-workloads.x7pwO5/verified`, manifest
+SHA-256 `c97c16ff6bf0ed37a581fa0fe6c7e2d843171a6ce62eb6dd9669af42baff79c7`.

@@ -52,3 +52,28 @@ func zoomBiomeSelectedQuartDigest() string {
 	}
 	return fmt.Sprintf("%x", digest.Sum(nil))
 }
+
+// The first three raw seeds put a low corner's first X, Y or Z prefix at
+// MaxInt64 while the selected corner uses that axis's high neighbor.
+func TestZoomBiomePrefixOverflow(t *testing.T) {
+	for _, probe := range []struct {
+		seed  int64
+		block [3]int32
+		quart [3]int32
+	}{
+		{5443002485908598390, [3]int32{8, 8, 9}, [3]int32{2, 1, 2}},
+		{-6688128374198443178, [3]int32{6, 7, 8}, [3]int32{1, 2, 2}},
+		{-7376217598684142753, [3]int32{6, 6, 7}, [3]int32{1, 1, 2}},
+		{math.MinInt64, [3]int32{math.MinInt32, math.MaxInt32, math.MinInt32}, [3]int32{536870911, 536870911, 536870911}},
+		{math.MaxInt64, [3]int32{math.MaxInt32, math.MinInt32, math.MaxInt32}, [3]int32{536870912, 536870912, 536870911}},
+	} {
+		var got [3]int32
+		zoomBiome(probe.seed, probe.block[0], probe.block[1], probe.block[2], func(x, y, z int32) string {
+			got = [3]int32{x, y, z}
+			return ""
+		})
+		if got != probe.quart {
+			t.Errorf("seed %d, block %v: quart = %v, want %v", probe.seed, probe.block, got, probe.quart)
+		}
+	}
+}

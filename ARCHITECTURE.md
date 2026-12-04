@@ -837,6 +837,13 @@ of baseline CPU samples and received no samples on the current path. The flat
 world controls had overlapping ranges. Reproduction commands and generated End
 TCP results are in [GOAL.md](GOAL.md#slice--generated-end-window-and-bulk-terrain-reads-2026-12-02).
 
+Biome zoom shares the first coordinate salt round across the eight candidate
+corners. Each high neighbor adds one to the corresponding low result with
+signed wraparound. The remaining random calculations, floating-point order
+and tie handling stay local to each corner. Four-core cold joins reproduced
+the same generated columns with median readiness of 31.92 seconds, compared
+with 32.25 seconds at the pinned baseline.
+
 Final four-byte snapshot benchmarks, using a mixed-block fixture with skylight
 disabled, measured these three-sample medians at 200 ms per sample:
 
