@@ -33,6 +33,20 @@ func (s *Server) noteBlockUse(sess *Session, d *dimension, pos world.Pos) {
 	s.queueNoteBlockPlayback(d, pos, d.w.GetBlock(pos))
 }
 
+func (s *Server) noteBlockPowerChanged(d *dimension, pos world.Pos, blk world.Block, powered bool) {
+	if propIs(blk, "powered", "true") == powered {
+		return
+	}
+	next, ok := world.WithProperty(blk, "powered", boolStr(powered))
+	if !ok {
+		return
+	}
+	s.rsWriteBlock(d, pos, next, next, nil)
+	if powered {
+		s.queueNoteBlockPlayback(d, pos, next)
+	}
+}
+
 func (s *Server) queueNoteBlockPlayback(d *dimension, pos world.Pos, blk world.Block) {
 	if _, pending := d.pendingNotes[pos]; pending {
 		return

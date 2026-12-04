@@ -432,7 +432,8 @@ the documentation in the same change as the behavior it describes.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
-  controls. Redstone and stored custom head sounds remain open.
+  controls. Redstone pins rising-edge playback and powered-state changes
+  with glass obstruction. Stored custom head sounds remain open.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
@@ -27491,3 +27492,16 @@ lookups, and the cold saved-player ground fixes.
 The build and suite receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.nZnCwo/verified`,
 manifest SHA-256 `5a70000a746e618a1aaa0d7cdc807759af756702b3b07bed563a4c87c6baea39`.
+
+## Slice — play note blocks on rising redstone power (2026-12-04)
+
+- **Measured** Two direct rising edges set Java's powered flag and delivered one note-9 harp sound and Block Event to each nearby client. The four-tick hold was silent. The fall published powered=false, and the second rise played again. Glass retained all three state transitions without playback. Note 9 and the tuning score of zero stayed fixed. The baseline Go endpoint kept powered=false throughout.
+- **Implemented** Route note blocks through the existing neighbor signal reducer. Update the powered flag only when the signal changes and queue the registered note event only on a rise. Reuse the current instrument, obstruction and ordered publication path. Custom head sounds and Allay reception remain separate scopes.
+- **Pinned** `TestNoteBlockRedstoneParity` passed on both endpoints under race with exact observed 1/4/1/1 world steps and both client streams. Click playback, held-item tuning and the repaired piston wire control also passed.
+
+The `fbf91cf` observation is under
+`/workspace/mcgo-tools/note-redstone-observation.SnAiMn/verified`, manifest
+SHA-256 `8615b192dbb428be3a109a457c4392680225d9f7462f27c69c976d39a8f797bc`.
+The strict `948ed46` archive with the owned overlays is under
+`/workspace/mcgo-tools/note-redstone-strict.iH1Y4t/verified`, manifest
+SHA-256 `58d3c1645cdfd7c9e4c4f3d54f85b5f170c9b012bc4e58ab325dbbc13ee686d7`.

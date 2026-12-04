@@ -78,7 +78,8 @@ Ordinary main-hand use tunes a note block before held-item placement.
 The tuning comparison covers an empty hand, a stick, a placeable block,
 and the offhand and sneak controls. Registered playback covers measured
 harp, bass and skeleton sounds, with glass obstruction and a frozen world step.
-Redstone activation and stored custom head sounds remain open.
+A redstone rise queues one playback and leaves the note and tuning stat intact.
+Stored custom head sounds remain open.
 Opening a written book resolves its literal pages, tested player selectors
 and scoreboard references on first use in either hand. Player selector
 results preserve team names and custom separators. The held-slot update

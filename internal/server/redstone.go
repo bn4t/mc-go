@@ -429,6 +429,8 @@ func (s *Server) rsNeighborChanged(d *dimension, pos world.Pos) {
 		strings.HasSuffix(name, "_trapdoor") ||
 		strings.HasSuffix(name, "_fence_gate"):
 		s.explodeNeighborChanged(d, pos)
+	case name == "note_block":
+		s.noteBlockPowerChanged(d, pos, blk, sig)
 	case name == "redstone_lamp":
 		// RedstoneLampBlock.neighborChanged: a fresh signal latches
 		// lit instantly; losing it schedules a 4-tick unlatch.

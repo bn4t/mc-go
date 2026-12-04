@@ -2188,7 +2188,9 @@ world block-event phase re-reads the current pitch and instrument, then
 sends the sound followed by its Block Event. Glass suppresses playback
 while retaining the tune. Note state changes remain visible during freeze,
 and playback resumes with the next simulation step. Registered skeleton
-playback uses a fixed pitch. Redstone and custom head sounds remain open.
+playback uses a fixed pitch. Redstone updates the powered flag on each edge
+and queues playback only on a rise. The same obstruction rule applies.
+Custom head sounds and redstone-driven Allay hearing remain open.
 
 
 Spear use age advances on admitted player-use passes, including during world
