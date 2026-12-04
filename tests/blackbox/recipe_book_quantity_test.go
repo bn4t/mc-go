@@ -61,40 +61,8 @@ func TestRecipeBookPlacementQuantityParity(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 				defer cancel()
 				actor := compactSaveOpen(t, ctx, endpoint.addr, 776, name)
-				command := movingBorderDriver{t: t, ctx: ctx, client: actor}
-				floor := fmt.Sprintf("fill %d 161 5 %d 161 12 minecraft:dirt", x-1, x+1)
-				movingBorderReply(t, command.command(floor), "commands.fill.success")
-				placeNoteUsePlayer(t, ctx, actor, [3]float64{float64(x) + .5, 162, 9.5})
-				table := fmt.Sprintf("%d 162 8", x)
-				movingBorderReply(t, command.command("setblock "+table+" minecraft:crafting_table"), "commands.setblock.success")
-				noteUseCondition(t, &command, "if block "+table+" minecraft:crafting_table if entity @s[gamemode=survival]")
-
-				// Its built-in root advancement can already know this recipe.
-				// Force a single, targeted Add publication before giving any planks.
-				command.command("recipe take @s minecraft:crafting_table")
-				if err := actor.Command("recipe give @s minecraft:crafting_table"); err != nil {
-					t.Fatal(err)
-				}
-				const knownCraftingTableDisplay = 318
-				display := int32(-1)
-				var reply []conformance.Packet
-				noteUseFence(t, ctx, actor, "recipe-quantity-display", func(p conformance.Packet) {
-					reply = append(reply, p)
-					if p.ID != server.IDPlayRecipeBookAdd {
-						return
-					}
-					r := protocol.NewPacketReader(p.Data)
-					count, a := r.VarInt()
-					id, b := r.VarInt()
-					if a != nil || b != nil || count != 1 || id != knownCraftingTableDisplay || display >= 0 || r.Remaining() == 0 {
-						t.Fatalf("unexpected single-recipe unlock body %x", p.Data)
-					}
-					display = id
-				})
-				movingBorderReply(t, reply, "commands.recipe.give.success.single")
-				if display < 0 {
-					t.Fatal("targeted Recipe Book Add never advertised the recipe")
-				}
+				command := prepareRecipeQuantityTable(t, ctx, actor, x)
+				display := unlockRecipeQuantityTable(t, ctx, actor, &command)
 
 				var initial [36]noteUseStack
 				for slot, count := range lane.supply {
@@ -239,9 +207,56 @@ func TestRecipeBookPlacementQuantityParity(t *testing.T) {
 	}
 }
 
+func prepareRecipeQuantityTable(t *testing.T, ctx context.Context, actor *conformance.PlayClient, x int32) movingBorderDriver {
+	t.Helper()
+	command := movingBorderDriver{t: t, ctx: ctx, client: actor}
+	floor := fmt.Sprintf("fill %d 161 5 %d 161 12 minecraft:dirt", x-1, x+1)
+	movingBorderReply(t, command.command(floor), "commands.fill.success")
+	placeNoteUsePlayer(t, ctx, actor, [3]float64{float64(x) + .5, 162, 9.5})
+	table := fmt.Sprintf("%d 162 8", x)
+	movingBorderReply(t, command.command("setblock "+table+" minecraft:crafting_table"), "commands.setblock.success")
+	noteUseCondition(t, &command, "if block "+table+" minecraft:crafting_table if entity @s[gamemode=survival]")
+	return command
+}
+
+func unlockRecipeQuantityTable(t *testing.T, ctx context.Context, actor *conformance.PlayClient, command *movingBorderDriver) int32 {
+	t.Helper()
+	// Its built-in root advancement can already know this recipe.
+	// Force a single, targeted Add publication before giving any planks.
+	command.command("recipe take @s minecraft:crafting_table")
+	if err := actor.Command("recipe give @s minecraft:crafting_table"); err != nil {
+		t.Fatal(err)
+	}
+	const knownCraftingTableDisplay = 318
+	display := int32(-1)
+	var reply []conformance.Packet
+	noteUseFence(t, ctx, actor, "recipe-quantity-display", func(p conformance.Packet) {
+		reply = append(reply, p)
+		if p.ID != server.IDPlayRecipeBookAdd {
+			return
+		}
+		r := protocol.NewPacketReader(p.Data)
+		count, a := r.VarInt()
+		id, b := r.VarInt()
+		if a != nil || b != nil || count != 1 || id != knownCraftingTableDisplay || display >= 0 || r.Remaining() == 0 {
+			t.Fatalf("unexpected single-recipe unlock body %x", p.Data)
+		}
+		display = id
+	})
+	movingBorderReply(t, reply, "commands.recipe.give.success.single")
+	if display < 0 {
+		t.Fatal("targeted Recipe Book Add never advertised the recipe")
+	}
+	return display
+}
+
 func recipeQuantityPlayerInventory(t *testing.T, ctx context.Context, actor *conformance.PlayClient, tx int32) [36]noteUseStack {
 	t.Helper()
-	tag := queryCakeParityTag(t, ctx, actor, tx, actor.EntityID)
+	return readRecipeQuantityInventory(t, queryCakeParityTag(t, ctx, actor, tx, actor.EntityID))
+}
+
+func readRecipeQuantityInventory(t *testing.T, tag map[string]any) [36]noteUseStack {
+	t.Helper()
 	if tag["SelectedItemSlot"] != int32(0) {
 		t.Fatalf("unexpected actor selected slot %#v", tag["SelectedItemSlot"])
 	}

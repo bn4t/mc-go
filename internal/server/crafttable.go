@@ -172,11 +172,13 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 					target = ItemStack{}
 				}
 			}
-		} else if target.Empty() {
-			target = cur.withCount(1)
-			cur.Count--
-			if cur.Count <= 0 {
-				cur = ItemStack{}
+		} else {
+			one := cur.withCount(1)
+			if insertStack(&target, &one) {
+				cur.Count--
+				if cur.Count <= 0 {
+					cur = ItemStack{}
+				}
 			}
 		}
 		if target == before && cur == carriedBefore {

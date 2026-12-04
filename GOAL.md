@@ -28495,8 +28495,8 @@ server commits the result only after the ingredient withdrawals and
 displaced-grid returns fit. Both new quantity tests and the four
 pickup-all, crafting and recipe-book persistence controls passed under
 race. The native receipts also record an ordered result update followed
-by individual slot revisions. Go sends a complete menu update for
-these placements.
+by individual slot revisions. That Go revision sent complete menu
+updates for these placements.
 
 The exact `8481419` Shift observation is under
 `/workspace/mcgo-tools/recipe-book-shift-observation-retry.FywoBF/verified`,
@@ -28662,3 +28662,38 @@ The final strict `61787cc` archive with the verified overlay is under
 `/workspace/mcgo-tools/live-air-teleport-whole-turn.XhM9Ob/verified`,
 manifest SHA-256
 `901661d8a832848f3d3b0b03dc8a6c2997a955f617c70e3b13faef72307ce61a`.
+
+## Slice — publish crafting placements as menu slot updates (2026-12-04)
+
+A crafting-table placement sends the result first, followed by changed
+cells and storage slots in menu order. Each packet advances the menu
+revision. The normal click at maximum refreshes just the result.
+Right-clicking an occupied compatible cell adds one item from the cursor.
+
+The player's 2×2 grid sends each clear and refill preview before changed
+slots. A normal request at maximum leaves that window quiet. Go now
+publishes the typed result on the first placement. Preview packets use
+an isolated grid while the live menu commits the final state atomically.
+
+Existing grid items must fit in storage before new ingredients are drawn.
+The mixed and all-oak full-storage controls preserve the stone and refresh
+its Stone Button result. With one spare slot, the stone returns to that
+slot before withdrawals and the four five-count ingredient stacks appear.
+The spare-slot test verifies each material count and accepts equivalent
+plank assignments. All eight named tests passed under race.
+
+The native table receipt is under
+`/workspace/mcgo-tools/recipe-book-wire-observation.9O2GpY/verified`, manifest
+SHA-256 `492cae84c53ffcc66091ab28a6defe7b05e9f0efbf14c81e205eda7012971797`.
+The player-grid comparison is under
+`/workspace/mcgo-tools/window-zero-recipe-placement-observation.nMGVLp/verified`,
+manifest SHA-256
+`ef5a298e5df4023bdf1e67a470ad93cd8fa5cb646d7b88e60b51fd700bf0cd9b`.
+The full- and spare-storage native comparison is under
+`/workspace/mcgo-tools/recipe-book-displacement-receipt.laVudJ/verified`,
+manifest SHA-256
+`6ea5f981d236bcd067853eac2953b24bd40af47f6e11a6eac12231a0e2569575`.
+The strict `61787cc` archive with the combined overlay is under
+`/workspace/mcgo-tools/recipe-placement-displacement.wmN3rS/verified`,
+manifest SHA-256
+`d3bcb0cc20467a780d30ec188ac4ce272c29f6c86b4260bcbcaaeed21065df11`.

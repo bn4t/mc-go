@@ -187,6 +187,7 @@ func (s *Server) syncCraftGrid(sess *Session, w *openWindow, side int) {
 		return
 	}
 	_ = side
+	s.refreshCraftResult(sess)
 	_ = s.sendContainerContent(sess)
 }
 

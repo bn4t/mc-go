@@ -7,8 +7,8 @@ import (
 	"mc-go/internal/world"
 )
 
-// placeStackedRecipe handles maximum placement and repeated placement of the
-// current recipe. A new ordinary recipe uses the single-placement path.
+// placeStackedRecipe handles maximum placement, repeated placement and a
+// single placement into an empty crafting grid.
 func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, recipeID string, shape []data.Ingredient, makeAll bool) bool {
 	sess.windowMu.Lock()
 	sess.invMu.RLock()
@@ -32,26 +32,45 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	}
 
 	var requested int32
+	var repeating bool
 	if !makeAll {
 		_, currentRecipe, ok := craftResult(originalCraftGrid, &sess.dimension().maps)
-		if !ok || currentRecipe != recipeID {
-			return false
-		}
-		smallest := int32(math.MaxInt32)
-		for _, stack := range originalGrid {
-			if !stack.Empty() {
-				smallest = min(smallest, stack.Count)
+		repeating = ok && currentRecipe == recipeID
+		if repeating {
+			smallest := int32(math.MaxInt32)
+			for _, stack := range originalGrid {
+				if !stack.Empty() {
+					smallest = min(smallest, stack.Count)
+				}
 			}
+			if smallest == math.MaxInt32 {
+				return true
+			}
+			requested = smallest + 1
+		} else {
+			if originalGrid != (craftGrid{}) {
+				return false
+			}
+			requested = 1
 		}
-		if smallest == math.MaxInt32 {
-			return true
-		}
-		requested = smallest + 1
 	}
 	inventory := before
-	placed, ok := planStackedRecipe(&inventory, originalGrid, shape, requested)
+	// The existing grid must fit in storage before placing new ingredients.
+	for _, stack := range originalGrid {
+		if !returnRecipeStack(&inventory, stack) {
+			if w != nil {
+				s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before)
+			}
+			return true
+		}
+	}
+	placed, ok := planStackedRecipe(&inventory, shape, requested)
 	if !ok {
-		return true
+		if repeating && w != nil {
+			// A repeat at the limit still refreshes the current result.
+			s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before)
+		}
+		return makeAll || repeating
 	}
 
 	var resultGrid craftGrid
@@ -72,7 +91,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 		}
 		inventory[slotCraftResult] = result
 	}
-	if inventory == before && table == tableBefore {
+	if w == nil && inventory == before {
 		return true
 	}
 
@@ -86,19 +105,92 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	sess.inv = inventory
 	if w != nil {
 		w.craft.slots = table
-		sess.windowState = (sess.windowState + 1) & 32767
-	} else {
-		sess.invState.Store((sess.invState.Load() + 1) & 32767)
 	}
 	sess.invMu.Unlock()
 	sess.windowMu.Unlock()
 
 	if w != nil {
-		s.sendCraftTableContent(sess, w.craft)
+		s.sendRecipeTablePlacement(sess, w, tableBefore[:], table[:], &before, &inventory)
 	} else {
-		_ = s.sendContainerContent(sess)
+		s.sendPlayerRecipePlacement(sess, &before, &inventory)
 	}
 	return true
+}
+
+// sendRecipeTablePlacement refreshes the result first, then sends changed
+// grid and storage slots in menu order. Each packet advances the revision.
+func (s *Server) sendRecipeTablePlacement(sess *Session, w *openWindow, beforeGrid, afterGrid []ItemStack, beforeInv, afterInv *[slotCount]ItemStack) {
+	send := func(slot int, stack ItemStack) bool {
+		sess.windowMu.Lock()
+		if sess.window != w {
+			sess.windowMu.Unlock()
+			return false
+		}
+		sess.windowState = (sess.windowState + 1) & 32767
+		state := sess.windowState
+		sess.windowMu.Unlock()
+		return s.sendWindowSlot(sess, w.id, state, int16(slot), stack) == nil
+	}
+	for slot, stack := range afterGrid {
+		if (slot == craftTableResult || stack != beforeGrid[slot]) && !send(slot, stack) {
+			return
+		}
+	}
+	const inventoryOffset = craftTableGridOff + craftTableGrid - slotMainStart
+	for slot := slotMainStart; slot < slotOffhand; slot++ {
+		if afterInv[slot] != beforeInv[slot] && !send(slot+inventoryOffset, afterInv[slot]) {
+			return
+		}
+	}
+}
+
+// sendPlayerRecipePlacement publishes previews for the clear and refill,
+// then the committed grid and storage slots. Only the final grid is live.
+func (s *Server) sendPlayerRecipePlacement(sess *Session, before, after *[slotCount]ItemStack) {
+	send := func(slot int, stack ItemStack) bool {
+		state := (sess.invState.Load() + 1) & 32767
+		sess.invState.Store(state)
+		return s.sendWindowSlot(sess, 0, state, int16(slot), stack) == nil
+	}
+	cells := [...]int{0, 1, 3, 4}
+	var grid craftGrid
+	for i, cell := range cells {
+		grid[cell] = before[slotCraftStart+i]
+	}
+	maps := &sess.dimension().maps
+	var result ItemStack
+	for i, cell := range cells {
+		occupied := !grid[cell].Empty()
+		grid[cell] = ItemStack{}
+		if i == 0 || occupied {
+			result, _, _ = craftResult(grid, maps)
+		}
+		if !send(slotCraftResult, result) {
+			return
+		}
+	}
+	for i, cell := range cells {
+		stack := after[slotCraftStart+i]
+		if stack.Empty() {
+			continue
+		}
+		grid[cell] = stack
+		result, _, _ = craftResult(grid, maps)
+		if !send(slotCraftResult, result) {
+			return
+		}
+	}
+	for i := range cells {
+		slot := slotCraftStart + i
+		if before[slot] != after[slot] && !send(slot, after[slot]) {
+			return
+		}
+	}
+	for slot := slotMainStart; slot < slotOffhand; slot++ {
+		if before[slot] != after[slot] && !send(slot, after[slot]) {
+			return
+		}
+	}
 }
 
 type recipePlacementSupply struct {
@@ -110,8 +202,8 @@ type recipePlacementSupply struct {
 
 // planStackedRecipe plans a uniform ingredient count across occupied cells.
 // Zero requested means the largest possible count. Armor and offhand are
-// unavailable, and remaining grid items must fit before a plan can commit.
-func planStackedRecipe(inventory *[slotCount]ItemStack, remainingGrid craftGrid, shape []data.Ingredient, requested int32) (craftGrid, bool) {
+// unavailable.
+func planStackedRecipe(inventory *[slotCount]ItemStack, shape []data.Ingredient, requested int32) (craftGrid, bool) {
 	var supplies []recipePlacementSupply
 	add := func(slot *ItemStack) {
 		if slot.Empty() {
@@ -130,10 +222,6 @@ func planStackedRecipe(inventory *[slotCount]ItemStack, remainingGrid craftGrid,
 				stack: *slot, name: name, count: int64(slot.Count), slots: []*ItemStack{slot},
 			})
 		}
-	}
-	// Draw existing grid ingredients first to minimize displaced stacks.
-	for cell := range shape {
-		add(&remainingGrid[cell])
 	}
 	for slot := slotMainStart; slot < slotOffhand; slot++ {
 		add(&inventory[slot])
@@ -200,11 +288,6 @@ func planStackedRecipe(inventory *[slotCount]ItemStack, remainingGrid craftGrid,
 		}
 	}
 
-	for _, stack := range remainingGrid {
-		if !returnShiftRecipeStack(inventory, stack) {
-			return craftGrid{}, false
-		}
-	}
 	return grid, true
 }
 
@@ -259,7 +342,7 @@ func matchRecipePlacement(choices [craftTableGrid][]int, supplies []recipePlacem
 	return matched, true
 }
 
-func returnShiftRecipeStack(inventory *[slotCount]ItemStack, moving ItemStack) bool {
+func returnRecipeStack(inventory *[slotCount]ItemStack, moving ItemStack) bool {
 	if moving.Empty() {
 		return true
 	}
