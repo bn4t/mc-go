@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
+
+	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 func TestDoubleChestMenuParity(t *testing.T) {
@@ -37,15 +41,27 @@ func TestDoubleChestMenuParity(t *testing.T) {
 		}
 		d.reopen(int32(x), -61, 0, 12, "double-open-left")
 		sample("left")
-		d.click("double-lift", 81, 0, 0, false, false)
-		d.click("double-drag-start", -999, 0, 5, false, false)
-		for _, slot := range []int16{1, 28, 52} {
-			d.click("double-drag-cell", slot, 1, 5, false, false)
+		stick := func(count int32) string {
+			return stackKey(server.ItemStack{ID: world.ItemIDs["stick"], Count: count})
 		}
-		d.click("double-drag-end", -999, 2, 5, false, false)
+		collectSlots := []int32{1, 28, 52}
+		clickWithReceipt := func(tag string, slot int16, button byte, mode int32, cursor, stack string, slots []int32) {
+			window, state := d.win, d.state
+			d.click(tag, slot, button, mode, false, false)
+			awaitDoubleChestClick(d, tag, window, state, cursor, stack, slots)
+		}
+		clickWithReceipt("double-lift", 81, 0, 0, stick(12), "-", []int32{81})
+		d.click("double-drag-start", -999, 0, 5, false, false)
+		for _, slot := range collectSlots {
+			d.click("double-drag-cell", int16(slot), 1, 5, false, false)
+		}
+		clickWithReceipt("double-drag-end", -999, 2, 5, "-", stick(4), collectSlots)
 		sample("drag")
-		d.click("double-seed", 82, 0, 0, false, false)
-		d.click("double-collect", 2, 0, 6, false, false)
+		if d.snap.menu[82] != stick(1) || d.snap.menu[2] != "-" {
+			t.Fatalf("%s collect setup: seed slot=%s click slot=%s", name, d.snap.menu[82], d.snap.menu[2])
+		}
+		clickWithReceipt("double-seed", 82, 0, 0, stick(1), "-", []int32{82})
+		clickWithReceipt("double-collect", 2, 0, 6, stick(13), "-", collectSlots)
 		sample("collect")
 		d.close()
 		d.reopen(int32(x+1), -61, 0, 13, "double-open-right")
@@ -64,6 +80,41 @@ func TestDoubleChestMenuParity(t *testing.T) {
 		if !reflect.DeepEqual(v[i], g[i]) {
 			t.Errorf("step%d double chest differs", i)
 		}
+	}
+}
+
+// Wait for the active window's new state before the next click echoes it.
+func awaitDoubleChestClick(d *clickDriver, tag string, window, state int32, cursor, stack string, slots []int32) {
+	d.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		d.fold()
+		if d.win != window {
+			d.t.Fatalf("%s %s: active window changed from %d to %d", d.name, tag, window, d.win)
+		}
+		// fold handles both Container Set Slot and full contents, and only
+		// decoded Set Cursor Item or contents can supply a nonempty cursor.
+		complete := d.state != state && d.snap.carried == cursor
+		for _, changed := range slots {
+			complete = complete && d.snap.menu[changed] == stack
+		}
+		if complete {
+			d.t.Logf("%s %s: window=%d state=%d->%d slots=%v cursor=%s",
+				d.name, tag, window, state, d.state, slots, d.snap.carried)
+			return
+		}
+		d.sink.mu.Lock()
+		readErr := d.sink.err
+		d.sink.mu.Unlock()
+		if readErr != nil || !time.Now().Before(deadline) {
+			last := make([]string, 0, len(slots))
+			for _, changed := range slots {
+				last = append(last, d.snap.menu[changed])
+			}
+			d.t.Fatalf("%s %s: missing action receipt on window=%d state=%d->%d slots=%v values=%v cursor=%s want=%s read=%v",
+				d.name, tag, window, state, d.state, slots, last, d.snap.carried, cursor, readErr)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

@@ -27724,3 +27724,16 @@ The microbenchmark and race receipts are under
 The TCP profiles and native comparisons are under
 `/workspace/mcgo-tools/pose-entity-scan-workloads.DgvJke/verified`, manifest
 SHA-256 `10928f2a1f16a0f4b04345bbc86f23545b45ce0046d46412027f37be43a3c2ca`.
+
+## Slice — observe double-chest click state changes (2026-12-04)
+
+- **Measured** The old fixture sent its seed click with Go window state 1. The drag receipts later showed state 2 and three four-stick stacks. Go replied to the stale seed with full contents. A separate run reached the seed but collected with the earlier state. The result was a one-stick cursor with the three stacks left in the chest.
+- **Implemented** Wait for the active window's state, slots and cursor after the lift, final drag, seed and collect. Keep the original actions, opposite-half reopen and frozen updates. Server behavior is outside this fixture change.
+- **Pinned** The repaired `TestDoubleChestMenuParity` passed on both endpoints under race. Both clients collected 13 sticks and observed all three slots clear. Intentional stale-state reconciliation remains a separate scope.
+
+The unmodified `64af03f` observation with packet logs is under
+`/workspace/mcgo-tools/double-chest-baseline-control.iodsRY/verified`, manifest
+SHA-256 `6b05b88134c79bc9f97ddb6ba391f4012f5b6886cb56c60b2ec8fdd1b2673eb3`.
+The same archive with the fixture overlay is under
+`/workspace/mcgo-tools/double-chest-drag-receipts.1rS13l/verified`, manifest
+SHA-256 `f86be739d3801e5432f225664a6570b8d5e8ec3b118340075f3ef3fb5c65ee31`.
