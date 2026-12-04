@@ -2304,6 +2304,10 @@ eyes with velocity directed upward and toward the destination. The
 spawn packet carries that launch motion and regular item physics
 advances the arc. West and south note fixtures check the collected
 item's replacement and passage through the note's neighborhood.
+An Allay carrying a delivery outside throwing range steers toward its
+remembered note in the ordinary mob movement pass. The approach uses
+the same target as the throw and uses the world collision sweep to
+advance the Allay through resident terrain.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

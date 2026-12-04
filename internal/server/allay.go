@@ -491,6 +491,61 @@ func (s *Server) allayPickUpStep(e *Entity) {
 	// pickUpItem writes the container, never the hand).
 }
 
+func allayNoteTarget(e *Entity, d *dimension) world.Pos {
+	note := &e.allayNote
+	if note.remaining <= 0 || note.dimension != e.Dim {
+		return world.Pos{}
+	}
+	dx, dy, dz := e.X-float64(note.pos.X)-0.5, e.Y-float64(note.pos.Y)-0.5, e.Z-float64(note.pos.Z)-0.5
+	if dx*dx+dy*dy+dz*dz > allayNoteblockRange*allayNoteblockRange || !isNoteBlock(d.w.GetBlock(note.pos)) {
+		return world.Pos{}
+	}
+	return posAbove(note.pos, 1)
+}
+
+func allayInThrowRange(dx, dy, dz float64) bool {
+	dy -= 0.6
+	return dx*dx+dy*dy+dz*dz < allayThrowDist*allayThrowDist
+}
+
+// allayApproachNote steers a carried delivery toward its remembered note
+// until the regular delivery step can throw it.
+func (s *Server) allayApproachNote(e *Entity) bool {
+	if e.InvItem.Empty() || e.Dancing {
+		return false
+	}
+	d := s.dims[e.Dim]
+	note := e.allayNote.pos
+	if d == nil || !chunkLoaded(d, note.X>>4, note.Z>>4) {
+		return false
+	}
+	target := allayNoteTarget(e, d)
+	if target == (world.Pos{}) {
+		return false
+	}
+	dx, dy, dz := float64(target.X)+0.5-e.X, float64(target.Y)+0.5-e.Y, float64(target.Z)+0.5-e.Z
+	if allayInThrowRange(dx, dy, dz) {
+		return false
+	}
+	cx, cz := chunkCenterAt(e.X, e.Z)
+	if !chunkSpawnReady(d, cx, cz) {
+		return false
+	}
+
+	const horizontalSpeed = 0.3
+	const verticalSpeed = 0.15
+	const steering = 0.25
+	scale := horizontalSpeed / max(horizontalSpeed, math.Hypot(dx, dz))
+	e.MotionX += steering * (dx*scale - e.MotionX)
+	e.MotionY += steering * (clampTo(dy, -verticalSpeed, verticalSpeed) - e.MotionY)
+	e.MotionZ += steering * (dz*scale - e.MotionZ)
+	bounds := entityBBDims(e)
+	s.entityMove(e, d.w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, 0, 1, true)
+	e.FallDist = 0
+	e.NeedsSync = true
+	return true
+}
+
 // allayThrowStep evaluates one allay's deposit target and throws one
 // inventory item toward it.
 func (s *Server) allayThrowStep(e *Entity, now int64) {
@@ -507,16 +562,10 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 		return
 	}
 	var tx, ty, tz float64
-	var targetBlock world.Pos
-	note := &e.allayNote
-	if note.remaining > 0 && note.dimension == e.Dim && isNoteBlock(d.w.GetBlock(note.pos)) {
-		dx, dy, dz := e.X-float64(note.pos.X)-0.5, e.Y-float64(note.pos.Y)-0.5, e.Z-float64(note.pos.Z)-0.5
-		if dx*dx+dy*dy+dz*dz <= allayNoteblockRange*allayNoteblockRange {
-			targetBlock = posAbove(note.pos, 1)
-			tx, ty, tz = float64(targetBlock.X)+0.5, float64(targetBlock.Y)+0.5, float64(targetBlock.Z)+0.5
-		}
-	}
-	if targetBlock == (world.Pos{}) && e.HasLikedPlayer {
+	targetBlock := allayNoteTarget(e, d)
+	if targetBlock != (world.Pos{}) {
+		tx, ty, tz = float64(targetBlock.X)+0.5, float64(targetBlock.Y)+0.5, float64(targetBlock.Z)+0.5
+	} else if e.HasLikedPlayer {
 		if sess := s.sessionByUUID(e.LikedPlayer); sess != nil && sess.dimName() == e.Dim {
 			px, py, pz, _, _, _ := sess.Pos()
 			tx, ty, tz = px, py, pz
@@ -526,10 +575,8 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 	if targetBlock == (world.Pos{}) {
 		return
 	}
-	// GoAndGiveItemsToTarget: dist(target, eyePos) < 3 throws.
-	ex, ey, ez := e.X, e.Y+0.6, e.Z
-	dx, dy, dz := tx-ex, ty-ey, tz-ez
-	if dx*dx+dy*dy+dz*dz >= allayThrowDist*allayThrowDist {
+	dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z
+	if !allayInThrowRange(dx, dy, dz) {
 		return
 	}
 	s.entities.mu.Lock()
@@ -544,7 +591,7 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 
 	// Aim above the destination to give the item room to arc. The
 	// launch starts just below the Allay's eyes.
-	aimY := ty + 1 - e.Y
+	aimY := dy + 1
 	length := math.Sqrt(dx*dx + aimY*aimY + dz*dz)
 	var vx, vy, vz float64
 	if length >= 1e-5 {

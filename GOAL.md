@@ -28603,3 +28603,25 @@ The comparison is under
 `/workspace/mcgo-tools/join-light-raw-terrain-workloads.AQNqRl/verified`,
 manifest SHA-256
 `1a329369dbdae51ae51bbe1c1d4326bc3296b3f80fc493b5bf18823fc3a64f7a`.
+
+## Slice — approach a remembered note before delivering (2026-12-04)
+
+From five blocks away in a clear arena, Java's Allay picked up a matching
+emerald, flew into throwing range and delivered a distinct item into the
+note's neighborhood. The Go baseline picked up its emerald and stayed
+at least five blocks away through 160 admitted world and Allay ticks.
+
+The Go Allay now approaches the note with ordinary collision handling
+until its regular delivery step can throw. `TestAllayNoteApproachParity`
+checks the same Allay's live movement before it throws and tracks the
+distinct emerald to the note's neighborhood. Both endpoints passed.
+Near-range launch, pickup and duplication controls passed under race.
+
+The exact `d05339f` observation is under
+`/workspace/mcgo-tools/allay-note-approach-observation.PBBvae/verified`,
+manifest SHA-256
+`1f2a2c34812dec079246047ee195de4f3161e8767d145d5a4c158e1732c0d535`.
+The strict `99857b4` archive with the verified overlay is under
+`/workspace/mcgo-tools/allay-note-approach-candidate.taIgC3/verified`,
+manifest SHA-256
+`3de32867fde3a5e885e93dbdedc522c1412d3cbdaa6f94ab4a6e10827e485a42`.
