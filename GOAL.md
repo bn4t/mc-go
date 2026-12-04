@@ -53,6 +53,10 @@ in the relevant row or progress entry.
 | Terrain and entity region formats | Partial | `TestRegionRecordVersionsParity` and the region write tests cover compression versions and external records. `TestNormalColdJoinNativeSaveHandoff` checks two normal Overworld terrain edits through a copied Go → Java → Go world. `TestNetherRespawnAnchorSaveHandoffParity` decodes the Nether anchor and stand-up terrain across both save directions. `TestCreeperColdRestartParity` and `TestCreeperNativeFixtureEntityExport` verify a closed native entity-region handoff, Go export and official readback. `TestEntityRegionsNativeUnpaddedTail` checks entity load and merge when the final record ends inside its allocated sector. A copied native Nether world also verified the cold three-stream respawn through that layout. Full schema, unknown-field preservation and lifecycle coverage remain open. |
 | Player data and companion files | Partial | `TestPlayerDatSaveParity` covers selected inventory, pose, experience and advancement data and checks the exact quit count after vanilla reads the copied mc-go save. `TestPlayerNativeSaveMotionParity` checks typed file velocity against live player frames. `TestPlayerColdMotionParity` checks opening velocity and ordinary airborne gravity after native player-file admission. Separate handoff tests verify positions at Y = 0, command-created per-player respawn records and the last death location. `TestForcedPersonalSpawnParity` verifies retained and cleared forced respawn records after death. `TestUnregisteredRespawnDimensionParity` verifies a forced record survives fallback and flush when its dimension is absent. `TestBedPersonalSpawnParity` verifies the typed non-forced head record, angle updates, retention and clearing. `TestNetherRespawnAnchorParity` checks typed anchor records, ordinary charge consumption, forced charges and depleted fallback. `TestNetherRespawnAnchorSaveHandoffParity` verifies the saved anchor record and cold Nether pose in both directions. `TestFractionalPlayerNativeSaveParity` verifies exact rotation, health and XP progress in the packets, live player state and typed files across both save directions. `TestFractionalFoodNativeSaveParity` verifies exact food saturation and exhaustion through the same two-way handoff. `TestFractionalAbsorptionNativeSaveParity` verifies fractional absorption, saved effect and effective cap in both directions. `TestFractionalFallDistanceNativeSaveParity` verifies a native double through cold loads and new flushes on both servers. `TestSameDimensionEndReturnParity` checks the saved integer cooldown at first credits and during held portal contact. `TestColdPortalCooldownSaveParity` checks the exact cold Join Game field and positive cooldown across the two native save directions. `TestCrossDimensionDeathPortalCooldownParity` checks the saved integer zero at the arrival pose after death. `TestColdDeadPlayerRespawnParity` verifies restored health in owner metadata and Set Health, positive signed-short death age before respawn, and fresh typed state afterward. `TestGoWrittenColdDeadPlayerRespawnParity` verifies official readback of a dead body saved by mc-go. `TestColdSelectedSlotNativeSaveParity` checks the nonzero selected slot and item stacks across the two native save directions. `TestLegacyPlayerStatsNativeSave` checks native statistics export with missing or partial legacy insertion order. `TestLegacyPlayerStatsLoginBeforeNativeSave` checks the same counters in the first Play statistics reply and a subsequent active export. `TestJavaPostBanReconnectInventoryParity` checks the selected slot and inventory on a reconnect after pardon while the previous client's input remains open. The remaining player fields and companion files stay open. |
 
+The official graphical Java 26.2 client completed an offline loopback join
+and a cold reconnect to the same native world at `896d3ae`. The graphical
+verification entry below records the restored block and inventory witnesses.
+
 ## Runtime verification
 
 | Workload | Evidence and gaps |
@@ -27894,3 +27898,26 @@ SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbcd2`.
 The strict `90625ca` archive with the verified overlay is under
 `/workspace/mcgo-tools/cake-attach-strict.a1M5wp/verified`, manifest SHA-256
 `9b48ef570620861fb2a29b4101f2c498819f55376f4d7e0a3b7053ca1c2f9355`.
+
+## Verification — graphical join and cold native restart (2026-12-04)
+
+The official Java 26.2 client ran on JDK 25 with a private X display and
+software OpenGL. The client jar and 68 Linux library artifacts matched the
+version manifest. All 5,059 assets matched the asset index. The server was
+built from the immutable `896d3ae` archive and listened on loopback with
+`online-mode=false`.
+
+The first Play session rendered a gold wall and seven diamonds in the
+selected hotbar slot. After `save-all flush` and server shutdown, the test
+checked the native Overworld region and player file. A fresh server process
+reopened that save. A fresh official client with the same identity rendered
+the same wall and seven diamonds. The server independently confirmed the
+marker block and exact inventory in both sessions. Rendered frames, native
+file checksums and client and server receipts are under
+`/workspace/mcgo-tools/graphical-client-availability.mwe4r7/gameplay-control/verified`,
+manifest SHA-256 `e857b662efc196b4985ee94797d921dfd4a00aaeed9415c67ab4c6bd4ea05001`.
+
+A separate early command probe exposed a Configuration ordering gap. A
+named inventory command before Play admission sent an inventory packet before
+the join, and the official client disconnected. The successful smoke sessions
+issued gameplay commands after admission and an in-game chat receipt.

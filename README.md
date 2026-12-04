@@ -418,10 +418,10 @@ are hydrated, including measured redstone-driven structure actions. Exact native
 placement grouping, datapack tags and exhaustive parser diagnostics remain in
 progress.
 
-Scripted protocol tests exercise real vanilla server behavior. A graphical
-client playtest is a separate check: client dependency downloads are currently
-blocked in the managed environment. The [real-client skill](.agents/skills/testing-mc-go-real-client/SKILL.md)
-records prerequisites, the observed blocker and verification procedures.
+The official Java 26.2 client joined mc-go on a loopback connection with
+`online-mode=false`. After a native save and full server restart, the client
+rendered the saved blocks and the restored hotbar stack. See the
+[real-client skill](.agents/skills/testing-mc-go-real-client/SKILL.md).
 
 ## Clean-room rules
 

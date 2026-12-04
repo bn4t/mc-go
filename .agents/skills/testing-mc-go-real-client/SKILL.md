@@ -1,38 +1,47 @@
 ---
 name: testing-mc-go-real-client
-description: How to playtest mc-go with a real vanilla Minecraft client in offline mode — launch the client directly (launchers block offline-only accounts), drive the GUI, and wire-diff packets to root-cause kicks.
+description: Playtest mc-go with the official Minecraft Java client and use client logs and scripted protocol comparisons to diagnose failures.
 ---
 
 # Real-client playtesting of mc-go
 
-## Devin Secrets Needed
-None — everything runs offline. No Microsoft account is needed if you hand-write the launcher account file or launch the client directly.
+## Client and server setup
 
-## Why not Prism/Fjord launcher
-Prism Launcher ≥9 and Fjord Launcher both require a Microsoft account that owns Minecraft before "Add Offline" works, and refuse to launch with "No Accounts / Play demo". Two ways around it:
+Use the unmodified Minecraft Java 26.2 client. For a direct launch in a test
+environment, use `net.minecraft.client.main.Main` with the version manifest's
+JVM and game arguments, the matching platform libraries, and a working display.
+Verify downloaded artifacts against the manifest and asset index before launch.
+Use an isolated server directory and bind the test service to loopback.
 
-1. **Direct vanilla launch (preferred, proven):** download the client jar + libraries + assets + natives via piston-meta and run `net.minecraft.client.main.Main` under JDK 25 on DISPLAY :0. The vanilla launcher arg substitution is mechanical; see the launch script pattern below. This gives the genuine unmodified client.
-2. **Hand-written accounts.json** into Prism's data dir (~/.local/share/PrismLauncher or a portable dir): formatVersion 3, account type "Offline", `ygg:{token:"0",extra:{userName,clientToken}}`, `profile:{id,name,skin:{id,url,variant},capes:[]}`, `entitlement:{ownsMinecraft:true,canPlayMinecraft:true}`, `active:true`. This loads the account but Prism still blocks launch — only use it if you also bypass the launch gate.
+```sh
+test_dir=$(mktemp -d)
+printf 'server-ip=127.0.0.1\nserver-port=25565\nonline-mode=false\ngamemode=creative\n' > "$test_dir/server.properties"
+go build -o "$test_dir/mc-go" ./cmd/mc-go
+"$test_dir/mc-go" -server-dir "$test_dir"
+```
 
 ## Toolchain
 - Discover Go and Java with `command -v` and check their versions. In the
   managed workspace, source `/workspace/mcgo-tools/activate.sh` for Go 1.27.3
   and Temurin 25.0.5+8. MC 26.2 requires JDK 25 (class-file major version 69);
   JDK 17 is too old.
-- mc-go: `go build -o /tmp/mc-go ./cmd/mc-go && /tmp/mc-go -addr :25565 -gamemode creative -world /tmp/mcgo-world.json`. Creative mode is better for smoke tests (instant block break, free placement).
-- Kill mc-go by exact PID (`kill <pid>`) — `pkill -f "mc-go -addr"` matches your own shell wrapper and kills your session.
+- Stop the test server with the console's `stop` command to flush native world and player data.
 
 ## Before recording
 `wmctrl -r :ACTIVE: -b add,maximized_vert,maximized_horz` on the Minecraft window (it starts small). Do NOT use xdotool Super+Up — it tiles on GNOME.
 
 ## Driving the client
-- Direct connect: Multiplayer → Add Server → `localhost:25565` → Join.
+- Direct connect through Multiplayer → Add Server → `127.0.0.1:25565` → Join.
+- Check the rendered world and a client-side Play receipt before running
+  commands that set up gameplay. The server's Login-stage log precedes
+  Configuration and Play admission.
 - F3 shows XYZ — the reliable way to assert movement (compare coords before/after holding W). In-game the pointer is captured: `mouse_move` produces relative deltas and pitch clamps at ±90, so verify actions via F3 coords and screenshots, not cursor position.
 - Creative inventory: press E, hover a grid item, press a number key (1-9) to assign it to that hotbar slot — more reliable than drag-click.
 - Creative break is instant (single left-click). Survival break needs `left_mouse_down` + hold ~1-3s + `left_mouse_up`; watch for the crack overlay.
 
 ## Debugging kicks ("Failed to decode packet 'clientbound/X'")
-mc-go logs NOTHING on a failed join — the client screen is your only error surface. To root-cause:
+Capture the client's disconnect screen and application log alongside the
+server log. For a wire comparison, use the same client actions on each server.
 1. Write a raw-socket probe that does handshake(proto 776) → login_start → reads framed packets → answers config (echo select_known_packs, ack finish_configuration) → dumps play packets as hex.
 2. Diff the same packet's bytes from a real vanilla 26.2 server (leftover ones may run on random ports; check `ss -tlnp` for java). Field-level byte diff shows schema gaps immediately.
 3. Common bug class in mc-go: **registry ids out of range** — the client's decoder validates VarInt ids against the registries sent in config. If mc-go sends clock id 2 for a 2-entry world_clock registry, or attribute ids 84/132 for a 40-entry attribute registry, the client throws DecoderException. Always check sent ids against the registry size mc-go itself transmitted.
@@ -62,16 +71,18 @@ Survival dig, hunger drain, item despawn/pickup, furnaces, daylight advance all 
 
 ## Availability and evidence
 
-Check client dependencies before claiming a graphical playtest. The server
-oracle jar alone cannot launch the client: the matching client jar, libraries,
-assets, natives and a working graphical display are also required. In the
-2026-10-29 managed environment, Xvfb is installed under
-`/workspace/mcgo-tools/gui/root`, but the provider proxy returned HTTP 403 for
-`piston-meta.mojang.com`, `libraries.minecraft.net` and
-`resources.download.minecraft.net`. No graphical playtest was completed there.
-Recheck availability in a new environment; do not bypass network controls.
-Continue independent implementation and scripted protocol checks, identifying
-those checks accurately instead of describing them as real-client playtests.
+Check the matching client jar, libraries, native binaries, assets and display
+for each environment. Record the executable revision, client version, server
+mode, client log receipts and rendered results. Protocol-only checks have their
+own evidence.
+
+On December 4, 2026, the official 26.2 client reached Play in the managed
+environment using a private X display and software OpenGL. After `save-all flush`
+and `stop`, fresh server and client processes reopened the same world. Both
+sessions displayed the gold blocks and seven diamonds in the hotbar. The
+native 26.2 save stored the Overworld region under
+`dimensions/minecraft/overworld/region` and the player under `players/data`.
+The exact revision and verification receipts are recorded in `GOAL.md`.
 
 For timing bugs, retain actual packet order and establish preconditions from
 spawn/update receipts. Serverbound editor and command packets can complete on
