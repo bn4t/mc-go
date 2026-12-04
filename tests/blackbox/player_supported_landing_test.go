@@ -73,7 +73,7 @@ func TestPlayerSupportedLandingParity(t *testing.T) {
 				checkSupportedMotion(t, "owner grounded before input", owner.pose("grounded setup", pos, true).motion, resting)
 				checkSupportedMotion(t, "observer grounded before input", observer.pose("grounded setup", pos, true).motion, resting)
 				observer.waitFrame(observer.tracked.frame + 1)
-				requireJumpObserverBase(t, observer.tracked.body, first, pos)
+				requireGroundedTrackerBase(t, observer.tracked.body, first, pos)
 				return pos
 			}
 			jumpCommand := "scoreboard players get " + stationaryPlayer + " " + jumps

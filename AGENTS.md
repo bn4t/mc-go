@@ -103,6 +103,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Count consecutive watched-player `play_time` scoreboard updates on the
   same observer stream for tracker cadence. Anchor ingress-triggered packets
   between observed frames and use socket deadlines for liveness.
+- Reconstruct the latest tracked position and ground flag from the observer's
+  spawn, absolute and relative packets before asserting movement deltas.
+  Check that the grounding receipt belongs to the current setup.
 - Separate a periodic predicate's phase from evidence that its entity tick ran.
   Test a due-age tick and a second call with no age advance; distinguish fresh
   respawn body clocks from live dimension-transfer continuity.

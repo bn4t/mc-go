@@ -27220,3 +27220,13 @@ that run.
 The exact executable hashes, typed comparisons and cgroup receipts are under
 `/workspace/mcgo-tools/direct-read-native-controls.LGAbU2`, manifest SHA-256
 `eb3f91028dfbcd7062884a551402e288274dba4b1925a4e6bed3626d5c4ff455`.
+
+## Slice — reconstruct the grounded observer baseline in movement fixtures (2026-12-04)
+
+- **Measured** In the rotation control run, Java sent an initial grounded absolute at `[4.5, 162, 1.5]`, followed by relative units `[-16384, 0, -4096]` to the fixture's grounded base `[0.5, 162, 0.5]`. The next packet matched the expected trial delta. The old fixture looked for an absolute packet at the setup coordinate and rejected that valid sequence.
+- **Implemented** Share the position replay already used by the jump fixture. Track the latest position and ground flag across Add Entity, absolute and relative packets, and require a grounding receipt from the current setup. Retain the independent owner receipts and exact trial payload checks.
+- **Pinned** Grounded tracking, supported jump velocity, airborne frames and supported landing all passed under race on both endpoints. The shared replay accepted native absolute and relative grounding receipts in the named trials.
+
+The exact `fdbacfb` archive and owned fixtures are recorded under
+`/workspace/mcgo-tools/grounded-tracker-replay.yo4r4e/verified`, manifest
+SHA-256 `80b11b05d065de863e7ecc38b032313a9630e1e46cfcb39c71ad96cd010509cb`.

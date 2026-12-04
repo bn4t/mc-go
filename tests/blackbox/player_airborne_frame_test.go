@@ -61,7 +61,7 @@ func TestPlayerAirborneFrameParity(t *testing.T) {
 			if got := observer.gameTime(); got != age {
 				t.Fatalf("world time changed during frozen setup from %d to %d", age, got)
 			}
-			requireJumpObserverBase(t, observer.tracked.body, 0, start)
+			requireGroundedTrackerBase(t, observer.tracked.body, 0, start)
 			bodyStart := len(observer.tracked.body)
 
 			takeoffPos := start

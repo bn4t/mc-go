@@ -277,7 +277,7 @@ func TestSupportedPlayerJumpVelocityParity(t *testing.T) {
 				if sprinting != sample.sprint {
 					t.Fatalf("%s sprint flag=%t, want %t", sample.name, sprinting, sample.sprint)
 				}
-				requireJumpObserverBase(t, capture.body, firstSetupBody, start)
+				requireGroundedTrackerBase(t, capture.body, firstSetupBody, start)
 				firstBody, beforeFrame := len(capture.body), capture.frame
 				end := start
 				end[1] += sample.rise
@@ -476,88 +476,6 @@ func checkPlayerJumpObserver(t *testing.T, label string, events []stationaryPlay
 		t.Fatalf("%s observer want positive motion followed by its absolute in one observed frame, got indexes %d and %d", label, motionIndex, absoluteIndex)
 	}
 	return result
-}
-
-// Read the observer's full position stream so a setup completed by a relative
-// packet retains the precise base from the previous absolute or pairing.
-func requireJumpObserverBase(t *testing.T, events []stationaryPlayerBodyFrame, firstSetupBody int, want [3]float64) {
-	t.Helper()
-	ids := server.LatestVersion().IDs
-	var position [3]float64
-	havePosition, grounded := false, false
-	groundReceipt := -1
-	for i, event := range events {
-		if event.packet == ids.PlaySetEntityMotion {
-			continue
-		}
-		r := protocol.NewPacketReader(event.raw)
-		if _, err := r.VarInt(); err != nil {
-			t.Fatalf("invalid observer entity ID in %x: %v", event.raw, err)
-		}
-		if event.packet == ids.PlaySpawnEntity || event.packet == ids.PlayEntityTeleportCB {
-			if event.packet == ids.PlaySpawnEntity {
-				_, uuidErr := r.UUID()
-				_, kindErr := r.VarInt()
-				if uuidErr != nil || kindErr != nil {
-					t.Fatalf("invalid observer pairing header %x: %v %v", event.raw, uuidErr, kindErr)
-				}
-			}
-			for axis := range position {
-				var err error
-				position[axis], err = r.Double()
-				if err != nil {
-					t.Fatalf("invalid observer position %x: %v", event.raw, err)
-				}
-			}
-			havePosition = true
-			if event.packet == ids.PlaySpawnEntity {
-				groundReceipt = -1
-				continue // Add Entity has a position and no ground flag.
-			}
-			if _, err := r.Read(3*8 + 2*4); err != nil {
-				t.Fatalf("invalid observer absolute body %x: %v", event.raw, err)
-			}
-		}
-		if event.packet == ids.PlayMoveEntityPos || event.packet == ids.PlayMoveEntityPosRot {
-			if !havePosition {
-				t.Fatalf("observer delta arrived before a position base: %x", event.raw)
-			}
-			for axis := range position {
-				delta, err := r.Short()
-				if err != nil {
-					t.Fatalf("invalid observer delta %x: %v", event.raw, err)
-				}
-				if delta != 0 {
-					scaled := position[axis] * 4096
-					units := math.Floor(scaled)
-					if scaled-units >= .5 {
-						units++
-					}
-					position[axis] = (units + float64(delta)) / 4096
-				}
-			}
-		}
-		if event.packet == ids.PlayMoveEntityRot || event.packet == ids.PlayMoveEntityPosRot {
-			if _, err := r.Read(2); err != nil {
-				t.Fatalf("invalid observer rotation %x: %v", event.raw, err)
-			}
-		}
-		var err error
-		grounded, err = r.Bool()
-		if err != nil || r.Remaining() != 0 {
-			t.Fatalf("invalid observer ground flag %x: %v, remaining %d", event.raw, err, r.Remaining())
-		}
-		groundReceipt = i
-	}
-	if !havePosition || position != want || !grounded || groundReceipt < firstSetupBody {
-		for _, event := range events[firstSetupBody:] {
-			t.Logf("setup observer scores (%d,%d) raw=%#x/%x", event.previous, event.frame(), event.packet, event.raw)
-		}
-		t.Fatalf("observer base=%v present=%t grounded=%t, ground receipt=%d, setup start=%d; want fresh grounded base %v",
-			position, havePosition, grounded, groundReceipt, firstSetupBody, want)
-	}
-	event := events[groundReceipt]
-	t.Logf("grounded observer base %v at scores (%d,%d), receipt=%#x/%x", position, event.previous, event.frame(), event.packet, event.raw)
 }
 
 func jumpProbeValue(value any) string {
