@@ -152,6 +152,8 @@ the documentation in the same change as the behavior it describes.
       packets and subsequent gravity for a restored ordinary airborne pose.
       `TestPlayerColdSupportedMotionParity` checks both saved ground flags at
       a supported pose and the observer's ground transition between frames.
+      `TestPlayerColdShallowGapParity` checks repeated downward contacts at
+      two fixed airborne poses and which changes reach the observer tracker.
       `TestPlayerRestoredRotationParity` checks the saved owner angles and
       the packed body and head angles sent to existing and later observers.
       `TestPlayerSupportedLandingParity` checks carried landing motion,
@@ -27272,3 +27274,16 @@ and the high-clearance cold airborne fixture.
 Build, vet, compilation and internal test receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.037RDT/verified`, manifest
 SHA-256 `341924779678906827e91c4d67a7f86d10dc481df42cc19a1649c31131989be6`.
+
+## Slice — resolve shallow cold descent against the floor (2026-12-04)
+
+- **Measured** With no client movement and the saved pose fixed over stone, Java reported one-frame ground contacts on player frames 7 and 13 for a 0.42-block gap and on frame 12 for a 0.75-block gap. Each contact reset vertical motion to `-0.0784000015258789`, and the following frame continued the airborne recurrence. The lower-gap contacts passed between tracker samples. For the higher gap, the observer received exact grounded and airborne absolutes between scores 12–13 and 14–15. Unchanged Go held ground=false and kept accelerating through both gaps.
+- **Implemented** During a cold ordinary descent, clip the current downward motion against contextual block shapes using the foot box. Resolve contacts and update the ground flag without changing the authoritative client pose. Sample completed cold player frames at the existing observer cadence. Accepted movement resumes ordinary tracker handling.
+- **Pinned** `TestPlayerColdShallowGapParity` passed both cases on both endpoints under race. It verifies actual consecutive `play_time` frames, exact motion and ground transitions, zero opening velocity and complete observer body packets. Grounded tracking, live airborne motion, supported landing, high-clearance and supported cold joins, saved rotation and native motion saves all passed as controls.
+
+The exact `fdbacfb` observation is under
+`/workspace/mcgo-tools/shallow-gap-cold-player-motion.HHCuGa/verified`, manifest
+SHA-256 `66237e1ff82fcd0614efff052b064831a8657305e52b6def40cd8de2f76ab058`.
+The strict `789d623` candidate and controls with the owned overlays are under
+`/workspace/mcgo-tools/shallow-gap-cold-motion-candidate.sqcWEW/verified`,
+manifest SHA-256 `83cf28b8f54964c270d6af004a2d0d54c3d00638506487566f05ad9527d6d02d`.

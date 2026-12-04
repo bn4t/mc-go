@@ -51,6 +51,13 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		e.SyncCount++
 		return
 	}
+	if sess.supportMotionPending == supportMotionOnDescent && e.playerBodyTracker() != nil {
+		// The cold player's observer gate samples the completed player frame
+		// before the next owner descent changes ground state and velocity.
+		s.mobSyncFlush(e)
+		s.advanceJavaTravelMotionOwned(sess, e)
+		return
+	}
 	if e.Grounded && e.AttrsDirty["gravity"] && e.playerBodyTracker() != nil {
 		sess.supportMotionPending = supportMotionNextFrame
 	}

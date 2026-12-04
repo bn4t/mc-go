@@ -80,6 +80,19 @@ func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
 	return false
 }
 
+// clipPlayerDescent checks the proposed downward motion from a fixed player
+// pose. A thin box at the feet gives the same lower face as the full body.
+func (s *Server) clipPlayerDescent(sess *Session, x, y, z, delta float64) float64 {
+	half, _ := s.playerCollisionDims(&sess.playerRecord)
+	feet := cellBox{x - half, y, z - half, x + half, y, z + half}
+	d := sess.dimension()
+	context := playerPoseContext(sess)
+	context.feet = y
+	return s.clipBlockShapeMove(d, feet, 1, delta, func(block world.Block, pos world.Pos) []cellBox {
+		return s.playerWorldContextShapeAt(d, block, pos, context)
+	})
+}
+
 func (s *Server) playerCollisionDims(player *playerRecord) (float64, float64) {
 	pose := int32(0)
 	if entity, ok := s.entities.Get(player.entityID.Load()); ok {

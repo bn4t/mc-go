@@ -733,6 +733,12 @@ velocity. A saved grounded flag is visible in the initial observer delta.
 The first player frame applies the standing vertical motion. A saved airborne
 flag at the same supported height settles after downward motion begins, and
 the observer tracker emits the resulting grounded absolute pose.
+For a restored airborne pose above nearby support, the cold tracker checks
+the downward path of the feet against contextual collision shapes. Contact
+resets vertical motion and sets the ground flag while leaving the client pose
+fixed. A later frame can clear the flag if the new descent falls short. The
+observer cadence samples completed player frames and can skip a one-frame
+contact. Accepted movement resumes the regular movement path.
 An accepted supported landing carries its current travel motion until the
 player frame resolves contact against the block's collision shape. The
 frame settles vertical motion using the effective gravity and drag, and can

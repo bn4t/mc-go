@@ -224,17 +224,13 @@ func (s *Server) startRestoredPlayerMotionOwned(sess *Session, e *Entity) {
 	if sess.ver.Protocol != ProtocolVersion || !s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
 		return
 	}
-	supported := s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z)
-	if (pose.OnGround && !supported) || !s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
+	if (pose.OnGround && !s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z)) ||
+		!s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
 		return
 	}
-	if supported {
-		// A saved airborne pose can be flush with the floor. Gravity starts
-		// from zero, so contact settles when the player first attempts to descend.
-		sess.supportMotionPending = supportMotionOnDescent
-		if pose.OnGround {
-			sess.supportMotionPending = supportMotionNextFrame
-		}
+	sess.supportMotionPending = supportMotionOnDescent
+	if pose.OnGround {
+		sess.supportMotionPending = supportMotionNextFrame
 	}
 	s.latchSyncBaseline(e)
 	sess.trackedBodyEntityID = e.ID
@@ -270,33 +266,50 @@ func (s *Server) supportedPlayerMotionAt(sess *Session, x, y, z float64) bool {
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
-	settleSupport := sess.supportMotionPending == supportMotionNextFrame
-	if sess.supportMotionPending == supportMotionOnDescent {
+	coldDescent := sess.supportMotionPending == supportMotionOnDescent
+	if coldDescent {
 		motion, tracked := s.entities.playerTravelMotion(e.ID)
 		if !ordinary || !tracked {
 			sess.supportMotionPending = supportMotionNone
+		} else if motion[1] < 0 {
+			clipped := s.clipPlayerDescent(sess, x, y, z, motion[1])
+			if clipped != motion[1] && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess)) {
+				s.setPlayerTravelGroundedOwned(sess, true)
+				// At the support face the standing velocity stays constant. A
+				// collision across a gap recurs because the pose did not move.
+				if clipped == 0 {
+					sess.supportMotionPending = supportMotionNone
+				}
+				return
+			}
 		}
-		settleSupport = ordinary && tracked && motion[1] < 0
-	}
-	if settleSupport {
+	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
 		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess)) {
-			sess.posMu.Lock()
-			changed := !sess.onGround
-			sess.onGround = true
-			sess.posMu.Unlock()
-			if changed {
-				s.publishPlayerMovedOwned(&sess.playerRecord)
-			}
+			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
 	}
-	if !e.Grounded {
+	if !e.Grounded || coldDescent {
 		var gravity float64
 		if ordinary {
 			gravity = s.playerTravelGravity(sess)
 		}
+		wasGrounded := e.Grounded
 		s.entities.advancePlayerAirborneMotion(e.ID, gravity, ordinary)
+		if wasGrounded && !e.Grounded {
+			s.setPlayerTravelGroundedOwned(sess, false)
+		}
+	}
+}
+
+func (s *Server) setPlayerTravelGroundedOwned(sess *Session, grounded bool) {
+	sess.posMu.Lock()
+	changed := sess.onGround != grounded
+	sess.onGround = grounded
+	sess.posMu.Unlock()
+	if changed {
+		s.publishPlayerMovedOwned(&sess.playerRecord)
 	}
 }
 
