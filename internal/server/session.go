@@ -349,6 +349,8 @@ type Session struct {
 	// reads the holder's forward speed from it.
 	lastDelta                [3]float64
 	receivedMovementThisTick bool
+	// Creative-menu drops recover allowance on admitted player frames.
+	creativeDropThrottle int
 	// spearUseTicks advances on admitted active player-use passes; stabbed
 	// retains the distinct level-game-time contact cooldown timestamps.
 	spearUseTicks int64

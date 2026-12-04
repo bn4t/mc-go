@@ -436,7 +436,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   axolotl metadata and bounding-box controls are also pinned. Tadpole-to-frog
   conversion remains unimplemented.
   Creative duplicate named cod buckets are covered
-  by `TestCreativeDuplicateNamedMobBucketParity`. Other component shapes,
+  by `TestCreativeDuplicateNamedMobBucketParity`. Creative drop packets
+  have owner and observer tracking, statistics, thrower UUID and
+  player-frame allowance tests. Other component shapes,
   fish variants and duplicate cases remain incomplete). Their existing coverage
   does not imply every gesture, recipe, lifecycle or component combination is complete.)
   Held book tests pin first-open inventory order, literal and filtered pages,
@@ -28706,3 +28708,40 @@ manifest SHA-256
 The three-run native material comparison is under
 `/workspace/mcgo-tools/recipe-book-material-order-replay.idNyqq`, manifest
 SHA-256 `da00193f8fb7ce7a14f737be643842d527abf65a64a785ae8911a602f739b6eb`.
+
+## Slice — drop stacks from the Creative inventory (2026-12-04)
+
+On Java 26.2, dropping three emeralds through the Creative menu paired
+one item entity with both the owner and an independent observer. The
+drop added one to the custom drop statistic and three to the emerald
+drop statistic, preserving both hands. The Survival control ignored the
+same drop. An ordinary Creative slot edit still changed the target slot.
+
+Go now launches the dropped stack from the player's pose using the same
+throw path as bundle ejection. The native save fields distinguish the
+thrower's UUID from the pickup restriction. The per-connection allowance
+recovers on admitted player frames while the world stays frozen. Both
+servers accepted 74 of 96 drops within one frame and accepted four more
+after recovery. `TestCreativeMenuDropParity`, `TestCreativeMenuDropRateParity`,
+`TestBundleUseParity` and `TestStructuredBucketCreativeEmptyListParity`
+passed under race. The Bundle control now proves chunk delivery and
+entity tracking before watching for the three ejected stacks.
+
+The original Bundle fixture missed Go item pairing twice in the
+pre-change replay. The independent item-merge fixture missed native
+terrain readiness in the combined race run and remains open. The two
+original item-merge replays produced one pass and one failure with two
+separate dirt stacks on both endpoints.
+
+The native single-drop receipt is under
+`/workspace/mcgo-tools/creative-menu-drop-import-repair.N60GgP/verified`,
+manifest SHA-256
+`e1719177ecb6a32e7ce6ae5bcce3f84985a3799ffaaf519e8e76c8cf2a39876d`.
+The native same-frame allowance receipt is under
+`/workspace/mcgo-tools/creative-drop-limiter-same-queue.TkVkOH/verified`,
+manifest SHA-256
+`f83350f118d5664ebaed166cdca24b317257bac815ffacdd76292e1cf7335fb5`.
+The strict `562dcbf` overlay receipts are under
+`/workspace/mcgo-tools/creative-menu-drop-repaired-controls.R7xFEk/verified`,
+manifest SHA-256
+`1078ede8ea327cc03eb1177c15e6c731de821ec3897cd168ac9a5de72285702b`.

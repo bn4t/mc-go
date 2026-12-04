@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -1978,8 +1979,47 @@ func (s *Server) dropPlayerItem(sess *Session, it ItemStack, awardStats bool) *E
 	e.Yaw = yaw
 	s.broadcastEntitySpawn(nil, *e)
 	if awardStats {
-		sess.addCustomStat("drop", 1)
-		sess.addItemStat(statDropped, it.ID, it.Count)
+		sess.recordStackDrop(it)
 	}
 	return e
+}
+
+func (sess *Session) recordStackDrop(it ItemStack) {
+	sess.addCustomStat("drop", 1)
+	sess.addItemStat(statDropped, it.ID, it.Count)
+}
+
+// newPlayerThrownItem creates a forward throw from the player's
+// pose, with the standard pickup delay and native thrower identity.
+func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
+	x, y, z, yaw, pitch, _ := sess.Pos()
+	thrower := sess.entityID.Load()
+	pose := playerDesiredPose(sess)
+	if player, ok := s.entities.Get(thrower); ok {
+		pose = player.Pose
+	}
+	rad := float32(0.017453292)
+	sy, cy := mthSin(float64(yaw*rad)), mthCos(float64(yaw*rad))
+	sp, cp := mthSin(float64(pitch*rad)), mthCos(float64(pitch*rad))
+	randomFloat := func() float32 { return float32(s.rng.next()>>40) * (1.0 / 16777216.0) }
+	jitterAngle := float64(randomFloat() * float32(6.2831855))
+	jitter := float64(float32(0.02) * randomFloat())
+	vx := float64(-sy*cp*float32(0.3)) + math.Cos(jitterAngle)*jitter
+	vz := float64(cy*cp*float32(0.3)) + math.Sin(jitterAngle)*jitter
+	vy := float64(-sp*float32(0.3) + float32(0.1) + (randomFloat()-randomFloat())*float32(0.1))
+	return &Entity{
+		Type:           mustEntityType("item"),
+		Dim:            sess.dimName(),
+		X:              x,
+		Y:              y + playerPoseEyeHeight(pose) - float64(float32(0.3)),
+		Z:              z,
+		MotionX:        vx,
+		MotionY:        vy,
+		MotionZ:        vz,
+		Item:           it,
+		PickupDelay:    40,
+		Thrower:        thrower,
+		ThrowerUUID:    sess.getUUID(),
+		HasThrowerUUID: true,
+	}
 }

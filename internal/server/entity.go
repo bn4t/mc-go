@@ -100,11 +100,11 @@ type Entity struct {
 	// out of Data: vanilla sends data=0 on an orb's spawn packet —
 	// the value only rides the set_entity_data payload.
 	OrbValue int32
-	// Thrower is the entity id of the player who dropped/threw the
-	// item entity (vanilla's ItemEntity owner) — mob pickups fire
-	// thrown_item_picked_up_by_entity for that player. Zero when the
-	// item came from a block drop or world spawn.
-	Thrower int32
+	// Thrower is the live entity ID used for pickup criteria. The
+	// UUID survives a save or the thrower leaving the server.
+	Thrower        int32
+	ThrowerUUID    [16]byte
+	HasThrowerUUID bool
 	// Owner restricts pickup to that player (ItemEntity's
 	// setTarget — /give overflow). HasOwner distinguishes "no owner"
 	// from a zero uuid.

@@ -1078,6 +1078,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if e.HasOwner {
 			m["Owner"] = uuidInts(e.Owner)
 		}
+		if e.HasThrowerUUID {
+			m["Thrower"] = uuidInts(e.ThrowerUUID)
+		}
 	}
 	// The Zombie hierarchy writes CanBreakDoors plus the live
 	// water-conversion pair; NeutralMob types carry anger_end_time.

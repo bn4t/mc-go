@@ -150,8 +150,8 @@ func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
 	return it, len(updates) > 0
 }
 
-// applyItemTouchSave reads ItemEntity's target UUID (the legacy Owner key)
-// and short age/pickup-delay counters. A missing Owner clears the restriction.
+// applyItemTouchSave reads ItemEntity's target and thrower UUIDs and
+// short age and pickup-delay counters.
 func applyItemTouchSave(e *Entity, save map[string]any) {
 	e.Owner = [16]byte{}
 	e.HasOwner = false
@@ -159,6 +159,7 @@ func applyItemTouchSave(e *Entity, save map[string]any) {
 		e.Owner = owner
 		e.HasOwner = true
 	}
+	e.ThrowerUUID, e.HasThrowerUUID = foxTrustedUUID(save["Thrower"])
 	e.PickupDelay = int(itemSavedShort(save["PickupDelay"], 0))
 	e.ItemAge = int32(itemSavedShort(save["Age"], 0))
 }

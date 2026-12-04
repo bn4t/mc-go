@@ -696,6 +696,9 @@ func (s *Server) playerTickOwned() {
 		if sess.terrainGraceFrames < loadedGraceFrames {
 			sess.terrainGraceFrames++
 		}
+		if sess.creativeDropThrottle > 0 {
+			sess.creativeDropThrottle--
+		}
 		s.playerHeadTrackingTick(sess)
 		if sess.attackTicker < 200 {
 			sess.attackTicker++

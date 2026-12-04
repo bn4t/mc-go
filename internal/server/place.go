@@ -152,7 +152,7 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 // handleCreativeSlot accepts only fully decoded, representable creative stacks.
 // Measured775 ServerGamePacketListenerImpl permission/slot/count gates: creative
 // materials, menu slots1..45, and count no larger than the item's max stack.
-// Negative creative-drop slots remain outside this inventory-mutation path.
+// Negative slots throw the supplied stack from the player.
 // Measured776 empty sibling lists disconnect creative players even for slot0;
 // tested invalid colors also disconnect, while survival ignores both packets.
 func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
@@ -177,7 +177,7 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	if err != nil || r.Remaining() != 0 {
 		return
 	}
-	if slot < 1 || slot >= slotCount {
+	if slot == 0 || slot >= slotCount {
 		return
 	}
 	if stack.Empty() {
@@ -185,7 +185,29 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	} else if stack.Count > maxStackOfID(stack.ID) {
 		return
 	}
+	if slot < 0 {
+		s.dropCreativeStack(sess, stack)
+		return
+	}
 	sess.setStack(slot, stack)
+}
+
+func (s *Server) dropCreativeStack(sess *Session, stack ItemStack) {
+	const dropCost, dropLimit = 20, 1480
+	if sess.creativeDropThrottle >= dropLimit {
+		return
+	}
+	sess.creativeDropThrottle += dropCost
+	if stack.Empty() {
+		return
+	}
+	item := s.newPlayerThrownItem(sess, stack)
+	item.VX = int16(item.MotionX * 8000)
+	item.VY = int16(item.MotionY * 8000)
+	item.VZ = int16(item.MotionZ * 8000)
+	s.entities.Spawn(item)
+	s.broadcastEntitySpawn(nil, *item)
+	sess.recordStackDrop(stack)
 }
 
 // placeReachM mirrors the dig-side reach: eye to target-center.
