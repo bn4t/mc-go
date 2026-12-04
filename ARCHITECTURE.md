@@ -46,12 +46,14 @@ separate from simulation ownership. Initial Java joins now wait outside the
 owner while a bounded runtime scheduler prepares their destination caches in
 separate owner actions. Each turn completes one cold facts column or one whole
 light initialization/flood, or checks at most 64 already warm entries. In the
-built-in Normal Overworld with structures disabled, a cold facts turn can
-prepare one footprint of raw columns on bounded workers outside the owner.
-Each batch has a private biome cache. The owner revalidates the job and accepts
-completed raw entries. The provider handles decoration and publication, and
-the light solver runs on its owner turn. Native saves see the column after
-publication. Sessions remain in Configuration until preparation completes.
+built-in Normal Overworld with structures and worldgen overlays disabled,
+the worker path can prepare one raw terrain footprint for cold column facts
+or for the first uncached neighbor of a cold lighting operation. Each batch
+has a private biome cache. The owner revalidates the job, its plan position
+and current cache entries before accepting the raw terrain. The provider
+handles decoration and publication, and lighting completes in one owner
+turn. Native saves see the column after publication. Sessions remain in
+Configuration until preparation completes.
 The existing atomic Join,
 opening chunk batch, attributes, entities and admission transaction then runs.
 Join readiness tests distinguish this preparation and the complete streamed

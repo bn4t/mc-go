@@ -15,13 +15,15 @@ type joinRawTerrainWork struct {
 	source    *terrainSource
 	world     *world.World
 	generator *worldgen.Generator
-	key       [2]int
+	key       [2]int // provider demand, which can be adjacent to the light column
+	phase     joinPreparationStep
+	index     int
 	keys      [][2]int32
 	workers   int
 	batch     *worldgen.DetachedTerrainBatch
 }
 
-func captureJoinRawTerrain(d *dimension, key [2]int) *joinRawTerrainWork {
+func captureJoinRawTerrain(d *dimension, key [2]int, phase joinPreparationStep, index int) *joinRawTerrainWork {
 	source := d.terrain
 	if d.name != dimOverworld || source == nil || !source.detachJoinFacts || source.workers <= 0 || !d.w.Provided() ||
 		d.w.PeekBaseChunk(key[0], key[1]) != nil {
@@ -43,7 +45,7 @@ func captureJoinRawTerrain(d *dimension, key [2]int) *joinRawTerrainWork {
 		return nil
 	}
 	return &joinRawTerrainWork{source: source, world: d.w, generator: source.g,
-		key: key, keys: missing, workers: source.workers, batch: batch}
+		key: key, phase: phase, index: index, keys: missing, workers: source.workers, batch: batch}
 }
 
 // generateRawTerrain joins the bounded worker group before returning the private results.
@@ -73,24 +75,58 @@ func generateRawTerrain(keys [][2]int32, workerCount int, canceled *atomic.Bool,
 	return result
 }
 
+// firstJoinLightCountKey is the first dependency of ensureSkyChunkCore:
+// section zero calls lightEligNow, which starts with the (-1, -1) column.
+func firstJoinLightCountKey(key [2]int) [2]int {
+	return [2]int{key[0] - 1, key[1] - 1}
+}
+
+func joinLightCountColdLocked(d *dimension, key [2]int) bool {
+	_, warm := d.nonEmptyCnt[key]
+	return d.skylight && d.sections() > 0 && !warm
+}
+
 func (s *Server) finishJoinRawTerrainOwned(job *joinPreparationJob, work *joinRawTerrainWork, result []*worldgen.ProtoChunk) (bool, error) {
-	if !s.joinPreparationCurrentOwned(job) {
+	if job.live || !s.joinPreparationCurrentOwned(job) {
 		return true, net.ErrClosed
 	}
-	if job.factIndex >= len(job.plan.facts) || job.plan.facts[job.factIndex] != work.key {
-		return false, nil
-	}
-	job.factIndex++
 	d := job.plan.target.dimension
-	if s.joinColumnFactsWarmOwned(d, work.key) {
-		return false, nil
+	switch work.phase {
+	case joinPreparationFacts:
+		if job.factIndex != work.index || job.factIndex >= len(job.plan.facts) || job.plan.facts[job.factIndex] != work.key {
+			return false, nil
+		}
+		job.factIndex++
+		if !s.joinColumnFactsWarmOwned(d, work.key) {
+			work.installIfCurrentOwned(d, result)
+			s.warmSectionFlags(d, work.key[0], work.key[1])
+		}
+	case joinPreparationLight:
+		if job.factIndex != len(job.plan.facts) || job.lightIndex != work.index || job.lightIndex >= len(job.plan.light) {
+			return false, nil
+		}
+		key := job.plan.light[job.lightIndex]
+		if firstJoinLightCountKey(key) != work.key {
+			return false, nil
+		}
+		job.lightIndex++
+		d.lightMu.Lock()
+		defer d.lightMu.Unlock()
+		if !d.skyGen[key] {
+			if joinLightCountColdLocked(d, work.key) {
+				work.installIfCurrentOwned(d, result)
+			}
+			ensureSkyChunk(d, key[0], key[1])
+		}
 	}
-	if d.w == work.world && d.terrain == work.source && d.terrain.g == work.generator &&
-		d.w.PeekBaseChunk(work.key[0], work.key[1]) == nil {
-		work.installOwned(result)
-	}
-	s.warmSectionFlags(d, work.key[0], work.key[1])
 	return false, nil
+}
+
+func (w *joinRawTerrainWork) installIfCurrentOwned(d *dimension, result []*worldgen.ProtoChunk) {
+	if d.w == w.world && d.terrain == w.source && d.terrain.g == w.generator &&
+		d.w.PeekBaseChunk(w.key[0], w.key[1]) == nil {
+		w.installOwned(result)
+	}
 }
 
 // installOwned publishes completed raw cache entries, never provided chunks.

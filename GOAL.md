@@ -28572,3 +28572,34 @@ both show the pack text.
 The harness, packet receipts, HTTP and client logs, and screenshot are under
 `/workspace/mcgo-tools/stock-resource-pack-run.Y2N8LG`, manifest SHA-256
 `76b472e8b22c3d4a097f183a0c0f88973678d229635b8260731e484f8b37c549`.
+
+## Slice — prepare the first cold lighting neighbor on terrain workers (2026-12-04)
+
+Initial joins in the built-in Normal Overworld can prepare raw terrain for
+the first missing lighting neighbor on the existing bounded workers.
+The owner revalidates the job, plan position, provider and current terrain
+and light caches before completing the lighting operation. The race checks
+cover an owner mutation while workers are parked, cancellation and a cache
+that warms before the result returns.
+
+The `f830d83` comparison ran four reversed one-core pairs and two
+four-core pairs with four clients joining distinct cold windows.
+Every run matched the exact 196-column digest and all four warm readbacks.
+The five lighting and native save controls also passed.
+
+| Median | One core | Four cores |
+| --- | ---: | ---: |
+| Cold readiness | 48.23 → 48.13 s | 32.49 → 33.00 s |
+| Observer p95 | 236.6 → 222.1 ms | 106.6 → 90.23 ms |
+| Observer p99 | 384.4 → 350.7 ms | 144.5 → 134.3 ms |
+| Cold allocation | 4,054 → 4,082 MiB | 4,049 → 4,076 MiB |
+
+Four-core p95 and p99 improved in both pairs. Peak four-core RSS moved
+from 1,311 to 1,326 MiB, and the per-run maximum observer latencies
+varied in both directions. The worker handoff is retained for its
+observer latency improvement during simultaneous generated joins.
+
+The comparison is under
+`/workspace/mcgo-tools/join-light-raw-terrain-workloads.AQNqRl/verified`,
+manifest SHA-256
+`1a329369dbdae51ae51bbe1c1d4326bc3296b3f80fc493b5bf18823fc3a64f7a`.

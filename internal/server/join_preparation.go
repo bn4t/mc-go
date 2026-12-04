@@ -377,7 +377,7 @@ func (s *Server) joinPreparationTurnOwned(job *joinPreparationJob, detachTerrain
 				continue
 			}
 			if detachTerrain {
-				if work := captureJoinRawTerrain(d, key); work != nil {
+				if work := captureJoinRawTerrain(d, key, joinPreparationFacts, job.factIndex); work != nil {
 					return joinPreparationNone, false, nil, work
 				}
 			}
@@ -387,16 +387,24 @@ func (s *Server) joinPreparationTurnOwned(job *joinPreparationJob, detachTerrain
 		}
 		if job.lightIndex < len(job.plan.light) {
 			key := job.plan.light[job.lightIndex]
-			job.lightIndex++
 			d.lightMu.Lock()
-			warm := d.skyGen[key]
-			if !warm {
-				ensureSkyChunk(d, key[0], key[1])
-			}
-			d.lightMu.Unlock()
-			if warm {
+			if d.skyGen[key] {
+				job.lightIndex++
+				d.lightMu.Unlock()
 				continue
 			}
+			if detachTerrain {
+				first := firstJoinLightCountKey(key)
+				if joinLightCountColdLocked(d, first) {
+					if work := captureJoinRawTerrain(d, first, joinPreparationLight, job.lightIndex); work != nil {
+						d.lightMu.Unlock()
+						return joinPreparationNone, false, nil, work
+					}
+				}
+			}
+			job.lightIndex++
+			ensureSkyChunk(d, key[0], key[1])
+			d.lightMu.Unlock()
 			return joinPreparationLight, false, nil, nil
 		}
 		return joinPreparationNone, true, nil, nil
