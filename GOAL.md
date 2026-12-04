@@ -28236,3 +28236,20 @@ changes landed afterward and have their own native race results above.
 The integrated receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.Y79akQ/verified`, manifest
 SHA-256 `9131185231d7a2ccbafb034efc3ccea2d554d93c77108cea37eb62c869e24467`.
+
+## Verification — sky-top scan early exit (2026-12-04)
+
+Four alternating pairs on each core count compared the current full-column
+scan with a candidate that skips resolved columns and finishes once every
+top is known. Median isolated sky-top work moved from 2.88 to 2.87 ms at
+one core and from 1.48 to 1.43 ms at four cores. Both variants allocated
+about 408 KB per read. Four-core lighting work p95 moved from 4.80 to
+5.24 ms and the one-core result moved from 9.59 to 9.79 ms. The per-pair
+changes varied in direction and the CPU quota did not throttle either
+variant. The server keeps the existing scan.
+
+Five named checks passed three times under race in both variants. They
+covered transparent shafts, independently computed column facts, live
+lighting edits and bounded join preparation. The exact `157664a` receipts
+are under `/workspace/mcgo-tools/chunk-tops-early-finish-micro.PHi5BQ/verified`,
+manifest SHA-256 `39dafee0f8ac40e52ca8660edd5d20f2e14db130ed08b2034f5d7081c954641a`.
