@@ -692,7 +692,8 @@ throughout admission. The opt-in `normal-distinct=4` case starts with four
 absent generated base-cache windows in a seeded normal Overworld. It checks
 resident terrain after admission and compares all 196 bodies against warm
 references. The observer log includes p50, p95 and p99 for commands sent
-before cohort readiness, including a reply still in flight at that point.
+before cohort readiness. A reply that arrives after readiness still counts
+if its command was sent before readiness.
 The goal log records readiness, observer replies and peak memory on one and
 four cores.
 
@@ -2190,7 +2191,7 @@ an item. The changed note reaches chunk trackers before presentation. A
 per-dimension index keeps one pending note event at each position. The
 world block-event phase re-reads the current pitch and instrument, then
 sends the sound followed by its Block Event. Glass suppresses playback
-while retaining the tune. Note state changes remain visible during freeze,
+while retaining the tune. Manual tunes publish state changes during freeze,
 and playback resumes with the next simulation step. Registered skeleton
 playback uses a fixed pitch. Redstone updates the powered flag on each edge
 and queues playback only on a rise. The same obstruction rule applies.
