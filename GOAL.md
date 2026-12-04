@@ -28441,3 +28441,15 @@ The full comparison is under
 `/workspace/mcgo-tools/column-facts-scratch-workloads.3GUR2u/verified`,
 manifest SHA-256
 `9450a38c24a1d319f39336b9ba723a11d04fe76253481d9c38171c66872fd64d`.
+
+## Verification — integrated terrain readiness and Allay pickup (2026-12-04)
+
+The immutable `0290fed` archive built all 62 packages on Go 1.27.3.
+Default and blackbox-tagged vet, both blackbox compilation modes and the
+full `./internal/...` suite passed. This revision includes the ordinary
+movement terrain-readiness gate, the held-sample requirement for Allay
+pickup and the updated pickup-all menu control.
+
+The integrated receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.ZkErFa/verified`, manifest
+SHA-256 `40b4df60ad204749e21356e73c457b3e6f0b48bfacd840dbf0982f310b14ddf7`.
