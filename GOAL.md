@@ -27853,3 +27853,15 @@ SHA-256 `b470854dddfeb7944585f1f3f22be4b051575b39803fef3db2e1393fb7ace122`.
 The focused proof is in
 `/workspace/mcgo-tools/latest-parity-integration.3jcMbc/verified/focused.txt`,
 SHA-256 `96b40841470ae2be0441783a8a472f73c6f14c5f3e420a6320bb2d9462010653`.
+
+## Verification — integrated runtime, books and cake changes (2026-12-04)
+
+The immutable `f229e64` archive with the verified lectern cursor fixture
+built all 62 enumerated packages on Go 1.27.3. Both vet and blackbox
+compilation modes passed. The full `./internal/...` suite passed, including
+the terrain workers, pose scan and lectern changes. The two targeted cursor
+and take-button tests also passed under race in the same archive.
+
+The receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.3jcMbc/verified`, manifest
+SHA-256 `33f109f7f19037ffba5faf19e273c4d8ec562eccd26ec0bd9c10cd3483405b02`.
