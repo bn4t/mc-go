@@ -64,6 +64,15 @@ func TestPlayerColdMotionParity(t *testing.T) {
 			watcher := airborneFrameObserver{t: t, ctx: ctx, client: other}
 			watcher.command("fill -3 161 -6 4 161 2 minecraft:stone", "commands.fill.success")
 			watcher.command("execute if block 0 161 0 minecraft:stone if block 1 161 0 minecraft:stone", "commands.execute.conditional.pass")
+			// Clear both player columns through the full gravity sweep.
+			// The expected recurrence remains under four blocks per frame.
+			for _, block := range []string{"stone", "air"} {
+				command := "fill 0 166 0 1 172 0 minecraft:" + block
+				args := watcher.command(command, "commands.fill.success")
+				if len(args) != 1 || unwrapComponentArgument(args[0]) != int32(14) {
+					t.Fatalf("%s changed %#v, want all 14 cells", command, args)
+				}
+			}
 			watcher.command("tp @s 0.5 162 -4.5 0 0", "commands.teleport.success.location.single")
 			watcher.command("tick freeze", "commands.tick.status.frozen")
 			watcher.command("save-off", "commands.save.disabled")
@@ -118,9 +127,10 @@ type coldMotionSeed struct {
 
 func writeColdMotionSeeds(t *testing.T, worldDir, omittedName string) []coldMotionSeed {
 	t.Helper()
+	const unsupportedY = 170.42
 	seeds := []coldMotionSeed{
-		{label: "saved-upward-motion", name: stationaryPlayer, pos: [3]float64{.5, 162.42, .5}, saved: true},
-		{label: "omitted-motion", name: omittedName, pos: [3]float64{1.5, 162.42, .5}},
+		{label: "saved-upward-motion", name: stationaryPlayer, pos: [3]float64{.5, unsupportedY, .5}, saved: true},
+		{label: "omitted-motion", name: omittedName, pos: [3]float64{1.5, unsupportedY, .5}},
 	}
 	playerDir := filepath.Join(worldDir, "players", "data")
 	if err := os.MkdirAll(playerDir, 0o700); err != nil {

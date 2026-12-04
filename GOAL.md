@@ -27230,3 +27230,18 @@ The exact executable hashes, typed comparisons and cgroup receipts are under
 The exact `fdbacfb` archive and owned fixtures are recorded under
 `/workspace/mcgo-tools/grounded-tracker-replay.yo4r4e/verified`, manifest
 SHA-256 `80b11b05d065de863e7ecc38b032313a9630e1e46cfcb39c71ad96cd010509cb`.
+
+## Verification — hold the cold airborne control clear of the floor (2026-12-04)
+
+The original `TestPlayerColdMotionParity` could sample a later native frame
+where the player was grounded at the unchanged pose 0.42 blocks above its
+floor. The revised control starts both saved airborne poses at Y `170.42`
+and verifies clearance through the tested travel range. It retains the same
+saved-motion variants, opening packets, motion recurrence and frozen game
+clock assertions. The separate supported test keeps its exact floor height.
+
+The exact `fdbacfb` snapshot with the test-only overlay passed cold airborne
+motion, supported cold motion and restored observer rotation under race on
+both endpoints. Receipts are under
+`/workspace/mcgo-tools/cold-motion-clearance.0pgiho/verified`, manifest SHA-256
+`0bc12b2b27c73c5f801009290aac31869a5bd5b69eefe35049b6e2b29a0ecf0a`.

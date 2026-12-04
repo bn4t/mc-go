@@ -142,6 +142,8 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Physics fixtures must witness the actual block state around the measured tick.
   A requested farmland state can become dirt under a solid cover. Inspect full
   aggregate results and both native/Go failure rows before claiming a baseline.
+- For unsupported player motion, verify clearance across the body and its
+  downward travel. Measure contact near a surface in a separate fixture.
 - For randomized physics, use geometry to select a direction and pin impulse
   bounds plus displacement/velocity relations. Observe the exact first tick;
   unrelated random samples and accumulated impulses are not exact parity pins.
