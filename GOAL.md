@@ -28311,3 +28311,20 @@ manifest SHA-256 `daee9f3d775b8c1027b1006ef3af696e2c495ade5210fb4adac8b3a4fcab18
 The `be2a68e` race comparison with the verified overlay is under
 `/workspace/mcgo-tools/terrain-load-movement-strict.UoWX4y/verified`,
 manifest SHA-256 `9fcc2305d7690118fb77911939fef5289401c8136c33c3de6782998ee1d58cc8`.
+
+## Verification — jump credit on full and half blocks (2026-12-04)
+
+`TestJumpGroundStateObservation` recorded one jump on both endpoints from
+a full block and from a bottom slab. An unsupported rise left both jump
+counters fixed. Each lane verified the live ground flag, accepted rise and
+two admitted player frames at fixed world age. The existing jump statistic
+path passed these cases.
+
+In the unsupported lane, the live teleport and subsequent airborne report
+showed advancing downward motion on Java and zero owner motion on Go. A
+separate probe will distinguish the teleport acknowledgment from the first
+movement report.
+
+The `81c5c22` receipts are under
+`/workspace/mcgo-tools/jump-ground-state-observation.OAo44Y/verified`,
+manifest SHA-256 `27c1cb4b53f39c088ae26f85e7715972f4fe06cb3d56c1ec74241de9e5a59185`.
