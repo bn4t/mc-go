@@ -430,8 +430,9 @@ the documentation in the same change as the behavior it describes.
   coverage includes decorated names, nearest order, custom separators and
   empty targets. Command-storage pages have typed, interpreted, list and
   size-boundary controls. Owner `@s` and absolute and relative chest sources
-  have typed page and source-preservation controls. Other entity selectors,
-  block entities and active-menu routing remain partial.
+  have typed page and source-preservation controls. An active chest uses
+  its mirrored hotbar slot and state. Other entity selectors, block entities
+  and menus remain partial.
   Physical lectern placement covers neutral self and wildcard resolution,
   fixed scores and unchanged resolved pages on another player's read.
   The lectern menu covers its one book slot, initial state, silent quick move,
@@ -27780,3 +27781,16 @@ The strict `471d795` wire and codec receipts are under
 SHA-256 `069f19dec3c82c22e8d6ccce7628cde7e4791b2abf0d9e94e5c9ada3b1eba217`, and
 `/workspace/mcgo-tools/held-note-head-codec-race.wKs42g/verified`, manifest
 SHA-256 `fa5322fc6ae456afa369f90f859d37b0a3340e77aa702b46106d025208fb3050`.
+
+## Slice — refresh a held written book in the active chest menu (2026-12-04)
+
+- **Measured** An unresolved hotbar book appeared in slot 54 of the open single chest. Java advanced that window once and updated slot 54 before Open Book. The inventory window stayed at its prior state. A repeat use opened the same resolved book with no slot change. Baseline Go updated player window 0, slot 36.
+- **Implemented** Route the protocol 776 selected hotbar update to its chest window and advance that window's state. Share slot encoding with the player-inventory path.
+- **Pinned** `TestWrittenBookActiveChestParity` passed under race with the actual open chest, typed slot and live owner book, retained menu, and exactly one action acknowledgment per use. The repaired double-chest gestures, normal held-book resolution and expansion boundary also passed. Absolute initial chest state and acknowledgment scheduling retain separate coverage gaps.
+
+The `2286447` observation is under
+`/workspace/mcgo-tools/active-menu-book-observation.eqDkDk/verified`, manifest
+SHA-256 `ef1ef4ae139894d72f4d75f1d663c1a155df3fc1dba2918898650880ea7d0916`.
+The strict `64af03f` archive with the verified overlays is under
+`/workspace/mcgo-tools/active-chest-with-drag-receipts.qlcLH5/verified`,
+manifest SHA-256 `94ee7049145b299c68c51c43690c24f1d69818d34aa5feff9279acc6b9804aa0`.

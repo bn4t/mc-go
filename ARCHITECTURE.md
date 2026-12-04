@@ -2200,8 +2200,9 @@ These reads leave command storage and unopened chest loot intact. Successful
 resolution advances the inventory state once before Open Book. If any
 resolved page exceeds 32,767 UTF-16 units in compact JSON, the server keeps
 all original pages and sets the resolved flag. The player pass refreshes
-that slot after Open Book. Later uses keep the first result. Other entity
-selectors, additional block entities and active-menu routing remain open.
+that slot after Open Book. Later uses keep the first result. With a chest
+menu open, a selected hotbar book updates the matching slot and advances
+that menu's state. Other menus, entity selectors and block sources remain open.
 
 A physically placed lectern book resolves against a source without a player.
 Fixed-holder scores are captured at placement. A self selector or wildcard

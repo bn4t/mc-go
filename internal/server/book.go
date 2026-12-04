@@ -200,6 +200,19 @@ func (s *Server) resolveWrittenBook(sess *Session, it ItemStack) (ItemStack, boo
 }
 
 func (s *Server) sendHeldBookSlot(sess *Session, slot int16, it ItemStack) {
+	// A chest mirrors the selected hotbar slot in the last nine menu slots.
+	if sess.ver.Protocol == ProtocolVersion && slot >= slotHotbarStart && slot < slotOffhand {
+		sess.windowMu.Lock()
+		if w := sess.window; w != nil && w.chest != nil {
+			sess.windowState = (sess.windowState + 1) & 32767
+			state := sess.windowState
+			menuSlot := int16(w.menuSize()-9) + slot - slotHotbarStart
+			sess.windowMu.Unlock()
+			_ = s.sendWindowSlot(sess, w.id, state, menuSlot, it)
+			return
+		}
+		sess.windowMu.Unlock()
+	}
 	sess.invState.Add(1)
 	_ = s.sendContainerSlot(sess, slot, it)
 }

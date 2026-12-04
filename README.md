@@ -91,8 +91,9 @@ Opening a written book resolves literal content, tested player selectors,
 scoreboard references and supported NBT text on first use. NBT sources include
 command storage, the opening player and existing chests at absolute or relative
 positions. Player selectors preserve team-decorated names and custom separators.
-Successful resolution sends the held-slot update before the book screen. An oversized
-expansion keeps the original pages and refreshes the slot after opening.
+Successful resolution sends the held-slot update before the book screen.
+With a chest menu open, the selected hotbar book updates that menu's slot.
+An oversized expansion keeps the original pages and refreshes the slot after opening.
 Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
 The lectern menu exposes a single book slot and uses its take button to

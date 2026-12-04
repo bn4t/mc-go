@@ -1339,9 +1339,13 @@ func (s *Server) placeBackInInventory(sess *Session, it ItemStack) {
 
 // sendContainerSlot syncs one inventory slot to the client.
 func (s *Server) sendContainerSlot(sess *Session, slot int16, it ItemStack) error {
+	return s.sendWindowSlot(sess, 0, sess.invState.Load(), slot, it)
+}
+
+func (s *Server) sendWindowSlot(sess *Session, window, state int32, slot int16, it ItemStack) error {
 	var b protocol.Buffer
-	b.VarInt(0) // window 0: player inventory
-	b.VarInt(sess.invState.Load())
+	b.VarInt(window)
+	b.VarInt(state)
 	b.Short(slot)
 	sess.writeSlot(&b, it)
 	return sess.write(sess.ids().PlayContainerSlot, b.Bytes())
