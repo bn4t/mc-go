@@ -27505,3 +27505,20 @@ SHA-256 `8615b192dbb428be3a109a457c4392680225d9f7462f27c69c976d39a8f797bc`.
 The strict `948ed46` archive with the owned overlays is under
 `/workspace/mcgo-tools/note-redstone-strict.iH1Y4t/verified`, manifest
 SHA-256 `58d3c1645cdfd7c9e4c4f3d54f85b5f170c9b012bc4e58ab325dbbc13ee686d7`.
+
+## Verification — repeat four-core play and generated cold joins (2026-12-04)
+
+Exact `0efcd76` passed the four-client `TestSustainedTickRateParity` on
+a four-core budget. Each endpoint advanced 400 ticks in 20.01 seconds.
+Go sustained 19.989 TPS at 1.4 ms p95 per tick, and Java sustained
+19.988 TPS at 3.7 ms p95 per tick.
+
+`TestConcurrentColdPlayJoins/normal-distinct=4` finished all four
+generated destinations after 32.08 seconds. The existing observer
+received all 545 replies before the last client became ready. The
+complete window hash matched the previous runs
+(`3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`).
+
+The build and workload receipts are under
+`/workspace/mcgo-tools/current-four-core-workloads.LcPP10/verified`,
+manifest SHA-256 `6b69f83810e5161c3edb9c61437b8b578bcadedd13f363e9c4fb71f415b60a46`.
