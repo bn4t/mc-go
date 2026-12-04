@@ -249,11 +249,12 @@ func (p *joinPreparationScheduler) work() {
 		var complete bool
 		var err error
 		retired := false
+		var detached *joinRawTerrainWork
 		p.server.simulationAction(func() {
 			if job.live {
 				_, complete, err = p.server.stepLivePreparationOwned(job)
 			} else {
-				_, complete, err = p.server.stepJoinPreparationOwned(job)
+				_, complete, err, detached = p.server.joinPreparationTurnOwned(job, true)
 			}
 			if job.live && (complete || err != nil) {
 				// The terminal unit has returned. Retire its reservation before
@@ -269,6 +270,12 @@ func (p *joinPreparationScheduler) work() {
 				retired = true
 			}
 		})
+		if detached != nil {
+			result := generateRawTerrain(detached.keys, detached.workers, &job.canceled, detached.batch.Terrain)
+			p.server.simulationAction(func() {
+				complete, err = p.server.finishJoinRawTerrainOwned(job, detached, result)
+			})
+		}
 		if !retired {
 			// Ordinary units release ownership before scheduler bookkeeping.
 			// In particular a scheduler-mutex contender cannot extend a cold
@@ -346,22 +353,37 @@ func (s *Server) joinColumnFactsWarmOwned(d *dimension, key [2]int) bool {
 // fixed number of checks. A whole light initialization can exceed a tick budget;
 // this is an ownership boundary, not a wall-clock deadline or parallel lighting.
 func (s *Server) stepJoinPreparationOwned(job *joinPreparationJob) (joinPreparationStep, bool, error) {
+	step, complete, err, _ := s.joinPreparationTurnOwned(job, false)
+	return step, complete, err
+}
+
+func (s *Server) joinPreparationCurrentOwned(job *joinPreparationJob) bool {
 	sess, target := job.session, job.plan.target
-	if job.canceled.Load() || s.ShuttingDown() || sess.gone() || sess.left || !sess.counted ||
-		sess.state.Load() != StateConfiguration || sess.ID() != target.incarnation ||
-		target.dimension == nil || s.dims[target.dimension.name] != target.dimension {
-		return joinPreparationNone, true, net.ErrClosed
+	return !job.canceled.Load() && !s.ShuttingDown() && !sess.gone() && !sess.left && sess.counted &&
+		sess.state.Load() == StateConfiguration && sess.ID() == target.incarnation &&
+		target.dimension != nil && s.dims[target.dimension.name] == target.dimension
+}
+
+func (s *Server) joinPreparationTurnOwned(job *joinPreparationJob, detachTerrain bool) (joinPreparationStep, bool, error, *joinRawTerrainWork) {
+	if !s.joinPreparationCurrentOwned(job) {
+		return joinPreparationNone, true, net.ErrClosed, nil
 	}
-	d := target.dimension
+	d := job.plan.target.dimension
 	for range maxJoinPreparationSkips {
 		if job.factIndex < len(job.plan.facts) {
 			key := job.plan.facts[job.factIndex]
-			job.factIndex++
 			if s.joinColumnFactsWarmOwned(d, key) {
+				job.factIndex++
 				continue
 			}
+			if detachTerrain {
+				if work := captureJoinRawTerrain(d, key); work != nil {
+					return joinPreparationNone, false, nil, work
+				}
+			}
+			job.factIndex++
 			s.warmSectionFlags(d, key[0], key[1])
-			return joinPreparationFacts, false, nil
+			return joinPreparationFacts, false, nil, nil
 		}
 		if job.lightIndex < len(job.plan.light) {
 			key := job.plan.light[job.lightIndex]
@@ -375,11 +397,11 @@ func (s *Server) stepJoinPreparationOwned(job *joinPreparationJob) (joinPreparat
 			if warm {
 				continue
 			}
-			return joinPreparationLight, false, nil
+			return joinPreparationLight, false, nil, nil
 		}
-		return joinPreparationNone, true, nil
+		return joinPreparationNone, true, nil, nil
 	}
-	return joinPreparationNone, false, nil
+	return joinPreparationNone, false, nil, nil
 }
 
 // Initial joins wait outside ownership while their destination caches warm.

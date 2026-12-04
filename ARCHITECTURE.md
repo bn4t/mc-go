@@ -45,8 +45,14 @@ acceptance is distinct from completion. Socket readers and writers remain
 separate from simulation ownership. Initial Java joins now wait outside the
 owner while a bounded runtime scheduler prepares their destination caches in
 separate owner actions. Each turn completes one cold facts column or one whole
-light initialization/flood, or checks at most 64 already warm entries. Sessions
-remain in Configuration until preparation completes; the existing atomic Join,
+light initialization/flood, or checks at most 64 already warm entries. In the
+built-in Normal Overworld with structures disabled, a cold facts turn can
+prepare one footprint of raw columns on bounded workers outside the owner.
+Each batch has a private biome cache. The owner revalidates the job and accepts
+completed raw entries. The provider handles decoration and publication, and
+the light solver runs on its owner turn. Native saves see the column after
+publication. Sessions remain in Configuration until preparation completes.
+The existing atomic Join,
 opening chunk batch, attributes, entities and admission transaction then runs.
 Join readiness tests distinguish this preparation and the complete streamed
 window from receiving Play Login. Admission applies `force-gamemode` after

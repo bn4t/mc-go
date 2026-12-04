@@ -873,6 +873,9 @@ The [runtime verification matrix](GOAL.md#runtime-verification) records
 concurrency checks, benchmark workloads and reproduction commands. The
 generated-terrain cold join workload uses `MCGO_BLACKBOX=1` and runs without
 Java.
+Initial joins in the built-in Normal Overworld with structures disabled
+prepare raw terrain on bounded workers while the simulation can serve
+existing players.
 Parity tests verify functional behavior, including ordering and tick-based
 rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
 

@@ -27794,3 +27794,22 @@ SHA-256 `ef1ef4ae139894d72f4d75f1d663c1a155df3fc1dba2918898650880ea7d0916`.
 The strict `64af03f` archive with the verified overlays is under
 `/workspace/mcgo-tools/active-chest-with-drag-receipts.qlcLH5/verified`,
 manifest SHA-256 `94ee7049145b299c68c51c43690c24f1d69818d34aa5feff9279acc6b9804aa0`.
+
+## Slice — prepare raw cold join terrain outside the simulation owner (2026-12-04)
+
+- **Measured** Four reversed pairs compared exact `471d795` against the worker change at four cores. Median replies received before the four players were ready rose from 552 to 797. Observer p99 fell from 223 to 154 ms. The four-client readiness median increased from 31.77 to 33.11 seconds.
+- **Implemented** Prepare one bounded raw terrain footprint per eligible cold facts turn for initial joins in the built-in Normal Overworld with structures disabled. Workers use a batch-local biome cache. After joining the workers, the owner validates the current plan and provider, accepts completed entries and runs decoration and world publication. Cancellation discards unpublished results. Live-window and lighting work use their existing owner turns.
+- **Pinned** Twelve named race controls passed, including parallel workers, owner edits and save capture during preparation, cancellation, generated leaf updates and exact terrain. All ten cold cohorts retained the 196-column hash and warm readbacks. Native save handoff, surface terrain, overlapping viewer light and live transfer controls passed.
+
+Four-core median process CPU moved from 66.52 to 69.16 seconds. Median peak RSS
+moved from 1,319.7 to 1,322.4 MiB. The single one-core pair moved readiness
+from 47.23 to 48.48 seconds and observer p99 from 630 to 360 ms. The change
+favors service to clients already online during terrain generation. These
+measurements cover the stated generator configuration and four cold joins.
+
+The race receipts are under
+`/workspace/mcgo-tools/cold-raw-terrain-race.VZ28YR/verified`, manifest SHA-256
+`e17b3568b2b0d712f7d337e8e1800193a80856fa8f727c7b4695d6c8c66e85a9`.
+The TCP workloads and native checks are under
+`/workspace/mcgo-tools/cold-raw-terrain-workloads.JgZYul/verified`, manifest
+SHA-256 `2a36cb826c691a64c2cad7fa0fd4b18353193bca33cdb18b086a3a78b1fdfcaa`.

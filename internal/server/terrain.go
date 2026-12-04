@@ -34,9 +34,10 @@ const (
 // parallel. Decoration writes across chunk borders and runs one chunk
 // at a time.
 type terrainSource struct {
-	g              *worldgen.Generator
-	workers        int
-	prefetchRadius int32
+	g               *worldgen.Generator
+	workers         int
+	prefetchRadius  int32
+	detachJoinFacts bool
 	// onGenerated sees every chunk the first time it is handed out —
 	// the SPAWN status, where chunk-generation mobs are placed. The
 	// biome is the zoomed one at (minX, maxY, minZ).
@@ -79,13 +80,15 @@ func newTerrainSource(seed int64, overlay map[string]json.RawMessage, settings, 
 	g.RS.SetLevelBounds(int32(minY), int32(height))
 	g.Structures = structures
 	prefetchRadius := int32(3)
-	if settings == "overworld" && biomes == "overworld" && !structures && len(overlay) == 0 {
+	detachJoinFacts := settings == "overworld" && biomes == "overworld" && !structures && len(overlay) == 0
+	if detachJoinFacts {
 		// Each of the nine decoration centers needs its own 3x3 of
 		// terrain. Their union is the 5x5 around the requested chunk.
 		prefetchRadius = 2
 	}
 	return &terrainSource{
-		g: g, workers: max(1, runtime.NumCPU()), prefetchRadius: prefetchRadius, maxY: int32(minY + height - 1),
+		g: g, workers: max(1, runtime.NumCPU()), prefetchRadius: prefetchRadius,
+		detachJoinFacts: detachJoinFacts, maxY: int32(minY + height - 1),
 		terr: map[[2]int32]*terrainEntry{}, pruned: map[[2]int32]bool{}, deco: map[[2]int32]bool{}, provided: map[[2]int32]bool{},
 	}, nil
 }
