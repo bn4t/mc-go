@@ -453,6 +453,8 @@ the documentation in the same change as the behavior it describes.
   frames in a frozen world and opens early on the loaded report.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
+  Client Tick End has the same empty-body and disconnect controls alongside
+  accepted movement and mounted spear behavior.
   Ordinary same-dimension death replacement repeats those controls with
   an independently verified fresh body and destination chunk.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
@@ -27813,3 +27815,16 @@ The race receipts are under
 The TCP workloads and native checks are under
 `/workspace/mcgo-tools/cold-raw-terrain-workloads.JgZYul/verified`, manifest
 SHA-256 `2a36cb826c691a64c2cad7fa0fd4b18353193bca33cdb18b086a3a78b1fdfcaa`.
+
+## Slice — validate the Client Tick End packet body (2026-12-04)
+
+- **Measured** Both endpoints accepted the empty report and served the following owner request. Java rejected a report with one trailing byte using the typed decoder reason for `client_tick_end` and closed Play. Baseline Go continued the session.
+- **Implemented** Validate the protocol 776 body before updating the received-movement frame. Use the same check for Player Loaded and preserve the existing protocol 775 route behavior.
+- **Pinned** `TestClientTickEndBodyParity` passed on both endpoints under race. It requires the exact reason and peer closure for the trailing byte and an owner receipt after an empty body. Movement, mounted spear and Player Loaded tests also passed.
+
+The `317e9e8` observation is under
+`/workspace/mcgo-tools/client-tick-end-body-observation.9s0GjT/verified`,
+manifest SHA-256 `4d9c5c9fb81e73b3115fb9945119d5e621a841667908fa5efa0edfa9d49995e3`.
+The strict `877ad19` archive with its verified overlays is under
+`/workspace/mcgo-tools/client-tick-end-body-strict.BODPlU/verified`, manifest
+SHA-256 `a32928416c54e1b2cd5dac8bd1b33901aa897d03c096ee2c1e89e524175bb444`.

@@ -23,6 +23,17 @@ func playPacketTrailingDataReason(packet, class string, extra int) string {
 		"play/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s", name, class, extra, name)
 }
 
+// rejectTrailingPlayData validates the measured empty-body Play codecs
+// before their handlers change session state.
+func (s *Server) rejectTrailingPlayData(sess *Session, p protocol.Packet, name, class string) bool {
+	if len(p.Data) == 0 || sess.ver.Protocol != ProtocolVersion {
+		return false
+	}
+	reason := playPacketTrailingDataReason(name, class, len(p.Data))
+	s.disconnectPlayOwned(sess, translatable("disconnect.genericReason", reason), "trailing "+name+" data")
+	return true
+}
+
 // handlePlay runs the Play stage: Join Game + Synchronize Player
 // Position + spawn chunks, then holds the connection open.
 // Chat/keep-alive handling lands with the signed-chat milestone;

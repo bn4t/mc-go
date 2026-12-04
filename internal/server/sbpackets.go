@@ -576,9 +576,7 @@ func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 // handlePlayerLoaded opens the body's terrain-load interaction gate after
 // validating the empty-body packet.
 func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
-	if extra := len(p.Data); extra != 0 && sess.ver.Protocol == ProtocolVersion {
-		reason := playPacketTrailingDataReason("player_loaded", "ServerboundPlayerLoadedPacket", extra)
-		s.disconnectPlayOwned(sess, translatable("disconnect.genericReason", reason), "trailing player_loaded data")
+	if s.rejectTrailingPlayData(sess, p, "player_loaded", "ServerboundPlayerLoadedPacket") {
 		return
 	}
 	sess.loaded.Store(true)
