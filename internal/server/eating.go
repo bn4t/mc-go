@@ -87,7 +87,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	if s.rejectInvalidItemHand(sess, hand, "use_item") {
 		return
 	}
-	if !sess.interactionsOpen(s.TickCount()) {
+	if !sess.interactionsOpen() {
 		return
 	}
 

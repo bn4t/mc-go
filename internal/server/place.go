@@ -209,7 +209,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	// A valid use in the first moments of a session, before the client has
 	// reported its terrain loaded, is dropped whole: no placement, no
 	// editor, no acknowledgement.
-	if !sess.interactionsOpen(s.TickCount()) {
+	if !sess.interactionsOpen() {
 		return
 	}
 

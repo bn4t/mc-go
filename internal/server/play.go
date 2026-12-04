@@ -91,9 +91,8 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if s.ShuttingDown() {
 		return false
 	}
-	// Joining opens the interaction gate; the client lifts it by
-	// reporting its terrain loaded.
-	sess.joinTick.Store(s.TickCount())
+	// Each admission begins a fresh terrain-load grace period.
+	sess.terrainGraceFrames = 0
 	reentry := sess.reconfiguration.Load()
 	var restoredPosition bool
 	if reentry == nil {

@@ -452,7 +452,7 @@ func (s *Server) sendBlockAck(sess *Session, seq int32) {
 func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 	// Mining in the first moments of a session is dropped with the rest
 	// of a player's world interactions.
-	if !sess.interactionsOpen(s.TickCount()) {
+	if !sess.interactionsOpen() {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)

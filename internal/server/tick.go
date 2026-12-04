@@ -693,6 +693,9 @@ func (s *Server) playerTickOwned() {
 			s.disconnectPlayOwned(sess, translatable("multiplayer.disconnect.idling"), "Idle timeout")
 			return true
 		}
+		if sess.terrainGraceFrames < loadedGraceFrames {
+			sess.terrainGraceFrames++
+		}
 		s.playerHeadTrackingTick(sess)
 		if sess.attackTicker < 200 {
 			sess.attackTicker++

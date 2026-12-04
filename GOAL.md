@@ -431,6 +431,8 @@ the documentation in the same change as the behavior it describes.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Playback packet delivery remains open.
+  The fresh-join terrain-load grace is pinned on actual admitted player
+  frames in a frozen world and opens early on the loaded report.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
       exhaustion drain + i-frames measured), starvation, void, death/
       respawn, item drops on death — eating/fall damage present; adventure
@@ -27399,3 +27401,16 @@ world case remains a separate measurement.
 The build and wire receipts are under
 `/workspace/mcgo-tools/interaction-gate-actual-ticks.GkHzGk/verified`,
 manifest SHA-256 `a2ffd50c30780689039374de37addc188ceac11f48e22df81e7705dc6355c4e5`.
+
+## Slice — advance terrain-load grace on admitted player frames (2026-12-04)
+
+- **Measured** With world age frozen, both endpoints silently dropped the first quiet-client sign click at player frame 1. After another 65 observed player frames, Java sent the front editor and exact action acknowledgment at the same game time. The baseline Go gate still dropped the click. Sending Player Loaded opened the gate at once on both endpoints before the grace expired.
+- **Implemented** Replace the world-age difference with a saturating 60-frame counter on the admitted player pass. Reset it on Play admission. Air use, block use and digging continue to share the gate and the immediate loaded-report path. Death and respawn grace remain separate cases.
+- **Pinned** `TestFrozenInteractionGraceParity` passed on both endpoints under race. It requires the exact early silence, late editor and acknowledgment at unchanged game time, and the independent loaded-before-grace control. The running-world `TestInteractionGateParity` passed in the same run.
+
+The observation at exact `9e3e922` is under
+`/workspace/mcgo-tools/interaction-grace-frozen-observation.ivaZSl/verified`,
+manifest SHA-256 `c73bb1b07c96b1802110f686cb4c978c0490ec8ff91df43418c1160b215a392b`.
+The strict `fbf91cf` archive with the owned overlays is under
+`/workspace/mcgo-tools/interaction-grace-frames-strict.Frgy76/verified`,
+manifest SHA-256 `8c6c151e060c9da5705b163804a99b2aa3e0a060109fdfbb7857b2781c0359c4`.

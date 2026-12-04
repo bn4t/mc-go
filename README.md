@@ -99,6 +99,8 @@ alternates between goal-selector frames and coasting frames while the body is
 airborne. Fluid transitions and exact randomized jump delays remain unverified.
 Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
+The terrain-load interaction grace now follows admitted player frames
+during world freeze. A Player Loaded report opens it immediately.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock

@@ -106,6 +106,9 @@ Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or
 advance digging, hunger, combat, eating or portal state. Transport keepalive
 and connection lifetime work retain their separate wall-clock behavior.
+The terrain-load interaction gate opens immediately on Player Loaded.
+Otherwise it waits for 60 admitted player frames, including frames while
+world time is frozen. Air use, block use and digging share this check.
 Idle policy uses the same admitted Play pass and an independent monotonic
 activity clock. Accepted position changes, changed hotbar selections,
 successful unsigned commands and ordinary emitted chat refresh the clock.

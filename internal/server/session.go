@@ -472,15 +472,10 @@ type Session struct {
 	// book's contents live here until components land.
 	bookPages map[int16][]string
 	bookTitle map[int16]string
-	// loaded is set by the Player Loaded packet: the client reports its
-	// terrain loaded. The real server acts on a player's world
-	// interactions only after that packet arrives, or after
-	// loadedGraceTicks have gone by - measured on 26.2, a use or a dig
-	// sent in the first moments of a session does nothing at all and
-	// works the instant the packet lands. joinTick is the game tick the
-	// session entered play, where that grace is counted from.
-	loaded   atomic.Bool
-	joinTick atomic.Int64
+	// Player Loaded opens the interaction gate immediately. Otherwise the
+	// grace expires after the admitted player frames counted by the owner.
+	loaded             atomic.Bool
+	terrainGraceFrames int
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.
@@ -566,23 +561,13 @@ type sendPkt struct {
 	closeAfter bool
 }
 
-// loadedGraceTicks is how long the real server waits for a client's
-// Player Loaded packet before it stops gating that player's world
-// interactions. Measured on 26.2 by sending a use every 100ms from the
-// moment of joining and noting when the first one was acted on: 3.0
-// seconds, which is 60 ticks. A real client reports its terrain loaded
-// well inside that, which is why the gate is invisible in normal play.
-const loadedGraceTicks = 60
+// The terrain-load grace follows admitted player frames during world freeze.
+const loadedGraceFrames = 60
 
-// interactionsOpen reports whether this session's world interactions -
-// a use, a dig - are acted on yet. Until the client reports its terrain
-// loaded, or the grace runs out, the real server drops them: no editor,
-// no damage, no acknowledgement.
-func (sess *Session) interactionsOpen(now int64) bool {
-	if sess.loaded.Load() {
-		return true
-	}
-	return now-sess.joinTick.Load() >= loadedGraceTicks
+// interactionsOpen is used under simulation ownership. A closed gate drops
+// uses and digging before dispatch or acknowledgment.
+func (sess *Session) interactionsOpen() bool {
+	return sess.loaded.Load() || sess.terrainGraceFrames >= loadedGraceFrames
 }
 
 // Pos returns the last known player position.
