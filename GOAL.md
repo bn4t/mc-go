@@ -28381,3 +28381,15 @@ SHA-256 `ce39151ca234093e2d1e10ba5dc6632b85e496fbc0447129234f16db96ebf598`.
 The exact `488048f` race comparison with the verified overlay is under
 `/workspace/mcgo-tools/allay-note-pickup-strict.jfgkl3/verified`, manifest
 SHA-256 `54bd43ebe4f8f6b140ace81809aaf657c3f5159c5f2f1a42106ab6a0b31fc455`.
+
+## Verification — integrated written-book entity sources (2026-12-04)
+
+The immutable `488048f` archive built all 62 packages on Go 1.27.3.
+Both vet and blackbox compilation modes passed. The full `./internal/...`
+suite passed with multi-entity book resolution and the repaired Sculk and
+Monster Hunter fixtures. Later movement and Allay changes have their own
+native race verification entries above.
+
+The integrated receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.KAzibt/verified`, manifest
+SHA-256 `c6f581910df64fab755c2d4ad932ee5e3fc027e19336b8188f74c84dfaafe71b`.
