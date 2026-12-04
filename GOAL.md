@@ -27704,3 +27704,23 @@ manifest SHA-256 `47b98801b39fd8e0b546bdf6015327fcd3cb56a4f612d28e8698bd174ca365
 The strict `2286447` archive with the verified overlays is under
 `/workspace/mcgo-tools/candle-cake-strict.AGaCRu/verified`, manifest SHA-256
 `7a7390969d68c393c61e3b90331be56a161c83c92b424b07fd1ce470970fd063`.
+
+## Slice — avoid entity snapshots in player pose checks (2026-12-04)
+
+- **Measured** Four reversed pairs compared exact `64af03f` with the candidate on the four-core quota. In the four-core benchmark, a pose pass for four movers and 128 distributed entities moved from 2.83 ms and 8.125 MiB of allocations to 37.33 µs and zero allocation. The four-mover-only median moved from 90.05 to 18.61 µs and 256 KiB to zero.
+- **Implemented** Read the manager's current entity membership under its read lock and keep the dimension, collision and mount predicates. Block queries and player-scale reads complete before locking. No entity pointer escapes the scan.
+- **Pinned** Seven named race checks each ran twice on both variants, including concurrent manager mutations and collision eligibility. The candidate passed six native comparisons for pose, collisions, riding, mounted scale and sustained tick rate.
+
+Across eight four-mover TCP runs, observed movement ranged from 800 to 803
+updates per interval. Median process allocation moved from 910.6 to 741.9 MB,
+and median GC count moved from 26 to 22. Tick percentile ranges overlapped.
+The independent sustained Java comparison advanced 400 game ticks per endpoint
+in 20.01 seconds. This workload includes client and server allocations in the
+same process.
+
+The microbenchmark and race receipts are under
+`/workspace/mcgo-tools/pose-entity-scan-micro.4I0R5W/verified`, manifest SHA-256
+`156630c7f6c42d76cf4fcbe0130eb0a0a00496f074f68cbd89624837f81d97a4`.
+The TCP profiles and native comparisons are under
+`/workspace/mcgo-tools/pose-entity-scan-workloads.DgvJke/verified`, manifest
+SHA-256 `10928f2a1f16a0f4b04345bbc86f23545b45ce0046d46412027f37be43a3c2ca`.

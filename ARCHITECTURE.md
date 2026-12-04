@@ -765,6 +765,12 @@ reuse their established tracker state.
 Movement counters follow the accepted movement, including Spectator
 movement. Creative and Spectator players accrue zero movement exhaustion.
 
+The pose-fit query scans entity membership under the manager read lock
+after checking blocks. The collision checks read current entity fields
+under gameplay ownership and release the lock when the query returns.
+Four-mover TCP runs with the same observed movement cut median process
+allocations from about 911 MB to 742 MB over the measured interval.
+
 Enter-block recipe checks look up criteria by the block at the player's
 feet and keep the generated order for grants. The active game advancement
 registry records which blocks have a supported criterion after data-pack

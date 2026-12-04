@@ -69,7 +69,12 @@ func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 	}
 	eid := sess.entityID.Load()
 	riding := sess.riding.Load()
-	for _, o := range s.entities.All() {
+	// Inspect the live set under the manager lock. Collision predicates
+	// only read entity fields, so no snapshot or retained pointer is needed.
+	entities := s.entities
+	entities.mu.RLock()
+	defer entities.mu.RUnlock()
+	for _, o := range entities.byID {
 		if o.ID == eid || o.Dim != d.name {
 			continue
 		}
@@ -87,7 +92,7 @@ func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 		if o.ID == riding || o.Riding == eid {
 			continue
 		}
-		bd := entityBBDims(&o)
+		bd := entityBBDims(o)
 		oh := bd[0] / 2
 		if box.intersects(aabb{o.X - oh, o.Y, o.Z - oh, o.X + oh, o.Y + bd[1], o.Z + oh}) {
 			return false
