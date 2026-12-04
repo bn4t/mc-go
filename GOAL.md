@@ -27570,3 +27570,33 @@ manifest SHA-256 `a5476338170b0c102b756b6d810e4ec16a3ad109f3cf7b9265cc74204fccf1
 The strict `51c8796` archive with the owned overlays is under
 `/workspace/mcgo-tools/respawn-interaction-grace-strict.wrxncz/verified`,
 manifest SHA-256 `e834ea58407505c5b7f057de0ebd1a92b8d58e77df40def8389d24686b41f75c`.
+
+## Measurement — compare packed block override keys (2026-12-04)
+
+A prototype at exact `fc8a245` packed common coordinates into unsigned
+keys and retained a full-position fallback. Both world race suites passed,
+including explicit air, coordinate aliases, concurrent reads and restoration.
+The one-core point-read median fell from 27.51 to 17.35 ns. The four-core
+four-chunk median moved from 2.03 to 2.12 ms, and the snapshot median moved
+from 0.795 to 0.834 ms. Their sample ranges overlapped.
+
+The paired crop median fell from 2.90 to 2.76 seconds. One reversed pair
+improved by about 10 percent and the other took about 1 percent longer.
+Both four-client cold cohorts produced the same complete window hash, with
+readiness at 32.40 and 32.71 seconds. These workload results favored keeping
+the existing single override map.
+
+Native crop and precipitation checks passed. The workload runner's test
+selection omitted the two save names that its summary required. The same
+verified executable passed `TestWorldSaveParity` and
+`TestRegionLZ4WrittenByMcGo` in a separate run.
+
+The microbenchmarks and race receipts are under
+`/workspace/mcgo-tools/packed-override-comparison.XmwGwZ/verified`, manifest
+SHA-256 `65ec8a338b8b3f9b963fd9dfd5bbc4ba6e47d56e3ca3ef49f4ee503e723075ba`.
+The workload comparison and save retry are under
+`/workspace/mcgo-tools/packed-override-workload-comparison.VSnMBs`, with
+workload manifest SHA-256
+`6efa78825de315b85206a8e5380ac8ba6624ee5eb4e7cae181e9ba5acb40d410`
+and save manifest SHA-256
+`2f968f1e47a622ca39e8920acd8653434a182107938af8e9adf4f75593d2fee1`.
