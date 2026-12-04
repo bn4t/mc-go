@@ -205,12 +205,18 @@ func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
 		return nil, false
 	}
 	if selector, ok := node["selector"].(string); ok {
-		if selector != "@s" {
+		display, ok := s.bookSelectorDisplay(sess, selector, node["separator"])
+		if !ok {
 			return nil, false
 		}
 		delete(node, "selector")
 		delete(node, "separator")
-		display := playerChatName(sess).nested()
+		if authored, ok := node["extra"].(nbt.List); ok {
+			if generated, ok := display["extra"].(nbt.List); ok {
+				authored.Items = append(generated.Items, authored.Items...)
+				node["extra"] = authored
+			}
+		}
 		maps.Copy(display, node)
 		node = display
 	}
@@ -245,6 +251,45 @@ func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
 		}
 	}
 	return node, true
+}
+
+// bookSelectorDisplay builds the selected player names before the page
+// applies its style and appends its own siblings.
+func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any) (map[string]any, bool) {
+	if selector == "@s" {
+		return s.teamFormattedName(sess).nested(), true
+	}
+	spec, failure := parseSelector(selector, 0)
+	if failure != nil || spec.variable != 'a' {
+		return nil, false
+	}
+	targets, failure := s.matchDataEntities(sess, spec, false, nil, true)
+	if failure != nil {
+		return nil, false
+	}
+	switch len(targets) {
+	case 0:
+		return map[string]any{"text": ""}, true
+	case 1:
+		return s.teamFormattedName(targets[0].sess).nested(), true
+	}
+	if separator == nil {
+		separator = map[string]any{"text": ", ", "color": "gray"}
+	} else {
+		resolved, ok := s.resolveBookPage(sess, separator)
+		if !ok {
+			return nil, false
+		}
+		separator = resolved
+	}
+	items := make([]any, 0, 2*len(targets)-1)
+	for i, target := range targets {
+		if i > 0 {
+			items = append(items, separator)
+		}
+		items = append(items, s.teamFormattedName(target.sess).nested())
+	}
+	return map[string]any{"text": "", "extra": nbt.List{Items: items}}, true
 }
 
 // filterableParts unpacks a Filterable<T> codec value: a

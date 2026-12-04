@@ -2174,10 +2174,10 @@ parity remain incomplete.
 Held books resolve on first use against the opening player. The server
 stores the resolved stack and advances the inventory window state once
 before sending Open Book. Literal content and raw and filtered page styles
-survive resolution. Self selectors retain the player's display events,
-and wildcard and fixed-holder scores become text. Later uses keep the
-first result. General selectors, NBT content and active-menu routing
-remain in progress.
+survive resolution. Self and all-player selectors retain team-decorated
+display names, selection order, separators and trailing siblings. Wildcard
+and fixed-holder scores become text. Later uses keep the first result.
+Other selector forms, NBT content and active-menu routing remain open.
 
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning

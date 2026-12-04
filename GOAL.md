@@ -426,8 +426,9 @@ the documentation in the same change as the behavior it describes.
   fish variants and duplicate cases remain incomplete). Their existing coverage
   does not imply every gesture, recipe, lifecycle or component combination is complete.)
   Held book tests pin first-open inventory order, literal and filtered pages,
-  styled self selectors and scoreboard scores in both hands. General component
-  resolution and active-menu slot routing remain partial.
+  styled self selectors and scoreboard scores in both hands. Player-selector
+  coverage includes decorated names, nearest order, custom separators and
+  empty targets. NBT content and active-menu slot routing remain partial.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -27443,3 +27444,16 @@ manifest SHA-256 `a945f624c550bec66f9c70cf80d88b71467480fd0fbce0b49a270f0617093b
 The strict `9e3e922` archive with its owned overlays is under
 `/workspace/mcgo-tools/note-block-playback-strict.aIuWSv/verified`,
 manifest SHA-256 `b1dd5e132e1e931c52e030db650ba55cb1546bf4ad709ead2771ce58126badde`.
+
+## Slice — resolve styled player selectors in held books (2026-12-04)
+
+- **Measured** Java resolved the tested nearest-ordered all-player selector to two team-decorated displays, a green custom separator and the page's final literal sibling. The empty selector retained its red style on empty text, and a teamed self selector produced the direct decorated name. The selected slot updated once before Open Book. Go's baseline kept the original dynamic pages.
+- **Implemented** Resolve the measured player selector forms using the admitted selector matcher and shared team display components. Keep generated name siblings before authored siblings, preserve page styles and retain the existing held-slot publication. Other selector forms and NBT-backed text remain open.
+- **Pinned** `TestWrittenBookSelectorParity` passed under race on both endpoints. It uses reversed connection order and distinct positions, checks the exact typed pages and display identities, and requires the window-0 state increase and slot update before Open Book at fixed game time. Literal opening and styled scoreboard controls passed in the same run.
+
+The mixed page observation at exact `00bc9f3` is under
+`/workspace/mcgo-tools/written-book-page-observation.bxxbJe/verified`,
+manifest SHA-256 `865fba0f076774153faf9fb053a7fc9a88a804bf871eb80fe607448932603fbf`.
+The strict `fbf91cf` archive with its owned overlays is under
+`/workspace/mcgo-tools/written-book-selector-strict.RNpaPN/verified`,
+manifest SHA-256 `aff27ee6f99a64d6bded0d46fe75cb4ab21aced69d3e8109acebb8e687482f1f`.

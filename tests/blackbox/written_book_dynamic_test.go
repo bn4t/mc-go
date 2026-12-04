@@ -284,7 +284,7 @@ func (w *dynamicBookWire) read(p conformance.Packet) {
 	w.events = append(w.events, event)
 }
 
-func (w *dynamicBookWire) checkOpen(label string, hand int32, seed dynamicBookSeed, lastState int32, first bool, page map[string]any) {
+func (w *dynamicBookWire) checkOpen(label string, hand int32, seed dynamicBookSeed, lastState int32, first bool, pages ...map[string]any) {
 	w.t.Helper()
 	openAt := 0
 	if first {
@@ -305,10 +305,10 @@ func (w *dynamicBookWire) checkOpen(label string, hand int32, seed dynamicBookSe
 	if slot.id != server.IDPlayContainerSlot || slot.slot != seed.menuSlot || slot.state != wantState {
 		w.t.Fatalf("%s first packet = %+v, want window 0 slot %d state %d", label, slot, seed.menuSlot, wantState)
 	}
-	checkDynamicBookSlot(w.t, slot.payload, seed, page)
+	checkDynamicBookSlot(w.t, slot.payload, seed, pages)
 }
 
-func checkDynamicBookSlot(t *testing.T, payload []byte, seed dynamicBookSeed, page map[string]any) {
+func checkDynamicBookSlot(t *testing.T, payload []byte, seed dynamicBookSeed, pages []map[string]any) {
 	t.Helper()
 	r := protocol.NewPacketReader(payload)
 	count, a := r.VarInt()
@@ -327,17 +327,21 @@ func checkDynamicBookSlot(t *testing.T, payload []byte, seed dynamicBookSeed, pa
 	generation, e := r.VarInt()
 	pageCount, f := r.VarInt()
 	if err := errors.Join(a, b, c, d, e, f); err != nil || title != seed.title || !filteredTitlePresent ||
-		filteredTitle != seed.title+" filtered" || author != "Fixture" || generation != seed.generation || pageCount != 1 {
+		filteredTitle != seed.title+" filtered" || author != "Fixture" || generation != seed.generation || pageCount != int32(len(pages)) {
 		t.Fatalf("invalid written book component metadata %x: %v", payload, err)
 	}
-	raw, a := nbt.ReadUnnamed(pktReader{r})
-	filteredPagePresent, b := r.Bool()
-	filtered, c := nbt.ReadUnnamed(pktReader{r})
-	resolved, d := r.Bool()
-	if err := errors.Join(a, b, c, d); err != nil || !filteredPagePresent || !resolved || r.Remaining() != 0 ||
-		!reflect.DeepEqual(raw, page["raw"]) || !reflect.DeepEqual(filtered, page["filtered"]) {
-		t.Fatalf("invalid written book component pages: resolved=%t filteredPresent=%t raw=%#v filtered=%#v bytesLeft=%d err=%v, want %#v",
-			resolved, filteredPagePresent, raw, filtered, r.Remaining(), err, page)
+	for i, page := range pages {
+		raw, a := nbt.ReadUnnamed(pktReader{r})
+		filteredPagePresent, b := r.Bool()
+		filtered, c := nbt.ReadUnnamed(pktReader{r})
+		if err := errors.Join(a, b, c); err != nil || !filteredPagePresent ||
+			!reflect.DeepEqual(raw, page["raw"]) || !reflect.DeepEqual(filtered, page["filtered"]) {
+			t.Fatalf("written book page %d: raw=%#v filtered=%#v present=%t err=%v, want %#v",
+				i+1, raw, filtered, filteredPagePresent, err, page)
+		}
+	}
+	if resolved, err := r.Bool(); err != nil || !resolved || r.Remaining() != 0 {
+		t.Fatalf("written book resolved=%t bytesLeft=%d err=%v", resolved, r.Remaining(), err)
 	}
 }
 
