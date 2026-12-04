@@ -444,6 +444,8 @@ the documentation in the same change as the behavior it describes.
   with glass obstruction. Command-placed floor heads cover stored custom
   playback and the silent blank control. Held floor-head placement covers
   sound-component transfer and the absent-component control.
+  Named and blank floor heads and the held component also have a two-way
+  native save and cold-rejoin control.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   Candle cake checks cover upper empty-hand extinguishing, first bites with
   held items, hunger, the dropped candle and tracked block updates.
@@ -27828,3 +27830,13 @@ manifest SHA-256 `4d9c5c9fb81e73b3115fb9945119d5e621a841667908fa5efa0edfa9d49995
 The strict `877ad19` archive with its verified overlays is under
 `/workspace/mcgo-tools/client-tick-end-body-strict.BODPlU/verified`, manifest
 SHA-256 `a32928416c54e1b2cd5dac8bd1b33901aa897d03c096ee2c1e89e524175bb444`.
+
+## Slice — verify native handoff of placed floor-head sounds (2026-12-04)
+
+- **Measured** Go placed a named and a blank floor head and saved them with the remaining selected item. Java cold-read the copied save and added its own named and blank pair. A fresh Go instance then cold-read the completed Java copy. Both directions preserved typed skull positions, terrain states, sound identifiers and the held component.
+- **Implemented** Keep the two-way native save fixture as a regression check. It copies completed saves before shutdown and checks both the stored tags and live queries after each handoff.
+- **Pinned** `TestColdHeldHeadNativeSaveHandoff` passed in the release-mode `877ad19` archive. The existing held-head differential covers playback. Other skull forms remain open.
+
+The source and copied-world receipts are under
+`/workspace/mcgo-tools/book-cake-skull-observations.dDANux/verified`, manifest
+SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbcd2`.

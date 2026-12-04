@@ -2236,7 +2236,9 @@ queued event runs. A named sound uses a direct sound holder at the note center
 before the Block Event. Blank heads stay silent. Commands and ordinary floor
 placement supply the sound through the generic skull record. The item uses a
 namespaced sound identifier across item commands, slot packets and saved item
-NBT. Native restart handoff and redstone-driven Allay hearing remain open.
+NBT. Both native save directions preserve the held component and named and
+blank floor skull records through cold joins. Redstone-driven Allay hearing
+remains open.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite
