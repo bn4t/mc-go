@@ -74,6 +74,8 @@ block-entity update coalescing, moving-piston collision timing and measured
 dropped-item pushes, retracting source-base ejection of NoGravity armor stands
 and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
+Double-click collection in an ordinary Java 26.2 chest uses live slots and
+returns a full inventory view when the click carries an older menu state.
 Ordinary main-hand use tunes a note block before held-item placement.
 The tuning comparison covers an empty hand, a stick, a placeable block,
 and the offhand and sneak controls. Registered playback covers measured

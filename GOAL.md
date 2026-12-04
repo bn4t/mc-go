@@ -386,7 +386,8 @@ the documentation in the same change as the behavior it describes.
   generic storage; specialized action-menu drag/collect gestures, armor restrictions,
   result callbacks and transient-menu cursor returns; furnace/hopper/brewing gestures, bottle/fuel caps and
   furnace output XP/recipe/stat settlement; chest + window-0 click
-  parity scripted step by step, stale-state resync, menu titles, ender
+  parity scripted step by step, and stale single-chest collect applied before
+  a full resync; menu titles, ender
   chest over shared player storage with close/reopen/break persistence;
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
@@ -907,10 +908,10 @@ the documentation in the same change as the behavior it describes.
   the stack into the world; the chest path moved it to the cursor
   instead. Creative and spectator players never pick up item entities -
   mc-go's magnet was quietly re-adding thrown drops to the hotbar. A
-  Click Container with a stale state id is ignored, and the server
-  answers with the whole window carrying the live state (measured on
-  window 0, applied to all five click entry points: chest, generic
-  container, crafting table, hopper, player inventory).
+  stale window-0 click in this fixture triggered a full-window reply. At
+  this stage mc-go used that state gate for chest, generic container,
+  crafting table, hopper and player inventory. The later single-chest
+  collect fixture exercises a live click followed by the full reply.
   `TestContainerClickParity` replays a 24-step script on both servers -
   pickup/place, right-click half and single, merge, quick-move, hotbar
   swap, throw one/all, drag, double-click collect, a stale menu click, a
@@ -27921,3 +27922,26 @@ A separate early command probe exposed a Configuration ordering gap. A
 named inventory command before Play admission sent an inventory packet before
 the join, and the official client disconnected. The successful smoke sessions
 issued gameplay commands after admission and an in-game chat receipt.
+
+## Slice — apply stale collect in an ordinary chest (2026-12-04)
+
+- **Measured** An older menu counter on a Java collect click still cleared
+  three live stick stacks. The server sent one full 63-slot window with
+  the counter advanced once and a 13-stick cursor. The fresh control used
+  three slot deltas and a cursor update. The Go baseline answered the
+  older click with the original contents and one-stick cursor.
+- **Implemented** Use the live collect path for a valid click in a Java 26.2
+  single chest. Publish the acting player's full snapshot after applying
+  the action and queue changed slots for any other viewers.
+- **Pinned** The focused `TestStaleChestCollectParity` passed on both
+  endpoints under race, with live chest data and exact fresh and stale
+  window receipts. `TestDoubleChestMenuParity` also passed in the extended
+  run, which reported discrepancies in the older shared-view and PickupAll
+  comparisons.
+
+The `0b6849a` observation is under
+`/workspace/mcgo-tools/stale-chest-collect-observation-retry.rzCZ8q/verified`,
+manifest SHA-256 `b99435dd0ee368320ca771b982d15530733f553a4fe2d8e1307c0e4e4a7e9c73`.
+The strict `2409996` archive with the verified overlay is under
+`/workspace/mcgo-tools/stale-chest-collect-focused.gJVXIz/verified`, manifest
+SHA-256 `11b3ae34450712f860788eb26c14e86889f0a4ce2e4277955799c082de9f3f80`.

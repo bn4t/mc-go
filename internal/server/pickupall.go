@@ -50,20 +50,36 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
 		return true
 	}
+	size := slotCount
+	if w != nil {
+		size = w.menuSize()
+	}
+	validSlot := slot >= 0 && int(slot) < size
+	staleChest := false
 	if w == nil {
 		if st != sess.invState.Load() {
 			_ = s.sendContainerContent(sess)
 			return true
 		}
+	} else if sess.ver.Protocol == ProtocolVersion && w.chest != nil && w.chestOther == nil && w.chestBlockName == "chest" &&
+		validSlot && !sess.dead && sess.mode() != GameModeSpectator {
+		sess.windowMu.Lock()
+		staleChest = st != sess.windowState
+		sess.windowMu.Unlock()
 	} else if !s.checkClickState(sess, w, st) {
 		return true
 	}
-	size := slotCount
-	if w != nil {
-		size = w.menuSize()
-	}
-	if slot < 0 || int(slot) >= size {
+	if !validSlot {
 		return true
+	}
+	if staleChest {
+		if !chestMenuStillValid(sess, w) {
+			s.checkClickState(sess, w, st)
+			return true
+		}
+		// A valid stale collect uses the live slots and cursor, then
+		// reconciles the clicker's projection with one full snapshot.
+		defer s.resyncChestCollect(sess, w)
 	}
 	get := func(sl int) ItemStack { return gestureSlotStack(sess, w, sl) }
 	var changes menuGestureChanges
@@ -93,6 +109,22 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 		return true
 	}
 	s.setCarriedLocked(sess, cur)
-	s.gestureSync(sess, w, &changes)
+	if !staleChest {
+		s.gestureSync(sess, w, &changes)
+	}
 	return true
+}
+
+func (s *Server) resyncChestCollect(sess *Session, w *openWindow) {
+	sess.windowMu.Lock()
+	if sess.window != w {
+		sess.windowMu.Unlock()
+		return
+	}
+	sess.windowState = (sess.windowState + 1) & 32767
+	// The snapshot also publishes every pending block-slot change to
+	// this viewer. Other viewers keep their own queued replacements.
+	w.commandUpdates = nil
+	sess.windowMu.Unlock()
+	s.sendChestContent(sess)
 }

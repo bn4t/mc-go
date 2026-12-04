@@ -2451,6 +2451,11 @@ Block chest/generic-container slot reads, writes and menu creation unpack armed
 loot before accessing storage, using the owning block position and dimension.
 Each double-chest storage half retains its own origin; changed-slot notifications
 use the existing menu queue, and only opening-player access grants loot credit.
+For a valid Java 26.2 collect click in an ordinary single chest, the simulation
+uses the live slots and cursor even if the packet carries an older state. It
+then advances the acting player's menu state once and sends a full snapshot.
+The snapshot covers pending updates for that viewer. Other viewers receive
+the changed slots through their existing queues.
 Chest/barrel sulfur/nonsulfur command/menu cases have native pins. Double-chest
 biome boundaries, hopper-specific latent storage, destruction and block restart
 remain outside the new proof.

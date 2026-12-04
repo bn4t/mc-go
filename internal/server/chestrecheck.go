@@ -167,6 +167,23 @@ func (s *Server) chestRecheckTick(d *dimension, pos world.Pos, kind tickKind) {
 	}
 }
 
+func chestMenuStillValid(sess *Session, w *openWindow) bool {
+	if w.dim != sess.dimension() {
+		return false
+	}
+	for slot := 0; slot < w.containerSize(); slot += chestSlots {
+		storage, pos, _ := w.chestSlot(slot)
+		name, _ := world.StateOwner(w.dim.w.GetBlock(pos))
+		w.dim.chests.mu.Lock()
+		same := w.dim.chests.chests[pos] == storage
+		w.dim.chests.mu.Unlock()
+		if !same || !chestBackingNameCompatible(w.chestBlockName, name) || !chestMenuInRange(sess, pos) {
+			return false
+		}
+	}
+	return true
+}
+
 // ServerPlayer validates its open menu on player ticks, also while frozen.
 // Broadcast queued slot changes first, then retire invalid backing storage.
 func (s *Server) validateChestMenu(sess *Session) {
@@ -176,16 +193,7 @@ func (s *Server) validateChestMenu(sess *Session) {
 	if w == nil || w.chest == nil {
 		return
 	}
-	valid := w.dim == sess.dimension()
-	for slot := 0; valid && slot < w.containerSize(); slot += chestSlots {
-		storage, pos, _ := w.chestSlot(slot)
-		name, _ := world.StateOwner(w.dim.w.GetBlock(pos))
-		w.dim.chests.mu.Lock()
-		same := w.dim.chests.chests[pos] == storage
-		w.dim.chests.mu.Unlock()
-		valid = same && chestBackingNameCompatible(w.chestBlockName, name) && chestMenuInRange(sess, pos)
-	}
-	if valid {
+	if chestMenuStillValid(sess, w) {
 		return
 	}
 	sess.windowMu.Lock()

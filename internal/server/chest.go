@@ -506,13 +506,12 @@ func (s *Server) sendChestContent(sess *Session) {
 	for i := 0; i < w.menuSize(); i++ {
 		sess.writeSlot(&b, sess.menuStack(i))
 	}
-	sess.writeSlot(&b, sess.carried)
+	sess.writeSlot(&b, sess.carriedBuffer())
 	_ = sess.write(sess.ids().PlayContainerContent, b.Bytes())
 }
 
-// checkClickState validates a Click Container state id against the
-// window's current state. Vanilla ignores a stale click and resyncs the
-// whole window instead of applying it, so a desynced client recovers.
+// checkClickState rejects a stale state and publishes the current view
+// for click handlers that use this state gate.
 func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	sess.windowMu.Lock()
 	cur := sess.windowState
