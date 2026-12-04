@@ -425,6 +425,9 @@ the documentation in the same change as the behavior it describes.
   by `TestCreativeDuplicateNamedMobBucketParity`. Other component shapes,
   fish variants and duplicate cases remain incomplete). Their existing coverage
   does not imply every gesture, recipe, lifecycle or component combination is complete.)
+  Held book tests pin first-open inventory order, literal and filtered pages,
+  styled self selectors and scoreboard scores in both hands. General component
+  resolution and active-menu slot routing remain partial.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
       exhaustion drain + i-frames measured), starvation, void, death/
       respawn, item drops on death — eating/fall damage present; adventure
@@ -27332,3 +27335,19 @@ SHA-256 `4093c36900f718d4f06101c99da7761629ece0d24b132ce69486a82582e51d28`.
 The workload profiles and native controls are under
 `/workspace/mcgo-tools/random-state-crop-comparison.vQPqYp/verified`,
 manifest SHA-256 `113a65004b94ce6c3470ada65694e69656f68c0b956c6ac683e16bcc8feed04d`.
+
+## Slice — resolve held written-book pages before opening (2026-12-04)
+
+- **Measured** An unresolved literal main-hand book changed its held slot and live resolved flag before Open Book. Repeat use and the pre-resolved offhand control sent only Open Book. The styled dynamic probe measured the same first-use order in selected hotbar slot 3 and offhand, with a one-step window state increase. Both raw and filtered pages resolved to styled display names and score text, and changing the scores afterward left the first result intact. The unchanged Go endpoint opened the screen with unresolved held content.
+- **Implemented** Resolve measured component forms against the opening player and store the result in the selected hand. Preserve the book metadata, style and siblings, then update the inventory window before opening. Keep other stacks and repeat reads intact. General entity selectors, NBT-backed text and active-menu routing remain open.
+- **Pinned** `TestOpenBookParity` and `TestWrittenBookDynamicParity` passed on both endpoints under race, along with `TestBookEditSignParity` and `TestLecternParity`. The previous Open Book fixture missed its first Go response under race. The replacement establishes complete admission and a decoded held slot and captures through an exact action acknowledgment and a following command receipt. Both endpoints increased the window state by one from their own previous packet. Their absolute initial states differed by one.
+
+The literal observation at exact `81d1235` is under
+`/workspace/mcgo-tools/written-book-open-observation.kQvu9d/verified`,
+manifest SHA-256 `963ad7b732b51ef462f163648a3c5c379d10f6a36e6462588cdb2ac27b08082c`.
+The styled observation at exact `9a54672` is under
+`/workspace/mcgo-tools/written-book-dynamic-observation.ufJdO0/verified`,
+manifest SHA-256 `a84c456cf56bd3895b46b61b12ce93d412c1a3450353f6f6e2b4bd3245cab0a4`.
+The strict `29e6090` archive with its owned overlays is under
+`/workspace/mcgo-tools/written-book-resolve-strict.6iq6KD/verified`,
+manifest SHA-256 `0ac60ce975b239a452255c362f89be016f8ca8d80f95e92b1f6df7124751407b`.

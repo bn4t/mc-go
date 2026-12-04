@@ -1,10 +1,12 @@
 package server
 
 import (
-	"mc-go/internal/nbt"
-	"mc-go/internal/protocol"
+	"maps"
 	"strconv"
 	"strings"
+
+	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 )
 
 // A book's component payload lives on ItemStack.BookWritable and
@@ -160,6 +162,89 @@ func bookResolve(it ItemStack) ItemStack {
 	v["resolved"] = int8(1)
 	it.BookWritten = componentSNBT(v)
 	return it
+}
+
+// resolveHeldBook binds text to the opening player before publishing the
+// updated stack. A resolved book retains the values from its first open.
+func (s *Server) resolveHeldBook(sess *Session, it ItemStack) ItemStack {
+	content := bookContentValue(it, true)
+	if content == nil || nbtNumberOr(content["resolved"], 0) != 0 {
+		return it
+	}
+	pages, _ := content["pages"].(nbt.List)
+	for _, value := range pages.Items {
+		page, ok := value.(map[string]any)
+		if !ok {
+			return it
+		}
+		for _, key := range [...]string{"raw", "filtered"} {
+			text, present := page[key]
+			if !present {
+				continue
+			}
+			resolved, ok := s.resolveBookPage(sess, normalizedComponentNBT(text))
+			if !ok {
+				return it
+			}
+			page[key] = normalizedComponentNBT(resolved)
+		}
+	}
+	content["resolved"] = int8(1)
+	it.BookWritten = componentSNBT(content)
+	return it
+}
+
+// resolveBookPage operates on a detached page and preserves the original
+// book when a page needs an unhandled dynamic lookup.
+func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
+	node, ok := text.(map[string]any)
+	if !ok {
+		return text, true
+	}
+	if _, dynamic := node["nbt"]; dynamic {
+		return nil, false
+	}
+	if selector, ok := node["selector"].(string); ok {
+		if selector != "@s" {
+			return nil, false
+		}
+		delete(node, "selector")
+		delete(node, "separator")
+		display := playerChatName(sess).nested()
+		maps.Copy(display, node)
+		node = display
+	}
+	if score, ok := node["score"].(map[string]any); ok {
+		name, _ := score["name"].(string)
+		objective, _ := score["objective"].(string)
+		switch name {
+		case "*", "@s":
+			name = sess.getName()
+		default:
+			if strings.HasPrefix(name, "@") {
+				return nil, false
+			}
+		}
+		value := ""
+		if entry, ok := s.board.scores[name][objective]; ok {
+			value = strconv.FormatInt(int64(entry.value), 10)
+		}
+		delete(node, "score")
+		node["text"] = value
+	}
+	for _, field := range [...]string{"extra", "with"} {
+		if list, ok := node[field].(nbt.List); ok {
+			for i, item := range list.Items {
+				resolved, ok := s.resolveBookPage(sess, componentListItem(item))
+				if !ok {
+					return nil, false
+				}
+				list.Items[i] = resolved
+			}
+			node[field] = list
+		}
+	}
+	return node, true
 }
 
 // filterableParts unpacks a Filterable<T> codec value: a

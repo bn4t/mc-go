@@ -112,10 +112,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	// A shield raises instead of eating/drawing; the raised flag lives
 	// until the release_use_item action. Vanilla reads the hand the
 	// packet asked for — an offhand use ignores the main hand stack.
-	st := sess.heldStack()
-	if hand == 1 {
-		st = sess.stackAt(slotOffhand)
-	}
+	st, heldSlot := sess.stackForHand(hand)
 	if isBundle(st) {
 		s.startBundleUse(sess, hand, st)
 		return
@@ -150,11 +147,15 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		s.useFoodOnAStick(sess, hand)
 		return
 	}
-	// WritableBookItem/WrittenBookItem.use → Player.openItemGui: the
-	// packet goes out only when the stack carries written_book_content
-	// (vanilla's ServerPlayer.openItemGui gates on the component), so
-	// a bare book is a silent no-op, and either book type qualifies.
+	// Both book types can open a written component. Sync any change
+	// before opening the screen so it reads the current held content.
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() && (un == "written_book" || un == "writable_book") && st.BookWritten != "" {
+		resolved := s.resolveHeldBook(sess, st)
+		if resolved.BookWritten != st.BookWritten {
+			sess.setStack(heldSlot, resolved)
+			sess.invState.Add(1)
+			_ = s.sendContainerSlot(sess, heldSlot, resolved)
+		}
 		var b protocol.Buffer
 		b.VarInt(hand)
 		sess.write(IDPlayOpenBook, b.Bytes())

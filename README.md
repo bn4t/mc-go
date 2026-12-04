@@ -74,6 +74,9 @@ block-entity update coalescing, moving-piston collision timing and measured
 dropped-item pushes, retracting source-base ejection of NoGravity armor stands
 and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
+Opening a written book resolves its literal pages, self selectors and
+tested scoreboard references on first use in either hand. The held-slot
+update precedes the book screen. Wider component resolution remains in progress.
 Dying mobs continue to obstruct block placement until their actual removal.
 The tested dying pig also remains visible to nearby and newly arriving observers
 until its 20-tick retirement; other dying-entity tracking cases remain partial.

@@ -71,6 +71,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   A vanilla-only test using tagged helpers must carry the same build tag;
   passing its tagged oracle does not prove default test compilation.
 - Synchronize protocol fixtures with observed packets or queried game ticks.
+  For held-item tests, complete Play admission and observe the installed
+  inventory slot. A silent use control needs the exact action acknowledgment
+  and a following owner receipt while the packet capture remains active.
   A command reply does not prove an earlier editor packet has been applied.
   Keep capture active across barriers; do not drain away the spawn/update
   packets that establish a later assertion's preconditions. Decode spawn LpVec3

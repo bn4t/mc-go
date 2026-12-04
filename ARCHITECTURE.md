@@ -2165,6 +2165,14 @@ remains explicit. Dyed-color zero still lacks a presence model.
 Arbitrary components, explicit empty/removal semantics and full codec/error-boundary
 parity remain incomplete.
 
+Held books resolve on first use against the opening player. The server
+stores the resolved stack and advances the inventory window state once
+before sending Open Book. Literal content and raw and filtered page styles
+survive resolution. Self selectors retain the player's display events,
+and wildcard and fixed-holder scores become text. Later uses keep the
+first result. General selectors, NBT content and active-menu routing
+remain in progress.
+
 
 Spear use age advances on admitted player-use passes, including during world
 freeze, beginning at0 before increment. Remembered-contact cooldown remains on
