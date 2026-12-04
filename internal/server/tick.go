@@ -684,6 +684,7 @@ func (s *Server) playerTickOwned() {
 	if idleTimeoutMinutes > 0 {
 		now = time.Now()
 	}
+	var mapCarriers map[int32][]*Session
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if !sess.gameplayTickReady() {
@@ -751,6 +752,7 @@ func (s *Server) playerTickOwned() {
 			sess.invSnap = inv
 			sess.invSnapOK = true
 			s.fireInventoryChanged(sess)
+			s.refreshLockedMapMembership(sess, &inv)
 		}
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
@@ -767,8 +769,19 @@ func (s *Server) playerTickOwned() {
 		if sess.spawned.Load() {
 			s.detectEquipmentUpdates(sess)
 		}
+		for id := range sess.lockedMapMembership {
+			if !sess.spawned.Load() || sess.dead {
+				sess.lockedMapMembership[id] = nil
+				continue
+			}
+			if mapCarriers == nil {
+				mapCarriers = make(map[int32][]*Session)
+			}
+			mapCarriers[id] = append(mapCarriers[id], sess)
+		}
 		return true
 	})
+	s.updateLockedMapCarriers(mapCarriers)
 	s.playerCollisionScaleTick()
 	s.playerHealthAttributeTick()
 	if s.EnableStatus {

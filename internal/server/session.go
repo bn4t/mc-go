@@ -122,6 +122,9 @@ type Session struct {
 	// the inventory_changed advancement trigger needs evaluating.
 	invSnap   [slotCount]ItemStack
 	invSnapOK bool
+	// lockedMapMembership records carried IDs and their delivered marker lists.
+	// The player simulation owner updates it with invSnap.
+	lockedMapMembership map[int32]*lockedMapReceipt
 	// Player inventory window (46 slots), guarded by invMu. Slots are Slots are
 	// populated from Set Creative Mode Slot and container clicks; the
 	// selected hotbar slot (0-8) picks what Use Item On places.

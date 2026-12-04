@@ -1414,6 +1414,14 @@ save retires only allocations included in its snapshot. Locking a map carries
 over its colors and banner markers. Scaling it aligns the new center to the
 larger grid and starts with a blank color array.
 
+During admitted player frames, locked-map delivery uses the existing player
+inventory snapshot to maintain carrier membership. The owner groups carriers
+by map ID and reads its immutable record once. Each new carrier receives the
+full 128 × 128 color plane. A changed list of in-range, same-dimension player
+markers sends a decoration update. Removing a map drops that carrier's receipt
+and updates the markers of the remaining carriers. Packet bodies are shared
+within a protocol profile and each session accounts for its own queued bytes.
+
 Native entity coverage includes registered boats/rafts and chest variants, plus
 plain/chest/hopper/furnace/TNT minecarts. Their measured cargo, subtype state and
 supported passenger trees survive cross-implementation save handoff. Root

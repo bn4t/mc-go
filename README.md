@@ -871,6 +871,8 @@ owned disconnect saves and `/save-all` still wait under ownership.
 Filled maps share one ID sequence across dimensions. Native world saves
 preserve the sequence and newly created map records across restarts and between
 mc-go and official 26.2, including maps created by cartography and crafting.
+Locked maps send their saved pixels to players carrying them, including in an
+unselected inventory slot. Player markers update as carriers gain or lose copies.
 Public `SaveServerData` also writes a detached player/block-entity JSON snapshot;
 its schema-three numeric item IDs are unchanged, and remembered offline players
 survive subsequent saves. A committed newer Java session also prevents delayed

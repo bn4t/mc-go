@@ -202,4 +202,5 @@ func (s *Server) restoreReconfiguredPlayer(sess *Session, reentry *playReconfigu
 	sess.advMu.Unlock()
 	sess.equipInit = false
 	sess.invSnapOK = false
+	sess.lockedMapMembership = nil
 }

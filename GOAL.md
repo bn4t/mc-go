@@ -29018,3 +29018,26 @@ The strict `74dbbf7` archive and overlay are under
 `/workspace/mcgo-tools/stale-placement-strict.DGm9Rt/verified`,
 receipt SHA-256
 `53433e8fdec5211d60f387f19e4348bf6404ef18143d38e851260efc08427a5c`.
+
+## Slice — deliver locked maps to inventory carriers (2026-12-04)
+
+A selected holder and a Survival player with the map in inventory slot 9
+each received one full 128 × 128 patch. The nearby observer saw the held
+equipment before acquiring a copy. Adding and removing that copy changed
+its player marker on the other holder's stream through decoration updates
+with no color payload.
+
+`TestLockedMapItemDataParity` checks the initial patch and later marker
+changes on both servers. The strict retry independently verifies the
+carrier positions and heading and checks the raw four-bit rotation value.
+The native fixture uses a populated plane and the Go fixture uses a newly
+locked blank map. The strict test and cartography both passed under race.
+
+The native audience probe is under
+`/workspace/mcgo-tools/locked-map-audience.2LpGvY/verified`,
+receipt SHA-256
+`90338e5b8aef35266060d41b6ed15f904d62dbcb683c30f5afa5257a0936f066`.
+The strict `94d5d7f` archive and overlay are under
+`/workspace/mcgo-tools/locked-map-delivery-retry.fMt7ZD/verified`,
+receipt SHA-256
+`59dd54db8c732689d3a04b8a8ce693f73442e0f4fb4e4d04c67ec4c93eac1f57`.
