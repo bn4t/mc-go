@@ -27259,3 +27259,16 @@ Both initial native controls stopped during Java startup when scratch storage
 filled. The successful native retry is in the adjacent `native-retry`
 directory, manifest SHA-256
 `41d9cb875e147e1b656a34321d311f8d79a0c0d71913056ca7b1761b9acdc474`.
+
+## Verification — integrated direct reads, crop light and cold joins (2026-12-04)
+
+The immutable `789d623` archive built all 62 enumerated buildable packages
+and passed vet and blackbox compilation in both default and tagged modes.
+The full `./internal/...` suite passed on Go 1.27.3. This snapshot includes
+direct shard reads, the crop light cursor, restored observer rotation, and
+supported cold player motion. It also includes the grounded tracker replay
+and the high-clearance cold airborne fixture.
+
+Build, vet, compilation and internal test receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.037RDT/verified`, manifest
+SHA-256 `341924779678906827e91c4d67a7f86d10dc481df42cc19a1649c31131989be6`.
