@@ -2324,6 +2324,11 @@ remembered note in the ordinary mob movement pass. The approach uses
 the same target as the throw and uses the world collision sweep to
 advance the Allay through resident terrain.
 
+Tadpole feeding resolves the admitted interaction hand, checks the frog-food
+tag and consumes through the normal inventory revision path. An unlocked
+tadpole gains ten percent of the remaining time after conversion to whole
+seconds. The world step converts it at age 24000 and publishes the new frog.
+
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite
 adds two food and 0.4 saturation, advances the slice stat, and leaves ordinary
