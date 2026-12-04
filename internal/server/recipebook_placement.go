@@ -38,7 +38,6 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	}
 
 	protocol776 := sess.ver.Protocol == ProtocolVersion
-	table776 := w != nil && protocol776
 	var requested int32
 	var repeating, replaceOccupied bool
 	if !makeAll {
@@ -57,7 +56,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 			requested = smallest + 1
 		} else {
 			replaceOccupied = originalGrid != (craftGrid{})
-			if replaceOccupied && !table776 {
+			if replaceOccupied && !protocol776 {
 				return false
 			}
 			requested = 1
@@ -92,7 +91,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 		if !match {
 			return true
 		}
-	} else if !repeating && (table776 || protocol776 && !makeAll && !replaceOccupied) {
+	} else if protocol776 && !repeating {
 		// Retain the returned grid stacks and leave all new ingredients in storage.
 		ghost = &recipe
 	} else {
@@ -134,10 +133,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	if w != nil {
 		s.sendRecipeTablePlacement(sess, w, tableBefore[:], table[:], &before, &inventory, ghost)
 	} else {
-		s.sendPlayerRecipePlacement(sess, &before, &inventory)
-		if ghost != nil {
-			s.sendRecipeGhost(sess, w, *ghost)
-		}
+		s.sendPlayerRecipePlacement(sess, &before, &inventory, ghost)
 	}
 	return true
 }
@@ -194,9 +190,10 @@ func (s *Server) sendRecipeTablePlacement(sess *Session, w *openWindow, beforeGr
 	}
 }
 
-// sendPlayerRecipePlacement publishes previews for the clear and refill,
-// then the committed grid and storage slots. Only the final grid is live.
-func (s *Server) sendPlayerRecipePlacement(sess *Session, before, after *[slotCount]ItemStack) {
+// sendPlayerRecipePlacement publishes previews while clearing and refilling.
+// On insufficient stock the ghost follows the clear previews. Grid and
+// storage slot updates then describe the single committed inventory.
+func (s *Server) sendPlayerRecipePlacement(sess *Session, before, after *[slotCount]ItemStack, ghost *data.Recipe) {
 	send := func(slot int, stack ItemStack) bool {
 		state := (sess.invState.Load() + 1) & 32767
 		sess.invState.Store(state)
@@ -218,6 +215,9 @@ func (s *Server) sendPlayerRecipePlacement(sess *Session, before, after *[slotCo
 		if !send(slotCraftResult, result) {
 			return
 		}
+	}
+	if ghost != nil && !s.sendRecipeGhost(sess, nil, *ghost) {
+		return
 	}
 	for i, cell := range cells {
 		stack := after[slotCraftStart+i]

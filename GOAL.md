@@ -403,7 +403,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
   grid-return, survival click restrictions, /gamemode command parity;
-  recipe book ghost previews have table storage and empty 2×2 controls;
+  recipe book ghost previews have table and 2×2 storage controls;
   anvil parity: menu 8 + title + cost property, combine arithmetic,
   material/unit repair (generated materials table), rename incl.
   pending-name scoping, filtered 50-UTF16-unit limit, Java NBT strings,
@@ -28880,3 +28880,28 @@ SHA-256 `7d17aea9ea4196299fa101115ad8e2269fc7c2c3a10b17296c3d4d48632ca758`.
 The strict `8c407f9` archive with the verified overlay is under
 `/workspace/mcgo-tools/allay-player-steering.ooGEW7/verified`, manifest
 SHA-256 `71b8859ee4cd31517825b2824ad13452bc7f8b82fdd1beebef7850eadda57618`.
+
+## Slice — refresh the 2×2 ghost recipe with an occupied grid (2026-12-04)
+
+When three planks are available for a four-plank recipe and the 2×2
+grid's stone cannot fit in storage, ordinary and Shift placement keep
+the grid and inventory intact without publishing a menu update.
+
+With one spare slot, both modes publish three previews of the
+existing Stone Button result, an empty preview, the exact ghost
+display, then the cleared grid slot and returned stone. Shift
+placement into an empty grid publishes four empty previews and the
+ghost display. The planks stay in inventory in all cases.
+
+`TestRecipeBookWindowZeroRejectionParity` verifies all five cases on
+both servers. The empty-grid, crafting-table and successful placement
+controls also passed under race.
+
+The native comparison is under
+`/workspace/mcgo-tools/recipe-window-zero-rejection.bWv78V/verified`,
+manifest SHA-256
+`16186aa86fec1a94b33f788ac7ef5d6dab10453ef1ba6b561e96fff0be00a980`.
+The strict `8c407f9` archive with the verified overlay is under
+`/workspace/mcgo-tools/recipe-window-zero-parity.elkkMF/verified`,
+manifest SHA-256
+`797dcf91eeb00dac0744dcb11dd5f57f33e9f85ff35ce2c112314e1fdf341cae`.

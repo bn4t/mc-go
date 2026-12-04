@@ -78,10 +78,9 @@ and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Double-click collection in an ordinary Java 26.2 chest uses live slots and
 returns a full inventory view when the click carries an older menu state.
-The 26.2 recipe book shows a ghost recipe when ingredients run short at
-the crafting table or on a normal placement into an empty 2×2 grid.
-An occupied table grid stays intact when its contents cannot fit back
-in storage.
+The 26.2 recipe book shows a ghost recipe when ingredients run short
+at the crafting table or in the player's 2×2 grid. Both grids keep
+their contents when storage cannot take the displaced items.
 Creative inventory drops spawn the supplied stack without changing either
 hand. The drop records the throwing player's UUID and increments the drop
 statistics. The allowance recovers on player ticks, including while the

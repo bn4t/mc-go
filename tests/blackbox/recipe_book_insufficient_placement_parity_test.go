@@ -350,13 +350,7 @@ func (p *recipeGhostProbe) place(label string, transaction int32, gridSize, hotb
 		state = (state + 1) & 32767
 		wantEvents = append(wantEvents, fmt.Sprintf("slot window=%d revision=%d slot=0 stack=-", p.window, state))
 	}
-	var ghost protocol.Buffer
-	ghost.VarInt(p.window)
-	ghost.Raw(p.displayBody)
-	wantEvents = append(wantEvents,
-		fmt.Sprintf("ghost window=%d same_as_unlock=true display=%x body=%x", p.window, p.displayBody, ghost.Bytes()),
-		fmt.Sprintf("owner-tag transaction=%d", transaction),
-	)
+	wantEvents = append(wantEvents, p.expectedGhostEvent(), fmt.Sprintf("owner-tag transaction=%d", transaction))
 	if !slices.Equal(p.events, wantEvents) || p.state != state {
 		p.t.Errorf("recipe rejection revision=%d packets=%v, want revision=%d packets=%v", p.state, p.events, state, wantEvents)
 	}
@@ -364,6 +358,13 @@ func (p *recipeGhostProbe) place(label string, transaction int32, gridSize, hotb
 		p.t.Errorf("inventory after recipe rejection=%v, want the three original hotbar planks", inventory)
 	}
 	p.checkEmptyGrid(gridSize, hotbar)
+}
+
+func (p *recipeGhostProbe) expectedGhostEvent() string {
+	var ghost protocol.Buffer
+	ghost.VarInt(p.window)
+	ghost.Raw(p.displayBody)
+	return fmt.Sprintf("ghost window=%d same_as_unlock=true display=%x body=%x", p.window, p.displayBody, ghost.Bytes())
 }
 
 func recipeGhostCraftingTableDisplay() []byte {
