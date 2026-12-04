@@ -1446,6 +1446,13 @@ copy, which is reopened to verify 512 distinct block states. The test also
 checks that both player files exist. The measurement interval covers each
 public save call. Edits, copies and readback run outside that interval.
 
+On three or more Go scheduler slots, a full-region save can encode records
+on the writer and one helper. Both use the same encoder on disjoint
+contiguous ranges of the detached snapshot. The writer joins the helper,
+chooses the first error in record order and assembles and publishes the
+region. Smaller scheduler budgets, single-record regions and selective
+merges use the serial encoder.
+
 The detached region writer scans each section for the first block state
 that differs from the first cell. Uniform sections write a single palette
 entry with implicit indexes. For mixed sections, the leading cells keep

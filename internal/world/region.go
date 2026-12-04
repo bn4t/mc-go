@@ -27,9 +27,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mc-go/internal/nbt"
@@ -562,8 +564,15 @@ func (s *DimensionSaveSnapshot) writeDir(dir string) error {
 		return s.err
 	}
 
+	useHelper := runtime.GOMAXPROCS(0) >= 3
 	for r, chunks := range s.regions {
-		payloads, err := s.encodeChunkPayloads(chunks)
+		var payloads map[chunkKey][]byte
+		var err error
+		if useHelper && len(chunks) > 1 {
+			payloads, err = s.encodeParallelChunkPayloads(chunks)
+		} else {
+			payloads, err = s.encodeChunkPayloads(chunks)
+		}
 		if err != nil {
 			return err
 		}
@@ -603,6 +612,28 @@ func regionHasExternalChunks(regionDir string, rx, rz int) bool {
 		}
 	}
 	return false
+}
+
+// encodeParallelChunkPayloads uses one helper for the second half of
+// a full region and leaves region assembly and publication to the writer.
+func (s *DimensionSaveSnapshot) encodeParallelChunkPayloads(chunks []chunkKey) (map[chunkKey][]byte, error) {
+	mid := (len(chunks) + 1) / 2
+	var suffix map[chunkKey][]byte
+	var suffixErr error
+	var worker sync.WaitGroup
+	worker.Go(func() { suffix, suffixErr = s.encodeChunkPayloads(chunks[mid:]) })
+	prefix, prefixErr := s.encodeChunkPayloads(chunks[:mid])
+	worker.Wait()
+	if prefixErr != nil {
+		return nil, prefixErr
+	}
+	if suffixErr != nil {
+		return nil, suffixErr
+	}
+	for key, payload := range suffix {
+		prefix[key] = payload
+	}
+	return prefix, nil
 }
 
 func (s *DimensionSaveSnapshot) encodeChunkPayloads(chunks []chunkKey) (map[chunkKey][]byte, error) {

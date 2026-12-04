@@ -28972,3 +28972,26 @@ The strict `8312fb8` archive and overlay are under
 `/workspace/mcgo-tools/tadpole-feeding-strict.BOmZIc/verified`,
 receipt SHA-256
 `b155cee2cd3a049886bdcc3db2160ba75e82c25caee8d9100595acd642c3ce29`.
+
+## Slice — parallel encoding for full native regions (2026-12-04)
+
+Full native saves use one encoding helper for regions with multiple records
+when Go can schedule at least three goroutines in parallel. The writer and
+helper reuse the original serial encoder on two contiguous record ranges.
+Region assembly, publication and error order stay with the writer.
+
+Six reversed one-core pairs and two four-core pairs reopened 48 completed
+saves. All three generations matched the baseline's normalized region bytes.
+On four cores, median per-process save time fell from 106.6 to 87.4 ms, with
+both pairs faster. Protocol 775 and 776 p95 during overlapping saves fell
+from 76.33 to 60.37 ms and 78.47 to 60.34 ms. Peak RSS rose from 151.1 to
+160.3 MiB and CPU time moved from 2.199 to 2.209 s. The one-core save medians
+were 215.7 and 214.2 ms, with mixed results across pairs. The one-core 775
+and 776 p95 medians moved from 211.5 to 214.4 ms and 206.3 to 206.5 ms.
+
+Twelve named race checks passed on each variant. Five restart, terrain and
+compression controls passed with official 26.2 readback where applicable.
+The pinned `867e7c4` source, both binaries and measurements are under
+`/workspace/mcgo-tools/full-save-serial-preserving-workloads.PpjDvu/verified`,
+receipt SHA-256
+`668f27a6447cf4b0dd0b14678af2079f110e7c684212b78d5eb9f1c60500436a`.
