@@ -27478,3 +27478,16 @@ The unchanged baseline is under
 The revised test is under
 `/workspace/mcgo-tools/piston-wire-residency.BuIp3j/verified`, manifest SHA-256
 `099bfb5bb2b7a5cc6c77e5b700f900caf6ad1db0c7dd07c920187853be329d75`.
+
+## Verification — integrated server and blackbox build modes (2026-12-04)
+
+The immutable `cfcc9e8` archive built all 62 enumerated packages on
+Go 1.27.3. Default and blackbox-tagged vet and blackbox compilation
+passed, along with the complete `./internal/...` suite. This snapshot
+includes admitted-frame terrain grace, registered note playback,
+written-book resolution and player selectors, direct block-owner
+lookups, and the cold saved-player ground fixes.
+
+The build and suite receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.nZnCwo/verified`,
+manifest SHA-256 `5a70000a746e618a1aaa0d7cdc807759af756702b3b07bed563a4c87c6baea39`.
