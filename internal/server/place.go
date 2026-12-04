@@ -581,6 +581,9 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 			s.setBlockAndBroadcast(sess.getName(), target, nb)
 		}
 		blk = d.w.GetBlock(target)
+		if isBlockNamed(blk, "player_head") {
+			s.storePlayerHeadSound(d, target, held.NoteBlockSound, held.NoteBlockSound != "")
+		}
 		s.placedByOtherHalf(sess, d, target, blk)
 	}
 	// The place sound reaches everyone but the placer, whose client

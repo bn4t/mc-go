@@ -133,6 +133,8 @@ type ItemStack struct {
 	// what makes use FAIL instead of falling back to the default.
 	Instrument        string `json:"instrument,omitempty"`
 	InstrumentRemoved bool   `json:"instrument_removed,omitempty"`
+	// NoteBlockSound is a namespaced Identifier. Empty denotes absence.
+	NoteBlockSound string `json:"note_block_sound,omitempty"`
 	// LootTable/LootSeed are minecraft:container_loot — the ungenerated
 	// loot reference a broken chest-type block keeps so placing it
 	// re-arms the same table. Persistent-only in vanilla (no
@@ -238,6 +240,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.BannerPatterns == other.BannerPatterns &&
 		it.BottleAmpSet == other.BottleAmpSet && it.BottleAmp == other.BottleAmp &&
 		it.Instrument == other.Instrument && it.InstrumentRemoved == other.InstrumentRemoved &&
+		it.NoteBlockSound == other.NoteBlockSound &&
 		it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
 		it.BookWritable == other.BookWritable && it.BookWritten == other.BookWritten &&
 		it.Trim == other.Trim &&
@@ -367,6 +370,8 @@ const (
 
 	compFireworkExp = 68
 	compFireworks   = 69
+	// note_block_sound uses Identifier.STREAM_CODEC, a namespaced string.
+	compNoteBlockSound = 71
 	// block_state is BlockItemStateProperties' flat map — VarInt
 	// pairs of UTF8 property name to value (measured on 26.2:
 	// PROPERTIES_STREAM_CODEC is ByteBufCodecs.map of STRING_UTF8).
@@ -455,6 +460,9 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		add++
 	}
 	if it.Instrument != "" {
+		add++
+	}
+	if it.NoteBlockSound != "" {
 		add++
 	}
 	if it.BookWritable != "" {
@@ -592,6 +600,10 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.VarInt(compInstrument)
 			b.VarInt(iid + 1)
 		}
+	}
+	if it.NoteBlockSound != "" {
+		b.VarInt(compNoteBlockSound)
+		b.String(it.NoteBlockSound)
 	}
 	if it.PotDeco != "" {
 		// PotDecorations STREAM_CODEC: ByteBufCodecs.list(4) of item
@@ -976,6 +988,16 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		it.Instrument = instrumentNames[iid-1]
 		it.InstrumentRemoved = false
+	case compNoteBlockSound:
+		raw, err := r.String()
+		if err != nil {
+			return err
+		}
+		name := structureName(raw)
+		if name == "" {
+			return fmt.Errorf("slot: invalid note block sound %q", raw)
+		}
+		it.NoteBlockSound = name
 	case compPotDeco: // minecraft:pot_decorations — four item ids,
 		// back, left, right, front.
 		n, err := r.VarInt()

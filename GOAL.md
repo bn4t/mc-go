@@ -441,7 +441,8 @@ the documentation in the same change as the behavior it describes.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
   with glass obstruction. Command-placed floor heads cover stored custom
-  playback and the silent blank control. Item placement remains partial.
+  playback and the silent blank control. Held floor-head placement covers
+  sound-component transfer and the absent-component control.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   Candle cake checks cover upper empty-hand extinguishing, first bites with
   held items, hunger, the dropped candle and tracked block updates.
@@ -27764,3 +27765,18 @@ manifest SHA-256 `b845829b8b7f2e2e24cb030f01e26ebfd52163ea38ecbffee9080b312b5187
 The strict `317e9e8` archive with the verified overlays is under
 `/workspace/mcgo-tools/ordinary-cake-strict.TYxmN9/verified`, manifest SHA-256
 `d885cacdbb1277119549d096f00030f7e17cbb6363c7b7ed62b578e269efdd24`.
+
+## Slice — transfer a held player head's note sound on placement (2026-12-04)
+
+- **Measured** Java reported the sound identifier in the selected item and retained it on the one remaining head after a crouched floor placement. The placed skull carried the same sound. During a frozen note tune, one actual world step played the named sound followed by the note event. The blank head had a live skull tag and stayed silent. The Go baseline rejected the named item component and returned no skull tag for the blank head.
+- **Implemented** Carry the sound identifier through item commands, stack comparison, slot projection and native item NBT. Ordinary floor placement transfers it to the generic skull record and creates that record for a blank head too.
+- **Pinned** `TestHeldHeadNoteSoundParity`, the command-placed custom-head case and registered note playback passed against both endpoints under race. `TestNoteBlockSoundItemCodec` passed under race for both wire profiles, item NBT and stack comparison. A restarted native save handoff and other skull placement forms remain open.
+
+The `64af03f` observation is under
+`/workspace/mcgo-tools/placed-head-and-cake-observations.Lginbm/verified`,
+manifest SHA-256 `b845829b8b7f2e2e24cb030f01e26ebfd52163ea38ecbffee9080b312b5187e7`.
+The strict `471d795` wire and codec receipts are under
+`/workspace/mcgo-tools/held-note-head-strict.mV49hb/verified`, manifest
+SHA-256 `069f19dec3c82c22e8d6ccce7628cde7e4791b2abf0d9e94e5c9ada3b1eba217`, and
+`/workspace/mcgo-tools/held-note-head-codec-race.wKs42g/verified`, manifest
+SHA-256 `fa5322fc6ae456afa369f90f859d37b0a3340e77aa702b46106d025208fb3050`.

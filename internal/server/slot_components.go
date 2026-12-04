@@ -155,6 +155,8 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 			}
 			return integer()
 		})
+	case compNoteBlockSound:
+		return text()
 	case compInstrument:
 		// Actual775/776 nondefault sing-horn captures encode holder7 alone:
 		// registry id6 +1, with no representation-presence wrapper.

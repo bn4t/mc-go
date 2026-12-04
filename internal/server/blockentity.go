@@ -738,6 +738,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 		delete(comps, "minecraft:instrument")
 		comps["!minecraft:instrument"] = map[string]any{}
 	}
+	if it.NoteBlockSound != "" {
+		comps[noteBlockSoundComponent] = it.NoteBlockSound
+	}
 	itemFireworkComponentsNBT(comps, it)
 	if it.Trim != "" {
 		mat, pat, _ := strings.Cut(it.Trim, "/")

@@ -541,6 +541,9 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if v := bookContentNBT(st, true); v != nil {
 		m["minecraft:written_book_content"] = v
 	}
+	if st.NoteBlockSound != "" {
+		m[noteBlockSoundComponent] = st.NoteBlockSound
+	}
 	if len(m) == 0 {
 		return nil
 	}
@@ -1676,6 +1679,12 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			if err := setPotionContents(&it, snbtToValue(vtag)); err != nil {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
+		case noteBlockSoundField:
+			name := structureName(vtag.str)
+			if vtag.kind != snbtString || name == "" {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.NoteBlockSound = name
 		case "instrument":
 			// Bare instrument name — the component wraps a Holder.
 			if vtag.kind != snbtString {

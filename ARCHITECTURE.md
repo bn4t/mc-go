@@ -2224,9 +2224,10 @@ playback uses a fixed pitch. Redstone updates the powered flag on each edge
 and queues playback only on a rise. The same obstruction rule applies.
 The custom instrument reads the live skull record above the note when its
 queued event runs. A named sound uses a direct sound holder at the note center
-before the Block Event. Blank heads emit neither packet. Command-placed floor
-heads supply this field through the generic skull record. Item-component
-placement, native save handoff and redstone-driven Allay hearing remain open.
+before the Block Event. Blank heads stay silent. Commands and ordinary floor
+placement supply the sound through the generic skull record. The item uses a
+namespaced sound identifier across item commands, slot packets and saved item
+NBT. Native restart handoff and redstone-driven Allay hearing remain open.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

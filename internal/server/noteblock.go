@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	noteBlockSoundSource = 2 // records
-	noteBlockSoundField  = "note_block_sound"
-	skullBlockEntityID   = "minecraft:skull"
+	noteBlockSoundSource    = 2 // records
+	noteBlockSoundField     = "note_block_sound"
+	noteBlockSoundComponent = "minecraft:" + noteBlockSoundField
+	skullBlockEntityID      = "minecraft:skull"
 )
 
 func isNoteBlock(b world.Block) bool {
@@ -118,19 +119,27 @@ func (s *Server) playQueuedNote(d *dimension, pos world.Pos, blk world.Block) bo
 	return true
 }
 
-// loadCommandPlayerHeadSound is the command ingress for the saved skull
-// sound field. A plain placed head also has an empty skull record.
+// loadCommandPlayerHeadSound handles a command's saved skull sound field.
 func (s *Server) loadCommandPlayerHeadSound(d *dimension, pos world.Pos, tag *snbtTag) {
+	var input *snbtTag
+	if tag != nil {
+		input = tag.vals[noteBlockSoundField]
+	}
+	sound := ""
+	if input != nil && input.kind == snbtString {
+		sound = structureName(input.str)
+	}
+	s.storePlayerHeadSound(d, pos, sound, input != nil)
+}
+
+// storePlayerHeadSound also creates the empty skull record for a plain head.
+func (s *Server) storePlayerHeadSound(d *dimension, pos world.Pos, sound string, explicit bool) {
 	spec, ok := blockEntityOf(d.w.GetBlock(pos))
 	if !ok || spec.name != skullBlockEntityID {
 		return
 	}
 	current, _, _ := genericBlockEntityAt(d, pos)
-	var input *snbtTag
-	if tag != nil {
-		input = tag.vals[noteBlockSoundField]
-	}
-	if current != nil && input == nil {
+	if current != nil && !explicit {
 		return
 	}
 
@@ -141,14 +150,12 @@ func (s *Server) loadCommandPlayerHeadSound(d *dimension, pos world.Pos, tag *sn
 			}
 		}
 		delete(fields, noteBlockSoundField)
-		if input != nil && input.kind == snbtString {
-			if sound := structureName(input.str); sound != "" {
-				fields[noteBlockSoundField] = sound
-			}
+		if sound != "" {
+			fields[noteBlockSoundField] = sound
 		}
 	})
 	s.restoreBlockEntity(d, be)
-	if input != nil {
+	if explicit {
 		s.queueBlockEntityDirty(d, pos)
 	}
 }
