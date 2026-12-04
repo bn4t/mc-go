@@ -708,6 +708,10 @@ The session keeps the exact sent position. A watcher pairing before the next
 update receives that position and the last-sent angles. The pending update
 can then advance both the existing and newly paired watchers. Immediate
 teleports and corrections establish a fresh basis for subsequent movement.
+Play admission initializes the player entity's body pitch, body yaw and head
+yaw from its session pose. For a restored player, owner Sync Position carries
+the saved float angles. Existing and later observers receive the packed angles
+in Add Entity.
 For a supported takeoff, the player body records the effective jump impulse.
 Sprint adds a horizontal impulse and Jump Boost increases the vertical
 velocity. Survival and Adventure takeoffs apply exhaustion once.

@@ -812,8 +812,9 @@ Native player fall distance retains double precision across the same handoff
 and uses vanilla's per-move rounding for landing damage.
 A restored ordinary airborne pose opens with zero live velocity. Gravity and
 drag advance on the player's first admitted frame.
-Cold joins announce the saved portal cooldown in Join Game. Player frames
-advance it while the player is clear of portals. A cold join with saved zero
+Cold joins restore the player's look direction for the owner and observers and
+announce the saved portal cooldown in Join Game. Player frames advance the
+cooldown while the player is clear of portals. A cold join with saved zero
 health also restores the dead body and accepts the client's respawn request.
 The handoff checks native dead-player files written by both servers.
 The owner's opening entity metadata and Health packet both reflect saved

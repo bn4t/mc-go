@@ -115,12 +115,13 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		sess.modeMu.Unlock()
 		sess.applyGameModeFlight(mode)
 	}
-	x, y, z, _, _, _ := sess.Pos()
+	x, y, z, yaw, pitch, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{
 		UUID: sess.getUUID(), Type: mustEntityType("player"),
 		javaPlayer: sess,
 		Dim:        sess.dimName(),
 		X:          x, Y: y, Z: z,
+		Yaw: yaw, Pitch: pitch, HeadYaw: yaw,
 	})
 	sess.setEntityID(player.ID)
 	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)

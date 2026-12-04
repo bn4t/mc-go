@@ -150,6 +150,8 @@ the documentation in the same change as the behavior it describes.
       the next accepted position while the world clock is frozen.
       `TestPlayerColdMotionParity` verifies the two opening zero-velocity
       packets and subsequent gravity for a restored ordinary airborne pose.
+      `TestPlayerRestoredRotationParity` checks the saved owner angles and
+      the packed body and head angles sent to existing and later observers.
       `TestPlayerSupportedLandingParity` checks carried landing motion,
       standing support and recovery from a same-height airborne claim.
       `TestActorMovementStatsParity` checks actor-mode movement exhaustion and
@@ -27174,3 +27176,16 @@ The isolated four-chunk repeat is under
 The crop profiles and generated TCP receipts are under
 `/workspace/mcgo-tools/direct-read-workloads.Zwb8OW/verified`, manifest
 SHA-256 `07cdbcf9d18e2397a482d9d82d1f974a339eb0c1a268efc3f77fca57973161d`.
+
+## Slice — initialize player observer rotation at Play admission (2026-12-04)
+
+- **Measured** With saved yaw `176.25` and pitch `-14.5`, both owners received the exact float angles. In official 26.2, existing and later observers received Add Entity pitch, yaw and head bytes `[245 125 125]`. Unchanged Go sent `[0 0 0]` to both observers. The later native watcher received the actor after its own movement and two verified game ticks, while the saved actor sent no movement.
+- **Implemented** Initialize body pitch, body yaw and head yaw on the admitted player entity from the session pose. Observer pairing uses the existing angle encoder.
+- **Pinned** `TestPlayerRestoredRotationParity` passed under race for both endpoints and both watcher positions. Configuration reentry, fractional native player saves and cold airborne motion passed as controls. The unchanged grounded tracker fixture expected an absolute packet at its setup coordinate. In this run the Java watcher reached that coordinate through a grounded relative packet, which triggered the fixture failure before its remaining inputs.
+
+The exact `9d0711c` observation is under
+`/workspace/mcgo-tools/restored-player-rotation-late.0mB1e0/verified`, manifest
+SHA-256 `ab2a85562513887377031a531f48e304b4fce30185ed93471f32adfac49b0878`.
+The strict candidate and control receipts on the same archive and its owned
+overlays are under `/workspace/mcgo-tools/restored-rotation-candidate.KEs5hX/verified`,
+manifest SHA-256 `675b64572c1483c094a7feb4ac103fc1d3f4c56d2a63b27901f826ae4f7a2c65`.
