@@ -80,7 +80,8 @@ and the offhand and sneak controls. Registered playback covers measured
 harp, bass and skeleton sounds, with glass obstruction and a frozen world step.
 A redstone rise preserves the note and tuning stat and queues playback when
 the instrument and cover permit it.
-Stored custom head sounds remain open.
+A command-placed player head can supply its stored custom note sound.
+Blank heads stay silent.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 Opening a written book resolves literal content, tested player selectors,

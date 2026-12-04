@@ -2201,7 +2201,11 @@ while retaining the tune. Manual tunes publish state changes during freeze,
 and playback resumes with the next simulation step. Registered skeleton
 playback uses a fixed pitch. Redstone updates the powered flag on each edge
 and queues playback only on a rise. The same obstruction rule applies.
-Custom head sounds and redstone-driven Allay hearing remain open.
+The custom instrument reads the live skull record above the note when its
+queued event runs. A named sound uses a direct sound holder at the note center
+before the Block Event. Blank heads emit neither packet. Command-placed floor
+heads supply this field through the generic skull record. Item-component
+placement, native save handoff and redstone-driven Allay hearing remain open.
 
 Regular candles extinguish on an empty requested hand when the player can
 build. The server emits the centered block sound, clears the lit property

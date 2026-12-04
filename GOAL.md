@@ -436,7 +436,8 @@ the documentation in the same change as the behavior it describes.
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
-  with glass obstruction. Stored custom head sounds remain open.
+  with glass obstruction. Command-placed floor heads cover stored custom
+  playback and the silent blank control. Item placement remains partial.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
@@ -27642,3 +27643,16 @@ manifest SHA-256 `80c462353b4336866165acf3a4aaaf7cf6a76d8da9350757a7badf6064f59e
 The strict `f2ef6e9` archive with the verified overlays is under
 `/workspace/mcgo-tools/written-book-world-source-strict.5CNPQ7/verified`,
 manifest SHA-256 `27a1a634e9113a9017f8b238ccdf4afff1a03c83e737710405889e302ecc7e77`.
+
+## Slice — play stored player-head note sounds (2026-12-04)
+
+- **Measured** Both head cases tuned note 7 to 8 on the frozen world clock. One actual step played the stored `minecraft:block.amethyst_block.chime` on Java. Both client streams received the direct holder without a fixed range, source 2, volume 3 and pitch 1 at the note center, then the note's 0/0 Block Event. A blank head kept its skull data and stayed silent. The Go baseline returned no skull data and played neither case.
+- **Implemented** Store the command-placed floor head's sound name through the generic skull record. Resolve the live skull during the existing queued note event and share the positioned sound routing with registered instruments. Item placement and restarted native saves remain separate scopes.
+- **Pinned** `TestNoteBlockCustomHeadParity` passed on both endpoints under race with exact stored tags, acknowledgments, tuning state, sound location, packet order and blank-head silence. Block Tag Query, registered note playback and the redstone controls also passed.
+
+The `fb952b7` observation is under
+`/workspace/mcgo-tools/custom-note-head-observation.iUkRyK/verified`,
+manifest SHA-256 `74da64f05592153b0d1ce978f10acb2f4f4d5cd53583b316d3ad60c6eb977118`.
+The strict `2286447` archive with its verified overlays is under
+`/workspace/mcgo-tools/custom-note-head-strict.5dHjZZ/verified`,
+manifest SHA-256 `fdb58d9025631a8d71c6285bb7e3bc0427359640aff0fd3473f5e1acb8f5b293`.

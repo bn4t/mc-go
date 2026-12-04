@@ -188,6 +188,20 @@ func (s *Server) playSoundAt(dim string, x, y, z float64, soundID int32, vol, pi
 func registeredSoundBody(soundID, src int32, x, y, z float64, vol, pitch float32, seed int64) []byte {
 	var b protocol.Buffer
 	b.VarInt(soundID + 1)
+	writePositionedSoundFields(&b, src, x, y, z, vol, pitch, seed)
+	return b.Bytes()
+}
+
+func directSoundBody(name string, src int32, x, y, z float64, vol, pitch float32, seed int64) []byte {
+	var b protocol.Buffer
+	b.VarInt(0)
+	b.String(name)
+	b.Bool(false)
+	writePositionedSoundFields(&b, src, x, y, z, vol, pitch, seed)
+	return b.Bytes()
+}
+
+func writePositionedSoundFields(b *protocol.Buffer, src int32, x, y, z float64, vol, pitch float32, seed int64) {
 	b.VarInt(src)
 	b.Int(int32(x * 8))
 	b.Int(int32(y * 8))
@@ -195,7 +209,6 @@ func registeredSoundBody(soundID, src int32, x, y, z float64, vol, pitch float32
 	b.Float(vol)
 	b.Float(pitch)
 	b.Long(seed)
-	return b.Bytes()
 }
 
 // playSoundSrc is playSoundAt with an explicit SoundSource id and an
@@ -203,6 +216,10 @@ func registeredSoundBody(soundID, src int32, x, y, z float64, vol, pitch float32
 // causer's own client to play the sound locally.
 func (s *Server) playSoundSrc(dim string, x, y, z float64, soundID, src int32, vol, pitch float32, except *Session) {
 	body := registeredSoundBody(soundID, src, x, y, z, vol, pitch, 0)
+	s.broadcastPositionedSound(dim, x, y, z, vol, body, except)
+}
+
+func (s *Server) broadcastPositionedSound(dim string, x, y, z float64, vol float32, body []byte, except *Session) {
 	// sendToAllNearExcept: the sound only ships to listeners within
 	// 16*max(1,volume) blocks of the position.
 	r := 16.0

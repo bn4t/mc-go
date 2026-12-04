@@ -2,12 +2,17 @@ package server
 
 import (
 	"math"
+	"math/rand"
 	"strconv"
 
 	"mc-go/internal/world"
 )
 
-const noteBlockSoundSource = 2 // records
+const (
+	noteBlockSoundSource = 2 // records
+	noteBlockSoundField  = "note_block_sound"
+	skullBlockEntityID   = "minecraft:skull"
+)
 
 func isNoteBlock(b world.Block) bool {
 	return isBlockNamed(b, "note_block")
@@ -52,10 +57,10 @@ func (s *Server) queueNoteBlockPlayback(d *dimension, pos world.Pos, blk world.B
 		return
 	}
 	instrument, ok := world.StateProperty(blk, "instrument")
-	if !ok || instrument == "custom_head" {
+	if !ok {
 		return
 	}
-	if noteHeadSound(instrument) == "" && !isAirCell(d.w.GetBlock(posAbove(pos, 1))) {
+	if instrument != "custom_head" && noteHeadSound(instrument) == "" && !isAirCell(d.w.GetBlock(posAbove(pos, 1))) {
 		return
 	}
 	if d.pendingNotes == nil {
@@ -80,8 +85,19 @@ func noteHeadSound(instrument string) string {
 // Block Event. The client sees the note state before the zero-parameter event.
 func (s *Server) playQueuedNote(d *dimension, pos world.Pos, blk world.Block) bool {
 	instrument, ok := world.StateProperty(blk, "instrument")
-	if !ok || instrument == "custom_head" {
+	if !ok {
 		return false
+	}
+	x, y, z := float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5
+	if instrument == "custom_head" {
+		name := storedNoteHeadSound(d, posAbove(pos, 1))
+		if name == "" {
+			return false
+		}
+		s.flushBlockStateAt(d, pos)
+		body := directSoundBody(name, noteBlockSoundSource, x, y, z, 3, 1, rand.Int63())
+		s.broadcastPositionedSound(d.name, x, y, z, 3, body, nil)
+		return true
 	}
 	name, pitch := noteHeadSound(instrument), float32(1)
 	if name == "" {
@@ -98,6 +114,50 @@ func (s *Server) playQueuedNote(d *dimension, pos world.Pos, blk world.Block) bo
 		return false
 	}
 	s.flushBlockStateAt(d, pos)
-	s.playSoundSrc(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, id, noteBlockSoundSource, 3, pitch, nil)
+	s.playSoundSrc(d.name, x, y, z, id, noteBlockSoundSource, 3, pitch, nil)
 	return true
+}
+
+// loadCommandPlayerHeadSound is the command ingress for the saved skull
+// sound field. A plain placed head also has an empty skull record.
+func (s *Server) loadCommandPlayerHeadSound(d *dimension, pos world.Pos, tag *snbtTag) {
+	spec, ok := blockEntityOf(d.w.GetBlock(pos))
+	if !ok || spec.name != skullBlockEntityID {
+		return
+	}
+	current, _, _ := genericBlockEntityAt(d, pos)
+	var input *snbtTag
+	if tag != nil {
+		input = tag.vals[noteBlockSoundField]
+	}
+	if current != nil && input == nil {
+		return
+	}
+
+	be := blockEntityNBT(pos, spec, func(fields map[string]any) {
+		if current != nil {
+			for key, value := range current.fields {
+				fields[key] = value
+			}
+		}
+		delete(fields, noteBlockSoundField)
+		if input != nil && input.kind == snbtString {
+			if sound := structureName(input.str); sound != "" {
+				fields[noteBlockSoundField] = sound
+			}
+		}
+	})
+	s.restoreBlockEntity(d, be)
+	if input != nil {
+		s.queueBlockEntityDirty(d, pos)
+	}
+}
+
+func storedNoteHeadSound(d *dimension, pos world.Pos) string {
+	head, _, ok := genericBlockEntityAt(d, pos)
+	if !ok || head.id != skullBlockEntityID {
+		return ""
+	}
+	name, _ := head.fields[noteBlockSoundField].(string)
+	return structureName(name)
 }
