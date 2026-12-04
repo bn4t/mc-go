@@ -262,7 +262,12 @@ func (s *Server) loadWorldDir() error {
 	if err := s.loadTestInstancePacks(); err != nil {
 		return err
 	}
-	return s.loadConfigurationItemTags()
+	if err := s.loadConfigurationItemTags(); err != nil {
+		return err
+	}
+	// Publish cold weather after all required world resources have loaded.
+	s.loadNativeWeather()
+	return nil
 }
 
 // levelName is the name level.dat carries: the configured one, or the

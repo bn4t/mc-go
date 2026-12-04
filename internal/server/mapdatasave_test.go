@@ -31,11 +31,11 @@ func TestNativeMapDerivationAndSaveReceipts(t *testing.T) {
 		"trackingPosition": int8(0), "unlimitedTracking": int8(1),
 	}
 	sourcePath := filepath.Join(dir, "7.dat")
-	if err := writeNativeMapPayload(sourcePath, source); err != nil {
+	if err := writeNativeSavedDataPayload(sourcePath, source); err != nil {
 		t.Fatal(err)
 	}
 	indexPath := filepath.Join(dir, nativeMapIndexFile)
-	if err := writeNativeMapPayload(indexPath, map[string]any{"map": int32(1)}); err != nil {
+	if err := writeNativeSavedDataPayload(indexPath, map[string]any{"map": int32(1)}); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile(sourcePath)
@@ -64,7 +64,7 @@ func TestNativeMapDerivationAndSaveReceipts(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "9.dat")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("first snapshot published a later allocation: %v", err)
 	}
-	locked, err := readNativeMapPayload(filepath.Join(dir, "8.dat"))
+	locked, err := readNativeSavedDataPayload(filepath.Join(dir, "8.dat"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestNativeMapDerivationAndSaveReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.completeNativeSave(second.next)
-	scaled, err := readNativeMapPayload(filepath.Join(dir, "9.dat"))
+	scaled, err := readNativeSavedDataPayload(filepath.Join(dir, "9.dat"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestNativeMapDerivationAndSaveReceipts(t *testing.T) {
 		t.Fatalf("scaled map did not reset its contents and recenter: x=%v z=%v scale=%v",
 			scaled["xCenter"], scaled["zCenter"], scaled["scale"])
 	}
-	index, err := readNativeMapPayload(indexPath)
+	index, err := readNativeSavedDataPayload(indexPath)
 	if err != nil || index["map"] != int32(9) {
 		t.Fatalf("saved map index=%v err=%v, want 9", index, err)
 	}

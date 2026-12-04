@@ -446,16 +446,12 @@ type Server struct {
 	// driving pipes directly) broadcastBlockState writes immediately.
 	ticking atomic.Bool
 
-	// weatherRaining/weatherThunder are the server-wide weather flags
-	// (vanilla keeps one WeatherData on the server); weatherTicks is
-	// the remaining duration counted down per tick — see weather.go.
-	// rainLevel/thunderLevel are the lerped intensities vanilla's
-	// isRaining/isThundering actually read (>0.2 / >0.9 thresholds,
-	// ramping 0.01/tick — a thunder command doesn't channel for ~95
-	// ticks).
+	// Weather flags and timers belong to the server. Native startup
+	// restores them before admission and the simulation advances them.
+	// Join and gameplay readers use the current float32 intensities.
+	weatherTimers  weatherTimers
 	weatherRaining atomic.Bool
 	weatherThunder atomic.Bool
-	weatherTicks   atomic.Int64
 	weatherRain    atomic.Int32 // float32 rainLevel bits, lerped
 	weatherThundLv atomic.Int32 // float32 thunderLevel bits, lerped
 

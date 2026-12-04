@@ -105,7 +105,5 @@ func (s *Server) activateTestEnvironment(d *dimension, definition map[string]any
 	return func() {}
 }
 func (s *Server) applyTestEnvironmentWeather(mode string) {
-	s.weatherRaining.Store(mode == "rain" || mode == "thunder")
-	s.weatherThunder.Store(mode == "thunder")
-	s.weatherTicks.Store(100000)
+	s.setWeatherDurationOwned(100000, mode == "rain" || mode == "thunder", mode == "thunder")
 }

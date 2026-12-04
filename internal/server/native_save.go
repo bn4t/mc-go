@@ -36,6 +36,7 @@ type nativeDimensionSave struct {
 type nativeWorldSaveSnapshot struct {
 	scheduledEvents map[string]any
 	maps            nativeMapSnapshot
+	weather         nativeWeatherSnapshot
 	level           world.LevelData
 	dimensions      []nativeDimensionSave
 	players         map[[16]byte]playerPersist
@@ -52,6 +53,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 		return snapshot.captureErr
 	}
 	if err := world.WriteLevel(snapshot.level); err != nil {
+		return err
+	}
+	if err := snapshot.weather.write(snapshot.level.Dir); err != nil {
 		return err
 	}
 	if snapshot.scheduledEvents != nil {
@@ -182,6 +186,9 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
 	snapshot.compression = s.RegionCompression
 	snapshot.maps = s.maps.captureNativeSave()
+	snapshot.weather = nativeWeatherSnapshot{
+		timers: s.weatherTimers, raining: s.weatherRaining.Load(), thundering: s.weatherThunder.Load(),
+	}
 	scheduledTicks := s.captureScheduledChunkTicksOwned()
 	for name, d := range s.dims {
 		selection := s.captureNativeEntitySelectionOwned(d)

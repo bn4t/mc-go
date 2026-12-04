@@ -868,6 +868,9 @@ then writes the detached snapshot outside it while the caller waits. Public
 `-world-dir` saves also capture native world, entity and player state before
 writing outside ownership. Capture can still pause gameplay and increase memory;
 owned disconnect saves and `/save-all` still wait under ownership.
+Native worlds preserve the rain and thunder flags and all three weather
+timers across restarts. Cold joins receive the restored weather before the
+initial chunk stream.
 Filled maps share one ID sequence across dimensions. Native world saves
 preserve the sequence and newly created map records across restarts and between
 mc-go and official 26.2, including maps created by cartography and crafting.

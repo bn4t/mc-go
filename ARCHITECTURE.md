@@ -1370,6 +1370,14 @@ Sync Position with its prior mode. The owner then receives Spectator
 abilities and the mode event before the restored vitals. The Player Info
 update publishes the mode to the owner and the other Play recipients.
 
+Native 26.2 weather uses one world-root `data/minecraft/weather.dat`. The
+successful startup path restores its three signed integer timers and two
+flags before admission. The server initializes the visible rain intensity
+from the rain flag and the thunder intensity from both flags. The detached
+native save captures the timers and flags together under simulation ownership.
+The worker replaces the complete weather file atomically. The live frame
+continues to interpolate weather intensity independently of the saved timers.
+
 On startup, a native 26.2 world restores `data/minecraft/world_border.dat` from
 each dimension's directory. The protocol 776 join sends that dimension's border.
 Native saves capture a value copy under simulation ownership and write it with

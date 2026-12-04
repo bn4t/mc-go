@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"mc-go/internal/nbt"
-	"mc-go/internal/world"
 )
 
 const nativeMapIndexFile = "last_id.dat"
@@ -40,7 +39,7 @@ func (ms *mapStore) loadNative(root string) error {
 
 	var next int64
 	indexPath := filepath.Join(dirPath, nativeMapIndexFile)
-	if payload, err := readNativeMapPayload(indexPath); err == nil {
+	if payload, err := readNativeSavedDataPayload(indexPath); err == nil {
 		if last, ok := payload["map"].(int32); ok && last >= 0 {
 			next = int64(last) + 1
 		} else if payload["map"] != nil && payload["map"] != int32(-1) {
@@ -70,7 +69,7 @@ func (ms *mapStore) loadNative(root string) error {
 				continue
 			}
 			path := filepath.Join(dirPath, name)
-			payload, err := readNativeMapPayload(path)
+			payload, err := readNativeSavedDataPayload(path)
 			if err != nil {
 				log.Printf("load map record %s: %v", path, err)
 				continue
@@ -93,19 +92,6 @@ func (ms *mapStore) loadNative(root string) error {
 	ms.data, ms.next = records, next
 	ms.mu.Unlock()
 	return nil
-}
-
-func readNativeMapPayload(path string) (map[string]any, error) {
-	root, err := readPlayerGzipNBT(path)
-	if err != nil {
-		return nil, err
-	}
-	compound, _ := root.(map[string]any)
-	data, ok := compound["data"].(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("missing saved data compound")
-	}
-	return data, nil
 }
 
 func decodeNativeMap(data map[string]any) (mapData, bool) {
@@ -221,31 +207,9 @@ func (snapshot nativeMapSnapshot) write(root string) error {
 	}
 	for _, id := range slices.Sorted(maps.Keys(snapshot.records)) {
 		file := filepath.Join(dir, strconv.FormatInt(int64(id), 10)+".dat")
-		if err := writeNativeMapPayload(file, snapshot.records[id].nativePayload()); err != nil {
+		if err := writeNativeSavedDataPayload(file, snapshot.records[id].nativePayload()); err != nil {
 			return fmt.Errorf("map record %d: %w", id, err)
 		}
 	}
-	return writeNativeMapPayload(filepath.Join(dir, nativeMapIndexFile), map[string]any{"map": int32(snapshot.next - 1)})
-}
-
-func writeNativeMapPayload(path string, data map[string]any) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), ".map-save-*")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	modeErr := temp.Chmod(0o644)
-	closeErr := temp.Close()
-	if modeErr != nil {
-		return modeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	root := map[string]any{"DataVersion": int32(world.DataVersion26_2), "data": data}
-	if err := writePlayerGzipNBT(name, root); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return writeNativeSavedDataPayload(filepath.Join(dir, nativeMapIndexFile), map[string]any{"map": int32(snapshot.next - 1)})
 }

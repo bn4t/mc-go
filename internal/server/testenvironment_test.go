@@ -53,7 +53,7 @@ func TestTestEnvironmentWeatherCapturesEffectiveState(t *testing.T) {
 	s.weatherRaining.Store(true)
 	definition := map[string]any{"type": "minecraft:weather", "weather": "thunder"}
 	restore := s.activateTestEnvironment(s.dims[dimOverworld], definition)
-	if !s.weatherThunder.Load() || s.weatherTicks.Load() != 100000 {
+	if !s.weatherThunder.Load() || s.weatherTimers != (weatherTimers{rain: 100000, thunder: 100000}) {
 		t.Fatal("thunder preset")
 	}
 	restore()

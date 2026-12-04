@@ -1,20 +1,18 @@
 package server
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
 )
 
-// /weather and the server's weather state. Vanilla keeps a single
-// server-wide WeatherData (MinecraftServer.setWeatherParameters) —
-// every level's isRaining/isThundering reads it — and the command
-// writes the three fields in one call: clear → (0,0,false,false),
-// rain → (dur,dur,true,false), thunder → (dur,dur,true,true). mc-go
-// models the same pair of flags plus a countdown; the random
-// provider vanilla rolls for an omitted duration is pinned to a
-// fixed value, and natural weather cycling (advance_weather) is
-// unmodeled — the flags only move by command or expiry.
+// weatherTimers holds the three server-wide native countdowns under
+// simulation ownership. The saved timers are independent of the rain
+// and thunder intensities exposed to clients.
+type weatherTimers struct {
+	clear, rain, thunder int32
+}
 
 // weatherDefaultTicks is the fixed duration used when /weather omits
 // one; vanilla rolls a uniform provider per mode instead.
@@ -26,15 +24,26 @@ const weatherDefaultTicks = 5 * 60 * 20
 // summoned right after /weather thunder still sees clear skies.
 func (s *Server) isThundering() bool { return float64(s.effectiveThunderLevel()) > 0.9 }
 
-// weatherTickStep counts the weather duration down once per tick and
-// lerps both intensity levels toward their flags at vanilla's
-// 0.01/tick rate; expiry returns the world to clear.
+// weatherTickStep advances explicit countdowns and lerps both intensity
+// levels toward their flags at 0.01 per tick. This retains the command
+// expiry policy of clearing the corresponding flag.
 func (s *Server) weatherTickStep() {
 	beforeRain, beforeThunder := s.rainLevel(), s.thunderLevel()
 	wasRaining := s.isRaining()
-	if s.weatherTicks.Load() > 0 && s.weatherTicks.Add(-1) <= 0 {
-		s.weatherRaining.Store(false)
-		s.weatherThunder.Store(false)
+	if s.weatherTimers.clear > 0 {
+		s.weatherTimers.clear--
+	}
+	if s.weatherTimers.rain > 0 {
+		s.weatherTimers.rain--
+		if s.weatherTimers.rain == 0 {
+			s.weatherRaining.Store(false)
+		}
+	}
+	if s.weatherTimers.thunder > 0 {
+		s.weatherTimers.thunder--
+		if s.weatherTimers.thunder == 0 {
+			s.weatherThunder.Store(false)
+		}
 	}
 	s.lerpWeather(&s.weatherRain, s.weatherRaining.Load())
 	s.lerpWeather(&s.weatherThundLv, s.weatherThunder.Load())
@@ -67,11 +76,21 @@ func (s *Server) lerpWeather(level *atomic.Int32, on bool) {
 	setWeatherLevel(level, value)
 }
 
-// runWeather implements /weather <clear|rain|thunder> [duration]. The
-// duration is vanilla's TimeArgument — bare seconds, or a t/s/d
-// suffix — and replies are the commands.weather.set.* keys, sent to
-// the admin channel as well as the issuer like every state-changing
-// vanilla command.
+// setWeatherDurationOwned applies the explicit command or test preset.
+// Clear weather sets its own timer. Rain and thunder share the requested
+// duration while storing their flags separately.
+func (s *Server) setWeatherDurationOwned(duration int32, raining, thundering bool) {
+	timers := weatherTimers{clear: duration}
+	if raining {
+		timers = weatherTimers{rain: duration, thunder: duration}
+	}
+	s.weatherTimers = timers
+	s.weatherRaining.Store(raining)
+	s.weatherThunder.Store(thundering)
+}
+
+// runWeather implements /weather <clear|rain|thunder> [duration] and
+// sends the commands.weather.set.* reply to the issuer and admins.
 func (s *Server) runWeather(player string, args []string) reply {
 	sess := s.findSessionByName(player)
 	if sess == nil && s.commandFrame(player) == nil || s.permissionLevel(player) < 2 {
@@ -92,7 +111,7 @@ func (s *Server) runWeather(player string, args []string) reply {
 		// dispatch itself.
 		return errTokenEnd("command.unknown.command", 1)
 	}
-	ticks := int64(weatherDefaultTicks)
+	ticks := int32(weatherDefaultTicks)
 	if len(args) > 1 {
 		v, ok := parseWeatherDuration(args[1])
 		if !ok {
@@ -103,17 +122,14 @@ func (s *Server) runWeather(player string, args []string) reply {
 	if len(args) > 2 {
 		return errToken("command.unknown.argument", 3)
 	}
-	s.weatherRaining.Store(rain)
-	s.weatherThunder.Store(thunder)
-	s.weatherTicks.Store(ticks)
+	s.setWeatherDurationOwned(ticks, rain, thunder)
 	msg := translatable("commands.weather.set." + args[0])
 	return opsEchoReply(msg)
 }
 
-// parseWeatherDuration reads a vanilla time argument: a bare number
-// is seconds, "t" is ticks, "s" seconds, "d" days (24000 ticks each).
-// Vanilla bounds the value to [1, 1000000] before unit conversion.
-func parseWeatherDuration(s string) (int64, bool) {
+// parseWeatherDuration retains the existing command grammar. Clamp the
+// final duration to the signed timer range used by native SavedData.
+func parseWeatherDuration(s string) (int32, bool) {
 	unit := int64(20)
 	num := s
 	if strings.HasSuffix(s, "t") {
@@ -129,5 +145,5 @@ func parseWeatherDuration(s string) (int64, bool) {
 	if err != nil || v < 1 || v > 1000000 {
 		return 0, false
 	}
-	return v * unit, true
+	return int32(min(v*unit, math.MaxInt32)), true
 }
