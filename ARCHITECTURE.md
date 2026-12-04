@@ -1694,6 +1694,10 @@ avatars. The initial Login and Configuration phases reserve the identity
 and claim the Play slot after the client acknowledges Finish, before join
 preparation. At that boundary, the simulation owner checks profile bans,
 whitelist membership, offline 26.2 IPv4 bans and capacity in that order.
+Direct Java gameplay lookups require committed Play admission. Login and
+Configuration may reserve the identity and slot before Join Game, but
+commands that look up a live session cannot publish inventory or movement
+to a connection at that point.
 A configured operator UUID passes the whitelist check. Refusals use the
 corresponding Play Disconnect reason. Profile and address bans carry the
 custom reason or the translated default.

@@ -82,6 +82,8 @@ the documentation in the same change as the behavior it describes.
       configured server links, code of conduct, resource packs and initial keepalives.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
+      `TestPendingConfigurationNamedCommandParity` pins named inventory and
+      teleport rejection while Finish waits, then their success in Play.
       `TestConfigurationFinishBodyParity` checks the empty Finish
       acknowledgment in both initial and held Configuration.
       `TestInitialConfigurationWhitelistParity` checks the current whitelist
@@ -27962,3 +27964,25 @@ provider result favored keeping the current bulk-read path.
 The exact archive, commands and per-run measurements are under
 `/workspace/mcgo-tools/fillbox-direct-micro.BY68Us/verified`, manifest
 SHA-256 `75c33bfad0ad057424e3b55c9d5313842b6b1588fd9f3197e00374923cef3bec`.
+
+## Slice — keep named gameplay commands behind Play admission (2026-12-04)
+
+- **Measured** With initial Finish Configuration held, Java returned typed
+  player and entity errors for a named `/give` and `/tp`. The target
+  received no Play packets before Join Game and entered with an empty
+  inventory. Go accepted both commands, sent inventory and movement
+  packets ahead of Join Game and carried seven diamonds into Play.
+- **Implemented** Use the existing committed Play readiness predicate for
+  session lookups by name and direct teleport lookups by UUID. Return the
+  player error for a valid named give target that is unavailable.
+- **Pinned** `TestPendingConfigurationNamedCommandParity` passed on both
+  endpoints under race. The admitted controls give exactly 11 diamonds
+  and move the player to the requested position. Initial Configuration
+  capacity and Java Configuration reentry also passed.
+
+The `896d3ae` observation is under
+`/workspace/mcgo-tools/pending-configuration-named-command-observation.IDL1Nw/verified`,
+manifest SHA-256 `197ae4e693c8c18c299a70f2c778977da91c33e653cde4cb583c61f099753857`.
+The strict `896d3ae` archive with the verified overlay is under
+`/workspace/mcgo-tools/command-admission-strict.QxuFK5/verified`, manifest
+SHA-256 `bfe4bb0767e4ed93a7aeacd0d36ed47054f2ab63032d92a134f29a21ecabb1e2`.

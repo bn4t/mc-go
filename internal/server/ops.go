@@ -330,7 +330,7 @@ func (s *Server) tpResolveVictims(sender *Session, tok string, tokIdx int) ([]*d
 	return nil, &r
 }
 
-// sessionUUIDs lists sessions whose UUID string matches the token.
+// sessionUUIDs lists Play sessions whose UUID string matches the token.
 func (s *Server) sessionUUIDs(tok string) []*Session {
 	if len(tok) != 36 {
 		return nil
@@ -338,6 +338,9 @@ func (s *Server) sessionUUIDs(tok string) []*Session {
 	var out []*Session
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
+		if !sess.commandTargetable() {
+			return true
+		}
 		u := sess.getUUID()
 		if fmt.Sprintf("%x-%x-%x-%x-%x", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16]) == tok {
 			out = append(out, sess)

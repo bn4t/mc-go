@@ -83,14 +83,18 @@ func parseCoord(tok string, base int) (int, error) {
 	return v, nil
 }
 
-// findSessionByName returns the live session for a player name.
+// commandTargetable reports whether a tracked Java connection can receive
+// gameplay updates. A connection becomes eligible after its join burst.
+func (sess *Session) commandTargetable() bool {
+	return sess.gameplayTickReady() && !sess.gone() && sess.reconfiguration.Load() == nil
+}
+
+// findSessionByName returns a Play session for a player name.
 func (s *Server) findSessionByName(name string) *Session {
 	var found *Session
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		// A session whose disconnect was issued keeps resolving
-		// nowhere: the same-named fresh join must win the name.
-		if sess.gone() || sess.reconfiguration.Load() != nil {
+		if !sess.commandTargetable() {
 			return true
 		}
 		if sess.getName() == name {
@@ -455,6 +459,8 @@ func (s *Server) runGive(player string, args []string) reply {
 		if ts := s.resolveTarget(player, args[0]); ts != nil {
 			sess = ts
 			args = args[1:]
+		} else if sess == nil || giveUsesExplicitItem(args) {
+			return componentReply(commandError("argument.entity.notfound.player"))
 		}
 	}
 	if len(args) == 0 {
@@ -463,9 +469,6 @@ func (s *Server) runGive(player string, args []string) reply {
 	st, r, ok := s.parseItemStackMode(args, 1, true)
 	if !ok {
 		return r
-	}
-	if sess == nil {
-		return reply{text: "Unknown player: " + player}
 	}
 	max := maxStackOfID(st.ID)
 	if st.Count > max*100 {
@@ -501,6 +504,17 @@ func (s *Server) runGive(player string, args []string) reply {
 		itemBrackets(st),
 		s.entityTargetComponent(sess),
 	)}
+}
+
+// An item in the second argument identifies the explicit-target form.
+// A count in that position belongs to the in-game item shorthand.
+func giveUsesExplicitItem(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	item, _, _ := strings.Cut(args[1], "[")
+	_, ok := world.ItemID(shortItemName(normalizeItemName(item)))
+	return ok
 }
 
 // snbtItems parses a container block entity's `Items` list — the
