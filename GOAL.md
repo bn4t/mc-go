@@ -27600,3 +27600,15 @@ workload manifest SHA-256
 `6efa78825de315b85206a8e5380ac8ba6624ee5eb4e7cae181e9ba5acb40d410`
 and save manifest SHA-256
 `2f968f1e47a622ca39e8920acd8653434a182107938af8e9adf4f75593d2fee1`.
+
+## Verification — integrated candle, book and respawn changes (2026-12-04)
+
+The immutable `f2ef6e9` archive built all 62 enumerated packages on
+Go 1.27.3. Default and blackbox-tagged vet and blackbox compilation passed.
+The full `./internal/...` suite also passed. This snapshot includes
+redstone note playback, regular candle extinguishing, command-storage book
+pages and their size boundary, and fresh death-respawn interaction grace.
+
+The receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.IjJbyg/verified`, manifest
+SHA-256 `8abf879882589feab8e20f30e31a05da992678e09cc1b35ce9dd25006de5c367`.
