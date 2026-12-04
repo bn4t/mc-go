@@ -811,7 +811,8 @@ pose through mc-go, official 26.2 and back to mc-go.
 Native player fall distance retains double precision across the same handoff
 and uses vanilla's per-move rounding for landing damage.
 A restored ordinary airborne pose opens with zero live velocity. Gravity and
-drag advance on the player's first admitted frame.
+drag advance on the player's first admitted frame. Restored poses resting on
+solid support settle through the same player tracker.
 Cold joins restore the player's look direction for the owner and observers and
 announce the saved portal cooldown in Join Game. Player frames advance the
 cooldown while the player is clear of portals. A cold join with saved zero

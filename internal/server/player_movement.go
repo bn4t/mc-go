@@ -126,6 +126,14 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	return true
 }
 
+type playerSupportMotion uint8
+
+const (
+	supportMotionNone playerSupportMotion = iota
+	supportMotionNextFrame
+	supportMotionOnDescent
+)
+
 // Grounded movement already has a tracker baseline. Reserve support queries
 // for entry and ground-state changes, rather than steady movement packets.
 func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.Movement, takeoff playerTakeoff) (trackBody, settleSupport bool) {
@@ -137,7 +145,7 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	sameHeight := from.Y == move.Y
 	if move.OnGround {
 		if sameHeight && from.OnGround {
-			return true, sess.supportMotionPending || !tracked
+			return true, sess.supportMotionPending == supportMotionNextFrame || !tracked
 		}
 		if !from.OnGround && move.Y <= from.Y && (tracked || !sameHeight) {
 			supported := s.supportedPlayerMotionAt(sess, move.X, move.Y, move.Z)
@@ -145,7 +153,7 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 		}
 		return sameHeight, sameHeight
 	}
-	if tracked && sameHeight && (from.OnGround || sess.supportMotionPending) && s.supportedPlayerMotionAt(sess, move.X, move.Y, move.Z) {
+	if tracked && sameHeight && (from.OnGround || sess.supportMotionPending == supportMotionNextFrame) && s.supportedPlayerMotionAt(sess, move.X, move.Y, move.Z) {
 		return true, true
 	}
 	if !from.OnGround {
@@ -209,16 +217,24 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 	return takeoff
 }
 
-// startRestoredPlayerMotionOwned establishes the tracker for a cold airborne
-// pose after the initial sync and pairing. Its first player frame starts from
-// the same zero motion those packets carry.
+// startRestoredPlayerMotionOwned establishes an ordinary travel tracker after
+// the initial zero-motion sync and pairing.
 func (s *Server) startRestoredPlayerMotionOwned(sess *Session, e *Entity) {
 	pose := sess.position()
-	if sess.ver.Protocol != ProtocolVersion || pose.OnGround ||
-		!s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) ||
-		s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) ||
-		!s.entities.startPlayerAirborneMotion(e.ID) {
+	if sess.ver.Protocol != ProtocolVersion || !s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
 		return
+	}
+	supported := s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z)
+	if (pose.OnGround && !supported) || !s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
+		return
+	}
+	if supported {
+		// A saved airborne pose can be flush with the floor. Gravity starts
+		// from zero, so contact settles when the player first attempts to descend.
+		sess.supportMotionPending = supportMotionOnDescent
+		if pose.OnGround {
+			sess.supportMotionPending = supportMotionNextFrame
+		}
 	}
 	s.latchSyncBaseline(e)
 	sess.trackedBodyEntityID = e.ID
@@ -254,8 +270,16 @@ func (s *Server) supportedPlayerMotionAt(sess *Session, x, y, z float64) bool {
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
-	if sess.supportMotionPending {
-		sess.supportMotionPending = false
+	settleSupport := sess.supportMotionPending == supportMotionNextFrame
+	if sess.supportMotionPending == supportMotionOnDescent {
+		motion, tracked := s.entities.playerTravelMotion(e.ID)
+		if !ordinary || !tracked {
+			sess.supportMotionPending = supportMotionNone
+		}
+		settleSupport = ordinary && tracked && motion[1] < 0
+	}
+	if settleSupport {
+		sess.supportMotionPending = supportMotionNone
 		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess)) {
 			sess.posMu.Lock()
 			changed := !sess.onGround
@@ -303,7 +327,10 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		if p.java.dead || p.java.riding.Load() != 0 {
 			trackBody, takeoff = false, playerTakeoff{}
 		}
-		p.java.supportMotionPending = trackBody && settleSupport
+		p.java.supportMotionPending = supportMotionNone
+		if trackBody && settleSupport {
+			p.java.supportMotionPending = supportMotionNextFrame
+		}
 	}
 	if takeoff.exhaustion > 0 {
 		p.java.addExhaustion(takeoff.exhaustion)

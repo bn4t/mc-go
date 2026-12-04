@@ -150,6 +150,8 @@ the documentation in the same change as the behavior it describes.
       the next accepted position while the world clock is frozen.
       `TestPlayerColdMotionParity` verifies the two opening zero-velocity
       packets and subsequent gravity for a restored ordinary airborne pose.
+      `TestPlayerColdSupportedMotionParity` checks both saved ground flags at
+      a supported pose and the observer's ground transition between frames.
       `TestPlayerRestoredRotationParity` checks the saved owner angles and
       the packed body and head angles sent to existing and later observers.
       `TestPlayerSupportedLandingParity` checks carried landing motion,
@@ -27189,3 +27191,16 @@ SHA-256 `ab2a85562513887377031a531f48e304b4fce30185ed93471f32adfac49b0878`.
 The strict candidate and control receipts on the same archive and its owned
 overlays are under `/workspace/mcgo-tools/restored-rotation-candidate.KEs5hX/verified`,
 manifest SHA-256 `675b64572c1483c094a7feb4ac103fc1d3f4c56d2a63b27901f826ae4f7a2c65`.
+
+## Slice — settle supported player motion after cold admission (2026-12-04)
+
+- **Measured** Player files at the exact top of a full stone block opened with zero velocity on both streams, with either saved ground flag. On Java, saved grounded poses sent the initial zero delta with ground=true and reported vertical motion `-0.0784000015258789` from player frame 1. Saved airborne poses over the same stone held ground=false on frame 1, settled on frame 2 and sent the exact grounded absolute between observer scores 2 and 3. Unchanged Go retained zero motion and sent ground=false in the initial observer delta for both files.
+- **Implemented** Restore the supported pose's ground flag in the player tracker after its opening packets. Resolve saved grounded motion on the first player frame. For a saved airborne flag at support height, apply gravity and settle after downward motion begins. Accepted movement and riding use their existing tracker transitions.
+- **Pinned** `TestPlayerColdSupportedMotionParity` passed under race for both files on both endpoints. In-flight movement, supported jumps and landings, and native player motion writes passed under race. The existing cold airborne control exposed a separate shallow-gap case on Java. A later owner query at the unchanged pose 0.42 blocks above its floor returned ground=true. The supported fixture checks the exact floor height, and the shallow-gap transition has separate verification work.
+
+The exact `9d0711c` observation is under
+`/workspace/mcgo-tools/supported-cold-player-motion.YB3008/verified`, manifest
+SHA-256 `b2a4016d3ec3bfa92ec6830b67e9c43a6307db0498aa9b4abcb01493512fc14f`.
+The candidate with its owned production and test overlays is under
+`/workspace/mcgo-tools/supported-cold-motion-candidate.GppXpd/verified`, manifest
+SHA-256 `533416e66c3785c47ab6a2ac557ca9d602dc422d0d74e7e17de4f557834b1649`.

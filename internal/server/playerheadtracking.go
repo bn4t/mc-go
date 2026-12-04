@@ -34,7 +34,7 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		return
 	}
 	if sess.riding.Load() != 0 {
-		sess.supportMotionPending = false
+		sess.supportMotionPending = supportMotionNone
 		if !e.syncInit {
 			s.latchSyncBaseline(e)
 		}
@@ -52,9 +52,9 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		return
 	}
 	if e.Grounded && e.AttrsDirty["gravity"] && e.playerBodyTracker() != nil {
-		sess.supportMotionPending = true
+		sess.supportMotionPending = supportMotionNextFrame
 	}
-	if (!e.Grounded || sess.supportMotionPending) && e.playerBodyTracker() != nil {
+	if (!e.Grounded || sess.supportMotionPending != supportMotionNone) && e.playerBodyTracker() != nil {
 		s.advanceJavaTravelMotionOwned(sess, e)
 	}
 	s.mobSyncFlush(e)

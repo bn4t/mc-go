@@ -726,6 +726,11 @@ opening owner Sync Position and observer Add Entity both carry zero velocity.
 The admitted player tracker then advances gravity and drag from zero on the
 first player frame, including while world time is frozen. The saved velocity
 stays available to persistence without seeding the live tracker.
+A restored pose resting on solid support also starts with zero opening
+velocity. A saved grounded flag is visible in the initial observer delta.
+The first player frame applies the standing vertical motion. A saved airborne
+flag at the same supported height settles after downward motion begins, and
+the observer tracker emits the resulting grounded absolute pose.
 An accepted supported landing carries its current travel motion until the
 player frame resolves contact against the block's collision shape. The
 frame settles vertical motion using the effective gravity and drag, and can

@@ -1410,9 +1410,9 @@ func (m *Manager) playerTravelMotion(id int32) ([3]float64, bool) {
 	return [3]float64{}, false
 }
 
-// startPlayerAirborneMotion claims the initial zero motion of a restored
-// player for ordinary air travel. Existing velocity belongs to its source.
-func (m *Manager) startPlayerAirborneMotion(id int32) bool {
+// startRestoredPlayerTravelMotion claims the zero motion of a restored player
+// and preserves the saved ground flag. Existing velocity belongs to its source.
+func (m *Manager) startRestoredPlayerTravelMotion(id int32, onGround bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1420,6 +1420,7 @@ func (m *Manager) startPlayerAirborneMotion(id int32) bool {
 		return false
 	}
 	e.javaPlayer.travelMotion = playerTravelMotion{entityID: id}
+	e.Grounded = onGround
 	return true
 }
 
