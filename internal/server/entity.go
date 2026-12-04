@@ -1470,10 +1470,11 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinar
 		return
 	}
 	const horizontalDrag = float64(float32(0.91))
+	// Zero vertical displacement applies gravity without changing contact.
+	e.Grounded = e.Grounded && e.MotionY == 0
 	e.MotionX *= horizontalDrag
 	e.MotionY = (e.MotionY - gravity) * playerVerticalDrag
 	e.MotionZ *= horizontalDrag
-	e.Grounded = false
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 }
 

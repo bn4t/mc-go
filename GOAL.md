@@ -154,6 +154,8 @@ the documentation in the same change as the behavior it describes.
       a supported pose and the observer's ground transition between frames.
       `TestPlayerColdShallowGapParity` checks repeated downward contacts at
       two fixed airborne poses and which changes reach the observer tracker.
+      `TestPlayerColdUnsupportedGroundParity` verifies how a saved grounded
+      flag clears when the restored player first descends over clear air.
       `TestPlayerRestoredRotationParity` checks the saved owner angles and
       the packed body and head angles sent to existing and later observers.
       `TestPlayerSupportedLandingParity` checks carried landing motion,
@@ -27287,3 +27289,16 @@ SHA-256 `66237e1ff82fcd0614efff052b064831a8657305e52b6def40cd8de2f76ab058`.
 The strict `789d623` candidate and controls with the owned overlays are under
 `/workspace/mcgo-tools/shallow-gap-cold-motion-candidate.sqcWEW/verified`,
 manifest SHA-256 `83cf28b8f54964c270d6af004a2d0d54c3d00638506487566f05ad9527d6d02d`.
+
+## Slice — clear a stale grounded flag on unsupported cold descent (2026-12-04)
+
+- **Measured** For a saved grounded pose over verified clear air, Java opened with zero velocity on the owner and observer streams. The first observer delta and first owner gravity frame retained ground=true. The first unsupported descent cleared it on owner frame 2 and sent the unchanged position, airborne flag and exact vertical motion `-0.1552320045166016` between observer scores 2 and 3. The saved airborne control remained airborne. Unchanged Go held the stale owner flag and zero motion while its initial observer delta showed ground=false.
+- **Implemented** Restore the saved ground flag when entering the ordinary cold travel tracker. Use the standing path for actual support and the existing descent path over open air. Preserve the flag when vertical displacement is zero and clear it on an unsupported descent.
+- **Pinned** `TestPlayerColdUnsupportedGroundParity` passed both saved flags under race on both endpoints. It checks exact zero opening velocity, owner gravity and pose, and the observer's airborne absolute payload. High-clearance, shallow-gap and supported cold motion and native player motion saves passed as controls.
+
+The exact `789d623` observation is under
+`/workspace/mcgo-tools/unsupported-saved-ground-motion.gB2jFh/verified`,
+manifest SHA-256 `4fdddd09229a38edd9483b7f9f197d6c20b3f6d7aa3b2dc53b93954c88e27bcb`.
+The exact `81d1235` candidate plus its owned overlays and controls is under
+`/workspace/mcgo-tools/unsupported-ground-cold-motion-candidate.DOCUaY/verified`,
+manifest SHA-256 `89f4103bc0c18c964c38c635036e00639c854d7db5a50784fc1c19df6dbe59f9`.

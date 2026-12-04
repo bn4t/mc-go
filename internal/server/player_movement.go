@@ -224,12 +224,11 @@ func (s *Server) startRestoredPlayerMotionOwned(sess *Session, e *Entity) {
 	if sess.ver.Protocol != ProtocolVersion || !s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
 		return
 	}
-	if (pose.OnGround && !s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z)) ||
-		!s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
+	if !s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
 		return
 	}
 	sess.supportMotionPending = supportMotionOnDescent
-	if pose.OnGround {
+	if pose.OnGround && s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
 	s.latchSyncBaseline(e)
