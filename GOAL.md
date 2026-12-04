@@ -525,6 +525,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   completion XP/loot/recipe/function rewards and unattached-resource command
   traversal are now pinned. Custom tick player predicates, exact JSON integer
   coercion and server-owned completion/criterion selectors have scoped coverage.
+  Cold reconnect restores completed Diamonds progress in the initial reset.
+  A fresh award still sends the toast-enabled update.
   Complete component schemas, pack ordering,
   ZIP/reload and custom loot overlays remain open. Scoreboard teams are
   implemented and parity-tested)
@@ -28101,3 +28103,29 @@ SHA-256 `01661ab77b910f85ad0aa83cfe637fb4e9a2999a64bcf0d50e711f6303255477`.
 The paired workload receipts are under
 `/workspace/mcgo-tools/fillbox-column-buffer-workloads.7Z3EAc/verified`, manifest
 SHA-256 `2eb909f93761fb282303d813a40e1f9a684303bdda2a0518950cef16ddb0a04c`.
+
+## Slice — restore advancements in the cold join reset (2026-12-04)
+
+- **Measured** The official client replayed the Diamonds toast after a
+  native restart. Java sent the saved completion, its definition and the
+  full visible tree in one reset. The reset had 22 definitions and progress
+  rows. The previous Go implementation sent an initial recipe reset and a
+  later toast-enabled delta containing the saved completion. The fresh
+  join and the first real award already agreed on both endpoints.
+- **Implemented** Build the returning player's advancement reset from its
+  saved progress with the existing visibility and encoder. Publish it
+  during the ordinary join burst after the inventory. Custom startup
+  definitions still use their runtime reset path.
+- **Pinned** `TestColdAdvancementToastParity` passed on both endpoints
+  under race. It pins exact saved identity and inventory, fresh grant,
+  the complete cold reset and its order, and the admitted frames that
+  follow the reset. Startup replacement and Configuration reentry passed.
+  The older Monster Hunter rejoin fixture stopped during zombie setup and
+  is tracked separately.
+
+The `896d3ae` observation is under
+`/workspace/mcgo-tools/cold-advancement-toast-observation.sm69j4/verified`,
+manifest SHA-256 `34f1cd0e3fbdb6f7a203b4e07145259e1c6214ec2b3464af6806c8a7cfa5ed57`.
+The `1649493` race receipts with the verified overlay are under
+`/workspace/mcgo-tools/cold-advancement-toast-strict.7JePRN/verified`, manifest
+SHA-256 `06cd2278740b191d213b45069f8018bfa029954eaadfd20efb33c08d3856cc72`.

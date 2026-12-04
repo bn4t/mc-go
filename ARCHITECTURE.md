@@ -259,6 +259,12 @@ views share player Tags. Advancement progress predicates reuse the locked
 server-owned completion/criterion matcher, including custom resources. Numeric
 fields retain exact JSON tokens where their
 codecs consume integers, separately from typed NBT conversion.
+The ordinary Play bootstrap rebuilds the returning player's visible tree
+from saved progress and sends one reset after the initial inventory update.
+The client uses that reset to populate its advancement screen and suppress
+toasts for saved completions. Later progression uses the existing live
+update path.
+
 Replacing either captured startup recipe advancement defers the first reset
 until runtime visibility/progress is derived; replacing crafting_table also
 suppresses its captured recipe unlock. Complete player-predicate evaluation

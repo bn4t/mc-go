@@ -335,6 +335,10 @@ their own progress and rewards. Advancement selector IDs default to
 `minecraft`. Selectors query custom advancement completion
 and criterion maps using that server's definitions; unknown IDs or criteria
 remain nonmatching.
+
+An ordinary reconnect restores advancement progress in one initial reset.
+New awards still display their advancement toasts.
+
 Registered startup file functions support `/schedule function` with append or
 replace and `/schedule clear`. Duration delimiters and trailing syntax are
 validated before function lookup, without creating events for rejected requests.

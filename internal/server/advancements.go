@@ -10,13 +10,9 @@ import (
 	"mc-go/internal/world"
 )
 
-// Advancement progress is only modelled for recipe advancements so far:
-// a grant fires the recipe's "has_the_recipe" criterion and the dirty
-// advancement flushes on the next player tick, mirroring vanilla's
-// PlayerAdvancements.flushDirty. Join state (the recipes/root and
-// crafting_table definitions plus the unlock_right_away criterion) is
-// what the static join blob already encodes, so it seeds the tracking
-// maps rather than re-sending anything.
+// Live advancement changes flush on the next player tick. The ordinary
+// fresh join uses the captured recipe baseline, and returning players
+// rebuild their initial tree from saved progress and current visibility.
 
 // recipeAdvIndex maps a data.Recipes index to its recipe advancement,
 // for the recipes that have one.
@@ -39,33 +35,31 @@ const (
 	advCraftingTable = "minecraft:recipes/decorations/crafting_table"
 )
 
-// initAdvancements seeds the join-time advancement state: the two defs
-// the join blob already synced plus the criteria it recorded.
-func (sess *Session) initAdvancements(joinMillis int64) {
+// initAdvancements seeds the player's progress and reports whether this
+// join needs a full sync for saved progress.
+func (sess *Session) initAdvancements(joinMillis int64) bool {
 	sess.advMu.Lock()
 	defer sess.advMu.Unlock()
-	sess.advSent = map[string]bool{advRecipesRoot: true, advCraftingTable: true}
-	sess.advCrits = map[string]map[string]int64{
-		advCraftingTable: {"unlock_right_away": joinMillis},
+
+	returning := len(sess.pendingAdv) > 0
+	override := sess.server != nil && sess.server.hasStartupAdvancementOverride()
+	sess.advReset = returning || override
+	sess.advSent = map[string]bool{}
+	sess.advCrits = map[string]map[string]int64{}
+	sess.advDone = map[string]bool{}
+	if !override {
+		// The built-in unlock_right_away criterion completes the
+		// crafting table advancement as soon as the player joins.
+		sess.advCrits[advCraftingTable] = map[string]int64{"unlock_right_away": joinMillis}
+		sess.advDone[advCraftingTable] = true
 	}
-	// unlock_right_away satisfies crafting_table's whole requirement
-	// group at join; a completed advancement stops reporting further
-	// criteria, which is why a later `give *` omits it from progress.
-	sess.advDone = map[string]bool{advCraftingTable: true}
-	sess.advReset = false
-	// A replaced startup definition must start from its own criteria, not the
-	// captured built-in unlock_right_away progress. Let normal trigger/visibility
-	// paths derive the first reset packet from the loaded registry.
-	if sess.server != nil && sess.server.hasStartupAdvancementOverride() {
-		sess.advSent = map[string]bool{}
-		sess.advCrits = map[string]map[string]int64{}
-		sess.advDone = map[string]bool{}
-		sess.advReset = true
+	if !sess.advReset {
+		// The captured fresh-join packet already includes these.
+		sess.advSent[advRecipesRoot] = true
+		sess.advSent[advCraftingTable] = true
 	}
-	// A returning player replays its saved progress through the first
-	// flush: every progressed advancement joins the dirty set so the
-	// packet carries its def (when unsent this session) and full
-	// criterion state — vanilla's rejoin sync is the same shape.
+
+	// Saved criteria supply the progress for the initial visible tree.
 	for id, a := range sess.pendingAdv {
 		if len(a.Criteria) > 0 {
 			if sess.advCrits[id] == nil {
@@ -87,6 +81,7 @@ func (sess *Session) initAdvancements(joinMillis int64) {
 		}
 	}
 	sess.pendingAdv = nil
+	return returning
 }
 
 // grantRecipeCriterion marks the recipe's "has_the_recipe" criterion
@@ -292,7 +287,7 @@ func (s *Server) fireEnterBlock(sess *Session) {
 // the order of the java.util containers vanilla builds them in, so the
 // emitted order is the HashMap/HashSet bucket order of the advancement
 // identifiers rather than grant order.
-func (s *Server) flushAdvancements(sess *Session) {
+func (s *Server) flushAdvancements(sess *Session) error {
 	sess.advMu.Lock()
 	// The minecraft:tick trigger re-obtains unlock_right_away every
 	// tick, so a revoke of crafting_table never sticks: the criterion
@@ -318,7 +313,7 @@ func (s *Server) flushAdvancements(sess *Session) {
 	}
 	if len(sess.advDirtyOrder) == 0 && !sess.advReset {
 		sess.advMu.Unlock()
-		return
+		return nil
 	}
 	crits := sess.advCrits
 	sent := sess.advSent
@@ -386,7 +381,7 @@ func (s *Server) flushAdvancements(sess *Session) {
 	javaHashOrder(removed, func(id string) string { return id })
 
 	var b protocol.Buffer
-	b.Bool(sess.advReset) // overridden startup definitions derive their first sync here
+	b.Bool(sess.advReset)
 	b.VarInt(int32(len(added)))
 	for _, id := range added {
 		def := data.AdvDefWire[id]
@@ -399,12 +394,12 @@ func (s *Server) flushAdvancements(sess *Session) {
 			profile, err := sess.javaProfile()
 			if err != nil {
 				sess.closeQueue()
-				return
+				return err
 			}
 			projected, err := profile.advancementDefinitionFrom776(def)
 			if err != nil {
 				sess.closeQueue()
-				return
+				return err
 			}
 			b.Raw(projected)
 			continue
@@ -443,12 +438,15 @@ func (s *Server) flushAdvancements(sess *Session) {
 		}
 	}
 	b.Bool(true) // showAdvancements
-	_ = sess.write(sess.ids().PlayUpdateAdvance, b.Bytes())
+	if err := sess.write(sess.ids().PlayUpdateAdvance, b.Bytes()); err != nil {
+		return err
+	}
 	sess.advReset = false
 
 	for _, id := range added {
 		sess.advSent[id] = true
 	}
+	return nil
 }
 
 // recipeAdvByID looks up recipe advancements by namespaced id.

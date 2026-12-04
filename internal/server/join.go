@@ -402,16 +402,19 @@ func buildAdvancements(nowMillis int64) []byte {
 	return b.Bytes()
 }
 
-// sendUpdateAdvancements syncs advancement progress. Fresh players get
-// the two recipe advancements (root plus crafting_table), with a live
-// award timestamp.
+// sendUpdateAdvancements publishes the initial advancement tree.
 func (s *Server) sendUpdateAdvancements(sess *Session) error {
 	now := time.Now().UnixMilli()
-	sess.initAdvancements(now)
+	returning := sess.initAdvancements(now)
 	if s.hasStartupAdvancementOverride() {
 		// The first player flush builds this server's definitions/progress and
 		// carries reset=true; never send the incompatible captured startup state.
 		return nil
+	}
+	if returning {
+		// Deliver saved completion as part of the reset so the client
+		// only shows toasts for advancements earned after joining.
+		return s.flushAdvancements(sess)
 	}
 	return sess.write(sess.ids().PlayUpdateAdvance, buildAdvancements(now))
 }
