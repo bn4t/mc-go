@@ -28314,6 +28314,12 @@ The `be2a68e` race comparison with the verified overlay is under
 `/workspace/mcgo-tools/terrain-load-movement-strict.UoWX4y/verified`,
 manifest SHA-256 `9fcc2305d7690118fb77911939fef5289401c8136c33c3de6782998ee1d58cc8`.
 
+The same candidate binary passed the loaded-player movement and teleport
+window controls for protocols 775 and 776. Both official servers passed
+their corresponding controls. The receipts are under
+`/workspace/mcgo-tools/terrain-load-live-window-controls.S1JM0N/verified`,
+manifest SHA-256 `dd0c901cede6b2afd6a28ca1f318a84033111df481501a9afdd0701cbb82163b`.
+
 ## Verification — jump credit on full and half blocks (2026-12-04)
 
 `TestJumpGroundStateObservation` recorded one jump on both endpoints from
