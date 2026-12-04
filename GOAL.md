@@ -27204,3 +27204,19 @@ SHA-256 `b2a4016d3ec3bfa92ec6830b67e9c43a6307db0498aa9b4abcb01493512fc14f`.
 The candidate with its owned production and test overlays is under
 `/workspace/mcgo-tools/supported-cold-motion-candidate.GppXpd/verified`, manifest
 SHA-256 `533416e66c3785c47ab6a2ac557ca9d602dc422d0d74e7e17de4f557834b1649`.
+
+## Verification — direct shard reads against native workloads (2026-12-04)
+
+The release executables used in the direct-read comparison each passed
+`TestCropGrowthParity` with profiling disabled. Across five sprints per Go
+variant, the median time to advance 101 ticks fell from 27.50 to 4.56 seconds.
+Each sprint retained the initial block-state checks and final crop outcomes.
+The direct-read candidate matched all 11 precipitation outcomes after both
+runtimes advanced 768 game ticks. With four moving clients on four cores,
+both advanced 400 game ticks in 20.01 seconds. Mean game-pass duration was
+0.7 ms on Go and 2.4 ms on Java, with p95 of 0.9 and 4.5 ms respectively in
+that run.
+
+The exact executable hashes, typed comparisons and cgroup receipts are under
+`/workspace/mcgo-tools/direct-read-native-controls.LGAbU2`, manifest SHA-256
+`eb3f91028dfbcd7062884a551402e288274dba4b1925a4e6bed3626d5c4ff455`.
