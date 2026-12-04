@@ -474,6 +474,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   held stack, sound before the block change and partly eaten controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
+  `TestTerrainLoadMovementParity` checks ordinary position and rotation
+  while Player Loaded is held and after both readiness paths.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -28284,3 +28286,28 @@ manifest SHA-256 `5bc93ed223a8ce6b920b2776480dd25c46ea41eac1525c6cd5fe84177c6cce
 The exact `157664a` race comparison with the verified overlay is under
 `/workspace/mcgo-tools/written-book-multi-source-candidate.NWH7Ge/verified`,
 manifest SHA-256 `7dafe3e437bafea0b5915debca6daaf710eeb8159241e8473c1c56dc70355752`.
+
+## Slice — gate ordinary movement on terrain readiness (2026-12-04)
+
+- **Measured** An admitted Java player withheld Player Loaded and sent a
+  valid position and rotation change. Java kept both values and sent no
+  corrective teleport. Go applied the requested pose. Both accepted the
+  same kinds of moves after a loaded report and after the grace passed at
+  fixed world age.
+- **Implemented** Reuse the existing terrain-readiness check in the Java
+  movement route after numeric validation. The owner applies movement once
+  the body reports loaded or reaches its admitted-frame threshold. The
+  26.1 listener has the same validation order and 60-frame grace in the
+  pinned classfile. The withheld-report wire comparison covers 26.2.
+- **Pinned** `TestTerrainLoadMovementParity` passed both endpoints under
+  race. Two owner receipts confirm the ignored pose during the quiet
+  window. Both readiness paths apply the requested position and rotation.
+  Seven movement, numeric validation, jump, reentry and interaction
+  controls passed in the same run.
+
+The `b6bd832` observation is under
+`/workspace/mcgo-tools/terrain-load-movement-observation.FjzrbY/verified`,
+manifest SHA-256 `daee9f3d775b8c1027b1006ef3af696e2c495ade5210fb4adac8b3a4fcab180f`.
+The `be2a68e` race comparison with the verified overlay is under
+`/workspace/mcgo-tools/terrain-load-movement-strict.UoWX4y/verified`,
+manifest SHA-256 `9fcc2305d7690118fb77911939fef5289401c8136c33c3de6782998ee1d58cc8`.

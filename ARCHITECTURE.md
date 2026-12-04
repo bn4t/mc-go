@@ -112,15 +112,15 @@ Java wall-gameplay ticks require both Play phase and committed active admission.
 Configuring, unadmitted and retired sessions do not accrue attack charge or
 advance digging, hunger, combat, eating or portal state. Transport keepalive
 and connection lifetime work retain their separate wall-clock behavior.
-The terrain-load interaction gate opens immediately on an empty Player Loaded
-report. The protocol 776 route rejects trailing data with a typed Play disconnect
-before changing the loaded flag.
-Client Tick End uses the same empty-body check before applying its
-movement-frame update.
-Otherwise it waits for 60 admitted player frames, including frames while
-world time is frozen. Air use, block use and digging share this check.
+Terrain readiness opens on an empty Player Loaded report or after 60
+admitted player frames, including frames while world time is frozen.
+Air use, block use, digging and ordinary player movement share this check.
+The movement route validates numeric fields before checking readiness.
+Protocol 776 rejects trailing data on Player Loaded with a typed Play
+disconnect before changing the loaded flag. Client Tick End uses the same
+empty-body check before applying its movement-frame update.
 A death-respawn replacement begins a fresh terrain-load grace. Its own
-loaded report and admitted frames control when it can interact.
+loaded report and admitted frames control readiness for the replacement body.
 Idle policy uses the same admitted Play pass and an independent monotonic
 activity clock. Accepted position changes, changed hotbar selections,
 successful unsigned commands and ordinary emitted chat refresh the clock.

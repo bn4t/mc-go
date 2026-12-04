@@ -566,9 +566,9 @@ type sendPkt struct {
 // The terrain-load grace follows admitted player frames during world freeze.
 const loadedGraceFrames = 60
 
-// interactionsOpen is used under simulation ownership. A closed gate drops
-// uses and digging before dispatch or acknowledgment.
-func (sess *Session) interactionsOpen() bool {
+// clientTerrainReady checks the Player Loaded report or the admitted frame
+// grace period. Its callers hold simulation ownership.
+func (sess *Session) clientTerrainReady() bool {
 	return sess.loaded.Load() || sess.terrainGraceFrames >= loadedGraceFrames
 }
 
