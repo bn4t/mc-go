@@ -369,11 +369,8 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		useAck()
 		return
 	}
-	// A noteblock's useWithoutItem cycles its note and plays it —
-	// NOTE_BLOCK_PLAY — when the held item doesn't consume the use.
-	// mc-go tunes only with an empty hand; held non-placeable items
-	// are a GOAL gap.
-	if blockUse && isNoteBlock(cur) && sess.heldStack().Empty() {
+	// The main-hand block interaction tunes before held-item placement.
+	if blockUse && isNoteBlock(cur) {
 		s.noteBlockUse(sess, d, clicked)
 		useAck()
 		return

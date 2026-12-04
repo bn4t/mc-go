@@ -2173,6 +2173,11 @@ and wildcard and fixed-holder scores become text. Later uses keep the
 first result. General selectors, NBT content and active-menu routing
 remain in progress.
 
+Main-hand note-block use reaches the block interaction before item placement.
+A successful tune wraps the note, keeps the held stack and advances the tuning
+statistic. The common secondary-use gate still applies when sneaking with
+an item. The playback packets remain a separate measured path.
+
 
 Spear use age advances on admitted player-use passes, including during world
 freeze, beginning at0 before increment. Remembered-contact cooldown remains on

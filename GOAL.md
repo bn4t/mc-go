@@ -428,6 +428,9 @@ the documentation in the same change as the behavior it describes.
   Held book tests pin first-open inventory order, literal and filtered pages,
   styled self selectors and scoreboard scores in both hands. General component
   resolution and active-menu slot routing remain partial.
+  Note-block tuning covers ordinary main-hand use with an empty hand,
+  stick and cobblestone, plus offhand and secondary-use controls.
+  Playback packet delivery remains open.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
       exhaustion drain + i-frames measured), starvation, void, death/
       respawn, item drops on death — eating/fall damage present; adventure
@@ -27351,3 +27354,16 @@ manifest SHA-256 `a84c456cf56bd3895b46b61b12ce93d412c1a3450353f6f6e2b4bd3245cab0
 The strict `29e6090` archive with its owned overlays is under
 `/workspace/mcgo-tools/written-book-resolve-strict.6iq6KD/verified`,
 manifest SHA-256 `0ac60ce975b239a452255c362f89be016f8ca8d80f95e92b1f6df7124751407b`.
+
+## Slice — tune a note block before using the held item (2026-12-04)
+
+- **Measured** On Java 26.2, a main-hand click wrapped note 24 to 0 and advanced `tune_noteblock` once with an empty hand, a stick or cobblestone. The held count and air above remained unchanged. Offhand stick and sneaking with a main-hand stick kept note 24 and the old statistic. Go already tuned with an empty hand, skipped the stick, and placed the cobblestone. For the successful harp clicks, Java also sent the sound and Block Event to the actor and nearby observer.
+- **Implemented** Dispatch tuning through the ordinary main-hand block interaction before held-item placement. Reuse the existing note update and statistic path with the common offhand and secondary-use gates. Playback delivery remains open.
+- **Pinned** All five lanes of `TestNoteBlockTuningParity` passed on both endpoints under race. Each checks the action acknowledgment, both held stacks, exact note and statistic, the untouched adjacent cell and the observer's state update. `TestAllayInteractParity` and `TestGiveOffhandPlacementParity` also passed. In the same run, the older `TestInteractionGateParity` missed Go's slow-join editor after a 3.5-second wall wait. The report and early-use controls passed.
+
+The successful observation at exact `9a54672` is under
+`/workspace/mcgo-tools/note-block-use-observation-flush.ZydWBX/verified`,
+manifest SHA-256 `51497386c91d31f0baf07b038e76b0c5033e70cc366ddb4c354afc1102c4b3e5`.
+The strict `29e6090` archive with its owned overlays and controls is under
+`/workspace/mcgo-tools/note-block-tuning-strict.Sq26mw/verified`,
+manifest SHA-256 `eeaef7de9caaa2ba05fd2878d2caba8f463bfd57484da09e5e3f3b3bff217d54`.

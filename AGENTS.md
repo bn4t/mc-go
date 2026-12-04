@@ -74,6 +74,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   For held-item tests, complete Play admission and observe the installed
   inventory slot. A silent use control needs the exact action acknowledgment
   and a following owner receipt while the packet capture remains active.
+  An observed block-state change can arrive as a single-block or section
+  update. Verify column residency and capture both formats through an
+  observed world-tick boundary.
   A command reply does not prove an earlier editor packet has been applied.
   Keep capture active across barriers; do not drain away the spawn/update
   packets that establish a later assertion's preconditions. Decode spawn LpVec3

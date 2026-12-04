@@ -74,6 +74,9 @@ block-entity update coalescing, moving-piston collision timing and measured
 dropped-item pushes, retracting source-base ejection of NoGravity armor stands
 and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
+Ordinary main-hand use tunes a note block before held-item placement.
+The tuning comparison covers an empty hand, a stick, a placeable block,
+and the offhand and sneak controls. Note playback remains in progress.
 Opening a written book resolves its literal pages, self selectors and
 tested scoreboard references on first use in either hand. The held-slot
 update precedes the book screen. Wider component resolution remains in progress.
