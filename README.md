@@ -90,8 +90,9 @@ player can take its first bite, which drops the candle and leaves bitten cake.
 Ordinary cake advances by one slice and disappears after the last bite.
 Opening a written book resolves literal content, tested player selectors,
 scoreboard references and supported NBT text on first use. NBT sources include
-command storage, the opening player and existing chests at absolute or relative
-positions. Player selectors preserve team-decorated names and custom separators.
+command storage, the opening player, a single selected entity and existing
+chests at absolute or relative positions. Player selectors preserve
+team-decorated names and custom separators.
 Successful resolution sends the held-slot update before the book screen.
 With a chest menu open, the selected hotbar book updates that menu's slot.
 An oversized expansion keeps the original pages and refreshes the slot after opening.

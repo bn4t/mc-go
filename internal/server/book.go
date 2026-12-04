@@ -314,8 +314,9 @@ func mergeBookPageDisplay(authored, display map[string]any) map[string]any {
 // indefinitely. Ordinary authored component nesting uses the existing parser.
 const maxBookNBTDepth = 32
 
-// bookNBTSource reads the opener's live save data, command storage, or a
-// chest with existing storage in the opener's dimension.
+// bookNBTSource reads live entity save data, command storage, or a chest
+// with existing storage in the opener's dimension. A valid empty entity
+// selection succeeds with no source.
 func (s *Server) bookNBTSource(sess *Session, node map[string]any) (map[string]any, bool) {
 	if id, ok := node["storage"].(string); ok {
 		return s.storageRead(id), true
@@ -323,8 +324,22 @@ func (s *Server) bookNBTSource(sess *Session, node map[string]any) (map[string]a
 	if sess == nil {
 		return nil, false
 	}
-	if node["entity"] == "@s" {
-		return playerSaveMap(sess, s.gameTime(), s.entities), true
+	if selector, ok := node["entity"].(string); ok {
+		if selector == "@s" {
+			return playerSaveMap(sess, s.gameTime(), s.entities), true
+		}
+		spec, failure := parseSelector(selector, 0)
+		if failure != nil || spec.variable != 'e' {
+			return nil, false
+		}
+		targets, failure := s.matchDataEntities(sess, spec, false, sess.dimension(), true)
+		if failure != nil || len(targets) > 1 {
+			return nil, false
+		}
+		if len(targets) == 0 {
+			return nil, true
+		}
+		return targets[0].saveMap(s.gameTime(), s.entities).m, true
 	}
 	block, ok := node["block"].(string)
 	if !ok {
@@ -362,6 +377,9 @@ func (s *Server) bookNBTDisplay(sess *Session, node map[string]any, depth int) (
 	source, ok := s.bookNBTSource(sess, node)
 	if !ok {
 		return nil, false
+	}
+	if source == nil {
+		return map[string]any{"text": ""}, true
 	}
 	value, found := nbtGet(source, steps)
 	var values []any

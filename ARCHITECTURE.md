@@ -2204,13 +2204,16 @@ Wildcard and fixed-holder scores become text. Command-storage text supports
 typed formatting, interpreted compounds and terminal list selection with an
 authored separator. The same path reader and typed formatter handle the opener's
 live `@s` save data and existing chests at absolute or player-relative positions.
+An `@e` source can read one matching entity's live typed save data. A valid
+selection with no matches produces empty text.
 These reads leave command storage and unopened chest loot intact. Successful
 resolution advances the inventory state once before Open Book. If any
 resolved page exceeds 32,767 UTF-16 units in compact JSON, the server keeps
 all original pages and sets the resolved flag. The player pass refreshes
 that slot after Open Book. Later uses keep the first result. With a chest
 menu open, a selected hotbar book updates the matching slot and advances
-that menu's state. Other menus, entity selectors and block sources remain open.
+that menu's state. Other menus, multi-entity selections and block sources
+remain open.
 
 A physically placed lectern book resolves against a source without a player.
 Fixed-holder scores are captured at placement. A self selector or wildcard

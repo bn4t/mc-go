@@ -433,6 +433,7 @@ the documentation in the same change as the behavior it describes.
   have typed page and source-preservation controls. An active chest uses
   its mirrored hotbar slot and state. Other entity selectors, block entities
   and menus remain partial.
+  Entity NBT selection covers one tagged mob and a valid empty result.
   Physical lectern placement covers neutral self and wildcard resolution,
   fixed scores and unchanged resolved pages on another player's read.
   The lectern menu covers its one book slot, initial state, silent quick move,
@@ -27865,3 +27866,16 @@ and take-button tests also passed under race in the same archive.
 The receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.3jcMbc/verified`, manifest
 SHA-256 `33f109f7f19037ffba5faf19e273c4d8ec562eccd26ec0bd9c10cd3483405b02`.
+
+## Slice — resolve a selected mob's NBT in written books (2026-12-04)
+
+- **Measured** Java selected the nearer of two tagged pigs and formatted its typed Float health as gold `3.25` followed by a red `f`. A valid selector with no matches produced empty text. Both filtered literal pages survived. The held slot updated once before Open Book, and both pigs retained their typed position and health. The Go baseline kept the unresolved pages.
+- **Implemented** Use the existing selector and live entity save map for an `@e` source with one match. Use the shared empty text output for a valid empty selection and the existing typed formatter for the matching value.
+- **Pinned** `TestWrittenBookMobSourceParity` passed on both endpoints under race. The test checks independent source tags, exact typed pages, slot order and fixed world age. Existing player and chest sources, command storage and neutral lectern resolution also passed. Multi-entity NBT selection remains open.
+
+The `877ad19` observation is under
+`/workspace/mcgo-tools/book-cake-skull-observations.dDANux/verified`,
+manifest SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbcd2`.
+The strict `90625ca` archive with the verified overlays is under
+`/workspace/mcgo-tools/written-book-mob-source-strict.Yxv3Bw/verified`, manifest
+SHA-256 `ffc254d76da4a1a7566854a5d397a5c2ea98c326b3d8be880bf791962e96e7df`.
