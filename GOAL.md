@@ -28905,3 +28905,18 @@ The strict `8c407f9` archive with the verified overlay is under
 `/workspace/mcgo-tools/recipe-window-zero-parity.elkkMF/verified`,
 manifest SHA-256
 `797dcf91eeb00dac0744dcb11dd5f57f33e9f85ff35ce2c112314e1fdf341cae`.
+
+## Verification — flat native save capture phases (2026-12-04)
+
+The mixed 775/776 save probe reopened 64 flat-world columns per save.
+The trace counted 24 MiB of captured block states per save. On one
+core, `FillBox` took a median 163.1 ms and accounted for 97% of the
+capture. On four cores it took 63.7 ms and accounted for 88%.
+The selected columns needed no terrain provider reads.
+
+The traced and untraced runs at both core settings completed twelve
+saves and matched all three generations' normalized region digests.
+The `8312fb8` archive, trace overlay, raw measurements and readbacks
+are under `/workspace/mcgo-tools/native-save-capture-breakdown.j90FVg/verified`,
+manifest SHA-256
+`f68a343015776fa6134de9e16ef4d9a9a65977c578cf50bbcb2041ea8efeebaf`.
