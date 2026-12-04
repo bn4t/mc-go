@@ -56,6 +56,8 @@ in the relevant row or progress entry.
 The official graphical Java 26.2 client completed an offline loopback join
 and a cold reconnect to the same native world at `896d3ae`. The graphical
 verification entry below records the restored block and inventory witnesses.
+The `ec0c6da` run also witnessed the first Diamonds toast and its absence
+after reconnect, with the saved advancement still present.
 
 ## Runtime verification
 
@@ -28188,3 +28190,20 @@ manifest SHA-256 `2716c881d8b9039265970573f848d3f656cec8b1511673906285544ea24d14
 The repaired fixture receipts are under
 `/workspace/mcgo-tools/sculk-calibrated-legacy-repair.fxU8So/verified`, manifest
 SHA-256 `34dff174fb289d1b9e27d0cf1f39471dd29274465479f1c534c8129b95167ea8`.
+
+## Verification — graphical advancement restore (2026-12-04)
+
+The official Java 26.2 client displayed the Diamonds toast after its first
+award on the immutable `ec0c6da` build. After flushing the native save and
+restarting both processes, the same offline profile joined the saved world.
+Both rendered frames show the gold wall and the selected stack of seven
+diamonds. The cold frame contains no repeated Diamonds toast, and the saved
+advancement JSON retains the completed diamond criterion.
+
+The graphical receipts are under
+`/workspace/mcgo-tools/graphical-client-availability.mwe4r7/advancement-reset-regression/verified`,
+manifest SHA-256 `3faf7deccb581932d946ab526435cf56d1894db44705438075cfe04283260783`.
+The standalone `TestColdAdvancementToastParity` rerun passed both endpoints
+under race. Its receipts are under
+`/workspace/mcgo-tools/cold-advancement-toast-focused.bqgfzz/verified`,
+manifest SHA-256 `c3bd563a0d6f799de75705f4f77b6dd64c82caae5631e59025786005ae9669c0`.
