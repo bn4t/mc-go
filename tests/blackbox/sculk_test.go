@@ -199,35 +199,101 @@ func TestSculkSensorParity(t *testing.T) {
 		}
 		sprint(pw, sink, 45)
 
-		// Leg C — calibrated back-signal: the powered sensor's back
-		// lever reads 15, so freq 7 is gated out while the free
-		// sensor accepts it; freq 15 (entity_die via /kill) passes
-		// the powered gate.
-		sendCommand(t, pw, "damage @e[type=minecraft:sheep,x=48,y=-60,z=30,distance=..1.5,limit=1] 1")
-		sprint(pw, sink, 8)
+		// Leg C — a calibrated sensor stays active for only ten world
+		// ticks. Freeze between reads so command sampling cannot run down
+		// the active window while checking the back-signal gate.
+		calibratedSerial := 0
+		calibratedCommand := func(command string) []string {
+			calibratedSerial++
+			marker := fmt.Sprintf("ZSCalibratedEnd%d", calibratedSerial)
+			sendCommand(t, pw, command)
+			sendCommand(t, pw, "say "+marker)
+			return waitForExactSayBB(t, sink, marker, 8*time.Second)
+		}
+		calibratedReply := func(command, want string) {
+			if !sawKey(calibratedCommand(command), want) {
+				t.Fatalf("%s: %q did not produce %s", addr, command, want)
+			}
+		}
+		calibratedAge := func() int64 {
+			return sustainedClock(t, pw, sink)
+		}
+		calibratedStep := func(before, ticks int64) int64 {
+			calibratedReply(fmt.Sprintf("tick step %d", ticks), "commands.tick.step.success")
+			want := before + ticks
+			deadline := time.Now().Add(15 * time.Second)
+			for time.Now().Before(deadline) {
+				if after := calibratedAge(); after >= want {
+					if after != want {
+						t.Fatalf("%s: calibrated step advanced %d ticks, want %d", addr, after-before, ticks)
+					}
+					t.Logf("%s calibrated step %d to %d", addr, before, after)
+					return after
+				}
+			}
+			t.Fatalf("%s: calibrated step did not reach game time %d", addr, want)
+			return 0
+		}
+		calibratedCondition := func(condition string) bool {
+			token := fmt.Sprintf("ZSCalibratedState%d", calibratedSerial)
+			lines := calibratedCommand("execute " + condition + " run say " + token)
+			return structureSaidBB(lines, token)
+		}
+		calibratedProbes := func() {
+			for _, p := range probes[pIdx:] {
+				nextIdx()
+				hit := "hit"
+				if !calibratedCondition("if block " + p.spec) {
+					hit = "miss"
+					t.Errorf("%s: frozen calibrated probe %s did not match %s", addr, p.name, p.spec)
+				}
+				out = append(out, fmt.Sprintf("%s: %s", p.name, hit))
+			}
+		}
+
+		const calibratedIdle = "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]"
+		const bothCalibratedIdle = "if block 50 -60 30 " + calibratedIdle + " if block 50 -60 34 " + calibratedIdle
+		calibratedReply("tick freeze", "commands.tick.status.frozen")
+		age := calibratedAge()
+		if !calibratedCondition(bothCalibratedIdle + " if block 50 -60 31 minecraft:lever[face=floor,powered=true]") {
+			t.Fatalf("%s: calibrated sensors or back lever were not in their starting states", addr)
+		}
+		calibratedReply("damage @e[type=minecraft:sheep,x=48,y=-60,z=30,distance=..1.5,limit=1] 1", "commands.damage.success")
+		if got := calibratedAge(); got != age {
+			t.Fatalf("%s: damage advanced frozen age %d to %d", addr, age, got)
+		}
+		age = calibratedStep(age, 6)
 		probes = append(probes,
 			struct{ name, spec string }{"powered cal rejects freq7", "50 -60 30 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive]"},
 			struct{ name, spec string }{"free cal power 11", "50 -60 34 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active,power=11]"},
 		)
-		for _, p := range probes[pIdx:] {
-			i := nextIdx()
-			out = append(out, fmt.Sprintf("%s: %s", p.name, blockProbe(pw, sink, p.spec, i)))
+		calibratedProbes()
+
+		calibratedReply("kill @e[type=minecraft:sheep,x=48,y=-60,z=30,distance=..1.5]", "commands.kill.success.single")
+		if got := calibratedAge(); got != age {
+			t.Fatalf("%s: kill advanced frozen age %d to %d", addr, age, got)
 		}
-		sendCommand(t, pw, "kill @e[type=minecraft:sheep,x=48,y=-60,z=30,distance=..1.5]")
-		sprint(pw, sink, 8)
+		age = calibratedStep(age, 4)
 		probes = append(probes,
 			struct{ name, spec string }{"powered cal accepts freq15", "50 -60 30 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active,power=14]"},
-			struct{ name, spec string }{"free cal still busy", "50 -60 34 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active]"},
+			struct{ name, spec string }{"free cal still busy", "50 -60 34 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active,power=11]"},
 		)
-		for _, p := range probes[pIdx:] {
-			i := nextIdx()
-			out = append(out, fmt.Sprintf("%s: %s", p.name, blockProbe(pw, sink, p.spec, i)))
+		calibratedProbes()
+
+		age = calibratedStep(age, 45)
+		if !calibratedCondition(bothCalibratedIdle) {
+			t.Errorf("%s: calibrated sensors did not return to inactive with power zero", addr)
 		}
-		sprint(pw, sink, 45)
-		out = append(out, fmt.Sprintf("powered cal last freq: %g",
-			dataGetBlock(sink, pw, "50 -60 30", "last_vibration_frequency")))
-		out = append(out, fmt.Sprintf("free cal last freq: %g",
-			dataGetBlock(sink, pw, "50 -60 34", "last_vibration_frequency")))
+		poweredFreq := dataGetBlock(sink, pw, "50 -60 30", "last_vibration_frequency")
+		freeFreq := dataGetBlock(sink, pw, "50 -60 34", "last_vibration_frequency")
+		if poweredFreq != 15 || freeFreq != 7 {
+			t.Errorf("%s: settled calibrated frequencies powered=%g free=%g, want 15 and 7", addr, poweredFreq, freeFreq)
+		}
+		out = append(out, fmt.Sprintf("powered cal last freq: %g", poweredFreq), fmt.Sprintf("free cal last freq: %g", freeFreq))
+		if got := calibratedAge(); got != age {
+			t.Fatalf("%s: calibrated reads advanced frozen age %d to %d", addr, age, got)
+		}
+		calibratedReply("tick unfreeze", "commands.tick.status.running")
 
 		// Leg R — amethyst resonance: an activated sensor re-emits
 		// resonate_<freq> at each adjacent vibration_resonators

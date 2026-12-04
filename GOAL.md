@@ -28166,3 +28166,25 @@ manifest SHA-256 `d16e057d3eae45d790175c04954a6cd0e705cf1c7fc6edad523553d3ced94`
 The `2421973` race comparison with the verified overlay is under
 `/workspace/mcgo-tools/boat-cake-collision-strict.vvruA4/verified`, manifest
 SHA-256 `dff2cc370b1cd6b6b0f44b5ac024c237fd9f7b82561981083bef3fdc35c55391`.
+
+## Verification — sample calibrated Sculk during admitted ticks (2026-12-04)
+
+The calibrated Sculk check originally sampled a ten-tick active phase
+after asynchronous sprint commands. The same two misses reproduced with
+unchanged production. A frozen comparison showed the expected active
+power on both endpoints, followed by cooling and the latched frequencies.
+
+The original `TestSculkSensorParity` now verifies its initial block and
+lever states, advances exactly six and four world ticks around the two
+events, and checks active power before stepping to the settled phase.
+The powered sensor settles at frequency 15 and the free sensor at 7.
+The repaired fixture, `TestAllayNoteMemoryParity` and
+`TestNoteBlockRedstoneParity` passed on both endpoints under race, with
+unchanged production at `9a9f0a2`.
+
+The `d1cfb67` frozen observation is under
+`/workspace/mcgo-tools/calibrated-sculk-frozen-phase-observation.Ai6rg9/verified`,
+manifest SHA-256 `2716c881d8b9039265970573f848d3f656cec8b1511673906285544ea24d14fe`.
+The repaired fixture receipts are under
+`/workspace/mcgo-tools/sculk-calibrated-legacy-repair.fxU8So/verified`, manifest
+SHA-256 `34dff174fb289d1b9e27d0cf1f39471dd29274465479f1c534c8129b95167ea8`.
