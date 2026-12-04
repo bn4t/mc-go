@@ -27945,3 +27945,20 @@ manifest SHA-256 `b99435dd0ee368320ca771b982d15530733f553a4fe2d8e1307c0e4e4a7e9c
 The strict `2409996` archive with the verified overlay is under
 `/workspace/mcgo-tools/stale-chest-collect-focused.gJVXIz/verified`, manifest
 SHA-256 `11b3ae34450712f860788eb26c14e86889f0a4ce2e4277955799c082de9f3f80`.
+
+## Measurement — direct writes from bulk-read workers (2026-12-04)
+
+The `896d3ae` experiment let each shard fill its columns in the caller's
+buffer. All eight focused world tests passed three times under race on both
+variants. Four paired runs at one and four cores used the same fixtures and
+reversed variant order on even rounds.
+
+Four-core single-chunk reads from the warm provider used 13,264 B/op instead
+of 297,524 B/op, and median elapsed time rose from 371 to 721 microseconds.
+Four-chunk reads improved from 2.14 to 1.73 milliseconds. The parallel
+single-chunk fixture improved from 681 to 589 microseconds. The single-chunk
+provider result favored keeping the current bulk-read path.
+
+The exact archive, commands and per-run measurements are under
+`/workspace/mcgo-tools/fillbox-direct-micro.BY68Us/verified`, manifest
+SHA-256 `75c33bfad0ad057424e3b55c9d5313842b6b1588fd9f3197e00374923cef3bec`.
