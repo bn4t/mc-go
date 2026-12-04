@@ -81,6 +81,8 @@ harp, bass and skeleton sounds, with glass obstruction and a frozen world step.
 A redstone rise preserves the note and tuning stat and queues playback when
 the instrument and cover permit it.
 Stored custom head sounds remain open.
+Either empty hand can extinguish a lit candle while preserving the stack's
+candle count. An occupied hand retains its usual item interaction.
 Opening a written book resolves literal content, tested player selectors,
 scoreboard references and command-storage text on first use. Player selectors
 preserve team-decorated display names and custom separators. Successful

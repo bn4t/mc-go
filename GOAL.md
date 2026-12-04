@@ -435,6 +435,7 @@ the documentation in the same change as the behavior it describes.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
   with glass obstruction. Stored custom head sounds remain open.
+  Regular candle extinguishing has main-hand, offhand and placement controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
@@ -27541,3 +27542,16 @@ SHA-256 `8835221109bb04e9632f81432622b69f6e74960ed4ca6a28bfcb69fba45beff3`.
 The corrected strict retry is under
 `/workspace/mcgo-tools/written-book-storage-retry.cU0TdS/verified`, manifest
 SHA-256 `2ab6b303ed97dc41563b9988f1da085ff7145154ce7ca0fc11ea4e34e4211a50`.
+
+## Slice — extinguish regular candles with the requested empty hand (2026-12-04)
+
+- **Measured** On Java 26.2, either empty-hand packet extinguished a lit two-candle stack. Both nearby clients received one centered candle sound before the changed state, with source 4 and volume and pitch 1. An unlit candle and a held stick stayed unchanged. Cobblestone retained ordinary placement and use cost. Go's baseline missed both empty-hand extinguishes.
+- **Implemented** Check the requested hand through the normal block interaction. Preserve the player build ability gate, update only the lit property and use the shared sound and block-change event paths. Occupied hands continue into existing item-on-block dispatch.
+- **Pinned** `TestCandleUseParity` passed all five cases against both endpoints under race. It pins the exact acknowledgment, both held stacks, resulting block states, sound body and packet order on the actor and observer streams. The offhand placement and note-block tuning controls also passed.
+
+The observation at exact `3b45638` is under
+`/workspace/mcgo-tools/candle-use-observation.kyeKYH/verified`, manifest
+SHA-256 `bb072e2618cb727a951e65cacd3329b5e950df44771d755396fdb92ca9942045`.
+The strict `0efcd76` archive with its owned overlays is under
+`/workspace/mcgo-tools/candle-use-strict.zeWTak/verified`, manifest
+SHA-256 `5bda7df399e61a4c1dd5f66cd9692c57c683224286e93f434d74e185b89d1572`.

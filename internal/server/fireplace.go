@@ -29,6 +29,32 @@ const (
 	sndFireChargeUse int32 = 626 // item.firecharge.use
 )
 
+// extinguishCandleInHand handles the ordinary block use of a lit candle.
+// The packet's hand must be empty. Occupied hands keep their item-on-block
+// behavior, including ordinary placement.
+func (s *Server) extinguishCandleInHand(sess *Session, d *dimension, pos world.Pos, state world.Block, hand int32) bool {
+	if !propIs(state, "lit", "true") {
+		return false
+	}
+	name, _ := world.StateOwner(state)
+	if !blockTagHas("candles", strings.TrimPrefix(name, "minecraft:")) {
+		return false
+	}
+	held, _ := sess.stackForHand(hand)
+	mode := sess.mode()
+	if !held.Empty() || mode == GameModeAdventure || mode == GameModeSpectator {
+		return false
+	}
+	unlit, ok := world.WithProperty(state, "lit", "false")
+	if !ok {
+		return false
+	}
+	s.blockSoundAt(d, pos, "block.candle.extinguish", 1, 1)
+	s.setNaturalBlock(d, pos, unlit)
+	s.emitGameEvent(d, "block_change", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, "")
+	return true
+}
+
 // fireIgnitableClick is CampfireBlock.canLight / CandleBlock.canLight /
 // CandleCakeBlock.canLight folded: the tag gate plus the unlit /
 // unwaterlogged conditions each bakes in.

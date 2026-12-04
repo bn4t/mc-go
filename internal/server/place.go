@@ -351,6 +351,10 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	mainStack, _ := sess.stackForHand(0)
 	offStack, _ := sess.stackForHand(1)
 	blockItemUse := !(sess.sneaking && (!mainStack.Empty() || !offStack.Empty()))
+	if blockItemUse && s.extinguishCandleInHand(sess, d, clicked, cur, hand) {
+		useAck()
+		return
+	}
 	// Default empty-hand interactions run only for the main hand. Explicit
 	// hand-aware block item interactions retain their separate path below.
 	blockUse := blockItemUse && hand == 0

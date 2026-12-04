@@ -2197,6 +2197,11 @@ playback uses a fixed pitch. Redstone updates the powered flag on each edge
 and queues playback only on a rise. The same obstruction rule applies.
 Custom head sounds and redstone-driven Allay hearing remain open.
 
+Regular candles extinguish on an empty requested hand when the player can
+build. The server emits the centered block sound, clears the lit property
+and emits the actor-bound block-change event. Candle count and other state
+properties survive, and held placeable items keep the placement path.
+
 
 Spear use age advances on admitted player-use passes, including during world
 freeze, beginning at0 before increment. Remembered-contact cooldown remains on
