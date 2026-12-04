@@ -2,7 +2,6 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -32,9 +31,7 @@ func (s *Server) handleUnexpectedConfigurationAcknowledgment(sess *Session, pack
 }
 
 func malformedConfigurationAcknowledgmentReason(extra int) string {
-	return fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet "+
-		"play/serverbound/minecraft:configuration_acknowledged (ServerboundConfigurationAcknowledgedPacket) "+
-		"was larger than I expected, found %d bytes extra whilst reading packet serverbound/minecraft:configuration_acknowledged", extra)
+	return playPacketTrailingDataReason("configuration_acknowledged", "ServerboundConfigurationAcknowledgedPacket", extra)
 }
 
 // BeginJavaReconfiguration starts an operator-controlled 26.2 Configuration

@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -14,6 +15,13 @@ import (
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
+
+// playPacketTrailingDataReason describes a Play packet whose body exceeds its codec.
+func playPacketTrailingDataReason(packet, class string, extra int) string {
+	name := "serverbound/minecraft:" + packet
+	return fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: Packet "+
+		"play/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s", name, class, extra, name)
+}
 
 // handlePlay runs the Play stage: Join Game + Synchronize Player
 // Position + spawn chunks, then holds the connection open.

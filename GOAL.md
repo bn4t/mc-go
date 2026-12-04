@@ -438,6 +438,8 @@ the documentation in the same change as the behavior it describes.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
+  Protocol 776 Player Loaded validates the empty body before opening the gate.
+  The trailing-byte control checks the typed Play disconnect and peer closure.
   Ordinary same-dimension death replacement repeats those controls with
   an independently verified fresh body and destination chunk.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
@@ -27612,3 +27614,16 @@ pages and their size boundary, and fresh death-respawn interaction grace.
 The receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.IjJbyg/verified`, manifest
 SHA-256 `8abf879882589feab8e20f30e31a05da992678e09cc1b35ce9dd25006de5c367`.
+
+## Slice — validate the Player Loaded packet body (2026-12-04)
+
+- **Measured** Both endpoints kept the session open after an empty report. A one-byte body caused Java to send the typed `disconnect.genericReason` with the packet and codec names, then close Play. The Go baseline still served the following owner command.
+- **Implemented** Check for trailing data in the protocol 776 route before opening the terrain-load gate. Share the decoder reason formatter with the existing Configuration Acknowledged checks. Protocol 775 retains its previous handling.
+- **Pinned** `TestPlayerLoadedBodyParity` passed on both endpoints under race with an owner receipt for the empty case and the exact typed disconnect followed by peer closure for the trailing byte. Frozen interaction grace and pending and unsolicited configuration acknowledgments also passed.
+
+The `a2811a6` observation is under
+`/workspace/mcgo-tools/player-loaded-body-observation.HzbbrL/verified`, manifest
+SHA-256 `d73d962e943631bacaf9064a5d9f1c0d01b3c1c685352025d818e437a7eccb29`.
+The `f2ef6e9` archive with the verified overlays is under
+`/workspace/mcgo-tools/player-loaded-body-strict.huTKF0/verified`, manifest
+SHA-256 `4305a72cdfeb72d4970d8d03f369691e116318ab3d545a398062fc63eb77f914`.

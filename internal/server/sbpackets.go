@@ -573,9 +573,14 @@ func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 	readResourcePackAction(p.Data)
 }
 
-// handlePlayerLoaded opens the current body's terrain-load interaction gate.
-// Java 26.2 requires an empty body. This route's body validation remains open.
+// handlePlayerLoaded opens the body's terrain-load interaction gate after
+// validating the empty-body packet.
 func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
+	if extra := len(p.Data); extra != 0 && sess.ver.Protocol == ProtocolVersion {
+		reason := playPacketTrailingDataReason("player_loaded", "ServerboundPlayerLoadedPacket", extra)
+		s.disconnectPlayOwned(sess, translatable("disconnect.genericReason", reason), "trailing player_loaded data")
+		return
+	}
 	sess.loaded.Store(true)
 }
 

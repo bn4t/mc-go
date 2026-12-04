@@ -108,7 +108,9 @@ airborne. Fluid transitions and exact randomized jump delays remain unverified.
 Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
 The terrain-load interaction grace now follows admitted player frames
-during world freeze. A Player Loaded report opens it immediately.
+during world freeze. An empty Player Loaded report opens it immediately.
+Protocol 776 closes the connection with a typed Play disconnect if the
+report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
