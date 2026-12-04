@@ -1,6 +1,7 @@
 package server
 
 import (
+	"strconv"
 	"strings"
 
 	"mc-go/internal/world"
@@ -26,24 +27,50 @@ func (s *Server) useCandleCake(sess *Session, d *dimension, pos world.Pos, state
 	if held.Empty() && hitY > 0.5 && propIs(state, "lit", "true") {
 		return s.extinguishCandleAt(sess, d, pos, state)
 	}
-	if hand != 0 || (sess.food >= defaultFood && mode != GameModeCreative) {
+	if hand != 0 || !s.eatCakeSlice(sess, d, pos, 0) {
 		return false
 	}
-	next, ok := world.BlockStateOf("cake", map[string]string{"bites": "1"})
-	if !ok {
-		return false
-	}
-
-	sess.addCustomStat("eat_cake_slice", 1)
-	sess.addFood(2, 0.4)
-	s.emitGameEvent(d, "eat", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, "")
-	s.setNaturalBlock(d, pos, next)
 	// Pair the dropped item while the world update is still queued and
 	// before the action sends the owner's prediction corrections.
 	if s.gameRuleBool("minecraft:block_drops") {
 		if id, ok := world.ItemID(candleName); ok {
 			s.spawnItemDrop(d.name, pos, ItemStack{ID: id, Count: 1})
 		}
+	}
+	return true
+}
+
+// usePlainCake leaves the separate fresh-cake candle item interaction
+// available and handles the ordinary main-hand bite.
+func (s *Server) usePlainCake(sess *Session, d *dimension, pos world.Pos, state world.Block, held ItemStack) bool {
+	bites := propInt(state, "bites")
+	if bites == 0 && !held.Empty() && itemTagHas("candles", world.ItemNames[held.ID]) {
+		return false
+	}
+	return s.eatCakeSlice(sess, d, pos, bites)
+}
+
+func (s *Server) eatCakeSlice(sess *Session, d *dimension, pos world.Pos, bites int) bool {
+	mode := sess.mode()
+	if sess.dead || mode == GameModeSpectator || (sess.food >= defaultFood && mode != GameModeCreative) {
+		return false
+	}
+	next := world.Air
+	if bites < 6 {
+		var ok bool
+		next, ok = world.BlockStateOf("cake", map[string]string{"bites": strconv.Itoa(bites + 1)})
+		if !ok {
+			return false
+		}
+	}
+
+	sess.addCustomStat("eat_cake_slice", 1)
+	sess.addFood(2, 0.4)
+	x, y, z := float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5
+	s.emitGameEvent(d, "eat", x, y, z, sess, "")
+	s.setNaturalBlock(d, pos, next)
+	if next == world.Air {
+		s.emitGameEvent(d, "block_destroy", x, y, z, sess, "")
 	}
 	return true
 }

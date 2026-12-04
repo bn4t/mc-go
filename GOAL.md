@@ -445,6 +445,8 @@ the documentation in the same change as the behavior it describes.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   Candle cake checks cover upper empty-hand extinguishing, first bites with
   held items, hunger, the dropped candle and tracked block updates.
+  Ordinary cake checks cover full hunger, first, middle and last bites,
+  food and slice statistics, held stacks and the absence of a cake drop.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
@@ -27749,3 +27751,16 @@ SHA-256 `f86be739d3801e5432f225664a6570b8d5e8ec3b118340075f3ef3fb5c65ee31`.
 The strict `733b69e` archive with its verified overlays is under
 `/workspace/mcgo-tools/lectern-menu-shape-retry.Ks3dAW/verified`, manifest
 SHA-256 `0b859af38dd3dea52a7a1b4c979fea9eacff162643831002c806dc67dfa76735`.
+
+## Slice — advance ordinary cake through its last bite (2026-12-04)
+
+- **Measured** Java left a partly eaten cake intact at full food. Hungry players advanced the first and middle bites, or removed the last bite to air. Every bite added two food and 0.4 saturation, advanced the slice statistic and preserved both hands. No cake item appeared. The Go baseline left the cake untouched and placed the held cobblestone in the last-bite lane.
+- **Implemented** Share the cake bite's food, statistic and event path with candle cake. Advance the ordinary bite count or remove the final block, preserving the held-item route for candle attachment.
+- **Pinned** `TestCakeProgressionParity` passed all four lanes on both endpoints under race, including action acknowledgments, food receipts and both streams' block updates. The candle-cake control also passed. Collision geometry and candle attachment remain open.
+
+The `64af03f` observation is under
+`/workspace/mcgo-tools/placed-head-and-cake-observations.Lginbm/verified`,
+manifest SHA-256 `b845829b8b7f2e2e24cb030f01e26ebfd52163ea38ecbffee9080b312b5187e7`.
+The strict `317e9e8` archive with the verified overlays is under
+`/workspace/mcgo-tools/ordinary-cake-strict.TYxmN9/verified`, manifest SHA-256
+`d885cacdbb1277119549d096f00030f7e17cbb6363c7b7ed62b578e269efdd24`.
