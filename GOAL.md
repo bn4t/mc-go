@@ -83,7 +83,8 @@ the documentation in the same change as the behavior it describes.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
-      teleport rejection while Finish waits, then their success in Play.
+      name- and UUID-addressed teleport rejection while Finish waits, then
+      their success in Play.
       `TestConfigurationFinishBodyParity` checks the empty Finish
       acknowledgment in both initial and held Configuration.
       `TestInitialConfigurationWhitelistParity` checks the current whitelist
@@ -27997,6 +27998,17 @@ the setup wall. A native flush, full stop and fresh client reconnect
 restored both witnesses. The receipts are under
 `/workspace/mcgo-tools/graphical-client-availability.mwe4r7/admission-regression/verified`,
 manifest SHA-256 `710028f4e141cdc831cec063b921d121c92d0b1caa1d5a7f4fd978863ae6ea82`.
+
+The UUID control used the identity verified in Login Success. Java rejected
+the UUID teleport while Finish was held and accepted it after admission.
+The older Go implementation reported early success even though the join
+restored the spawn position. The observation is under
+`/workspace/mcgo-tools/command-admission-uuid-observation.jRI4lJ/verified`,
+manifest SHA-256 `c01f2c9791d217c94594ca6cdfecddd4b7276a6939c29e1c86d81879e1134b0e`.
+The extended test passed on both endpoints under race at `a6ea9a9` with
+the UUID fixture overlay. Its receipts are under
+`/workspace/mcgo-tools/command-admission-uuid-strict.6KAj7X/verified`,
+manifest SHA-256 `2a32f25430d0476bff15922d9bd11ea5f0e7b311c65de0e1bd3ea1331e1cef9a`.
 
 ## Verification — wait for shared chest receipts (2026-12-04)
 

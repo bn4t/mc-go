@@ -621,6 +621,7 @@ Play admission. `hide-online-players=true` hides the sample while keeping
 that count and the player limit. A visible sample contains up to 12
 admitted Java players. Players who disable server listings appear
 anonymously when selected.
+
 Commands such as `/give` and `/tp` resolve live player targets after Play
 admission.
 

@@ -49,15 +49,18 @@ func TestPendingConfigurationNamedCommandParity(t *testing.T) {
 
 			actor := withholdInitialConfigurationFinish(t, endpoint.addr, player)
 			defer actor.conn.Close()
+			// The Configuration helper validates this UUID in Login Success.
+			identity := server.DashUUID(offlineUUIDBlackbox(player))
 			earlyGive := pendingNameCommandReplies(t, &d, "give "+player+" minecraft:diamond 7", "argument.entity.notfound.player")
 			earlyTeleport := pendingNameCommandReplies(t, &d, "tp "+player+" 12.25 162 9.75", "argument.entity.notfound.entity")
-			// Keep Finish unacknowledged through both authoritative command
+			earlyUUID := pendingNameCommandReplies(t, &d, "tp "+identity+" 13.25 163 10.75", "argument.entity.notfound.entity")
+			// Keep Finish unacknowledged through the authoritative command
 			// fences. The actor reader has consumed only through Finish.
 			probe := pendingNameProbe{t: t, actor: actor, diamond: diamond}
 			probe.release()
 			before := probe.liveDiamonds(411)
-			t.Logf("held give=%v, held tp=%v, pre-Join packet IDs=%#x, pre-Join diamonds=%d, initial pose=%v, admitted live diamonds=%d",
-				earlyGive, earlyTeleport, probe.beforeJoin, probe.earlyDiamonds, probe.initialPose, before)
+			t.Logf("held give=%v, held name tp=%v, held UUID tp=%v, pre-Join packet IDs=%#x, pre-Join diamonds=%d, initial pose=%v, admitted live diamonds=%d",
+				earlyGive, earlyTeleport, earlyUUID, probe.beforeJoin, probe.earlyDiamonds, probe.initialPose, before)
 
 			if len(probe.beforeJoin) != 0 {
 				t.Errorf("target received packets before Join Game: %#x", probe.beforeJoin)
@@ -65,7 +68,7 @@ func TestPendingConfigurationNamedCommandParity(t *testing.T) {
 			if probe.earlyDiamonds != 0 || before != 0 {
 				t.Errorf("held give left diamonds in the target inventory: before Join=%d, live=%d", probe.earlyDiamonds, before)
 			}
-			if probe.initialPose == ([3]float64{12.25, 162, 9.75}) {
+			if probe.initialPose == ([3]float64{12.25, 162, 9.75}) || probe.initialPose == ([3]float64{13.25, 163, 10.75}) {
 				t.Errorf("held teleport moved the target to %v", probe.initialPose)
 			}
 
@@ -82,20 +85,29 @@ func TestPendingConfigurationNamedCommandParity(t *testing.T) {
 				t.Fatalf("admitted give diamonds %d -> %d, owner wire %d, want exact gain of 11", before, after, probe.wireDiamonds())
 			}
 
-			lateTeleport := pendingNameCommandReplies(t, &d, "tp "+player+" 8.5 161 7.5", "")
-			if !slices.Contains(lateTeleport, "commands.teleport.success.location.single") {
-				t.Fatalf("admitted target teleport reply %v, want success", lateTeleport)
-			}
-			appearanceReadUntil(t, actor, func(packet protocol.Packet) bool {
-				if packet.ID != server.IDPlaySyncPos {
-					return false
+			for _, move := range []struct {
+				target string
+				pos    [3]float64
+			}{
+				{player, [3]float64{8.5, 161, 7.5}},
+				{identity, [3]float64{9.5, 161, 8.5}},
+			} {
+				command := fmt.Sprintf("tp %s %g %g %g", move.target, move.pos[0], move.pos[1], move.pos[2])
+				replies := pendingNameCommandReplies(t, &d, command, "")
+				if !slices.Contains(replies, "commands.teleport.success.location.single") {
+					t.Fatalf("admitted target teleport reply %v, want success for %s", replies, move.target)
 				}
-				pose := decodeEndCreditsPose(t, packet.Data)
-				return pose.flags&7 == 0 && pose.pos == ([3]float64{8.5, 161, 7.5})
-			})
+				appearanceReadUntil(t, actor, func(packet protocol.Packet) bool {
+					if packet.ID != server.IDPlaySyncPos {
+						return false
+					}
+					pose := decodeEndCreditsPose(t, packet.Data)
+					return pose.flags&7 == 0 && pose.pos == move.pos
+				})
+			}
 			appearanceFence(t, actor, "pending-name-admitted-control", nil)
-			t.Logf("admitted give=%v, diamonds %d -> %d on owner wire/live NBT, admitted tp=%v at the exact position",
-				lateGive, before, after, lateTeleport)
+			t.Logf("admitted give=%v, diamonds %d -> %d on owner wire/live NBT, admitted name and UUID teleports reached their exact positions",
+				lateGive, before, after)
 		})
 	}
 }
