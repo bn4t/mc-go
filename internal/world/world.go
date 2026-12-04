@@ -17,13 +17,11 @@ type Block = registry.BlockStateID
 // Pos is an absolute block position.
 type Pos struct{ X, Y, Z int }
 
-// World owns N shard goroutines plus a 20 TPS tick coordinator.
-// Shards own their block overrides; the generator is pure so
-// reads outside overrides never touch shard state.
+// World partitions block overrides among N locked shards and has a 20 TPS
+// tick coordinator. Each shard services bulk operations on its own worker.
 //
-// Shard workers start in New so Get/Set/Fill work immediately; Start
-// adds the 20 TPS tick loop, Stop halts everything. Start is safe to
-// call once; Stop is idempotent.
+// New starts the shard workers. Start adds the 20 TPS tick loop, and
+// Stop halts both. Call Start once. Stop is idempotent.
 type World struct {
 	bus      *event.Bus
 	shards   []*shard
@@ -68,8 +66,8 @@ func New(bus *event.Bus, shards int) *World {
 	return NewGen(bus, shards, flat)
 }
 
-// NewGen is New with a caller-supplied terrain generator, used by
-// non-overworld dimensions whose presets differ from flat.
+// NewGen is New with a caller-supplied terrain generator. The generator is
+// pure and must be safe to call from concurrent readers.
 func NewGen(bus *event.Bus, shards int, gen func(Pos) Block) *World {
 	if shards <= 0 {
 		shards = 8
@@ -160,12 +158,12 @@ func (w *World) shardFor(x, z int) *shard {
 	return w.shards[h%uint32(len(w.shards))]
 }
 
-// GetBlock reads an override or the flat generator.
+// GetBlock reads an override or the terrain generator.
 func (w *World) GetBlock(p Pos) Block {
 	return w.shardFor(p.X, p.Z).get(p)
 }
 
-// SetBlock stores an override on the owning shard.
+// SetBlock stores an override on the owning shard before notifying hooks.
 func (w *World) SetBlock(p Pos, b Block) {
 	w.shardFor(p.X, p.Z).set(p, b)
 	w.invalidateBlock(p)
@@ -178,7 +176,7 @@ func (w *World) TopMotionBlocking(x, z, minY, maxY int) int {
 	sh := w.shardFor(x, z)
 	resp := make(chan int, 1)
 	select {
-	case sh.ops <- shardOp{topQ: true, pos: Pos{X: x, Z: z}, topMinY: minY, topMaxY: maxY, topResp: resp}:
+	case sh.ops <- shardOp{pos: Pos{X: x, Z: z}, topMinY: minY, topMaxY: maxY, topResp: resp}:
 		return <-resp
 	case <-sh.done:
 		return sh.topAt(x, z, minY, maxY)

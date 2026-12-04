@@ -5,11 +5,10 @@ import (
 	"sync/atomic"
 )
 
-// shard owns block overrides for its columns. Exactly one worker
-// goroutine touches data, so no mutex is needed: callers rendezvous
-// through the ops channel. Single-owner-per-shard plus N shards is
-// what makes concurrent region access race-free.
+// shard stores block overrides for its columns. Point reads and writes use
+// the local lock. The worker still serves bulk, height and snapshot requests.
 type shard struct {
+	mu   sync.RWMutex // protects data and tops
 	data map[Pos]Block
 	gen  func(Pos) Block
 	base *baseCache
@@ -25,11 +24,6 @@ type shard struct {
 }
 
 type shardOp struct {
-	get  bool
-	del  bool
-	pos  Pos
-	val  Block
-	resp chan Block
 	// Bulk read: whole columns of a FillBox box in, their blocks out,
 	// colDY per column, columns in the order they were asked for.
 	cols       []colRef
@@ -44,7 +38,7 @@ type shardOp struct {
 	snapResp chan map[Pos]Block
 	// Column-top query: highest motion-blocking Y in column (pos.X,
 	// pos.Z) within [topMinY, topMaxY], or topMinY-1 for all air.
-	topQ    bool
+	pos     Pos
 	topMinY int
 	topMaxY int
 	topResp chan int
@@ -72,13 +66,10 @@ func (s *shard) start() {
 				if op.topResp != nil {
 					op.topResp <- s.topAt(op.pos.X, op.pos.Z, op.topMinY, op.topMaxY)
 				} else if op.snapResp != nil {
-					cp := make(map[Pos]Block, len(s.data))
-					for p, b := range s.data {
-						cp[p] = b
-					}
-					op.snapResp <- cp
+					op.snapResp <- s.copyOverrides()
 				} else if op.blocksResp != nil {
 					out := make([]Block, len(op.positions))
+					s.mu.RLock()
 					for i, pos := range op.positions {
 						b, ok := s.data[pos]
 						if !ok {
@@ -86,39 +77,10 @@ func (s *shard) start() {
 						}
 						out[i] = b
 					}
+					s.mu.RUnlock()
 					op.blocksResp <- out
 				} else if op.colsResp != nil {
 					op.colsResp <- s.readColumns(op)
-				} else if op.get {
-					b, ok := s.data[op.pos]
-					if !ok {
-						b = s.gen(op.pos)
-					}
-					op.resp <- b
-				} else {
-					if s.tops != nil {
-						key := [2]int{op.pos.X, op.pos.Z}
-						if t, ok := s.tops[key]; ok {
-							switch {
-							case op.del && op.pos.Y >= t:
-								delete(s.tops, key)
-							case op.pos.Y > t:
-								// Above the surface a write can only
-								// raise the top, and only if it blocks.
-								if motionBlockingBlock(op.val) {
-									s.tops[key] = op.pos.Y
-								}
-							case op.pos.Y == t && !motionBlockingBlock(op.val):
-								// The surface cell itself unblocked.
-								delete(s.tops, key)
-							}
-						}
-					}
-					if op.del {
-						delete(s.data, op.pos)
-					} else {
-						s.data[op.pos] = op.val
-					}
 				}
 			}
 		}
@@ -127,6 +89,8 @@ func (s *shard) start() {
 
 // readColumns keeps the last base chunk for the duration of one bulk read.
 func (s *shard) readColumns(op shardOp) []Block {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	gen := s.gen
 	if base := s.base; base != nil {
 		var key [2]int
@@ -158,6 +122,8 @@ func (s *shard) readColumns(op shardOp) []Block {
 // motion-blocking cell's Y; later writes at or above it invalidate.
 // minY-1 reports a column with nothing blocking at all.
 func (s *shard) topAt(x, z, minY, maxY int) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.tops == nil {
 		s.tops = make(map[[2]int]int)
 	}
@@ -208,36 +174,60 @@ func motionBlockingBlock(b Block) bool {
 	return false
 }
 
-// stop halts the shard worker exactly once; concurrent callers share
-// the same close and wait.
+// stop joins the worker and drains active point reads once. Callers can
+// still access the stopped shard's storage under the same lock.
 func (s *shard) stop() {
-	s.stopOnce.Do(func() { close(s.stopCh) })
-	<-s.done
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+		<-s.done
+		s.mu.Lock()
+		s.mu.Unlock()
+	})
 }
 
-var blockReadReplies = sync.Pool{New: func() any { return make(chan Block, 1) }}
-
 func (s *shard) get(p Pos) Block {
-	resp := blockReadReplies.Get().(chan Block)
-	defer blockReadReplies.Put(resp)
-	select {
-	case s.ops <- shardOp{get: true, pos: p, resp: resp}:
-		// Drain the accepted request before returning its reply channel.
-		return <-resp
-	case <-s.done:
-		b, ok := s.data[p]
-		if !ok {
-			return s.gen(p)
-		}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if b, ok := s.data[p]; ok {
 		return b
 	}
+	return s.gen(p)
 }
 
 func (s *shard) set(p Pos, b Block) {
-	select {
-	case s.ops <- shardOp{pos: p, val: b}:
-	case <-s.done:
+	s.updateOverride(p, b, false)
+}
+
+func (s *shard) delete(p Pos) {
+	s.updateOverride(p, Air, true)
+}
+
+func (s *shard) updateOverride(p Pos, b Block, remove bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if remove {
+		delete(s.data, p)
+	} else {
 		s.data[p] = b
+	}
+	select {
+	case <-s.done:
+		// Preserve the existing stopped world's override-only writes.
+		return
+	default:
+	}
+	key := [2]int{p.X, p.Z}
+	top, ok := s.tops[key]
+	if !ok {
+		return
+	}
+	switch {
+	case remove && p.Y >= top:
+		delete(s.tops, key)
+	case p.Y > top && motionBlockingBlock(b):
+		s.tops[key] = p.Y
+	case p.Y == top && !motionBlockingBlock(b):
+		delete(s.tops, key)
 	}
 }
 
@@ -248,20 +238,18 @@ func (s *shard) snapshot() map[Pos]Block {
 	case s.ops <- shardOp{snapResp: resp}:
 		return <-resp
 	case <-s.done:
-		cp := make(map[Pos]Block, len(s.data))
-		for p, b := range s.data {
-			cp[p] = b
-		}
-		return cp
+		return s.copyOverrides()
 	}
 }
 
-func (s *shard) delete(p Pos) {
-	select {
-	case s.ops <- shardOp{del: true, pos: p}:
-	case <-s.done:
-		delete(s.data, p)
+func (s *shard) copyOverrides() map[Pos]Block {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	cp := make(map[Pos]Block, len(s.data))
+	for p, b := range s.data {
+		cp[p] = b
 	}
+	return cp
 }
 
 func (s *shard) onTick(n int64) { s.tick.Store(n) }

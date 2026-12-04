@@ -105,9 +105,8 @@ func (w *World) RemoveBlockInterest(id uint64) {
 	j.dirty = kept
 }
 
-// invalidateBlock runs on the caller after the shard accepts the mutation. It
-// does not assume that acceptance means the worker has applied the write. The
-// final batched read in DrainBlockChanges supplies that per-shard barrier.
+// invalidateBlock runs on the caller after the shard applies the mutation and
+// releases its lock.
 func (w *World) invalidateBlock(pos Pos) {
 	if h := w.changeHook.Load(); h != nil {
 		(*h)(pos)
@@ -162,9 +161,8 @@ func (w *World) DrainBlockChanges() []BlockChange {
 	return changes
 }
 
-// ReadBlocks batches sparse reads by storage shard. Besides avoiding one worker
-// round trip per cell, each request follows all writes already accepted by that
-// shard, making it the commit barrier used by the mutation journal.
+// ReadBlocks batches sparse reads by storage shard. Each live worker acquires
+// its read lock once to capture all positions assigned to that shard.
 func (w *World) ReadBlocks(positions []Pos, out []Block) {
 	if len(out) < len(positions) {
 		panic("world: short ReadBlocks destination")

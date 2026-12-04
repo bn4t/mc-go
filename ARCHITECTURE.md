@@ -105,12 +105,13 @@ The simulation owner retires expired players through the typed disconnect
 path. Both idle and whitelist commands serialize their properties writes
 through the server's shared configuration lock.
 
-The block world partitions block overrides among shard workers. Each worker
-owns its map and services read/write messages. Point reads reuse one-element
-reply channels. An accepted read drains its reply before returning the channel
-to the pool, including when the shard is shutting down. The simulation owner
-handles mutable entities, sessions and shared gameplay state. Internal
-snapshots containing entity pointers are owner-only views. Legacy world
+The block world partitions overrides and height caches among shards. Point
+reads and writes access the local map under its shard lock. A completed write
+is visible before the caller runs its change hook. Bulk, height and snapshot
+requests still use shard workers. Stop drains accepted worker requests and
+in-flight point reads. The simulation owner handles mutable entities, sessions
+and shared gameplay state. Internal snapshots containing entity pointers are
+owner-only views. Legacy world
 and entity accessors for in-tree tests and embeddings require the same
 ownership rules. Public extension APIs keep entity pointers private.
 
