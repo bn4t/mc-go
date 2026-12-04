@@ -2,6 +2,7 @@ package server
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -314,51 +315,57 @@ func mergeBookPageDisplay(authored, display map[string]any) map[string]any {
 // indefinitely. Ordinary authored component nesting uses the existing parser.
 const maxBookNBTDepth = 32
 
-// bookNBTSource reads live entity save data, command storage, or a chest
-// with existing storage in the opener's dimension. A valid empty entity
-// selection succeeds with no source.
-func (s *Server) bookNBTSource(sess *Session, node map[string]any) (map[string]any, bool) {
+// visitBookNBTSources reads each live source in selector order. A valid
+// empty entity selection succeeds without visiting any source.
+func (s *Server) visitBookNBTSources(sess *Session, node map[string]any, visit func(map[string]any)) bool {
 	if id, ok := node["storage"].(string); ok {
-		return s.storageRead(id), true
+		visit(s.storageRead(id))
+		return true
 	}
 	if sess == nil {
-		return nil, false
+		return false
 	}
 	if selector, ok := node["entity"].(string); ok {
 		if selector == "@s" {
-			return playerSaveMap(sess, s.gameTime(), s.entities), true
+			visit(playerSaveMap(sess, s.gameTime(), s.entities))
+			return true
 		}
 		spec, failure := parseSelector(selector, 0)
 		if failure != nil || spec.variable != 'e' {
-			return nil, false
+			return false
 		}
 		targets, failure := s.matchDataEntities(sess, spec, false, sess.dimension(), true)
-		if failure != nil || len(targets) > 1 {
-			return nil, false
+		if failure != nil {
+			return false
 		}
-		if len(targets) == 0 {
-			return nil, true
+		now := s.gameTime()
+		for _, target := range targets {
+			visit(target.saveMap(now, s.entities).m)
 		}
-		return targets[0].saveMap(s.gameTime(), s.entities).m, true
+		return true
 	}
 	block, ok := node["block"].(string)
 	if !ok {
-		return nil, false
+		return false
 	}
 	coords := strings.Fields(block)
 	if len(coords) != 3 {
-		return nil, false
+		return false
 	}
 	xyz, failure := s.parseBlockPos(sess, coords, 0)
 	if failure != nil {
-		return nil, false
+		return false
 	}
 	d := sess.dimension()
 	pos := world.Pos{X: xyz[0], Y: xyz[1], Z: xyz[2]}
 	if d == nil || s.peekChest(d, pos) == nil {
-		return nil, false
+		return false
 	}
-	return s.blockEntitySaveMap(d, pos)
+	source, ok := s.blockEntitySaveMap(d, pos)
+	if ok {
+		visit(source)
+	}
+	return ok
 }
 
 // bookNBTDisplay uses the command path parser for keys and indices. A
@@ -374,43 +381,49 @@ func (s *Server) bookNBTDisplay(sess *Session, node map[string]any, depth int) (
 	if !ok {
 		return nil, false
 	}
-	source, ok := s.bookNBTSource(sess, node)
-	if !ok {
-		return nil, false
-	}
-	if source == nil {
-		return map[string]any{"text": ""}, true
-	}
-	value, found := nbtGet(source, steps)
+	interpret, _ := componentNumericFlag(node["interpret"])
+	authoredSeparator, hasSeparator := node["separator"]
 	var values []any
-	switch {
-	case !found:
-	case !all:
-		values = []any{value}
-	default:
+	if !s.visitBookNBTSources(sess, node, func(source map[string]any) {
+		if source == nil {
+			return
+		}
+		value, found := nbtGet(source, steps)
+		if !found {
+			return
+		}
+		if !all {
+			values = append(values, value)
+			return
+		}
 		switch list := value.(type) {
 		case nbt.List:
-			values = list.Items
+			values = append(values, list.Items...)
 		case []any:
-			values = list
+			values = append(values, list...)
 		}
+	}) {
+		return nil, false
+	}
+	if interpret != 0 {
+		// A TagFloat cannot be decoded as a component. Skip it before
+		// joining so it contributes neither text nor a separator.
+		values = slices.DeleteFunc(values, func(value any) bool {
+			_, isFloat := value.(float32)
+			return isFloat
+		})
 	}
 	if len(values) == 0 {
 		return map[string]any{"text": ""}, true
 	}
 
-	var separator any
-	if len(values) > 1 {
-		authored, present := node["separator"]
-		if !present {
-			return nil, false
-		}
-		separator, ok = s.resolveBookPage(sess, authored, depth+1)
+	var separator any = ", "
+	if len(values) > 1 && hasSeparator {
+		separator, ok = s.resolveBookPage(sess, authoredSeparator, depth+1)
 		if !ok {
 			return nil, false
 		}
 	}
-	interpret, _ := componentNumericFlag(node["interpret"])
 	first, ok := s.bookNBTText(sess, values[0], interpret != 0, depth+1)
 	if !ok {
 		return nil, false

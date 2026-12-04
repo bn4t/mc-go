@@ -447,7 +447,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   have typed page and source-preservation controls. An active chest uses
   its mirrored hotbar slot and state. Other entity selectors, block entities
   and menus remain partial.
-  Entity NBT selection covers one tagged mob and a valid empty result.
+  Entity NBT selection covers a valid empty result, one tagged mob, and
+  multiple mob values with distance order, same-chunk arbitrary order,
+  authored separators, the default comma and interpreted Float results.
   Physical lectern placement covers neutral self and wildcard resolution,
   fixed scores and unchanged resolved pages on another player's read.
   The lectern menu covers its one book slot, initial state, silent quick move,
@@ -28253,3 +28255,32 @@ covered transparent shafts, independently computed column facts, live
 lighting edits and bounded join preparation. The exact `157664a` receipts
 are under `/workspace/mcgo-tools/chunk-tops-early-finish-micro.PHi5BQ/verified`,
 manifest SHA-256 `39dafee0f8ac40e52ca8660edd5d20f2e14db130ed08b2034f5d7081c954641a`.
+
+## Slice — join multiple live mob values in written books (2026-12-04)
+
+- **Measured** Java joined two tagged pigs' typed Float health values in
+  nearest and furthest order. An authored separator kept its style, and
+  an omitted separator produced a plain comma and space. The two mobs in
+  one chunk also matched the independently queried arbitrary order. An
+  interpreted Float produced empty text. The old Go build kept the
+  unresolved pages.
+- **Implemented** Visit all matching live entity saves through the existing
+  selector. Collect the results of the shared NBT path, skip Float values
+  when interpreting them as components, and use the existing rendering and
+  book size limits. The selected slot still advances once before Open Book.
+- **Pinned** `TestWrittenBookMultiMobSourceParity` and
+  `TestWrittenBookMobJoinParity` passed on both endpoints under race. They
+  check typed sources and pages, filtered text, metadata, and the owner
+  packet order at fixed world age. Single-mob, command-storage, player and
+  chest sources and the expansion-boundary controls passed too. Arbitrary
+  cross-chunk order and mixed interpreted values need separate evidence.
+
+The first observation is under
+`/workspace/mcgo-tools/written-book-multi-mob-observation.azAKf2/verified`,
+manifest SHA-256 `8c4322e73e1b9856400d562778270a0e8479d589c3e792e715c42600051faa21`.
+The default and interpreted observations are under
+`/workspace/mcgo-tools/written-book-mob-join-observation.m9FLMP/verified`,
+manifest SHA-256 `5bc93ed223a8ce6b920b2776480dd25c46ea41eac1525c6cd5fe84177c6cce1e`.
+The exact `157664a` race comparison with the verified overlay is under
+`/workspace/mcgo-tools/written-book-multi-source-candidate.NWH7Ge/verified`,
+manifest SHA-256 `7dafe3e437bafea0b5915debca6daaf710eeb8159241e8473c1c56dc70355752`.
