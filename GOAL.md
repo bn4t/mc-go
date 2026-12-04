@@ -452,6 +452,8 @@ the documentation in the same change as the behavior it describes.
   held items, hunger, the dropped candle and tracked block updates.
   Ordinary cake checks cover full hunger, first, middle and last bites,
   food and slice statistics, held stacks and the absence of a cake drop.
+  Fresh cake covers red candle attachment, including the use statistic,
+  held stack, sound before the block change and partly eaten controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
@@ -27879,3 +27881,16 @@ manifest SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbc
 The strict `90625ca` archive with the verified overlays is under
 `/workspace/mcgo-tools/written-book-mob-source-strict.Yxv3Bw/verified`, manifest
 SHA-256 `ffc254d76da4a1a7566854a5d397a5c2ea98c326b3d8be880bf791962e96e7df`.
+
+## Slice — attach a candle to fresh cake (2026-12-04)
+
+- **Measured** A full Java player used one red candle from a stack of three on an untouched cake. The attachment made an unlit red candle cake, left the block above clear and incremented the candle use statistic. Food and cake-slice statistics stayed fixed. Both clients received the centered attachment sound before the changed block. A candle on partly eaten cake left a full player unchanged and gave a hungry player the ordinary bite.
+- **Implemented** Resolve candle attachment from the requested hand before the ordinary bite. Use the shared candle item tag, block update and game event paths, and preserve the existing bite behavior for partly eaten cake.
+- **Pinned** `TestCakeCandleAttachmentParity`, `TestCakeProgressionParity` and `TestCandleCakeUseParity` passed on both endpoints under race. The attachment comparison covers Survival main-hand use and four fresh or partly eaten cake cases.
+
+The `877ad19` observation is under
+`/workspace/mcgo-tools/book-cake-skull-observations.dDANux/verified`, manifest
+SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbcd2`.
+The strict `90625ca` archive with the verified overlay is under
+`/workspace/mcgo-tools/cake-attach-strict.a1M5wp/verified`, manifest SHA-256
+`9b48ef570620861fb2a29b4101f2c498819f55376f4d7e0a3b7053ca1c2f9355`.

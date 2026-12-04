@@ -40,14 +40,39 @@ func (s *Server) useCandleCake(sess *Session, d *dimension, pos world.Pos, state
 	return true
 }
 
-// usePlainCake leaves the separate fresh-cake candle item interaction
-// available and handles the ordinary main-hand bite.
-func (s *Server) usePlainCake(sess *Session, d *dimension, pos world.Pos, state world.Block, held ItemStack) bool {
+// usePlainCake gives the clicked hand's candle priority over the
+// default main-hand bite on a fresh cake.
+func (s *Server) usePlainCake(sess *Session, d *dimension, pos world.Pos, state world.Block, hand int32) bool {
 	bites := propInt(state, "bites")
-	if bites == 0 && !held.Empty() && itemTagHas("candles", world.ItemNames[held.ID]) {
+	if bites == 0 && s.attachCandleToCake(sess, d, pos, hand) {
+		return true
+	}
+	return hand == 0 && s.eatCakeSlice(sess, d, pos, bites)
+}
+
+func (s *Server) attachCandleToCake(sess *Session, d *dimension, pos world.Pos, hand int32) bool {
+	mode := sess.mode()
+	if mode == GameModeSpectator || sess.dead {
 		return false
 	}
-	return s.eatCakeSlice(sess, d, pos, bites)
+	held, slot := sess.stackForHand(hand)
+	name := world.ItemNames[held.ID]
+	if held.Empty() || !itemTagHas("candles", name) {
+		return false
+	}
+
+	cake, ok := world.BlockStateOf(name+"_cake", map[string]string{"lit": "false"})
+	if !ok {
+		return false
+	}
+	if mode != GameModeCreative {
+		sess.consumeSlot(slot, 1)
+	}
+	s.blockSoundAt(d, pos, "block.cake.add_candle", 1, 1)
+	s.setNaturalBlock(d, pos, cake)
+	s.emitGameEvent(d, "block_change", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, "")
+	sess.addItemStat(statUsed, held.ID, 1)
+	return true
 }
 
 func (s *Server) eatCakeSlice(sess *Session, d *dimension, pos world.Pos, bites int) bool {

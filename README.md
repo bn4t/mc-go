@@ -88,6 +88,7 @@ candle count. An occupied hand retains its usual item interaction.
 A candle cake can be extinguished with an upper empty-hand hit. A hungry
 player can take its first bite, which drops the candle and leaves bitten cake.
 Ordinary cake advances by one slice and disappears after the last bite.
+Using a candle on an untouched cake makes an unlit candle cake.
 Opening a written book resolves literal content, tested player selectors,
 scoreboard references and supported NBT text on first use. NBT sources include
 command storage, the opening player, a single selected entity and existing

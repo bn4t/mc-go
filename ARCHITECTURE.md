@@ -2250,6 +2250,9 @@ cake with one bite taken. The dropped candle pairs before the changed cake
 reaches trackers. Eating uses the same food clamp and vitals queue as held food.
 Ordinary cake shares that bite path. Each successful main-hand bite advances
 the existing count, or removes the cake without an item drop on the last bite.
+An untouched cake gives the clicked hand's candle priority over eating. The
+attachment consumes a candle in Survival and plays its sound before publishing
+the unlit candle cake. A partly eaten cake uses the ordinary bite path.
 
 Regular candles extinguish on an empty requested hand when the player can
 build. The server emits the centered block sound, clears the lit property
