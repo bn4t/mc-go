@@ -28745,3 +28745,21 @@ The strict `562dcbf` overlay receipts are under
 `/workspace/mcgo-tools/creative-menu-drop-repaired-controls.R7xFEk/verified`,
 manifest SHA-256
 `1078ede8ea327cc03eb1177c15e6c731de821ec3897cd168ac9a5de72285702b`.
+
+## Verification — stock client Configuration reentry (2026-12-04)
+
+The stock Java 26.2 client joined the immutable `d35475f` Go build over
+one loopback connection. A native key press selected the fifth hotbar
+slot. The client acknowledged Start Configuration, echoed a held
+Configuration keepalive and acknowledged Finish. The same socket then
+received a fresh Play entity for the original profile UUID, and the
+client reported Player Loaded.
+
+The returned inventory sent the selected fifth slot, two emeralds in
+the first slot and three diamonds in the fifth. A distinct chat marker
+confirmed the returned session in the client log. The screenshot also
+shows both stacks and the selected diamonds.
+
+The harness, packet receipts, logs and screenshots are under
+`/workspace/mcgo-tools/stock-configuration-reentry-run.2W9Fo2`, manifest
+SHA-256 `b032ca71c3b55a1b4264d6753b3c3d471e44ad5b4e957109956d2a8a51d3caf9`.

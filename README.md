@@ -685,6 +685,8 @@ admission slot before the client's Start acknowledgment. Returning checks
 capacity after the client acknowledges Finish. A return above the limit
 requires the operator exception. Otherwise the connection receives the
 server-full reason and closes.
+The stock Java 26.2 client returned on the same connection and displayed
+its restored hotbar. [Configuration reentry verification](GOAL.md#verification--stock-client-configuration-reentry-2026-12-04).
 
 An initial 26.2 Login reserves its identity through Configuration. It takes
 a Play slot after the client acknowledges Finish, provided a slot is still
