@@ -101,6 +101,7 @@ A carrying Allay can fly into delivery range of a remembered note or
 the player who gave it the sample. Playable remembered notes have priority.
 An unlocked tadpole grows into a frog on world steps. Growth preserves
 the tadpole's name and position, and plays the positional grow-up sound.
+Feeding an unlocked tadpole a slime ball shortens its remaining growth time.
 Floor player heads can supply a stored custom note sound from a command or
 from the placed item's `note_block_sound` component. Blank heads stay silent.
 Named and blank floor heads survive native save handoffs in both directions.
@@ -163,8 +164,7 @@ age and age-lock state through pickup and release, including an explicit false
 lock; unlocked age advances on the measured world steps. The tested named baby
 axolotls likewise retain age and lock, baby metadata and their smaller bounding
 box through pickup and release. One near-adult named axolotl also grows after
-release, with adult metadata and a larger box. Tadpole-to-frog conversion is not
-yet implemented.
+release, with adult metadata and a larger box.
 Cod checks cover literal and selected styled, translated, nested and list names,
 including explicit empty names, formatting flags, integer and selected
 RGBA-vector shadow colors, font and click/hover events, keybinds, translation

@@ -10,6 +10,36 @@ import (
 
 const tadpoleFrogAge = 24000
 
+func (s *Server) feedTadpole(sess *Session, eid, hand int32) bool {
+	if hand != 0 && hand != 1 {
+		return false
+	}
+	e, ok := s.entities.GetPtr(eid)
+	if !ok || e.Dim != sess.dimName() || e.Dormant || e.Dying || e.AgeLocked {
+		return false
+	}
+	if name, _ := EntityTypeName(e.Type); name != "tadpole" {
+		return false
+	}
+	mode := sess.mode()
+	if mode == GameModeSpectator {
+		return false
+	}
+	held, slot := sess.stackForHand(hand)
+	name, ok := world.ItemName(held.ID)
+	if held.Empty() || !ok || !itemTagHas("frog_food", name) {
+		return false
+	}
+	// The remaining time and the ten percent gain both round to whole seconds.
+	remainingSeconds := max(0, tadpoleFrogAge-e.Age) / 20
+	e.Age += int32(float32(remainingSeconds)*0.1) * 20
+	if mode != GameModeCreative {
+		s.consumeHandSlot(sess, slot, 1)
+	}
+	s.firePlayerInteractedEntity(sess, "tadpole", name)
+	return true
+}
+
 func (s *Server) growTadpole(tadpole *Entity) bool {
 	d := s.dimensionByName(tadpole.Dim)
 	return s.mobConvert(tadpole, "frog", mobConversion{beforeSpawn: func(frog *Entity) {

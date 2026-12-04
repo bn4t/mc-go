@@ -28946,3 +28946,27 @@ The strict `8312fb8` archive and overlays are under
 `/workspace/mcgo-tools/native-map-menu-fenced.YvUiKu/verified`,
 manifest SHA-256
 `3b58d05e71edac09989015233690b232b2054f5a2ddaecd7aae8667784542979`.
+
+## Slice — feed tadpoles with slime balls (2026-12-04)
+
+A Survival main-hand slime ball advanced an unlocked tadpole from age 121
+to 2501 while world time stayed frozen. The owner went from three slime
+balls to two through one window-zero slot update at the next revision.
+A locked tadpole and a tadpole clicked with a stick kept their age and
+held stack. The previous mc-go build also left the unlocked slime-ball
+case unchanged.
+
+The interaction uses the frog-food item tag and calculates the age gain in
+whole seconds. The normal world step handles growth into a frog.
+`TestTadpoleFeedingParity`, `TestTadpoleGrowthParity` and
+`TestBucketStructuredNameParity` passed under race. The wire fixture
+exercised Survival main-hand feeding.
+
+The native comparison is under
+`/workspace/mcgo-tools/tadpole-feeding-observation.znnIrz/verified`,
+manifest SHA-256
+`a88df6dee5aa84338b11b9b347e61a10870a808e37ab85e76b7d94ed52f4a48a`.
+The strict `8312fb8` archive and overlay are under
+`/workspace/mcgo-tools/tadpole-feeding-strict.BOmZIc/verified`,
+receipt SHA-256
+`b155cee2cd3a049886bdcc3db2160ba75e82c25caee8d9100595acd642c3ce29`.
