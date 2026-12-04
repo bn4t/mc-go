@@ -27989,6 +27989,15 @@ The strict `896d3ae` archive with the verified overlay is under
 `/workspace/mcgo-tools/command-admission-strict.QxuFK5/verified`, manifest
 SHA-256 `bfe4bb0767e4ed93a7aeacd0d36ed47054f2ab63032d92a134f29a21ecabb1e2`.
 
+An official graphical client retest built the committed `a6ea9a9` archive.
+The local console saw zero admitted players and received the expected
+player and entity errors for early inventory and teleport commands. The
+client then reached Play, received the later seven diamonds and rendered
+the setup wall. A native flush, full stop and fresh client reconnect
+restored both witnesses. The receipts are under
+`/workspace/mcgo-tools/graphical-client-availability.mwe4r7/admission-regression/verified`,
+manifest SHA-256 `710028f4e141cdc831cec063b921d121c92d0b1caa1d5a7f4fd978863ae6ea82`.
+
 ## Verification — wait for shared chest receipts (2026-12-04)
 
 The older shared-view fixture could sample the second placement before the
