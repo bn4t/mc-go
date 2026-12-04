@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
@@ -203,33 +204,61 @@ func TestDoubleChestSharedViewParity(t *testing.T) {
 		}
 		command("setblock 9 -61 0 minecraft:chest[facing=north,type=right]")
 		command("tick freeze")
-		d.reopen(8, -61, 0, 40, "share-left")
+		reopenSharedDoubleChest(d, 8, 40, "share-left")
 		other := newMenuLifecycleObserver(t, addr, watchName)
 		sendCommand(t, other.pw, "tp @s 6 -60 2 0 0")
 		settleUse(t, other.sink, func(ps []usePkt) { other.foldPkts(ps) }, "share-observer-tp")
-		other.reopen(9, -61, 0, 41, "share-right")
+		reopenSharedDoubleChest(other, 9, 41, "share-right")
 		var out []string
-		settle := func(view *clickDriver) {
-			settleUse(t, view.sink, func(ps []usePkt) { view.foldPkts(ps) }, "shared-menu-broadcast")
-		}
 		sample := func(tag string) {
 			out = append(out, fmt.Sprintf("%s actor0=%s actor27=%s actor29=%s observer0=%s observer27=%s observer29=%s cursors=%s/%s", tag, d.snap.menu[0], d.snap.menu[27], d.snap.menu[29], other.snap.menu[0], other.snap.menu[27], other.snap.menu[29], d.snap.carried, other.snap.carried))
 		}
-		d.click("share-left-put", 27, 0, 2, false, false)
-		settle(other)
+		dirt := stackKey(server.ItemStack{ID: world.ItemIDs["dirt"], Count: 8})
+		gold := stackKey(server.ItemStack{ID: world.ItemIDs["gold_ingot"], Count: 3})
+		if d.snap.menu[81] != dirt || d.snap.carried != "-" || other.snap.carried != "-" {
+			t.Fatalf("%s shared setup: actor hotbar=%s cursors=%s/%s", name, d.snap.menu[81], d.snap.carried, other.snap.carried)
+		}
+
+		click := func(actor, viewer *clickDriver, tag string, slot int16, mode int32, cursor, stack string, predictsEmpty bool, extra map[int32]string) {
+			actorState, viewerState := actor.state, viewer.state
+			var packet protocol.Buffer
+			packet.VarInt(actor.win)
+			packet.VarInt(actorState)
+			packet.Short(slot)
+			packet.Byte(0)
+			packet.VarInt(mode)
+			packet.VarInt(0)
+			packet.Bool(false)
+			if err := actor.pw.WritePacket(server.IDPlayClickContainerSB, packet.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			changed := map[int32]string{int32(slot): stack}
+			for slot, value := range extra {
+				changed[slot] = value
+			}
+			awaitSharedDoubleChestAction(actor, tag, actorState, cursor, changed, predictsEmpty)
+			awaitSharedDoubleChestAction(viewer, tag, viewerState, "-", map[int32]string{int32(slot): stack}, false)
+			actor.fold()
+			if actor.snap.carried != cursor {
+				t.Fatalf("%s %s: late cursor=%s, want %s", actor.name, tag, actor.snap.carried, cursor)
+			}
+		}
+		click(d, other, "share-left-put", 27, 2, "-", dirt, false, map[int32]string{81: "-"})
 		sample("left-put")
-		other.click("share-left-take", 27, 0, 0, false, false)
-		settle(d)
+		click(other, d, "share-left-take", 27, 0, dirt, "-", false, nil)
 		sample("left-take")
-		other.click("share-right-put", 0, 0, 0, false, false)
-		settle(d)
+		click(other, d, "share-right-put", 0, 0, "-", dirt, true, nil)
 		sample("right-put")
-		command("item replace block 8 -61 0 container.2 with minecraft:gold_ingot 3")
-		settle(other)
+
+		actorState, viewerState := d.state, other.state
+		sendCommand(t, d.pw, "item replace block 8 -61 0 container.2 with minecraft:gold_ingot 3")
+		external := map[int32]string{29: gold}
+		awaitSharedDoubleChestAction(d, "shared external-left", actorState, "-", external, false)
+		awaitSharedDoubleChestAction(other, "shared external-left", viewerState, "-", external, false)
 		sample("external-left")
 		other.close()
 		d.close()
-		other.reopen(8, -61, 0, 42, "share-reopen-left")
+		reopenSharedDoubleChest(other, 8, 42, "share-reopen-left")
 		out = append(out, fmt.Sprintf("reopen0=%s reopen29=%s", other.snap.menu[0], other.snap.menu[29]))
 		other.close()
 		command("tick unfreeze")
@@ -241,5 +270,83 @@ func TestDoubleChestSharedViewParity(t *testing.T) {
 		if v[i] != g[i] {
 			t.Errorf("step%d shared chest differs", i)
 		}
+	}
+}
+
+// Reset the previous view before requiring the complete active double chest.
+func reopenSharedDoubleChest(view *clickDriver, x, seq int32, tag string) {
+	view.t.Helper()
+	view.snap.menu = map[int32]string{}
+	view.reopen(x, -61, 0, seq, tag)
+	if opened := judgeUse(view.opened); !opened.open || opened.menu != 5 || view.win <= 0 {
+		view.t.Fatalf("%s %s: did not open a double chest: %+v", view.name, tag, opened)
+	}
+	awaitSharedDoubleChestPackets(view, tag, func() bool { return len(view.snap.menu) == 90 }, nil)
+}
+
+func awaitSharedDoubleChestAction(view *clickDriver, tag string, previousState int32, cursor string, slots map[int32]string, predictsEmpty bool) {
+	view.t.Helper()
+	if predictsEmpty && (cursor != "-" || view.snap.carried == "-") {
+		view.t.Fatalf("%s %s: empty-cursor prediction requires a previously held stack", view.name, tag)
+	}
+	sawCursor := false
+	awaitSharedDoubleChestPackets(view, tag, func() bool {
+		if view.state == previousState {
+			return false
+		}
+		for slot, stack := range slots {
+			if view.snap.menu[slot] != stack {
+				return false
+			}
+		}
+		// A left click placing the whole carried stack can omit the
+		// predicted-empty cursor. Only apply that prediction once the
+		// active window reports the exact complete stack at its target.
+		if predictsEmpty && !sawCursor {
+			view.snap.carried = "-"
+		}
+		return view.snap.carried == cursor
+	}, &sawCursor)
+	view.t.Logf("%s %s: active window=%d state=%d->%d slots=%v cursor=%s wire cursor=%t",
+		view.name, tag, view.win, previousState, view.state, slots, view.snap.carried, sawCursor)
+}
+
+func awaitSharedDoubleChestPackets(view *clickDriver, tag string, completed func() bool, cursorReceipt *bool) {
+	view.t.Helper()
+	window := view.win
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		for _, packet := range view.sink.take() {
+			if packet.id == server.IDPlayContainerContent || packet.id == server.IDPlayContainerClose {
+				id, err := protocol.NewPacketReader(packet.data).VarInt()
+				if err != nil {
+					view.t.Fatalf("%s %s: invalid window packet %x", view.name, tag, packet.data)
+				}
+				if id != window {
+					continue
+				}
+				if packet.id == server.IDPlayContainerClose {
+					view.t.Fatalf("%s %s: closed active window %d", view.name, tag, window)
+				}
+			}
+			_, carried := view.foldPkts([]usePkt{packet})
+			if carried && cursorReceipt != nil {
+				*cursorReceipt = true
+			}
+		}
+		if view.win != window {
+			view.t.Fatalf("%s %s: active window changed from %d to %d", view.name, tag, window, view.win)
+		}
+		if completed() {
+			return
+		}
+		view.sink.mu.Lock()
+		readErr := view.sink.err
+		view.sink.mu.Unlock()
+		if readErr != nil || !time.Now().Before(deadline) {
+			view.t.Fatalf("%s %s: missing active-window receipt (window=%d state=%d slots=%v cursor=%s read=%v)",
+				view.name, tag, window, view.state, view.snap.menu, view.snap.carried, readErr)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

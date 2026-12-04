@@ -27986,3 +27986,19 @@ manifest SHA-256 `197ae4e693c8c18c299a70f2c778977da91c33e653cde4cb583c61f0997538
 The strict `896d3ae` archive with the verified overlay is under
 `/workspace/mcgo-tools/command-admission-strict.QxuFK5/verified`, manifest
 SHA-256 `bfe4bb0767e4ed93a7aeacd0d36ed47054f2ab63032d92a134f29a21ecabb1e2`.
+
+## Verification — wait for shared chest receipts (2026-12-04)
+
+The older shared-view fixture could sample the second placement before the
+owner and the other viewer received it. The later external edit and reopened
+menu already showed that placement. The fixture now waits for the active
+window state and expected slot in both views after each click. The cursor
+pickup requires its explicit update. The full-stack placement can infer an
+empty cursor after the previously empty destination receives that entire
+stack.
+
+`TestDoubleChestSharedViewParity` passed all five comparisons under race
+with the repaired fixture and unchanged production at `896d3ae`.
+The receipts are under
+`/workspace/mcgo-tools/double-chest-shared-view-baseline-control.Zldqqg/verified`,
+manifest SHA-256 `274a394b1dc5c6b34c7f23344bb48e0e1e4d05023a2fcb48d5a47d2bdc4cc2ee`.
