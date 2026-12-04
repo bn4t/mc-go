@@ -150,8 +150,7 @@ func bookCraftCopy(raw string) string {
 	return componentSNBT(m)
 }
 
-// bookResolve is LecternBlockEntity.resolveBook: the written content's
-// resolved flag flips true (vanilla resolves on setBook and on load).
+// bookResolve marks the written content resolved while preserving its pages.
 func bookResolve(it ItemStack) ItemStack {
 	v := bookContentValue(it, true)
 	if v == nil {
@@ -165,10 +164,10 @@ func bookResolve(it ItemStack) ItemStack {
 	return it
 }
 
-// resolveHeldBook binds text to the opening player before publishing the
-// updated stack. The second result indicates whether the caller should send
-// the changed slot before Open Book.
-func (s *Server) resolveHeldBook(sess *Session, it ItemStack) (ItemStack, bool) {
+// resolveWrittenBook binds text to its player source, if present. The
+// second result reports whether a held book should publish its new slot
+// before Open Book. A placed lectern book has no player source.
+func (s *Server) resolveWrittenBook(sess *Session, it ItemStack) (ItemStack, bool) {
 	content := bookContentValue(it, true)
 	if content == nil || nbtNumberOr(content["resolved"], 0) != 0 {
 		return it, false
@@ -255,14 +254,17 @@ func (s *Server) resolveBookPage(sess *Session, text any, nbtDepth int) (any, bo
 		objective, _ := score["objective"].(string)
 		switch name {
 		case "*", "@s":
-			name = sess.getName()
+			name = ""
+			if sess != nil {
+				name = sess.getName()
+			}
 		default:
 			if strings.HasPrefix(name, "@") {
 				return nil, false
 			}
 		}
 		value := ""
-		if entry, ok := s.board.scores[name][objective]; ok {
+		if entry, ok := s.board.scores[name][objective]; name != "" && ok {
 			value = strconv.FormatInt(int64(entry.value), 10)
 		}
 		delete(node, "score")
@@ -304,6 +306,9 @@ const maxBookNBTDepth = 32
 func (s *Server) bookNBTSource(sess *Session, node map[string]any) (map[string]any, bool) {
 	if id, ok := node["storage"].(string); ok {
 		return s.storageRead(id), true
+	}
+	if sess == nil {
+		return nil, false
 	}
 	if node["entity"] == "@s" {
 		return playerSaveMap(sess, s.gameTime(), s.entities), true
@@ -421,7 +426,13 @@ func (s *Server) bookNBTText(sess *Session, value any, interpret bool, depth int
 // applies its style and appends its own siblings.
 func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any, nbtDepth int) (map[string]any, bool) {
 	if selector == "@s" {
+		if sess == nil {
+			return map[string]any{"text": ""}, true
+		}
 		return s.teamFormattedName(sess).nested(), true
+	}
+	if sess == nil {
+		return nil, false
 	}
 	spec, failure := parseSelector(selector, 0)
 	if failure != nil || spec.variable != 'a' {

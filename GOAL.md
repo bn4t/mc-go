@@ -432,6 +432,8 @@ the documentation in the same change as the behavior it describes.
   size-boundary controls. Owner `@s` and absolute and relative chest sources
   have typed page and source-preservation controls. Other entity selectors,
   block entities and active-menu routing remain partial.
+  Physical lectern placement covers neutral self and wildcard resolution,
+  fixed scores and unchanged resolved pages on another player's read.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -27674,3 +27676,16 @@ SHA-256 `0be73e1fd87094b149e0dbd14667b6d369336bf64c7a767ac7af242add667f15`.
 The native comparisons and cohorts are under
 `/workspace/mcgo-tools/biome-zoom-prefix-workloads.x7pwO5/verified`, manifest
 SHA-256 `c97c16ff6bf0ed37a581fa0fe6c7e2d843171a6ce62eb6dd9669af42baff79c7`.
+
+## Slice — resolve books when placed in a lectern (2026-12-04)
+
+- **Measured** Java captured the fixed score `-7` in an aqua page at physical placement. The self selector and filtered wildcard score both produced empty text. The typed pages survived later score changes and appeared unchanged in another player's lectern menu. The Go baseline marked the book resolved with its dynamic components intact.
+- **Implemented** Use the existing page resolver with no bound player for physical lectern placement. Capture fixed scores and preserve the authored style, siblings and literal branches. The held-book path keeps its player source, and existing disk ingress retains its handling.
+- **Pinned** `TestLecternPlacedBookResolutionParity` and the existing lectern, held-book dynamic and world-source cases passed against both endpoints under race. The new fixture checks typed stored and menu pages, the two action acknowledgments, survival hand consumption and the page property. Initial menu slot count and placement packet order remain open.
+
+The `5f227e5` observation is under
+`/workspace/mcgo-tools/lectern-and-candle-cake-observations.8HXukv/verified`,
+manifest SHA-256 `47b98801b39fd8e0b546bdf6015327fcd3cb56a4f612d28e8698bd174ca36564`.
+The strict `2286447` archive with the verified overlays is under
+`/workspace/mcgo-tools/lectern-book-source-strict.5LmtT6/verified`,
+manifest SHA-256 `04eab7fab7693d213d19015e2cc5e4a6afb19733f4b9628c5e7555386f227d31`.

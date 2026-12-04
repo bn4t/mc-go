@@ -150,7 +150,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	// Both book types can open a written component. Successful resolution
 	// sends its contents before opening. A size refusal refreshes on the player pass.
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() && (un == "written_book" || un == "writable_book") && st.BookWritten != "" {
-		resolved, sendNow := s.resolveHeldBook(sess, st)
+		resolved, sendNow := s.resolveWrittenBook(sess, st)
 		if resolved.BookWritten != st.BookWritten {
 			sess.setStack(heldSlot, resolved)
 			if sendNow {

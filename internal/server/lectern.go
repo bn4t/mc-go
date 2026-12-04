@@ -71,7 +71,11 @@ func (s *Server) lecternUse(d *dimension, sess *Session, pos world.Pos, cur worl
 // powered=false,has_book=true and updateNeighborsAt the block below,
 // and item.book.put plays to everyone but the placer.
 func (s *Server) lecternPlaceBook(d *dimension, sess *Session, pos world.Pos, cur world.Block, held ItemStack, handSlot int16) {
-	book := bookResolve(held.withCount(1))
+	one := held.withCount(1)
+	book, _ := s.resolveWrittenBook(nil, one)
+	if book == one {
+		book = bookResolve(book)
+	}
 	if sess.mode() != GameModeCreative {
 		sess.consumeSlot(handSlot, 1)
 	}

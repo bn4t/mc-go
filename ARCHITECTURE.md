@@ -2197,6 +2197,12 @@ all original pages and sets the resolved flag. The player pass refreshes
 that slot after Open Book. Later uses keep the first result. Other entity
 selectors, additional block entities and active-menu routing remain open.
 
+A physically placed lectern book resolves against a source without a player.
+Fixed-holder scores are captured at placement. A self selector or wildcard
+score resolves to empty text, with authored styles and siblings retained.
+The stored pages stay fixed when a second player opens the lectern. The
+measured initial menu slot count and placement packet ordering remain open.
+
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning
 statistic. The common secondary-use gate still applies when sneaking with
