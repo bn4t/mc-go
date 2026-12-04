@@ -28129,3 +28129,16 @@ manifest SHA-256 `34f1cd0e3fbdb6f7a203b4e07145259e1c6214ec2b3464af6806c8a7cfa5ed
 The `1649493` race receipts with the verified overlay are under
 `/workspace/mcgo-tools/cold-advancement-toast-strict.7JePRN/verified`, manifest
 SHA-256 `06cd2278740b191d213b45069f8018bfa029954eaadfd20efb33c08d3856cc72`.
+
+## Verification — integrated command, chest and Allay changes (2026-12-04)
+
+The immutable `2421973` archive built all 62 packages on Go 1.27.3 and
+passed vet and blackbox compilation with and without build tags. The full
+`./internal/...` suite passed with the admitted attribute test fixture.
+The server package completed in 198.93 seconds and world generation in
+14.21 seconds. The individual slices above record the native wire coverage
+for the command targets, chest inventory and Allay memory changes.
+
+The integrated receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.eUNIKu/verified`, manifest
+SHA-256 `0feb1a0c375db11c33f41cc6e09ae67f2aeacc3731ece7fae5f2aa2b8354d6ef`.
