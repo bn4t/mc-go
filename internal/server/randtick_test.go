@@ -216,6 +216,37 @@ func TestRandTickGrassSpreadsAndDies(t *testing.T) {
 	}
 }
 
+func TestRandTickGrassReadsEachSpreadFromLiveWorld(t *testing.T) {
+	s, d := randSim(t)
+	source := world.Pos{X: 65, Y: -61, Z: 65}
+	snowTarget := world.Pos{X: 64, Y: -61, Z: 65}
+	waterTarget := world.Pos{X: 66, Y: -61, Z: 66}
+	randPut(t, d, snowTarget.X, snowTarget.Y, snowTarget.Z, "dirt", nil)
+	randPut(t, d, snowTarget.X, snowTarget.Y+1, snowTarget.Z, "snow", map[string]string{"layers": "1"})
+	randPut(t, d, waterTarget.X, waterTarget.Y, waterTarget.Z, "dirt", nil)
+	randPut(t, d, waterTarget.X, waterTarget.Y+1, waterTarget.Z, "water", map[string]string{"level": "0"})
+	// The first three rolls target snow, water, then snow again. The
+	// second snow roll must see the grass written by the first roll.
+	s.rng = newRandState(481)
+	snowWrites := 0
+	d.w.SetChangeHook(func(pos world.Pos) {
+		if pos == snowTarget {
+			snowWrites++
+		}
+	})
+	s.randomTickBlock(d, source)
+	wantSnow, ok := world.BlockStateOf("grass_block", map[string]string{"snowy": "true"})
+	if !ok {
+		t.Fatal("missing snowy grass state")
+	}
+	if got := d.w.GetBlock(snowTarget); got != wantSnow || snowWrites != 1 {
+		t.Fatalf("snow-covered target = %d after %d writes, want snowy grass %d after one write", got, snowWrites, wantSnow)
+	}
+	if got := d.w.GetBlock(waterTarget); got != world.Dirt {
+		t.Fatalf("water-covered target = %d, want dirt", got)
+	}
+}
+
 func TestRandTickSpeedGameRule(t *testing.T) {
 	s, _ := randSim(t)
 	s.gameRules["minecraft:random_tick_speed"] = "0"

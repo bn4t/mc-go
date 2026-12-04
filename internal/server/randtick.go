@@ -398,15 +398,16 @@ func (s *Server) cropLit(d *dimension, pos world.Pos) bool {
 // gets this rule.
 func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
 	return func(s *Server, d *dimension, pos world.Pos, b world.Block) {
-		above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
-		if !spreadSurvives(s, d, above) {
+		above := posAbove(pos, 1)
+		cover := s.rtBlock(d, above)
+		if !spreadSurvives(cover) {
 			if baseBlock, ok := world.BlockStateOf(base, nil); ok {
 				s.setNaturalBlock(d, pos, baseBlock)
 			}
 			return
 		}
 		// getMaxLocalRawBrightness(above) >= 9.
-		if s.rtBlock(d, above) != world.Air || !s.cropLit(d, above) {
+		if cover != world.Air || !s.cropLit(d, above) {
 			return
 		}
 		selfName, _ := world.StateOwner(b)
@@ -422,17 +423,15 @@ func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
 			}
 			// canPropagate: the target survives and its above cell isn't
 			// water.
-			tab := world.Pos{X: tp.X, Y: tp.Y + 1, Z: tp.Z}
-			if !spreadSurvives(s, d, tab) {
+			targetCover := s.rtBlock(d, posAbove(tp, 1))
+			if !spreadSurvives(targetCover) {
 				continue
 			}
-			if kind, _, ok := fluidOf(s.rtBlock(d, tab)); ok && kind == fluidWater {
+			if kind, _, ok := fluidOf(targetCover); ok && kind == fluidWater {
 				continue
 			}
-			snowy := false
-			if n, _ := world.StateOwner(s.rtBlock(d, tab)); n == "snow" {
-				snowy = true
-			}
+			coverName, _ := world.StateOwner(targetCover)
+			snowy := coverName == "snow"
 			if tb, ok := world.BlockStateOf(selfName, map[string]string{"snowy": strconv.FormatBool(snowy)}); ok {
 				s.setNaturalBlock(d, tp, tb)
 			}
@@ -444,8 +443,7 @@ func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
 // netherrack. There is no spread — vanilla nylium conversion is a
 // bonemeal path.
 func nyliumRule(s *Server, d *dimension, pos world.Pos, _ world.Block) {
-	above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
-	if !spreadSurvives(s, d, above) {
+	if !spreadSurvives(s.rtBlock(d, posAbove(pos, 1))) {
 		if base, ok := world.BlockStateOf("netherrack", nil); ok {
 			s.setNaturalBlock(d, pos, base)
 		}
@@ -455,8 +453,7 @@ func nyliumRule(s *Server, d *dimension, pos world.Pos, _ world.Block) {
 // spreadSurvives approximates SpreadingSnowyBlock.canStayAlive for the
 // cell above a turf block: air, one-layer snow, and light-transmitting
 // blocks keep it alive; full fluids and opaque blocks kill it.
-func spreadSurvives(s *Server, d *dimension, above world.Pos) bool {
-	nb := s.rtBlock(d, above)
+func spreadSurvives(nb world.Block) bool {
 	if nb == world.Air {
 		return true
 	}

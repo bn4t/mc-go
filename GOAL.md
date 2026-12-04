@@ -27144,3 +27144,17 @@ motion.
 The build package lists, toolchain record and test receipts are under
 `/workspace/mcgo-tools/current-parity-integration.VMdEoL/verified`, manifest
 SHA-256 `5f6bcfa9189055f646eb255da5b4597ed0105f1edc3603ac3af6d43493c927c2`.
+
+## Slice — reuse cover reads within turf growth rolls (2026-12-04)
+
+- **Measured** With the reply pool already present at `59f2de8`, two isolated profiles per variant at `GOMAXPROCS=2` each advanced 101 game ticks at random tick speed 4096. Median sprint time fell from 33.05 to 31.11 seconds. All four samples passed their final crop checks and recorded zero throttled CPU periods.
+- **Implemented** Read the source cover once and reuse each successful dirt candidate's cover for survival, fluid and snow checks during that roll. Each subsequent roll reads live terrain and preserves the existing RNG draw and mutation order. Nylium still reads its cover once.
+- **Pinned** All 16 selected random-tick race checks passed, including repeated targeting of a snowy cell after its first conversion and the water-covered dirt control. Native crop, column growth, rain hydration and the 11 equal-tick precipitation checks passed. In the four-core workload, each runtime advanced 400 game ticks with four moving clients in 20.01 seconds. Both averaged 1.9 ms per game pass, with p95 of 2.9 ms on Go and 2.6 ms on Java.
+
+The exact `59f2de8` comparison, profiles and native receipts are under
+`/workspace/mcgo-tools/turf-cover-crop-sprint.B8TSbi/verified`, manifest
+SHA-256 `79541de2e163ce424996da95b48195d60299b5ab055638897463b8277c0f8afc`.
+The first race build ran out of scratch space. A retry on the same source and
+overlays passed, with its receipts in the adjacent `race-retry` directory,
+manifest SHA-256
+`49eb1ab26e09b1130c243e79637283967b676cb25e7c630d99749a66a155d896`.
