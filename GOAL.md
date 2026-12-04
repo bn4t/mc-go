@@ -27302,3 +27302,20 @@ manifest SHA-256 `4fdddd09229a38edd9483b7f9f197d6c20b3f6d7aa3b2dc53b93954c88e27b
 The exact `81d1235` candidate plus its owned overlays and controls is under
 `/workspace/mcgo-tools/unsupported-ground-cold-motion-candidate.DOCUaY/verified`,
 manifest SHA-256 `89f4103bc0c18c964c38c635036e00639c854d7db5a50784fc1c19df6dbe59f9`.
+
+## Verification — four-core sustained play and concurrent cold joins (2026-12-04)
+
+The immutable `870ace2` build passed `TestSustainedTickRateParity` with
+four moving clients on a four-core budget. Both endpoints advanced 400
+world ticks in 20.01 seconds. Go sustained 19.989 TPS with a 0.9 ms p95
+server tick, and Java sustained 19.988 TPS with a 3.1 ms p95 server tick.
+
+`TestConcurrentColdPlayJoins/normal-distinct=4` completed four generated
+Overworld joins in 33.37 seconds. The active observer received all 551
+replies before the last join became ready. The full chunk-window hash
+matched the previous direct-read runs
+(`3d56c38cadea17b361f07661d3787be6c4bc7d002a01c58d3062b94be3fb5eb4`).
+
+The build, workload and CPU accounting receipts are under
+`/workspace/mcgo-tools/current-four-core-workloads.fvtsTl/verified`,
+manifest SHA-256 `665655f8f119d36da90eb9faf506069df1fbaf9e4a228d0bd41efa1ad898e906`.
