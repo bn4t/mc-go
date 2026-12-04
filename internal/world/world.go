@@ -211,8 +211,9 @@ func (w *World) FillBox(min, max Pos, out []Block) {
 		}
 	}
 	type res struct {
-		cols []colRef
-		got  []Block
+		cols   []colRef
+		got    []Block
+		source *shard
 	}
 	ch := make(chan res, len(byShard))
 	for s, cols := range byShard {
@@ -223,7 +224,7 @@ func (w *World) FillBox(min, max Pos, out []Block) {
 				cols: cols, boxX: min.X, boxY: min.Y, boxZ: min.Z,
 				colDY: dy, colsResp: resp,
 			}:
-				ch <- res{cols, <-resp}
+				ch <- res{cols: cols, got: <-resp, source: s}
 			case <-s.done:
 				got := make([]Block, len(cols)*dy)
 				for i, c := range cols {
@@ -231,7 +232,7 @@ func (w *World) FillBox(min, max Pos, out []Block) {
 						got[i*dy+y] = w.gen(Pos{min.X + c.x, min.Y + y, min.Z + c.z})
 					}
 				}
-				ch <- res{cols, got}
+				ch <- res{cols: cols, got: got}
 			}
 		}(s, cols)
 	}
@@ -245,6 +246,9 @@ func (w *World) FillBox(min, max Pos, out []Block) {
 			for y := 0; y < dy; y++ {
 				out[base+y*stride] = r.got[i*dy+y]
 			}
+		}
+		if r.source != nil {
+			r.source.returnColumnBuffer(r.got)
 		}
 	}
 }

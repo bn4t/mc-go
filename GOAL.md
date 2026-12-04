@@ -70,6 +70,8 @@ Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
 Record the baseline commit, effective `GOMAXPROCS`, commands, workload and
 repeated results. Review ownership and allocations in affected paths and keep
 the documentation in the same change as the behavior it describes.
+The shard buffer reuse comparison covers one-core and four-core reads,
+four moving players, and cold four-client joins with exact terrain readback.
 
 ## Parity matrix (living document)
 
@@ -28070,3 +28072,32 @@ manifest SHA-256 `771909e95ab783e7f4b5956125a8edb05b5689e2b0574a5359688544335344
 The focused race receipts are under
 `/workspace/mcgo-tools/attribute-admission-fixture.xenBuF/verified`, manifest
 SHA-256 `01aebbcbada046f7807217c2c5298a2436b38ab096b89c154770ff6bb19df0e7`.
+
+## Slice — reuse shard buffers for bulk terrain reads (2026-12-04)
+
+- **Measured** On the warm provider benchmark at four cores, a single
+  chunk fell from 297,524 to 13,796 allocated bytes per call and from 404
+  to 355 microseconds. The four-client movement workload held 20.01 TPS
+  while allocated memory fell from 738 to 497 MiB. Median cold allocation
+  fell by 11.5% on both one and four cores. Four-core readiness was 32.7 to
+  32.8 seconds and observer p95 was 108 to 106 milliseconds. One-core
+  readiness was 47.89 to 48.47 seconds and observer p95 rose from 223 to
+  248 milliseconds.
+- **Implemented** Let each shard lend up to one reusable response buffer.
+  The caller returns it after gathering the columns. The worker still
+  writes its own contiguous response, and shutdown drops idle storage.
+  The allocation reductions across the moving-player and cold-join
+  workloads favored adoption with the measured one-core tradeoff.
+- **Pinned** Nine candidate world tests and eight baseline tests passed
+  three times under race. Four alternating four-core pairs covered the
+  moving-player workload. All eight four-core and four one-core cold join
+  runs matched the 196-column digest and four warm readbacks. Six named
+  save, terrain and live-window controls passed, along with the historical
+  776 chunk-body check and the concurrent snapshot mutation check.
+
+The exact `896d3ae` micro and race receipts are under
+`/workspace/mcgo-tools/fillbox-column-buffer-micro.L0xelC/verified`, manifest
+SHA-256 `01661ab77b910f85ad0aa83cfe637fb4e9a2999a64bcf0d50e711f6303255477`.
+The paired workload receipts are under
+`/workspace/mcgo-tools/fillbox-column-buffer-workloads.7Z3EAc/verified`, manifest
+SHA-256 `2eb909f93761fb282303d813a40e1f9a684303bdda2a0518950cef16ddb0a04c`.

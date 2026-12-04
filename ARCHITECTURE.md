@@ -836,20 +836,35 @@ still take priority. Concurrent scalar and bulk lookups share the existing
 base-cache publication path, and the bulk read releases its local reference
 when the shard operation ends.
 
-`BenchmarkProvidedFillBox` compares warm immutable terrain and sparse edits
-with baseline `acbd9cb`. Five alternating samples at each setting use eight
+Each shard can retain one bulk-read response buffer of up to 256 KiB. A
+worker fills its own contiguous response. The caller copies the results
+into the existing X-fastest layout before returning the buffer to its
+shard. Concurrent requests hold separate responses. A dedicated lock guards
+only the spare buffer, and shutdown clears it after the worker exits.
+
+An earlier `BenchmarkProvidedFillBox` comparison of warm immutable terrain
+and sparse edits used baseline `acbd9cb`. Five alternating samples use eight
 world shards, a preallocated destination and Go 1.27.3 on Linux/amd64 (AMD
 EPYC 9V74, four-core quota). The table reports median milliseconds per read.
 
-| Full-height columns | One core, baseline → current | Four cores, baseline → current | Allocations per read |
+| Full-height columns | One core, baseline → cached chunk lookup | Four cores, baseline → cached chunk lookup | Allocations per read |
 | --- | ---: | ---: | ---: |
 | One 16×16 chunk | 2.120 → 0.736 | 1.412 → 0.631 | 93 on both revisions |
 | Four 16×16 chunks | 9.876 → 4.127 | 4.822 → 2.585 | 109 on both revisions |
 
 In the one-core profile, base-cache entry lookups accounted for 580 of 840 ms
-of baseline CPU samples and received no samples on the current path. The flat
+of baseline CPU samples and received no samples with the cached chunk lookup. The flat
 world controls had overlapping ranges. Reproduction commands and generated End
 TCP results are in [GOAL.md](GOAL.md#slice--generated-end-window-and-bulk-terrain-reads-2026-12-02).
+
+For the later buffer comparison against `896d3ae`, four-core, one-chunk
+provider reads fell from 297,524 to 13,796 bytes allocated per call and
+median time fell from 404 to 355 microseconds. Four moving clients
+maintained a median 20.01 TPS with 33% less allocated memory. Cold joins
+allocated about 11.5% less at both core settings. The one-core cohort's
+median observer p95 rose from 223 to 248 milliseconds. Full terrain
+digests, warm readbacks and resource measurements are recorded in
+[GOAL.md](GOAL.md#slice--reuse-shard-buffers-for-bulk-terrain-reads-2026-12-04).
 
 Biome zoom shares the first coordinate salt round across the eight candidate
 corners. Each high neighbor adds one to the corresponding low result with

@@ -18,6 +18,8 @@ The living parity matrix and the slice-by-slice progress log are in
 [GOAL.md](GOAL.md). [ARCHITECTURE.md](ARCHITECTURE.md) documents runtime
 ownership, public extension boundaries, canonical block identities, detached
 chunk encoding and measured costs. Gameplay still uses one simulation owner.
+Shard workers handle bulk terrain reads in parallel and reuse bounded
+response buffers after callers copy their results.
 Measured Java 26.1/775 and 26.2/776 clients, neutral presence/movement avatars
 and finite canonical block views share that world. Parallel regions, remaining
 numeric-save migrations and complete neutral world/gameplay replication remain

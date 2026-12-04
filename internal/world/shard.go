@@ -5,6 +5,9 @@ import (
 	"sync/atomic"
 )
 
+// maxColumnBufferBlocks limits the idle response buffer to 256 KiB per shard.
+const maxColumnBufferBlocks = 64 * 1024
+
 // shard stores block overrides for its columns. Point reads and writes use
 // the local lock. The worker still serves bulk, height and snapshot requests.
 type shard struct {
@@ -21,6 +24,9 @@ type shard struct {
 	done     chan struct{}
 	stopOnce sync.Once
 	tick     atomic.Int64
+
+	columnBufferMu sync.Mutex
+	columnBuffer   []Block // spare, available after the FillBox caller copies it
 }
 
 type shardOp struct {
@@ -89,6 +95,7 @@ func (s *shard) start() {
 
 // readColumns keeps the last base chunk for the duration of one bulk read.
 func (s *shard) readColumns(op shardOp) []Block {
+	out := s.takeColumnBuffer(len(op.cols) * op.colDY)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	gen := s.gen
@@ -103,7 +110,6 @@ func (s *shard) readColumns(op shardOp) []Block {
 			return chunk.At(p.X&15, p.Y, p.Z&15)
 		}
 	}
-	out := make([]Block, len(op.cols)*op.colDY)
 	for i, c := range op.cols {
 		x, z := op.boxX+c.x, op.boxZ+c.z
 		for y := 0; y < op.colDY; y++ {
@@ -116,6 +122,37 @@ func (s *shard) readColumns(op shardOp) []Block {
 		}
 	}
 	return out
+}
+
+// takeColumnBuffer lends one response buffer exclusively to a bulk request.
+func (s *shard) takeColumnBuffer(size int) []Block {
+	if size > 0 && size <= maxColumnBufferBlocks {
+		s.columnBufferMu.Lock()
+		buffer := s.columnBuffer
+		if cap(buffer) >= size {
+			s.columnBuffer = nil
+			s.columnBufferMu.Unlock()
+			return buffer[:size]
+		}
+		s.columnBufferMu.Unlock()
+	}
+	return make([]Block, size)
+}
+
+func (s *shard) returnColumnBuffer(buffer []Block) {
+	if cap(buffer) == 0 || cap(buffer) > maxColumnBufferBlocks {
+		return
+	}
+	s.columnBufferMu.Lock()
+	defer s.columnBufferMu.Unlock()
+	select {
+	case <-s.done:
+		return
+	default:
+	}
+	if cap(buffer) > cap(s.columnBuffer) {
+		s.columnBuffer = buffer[:0]
+	}
 }
 
 // topAt scans the column top-down once and caches the highest
@@ -180,6 +217,9 @@ func (s *shard) stop() {
 	s.stopOnce.Do(func() {
 		close(s.stopCh)
 		<-s.done
+		s.columnBufferMu.Lock()
+		s.columnBuffer = nil
+		s.columnBufferMu.Unlock()
 		s.mu.Lock()
 		s.mu.Unlock()
 	})
