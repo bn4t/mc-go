@@ -438,6 +438,8 @@ the documentation in the same change as the behavior it describes.
   Regular candle extinguishing has main-hand, offhand and placement controls.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
+  Ordinary same-dimension death replacement repeats those controls with
+  an independently verified fresh body and destination chunk.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
       exhaustion drain + i-frames measured), starvation, void, death/
       respawn, item drops on death — eating/fall damage present; adventure
@@ -27555,3 +27557,16 @@ SHA-256 `bb072e2618cb727a951e65cacd3329b5e950df44771d755396fdb92ca9942045`.
 The strict `0efcd76` archive with its owned overlays is under
 `/workspace/mcgo-tools/candle-use-strict.zeWTak/verified`, manifest
 SHA-256 `5bda7df399e61a4c1dd5f66cd9692c57c683224286e93f434d74e185b89d1572`.
+
+## Slice — restart terrain-load grace on death respawn (2026-12-04)
+
+- **Measured** The original loaded body opened the sign on both endpoints. After ordinary same-Overworld death replacement at fixed game age, Java dropped the early quiet action and Go still opened the editor. Java opened it after 65 observed player frames. A separate early Player Loaded report unlocked a second replacement. Each replacement had a fresh position, health and acknowledged destination chunk.
+- **Implemented** Reset the loaded flag and admitted-frame grace as the replacement body comes alive. Reuse the existing immediate report and shared interaction gate, keeping the old body's prior report with that body.
+- **Pinned** `TestRespawnInteractionGraceParity` passed under race with exact early silence, late editor and acknowledgment, and the fresh early report. `TestFrozenInteractionGraceParity` and `TestColdDeadPlayerRespawnParity` also passed.
+
+The observation at exact `cfcc9e8` is under
+`/workspace/mcgo-tools/respawn-interaction-grace-observation.Q7qTQf/verified`,
+manifest SHA-256 `a5476338170b0c102b756b6d810e4ec16a3ad109f3cf7b9265cc74204fccf194`.
+The strict `51c8796` archive with the owned overlays is under
+`/workspace/mcgo-tools/respawn-interaction-grace-strict.wrxncz/verified`,
+manifest SHA-256 `e834ea58407505c5b7f057de0ebd1a92b8d58e77df40def8389d24686b41f75c`.

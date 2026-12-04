@@ -1201,6 +1201,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.collisionScale = 1
 	newBodyHealth := s.resetPlayerBodyAttributes(sess)
 	s.removePlayerMenus(sess)
+	// The replacement starts its own terrain-load grace period.
+	sess.loaded.Store(false)
+	sess.terrainGraceFrames = 0
 	sess.dead = false
 	sess.deathTicks = 0
 	sess.deathTrackingRetired = false

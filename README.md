@@ -109,6 +109,7 @@ Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
 The terrain-load interaction grace now follows admitted player frames
 during world freeze. A Player Loaded report opens it immediately.
+An ordinary same-dimension death respawn begins a fresh grace period.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock
