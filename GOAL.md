@@ -28728,10 +28728,8 @@ passed under race. The Bundle control now proves chunk delivery and
 entity tracking before watching for the three ejected stacks.
 
 The original Bundle fixture missed Go item pairing twice in the
-pre-change replay. The independent item-merge fixture missed native
-terrain readiness in the combined race run and remains open. The two
-original item-merge replays produced one pass and one failure with two
-separate dirt stacks on both endpoints.
+pre-change replay. The two original item-merge replays produced one
+pass and one failure with two separate dirt stacks on both endpoints.
 
 The native single-drop receipt is under
 `/workspace/mcgo-tools/creative-menu-drop-import-repair.N60GgP/verified`,
@@ -28763,3 +28761,18 @@ shows both stacks and the selected diamonds.
 The harness, packet receipts, logs and screenshots are under
 `/workspace/mcgo-tools/stock-configuration-reentry-run.2W9Fo2`, manifest
 SHA-256 `b032ca71c3b55a1b4264d6753b3c3d471e44ad5b4e957109956d2a8a51d3caf9`.
+
+## Verification — acknowledged terrain for item merging (2026-12-04)
+
+The item-merge fixture sends the movement echo after confirming the
+teleport, then waits for the current column and the loaded spawn site.
+Both servers paired two individual dirt stacks at age zero. After
+45 admitted world steps, one original item held both dirt blocks at
+age 45. A separate acknowledged column hosted the powered creeper.
+Both servers recorded its explosion and retirement and produced pooled
+dirt stacks capped at 16 items.
+
+The exact `fabb047` archive with the fixture passed under race. Its
+receipts are under `/workspace/mcgo-tools/item-drop-merge-columns.QcIbpY/verified`,
+manifest SHA-256
+`33190215d22ad32cc7be9553226a737770c059a822771d998863d16bf86dd232`.
