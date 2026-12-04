@@ -118,6 +118,7 @@ const (
 	IDPlaySetCarriedItem    = 0x60
 	IDPlayLevelEvent        = 0x2E
 	IDPlayInitializeBorder  = 0x2B
+	IDPlayPlaceGhostRecipe  = 0x3F
 	IDPlayRecipeBookAdd     = 0x4A
 	IDPlayRecipeBookRemove  = 0x4B
 	IDPlayRecipeBookSet     = 0x4C

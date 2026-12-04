@@ -27,20 +27,40 @@ type recipeDisplacementEvent struct {
 	stack             string
 }
 
+type recipeDisplacementLane struct {
+	label, name string
+	x           int32
+	empty       int
+	planks      [2]int32
+	makeAll     bool
+}
+
 func TestRecipeBookDisplacementParity(t *testing.T) {
-	lanes := []struct {
-		label, name string
-		x           int32
-		empty       int
-		planks      [2]int32
-	}{
-		{"full-storage", "RecipeBlock", 7, 0, [2]int32{23, 5}},
-		{"spare-slot", "RecipeSpace", 1, 1, [2]int32{23, 5}},
-		{"full-single-variant", "RecipeOneType", 12, 0, [2]int32{20, 0}},
+	testRecipeBookDisplacement(t, false, []recipeDisplacementLane{
+		{"full-storage", "RecipeBlock", 7, 0, [2]int32{23, 5}, true},
+		{"spare-slot", "RecipeSpace", 1, 1, [2]int32{23, 5}, true},
+		{"full-single-variant", "RecipeOneType", 12, 0, [2]int32{20, 0}, true},
+	})
+}
+
+func TestRecipeBookInsufficientDisplacementParity(t *testing.T) {
+	testRecipeBookDisplacement(t, true, []recipeDisplacementLane{
+		{"normal-full", "GhostFullNorm", 1, 0, [2]int32{3, 0}, false},
+		{"normal-spare", "GhostSpareNorm", 5, 1, [2]int32{3, 0}, false},
+		{"shift-full", "GhostFullShift", 9, 0, [2]int32{3, 0}, true},
+		{"shift-spare", "GhostSpareShift", 13, 1, [2]int32{3, 0}, true},
+	})
+}
+
+func testRecipeBookDisplacement(t *testing.T, insufficient bool, lanes []recipeDisplacementLane) {
+	t.Helper()
+	names := make([]string, 0, len(lanes))
+	for _, lane := range lanes {
+		names = append(names, lane.name)
 	}
 	targets := requireBlackboxFiles(t,
 		map[string]string{"gamemode": "survival", "view-distance": "2", "simulation-distance": "2"},
-		map[string]string{"ops.json": opsJSONFor(lanes[0].name, lanes[1].name, lanes[2].name)},
+		map[string]string{"ops.json": opsJSONFor(names...)},
 		func(s *server.Server) {
 			s.GameMode = server.GameModeSurvival
 			s.ViewDistance, s.SimulationDistance = 2, 2
@@ -73,6 +93,7 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 					t.Fatal(err)
 				}
 				const knownCraftingTableDisplay = 318
+				displayBody := recipeGhostCraftingTableDisplay()
 				display := int32(-1)
 				var reply []conformance.Packet
 				noteUseFence(t, ctx, actor, "recipe-return-display", func(p conformance.Packet) {
@@ -85,6 +106,9 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 					id, b := r.VarInt()
 					if a != nil || b != nil || count != 1 || id != knownCraftingTableDisplay || display >= 0 || r.Remaining() == 0 {
 						t.Fatalf("unexpected single-recipe unlock body %x", p.Data)
+					}
+					if body, err := r.Read(len(displayBody)); err != nil || !bytes.Equal(body, displayBody) {
+						t.Fatalf("unexpected granted Crafting Table display %x: %v", body, err)
 					}
 					display = id
 				})
@@ -168,9 +192,14 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 						}
 					case server.IDPlayContainerClose:
 						t.Fatalf("crafting screen closed unexpectedly: %x", p.Data)
+					case 0x3f: // Protocol 776 Place Ghost Recipe.
+						window, err := r.VarInt()
+						if err != nil || window != d.win {
+							t.Fatalf("bad recipe ghost address %x for window %d", p.Data, d.win)
+						}
+						event.window, event.stack = window, fmt.Sprintf("%x", p.Data)
 					case server.IDPlaySetCarriedItem, server.IDPlaySetPlayerInventory,
-						server.IDPlayContainerProperty, 0x3f, server.IDPlayTagQueryCB:
-						// A strict placement permits only its slot updates and the owner query.
+						server.IDPlayContainerProperty, server.IDPlayTagQueryCB:
 					default:
 						return
 					}
@@ -276,7 +305,7 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 				var place protocol.Buffer
 				place.VarInt(window)
 				place.VarInt(display)
-				place.Bool(true)
+				place.Bool(lane.makeAll)
 				if err := actor.SendPacket(server.IDPlayPlaceRecipeSB, place.Bytes()); err != nil {
 					t.Fatal(err)
 				}
@@ -322,6 +351,14 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 					if d.snap.menu[0] != stoneButton || grid != wantGrid || inventory != initial {
 						t.Fatalf("blocked placement changed grid, preview, or storage: %v/%s/%v", grid, d.snap.menu[0], inventory)
 					}
+				} else if insufficient {
+					wantGrid := [9]string{"-", "-", "-", "-", "-", "-", "-", "-", "-"}
+					wantInventory := initial
+					wantInventory[35] = noteUseStack{Item: "minecraft:stone", Count: 1}
+					if d.snap.menu[0] != "-" || grid != wantGrid || inventory != wantInventory {
+						t.Fatalf("insufficient placement left grid=%v preview=%s inventory=%v, want empty grid and returned stone", grid, d.snap.menu[0], inventory)
+					}
+					wantSlots = append(wantSlots, 9, 36)
 				} else {
 					oak, birch := recipeDisplacementStack("minecraft:oak_planks", 5), recipeDisplacementStack("minecraft:birch_planks", 5)
 					for i, item := range grid {
@@ -353,15 +390,24 @@ func TestRecipeBookDisplacementParity(t *testing.T) {
 					}
 					wantSlots = append(wantSlots, 36)
 				}
-				if len(events) != len(wantSlots)+1 || events[len(events)-1].id != server.IDPlayTagQueryCB {
-					t.Fatalf("placement expected slots %v and the fenced owner query only, got %+v", wantSlots, events)
-				}
-				for i, slot := range wantSlots {
-					want := recipeDisplacementEvent{server.IDPlayContainerSlot, window,
-						(state + int32(i+1)) & 32767, slot, d.snap.menu[int32(slot)]}
-					if got := events[i]; got != want {
-						t.Errorf("placement receipt %d got %+v, want %+v", i, got, want)
+				wantEvents := make([]recipeDisplacementEvent, 0, len(wantSlots)+2)
+				revision := state
+				for _, slot := range wantSlots {
+					revision = (revision + 1) & 32767
+					wantEvents = append(wantEvents, recipeDisplacementEvent{server.IDPlayContainerSlot, window,
+						revision, slot, d.snap.menu[int32(slot)]})
+					if slot == 0 && insufficient && lane.empty > 0 {
+						var ghost protocol.Buffer
+						ghost.VarInt(window)
+						ghost.Raw(displayBody)
+						wantEvents = append(wantEvents, recipeDisplacementEvent{
+							id: 0x3f, window: window, stack: fmt.Sprintf("%x", ghost.Bytes()),
+						})
 					}
+				}
+				wantEvents = append(wantEvents, recipeDisplacementEvent{id: server.IDPlayTagQueryCB})
+				if !slices.Equal(events, wantEvents) || d.state != revision {
+					t.Fatalf("placement revision=%d receipts=%+v, want revision=%d receipts=%+v", d.state, events, revision, wantEvents)
 				}
 			})
 		}

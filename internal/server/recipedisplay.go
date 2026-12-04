@@ -362,68 +362,10 @@ func recipeEntry(b *protocol.Buffer, idx int, flags byte) int {
 	writeSlot := func(in data.Ingredient) { ingredientSlot(b, in) }
 
 	switch r.Type {
-	case data.CraftingShaped:
-		b.VarInt(displayShaped)
-		// vanilla shows the pattern trimmed to its occupied box
-		w := 0
-		minX, maxX := -1, 0
-		minY, maxY := -1, 0
-		for y, row := range r.Pattern {
-			if len(row) > w {
-				w = len(row)
-			}
-			for x := 0; x < len(row); x++ {
-				if _, ok := r.Key[row[x]]; ok {
-					if minX < 0 || x < minX {
-						minX = x
-					}
-					if x > maxX {
-						maxX = x
-					}
-					if minY < 0 {
-						minY = y
-					}
-					maxY = y
-				}
-			}
-		}
-		if minX < 0 {
-			minX, maxX, minY, maxY = 0, -1, 0, -1
-		}
-		tw, th := maxX-minX+1, maxY-minY+1
-		b.VarInt(int32(tw))
-		b.VarInt(int32(th))
-		var slots []data.Ingredient
-		for y := minY; y <= maxY; y++ {
-			row := r.Pattern[y]
-			for x := minX; x <= maxX; x++ {
-				if x < len(row) {
-					if in, ok := r.Key[row[x]]; ok {
-						slots = append(slots, in)
-						continue
-					}
-				}
-				slots = append(slots, data.Ingredient{})
-			}
-		}
-		b.VarInt(int32(len(slots)))
-		for _, in := range slots {
-			writeSlot(in)
-		}
-		resultStack(b, r, result)
-		slotItem(b, station)
+	case data.CraftingShaped, data.CraftingShapeless:
+		slots := writeGridRecipeDisplay(b, r, station, result)
 		writeGroupCategory(b, r)
 		writeRequirements(b, slots)
-	case data.CraftingShapeless:
-		b.VarInt(displayShapeless)
-		b.VarInt(int32(len(r.Ingredients)))
-		for _, in := range r.Ingredients {
-			writeSlot(in)
-		}
-		resultStack(b, r, result)
-		slotItem(b, station)
-		writeGroupCategory(b, r)
-		writeRequirements(b, r.Ingredients)
 	case data.CraftingDye:
 		b.VarInt(displayShapeless)
 		b.VarInt(2)
@@ -541,6 +483,62 @@ func recipeEntry(b *protocol.Buffer, idx int, flags byte) int {
 	}
 	b.Byte(flags)
 	return 1
+}
+
+// writeGridRecipeDisplay writes the display shared by Recipe Book Add and
+// Place Ghost Recipe. Book metadata uses the returned ingredient slots.
+func writeGridRecipeDisplay(b *protocol.Buffer, r data.Recipe, station, result int32) []data.Ingredient {
+	slots := r.Ingredients
+	if r.Type == data.CraftingShaped {
+		b.VarInt(displayShaped)
+		// vanilla shows the pattern trimmed to its occupied box
+		minX, maxX := -1, 0
+		minY, maxY := -1, 0
+		for y, row := range r.Pattern {
+			for x := 0; x < len(row); x++ {
+				if _, ok := r.Key[row[x]]; ok {
+					if minX < 0 || x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+					if minY < 0 {
+						minY = y
+					}
+					maxY = y
+				}
+			}
+		}
+		if minX < 0 {
+			minX, maxX, minY, maxY = 0, -1, 0, -1
+		}
+		tw, th := maxX-minX+1, maxY-minY+1
+		b.VarInt(int32(tw))
+		b.VarInt(int32(th))
+		slots = nil
+		for y := minY; y <= maxY; y++ {
+			row := r.Pattern[y]
+			for x := minX; x <= maxX; x++ {
+				if x < len(row) {
+					if in, ok := r.Key[row[x]]; ok {
+						slots = append(slots, in)
+						continue
+					}
+				}
+				slots = append(slots, data.Ingredient{})
+			}
+		}
+	} else {
+		b.VarInt(displayShapeless)
+	}
+	b.VarInt(int32(len(slots)))
+	for _, in := range slots {
+		ingredientSlot(b, in)
+	}
+	resultStack(b, r, result)
+	slotItem(b, station)
+	return slots
 }
 
 // transmuteEntry writes one display entry of a ranged transmute

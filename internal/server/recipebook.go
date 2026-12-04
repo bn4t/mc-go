@@ -22,33 +22,19 @@ func recipeByID(id int32) (data.Recipe, bool) {
 	return r, true
 }
 
-// gridSide reports the open crafting grid's side length: 3 for a
-// crafting table, 2 for the player's own grid, and 0 when no crafting
-// grid is open.
-func (s *Server) gridSide(sess *Session) int {
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	if w == nil {
-		return 2 // the player inventory grid is always present
-	}
-	if w.craft != nil {
-		return 3
-	}
-	return 0
-}
-
 // placeRecipe fills the active crafting grid from a recipe-book click.
 // Shift-click places as many complete sets of ingredients as possible.
 func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, makeAll bool) {
-	side := s.gridSide(sess)
-	if side == 0 {
-		return
-	}
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w != nil && w.id != windowID {
+	side := 2
+	if w != nil {
+		if w.id != windowID || w.craft == nil {
+			return
+		}
+		side = 3
+	} else if windowID != 0 && (makeAll || sess.ver.Protocol == ProtocolVersion) {
 		return
 	}
 	rec, ok := recipeByID(recipeID)
@@ -59,10 +45,7 @@ func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, make
 	if !ok {
 		return
 	}
-	if makeAll && w == nil && windowID != 0 {
-		return
-	}
-	if s.placeStackedRecipe(sess, w, side, rec.ID, shape, makeAll) {
+	if s.placeStackedRecipe(sess, w, side, rec, shape, makeAll) {
 		return
 	}
 	s.clearGrid(sess, w, side)
@@ -136,8 +119,7 @@ func (s *Server) clearGrid(sess *Session, w *openWindow, side int) {
 // fillGrid draws one of each required ingredient from the inventory
 // into its grid cell, trying the ingredient's acceptable items in
 // order and taking the first the player has. Ingredients the inventory
-// cannot supply leave the cell empty, which is what vanilla does when
-// the recipe is only partly craftable.
+// cannot supply leave the cell empty in this fallback.
 func (s *Server) fillGrid(sess *Session, w *openWindow, side int, shape []data.Ingredient) {
 	for cell, want := range shape {
 		if len(want.Items) == 0 {

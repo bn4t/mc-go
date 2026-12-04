@@ -4,13 +4,19 @@ import (
 	"math"
 
 	"mc-go/internal/data"
+	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
-// placeStackedRecipe handles maximum placement, repeated placement and a
-// single placement into an empty crafting grid.
-func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, recipeID string, shape []data.Ingredient, makeAll bool) bool {
+// placeStackedRecipe handles maximum placement, repeated placement, and
+// single placement in an empty crafting grid. It also handles 776
+// placement rejection after checking that the existing grid can be returned.
+func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, recipe data.Recipe, shape []data.Ingredient, makeAll bool) bool {
 	sess.windowMu.Lock()
+	if sess.window != w {
+		sess.windowMu.Unlock()
+		return true
+	}
 	sess.invMu.RLock()
 	before := sess.inv
 	var tableBefore [craftTableGridOff + craftTableGrid]ItemStack
@@ -31,11 +37,13 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 		originalCraftGrid[cell/side*3+cell%side] = originalGrid[cell]
 	}
 
+	protocol776 := sess.ver.Protocol == ProtocolVersion
+	table776 := w != nil && protocol776
 	var requested int32
-	var repeating bool
+	var repeating, replaceOccupied bool
 	if !makeAll {
 		_, currentRecipe, ok := craftResult(originalCraftGrid, &sess.dimension().maps)
-		repeating = ok && currentRecipe == recipeID
+		repeating = ok && currentRecipe == recipe.ID
 		if repeating {
 			smallest := int32(math.MaxInt32)
 			for _, stack := range originalGrid {
@@ -48,7 +56,8 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 			}
 			requested = smallest + 1
 		} else {
-			if originalGrid != (craftGrid{}) {
+			replaceOccupied = originalGrid != (craftGrid{})
+			if replaceOccupied && !table776 {
 				return false
 			}
 			requested = 1
@@ -59,28 +68,41 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	for _, stack := range originalGrid {
 		if !returnRecipeStack(&inventory, stack) {
 			if w != nil {
-				s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before)
+				s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before, nil)
 			}
 			return true
 		}
 	}
-	placed, ok := planStackedRecipe(&inventory, shape, requested)
-	if !ok {
+	plannedInventory := inventory
+	placed, ok := planStackedRecipe(&plannedInventory, shape, requested)
+	var ghost *data.Recipe
+	var result ItemStack
+	if ok {
+		if replaceOccupied {
+			// A successful ordinary replacement still uses the existing path.
+			return false
+		}
+		inventory = plannedInventory
+		var resultGrid craftGrid
+		for cell, stack := range placed[:len(shape)] {
+			resultGrid[cell/side*3+cell%side] = stack
+		}
+		var match bool
+		result, _, match = craftResult(resultGrid, &sess.dimension().maps)
+		if !match {
+			return true
+		}
+	} else if !repeating && (table776 || protocol776 && !makeAll && !replaceOccupied) {
+		// Retain the returned grid stacks and leave all new ingredients in storage.
+		ghost = &recipe
+	} else {
 		if repeating && w != nil {
 			// A repeat at the limit still refreshes the current result.
-			s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before)
+			s.sendRecipeTablePlacement(sess, w, tableBefore[:], tableBefore[:], &before, &before, nil)
 		}
 		return makeAll || repeating
 	}
 
-	var resultGrid craftGrid
-	for cell := range shape {
-		resultGrid[cell/side*3+cell%side] = placed[cell]
-	}
-	result, _, ok := craftResult(resultGrid, &sess.dimension().maps)
-	if !ok {
-		return true
-	}
 	table := tableBefore
 	if w != nil {
 		copy(table[craftTableGridOff:], placed[:])
@@ -91,7 +113,7 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 		}
 		inventory[slotCraftResult] = result
 	}
-	if w == nil && inventory == before {
+	if w == nil && inventory == before && ghost == nil {
 		return true
 	}
 
@@ -110,16 +132,40 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 	sess.windowMu.Unlock()
 
 	if w != nil {
-		s.sendRecipeTablePlacement(sess, w, tableBefore[:], table[:], &before, &inventory)
+		s.sendRecipeTablePlacement(sess, w, tableBefore[:], table[:], &before, &inventory, ghost)
 	} else {
 		s.sendPlayerRecipePlacement(sess, &before, &inventory)
+		if ghost != nil {
+			s.sendRecipeGhost(sess, w, *ghost)
+		}
 	}
 	return true
 }
 
-// sendRecipeTablePlacement refreshes the result first, then sends changed
-// grid and storage slots in menu order. Each packet advances the revision.
-func (s *Server) sendRecipeTablePlacement(sess *Session, w *openWindow, beforeGrid, afterGrid []ItemStack, beforeInv, afterInv *[slotCount]ItemStack) {
+// sendRecipeGhost publishes the 776 recipe preview for the still-active menu.
+func (s *Server) sendRecipeGhost(sess *Session, w *openWindow, recipe data.Recipe) bool {
+	if sess.ver.Protocol != ProtocolVersion {
+		return false
+	}
+	var window int32
+	if w != nil {
+		window = w.id
+	}
+	var b protocol.Buffer
+	b.VarInt(window)
+	station, _ := world.ItemID(stationItem(recipe))
+	result, _ := world.ItemID(recipe.Result.Item)
+	writeGridRecipeDisplay(&b, recipe, station, result)
+
+	sess.windowMu.Lock()
+	defer sess.windowMu.Unlock()
+	return sess.window == w && sess.write(IDPlayPlaceGhostRecipe, b.Bytes()) == nil
+}
+
+// sendRecipeTablePlacement refreshes the result, sends any ghost display,
+// then publishes changed grid and storage slots in menu order. Slot updates
+// advance the revision. The ghost display carries no revision.
+func (s *Server) sendRecipeTablePlacement(sess *Session, w *openWindow, beforeGrid, afterGrid []ItemStack, beforeInv, afterInv *[slotCount]ItemStack, ghost *data.Recipe) {
 	send := func(slot int, stack ItemStack) bool {
 		sess.windowMu.Lock()
 		if sess.window != w {
@@ -131,8 +177,12 @@ func (s *Server) sendRecipeTablePlacement(sess *Session, w *openWindow, beforeGr
 		sess.windowMu.Unlock()
 		return s.sendWindowSlot(sess, w.id, state, int16(slot), stack) == nil
 	}
-	for slot, stack := range afterGrid {
-		if (slot == craftTableResult || stack != beforeGrid[slot]) && !send(slot, stack) {
+	if !send(craftTableResult, afterGrid[craftTableResult]) || ghost != nil && !s.sendRecipeGhost(sess, w, *ghost) {
+		return
+	}
+	for slot := craftTableGridOff; slot < len(afterGrid); slot++ {
+		stack := afterGrid[slot]
+		if stack != beforeGrid[slot] && !send(slot, stack) {
 			return
 		}
 	}

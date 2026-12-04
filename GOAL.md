@@ -401,6 +401,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
   grid-return, survival click restrictions, /gamemode command parity;
+  recipe book ghost previews have table storage and empty 2×2 controls;
   anvil parity: menu 8 + title + cost property, combine arithmetic,
   material/unit repair (generated materials table), rename incl.
   pending-name scoping, filtered 50-UTF16-unit limit, Java NBT strings,
@@ -28776,3 +28777,34 @@ The exact `fabb047` archive with the fixture passed under race. Its
 receipts are under `/workspace/mcgo-tools/item-drop-merge-columns.QcIbpY/verified`,
 manifest SHA-256
 `33190215d22ad32cc7be9553226a737770c059a822771d998863d16bf86dd232`.
+
+## Slice — show the recipe preview when ingredients run short (2026-12-04)
+
+With three planks for a four-plank recipe, Java keeps all three in
+storage. The crafting table sends an empty result before the exact
+ghost recipe display. An ordinary placement into an empty 2×2 grid
+sends all four empty result previews before the same display.
+
+For an occupied table, both ordinary and Shift placement return the
+displaced stone to an available slot. The empty result precedes the
+ghost display, and the changed grid and storage slots follow it with
+successive revisions. Full storage preserves the existing grid and
+refreshes its Stone Button result.
+
+Go now preflights the grid return before evaluating the available
+ingredients and shares the display encoder with Recipe Book Add. The
+strict tests compare typed inventory, cursor, revisions and packet order.
+Seven named comparisons passed under race.
+
+The native empty-grid comparison is under
+`/workspace/mcgo-tools/recipe-book-insufficient-observation.RKNR2N/verified`,
+manifest SHA-256
+`515fa5919ca929adc60f667c81da7e3e3d18172a3abdb330dd0576bb1e5f23af`.
+The native occupied-table comparison is under
+`/workspace/mcgo-tools/recipe-insufficient-displacement.MhsVIu/verified`,
+manifest SHA-256
+`bb5c961d63622190e4e2ebe42ad0d0c1a6aebf4e9161964caa4004f8505eec7c`.
+The strict `fa78005` archive with the combined overlay is under
+`/workspace/mcgo-tools/recipe-insufficient-cumulative.3CYQK7/verified`,
+manifest SHA-256
+`b550f042a0c014666e5f022f54942c015e88976a8d9051bd0f8995ed7c3614b4`.
