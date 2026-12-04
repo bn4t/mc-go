@@ -98,6 +98,8 @@ the instrument and cover permit it.
 Allays can hear playable notes from both manual tuning and redstone. A glass
 cover prevents the note memory from forming.
 An Allay can pick up a dropped item when it holds a sample of the same type.
+A carrying Allay can fly into delivery range of a remembered note or
+the player who gave it the sample. Playable remembered notes have priority.
 An unlocked tadpole grows into a frog on world steps. Growth preserves
 the tadpole's name and position, and plays the positional grow-up sound.
 Floor player heads can supply a stored custom note sound from a command or

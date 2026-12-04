@@ -508,27 +508,48 @@ func allayInThrowRange(dx, dy, dz float64) bool {
 	return dx*dx+dy*dy+dz*dz < allayThrowDist*allayThrowDist
 }
 
-// allayApproachNote steers a carried delivery toward its remembered note
-// until the regular delivery step can throw it.
-func (s *Server) allayApproachNote(e *Entity) bool {
+// allayApproachDelivery brings a carried item into range of its deposit target.
+func (s *Server) allayApproachDelivery(e *Entity) bool {
 	if e.InvItem.Empty() || e.Dancing {
 		return false
 	}
 	d := s.dims[e.Dim]
-	note := e.allayNote.pos
-	if d == nil || !chunkLoaded(d, note.X>>4, note.Z>>4) {
+	if d == nil {
 		return false
 	}
-	target := allayNoteTarget(e, d)
-	if target == (world.Pos{}) {
-		return false
-	}
-	dx, dy, dz := float64(target.X)+0.5-e.X, float64(target.Y)+0.5-e.Y, float64(target.Z)+0.5-e.Z
-	if allayInThrowRange(dx, dy, dz) {
+	note := &e.allayNote
+	if note.remaining > 0 && note.dimension == e.Dim && !chunkLoaded(d, note.pos.X>>4, note.pos.Z>>4) {
 		return false
 	}
 	cx, cz := chunkCenterAt(e.X, e.Z)
 	if !chunkSpawnReady(d, cx, cz) {
+		return false
+	}
+
+	var dx, dy, dz, eyeOffset float64
+	if target := allayNoteTarget(e, d); target != (world.Pos{}) {
+		dx, dy, dz = float64(target.X)+0.5-e.X, float64(target.Y)+0.5-e.Y, float64(target.Z)+0.5-e.Z
+	} else {
+		if !e.HasLikedPlayer || e.LikedPlayer == ([16]byte{}) {
+			return false
+		}
+		liked := s.sessionByUUID(e.LikedPlayer)
+		if liked == nil || liked.state.Load() != StatePlay || !liked.spawned.Load() || liked.dimName() != e.Dim {
+			return false
+		}
+		mode := liked.mode()
+		if mode != GameModeSurvival && mode != GameModeCreative {
+			return false
+		}
+		x, y, z, _, _, _ := liked.Pos()
+		dx, dy, dz = x-e.X, y-e.Y, z-e.Z
+		const playerRange = 64.0
+		if dx*dx+dy*dy+dz*dz >= playerRange*playerRange {
+			return false
+		}
+		eyeOffset = s.commandSourceEyeHeight(&dataEntity{sess: liked})
+	}
+	if allayInThrowRange(dx, dy, dz) {
 		return false
 	}
 
@@ -537,7 +558,7 @@ func (s *Server) allayApproachNote(e *Entity) bool {
 	const steering = 0.25
 	scale := horizontalSpeed / max(horizontalSpeed, math.Hypot(dx, dz))
 	e.MotionX += steering * (dx*scale - e.MotionX)
-	e.MotionY += steering * (clampTo(dy, -verticalSpeed, verticalSpeed) - e.MotionY)
+	e.MotionY += steering * (clampTo(dy+eyeOffset, -verticalSpeed, verticalSpeed) - e.MotionY)
 	e.MotionZ += steering * (dz*scale - e.MotionZ)
 	bounds := entityBBDims(e)
 	s.entityMove(e, d.w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, 0, 1, true)

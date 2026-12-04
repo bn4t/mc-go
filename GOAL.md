@@ -467,6 +467,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   selection, travel, live memory and the glass control.
   `TestAllayNotePickupParity` checks empty-hand pickup eligibility,
   collection and delivery packet order, and take-back of the retained sample.
+  `TestAllayLikedPlayerDeliveryParity` checks player-directed delivery
+  from nearby and after a five-block clear approach.
   Command-placed floor heads cover stored custom
   playback and the silent blank control. Held floor-head placement covers
   sound-component transfer and the absent-component control.
@@ -28857,3 +28859,24 @@ The strict `fabb047` archive with the verified overlay is under
 `/workspace/mcgo-tools/cold-item-thrower-traced.SnPuPR/verified`,
 manifest SHA-256
 `b487c2a00407a5886f3adb1c640af9b41dd5a0627e21a3807ac18b33fd9e7e35`.
+
+## Slice — approach the player before delivering (2026-12-04)
+
+A carrying Allay with a liked player five blocks away moved into throwing
+range and delivered a distinct emerald toward the player in a clear arena.
+The Go baseline collected the original item and produced no delivery in
+160 admitted world steps.
+
+Go now uses ordinary collision handling to steer a carrying Allay toward
+an eligible liked player. A valid remembered note keeps priority. The
+strict checks follow real pickup, approach, the typed launch and the
+item's arrival near the player. Both endpoints completed the near and
+five-block routes. The note approach, note delivery, pickup and native
+held-item handoff controls also passed under race.
+
+The native comparison is under
+`/workspace/mcgo-tools/allay-liked-player-tag.vlbe46/verified`, manifest
+SHA-256 `7d17aea9ea4196299fa101115ad8e2269fc7c2c3a10b17296c3d4d48632ca758`.
+The strict `8c407f9` archive with the verified overlay is under
+`/workspace/mcgo-tools/allay-player-steering.ooGEW7/verified`, manifest
+SHA-256 `71b8859ee4cd31517825b2824ad13452bc7f8b82fdd1beebef7850eadda57618`.

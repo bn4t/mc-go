@@ -5793,7 +5793,7 @@ func (s *Server) mobTickStep() {
 				// Blaze/Ghast/Phantom goal sets (flyer.go).
 				goalActed = s.flyerStep(e, ambName)
 			} else if ambName == "allay" {
-				goalActed = s.allayApproachNote(e)
+				goalActed = s.allayApproachDelivery(e)
 			} else if mobMelee[e.Type] {
 				goalActed = s.mobMeleeStep(e)
 			}
