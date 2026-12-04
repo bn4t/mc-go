@@ -28207,3 +28207,20 @@ The standalone `TestColdAdvancementToastParity` rerun passed both endpoints
 under race. Its receipts are under
 `/workspace/mcgo-tools/cold-advancement-toast-focused.bqgfzz/verified`,
 manifest SHA-256 `c3bd563a0d6f799de75705f4f77b6dd64c82caae5631e59025786005ae9669c0`.
+
+## Verification — Monster Hunter rejoin setup (2026-12-04)
+
+The original fixture stopped at the missing Zombie spawn on the unchanged
+`1649493` baseline. `TestAdvRejoinParity` now verifies an admitted player's
+position and sword, tracks the summoned Zombie by UUID, and waits for
+damage and death receipts across actual player ticks. It verifies the
+Monster Hunter award, watches the profile retire, then compares the
+advancement sync after a same-UUID rejoin.
+
+Both endpoints passed under race before and after the cold reset change.
+Each kill used five confirmed melee hits. The pre-reset `9a9f0a2` receipts
+are under `/workspace/mcgo-tools/adv-rejoin-repaired-baseline.AMh2JV/verified`,
+manifest SHA-256 `780d8377d3adf3f4429794adb14efe599e1e674f31ef4ebc3df2f5104e8f9ca4`.
+The `ec0c6da` receipts are under
+`/workspace/mcgo-tools/adv-rejoin-repaired-candidate.O2dAVu/verified`, manifest
+SHA-256 `dc0864916bc2db625c1b8a1d94a8e1a73018cfc7432d0b88189256885a7dd5a3`.
