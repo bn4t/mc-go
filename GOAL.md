@@ -430,7 +430,8 @@ the documentation in the same change as the behavior it describes.
   resolution and active-menu slot routing remain partial.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
-  Playback packet delivery remains open.
+  Registered note playback has instrument, obstruction and frozen-step
+  controls. Redstone and stored custom head sounds remain open.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
 - [~] Survival mode: health, hunger (two-clock regen + deferred
@@ -27429,3 +27430,16 @@ the mixed readings.
 The race checks and benchmarks are under
 `/workspace/mcgo-tools/shard-routing-comparison.DqGoyS/verified`, manifest
 SHA-256 `08ed9c48b701a1c96fac81e2775531112806fd7bb5803ea8a4aec01f48125283`.
+
+## Slice — publish registered note-block playback on a world step (2026-12-04)
+
+- **Measured** In normal play, Java published the changed note, a centered records-category sound at volume 3, and the 0/0 Block Event to the actor and observer. Note 8 used pitch 0.7937005 for harp and bass. The skeleton head used pitch 1. Glass above kept the tune and suppressed sound and event. Two acknowledged frozen clicks advanced note 7 to 9 and produced two state updates without playback. One world step then sent a single harp sound at the live note 9 pitch and one event.
+- **Implemented** Publish each tuned position to its chunk trackers and retain the rest of the dirty section batch. Queue one playback per level and position. The owned world event uses current state, the registered instrument and the measured pitch rule. It emits the sound before the event, with the existing use acknowledgment and Allay listener paths. Custom player-head sound data and redstone activation remain separate.
+- **Pinned** `TestNoteBlockPlaybackParity`, `TestNoteBlockTuningParity` and `TestChestBlockEventParity` passed on both endpoints under race. The old `TestPistonWireParity` control received Go's exact piston Block Event and missed the tracked piston state in its quiet-period capture. A separate fixture check is in progress.
+
+The observation at exact `29e6090` is under
+`/workspace/mcgo-tools/note-playback-observation.Zv97sr/verified`,
+manifest SHA-256 `a945f624c550bec66f9c70cf80d88b71467480fd0fbce0b49a270f0617093b61`.
+The strict `9e3e922` archive with its owned overlays is under
+`/workspace/mcgo-tools/note-block-playback-strict.aIuWSv/verified`,
+manifest SHA-256 `b1dd5e132e1e931c52e030db650ba55cb1546bf4ad709ead2771ce58126badde`.

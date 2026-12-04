@@ -2,7 +2,6 @@ package server
 
 import (
 	"math/rand"
-	"strconv"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -33,33 +32,9 @@ var allayThrowPitches = []float32{
 	1.5, 1.875, 2, 2.25, 2.5, 3, 3.75, 4,
 }
 
-func isNoteBlock(b world.Block) bool {
-	name, ok := world.StateOwner(b)
-	return ok && name == "note_block"
-}
-
 func isAllay(e *Entity) bool {
 	name, ok := EntityTypeName(e.Type)
 	return ok && name == "allay"
-}
-
-// noteBlockUse implements NoteBlock.useWithoutItem: cycle the note
-// property, play it, count tune_noteblock, and post the
-// NOTE_BLOCK_PLAY game event every allay within 30 blocks hears.
-func (s *Server) noteBlockUse(sess *Session, d *dimension, pos world.Pos) {
-	blk := d.w.GetBlock(pos)
-	if !isNoteBlock(blk) {
-		return
-	}
-	if v, ok := world.StateProperty(blk, "note"); ok {
-		if n, err := strconv.Atoi(v); err == nil {
-			if nb, ok := world.WithProperty(blk, "note", strconv.Itoa((n+1)%25)); ok {
-				s.setBlockAndBroadcast(sess.getName(), pos, nb)
-			}
-		}
-	}
-	sess.addCustomStat("tune_noteblock", 1)
-	s.noteBlockPlay(d, pos)
 }
 
 // noteBlockPlay marks every allay within 30 blocks of a played

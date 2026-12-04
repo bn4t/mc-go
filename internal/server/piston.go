@@ -29,7 +29,7 @@ const (
 type rsBlockEvent struct {
 	dim    string
 	pos    world.Pos
-	blk    world.Block // the piston block, for the packet's Block field
+	blk    world.Block // event owner for the packet's Block field
 	b0, b1 int32
 }
 
@@ -138,7 +138,7 @@ func (s *Server) movingPistonAt(dim string, pos world.Pos, dir rsDir, extending 
 // ServerLevel.tickBlockEvents runs after the scheduled block ticks.
 // Events queued mid-drain still fire this tick (poll loop). A
 // successful triggerEvent broadcasts the block_event packet to
-// clients in the dimension within 64.0 of the piston.
+// clients in the dimension within 64.0 of the block.
 func (s *Server) blockEventStep() {
 	for len(s.blockEvents) > 0 {
 		ev := s.blockEvents[0]
@@ -147,8 +147,18 @@ func (s *Server) blockEventStep() {
 		if d == nil {
 			continue
 		}
+		owner := bstate(ev.blk)
+		if owner == "note_block" {
+			delete(d.pendingNotes, ev.pos)
+		}
 		current := d.w.GetBlock(ev.pos)
-		if bstate(current) != bstate(ev.blk) {
+		if bstate(current) != owner {
+			continue
+		}
+		if owner == "note_block" {
+			if s.playQueuedNote(d, ev.pos, current) {
+				s.broadcastBlockEvent(d, ev)
+			}
 			continue
 		}
 		if isChestBlock(current) {
@@ -157,7 +167,7 @@ func (s *Server) blockEventStep() {
 			}
 			continue
 		}
-		if bstate(current) == "spawner" {
+		if owner == "spawner" {
 			// SpawnerBlockEntity.triggerEvent → BaseSpawner
 			// .onEventTriggered: id 1 is accepted (the client resets
 			// its spin delay), so the packet goes out.

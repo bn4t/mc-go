@@ -82,6 +82,8 @@ type dimension struct {
 	// comparatorOut is ComparatorBlockEntity.output by position —
 	// the analog level a powered comparator last published.
 	comparatorOut map[world.Pos]int
+	// pendingNotes indexes this level's queued playback under simulation ownership.
+	pendingNotes map[world.Pos]struct{}
 	// bees is a nest or hive's occupant count — the block entity's
 	// Bees list length, tracked only as a count because the trigger
 	// that reads it (bee_nest_destroyed's num_bees_inside) sees no

@@ -76,7 +76,9 @@ and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Ordinary main-hand use tunes a note block before held-item placement.
 The tuning comparison covers an empty hand, a stick, a placeable block,
-and the offhand and sneak controls. Note playback remains in progress.
+and the offhand and sneak controls. Registered playback covers measured
+harp, bass and skeleton sounds, with glass obstruction and a frozen world step.
+Redstone activation and stored custom head sounds remain open.
 Opening a written book resolves its literal pages, self selectors and
 tested scoreboard references on first use in either hand. The held-slot
 update precedes the book screen. Wider component resolution remains in progress.

@@ -2182,7 +2182,13 @@ remain in progress.
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning
 statistic. The common secondary-use gate still applies when sneaking with
-an item. The playback packets remain a separate measured path.
+an item. The changed note reaches chunk trackers before presentation. A
+per-dimension index keeps one pending note event at each position. The
+world block-event phase re-reads the current pitch and instrument, then
+sends the sound followed by its Block Event. Glass suppresses playback
+while retaining the tune. Note state changes remain visible during freeze,
+and playback resumes with the next simulation step. Registered skeleton
+playback uses a fixed pitch. Redstone and custom head sounds remain open.
 
 
 Spear use age advances on admitted player-use passes, including during world

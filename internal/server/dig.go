@@ -42,14 +42,10 @@ func (s *Server) broadcastBlockState(d *dimension, pos world.Pos, blk world.Bloc
 		// No game loop means no end-of-tick flush will ever run — write
 		// the update right away (unit tests driving a server without
 		// Serve rely on this).
-		cx, cz := pos.X>>4, pos.Z>>4
-		s.broadcastProjectedBlocks(d, cx, cz, false, func(profile *javaProfile) ([]byte, error) {
-			return profile.encodeBlockUpdate(int32(pos.X), int32(pos.Y), int32(pos.Z), blk)
-		})
+		s.broadcastBlockStateNow(d, pos, blk)
 		return
 	}
-	key := blockSectionKey{dim: d.name, x: pos.X >> 4, y: pos.Y >> 4, z: pos.Z >> 4}
-	lp := uint16((pos.X&15)<<8 | (pos.Z&15)<<4 | (pos.Y & 15))
+	key, lp := blockChangeSlot(d, pos)
 	s.dirtyMu.Lock()
 	if s.dirtyBlocks[key] == nil {
 		s.dirtyBlocks[key] = map[uint16]bool{}
@@ -63,6 +59,37 @@ func (s *Server) broadcastBlockState(d *dimension, pos world.Pos, blk world.Bloc
 type blockSectionKey struct {
 	dim     string
 	x, y, z int
+}
+
+func blockChangeSlot(d *dimension, pos world.Pos) (blockSectionKey, uint16) {
+	key := blockSectionKey{dim: d.name, x: pos.X >> 4, y: pos.Y >> 4, z: pos.Z >> 4}
+	local := uint16((pos.X&15)<<8 | (pos.Z&15)<<4 | (pos.Y & 15))
+	return key, local
+}
+
+func (s *Server) broadcastBlockStateNow(d *dimension, pos world.Pos, blk world.Block) {
+	s.broadcastProjectedBlocks(d, pos.X>>4, pos.Z>>4, false, func(profile *javaProfile) ([]byte, error) {
+		return profile.encodeBlockUpdate(int32(pos.X), int32(pos.Y), int32(pos.Z), blk)
+	})
+}
+
+// flushBlockStateAt publishes a single changed position without flushing the
+// other changes in its section. The caller owns the current world mutation.
+func (s *Server) flushBlockStateAt(d *dimension, pos world.Pos) {
+	key, local := blockChangeSlot(d, pos)
+	s.dirtyMu.Lock()
+	section := s.dirtyBlocks[key]
+	dirty := section[local]
+	if dirty {
+		delete(section, local)
+		if len(section) == 0 {
+			delete(s.dirtyBlocks, key)
+		}
+	}
+	s.dirtyMu.Unlock()
+	if dirty {
+		s.broadcastBlockStateNow(d, pos, d.w.GetBlock(pos))
+	}
 }
 
 // blockChangesFlushStep emits the tick's accumulated block changes —
@@ -92,10 +119,7 @@ func (s *Server) blockChangesFlushStep() {
 		if len(locals) == 1 {
 			lp := locals[0]
 			pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
-			state := d.w.GetBlock(pos)
-			s.broadcastProjectedBlocks(d, cx, cz, false, func(profile *javaProfile) ([]byte, error) {
-				return profile.encodeBlockUpdate(int32(pos.X), int32(pos.Y), int32(pos.Z), state)
-			})
+			s.broadcastBlockStateNow(d, pos, d.w.GetBlock(pos))
 			s.piggybackBlockEntity(d, pos)
 			changed[dirtyBEKey{dim: d.name, pos: pos}] = true
 			continue
