@@ -434,8 +434,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   pattern and colors through pickup/release, and selected complete/partial
   component inputs are checked on command and creative-slot paths. Named tadpole
   and baby axolotl pickup/release retain measured age and age-lock values; baby
-  axolotl metadata and bounding-box controls are also pinned. Tadpole-to-frog
-  conversion remains unimplemented.
+  axolotl metadata and bounding-box controls are also pinned. Tadpole growth
+  on completed world steps has an unlocked threshold and locked control.
   Creative duplicate named cod buckets are covered
   by `TestCreativeDuplicateNamedMobBucketParity`. Creative drop packets
   have owner and observer tracking, statistics, thrower UUID and
@@ -21020,7 +21020,7 @@ Scope: these specific component shapes and species/paths, not arbitrary componen
 - **Implemented:** Tadpoles hydrate and save their own age and lock without being treated as AgeableMobs. Their unlocked counter advances on the ordinary world step, and the lock has its own pairing and dirty metadata. Bucket data retains a present false lock through slot/NBT conversion and applies either lock value on release; stack comparison now includes the bucket-data component.
 - **Pinned:** `TestBucketStructuredNameParity` independently checks the source, caught stack and released entity on both servers for locked and unlocked named tadpoles, including typed age/lock, name and lock metadata, health/flags, removal and water. It waits for each stepped world time before the age reads. The strict native leg passed while the unchanged mc-go leg failed those source, stack and release age assertions; the changed tree passed both. `TestNamedTadpoleBucketAgeLockSlotAndNativeNBT` distinguishes absent, false and true locks through trusted and untrusted slots on both profiles, item NBT and local stack comparison. Structured ingress, dispenser and full/duplicate creative regressions also passed. One earlier duplicate-bucket regression missed a native spawn receipt; the fixture now witnesses arena chunks, authoritative player position and each completed step without relaxing the spawn or inventory assertions. The cause of that earlier missing receipt was not isolated.
 
-Scope: the measured NoAI, ordinary-world-step, mixed-name tadpoles and player bucket path. Tadpole-to-frog conversion is not implemented; mounted/frozen player-frame timing, dynamic lock edits, arbitrary numeric values, cold restart and axolotl age behavior are not established by this slice. Native source is the official 26.2 runtime, SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, observed with scripted protocol 776 clients and `javap -c -p`; no native implementation body was copied. Go 1.27.3 and Temurin 25.0.5.1+2.
+This bucket test covers the mixed-name NoAI tadpoles and their age through ordinary world steps. Mounted and frozen player frames, dynamic lock edits, numeric bounds, cold restart and axolotl age behavior remain open for this path. The later tadpole growth slice covers ordinary conversion. The test used the official 26.2 runtime with SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`, scripted protocol 776 clients, Go 1.27.3 and Temurin 25.0.5.1+2.
 
 ## Slice — named axolotl bucket variants (2026-11-28)
 
@@ -28808,3 +28808,24 @@ The strict `fa78005` archive with the combined overlay is under
 `/workspace/mcgo-tools/recipe-insufficient-cumulative.3CYQK7/verified`,
 manifest SHA-256
 `b550f042a0c014666e5f022f54942c015e88976a8d9051bd0f8995ed7c3614b4`.
+
+## Slice — grow tadpoles on world steps (2026-12-04)
+
+The named NoAI tadpole stayed a tadpole at age 23999. At age 24000,
+Java sent the positional grow-up sound, paired a fresh frog and retired
+the tadpole. The frog kept its position, structured name, NoAI and NoGravity,
+started with full health and required persistence. The locked tadpole
+stayed at age 23998 through five completed world steps.
+
+Go now uses the shared mob conversion path and selects the frog variant
+in the biome at the conversion position. The plains witness tracks both
+source UUIDs, the three ordered lifecycle packets and the live state of
+the frog and locked tadpole. Growth, structured bucket names, cure
+conversion and frogspawn hatching passed under race.
+
+The native comparison is under
+`/workspace/mcgo-tools/native-tadpole-growth.P5AVJa/verified`, manifest
+SHA-256 `f3b08533570c9dd825794d9448ee597a63e91812132308950014032946eb109c`.
+The strict `fabb047` archive with the verified overlay is under
+`/workspace/mcgo-tools/tadpole-growth-strict.dwb3WV/verified`, manifest
+SHA-256 `3c429df510877617ec4e2a4ae6c545330fb9f1be620d8fd8daf428c9b724c540`.

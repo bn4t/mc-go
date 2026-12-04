@@ -95,6 +95,8 @@ the instrument and cover permit it.
 Allays can hear playable notes from both manual tuning and redstone. A glass
 cover prevents the note memory from forming.
 An Allay can pick up a dropped item when it holds a sample of the same type.
+An unlocked tadpole grows into a frog on world steps. Growth preserves
+the tadpole's name and position, and plays the positional grow-up sound.
 Floor player heads can supply a stored custom note sound from a command or
 from the placed item's `note_block_sound` component. Blank heads stay silent.
 Named and blank floor heads survive native save handoffs in both directions.

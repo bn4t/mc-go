@@ -5305,10 +5305,12 @@ func (s *Server) mobTickStep() {
 		}
 		if !frozenMounted[e.ID] {
 			mobAgeFrame(e, ambName)
-			// Tadpole.aiStep advances its own counter even with NoAI.
-			// Its eventual frog conversion is not yet modeled.
+			// Tadpole maturation uses its own world-step age even with NoAI.
 			if ambName == "tadpole" && !e.AgeLocked {
 				e.Age++
+				if e.Age >= tadpoleFrogAge && s.growTadpole(e) {
+					continue
+				}
 			}
 		}
 		// Mob.baseTick's ambient voice — independent of NoAI: counter
@@ -8173,7 +8175,7 @@ func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
 		if e.WaterConv {
 			e.ConversionTime--
 			if e.ConversionTime < 0 {
-				s.mobConvert(e, dst, 1040)
+				s.mobConvert(e, dst, mobConversion{keepEquipment: true, levelEvent: 1040})
 				return true
 			}
 		} else {
@@ -8212,7 +8214,7 @@ func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
 				if !e.Silent {
 					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, conv.snd, 5, 1, 1, nil)
 				}
-				if ne := s.mobConvert(e, conv.dst, 0); ne != nil {
+				if ne := s.mobConvert(e, conv.dst, mobConversion{keepEquipment: true}); ne != nil {
 					if nid, ok := MobEffectID("nausea"); ok {
 						mobAddEffect(ne, nid, 0, s.clock.count+200, s.clock.count)
 					}
@@ -8239,7 +8241,7 @@ func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
 			if e.FreezeConv {
 				e.ConversionTime--
 				if e.ConversionTime < 0 {
-					s.mobConvert(e, dst, 1048)
+					s.mobConvert(e, dst, mobConversion{keepEquipment: true, levelEvent: 1048})
 					return true
 				}
 			} else {
@@ -8706,12 +8708,15 @@ func (s *Server) frostPass(e *Entity, w *world.World) {
 	s.mobAttrModAddTransient(e, "movement_speed", "minecraft:powder_snow", -0.05*pct, 0)
 }
 
-// mobConvert is Mob.convertTo with ConversionParams.single(mob, true,
-// true) — spawn the converted entity first (addFreshEntity), then
-// discard the old, keeping equipment, custom name, baby flag, and
-// health the target type allows. levelEvent carries the conversion
-// sound (0 = none) — suppressed when the mob is silent.
-func (s *Server) mobConvert(e *Entity, targetName string, levelEvent int32) *Entity {
+type mobConversion struct {
+	keepEquipment bool // these conversions preserve equipment and loot pickup together
+	levelEvent    int32
+	beforeSpawn   func(*Entity)
+}
+
+// mobConvert creates a fresh body before retiring the old one. The
+// optional level event is suppressed if the source is silent.
+func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversion) *Entity {
 	nt, ok := EntityTypeID(targetName)
 	if !ok {
 		return nil
@@ -8745,7 +8750,9 @@ func (s *Server) mobConvert(e *Entity, targetName string, levelEvent int32) *Ent
 	ne.NoGravity = e.NoGravity
 	ne.LeftHanded = e.LeftHanded
 	ne.PersistenceRequired = e.PersistenceRequired
-	ne.CanPickUpLoot = e.CanPickUpLoot
+	if conversion.keepEquipment {
+		ne.CanPickUpLoot = e.CanPickUpLoot
+	}
 	ne.FireTicks = e.FireTicks
 	ne.CanBreakDoors = e.CanBreakDoors
 	ne.Invulnerable = e.Invulnerable
@@ -8781,7 +8788,7 @@ func (s *Server) mobConvert(e *Entity, targetName string, levelEvent int32) *Ent
 			ne.Effects[k] = v
 		}
 	}
-	if e.Equips != nil {
+	if conversion.keepEquipment && e.Equips != nil {
 		ne.Equips = map[int32]ItemStack{}
 		for k, v := range e.Equips {
 			ne.Equips[k] = v
@@ -8789,6 +8796,9 @@ func (s *Server) mobConvert(e *Entity, targetName string, levelEvent int32) *Ent
 	}
 	if t, ok := e.ExtraNBT["Tags"]; ok {
 		ne.ExtraNBT = map[string]any{"Tags": t}
+	}
+	if conversion.beforeSpawn != nil {
+		conversion.beforeSpawn(ne)
 	}
 	s.entities.Spawn(ne)
 	for _, pid := range ne.Passengers {
@@ -8799,8 +8809,8 @@ func (s *Server) mobConvert(e *Entity, targetName string, levelEvent int32) *Ent
 	s.entities.Remove(e.ID)
 	s.broadcastFreshMob(ne)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
-	if !e.Silent && levelEvent != 0 {
-		s.broadcastLevelEvent(e.Dim, levelEvent, world.Pos{
+	if !e.Silent && conversion.levelEvent != 0 {
+		s.broadcastLevelEvent(e.Dim, conversion.levelEvent, world.Pos{
 			X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z)),
 		}, 0)
 	}

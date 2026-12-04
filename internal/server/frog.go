@@ -3,9 +3,30 @@ package server
 import (
 	"math"
 	"slices"
+	"strings"
 
 	"mc-go/internal/world"
 )
+
+const tadpoleFrogAge = 24000
+
+func (s *Server) growTadpole(tadpole *Entity) bool {
+	d := s.dimensionByName(tadpole.Dim)
+	return s.mobConvert(tadpole, "frog", mobConversion{beforeSpawn: func(frog *Entity) {
+		frog.Age = 0
+		frog.MaxHealth = float32(mobAttrBase(frog, "max_health"))
+		frog.Health = frog.MaxHealth
+		frog.PersistenceRequired = true
+		if d != nil {
+			pos := world.Pos{X: int(math.Floor(frog.X)), Y: int(math.Floor(frog.Y)), Z: int(math.Floor(frog.Z))}
+			biome := strings.TrimPrefix(s.spawnBiomeAt(d, pos), "minecraft:")
+			frog.VariantName = rollSpawnVariant("frog", biome)
+		}
+		if sound, ok := SoundEventID("entity.tadpole.grow_up"); ok && !tadpole.Silent {
+			s.playSoundSrc(tadpole.Dim, tadpole.X, tadpole.Y, tadpole.Z, sound, srcNeutral, 0.15, 1, nil)
+		}
+	}}) != nil
+}
 
 // cubeSizeOf is AbstractCubeMob.getSize: the DATA_SIZE value, with
 // the defined 1 standing in on a zero field (unsized spawn).
