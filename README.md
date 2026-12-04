@@ -80,10 +80,11 @@ and the offhand and sneak controls. Registered playback covers measured
 harp, bass and skeleton sounds, with glass obstruction and a frozen world step.
 A redstone rise queues one playback and leaves the note and tuning stat intact.
 Stored custom head sounds remain open.
-Opening a written book resolves its literal pages, tested player selectors
-and scoreboard references on first use in either hand. Player selector
-results preserve team names and custom separators. The held-slot update
-precedes the book screen. Wider component resolution remains in progress.
+Opening a written book resolves literal content, tested player selectors,
+scoreboard references and command-storage text on first use. Player selectors
+preserve team-decorated display names and custom separators. Successful
+resolution sends the held-slot update before the book screen. An oversized
+expansion keeps the original pages and refreshes the slot after opening.
 Dying mobs continue to obstruct block placement until their actual removal.
 The tested dying pig also remains visible to nearby and newly arriving observers
 until its 20-tick retirement; other dying-entity tracking cases remain partial.

@@ -165,60 +165,87 @@ func bookResolve(it ItemStack) ItemStack {
 }
 
 // resolveHeldBook binds text to the opening player before publishing the
-// updated stack. A resolved book retains the values from its first open.
-func (s *Server) resolveHeldBook(sess *Session, it ItemStack) ItemStack {
+// updated stack. The second result indicates whether the caller should send
+// the changed slot before Open Book.
+func (s *Server) resolveHeldBook(sess *Session, it ItemStack) (ItemStack, bool) {
 	content := bookContentValue(it, true)
 	if content == nil || nbtNumberOr(content["resolved"], 0) != 0 {
-		return it
+		return it, false
 	}
 	pages, _ := content["pages"].(nbt.List)
 	for _, value := range pages.Items {
 		page, ok := value.(map[string]any)
 		if !ok {
-			return it
+			return it, false
 		}
 		for _, key := range [...]string{"raw", "filtered"} {
 			text, present := page[key]
 			if !present {
 				continue
 			}
-			resolved, ok := s.resolveBookPage(sess, normalizedComponentNBT(text))
+			resolved, ok := s.resolveBookPage(sess, normalizedComponentNBT(text), 0)
 			if !ok {
-				return it
+				return it, false
 			}
-			page[key] = normalizedComponentNBT(resolved)
+			resolved = normalizedComponentNBT(resolved)
+			if !writtenBookPageFits(resolved) {
+				return bookResolve(it), false
+			}
+			page[key] = resolved
 		}
 	}
 	content["resolved"] = int8(1)
 	it.BookWritten = componentSNBT(content)
-	return it
+	return it, true
+}
+
+func (s *Server) sendHeldBookSlot(sess *Session, slot int16, it ItemStack) {
+	sess.invState.Add(1)
+	_ = s.sendContainerSlot(sess, slot, it)
+}
+
+// flushPendingBookSlots publishes refused expansions during the next player
+// pass, after the screen opened. A later inventory action owns any changed slot.
+func (s *Server) flushPendingBookSlots(sess *Session) {
+	if len(sess.pendingBookSlots) == 0 {
+		return
+	}
+	pending := sess.pendingBookSlots
+	sess.pendingBookSlots = nil
+	for slot := int16(slotHotbarStart); slot < slotCount; slot++ {
+		if want, ok := pending[slot]; ok && sess.stackAt(slot) == want {
+			s.sendHeldBookSlot(sess, slot, want)
+		}
+	}
 }
 
 // resolveBookPage operates on a detached page and preserves the original
 // book when a page needs an unhandled dynamic lookup.
-func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
+func (s *Server) resolveBookPage(sess *Session, text any, storageDepth int) (any, bool) {
 	node, ok := text.(map[string]any)
 	if !ok {
 		return text, true
 	}
 	if _, dynamic := node["nbt"]; dynamic {
-		return nil, false
+		display, ok := s.bookStorageDisplay(sess, node, storageDepth)
+		if !ok {
+			return nil, false
+		}
+		delete(node, "nbt")
+		delete(node, "storage")
+		delete(node, "interpret")
+		delete(node, "plain")
+		delete(node, "separator")
+		node = mergeBookPageDisplay(node, display)
 	}
 	if selector, ok := node["selector"].(string); ok {
-		display, ok := s.bookSelectorDisplay(sess, selector, node["separator"])
+		display, ok := s.bookSelectorDisplay(sess, selector, node["separator"], storageDepth)
 		if !ok {
 			return nil, false
 		}
 		delete(node, "selector")
 		delete(node, "separator")
-		if authored, ok := node["extra"].(nbt.List); ok {
-			if generated, ok := display["extra"].(nbt.List); ok {
-				authored.Items = append(generated.Items, authored.Items...)
-				node["extra"] = authored
-			}
-		}
-		maps.Copy(display, node)
-		node = display
+		node = mergeBookPageDisplay(node, display)
 	}
 	if score, ok := node["score"].(map[string]any); ok {
 		name, _ := score["name"].(string)
@@ -241,7 +268,7 @@ func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
 	for _, field := range [...]string{"extra", "with"} {
 		if list, ok := node[field].(nbt.List); ok {
 			for i, item := range list.Items {
-				resolved, ok := s.resolveBookPage(sess, componentListItem(item))
+				resolved, ok := s.resolveBookPage(sess, componentListItem(item), storageDepth)
 				if !ok {
 					return nil, false
 				}
@@ -253,9 +280,112 @@ func (s *Server) resolveBookPage(sess *Session, text any) (any, bool) {
 	return node, true
 }
 
+// mergeBookPageDisplay retains generated siblings before authored ones.
+func mergeBookPageDisplay(authored, display map[string]any) map[string]any {
+	if extra, ok := authored["extra"].(nbt.List); ok {
+		if generated, ok := display["extra"].(nbt.List); ok {
+			extra.Items = append(generated.Items, extra.Items...)
+			authored["extra"] = extra
+		}
+	}
+	maps.Copy(display, authored)
+	return display
+}
+
+// Bound recursive storage lookups so interpreted tags cannot resolve cycles
+// indefinitely. Ordinary authored component nesting uses the existing parser.
+const maxBookStorageDepth = 32
+
+// bookStorageDisplay reads only command storage. The existing command path
+// parser still owns key and index semantics, with a terminal [] expanded
+// here into separate values for the page.
+func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth int) (map[string]any, bool) {
+	id, ok := node["storage"].(string)
+	path, stringPath := node["nbt"].(string)
+	plain, _ := componentNumericFlag(node["plain"])
+	if !ok || !stringPath || path == "" || plain != 0 || depth >= maxBookStorageDepth {
+		return nil, false
+	}
+	path, all := strings.CutSuffix(path, "[]")
+	steps, ok := parseNBTPath(path)
+	if !ok {
+		return nil, false
+	}
+	value, found := nbtGet(s.storageRead(id), steps)
+	var values []any
+	switch {
+	case !found:
+	case !all:
+		values = []any{value}
+	default:
+		switch list := value.(type) {
+		case nbt.List:
+			values = list.Items
+		case []any:
+			values = list
+		}
+	}
+	if len(values) == 0 {
+		return map[string]any{"text": ""}, true
+	}
+
+	var separator any
+	if len(values) > 1 {
+		authored, present := node["separator"]
+		if !present {
+			return nil, false
+		}
+		separator, ok = s.resolveBookPage(sess, authored, depth+1)
+		if !ok {
+			return nil, false
+		}
+	}
+	interpret, _ := componentNumericFlag(node["interpret"])
+	first, ok := s.bookStorageText(sess, values[0], interpret != 0, depth+1)
+	if !ok {
+		return nil, false
+	}
+	display, ok := first.(map[string]any)
+	if !ok {
+		display = map[string]any{"text": first}
+	}
+	if len(values) == 1 {
+		return display, true
+	}
+
+	extra, _ := display["extra"].(nbt.List)
+	for _, entry := range values[1:] {
+		part, ok := s.bookStorageText(sess, entry, interpret != 0, depth+1)
+		if !ok {
+			return nil, false
+		}
+		extra.Items = append(extra.Items, separator, part)
+	}
+	display["extra"] = extra
+	return display, true
+}
+
+func (s *Server) bookStorageText(sess *Session, value any, interpret bool, depth int) (any, bool) {
+	if !interpret {
+		return component{extra: nbtPrettyElems(value)}.nested(), true
+	}
+	// The resolver rewrites maps and siblings in place. Detach the
+	// selected tag before interpreting it as a component.
+	text := normalizedComponentNBT(nbtDeepCopy(value))
+	switch text.(type) {
+	case string:
+		return text, true
+	case map[string]any:
+		if componentInvalid(text) == nil {
+			return s.resolveBookPage(sess, text, depth)
+		}
+	}
+	return nil, false
+}
+
 // bookSelectorDisplay builds the selected player names before the page
 // applies its style and appends its own siblings.
-func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any) (map[string]any, bool) {
+func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any, storageDepth int) (map[string]any, bool) {
 	if selector == "@s" {
 		return s.teamFormattedName(sess).nested(), true
 	}
@@ -276,7 +406,7 @@ func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator a
 	if separator == nil {
 		separator = map[string]any{"text": ", ", "color": "gray"}
 	} else {
-		resolved, ok := s.resolveBookPage(sess, separator)
+		resolved, ok := s.resolveBookPage(sess, separator, storageDepth)
 		if !ok {
 			return nil, false
 		}

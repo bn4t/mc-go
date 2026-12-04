@@ -428,7 +428,8 @@ the documentation in the same change as the behavior it describes.
   Held book tests pin first-open inventory order, literal and filtered pages,
   styled self selectors and scoreboard scores in both hands. Player-selector
   coverage includes decorated names, nearest order, custom separators and
-  empty targets. NBT content and active-menu slot routing remain partial.
+  empty targets. Command-storage pages have typed, interpreted, list and
+  size-boundary controls. Other NBT sources and active-menu routing remain partial.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -27522,3 +27523,21 @@ complete window hash matched the previous runs
 The build and workload receipts are under
 `/workspace/mcgo-tools/current-four-core-workloads.LcPP10/verified`,
 manifest SHA-256 `6b69f83810e5161c3edb9c61437b8b578bcadedd13f363e9c4fb71f415b60a46`.
+
+## Slice — resolve command-storage book pages within the native size limit (2026-12-04)
+
+- **Measured** Java resolved the typed short with its colored suffix, the interpreted storage compound, and the two quoted list entries with the authored separator. A missing path became empty text. Generated pages used compact component JSON for the 32,767 UTF-16-unit limit. The observed four-color page accepted 32,641 ASCII or two-byte BMP characters and refused 32,642 ASCII characters. Escaped backslashes counted toward the serialized result. Refusal kept the original raw and filtered pages, set the resolved flag and sent Open Book before the later slot update.
+- **Implemented** Resolve measured storage paths and render typed content using the shared NBT formatter. Detach interpreted values before transforming them. Check each resolved page against the JSON limit and retain the original page list atomically on refusal. Send successful content before Open Book, and publish the refused book's changed slot on a player pass. Repeat opens keep the saved first result.
+- **Pinned** The initial race run passed `TestWrittenBookExpansionBoundaryParity`, `TestOpenBookParity`, `TestWrittenBookDynamicParity` and `TestWrittenBookSelectorParity`. Its new storage fixture stopped before login because its username exceeded the protocol limit. With that name shortened and the same production overlay, both `TestWrittenBookStorageParity` and the boundary test passed on both endpoints under race. The storage test verifies exact page values, source preservation and the held-slot order. The boundary test verifies accepted and refused packet order and repeat-use stability.
+
+The boundary observation and component size evidence are under
+`/workspace/mcgo-tools/written-book-size-boundary.Erffcr`, with wire manifest
+SHA-256 `4ea75bc9b04a7c6c7361e9f98d9337860d28041be3ed401a633956ce0b0d3858`
+and codec facts manifest SHA-256
+`383a530e86b5eca6a0348b873ead5404172e0c61bebfa4f22be6cc5fb609950a`.
+The initial `cfcc9e8` candidate receipts are under
+`/workspace/mcgo-tools/written-book-storage-strict.EAwO19/verified`, manifest
+SHA-256 `8835221109bb04e9632f81432622b69f6e74960ed4ca6a28bfcb69fba45beff3`.
+The corrected strict retry is under
+`/workspace/mcgo-tools/written-book-storage-retry.cU0TdS/verified`, manifest
+SHA-256 `2ab6b303ed97dc41563b9988f1da085ff7145154ce7ca0fc11ea4e34e4211a50`.

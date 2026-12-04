@@ -147,14 +147,20 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		s.useFoodOnAStick(sess, hand)
 		return
 	}
-	// Both book types can open a written component. Sync any change
-	// before opening the screen so it reads the current held content.
+	// Both book types can open a written component. Successful resolution
+	// sends its contents before opening. A size refusal refreshes on the player pass.
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() && (un == "written_book" || un == "writable_book") && st.BookWritten != "" {
-		resolved := s.resolveHeldBook(sess, st)
+		resolved, sendNow := s.resolveHeldBook(sess, st)
 		if resolved.BookWritten != st.BookWritten {
 			sess.setStack(heldSlot, resolved)
-			sess.invState.Add(1)
-			_ = s.sendContainerSlot(sess, heldSlot, resolved)
+			if sendNow {
+				s.sendHeldBookSlot(sess, heldSlot, resolved)
+			} else {
+				if sess.pendingBookSlots == nil {
+					sess.pendingBookSlots = make(map[int16]ItemStack)
+				}
+				sess.pendingBookSlots[heldSlot] = resolved
+			}
 		}
 		var b protocol.Buffer
 		b.VarInt(hand)

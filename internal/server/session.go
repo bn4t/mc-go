@@ -149,7 +149,9 @@ type Session struct {
 	// raid_omen instance consumes it to anchor the raid on expiry.
 	raidOmenPos *world.Pos
 	invState    atomic.Int32
-	held        atomic.Int32
+	// pendingBookSlots is owned by the player pass and the held-use handler.
+	pendingBookSlots map[int16]ItemStack
+	held             atomic.Int32
 	// lastEquip is the player's equipment baseline — the stack
 	// detectEquipmentUpdates last sent per wire slot (0-5). Vanilla's
 	// LivingEntity keeps lastEquipmentItems for the same purpose: only

@@ -93,6 +93,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	}
 	// Each admission begins a fresh terrain-load grace period.
 	sess.terrainGraceFrames = 0
+	sess.pendingBookSlots = nil
 	reentry := sess.reconfiguration.Load()
 	var restoredPosition bool
 	if reentry == nil {

@@ -28,7 +28,6 @@ func TestWrittenBookSelectorParity(t *testing.T) {
 		nearest    = "@a[x=0.5,y=-60,z=0.5,sort=nearest]"
 		noMatch    = "@a[name=BookPageMissing]"
 		literal    = "Literal anchor"
-		author     = "Fixture"
 		readerMark = "[Reader] "
 		peerMark   = "[Peer] "
 	)
@@ -90,43 +89,8 @@ func TestWrittenBookSelectorParity(t *testing.T) {
 				}
 			}
 
-			wire := dynamicBookWire{t: t, stacks: make(map[int16]server.ItemStack)}
-			pages := strings.NewReplacer("\n", "", "\t", "").Replace(seed.pages)
-			cmd := fmt.Sprintf(`item replace entity @s %s with minecraft:written_book[written_book_content={title:{raw:%q,filtered:%q},author:%q,generation:%d,pages:%s}]`,
-				seed.inventorySlot, seed.title, seed.title+" filtered", author, seed.generation, pages)
-			if err := client.Command(cmd); err != nil {
-				t.Fatal(err)
-			}
-			var replies []conformance.Packet
-			fence, done := context.WithTimeout(ctx, 15*time.Second)
-			err := compactSaveFence(fence, client, "selector-book-ready", func(p conformance.Packet) {
-				wire.read(p)
-				if p.ID == server.IDPlaySystemChatCB {
-					replies = append(replies, p)
-				}
-			})
-			done()
-			if err != nil {
-				t.Fatal(err)
-			}
-			movingBorderReply(t, replies, "commands.item.entity.set.success.single")
-			slotReady := func() bool {
-				stack := wire.stacks[seed.menuSlot]
-				return stack.ID == world.ItemIDs["written_book"] && stack.Count == 1 && wire.stateSeen &&
-					strings.HasPrefix(stack.BookWritten, fmt.Sprintf("%q/", seed.title)) && strings.HasSuffix(stack.BookWritten, "|false")
-			}
-			if !slotReady() {
-				receipt, stop := context.WithTimeout(ctx, 15*time.Second)
-				_, err := client.WaitPacket(receipt, func(p conformance.Packet) bool {
-					wire.read(p)
-					return slotReady()
-				})
-				stop()
-				if err != nil {
-					t.Fatalf("unresolved held book receipt: %v", err)
-				}
-			}
-			before := queryWrittenSelectorBook(t, ctx, client, 1, seed, wire.read)
+			wire := seedWrittenHotbarBook(t, ctx, client, seed)
+			before := queryWrittenHotbarBook(t, ctx, client, 1, seed, wire.read)
 			if flag := before["resolved"]; flag != nil && flag != int8(0) {
 				t.Fatalf("initial resolved flag %#v", flag)
 			}
@@ -146,24 +110,7 @@ func TestWrittenBookSelectorParity(t *testing.T) {
 				t.Fatalf("invalid initial selector pages %#v", start)
 			}
 
-			lastState := wire.state
-			wire.events = nil
-			var use protocol.Buffer
-			use.VarInt(0)
-			use.VarInt(1)
-			use.Float(0)
-			use.Float(0)
-			if err := client.SendPacket(server.IDPlayUseItemSB, use.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-			after := queryWrittenSelectorBook(t, ctx, client, 2, seed, wire.read)
-			wire.events = append(wire.events, dynamicBookEvent{id: server.IDPlayTagQueryCB})
-			fence, done = context.WithTimeout(ctx, 15*time.Second)
-			err = compactSaveFence(fence, client, "selector-book-used", wire.read)
-			done()
-			if err != nil {
-				t.Fatal(err)
-			}
+			lastState, after := openWrittenHotbarBook(t, ctx, client, seed, wire)
 
 			want := []map[string]any{
 				{
@@ -203,7 +150,71 @@ func writtenSelectorDisplay(name, prefix string) map[string]any {
 	}
 }
 
-func queryWrittenSelectorBook(t *testing.T, ctx context.Context, c *conformance.PlayClient, tx int32, seed dynamicBookSeed, observe func(conformance.Packet)) map[string]any {
+func seedWrittenHotbarBook(t *testing.T, ctx context.Context, client *conformance.PlayClient, seed dynamicBookSeed) *dynamicBookWire {
+	t.Helper()
+	wire := dynamicBookWire{t: t, stacks: make(map[int16]server.ItemStack)}
+	pages := strings.NewReplacer("\n", "", "\t", "").Replace(seed.pages)
+	cmd := fmt.Sprintf(`item replace entity @s %s with minecraft:written_book[written_book_content={title:{raw:%q,filtered:%q},author:"Fixture",generation:%d,pages:%s}]`,
+		seed.inventorySlot, seed.title, seed.title+" filtered", seed.generation, pages)
+	if err := client.Command(cmd); err != nil {
+		t.Fatal(err)
+	}
+	var replies []conformance.Packet
+	fence, done := context.WithTimeout(ctx, 15*time.Second)
+	err := compactSaveFence(fence, client, "written-book-ready", func(p conformance.Packet) {
+		wire.read(p)
+		if p.ID == server.IDPlaySystemChatCB {
+			replies = append(replies, p)
+		}
+	})
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	movingBorderReply(t, replies, "commands.item.entity.set.success.single")
+	slotReady := func() bool {
+		stack := wire.stacks[seed.menuSlot]
+		return stack.ID == world.ItemIDs["written_book"] && stack.Count == 1 && wire.stateSeen &&
+			strings.HasPrefix(stack.BookWritten, fmt.Sprintf("%q/", seed.title)) && strings.HasSuffix(stack.BookWritten, "|false")
+	}
+	if !slotReady() {
+		receipt, stop := context.WithTimeout(ctx, 15*time.Second)
+		_, err := client.WaitPacket(receipt, func(p conformance.Packet) bool {
+			wire.read(p)
+			return slotReady()
+		})
+		stop()
+		if err != nil {
+			t.Fatalf("unresolved held book receipt: %v", err)
+		}
+	}
+	return &wire
+}
+
+func openWrittenHotbarBook(t *testing.T, ctx context.Context, client *conformance.PlayClient, seed dynamicBookSeed, wire *dynamicBookWire) (int32, map[string]any) {
+	t.Helper()
+	lastState := wire.state
+	wire.events = nil
+	var use protocol.Buffer
+	use.VarInt(0)
+	use.VarInt(1)
+	use.Float(0)
+	use.Float(0)
+	if err := client.SendPacket(server.IDPlayUseItemSB, use.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	after := queryWrittenHotbarBook(t, ctx, client, 2, seed, wire.read)
+	wire.events = append(wire.events, dynamicBookEvent{id: server.IDPlayTagQueryCB})
+	fence, done := context.WithTimeout(ctx, 15*time.Second)
+	err := compactSaveFence(fence, client, "written-book-used", wire.read)
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lastState, after
+}
+
+func queryWrittenHotbarBook(t *testing.T, ctx context.Context, c *conformance.PlayClient, tx int32, seed dynamicBookSeed, observe func(conformance.Packet)) map[string]any {
 	t.Helper()
 	var query protocol.Buffer
 	query.VarInt(tx)

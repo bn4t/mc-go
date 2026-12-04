@@ -2171,13 +2171,17 @@ remains explicit. Dyed-color zero still lacks a presence model.
 Arbitrary components, explicit empty/removal semantics and full codec/error-boundary
 parity remain incomplete.
 
-Held books resolve on first use against the opening player. The server
-stores the resolved stack and advances the inventory window state once
-before sending Open Book. Literal content and raw and filtered page styles
-survive resolution. Self and all-player selectors retain team-decorated
-display names, selection order, separators and trailing siblings. Wildcard
-and fixed-holder scores become text. Later uses keep the first result.
-Other selector forms, NBT content and active-menu routing remain open.
+Held books resolve supported page components against the opening player.
+Literal and filtered page styles survive. Self and all-player selectors keep
+team-decorated names, selection order, separators and trailing siblings.
+Wildcard and fixed-holder scores become text. Command-storage text supports
+typed formatting, interpreted compounds and terminal list selection with an
+authored separator. The lookup leaves source storage intact. Successful
+resolution advances the inventory state once before Open Book. If any
+resolved page exceeds 32,767 UTF-16 units in compact JSON, the server keeps
+all original pages and sets the resolved flag. The player pass refreshes
+that slot after Open Book. Later uses keep the first result. Other selector
+forms, additional NBT sources and active-menu routing remain open.
 
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning
