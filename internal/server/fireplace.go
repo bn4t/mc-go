@@ -45,6 +45,10 @@ func (s *Server) extinguishCandleInHand(sess *Session, d *dimension, pos world.P
 	if !held.Empty() || mode == GameModeAdventure || mode == GameModeSpectator {
 		return false
 	}
+	return s.extinguishCandleAt(sess, d, pos, state)
+}
+
+func (s *Server) extinguishCandleAt(sess *Session, d *dimension, pos world.Pos, state world.Block) bool {
 	unlit, ok := world.WithProperty(state, "lit", "false")
 	if !ok {
 		return false

@@ -292,6 +292,13 @@ func (s *Server) eatTickStep() {
 	})
 }
 
+// addFood updates the food pools and queues their ordinary vitals receipt.
+func (sess *Session) addFood(nutrition int32, saturation float32) {
+	sess.food = min(sess.food+nutrition, defaultFood)
+	sess.saturation = min(sess.saturation+saturation, float32(sess.food))
+	sess.healthDirty.Store(true)
+}
+
 // finishConsume is ItemStack.finishUsingItem: Consumable.onConsume runs
 // stat+trigger, the stack's ConsumableListeners (food hunger, potion
 // contents, stew effects, ominous amplifier), then the consumable's
@@ -305,15 +312,7 @@ func (s *Server) finishConsume(sess *Session, held ItemStack, name string, f foo
 
 	// FoodProperties.onConsume: hunger/saturation plus the PLAYER_BURP
 	// broadcast (PLAYERS 0.5, pitch uniform 0.9-1.0).
-	sess.food += int32(f.nutrition)
-	if sess.food > defaultFood {
-		sess.food = defaultFood
-	}
-	sess.saturation += float32(f.nutrition) * float32(f.satMod) * 2
-	if sess.saturation > float32(sess.food) {
-		sess.saturation = float32(sess.food)
-	}
-	sess.healthDirty.Store(true)
+	sess.addFood(int32(f.nutrition), float32(f.nutrition)*float32(f.satMod)*2)
 	x, y, z, _, _, _ := sess.Pos()
 	s.playSoundSrc(sess.dimName(), x, y, z, 1310, 7, 0.5, 0.9+rand.Float32()*0.1, nil) // entity.player.burp
 	// LivingEntity.stopUsingItem's finishUsingItem posts EAT or DRINK

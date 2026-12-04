@@ -441,6 +441,8 @@ the documentation in the same change as the behavior it describes.
   with glass obstruction. Command-placed floor heads cover stored custom
   playback and the silent blank control. Item placement remains partial.
   Regular candle extinguishing has main-hand, offhand and placement controls.
+  Candle cake checks cover upper empty-hand extinguishing, first bites with
+  held items, hunger, the dropped candle and tracked block updates.
   The fresh-join terrain-load grace is pinned on actual admitted player
   frames in a frozen world and opens early on the loaded report.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
@@ -27689,3 +27691,16 @@ manifest SHA-256 `47b98801b39fd8e0b546bdf6015327fcd3cb56a4f612d28e8698bd174ca365
 The strict `2286447` archive with the verified overlays is under
 `/workspace/mcgo-tools/lectern-book-source-strict.5LmtT6/verified`,
 manifest SHA-256 `04eab7fab7693d213d19015e2cc5e4a6afb19733f4b9628c5e7555386f227d31`.
+
+## Slice — extinguish and eat candle cakes (2026-12-04)
+
+- **Measured** Java left the candle cake intact when a full player clicked its lower part. An upper empty-hand hit extinguished it. A hungry player ate from a lower hit or an upper hit with a stick or cobblestone. Each bite preserved the held stack, added two food and 0.4 saturation, counted one slice and paired the red candle item before the bitten cake appeared on both streams. The baseline Go endpoint kept the decorated cake and placed the held cobblestone.
+- **Implemented** Dispatch the upper empty-hand extinguish before the main-hand bite. Use the held-food clamp and vitals queue, update the slice stat and publish the candle drop before the changed block. Preserve the igniter route and the shared secondary-use gate.
+- **Pinned** `TestCandleCakeUseParity` passed all five lanes on both endpoints under race. The tests verify the exact action acknowledgments, typed food, held stacks and dropped candle, and target state order. Regular candle use and food exhaustion threshold also passed. Later bites of ordinary cake and candle attachment remain open.
+
+The `5f227e5` observation is under
+`/workspace/mcgo-tools/lectern-and-candle-cake-observations.8HXukv/verified`,
+manifest SHA-256 `47b98801b39fd8e0b546bdf6015327fcd3cb56a4f612d28e8698bd174ca36564`.
+The strict `2286447` archive with the verified overlays is under
+`/workspace/mcgo-tools/candle-cake-strict.AGaCRu/verified`, manifest SHA-256
+`7a7390969d68c393c61e3b90331be56a161c83c92b424b07fd1ce470970fd063`.
