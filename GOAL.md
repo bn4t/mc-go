@@ -28510,3 +28510,23 @@ The race comparison with the verified overlay is under
 `/workspace/mcgo-tools/recipe-book-quantity-candidate.UmeoUT/verified`,
 manifest SHA-256
 `7340598b6b2740bc1015bda1fcb30be3e82e3d8e82905768867cbfc4ff7d7246`.
+
+## Measurement — terrain lookups during initial-join lighting (2026-12-04)
+
+Two four-client Normal Overworld cohorts from the exact `4a8a0d6`
+archive repeated the 196-column wire digest and four warm readbacks at
+one and four cores. Each recorded 484 owned lighting operations. In 60
+operations the first count lookup found a cold neighboring column, and
+the corresponding raw terrain footprint contained 156 missing keys.
+Every first lookup used the expected lower-X, lower-Z neighboring column.
+
+Those 60 operations held the owner for 7.70 seconds in total at one core
+and 4.97 seconds at four cores, with p95 durations of 275.8 and 161.8 ms.
+They overlapped 9 of 23 and 17 of 40 observer requests above the respective
+latency p95. These measurements identify the calls to target with
+off-owner raw generation while keeping light publication under ownership.
+
+The observation is under
+`/workspace/mcgo-tools/join-light-owner-observation.HvSNZ3/verified`,
+manifest SHA-256
+`8c954a3438307af2d4fafc35c44c9e61c9b4ac3a2ed39fccb2f1b4e481c6ba8e`.
