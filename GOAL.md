@@ -27380,3 +27380,22 @@ manifest SHA-256 `8b64c04f1fe065d690ff34cc8462da769dabdfd6b99cb9460e43f2ccc1e274
 The profiles, native controls and cold-join checks are under
 `/workspace/mcgo-tools/block-owner-workload-comparison.96thTY/verified`,
 manifest SHA-256 `8dde1b72ed83f254a82df965738bc0bd92408698a6c51bca09e6bf8c4b786853`.
+
+## Verification — use observed ticks in the interaction gate control (2026-12-04)
+
+The older interaction gate test missed Go's slow-join editor after its
+3.5-second wait during the note-block race run. The revised fixture
+confirms the quiet client's teleport and target sign before measuring
+at least 60 admitted player frames and world ticks with the world
+running. It sends one distinct use and requires acknowledgment 37 and
+the editor for the exact target sign. The early-use and terrain-report
+controls still run.
+
+`TestInteractionGateParity` passed under race on both endpoints on
+exact `00bc9f3` plus the fixture overlay. Java advanced 61 world ticks
+and Go advanced 62. Both proved at least 60 player frames. The frozen
+world case remains a separate measurement.
+
+The build and wire receipts are under
+`/workspace/mcgo-tools/interaction-gate-actual-ticks.GkHzGk/verified`,
+manifest SHA-256 `a2ffd50c30780689039374de37addc188ceac11f48e22df81e7705dc6355c4e5`.

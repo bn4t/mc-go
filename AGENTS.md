@@ -77,6 +77,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   An observed block-state change can arrive as a single-block or section
   update. Verify column residency and capture both formats through an
   observed world-tick boundary.
+  Terrain-load grace checks establish the quiet client's actual admission,
+  then measure the relevant ticks before sending a single distinct use.
+  Verify the acknowledged sequence and exact editor target.
   A command reply does not prove an earlier editor packet has been applied.
   Keep capture active across barriers; do not drain away the spawn/update
   packets that establish a later assertion's preconditions. Decode spawn LpVec3

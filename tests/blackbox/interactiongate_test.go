@@ -6,19 +6,16 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 // The interaction gate: a player's use and dig are dropped until the
 // client reports its terrain loaded, or until the grace runs out.
 //
-// Measured on 26.2 by sending the same use from the moment of joining:
-// nothing comes back, however often it is repeated, and the first one
-// that is acted on is the one sent 3.0 seconds (60 ticks) after the
-// join. A client that reports loading is answered at once, which is what
-// a real client does - and what the scripted clients in these tests do,
-// since joinPlayBlackbox reports it, so no other test has to know about
-// the gate.
+// Vanilla 26.2 counts the fallback in admitted player ticks. Go counts
+// world ticks from admission. The ordinary unpaused comparison observes
+// both clocks before probing a client that never reports loading.
 const gateName = "GateProbe"
 
 // gateSign is the sign the reporting client works with and gateSlowSign
@@ -78,29 +75,112 @@ func gateSteps(t *testing.T, tag, addr, name string) gateOutcome {
 	time.Sleep(500 * time.Millisecond)
 	out.afterReport = sawEditor(sink.since(mark))
 
-	// A connection that never reports anything is let through once the
-	// grace has run out.
-	c2, pr2, pw2 := joinPlayQuiet(t, addr, name+"Slow")
-	defer c2.Close()
-	slow := newSignSink(pr2, pw2)
-	_ = c2.SetDeadline(time.Time{})
-	signHold(t, pw2, "")
-	before = slow.syncCount()
-	sendCommand(t, pw2, fmt.Sprintf("tp %s %g %g %g %g %v", name+"Slow",
-		float64(gateSlowSign[0])+0.5, float64(gateSlowSign[1]), float64(gateSlowSign[2])+3.5, 180.0, 10.0))
-	if !slow.waitSync(before, 10*time.Second) {
-		t.Fatalf("%s: no teleport to accept for the slow client", tag)
-	}
-	time.Sleep(3500 * time.Millisecond)
-	signHold(t, pw2, "")
-	mark = slow.mark()
-	signUse(t, pw2, gateSlowSign, 3)
-	time.Sleep(500 * time.Millisecond)
-	out.afterGrace = sawEditor(slow.since(mark))
+	out.afterGrace = gateAfterGrace(t, tag, addr, name+"Slow")
 
 	t.Logf("%s: use swallowed=%v, acted on after the report=%v, after the grace=%v",
 		tag, out.swallowed, out.afterReport, out.afterGrace)
 	return out
+}
+
+// gateAfterGrace keeps the loading report absent and waits for actual
+// world and player progress from a confirmed, in-reach position.
+func gateAfterGrace(t *testing.T, tag, addr, name string) bool {
+	t.Helper()
+	c, pr, pw := joinPlayQuiet(t, addr, name)
+	defer c.Close()
+	_ = c.SetDeadline(time.Time{})
+	sink := newChatSinkResolvedTP(pr, pw)
+	signHold(t, pw, "")
+
+	x, y, z := float64(gateSlowSign[0])+0.5, float64(gateSlowSign[1]), float64(gateSlowSign[2])+3.5
+	sendCommand(t, pw, fmt.Sprintf("tp @s %g %g %g 180 10", x, y, z))
+	syncPrefix := fmt.Sprintf("%#x:", server.IDPlaySyncPos)
+	if !waitGatePackets(sink, func(lines []string) bool {
+		for _, line := range lines {
+			if body, ok := strings.CutPrefix(line, syncPrefix); ok {
+				gotX, gotY, gotZ, valid := parseSyncPos([]byte(body))
+				if valid && gotX == x && gotY == y && gotZ == z {
+					return true
+				}
+			}
+		}
+		return false
+	}) {
+		t.Fatalf("%s: no slow-client teleport to %g %g %g (%s)", tag, x, y, z, sink.health())
+	}
+
+	collect := func(marker string) []string {
+		t.Helper()
+		var packets []string
+		if !waitGatePackets(sink, func(lines []string) bool {
+			packets = append(packets, lines...)
+			return structureSaidBB(lines, marker)
+		}) {
+			t.Fatalf("%s: slow client missing %s (%s)", tag, marker, sink.health())
+		}
+		return packets
+	}
+	sendCommand(t, pw, fmt.Sprintf(
+		"execute if entity @s[x=%g,y=%g,z=%g,distance=..0.001] if loaded %d %d %d if block %d %d %d minecraft:oak_sign[rotation=0] run say GATESLOWREADY",
+		x, y, z, gateSlowSign[0], gateSlowSign[1], gateSlowSign[2], gateSlowSign[0], gateSlowSign[1], gateSlowSign[2]))
+	sendCommand(t, pw, "say GATESLOWREADYEND")
+	if !structureSaidBB(collect("GATESLOWREADYEND"), "GATESLOWREADY") {
+		t.Fatalf("%s: slow client missing position, loaded cell or sign", tag)
+	}
+
+	const grace = 60
+	setupPlayerTickBarrierBB(t, pw)
+	before := sustainedClock(t, pw, sink)
+	waitPlayerTicksBB(t, pw, collect, "GATEGRACE", grace)
+	now := sustainedClock(t, pw, sink)
+	deadline := time.Now().Add(15 * time.Second)
+	for now-before < grace && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		now = sustainedClock(t, pw, sink)
+	}
+	if now-before < grace {
+		t.Fatalf("%s: only %d world ticks elapsed after slow-client teleport, need %d", tag, now-before, grace)
+	}
+	t.Logf("%s: grace witnessed by %d world ticks and at least %d admitted-player ticks", tag, now-before, grace)
+
+	const sequence = 37
+	ackPrefix := fmt.Sprintf("%#x:", server.IDPlayBlockChangedAck)
+	editorPrefix := fmt.Sprintf("%#x:", server.IDPlayOpenSignEditor)
+	acked, editor := false, false
+	sendUseItemOn(t, pw, int32(gateSlowSign[0]), int32(gateSlowSign[1]), int32(gateSlowSign[2]), 3, sequence)
+	if !waitGatePackets(sink, func(lines []string) bool {
+		for _, line := range lines {
+			if body, ok := strings.CutPrefix(line, ackPrefix); ok {
+				r := protocol.NewPacketReader([]byte(body))
+				got, err := r.VarInt()
+				acked = acked || (err == nil && r.Remaining() == 0 && got == sequence)
+			}
+			if body, ok := strings.CutPrefix(line, editorPrefix); ok {
+				r := protocol.NewPacketReader([]byte(body))
+				x, y, z, posErr := r.Position()
+				_, sideErr := r.Bool()
+				target := [3]int{int(x), int(y), int(z)}
+				editor = editor || (posErr == nil && sideErr == nil && r.Remaining() == 0 && target == gateSlowSign)
+			}
+		}
+		return acked && editor
+	}) {
+		t.Logf("%s: slow action sequence %d ack=%t, target editor=%t, %s", tag, sequence, acked, editor, sink.health())
+		return false
+	}
+	t.Logf("%s: received ACK %d and editor for %v", tag, sequence, gateSlowSign)
+	return true
+}
+
+func waitGatePackets(sink *chatSink, match func([]string) bool) bool {
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if match(sink.take()) {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
 }
 
 // sawEditor reports whether any recorded event is an editor opening.
