@@ -2181,12 +2181,14 @@ Literal and filtered page styles survive. Self and all-player selectors keep
 team-decorated names, selection order, separators and trailing siblings.
 Wildcard and fixed-holder scores become text. Command-storage text supports
 typed formatting, interpreted compounds and terminal list selection with an
-authored separator. The lookup leaves source storage intact. Successful
+authored separator. The same path reader and typed formatter handle the opener's
+live `@s` save data and existing chests at absolute or player-relative positions.
+These reads leave command storage and unopened chest loot intact. Successful
 resolution advances the inventory state once before Open Book. If any
 resolved page exceeds 32,767 UTF-16 units in compact JSON, the server keeps
 all original pages and sets the resolved flag. The player pass refreshes
-that slot after Open Book. Later uses keep the first result. Other selector
-forms, additional NBT sources and active-menu routing remain open.
+that slot after Open Book. Later uses keep the first result. Other entity
+selectors, additional block entities and active-menu routing remain open.
 
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning

@@ -84,9 +84,10 @@ Stored custom head sounds remain open.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 Opening a written book resolves literal content, tested player selectors,
-scoreboard references and command-storage text on first use. Player selectors
-preserve team-decorated display names and custom separators. Successful
-resolution sends the held-slot update before the book screen. An oversized
+scoreboard references and supported NBT text on first use. NBT sources include
+command storage, the opening player and existing chests at absolute or relative
+positions. Player selectors preserve team-decorated names and custom separators.
+Successful resolution sends the held-slot update before the book screen. An oversized
 expansion keeps the original pages and refreshes the slot after opening.
 Dying mobs continue to obstruct block placement until their actual removal.
 The tested dying pig also remains visible to nearby and newly arriving observers

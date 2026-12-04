@@ -7,6 +7,7 @@ import (
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
+	"mc-go/internal/world"
 )
 
 // A book's component payload lives on ItemStack.BookWritable and
@@ -221,25 +222,27 @@ func (s *Server) flushPendingBookSlots(sess *Session) {
 
 // resolveBookPage operates on a detached page and preserves the original
 // book when a page needs an unhandled dynamic lookup.
-func (s *Server) resolveBookPage(sess *Session, text any, storageDepth int) (any, bool) {
+func (s *Server) resolveBookPage(sess *Session, text any, nbtDepth int) (any, bool) {
 	node, ok := text.(map[string]any)
 	if !ok {
 		return text, true
 	}
 	if _, dynamic := node["nbt"]; dynamic {
-		display, ok := s.bookStorageDisplay(sess, node, storageDepth)
+		display, ok := s.bookNBTDisplay(sess, node, nbtDepth)
 		if !ok {
 			return nil, false
 		}
 		delete(node, "nbt")
 		delete(node, "storage")
+		delete(node, "entity")
+		delete(node, "block")
 		delete(node, "interpret")
 		delete(node, "plain")
 		delete(node, "separator")
 		node = mergeBookPageDisplay(node, display)
 	}
 	if selector, ok := node["selector"].(string); ok {
-		display, ok := s.bookSelectorDisplay(sess, selector, node["separator"], storageDepth)
+		display, ok := s.bookSelectorDisplay(sess, selector, node["separator"], nbtDepth)
 		if !ok {
 			return nil, false
 		}
@@ -268,7 +271,7 @@ func (s *Server) resolveBookPage(sess *Session, text any, storageDepth int) (any
 	for _, field := range [...]string{"extra", "with"} {
 		if list, ok := node[field].(nbt.List); ok {
 			for i, item := range list.Items {
-				resolved, ok := s.resolveBookPage(sess, componentListItem(item), storageDepth)
+				resolved, ok := s.resolveBookPage(sess, componentListItem(item), nbtDepth)
 				if !ok {
 					return nil, false
 				}
@@ -292,18 +295,45 @@ func mergeBookPageDisplay(authored, display map[string]any) map[string]any {
 	return display
 }
 
-// Bound recursive storage lookups so interpreted tags cannot resolve cycles
+// Bound recursive NBT lookups so interpreted tags cannot resolve cycles
 // indefinitely. Ordinary authored component nesting uses the existing parser.
-const maxBookStorageDepth = 32
+const maxBookNBTDepth = 32
 
-// bookStorageDisplay reads only command storage. The existing command path
-// parser still owns key and index semantics, with a terminal [] expanded
-// here into separate values for the page.
-func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth int) (map[string]any, bool) {
-	id, ok := node["storage"].(string)
-	path, stringPath := node["nbt"].(string)
+// bookNBTSource reads the opener's live save data, command storage, or a
+// chest with existing storage in the opener's dimension.
+func (s *Server) bookNBTSource(sess *Session, node map[string]any) (map[string]any, bool) {
+	if id, ok := node["storage"].(string); ok {
+		return s.storageRead(id), true
+	}
+	if node["entity"] == "@s" {
+		return playerSaveMap(sess, s.gameTime(), s.entities), true
+	}
+	block, ok := node["block"].(string)
+	if !ok {
+		return nil, false
+	}
+	coords := strings.Fields(block)
+	if len(coords) != 3 {
+		return nil, false
+	}
+	xyz, failure := s.parseBlockPos(sess, coords, 0)
+	if failure != nil {
+		return nil, false
+	}
+	d := sess.dimension()
+	pos := world.Pos{X: xyz[0], Y: xyz[1], Z: xyz[2]}
+	if d == nil || s.peekChest(d, pos) == nil {
+		return nil, false
+	}
+	return s.blockEntitySaveMap(d, pos)
+}
+
+// bookNBTDisplay uses the command path parser for keys and indices. A
+// terminal [] expands the matching list into separate values for the page.
+func (s *Server) bookNBTDisplay(sess *Session, node map[string]any, depth int) (map[string]any, bool) {
+	path, ok := node["nbt"].(string)
 	plain, _ := componentNumericFlag(node["plain"])
-	if !ok || !stringPath || path == "" || plain != 0 || depth >= maxBookStorageDepth {
+	if !ok || path == "" || plain != 0 || depth >= maxBookNBTDepth {
 		return nil, false
 	}
 	path, all := strings.CutSuffix(path, "[]")
@@ -311,7 +341,11 @@ func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth in
 	if !ok {
 		return nil, false
 	}
-	value, found := nbtGet(s.storageRead(id), steps)
+	source, ok := s.bookNBTSource(sess, node)
+	if !ok {
+		return nil, false
+	}
+	value, found := nbtGet(source, steps)
 	var values []any
 	switch {
 	case !found:
@@ -341,7 +375,7 @@ func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth in
 		}
 	}
 	interpret, _ := componentNumericFlag(node["interpret"])
-	first, ok := s.bookStorageText(sess, values[0], interpret != 0, depth+1)
+	first, ok := s.bookNBTText(sess, values[0], interpret != 0, depth+1)
 	if !ok {
 		return nil, false
 	}
@@ -355,7 +389,7 @@ func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth in
 
 	extra, _ := display["extra"].(nbt.List)
 	for _, entry := range values[1:] {
-		part, ok := s.bookStorageText(sess, entry, interpret != 0, depth+1)
+		part, ok := s.bookNBTText(sess, entry, interpret != 0, depth+1)
 		if !ok {
 			return nil, false
 		}
@@ -365,7 +399,7 @@ func (s *Server) bookStorageDisplay(sess *Session, node map[string]any, depth in
 	return display, true
 }
 
-func (s *Server) bookStorageText(sess *Session, value any, interpret bool, depth int) (any, bool) {
+func (s *Server) bookNBTText(sess *Session, value any, interpret bool, depth int) (any, bool) {
 	if !interpret {
 		return component{extra: nbtPrettyElems(value)}.nested(), true
 	}
@@ -385,7 +419,7 @@ func (s *Server) bookStorageText(sess *Session, value any, interpret bool, depth
 
 // bookSelectorDisplay builds the selected player names before the page
 // applies its style and appends its own siblings.
-func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any, storageDepth int) (map[string]any, bool) {
+func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator any, nbtDepth int) (map[string]any, bool) {
 	if selector == "@s" {
 		return s.teamFormattedName(sess).nested(), true
 	}
@@ -406,7 +440,7 @@ func (s *Server) bookSelectorDisplay(sess *Session, selector string, separator a
 	if separator == nil {
 		separator = map[string]any{"text": ", ", "color": "gray"}
 	} else {
-		resolved, ok := s.resolveBookPage(sess, separator, storageDepth)
+		resolved, ok := s.resolveBookPage(sess, separator, nbtDepth)
 		if !ok {
 			return nil, false
 		}

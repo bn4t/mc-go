@@ -429,7 +429,9 @@ the documentation in the same change as the behavior it describes.
   styled self selectors and scoreboard scores in both hands. Player-selector
   coverage includes decorated names, nearest order, custom separators and
   empty targets. Command-storage pages have typed, interpreted, list and
-  size-boundary controls. Other NBT sources and active-menu routing remain partial.
+  size-boundary controls. Owner `@s` and absolute and relative chest sources
+  have typed page and source-preservation controls. Other entity selectors,
+  block entities and active-menu routing remain partial.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -27627,3 +27629,16 @@ SHA-256 `d73d962e943631bacaf9064a5d9f1c0d01b3c1c685352025d818e437a7eccb29`.
 The `f2ef6e9` archive with the verified overlays is under
 `/workspace/mcgo-tools/player-loaded-body-strict.huTKF0/verified`, manifest
 SHA-256 `4305a72cdfeb72d4970d8d03f369691e116318ab3d545a398062fc63eb77f914`.
+
+## Slice — resolve player and chest NBT in written books (2026-12-04)
+
+- **Measured** Java resolved the opener's signed-int experience level to a gold `7`. An absolute chest source and a separate relative chest source resolved signed-long loot seeds to gold `-519` and `827` with the red `L` suffix. Both slot changes preceded Open Book. The typed chest tags kept their latent loot tables and seeds. The baseline Go books stayed unresolved.
+- **Implemented** Extend the held-book resolver with the opener's live player save data and existing chest data in the same dimension. Use the command block-position and NBT-path parsers and the existing typed component formatter. Keep reads detached from source tags and preserve the page limit and publication order.
+- **Pinned** `TestWrittenBookWorldSourceParity` passed on both endpoints under race. It checks the exact raw and filtered pages, the relative slot state change, fixed world age and before-and-after source tags. The dynamic, selector, command storage and expansion boundary cases also passed.
+
+The `a2811a6` observation is under
+`/workspace/mcgo-tools/written-book-world-source-observation.1Etb4v/verified`,
+manifest SHA-256 `80c462353b4336866165acf3a4aaaf7cf6a76d8da9350757a7badf6064f59eea`.
+The strict `f2ef6e9` archive with the verified overlays is under
+`/workspace/mcgo-tools/written-book-world-source-strict.5CNPQ7/verified`,
+manifest SHA-256 `27a1a634e9113a9017f8b238ccdf4afff1a03c83e737710405889e302ecc7e77`.
