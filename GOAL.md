@@ -27840,3 +27840,16 @@ SHA-256 `a32928416c54e1b2cd5dac8bd1b33901aa897d03c096ee2c1e89e524175bb444`.
 The source and copied-world receipts are under
 `/workspace/mcgo-tools/book-cake-skull-observations.dDANux/verified`, manifest
 SHA-256 `b25d7e4f039b1a7111faa6fd81f355e7a2dd8bf699842ae43a45a5716b8dbcd2`.
+
+## Slice — align the lectern cursor fixture with its menu shape (2026-12-04)
+
+- **Measured** The integrated `877ad19` build, both vet modes and both blackbox compilation modes passed. The internal suite flagged `TestContainerClickTransfer`. Its lectern cases picked up the cursor stack from a player hotbar slot that the one-slot menu had removed.
+- **Implemented** Seed the carried stack directly when testing refusal in the lectern book slot. The other menus still lift the item from their mirrored hotbar slot.
+- **Pinned** The exact `f229e64` archive with the fixture overlay passed `TestContainerClickTransfer` and `TestLecternTakeBookButton` under race.
+
+The initial integration receipt is under
+`/workspace/mcgo-tools/latest-parity-integration.eQGROK/verified`, manifest
+SHA-256 `b470854dddfeb7944585f1f3f22be4b051575b39803fef3db2e1393fb7ace122`.
+The focused proof is in
+`/workspace/mcgo-tools/latest-parity-integration.3jcMbc/verified/focused.txt`,
+SHA-256 `96b40841470ae2be0441783a8a472f73c6f14c5f3e420a6320bb2d9462010653`.

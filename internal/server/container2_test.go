@@ -205,15 +205,21 @@ func TestContainerClickTransfer(t *testing.T) {
 		sess := placeSession(t, s, "Trader", 0.5, 0.5, 0.5)
 		pos := world.Pos{X: 4, Y: 4, Z: 4}
 		c := containerPlace(t, s, tc.block, pos)
-		sess.setStack(invSlotForHotbar(0), ItemStack{ID: world.ItemIDs[tc.item], Count: 3})
+		stack := ItemStack{ID: world.ItemIDs[tc.item], Count: 3}
+		sess.setStack(invSlotForHotbar(0), stack)
 
 		s.openContainer(sess, pos)
 		sess.windowMu.Lock()
 		w := sess.window
 		sess.windowMu.Unlock()
-		hotbarMenu := c.spec.slots + 27
-		// Pick the stack up, then place it in the container slot.
-		s.handleContainerClick(sess, w, c, int16(hotbarMenu), 0, 0)
+		if w.kind == menuLectern {
+			// The book is the lectern's only slot. Seed the cursor
+			// directly to check that this slot still refuses placement.
+			s.setCarriedLocked(sess, stack)
+		} else {
+			hotbarMenu := c.spec.slots + 27
+			s.handleContainerClick(sess, w, c, int16(hotbarMenu), 0, 0)
+		}
 		s.handleContainerClick(sess, w, c, int16(tc.slot), 0, 0)
 
 		got := sess.menuStack(tc.slot)
