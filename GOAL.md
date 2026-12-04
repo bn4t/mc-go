@@ -28224,3 +28224,15 @@ manifest SHA-256 `780d8377d3adf3f4429794adb14efe599e1e674f31ef4ebc3df2f5104e8f9c
 The `ec0c6da` receipts are under
 `/workspace/mcgo-tools/adv-rejoin-repaired-candidate.O2dAVu/verified`, manifest
 SHA-256 `dc0864916bc2db625c1b8a1d94a8e1a73018cfc7432d0b88189256885a7dd5a3`.
+
+## Verification — integrated terrain buffers, advancements and cake (2026-12-04)
+
+The immutable `157664a` archive built all 62 packages on Go 1.27.3.
+Vet and blackbox compilation passed in both build modes. The complete
+`./internal/...` suite passed with the shard buffer reuse, saved advancement
+reset and corrected cake geometry. The Sculk and Monster Hunter fixture
+changes landed afterward and have their own native race results above.
+
+The integrated receipts are under
+`/workspace/mcgo-tools/latest-parity-integration.Y79akQ/verified`, manifest
+SHA-256 `9131185231d7a2ccbafb034efc3ccea2d554d93c77108cea37eb62c869e24467`.
