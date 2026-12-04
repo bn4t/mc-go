@@ -2287,6 +2287,13 @@ full menu update carries state 1 and one book slot. A quick move leaves the
 slot and cursor intact. Page navigation and the take button keep their usual
 property and inventory updates. Placement packet ordering remains open.
 
+For Java 26.2, a stale left click on the live crafting grid or the
+cartography table's additional-input slot uses the ordinary item movement
+and result calculation. Cartography sends one complete view at the next
+revision. Crafting sends the result update after a grid mutation, then the
+complete view at the following revision. Both views include the current
+cursor and inventory.
+
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning
 statistic. The common secondary-use gate still applies when sneaking with

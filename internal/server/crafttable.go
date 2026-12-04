@@ -53,7 +53,7 @@ func (s *Server) sendCraftTableContent(sess *Session, table *craftTable) {
 	state := sess.windowState
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w == nil {
+	if w == nil || w.craft != table {
 		return
 	}
 	var b protocol.Buffer
@@ -140,55 +140,9 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 	var touched []int
 	switch mode {
 	case 0:
-		before := sess.craftMenuStack(table, int(slot))
-		carriedBefore := sess.carried
-		cur := sess.carried
-		target := before
-		if button == 0 {
-			if cur.Empty() {
-				cur, target = target, ItemStack{}
-			} else if target.Empty() {
-				target, cur = cur, ItemStack{}
-			} else if target.Stackable(cur) {
-				room := maxStackOfID(target.ID) - target.Count
-				move := cur.Count
-				if move > room {
-					move = room
-				}
-				target.Count += move
-				cur.Count -= move
-				if cur.Count <= 0 {
-					cur = ItemStack{}
-				}
-			} else {
-				target, cur = cur, target
-			}
-		} else if cur.Empty() {
-			if !target.Empty() {
-				half := (target.Count + 1) / 2
-				cur = target.withCount(half)
-				target.Count -= half
-				if target.Count <= 0 {
-					target = ItemStack{}
-				}
-			}
-		} else {
-			one := cur.withCount(1)
-			if insertStack(&target, &one) {
-				cur.Count--
-				if cur.Count <= 0 {
-					cur = ItemStack{}
-				}
-			}
-		}
-		if target == before && cur == carriedBefore {
-			// A no-op click (empty slot, empty cursor; or a right-
-			// click onto a full stack): vanilla emits nothing, so no
-			// slot update or state bump here either.
+		if !s.pickupCraftTableSlot(sess, table, int(slot), button) {
 			return
 		}
-		sess.setCraftMenuStack(table, int(slot), target)
-		sess.carried = cur
 		touched = append(touched, int(slot))
 	case 1:
 		moving := sess.craftMenuStack(table, int(slot))
@@ -258,6 +212,61 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 		return
 	}
 	s.syncCraftTableSlots(sess, w, table, touched)
+}
+
+// pickupCraftTableSlot applies an ordinary click without publishing menu
+// state. The caller selects the subsequent result and inventory receipts.
+func (s *Server) pickupCraftTableSlot(sess *Session, table *craftTable, slot int, button byte) bool {
+	before := sess.craftMenuStack(table, slot)
+	carriedBefore := sess.carriedBuffer()
+	cur := carriedBefore
+	target := before
+	if button == 0 {
+		if cur.Empty() {
+			cur, target = target, ItemStack{}
+		} else if target.Empty() {
+			target, cur = cur, ItemStack{}
+		} else if target.Stackable(cur) {
+			room := maxStackOfID(target.ID) - target.Count
+			move := cur.Count
+			if move > room {
+				move = room
+			}
+			target.Count += move
+			cur.Count -= move
+			if cur.Count <= 0 {
+				cur = ItemStack{}
+			}
+		} else {
+			target, cur = cur, target
+		}
+	} else if cur.Empty() {
+		if !target.Empty() {
+			half := (target.Count + 1) / 2
+			cur = target.withCount(half)
+			target.Count -= half
+			if target.Count <= 0 {
+				target = ItemStack{}
+			}
+		}
+	} else {
+		one := cur.withCount(1)
+		if insertStack(&target, &one) {
+			cur.Count--
+			if cur.Count <= 0 {
+				cur = ItemStack{}
+			}
+		}
+	}
+	if target == before && cur == carriedBefore {
+		// A no-op click (empty slot, empty cursor; or a right-
+		// click onto a full stack): vanilla emits nothing, so no
+		// slot update or state bump here either.
+		return false
+	}
+	sess.setCraftMenuStack(table, slot, target)
+	s.setCarriedLocked(sess, cur)
+	return true
 }
 
 // takeTableResult crafts from the table's result slot.
@@ -424,7 +433,8 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if !s.checkClickState(sess, w, st) {
+	reconcilePickup := sess.ver.Protocol == ProtocolVersion
+	if !reconcilePickup && !s.checkClickState(sess, w, st) {
 		return
 	}
 	slot, err := r.Short()
@@ -443,6 +453,9 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
+		return
+	}
+	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
 		return
 	}
 	s.handleCraftTableClick(sess, w, w.craft, slot, button, mode)

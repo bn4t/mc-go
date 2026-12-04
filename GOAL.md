@@ -28995,3 +28995,26 @@ The pinned `867e7c4` source, both binaries and measurements are under
 `/workspace/mcgo-tools/full-save-serial-preserving-workloads.PpjDvu/verified`,
 receipt SHA-256
 `668f27a6447cf4b0dd0b14678af2079f110e7c684212b78d5eb9f1c60500436a`.
+
+## Slice — stale left clicks in crafting and cartography (2026-12-04)
+
+Official 26.2 placed four paper into the cartography table's additional
+slot when the client supplied the previous menu revision. It cleared the
+cursor and sent the complete window at the next revision. The same click
+on a crafting-grid slot placed one stone and published the Stone Button
+result before the complete window at the following revision. The previous
+Go implementation sent the current view with the item still on the cursor.
+
+`TestStalePlacementParity` verifies the result, state revisions, ordered
+packets and later retrieval on both servers. Fresh clicks and the
+cartography, map extending, recipe book, chest collection and crafting
+table controls passed under race.
+
+The comparison is under
+`/workspace/mcgo-tools/stale-placement-observation.pUZLXt/verified`,
+receipt SHA-256
+`873aa59befae1c0f2fd83f99ff8effa58fbeab629672d2fa64c28f5b78697ee2`.
+The strict `74dbbf7` archive and overlay are under
+`/workspace/mcgo-tools/stale-placement-strict.DGm9Rt/verified`,
+receipt SHA-256
+`53433e8fdec5211d60f387f19e4348bf6404ef18143d38e851260efc08427a5c`.

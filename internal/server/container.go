@@ -783,15 +783,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			}
 			break
 		}
-		target := sess.menuStack(int(slot))
-		switch {
-		case button != 0:
-			cur, target = clickRight(cur, target, c.spec, int(slot))
-		default:
-			cur, target = clickLeft(cur, target, c.spec, int(slot))
-		}
-		sess.setMenuStack(int(slot), target)
-		s.setCarriedLocked(sess, cur)
+		s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
 		touched = append(touched, int(slot))
 	case 1:
 		if w.kind == menuLectern {
@@ -989,6 +981,19 @@ func menuAccepts(spec *containerSpec, slot int, it ItemStack) bool {
 		return true
 	}
 	return spec.accepts(slot, it)
+}
+
+// pickupContainerSlot applies pickup/place to a non-result slot. Its
+// caller handles any derived result and chooses the menu publication.
+func (s *Server) pickupContainerSlot(sess *Session, spec *containerSpec, slot int, button byte, cur ItemStack) {
+	target := sess.menuStack(slot)
+	if button == 0 {
+		cur, target = clickLeft(cur, target, spec, slot)
+	} else {
+		cur, target = clickRight(cur, target, spec, slot)
+	}
+	sess.setMenuStack(slot, target)
+	s.setCarriedLocked(sess, cur)
 }
 
 // clickLeft applies a left click to a menu slot: pick the whole stack
@@ -1301,7 +1306,8 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if !s.checkClickState(sess, w, st) {
+	reconcilePickup := sess.ver.Protocol == ProtocolVersion && w.kind == menuCartographyTable
+	if !reconcilePickup && !s.checkClickState(sess, w, st) {
 		return
 	}
 	slot, err := r.Short()
@@ -1320,6 +1326,9 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 { // carried item
+		return
+	}
+	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
 		return
 	}
 	if w.merchant != nil {

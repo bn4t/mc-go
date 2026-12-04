@@ -78,6 +78,9 @@ and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Double-click collection in an ordinary Java 26.2 chest uses live slots and
 returns a full inventory view when the click carries an older menu state.
+A Java 26.2 left click carrying an older revision also applies to the live
+crafting grid or cartography table's additional-input slot, then refreshes
+the menu.
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. Both grids keep
 their contents when storage cannot take the displaced items.
