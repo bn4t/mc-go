@@ -1166,7 +1166,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		// Allay.addAdditionalSaveData's putLong — emitted always,
 		// even at 0.
 		m["DuplicationCooldown"] = e.DupCooldown
-		e.allayNote.save(m)
+		e.saveAllayMemory(m)
 	}
 	// LeashData.save: leash:[I;x,y,z] for a knot holder,
 	// leash:[I;a,b,c,d] (the UUID int-array) for an entity holder.
@@ -1401,7 +1401,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		eligible := e.DupCooldown <= 0
 		e.DupCooldown = int64(nbtNumberOr(save["DuplicationCooldown"], 0))
 		e.MetaDirty = e.MetaDirty || eligible != (e.DupCooldown <= 0)
-		e.allayNote = allayNoteFromSave(save)
+		e.loadAllaySavedFields(save)
 	}
 	if name == "creeper" {
 		// Changing the limit leaves the already elapsed swell intact.

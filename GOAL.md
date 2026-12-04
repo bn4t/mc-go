@@ -28453,3 +28453,28 @@ pickup and the updated pickup-all menu control.
 The integrated receipts are under
 `/workspace/mcgo-tools/latest-parity-integration.ZkErFa/verified`, manifest
 SHA-256 `40b4df60ad204749e21356e73c457b3e6f0b48bfacd840dbf0982f310b14ddf7`.
+
+## Slice — restore an Allay's sample and giver (2026-12-04)
+
+An actual Survival handoff put one emerald in native
+`equipment.mainhand` and the giver's UUID in
+`Brain.memories.minecraft:liked_player` as a four-word int array. Java
+restored both fields and returned the sample to that player after a
+cold restart. The Go baseline lost both values when reading a Java
+save and omitted them when writing its own.
+
+The Allay now uses canonical equipment for its held sample and records the
+giver alongside its existing note memory. `TestAllayHeldNativeSaveParity`
+checks Java-to-Java, Java-to-Go, Go-to-Go and Go-to-Java cold handoffs.
+Each lane verifies the saved and live UUID and item and then requires a
+real empty-hand take-back. Note memory, pickup, interaction and duplication
+controls passed under race.
+
+The exact `8481419` baseline observation is under
+`/workspace/mcgo-tools/allay-held-native-save-readiness-retry.A0Fn3g/verified`,
+manifest SHA-256
+`3202be83f9aa96a7609cfc7740100461aa2444441ee3b8cecfd90e6dfb648518`.
+The strict `0290fed` archive with the verified overlay is under
+`/workspace/mcgo-tools/allay-held-native-save-strict.KjgzQj/verified`,
+manifest SHA-256
+`f8accfe35e85442824508d208c78bea5750a319206505156300cbed3ac60c670`.

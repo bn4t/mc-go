@@ -2291,7 +2291,12 @@ delivery reads that memory from the Allay. The common entity save map
 publishes the listener and memory fields for Tag Query and native saves.
 Pickup requires a held sample of the dropped item type. The server sends
 Take Item Entity before removing the collected drop. The Allay keeps its
-sample in its hand while delivering items from its separate inventory.
+sample in its main-hand equipment while delivering items from its separate
+inventory. Native saves and live tag queries use the same equipment map
+and record the giver as `Brain.memories.minecraft:liked_player`.
+Cold pairing restores the sample before the entity sends equipment, so
+the original player can take it back with an empty hand after a handoff
+between the Go and Java servers.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

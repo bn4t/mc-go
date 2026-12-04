@@ -112,10 +112,15 @@ func (s *Server) allayNoteStep(e *Entity, now int64) {
 const (
 	allayLikedNoteMemory    = "minecraft:liked_noteblock"
 	allayNoteCooldownMemory = "minecraft:liked_noteblock_cooldown_ticks"
+	allayLikedPlayerMemory  = "minecraft:liked_player"
 )
 
-func (n allayNoteState) save(tag map[string]any) {
+func (e *Entity) saveAllayMemory(tag map[string]any) {
+	n := e.allayNote
 	memories := map[string]any{}
+	if e.HasLikedPlayer {
+		memories[allayLikedPlayerMemory] = map[string]any{"value": uuidInts(e.LikedPlayer)}
+	}
 	if n.remaining > 0 {
 		memories[allayLikedNoteMemory] = map[string]any{"value": map[string]any{
 			"dimension": n.dimension,
@@ -127,7 +132,7 @@ func (n allayNoteState) save(tag map[string]any) {
 	tag["listener"] = n.vibrationState.saved()
 }
 
-func allayNoteFromSave(tag map[string]any) allayNoteState {
+func (e *Entity) loadAllaySavedFields(tag map[string]any) {
 	n := allayNoteState{vibrationState: vibrationStateFromNBT(tag["listener"])}
 	brain, _ := tag["Brain"].(map[string]any)
 	memories, _ := brain["memories"].(map[string]any)
@@ -140,7 +145,39 @@ func allayNoteFromSave(tag map[string]any) allayNoteState {
 	if valid && dim != "" && remaining > 0 {
 		n.pos, n.dimension, n.remaining = pos, dim, remaining
 	}
-	return n
+	e.allayNote = n
+
+	playerMemory, _ := memories[allayLikedPlayerMemory].(map[string]any)
+	words, _ := playerMemory["value"].([]int32)
+	e.LikedPlayer = [16]byte{}
+	e.HasLikedPlayer = len(words) == 4
+	if e.HasLikedPlayer {
+		e.LikedPlayer = uuidFromInts(words)
+	}
+
+	equipment, _ := tag["equipment"].(map[string]any)
+	mainHand, _ := equipment["mainhand"].(map[string]any)
+	sample := itemFromNBT(mainHand)
+	if sample.Empty() {
+		sample = ItemStack{}
+	}
+	if sample != e.Equips[equipMainHand] {
+		e.setAllaySample(sample)
+		if e.syncInit {
+			e.markEquipDelta(equipMainHand)
+		}
+	}
+}
+
+func (e *Entity) setAllaySample(sample ItemStack) {
+	if sample.Empty() {
+		delete(e.Equips, equipMainHand)
+		return
+	}
+	if e.Equips == nil {
+		e.Equips = make(map[int32]ItemStack)
+	}
+	e.Equips[equipMainHand] = sample
 }
 
 // allayEquip broadcasts the allay's MAIN_HAND slot.
@@ -176,14 +213,15 @@ func (s *Server) giveAllay(sess *Session, eid int32, hand int32) {
 		return
 	}
 	held, hslot := sess.stackForHand(hand)
-	if e.HeldItem.Empty() {
+	sample := e.Equips[equipMainHand]
+	if sample.Empty() {
 		if held.Empty() {
 			return
 		}
 		one := held
 		one.Count = 1
 		s.entities.mu.Lock()
-		e.HeldItem = one
+		e.setAllaySample(one)
 		e.LikedPlayer = sess.uuid
 		e.HasLikedPlayer = true
 		s.entities.mu.Unlock()
@@ -203,8 +241,7 @@ func (s *Server) giveAllay(sess *Session, eid int32, hand int32) {
 		return
 	}
 	s.entities.mu.Lock()
-	handItem := e.HeldItem
-	e.HeldItem = ItemStack{}
+	e.setAllaySample(ItemStack{})
 	thrown := e.InvItem
 	e.InvItem = ItemStack{}
 	e.HasLikedPlayer = false
@@ -230,7 +267,7 @@ func (s *Server) giveAllay(sess *Session, eid int32, hand int32) {
 	}
 	// player.addItem(handItem): merge-or-new into the inventory;
 	// whatever still doesn't fit drops at the player's feet.
-	if rem, _ := sess.addStack(handItem); !rem.Empty() {
+	if rem, _ := sess.addStack(sample); !rem.Empty() {
 		px, py, pz, _, _, _ := sess.Pos()
 		it := &Entity{
 			Type: mustEntityType("item"),
@@ -407,7 +444,8 @@ func (s *Server) allayDuplicate(sess *Session, eid int32, hand int32) bool {
 
 // allayPickUpStep collects a nearby item matching the held sample.
 func (s *Server) allayPickUpStep(e *Entity) {
-	if e.HeldItem.Empty() || (!e.InvItem.Empty() && e.InvItem.ID != e.HeldItem.ID) {
+	sample := e.Equips[equipMainHand]
+	if sample.Empty() || (!e.InvItem.Empty() && e.InvItem.ID != sample.ID) {
 		return
 	}
 	s.entities.mu.RLock()
@@ -427,7 +465,7 @@ func (s *Server) allayPickUpStep(e *Entity) {
 		if dx*dx+dy*dy+dz*dz > allayPickupReach*allayPickupReach {
 			continue
 		}
-		if it.Item.ID != e.HeldItem.ID {
+		if it.Item.ID != sample.ID {
 			continue
 		}
 		item = it

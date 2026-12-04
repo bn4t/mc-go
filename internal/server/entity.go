@@ -129,14 +129,10 @@ type Entity struct {
 	// FakeItem is vanilla's ItemEntity.makeFakeItem: the /give visual
 	// toss — never pickuppable, despawns on the next item tick.
 	FakeItem bool
-	// HeldItem is the allay's carried stack; LikedPlayer is the
-	// LIKED_PLAYER brain memory (the hand-off's giver and the
-	// trigger's subject).
-	HeldItem ItemStack
-	// InvItem is the allay's single-slot SimpleContainer — only
-	// inventory items (picked up, not hand-given) are thrown to a
-	// deposit target.
-	InvItem        ItemStack
+	// InvItem is the Allay's single delivery slot, separate from its
+	// held sample in the main-hand equipment slot.
+	InvItem ItemStack
+	// LikedPlayer remembers the giver of the sample.
 	LikedPlayer    [16]byte
 	HasLikedPlayer bool
 	allayNote      allayNoteState
