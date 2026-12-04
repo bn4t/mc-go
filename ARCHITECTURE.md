@@ -2278,6 +2278,9 @@ travel and NBT codec. The simulation advances it on admitted ticks and stores
 the note's dimension and position with its 600-tick memory counter. Item
 delivery reads that memory from the Allay. The common entity save map
 publishes the listener and memory fields for Tag Query and native saves.
+Pickup requires a held sample of the dropped item type. The server sends
+Take Item Entity before removing the collected drop. The Allay keeps its
+sample in its hand while delivering items from its separate inventory.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

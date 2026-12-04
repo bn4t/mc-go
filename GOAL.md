@@ -460,6 +460,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   controls. Redstone pins rising-edge playback and powered-state changes
   with glass obstruction. Allay hearing covers manual and redstone note
   selection, travel, live memory and the glass control.
+  `TestAllayNotePickupParity` checks empty-hand pickup eligibility,
+  collection and delivery packet order, and take-back of the retained sample.
   Command-placed floor heads cover stored custom
   playback and the silent blank control. Held floor-head placement covers
   sound-component transfer and the absent-component control.
@@ -28349,3 +28351,27 @@ manifest SHA-256 `a3f1059fb9cf2f8f1cbe015934ea4a8de2aef9693cbdaebcb1dfc2e07907e6
 The current chest comparison is under
 `/workspace/mcgo-tools/pickup-all-warm-craft-candidate.ZjtO4s/verified`,
 manifest SHA-256 `55cb96e6a9890ae153aae5e81f481dc9d404458cf636416ae052fd9b7ee43695`.
+
+## Slice — require an Allay's held sample for pickup (2026-12-04)
+
+- **Measured** An empty-handed Java Allay remembered the note and left the
+  original emerald in place. Go removed it and created a delivery item.
+  After a real matching handoff, Java sent Take Item Entity with the
+  Allay as collector, removed the input and spawned a separate delivery.
+  Go's earlier matching path skipped the collection packet.
+- **Implemented** Require a held sample before scanning for pickups, and
+  reuse the collection packet writer before retiring the collected item.
+  The matched item enters the Allay inventory, keeping the held sample
+  available for take-back.
+- **Pinned** `TestAllayNotePickupParity` passed both endpoints under race.
+  It verifies exact item identity and amount, ordering through delivery,
+  and a real empty-hand take-back to the same player. Note memory,
+  interaction and duplication controls also passed. Delivery trajectory
+  and cold sample restore use separate probes.
+
+The `b6bd832` observation is under
+`/workspace/mcgo-tools/allay-note-pickup-observation.zenZw5/verified`, manifest
+SHA-256 `ce39151ca234093e2d1e10ba5dc6632b85e496fbc0447129234f16db96ebf598`.
+The exact `488048f` race comparison with the verified overlay is under
+`/workspace/mcgo-tools/allay-note-pickup-strict.jfgkl3/verified`, manifest
+SHA-256 `54bd43ebe4f8f6b140ace81809aaf657c3f5159c5f2f1a42106ab6a0b31fc455`.

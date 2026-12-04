@@ -86,6 +86,7 @@ A redstone rise preserves the note and tuning stat and queues playback when
 the instrument and cover permit it.
 Allays can hear playable notes from both manual tuning and redstone. A glass
 cover prevents the note memory from forming.
+An Allay can pick up a dropped item when it holds a sample of the same type.
 Floor player heads can supply a stored custom note sound from a command or
 from the placed item's `note_block_sound` component. Blank heads stay silent.
 Named and blank floor heads survive native save handoffs in both directions.

@@ -405,11 +405,9 @@ func (s *Server) allayDuplicate(sess *Session, eid int32, hand int32) bool {
 	return true
 }
 
-// allayPickUpStep picks up the first matching item entity in the
-// 1-block reach: wantsToPickUp requires the hand to be empty or to
-// hold an equal stack that the single inventory slot can take.
+// allayPickUpStep collects a nearby item matching the held sample.
 func (s *Server) allayPickUpStep(e *Entity) {
-	if !e.HeldItem.Empty() && (e.HeldItem.ID != 0 && !e.InvItem.Empty() && e.InvItem.ID != e.HeldItem.ID) {
+	if e.HeldItem.Empty() || (!e.InvItem.Empty() && e.InvItem.ID != e.HeldItem.ID) {
 		return
 	}
 	s.entities.mu.RLock()
@@ -429,10 +427,7 @@ func (s *Server) allayPickUpStep(e *Entity) {
 		if dx*dx+dy*dy+dz*dz > allayPickupReach*allayPickupReach {
 			continue
 		}
-		if !e.HeldItem.Empty() && it.Item.ID != e.HeldItem.ID {
-			continue
-		}
-		if !e.InvItem.Empty() && it.Item.ID != e.InvItem.ID {
+		if it.Item.ID != e.HeldItem.ID {
 			continue
 		}
 		item = it
@@ -449,6 +444,7 @@ func (s *Server) allayPickUpStep(e *Entity) {
 		e.InvItem.Count += item.Item.Count
 	}
 	s.entities.mu.Unlock()
+	s.broadcastTakeItem(e.Dim, item.ID, e.ID, item.Item.Count)
 	s.entities.Remove(item.ID)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{item.ID})
 	// Picked items land in the inventory only — MAINHAND keeps the
