@@ -28053,3 +28053,20 @@ The broader run is under `/workspace/mcgo-tools/allay-note-memory-strict-retry.2
 with manifest SHA-256 `96668ef6e1ed9bf2df8be467694113fbf727d1e1ddff6baf9e2cfea9e2ca2749`.
 The unchanged Sculk control is under `/workspace/mcgo-tools/allay-sculk-untouched-control.YYg4R6/verified`
 with manifest SHA-256 `86df2d79070873a99c78b1f21359129d00695a079f8d67c894e31e2375a09168`.
+
+## Verification — admit the attribute command fixture (2026-12-04)
+
+The immutable `a6ea9a9` archive built all 62 packages and passed both vet
+and blackbox compilation modes. The internal suite identified one failure
+in the protocol 775 attribute refresh test. Its simulated player entered
+Play without committed admission, so the game mode command had no live
+target. Mark that fixture admitted before exercising the command. The
+fresh, returning, mode-change and frost packet assertions remain in place.
+
+`TestJavaEntityPlayerAttributeRefreshPaths` passed under race on the exact
+`86f7d2c` archive with the fixture change. The original integrated receipts
+are under `/workspace/mcgo-tools/latest-parity-integration.EZJPFd/verified`,
+manifest SHA-256 `771909e95ab783e7f4b5956125a8edb05b5689e2b0574a535968854433534466`.
+The focused race receipts are under
+`/workspace/mcgo-tools/attribute-admission-fixture.xenBuF/verified`, manifest
+SHA-256 `01aebbcbada046f7807217c2c5298a2436b38ab096b89c154770ff6bb19df0e7`.

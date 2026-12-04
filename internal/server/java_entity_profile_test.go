@@ -356,6 +356,8 @@ func TestJavaEntityCanonicalPlayerClassificationIgnoresWireType(t *testing.T) {
 func TestJavaEntityPlayerAttributeRefreshPaths(t *testing.T) {
 	s := simulationTestServer(t)
 	viewer := entityViewer(t, s, 775, "OldAttributes")
+	// Gameplay commands address the active Play incarnation.
+	viewer.active.Store(true)
 	profile := entityProfile(t, 775)
 	for _, name := range []string{"fresh", "returning"} {
 		t.Run(name, func(t *testing.T) {
