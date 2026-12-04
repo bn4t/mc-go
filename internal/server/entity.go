@@ -1403,9 +1403,9 @@ func (m *Manager) playerTravelMotion(id int32) ([3]float64, bool) {
 	return [3]float64{}, false
 }
 
-// startRestoredPlayerTravelMotion claims the zero motion of a restored player
-// and preserves the saved ground flag. Existing velocity belongs to its source.
-func (m *Manager) startRestoredPlayerTravelMotion(id int32, onGround bool) bool {
+// claimPlayerTravelMotion starts at zero and preserves the initial ground flag.
+// Existing nonzero velocity belongs to its source.
+func (m *Manager) claimPlayerTravelMotion(id int32, onGround bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]

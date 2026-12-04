@@ -1,0 +1,158 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+)
+
+// TestLiveAirTeleportMotionParity verifies that the player frames start
+// ordinary air travel after a same-dimension teleport into a clear column.
+func TestLiveAirTeleportMotionParity(t *testing.T) {
+	const operator = "AirTeleportSetup"
+	targets := requireBlackboxFiles(t,
+		map[string]string{"view-distance": "2", "simulation-distance": "2", "gamemode": "survival", "command-spam-threshold-seconds": "0"},
+		map[string]string{"ops.json": opsJSONFor(operator, stationaryPlayer)},
+		func(s *server.Server) {
+			s.ViewDistance, s.SimulationDistance = 2, 2
+			s.GameMode, s.OpsRequired = server.GameModeSurvival, true
+			s.SetOpLevel(operator, 4)
+			s.SetOpLevel(stationaryPlayer, 4)
+		})
+	defer targets.cleanup()
+
+	for _, endpoint := range []struct{ name, addr string }{
+		{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo},
+	} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+			defer cancel()
+			admin := compactSaveOpen(t, ctx, endpoint.addr, 776, operator)
+			defer admin.Close()
+			d := movingBorderDriver{t: t, ctx: ctx, client: admin}
+			movingBorderReply(t, d.command("setblock 4 161 4 minecraft:stone"), "commands.setblock.success")
+			// Install and clear the exact column range with a typed changed
+			// count so both worlds have the same unobstructed air volume.
+			for _, material := range []string{"stone", "air"} {
+				args := movingBorderReply(t, d.command("fill 4 162 4 8 170 4 minecraft:"+material), "commands.fill.success")
+				if len(args) != 1 || unwrapComponentArgument(args[0]) != int32(45) {
+					t.Fatalf("arena %s fill changed %#v, want all 45 cells", material, args)
+				}
+			}
+			movingBorderReply(t, d.command("execute if block 4 161 4 minecraft:stone"), "commands.execute.conditional.pass")
+			movingBorderReply(t, d.command("scoreboard objectives add "+stationaryTime+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+stationaryTime), "commands.scoreboard.objectives.display.set")
+			movingBorderReply(t, d.command("tick freeze"), "commands.tick.status.frozen")
+			age := d.age()
+
+			actor := compactSaveOpen(t, ctx, endpoint.addr, 776, stationaryPlayer)
+			defer actor.Close()
+			owner := airborneFrameObserver{t: t, ctx: ctx, client: actor, tracked: stationaryPlayerFrames{id: actor.EntityID}}
+			arena := respawnGraceProbe{t: t, ctx: ctx, c: actor}
+			for _, packet := range actor.InitialPackets() {
+				arena.observe(packet)
+				if packet.ID == server.IDPlayUpdateScore {
+					owner.tracked.read(t, []string{fmt.Sprintf("%#x:%s", packet.ID, packet.Data)})
+				}
+			}
+			if !arena.resident {
+				owner.wait("acknowledged arena column", func(packet conformance.Packet) bool {
+					arena.observe(packet)
+					return arena.resident
+				})
+			}
+			movingBorderReply(t, d.command("tick rate 2"), "commands.tick.rate.success")
+
+			grounded := [3]float64{4.5, 162, 4.5}
+			confirmLiveAirTeleport(&owner, "supported control", grounded)
+			airborneFrameMove(t, actor, grounded, true)
+			landed := owner.pose("supported owner after grounded movement", grounded, true)
+			owner.waitFrame(landed.frame + 2)
+			standing := owner.query("settled supported owner")
+			if standing.pos != grounded || !standing.ground || standing.motion != ([3]float64{0, supportedColdMotionY, 0}) {
+				t.Fatalf("settled supported control = %+v, want exact supported pose and downward standing motion", standing)
+			}
+
+			arrival := [3]float64{8.5, 166, 4.5}
+			confirmLiveAirTeleport(&owner, "unsupported live teleport", arrival)
+			// OpenPlay acknowledges position packets without sending movement.
+			// Only tag queries and ordinary transport responses occur here.
+			first := owner.query("confirm-only owner receipt")
+			checkLiveAirTeleportOwner(t, "confirm-only owner receipt", first, arrival)
+			quiet := first
+			for range 3 {
+				owner.waitFrame(quiet.frame + 1)
+				next := owner.query("confirm-only player frame")
+				checkLiveAirTeleportOwner(t, "confirm-only player frame", next, arrival)
+				if next.motion[1] >= quiet.motion[1] {
+					t.Errorf("confirm-only frames %d to %d: vertical motion %g -> %g, want downward progress",
+						quiet.frame, next.frame, quiet.motion[1], next.motion[1])
+				}
+				quiet = next
+			}
+			d.expectAge(age)
+			if quiet.ground || quiet.motion[1] >= 0 {
+				t.Errorf("confirm-only frame %d, %d frames after the first receipt: OnGround=%t Motion=%v, want airborne downward travel",
+					quiet.frame, quiet.frame-first.frame, quiet.ground, quiet.motion)
+			}
+
+			// Echo the last queried coordinates with an airborne ground flag.
+			// The next owner query is ordered after this move on the same connection.
+			airborneFrameMove(t, actor, quiet.pos, false)
+			reported := owner.query("owner receipt after first airborne report")
+			checkLiveAirTeleportOwner(t, "first airborne report", reported, arrival)
+			if reported.ground || reported.motion[1] > quiet.motion[1] {
+				t.Errorf("first airborne report interrupted travel: before=%+v after=%+v", quiet, reported)
+			}
+			for range 2 {
+				owner.waitFrame(reported.frame + 1)
+				next := owner.query("player frame after first airborne report")
+				checkLiveAirTeleportOwner(t, "frame after report", next, arrival)
+				if next.ground || next.motion[1] >= reported.motion[1] {
+					t.Errorf("after report, frames %d to %d: OnGround=%t MotionY=%g -> %g, want airborne downward progress",
+						reported.frame, next.frame, next.ground, reported.motion[1], next.motion[1])
+				}
+				reported = next
+			}
+			d.expectAge(age)
+			t.Logf("world age %d, last confirm-only sample=%+v, last sample after one airborne report=%+v", age, quiet, reported)
+		})
+	}
+}
+
+func confirmLiveAirTeleport(owner *airborneFrameObserver, phase string, destination [3]float64) {
+	owner.t.Helper()
+	if err := owner.client.Command(fmt.Sprintf("tp @s %g %g %g 0 0", destination[0], destination[1], destination[2])); err != nil {
+		owner.t.Fatal(err)
+	}
+	owner.wait(phase+" absolute position packet", func(packet conformance.Packet) bool {
+		if packet.ID != server.IDPlaySyncPos {
+			return false
+		}
+		pose := decodeEndCreditsPose(owner.t, packet.Data)
+		id, err := protocol.NewPacketReader(packet.Data).VarInt()
+		if err != nil || id < 0 || pose.flags != 0 || pose.pos != destination || pose.yaw != 0 || pose.pitch != 0 ||
+			pose.velocity != ([3]float64{}) {
+			owner.t.Fatalf("%s position packet id=%d pose=%+v, want absolute %v with zero velocity and rotation: %v",
+				phase, id, pose, destination, err)
+		}
+		owner.t.Logf("%s serialized position id=%d observed after player frame %d: %+v body=%x",
+			phase, id, owner.tracked.frame, pose, packet.Data)
+		return true
+	})
+}
+
+func checkLiveAirTeleportOwner(t *testing.T, phase string, sample airborneFrameSample, position [3]float64) {
+	t.Helper()
+	if sample.pos != position || sample.motion[0] != 0 || sample.motion[2] != 0 {
+		t.Errorf("%s owner at player frame %d: Pos=%v Motion=%v, want unchanged Pos=%v and no horizontal motion",
+			phase, sample.frame, sample.pos, sample.motion, position)
+	}
+}

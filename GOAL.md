@@ -28331,8 +28331,8 @@ path passed these cases.
 
 In the unsupported lane, the live teleport and subsequent airborne report
 showed advancing downward motion on Java and zero owner motion on Go. A
-separate probe will distinguish the teleport acknowledgment from the first
-movement report.
+separate comparison below distinguishes the teleport acknowledgment from
+the first movement report.
 
 The `81c5c22` receipts are under
 `/workspace/mcgo-tools/jump-ground-state-observation.OAo44Y/verified`,
@@ -28625,3 +28625,40 @@ The strict `99857b4` archive with the verified overlay is under
 `/workspace/mcgo-tools/allay-note-approach-candidate.taIgC3/verified`,
 manifest SHA-256
 `3de32867fde3a5e885e93dbdedc522c1412d3cbdaa6f94ab4a6e10827e485a42`.
+
+## Slice — resume ordinary air travel after a live teleport (2026-12-04)
+
+Vanilla preserved the initial ground flag and sent zero velocity in the
+absolute position packet. Across confirmation-only player frames at
+fixed world age, downward motion advanced and the ground flag cleared.
+The position stayed at the destination through those samples. Go left
+travel motion at zero in the same lane.
+
+Go now arms ordinary travel after the absolute packet and initializes
+it on a player frame once the destination neighborhood is resident.
+The pending work is bound to the position and synchronization sequence.
+A same-position airborne report preserves the pending work. A piston
+push that changes the position clears it. The cold-provider test blocks
+terrain generation and verifies the teleport and an independent owner
+callback complete while generation waits.
+
+The original rotation fixture sometimes sampled native whole-turn yaw as
+−360 degrees and sometimes as zero. The targeted case now samples one
+typed yaw and accepts either measured representation of the same facing.
+Both endpoints passed the repaired rotation test and the new live motion
+test. Both ownership guards passed three times under race. The separate
+candidate run also passed grounded tracking, restored rotation and four
+cold motion and support controls.
+
+The exact `488048f` observation is under
+`/workspace/mcgo-tools/live-air-teleport-motion-observation.rwqUnh/verified`,
+manifest SHA-256
+`eecd909eda38878944f9950d048b59b8241b779f421f0f4899e9fe074e066765`.
+The earlier controls are under
+`/workspace/mcgo-tools/live-air-teleport-motion-ready.XbOUoG/verified`,
+manifest SHA-256
+`66403164c7726f16a41fd307cb3a416af5a7f5a49f3b44c3d78fe79e52083c20`.
+The final strict `61787cc` archive with the verified overlay is under
+`/workspace/mcgo-tools/live-air-teleport-whole-turn.XhM9Ob/verified`,
+manifest SHA-256
+`901661d8a832848f3d3b0b03dc8a6c2997a955f617c70e3b13faef72307ce61a`.

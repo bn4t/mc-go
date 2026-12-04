@@ -91,12 +91,15 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	}
 	trackJavaMovement := p.java != nil && p.java.ver.Protocol == ProtocolVersion && !decision.correct
 	var takeoff playerTakeoff
-	var trackBody, settleSupport bool
+	var trackBody, settleSupport, retainTeleportTravel bool
 	if trackJavaMovement {
 		if from.OnGround && !move.OnGround && move.Y > from.Y {
 			takeoff = s.supportedPlayerTakeoffOwned(p.java, from)
 		}
 		trackBody, settleSupport = s.trackJavaPlayerMotionOwned(p.java, from, move, takeoff)
+		retainTeleportTravel = p.java.supportMotionPending == supportMotionAfterTeleport &&
+			!settleSupport && takeoff.impulse[1] == 0 &&
+			p.java.teleportTravelPending.position == [3]float64{move.X, move.Y, move.Z}
 	}
 	s.commitPlayerPoseWithEffectsOwned(p, move, trackBody, settleSupport, takeoff, func() {
 		if decision.correct {
@@ -106,6 +109,9 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 			s.finishJavaPlayerMoveOwned(p.java, from, move, at)
 		}
 	})
+	if retainTeleportTravel {
+		p.java.supportMotionPending = supportMotionAfterTeleport
+	}
 	if s.bus != nil {
 		latency := time.Duration(0)
 		if p.java != nil {
@@ -132,7 +138,13 @@ const (
 	supportMotionNone playerSupportMotion = iota
 	supportMotionNextFrame
 	supportMotionOnDescent
+	supportMotionAfterTeleport
 )
+
+type playerTeleportTravel struct {
+	position [3]float64
+	syncNext int32
+}
 
 // Grounded movement already has a tracker baseline. Reserve support queries
 // for entry and ground-state changes, rather than steady movement packets.
@@ -217,23 +229,49 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 	return takeoff
 }
 
-// startRestoredPlayerMotionOwned establishes an ordinary travel tracker after
-// the initial zero-motion sync and pairing.
-func (s *Server) startRestoredPlayerMotionOwned(sess *Session, e *Entity) {
+// startPlayerTravelMotionOwned establishes the ordinary travel tracker
+// after a zero-motion sync. Supported cold joins also need a settling frame.
+func (s *Server) startPlayerTravelMotionOwned(sess *Session, e *Entity, includeSupported bool) bool {
 	pose := sess.position()
 	if sess.ver.Protocol != ProtocolVersion || !s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
-		return
+		return false
 	}
-	if !s.entities.startRestoredPlayerTravelMotion(e.ID, pose.OnGround) {
-		return
+	if !includeSupported && s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) {
+		return false
+	}
+	if !s.entities.claimPlayerTravelMotion(e.ID, pose.OnGround) {
+		return false
 	}
 	sess.supportMotionPending = supportMotionOnDescent
-	if pose.OnGround && s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) {
+	if includeSupported && pose.OnGround && s.playerHasFootSupportAt(sess, pose.X, pose.Y, pose.Z) {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
-	s.latchSyncBaseline(e)
 	sess.trackedBodyEntityID = e.ID
 	sess.trackedBodyPosition = [3]float64{e.X, e.Y, e.Z}
+	return true
+}
+
+func (s *Server) startTeleportTravelMotionWhenReadyOwned(sess *Session, e *Entity) {
+	x, y, z, _, _, onGround := sess.Pos()
+	// Privileged teleports can exceed ordinary movement bounds.
+	pending := sess.teleportTravelPending
+	if pending.syncNext != sess.teleportNext.Load() || pending.position != [3]float64{x, y, z} ||
+		sess.gone() || sess.sleeping.Load() ||
+		math.Abs(x) > 3.0e7 || math.Abs(y) > 2.0e7 || math.Abs(z) > 3.0e7 {
+		sess.supportMotionPending = supportMotionNone
+		return
+	}
+	cx, cz := chunkCenterAt(x, z)
+	// Support and descent can read across the destination column border.
+	// Let scheduled window preparation generate missing terrain.
+	if d := sess.dimension(); d == nil || !chunkSpawnReady(d, cx, cz) {
+		return
+	}
+	sess.supportMotionPending = supportMotionNone
+	if s.startPlayerTravelMotionOwned(sess, e, false) {
+		// The absolute sync already established the observer pose.
+		e.wasOnGround = onGround
+	}
 }
 
 // canContinueAirborneMotion selects ordinary air travel.
@@ -265,8 +303,8 @@ func (s *Server) supportedPlayerMotionAt(sess *Session, x, y, z float64) bool {
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
-	coldDescent := sess.supportMotionPending == supportMotionOnDescent
-	if coldDescent {
+	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
+	if pendingDescent {
 		motion, tracked := s.entities.playerTravelMotion(e.ID)
 		if !ordinary || !tracked {
 			sess.supportMotionPending = supportMotionNone
@@ -289,7 +327,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 			return
 		}
 	}
-	if !e.Grounded || coldDescent {
+	if !e.Grounded || pendingDescent {
 		var gravity float64
 		if ordinary {
 			gravity = s.playerTravelGravity(sess)

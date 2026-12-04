@@ -284,8 +284,8 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawn(sess, e)
 	}
-	if restoredPosition {
-		s.startRestoredPlayerMotionOwned(sess, player)
+	if restoredPosition && s.startPlayerTravelMotionOwned(sess, player, true) {
+		s.latchSyncBaseline(player)
 	}
 	// The burst is complete: leave fan-out may now reference us.
 	sess.spawned.Store(true)

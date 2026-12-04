@@ -756,6 +756,12 @@ queries expose the current motion. In ordinary air travel, gravity and drag
 advance on the player frame even while world time is frozen. Accepted
 airborne movement preserves that motion and sends relative updates from
 the established observer pose. Client movement supplies the player's position.
+An ordinary live teleport into clear air sends an absolute zero-velocity
+position. After the destination and its neighbors are resident, player
+frames advance downward motion and resolve the earlier ground flag.
+The pending motion belongs to the current position and synchronization
+sequence. Teleport and tracker callbacks can check residency without
+generating terrain.
 For an unsupported ordinary airborne pose loaded from a player file, the
 opening owner Sync Position and observer Add Entity both carry zero velocity.
 The admitted player tracker then advances gravity and drag from zero on the

@@ -4,12 +4,13 @@ package blackbox
 
 import (
 	"fmt"
-	"mc-go/internal/server"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"mc-go/internal/server"
 )
 
 func TestTeleportSourceRotationParity(t *testing.T) {
@@ -67,12 +68,37 @@ func TestTeleportSourceRotationParity(t *testing.T) {
 					t.Errorf("%s want%d: %v", label, want, command("scoreboard players get "+holder+" tprot"))
 				}
 			}
+			storeAngle := func(selector, path, holder string) {
+				command("execute store result score " + holder + " tprot run data get entity " + selector + " " + path + " 1000000")
+			}
 			angles := func(selector string, want [2]int, label string) {
 				t.Helper()
 				for axis, path := range []string{"Rotation[0]", "Rotation[1]"} {
-					command("execute store result score v tprot run data get entity " + selector + " " + path + " 1000000")
+					storeAngle(selector, path, "v")
 					expectScore("v", want[axis]*1000000, fmt.Sprintf("%s_%d", label, axis))
 				}
+			}
+			wholeTurnPlayerYaw := func() {
+				t.Helper()
+				// Use a fresh holder so this single yaw sample cannot read the
+				// preceding case's pitch score. Both stored angles face 0 degrees.
+				const holder = "whole_turn_yaw"
+				storeAngle("@s", "Rotation[0]", holder)
+				for _, line := range command("scoreboard players get " + holder + " tprot") {
+					key, args, ok := componentArgs(line)
+					if !ok || key != "commands.scoreboard.players.get.success" {
+						continue
+					}
+					if len(args) != 3 {
+						t.Fatalf("1_3_0 malformed yaw scoreboard receipt: %#v", args)
+					}
+					yaw, ok := unwrapComponentArgument(args[1]).(int32)
+					if !ok || (yaw != 0 && yaw != -360_000_000) {
+						t.Errorf("1_3_0 yaw score = %#v, want TAG_Int 0 or -360000000", args[1])
+					}
+					return
+				}
+				t.Fatal("1_3_0 missing typed yaw scoreboard receipt")
 			}
 			command("tick freeze")
 			teleport("tp @s 10.5 -58.0 20.5 35 20")
@@ -88,11 +114,13 @@ func TestTeleportSourceRotationParity(t *testing.T) {
 				for i, tc := range cases {
 					teleport("tp " + selector + " 0 -58 0 " + tc.target)
 					teleport("execute rotated " + tc.source + " run tp " + selector + " ~ ~ ~ " + tc.args)
-					want := tc.want
 					if kind == 1 && i == 3 {
-						want[0] = 0
+						wholeTurnPlayerYaw()
+						storeAngle(selector, "Rotation[1]", "v")
+						expectScore("v", tc.want[1]*1000000, "1_3_1")
+						continue
 					}
-					angles(selector, want, fmt.Sprintf("%d_%d", kind, i))
+					angles(selector, tc.want, fmt.Sprintf("%d_%d", kind, i))
 				}
 			}
 			// Direct multi-target TP must capture source rotation before any target moves.

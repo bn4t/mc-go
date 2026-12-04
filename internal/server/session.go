@@ -376,8 +376,10 @@ type Session struct {
 	// travelMotion owns the scoped motion on this player's entity. Its
 	// entity manager guards it alongside the motion components.
 	travelMotion playerTravelMotion
-	// Support settles on a player frame after a tracked ground transition.
-	supportMotionPending playerSupportMotion
+	// Support and descent resolve on player frames. A later sync supersedes
+	// deferred teleport motion even when the same player entity is retained.
+	supportMotionPending  playerSupportMotion
+	teleportTravelPending playerTeleportTravel
 	// glideDelta is the server-side deltaMovement the fall-flying
 	// sim carries between ticks (vanilla keeps it on the entity even
 	// though the player's position stays packet-driven — collisions

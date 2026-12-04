@@ -106,9 +106,8 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 	if s.ShuttingDown() || p == nil || !p.active.Load() || badFloat(pose.X) || badFloat(pose.Y) || badFloat(pose.Z) || badFloat(float64(pose.Yaw)) || badFloat(float64(pose.Pitch)) {
 		return false
 	}
-	// Vanilla teleports leave the entity's onGround flag untouched —
-	// only move packets update it via setOnGroundWithMovement — so a
-	// ground→air rise right after /tp still reads as a jump.
+	// An absolute teleport preserves the initial ground flag until
+	// subsequent player travel resolves contact at the destination.
 	pose.OnGround = p.position().OnGround
 	s.commitPlayerPoseOwned(p, pose)
 	s.correctPlayerOwned(p, pose)
@@ -117,8 +116,15 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 	// next movement packet arrives.
 	if sess := p.java; sess != nil {
 		cx, cz := chunkCenterAt(pose.X, pose.Z)
-		_ = s.sendWindow(sess, cx, cz)
+		windowErr := s.sendWindow(sess, cx, cz)
 		s.sendCenterChunk(sess, cx, cz)
+		if windowErr == nil && !sess.gone() && sess.ver.Protocol == ProtocolVersion && sess.riding.Load() == 0 {
+			sess.supportMotionPending = supportMotionAfterTeleport
+			sess.teleportTravelPending = playerTeleportTravel{
+				position: [3]float64{pose.X, pose.Y, pose.Z},
+				syncNext: sess.teleportNext.Load(),
+			}
+		}
 	}
 	if s.bus != nil {
 		s.bus.Publish(event.TopicPlayerTeleport, PlayerTeleport{ID: p.ID(), Name: p.profile().Name, X: pose.X, Y: pose.Y, Z: pose.Z})
