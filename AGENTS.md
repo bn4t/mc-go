@@ -77,6 +77,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   An observed block-state change can arrive as a single-block or section
   update. Verify column residency and capture both formats through an
   observed world-tick boundary.
+  A radius-scoped Block Event can arrive before its column does. Require
+  the destination Chunk Data and completed batch before testing tracked
+  state updates after a teleport.
   Terrain-load grace checks establish the quiet client's actual admission,
   then measure the relevant ticks before sending a single distinct use.
   Verify the acknowledged sequence and exact editor target.

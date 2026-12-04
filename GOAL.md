@@ -27457,3 +27457,24 @@ manifest SHA-256 `865fba0f076774153faf9fb053a7fc9a88a804bf871eb80fe607448932603f
 The strict `fbf91cf` archive with its owned overlays is under
 `/workspace/mcgo-tools/written-book-selector-strict.RNpaPN/verified`,
 manifest SHA-256 `aff27ee6f99a64d6bded0d46fe75cb4ab21aced69d3e8109acebb8e687482f1f`.
+
+## Verification — establish piston arena residency before wire capture (2026-12-04)
+
+The unchanged `9e3e922` baseline reproduced the old `TestPistonWireParity`
+failure. Go emitted the exact piston event while the capture missed the
+tracked state. The revised fixture confirms the teleport, destination Chunk
+Data and acknowledged batch, both piston setups and the swept zombie before
+activation. It keeps the packet capture active through each Block Event,
+actual world ticks and exact settled geometry. Motion checks use the
+documented zombie's entity ID.
+
+Both endpoints passed plain extension, sticky extension and sticky
+retraction under race on exact `3b45638` with the fixture overlay. The
+existing state, motion, event payload and invisible moving-block checks ran.
+
+The unchanged baseline is under
+`/workspace/mcgo-tools/piston-wire-unchanged.9HZf1N/verified`, manifest SHA-256
+`5f5a168fa5206755645669cbc6d2cf24282263cbf4437202c0cba4ad67cda993`.
+The revised test is under
+`/workspace/mcgo-tools/piston-wire-residency.BuIp3j/verified`, manifest SHA-256
+`099bfb5bb2b7a5cc6c77e5b700f900caf6ad1db0c7dd07c920187853be329d75`.
