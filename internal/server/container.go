@@ -592,6 +592,10 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	sess.windowMu.Lock()
 	sess.window = w
 	sess.windowState = 0
+	if w.kind == menuLectern {
+		// The first full lectern update carries the first menu state.
+		sess.windowState = 1
+	}
 	// ContainerOpenersCounter tracks openers only on barrels and
 	// shulker boxes among the generic-spec menus — the rest emit no
 	// container_open on 26.2.
@@ -790,6 +794,9 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		s.setCarriedLocked(sess, cur)
 		touched = append(touched, int(slot))
 	case 1:
+		if w.kind == menuLectern {
+			return
+		}
 		moving := sess.menuStack(int(slot))
 		if moving.Empty() {
 			break

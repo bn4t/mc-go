@@ -94,6 +94,8 @@ Successful resolution sends the held-slot update before the book screen. An over
 expansion keeps the original pages and refreshes the slot after opening.
 Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
+The lectern menu exposes a single book slot and uses its take button to
+return the book to the player's inventory.
 Dying mobs continue to obstruct block placement until their actual removal.
 The tested dying pig also remains visible to nearby and newly arriving observers
 until its 20-tick retirement; other dying-entity tracking cases remain partial.

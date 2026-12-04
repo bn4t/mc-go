@@ -113,7 +113,7 @@ func (s *Server) syncInventorySlot(sess *Session, slot int16, it ItemStack) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w != nil && w.container != nil {
+	if w != nil && w.container != nil && w.kind != menuLectern {
 		s.syncContainerMenuSlots(sess, w, []int{w.container.spec.slots + int(slot-9)})
 		return
 	}

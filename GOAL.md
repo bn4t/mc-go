@@ -434,6 +434,8 @@ the documentation in the same change as the behavior it describes.
   block entities and active-menu routing remain partial.
   Physical lectern placement covers neutral self and wildcard resolution,
   fixed scores and unchanged resolved pages on another player's read.
+  The lectern menu covers its one book slot, initial state, silent quick move,
+  page property and take-button inventory return.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -27737,3 +27739,13 @@ SHA-256 `6b05b88134c79bc9f97ddb6ba391f4012f5b6886cb56c60b2ec8fdd1b2673eb3`.
 The same archive with the fixture overlay is under
 `/workspace/mcgo-tools/double-chest-drag-receipts.1rS13l/verified`, manifest
 SHA-256 `f86be739d3801e5432f225664a6570b8d5e8ec3b118340075f3ef3fb5c65ee31`.
+
+## Slice — use the lectern's single-slot menu (2026-12-04)
+
+- **Measured** Java opened the lectern with state 1, the typed book as its only slot and an empty cursor. An ordinary quick move left the book and player inventory unchanged. Page navigation updated property 0, and the take button returned the same book. Earlier Go captures had state 0 and 37 menu slots.
+- **Implemented** Limit the lectern menu to its book slot and initialize its first full update at state 1. Make quick move silent and route the player's own inventory outside the lectern window.
+- **Pinned** `TestLecternMenuShapeParity` and `TestLecternParity` passed against both endpoints under race. The strict fixture queries the book and player inventory through the quick move, page change and take. Placement packet ordering remains open.
+
+The strict `733b69e` archive with its verified overlays is under
+`/workspace/mcgo-tools/lectern-menu-shape-retry.Ks3dAW/verified`, manifest
+SHA-256 `0b859af38dd3dea52a7a1b4c979fea9eacff162643831002c806dc67dfa76735`.

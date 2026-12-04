@@ -2206,8 +2206,10 @@ selectors, additional block entities and active-menu routing remain open.
 A physically placed lectern book resolves against a source without a player.
 Fixed-holder scores are captured at placement. A self selector or wildcard
 score resolves to empty text, with authored styles and siblings retained.
-The stored pages stay fixed when a second player opens the lectern. The
-measured initial menu slot count and placement packet ordering remain open.
+The stored pages stay fixed when a second player opens the lectern. Its first
+full menu update carries state 1 and one book slot. A quick move leaves the
+slot and cursor intact. Page navigation and the take button keep their usual
+property and inventory updates. Placement packet ordering remains open.
 
 Main-hand note-block use reaches the block interaction before item placement.
 A successful tune wraps the note, keeps the held stack and advances the tuning

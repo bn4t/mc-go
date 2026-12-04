@@ -160,8 +160,13 @@ func (w *openWindow) containerSize() int {
 	return chestSlots
 }
 
-// menuSize is the full menu slot count.
-func (w *openWindow) menuSize() int { return w.containerSize() + 36 }
+// menuSize includes the player rows when the menu exposes them.
+func (w *openWindow) menuSize() int {
+	if w.kind == menuLectern {
+		return w.containerSize()
+	}
+	return w.containerSize() + 36
+}
 
 // openChest shows the chest window and its contents to one session.
 func (s *Server) openChest(sess *Session, pos world.Pos) {
