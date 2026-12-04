@@ -27131,3 +27131,16 @@ The exact `58e1ebf` archive with the owned production and fixture overlays
 was used for the candidate comparison and controls. Its receipts are under
 `/workspace/mcgo-tools/cold-motion-candidate.TJkDqk/verified`, manifest
 SHA-256 `58f7384e4222c976c41b6f368e720f6307f6fdd72a19a08cb361b54eab1813eb`.
+
+## Verification — integrated precipitation, point reads and cold motion (2026-12-04)
+
+The immutable `9d0711c` archive built all 62 enumerated buildable packages
+in 16 batches with Go 1.27.3 on Linux/amd64. Default and `blackbox`-tagged
+vet and blackbox compilation passed. The complete `./internal/...` suite
+passed, including server, world and worldgen. This snapshot includes the
+equal-tick precipitation fixture, pooled point reads and cold airborne
+motion.
+
+The build package lists, toolchain record and test receipts are under
+`/workspace/mcgo-tools/current-parity-integration.VMdEoL/verified`, manifest
+SHA-256 `5f6bcfa9189055f646eb255da5b4597ed0105f1edc3603ac3af6d43493c927c2`.
