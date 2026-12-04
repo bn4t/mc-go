@@ -204,11 +204,16 @@ func TestUnknownStatesAreRejected(t *testing.T) {
 	if _, ok := WithProperty(Stone, "level", "1"); ok {
 		t.Fatal("WithProperty accepted a property stone does not have")
 	}
-	if _, _, ok := DescribeState(Block(maxBlockState)); ok {
-		t.Fatal("out-of-range state id described")
+	if name, ok := StateOwner(Air); !ok || name != "air" {
+		t.Fatalf("state zero owner = %q (ok=%t), want air", name, ok)
 	}
-	if _, ok := StateOwner(Block(maxBlockState)); ok {
-		t.Fatal("out-of-range state id owned")
+	for _, id := range []Block{maxBlockState, ^Block(0)} {
+		if _, _, ok := DescribeState(id); ok {
+			t.Errorf("out-of-range state id %d described", id)
+		}
+		if _, ok := StateOwner(id); ok {
+			t.Errorf("out-of-range state id %d owned", id)
+		}
 	}
 }
 

@@ -266,8 +266,7 @@ func writeWorldBlockStates(blocks map[string]any) {
 				defPacked[bi] = v
 			}
 		}
-		// Contiguity is what lets the world package resolve a state id
-		// to its block with a binary search instead of a 32k-entry map.
+		// The world package fills its state owner table from these ranges.
 		sort.Ints(ids)
 		for k := 1; k < len(ids); k++ {
 			if ids[k] != ids[k-1]+1 {
@@ -344,21 +343,6 @@ func writeWorldBlockStates(blocks map[string]any) {
 	b.WriteString("// property values, the values an unspecified property falls back to.\n")
 	b.WriteString("var blockDefaultPacked = []uint32{\n")
 	writeUint32s(&b, defPacked)
-	b.WriteString("}\n\n")
-	b.WriteString("// blockBaseOrder lists block indices sorted by blockBase, so a\n")
-	b.WriteString("// state id resolves to its block by binary search rather than a\n")
-	b.WriteString("// 32k-entry reverse map.\n")
-	b.WriteString("var blockBaseOrder = []uint16{\n")
-	byBase := make([]int, len(names))
-	for i := range byBase {
-		byBase[i] = i
-	}
-	sort.Slice(byBase, func(i, j int) bool { return base[byBase[i]] < base[byBase[j]] })
-	ui := make([]int32, len(byBase))
-	for i, bi := range byBase {
-		ui[i] = int32(bi)
-	}
-	writeInt32s(&b, ui)
 	b.WriteString("}\n\n")
 	b.WriteString("// statePackedBlob is every global state's packed property values,\n")
 	b.WriteString("// uint32 little-endian in state-id order. Decoded into statePacked.\n")

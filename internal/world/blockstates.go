@@ -3,7 +3,6 @@ package world
 import (
 	"math/bits"
 	"slices"
-	"sort"
 	"sync"
 )
 
@@ -14,9 +13,8 @@ import (
 // and modify blocks by their vanilla state — the substrate for fluids,
 // redstone, crops, and every other stateful block.
 //
-// A state id is dense over [0, maxBlockState) and every block's states
-// occupy one contiguous range, so the owning block is a binary search
-// rather than a 32k-entry reverse table.
+// A state id indexes a dense table of the owning block. Each generated
+// block contributes one contiguous range of state ids.
 
 // stateKey identifies a state by owning block index plus packed
 // property values.
@@ -26,20 +24,25 @@ func stateKeyFor(blockIdx int, packed uint32) stateKey {
 	return stateKey(uint64(blockIdx)<<32 | uint64(packed))
 }
 
+// stateOwners is immutable after initialization. Store index+1 so a
+// zero entry is distinct from block index zero.
+var stateOwners = func() [maxBlockState]uint16 {
+	var owners [maxBlockState]uint16
+	for index, base := range blockBase {
+		end := base + blockCounts[index]
+		for id := base; id < end; id++ {
+			owners[id] = uint16(index + 1)
+		}
+	}
+	return owners
+}()
+
 // ownerIndex resolves a global state id to its block index, or -1.
 func ownerIndex(id int) int {
-	i := sort.Search(len(blockBaseOrder), func(i int) bool {
-		bi := blockBaseOrder[i]
-		return int(blockBase[bi])+int(blockCounts[bi]) > id
-	})
-	if i >= len(blockBaseOrder) {
+	if uint(id) >= uint(len(stateOwners)) {
 		return -1
 	}
-	bi := int(blockBaseOrder[i])
-	if id < int(blockBase[bi]) {
-		return -1
-	}
-	return bi
+	return int(stateOwners[id]) - 1
 }
 
 // propWidth is the bit width one property occupies in a packed value.

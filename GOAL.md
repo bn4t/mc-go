@@ -27367,3 +27367,16 @@ manifest SHA-256 `51497386c91d31f0baf07b038e76b0c5033e70cc366ddb4c354afc1102c4b3
 The strict `29e6090` archive with its owned overlays and controls is under
 `/workspace/mcgo-tools/note-block-tuning-strict.Sq26mw/verified`,
 manifest SHA-256 `eeaef7de9caaa2ba05fd2878d2caba8f463bfd57484da09e5e3f3b3bff217d54`.
+
+## Slice — index block-state owners directly (2026-12-04)
+
+- **Measured** Two profiled crop sprints at exact `29e6090` sampled 0.24 and 0.28 CPU seconds in the owner binary search. The alternating one-core benchmark reduced median lookup time from 14.87 to 4.80 ns for common states and from 50.70 to 4.74 ns across all 32,366 states in shuffled order. Both variants allocated zero bytes per lookup, and the benchmark processes recorded no CPU throttling.
+- **Implemented** Initialize an immutable 64,732-byte owner index from the generated block ranges and use a single indexed read for each valid ID. Keep the same invalid-ID handling and remove the generated binary-search order. The official 26.2 reports reproduced the staged generated file byte for byte.
+- **Pinned** Both variants passed 83 world race checks with the official reports installed, including every block's state owner, properties and round trip. In two crop sprints per variant, the median fell from 3.46 to 3.07 seconds with the same verified 101 ticks and expected crops. The candidate passed native crop growth and all 11 precipitation outcomes after 768 ticks per endpoint. Both four-client cold cohorts produced the same complete chunk-window hash as the prior controls. The baseline and candidate became ready after 34.29 and 33.69 seconds in this pair. The observer received 546 of 547 replies before baseline readiness and all 549 before candidate readiness.
+
+The microbenchmarks, race checks and regeneration are under
+`/workspace/mcgo-tools/block-owner-comparison.3l0NXV/verified`,
+manifest SHA-256 `8b64c04f1fe065d690ff34cc8462da769dabdfd6b99cb9460e43f2ccc1e27498`.
+The profiles, native controls and cold-join checks are under
+`/workspace/mcgo-tools/block-owner-workload-comparison.96thTY/verified`,
+manifest SHA-256 `8dde1b72ed83f254a82df965738bc0bd92408698a6c51bca09e6bf8c4b786853`.
