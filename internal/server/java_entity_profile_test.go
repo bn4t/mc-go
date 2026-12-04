@@ -659,3 +659,17 @@ func TestJavaEntityCreeperMetadataMatchesSchema(t *testing.T) {
 	e.SwellDir = -1
 	check("dirty", encodeLivingMetadataDirty(e, nil))
 }
+
+func TestJavaEntityPlayerScoreMetadataAcrossProfiles(t *testing.T) {
+	var body protocol.Buffer
+	body.VarInt(7)
+	body.Raw(encodePlayerScoreMeta(-4))
+	want := []byte{7, 18, 1, 0xfc, 0xff, 0xff, 0xff, 0x0f, 0xff}
+	for _, number := range []int32{775, 776} {
+		profile := entityProfile(t, number)
+		got, err := profile.projectMetadata776(mustEntityType("player"), body.Bytes())
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("protocol %d personal Score metadata %x, want %x: %v", number, got, want, err)
+		}
+	}
+}

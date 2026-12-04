@@ -29066,3 +29066,33 @@ The strict `74dbbf7` archive and retry overlay are under
 `/workspace/mcgo-tools/native-weather-persistence-retry.IhqIcy/verified`,
 receipt SHA-256
 `c01189e531d610828c99a76073c4b6fe7a6b21c46e1ef611b1341a5fa238fb83`.
+
+## Slice — persist and publish personal Score (2026-12-04)
+
+Signed XP point awards update the player's personal Score independently
+of scoreboard objectives and the XP bar. A native-to-Go handoff retained
+Score 23. An official server reopened the Go save with Score 31. The
+ordinary death controls checked that a fresh body clears Score and a
+keep-inventory respawn retains it.
+
+The owner receives the Score metadata before the related XP update.
+Existing and late observers receive the corresponding tracked value.
+Go sends the current Score before Combat Kill when an award and death
+share a dispatch. In that edge case the native trace sampled the previous
+Score for the death screen. Both negotiated profiles passed the signed
+metadata codec check under race.
+
+The strict round-trips, Score metadata, XP command and advancement
+reward checks passed under race. The XP fixture waits for both Play
+joins, and the advancement fixture checks actual grant and typed XP
+receipts before reading the score. The normal death fixture places
+the replacement beyond the dropped XP's pickup range.
+
+The typed baseline is under
+`/workspace/mcgo-tools/personal-score-native.wj4CFy/verified`,
+receipt SHA-256
+`0ca2184d54abe4933123ae7ea4d77e7c699b86a841b7ee64f72d7ef7c52cfdae`.
+The strict `2f6a961` archive and overlays are under
+`/workspace/mcgo-tools/personal-score-verified-fixtures.30AerC/verified`,
+receipt SHA-256
+`3290d6a8ea96292c994515cc4181618bce0bdf302e874d3954a6914b0c808c3e`.

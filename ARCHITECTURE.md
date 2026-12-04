@@ -1322,7 +1322,7 @@ obstructed forced point. After anchor removal, a forced record can use the
 generic landing and saved angles when clearance permits. The complete
 credits and post-arrival lifecycle still need coverage.
 
-The new body retains experience when `minecraft:keep_inventory` applies or
+The new body retains experience and personal Score when `minecraft:keep_inventory` applies or
 the player was a spectator. Otherwise, the dying player drops seven XP per
 level up to 100 and the respawn packet reports the new body's zero experience.
 Post-health XP refresh, permission and command refresh, and the exact ordering

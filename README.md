@@ -884,6 +884,8 @@ disconnects and native player-file loading synchronize remembered aliases for
 that UUID before later offline saves. Native player files preserve fractional
 rotation, health, absorption, experience progress, food saturation and
 exhaustion across cold joins in both directions between mc-go and official 26.2.
+Personal Score also survives native handoffs. XP point awards update the
+score shown on the death screen, and keep-inventory respawns retain it.
 The initial Play slot reflects the saved hotbar selection, including
 nonzero slots.
 The normal Overworld save handoff checks terrain edits and the saved player

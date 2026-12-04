@@ -112,7 +112,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"OnGround":                      nbtBool(p.OnGround),
 		"PortalCooldown":                p.PortalCooldown,
 		"Rotation":                      nbt.List{Elem: nbt.TagFloat, Items: []any{p.Yaw, p.Pitch}},
-		"Score":                         int32(0),
+		"Score":                         p.Score,
 		"SelectedItemSlot":              p.Held,
 		"SleepTimer":                    int16(p.SleepTimer),
 		"UUID":                          uuidIntArray(p.UUID),
@@ -274,6 +274,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.XPProgress = playerDatFloat(root["XpP"], 0)
 	p.XPSeed = int32(nbtNumberOr(root["XpSeed"], 0))
 	p.XPTotal = int32(nbtNumberOr(root["XpTotal"], 0))
+	p.Score = int32(nbtNumberOr(root["Score"], 0))
 	p.Held = int32(nbtNumberOr(root["SelectedItemSlot"], 0))
 	p.GameMode = int32(nbtNumberOr(root["playerGameType"], 0))
 	p.GameModeSaved = true

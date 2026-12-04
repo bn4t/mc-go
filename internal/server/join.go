@@ -338,7 +338,28 @@ func (s *Server) broadcastTickingStep(step int32) {
 	})
 }
 
-// sendJoinPlayerMetadata opens the player's health and restored absorption state.
+func appendPlayerScoreMeta(b *protocol.Buffer, score int32) {
+	b.Byte(18)  // player personal score
+	b.VarInt(1) // signed VarInt serializer
+	b.VarInt(score)
+}
+
+func encodePlayerScoreMeta(score int32) []byte {
+	var b protocol.Buffer
+	appendPlayerScoreMeta(&b, score)
+	b.Byte(0xFF)
+	return b.Bytes()
+}
+
+func (s *Server) sendPlayerScoreMetadata(sess *Session) error {
+	var b protocol.Buffer
+	b.VarInt(sess.entityID.Load())
+	appendPlayerScoreMeta(&b, sess.personalScore)
+	b.Byte(0xFF)
+	return sess.writeMetadata776(mustEntityType("player"), b.Bytes())
+}
+
+// sendJoinPlayerMetadata opens the player's health, absorption and score.
 func (s *Server) sendJoinPlayerMetadata(sess *Session, eid int32) error {
 	var b protocol.Buffer
 	b.VarInt(eid)
@@ -349,6 +370,9 @@ func (s *Server) sendJoinPlayerMetadata(sess *Session, eid int32) error {
 		b.Byte(17) // index: player absorption
 		b.Byte(3)  // serializer: Float
 		b.Float(sess.absorb)
+	}
+	if sess.personalScore != 0 {
+		appendPlayerScoreMeta(&b, sess.personalScore)
 	}
 	b.Byte(0xFF) // metadata terminator
 	return sess.writeMetadata776(mustEntityType("player"), b.Bytes())

@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -89,18 +90,34 @@ func runXpScript(t *testing.T, addr, name string) []string {
 	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
 	defer c.Close()
-	c2, pr2, pw2 := joinPlayBlackbox(t, addr, "XpOther")
-	defer c2.Close()
-	sink := newChatSink(pr, pw)
-	_ = newChatSink(pr2, pw2)
+	awaitPlayReadyBlackbox(t, name, c, pr, pw)
+	var writeMu sync.Mutex
+	sink := newChatSinkWriteGuard(pr, pw, false, &writeMu)
 	sink.setCaptureLimit(1 << 20)
-	time.Sleep(2 * time.Second)
+	send := func(cmd string) {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		sendCommand(t, pw, cmd)
+	}
+
+	const peer = "XpOther"
+	c2, pr2, pw2 := joinPlayBlackbox(t, addr, peer)
+	defer c2.Close()
+	awaitPlayReadyBlackbox(t, peer, c2, pr2, pw2)
+	_ = newChatSink(pr2, pw2)
+
+	// The actor must see the actual peer join before any startup traffic
+	// is discarded and the first experience command is sent.
+	waitXPJoin(t, sink, peer)
+	const ready = "XP_SCRIPT_READY"
+	send("say " + ready)
+	waitForExactSayBB(t, sink, ready, 15*time.Second)
 	sink.take()
 
 	out := make([]string, 0, len(xpScript))
 	for _, cmd := range xpScript {
 		sink.take()
-		sendCommand(t, pw, cmd)
+		send(cmd)
 		var msgs []string
 		xpLast := ""
 		xpCount := 0
@@ -135,6 +152,26 @@ func runXpScript(t *testing.T, addr, name string) []string {
 		out = append(out, strings.Join(msgs, " "))
 	}
 	return out
+}
+
+func waitXPJoin(t *testing.T, sink *chatSink, peer string) {
+	t.Helper()
+	prefix := fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, line := range sink.take() {
+			if !strings.HasPrefix(line, prefix) {
+				continue
+			}
+			key, args, ok := componentArgs(line)
+			if ok && key == "multiplayer.player.joined" && len(args) == 1 &&
+				componentPlain(unwrapComponentArgument(args[0])) == peer {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("missing join announcement for %s: %s", peer, sink.health())
 }
 
 // xpPacketLine decodes a buffered Set Experience packet to a compare

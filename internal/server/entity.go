@@ -1987,9 +1987,9 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 	return first
 }
 
-// encodePlayerAttachMeta packs health and the nondefault appearance, pose
-// and use entries for an observer that starts tracking this player.
-func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clientInfo) []byte {
+// encodePlayerAttachMeta packs health and nondefault fields for an
+// observer that starts tracking this player.
+func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clientInfo, score int32) []byte {
 	var b protocol.Buffer
 	if pose != 0 {
 		b.Byte(6)  // index: DATA_POSE
@@ -2005,15 +2005,18 @@ func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clie
 	b.Byte(3) // type: float
 	b.Float(health)
 	info.appendAppearance(&b, info.appearanceChanges(defaultClientAppearance))
+	if score != 0 {
+		appendPlayerScoreMeta(&b, score)
+	}
 	b.Byte(0xFF)
 	return b.Bytes()
 }
 
 func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	if owner := s.sessionByEntityID(e.ID); owner != nil {
-		return encodePlayerAttachMeta(owner.health, e.Pose, enderEyeUseFlags(owner), owner.clientInfoSnapshot())
+		return encodePlayerAttachMeta(owner.health, e.Pose, enderEyeUseFlags(owner), owner.clientInfoSnapshot(), owner.personalScore)
 	}
-	return encodePlayerAttachMeta(20, e.Pose, 0, clientInfo{MainHand: 1, SkinParts: 0x7f})
+	return encodePlayerAttachMeta(20, e.Pose, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
 }
 
 // encodeBoatMeta packs the non-default AbstractBoat entries for the

@@ -1212,8 +1212,10 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.saturation = defaultSaturation
 	sess.fallDistance = 0
 	sess.portalCooldownTicks = 0
+	hadScore := sess.personalScore != 0
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
 		sess.xpLevel, sess.xpTotal, sess.xpProgress = 0, 0, 0
+		sess.personalScore = 0
 	}
 	// Damage-source refs live on the dying entity — the respawned one
 	// carries no attacker memory.
@@ -1268,6 +1270,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 		_ = s.sendDefaultSpawn(sess)
 		_ = s.sendDifficulty(sess)
+		if hadScore {
+			_ = s.sendPlayerScoreMetadata(sess)
+		}
 		_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
 		_ = s.sendLevelInfo(sess)
 		_ = s.sendHealth(sess)

@@ -233,9 +233,10 @@ type Session struct {
 	// not the previous packet's claim.
 	lastMoveAt time.Time
 	// Experience tracked from orbs (vanilla /xp levels ride later).
-	xpTotal    int32
-	xpLevel    int32
-	xpProgress float32
+	xpTotal       int32
+	xpLevel       int32
+	xpProgress    float32
+	personalScore int32
 	// criteriaLast snapshots the last live-criteria value each read-only
 	// scoreboard criterion was observed at — objectives read the delta:
 	// vanilla writes a live criterion only when its value changed since

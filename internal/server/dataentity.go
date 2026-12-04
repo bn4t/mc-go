@@ -2376,7 +2376,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		m["LastDeathLocation"] = loc
 	}
 	m["FallFlying"] = int8(0)
-	m["Score"] = int32(0)
+	m["Score"] = sess.personalScore
 	m["SleepTimer"] = int16(sess.sleepTicks.Load())
 	if sess.sleeping.Load() {
 		if h, ok := sess.sleepingPos.Load().(world.Pos); ok {

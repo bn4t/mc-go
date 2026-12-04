@@ -60,6 +60,8 @@ func (sess *Session) giveExperiencePoints(n int32) {
 	if n == 0 {
 		return
 	}
+	// Personal score records the signed point award independently of XP clamps.
+	sess.personalScore += n
 	sess.xpProgress += float32(n) / float32(xpNeededForLevel(sess.xpLevel))
 	if t := int64(sess.xpTotal) + int64(n); t < 0 {
 		sess.xpTotal = 0
@@ -83,6 +85,9 @@ func (sess *Session) giveExperiencePoints(n int32) {
 		sess.addLevels(1)
 		sess.xpProgress /= float32(xpNeededForLevel(sess.xpLevel))
 	}
+	// Combat Kill opens a screen that reads the client's current score.
+	// Publish the change before XP and before any following combat action.
+	sess.server.broadcastEntityMetadata(sess.entityID.Load(), encodePlayerScoreMeta(sess.personalScore))
 	sess.syncXP()
 }
 
