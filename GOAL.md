@@ -449,7 +449,9 @@ the documentation in the same change as the behavior it describes.
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
-  with glass obstruction. Command-placed floor heads cover stored custom
+  with glass obstruction. Allay hearing covers manual and redstone note
+  selection, travel, live memory and the glass control.
+  Command-placed floor heads cover stored custom
   playback and the silent blank control. Held floor-head placement covers
   sound-component transfer and the absent-component control.
   Named and blank floor heads and the held component also have a two-way
@@ -28002,3 +28004,31 @@ with the repaired fixture and unchanged production at `896d3ae`.
 The receipts are under
 `/workspace/mcgo-tools/double-chest-shared-view-baseline-control.Zldqqg/verified`,
 manifest SHA-256 `274a394b1dc5c6b34c7f23344bb48e0e1e4d05023a2fcb48d5a47d2bdc4cc2ee`.
+
+## Slice — give Allays a playable note memory (2026-12-04)
+
+- **Measured** Java queued a vibration while frozen after an open manual
+  tune or a redstone rise. A manual event carried the player UUID. The
+  vibration traveled on admitted ticks, then produced a typed Overworld
+  position and integer cooldown. The cooldown advanced with the simulation
+  while independent duplication ticks proved the Allay stayed active. The
+  glass control stayed idle while the note could still tune.
+- **Implemented** Reuse the Sculk listener's selection, travel and native NBT
+  paths for eligible notes. Read the live note memory for Allay item
+  delivery and model its listener and memory in the shared entity save map.
+- **Pinned** `TestAllayNoteMemoryParity` passed the three scoped cases on both
+  endpoints under race. Allay interaction, duplication, registered playback
+  and redstone note playback also passed. Two calibrated Sculk active-state
+  misses reproduced with unchanged production. Cold Allay save handoffs
+  and item delivery remain outside this comparison.
+
+The native `90625ca` observation is under
+`/workspace/mcgo-tools/allay-note-memory-observation.gP2BVi/verified`, manifest
+SHA-256 `69d9f1bfbbebc9d5a8735ba55a0b84bd8729fcf3d8b5a349980acc3ce69b69a1`.
+The strict `896d3ae` archive with the verified overlay is under
+`/workspace/mcgo-tools/allay-note-memory-focused.DPCzab/verified`, manifest
+SHA-256 `b722acb5c6260e9cdaa7b5f709456cb7b164ff7d9c576e5bea4335f693d7e021`.
+The broader run is under `/workspace/mcgo-tools/allay-note-memory-strict-retry.2KQeMP/verified`
+with manifest SHA-256 `96668ef6e1ed9bf2df8be467694113fbf727d1e1ddff6baf9e2cfea9e2ca2749`.
+The unchanged Sculk control is under `/workspace/mcgo-tools/allay-sculk-untouched-control.YYg4R6/verified`
+with manifest SHA-256 `86df2d79070873a99c78b1f21359129d00695a079f8d67c894e31e2375a09168`.

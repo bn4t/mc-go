@@ -131,8 +131,7 @@ type Entity struct {
 	FakeItem bool
 	// HeldItem is the allay's carried stack; LikedPlayer is the
 	// LIKED_PLAYER brain memory (the hand-off's giver and the
-	// trigger's subject); HeardNote/HeardNoteAt are the
-	// LIKED_NOTEBLOCK_POSITION memory and when it was heard.
+	// trigger's subject).
 	HeldItem ItemStack
 	// InvItem is the allay's single-slot SimpleContainer — only
 	// inventory items (picked up, not hand-given) are thrown to a
@@ -140,9 +139,7 @@ type Entity struct {
 	InvItem        ItemStack
 	LikedPlayer    [16]byte
 	HasLikedPlayer bool
-	HeardNote      world.Pos
-	HeardNoteAt    int64
-	HasHeardNote   bool
+	allayNote      allayNoteState
 	// LastThrow is the tick the allay last threw an item; vanilla's
 	// GoAndGiveItemsToTarget waits TIME_BETWEEN_ITEM_THROWS (20 ticks)
 	// between throws.

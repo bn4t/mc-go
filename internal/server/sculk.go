@@ -85,15 +85,49 @@ type vibration struct {
 	x, y, z    float64
 	dist       float64
 	selectTick int64
+	source     [16]byte
 }
 
-// sculkSensor is a sensor block entity's vibration state —
-// VibrationSystem$Data (the traveling vibration + the one selection
-// slot) plus the saved last_vibration_frequency.
+// vibrationState holds a selected candidate and the event traveling to a listener.
+type vibrationState struct {
+	sel    *vibration
+	cur    *vibration
+	travel int
+}
+
+func (v *vibrationState) selectCandidate(cand vibration) {
+	if v.sel == nil || cand.selectTick == v.sel.selectTick &&
+		(cand.dist < v.sel.dist || cand.dist == v.sel.dist && cand.freq > gameEventFrequency[v.sel.event]) {
+		v.sel = &cand
+	}
+}
+
+// begin starts a candidate on a later world tick than the one that selected it.
+func (v *vibrationState) begin(now int64) bool {
+	if v.cur != nil || v.sel == nil || v.sel.selectTick >= now {
+		return false
+	}
+	v.cur, v.sel = v.sel, nil
+	v.travel = int(math.Floor(v.cur.dist))
+	return true
+}
+
+func (v *vibrationState) advance() *vibration {
+	if v.cur == nil {
+		return nil
+	}
+	v.travel--
+	if v.travel > 0 {
+		return nil
+	}
+	heard := v.cur
+	v.cur = nil
+	return heard
+}
+
+// sculkSensor adds its last received frequency to the listener's vibration state.
 type sculkSensor struct {
-	sel      *vibration
-	cur      *vibration
-	travel   int
+	vibrationState
 	lastFreq int
 }
 
@@ -196,18 +230,7 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 					sen = newSculkSensor()
 					d.sculk[p] = sen
 				}
-				// Listener.scheduleVibration →
-				// VibrationSelector.addCandidate: the single slot is
-				// replaced when empty, or on the same tick when the
-				// new event is closer — or equally close but louder.
-				cand := &vibration{event: event, freq: freq, x: x, y: y, z: z, dist: math.Sqrt(dist2), selectTick: now}
-				if sen.sel == nil ||
-					(cand.selectTick == sen.sel.selectTick &&
-						(cand.dist < sen.sel.dist ||
-							(cand.dist == sen.sel.dist &&
-								freq > gameEventFrequency[sen.sel.event]))) {
-					sen.sel = cand
-				}
+				sen.selectCandidate(vibration{event: event, freq: freq, x: x, y: y, z: z, dist: math.Sqrt(dist2), selectTick: now})
 			}
 		}
 	}
@@ -296,25 +319,12 @@ func (s *Server) vibrationTickStep() {
 			if sen == nil {
 				continue
 			}
-			if sen.cur == nil {
-				// getChosenCandidate: the slot only ripens when its
-				// select tick is strictly before now.
-				if sen.sel != nil && sen.sel.selectTick < now {
-					sen.cur, sen.sel = sen.sel, nil
-					sen.travel = int(math.Floor(sen.cur.dist))
-					s.vibrationParticle(d, p, sen.cur)
-				}
+			if sen.begin(now) {
+				s.vibrationParticle(d, p, sen.cur)
 			}
-			if sen.cur == nil {
-				continue
+			if heard := sen.advance(); heard != nil {
+				s.sculkReceive(d, p, sen, heard)
 			}
-			sen.travel--
-			if sen.travel > 0 {
-				continue
-			}
-			v := sen.cur
-			sen.cur = nil
-			s.sculkReceive(d, p, sen, v)
 		}
 	}
 }
@@ -475,54 +485,66 @@ func (s *Server) sculkUpdateNeighbours(d *dimension, pos world.Pos) {
 // empty), and the traveling event when one is in flight.
 func sculkNBT(extra map[string]any, sen *sculkSensor) {
 	extra["last_vibration_frequency"] = int32(sen.lastFreq)
-	sel := map[string]any{"tick": int64(-1)}
-	if sen.sel != nil {
-		sel["tick"] = sen.sel.selectTick
-		sel["event"] = vibrationNBT(sen.sel)
-	}
-	listener := map[string]any{
-		"event_delay": int32(sen.travel),
-		"selector":    sel,
-	}
-	if sen.cur != nil {
-		listener["event"] = vibrationNBT(sen.cur)
-	}
-	extra["listener"] = listener
+	extra["listener"] = sen.vibrationState.saved()
 }
 
-// vibrationNBT is VibrationInfo's codec — the event key, the float
-// distance, and the source position as a 3-double Vec3.
+func (v vibrationState) saved() map[string]any {
+	sel := map[string]any{"tick": int64(-1)}
+	if v.sel != nil {
+		sel["tick"] = v.sel.selectTick
+		sel["event"] = vibrationNBT(v.sel)
+	}
+	listener := map[string]any{
+		"event_delay": int32(v.travel),
+		"selector":    sel,
+	}
+	if v.cur != nil {
+		listener["event"] = vibrationNBT(v.cur)
+	}
+	return listener
+}
+
+// vibrationNBT is VibrationInfo's event key, distance, position and optional source.
 func vibrationNBT(v *vibration) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"game_event": "minecraft:" + v.event,
 		"distance":   float32(v.dist),
 		"pos": nbt.List{Elem: nbt.TagDouble, Items: []any{
 			v.x, v.y, v.z,
 		}},
 	}
+	if v.source != ([16]byte{}) {
+		out["source"] = uuidInts(v.source)
+	}
+	return out
 }
 
-// sculkFromNBT rebuilds the sensor's vibration state from a saved
-// block entity compound — the mirror of sculkNBT.
 func sculkFromNBT(be map[string]any) *sculkSensor {
 	sen := newSculkSensor()
 	if f, ok := nbtNumber(be["last_vibration_frequency"]); ok {
 		sen.lastFreq = int(f)
 	}
-	l, ok := be["listener"].(map[string]any)
-	if !ok {
-		return sen
-	}
-	sen.travel = int(nbtNumberOr(l["event_delay"], 0))
+	sen.vibrationState = vibrationStateFromNBT(be["listener"])
+	return sen
+}
+
+func vibrationStateFromNBT(value any) vibrationState {
+	l, _ := value.(map[string]any)
+	var state vibrationState
+	state.travel = int(nbtNumberOr(l["event_delay"], 0))
 	if ev, ok := l["event"].(map[string]any); ok {
-		sen.cur = vibrationFromNBT(ev, -1)
+		state.cur = vibrationFromNBT(ev, -1)
 	}
 	if sel, ok := l["selector"].(map[string]any); ok {
 		if ev, ok := sel["event"].(map[string]any); ok {
-			sen.sel = vibrationFromNBT(ev, int64(nbtNumberOr(sel["tick"], -1)))
+			tick, ok := nbtNumber(sel["tick"])
+			if !ok {
+				tick = -1
+			}
+			state.sel = vibrationFromNBT(ev, tick)
 		}
 	}
-	return sen
+	return state
 }
 
 // vibrationFromNBT reads a saved VibrationInfo; the selector's tick
@@ -537,6 +559,9 @@ func vibrationFromNBT(m map[string]any, tick int64) *vibration {
 	}
 	if pos, ok := nbtVec3(m["pos"]); ok {
 		v.x, v.y, v.z = pos[0], pos[1], pos[2]
+	}
+	if source, ok := m["source"].([]int32); ok && len(source) == 4 {
+		v.source = uuidFromInts(source)
 	}
 	return v
 }

@@ -1112,8 +1112,8 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 	}
 	if e.Living {
-		// Mob.addAdditionalSaveData serializes the brain for every
-		// Mob — always an empty memories compound on mc-go.
+		// Living mobs have a Brain compound. Modeled memories are
+		// filled by the entity-specific save code below.
 		if typeName != "armor_stand" {
 			m["Brain"] = map[string]any{"memories": map[string]any{}}
 		}
@@ -1166,6 +1166,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		// Allay.addAdditionalSaveData's putLong — emitted always,
 		// even at 0.
 		m["DuplicationCooldown"] = e.DupCooldown
+		e.allayNote.save(m)
 	}
 	// LeashData.save: leash:[I;x,y,z] for a knot holder,
 	// leash:[I;a,b,c,d] (the UUID int-array) for an entity holder.
@@ -1396,6 +1397,12 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	name, _ := EntityTypeName(e.Type)
+	if name == "allay" {
+		eligible := e.DupCooldown <= 0
+		e.DupCooldown = int64(nbtNumberOr(save["DuplicationCooldown"], 0))
+		e.MetaDirty = e.MetaDirty || eligible != (e.DupCooldown <= 0)
+		e.allayNote = allayNoteFromSave(save)
+	}
 	if name == "creeper" {
 		// Changing the limit leaves the already elapsed swell intact.
 		e.MaxSwell = int32(itemSavedShort(save["Fuse"], 30))
@@ -2067,6 +2074,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		for k := range extra {
 			known[k] = true
 		}
+	}
+	if name == "allay" {
+		known["DuplicationCooldown"], known["listener"] = true, true
 	}
 	if name == "armor_stand" {
 		for _, k := range []string{"Small", "ShowArms", "DisabledSlots", "Marker"} {

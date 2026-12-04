@@ -2244,8 +2244,15 @@ before the Block Event. Blank heads stay silent. Commands and ordinary floor
 placement supply the sound through the generic skull record. The item uses a
 namespaced sound identifier across item commands, slot packets and saved item
 NBT. Both native save directions preserve the held component and named and
-blank floor skull records through cold joins. Redstone-driven Allay hearing
-remains open.
+blank floor skull records through cold joins.
+
+The same playback gate selects vibrations for Allays within 16 blocks.
+Manual tuning records the player's UUID in the selected event. A redstone
+rise has no player source. The listener shares the Sculk candidate selection,
+travel and NBT codec. The simulation advances it on admitted ticks and stores
+the note's dimension and position with its 600-tick memory counter. Item
+delivery reads that memory from the Allay. The common entity save map
+publishes the listener and memory fields for Tag Query and native saves.
 
 Candle cakes check the local hit height and requested hand before eating.
 An upper empty-hand hit extinguishes a lit candle. A hungry main-hand bite

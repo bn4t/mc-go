@@ -35,8 +35,7 @@ func (s *Server) noteBlockUse(sess *Session, d *dimension, pos world.Pos) {
 		}
 	}
 	sess.addCustomStat("tune_noteblock", 1)
-	s.noteBlockPlay(d, pos)
-	s.queueNoteBlockPlayback(d, pos, d.w.GetBlock(pos))
+	s.queueNoteBlockPlayback(d, pos, d.w.GetBlock(pos), sess.getUUID())
 }
 
 func (s *Server) noteBlockPowerChanged(d *dimension, pos world.Pos, blk world.Block, powered bool) {
@@ -49,14 +48,11 @@ func (s *Server) noteBlockPowerChanged(d *dimension, pos world.Pos, blk world.Bl
 	}
 	s.rsWriteBlock(d, pos, next, next, nil)
 	if powered {
-		s.queueNoteBlockPlayback(d, pos, next)
+		s.queueNoteBlockPlayback(d, pos, next, [16]byte{})
 	}
 }
 
-func (s *Server) queueNoteBlockPlayback(d *dimension, pos world.Pos, blk world.Block) {
-	if _, pending := d.pendingNotes[pos]; pending {
-		return
-	}
+func (s *Server) queueNoteBlockPlayback(d *dimension, pos world.Pos, blk world.Block, source [16]byte) {
 	instrument, ok := world.StateProperty(blk, "instrument")
 	if !ok {
 		return
@@ -64,11 +60,14 @@ func (s *Server) queueNoteBlockPlayback(d *dimension, pos world.Pos, blk world.B
 	if instrument != "custom_head" && noteHeadSound(instrument) == "" && !isAirCell(d.w.GetBlock(posAbove(pos, 1))) {
 		return
 	}
-	if d.pendingNotes == nil {
-		d.pendingNotes = make(map[world.Pos]struct{})
+	if _, pending := d.pendingNotes[pos]; !pending {
+		if d.pendingNotes == nil {
+			d.pendingNotes = make(map[world.Pos]struct{})
+		}
+		d.pendingNotes[pos] = struct{}{}
+		s.blockEvents = append(s.blockEvents, rsBlockEvent{dim: d.name, pos: pos, blk: blk})
 	}
-	d.pendingNotes[pos] = struct{}{}
-	s.blockEvents = append(s.blockEvents, rsBlockEvent{dim: d.name, pos: pos, blk: blk})
+	s.allayNoteEvent(d, pos, source)
 }
 
 func noteHeadSound(instrument string) string {

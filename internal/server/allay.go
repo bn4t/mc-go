@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"math/rand"
 
 	"mc-go/internal/protocol"
@@ -8,18 +9,18 @@ import (
 )
 
 // Allay constants measured from vanilla 26.2 (Allay/AllayAi/
-// GoAndGiveItemsToTarget): noteblocks are heard within 30 blocks and
-// remembered for 600 ticks; the deposit target is the noteblock's
+// GoAndGiveItemsToTarget): noteblock vibrations are selected within
+// 16 blocks and remembered for 600 ticks; the deposit target is the noteblock's
 // above() while the memory is fresh and the block still stands (within
 // 1024 blocks), else the liked player's position; the allay throws one
 // inventory item per tick once its eye position is within 3.0 of the
 // target. Item pickup reach is a 1-block box (ITEM_PICKUP_REACH).
 const (
-	allayNoteblockRadius = 30.0
-	allayNoteblockForget = 600
-	allayNoteblockRange  = 1024.0
-	allayThrowDist       = 3.0
-	allayPickupReach     = 1.5
+	allayNoteListenerRadius = 16
+	allayNoteblockForget    = 600
+	allayNoteblockRange     = 1024.0
+	allayThrowDist          = 3.0
+	allayPickupReach        = 1.5
 	// allayJukeboxRadius is GameEvent.JUKEBOX_PLAY's notificationRadius
 	// — the JukeboxListener only hears plays within 10 blocks.
 	allayJukeboxRadius = 10.0
@@ -37,23 +38,109 @@ func isAllay(e *Entity) bool {
 	return ok && name == "allay"
 }
 
-// noteBlockPlay marks every allay within 30 blocks of a played
-// noteblock as having heard it — the LIKED_NOTEBLOCK_POSITION memory.
-func (s *Server) noteBlockPlay(d *dimension, pos world.Pos) {
+type allayNoteState struct {
+	vibrationState
+	pos       world.Pos
+	dimension string
+	remaining int32
+}
+
+const allayNoteEventName = "note_block_play"
+
+// allayNoteEvent selects a playable note while the trigger still owns the world.
+func (s *Server) allayNoteEvent(d *dimension, pos world.Pos, source [16]byte) {
+	now := s.TickCount()
+	x, y, z := float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5
 	s.entities.mu.Lock()
 	defer s.entities.mu.Unlock()
 	for _, e := range s.entities.byID {
-		if e.Dim != d.name || !isAllay(e) {
+		if e.Dim != d.name || !isAllay(e) || e.Dormant || e.Dying || e.NoAI {
 			continue
 		}
-		dx, dy, dz := e.X-float64(pos.X)-0.5, e.Y-float64(pos.Y)-0.5, e.Z-float64(pos.Z)-0.5
-		if dx*dx+dy*dy+dz*dz > allayNoteblockRadius*allayNoteblockRadius {
+		listener := &e.allayNote
+		if listener.cur != nil || listener.remaining > 0 && (listener.dimension != d.name || listener.pos != pos) {
 			continue
 		}
-		e.HeardNote = pos
-		e.HeardNoteAt = s.TickCount()
-		e.HasHeardNote = true
+		// The listener position is the Allay's eye. Dispatch measures
+		// integer cells while travel retains the precise distance.
+		ey := e.Y + 0.36
+		dx := math.Floor(e.X) - float64(pos.X)
+		dy := math.Floor(ey) - float64(pos.Y)
+		dz := math.Floor(e.Z) - float64(pos.Z)
+		if dx*dx+dy*dy+dz*dz > allayNoteListenerRadius*allayNoteListenerRadius {
+			continue
+		}
+		if s.vibrationOccluded(d, x, y, z, e.X, ey, e.Z) {
+			continue
+		}
+		dx, dy, dz = e.X-x, ey-y, e.Z-z
+		listener.selectCandidate(vibration{
+			event: allayNoteEventName, freq: gameEventFrequency[allayNoteEventName],
+			x: x, y: y, z: z, dist: math.Sqrt(dx*dx + dy*dy + dz*dz),
+			selectTick: now, source: source,
+		})
 	}
+}
+
+func (s *Server) allayNoteStep(e *Entity, now int64) {
+	timer := &e.allayNote
+	if (timer.remaining == 0 && timer.sel == nil && timer.cur == nil) ||
+		e.Dormant || e.Dying || e.NoAI || !s.mobInSimulationRange(e) {
+		return
+	}
+	s.entities.mu.Lock()
+	defer s.entities.mu.Unlock()
+	if timer.remaining > 0 {
+		timer.remaining--
+	}
+	timer.begin(now)
+	heard := timer.advance()
+	if heard == nil {
+		return
+	}
+	timer.travel = 0
+	if heard.event != allayNoteEventName {
+		return
+	}
+	pos := world.Pos{X: int(math.Floor(heard.x)), Y: int(math.Floor(heard.y)), Z: int(math.Floor(heard.z))}
+	if timer.remaining > 0 && (timer.dimension != e.Dim || timer.pos != pos) {
+		return
+	}
+	timer.pos, timer.dimension, timer.remaining = pos, e.Dim, allayNoteblockForget
+}
+
+const (
+	allayLikedNoteMemory    = "minecraft:liked_noteblock"
+	allayNoteCooldownMemory = "minecraft:liked_noteblock_cooldown_ticks"
+)
+
+func (n allayNoteState) save(tag map[string]any) {
+	memories := map[string]any{}
+	if n.remaining > 0 {
+		memories[allayLikedNoteMemory] = map[string]any{"value": map[string]any{
+			"dimension": n.dimension,
+			"pos":       []int32{int32(n.pos.X), int32(n.pos.Y), int32(n.pos.Z)},
+		}}
+		memories[allayNoteCooldownMemory] = map[string]any{"value": n.remaining}
+	}
+	tag["Brain"] = map[string]any{"memories": memories}
+	tag["listener"] = n.vibrationState.saved()
+}
+
+func allayNoteFromSave(tag map[string]any) allayNoteState {
+	n := allayNoteState{vibrationState: vibrationStateFromNBT(tag["listener"])}
+	brain, _ := tag["Brain"].(map[string]any)
+	memories, _ := brain["memories"].(map[string]any)
+	liked, _ := memories[allayLikedNoteMemory].(map[string]any)
+	global, _ := liked["value"].(map[string]any)
+	dim, _ := global["dimension"].(string)
+	pos, valid := nbtIntVec3(global["pos"])
+	cooldown, _ := memories[allayNoteCooldownMemory].(map[string]any)
+	remaining, _ := cooldown["value"].(int32)
+	if valid && dim != "" && remaining > 0 {
+		n.pos, n.dimension, n.remaining = pos, dim, remaining
+	}
+	return n
 }
 
 // allayEquip broadcasts the allay's MAIN_HAND slot.
@@ -163,9 +250,7 @@ func (s *Server) giveAllay(sess *Session, eid int32, hand int32) {
 // target once inside GoAndGiveItemsToTarget's 3-block gate.
 func (s *Server) allayTickStep() {
 	now := s.TickCount()
-	if now%100 == 0 {
-	}
-	s.entities.mu.Lock()
+	s.entities.mu.RLock()
 	var allays []*Entity
 	for _, e := range s.entities.byID {
 		if !isAllay(e) {
@@ -173,10 +258,9 @@ func (s *Server) allayTickStep() {
 		}
 		allays = append(allays, e)
 	}
-	s.entities.mu.Unlock()
+	s.entities.mu.RUnlock()
 	for _, e := range allays {
-		if now%40 == 0 {
-		}
+		s.allayNoteStep(e, now)
 		s.allayPickUpStep(e)
 		s.allayThrowStep(e, now)
 		s.allayDanceStep(e, now)
@@ -389,13 +473,12 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 	}
 	var tx, ty, tz float64
 	var targetBlock world.Pos
-	if e.HasHeardNote && now-e.HeardNoteAt < allayNoteblockForget && isNoteBlock(d.w.GetBlock(e.HeardNote)) {
-		dx, dy, dz := e.X-float64(e.HeardNote.X)-0.5, e.Y-float64(e.HeardNote.Y)-0.5, e.Z-float64(e.HeardNote.Z)-0.5
+	note := &e.allayNote
+	if note.remaining > 0 && note.dimension == e.Dim && isNoteBlock(d.w.GetBlock(note.pos)) {
+		dx, dy, dz := e.X-float64(note.pos.X)-0.5, e.Y-float64(note.pos.Y)-0.5, e.Z-float64(note.pos.Z)-0.5
 		if dx*dx+dy*dy+dz*dz <= allayNoteblockRange*allayNoteblockRange {
-			targetBlock = world.Pos{X: e.HeardNote.X, Y: e.HeardNote.Y + 1, Z: e.HeardNote.Z}
+			targetBlock = posAbove(note.pos, 1)
 			tx, ty, tz = float64(targetBlock.X)+0.5, float64(targetBlock.Y)+0.5, float64(targetBlock.Z)+0.5
-		} else {
-			e.HasHeardNote = false
 		}
 	}
 	if targetBlock == (world.Pos{}) && e.HasLikedPlayer {
