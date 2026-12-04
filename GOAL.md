@@ -28682,6 +28682,12 @@ slot before withdrawals and the four five-count ingredient stacks appear.
 The spare-slot test verifies each material count and accepts equivalent
 plank assignments. All eight named tests passed under race.
 
+Three fresh Java runs placed five items per cell from 23 oak and five
+birch planks. One used oak for all four cells. Two used birch for one
+cell. Reversing the source slots within each run preserved its material
+choice. Go keeps a deterministic assignment. Both native layouts use
+20 planks, preserve each variant's count and leave eight in storage.
+
 The native table receipt is under
 `/workspace/mcgo-tools/recipe-book-wire-observation.9O2GpY/verified`, manifest
 SHA-256 `492cae84c53ffcc66091ab28a6defe7b05e9f0efbf14c81e205eda7012971797`.
@@ -28697,3 +28703,6 @@ The strict `61787cc` archive with the combined overlay is under
 `/workspace/mcgo-tools/recipe-placement-displacement.wmN3rS/verified`,
 manifest SHA-256
 `d3bcb0cc20467a780d30ec188ac4ce272c29f6c86b4260bcbcaaeed21065df11`.
+The three-run native material comparison is under
+`/workspace/mcgo-tools/recipe-book-material-order-replay.idNyqq`, manifest
+SHA-256 `da00193f8fb7ce7a14f737be643842d527abf65a64a785ae8911a602f739b6eb`.
