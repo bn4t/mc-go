@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"testing"
@@ -37,6 +38,34 @@ func outboundPending(sess *Session) (int, int64) {
 	sess.outMu.Lock()
 	defer sess.outMu.Unlock()
 	return sess.outPackets, sess.outBytes
+}
+
+func TestOutboundPlayDisconnectEndsStream(t *testing.T) {
+	s := New("unused")
+	sess, client := outboundPipe(t, s, false)
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.write(sess.ids().PlayDisconnect, literal("test").content()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.write(sess.ids().PlayUpdateTime, nil); err != nil {
+		t.Fatal(err)
+	}
+	sess.wg.Add(1)
+	go sess.writeLoop()
+	reader := protocol.NewReader(client)
+	packet, err := reader.ReadPacket()
+	if err != nil || packet.ID != sess.ids().PlayDisconnect {
+		t.Fatalf("want Play Disconnect, got packet %#x, %v", packet.ID, err)
+	}
+	if packet, err := reader.ReadPacket(); !errors.Is(err, io.EOF) {
+		t.Fatalf("want EOF after disconnect, got packet %#x, %v", packet.ID, err)
+	}
+	sess.wg.Wait()
+	if packets, size := outboundPending(sess); packets != 0 || size != 0 {
+		t.Fatalf("disconnected queue retains %d packets / %d bytes", packets, size)
+	}
 }
 
 func TestOutboundStalledClientDoesNotBlockTicks(t *testing.T) {

@@ -1,9 +1,11 @@
 package blackbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -190,7 +192,7 @@ func TestPlayPingParity(t *testing.T) {
 		s := joinPlayOp(t, addr, "PingProbe")
 		defer s.conn.Close()
 		var req protocol.Buffer
-		req.Long(0x5EED1234)
+		req.Long(-0x1234567887654321)
 		if err := s.pw.WritePacket(server.IDPlayPingRequestSB, req.Bytes()); err != nil {
 			t.Fatal(err)
 		}
@@ -199,19 +201,62 @@ func TestPlayPingParity(t *testing.T) {
 		})
 		r := protocol.NewPacketReader(p.Data)
 		id, err := r.Long()
-		if err != nil {
-			t.Fatalf("%s: pong id: %v", addr, err)
+		if err != nil || r.Remaining() != 0 {
+			t.Fatalf("%s: pong id: %v, %d trailing bytes", addr, err, r.Remaining())
 		}
 		return id
 	}
 
 	want := check(tg.vanilla)
 	got := check(tg.mcgo)
-	if want != 0x5EED1234 {
+	if want != -0x1234567887654321 {
 		t.Fatalf("vanilla pong id = %#x, want the request id", want)
 	}
 	if got != want {
 		t.Fatalf("mc-go pong id = %#x, vanilla %#x", got, want)
+	}
+}
+
+func TestPlayPingRequestBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name string
+				size int
+			}{
+				{"four-byte request", 4},
+				{"trailing bytes", 9},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
+						Endpoint: target.address, Protocol: server.ProtocolVersion, Username: "PingBodyWire",
+						Timeout: 20 * time.Second,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer peer.Close()
+					if err := peer.SendPacket(server.IDPlayPingRequestSB, make([]byte, scenario.size)); err != nil {
+						t.Fatal(err)
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+					defer cancel()
+					response, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+						return p.ID == server.IDPlayPongResponseCB || p.ID == server.IDPlayDisconnect
+					})
+					if err != nil {
+						t.Fatalf("waiting for Play Ping Request result: %v", err)
+					}
+					assertPlayDecodeDisconnect(t, ctx, peer, response)
+				})
+			}
+		})
 	}
 }
 

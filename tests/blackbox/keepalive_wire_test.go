@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"syscall"
 	"testing"
 	"time"
 
@@ -50,15 +51,23 @@ func TestPlayKeepAliveReplyBodyParity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("waiting for Play Disconnect: %v", err)
 			}
-			payload := bytes.NewReader(disconnect.Data)
-			root, err := nbt.ReadUnnamed(payload)
-			reason, _ := root.(map[string]any)
-			if err != nil || payload.Len() != 0 || reason["translate"] != "disconnect.genericReason" {
-				t.Fatalf("invalid Play Disconnect reason: %#v, %v", root, err)
-			}
-			if packet, err := peer.ReadPacket(ctx); !errors.Is(err, io.EOF) {
-				t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
-			}
+			assertPlayDecodeDisconnect(t, ctx, peer, disconnect)
 		})
+	}
+}
+
+func assertPlayDecodeDisconnect(t *testing.T, ctx context.Context, peer *conformance.PlayClient, disconnect conformance.Packet) {
+	t.Helper()
+	if disconnect.ID != server.IDPlayDisconnect {
+		t.Fatalf("want Play Disconnect, got packet %#x", disconnect.ID)
+	}
+	payload := bytes.NewReader(disconnect.Data)
+	root, err := nbt.ReadUnnamed(payload)
+	reason, _ := root.(map[string]any)
+	if err != nil || payload.Len() != 0 || reason["translate"] != "disconnect.genericReason" {
+		t.Fatalf("invalid Play Disconnect reason: %#v, %v", root, err)
+	}
+	if packet, err := peer.ReadPacket(ctx); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
 	}
 }

@@ -193,7 +193,12 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		}
 		return false
 	}
-	if pkt.id == sess.ids().PlayKeepAliveCB {
+	switch pkt.id {
+	case sess.ids().PlayDisconnect:
+		// Play Disconnect ends the stream even if a producer queued more
+		// packets while the disconnect was being written.
+		return false
+	case sess.ids().PlayKeepAliveCB:
 		sess.keepAliveWritten(started)
 	}
 	return true

@@ -20582,3 +20582,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestPlayKeepAliveReplyBodyParity` observes a complete valid challenge and echo before asserting the disconnect shape and closure on both endpoints. Existing keepalive and mc-go 775/776 chunk-window checks, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific. Challenge matching and deadline parity remain separate from the packet body check.
+
+## Slice — Play Ping request shape and terminal disconnect (2026-12-05)
+
+- **Measured:** The official 26.2 server echoed a signed 64-bit Play Ping value in the eight-byte Pong Response and sent an NBT Play Disconnect for both a four-byte request and one with trailing bytes. mc-go ignored the four-byte request and echoed the nine-byte request. The follow-up probe also observed mc-go send a chunk packet after Play Disconnect while output was still queued.
+- **Implemented:** Require exactly one long in Play Ping Request. Stop the outbound writer after serializing Play Disconnect so queued packets cannot follow it.
+- **Pinned:** `TestPlayPingParity` checks an exact negative 64-bit echo. `TestPlayPingRequestBodyParity` checks both invalid lengths, the NBT reason, and closure without a Pong Response or later packet. `TestOutboundPlayDisconnectEndsStream` independently queues a packet behind the disconnect and verifies closure and queue cleanup. Keepalive wire, outbound, and keepalive unit tests passed, along with build and vet.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
