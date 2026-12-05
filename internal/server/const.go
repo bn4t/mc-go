@@ -19,8 +19,9 @@ const (
 
 // Next-state values sent in Handshake packet.
 const (
-	NextStatus = 1
-	NextLogin  = 2
+	NextStatus   = 1
+	NextLogin    = 2
+	NextTransfer = 3
 )
 
 // Packet IDs for protocol 776 (Minecraft 26.2), from the public

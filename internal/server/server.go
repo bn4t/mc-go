@@ -90,6 +90,10 @@ type Server struct {
 	// verified profile replaces the offline UUID.
 	OnlineMode bool
 
+	// AcceptsTransfers enables the transfer handshake used for incoming
+	// connections redirected by another server.
+	AcceptsTransfers bool
+
 	// HasJoinedURL is the session-server endpoint online-mode logins
 	// verify against; empty selects Mojang's. Tests point it at a
 	// stub instead of the real service.

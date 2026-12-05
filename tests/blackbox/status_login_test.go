@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -395,6 +397,103 @@ func TestLoginStartBodyParity(t *testing.T) {
 			packet, err = reader.ReadPacket()
 			if !errors.Is(err, io.EOF) {
 				t.Fatalf("want connection close after Login Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func TestTransferHandshakeParity(t *testing.T) {
+	for _, mode := range []struct {
+		name, property string
+		accepted       bool
+	}{
+		{name: "disabled", property: "false"},
+		{name: "enabled", property: "true", accepted: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			var configure func(*server.Server)
+			if mode.accepted {
+				configure = func(s *server.Server) {
+					dir := t.TempDir()
+					path := filepath.Join(dir, "server.properties")
+					if err := os.WriteFile(path, []byte("accepts-transfers=true\nonline-mode=false\n"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					props, err := server.LoadServerProperties(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := s.ApplyProperties(props, dir, map[string]bool{"server-port": true, "level-name": true, "level-type": true}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			targets := requireBlackboxCfg(t, map[string]string{"accepts-transfers": mode.property}, configure)
+			defer targets.cleanup()
+
+			for _, target := range []struct{ name, address string }{
+				{"vanilla", targets.vanilla},
+				{"mc-go", targets.mcgo},
+			} {
+				t.Run(target.name, func(t *testing.T) {
+					conn, reader, writer := client(t, target.address)
+					defer conn.Close()
+					if err := handshake(writer, server.NextTransfer); err != nil {
+						t.Fatal(err)
+					}
+					if !mode.accepted {
+						packet, err := reader.ReadPacket()
+						if err != nil || packet.ID != server.IDLoginDisconnect {
+							t.Fatalf("want Login Disconnect before Login Start, got packet %#x, %v", packet.ID, err)
+						}
+						payload := protocol.NewPacketReader(packet.Data)
+						reason, err := payload.String()
+						if err != nil || payload.Remaining() != 0 {
+							t.Fatalf("invalid Login Disconnect body: %q, %v", reason, err)
+						}
+						var component struct {
+							Translate string `json:"translate"`
+						}
+						if err := json.Unmarshal([]byte(reason), &component); err != nil ||
+							component.Translate != "multiplayer.disconnect.transfers_disabled" {
+							t.Fatalf("unexpected disconnect reason: %q, %v", reason, err)
+						}
+						packet, err = reader.ReadPacket()
+						if !errors.Is(err, io.EOF) {
+							t.Fatalf("want connection close after Login Disconnect, got packet %#x, %v", packet.ID, err)
+						}
+						return
+					}
+
+					const name = "TransferWire"
+					var start protocol.Buffer
+					start.String(name)
+					start.Raw(make([]byte, 16))
+					if err := writer.WritePacket(server.IDLoginStart, start.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					id, gotName := readLoginSuccess(t, reader, writer, target.address)
+					if id != server.OfflineUUID(name) || gotName != name {
+						t.Fatalf("transfer identity = %x/%q", id, gotName)
+					}
+					if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+						t.Fatal(err)
+					}
+					sendKnownPacks(t, writer, "99.9-test")
+					for {
+						packet, err := reader.ReadPacket()
+						if err != nil {
+							t.Fatalf("waiting for transfer configuration: %v", err)
+						}
+						if packet.ID == server.IDConfigFinish {
+							break
+						}
+					}
+					if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+						t.Fatal(err)
+					}
+					drainToJoinBlackbox(t, target.name, reader)
+				})
 			}
 		})
 	}

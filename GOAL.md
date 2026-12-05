@@ -49,7 +49,9 @@ Mojang server over the wire.
       and handler semantics remain partial; routing is not full parity.
 - [x] Encryption / online mode
 - [x] Cookie / transfer / dialog / code-of-conduct packets.
-      /transfer writes play transfer (host + port); /dialog show/clear
+      /transfer writes play transfer (host + port). Incoming transfers
+      honor `accepts-transfers` and use the ordinary login path when enabled.
+      /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
       Vanilla emits no cookie_request/store_cookie and no
@@ -20540,3 +20542,11 @@ Evidence: official launcher metadata SHA-1 `014ad484f47f238930708435310d64482631
 - **Pinned:** `TestOnlineModeLogin` now asserts the exact `hasJoined` query for both signs across RSA key exchange, AES/CFB8, compression, and Login Success, using a local session-service fixture. The bad challenge test, protocol package tests, vanilla `TestEncryptionHelloParity`, build, and vet passed.
 
 Evidence: factual bytecode inspection of the verified 26.2 runtime with Temurin `javap` 25.0.5+8 and a scripted Go 1.27.3 client. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. This did not call the live Mojang session service.
+
+## Slice — incoming transfer handshake (2026-12-05)
+
+- **Measured:** With `accepts-transfers=false`, the official 26.2 server answered handshake intention 3 with an uncompressed Login Disconnect reason `multiplayer.disconnect.transfers_disabled`, then closed before Login Start. With `accepts-transfers=true`, the same handshake proceeded through offline identity, compression, configuration, and Play Login. mc-go previously closed both connections without a login response.
+- **Implemented:** Admit the transfer intention into the existing login handler when enabled, or send the disabled-transfer reason before reading Login Start. Apply the existing default-false server property.
+- **Pinned:** `TestTransferHandshakeParity` exercises rejection and a complete accepted login against both servers, configuring the enabled mc-go endpoint via its properties loader. Unknown handshake state, portable smoke checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The accepted scenario used offline mode and a scripted client.

@@ -745,8 +745,12 @@ func (sess *Session) readLoop() {
 	case NextStatus:
 		sess.state.Store(StateStatus)
 		sess.server.handleStatus(sess)
-	case NextLogin:
+	case NextLogin, NextTransfer:
 		sess.state.Store(StateLogin)
+		if next == NextTransfer && !sess.server.AcceptsTransfers {
+			sess.server.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.transfers_disabled"}`)
+			return
+		}
 		sess.server.handleLogin(sess)
 	default:
 		return

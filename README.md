@@ -355,9 +355,12 @@ on first start. A saved world’s valid generator seed, including zero, takes
 precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
-`motd`, `max-players`, `online-mode`,
+`motd`, `max-players`, `online-mode`, `accepts-transfers`,
 `gamemode`, `difficulty`, the view/simulation distances, RCON and query
 come from the file. Command-line flags still win over it.
+
+Incoming transfers are disabled by default. Set `accepts-transfers=true` to
+accept the transfer handshake and continue through the server's usual login.
 
 ```sh
 printf 'online-mode=false\n' > server.properties
