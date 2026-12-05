@@ -365,7 +365,12 @@ func startVanillaInDir(t *testing.T, jar string, port int, extra, files map[stri
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
-		if probeStatus(addr) {
+		if extra["enable-status"] == "false" {
+			log, _ := os.ReadFile(filepath.Join(dir, "vanilla.log"))
+			if strings.Contains(string(log), "Done (") {
+				return addr, stop
+			}
+		} else if probeStatus(addr) {
 			return addr, stop
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -415,6 +420,9 @@ func startMcGoCfg(t *testing.T, port int, mutate func(*server.Server)) string {
 	}
 	go func() { _ = s.Serve(ln) }()
 	t.Cleanup(func() { _ = ln.Close(); s.Stop() })
+	if s.DisableStatus {
+		return addr
+	}
 	// A generated world finds its spawn before it listens.
 	deadline := time.Now().Add(180 * time.Second)
 	for time.Now().Before(deadline) {

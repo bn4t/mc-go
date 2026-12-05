@@ -414,18 +414,7 @@ func TestTransferHandshakeParity(t *testing.T) {
 			var configure func(*server.Server)
 			if mode.accepted {
 				configure = func(s *server.Server) {
-					dir := t.TempDir()
-					path := filepath.Join(dir, "server.properties")
-					if err := os.WriteFile(path, []byte("accepts-transfers=true\nonline-mode=false\n"), 0600); err != nil {
-						t.Fatal(err)
-					}
-					props, err := server.LoadServerProperties(path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if err := s.ApplyProperties(props, dir, map[string]bool{"server-port": true, "level-name": true, "level-type": true}); err != nil {
-						t.Fatal(err)
-					}
+					applyHandshakeFixtureProperties(t, s, "accepts-transfers=true")
 				}
 			}
 			targets := requireBlackboxCfg(t, map[string]string{"accepts-transfers": mode.property}, configure)
@@ -494,6 +483,57 @@ func TestTransferHandshakeParity(t *testing.T) {
 					}
 					drainToJoinBlackbox(t, target.name, reader)
 				})
+			}
+		})
+	}
+}
+
+func applyHandshakeFixtureProperties(t *testing.T, s *server.Server, setting string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.properties")
+	if err := os.WriteFile(path, []byte("online-mode=false\n"+setting+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	props, err := server.LoadServerProperties(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skip := map[string]bool{"server-port": true, "level-name": true, "level-type": true}
+	if err := s.ApplyProperties(props, dir, skip); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDisabledStatusParity(t *testing.T) {
+	targets := requireBlackboxCfg(t, map[string]string{"enable-status": "false"}, func(s *server.Server) {
+		applyHandshakeFixtureProperties(t, s, "enable-status=false")
+	})
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := client(t, target.address)
+			defer conn.Close()
+			if err := handshake(writer, server.NextStatus); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Errorf("want immediate close after status intention, got packet %#x, %v", packet.ID, err)
+			}
+			const name = "StatusOffWire"
+			login, reader, writer := loginStart(t, target.address, name)
+			defer login.Close()
+			id, gotName := readLoginSuccess(t, reader, writer, target.address)
+			if id != server.OfflineUUID(name) || gotName != name {
+				t.Fatalf("login identity = %x/%q", id, gotName)
 			}
 		})
 	}

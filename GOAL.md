@@ -20558,3 +20558,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestConfigurationPacketShapesParity` asserts brand framing, the disconnect packet ID and NBT translation key, and closure without registries. Known Packs, all 29 registry IDs and their ordering, portable smoke, packet ID, and version table checks passed. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
+
+## Slice — disabling server-list status (2026-12-05)
+
+- **Measured:** With `enable-status=false`, the official 26.2 server closed immediately after the status handshake, before the client sent a Status Request. A normal login on the same endpoint still reached Login Success. mc-go ignored the property and waited for a status packet.
+- **Implemented:** Honor the existing default-true property and close at the Java status intention when it is set to false. The test harness uses startup completion as readiness for the disabled-status oracle.
+- **Pinned:** `TestDisabledStatusParity` checks a close without a response and verifies normal offline identity on both endpoints. Enabled status, ping echo, and transfer handshake regressions passed. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

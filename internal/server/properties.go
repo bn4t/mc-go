@@ -371,6 +371,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
 		{"online-mode", func(v string) error { s.OnlineMode = v == "true"; return nil }},
 		{"accepts-transfers", func(v string) error { s.AcceptsTransfers = v == "true"; return nil }},
+		{"enable-status", func(v string) error { s.DisableStatus = v == "false"; return nil }},
 		{"view-distance", func(v string) error { s.ViewDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"simulation-distance", func(v string) error { s.SimulationDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"level-name", func(v string) error {

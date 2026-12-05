@@ -743,6 +743,9 @@ func (sess *Session) readLoop() {
 
 	switch next {
 	case NextStatus:
+		if sess.server.DisableStatus {
+			return
+		}
 		sess.state.Store(StateStatus)
 		sess.server.handleStatus(sess)
 	case NextLogin, NextTransfer:

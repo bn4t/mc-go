@@ -94,6 +94,9 @@ type Server struct {
 	// connections redirected by another server.
 	AcceptsTransfers bool
 
+	// DisableStatus closes Java status connections without replying.
+	DisableStatus bool
+
 	// HasJoinedURL is the session-server endpoint online-mode logins
 	// verify against; empty selects Mojang's. Tests point it at a
 	// stub instead of the real service.

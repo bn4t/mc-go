@@ -361,6 +361,8 @@ come from the file. Command-line flags still win over it.
 
 Incoming transfers are disabled by default. Set `accepts-transfers=true` to
 accept the transfer handshake and continue through the server's usual login.
+Set `enable-status=false` to close server-list status connections without a
+reply while continuing to accept logins.
 
 ```sh
 printf 'online-mode=false\n' > server.properties
