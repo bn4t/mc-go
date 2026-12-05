@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"strconv"
 	"testing"
 )
 
@@ -83,5 +84,30 @@ func TestCorruptDeflateFails(t *testing.T) {
 	r.SetThreshold(1)
 	if _, err := r.ReadPacket(); err == nil {
 		t.Fatal("expected error for corrupt stream")
+	}
+}
+
+func TestDeflateRetainsIndependentFrames(t *testing.T) {
+	const frames = 16
+	for worker := range 8 {
+		t.Run(strconv.Itoa(worker), func(t *testing.T) {
+			t.Parallel()
+			var compressed [frames][]byte
+			for i := range frames {
+				body := bytes.Repeat([]byte{byte(worker), byte(i)}, 1024+i)
+				frame, err := Deflate(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				compressed[i] = frame
+			}
+			for i, frame := range compressed {
+				want := bytes.Repeat([]byte{byte(worker), byte(i)}, 1024+i)
+				got, err := Inflate(frame, int32(len(want)))
+				if err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("frame %d: got %d bytes, want %d, error %v", i, len(got), len(want), err)
+				}
+			}
+		})
 	}
 }

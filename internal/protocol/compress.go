@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"errors"
 	"io"
+	"sync"
 )
 
 // MaxInflatedLen caps a single decompressed packet body (8 MiB).
@@ -12,10 +13,20 @@ const MaxInflatedLen = 8 << 20
 
 var ErrInflateMismatch = errors.New("inflated length mismatch")
 
+var deflaters = sync.Pool{
+	New: func() any { return zlib.NewWriter(io.Discard) },
+}
+
 // Deflate zlib-compresses body.
 func Deflate(body []byte) ([]byte, error) {
 	var buf bytes.Buffer
-	w := zlib.NewWriter(&buf)
+	w := deflaters.Get().(*zlib.Writer)
+	w.Reset(&buf)
+	defer func() {
+		// Release the destination so the pool does not retain packet bytes.
+		w.Reset(io.Discard)
+		deflaters.Put(w)
+	}()
 	if _, err := w.Write(body); err != nil {
 		return nil, err
 	}
