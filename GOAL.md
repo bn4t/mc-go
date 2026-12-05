@@ -20474,3 +20474,11 @@ Native source is official Minecraft Java Edition 26.2/protocol 776, extracted ru
 Scope: complete error-cursor ranges, neutral-executor eye anchors, arbitrary command-source rotation contexts, loot-condition evaluation and the full `/loot` grammar remain outside this slice. The fixture uses deterministic `minecraft:blocks/dirt` tables and dirt items so success components are comparable rather than random table draws.
 
 Native source is official Minecraft Java Edition 26.2/protocol 776, extracted runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. Commands and decoded packets supplied the observations; no native implementation body was copied. Go 1.27.3 and Temurin 25.0.5+8, GOMAXPROCS=2.
+
+## Slice — status request sequence and frame shape (2026-12-05)
+
+- **Measured:** The official 26.2 server closed the socket without replying to a second status request on one connection, a status request with an extra byte, and a ping with an extra byte after its long. Before the change, mc-go sent a second status reply, a status reply, and a pong, respectively.
+- **Implemented:** Track the single permitted status response for each connection and require complete status and ping payloads. Valid status and ping exchanges keep their existing responses.
+- **Pinned:** `TestStatusRequestSequenceParity` verifies all three closures against both endpoints. `TestStatusParity`, `TestPingEchoParity`, and the seven declared portable 776 smoke checks passed. The build, vet, and tagged test compilation passed.
+
+Evidence: live TCP packets using the existing scripted Go client with Go 1.27.3 and Temurin 25.0.5+8. The official 26.2 server bundle matched SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers status only; the portable smoke run did not declare the Play chunk-window scenario.

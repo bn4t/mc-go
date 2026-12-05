@@ -471,6 +471,9 @@ configuration and rejection checks with an endpoint manifest; see
 [conformance/README.md](conformance/README.md) for capabilities, report
 statuses and limitations.
 
+mc-go accepts one status request per connection. It closes the connection on
+duplicate status requests or trailing bytes in a status request or ping.
+
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their
 separate consumer module imports the runtime constructor, profile metadata and

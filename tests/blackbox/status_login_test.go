@@ -2,6 +2,8 @@ package blackbox
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -97,6 +99,53 @@ func TestPingEchoParity(t *testing.T) {
 				t.Fatalf("%s: pong payload = %d, err %v", addr, got, err)
 			}
 		}()
+	}
+}
+
+func TestStatusRequestSequenceParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name    string
+				initial bool
+				id      int32
+				body    []byte
+			}{
+				{name: "duplicate request", initial: true, id: server.IDStatusRequest},
+				{name: "trailing request bytes", id: server.IDStatusRequest, body: []byte{0}},
+				{name: "trailing ping bytes", id: server.IDPingRequest, body: make([]byte, 9)},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					conn, reader, writer := client(t, target.address)
+					defer conn.Close()
+					if err := handshake(writer, server.NextStatus); err != nil {
+						t.Fatal(err)
+					}
+					if scenario.initial {
+						if err := writer.WritePacket(server.IDStatusRequest, nil); err != nil {
+							t.Fatal(err)
+						}
+						response, err := reader.ReadPacket()
+						if err != nil || response.ID != server.IDStatusResponse {
+							t.Fatalf("initial response: %#x, %v", response.ID, err)
+						}
+					}
+					if err := writer.WritePacket(scenario.id, scenario.body); err != nil {
+						t.Fatal(err)
+					}
+					response, err := reader.ReadPacket()
+					if !errors.Is(err, io.EOF) {
+						t.Fatalf("want connection close without a packet, got packet %#x, %v", response.ID, err)
+					}
+				})
+			}
+		})
 	}
 }
 

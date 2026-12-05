@@ -89,6 +89,7 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 }
 
 func (s *Server) handleStatus(sess *Session) {
+	sentStatus := false
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
@@ -96,15 +97,19 @@ func (s *Server) handleStatus(sess *Session) {
 		}
 		switch p.ID {
 		case IDStatusRequest:
+			if sentStatus || len(p.Data) != 0 {
+				return
+			}
 			var b protocol.Buffer
 			b.String(s.buildStatusJSONFor(sess.clientProto.Load()))
 			if err := sess.write(IDStatusResponse, b.Bytes()); err != nil {
 				return
 			}
+			sentStatus = true
 		case IDPingRequest:
 			r := protocol.NewPacketReader(p.Data)
 			payload, err := r.Long()
-			if err != nil {
+			if err != nil || r.Remaining() != 0 {
 				return
 			}
 			var b protocol.Buffer
