@@ -715,11 +715,7 @@ func (sess *Session) readLoop() {
 		return
 	}
 	// The Java handshake codec limits the address to 255 UTF-16 code units.
-	addressLength := 0
-	for _, char := range address {
-		addressLength += utf16.RuneLen(char)
-	}
-	if addressLength > 255 {
+	if javaStringLength(address) > 255 {
 		return
 	}
 	if _, err := r.UShort(); err != nil { // port
@@ -747,6 +743,14 @@ func (sess *Session) readLoop() {
 	default:
 		return
 	}
+}
+
+func javaStringLength(text string) int {
+	length := 0
+	for _, char := range text {
+		length += utf16.RuneLen(char)
+	}
+	return length
 }
 
 // OfflineUUID is the profile UUID vanilla assigns in offline mode.

@@ -98,7 +98,8 @@ type Server struct {
 	// connections redirected by another server.
 	AcceptsTransfers bool
 
-	resourcePack resourcePackSettings
+	resourcePack  resourcePackSettings
+	codeOfConduct conductTexts
 
 	// DisableStatus closes Java status connections without replying.
 	DisableStatus bool

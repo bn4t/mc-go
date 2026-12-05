@@ -513,7 +513,11 @@ func TestTransferHandshakeParity(t *testing.T) {
 
 func applyHandshakeFixtureProperties(t *testing.T, s *server.Server, setting string) {
 	t.Helper()
-	dir := t.TempDir()
+	applyHandshakeFixturePropertiesInDir(t, s, t.TempDir(), setting)
+}
+
+func applyHandshakeFixturePropertiesInDir(t *testing.T, s *server.Server, dir, setting string) {
+	t.Helper()
 	path := filepath.Join(dir, "server.properties")
 	if err := os.WriteFile(path, []byte("online-mode=false\n"+setting+"\n"), 0600); err != nil {
 		t.Fatal(err)

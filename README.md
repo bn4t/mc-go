@@ -370,6 +370,10 @@ Set `resource-pack` to a pack URL to offer it during configuration.
 `resource-pack-id`, `resource-pack-sha1`, and `resource-pack-prompt`
 can supply the pack UUID, hash, and JSON prompt. With
 `require-resource-pack=true`, declining the offer disconnects the client.
+Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
+`codeofconduct/en_us.txt` in the server directory to require acceptance
+during configuration. The server uses the client's locale, then `en_us`,
+then the first available file in filename order.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
 In a visible sample, players who disable Allow Server Listings appear as
@@ -505,7 +509,8 @@ The latency shown in the player list weights the previous value three to one
 against the latest keepalive round trip. The server broadcasts the player
 list's latency entries together every 601 server ticks.
 Configuration uses the same heartbeat while waiting for the client's Known
-Packs reply. After it sends Finish Configuration, the server gives the
+Packs reply, conduct acknowledgment, or resource-pack status. After it sends
+Finish Configuration, the server gives the
 client 15 seconds to acknowledge it before closing the connection.
 
 Before publication, validate a clean export of the actual committed tree with

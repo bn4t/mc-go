@@ -387,6 +387,17 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"resource-pack-hash", func(v string) error { s.resourcePack.legacyHash = v; return nil }},
 		{"resource-pack-prompt", func(v string) error { s.resourcePack.prompt = v; return nil }},
 		{"require-resource-pack", func(v string) error { s.resourcePack.required = v == "true"; return nil }},
+		{"enable-code-of-conduct", func(v string) error {
+			if v != "true" {
+				s.codeOfConduct = conductTexts{}
+				return nil
+			}
+			texts, err := loadCodeOfConduct(filepath.Join(serverDir, "codeofconduct"))
+			if err == nil {
+				s.codeOfConduct = texts
+			}
+			return err
+		}},
 		{"view-distance", func(v string) error { s.ViewDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"simulation-distance", func(v string) error { s.SimulationDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"level-name", func(v string) error {

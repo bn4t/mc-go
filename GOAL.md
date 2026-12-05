@@ -36,7 +36,7 @@ Mojang server over the wire.
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
 - [~] Configuration: known packs, feature flags, registry data, tags,
-      keepalives, and configured resource pack negotiation.
+      keepalives, code-of-conduct acceptance, and resource pack negotiation.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: all 256 inventory rows
       match the official report, and all 69 serverbound play IDs have routes
@@ -55,9 +55,9 @@ Mojang server over the wire.
       /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
-      Vanilla emits no cookie_request/store_cookie and no
-      code_of_conduct packets under the default datapack, so there is
-      nothing else on the wire to pin.
+      The configured code of conduct uses locale files and waits for the
+      empty client acknowledgment. Vanilla emits no cookie_request or
+      store_cookie packets under the default datapack.
 
 ### World
 - [~] Sharded world, block overrides, persistence: selective snapshots preserve
@@ -20679,3 +20679,11 @@ Evidence: live TCP packets and factual inspection of the official 26.2 PlayerLis
 - **Pinned:** `TestConfigurationResourcePackParity` compares the offer, nonterminal responses with a heartbeat barrier, successful Play Login, and required-decline closure against the official server. The URL-derived UUID and legacy hash, portable conformance, Configuration heartbeat and packet-shape, ID table, build, and vet checks passed.
 
 Evidence: live TCP packets and factual inspection of official 26.2 resource-pack settings and action ordinals with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential test uses a reserved URL and scripted responses, so it does not download a pack.
+
+## Slice — configured code of conduct (2026-12-05)
+
+- **Measured:** With `enable-code-of-conduct=true`, the official 26.2 server selected a UTF-8 conduct file using the client's locale, fell back to `en_us`, normalized line endings and removed classic formatting codes. It sent the text during Configuration, continued Keep Alive while acceptance was pending, proceeded to Play on an empty acceptance, and disconnected on an acceptance with trailing bytes. mc-go previously skipped the conduct task.
+- **Implemented:** Load locale files from the server's `codeofconduct` directory, reject paths resolving outside it, and run the conduct task before a configured resource pack. On servers with no locale match or `en_us`, use the first file in filename order.
+- **Pinned:** `TestConfigurationCodeOfConductParity` checks locale selection, line and formatting normalization, English fallback, the heartbeat barrier, Play Login, and malformed-acceptance closure against the official server. The out-of-directory file test, resource-pack, portable conformance, handshake, packet IDs, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official 26.2 locale fallback, text normalization, and packet codec with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
