@@ -129,6 +129,11 @@ func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
 		return
 	}
+	if id <= sess.kaReplyID || id > sess.kaWritingID.Load() {
+		s.disconnectWithComponent(sess, translatable("disconnect.timeout"))
+		return
+	}
+	sess.kaReplyID = id
 	if id == sess.kaNext.Load() {
 		sess.rtt.Store(time.Now().UnixNano() - sess.kaTime.Load())
 		s.broadcastPlayerLatency(sess)

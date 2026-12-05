@@ -18,6 +18,24 @@ type keepAlivePeer struct {
 	pings     atomic.Int64
 }
 
+func TestKeepAliveAcceptsOlderChallengeOnce(t *testing.T) {
+	s := New("unused")
+	sess, _ := outboundPipe(t, s, false)
+	sess.kaNext.Store(2)
+	sess.kaWritingID.Store(2)
+	var body protocol.Buffer
+	body.Long(1)
+	reply := protocol.Packet{ID: IDPlayKeepAliveSB, Data: body.Bytes()}
+	s.routeKeepAlive(sess, reply)
+	if sess.gone() || sess.kaReplyID != 1 {
+		t.Fatal("valid echo was rejected while a newer challenge was outstanding")
+	}
+	s.routeKeepAlive(sess, reply)
+	if !sess.gone() {
+		t.Fatal("duplicate echo did not close the session")
+	}
+}
+
 // The peer always reads. Its mode controls whether it echoes heartbeats,
 // sends another valid play packet instead, or remains silent.
 func readKeepAlivePeer(s *Server, sess *Session, client net.Conn, mode string) *keepAlivePeer {

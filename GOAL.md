@@ -20622,3 +20622,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Real client:** The checksum-verified unmodified 26.2 client joined the exported server with `network-compression-threshold=0` and a two-chunk view distance. The loopback trace recorded compression negotiation, Configuration completion, Play Login, terrain loading, chunk acknowledgments, and a keepalive round trip. The repeat run verified no transport or decode errors before deliberately shutting down the offline test client.
 
 Sources: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go 1.27.3, Temurin 25.0.5+8. The sweep does not cover live authentication or every Play payload.
+
+## Slice — rejecting an incorrect Play Keep Alive challenge (2026-12-05)
+
+- **Measured:** With a heartbeat outstanding, the official 26.2 server rejected an eight-byte reply containing the wrong challenge and immediately sent a Play Disconnect with `disconnect.timeout`. mc-go previously kept the connection open.
+- **Implemented:** Track the highest challenge whose network write has begun and the last accepted echo. Reject challenges outside that outstanding range with the measured timeout component. Record a challenge before its write returns so a fast echo survives the existing asynchronous delivery race.
+- **Pinned:** `TestPlayKeepAliveWrongChallengeParity` checks the component and stream closure before the next heartbeat. `TestKeepAliveAcceptsOlderChallengeOnce` checks a delayed valid echo and its replay. Body shape, delivery race, outbound queue, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The mc-go delivery watchdog still permits multiple outstanding requests. Native single-challenge cadence, idle timeout behavior, and latency smoothing remain separate.

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/binary"
 	"errors"
 	"log"
 	"net"
@@ -186,6 +187,10 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	started := time.Now()
 	if err := sess.conn.SetWriteDeadline(started.Add(timeout)); err != nil {
 		return false
+	}
+	if pkt.id == sess.ids().PlayKeepAliveCB && len(pkt.data) == 8 {
+		// The echo can arrive before WritePacket returns.
+		sess.kaWritingID.Store(int64(binary.BigEndian.Uint64(pkt.data)))
 	}
 	if err := sess.pw.WritePacket(pkt.id, pkt.data); err != nil {
 		if !sess.closing.Load() {

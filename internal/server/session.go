@@ -46,9 +46,11 @@ type Session struct {
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping (play stage only).
-	lastAck atomic.Int64 // unix nanos of last client response
-	kaNext  atomic.Int64 // next keep-alive id to send
-	kaTime  atomic.Int64 // unix nanos the latest keep-alive was queued
+	lastAck     atomic.Int64 // unix nanos of last client response
+	kaNext      atomic.Int64 // next keep-alive id to send
+	kaTime      atomic.Int64 // unix nanos the latest keep-alive was queued
+	kaWritingID atomic.Int64 // latest challenge whose socket write has started
+	kaReplyID   int64        // latest accepted echo, owned by the packet handler
 	// kaAwaitingSince starts only after the first unanswered ping is written.
 	kaAwaitingSince atomic.Int64
 	rtt             atomic.Int64 // last measured round-trip, nanos
