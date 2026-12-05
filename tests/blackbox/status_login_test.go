@@ -352,3 +352,50 @@ func TestLoginAcknowledgedBodyParity(t *testing.T) {
 		})
 	}
 }
+
+func TestLoginStartBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := client(t, target.address)
+			defer conn.Close()
+			if err := handshake(writer, server.NextLogin); err != nil {
+				t.Fatal(err)
+			}
+			var body protocol.Buffer
+			body.String("LoginStartWire")
+			body.Raw(make([]byte, 16))
+			body.Byte(0)
+			if err := writer.WritePacket(server.IDLoginStart, body.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if err != nil || packet.ID != server.IDLoginDisconnect {
+				t.Fatalf("want Login Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+			payload := protocol.NewPacketReader(packet.Data)
+			reason, err := payload.String()
+			if err != nil || payload.Remaining() != 0 {
+				t.Fatalf("invalid Login Disconnect body: %q, %v", reason, err)
+			}
+			var component struct {
+				Translate string   `json:"translate"`
+				With      []string `json:"with"`
+			}
+			if err := json.Unmarshal([]byte(reason), &component); err != nil ||
+				component.Translate != "disconnect.genericReason" ||
+				len(component.With) != 1 || component.With[0] == "" {
+				t.Fatalf("unexpected disconnect component: %q, %v", reason, err)
+			}
+			packet, err = reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close after Login Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}

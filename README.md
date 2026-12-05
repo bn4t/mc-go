@@ -475,6 +475,7 @@ The handshake address is limited to 255 UTF-16 code units, and the handshake
 packet must end after the next-state field.
 mc-go accepts one status request per connection. It closes the connection on
 duplicate status requests or trailing bytes in a status request or ping.
+Trailing bytes in Login Start produce a Login Disconnect before compression.
 The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 

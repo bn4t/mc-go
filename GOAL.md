@@ -20506,3 +20506,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestHandshakeBodyParity` demonstrates the prior three mismatches and now passes both boundary controls and all three rejection cases against both servers. `TestBadHandshakeParity`, the seven portable 776 smoke checks, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Login Start packet boundary (2026-12-05)
+
+- **Measured:** After a valid login handshake, one extra byte after the Login Start UUID caused the official 26.2 server to send an uncompressed Login Disconnect with a `disconnect.genericReason` translation component and close. mc-go previously sent Set Compression and continued login.
+- **Implemented:** Reject trailing bytes before admission and compression, using the same packet and component shape with an mc-go diagnostic.
+- **Pinned:** `TestLoginStartBodyParity` checks the uncompressed disconnect ID, component structure, and EOF. `TestLoginAcknowledgedBodyParity` and the seven declared portable 776 smoke checks passed on both servers. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

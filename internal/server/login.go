@@ -36,6 +36,11 @@ func (s *Server) handleLogin(sess *Session) {
 	if _, err := r.UUID(); err != nil {
 		return
 	}
+	if extra := r.Remaining(); extra != 0 {
+		s.sendLoginDisconnect(sess, fmt.Sprintf(
+			`{"translate":"disconnect.genericReason","with":["Login Start has %d trailing byte(s)"]}`, extra))
+		return
+	}
 	// The handshake protocol selects the packet-ID table. Unknown
 	// versions are rejected like vanilla rejects outdated clients.
 	ver, ok := NegotiateVersion(sess.clientProto.Load())
