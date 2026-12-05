@@ -19,6 +19,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"LoginSetCompression":   IDLoginSetCompression,
 		"ConfigClientInfo":      IDConfigClientInformation,
 		"ConfigPluginMessageCB": IDConfigPluginMessageCB,
+		"ConfigDisconnect":      IDConfigDisconnect,
 		"ConfigKnownPacks":      IDConfigKnownPacks, "ConfigKnownPacksCB": IDConfigKnownPacksCB,
 		"ConfigRegistryData": IDConfigRegistryData, "ConfigFeatureFlags": IDConfigFeatureFlags,
 		"ConfigUpdateTags": IDConfigUpdateTags, "ConfigFinish": IDConfigFinish,

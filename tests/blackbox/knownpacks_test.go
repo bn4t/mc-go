@@ -1,8 +1,12 @@
 package blackbox
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"testing"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -188,4 +192,56 @@ func contains(ss []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func TestConfigurationPacketShapesParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address, brand string }{
+		{"vanilla", targets.vanilla, "vanilla"},
+		{"mc-go", targets.mcgo, "mc-go"},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigWire")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if err != nil || packet.ID != server.IDConfigPluginMessageCB {
+				t.Fatalf("want brand Custom Payload, got packet %#x, %v", packet.ID, err)
+			}
+			body := protocol.NewPacketReader(packet.Data)
+			channel, err := body.String()
+			if err != nil || channel != "minecraft:brand" {
+				t.Fatalf("want minecraft:brand channel, got %q, %v", channel, err)
+			}
+			brand, err := body.String()
+			if err != nil || brand != target.brand || body.Remaining() != 0 {
+				t.Errorf("brand payload = %q, %d trailing bytes, %v; want %q", brand, body.Remaining(), err, target.brand)
+			}
+
+			scanConfigForKnownPacks(t, target.name, reader)
+			// A zero-entry selection consists of one zero VarInt.
+			if err := writer.WritePacket(server.IDConfigKnownPacks, []byte{0, 0}); err != nil {
+				t.Fatal(err)
+			}
+			packet, err = reader.ReadPacket()
+			if err != nil || packet.ID != server.IDConfigDisconnect {
+				t.Fatalf("want Configuration Disconnect before registries, got packet %#x, %v", packet.ID, err)
+			}
+			payload := bytes.NewReader(packet.Data)
+			root, err := nbt.ReadUnnamed(payload)
+			reason, _ := root.(map[string]any)
+			if err != nil || payload.Len() != 0 || reason["translate"] != "disconnect.genericReason" {
+				t.Fatalf("invalid Configuration Disconnect reason: %#v, %v", root, err)
+			}
+			packet, err = reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want close after Configuration Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
 }

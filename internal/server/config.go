@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"time"
 
 	"mc-go/internal/protocol"
 )
@@ -42,6 +43,9 @@ func parseKnownPacks(data []byte) ([]packEntry, error) {
 		}
 		out = append(out, packEntry{ns, id, ver})
 	}
+	if r.Remaining() != 0 {
+		return nil, errBadPacks
+	}
 	return out, nil
 }
 
@@ -68,11 +72,7 @@ var knownPacksSelection = []packEntry{
 func (s *Server) sendConfigBrand(sess *Session) error {
 	var b protocol.Buffer
 	b.String("minecraft:brand")
-	var payload protocol.Buffer
-	payload.String("mc-go")
-	pb := payload.Bytes()
-	b.VarInt(int32(len(pb)))
-	b.Raw(pb)
+	b.String("mc-go")
 	return sess.write(sess.ids().ConfigPluginMessageCB, b.Bytes())
 }
 
@@ -124,6 +124,9 @@ func (s *Server) handleConfig(sess *Session) {
 		switch p.ID {
 		case sess.ids().ConfigKnownPacks:
 			if _, err := parseKnownPacks(p.Data); err != nil {
+				reason := translatable("disconnect.genericReason", "Invalid Known Packs reply")
+				_ = sess.write(sess.ids().ConfigDisconnect, reason.content())
+				sess.flush(2 * time.Second)
 				return
 			}
 			goto registries

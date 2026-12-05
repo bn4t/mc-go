@@ -56,6 +56,7 @@ const (
 	IDConfigKnownPacks        = 0x07
 	// Configuration clientbound
 	IDConfigPluginMessageCB = 0x01
+	IDConfigDisconnect      = 0x02
 	IDConfigFinish          = 0x03
 	IDConfigKeepAliveCB     = 0x04
 	IDConfigRegistryData    = 0x07

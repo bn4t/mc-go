@@ -20550,3 +20550,11 @@ Evidence: factual bytecode inspection of the verified 26.2 runtime with Temurin 
 - **Pinned:** `TestTransferHandshakeParity` exercises rejection and a complete accepted login against both servers, configuring the enabled mc-go endpoint via its properties loader. Unknown handshake state, portable smoke checks, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The accepted scenario used offline mode and a scripted client.
+
+## Slice — Configuration brand and Known Packs packet shapes (2026-12-05)
+
+- **Measured:** The official 26.2 server sends the brand channel followed by one length-prefixed brand String. mc-go had an extra length prefix, which decoded as a leading control byte in its brand. After a zero-entry Known Packs reply with an extra byte, vanilla sent Configuration Disconnect with an unnamed NBT `disconnect.genericReason` component and closed. mc-go began sending registries.
+- **Implemented:** Encode the brand as two protocol Strings, reject unconsumed bytes in Known Packs, and send the configuration-state disconnect packet for an invalid reply before closing the connection.
+- **Pinned:** `TestConfigurationPacketShapesParity` asserts brand framing, the disconnect packet ID and NBT translation key, and closure without registries. Known Packs, all 29 registry IDs and their ordering, portable smoke, packet ID, and version table checks passed. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
