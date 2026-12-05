@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -34,6 +36,16 @@ type statusJSON struct {
 
 func fetchStatus(t *testing.T, addr string) statusJSON {
 	t.Helper()
+	js := fetchStatusPayload(t, addr)
+	var v statusJSON
+	if err := json.Unmarshal([]byte(js), &v); err != nil {
+		t.Fatalf("%s: bad status json %q: %v", addr, js, err)
+	}
+	return v
+}
+
+func fetchStatusPayload(t *testing.T, addr string) string {
+	t.Helper()
 	c, pr, pw := client(t, addr)
 	defer c.Close()
 	if err := handshake(pw, server.NextStatus); err != nil {
@@ -50,11 +62,7 @@ func fetchStatus(t *testing.T, addr string) statusJSON {
 	if err != nil {
 		t.Fatalf("%s: status string: %v", addr, err)
 	}
-	var v statusJSON
-	if err := json.Unmarshal([]byte(js), &v); err != nil {
-		t.Fatalf("%s: bad status json %q: %v", addr, js, err)
-	}
-	return v
+	return js
 }
 
 func TestStatusParity(t *testing.T) {
@@ -534,6 +542,55 @@ func TestDisabledStatusParity(t *testing.T) {
 			id, gotName := readLoginSuccess(t, reader, writer, target.address)
 			if id != server.OfflineUUID(name) || gotName != name {
 				t.Fatalf("login identity = %x/%q", id, gotName)
+			}
+		})
+	}
+}
+
+func TestHiddenStatusSampleParity(t *testing.T) {
+	targets := requireBlackboxCfg(t, map[string]string{"hide-online-players": "true"}, func(s *server.Server) {
+		applyHandshakeFixtureProperties(t, s, "hide-online-players=true")
+	})
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			player, err := conformance.OpenPlay(context.Background(), conformance.Config{
+				Endpoint: target.address, Protocol: server.ProtocolVersion, Username: "HiddenSample",
+				Timeout: 20 * time.Second,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer player.Close()
+
+			// Vanilla refreshes its cached status periodically after the join.
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				var status struct {
+					Players struct {
+						Online int             `json:"online"`
+						Max    int             `json:"max"`
+						Sample json.RawMessage `json:"sample"`
+					} `json:"players"`
+				}
+				payload := fetchStatusPayload(t, target.address)
+				if err := json.Unmarshal([]byte(payload), &status); err != nil {
+					t.Fatal(err)
+				}
+				if status.Players.Online == 1 {
+					if status.Players.Max <= 0 || len(status.Players.Sample) != 0 {
+						t.Fatalf("want counts with no sample field, got %s", payload)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("status never reported one online player: %s", payload)
+				}
+				time.Sleep(100 * time.Millisecond)
 			}
 		})
 	}

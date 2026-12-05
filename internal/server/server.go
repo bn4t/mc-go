@@ -97,6 +97,9 @@ type Server struct {
 	// DisableStatus closes Java status connections without replying.
 	DisableStatus bool
 
+	// HideOnlinePlayers omits player names and UUIDs from Java status.
+	HideOnlinePlayers bool
+
 	// HasJoinedURL is the session-server endpoint online-mode logins
 	// verify against; empty selects Mojang's. Tests point it at a
 	// stub instead of the real service.

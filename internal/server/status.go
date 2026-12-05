@@ -20,7 +20,7 @@ type statusResponse struct {
 	Players struct {
 		Max    int            `json:"max"`
 		Online int            `json:"online"`
-		Sample []statusSample `json:"sample"`
+		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
 	Description map[string]string `json:"description"`
 }
@@ -82,7 +82,9 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
 	resp.Players.Online = s.OnlineCount()
-	resp.Players.Sample = s.onlineSample()
+	if !s.HideOnlinePlayers {
+		resp.Players.Sample = s.onlineSample()
+	}
 	resp.Description = map[string]string{"text": s.MOTD}
 	b, _ := json.Marshal(resp)
 	return string(b)

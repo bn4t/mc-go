@@ -20566,3 +20566,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestDisabledStatusParity` checks a close without a response and verifies normal offline identity on both endpoints. Enabled status, ping echo, and transfer handshake regressions passed. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — hiding the status player sample (2026-12-05)
+
+- **Measured:** With `hide-online-players=true`, the official 26.2 server omitted the status `sample` field while reporting one online player and a positive capacity. mc-go previously exposed that player's name and UUID.
+- **Implemented:** Apply the existing server property and omit empty samples from status JSON. Keep the independent online and maximum player counts.
+- **Pinned:** `TestHiddenStatusSampleParity` completes a Play join on both endpoints, waits for the status count to reflect it, and checks the absence of the sample field. The default named sample, ordinary status, portable conformance, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
