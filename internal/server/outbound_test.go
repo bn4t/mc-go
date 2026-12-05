@@ -307,7 +307,7 @@ func TestDefaultOutboundBudgetCoversJoinBurst(t *testing.T) {
 	sess.info.ViewDistance = 10
 	// Retain registry configuration and the complete play join together,
 	// a stronger burst than normal login (which acknowledges config first).
-	if err := s.sendRegistries(sess); err != nil {
+	if err := s.sendRegistries(sess, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.sendUpdateTags(sess); err != nil {

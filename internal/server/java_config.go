@@ -116,13 +116,17 @@ func readJavaConfig(fs embed.FS, base string, number int32, tags []byte) (*javaC
 		if _, duplicate := data.entries[key]; duplicate {
 			return nil, fmt.Errorf("duplicate captured registry %s", key)
 		}
-		data.registries = append(data.registries, configRegistry{key: key, body: body})
 		data.entries[key] = ids
 		entries := make([]string, len(ids))
 		for entry, id := range ids {
 			entries[id] = entry
 		}
 		data.names[key] = entries
+		reg := configRegistry{key: key, body: body}
+		if number == 776 {
+			reg.coreBody = registryCoreBody(key, entries)
+		}
+		data.registries = append(data.registries, reg)
 	}
 	for _, key := range []string{"minecraft:worldgen/biome", "minecraft:dimension_type", "minecraft:chat_type", "minecraft:dialog"} {
 		if len(data.entries[key]) == 0 {

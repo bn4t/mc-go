@@ -37,6 +37,8 @@ Mojang server over the wire.
 - [x] Login (offline), compression
 - [~] Configuration: known packs, feature flags, registry data, tags,
       keepalives, server links, code-of-conduct acceptance, and resource packs.
+      Matching 26.2 core pack replies omit built-in registry NBT while custom
+      entries and overrides remain inline.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: all 256 inventory rows
       match the official report, and all 69 serverbound play IDs have routes
@@ -20695,3 +20697,13 @@ Evidence: live TCP packets and factual inspection of the official 26.2 locale fa
 - **Pinned:** `TestConfigurationServerLinksParity` checks packet placement, type and exact URI, omission for an unsupported scheme, and successful login for both configurations. Packet shapes, portable 776 smoke checks, packet ID tests, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The scripted client checked the advertisement without opening the link.
+
+## Slice — core pack registry negotiation (2026-12-05)
+
+- **Measured:** The official 26.2 server advertised `minecraft:core@26.2`. An exact echo suppressed inline NBT for all 397 built-in entries across 29 registries while preserving registry and entry order. Empty, wrong-version, extra-pack, and duplicate-pack replies got every entry inline. With the core pack selected, a datapack's added test environment and override of the default environment both carried NBT, while the unchanged built-in test instance still omitted it.
+- **Implemented:** Select names-only registry bodies for an exact Known Packs reply on protocol 776, then apply server-authored registry overlays to that body. Other valid replies use the captured full bodies. Protocol 775 continues using full bodies.
+- **Pinned:** `TestRegistryKnownPackPayloadParity` compares every registry key, entry name, order, and NBT presence for all five replies. `TestRegistryKnownPackCustomEntryParity` compares the added and overridden entries against vanilla. The existing Known Packs, registry, and Configuration shape tests and all eight shipped 776 portable conformance scenarios passed.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. The unmodified client echoed the advertised pack, received all 397 names without inline NBT, acknowledged Finish Configuration, and completed Play Login, chunk-batch acknowledgments, Player Loaded, and keepalive round trips with compression threshold zero in offline mode.
+
+The compression-zero client remained in Play for 59 seconds before mc-go closed the connection at its 4,096-packet outbound queue limit. The trace recorded 19,886 particle packets and three keepalive replies before the disconnect. This run verified registry negotiation and Play join while exposing a separate sustained-throughput issue.

@@ -157,10 +157,11 @@ func (s *Server) prepareConfiguration(sess *Session) bool {
 	}
 	stop := sess.startKeepAlive(StateConfiguration)
 	defer stop()
-	if !s.awaitKnownPacks(sess) {
+	packs, ok := s.awaitKnownPacks(sess)
+	if !ok {
 		return false
 	}
-	if err := s.sendRegistries(sess); err != nil {
+	if err := s.sendRegistries(sess, packs); err != nil {
 		return false
 	}
 	if err := s.sendUpdateTags(sess); err != nil {
@@ -201,22 +202,23 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 	}
 }
 
-func (s *Server) awaitKnownPacks(sess *Session) bool {
+func (s *Server) awaitKnownPacks(sess *Session) ([]packEntry, bool) {
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
-			return false
+			return nil, false
 		}
 		switch p.ID {
 		case sess.ids().ConfigKnownPacks:
-			if _, err := parseKnownPacks(p.Data); err != nil {
+			packs, err := parseKnownPacks(p.Data)
+			if err != nil {
 				s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Known Packs reply"))
-				return false
+				return nil, false
 			}
-			return true
+			return packs, true
 		default:
 			if !s.handleConfigurationPacket(sess, p) {
-				return false
+				return nil, false
 			}
 		}
 	}

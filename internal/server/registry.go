@@ -4,18 +4,16 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"slices"
 	"sync"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 )
 
-// Configuration registries and tags are served verbatim from bodies
-// captured from the real 26.2 server (see tests/blackbox
-// TestCaptureVanillaConfig). Captured protocol data is the exact
-// ground truth: no transcription, no drift. The server sends the same
-// registries in the same order vanilla does; entry order defines the
-// numeric ids the play stage references.
+// Configuration registries and tags are based on bodies captured from
+// the official 26.2 server (see TestCaptureVanillaConfig). Entry order
+// defines the numeric IDs the play stage references.
 //
 //go:embed testdata/vanilla-26.2/config/registries/*.bin
 var registryBodies embed.FS
@@ -24,8 +22,22 @@ var registryBodies embed.FS
 var tagsBody []byte
 
 type configRegistry struct {
-	key  string
-	body []byte
+	key      string
+	body     []byte
+	coreBody []byte
+}
+
+// registryCoreBody omits the NBT for entries supplied by the 26.2 core
+// pack. The names and their order still establish the session's IDs.
+func registryCoreBody(key string, names []string) []byte {
+	var out protocol.Buffer
+	out.String(key)
+	out.VarInt(int32(len(names)))
+	for _, name := range names {
+		out.String(name)
+		out.Bool(false)
+	}
+	return out.Bytes()
 }
 
 // entryIDs maps an entry name to its index in the registry.
@@ -132,13 +144,18 @@ func registryEntryID(registryKey, entryName string) int32 {
 
 // sendRegistries writes one Registry Data packet per captured registry
 // in vanilla's order.
-func (s *Server) sendRegistries(sess *Session) error {
+func (s *Server) sendRegistries(sess *Session, clientPacks []packEntry) error {
 	loadConfigData()
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return err
 	}
+	matchedKnownPacks := slices.Equal(clientPacks, profile.config.knownPacks)
 	for _, reg := range profile.config.registries {
+		if matchedKnownPacks && reg.coreBody != nil {
+			reg.body = reg.coreBody
+		}
+		// Server-authored overrides carry NBT even with a matching core pack.
 		body, err := s.gameTestConfigBody(reg)
 		if err != nil {
 			return err

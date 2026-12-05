@@ -503,6 +503,10 @@ The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An invalid Known Packs reply triggers a Configuration Disconnect before
 registry data is sent.
+When a 26.2 client echoes the advertised core pack exactly, the server
+sends built-in registry entry names in wire order and the client supplies
+their data from its local core pack. Server-authored registry overrides
+still carry their data in the packet. Other valid replies receive full registry data.
 Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
 value. The server keeps one Play Keep Alive challenge outstanding at a time.
 By default it sends challenges 15 seconds apart and allows 15 seconds from
