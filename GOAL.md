@@ -20630,3 +20630,11 @@ Sources: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943f
 - **Pinned:** `TestPlayKeepAliveWrongChallengeParity` checks the component and stream closure before the next heartbeat. `TestKeepAliveAcceptsOlderChallengeOnce` checks a delayed valid echo and its replay. Body shape, delivery race, outbound queue, 775/776 chunk-window, build, and vet checks passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The mc-go delivery watchdog still permits multiple outstanding requests. Native single-challenge cadence, idle timeout behavior, and latency smoothing remain separate.
+
+## Slice — one outstanding Play Keep Alive challenge (2026-12-05)
+
+- **Measured:** The official 26.2 server sent one challenge and disconnected with `disconnect.timeout` about 15 seconds later when the echo was withheld, even while it accepted and answered unrelated Play Ping Requests. mc-go sent another challenge instead.
+- **Implemented:** Schedule one Play challenge at a time, with a 15-second default interval and a 15-second matching-echo window after delivery. Preserve the asynchronous writer's protection against timing out undelivered packets or a blocked server handler. A response arriving before the writer returns clears the challenge without rearming its deadline.
+- **Pinned:** `TestPlayKeepAlivePendingTimeoutParity` requires successful unrelated pings, no second challenge, the timeout component, and closure on both endpoints. Wrong value, malformed body, replay, delayed delivery, outbound queue, and 775/776 chunk-window checks passed. Focused delivery tests passed under the race detector. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers Play; Configuration heartbeats and latency smoothing are separate.

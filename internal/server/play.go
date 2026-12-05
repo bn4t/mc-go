@@ -33,9 +33,6 @@ func (s *Server) handlePlay(sess *Session) {
 			}
 			return
 		}
-		// Any packet proves liveness; keep-alive echoes feed the
-		// timeout watchdog explicitly.
-		sess.markAlive()
 		// Every serverbound play packet the 776 client can send has a
 		// route (see playServerbound); an id outside the table is not
 		// a 776 packet and is dropped, which is vanilla's behavior for
@@ -48,13 +45,6 @@ func (s *Server) handlePlay(sess *Session) {
 			sess.busy.Add(1)
 			s.simulationAction(func() { h(s, sess, p) })
 			sess.busy.Add(-1)
-			// A handler can take a while — /tick step runs its ticks
-			// inline, the way vanilla blocks its server thread — and by
-			// the time it returns the client's keep-alive is already
-			// sitting in the socket. That silence is ours, not the
-			// client's, so refresh liveness rather than let the
-			// watchdog read it as a dead peer.
-			sess.markAlive()
 		}
 	}
 }
@@ -224,7 +214,6 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// Vanilla marks every stat dirty when the player is added; the
 	// first stats request then dumps the whole table.
 	sess.markAllStatsDirty()
-	sess.markAlive()
 	sess.teleportAck.Store(-1)
 	return true
 }
@@ -577,51 +566,95 @@ func badFloat(v float64) bool {
 	return v != v || v > 1e308 || v < -1e308
 }
 
-// startKeepAlive schedules pings on Server.KeepAliveEvery. Its response
-// timeout starts with the first unanswered ping actually written to the
-// peer; any incoming packet resets it. The caller must close the returned
-// channel when the session ends.
+const defaultKeepAliveInterval = 15 * time.Second
+
+// startKeepAlive allows one outstanding challenge per connection. The
+// caller closes stop when the Play read loop exits.
 func (sess *Session) startKeepAlive() chan struct{} {
 	every := sess.server.KeepAliveEvery
 	if every <= 0 {
-		every = 10 * time.Second
+		every = defaultKeepAliveInterval
 	}
 	timeout := sess.server.KeepAliveTimeout
 	if timeout <= 0 {
-		timeout = 30 * time.Second
+		timeout = defaultKeepAliveInterval
 	}
 	stop := make(chan struct{})
 	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
+		timer := time.NewTimer(every)
+		defer timer.Stop()
 		for {
 			select {
 			case <-stop:
 				return
-			case <-t.C:
-				id := sess.kaNext.Add(1)
-				sess.kaTime.Store(time.Now().UnixNano())
-				var b protocol.Buffer
-				b.Long(id)
-				if err := sess.write(sess.ids().PlayKeepAliveCB, b.Bytes()); err != nil {
+			case <-sess.done:
+				return
+			case <-timer.C:
+				probe := sess.queueKeepAlive()
+				if probe == nil || !sess.waitForKeepAlive(probe, timeout, stop) {
 					return
 				}
-				// A queued ping may still be behind a detached chunk encoder.
-				// Only an unanswered request actually written to the peer can
-				// establish a client timeout; server work is not peer silence.
-				awaiting := sess.kaAwaitingSince.Load()
-				if awaiting != 0 && sess.busy.Load() == 0 && time.Since(time.Unix(0, awaiting)) > timeout && time.Since(sess.lastAlive()) > timeout {
-					sess.server.SendPlayDisconnect(sess, "Timed out")
-					// Let the writer flush the kick before the socket
-					// goes away; the read loop exits on the close.
-					time.Sleep(200 * time.Millisecond)
-					_ = sess.conn.Close()
-					return
-				}
+				timer.Reset(max(0, every-time.Since(probe.queued)))
 			}
 		}
 	}()
 	return stop
+}
+
+func (sess *Session) queueKeepAlive() *playKeepAliveProbe {
+	probe := &playKeepAliveProbe{
+		id: sess.kaNext.Add(1), queued: time.Now(),
+		delivered: make(chan struct{}), answered: make(chan struct{}),
+	}
+	if !sess.keepAlive.CompareAndSwap(nil, probe) {
+		return nil
+	}
+	var body protocol.Buffer
+	body.Long(probe.id)
+	if err := sess.write(sess.ids().PlayKeepAliveCB, body.Bytes()); err != nil {
+		sess.keepAlive.CompareAndSwap(probe, nil)
+		return nil
+	}
+	return probe
+}
+
+func (sess *Session) waitForKeepAlive(probe *playKeepAliveProbe, timeout time.Duration, stop <-chan struct{}) bool {
+	defer sess.keepAlive.CompareAndSwap(probe, nil)
+	select {
+	case <-stop:
+		return false
+	case <-sess.done:
+		return false
+	case <-probe.answered:
+		return true
+	case <-probe.delivered:
+	}
+	// Work queued in front of the heartbeat is server delay, so it does
+	// not consume any of the peer's response window.
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-stop:
+			return false
+		case <-sess.done:
+			return false
+		case <-probe.answered:
+			return true
+		case <-timer.C:
+			// A synchronous command may still block the read loop, with
+			// the response ready in the socket.
+			if sess.busy.Load() != 0 {
+				timer.Reset(min(timeout, 100*time.Millisecond))
+				continue
+			}
+			if !sess.keepAlive.CompareAndSwap(probe, nil) {
+				return true
+			}
+			sess.server.disconnectWithComponent(sess, translatable("disconnect.timeout"))
+			return false
+		}
+	}
 }
 
 // sendDifficulty syncs the server difficulty (normal, unlocked).

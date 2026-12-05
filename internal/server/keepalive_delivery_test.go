@@ -18,17 +18,24 @@ type keepAlivePeer struct {
 	pings     atomic.Int64
 }
 
-func TestKeepAliveAcceptsOlderChallengeOnce(t *testing.T) {
+func TestKeepAliveRejectsReplay(t *testing.T) {
 	s := New("unused")
-	sess, _ := outboundPipe(t, s, false)
-	sess.kaNext.Store(2)
-	sess.kaWritingID.Store(2)
-	var body protocol.Buffer
-	body.Long(1)
-	reply := protocol.Packet{ID: IDPlayKeepAliveSB, Data: body.Bytes()}
+	sess, client := outboundPipe(t, s, true)
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	probe := sess.queueKeepAlive()
+	if probe == nil {
+		t.Fatal("could not queue a heartbeat")
+	}
+	packet, err := protocol.NewReader(client).ReadPacket()
+	if err != nil || packet.ID != IDPlayKeepAliveCB {
+		t.Fatalf("want keepalive challenge, got %#x, %v", packet.ID, err)
+	}
+	reply := protocol.Packet{ID: IDPlayKeepAliveSB, Data: packet.Data}
 	s.routeKeepAlive(sess, reply)
-	if sess.gone() || sess.kaReplyID != 1 {
-		t.Fatal("valid echo was rejected while a newer challenge was outstanding")
+	if sess.gone() || sess.keepAlive.Load() != nil {
+		t.Fatal("valid echo was rejected")
 	}
 	s.routeKeepAlive(sess, reply)
 	if !sess.gone() {
@@ -82,7 +89,6 @@ func readKeepAlivePeer(s *Server, sess *Session, client net.Conn, mode string) *
 			if err != nil {
 				return
 			}
-			sess.markAlive()
 			if p.ID == sess.ids().PlayKeepAliveSB {
 				s.routeKeepAlive(sess, p)
 			}
@@ -101,7 +107,6 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 			s.KeepAliveEvery = 10 * time.Millisecond
 			s.KeepAliveTimeout = 60 * time.Millisecond
 			sess, client := outboundPipe(t, s, true)
-			sess.markAlive()
 			future := &chunkFuture{done: make(chan struct{})}
 			if err := sess.writeChunkFuture(sess.ids().PlayChunkData, future); err != nil {
 				t.Fatal(err)
@@ -136,13 +141,20 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("ready output never delivered a heartbeat")
 			}
-			if mode == "silent" {
+			if mode == "silent" || mode == "other" {
+				if mode == "other" {
+					select {
+					case <-peer.replySeen:
+					case <-time.After(time.Second):
+						t.Fatal("did not receive unrelated play traffic")
+					}
+				}
 				deadline := time.Now().Add(time.Second)
 				for !sess.gone() && time.Now().Before(deadline) {
 					time.Sleep(time.Millisecond)
 				}
-				if !sess.gone() {
-					t.Fatal("later heartbeat writes kept an unresponsive client alive")
+				if !sess.gone() || peer.pings.Load() != 1 {
+					t.Fatalf("want one unanswered heartbeat and closure, got %d heartbeats, closed=%v", peer.pings.Load(), sess.gone())
 				}
 				return
 			}
@@ -181,7 +193,6 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	s.KeepAliveEvery = 10 * time.Millisecond
 	s.KeepAliveTimeout = 60 * time.Millisecond
 	sess, client := outboundPipe(t, s, false)
-	sess.markAlive()
 	release := make(chan struct{})
 	var released sync.Once
 	defer released.Do(func() { close(release) })
@@ -189,12 +200,8 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	sess.wg.Add(1)
 	go sess.writeLoop()
 	peer := readKeepAlivePeer(s, sess, client, "echo")
-	sess.kaNext.Store(1)
-	sess.kaTime.Store(time.Now().UnixNano())
-	var body protocol.Buffer
-	body.Long(1)
-	if err := sess.write(sess.ids().PlayKeepAliveCB, body.Bytes()); err != nil {
-		t.Fatal(err)
+	if sess.queueKeepAlive() == nil {
+		t.Fatal("could not queue the first heartbeat")
 	}
 	select {
 	case <-peer.replySeen:

@@ -46,12 +46,11 @@ type Server struct {
 	CompressionThreshold int32
 
 	// KeepAliveEvery schedules play-stage ping requests; non-positive
-	// values select the 10s default.
+	// values select the 15s default.
 	KeepAliveEvery time.Duration
-	// KeepAliveTimeout is the response window after the first unanswered
-	// ping is written. Queued requests do not start it, later ping writes
-	// do not extend it, and any client packet resets it. Non-positive
-	// values select the 30s default.
+	// KeepAliveTimeout is the response window after the challenge is
+	// written. Only an echo of that challenge satisfies it. Non-positive
+	// values select the 15s default.
 	KeepAliveTimeout time.Duration
 
 	// OutboundPacketLimit and OutboundByteLimit bound each connection's
@@ -439,8 +438,8 @@ func New(addr string) *Server {
 		MOTD:             MOTD,
 		MaxPlayers:       MaxPlayers,
 		SpawnProtection:  16,
-		KeepAliveEvery:   10 * time.Second,
-		KeepAliveTimeout: 30 * time.Second,
+		KeepAliveEvery:   defaultKeepAliveInterval,
+		KeepAliveTimeout: defaultKeepAliveInterval,
 		bus:              bus,
 		world:            world.New(bus, 8),
 		commands:         plugin.NewCommands(),

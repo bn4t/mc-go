@@ -46,14 +46,9 @@ type Session struct {
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping (play stage only).
-	lastAck     atomic.Int64 // unix nanos of last client response
-	kaNext      atomic.Int64 // next keep-alive id to send
-	kaTime      atomic.Int64 // unix nanos the latest keep-alive was queued
-	kaWritingID atomic.Int64 // latest challenge whose socket write has started
-	kaReplyID   int64        // latest accepted echo, owned by the packet handler
-	// kaAwaitingSince starts only after the first unanswered ping is written.
-	kaAwaitingSince atomic.Int64
-	rtt             atomic.Int64 // last measured round-trip, nanos
+	kaNext    atomic.Int64
+	keepAlive atomic.Pointer[playKeepAliveProbe]
+	rtt       atomic.Int64 // last measured round-trip, nanos
 	// busy counts packets currently being handled by the read loop. A
 	// slow handler (a big /tick step runs hundreds of ticks inline, as
 	// vanilla's does) leaves the client's queued replies unread, so the
@@ -539,6 +534,14 @@ type sendPkt struct {
 	future *chunkFuture
 }
 
+type playKeepAliveProbe struct {
+	id        int64
+	queued    time.Time
+	writing   atomic.Bool // an echo can arrive before the write returns
+	delivered chan struct{}
+	answered  chan struct{}
+}
+
 // loadedGraceTicks is how long the real server waits for a client's
 // Player Loaded packet before it stops gating that player's world
 // interactions. Measured on 26.2 by sending a use every 100ms from the
@@ -626,32 +629,6 @@ func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) 
 	sess.glideSim = [3]float64{x, y, z}
 	sess.posMu.Unlock()
 	sess.playerRecord.markStateDirty()
-}
-
-// markAlive records a client response for the timeout watchdog.
-func (sess *Session) markAlive() {
-	sess.lastAck.Store(time.Now().UnixNano())
-	sess.kaAwaitingSince.Store(0)
-}
-
-// keepAliveWritten records a completed network write. A response can arrive
-// before WritePacket returns, so that response must not be rearmed as pending.
-func (sess *Session) keepAliveWritten(started time.Time) {
-	ack := sess.lastAck.Load()
-	if ack >= started.UnixNano() {
-		return
-	}
-	written := time.Now().UnixNano()
-	if !sess.kaAwaitingSince.CompareAndSwap(0, written) {
-		return // later pings must not extend the first unanswered request
-	}
-	if sess.lastAck.Load() != ack {
-		sess.kaAwaitingSince.CompareAndSwap(written, 0)
-	}
-}
-
-func (sess *Session) lastAlive() time.Time {
-	return time.Unix(0, sess.lastAck.Load())
 }
 
 // handleConn runs handshake dispatch, then the phase state machine.

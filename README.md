@@ -494,7 +494,9 @@ have empty bodies to advance to the next protocol state.
 An invalid Known Packs reply triggers a Configuration Disconnect before
 registry data is sent.
 Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
-value. Keep Alive replies must echo an outstanding challenge.
+value. The server keeps one Play Keep Alive challenge outstanding at a time.
+By default it sends challenges 15 seconds apart and allows 15 seconds from
+delivery for the matching echo.
 
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their

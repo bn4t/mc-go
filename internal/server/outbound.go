@@ -188,9 +188,13 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	if err := sess.conn.SetWriteDeadline(started.Add(timeout)); err != nil {
 		return false
 	}
+	var probe *playKeepAliveProbe
 	if pkt.id == sess.ids().PlayKeepAliveCB && len(pkt.data) == 8 {
-		// The echo can arrive before WritePacket returns.
-		sess.kaWritingID.Store(int64(binary.BigEndian.Uint64(pkt.data)))
+		pending := sess.keepAlive.Load()
+		if pending != nil && pending.id == int64(binary.BigEndian.Uint64(pkt.data)) {
+			probe = pending
+			probe.writing.Store(true)
+		}
 	}
 	if err := sess.pw.WritePacket(pkt.id, pkt.data); err != nil {
 		if !sess.closing.Load() {
@@ -198,13 +202,13 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		}
 		return false
 	}
-	switch pkt.id {
-	case sess.ids().PlayDisconnect:
+	if pkt.id == sess.ids().PlayDisconnect {
 		// Play Disconnect ends the stream even if a producer queued more
 		// packets while the disconnect was being written.
 		return false
-	case sess.ids().PlayKeepAliveCB:
-		sess.keepAliveWritten(started)
+	}
+	if probe != nil {
+		close(probe.delivered)
 	}
 	return true
 }

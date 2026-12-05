@@ -87,21 +87,7 @@ func TestPlayKeepAliveWrongChallengeParity(t *testing.T) {
 			if err := peer.conn.SetDeadline(time.Now().Add(24 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
-			var challenge int64
-			for {
-				packet, err := peer.pr.ReadPacket()
-				if err != nil {
-					t.Fatalf("waiting for outstanding heartbeat: %v", err)
-				}
-				if packet.ID == server.IDPlayKeepAliveCB {
-					challenge, err = protocol.NewPacketReader(packet.Data).Long()
-					if err != nil {
-						t.Fatal(err)
-					}
-					break
-				}
-				answerLiveness(t, peer, packet)
-			}
+			challenge := readUntilFirstKeepAlive(t, peer)
 			var wrong protocol.Buffer
 			wrong.Long(^challenge)
 			if err := peer.pw.WritePacket(server.IDPlayKeepAliveSB, wrong.Bytes()); err != nil {
@@ -113,15 +99,105 @@ func TestPlayKeepAliveWrongChallengeParity(t *testing.T) {
 			packet := readUntil(t, target.address, peer, func(packet protocol.Packet) bool {
 				return packet.ID == server.IDPlayDisconnect
 			})
-			payload := bytes.NewReader(packet.Data)
-			root, err := nbt.ReadUnnamed(payload)
-			reason, _ := root.(map[string]any)
-			if err != nil || payload.Len() != 0 || reason["translate"] != "disconnect.timeout" {
-				t.Fatalf("want keepalive timeout component, got %#v, %v", root, err)
+			assertPlayKeepAliveTimeout(t, peer, packet)
+		})
+	}
+}
+
+func TestPlayKeepAlivePendingTimeoutParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := joinPlayOp(t, target.address, "KeepAliveIdle")
+			defer peer.conn.Close()
+			if err := peer.conn.SetDeadline(time.Now().Add(24 * time.Second)); err != nil {
+				t.Fatal(err)
 			}
-			if packet, err = peer.pr.ReadPacket(); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
-				t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
+			readUntilFirstKeepAlive(t, peer)
+			started := time.Now()
+			if err := peer.conn.SetDeadline(started.Add(22 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			// Keep the connection active with successful Play pings, while
+			// deliberately withholding the one Keep Alive echo.
+			done := make(chan struct{})
+			defer close(done)
+			var ping protocol.Buffer
+			ping.Long(1234)
+			go func() {
+				ticker := time.NewTicker(2 * time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-done:
+						return
+					case <-ticker.C:
+						if err := peer.pw.WritePacket(server.IDPlayPingRequestSB, ping.Bytes()); err != nil {
+							return
+						}
+					}
+				}
+			}()
+			pongs := 0
+			for {
+				packet, err := peer.pr.ReadPacket()
+				if err != nil {
+					t.Fatalf("waiting for keepalive timeout: %v", err)
+				}
+				switch packet.ID {
+				case server.IDPlayKeepAliveCB:
+					t.Fatal("received a second challenge before answering the first")
+				case server.IDPlayPongResponseCB:
+					if !bytes.Equal(packet.Data, ping.Bytes()) {
+						t.Fatalf("unexpected Play Pong body: %x", packet.Data)
+					}
+					pongs++
+				case server.IDPlayDisconnect:
+					if elapsed := time.Since(started); elapsed < 12*time.Second || pongs < 2 {
+						t.Fatalf("timed out after %v with %d successful Play pings", elapsed, pongs)
+					}
+					assertPlayKeepAliveTimeout(t, peer, packet)
+					return
+				default:
+					answerLiveness(t, peer, packet)
+				}
 			}
 		})
+	}
+}
+
+func readUntilFirstKeepAlive(t *testing.T, peer playSession) int64 {
+	t.Helper()
+	for {
+		packet, err := peer.pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for outstanding heartbeat: %v", err)
+		}
+		if packet.ID == server.IDPlayKeepAliveCB {
+			challenge, err := protocol.NewPacketReader(packet.Data).Long()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return challenge
+		}
+		answerLiveness(t, peer, packet)
+	}
+}
+
+func assertPlayKeepAliveTimeout(t *testing.T, peer playSession, packet protocol.Packet) {
+	t.Helper()
+	payload := bytes.NewReader(packet.Data)
+	root, err := nbt.ReadUnnamed(payload)
+	reason, _ := root.(map[string]any)
+	if err != nil || payload.Len() != 0 || reason["translate"] != "disconnect.timeout" {
+		t.Fatalf("want keepalive timeout component, got %#v, %v", root, err)
+	}
+	if packet, err := peer.pr.ReadPacket(); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
 	}
 }
