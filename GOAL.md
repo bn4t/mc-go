@@ -20598,3 +20598,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestStatusSampleParity` checks the initial anonymous profile, the named Play opt-in with the correct dashed UUID, and Play opt-out. The server-wide hidden sample, portable protocol smoke, both mc-go Play chunk-window profiles, client-information parsing, status counting, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The default listing boolean was checked in the official runtime's `ClientInformation.createDefault` with `javap`. The configuration test sends Client Information before Known Packs.
+
+## Slice — Client Information until the end of configuration (2026-12-05)
+
+- **Measured:** The official 26.2 server used a Client Information update sent after receiving Finish Configuration and before acknowledging it. The probe opted into listings before Known Packs, opted out immediately before the acknowledgment, and appeared anonymously after joining. Before the fix, mc-go exposed the named profile from the earlier packet.
+- **Implemented:** Apply Client Information throughout configuration, including while awaiting the final acknowledgment. Share settings storage with the Play handler and preserve Play's view-window update path.
+- **Pinned:** `TestLateConfigurationClientInformationParity` verifies the final setting on both servers. The early configuration and Play listing tests, Finish Configuration acknowledgment regression, 775/776 Play chunk windows, client settings unit test, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

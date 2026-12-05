@@ -53,6 +53,11 @@ func sendClientInformation(t *testing.T, pw *protocol.Writer) {
 
 func sendClientInformationVD(t *testing.T, pw *protocol.Writer, viewDist byte) {
 	t.Helper()
+	sendClientInformationPacket(t, pw, server.IDPlayClientInfoSB, viewDist, true)
+}
+
+func sendClientInformationPacket(t *testing.T, pw *protocol.Writer, id int32, viewDist byte, allowListing bool) {
+	t.Helper()
 	var b protocol.Buffer
 	b.String("en_us")
 	b.Byte(viewDist) // view distance
@@ -61,9 +66,9 @@ func sendClientInformationVD(t *testing.T, pw *protocol.Writer, viewDist byte) {
 	b.Byte(0x7F)     // skin parts: all
 	b.VarInt(1)      // main hand: right
 	b.Bool(false)    // text filtering
-	b.Bool(true)     // server listings allowed
-	b.VarInt(0)      // particle status: all
-	if err := pw.WritePacket(server.IDPlayClientInfoSB, b.Bytes()); err != nil {
+	b.Bool(allowListing)
+	b.VarInt(0) // particle status: all
+	if err := pw.WritePacket(id, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -274,19 +274,7 @@ func TestStatusSampleParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		sendInfo := func(id int32, allowListing bool) {
-			var info protocol.Buffer
-			info.String("en_US")
-			info.Byte(8)
-			info.VarInt(0) // chat mode: enabled
-			info.Bool(true)
-			info.Byte(0x7F)
-			info.VarInt(1)
-			info.Bool(false) // text filtering
-			info.Bool(allowListing)
-			info.VarInt(0) // particle status: all
-			if err := pw.WritePacket(id, info.Bytes()); err != nil {
-				t.Fatal(err)
-			}
+			sendClientInformationPacket(t, pw, id, 8, allowListing)
 		}
 		sendInfo(server.IDConfigClientInformation, false)
 		sendKnownPacks(t, pw, "99.9-test")
@@ -616,6 +604,56 @@ func TestHiddenStatusSampleParity(t *testing.T) {
 				}
 				if time.Now().After(deadline) {
 					t.Fatalf("status never reported one online player: %s", payload)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestLateConfigurationClientInformationParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "LateConfig")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, true)
+			sendKnownPacks(t, writer, "99.9-test")
+			for {
+				packet, err := reader.ReadPacket()
+				if err != nil {
+					t.Fatalf("waiting for Finish Configuration: %v", err)
+				}
+				if packet.ID == server.IDConfigFinish {
+					break
+				}
+			}
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, false)
+			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+				t.Fatal(err)
+			}
+			drainToJoinBlackbox(t, target.name, reader)
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				status := fetchStatus(t, target.address)
+				if status.Players.Online == 1 {
+					want := statusSampleJSON{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"}
+					if len(status.Players.Sample) != 1 || status.Players.Sample[0] != want {
+						t.Fatalf("want anonymous sample from the last configuration setting, got %+v", status.Players)
+					}
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("status never showed the joined player: %+v", status.Players)
 				}
 				time.Sleep(100 * time.Millisecond)
 			}

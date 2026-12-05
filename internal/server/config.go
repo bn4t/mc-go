@@ -103,9 +103,11 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 
 // handleConfig runs the Configuration stage in vanilla order:
 //  1. brand plugin message, feature flags, known packs selection
-//  2. read the client's Known Packs (and ignore other packets)
+//  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
 //  4. update tags, then Finish Configuration; wait for the ack -> Play
+//
+// Client Information can arrive at any point before the ack.
 func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendConfigBrand(sess); err != nil {
 		return
@@ -131,11 +133,7 @@ func (s *Server) handleConfig(sess *Session) {
 			}
 			goto registries
 		case sess.ids().ConfigClientInfo:
-			if info, ok := parseClientInfo(p.Data); ok {
-				sess.infoMu.Lock()
-				sess.info = info
-				sess.infoMu.Unlock()
-			}
+			sess.applyClientInfo(p.Data)
 		default:
 			// Ignore keep-alives, pongs, etc.
 		}
@@ -156,12 +154,15 @@ registries:
 		if err != nil {
 			return
 		}
-		if p.ID == sess.ids().ConfigFinishAck {
+		switch p.ID {
+		case sess.ids().ConfigClientInfo:
+			sess.applyClientInfo(p.Data)
+		case sess.ids().ConfigFinishAck:
 			if len(p.Data) != 0 {
 				return
 			}
-			break
+			s.handlePlay(sess)
+			return
 		}
 	}
-	s.handlePlay(sess)
 }

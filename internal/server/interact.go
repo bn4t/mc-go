@@ -891,6 +891,17 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 	}, true
 }
 
+func (sess *Session) applyClientInfo(data []byte) bool {
+	info, ok := parseClientInfo(data)
+	if !ok {
+		return false
+	}
+	sess.infoMu.Lock()
+	sess.info = info
+	sess.infoMu.Unlock()
+	return true
+}
+
 // handleClientInfo stores the client's settings packet.
 //
 // A view distance that changes mid-game widens or narrows the window the
@@ -901,15 +912,8 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 // where the default window is 49), and asking for a smaller distance
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
-	info, ok := parseClientInfo(p.Data)
-	if !ok {
-		return
-	}
 	before := sess.viewRadius(s.ViewDistance)
-	sess.infoMu.Lock()
-	sess.info = info
-	sess.infoMu.Unlock()
-	if sess.viewRadius(s.ViewDistance) == before || sess.state.Load() != StatePlay {
+	if !sess.applyClientInfo(p.Data) || sess.state.Load() != StatePlay || sess.viewRadius(s.ViewDistance) == before {
 		return
 	}
 	x, _, z, _, _, _ := sess.Pos()
