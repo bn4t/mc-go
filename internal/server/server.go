@@ -100,6 +100,7 @@ type Server struct {
 
 	resourcePack  resourcePackSettings
 	codeOfConduct conductTexts
+	bugReportLink string
 
 	// DisableStatus closes Java status connections without replying.
 	DisableStatus bool

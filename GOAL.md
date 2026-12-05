@@ -36,7 +36,7 @@ Mojang server over the wire.
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
 - [~] Configuration: known packs, feature flags, registry data, tags,
-      keepalives, code-of-conduct acceptance, and resource pack negotiation.
+      keepalives, server links, code-of-conduct acceptance, and resource packs.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: all 256 inventory rows
       match the official report, and all 69 serverbound play IDs have routes
@@ -20687,3 +20687,11 @@ Evidence: live TCP packets and factual inspection of official 26.2 resource-pack
 - **Pinned:** `TestConfigurationCodeOfConductParity` checks locale selection, line and formatting normalization, English fallback, the heartbeat barrier, Play Login, and malformed-acceptance closure against the official server. The out-of-directory file test, resource-pack, portable conformance, handshake, packet IDs, build, and vet checks passed.
 
 Evidence: live TCP packets and factual inspection of the official 26.2 locale fallback, text normalization, and packet codec with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — configured bug-report server link (2026-12-05)
+
+- **Measured:** The official 26.2 server sent one built-in bug-report Server Links entry immediately after the brand and before feature flags. It preserved the configured HTTPS URI's case, escapes, query, and fragment. With an FTP URI it omitted the packet and proceeded through Play Login. mc-go previously omitted the valid link.
+- **Implemented:** Read `bug-report-link` from server properties, accept HTTP and HTTPS URIs, and advertise the typed link in Configuration.
+- **Pinned:** `TestConfigurationServerLinksParity` checks packet placement, type and exact URI, omission for an unsupported scheme, and successful login for both configurations. Packet shapes, portable 776 smoke checks, packet ID tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The scripted client checked the advertisement without opening the link.

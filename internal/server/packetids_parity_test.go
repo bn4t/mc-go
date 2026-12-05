@@ -91,6 +91,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "clientbound", "disconnect", IDConfigDisconnect},
 		{"configuration", "clientbound", "resource_pack_push", IDConfigResourcePackPush},
 		{"configuration", "clientbound", "code_of_conduct", IDConfigCodeOfConduct},
+		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
 		{"configuration", "clientbound", "finish_configuration", IDConfigFinish},
 		{"configuration", "clientbound", "keep_alive", IDConfigKeepAliveCB},
 		{"configuration", "clientbound", "registry_data", IDConfigRegistryData},

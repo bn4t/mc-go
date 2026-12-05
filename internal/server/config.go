@@ -2,7 +2,10 @@ package server
 
 import (
 	"errors"
+	"net/url"
+	"strings"
 	"time"
+	"unicode"
 
 	"mc-go/internal/protocol"
 )
@@ -78,6 +81,28 @@ func (s *Server) sendConfigBrand(sess *Session) error {
 	return sess.write(sess.ids().ConfigPluginMessageCB, b.Bytes())
 }
 
+func parseBugReportLink(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		strings.IndexFunc(value, unicode.IsSpace) >= 0 || javaStringLength(value) > protocol.MaxStringLen {
+		return ""
+	}
+	return value
+}
+
+func (s *Server) sendConfigServerLinks(sess *Session) error {
+	if s.bugReportLink == "" {
+		return nil
+	}
+	var body protocol.Buffer
+	body.VarInt(1)
+	body.Bool(true) // built-in link type
+	body.VarInt(0)  // bug report
+	body.VarInt(int32(len(s.bugReportLink)))
+	body.Raw([]byte(s.bugReportLink))
+	return sess.write(sess.ids().ConfigServerLinks, body.Bytes())
+}
+
 // sendFeatureFlags sends the enabled feature flags. Vanilla enables
 // minecraft:vanilla on a normal server.
 func (s *Server) sendFeatureFlags(sess *Session) error {
@@ -104,7 +129,7 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 }
 
 // handleConfig runs the Configuration stage in vanilla order:
-//  1. brand plugin message, feature flags, known packs selection
+//  1. brand plugin message, optional server links, feature flags, known packs
 //  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
 //  4. update tags, then run the configured conduct and resource-pack tasks
@@ -119,6 +144,9 @@ func (s *Server) handleConfig(sess *Session) {
 
 func (s *Server) prepareConfiguration(sess *Session) bool {
 	if err := s.sendConfigBrand(sess); err != nil {
+		return false
+	}
+	if err := s.sendConfigServerLinks(sess); err != nil {
 		return false
 	}
 	if err := s.sendFeatureFlags(sess); err != nil {

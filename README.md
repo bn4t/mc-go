@@ -374,6 +374,8 @@ Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,
 then the first available file in filename order.
+Set `bug-report-link` to an HTTP or HTTPS URL to include a bug-report entry
+in the client's Server Links menu.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
 In a visible sample, players who disable Allow Server Listings appear as
