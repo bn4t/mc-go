@@ -639,8 +639,13 @@ func sendChat(t *testing.T, pw *protocol.Writer, id int32, text string) {
 	t.Helper()
 	var b protocol.Buffer
 	b.String(text)
-	b.Long(0) // timestamp placeholder; server reads the head only
-	b.Long(0) // salt placeholder
+	if id == IDPlayChatMessageSB {
+		b.Long(0)
+		b.Long(0)
+		b.Bool(false)
+		b.VarInt(0)
+		b.Raw([]byte{0, 0, 0, 0})
+	}
 	if err := pw.WritePacket(id, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}

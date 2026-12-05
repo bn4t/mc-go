@@ -325,25 +325,6 @@ func TestMovementParity(t *testing.T) {
 	}
 }
 
-// sendFullChat writes a 776-shape chat packet: message, timestamp,
-// salt, no signature, zero message count, empty 20-bit acknowledge
-// set, zero checksum. Matches the vanilla protocol docs for Chat
-// Message (serverbound).
-func sendFullChat(t *testing.T, pw *protocol.Writer, id int32, text string) {
-	t.Helper()
-	var b protocol.Buffer
-	b.String(text)
-	b.Long(1)              // timestamp (ms since epoch)
-	b.Long(0)              // salt
-	b.Bool(false)          // signature: absent
-	b.VarInt(0)            // message count: no signed messages seen
-	b.Raw(make([]byte, 3)) // acknowledged Fixed BitSet (20)
-	b.Byte(0)              // checksum
-	if err := pw.WritePacket(id, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func drainToJoin(t *testing.T, tag string, pr *protocol.Reader) {
 	t.Helper()
 	for i := 0; i < 400; i++ {
@@ -359,9 +340,7 @@ func drainToJoin(t *testing.T, tag string, pr *protocol.Reader) {
 }
 
 // TestChatParity connects a chatter and a listener to each server and
-// requires the listener to receive the message bytes. This proves
-// delivery behavior without pinning packet IDs: mc-go relays via
-// System Chat, vanilla via signed Player Chat (see chat.go).
+// requires the listener to receive the text in a Player Chat packet.
 func TestChatParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
@@ -377,7 +356,9 @@ func TestChatParity(t *testing.T) {
 			defer cb.Close()
 			drainToJoin(t, tc.tag+"-b", prb)
 			const marker = "blackbox-hello-42"
-			sendFullChat(t, pwa, server.IDPlayChatMessageSB, marker)
+			if err := pwa.WritePacket(server.IDPlayChatMessageSB, unsignedChatBody(marker)); err != nil {
+				t.Fatal(err)
+			}
 			_ = cb.SetDeadline(time.Now().Add(6 * time.Second))
 			for {
 				p, err := prb.ReadPacket()

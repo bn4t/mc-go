@@ -27,62 +27,85 @@ func textComponentContent(text string) []byte {
 // ChatMessage is published on TopicChat for plugins.
 type ChatMessage = event.ChatMessage
 
-// handleChat processes a chat or chat-command packet. Only the leading
-// message string is parsed; trailing signature/timestamp fields vary by
-// version and are ignored (framing is length-prefixed, so skipping the
-// tail is safe). Slash messages run plugin commands; anything else is
-// broadcast. Vanilla relays as signed Player Chat; we use System Chat
-// until the signing milestone.
-func (s *Server) handleChat(sess *Session, p protocol.Packet, command bool) {
+func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
-	if err != nil || text == "" {
-		return
+	if sess.ver.Protocol == ProtocolVersion {
+		if err != nil || len(text) > 3*256 || javaStringLength(text) > 256 || !validChatMessageTail(r) {
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Message"))
+			return
+		}
+		if strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' }) {
+			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+			return
+		}
+	} else {
+		if err != nil {
+			return
+		}
+		if len(text) > 256 {
+			text = text[:256]
+		}
 	}
-	// Chat text is capped at 256 chars client-side, but the Chat Command
-	// packet's command field reads a longer string (vanilla's codec cap
-	// is the packet string limit, not the chat one) — long setblock/give
-	// lines must not be cut mid-NBT.
-	if !command && len(text) > 256 {
-		text = text[:256]
+	s.handleChatText(sess, text, false)
+}
+
+// validChatMessageTail checks the framing of the signed-message fields.
+// Validation of keys, signatures and acknowledgement state is separate.
+func validChatMessageTail(r *protocol.PacketReader) bool {
+	if _, err := r.Read(16); err != nil { // timestamp and salt
+		return false
+	}
+	hasSignature, err := r.Byte()
+	if err != nil {
+		return false
+	}
+	if hasSignature != 0 {
+		if _, err := r.Read(256); err != nil {
+			return false
+		}
+	}
+	if _, err := r.VarInt(); err != nil { // last-seen message offset
+		return false
+	}
+	return r.Remaining() == 4 // three acknowledgement bytes and checksum
+}
+
+func (s *Server) handleChatText(sess *Session, text string, command bool) {
+	legacyChat := sess.ver.Protocol != ProtocolVersion
+	if text == "" && (command || legacyChat) {
+		return
 	}
 	name := sess.getName()
 	if s.bus != nil {
 		s.bus.Publish(event.TopicChat, ChatMessage{Name: name, Text: text, Command: command})
 	}
-	if command {
-		text = "/" + text
-	}
-	if strings.HasPrefix(text, "/") {
-		fields := splitCommandArgs(text[1:])
-		if len(fields) == 0 {
-			return
-		}
-		// The real server echoes the input it was given in the context
-		// message that follows a failed parse, and marks the cursor by
-		// position within it — including any trailing or doubled
-		// whitespace.
-		input := text[1:]
-		r, ok := s.runCommand(name, fields[0], fields[1:])
-		if !ok {
-			// The command name itself is unknown, so the parse never got
-			// past the start of the input.
-			r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
-		}
-		// send_command_feedback gates every message a command emits —
-		// replies and parse-error context alike.
-		if s.gameRuleBool("minecraft:send_command_feedback") {
-			s.sendReply(sess, r)
-			if r.fail != nil {
-				s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
-			}
-		}
+	if !command && (!legacyChat || !strings.HasPrefix(text, "/")) {
+		s.broadcastPlayerChat(sess, text)
 		return
 	}
-	s.broadcastPlayerChat(sess, text)
+	// Preserve the input for vanilla's parse-error context and cursor.
+	input := text
+	if !command {
+		input = text[1:]
+	}
+	fields := splitCommandArgs(input)
+	if len(fields) == 0 {
+		return
+	}
+	r, ok := s.runCommand(name, fields[0], fields[1:])
+	if !ok {
+		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
+	}
+	if s.gameRuleBool("minecraft:send_command_feedback") {
+		s.sendReply(sess, r)
+		if r.fail != nil {
+			s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
+		}
+	}
 }
 
-// sendPlayerChat relays one player's chat message with the vanilla
+// broadcastPlayerChat relays one player's chat message with the vanilla
 // Player Chat Message packet: unsigned content, no signature, the chat
 // type from the synced registry, and per-sender/global ordering
 // indices. Fallback is System Chat when the chat_type registry is not

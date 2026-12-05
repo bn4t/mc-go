@@ -509,6 +509,9 @@ When a 26.2 client echoes the advertised core pack exactly, the server
 sends built-in registry entry names in wire order and the client supplies
 their data from its local core pack. Server-authored registry overrides
 still carry their data in the packet. Other valid replies receive full registry data.
+On protocol 776, mc-go validates Play Chat Message framing and limits
+the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
+relayed as chat. The dedicated Chat Command packet carries commands.
 Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
 value. The server keeps one Play Keep Alive challenge outstanding at a time.
 By default it sends challenges 15 seconds apart and allows 15 seconds from

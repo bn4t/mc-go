@@ -41,7 +41,7 @@ func init() {
 		IDPlayChatAckSB:           (*Server).handleChatAck,
 		IDPlayChatCommandSB:       (*Server).routeChatCommand,
 		IDPlayChatCommandSignedSB: (*Server).routeChatCommandSigned,
-		IDPlayChatMessageSB:       (*Server).routeChatMessage,
+		IDPlayChatMessageSB:       (*Server).handleChatMessage,
 		IDPlayChatSessionUpdateSB: (*Server).handleChatSessionUpdate,
 
 		IDPlayChunkBatchRecvSB:            (*Server).handleChunkBatchReceived,
@@ -159,14 +159,12 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 	}
 }
 
-// routeChatMessage is Player Chat (unsigned, 0x09).
-func (s *Server) routeChatMessage(sess *Session, p protocol.Packet) {
-	s.handleChat(sess, p, false)
-}
-
 // routeChatCommand is the unsigned Chat Command (0x07).
 func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
-	s.handleChat(sess, p, true)
+	text, err := protocol.NewPacketReader(p.Data).String()
+	if err == nil {
+		s.handleChatText(sess, text, true)
+	}
 }
 
 // routePlayerAction runs the survival action extras first (drop/swap)

@@ -20723,3 +20723,11 @@ Evidence: two short Go 1.27.3 Linux amd64 benchmark samples with two logical pro
 - **Pinned:** `TestFrameLengthPrefixParity` covers zero, the maximum legal prefix, and an overwide prefix against both servers. `TestPacketFrameSizeLimits` covers accepted and rejected sizes for plaintext, compressed streams, and raw packets after compression negotiation. `TestWireReadInflatedFrameAboveEncodedLimit` covers the portable runner. All eight 776 portable conformance scenarios passed with compression threshold zero.
 
 Evidence: TCP observations and numeric limits from `Varint21FrameDecoder`, `Varint21LengthFieldPrepender`, and `CompressionEncoder` in the official 26.2 runtime, SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — 26.2 Chat Message framing and text (2026-12-05)
+
+- **Measured:** The official 26.2 server relayed 256 UTF-16 code units of non-ASCII text intact. It sent a Play Disconnect for an oversized message, missing checksum byte, or trailing byte. Newline and the section sign produced the illegal-chat-characters translation. An empty message and a message beginning with a slash both arrived in unsigned Player Chat packets. Before the change, mc-go truncated valid Unicode, relayed malformed messages, and did not relay the last two cases.
+- **Implemented:** Apply the 776 chat string bounds and check the timestamp, salt, optional 256-byte signature, and acknowledgement field framing before processing the message. Send the matching disconnect categories for malformed text or packet bodies. Treat the 776 Chat Message payload as text, with command dispatch through the command packets.
+- **Pinned:** `TestChatMessageWireParity` checks the decoded chat text, typed disconnects, and connection closure against the official server. `TestChatParity` verifies delivery to another client as Player Chat. Signature trust and the semantics of the last-seen acknowledgement remain open.
+
+Evidence: the checksum-verified unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined in offline mode with compression threshold zero, sent Chat Message, and displayed the returned unsigned Player Chat message. The wire differential used the official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
