@@ -138,7 +138,7 @@ func (s *Server) handleKeepAliveReply(sess *Session, data []byte, phase int32) b
 		s.disconnectKeepAlive(sess, phase, translatable("disconnect.timeout"))
 		return false
 	}
-	sess.rtt.Store(time.Since(probe.queued).Nanoseconds())
+	sess.recordKeepAliveRoundTrip(time.Since(probe.queued))
 	close(probe.answered)
 	if phase == StatePlay {
 		s.broadcastPlayerLatency(sess)

@@ -20654,3 +20654,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestFinishConfigurationTimeoutParity` checks timed closure with a late Client Information packet on both endpoints. The writer test holds delivery, then proves that a valid acknowledgment clears the deadline for the next read. Malformed acknowledgment, late Client Information, Configuration heartbeat, portable conformance, 775/776 Play windows, focused race tests, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — smoothed latency in Player Info (2026-12-05)
+
+- **Measured:** With an 800 ms delayed first Keep Alive echo, the official 26.2 server advertised a fractional latency in Player Info, while mc-go advertised the full 800 ms. The official runtime uses integer milliseconds and computes `(3*previous+sample)/4`. Player Info entries read that smoothed value.
+- **Implemented:** Keep the advertised latency separate from the raw round trip consumed by movement and runtime APIs. Publish the smoothed value in latency updates and initial Java player list entries.
+- **Pinned:** `TestPlayKeepAliveLatencySmoothingParity` verifies the delayed echo on both endpoints. The deterministic unit check covers successive samples and preserves the raw round trip. The mc-go latency fan-out, Configuration Keep Alive, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official runtime's keepalive arithmetic and Player Info entry fields with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The existing latency broadcast cadence still differs from vanilla.

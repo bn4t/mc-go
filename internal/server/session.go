@@ -45,10 +45,11 @@ type Session struct {
 	profile *javaProfile
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
-	// Keep-alive bookkeeping (play stage only).
-	kaNext    atomic.Int64
-	keepAlive atomic.Pointer[keepAliveProbe]
-	rtt       atomic.Int64 // last measured round-trip, nanos
+	// Keep-alive bookkeeping for configuration and play.
+	kaNext       atomic.Int64
+	keepAlive    atomic.Pointer[keepAliveProbe]
+	rtt          atomic.Int64 // last measured round-trip, nanos
+	tabLatencyMS atomic.Int32
 	// busy counts packets currently being handled by the read loop. A
 	// slow handler (a big /tick step runs hundreds of ticks inline, as
 	// vanilla's does) leaves the client's queued replies unread, so the
@@ -607,6 +608,12 @@ func (sess *Session) ids() ProtoIDs { return sess.ver.IDs }
 // Anticheat plugins use it to excuse laggy clients.
 func (sess *Session) latency() time.Duration {
 	return time.Duration(sess.rtt.Load())
+}
+
+func (sess *Session) recordKeepAliveRoundTrip(rtt time.Duration) {
+	sess.rtt.Store(rtt.Nanoseconds())
+	// The latency in Player Info weights the previous value three to one.
+	sess.tabLatencyMS.Store(int32((3*int64(sess.tabLatencyMS.Load()) + rtt.Milliseconds()) / 4))
 }
 
 // hasChunk reports whether the session is tracking column (cx,cz), the

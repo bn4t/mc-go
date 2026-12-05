@@ -247,3 +247,40 @@ func TestConfigurationKeepAliveParity(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayKeepAliveLatencySmoothingParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	const name = "LatencyWire"
+	const hold = 800 * time.Millisecond
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := joinPlayOp(t, target.address, name)
+			defer peer.conn.Close()
+			if err := peer.conn.SetDeadline(time.Now().Add(40 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			challenge := readUntilFirstKeepAlive(t, peer)
+			time.Sleep(hold)
+			var echo protocol.Buffer
+			echo.Long(challenge)
+			if err := peer.pw.WritePacket(server.IDPlayKeepAliveSB, echo.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			uuid := offlineUUIDBlackbox(name)
+			packet := readUntil(t, target.address, peer, func(packet protocol.Packet) bool {
+				id, ms, ok := latencyRow(packet)
+				return ok && id == uuid && ms > 0
+			})
+			_, ms, _ := latencyRow(packet)
+			// The first sample contributes one quarter of the delayed
+			// round trip. Allow for socket and JVM scheduling jitter.
+			if ms < 130 || ms > 420 {
+				t.Fatalf("latency = %d ms after an %v controlled delay, want a smoothed sample", ms, hold)
+			}
+		})
+	}
+}

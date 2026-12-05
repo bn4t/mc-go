@@ -167,7 +167,7 @@ func TestLatencyBroadcast(t *testing.T) {
 
 	alice := s.findSessionByName("Alice")
 	bob := s.findSessionByName("Bob")
-	alice.rtt.Store(int64(42 * time.Millisecond))
+	alice.recordKeepAliveRoundTrip(168 * time.Millisecond)
 	s.broadcastPlayerLatency(alice)
 
 	// Both Alice and Bob receive the update-latency row.
@@ -205,4 +205,20 @@ func TestLatencyBroadcast(t *testing.T) {
 	check(prb)
 	check(pra)
 	_ = bob
+}
+
+func TestPlayerInfoLatencySmoothingPreservesRoundTrip(t *testing.T) {
+	var sess Session
+	sess.recordKeepAliveRoundTrip(time.Second)
+	if got := selfEntry(&sess).latency; got != 250 {
+		t.Fatalf("initial latency = %d ms, want 250", got)
+	}
+	const second = 401*time.Millisecond + 900*time.Microsecond
+	sess.recordKeepAliveRoundTrip(second)
+	if got := selfEntry(&sess).latency; got != 287 {
+		t.Fatalf("smoothed latency = %d ms, want 287", got)
+	}
+	if got := sess.latency(); got != second {
+		t.Fatalf("raw round trip = %v, want %v", got, second)
+	}
 }

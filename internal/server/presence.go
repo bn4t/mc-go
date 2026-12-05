@@ -1,10 +1,6 @@
 package server
 
-import (
-	"time"
-
-	"mc-go/internal/protocol"
-)
+import "mc-go/internal/protocol"
 
 // Tab-list action bits, clean-room from the public 26.1.2 spec:
 // enum order ADD_PLAYER, INITIALIZE_CHAT, UPDATE_GAME_MODE,
@@ -104,14 +100,9 @@ func (s *Server) broadcastPlayerLatency(sess *Session) {
 	if sess.state.Load() != StatePlay {
 		return
 	}
-	rtt := sess.latency()
-	ms := int32(rtt / time.Millisecond)
-	if ms < 0 {
-		ms = 0
-	}
 	body := encodePlayerInfoLatency([]playerEntry{{
 		uuid:    sess.getUUID(),
-		latency: ms,
+		latency: sess.tabLatencyMS.Load(),
 	}})
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
@@ -141,7 +132,7 @@ func selfEntry(sess *Session) playerEntry {
 		name:     sess.getName(),
 		gamemode: 1, // creative, matching Join Game
 		listed:   true,
-		latency:  0,
+		latency:  sess.tabLatencyMS.Load(),
 	}
 }
 

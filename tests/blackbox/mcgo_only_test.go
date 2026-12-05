@@ -1103,7 +1103,7 @@ func TestMcGoOnlyLatencyUpdate(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-			} else if u, ok := latencyRow(p); ok {
+			} else if u, _, ok := latencyRow(p); ok {
 				if u != aliceUUID {
 					t.Fatalf("alice latency uuid = %x, want %x", u, aliceUUID)
 				}
@@ -1111,7 +1111,7 @@ func TestMcGoOnlyLatencyUpdate(t *testing.T) {
 			}
 		}
 		if p, ok := readWithin(prb, 100*time.Millisecond); ok {
-			if u, ok := latencyRow(p); ok {
+			if u, _, ok := latencyRow(p); ok {
 				if u != aliceUUID {
 					t.Fatalf("bob latency uuid = %x, want %x", u, aliceUUID)
 				}
@@ -1133,26 +1133,24 @@ func readWithin(pr *protocol.Reader, d time.Duration) (protocol.Packet, bool) {
 }
 
 // latencyRow reports whether p is an update-latency Player Info Update
-// and returns its subject UUID.
-func latencyRow(p protocol.Packet) ([16]byte, bool) {
+// and returns its subject UUID and latency in milliseconds.
+func latencyRow(p protocol.Packet) ([16]byte, int32, bool) {
 	if p.ID != server.IDPlayPlayerInfoUpdate {
-		return [16]byte{}, false
+		return [16]byte{}, 0, false
 	}
 	r := protocol.NewPacketReader(p.Data)
 	act, err := r.Byte()
 	if err != nil || act != 0x10 {
-		return [16]byte{}, false
+		return [16]byte{}, 0, false
 	}
 	n, err := r.VarInt()
 	if err != nil || n != 1 {
-		return [16]byte{}, false
+		return [16]byte{}, 0, false
 	}
 	u, err := r.UUID()
 	if err != nil {
-		return [16]byte{}, false
+		return [16]byte{}, 0, false
 	}
-	if _, err := r.VarInt(); err != nil {
-		return [16]byte{}, false
-	}
-	return u, true
+	ms, err := r.VarInt()
+	return u, ms, err == nil && r.Remaining() == 0
 }
