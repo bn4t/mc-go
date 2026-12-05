@@ -30,6 +30,38 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		return m.ProtocolID, true
 	}
 
+	t.Run("complete inventory", func(t *testing.T) {
+		seen := make(map[[3]string]bool, len(officialPackets))
+		for _, packet := range officialPackets {
+			key := [3]string{packet.State, packet.Dir, "minecraft:" + packet.Name}
+			if seen[key] {
+				t.Errorf("duplicate inventory row for %v", key)
+			}
+			seen[key] = true
+			want, ok := lookup(packet.State, packet.Dir, packet.Name)
+			if !ok {
+				t.Errorf("inventory packet %v missing from official report", key)
+			} else if packet.ID != want {
+				t.Errorf("inventory packet %v = %#x, official report says %#x", key, packet.ID, want)
+			}
+		}
+		reportCount := 0
+		for state, directions := range doc {
+			for direction, packets := range directions {
+				for name := range packets {
+					reportCount++
+					key := [3]string{state, direction, name}
+					if !seen[key] {
+						t.Errorf("official packet %v missing from inventory", key)
+					}
+				}
+			}
+		}
+		if reportCount != 256 {
+			t.Errorf("expected 256 protocol 776 packet rows, report has %d", reportCount)
+		}
+	})
+
 	cases := []struct {
 		state, dir, name string
 		got              int32

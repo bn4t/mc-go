@@ -37,7 +37,9 @@ Mojang server over the wire.
 - [x] Login (offline), compression
 - [~] Configuration: known packs, feature flags, registry data, tags
 - [~] Play join burst
-- [~] Full packet ID + shape coverage for all states: no play route remains
+- [~] Full packet ID + shape coverage for all states: all 256 inventory rows
+      match the official report, and all 69 serverbound play IDs have routes
+      in the admitted 776 profile. No play route remains
       explicitly assigned to ignoreServerbound. Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -20514,3 +20516,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestLoginStartBodyParity` checks the uncompressed disconnect ID, component structure, and EOF. `TestLoginAcknowledgedBodyParity` and the seven declared portable 776 smoke checks passed on both servers. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — complete protocol 776 packet ID inventory (2026-12-05)
+
+- **Measured:** The official 26.2 packet report has 256 rows across handshake, status, login, configuration, and play. The generated inventory agrees on all state, direction, name, and ID values. The admitted profile dispatches all 69 serverbound play IDs.
+- **Implemented:** Compare the full generated inventory against the checked-in report, including missing, unexpected, duplicate, and mismatched rows. Run the play routing and deliberate-ignore checks against the admitted profile.
+- **Pinned:** Inventory and route tests, portable conformance package and CLI tests, and build passed. A temporary Go overlay omitted Login Cookie Request and the inventory test identified the missing row. This slice changes test coverage, with no runtime wire change.
+
+Evidence: official data-generator packet report `internal/server/testdata/packets-776.json`, SHA-256 `02ab88951f242b28cc91e77c9f05815982b155ce8ab8b93af54aab48f4d4cb57`, verified with Go 1.27.3. Payload schemas, wire exchanges, and unmodified-client verification remain separate goal criteria.

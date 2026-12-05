@@ -10,11 +10,13 @@ import (
 
 // TestServerboundPlayCoverage pins the routing table against the
 // vanilla server's own packet report: every serverbound play packet in
-// protocol 776 must have exactly one route, and no route may exist for
-// an id the report does not contain. This is the machine-checked form
-// of the goal's "no ignored packets" rule — a packet can only be
-// dropped deliberately, by being routed to ignoreServerbound.
+// protocol 776 must have exactly one route in the admitted profile,
+// and no route may exist for an id the report does not contain.
 func TestServerboundPlayCoverage(t *testing.T) {
+	profile, ok := javaProfileFor(776)
+	if !ok || !profile.admitted {
+		t.Fatal("protocol 776 profile is not admitted")
+	}
 	want := officialIDs(PacketStatePlay, PacketDirServerbound)
 	seen := map[int32]bool{}
 	for _, id := range want {
@@ -25,11 +27,11 @@ func TestServerboundPlayCoverage(t *testing.T) {
 	}
 	var missing, extra []int32
 	for id := range seen {
-		if _, ok := playServerbound[id]; !ok {
+		if handler, ok := profile.playHandler(id); !ok || handler == nil {
 			missing = append(missing, id)
 		}
 	}
-	for id := range playServerbound {
+	for id := range profile.routes {
 		if !seen[id] {
 			extra = append(extra, id)
 		}
@@ -53,13 +55,20 @@ func TestServerboundPlayCoverage(t *testing.T) {
 // check is textual, but it keeps the "vanilla ignores this too" claims
 // from being asserted silently.
 func TestIgnoreServerboundIsDeliberate(t *testing.T) {
+	profile, ok := javaProfileFor(776)
+	if !ok || !profile.admitted {
+		t.Fatal("protocol 776 profile is not admitted")
+	}
 	// The ids routed to ignoreServerbound, by official name. Keeping
 	// the list explicit means adding a new no-op route requires a
 	// deliberate edit here as well.
-	wantIgnored := []string{
-	}
+	wantIgnored := []string{}
 	got := map[string]bool{}
-	for id, h := range playServerbound {
+	for id, h := range profile.routes {
+		if h == nil {
+			t.Errorf("nil handler for serverbound packet %#x", id)
+			continue
+		}
 		if methodName(h) != "ignoreServerbound" {
 			continue
 		}

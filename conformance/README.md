@@ -11,6 +11,11 @@ public [Java protocol reference](https://minecraft.wiki/w/Java_Edition_protocol)
 is additional format context. mc-go admits both measured profiles against the
 same world; admission does not establish complete older-version gameplay parity.
 
+The server's packet inventory is checked separately against all 256 rows in
+the official protocol 776 report. The admitted profile has a route for each of
+the 69 serverbound Play packets. The scenarios below describe which wire
+payloads and exchanges the portable runner exercises.
+
 ```sh
 go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565
 go run ./cmd/mc-conformance -config conformance/endpoint.example.json -output report.json
