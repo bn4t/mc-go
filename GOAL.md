@@ -20482,3 +20482,11 @@ Native source is official Minecraft Java Edition 26.2/protocol 776, extracted ru
 - **Pinned:** `TestStatusRequestSequenceParity` verifies all three closures against both endpoints. `TestStatusParity`, `TestPingEchoParity`, and the seven declared portable 776 smoke checks passed. The build, vet, and tagged test compilation passed.
 
 Evidence: live TCP packets using the existing scripted Go client with Go 1.27.3 and Temurin 25.0.5+8. The official 26.2 server bundle matched SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers status only; the portable smoke run did not declare the Play chunk-window scenario.
+
+## Slice — Login Acknowledged frame shape (2026-12-05)
+
+- **Measured:** After compressed Login Success, the official 26.2 server closed the connection without sending any configuration packet when Login Acknowledged carried one extra byte. mc-go began configuration and sent its brand payload.
+- **Implemented:** Require an empty Login Acknowledged body before entering configuration.
+- **Pinned:** `TestLoginAcknowledgedBodyParity` reproduced the difference before the fix and passed against both servers afterward. `TestLoginSuccessUUIDParity` and the seven declared portable 776 smoke checks also passed on both servers, including normal configuration and Play Login. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

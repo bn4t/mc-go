@@ -329,3 +329,26 @@ func TestStatusSampleParity(t *testing.T) {
 		t.Fatalf("uuid not dashed: %q", mID)
 	}
 }
+
+func TestLoginAcknowledgedBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "LoginAckWire")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, []byte{0}); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close before configuration, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}

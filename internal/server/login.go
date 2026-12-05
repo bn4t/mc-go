@@ -124,7 +124,7 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 
 	ack, err := sess.pr.ReadPacket()
-	if err != nil || ack.ID != IDLoginAcknowledged {
+	if err != nil || ack.ID != IDLoginAcknowledged || len(ack.Data) != 0 {
 		return
 	}
 	sess.state.Store(StateConfiguration)
