@@ -120,8 +120,8 @@ func init() {
 // The coverage test tracks this list so omissions remain visible.
 func (s *Server) ignoreServerbound(sess *Session, p protocol.Packet) {}
 
-// routeKeepAlive consumes the client's keep-alive echo and feeds the
-// timeout watchdog and tab-list latency sync.
+// routeKeepAlive consumes the client's echo for the timeout watchdog
+// and records its round trip.
 func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
 	s.handleKeepAliveReply(sess, p.Data, StatePlay)
 }
@@ -140,9 +140,6 @@ func (s *Server) handleKeepAliveReply(sess *Session, data []byte, phase int32) b
 	}
 	sess.recordKeepAliveRoundTrip(time.Since(probe.queued))
 	close(probe.answered)
-	if phase == StatePlay {
-		s.broadcastPlayerLatency(sess)
-	}
 	return true
 }
 

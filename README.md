@@ -498,7 +498,8 @@ value. The server keeps one Play Keep Alive challenge outstanding at a time.
 By default it sends challenges 15 seconds apart and allows 15 seconds from
 delivery for the matching echo.
 The latency shown in the player list weights the previous value three to one
-against the latest keepalive round trip.
+against the latest keepalive round trip. The server broadcasts the player
+list's latency entries together every 601 server ticks.
 Configuration uses the same heartbeat while waiting for the client's Known
 Packs reply. After it sends Finish Configuration, the server gives the
 client 15 seconds to acknowledge it before closing the connection.

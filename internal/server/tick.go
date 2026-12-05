@@ -615,6 +615,7 @@ func (s *Server) gameTickOwned() {
 	s.chunkTickStep()
 	// GameTestTicker advances once per world tick, after level work.
 	s.testInstanceTickStep()
+	s.playerLatencyTickOwned()
 
 	if s.bus != nil {
 		s.bus.Publish(event.TopicTick, s.TickCount())
@@ -783,6 +784,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						// The frozen 5ms command poll is not an entity tick.
 						if playerTickDue {
 							s.playerFluidTickStep()
+							s.playerLatencyTickOwned()
 						}
 						// ServerLevel.tick runs chunkSource.tick whether or
 						// not the tick rate manager runs normally: the

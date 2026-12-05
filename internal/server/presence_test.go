@@ -155,56 +155,68 @@ func TestPlayerInfoRemoveOnLeave(t *testing.T) {
 
 func TestLatencyBroadcast(t *testing.T) {
 	s := New("unused")
+	cz, prz, _ := joinPlay(t, s, "Zoe")
+	defer cz.Close()
+	drainJoinBurst(t, prz)
+	drainToQuiet(t, prz)
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
 	drainJoinBurst(t, pra)
+	waitPlayerInfo(t, pra, "Zoe")
 	drainToQuiet(t, pra)
-	cb, prb, _ := joinPlay(t, s, "Bob")
-	defer cb.Close()
-	drainJoinBurst(t, prb)
-	waitPlayerInfo(t, prb, "Alice")
-	drainToQuiet(t, prb)
+	drainToQuiet(t, prz)
 
+	zoe := s.findSessionByName("Zoe")
 	alice := s.findSessionByName("Alice")
-	bob := s.findSessionByName("Bob")
-	alice.recordKeepAliveRoundTrip(168 * time.Millisecond)
-	s.broadcastPlayerLatency(alice)
+	zoe.recordKeepAliveRoundTrip(168 * time.Millisecond)
+	alice.recordKeepAliveRoundTrip(80 * time.Millisecond)
 
-	// Both Alice and Bob receive the update-latency row.
-	check := func(pr *protocol.Reader) {
-		t.Helper()
-		for i := 0; i < 64; i++ {
-			p, err := pr.ReadPacket()
-			if err != nil {
-				t.Fatalf("latency read: %v", err)
-			}
-			if p.ID != IDPlayPlayerInfoUpdate {
-				continue
-			}
-			r := protocol.NewPacketReader(p.Data)
-			act, err := r.Byte()
-			if err != nil || act != infoLatency {
-				continue
-			}
-			n, err := r.VarInt()
-			if err != nil || n != 1 {
-				t.Fatalf("latency entries = %d, err %v", n, err)
-			}
-			u, err := r.UUID()
-			if err != nil || u != alice.getUUID() {
-				t.Fatalf("latency uuid = %x, err %v", u, err)
-			}
-			ms, err := r.VarInt()
-			if err != nil || ms != 42 {
-				t.Fatalf("latency = %d, err %v (want 42)", ms, err)
-			}
-			return
+	s.simulationAction(func() {
+		for range 600 {
+			s.playerLatencyTickOwned()
 		}
-		t.Fatal("latency update never arrived")
+	})
+	for _, sess := range []*Session{zoe, alice} {
+		if packets, _ := outboundPending(sess); packets != 0 {
+			t.Fatalf("latency broadcast was queued before tick 601: %d packets", packets)
+		}
 	}
-	check(prb)
-	check(pra)
-	_ = bob
+	s.simulationAction(s.playerLatencyTickOwned)
+
+	for _, reader := range []*protocol.Reader{prz, pra} {
+		packet, err := reader.ReadPacket()
+		if err != nil || packet.ID != IDPlayPlayerInfoUpdate {
+			t.Fatalf("want Player Info Update, got %#x, %v", packet.ID, err)
+		}
+		body := protocol.NewPacketReader(packet.Data)
+		action, err := body.Byte()
+		if err != nil || action != infoLatency {
+			t.Fatalf("want latency action, got %#x, %v", action, err)
+		}
+		count, err := body.VarInt()
+		if err != nil || count != 2 {
+			t.Fatalf("want two latency entries, got %d, %v", count, err)
+		}
+		for _, expected := range []struct {
+			player *Session
+			ms     int32
+		}{
+			{zoe, 42},
+			{alice, 20},
+		} {
+			id, err := body.UUID()
+			if err != nil || id != expected.player.getUUID() {
+				t.Fatalf("latency UUID = %x, err %v, want %x", id, err, expected.player.getUUID())
+			}
+			ms, err := body.VarInt()
+			if err != nil || ms != expected.ms {
+				t.Fatalf("latency = %d, err %v, want %d", ms, err, expected.ms)
+			}
+		}
+		if body.Remaining() != 0 {
+			t.Fatalf("unexpected trailing bytes: %d", body.Remaining())
+		}
+	}
 }
 
 func TestPlayerInfoLatencySmoothingPreservesRoundTrip(t *testing.T) {

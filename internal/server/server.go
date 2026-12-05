@@ -360,7 +360,8 @@ type Server struct {
 	started  time.Time     // server boot, for world age sync
 
 	// clock is the game clock: 20 TPS, freezable and steppable.
-	clock tickClock
+	clock              tickClock
+	playerLatencyTicks int // simulation-owned Player Info broadcast counter
 	// ticks is the scheduled block/fluid tick queue; see scheduler.go
 	// and fluid.go.
 	ticks *tickScheduler

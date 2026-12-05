@@ -284,3 +284,109 @@ func TestPlayKeepAliveLatencySmoothingParity(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayLatencyBroadcastCadenceParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			const subjectName = "ZLatency"
+			const observerName = "ALatency"
+			subject := joinPlayOp(t, target.address, subjectName)
+			defer subject.conn.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+			defer cancel()
+			observer, err := conformance.OpenPlay(ctx, conformance.Config{
+				Endpoint: target.address, Protocol: server.ProtocolVersion,
+				Username: observerName, Timeout: 45 * time.Second,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer observer.Close()
+			type result struct {
+				packet conformance.Packet
+				err    error
+			}
+			observed := make(chan result, 1)
+			go func() {
+				packet, err := observer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayPlayerInfoUpdate && len(p.Data) != 0 && p.Data[0] == 0x10
+				})
+				observed <- result{packet, err}
+			}()
+			deadline, _ := ctx.Deadline()
+			if err := subject.conn.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			challenge := readUntilFirstKeepAlive(t, subject)
+			time.Sleep(500 * time.Millisecond)
+			var body protocol.Buffer
+			body.Long(challenge)
+			if err := subject.pw.WritePacket(server.IDPlayKeepAliveSB, body.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			if err := subject.pw.WritePacket(server.IDPlayPingRequestSB, body.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			isLatency := func(p protocol.Packet) bool {
+				return p.ID == server.IDPlayPlayerInfoUpdate && len(p.Data) != 0 && p.Data[0] == 0x10
+			}
+			first := readUntil(t, target.address, subject, func(p protocol.Packet) bool {
+				return isLatency(p) || p.ID == server.IDPlayPongResponseCB
+			})
+			if first.ID != server.IDPlayPongResponseCB || !bytes.Equal(first.Data, body.Bytes()) {
+				t.Fatalf("expected the ping barrier before any latency update, got %#x", first.ID)
+			}
+			batch := readUntil(t, target.address, subject, isLatency)
+			other := <-observed
+			if other.err != nil || !bytes.Equal(batch.Data, other.packet.Data) {
+				t.Fatalf("players received different latency packets: %x versus %x, %v", batch.Data, other.packet.Data, other.err)
+			}
+			reader := protocol.NewPacketReader(batch.Data[1:])
+			count, err := reader.VarInt()
+			if err != nil || count != 2 {
+				t.Fatalf("want two batched latency entries, got %d, %v", count, err)
+			}
+			for _, name := range []string{subjectName, observerName} {
+				id, err := reader.UUID()
+				if err != nil || id != offlineUUIDBlackbox(name) {
+					t.Fatalf("want latency for %s in admission order, got %x, %v", name, id, err)
+				}
+				latency, err := reader.VarInt()
+				if err != nil || latency < 0 || name == subjectName && latency == 0 {
+					t.Fatalf("invalid latency for %s: %d, %v", name, latency, err)
+				}
+			}
+			if reader.Remaining() != 0 {
+				t.Fatalf("unexpected trailing latency data: %d bytes", reader.Remaining())
+			}
+		})
+	}
+}
+
+// latencyRow reports whether p is an update-latency Player Info Update
+// and returns its subject UUID and latency in milliseconds.
+func latencyRow(p protocol.Packet) ([16]byte, int32, bool) {
+	if p.ID != server.IDPlayPlayerInfoUpdate {
+		return [16]byte{}, 0, false
+	}
+	r := protocol.NewPacketReader(p.Data)
+	act, err := r.Byte()
+	if err != nil || act != 0x10 {
+		return [16]byte{}, 0, false
+	}
+	n, err := r.VarInt()
+	if err != nil || n != 1 {
+		return [16]byte{}, 0, false
+	}
+	u, err := r.UUID()
+	if err != nil {
+		return [16]byte{}, 0, false
+	}
+	ms, err := r.VarInt()
+	return u, ms, err == nil && r.Remaining() == 0
+}

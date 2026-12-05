@@ -1,6 +1,10 @@
 package server
 
-import "mc-go/internal/protocol"
+import (
+	"sort"
+
+	"mc-go/internal/protocol"
+)
 
 // Tab-list action bits, clean-room from the public 26.1.2 spec:
 // enum order ADD_PLAYER, INITIALIZE_CHAT, UPDATE_GAME_MODE,
@@ -94,24 +98,35 @@ func encodePlayerInfoLatency(entries []playerEntry) []byte {
 	return b.Bytes()
 }
 
-// broadcastPlayerLatency announces one player's measured ping to every
-// play-stage session (including the subject, like vanilla).
-func (s *Server) broadcastPlayerLatency(sess *Session) {
-	if sess.state.Load() != StatePlay {
+// playerLatencyTickOwned broadcasts all committed player latencies on the
+// 601st server tick, in the order those players entered play.
+func (s *Server) playerLatencyTickOwned() {
+	s.playerLatencyTicks++
+	if s.playerLatencyTicks <= 600 {
 		return
 	}
-	body := encodePlayerInfoLatency([]playerEntry{{
-		uuid:    sess.getUUID(),
-		latency: sess.tabLatencyMS.Load(),
-	}})
-	s.sessions.Range(func(_, v any) bool {
-		other := v.(*Session)
-		if other.state.Load() != StatePlay {
-			return true
-		}
-		_ = other.write(other.ids().PlayPlayerInfoUpd, body)
-		return true
+	s.playerLatencyTicks = 0
+	players := s.presencePlayersOwned()
+	if len(players) == 0 {
+		return
+	}
+	sort.Slice(players, func(i, j int) bool {
+		return players[i].admissionRevision < players[j].admissionRevision
 	})
+	entries := make([]playerEntry, 0, len(players))
+	for _, player := range players {
+		entry := playerEntry{uuid: player.profile().UUID}
+		if player.java != nil {
+			entry.latency = player.java.tabLatencyMS.Load()
+		}
+		entries = append(entries, entry)
+	}
+	body := encodePlayerInfoLatency(entries)
+	for _, player := range players {
+		if sess := player.java; sess != nil && sess.gameplayTickReady() {
+			_ = sess.write(sess.ids().PlayPlayerInfoUpd, body)
+		}
+	}
 }
 
 // encodePlayerInfoRemove builds a Player Info Remove body: VarInt count

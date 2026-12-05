@@ -107,7 +107,9 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	p.active.Store(true)
 	state := p.snapshot()
 	p.published.Store(&state)
-	s.publishPlayerUpdateOwned(player.Update{Kind: player.Added, Player: state}, p)
+	s.playerRevision++
+	p.admissionRevision = s.playerRevision
+	s.publishPlayerUpdateOwned(player.Update{Revision: p.admissionRevision, Kind: player.Added, Player: state}, p)
 	if s.bus != nil {
 		s.bus.Publish(event.TopicPlayerJoined, event.PlayerJoined{Player: state})
 		s.bus.Publish(event.TopicPlayerJoin, map[string]string{"name": state.Profile.Name})

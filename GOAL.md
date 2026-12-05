@@ -20662,3 +20662,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestPlayKeepAliveLatencySmoothingParity` verifies the delayed echo on both endpoints. The deterministic unit check covers successive samples and preserves the raw round trip. The mc-go latency fan-out, Configuration Keep Alive, 775/776 chunk-window, build, and vet checks passed.
 
 Evidence: live TCP packets and factual inspection of the official runtime's keepalive arithmetic and Player Info entry fields with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The existing latency broadcast cadence still differs from vanilla.
+
+## Slice — periodic batched Player Info latency updates (2026-12-05)
+
+- **Measured:** Two clients on official 26.2 received the same latency-only Player Info batch, with both rows in admission order. A Play Ping barrier after a valid Keep Alive echo arrived before any latency update. Before the change, mc-go sent an individual row immediately after the echo. The official PlayerList tick broadcasts when its counter passes 600, then resets it.
+- **Implemented:** Publish all committed player latency rows together every 601 server ticks. Preserve admission order independently of name ordering and keep gameplay-frozen tick handling on the runtime's player cadence.
+- **Pinned:** `TestPlayLatencyBroadcastCadenceParity` checks the ping barrier and the complete ordered batch on both peers against the official server. `TestLatencyBroadcast` checks the exact tick boundary and both recipients in process. Latency smoothing, player replication, keepalive, tick, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official 26.2 PlayerList tick threshold with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential cadence check uses the normal tick rate.

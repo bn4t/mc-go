@@ -1073,84 +1073,10 @@ func TestMcGoOnlyViewDistanceStreams(t *testing.T) {
 	}
 }
 
-// TestMcGoOnlyLatencyUpdate proves the tab-list ping flow: a fast
-// keep-alive cadence pings Alice, her echo is acknowledged, and every
-// session receives Alice's update-latency row.
-func TestMcGoOnlyLatencyUpdate(t *testing.T) {
-	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
-		s.KeepAliveEvery = 200 * time.Millisecond
-		s.KeepAliveTimeout = 5 * time.Second
-	})
-	ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
-	defer ca.Close()
-	drainToJoinBlackbox(t, "alice", pra)
-	cb, prb, _ := joinPlayBlackbox(t, addr, "Bob")
-	defer cb.Close()
-	drainToJoinBlackbox(t, "bob", prb)
-
-	aliceUUID := offlineUUIDBlackbox("Alice")
-	sawOnAlice, sawOnBob := false, false
-	deadline := time.Now().Add(6 * time.Second)
-	for !(sawOnAlice && sawOnBob) && time.Now().Before(deadline) {
-		// Alice answers keep-alives as they arrive.
-		if p, ok := readWithin(pra, 100*time.Millisecond); ok {
-			if p.ID == server.IDPlayKeepAliveCB {
-				r := protocol.NewPacketReader(p.Data)
-				if id, err := r.Long(); err == nil {
-					var ack protocol.Buffer
-					ack.Long(id)
-					if err := pwa.WritePacket(server.IDPlayKeepAliveSB, ack.Bytes()); err != nil {
-						t.Fatal(err)
-					}
-				}
-			} else if u, _, ok := latencyRow(p); ok {
-				if u != aliceUUID {
-					t.Fatalf("alice latency uuid = %x, want %x", u, aliceUUID)
-				}
-				sawOnAlice = true
-			}
-		}
-		if p, ok := readWithin(prb, 100*time.Millisecond); ok {
-			if u, _, ok := latencyRow(p); ok {
-				if u != aliceUUID {
-					t.Fatalf("bob latency uuid = %x, want %x", u, aliceUUID)
-				}
-				sawOnBob = true
-			}
-		}
-	}
-	if !(sawOnAlice && sawOnBob) {
-		t.Fatalf("latency row: alice=%v bob=%v", sawOnAlice, sawOnBob)
-	}
-}
-
 // readWithin reads one packet with a short deadline.
 func readWithin(pr *protocol.Reader, d time.Duration) (protocol.Packet, bool) {
 	pr.SetDeadline(time.Now().Add(d))
 	p, err := pr.ReadPacket()
 	pr.SetDeadline(time.Time{})
 	return p, err == nil
-}
-
-// latencyRow reports whether p is an update-latency Player Info Update
-// and returns its subject UUID and latency in milliseconds.
-func latencyRow(p protocol.Packet) ([16]byte, int32, bool) {
-	if p.ID != server.IDPlayPlayerInfoUpdate {
-		return [16]byte{}, 0, false
-	}
-	r := protocol.NewPacketReader(p.Data)
-	act, err := r.Byte()
-	if err != nil || act != 0x10 {
-		return [16]byte{}, 0, false
-	}
-	n, err := r.VarInt()
-	if err != nil || n != 1 {
-		return [16]byte{}, 0, false
-	}
-	u, err := r.UUID()
-	if err != nil {
-		return [16]byte{}, 0, false
-	}
-	ms, err := r.VarInt()
-	return u, ms, err == nil && r.Remaining() == 0
 }
