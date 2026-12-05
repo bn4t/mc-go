@@ -523,10 +523,11 @@ type Session struct {
 // so the Set Compression packet itself goes out raw and everything
 // after it is framed, exactly like the synchronous vanilla handshake.
 type sendPkt struct {
-	id       int32
-	data     []byte
-	terminal bool
-	probe    *keepAliveProbe
+	id        int32
+	data      []byte
+	terminal  bool
+	probe     *keepAliveProbe
+	delivered chan struct{} // closed by the writer after a successful write
 	// setThreshold, when non-nil, switches the writer's compression
 	// threshold instead of sending a packet.
 	setThreshold *int32

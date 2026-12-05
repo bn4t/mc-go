@@ -208,8 +208,8 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		// Disconnect ends the stream even with later queued output.
 		return false
 	}
-	if pkt.probe != nil {
-		close(pkt.probe.delivered)
+	if pkt.delivered != nil {
+		close(pkt.delivered)
 	}
 	return true
 }

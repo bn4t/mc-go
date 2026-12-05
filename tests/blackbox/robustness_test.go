@@ -519,21 +519,59 @@ func TestFinishConfigurationAcknowledgedBodyParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			sendKnownPacks(t, writer, "99.9-test")
-			for {
-				packet, err := reader.ReadPacket()
-				if err != nil {
-					t.Fatalf("waiting for Finish Configuration: %v", err)
-				}
-				if packet.ID == server.IDConfigFinish {
-					break
-				}
-			}
+			receiveFinishConfiguration(t, reader)
 			if err := writer.WritePacket(server.IDConfigFinishAck, []byte{0}); err != nil {
 				t.Fatal(err)
 			}
 			packet, err := reader.ReadPacket()
 			if !errors.Is(err, io.EOF) {
 				t.Fatalf("want connection close before play, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func receiveFinishConfiguration(t *testing.T, reader *protocol.Reader) {
+	t.Helper()
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for Finish Configuration: %v", err)
+		}
+		if packet.ID == server.IDConfigFinish {
+			return
+		}
+	}
+}
+
+func TestFinishConfigurationTimeoutParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigDeadline")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendKnownPacks(t, writer, "99.9-test")
+			receiveFinishConfiguration(t, reader)
+			start := time.Now()
+			if err := conn.SetDeadline(start.Add(22 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(8 * time.Second)
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, false)
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+				t.Fatalf("want connection close while waiting for the final acknowledgment, got %#x, %v", packet.ID, err)
+			}
+			if elapsed := time.Since(start); elapsed < 12*time.Second {
+				t.Fatalf("connection closed too early after %v", elapsed)
 			}
 		})
 	}

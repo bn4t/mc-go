@@ -20646,3 +20646,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestConfigurationKeepAliveParity` observes and answers the Configuration heartbeat, then requires Play Login on both endpoints. The stale queued probe regression, Play heartbeat, portable conformance, 775/776 chunk-window, version table, build, and vet checks passed. Focused keepalive tests passed under the race detector.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. A timeout while awaiting the final configuration acknowledgment is still outstanding.
+
+## Slice — Finish Configuration acknowledgment deadline (2026-12-05)
+
+- **Measured:** When the client withheld the final acknowledgment, the official 26.2 server closed the connection without another packet in about 15 seconds. A valid Client Information update at eight seconds did not extend the window. Before the change, mc-go remained connected until the probe deadline.
+- **Implemented:** Start a 15-second read deadline after the writer serializes Finish Configuration, then clear it on a valid empty acknowledgment before entering Play. Waiting for registry output does not consume the client's response window.
+- **Pinned:** `TestFinishConfigurationTimeoutParity` checks timed closure with a late Client Information packet on both endpoints. The writer test holds delivery, then proves that a valid acknowledgment clears the deadline for the next read. Malformed acknowledgment, late Client Information, Configuration heartbeat, portable conformance, 775/776 Play windows, focused race tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

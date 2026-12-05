@@ -620,7 +620,7 @@ func (sess *Session) queueKeepAlive(packetID int32) *keepAliveProbe {
 	}
 	var body protocol.Buffer
 	body.Long(probe.id)
-	if err := sess.writePacket(sendPkt{id: packetID, data: body.Bytes(), probe: probe}); err != nil {
+	if err := sess.writePacket(sendPkt{id: packetID, data: body.Bytes(), probe: probe, delivered: probe.delivered}); err != nil {
 		sess.keepAlive.CompareAndSwap(probe, nil)
 		return nil
 	}

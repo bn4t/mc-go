@@ -9,6 +9,8 @@ import (
 
 var errBadPacks = errors.New("bad known packs")
 
+const finishConfigurationTimeout = 15 * time.Second
+
 // packEntry is one Known Packs entry: namespace + id + version.
 // Wire shape, clean-room from the public protocol docs:
 // VarInt count, then String namespace, String id, String version.
@@ -127,23 +129,36 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendUpdateTags(sess); err != nil {
 		return
 	}
-	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
-		return
+	if sess.finishConfiguration(finishConfigurationTimeout) {
+		s.handlePlay(sess)
+	}
+}
+
+func (sess *Session) finishConfiguration(timeout time.Duration) bool {
+	delivered := make(chan struct{})
+	if err := sess.writePacket(sendPkt{id: sess.ids().ConfigFinish, delivered: delivered}); err != nil {
+		return false
+	}
+	// Time the acknowledgment from delivery, excluding any registry
+	// packets still ahead of Finish Configuration in the writer queue.
+	select {
+	case <-sess.done:
+		return false
+	case <-delivered:
+	}
+	if err := sess.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		return false
 	}
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
-			return
+			return false
 		}
 		switch p.ID {
 		case sess.ids().ConfigClientInfo:
 			sess.applyClientInfo(p.Data)
 		case sess.ids().ConfigFinishAck:
-			if len(p.Data) != 0 {
-				return
-			}
-			s.handlePlay(sess)
-			return
+			return len(p.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
 		}
 	}
 }
