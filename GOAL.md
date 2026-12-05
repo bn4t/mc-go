@@ -20590,3 +20590,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestPlayPingParity` checks an exact negative 64-bit echo. `TestPlayPingRequestBodyParity` checks both invalid lengths, the NBT reason, and closure without a Pong Response or later packet. `TestOutboundPlayDisconnectEndsStream` independently queues a packet behind the disconnect and verifies closure and queue cleanup. Keepalive wire, outbound, and keepalive unit tests passed, along with build and vet.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
+
+## Slice — anonymous status entries for client listing opt-out (2026-12-05)
+
+- **Measured:** With Allow Server Listings disabled in Configuration Client Information, the official 26.2 server counted the player and sampled an anonymous name with a nil UUID. Play Client Information toggles changed the sample to the named profile and back on subsequent status refreshes. mc-go previously exposed the named profile even after opt-out.
+- **Implemented:** Read and retain the listing boolean from Client Information and use it to select the anonymous or named status sample entry. The default client settings opt out.
+- **Pinned:** `TestStatusSampleParity` checks the initial anonymous profile, the named Play opt-in with the correct dashed UUID, and Play opt-out. The server-wide hidden sample, portable protocol smoke, both mc-go Play chunk-window profiles, client-information parsing, status counting, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The default listing boolean was checked in the official runtime's `ClientInformation.createDefault` with `javap`. The configuration test sends Client Information before Known Packs.

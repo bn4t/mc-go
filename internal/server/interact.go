@@ -839,11 +839,12 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 
 // clientInfo is the subset of Client Information the server keeps.
 type clientInfo struct {
-	Locale       string
-	ViewDistance byte
-	ChatColors   bool
-	SkinParts    byte
-	MainHand     int32
+	Locale             string
+	ViewDistance       byte
+	ChatColors         bool
+	SkinParts          byte
+	MainHand           int32
+	AllowServerListing bool
 }
 
 // parseClientInfo decodes a Client Information body.
@@ -873,14 +874,20 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 	if err != nil {
 		return clientInfo{}, false
 	}
-	// Trailing options (text filtering, server listings, particle
-	// status) are parsed when a feature needs them.
+	if _, err := r.Bool(); err != nil { // text filtering
+		return clientInfo{}, false
+	}
+	allowListing, err := r.Bool()
+	if err != nil {
+		return clientInfo{}, false
+	}
 	return clientInfo{
-		Locale:       locale,
-		ViewDistance: view,
-		ChatColors:   chatColors,
-		SkinParts:    skin,
-		MainHand:     main,
+		Locale:             locale,
+		ViewDistance:       view,
+		ChatColors:         chatColors,
+		SkinParts:          skin,
+		MainHand:           main,
+		AllowServerListing: allowListing,
 	}, true
 }
 

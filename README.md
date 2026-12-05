@@ -365,6 +365,8 @@ Set `enable-status=false` to close server-list status connections without a
 reply while continuing to accept logins.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
+In a visible sample, players who disable Allow Server Listings appear as
+anonymous entries.
 
 ```sh
 printf 'online-mode=false\n' > server.properties

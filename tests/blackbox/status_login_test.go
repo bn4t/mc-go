@@ -258,9 +258,8 @@ func TestLoginSuccessUUIDParity(t *testing.T) {
 	}
 }
 
-// TestStatusSampleParity proves the status player sample lists online
-// players with dashed UUIDs on both servers. The player is fully
-// loaded (teleport confirmed, terrain reported) before probing.
+// TestStatusSampleParity checks the anonymous and named entries for
+// a player who opts out in Configuration and later opts in during Play.
 func TestStatusSampleParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
@@ -274,19 +273,22 @@ func TestStatusSampleParity(t *testing.T) {
 		if err := pw.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
 			t.Fatal(err)
 		}
-		var info protocol.Buffer
-		info.String("en_US")
-		info.Byte(8)
-		info.VarInt(0) // chat mode: enabled
-		info.Bool(true)
-		info.Byte(0x7F)
-		info.VarInt(1)
-		info.Bool(false) // text filtering
-		info.Bool(true)  // allow server listings
-		info.VarInt(0)   // particle status: all
-		if err := pw.WritePacket(server.IDConfigClientInformation, info.Bytes()); err != nil {
-			t.Fatal(err)
+		sendInfo := func(id int32, allowListing bool) {
+			var info protocol.Buffer
+			info.String("en_US")
+			info.Byte(8)
+			info.VarInt(0) // chat mode: enabled
+			info.Bool(true)
+			info.Byte(0x7F)
+			info.VarInt(1)
+			info.Bool(false) // text filtering
+			info.Bool(allowListing)
+			info.VarInt(0) // particle status: all
+			if err := pw.WritePacket(id, info.Bytes()); err != nil {
+				t.Fatal(err)
+			}
 		}
+		sendInfo(server.IDConfigClientInformation, false)
 		sendKnownPacks(t, pw, "99.9-test")
 		for i := 0; i < 64; i++ {
 			p, err := pr.ReadPacket()
@@ -309,7 +311,32 @@ func TestStatusSampleParity(t *testing.T) {
 		// online for the status sample.
 		drainToQuietBlackbox(t, c, pr, 500*time.Millisecond)
 		v := fetchStatus(t, addr)
-		return v.Players.Sample
+		wantAnonymous := statusSampleJSON{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"}
+		if v.Players.Online != 1 || len(v.Players.Sample) != 1 || v.Players.Sample[0] != wantAnonymous {
+			t.Errorf("%s: want one anonymous player, got %+v", tag, v.Players)
+		}
+		sendInfo(server.IDPlayClientInfoSB, true)
+		waitForSample := func(name string) statusJSON {
+			// Vanilla can retain the previous entry until the next refresh.
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				v := fetchStatus(t, addr)
+				if len(v.Players.Sample) == 1 && v.Players.Sample[0].Name == name {
+					return v
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s: status did not show %q: %+v", tag, name, v.Players)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		named := waitForSample("Sampled")
+		sendInfo(server.IDPlayClientInfoSB, false)
+		private := waitForSample(wantAnonymous.Name)
+		if private.Players.Online != 1 || private.Players.Sample[0] != wantAnonymous {
+			t.Errorf("%s: want one anonymous player after opt-out, got %+v", tag, private.Players)
+		}
+		return named.Players.Sample
 	}
 
 	vSample := probe("vanilla", tg.vanilla)

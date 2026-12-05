@@ -28,8 +28,8 @@ type statusResponse struct {
 // sampleLimit matches vanilla's cap on the status player sample.
 const sampleLimit = 12
 
-// onlineSample lists up to 12 logged-in players (name + dashed UUID),
-// like vanilla's status response.
+// onlineSample lists up to 12 logged-in players, substituting an
+// anonymous profile for players who have not opted into listings.
 func (s *Server) onlineSample() []statusSample {
 	var out []statusSample
 	s.sessions.Range(func(_, v any) bool {
@@ -41,7 +41,14 @@ func (s *Server) onlineSample() []statusSample {
 		if name == "" {
 			return true
 		}
-		out = append(out, statusSample{Name: name, ID: dashUUID(sess.getUUID())})
+		sess.infoMu.Lock()
+		allowListing := sess.info.AllowServerListing
+		sess.infoMu.Unlock()
+		if allowListing {
+			out = append(out, statusSample{Name: name, ID: dashUUID(sess.getUUID())})
+		} else {
+			out = append(out, statusSample{Name: "Anonymous Player", ID: dashUUID([16]byte{})})
+		}
 		return true
 	})
 	return out
