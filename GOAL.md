@@ -35,7 +35,8 @@ Mojang server over the wire.
 ### Protocol (776)
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
-- [~] Configuration: known packs, feature flags, registry data, tags
+- [~] Configuration: known packs, feature flags, registry data, tags,
+      keepalives, and configured resource pack negotiation.
 - [~] Play join burst
 - [~] Full packet ID + shape coverage for all states: all 256 inventory rows
       match the official report, and all 69 serverbound play IDs have routes
@@ -20670,3 +20671,11 @@ Evidence: live TCP packets and factual inspection of the official runtime's keep
 - **Pinned:** `TestPlayLatencyBroadcastCadenceParity` checks the ping barrier and the complete ordered batch on both peers against the official server. `TestLatencyBroadcast` checks the exact tick boundary and both recipients in process. Latency smoothing, player replication, keepalive, tick, 775/776 chunk-window, build, and vet checks passed.
 
 Evidence: live TCP packets and factual inspection of the official 26.2 PlayerList tick threshold with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential cadence check uses the normal tick rate.
+
+## Slice — configured resource pack negotiation (2026-12-05)
+
+- **Measured:** With a configured pack URL, explicit UUID, SHA-1, required flag, and text prompt, the official 26.2 server offered a Configuration Resource Pack Push before Finish Configuration. Accepted and Downloaded kept the configuration task open while Keep Alive continued. Successfully Loaded released the task, while Declined for a required pack produced a Configuration Disconnect with `multiplayer.requiredTexturePrompt.disconnect`. mc-go previously entered Finish Configuration without the offer.
+- **Implemented:** Read the resource-pack properties, encode the UUID, URL, hash, required flag, and optional component, and wait for the terminal resource-pack response. Keep Configuration heartbeats active during the task. Decode resource-pack replies as a UUID and action in both protocol states.
+- **Pinned:** `TestConfigurationResourcePackParity` compares the offer, nonterminal responses with a heartbeat barrier, successful Play Login, and required-decline closure against the official server. The URL-derived UUID and legacy hash, portable conformance, Configuration heartbeat and packet-shape, ID table, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of official 26.2 resource-pack settings and action ordinals with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential test uses a reserved URL and scripted responses, so it does not download a pack.

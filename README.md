@@ -366,6 +366,10 @@ reply while continuing to accept logins.
 Set `network-compression-threshold` to the minimum packet size to compress
 after login negotiation. The default is 256 bytes. Negative values disable
 compression, and zero compresses every subsequent packet.
+Set `resource-pack` to a pack URL to offer it during configuration.
+`resource-pack-id`, `resource-pack-sha1`, and `resource-pack-prompt`
+can supply the pack UUID, hash, and JSON prompt. With
+`require-resource-pack=true`, declining the offer disconnects the client.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
 In a visible sample, players who disable Allow Server Listings appear as

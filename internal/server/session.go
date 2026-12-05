@@ -757,7 +757,11 @@ func OfflineUUID(name string) [16]byte { return offlineUUID(name) }
 // offlineUUID derives the vanilla offline-mode UUID:
 // MD5("OfflinePlayer:"+name) with version/variant bits set.
 func offlineUUID(name string) [16]byte {
-	sum := md5.Sum([]byte("OfflinePlayer:" + name))
+	return nameUUID("OfflinePlayer:" + name)
+}
+
+func nameUUID(name string) [16]byte {
+	sum := md5.Sum([]byte(name))
 	sum[6] = (sum[6] & 0x0F) | 0x30
 	sum[8] = (sum[8] & 0x3F) | 0x80
 	return sum

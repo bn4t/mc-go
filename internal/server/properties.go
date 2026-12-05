@@ -381,6 +381,12 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"accepts-transfers", func(v string) error { s.AcceptsTransfers = v == "true"; return nil }},
 		{"enable-status", func(v string) error { s.DisableStatus = v == "false"; return nil }},
 		{"hide-online-players", func(v string) error { s.HideOnlinePlayers = v == "true"; return nil }},
+		{"resource-pack", func(v string) error { s.resourcePack.url = v; return nil }},
+		{"resource-pack-id", func(v string) error { s.resourcePack.id = v; return nil }},
+		{"resource-pack-sha1", func(v string) error { s.resourcePack.sha1 = v; return nil }},
+		{"resource-pack-hash", func(v string) error { s.resourcePack.legacyHash = v; return nil }},
+		{"resource-pack-prompt", func(v string) error { s.resourcePack.prompt = v; return nil }},
+		{"require-resource-pack", func(v string) error { s.resourcePack.required = v == "true"; return nil }},
 		{"view-distance", func(v string) error { s.ViewDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"simulation-distance", func(v string) error { s.SimulationDistance = min(max(atoi(v, 10), 2), 32); return nil }},
 		{"level-name", func(v string) error {

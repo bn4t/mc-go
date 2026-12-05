@@ -591,16 +591,11 @@ func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleResourcePackResponse consumes a resource-pack status update.
-// mc-go does not push resource packs, so vanilla's behavior is to drop
-// the response; parsing keeps the framing honest.
+// handleResourcePackResponse consumes a Play-phase pack status. The
+// configured pack offer and its required flag are handled in configuration.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.VarInt(); err != nil { // pack id
-		return
-	}
-	if _, err := r.VarInt(); err != nil { // status
-		return
+	if _, ok := parseResourcePackResponse(p.Data); !ok {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Resource Pack response"))
 	}
 }
 

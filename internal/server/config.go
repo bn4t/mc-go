@@ -107,31 +107,38 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 //  1. brand plugin message, feature flags, known packs selection
 //  2. read the client's Known Packs
 //  3. send Registry Data (dimension_type + biome + ...)
-//  4. update tags, then Finish Configuration; wait for the ack -> Play
+//  4. update tags, then offer the configured resource pack
+//  5. send Finish Configuration; wait for the ack -> Play
 //
 // Client Information can arrive at any point before the ack.
 func (s *Server) handleConfig(sess *Session) {
-	if err := s.sendConfigBrand(sess); err != nil {
-		return
-	}
-	if err := s.sendFeatureFlags(sess); err != nil {
-		return
-	}
-	if err := s.sendKnownPacks(sess); err != nil {
-		return
-	}
-	if !s.awaitKnownPacks(sess) {
-		return
-	}
-	if err := s.sendRegistries(sess); err != nil {
-		return
-	}
-	if err := s.sendUpdateTags(sess); err != nil {
-		return
-	}
-	if sess.finishConfiguration(finishConfigurationTimeout) {
+	if s.prepareConfiguration(sess) && sess.finishConfiguration(finishConfigurationTimeout) {
 		s.handlePlay(sess)
 	}
+}
+
+func (s *Server) prepareConfiguration(sess *Session) bool {
+	if err := s.sendConfigBrand(sess); err != nil {
+		return false
+	}
+	if err := s.sendFeatureFlags(sess); err != nil {
+		return false
+	}
+	if err := s.sendKnownPacks(sess); err != nil {
+		return false
+	}
+	stop := sess.startKeepAlive(StateConfiguration)
+	defer stop()
+	if !s.awaitKnownPacks(sess) {
+		return false
+	}
+	if err := s.sendRegistries(sess); err != nil {
+		return false
+	}
+	if err := s.sendUpdateTags(sess); err != nil {
+		return false
+	}
+	return s.configureResourcePack(sess)
 }
 
 func (sess *Session) finishConfiguration(timeout time.Duration) bool {
@@ -163,11 +170,7 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 	}
 }
 
-// Finish Configuration is terminal for the outbound configuration phase.
-// Only keep the heartbeat running while waiting for known packs.
 func (s *Server) awaitKnownPacks(sess *Session) bool {
-	stop := sess.startKeepAlive(StateConfiguration)
-	defer stop()
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
@@ -180,14 +183,22 @@ func (s *Server) awaitKnownPacks(sess *Session) bool {
 				return false
 			}
 			return true
-		case sess.ids().ConfigClientInfo:
-			sess.applyClientInfo(p.Data)
-		case sess.ids().ConfigKeepAliveSB:
-			if !s.handleKeepAliveReply(sess, p.Data, StateConfiguration) {
+		default:
+			if !s.handleConfigurationPacket(sess, p) {
 				return false
 			}
 		}
 	}
+}
+
+func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) bool {
+	switch p.ID {
+	case sess.ids().ConfigClientInfo:
+		sess.applyClientInfo(p.Data)
+	case sess.ids().ConfigKeepAliveSB:
+		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)
+	}
+	return true
 }
 
 func (s *Server) disconnectConfiguration(sess *Session, reason component) {

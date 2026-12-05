@@ -26,6 +26,9 @@ type ProtoIDs struct {
 	ConfigKeepAliveCB     int32
 	ConfigKeepAliveSB     int32
 
+	ConfigResourcePackSB   int32
+	ConfigResourcePackPush int32
+
 	PlayJoinGame          int32
 	PlaySyncPos           int32
 	PlayDisconnect        int32
@@ -228,6 +231,10 @@ var supportedVersions = []Version{
 			ConfigFinishAck:       IDConfigFinishAck,
 			ConfigKeepAliveCB:     IDConfigKeepAliveCB,
 			ConfigKeepAliveSB:     IDConfigKeepAliveSB,
+
+			ConfigResourcePackSB:   IDConfigResourcePackSB,
+			ConfigResourcePackPush: IDConfigResourcePackPush,
+
 			PlayJoinGame:          IDPlayJoinGame,
 			PlaySyncPos:           IDPlaySyncPos,
 			PlayDisconnect:        IDPlayDisconnect,
