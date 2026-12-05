@@ -154,6 +154,9 @@ registries:
 			return
 		}
 		if p.ID == sess.ids().ConfigFinishAck {
+			if len(p.Data) != 0 {
+				return
+			}
 			break
 		}
 	}

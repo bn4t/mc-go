@@ -20490,3 +20490,11 @@ Evidence: live TCP packets using the existing scripted Go client with Go 1.27.3 
 - **Pinned:** `TestLoginAcknowledgedBodyParity` reproduced the difference before the fix and passed against both servers afterward. `TestLoginSuccessUUIDParity` and the seven declared portable 776 smoke checks also passed on both servers, including normal configuration and Play Login. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Finish Configuration acknowledgment frame shape (2026-12-05)
+
+- **Measured:** After sending Finish Configuration, the official 26.2 server closed the connection without sending a play packet when the client's acknowledgment carried one extra byte. mc-go previously accepted it and sent Play Login.
+- **Implemented:** Require an empty Finish Configuration acknowledgment body before entering play.
+- **Pinned:** `TestFinishConfigurationAcknowledgedBodyParity` reproduced the difference and then passed on both servers. `TestConfigStageAdvance` and all seven declared portable 776 smoke checks passed, including valid configuration and Play Login. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

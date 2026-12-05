@@ -500,3 +500,39 @@ func TestParallelStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishConfigurationAcknowledgedBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigAckWire")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendKnownPacks(t, writer, "99.9-test")
+			for {
+				packet, err := reader.ReadPacket()
+				if err != nil {
+					t.Fatalf("waiting for Finish Configuration: %v", err)
+				}
+				if packet.ID == server.IDConfigFinish {
+					break
+				}
+			}
+			if err := writer.WritePacket(server.IDConfigFinishAck, []byte{0}); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close before play, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}

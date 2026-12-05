@@ -473,7 +473,8 @@ statuses and limitations.
 
 mc-go accepts one status request per connection. It closes the connection on
 duplicate status requests or trailing bytes in a status request or ping.
-The Login Acknowledged packet must have an empty body to enter configuration.
+The Login Acknowledged and Finish Configuration acknowledgment packets must
+have empty bodies to advance to the next protocol state.
 
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their
