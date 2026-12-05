@@ -20532,3 +20532,11 @@ Evidence: official data-generator packet report `internal/server/testdata/packet
 - **Pinned:** This is a real-client observation of the verified build and offline join path. The portable scripted runner separately pins login, configuration, and chunk-window behavior in repeatable tests.
 
 Evidence: official launcher metadata SHA-1 `014ad484f47f238930708435310d64482631a969`, client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Microsoft authentication, signed chat, and exhaustive packet payload coverage were outside this smoke session. The client logged unavailable profile and Realms services while the local session proceeded.
+
+## Slice — signed online-login session hash (2026-12-05)
+
+- **Measured:** The official 26.2 runtime constructs the login digest from the empty server ID, AES secret, and encoded public key, then renders it as a signed Java BigInteger in base 16. A scripted negative digest produced an unsigned `hasJoined` query in mc-go before the fix. The positive control passed.
+- **Implemented:** Interpret the SHA-1 digest as a signed two's-complement value before formatting the session hash in hexadecimal.
+- **Pinned:** `TestOnlineModeLogin` now asserts the exact `hasJoined` query for both signs across RSA key exchange, AES/CFB8, compression, and Login Success, using a local session-service fixture. The bad challenge test, protocol package tests, vanilla `TestEncryptionHelloParity`, build, and vet passed.
+
+Evidence: factual bytecode inspection of the verified 26.2 runtime with Temurin `javap` 25.0.5+8 and a scripted Go 1.27.3 client. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. This did not call the live Mojang session service.

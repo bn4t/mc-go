@@ -21,18 +21,20 @@ import (
 // stubbed hasJoined whose profile UUID + properties land in Login
 // Success — the same end-to-end path vanilla runs against Mojang.
 func TestOnlineModeLogin(t *testing.T) {
+	t.Run("positive session hash", func(t *testing.T) { testOnlineModeLogin(t, false) })
+	t.Run("negative session hash", func(t *testing.T) { testOnlineModeLogin(t, true) })
+}
+
+func testOnlineModeLogin(t *testing.T, negative bool) {
+	t.Helper()
 	profileID := "069a79f444e94726a5befca90e38aaf5"
-	var stub *httptest.Server
-	stub = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sessionIDs := make(chan string, 1)
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("username") != "AuthPlayer" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		sid := r.URL.Query().Get("serverId")
-		if sid == "" || sid == "0" {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
+		sessionIDs <- r.URL.Query().Get("serverId")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id":   profileID,
 			"name": "AuthPlayer",
@@ -100,13 +102,30 @@ func TestOnlineModeLogin(t *testing.T) {
 	}
 
 	// The client proves the channel: RSA-encrypt the shared secret and
-	// the challenge echo, then compute the session id exactly like
-	// vanilla's Crypt.digestData.
-	secret := make([]byte, 16)
-	if _, err := rand.Read(secret); err != nil {
-		t.Fatal(err)
+	// the challenge echo. Select a shared secret whose session hash has
+	// the sign under test, using the public key actually sent on the wire.
+	var secret [16]byte
+	var digest [sha1.Size]byte
+	for i := range 256 {
+		secret[0] = byte(i)
+		digest = sha1.Sum(append(secret[:], pubDER...))
+		if (digest[0]&0x80 != 0) == negative {
+			break
+		}
 	}
-	secretEnc, err := rsa.EncryptPKCS1v15(rand.Reader, pub, secret)
+	if (digest[0]&0x80 != 0) != negative {
+		t.Fatal("could not find a shared secret with the requested session hash sign")
+	}
+	want := new(big.Int)
+	if negative {
+		for i := range digest {
+			digest[i] = ^digest[i]
+		}
+		want.SetBytes(digest[:]).Add(want, big.NewInt(1)).Neg(want)
+	} else {
+		want.SetBytes(digest[:])
+	}
+	secretEnc, err := rsa.EncryptPKCS1v15(rand.Reader, pub, secret[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,14 +141,8 @@ func TestOnlineModeLogin(t *testing.T) {
 	if err := pw.WritePacket(IDLoginKey, kb.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	h := sha1.New()
-	h.Write([]byte(""))
-	h.Write(secret)
-	h.Write(pubDER)
-	wantServerID := new(big.Int).SetBytes(h.Sum(nil)).Text(16)
-
 	// Both sides switch to AES/CFB8 right after the key packet.
-	cr, cw, err := protocol.CipherStreams(c, c, secret)
+	cr, cw, err := protocol.CipherStreams(c, c, secret[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +196,13 @@ func TestOnlineModeLogin(t *testing.T) {
 	if pname != "textures" || pval != "dGV4dHVyZQ==" || !hasSig || psig != "c2ln" {
 		t.Fatalf("property = {%q %q sig=%q}, want textures/dGV4dHVyZQ==/c2ln", pname, pval, psig)
 	}
-	if wantServerID == "0" {
-		t.Fatal("client-side serverId collapsed to 0")
+	select {
+	case got := <-sessionIDs:
+		if expected := want.Text(16); got != expected {
+			t.Fatalf("hasJoined serverId = %q, want %q", got, expected)
+		}
+	default:
+		t.Fatal("no hasJoined request received")
 	}
 }
 

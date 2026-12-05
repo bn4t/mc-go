@@ -227,13 +227,17 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 		s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
 		return [16]byte{}, nil, false
 	}
-	// Crypt.digestData(serverId, publicKey, secretKey): SHA-1 of the
-	// three concatenated byte arrays, rendered BigInteger-signed hex.
+	// Java renders the SHA-1 of the empty server ID, secret key and
+	// public key as a signed, two's-complement integer in hexadecimal.
 	h := sha1.New()
-	h.Write([]byte(""))
 	h.Write(secret)
 	h.Write(pubDER)
-	serverID := new(big.Int).SetBytes(h.Sum(nil)).Text(16)
+	digest := h.Sum(nil)
+	sessionHash := new(big.Int).SetBytes(digest)
+	if digest[0]&0x80 != 0 {
+		sessionHash.Sub(sessionHash, new(big.Int).Lsh(big.NewInt(1), sha1.Size*8))
+	}
+	serverID := sessionHash.Text(16)
 
 	// Connection.setEncryptionKey: both directions switch to AES/CFB8
 	// immediately after the key packet — compression and login success
