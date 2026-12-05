@@ -20574,3 +20574,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestHiddenStatusSampleParity` completes a Play join on both endpoints, waits for the status count to reflect it, and checks the absence of the sample field. The default named sample, ordinary status, portable conformance, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Play Keep Alive reply frame shape (2026-12-05)
+
+- **Measured:** After the client echoed a valid Play Keep Alive challenge, a reply carrying the same eight bytes and one extra byte caused the official 26.2 server to send a Play Disconnect with an unnamed NBT `disconnect.genericReason` component, then close. mc-go kept the connection open.
+- **Implemented:** Require exactly one long in a Play Keep Alive reply and disconnect on a decode failure or unconsumed bytes. Existing valid echo and delivery timeout handling remain in use.
+- **Pinned:** `TestPlayKeepAliveReplyBodyParity` observes a complete valid challenge and echo before asserting the disconnect shape and closure on both endpoints. Existing keepalive and mc-go 775/776 chunk-window checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific. Challenge matching and deadline parity remain separate from the packet body check.

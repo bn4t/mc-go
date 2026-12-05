@@ -124,7 +124,12 @@ func (s *Server) ignoreServerbound(sess *Session, p protocol.Packet) {}
 // timeout watchdog and tab-list latency sync.
 func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	if id, err := r.Long(); err == nil && id == sess.kaNext.Load() {
+	id, err := r.Long()
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
+		return
+	}
+	if id == sess.kaNext.Load() {
 		sess.rtt.Store(time.Now().UnixNano() - sess.kaTime.Load())
 		s.broadcastPlayerLatency(sess)
 	}
