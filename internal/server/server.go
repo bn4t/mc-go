@@ -40,6 +40,11 @@ type Server struct {
 	// while an ops list exists (0 disables).
 	SpawnProtection int
 
+	// CompressionThreshold is the minimum packet size for Java login
+	// compression. Negative values disable compression, and zero applies
+	// it to every packet after negotiation.
+	CompressionThreshold int32
+
 	// KeepAliveEvery schedules play-stage ping requests; non-positive
 	// values select the 10s default.
 	KeepAliveEvery time.Duration
@@ -428,6 +433,8 @@ type Server struct {
 func New(addr string) *Server {
 	bus := event.New()
 	s := &Server{
+		CompressionThreshold: CompressionThreshold,
+
 		Addr:             addr,
 		MOTD:             MOTD,
 		MaxPlayers:       MaxPlayers,

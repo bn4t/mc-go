@@ -20606,3 +20606,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestLateConfigurationClientInformationParity` verifies the final setting on both servers. The early configuration and Play listing tests, Finish Configuration acknowledgment regression, 775/776 Play chunk windows, client settings unit test, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — configurable Java network compression (2026-12-05)
+
+- **Measured:** The official 26.2 server sent Login Success directly at `network-compression-threshold=-1`. At zero it first sent the uncompressed Set Compression frame `020300`, then used compressed framing. Both settings reached Play Login. mc-go advertised 256 in both configurations before the change.
+- **Implemented:** Apply the property to Java login, skip the compression switch for negative thresholds, and keep the asynchronous writer's threshold switch ordered after Set Compression for nonnegative thresholds. Default to 256 bytes.
+- **Pinned:** `TestCompressionThresholdParity` checks the initial raw frame and both directions of the exchange through Play Login at -1 and 0 on both servers. The default portable suite, protocol and conformance packages, encrypted-login and outbound compression tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The configurable threshold wire cases use offline login.

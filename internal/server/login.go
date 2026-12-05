@@ -99,18 +99,17 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	log.Printf("%s logged in from %s", name, sess.conn.RemoteAddr())
 
-	// Negotiate compression like vanilla (default threshold 256):
-	// Set Compression goes out raw, everything after is framed. The
-	// writer threshold switch is queued behind the packet so ordering
-	// holds with the async outbound queue; the reader switches now
-	// because the client's next packet (Login Ack) is already framed.
-	var sc protocol.Buffer
-	sc.VarInt(CompressionThreshold)
-	if err := sess.write(sess.ids().LoginSetCompression, sc.Bytes()); err != nil {
-		return
+	if threshold := s.CompressionThreshold; threshold >= 0 {
+		// Set Compression uses the original framing. Queue the writer
+		// switch behind it and switch the reader before Login Ack arrives.
+		var sc protocol.Buffer
+		sc.VarInt(threshold)
+		if err := sess.write(sess.ids().LoginSetCompression, sc.Bytes()); err != nil {
+			return
+		}
+		sess.setWriteThreshold(threshold)
+		sess.pr.SetThreshold(threshold)
 	}
-	sess.setWriteThreshold(CompressionThreshold)
-	sess.pr.SetThreshold(CompressionThreshold)
 
 	profile, ok := javaProfileFor(sess.ver.Protocol)
 	if !ok || profile.admissionError() != nil {

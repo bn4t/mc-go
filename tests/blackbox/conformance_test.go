@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/server"
 )
 
 // This is the same public runner used by the standalone CLI. The harness only
@@ -112,5 +113,50 @@ func assertPortableDeclaredPasses(t *testing.T, report conformance.Report, want 
 	}
 	if report.ExitCode() != 0 {
 		t.Errorf("report exit code = %d, want 0", report.ExitCode())
+	}
+}
+
+func TestCompressionThresholdParity(t *testing.T) {
+	for _, mode := range []struct {
+		name, value string
+		firstID     int32
+		firstHex    string
+	}{
+		{name: "disabled", value: "-1", firstID: 2},
+		{name: "every packet", value: "0", firstID: 3, firstHex: "020300"},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			targets := requireBlackboxCfg(t, map[string]string{"network-compression-threshold": mode.value}, func(s *server.Server) {
+				applyHandshakeFixtureProperties(t, s, "network-compression-threshold="+mode.value)
+			})
+			defer targets.cleanup()
+			for _, target := range []struct{ name, address string }{
+				{"vanilla", targets.vanilla},
+				{"mc-go", targets.mcgo},
+			} {
+				t.Run(target.name, func(t *testing.T) {
+					report := conformance.Run(t.Context(), conformance.Config{
+						Endpoint: target.address, Protocol: 776, Version: "26.2", Username: "CompressionWire",
+						Capabilities: []string{"configuration"}, Timeout: 20 * time.Second,
+					})
+					assertPortableDeclaredPasses(t, report, 1)
+					for _, result := range report.Results {
+						if !result.Declared {
+							continue
+						}
+						for _, event := range result.Transcript {
+							if event.Direction != "clientbound" {
+								continue
+							}
+							if event.PacketID != mode.firstID || mode.firstHex != "" && event.WireHex != mode.firstHex {
+								t.Errorf("first login reply = %#x %s, want ID %#x with framing %q", event.PacketID, event.WireHex, mode.firstID, mode.firstHex)
+							}
+							return
+						}
+					}
+					t.Fatal("no clientbound login packet in the transcript")
+				})
+			}
+		})
 	}
 }
