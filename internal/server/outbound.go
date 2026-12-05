@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/binary"
 	"errors"
 	"log"
 	"net"
@@ -64,16 +63,21 @@ func (sess *Session) closeQueueLocked() {
 // progress. Once admission fails the connection closes, since continuing after
 // an omitted game-state packet would leave the client's state inconsistent.
 func (sess *Session) write(id int32, data []byte) error {
-	projected, err := sess.projectJavaOutbound(id, data)
+	return sess.writePacket(sendPkt{id: id, data: data})
+}
+
+func (sess *Session) writePacket(pkt sendPkt) error {
+	projected, err := sess.projectJavaOutbound(pkt.id, pkt.data)
 	if err != nil {
 		if !errors.Is(err, ErrJavaUnsupportedCosmetic) {
-			log.Printf("%s dropped: outbound packet 0x%02x: %v", sess.getName(), id, err)
+			log.Printf("%s dropped: outbound packet 0x%02x: %v", sess.getName(), pkt.id, err)
 			sess.closeQueue()
 		}
 		return err
 	}
-	data = projected
-	return sess.enqueue(sendPkt{id: id, data: data, charge: int64(len(data)) + int64(protocol.VarIntLen(id))})
+	pkt.data = projected
+	pkt.charge = int64(len(projected)) + int64(protocol.VarIntLen(pkt.id))
+	return sess.enqueue(pkt)
 }
 
 func (sess *Session) enqueue(pkt sendPkt) error {
@@ -188,13 +192,11 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	if err := sess.conn.SetWriteDeadline(started.Add(timeout)); err != nil {
 		return false
 	}
-	var probe *playKeepAliveProbe
-	if pkt.id == sess.ids().PlayKeepAliveCB && len(pkt.data) == 8 {
-		pending := sess.keepAlive.Load()
-		if pending != nil && pending.id == int64(binary.BigEndian.Uint64(pkt.data)) {
-			probe = pending
-			probe.writing.Store(true)
+	if pkt.probe != nil {
+		if sess.keepAlive.Load() != pkt.probe {
+			return true // the phase stopped while this challenge was queued
 		}
+		pkt.probe.writing.Store(true)
 	}
 	if err := sess.pw.WritePacket(pkt.id, pkt.data); err != nil {
 		if !sess.closing.Load() {
@@ -202,13 +204,12 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		}
 		return false
 	}
-	if pkt.id == sess.ids().PlayDisconnect {
-		// Play Disconnect ends the stream even if a producer queued more
-		// packets while the disconnect was being written.
+	if pkt.terminal || pkt.id == sess.ids().PlayDisconnect {
+		// Disconnect ends the stream even with later queued output.
 		return false
 	}
-	if probe != nil {
-		close(probe.delivered)
+	if pkt.probe != nil {
+		close(pkt.probe.delivered)
 	}
 	return true
 }

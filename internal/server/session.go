@@ -47,7 +47,7 @@ type Session struct {
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping (play stage only).
 	kaNext    atomic.Int64
-	keepAlive atomic.Pointer[playKeepAliveProbe]
+	keepAlive atomic.Pointer[keepAliveProbe]
 	rtt       atomic.Int64 // last measured round-trip, nanos
 	// busy counts packets currently being handled by the read loop. A
 	// slow handler (a big /tick step runs hundreds of ticks inline, as
@@ -523,8 +523,10 @@ type Session struct {
 // so the Set Compression packet itself goes out raw and everything
 // after it is framed, exactly like the synchronous vanilla handshake.
 type sendPkt struct {
-	id   int32
-	data []byte
+	id       int32
+	data     []byte
+	terminal bool
+	probe    *keepAliveProbe
 	// setThreshold, when non-nil, switches the writer's compression
 	// threshold instead of sending a packet.
 	setThreshold *int32
@@ -534,7 +536,7 @@ type sendPkt struct {
 	future *chunkFuture
 }
 
-type playKeepAliveProbe struct {
+type keepAliveProbe struct {
 	id        int64
 	queued    time.Time
 	writing   atomic.Bool // an echo can arrive before the write returns

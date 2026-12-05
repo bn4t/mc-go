@@ -23,8 +23,8 @@ func (s *Server) handlePlay(sess *Session) {
 	if !s.joinPlayPrepared(sess) {
 		return
 	}
-	stopKA := sess.startKeepAlive()
-	defer close(stopKA)
+	stopKA := sess.startKeepAlive(StatePlay)
+	defer stopKA()
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
@@ -568,9 +568,9 @@ func badFloat(v float64) bool {
 
 const defaultKeepAliveInterval = 15 * time.Second
 
-// startKeepAlive allows one outstanding challenge per connection. The
-// caller closes stop when the Play read loop exits.
-func (sess *Session) startKeepAlive() chan struct{} {
+// startKeepAlive allows one outstanding challenge per connection.
+// The returned function stops it before the next protocol phase.
+func (sess *Session) startKeepAlive(phase int32) func() {
 	every := sess.server.KeepAliveEvery
 	if every <= 0 {
 		every = defaultKeepAliveInterval
@@ -580,7 +580,13 @@ func (sess *Session) startKeepAlive() chan struct{} {
 		timeout = defaultKeepAliveInterval
 	}
 	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	packetID := sess.ids().PlayKeepAliveCB
+	if phase == StateConfiguration {
+		packetID = sess.ids().ConfigKeepAliveCB
+	}
 	go func() {
+		defer close(stopped)
 		timer := time.NewTimer(every)
 		defer timer.Stop()
 		for {
@@ -590,19 +596,22 @@ func (sess *Session) startKeepAlive() chan struct{} {
 			case <-sess.done:
 				return
 			case <-timer.C:
-				probe := sess.queueKeepAlive()
-				if probe == nil || !sess.waitForKeepAlive(probe, timeout, stop) {
+				probe := sess.queueKeepAlive(packetID)
+				if probe == nil || !sess.waitForKeepAlive(probe, phase, timeout, stop) {
 					return
 				}
 				timer.Reset(max(0, every-time.Since(probe.queued)))
 			}
 		}
 	}()
-	return stop
+	return func() {
+		close(stop)
+		<-stopped
+	}
 }
 
-func (sess *Session) queueKeepAlive() *playKeepAliveProbe {
-	probe := &playKeepAliveProbe{
+func (sess *Session) queueKeepAlive(packetID int32) *keepAliveProbe {
+	probe := &keepAliveProbe{
 		id: sess.kaNext.Add(1), queued: time.Now(),
 		delivered: make(chan struct{}), answered: make(chan struct{}),
 	}
@@ -611,14 +620,14 @@ func (sess *Session) queueKeepAlive() *playKeepAliveProbe {
 	}
 	var body protocol.Buffer
 	body.Long(probe.id)
-	if err := sess.write(sess.ids().PlayKeepAliveCB, body.Bytes()); err != nil {
+	if err := sess.writePacket(sendPkt{id: packetID, data: body.Bytes(), probe: probe}); err != nil {
 		sess.keepAlive.CompareAndSwap(probe, nil)
 		return nil
 	}
 	return probe
 }
 
-func (sess *Session) waitForKeepAlive(probe *playKeepAliveProbe, timeout time.Duration, stop <-chan struct{}) bool {
+func (sess *Session) waitForKeepAlive(probe *keepAliveProbe, phase int32, timeout time.Duration, stop <-chan struct{}) bool {
 	defer sess.keepAlive.CompareAndSwap(probe, nil)
 	select {
 	case <-stop:
@@ -651,7 +660,7 @@ func (sess *Session) waitForKeepAlive(probe *playKeepAliveProbe, timeout time.Du
 			if !sess.keepAlive.CompareAndSwap(probe, nil) {
 				return true
 			}
-			sess.server.disconnectWithComponent(sess, translatable("disconnect.timeout"))
+			sess.server.disconnectKeepAlive(sess, phase, translatable("disconnect.timeout"))
 			return false
 		}
 	}

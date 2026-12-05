@@ -497,6 +497,8 @@ Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
 value. The server keeps one Play Keep Alive challenge outstanding at a time.
 By default it sends challenges 15 seconds apart and allows 15 seconds from
 delivery for the matching echo.
+Configuration uses the same heartbeat while waiting for the client's Known
+Packs reply.
 
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their

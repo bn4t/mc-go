@@ -118,35 +118,16 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := s.sendKnownPacks(sess); err != nil {
 		return
 	}
-	for {
-		p, err := sess.pr.ReadPacket()
-		if err != nil {
-			return
-		}
-		switch p.ID {
-		case sess.ids().ConfigKnownPacks:
-			if _, err := parseKnownPacks(p.Data); err != nil {
-				reason := translatable("disconnect.genericReason", "Invalid Known Packs reply")
-				_ = sess.write(sess.ids().ConfigDisconnect, reason.content())
-				sess.flush(2 * time.Second)
-				return
-			}
-			goto registries
-		case sess.ids().ConfigClientInfo:
-			sess.applyClientInfo(p.Data)
-		default:
-			// Ignore keep-alives, pongs, etc.
-		}
+	if !s.awaitKnownPacks(sess) {
+		return
 	}
-registries:
 	if err := s.sendRegistries(sess); err != nil {
 		return
 	}
 	if err := s.sendUpdateTags(sess); err != nil {
 		return
 	}
-	var b protocol.Buffer // Finish Configuration has an empty body
-	if err := sess.write(sess.ids().ConfigFinish, b.Bytes()); err != nil {
+	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
 		return
 	}
 	for {
@@ -165,4 +146,38 @@ registries:
 			return
 		}
 	}
+}
+
+// Finish Configuration is terminal for the outbound configuration phase.
+// Only keep the heartbeat running while waiting for known packs.
+func (s *Server) awaitKnownPacks(sess *Session) bool {
+	stop := sess.startKeepAlive(StateConfiguration)
+	defer stop()
+	for {
+		p, err := sess.pr.ReadPacket()
+		if err != nil {
+			return false
+		}
+		switch p.ID {
+		case sess.ids().ConfigKnownPacks:
+			if _, err := parseKnownPacks(p.Data); err != nil {
+				s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Known Packs reply"))
+				return false
+			}
+			return true
+		case sess.ids().ConfigClientInfo:
+			sess.applyClientInfo(p.Data)
+		case sess.ids().ConfigKeepAliveSB:
+			if !s.handleKeepAliveReply(sess, p.Data, StateConfiguration) {
+				return false
+			}
+		}
+	}
+}
+
+func (s *Server) disconnectConfiguration(sess *Session, reason component) {
+	sess.closing.Store(true)
+	_ = sess.writePacket(sendPkt{id: sess.ids().ConfigDisconnect, data: reason.content(), terminal: true})
+	sess.flush(2 * time.Second)
+	_ = sess.conn.Close()
 }

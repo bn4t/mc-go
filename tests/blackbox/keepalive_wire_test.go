@@ -201,3 +201,49 @@ func assertPlayKeepAliveTimeout(t *testing.T, peer playSession, packet protocol.
 		t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
 	}
 }
+
+func TestConfigurationKeepAliveParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigHeartbeat")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			scanConfigForKnownPacks(t, target.name, reader)
+			echo := func(stage string) {
+				if err := conn.SetDeadline(time.Now().Add(24 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				packet, err := reader.ReadPacket()
+				if err != nil || packet.ID != server.IDConfigKeepAliveCB || len(packet.Data) != 8 {
+					t.Fatalf("%s: want Configuration Keep Alive, got %#x, %d bytes, %v", stage, packet.ID, len(packet.Data), err)
+				}
+				if err := writer.WritePacket(server.IDConfigKeepAliveSB, packet.Data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			echo("waiting for Known Packs")
+			sendKnownPacks(t, writer, "99.9-test")
+			for {
+				packet, err := reader.ReadPacket()
+				if err != nil {
+					t.Fatalf("waiting for Finish Configuration: %v", err)
+				}
+				if packet.ID == server.IDConfigFinish {
+					break
+				}
+			}
+			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+				t.Fatal(err)
+			}
+			drainToJoinBlackbox(t, target.name, reader)
+		})
+	}
+}

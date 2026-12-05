@@ -23,6 +23,8 @@ type ProtoIDs struct {
 	ConfigUpdateTags      int32
 	ConfigFinish          int32
 	ConfigFinishAck       int32
+	ConfigKeepAliveCB     int32
+	ConfigKeepAliveSB     int32
 
 	PlayJoinGame          int32
 	PlaySyncPos           int32
@@ -224,6 +226,8 @@ var supportedVersions = []Version{
 			ConfigUpdateTags:      IDConfigUpdateTags,
 			ConfigFinish:          IDConfigFinish,
 			ConfigFinishAck:       IDConfigFinishAck,
+			ConfigKeepAliveCB:     IDConfigKeepAliveCB,
+			ConfigKeepAliveSB:     IDConfigKeepAliveSB,
 			PlayJoinGame:          IDPlayJoinGame,
 			PlaySyncPos:           IDPlaySyncPos,
 			PlayDisconnect:        IDPlayDisconnect,

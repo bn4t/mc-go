@@ -123,20 +123,35 @@ func (s *Server) ignoreServerbound(sess *Session, p protocol.Packet) {}
 // routeKeepAlive consumes the client's keep-alive echo and feeds the
 // timeout watchdog and tab-list latency sync.
 func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
+	s.handleKeepAliveReply(sess, p.Data, StatePlay)
+}
+
+func (s *Server) handleKeepAliveReply(sess *Session, data []byte, phase int32) bool {
+	r := protocol.NewPacketReader(data)
 	id, err := r.Long()
 	if err != nil || r.Remaining() != 0 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
-		return
+		s.disconnectKeepAlive(sess, phase, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
+		return false
 	}
 	probe := sess.keepAlive.Load()
 	if probe == nil || probe.id != id || !probe.writing.Load() || !sess.keepAlive.CompareAndSwap(probe, nil) {
-		s.disconnectWithComponent(sess, translatable("disconnect.timeout"))
-		return
+		s.disconnectKeepAlive(sess, phase, translatable("disconnect.timeout"))
+		return false
 	}
 	sess.rtt.Store(time.Since(probe.queued).Nanoseconds())
 	close(probe.answered)
-	s.broadcastPlayerLatency(sess)
+	if phase == StatePlay {
+		s.broadcastPlayerLatency(sess)
+	}
+	return true
+}
+
+func (s *Server) disconnectKeepAlive(sess *Session, phase int32, reason component) {
+	if phase == StateConfiguration {
+		s.disconnectConfiguration(sess, reason)
+		return
+	}
+	s.disconnectWithComponent(sess, reason)
 }
 
 // routeTeleportConfirm records the teleport id the client confirmed.

@@ -24,7 +24,7 @@ func TestKeepAliveRejectsReplay(t *testing.T) {
 	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	probe := sess.queueKeepAlive()
+	probe := sess.queueKeepAlive(sess.ids().PlayKeepAliveCB)
 	if probe == nil {
 		t.Fatal("could not queue a heartbeat")
 	}
@@ -40,6 +40,38 @@ func TestKeepAliveRejectsReplay(t *testing.T) {
 	s.routeKeepAlive(sess, reply)
 	if !sess.gone() {
 		t.Fatal("duplicate echo did not close the session")
+	}
+}
+
+func TestKeepAliveStoppedConfigurationSkipsQueuedProbe(t *testing.T) {
+	s := New("unused")
+	s.KeepAliveEvery = 10 * time.Millisecond
+	sess, client := outboundPipe(t, s, false)
+	sess.state.Store(StateConfiguration)
+	stop := sync.OnceFunc(sess.startKeepAlive(StateConfiguration))
+	defer stop()
+	deadline := time.Now().Add(time.Second)
+	for {
+		if packets, _ := outboundPending(sess); packets == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("configuration keepalive was never queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	stop()
+	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sess.wg.Add(1)
+	go sess.writeLoop()
+	packet, err := protocol.NewReader(client).ReadPacket()
+	if err != nil || packet.ID != sess.ids().ConfigFinish {
+		t.Fatalf("want Finish Configuration without the canceled keepalive, got %#x, %v", packet.ID, err)
 	}
 }
 
@@ -112,8 +144,8 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			peer := readKeepAlivePeer(s, sess, client, mode)
-			stop := sess.startKeepAlive()
-			defer close(stop)
+			stop := sess.startKeepAlive(StatePlay)
+			defer stop()
 			time.Sleep(3 * s.KeepAliveTimeout)
 			if peer.pings.Load() != 0 {
 				t.Fatal("heartbeat overtook the unfinished chunk")
@@ -200,7 +232,7 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	sess.wg.Add(1)
 	go sess.writeLoop()
 	peer := readKeepAlivePeer(s, sess, client, "echo")
-	if sess.queueKeepAlive() == nil {
+	if sess.queueKeepAlive(sess.ids().PlayKeepAliveCB) == nil {
 		t.Fatal("could not queue the first heartbeat")
 	}
 	select {
@@ -217,8 +249,8 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	released.Do(func() { close(release) })
-	stop := sess.startKeepAlive()
-	defer close(stop)
+	stop := sess.startKeepAlive(StatePlay)
+	defer stop()
 	time.Sleep(3 * s.KeepAliveTimeout)
 	if sess.gone() {
 		t.Fatal("writer completion rearmed a heartbeat the client had already answered")

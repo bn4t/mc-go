@@ -20638,3 +20638,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestPlayKeepAlivePendingTimeoutParity` requires successful unrelated pings, no second challenge, the timeout component, and closure on both endpoints. Wrong value, malformed body, replay, delayed delivery, outbound queue, and 775/776 chunk-window checks passed. Focused delivery tests passed under the race detector. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers Play; Configuration heartbeats and latency smoothing are separate.
+
+## Slice — Configuration Keep Alive while waiting for Known Packs (2026-12-05)
+
+- **Measured:** After Login Acknowledged, the official 26.2 server sent a Configuration Keep Alive while waiting for the Known Packs reply. Echoing the eight-byte challenge allowed the client to complete configuration and receive Play Login. mc-go previously sent no heartbeat. A separate observation with the final acknowledgment withheld produced EOF without a heartbeat after Finish Configuration.
+- **Implemented:** Reuse the one-challenge scheduler during the Known Packs wait, with Configuration packet IDs and disconnect framing. Stop the scheduler before sending registry data, and discard an unsent challenge once that phase ends.
+- **Pinned:** `TestConfigurationKeepAliveParity` observes and answers the Configuration heartbeat, then requires Play Login on both endpoints. The stale queued probe regression, Play heartbeat, portable conformance, 775/776 chunk-window, version table, build, and vet checks passed. Focused keepalive tests passed under the race detector.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. A timeout while awaiting the final configuration acknowledgment is still outstanding.
