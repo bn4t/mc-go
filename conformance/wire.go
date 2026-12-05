@@ -15,6 +15,7 @@ import (
 // The codec is intentionally independent of the implementation under test.
 // Packet IDs and layouts are pinned to Java Edition 26.1/775 and 26.2/776.
 const maxFrame = 2*1024*1024 - 1
+const maxInflatedFrame = 8 * 1024 * 1024
 
 type packet struct {
 	id   int32
@@ -174,7 +175,7 @@ func (w *wire) read() (p packet, err error) {
 		if e != nil {
 			return p, e
 		}
-		if size < 0 || size > maxFrame {
+		if size < 0 || size > maxInflatedFrame {
 			return p, fmt.Errorf("uncompressed length %d out of bounds", size)
 		}
 		if size == 0 {

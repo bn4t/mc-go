@@ -17,7 +17,10 @@ type Packet struct {
 	Data []byte
 }
 
-const MaxPacketLen = 1 << 20 // 1 MiB safety cap, vanilla uses ~2MB+ for chunks later
+const frameLengthBytes = 3
+
+// MaxPacketLen is the largest body representable by the frame's length prefix.
+const MaxPacketLen = 1<<(7*frameLengthBytes) - 1
 
 var ErrPacketTooLarge = errors.New("packet too large")
 
@@ -50,38 +53,37 @@ func (pw *Writer) SetThreshold(n int32) {
 func (pw *Writer) WritePacket(id int32, data []byte) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
-	body := AppendVarInt(nil, id)
+	bodyLen := VarIntLen(id) + len(data)
+	if bodyLen > MaxInflatedLen {
+		return ErrPacketTooLarge
+	}
+	body := AppendVarInt(make([]byte, 0, bodyLen), id)
 	body = append(body, data...)
-	if pw.noComp {
-		var hdr bytes.Buffer
-		if err := WriteVarInt(&hdr, int32(len(body))); err != nil {
+	var inflatedLen int32
+	if !pw.noComp && int32(bodyLen) >= pw.threshold {
+		deflated, err := Deflate(body)
+		if err != nil {
 			return err
 		}
-		if err := pw.writePart(hdr.Bytes()); err != nil {
-			return err
-		}
-		return pw.writePart(body)
+		body = deflated
+		inflatedLen = int32(bodyLen)
 	}
-	if int32(len(body)) < pw.threshold {
-		var frame bytes.Buffer
-		_ = WriteVarInt(&frame, int32(VarIntLen(0)+len(body)))
-		_ = WriteVarInt(&frame, 0) // data length 0 = uncompressed
-		if err := pw.writePart(frame.Bytes()); err != nil {
-			return err
-		}
-		return pw.writePart(body)
+	frameLen := len(body)
+	if !pw.noComp {
+		frameLen += VarIntLen(inflatedLen)
 	}
-	deflated, err := Deflate(body)
-	if err != nil {
+	if frameLen > MaxPacketLen {
+		return ErrPacketTooLarge
+	}
+	var prefix [frameLengthBytes + 4]byte // outer length and optional inflated length
+	header := AppendVarInt(prefix[:0], int32(frameLen))
+	if !pw.noComp {
+		header = AppendVarInt(header, inflatedLen)
+	}
+	if err := pw.writePart(header); err != nil {
 		return err
 	}
-	var frame bytes.Buffer
-	_ = WriteVarInt(&frame, int32(VarIntLen(int32(len(body)))+len(deflated)))
-	_ = WriteVarInt(&frame, int32(len(body)))
-	if err := pw.writePart(frame.Bytes()); err != nil {
-		return err
-	}
-	return pw.writePart(deflated)
+	return pw.writePart(body)
 }
 
 // writePart enforces io.Writer's full-write contract. A truncated frame must
@@ -125,7 +127,7 @@ type Reader struct {
 	r         io.Reader
 	threshold int32
 	noComp    bool
-	length    [5]byte
+	length    [frameLengthBytes]byte
 	lengthN   int
 	frame     []byte
 	frameN    int
@@ -168,7 +170,11 @@ func (pr *Reader) readFrame() ([]byte, error) {
 			if err != nil {
 				return readError(err)
 			}
-			if pr.length[pr.lengthN-1]&0x80 != 0 && pr.lengthN < len(pr.length) {
+			if pr.length[pr.lengthN-1]&0x80 != 0 {
+				if pr.lengthN == len(pr.length) {
+					pr.lengthN = 0
+					return nil, ErrPacketTooLarge
+				}
 				continue
 			}
 			length, _, err := ReadVarIntFromBytes(pr.length[:pr.lengthN])
@@ -176,8 +182,8 @@ func (pr *Reader) readFrame() ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			if length < 0 || length > MaxPacketLen {
-				return nil, ErrPacketTooLarge
+			if length == 0 {
+				return nil, io.ErrUnexpectedEOF
 			}
 			pr.frame = make([]byte, length)
 			break

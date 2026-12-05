@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"errors"
 	"strconv"
 	"testing"
 )
@@ -107,6 +108,39 @@ func TestDeflateRetainsIndependentFrames(t *testing.T) {
 				if err != nil || !bytes.Equal(got, want) {
 					t.Fatalf("frame %d: got %d bytes, want %d, error %v", i, len(got), len(want), err)
 				}
+			}
+		})
+	}
+}
+
+func TestPacketFrameSizeLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		threshold int32
+		maxData   int
+	}{
+		{"plain", -1, MaxPacketLen - 1},
+		{"compression_header_raw", MaxInflatedLen, MaxPacketLen - 2},
+		{"inflated", 0, MaxInflatedLen - 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var conn bytes.Buffer
+			writer := NewWriter(&conn)
+			writer.SetThreshold(tc.threshold)
+			payload := bytes.Repeat([]byte{91}, tc.maxData+1)
+			if err := writer.WritePacket(7, payload); !errors.Is(err, ErrPacketTooLarge) || conn.Len() != 0 {
+				t.Fatalf("oversize write returned %v and emitted %d bytes", err, conn.Len())
+			}
+			payload = payload[:tc.maxData]
+			if err := writer.WritePacket(7, payload); err != nil {
+				t.Fatal(err)
+			}
+			reader := NewReader(&conn)
+			reader.SetThreshold(tc.threshold)
+			packet, err := reader.ReadPacket()
+			if err != nil || packet.ID != 7 || !bytes.Equal(packet.Data, payload) || conn.Len() != 0 {
+				t.Fatalf("maximum frame: packet 0x%x, %d data bytes, %d remaining bytes, error %v",
+					packet.ID, len(packet.Data), conn.Len(), err)
 			}
 		})
 	}
