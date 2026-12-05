@@ -20614,3 +20614,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestCompressionThresholdParity` checks the initial raw frame and both directions of the exchange through Play Login at -1 and 0 on both servers. The default portable suite, protocol and conformance packages, encrypted-login and outbound compression tests, build, and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The configurable threshold wire cases use offline login.
+
+## Verification — protocol regression sweep at 0108878 (2026-12-05)
+
+- **Default suite:** A clean `git archive 0108878` passed `go test -p 2 -timeout 25m -count=1 ./...`. The default run does not enable vanilla oracle legs.
+- **Wire suite:** The same export passed 22 selected top-level blackbox tests, covering the declared portable scenarios and Play chunk window, handshake and status, transfer and encryption hello, compression, login and configuration boundaries, late Client Information, and Play ping and keepalive. The only skipped subtest was the protocol 775 vanilla chunk window, whose matching jar was absent. The protocol 776 vanilla chunk window ran and passed.
+- **Real client:** The checksum-verified unmodified 26.2 client joined the exported server with `network-compression-threshold=0` and a two-chunk view distance. The loopback trace recorded compression negotiation, Configuration completion, Play Login, terrain loading, chunk acknowledgments, and a keepalive round trip. The repeat run verified no transport or decode errors before deliberately shutting down the offline test client.
+
+Sources: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go 1.27.3, Temurin 25.0.5+8. The sweep does not cover live authentication or every Play payload.
