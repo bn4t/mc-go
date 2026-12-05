@@ -471,6 +471,8 @@ configuration and rejection checks with an endpoint manifest; see
 [conformance/README.md](conformance/README.md) for capabilities, report
 statuses and limitations.
 
+The handshake address is limited to 255 UTF-16 code units, and the handshake
+packet must end after the next-state field.
 mc-go accepts one status request per connection. It closes the connection on
 duplicate status requests or trailing bytes in a status request or ping.
 The Login Acknowledged and Finish Configuration acknowledgment packets must

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -720,14 +721,23 @@ func (sess *Session) readLoop() {
 		return
 	}
 	sess.clientProto.Store(proto)
-	if _, err := r.String(); err != nil { // server address
+	address, err := r.String()
+	if err != nil {
+		return
+	}
+	// The Java handshake codec limits the address to 255 UTF-16 code units.
+	addressLength := 0
+	for _, char := range address {
+		addressLength += utf16.RuneLen(char)
+	}
+	if addressLength > 255 {
 		return
 	}
 	if _, err := r.UShort(); err != nil { // port
 		return
 	}
 	next, err := r.VarInt()
-	if err != nil {
+	if err != nil || r.Remaining() != 0 {
 		return
 	}
 

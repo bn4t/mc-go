@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -532,6 +534,63 @@ func TestFinishConfigurationAcknowledgedBodyParity(t *testing.T) {
 			packet, err := reader.ReadPacket()
 			if !errors.Is(err, io.EOF) {
 				t.Fatalf("want connection close before play, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func TestHandshakeBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name, host         string
+				trailing, accepted bool
+			}{
+				{name: "maximum host length", host: strings.Repeat("a", 255), accepted: true},
+				{name: "maximum UTF-16 host length", host: strings.Repeat("😀", 127) + "a", accepted: true},
+				{name: "oversized host", host: strings.Repeat("a", 256)},
+				{name: "oversized UTF-16 host", host: strings.Repeat("😀", 128)},
+				{name: "trailing bytes", host: "localhost", trailing: true},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					conn, reader, _ := client(t, target.address)
+					defer conn.Close()
+					var body protocol.Buffer
+					body.VarInt(server.ProtocolVersion)
+					body.String(scenario.host)
+					body.UShort(25565)
+					body.VarInt(server.NextStatus)
+					if scenario.trailing {
+						body.Byte(0)
+					}
+					var frames bytes.Buffer
+					writer := protocol.NewWriter(&frames)
+					if err := writer.WritePacket(server.IDHandshake, body.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					// A valid status request supplies a response only if the
+					// handshake advanced the connection to the status state.
+					if err := writer.WritePacket(server.IDStatusRequest, nil); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := conn.Write(frames.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					packet, err := reader.ReadPacket()
+					if scenario.accepted {
+						if err != nil || packet.ID != server.IDStatusResponse {
+							t.Fatalf("want status response, got packet %#x, %v", packet.ID, err)
+						}
+					} else if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("want connection close before status, got packet %#x, %v", packet.ID, err)
+					}
+				})
 			}
 		})
 	}

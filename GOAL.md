@@ -20498,3 +20498,11 @@ Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the offic
 - **Pinned:** `TestFinishConfigurationAcknowledgedBodyParity` reproduced the difference and then passed on both servers. `TestConfigStageAdvance` and all seven declared portable 776 smoke checks passed, including valid configuration and Play Login. Build and vet passed.
 
 Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — handshake address length and frame shape (2026-12-05)
+
+- **Measured:** The official 26.2 server accepted 255 UTF-16 code units in the handshake address for both ASCII and supplementary Unicode controls. It closed before responding to status at 256 code units or with an extra byte after the next-state field. mc-go answered status in all three rejected cases.
+- **Implemented:** Count the handshake address in UTF-16 code units and require the packet to end after the next-state field.
+- **Pinned:** `TestHandshakeBodyParity` demonstrates the prior three mismatches and now passes both boundary controls and all three rejection cases against both servers. `TestBadHandshakeParity`, the seven portable 776 smoke checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
