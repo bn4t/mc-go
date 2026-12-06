@@ -22228,3 +22228,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending an opening selection property of zero for a stonecutter. The other nine tested menus already matched their opening property sequences.
 - **Implemented** the initial stonecutter selection and its Container Property packet. The first input change still resets selection as it builds the recipe list.
 - **Pinned** the exact window VarInt and ordered signed-short properties for ten menus in `TestContainerInitialPropertiesWireParity`, with the enchantment seed normalized. The wider `TestStonecutterParity` replay also passed against both servers.
+
+## Verification — anvil input receipts (2026-12-06)
+
+- The enchantment fixture now checks the source slot and the cursor after each pickup and the input slot and cursor after each insertion. The preview assertion starts once those items reach the anvil.
+- **Verified** all twelve cases in `TestAnvilEnchantmentParity` and the separate default hover-name comparison against the official server.
