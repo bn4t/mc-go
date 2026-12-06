@@ -22440,3 +22440,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the default configurations of all 62 Go packages on an immutable archive of `8d37aec`. All 17 package test binaries passed from their own package directories. Vet and the tagged blackbox build also completed successfully.
 - This run covers the revised Execute graph, live game-rule events, restored level settings on dimension changes and the reconfiguration fixture. The later cross-dimension death flag and border updates passed their own native comparisons.
+
+## Slice — final stock Commands subtrees (2026-12-06)
+
+- **Measured** the remaining Debug, Fetch Profile, Say, Tellraw, Test, Version and Waypoint roots on the official server. Say already matched. The other roots had missing argument branches or a missing restriction flag.
+- **Implemented** the measured branches, including nested GameTest controls and the protocol 776 `minecraft:team_color` parser. An initial candidate used the 775 color parser name and disconnected operators before Play readiness. The corrected parser passed the permission and GameTest highlight replays.
+- **Pinned** the final seven subtrees in `TestRemainingCommandTreesWireParity`. Together with the earlier comparisons and the five-level visibility test, this covers all 90 stock command roots. The Commands entry now has checked wire coverage.
