@@ -21420,3 +21420,5 @@ The immutable `d8b7dba` default Go suite passed. The extended anvil rerun passed
 - **Measured** a radius of 1.2, particle ID 34, sound holder 1773, and an empty weighted block-particle list for both the victim and observer. The nearby victim received inline knockback. The breeze trigger replay observed its radius-3 variant and matching target block changes.
 - **Implemented** exact assertions for the shared fields and required the motion comparison to use the victim ID from Play Login. The earlier observer comparison could miss the ID when the initial chunk drain consumed the spawn.
 - **Pinned** `TestWindChargeExplodeParity` and `TestWindChargeTriggerBlocksParity` on both servers with official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other explosion sources and nonempty weighted lists remain open.
+
+A second breeze replay retained the setup's initial unpowered button update before the press and release. The fixture now observes the powered-to-unpowered transition and the final closed door even when that setup update arrives late. Both wind charge replays passed again.

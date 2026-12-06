@@ -278,6 +278,19 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 	}, func(s *server.Server) {})
 	defer targets.cleanup()
 
+	buttonPulsed := func(states []int32) bool {
+		pressed := false
+		for _, state := range states {
+			powered, _ := world.StateProperty(world.Block(state), "powered")
+			if powered == "true" {
+				pressed = true
+			} else if pressed && powered == "false" {
+				return true
+			}
+		}
+		return false
+	}
+
 	type trig struct {
 		explode bool
 		pkt     explodePkt
@@ -363,7 +376,7 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 				v, _ := world.StateProperty(world.Block(st[len(st)-1]), "open")
 				lastDoorClosed = v == "false"
 			}
-			if out.explode && len(out.states[buttonPos]) >= 2 && lastDoorClosed {
+			if out.explode && buttonPulsed(out.states[buttonPos]) && lastDoorClosed {
 				break
 			}
 		}
@@ -436,7 +449,7 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 	// The stone button presses and releases on its 20-tick schedule.
 	buttonPos := [3]int32{9, -60, 8}
 	for tag, st := range map[string][]int32{"vanilla": van.states[buttonPos], "mc-go": got.states[buttonPos]} {
-		if len(st) < 2 || prop(st[:1], "powered") != "true" || prop(st, "powered") != "false" {
+		if !buttonPulsed(st) || prop(st, "powered") != "false" {
 			t.Fatalf("%s button never pressed+released (states=%v)", tag, st)
 		}
 	}
