@@ -303,16 +303,13 @@ func (s *Server) sendGameRules(sess *Session) error {
 // Query Response carrying metadata-free saved NBT, or TAG_End when the
 // block has no block entity (vanilla's "no NBT" encoding).
 func (s *Server) handleBlockEntityTagQuery(sess *Session, p protocol.Packet) {
-	if sess.opLevel() < 2 {
-		return
-	}
 	r := protocol.NewPacketReader(p.Data)
 	tx, err := r.VarInt()
-	if err != nil {
-		return
+	var x, y, z int32
+	if err == nil {
+		x, y, z, err = r.Position()
 	}
-	x, y, z, err := r.Position()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundBlockEntityTagQueryPacket", err, r.Remaining()) || sess.opLevel() < 2 {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
@@ -588,11 +585,11 @@ const (
 func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	win, err := r.VarInt()
-	if err != nil {
-		return
+	var button int32
+	if err == nil {
+		button, err = r.VarInt()
 	}
-	button, err := r.VarInt()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerButtonClickPacket", err, r.Remaining()) {
 		return
 	}
 	sess.windowMu.Lock()
@@ -719,28 +716,32 @@ func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
 func (s *Server) handleSeenAdvancements(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	action, err := r.VarInt()
-	if err != nil {
+	native := sess.ver.Protocol == ProtocolVersion
+	var tab string
+	if err == nil && action == 0 {
+		if native {
+			tab, err = readJavaString(r, protocol.MaxStringLen)
+		} else {
+			tab, err = r.String()
+		}
+	}
+	if err == nil && native && (action < 0 || action > 1 || (action == 0 && !validJavaIdentifier(tab))) {
+		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundSeenAdvancementsPacket", 0)
 		return
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSeenAdvancementsPacket", err, r.Remaining()) || action != 0 {
+		return
+	}
+	if native && (!strings.ContainsRune(tab, ':') || strings.HasPrefix(tab, ":")) {
+		tab = "minecraft:" + strings.TrimPrefix(tab, ":")
 	}
 	sess.bookMu.Lock()
 	if sess.seenAdvTabs == nil {
 		sess.seenAdvTabs = map[string]bool{}
 	}
-	switch action {
-	case 0: // opened tab
-		tab, err := r.String()
-		if err != nil {
-			sess.bookMu.Unlock()
-			return
-		}
-		sess.seenAdvTabs[tab] = true
-		sess.bookMu.Unlock()
-		s.advSetSelectedTab(sess, tab)
-	case 1: // closed screen — vanilla keeps lastSelectedTab
-		sess.bookMu.Unlock()
-	default:
-		sess.bookMu.Unlock()
-	}
+	sess.seenAdvTabs[tab] = true
+	sess.bookMu.Unlock()
+	s.advSetSelectedTab(sess, tab)
 }
 
 // advSetSelectedTab mirrors PlayerAdvancements.setSelectedTab: an
@@ -1181,7 +1182,8 @@ func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	if err == nil {
 		index, err = r.VarInt()
 	}
-	if !s.checkDecodedPlayBody(sess, p, "ServerboundSelectBundleItemPacket", err, r.Remaining()) {
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSelectBundleItemPacket", err, remaining) || remaining != 0 {
 		return
 	}
 	s.selectBundleItem(sess, slot, index)

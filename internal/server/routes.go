@@ -163,10 +163,7 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType string, enumSize int32) (int32, bool) {
 	r := protocol.NewPacketReader(p.Data)
 	value, err := r.VarInt()
-	if sess.ver.Protocol != ProtocolVersion {
-		return value, err == nil
-	}
-	if err == nil && enumSize > 0 && (value < 0 || value >= enumSize) {
+	if err == nil && sess.ver.Protocol == ProtocolVersion && enumSize > 0 && (value < 0 || value >= enumSize) {
 		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 		return 0, false
 	}
@@ -174,10 +171,13 @@ func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType
 }
 
 func (s *Server) checkDecodedPlayBody(sess *Session, p protocol.Packet, packetType string, err error, remaining int) bool {
+	if sess.ver.Protocol != ProtocolVersion {
+		return err == nil
+	}
 	if err != nil {
 		remaining = -1
 	}
-	if remaining != 0 && sess.ver.Protocol == ProtocolVersion {
+	if remaining != 0 {
 		s.disconnectPlayDecodeError(sess, p.ID, packetType, remaining)
 	}
 	return remaining == 0

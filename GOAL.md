@@ -21102,3 +21102,13 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the scope of existing observer tests for movement, tracking, position updates, effects, entity links, and clientbound ticking and advancement packets.
 - **Implemented** inventory references for 15 previously open rows. Each row records the fields, delivery, or packet ordering that the linked fixture asserts.
 - **Pinned** the references and official inventory with `TestProtocol776WireInventory`. The prior vehicle and menu revision passed the complete default Go suite.
+
+## Slice — 26.2 Play action framing and advancement identifiers (2026-12-06)
+
+- **Measured** the official disconnect components for truncated and trailing Attack, Block Entity Tag Query, Container Button Click, Player Command, Seen Advancements, and Select Trade bodies. The official server rejected an invalid command or advancement ordinal and an invalid advancement identifier. It resolved both an omitted and an empty advancement namespace to `minecraft`.
+- **Implemented** complete body validation before dispatching the six requests. Reject an invalid ordinal or identifier during decoding, then normalize valid advancement identifiers. Block query permission checks still govern their response after decoding.
+- **Pinned** the six framing fixtures, field rejection, and resolved advancement reply bodies with `TestSmallPlayControlFramingParity`, `TestPlayActionFieldRejectionParity`, and `TestAdvancementTabIdentifierWireParity`. The preceding control framing and the block query, advancement selection, and villager trade comparisons also passed.
+
+A stock 26.2 client selected the core Known Pack, completed configuration and Play join over compressed offline loopback, sent movement, player input, inventory close, and advancement packets, and displayed the `/list` and `/say` responses. It answered a keepalive and exited normally. The server recorded that it left the game. The client bundle's SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`. Native wire comparisons used official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The broader inventory sweep on `3ebac83` reached its seven-minute test deadline in `TestGeneratedBlockEntityWireParity` during mc-go terrain capture. That run yielded no completed comparison for the case. A rerun of the same archived test is using a longer deadline.

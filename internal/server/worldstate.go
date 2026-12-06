@@ -405,19 +405,23 @@ func (s *Server) withinInteractRange(sess *Session, eid int32) bool {
 }
 
 // handlePlayerCommand processes Player Command (0x2A): sneak, sprint,
-// leave bed, mount, and elytra transitions. The action enum is fixed by
-// the protocol; unrecognised ids are ignored, matching vanilla.
+// leave bed, mount, and elytra transitions. Protocol 776 validates the
+// action ordinal before dispatch.
 func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.VarInt(); err != nil { // entity id
+	_, err := r.VarInt() // entity id
+	var action, data int32
+	if err == nil {
+		action, err = r.VarInt()
+	}
+	if err == nil && sess.ver.Protocol == ProtocolVersion && (action < 0 || action > 6) {
+		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundPlayerCommandPacket", 0)
 		return
 	}
-	action, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		data, err = r.VarInt() // jump boost
 	}
-	data, err := r.VarInt() // jump boost
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlayerCommandPacket", err, r.Remaining()) {
 		return
 	}
 	// Vanilla 26.2's PlayerCommand actions; sneaking left the enum for

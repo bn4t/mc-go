@@ -162,9 +162,8 @@ func (sess *Session) withinAttackRange(cx, cy, cz float64, bb [2]float64) bool {
 // animation, and knockback (motion sync). Entity types beyond players
 // arrive with the entity milestone.
 func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	targetID, err := r.VarInt()
-	if err != nil {
+	targetID, ok := s.readPlayVarIntBody(sess, p, "ServerboundAttackPacket", 0)
+	if !ok {
 		return
 	}
 	s.attackEntity(sess, targetID)

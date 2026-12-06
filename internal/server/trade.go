@@ -232,9 +232,8 @@ func (s *Server) sendMerchantContent(sess *Session, w *openWindow) {
 // of the inventory into the payment slots, and show the result when
 // the inputs cover the offer.
 func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	sel, err := r.VarInt()
-	if err != nil {
+	sel, ok := s.readPlayVarIntBody(sess, p, "ServerboundSelectTradePacket", 0)
+	if !ok {
 		return
 	}
 	sess.windowMu.Lock()
