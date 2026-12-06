@@ -34,15 +34,15 @@ func TestChestValidityReachStrictBoundaryAndModifiers(t *testing.T) {
 	entity.AttrBase["block_interaction_range"] = 2
 	entity.AttrMods["block_interaction_range"] = map[string]attrMod{"double": {value: 1, op: 2}}
 	sess.setMode(GameModeCreative)
-	if got := chestInteractionRange(sess); got != 5 {
+	if got := playerBlockInteractionRange(sess); got != 5 {
 		t.Fatalf("creative modifier ordering reach%g want5", got)
 	}
 	entity.AttrBase["block_interaction_range"] = math.Inf(1)
-	if got := chestInteractionRange(sess); got != 64 {
+	if got := playerBlockInteractionRange(sess); got != 64 {
 		t.Fatalf("range upper clamp%g", got)
 	}
 	entity.AttrBase["block_interaction_range"] = math.NaN()
-	if got := chestInteractionRange(sess); got != 0 {
+	if got := playerBlockInteractionRange(sess); got != 0 {
 		t.Fatalf("NaN range clamp%g", got)
 	}
 }

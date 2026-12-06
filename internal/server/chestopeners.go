@@ -37,7 +37,7 @@ func (s *Server) chestViewOpeners(sess *Session, w *openWindow, delta int) {
 		before, after int
 	}
 	var changes []change
-	rangeNow := chestInteractionRange(sess)
+	rangeNow := playerBlockInteractionRange(sess)
 	w.dim.chests.mu.Lock()
 	first := w.pos
 	if w.chestOther != nil {

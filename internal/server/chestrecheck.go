@@ -8,9 +8,9 @@ import (
 	"mc-go/internal/world"
 )
 
-// Interaction uses the effective attribute including the creative mode
-// modifier; menu validity adds four blocks to that reach (Container).
-func chestInteractionRange(sess *Session) float64 {
+// Block interaction uses the effective attribute, including the creative
+// mode modifier.
+func playerBlockInteractionRange(sess *Session) float64 {
 	base := 4.5
 	mods := map[string]attrMod{}
 	if entity, ok := sess.server.entities.Get(sess.entityID.Load()); ok {
@@ -59,11 +59,15 @@ func chestBoundsOf(sess *Session) chestPlayerBounds {
 }
 
 func chestMenuInRange(sess *Session, pos world.Pos) bool {
+	return withinPlayerBlockInteractionRange(sess, pos, 4)
+}
+
+func withinPlayerBlockInteractionRange(sess *Session, pos world.Pos, extra float64) bool {
 	bounds := chestBoundsOf(sess)
 	dx := bounds.x - min(max(bounds.x, float64(pos.X)), float64(pos.X+1))
 	dy := bounds.eyeY - min(max(bounds.eyeY, float64(pos.Y)), float64(pos.Y+1))
 	dz := bounds.z - min(max(bounds.z, float64(pos.Z)), float64(pos.Z+1))
-	reach := chestInteractionRange(sess) + 4
+	reach := playerBlockInteractionRange(sess) + extra
 	return dx*dx+dy*dy+dz*dz < reach*reach
 }
 
@@ -154,7 +158,7 @@ func (s *Server) chestRecheckTick(d *dimension, pos world.Pos, kind tickKind) {
 			return true
 		}
 		count++
-		maxRange = max(maxRange, chestInteractionRange(sess))
+		maxRange = max(maxRange, playerBlockInteractionRange(sess))
 		return true
 	})
 	d.chests.mu.Lock()

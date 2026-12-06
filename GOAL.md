@@ -22161,3 +22161,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** a plain sign pick returning an empty component patch. A creative pick with the data flag returned component 60, the sign block-entity type ID and an unnamed compound carrying both sides, color, glow and waxing.
 - **Implemented** the typed block-entity data component in slot projection and persistence, and copied the sign data on the creative pick and on placement. Creative ingress reads the component's bounded payload length.
 - **Pinned** both slot forms and the copied sign's Block Entity Data after importing the picked stack through Set Creative Mode Slot and placing it. `TestPickBlockEntityDataWireParity`, the creative slot and drop cases, existing pick and sign interactions, and targeted Go slot tests passed. Additional block-entity pick types remain partial.
+
+## Slice — block-pick interaction range (2026-12-06)
+
+- **Measured** the official server using the current block interaction range attribute for Pick Item from Block. A click denied by the default reach succeeded after raising the attribute. Lowering it also denied a normally reachable block without a held slot or inventory update.
+- **Implemented** the protocol 776 range check through the shared player eye position and effective block interaction attribute, with the one-block packet allowance.
+- **Pinned** the silent denials and exact selected slot and item on admission in `TestPickBlockInteractionRangeWireParity`. Existing picks, chest block events and the targeted Go range and inventory tests passed.

@@ -1,5 +1,14 @@
 package server
 
+import "mc-go/internal/world"
+
+func (sess *Session) canPickBlock(pos world.Pos) bool {
+	if sess.ver.Protocol == ProtocolVersion {
+		return withinPlayerBlockInteractionRange(sess, pos, 1)
+	}
+	return withinReach(sess, pos, reachSurvival+1)
+}
+
 // pickItem selects a plain item of the given type.
 func (sess *Session) pickItem(itemID int32) {
 	sess.pickStack(ItemStack{ID: itemID, Count: 1})

@@ -1305,7 +1305,7 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
-	if !withinReach(sess, pos, reachSurvival+1.0) {
+	if !sess.canPickBlock(pos) {
 		return
 	}
 	blk := sess.world().GetBlock(pos)
