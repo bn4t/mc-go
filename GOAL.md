@@ -22345,3 +22345,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Implemented** independent waits for the player's initial attributes and a nonempty opening chunk batch in the scripted `OpenPlay` helper. The helper acknowledges the batch before sending Player Loaded and accepts either packet order.
 - **Verified** both orders with synthetic peers. The official portable check and the native comparisons for the player inventory snapshot, per-client window IDs and post-respawn input also passed.
+
+## Verification — Game Event variants (2026-12-06)
+
+- **Verified** the Game Event packet across game-mode changes, the timed rain and thunder ramps and clear transitions in a test environment, and the elder guardian event paired with Mining Fatigue III. The elder event used type 10 and float value 1 on both servers.
+- **Recorded** the weather and elder guardian comparisons in the wire inventory. The Game Event row remains partial while additional event types need measurement.
+
+## Verification — integrated Go protocol regressions (2026-12-06)
+
+- **Verified** the default Go test suite, vet and tagged blackbox build on an immutable source snapshot with the Go files through `cb2501c`. It includes the revised chest slot-state sequence, initial player inventory state and interaction-gate fixtures. The server package completed in 675.6 seconds.
+- The updated inventory test passed separately with 144 checked and 112 partial packet entries. Every packet has a conformance reference.
