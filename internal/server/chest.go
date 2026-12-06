@@ -901,6 +901,11 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		}
 	}
 
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.carriedMuSet(carried)
+		s.syncContainerMenuSlots(sess, w, touched)
+		return
+	}
 	sess.windowMu.Lock()
 	sess.carried = carried
 	sess.windowState++

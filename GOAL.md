@@ -22313,8 +22313,14 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** a fresh official server sending the player's attributes before the first opening chunk batch. The portable probe rejected that session at the attributes packet.
 - **Implemented** acceptance of attributes on either side of the opening batch, with Player Loaded still sent after both the attributes and the completed batch. The probe continues to decode complete chunks and batches, check the player's column and require all 49 columns.
-- **Pinned** the early order with independent 775 and 776 peers. The conformance Go packages passed, and the updated CLI passed all eight declared checks against the packaged mc-go endpoint at `74e475e`. The official server rerun is in progress.
+- **Pinned** the early order with independent 775 and 776 peers. The conformance Go packages passed, and the updated CLI passed all eight declared checks against both the official 26.2 server and the packaged mc-go endpoint at `74e475e`.
 
 ## Verification — chest click state receipts (2026-12-06)
 
 - The first broad replay after the initial menu state change missed the quick-move slot updates. The fixture now waits for each preceding pickup, insertion and merge to return its slot update before sending the next click. The complete `TestContainerClickParity` replay passed again against both servers.
+
+## Slice — slot update state IDs and order (2026-12-06)
+
+- **Measured** an official-server chest quick move producing updates for destination slot 0 and source slot 54 in that order, with a new state ID on each packet. The previous mc-go output put the source first and reused one state ID for both slots.
+- **Implemented** ascending slot order and a separate 15-bit state advance for protocol 776 updates through the shared container path. The chest click handler now uses that path.
+- **Pinned** the ordered state sequence in `TestContainerSlotStateIDsWireParity`. The broader chest click, creative cursor and forced close comparisons also passed.

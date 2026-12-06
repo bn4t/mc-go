@@ -3,6 +3,7 @@ package server
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"strings"
 	"sync"
 
@@ -1246,6 +1247,11 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 	// actually goes out: a no-op click (touched empty, e.g. a take on
 	// an already-empty result slot) emits nothing, and a silent bump
 	// would desync the client's state echo on the next click.
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
+	if currentProtocol && len(touched) > 1 {
+		touched = slices.Clone(touched)
+		slices.Sort(touched)
+	}
 	seen := map[int]bool{}
 	var state int32
 	bumped := false
@@ -1254,13 +1260,14 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 			continue
 		}
 		seen[slot] = true
-		if !bumped {
-			// One increment per broadcast batch, shared by every slot
-			// update in it (vanilla's incrementStateId inside
-			// broadcastChanges).
+		if !bumped || currentProtocol {
 			bumped = true
 			sess.windowMu.Lock()
 			sess.windowState++
+			if currentProtocol {
+				// Each 26.2 slot update consumes a 15-bit state ID.
+				sess.windowState &= 32767
+			}
 			state = sess.windowState
 			sess.windowMu.Unlock()
 		}
