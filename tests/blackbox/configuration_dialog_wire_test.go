@@ -37,20 +37,34 @@ func TestConfigurationDialogWireParity(t *testing.T) {
 			}
 			var payload bytes.Buffer
 			for _, sample := range []struct {
-				snbt  string
-				title any
+				snbt string
+				want map[string]any
 			}{
-				{`{type:"minecraft:notice",title:"Config notice"}`, "Config notice"},
-				{`{type:"minecraft:notice",title:{text:"Config compound",color:"gold"}}`, map[string]any{"text": "Config compound", "color": "gold"}},
+				{`{type:"minecraft:notice",title:"Config notice"}`,
+					map[string]any{"type": "minecraft:notice", "title": "Config notice"}},
+				{`{type:"minecraft:notice",title:{text:"Config compound",color:"gold"}}`,
+					map[string]any{"type": "minecraft:notice", "title": map[string]any{"text": "Config compound", "color": "gold"}}},
+				{`{type:"minecraft:notice",title:"Body",body:{type:"minecraft:plain_message",contents:"Text",width:199}}`,
+					map[string]any{"type": "minecraft:notice", "title": "Body",
+						"body": map[string]any{"type": "minecraft:plain_message", "contents": "Text", "width": int32(199)}}},
+				{`{type:"minecraft:confirmation",title:"Confirm",yes:{label:"Continue",width:160},no:{label:"Back"}}`,
+					map[string]any{"type": "minecraft:confirmation", "title": "Confirm",
+						"yes": map[string]any{"label": "Continue", "width": int32(160)}, "no": map[string]any{"label": "Back"}}},
+				{`{type:"minecraft:multi_action",title:"Options",actions:[{label:"First",width:111},{label:"Second"}],columns:3}`,
+					map[string]any{"type": "minecraft:multi_action", "title": "Options", "columns": int32(3),
+						"actions": nbt.List{Elem: nbt.TagCompound, Items: []any{
+							map[string]any{"label": "First", "width": int32(111)}, map[string]any{"label": "Second"},
+						}}}},
+				{`{type:"minecraft:server_links",title:"Links",button_width:201,columns:4}`,
+					map[string]any{"type": "minecraft:server_links", "title": "Links", "button_width": int32(201), "columns": int32(4)}},
 			} {
-				want := map[string]any{"type": "minecraft:notice", "title": sample.title}
 				if target.name == "vanilla" {
 					if err := peer.Command("debugconfig dialog " + uuid + " " + sample.snbt); err != nil {
 						t.Fatal(err)
 					}
 				} else {
 					payload.Reset()
-					if err := nbt.WriteUnnamed(&payload, want); err != nil {
+					if err := nbt.WriteUnnamed(&payload, sample.want); err != nil {
 						t.Fatal(err)
 					}
 					if ok, err := host.ShowConfigurationDialog(viewer, payload.Bytes()); err != nil || !ok {
@@ -60,8 +74,8 @@ func TestConfigurationDialogWireParity(t *testing.T) {
 				p := waitForWirePacket(t, reader, server.IDConfigShowDialog)
 				r := bytes.NewReader(p.Data)
 				got, err := nbt.ReadUnnamed(r)
-				if err != nil || r.Len() != 0 || !reflect.DeepEqual(got, want) {
-					t.Fatalf("Configuration dialog %#v, want %#v, trailing bytes %d: %v", got, want, r.Len(), err)
+				if err != nil || r.Len() != 0 || !reflect.DeepEqual(got, sample.want) {
+					t.Fatalf("Configuration dialog %#v, want %#v, trailing bytes %d: %v", got, sample.want, r.Len(), err)
 				}
 			}
 			if target.name == "vanilla" {

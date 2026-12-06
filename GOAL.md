@@ -21906,3 +21906,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** a default-suite run where the observer read the sneaking pose again while the test was waiting for standing.
 - **Pinned** both clients' Play readiness and the observer's tracked player before sending input. The test now requires each new pose on the subject and observer and accepts a repeat of the preceding pose while waiting. Eight consecutive runs of `TestSneakPosePackets` passed.
+
+## Slice — 26.2 Configuration dialog payload shapes (2026-12-06)
+
+- **Measured** the official server emitting an unnamed NBT compound for a notice with a plain message, a confirmation with two button definitions, a multi-action dialog with a compound list, and a server-links dialog with layout fields.
+- **Pinned** all four shapes in `TestConfigurationDialogWireParity` on both servers. The test consumes the entire body, checks an empty Clear packet, and exercises the Finish Configuration boundary.
