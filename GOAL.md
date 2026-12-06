@@ -20756,3 +20756,11 @@ Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Evidence: wire oracle official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 All eight 776 portable conformance scenarios passed on the same build with compression threshold zero. The checksum-verified unmodified 26.2 client completed configuration, displayed its Player Chat message in full mode, and answered three keepalives.
+
+## Slice — 26.2 unsigned Chat Command framing (2026-12-06)
+
+- **Measured:** The official 26.2 server parsed an unsigned Chat Command containing 32,767 UTF-16 code units and 65,534 UTF-8 bytes far enough to issue a command error. A 32,768-code-unit supplementary string, truncation, and trailing bytes produced typed generic Play Disconnects. A newline produced the illegal-characters disconnect instead of executing the command.
+- **Implemented:** Decode the single command string using the 776 byte and UTF-16 bounds. Reject invalid framing and illegal characters before dispatch. Correct the legacy fixture bodies used to exercise 776 commands.
+- **Pinned:** `TestUnsignedChatCommandWireParity` compares regular `list` and the Unicode boundary with the official server and checks typed disconnects and closure for the invalid packets.
+
+Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `FriendlyByteBuf.readUtf` supplies the 32,767-code-unit default.

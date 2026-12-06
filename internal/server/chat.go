@@ -35,6 +35,29 @@ const (
 	chatHidden int32 = 2
 )
 
+func readChatString(r *protocol.PacketReader, maxUnits int32) (string, error) {
+	size, err := r.VarInt()
+	if err != nil {
+		return "", err
+	}
+	if size < 0 || size > 3*maxUnits {
+		return "", protocol.ErrStringTooLong
+	}
+	raw, err := r.Read(int(size))
+	if err != nil {
+		return "", err
+	}
+	text := string(raw)
+	if javaStringLength(text) > int(maxUnits) {
+		return "", protocol.ErrStringTooLong
+	}
+	return text, nil
+}
+
+func illegalChatText(text string) bool {
+	return strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' })
+}
+
 func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
@@ -48,7 +71,7 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 			s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 			return
 		}
-		if strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' }) {
+		if illegalChatText(text) {
 			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 			return
 		}

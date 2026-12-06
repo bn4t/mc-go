@@ -207,8 +207,6 @@ func sendChatBlackbox(t *testing.T, pw *protocol.Writer, id int32, text string) 
 	t.Helper()
 	var b protocol.Buffer
 	b.String(text)
-	b.Long(0)
-	b.Long(0)
 	if err := pw.WritePacket(id, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -861,8 +859,6 @@ func TestMcGoOnlyPlayerVisibility(t *testing.T) {
 	// Bob is kicked; Alice's tracker drops his entity.
 	var b protocol.Buffer
 	b.String("kick Bob")
-	b.Long(0)
-	b.Long(0)
 	if err := pwa.WritePacket(server.IDPlayChatCommandSB, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}

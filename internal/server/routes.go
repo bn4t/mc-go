@@ -161,10 +161,23 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 
 // routeChatCommand is the unsigned Chat Command (0x07).
 func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
-	text, err := protocol.NewPacketReader(p.Data).String()
-	if err == nil {
-		s.handleChatText(sess, text, true)
+	r := protocol.NewPacketReader(p.Data)
+	if sess.ver.Protocol != ProtocolVersion {
+		if text, err := r.String(); err == nil {
+			s.handleChatText(sess, text, true)
+		}
+		return
 	}
+	text, err := readChatString(r, protocol.MaxStringLen)
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Command"))
+		return
+	}
+	if illegalChatText(text) {
+		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+		return
+	}
+	s.handleChatText(sess, text, true)
 }
 
 // routePlayerAction runs the survival action extras first (drop/swap)

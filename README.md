@@ -511,7 +511,8 @@ their data from its local core pack. Server-authored registry overrides
 still carry their data in the packet. Other valid replies receive full registry data.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
-relayed as chat. The dedicated Chat Command packet carries commands.
+relayed as chat. The unsigned Chat Command packet carries one string of up
+to 32,767 UTF-16 code units.
 Client Information controls player chat visibility. Full mode receives player
 chat. System-only mode can send it. Hidden mode returns a chat-disabled
 message when the player tries to send chat.
