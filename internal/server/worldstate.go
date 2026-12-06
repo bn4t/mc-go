@@ -521,26 +521,60 @@ var commandArgSuggesters = map[string]func(*Server, *Session, []string) []string
 // Command Suggestions Response. Argument parsers select the replacement
 // range, which may cover a whole argument or only its numeric unit suffix.
 func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
+	const maxSuggestionUnits = 32500
 	r := protocol.NewPacketReader(p.Data)
 	tx, err := r.VarInt()
-	if err != nil {
-		return
+	var text string
+	if err == nil {
+		if sess.ver.Protocol == ProtocolVersion {
+			text, err = readJavaString(r, maxSuggestionUnits)
+		} else {
+			text, err = r.String()
+		}
 	}
-	text, err := r.String()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundCommandSuggestionPacket", err, r.Remaining()) {
 		return
 	}
 	start, length, matches := s.suggestCompletions(sess, text)
+	var selectorTips bool
+	if sess.ver.Protocol == ProtocolVersion {
+		if command, arg, ok := strings.Cut(strings.TrimPrefix(text, "/"), " "); ok && arg == "@" && sess.opLevel() >= 2 {
+			switch command {
+			case "msg", "tp":
+				start, length = len(text)-1, 1
+				matches = []string{"@a", "@e", "@n", "@p", "@r", "@s"}
+				selectorTips = true
+			}
+		}
+		if len(matches) == 0 {
+			start, length = 0, 0
+		} else {
+			length = javaStringLength(text[start : start+length])
+			start = javaStringLength(text[:start])
+		}
+	}
 	var b protocol.Buffer
 	b.VarInt(tx)
 	b.VarInt(int32(start))
 	b.VarInt(int32(length))
 	b.VarInt(int32(len(matches)))
 	for _, m := range matches {
-		b.String(m)
-		b.Bool(false) // no tooltip
+		writeJavaString(&b, m)
+		b.Bool(selectorTips)
+		if selectorTips {
+			b.Raw(translatable("argument.entity.selector." + selectorSuggestionTooltips[m]).content())
+		}
 	}
 	_ = sess.write(sess.ids().PlayCommandSuggestionsCB, b.Bytes())
+}
+
+var selectorSuggestionTooltips = map[string]string{
+	"@a": "allPlayers",
+	"@e": "allEntities",
+	"@n": "nearestEntity",
+	"@p": "nearestPlayer",
+	"@r": "randomPlayer",
+	"@s": "self",
 }
 
 // suggestCompletions returns the replacement range and matching values

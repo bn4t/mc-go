@@ -585,6 +585,9 @@ On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up
 to 32,767 UTF-16 code units.
+Command Suggestion requests allow up to 32,500 UTF-16 code units. Empty
+results have a zero replacement range. Operator message and teleport
+selector suggestions include translated tooltips.
 The 26.2 game-rule screen sends a list of rule edits. Valid edits apply in
 packet order, and operators receive a message for each accepted entry. The
 client requests the current table separately. Recipe-book settings are
