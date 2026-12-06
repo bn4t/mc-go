@@ -92,17 +92,13 @@ func TestJavaSpectatorSelectionMatchesOfficialWire(t *testing.T) {
 			if x != pig.X || y != pig.Y || z != pig.Z {
 				t.Fatalf("camera selection left canonical position %v,%v,%v", x, y, z)
 			}
-			// A complete valid body is required; trailing input cannot activate a
-			// camera, and selecting an entity in another dimension is ignored.
 			sess.setMode(GameModeSpectator)
-			trailing := byte(2)
-			if oracle.Protocol == 776 {
-				trailing = 3
-			}
-			for _, bad := range [][]byte{{}, {0x80}, {0xff, 0xff, 0xff, 0xff, 0x0f}, {trailing, 0}} {
-				s.handleSpectatorAction(sess, protocol.Packet{ID: IDPlaySpectatorActionSB, Data: bad})
-				if len(sess.sendCh) != 0 {
-					t.Fatal("malformed selection emitted packets")
+			if oracle.Protocol == 775 {
+				for _, bad := range [][]byte{{}, {0x80}, {0xff, 0xff, 0xff, 0xff, 0x0f}, {2, 0}} {
+					s.handleSpectatorAction(sess, protocol.Packet{ID: IDPlaySpectatorActionSB, Data: bad})
+					if len(sess.sendCh) != 0 {
+						t.Fatal("malformed legacy selection emitted packets")
+					}
 				}
 			}
 			pig.Dim = dimNether

@@ -1361,8 +1361,10 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	selection, err := profile.decodeSpectatorSelection(p.Data)
-	if err != nil {
+	r := protocol.NewPacketReader(p.Data)
+	selection, err := profile.decodeSpectatorSelection(r)
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSpectatorActionPacket", err, remaining) || remaining != 0 {
 		return
 	}
 	s.applySpectatorSelectionOwned(sess, selection)
@@ -1372,6 +1374,9 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 // entities. Measured in 26.2 ServerGamePacketListenerImpl: spectator-only,
 // across dimensions, copying both position and look direction.
 func (s *Server) handleTeleportToEntity(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundTeleportToEntityPacket", 16) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.UUID()
 	if err != nil {

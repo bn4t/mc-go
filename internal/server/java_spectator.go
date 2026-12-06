@@ -14,17 +14,16 @@ type javaSpectatorSelection struct {
 // Official 26.1/26.2 codec constants and independent live wire observations
 // establish different bodies at the same packet ID:775 raw entity2 is02,
 // 776 OptionalInt entity2 is03. Empty776 selection is not a reset request.
-func (p *javaProfile) decodeSpectatorSelection(body []byte) (javaSpectatorSelection, error) {
-	r := protocol.NewPacketReader(body)
+func (p *javaProfile) decodeSpectatorSelection(r *protocol.PacketReader) (javaSpectatorSelection, error) {
 	value, err := r.VarInt()
 	if err != nil {
 		return javaSpectatorSelection{}, err
 	}
-	if value < 0 || r.Remaining() != 0 {
-		return javaSpectatorSelection{}, errors.New("invalid spectator selection body")
-	}
 	switch p.version.Protocol {
 	case 775:
+		if value < 0 {
+			return javaSpectatorSelection{}, errors.New("invalid spectator entity ID")
+		}
 		return javaSpectatorSelection{entityID: value, present: true}, nil
 	case 776:
 		if value == 0 {

@@ -43,6 +43,8 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlayRenameItemSB, "rename_item", "ServerboundRenameItemPacket", []byte{1}, []byte{1, 0xff}},
 				{server.IDPlaySeenAdvancementsSB, "seen_advancements", "ServerboundSeenAdvancementsPacket", []byte{0}, []byte{1}},
 				{server.IDPlaySelectTradeSB, "select_trade", "ServerboundSelectTradePacket", []byte{0x80}, []byte{0x80, 1}},
+				{server.IDPlaySpectatorActionSB, "spectator_action", "ServerboundSpectatorActionPacket", []byte{0x80}, []byte{0xff, 0xff, 0xff, 0xff, 0x0f}},
+				{server.IDPlayTeleportToEntitySB, "teleport_to_entity", "ServerboundTeleportToEntityPacket", make([]byte, 15), make([]byte, 16)},
 				{server.IDPlayHeldChangeSB, "set_carried_item", "ServerboundSetCarriedItemPacket", []byte{0}, []byte{0, 8}},
 			} {
 				t.Run(shape.name, func(t *testing.T) {

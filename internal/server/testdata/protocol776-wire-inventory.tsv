@@ -107,9 +107,9 @@ play	serverbound	minecraft:set_jigsaw_block	0x3a	open
 play	serverbound	minecraft:set_structure_block	0x3b	open		
 play	serverbound	minecraft:set_test_block	0x3c	open		
 play	serverbound	minecraft:sign_update	0x3d	partial	tests/blackbox/survival_packets_test.go#TestSignEditorPackets,tests/blackbox/signlock_test.go#TestSignEditorLockParity	Sign editor update and edit ownership
-play	serverbound	minecraft:spectator_action	0x3e	open		
+play	serverbound	minecraft:spectator_action	0x3e	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,internal/server/java_spectator_test.go#TestJavaSpectatorSelectionMatchesOfficialWire	Optional entity ID, exact body and initial same-dimension camera selection
 play	serverbound	minecraft:swing	0x3f	partial	tests/blackbox/play_control_framing_wire_test.go#TestPlayControlFramingParity,tests/blackbox/play_control_framing_wire_test.go#TestSwingAnimationWireParity	Two hand ordinals, malformed disconnect and isolated observer animation. Repeat timing differs
-play	serverbound	minecraft:teleport_to_entity	0x40	partial	tests/blackbox/spectator_teleport_test.go#TestSpectatorTeleportEntityParity	Spectator teleport and target restrictions
+play	serverbound	minecraft:teleport_to_entity	0x40	partial	tests/blackbox/spectator_teleport_test.go#TestSpectatorTeleportEntityParity,tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity	UUID framing, malformed disconnect and representative spectator target restrictions
 play	serverbound	minecraft:test_instance_block_action	0x41	open		
 play	serverbound	minecraft:use_item_on	0x42	partial	tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Invalid hand disconnect, unchanged inventory and missing block acknowledgement
 play	serverbound	minecraft:use_item	0x43	partial	tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Invalid hand disconnect and unchanged inventory
@@ -207,7 +207,7 @@ play	clientbound	minecraft:set_border_lerp_size	0x59	partial	tests/blackbox/worl
 play	clientbound	minecraft:set_border_size	0x5a	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity,tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	World border command updates and immediate adjustment from an in-progress width
 play	clientbound	minecraft:set_border_warning_delay	0x5b	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
 play	clientbound	minecraft:set_border_warning_distance	0x5c	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
-play	clientbound	minecraft:set_camera	0x5d	open		
+play	clientbound	minecraft:set_camera	0x5d	partial	internal/server/java_spectator_test.go#TestJavaSpectatorSelectionMatchesOfficialWire	Exact initial entity ID and position-before-camera ordering with official capture
 play	clientbound	minecraft:set_chunk_cache_center	0x5e	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire	Exact center coordinates during movement and both teleport directions
 play	clientbound	minecraft:set_chunk_cache_radius	0x5f	open		
 play	clientbound	minecraft:set_cursor_item	0x60	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Cursor stack contents during container clicks

@@ -21238,3 +21238,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** the decode and subscription lifecycle with `TestDebugSubscriptionWireParity` and the paced stream with `TestDebugSampleParity`. Both passed against the official server and mc-go.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 spectator packet framing (2026-12-06)
+
+- **Measured** the optional entity VarInt and the separate 16-byte teleport UUID. Vanilla accepted a signed negative optional-entity encoding with no target and disconnected for truncated or trailing packet bodies.
+- **Implemented** the 26.2 decode and length checks. The 775 raw entity ID continues to use its own decoder.
+- **Pinned** malformed and valid body handling with `TestSmallPlayControlFramingParity`, spectator teleport behavior with `TestSpectatorTeleportEntityParity`, and exact initial camera packets with the existing two-version conformance capture.
