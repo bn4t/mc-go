@@ -146,7 +146,7 @@ play	clientbound	minecraft:debug/entity_value	0x1c	open
 play	clientbound	minecraft:debug/event	0x1d	open		
 play	clientbound	minecraft:debug_sample	0x1e	partial	tests/blackbox/debug_subscription_wire_test.go#TestDebugSubscriptionWireParity,tests/blackbox/openbook_test.go#TestDebugSampleParity	Four tick timing longs, sample kind, recipient permission and paced stream
 play	clientbound	minecraft:delete_chat	0x1f	open		
-play	clientbound	minecraft:disconnect	0x20	checked	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	NBT reason and closure
+play	clientbound	minecraft:disconnect	0x20	checked	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	NBT reason, closure and shutdown ordering
 play	clientbound	minecraft:disguised_chat	0x21	checked	tests/blackbox/chatcommand_test.go#TestMsgCommandParity,tests/blackbox/unsigned_signable_command_wire_test.go#TestNestedCommandSignatureBoundaryParity	Chat types, names and ordinary command decoration
 play	clientbound	minecraft:entity_event	0x22	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity,tests/blackbox/equipdelta_test.go#TestPlayerEquipDeltaParity	Totem pop event 35 and hand-swap event 55
 play	clientbound	minecraft:entity_position_sync	0x23	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity,tests/blackbox/survival_packets_test.go#TestMobMovePacketFamilyParity	Observer orientation and ground flag when sent as a sync, and a walking-mob send bound
@@ -235,7 +235,7 @@ play	clientbound	minecraft:sound	0x75	open
 play	clientbound	minecraft:start_configuration	0x76	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Empty transition packet and same-connection round trip
 play	clientbound	minecraft:stop_sound	0x77	open		
 play	clientbound	minecraft:store_cookie	0x78	open		
-play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Error components and overlay framing, representative command replies
+play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	Error components, overlay framing, command replies and shutdown ordering
 play	clientbound	minecraft:tab_list	0x7a	open		
 play	clientbound	minecraft:tag_query	0x7b	partial	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Transaction, null result and selected entity NBT, block query pending
 play	clientbound	minecraft:take_item_entity	0x7c	open		

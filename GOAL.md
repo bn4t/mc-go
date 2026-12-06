@@ -21288,3 +21288,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** the string boundary, truncated and trailing bodies, and sign ownership with `TestSmallPlayControlFramingParity`, `TestPlayActionFieldRejectionParity` and `TestSignEditorLockParity` on both servers. The local `TestSignEditorPackets` also passed.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 shutdown reply and disconnect order (2026-12-06)
+
+- **Measured** vanilla sending `commands.stop.stopping`, then the Play Disconnect with `multiplayer.disconnect.server_shutdown`, then EOF. `TestOpsFlowOverWire` was the sole failure in the default Go suite archived at `f03fbe1`. The shutdown goroutine could queue the terminal packet before the command reply.
+- **Implemented** a shutdown request that waits for the command action to release the simulation owner after queuing feedback. The `/stop` command sends the measured translatable disconnect reason.
+- **Pinned** the reply order, exact disconnect body and socket closure with `TestStopReplyWireParity` against vanilla and mc-go. `TestOpsFlowOverWire` passed 25 consecutive runs and `TestMcGoOnlyOpsCommands` passed over loopback.

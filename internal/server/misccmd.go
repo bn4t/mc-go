@@ -112,9 +112,12 @@ func (s *Server) runStopCmd(args []string) reply {
 	if len(args) > 0 {
 		return errToken("command.unknown.argument", 1)
 	}
-	// The reply is queued ahead of the kicks, so the issuer sees it
-	// before the disconnect lands.
-	go s.Shutdown("Server closed")
+	go func() {
+		// Wait for the command action to queue its reply before disconnecting clients.
+		s.simulation.mu.Lock()
+		s.simulation.mu.Unlock()
+		s.shutdown(translatable("multiplayer.disconnect.server_shutdown"))
+	}()
 	return opsEchoReply(translatable("commands.stop.stopping"))
 }
 

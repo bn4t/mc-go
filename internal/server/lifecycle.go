@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"mc-go/internal/world"
 )
@@ -337,16 +336,6 @@ func (s *Server) setWorldSpawnAngles(pos [3]int, yaw, pitch float32) bool {
 	return changed
 }
 
-// disconnectSoon kicks one session and closes the socket after the
-// writer flushes the kick.
-func (s *Server) disconnectSoon(sess *Session, reason string) {
-	s.SendPlayDisconnect(sess, reason)
-	go func() {
-		time.Sleep(200 * time.Millisecond)
-		_ = sess.conn.Close()
-	}()
-}
-
 // Shutdown stops the server like vanilla /stop: listeners close (Serve
 // unblocks), every player is kicked with reason, and the world halts.
 // Calls join runtime work and are idempotent across concurrent callers.
@@ -356,6 +345,10 @@ func (s *Server) Shutdown(reason string) {
 	if reason == "" {
 		reason = "Server closed"
 	}
+	s.shutdown(literal(reason))
+}
+
+func (s *Server) shutdown(reason component) {
 	if !s.shuttingDown.CompareAndSwap(false, true) {
 		if s.runtimeDone != nil {
 			<-s.runtimeDone
@@ -383,7 +376,7 @@ func (s *Server) Shutdown(reason string) {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() == StatePlay {
-			s.disconnectSoon(sess, reason)
+			s.disconnectWithComponent(sess, reason)
 		} else {
 			_ = sess.conn.Close()
 		}
