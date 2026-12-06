@@ -22095,3 +22095,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server recording no jump when the client sent a jump key edge with the unused high bit set. An accepted upward airborne Move from grounded support recorded exactly one jump.
 - **Implemented** movement-owned jump accounting for 26.2, including the official survival and adventure exhaustion values for a normal or sprinting jump.
 - **Pinned** the dirty statistic rows in `TestPlayerInputJumpStatWireParity`. The statistics, sneak pose, passengers and hunger-sprint regressions passed on the same source snapshot.
+
+## Slice — Container Button Click routing (2026-12-06)
+
+- **Measured** both servers ignoring a valid page-jump button addressed to a stale menu ID. The active lectern accepted page jump, previous, next and take-book buttons.
+- **Pinned** the stale-menu control, authoritative page and pickup receipts in `TestLecternParity`. Enchanting, loom and stonecutter button cases and malformed Play-control framing passed in the related suite.
