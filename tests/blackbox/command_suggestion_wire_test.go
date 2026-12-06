@@ -119,42 +119,75 @@ func TestTriggerSuggestionWireParity(t *testing.T) {
 			} {
 				capturePlayCommand(t, admin, command)
 			}
-			assertSuggestion := func(tx int32, query string, start, length int32, matches ...string) {
-				t.Helper()
-				var request, want protocol.Buffer
-				request.VarInt(tx)
-				request.String(query)
-				want.VarInt(tx)
-				want.VarInt(start)
-				want.VarInt(length)
-				want.VarInt(int32(len(matches)))
-				for _, match := range matches {
-					want.String(match)
-					want.Bool(false)
-				}
-				sendChatWirePacket(t, peer, server.IDPlayCommandSuggestionSB, request.Bytes())
-				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-				defer cancel()
-				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
-					return p.ID == server.IDPlayCommandSuggestionsCB
-				})
-				if err != nil || !bytes.Equal(p.Data, want.Bytes()) {
-					t.Fatalf("%q suggestions %x, want %x: %v", query, p.Data, want.Bytes(), err)
-				}
-			}
-			assertSuggestion(0, "/trigger ", 9, 0, "another", "available")
-			assertSuggestion(1, "/trigger a", 9, 1, "another", "available")
-			assertSuggestion(2, "/trigger av", 9, 2, "available")
-			assertSuggestion(3, "/trigger available", 0, 0)
-			assertSuggestion(4, "/trigger available ", 19, 0, "add", "set")
-			assertSuggestion(5, "/trigger available a", 19, 1, "add")
-			assertSuggestion(6, "/trigger available add ", 0, 0)
-			assertSuggestion(7, "/trigger locked ", 16, 0, "add", "set")
-			assertSuggestion(8, "/trigger dummy ", 15, 0, "add", "set")
-			assertSuggestion(9, "/trigger AVAILABLE ", 19, 0, "add", "set")
-			assertSuggestion(10, "/trigger available set 2", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 0, "/trigger ", 9, 0, "another", "available")
+			assertPlainCommandSuggestion(t, peer, 1, "/trigger a", 9, 1, "another", "available")
+			assertPlainCommandSuggestion(t, peer, 2, "/trigger av", 9, 2, "available")
+			assertPlainCommandSuggestion(t, peer, 3, "/trigger available", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 4, "/trigger available ", 19, 0, "add", "set")
+			assertPlainCommandSuggestion(t, peer, 5, "/trigger available a", 19, 1, "add")
+			assertPlainCommandSuggestion(t, peer, 6, "/trigger available add ", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 7, "/trigger locked ", 16, 0, "add", "set")
+			assertPlainCommandSuggestion(t, peer, 8, "/trigger dummy ", 15, 0, "add", "set")
+			assertPlainCommandSuggestion(t, peer, 9, "/trigger AVAILABLE ", 19, 0, "add", "set")
+			assertPlainCommandSuggestion(t, peer, 10, "/trigger available set 2", 0, 0)
 			capturePlayCommand(t, peer, "trigger available")
-			assertSuggestion(11, "/trigger ", 9, 0, "another")
+			assertPlainCommandSuggestion(t, peer, 11, "/trigger ", 9, 0, "another")
 		})
+	}
+}
+
+func TestTickSuggestionWireParity(t *testing.T) {
+	const name = "TickSuggestProbe"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
+		s.OpsRequired = true
+		s.SetOpLevel(name, 4)
+	})
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			assertPlainCommandSuggestion(t, peer, 0, "/tick ", 6, 0, "freeze", "query", "rate", "sprint", "step", "unfreeze")
+			assertPlainCommandSuggestion(t, peer, 1, "/tick fr", 6, 2, "freeze")
+			assertPlainCommandSuggestion(t, peer, 2, "/tick rate ", 11, 0, "20")
+			assertPlainCommandSuggestion(t, peer, 3, "/tick rate 2", 11, 1, "20")
+			assertPlainCommandSuggestion(t, peer, 4, "/tick rate 20", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 5, "/tick rate 20.", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 6, "/tick step ", 11, 0, "1s", "1t", "stop")
+			assertPlainCommandSuggestion(t, peer, 7, "/tick step s", 11, 1, "stop")
+			assertPlainCommandSuggestion(t, peer, 8, "/tick step 2", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 9, "/tick step 2s", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 10, "/tick sprint ", 13, 0, "1d", "3d", "60s", "stop")
+			assertPlainCommandSuggestion(t, peer, 11, "/tick sprint 2", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 12, "/tick sprint -1", 0, 0)
+			assertPlainCommandSuggestion(t, peer, 13, "/tick query ", 0, 0)
+			capturePlayCommand(t, peer, "tick rate 12.5")
+			assertPlainCommandSuggestion(t, peer, -1, "/tick rate ", 11, 0, "20")
+			ordinary := openChatTestPeer(t, target.addr, "TickSuggestOther")
+			assertPlainCommandSuggestion(t, ordinary, 14, "/tick ", 0, 0)
+		})
+	}
+}
+
+func assertPlainCommandSuggestion(t *testing.T, peer *conformance.PlayClient, tx int32, query string, start, length int32, matches ...string) {
+	t.Helper()
+	var request, want protocol.Buffer
+	request.VarInt(tx)
+	request.String(query)
+	want.VarInt(tx)
+	want.VarInt(start)
+	want.VarInt(length)
+	want.VarInt(int32(len(matches)))
+	for _, match := range matches {
+		want.String(match)
+		want.Bool(false)
+	}
+	sendChatWirePacket(t, peer, server.IDPlayCommandSuggestionSB, request.Bytes())
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		return p.ID == server.IDPlayCommandSuggestionsCB
+	})
+	if err != nil || !bytes.Equal(p.Data, want.Bytes()) {
+		t.Fatalf("%q suggestions %x, want %x: %v", query, p.Data, want.Bytes(), err)
 	}
 }

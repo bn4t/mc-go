@@ -6,6 +6,27 @@ import (
 	"strings"
 )
 
+func suggestTickArguments(sess *Session, prior []string, word string, start int) (int, int, []string) {
+	if sess.opLevel() < commandLevel("tick") {
+		return 0, 0, nil
+	}
+	var values []string
+	switch len(prior) {
+	case 0:
+		values = []string{"freeze", "query", "rate", "sprint", "step", "unfreeze"}
+	case 1:
+		switch prior[0] {
+		case "rate":
+			values = []string{"20"}
+		case "step":
+			values = []string{"1s", "1t", "stop"}
+		case "sprint":
+			values = []string{"1d", "3d", "60s", "stop"}
+		}
+	}
+	return timeSuggestionRange(start, word, timeLiteralSuggestions(word, values))
+}
+
 func (s *Server) suggestTimeArguments(sess *Session, prior []string, word string, start int) (int, int, []string) {
 	if sess != nil && sess.opLevel() < commandLevel("time") {
 		return 0, 0, nil

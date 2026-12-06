@@ -21948,3 +21948,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official Login, Configuration and Play decoders accepting a bare key, any nonzero presence flag and up to 5,120 bytes. Truncated fields and invalid keys return a generic decoder error. A complete body with extra bytes reports the phase, packet type and extra byte count.
 - **Implemented** the measured disconnect details and kept the existing pending-request and Finish acknowledgement behavior.
 - **Pinned** the full reasons in `TestUnsolicitedCookieResponseParity` on both servers. The Login and live Cookie Request regressions also passed.
+
+## Slice — 26.2 tick command suggestions (2026-12-06)
+
+- **Measured** native Tick literal, rate, step and sprint completions. The rate suggestion remains `20` after a live rate change. Step and sprint offer fixed durations at the argument start.
+- **Implemented** those suggestions with the Tick permission gate and measured replacement ranges.
+- **Pinned** the exact responses and nonoperator omission in `TestTickSuggestionWireParity` on both servers. The general and Trigger suggestion comparisons passed on the same source snapshot.
