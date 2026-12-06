@@ -21954,3 +21954,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** native Tick literal, rate, step and sprint completions. The rate suggestion remains `20` after a live rate change. Step and sprint offer fixed durations at the argument start.
 - **Implemented** those suggestions with the Tick permission gate and measured replacement ranges.
 - **Pinned** the exact responses and nonoperator omission in `TestTickSuggestionWireParity` on both servers. The general and Trigger suggestion comparisons passed on the same source snapshot.
+
+## Slice — first crafter dispense and animation receipts (2026-12-06)
+
+- **Measured** the integrated replay receiving the first completed Crafting state in the power-off capture on mc-go.
+- **Pinned** the output item spawn and completed animation before removing power, then waited for the released state before beginning the chest insertion. `TestCrafterWireParity` passed against both servers.

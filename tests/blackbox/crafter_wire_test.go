@@ -167,18 +167,25 @@ func TestCrafterWireParity(t *testing.T) {
 			fill()
 			sendCommand(t, pw, "say FILL")
 		})
-		// Arm: redstone below the crafter. The arm write latches
-		// TRIGGERED (flag 2), the craft at +4t sets CRAFTING=true (flag
-		// 2) and the clear at +6t writes CRAFTING=false (flag 3) — the
-		// 800ms settle quiet window covers the ~10-tick sequence.
+		// Arm: redstone below the crafter. Wait for the output spawn and
+		// completed animation before removing the power source.
 		step("arm", func() {
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:redstone_block")
 			sendCommand(t, pw, "say ARM")
 		})
+		deadline := time.Now().Add(10 * time.Second)
+		for !out.phases["arm"].spawn && time.Now().Before(deadline) {
+			settleUse(t, sink, fold, "arm")
+		}
+		if !out.phases["arm"].spawn {
+			t.Fatalf("%s: no item spawned from the first craft", addr)
+		}
+		awaitState("if block 8 -60 8 minecraft:crafter[crafting=false,triggered=true]", "CRAFTER_DISPENSED")
 		step("off", func() {
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:air")
 			sendCommand(t, pw, "say OFF")
 		})
+		awaitState("if block 8 -60 8 minecraft:crafter[triggered=false]", "CRAFTER_DISPENSER_RELEASED")
 		// A chest at the crafter's north face eats the whole result:
 		// vanilla's dispenseItem early-outs on a full insert, so no
 		// spawn, no 1049/2010.
