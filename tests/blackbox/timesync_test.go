@@ -1,9 +1,11 @@
 package blackbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -14,55 +16,51 @@ import (
 // ticks a second); /time set fans out the age with the single day
 // clock (id 0) at the new day time.
 
-// TestPeriodicTimeParity requires two consecutive periodic syncs on
-// each server to be clockless 9-byte packets about a second and 20
-// ticks apart.
+// TestPeriodicTimeParity checks a sustained pair of intervals between
+// clockless 9-byte syncs after the client enters Play.
 func TestPeriodicTimeParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
-	for _, tc := range []struct{ tag, addr string }{
-		{"vanilla", tg.vanilla},
-		{"mc-go", tg.mcgo},
-	} {
-		c, pr, _ := joinPlayBlackbox(t, tc.addr, "TickWatcher")
-		func() {
-			defer c.Close()
-			_ = c.SetDeadline(time.Now().Add(30 * time.Second))
-			var ages []int64
-			var dts []time.Duration
-			start := time.Now()
-			prev := start
-			for i := 0; i < 400 && len(ages) < 2; i++ {
-				p, err := pr.ReadPacket()
+	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, "TickWatcher")
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			var previous time.Time
+			var previousAge, ageDelta int64
+			var gap time.Duration
+			consecutive := 0
+			for {
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayUpdateTime && len(p.Data) == 9
+				})
 				if err != nil {
-					t.Fatalf("%s: %v", tc.tag, err)
+					t.Fatalf("live clockless sync: %v, last interval %v and %d ticks", err, gap, ageDelta)
 				}
-				if p.ID != server.IDPlayUpdateTime || len(p.Data) != 9 {
-					continue
-				}
+				now := time.Now()
 				r := protocol.NewPacketReader(p.Data)
 				age, err := r.Long()
 				if err != nil {
-					t.Fatalf("%s: age: %v", tc.tag, err)
+					t.Fatal(err)
 				}
 				if n, err := r.VarInt(); err != nil || n != 0 {
-					t.Fatalf("%s: periodic clocks %d, want none", tc.tag, n)
+					t.Fatalf("periodic clocks = %d, error %v, want none", n, err)
 				}
-				now := time.Now()
-				ages = append(ages, age)
-				dts = append(dts, now.Sub(prev))
-				prev = now
+				if !previous.IsZero() {
+					ageDelta, gap = age-previousAge, now.Sub(previous)
+					if ageDelta >= 18 && ageDelta <= 22 && gap >= 800*time.Millisecond && gap <= 1500*time.Millisecond {
+						consecutive++
+						if consecutive == 2 {
+							return
+						}
+					} else {
+						// Join-time syncs may be queued or arrive between periodic ticks.
+						consecutive = 0
+					}
+				}
+				previous, previousAge = now, age
 			}
-			if len(ages) < 2 {
-				t.Fatalf("%s: only %d periodic syncs in %v", tc.tag, len(ages), time.Since(start))
-			}
-			if d := ages[1] - ages[0]; d < 18 || d > 22 {
-				t.Fatalf("%s: age advanced %d, want ~20", tc.tag, d)
-			}
-			if dt := dts[1]; dt < 800*time.Millisecond || dt > 1500*time.Millisecond {
-				t.Fatalf("%s: sync gap %v, want ~1s", tc.tag, dt)
-			}
-		}()
+		})
 	}
 }
 

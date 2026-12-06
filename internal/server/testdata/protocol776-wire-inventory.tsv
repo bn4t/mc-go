@@ -243,7 +243,7 @@ play	clientbound	minecraft:teleport_entity	0x7d	partial	tests/blackbox/mounttp_t
 play	clientbound	minecraft:test_instance_block_status	0x7e	open		
 play	clientbound	minecraft:ticking_state	0x7f	partial	tests/blackbox/tickstate_test.go#TestTickingStateParity	Exact body width, tick rate and freeze flag during tick commands and join
 play	clientbound	minecraft:ticking_step	0x80	partial	tests/blackbox/tickstate_test.go#TestTickingStateParity	Owed tick-step counts during tick commands and join
-play	clientbound	minecraft:transfer	0x81	partial	tests/blackbox/play_transfer_wire_test.go#TestPlayTransferWireParity	Exact host and port for default and explicit Play transfers, with the source connection still usable
+play	clientbound	minecraft:transfer	0x81	checked	tests/blackbox/play_transfer_wire_test.go#TestPlayTransferWireParity,tests/blackbox/status_login_test.go#TestTransferHandshakeParity	Exact host and port, destination transfer admission and stock-client transfer through Play
 play	clientbound	minecraft:update_advancements	0x82	partial	tests/blackbox/invadv_test.go#TestInventoryAdvancementParity	Advancement definitions and inventory-triggered criterion progress
 play	clientbound	minecraft:update_attributes	0x83	partial	tests/blackbox/spawnstate_test.go#TestRejoinAttributesParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Join attribute shape and rejoin modifiers
 play	clientbound	minecraft:update_mob_effect	0x84	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity	Effect flags for updates and amplifier and duration after totem use
