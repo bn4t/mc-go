@@ -682,6 +682,10 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerSlotStateChangedPacket", err, r.Remaining()) {
 		return
 	}
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
+	if currentProtocol && sess.mode() == GameModeSpectator {
+		return
+	}
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
@@ -692,11 +696,16 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 		return
 	}
 	c := w.container
+	mask := uint16(1 << uint(slot))
 	w.dim.containers.mu.Lock()
+	if currentProtocol && (!c.slots[slot].Empty() || (c.disabled&mask == 0) == enabled) {
+		w.dim.containers.mu.Unlock()
+		return
+	}
 	if enabled {
-		c.disabled &^= 1 << uint(slot)
+		c.disabled &^= mask
 	} else {
-		c.disabled |= 1 << uint(slot)
+		c.disabled |= mask
 	}
 	w.dim.containers.mu.Unlock()
 	// CrafterMenu.clickMenuButton → setSlotState: the slot-enable lands

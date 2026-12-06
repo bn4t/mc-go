@@ -22257,3 +22257,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official Clone tree with separate source and target dimension paths, strict and filtered forms and three movement modes. Also captured the Fill modes, Fill Biome's biome registry arguments and Force Load's column positions.
 - **Implemented** the four trees with the measured Brigadier types, executable nodes and child order.
 - **Pinned** the complete subtrees in `TestBlockRegionCommandTreesWireParity`. The operator tree comparisons now cover 56 roots or redirects.
+
+## Slice — crafter slot state receipts (2026-12-06)
+
+- **Measured** both open viewers receiving a property update for an empty slot that changed state. The official server stayed silent for repeated state assignments, occupied slots, spectators, stale window IDs and invalid slots.
+- **Implemented** those admission and change checks for protocol 776.
+- **Pinned** the exact window IDs and property values for both viewers in `TestCrafterSlotStateWireParity`, including a nonzero boolean encoding. The wider crafter replay and the small Play packet framing suite passed.
