@@ -22206,3 +22206,7 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official anvil keeping its output empty and level cost zero when a plain iron pickaxe received its existing display name. A distinct name produced a one-level offer. Returning to the default cleared the result again.
 - **Implemented** the comparison for standard item display names. Content-derived names remain partial.
 - **Pinned** the three preview states in `TestAnvilDefaultHoverNameWireParity`. The targeted Go anvil and rename tests passed. The broader enchantment replay exposed timing around inventory receipts and is being rerun with explicit slot and cursor checks.
+
+## Verification — complete Go suite after the chunk fixture correction (2026-12-06)
+
+- **Verified** the full default Go package suite, vet and the tagged blackbox build on the immutable source of `df2024d`. The movement tests passed in the full run with explicit connection ticks. The stock client and portable endpoint evidence above remains independently recorded.
