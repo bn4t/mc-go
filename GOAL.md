@@ -20982,3 +20982,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestUnsignedSignableCommandEnvelopeParity` checks both empty and untrusted signature lists on offline sessions and the distinct ordinary Chat Command response. `TestNestedCommandSignatureBoundaryParity` checks ordinary execution through an empty signed envelope, chain continuity, and rejected signatures on nested commands.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its command argument traversal.
+
+## Slice — 26.2 team command feedback (2026-12-06)
+
+- **Measured:** The fixed 400 ms capture missed the opening team creation packets on both the preceding build and the signed-team build. A command acknowledgement barrier exposed two wire differences. Native team list replies go only to the requester. Admin feedback attributes a team mutation to the source display name from before the command ran.
+- **Implemented:** Send team listing feedback only to the requester and preserve the source display name for team admin echoes. Use a command response on both players' streams to delimit each team test capture.
+- **Pinned:** The existing `TestTeamCommandParity` passed all 44 comparisons against the official server after the fixture and feedback fixes. The signed team and announcement regression passed independently earlier in the slice.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and `TeamCommand`'s list feedback flags.

@@ -48,11 +48,20 @@ var chatFormattingID = func() map[int32]string {
 // runTeam implements /team: add, remove, join, leave, empty, list and
 // modify. Vanilla's replies are components; every mutation also
 // broadcasts a SetPlayerTeam packet.
-func (s *Server) runTeam(player string, args []string) reply {
+func (s *Server) runTeam(player string, args []string) (result reply) {
 	if len(args) == 0 {
 		return textReply("Usage: /team <add|remove|join|leave|empty|list|modify> ...")
 	}
 	sender := s.findSessionByName(player)
+	if sender != nil {
+		// Joining, leaving, or editing the team can change the source name.
+		adminName := s.teamFormattedName(sender)
+		defer func() {
+			if result.opsEcho {
+				result.opsEchoName = &adminName
+			}
+		}()
+	}
 	switch args[0] {
 	case "add":
 		if len(args) < 2 {
@@ -211,7 +220,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 				return componentReply(commandError("team.notFound", args[1]))
 			}
 			if len(t.order) == 0 {
-				return opsEchoReply(translatable(
+				return componentReply(translatable(
 					"commands.team.list.members.empty", t.brackets()))
 			}
 			var names []component
@@ -225,7 +234,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 			if len(names) > 1 {
 				memberList = component{text: "", extra: names}
 			}
-			return opsEchoReply(translatable(
+			return componentReply(translatable(
 				"commands.team.list.members.success",
 				t.brackets(), nestedCompound{key: "", value: int32(len(t.order))},
 				memberList))
@@ -251,7 +260,7 @@ func (s *Server) runTeam(player string, args []string) reply {
 		if len(names) > 1 {
 			teamList = component{text: "", extra: names}
 		}
-		return opsEchoReply(translatable(
+		return componentReply(translatable(
 			"commands.team.list.teams.success",
 			nestedCompound{key: "", value: int32(len(all))},
 			teamList))

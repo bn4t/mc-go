@@ -574,7 +574,11 @@ func (s *Server) sendReply(sess *Session, r reply) {
 			}
 		}
 		if r.opsEcho {
-			s.sendOpsEcho(sess, r.comp, r.omitFeedbackFor)
+			if r.opsEchoName != nil {
+				s.sendOpsEchoNamed(sess, *r.opsEchoName, r.comp, r.omitFeedbackFor)
+			} else {
+				s.sendOpsEcho(sess, r.comp, r.omitFeedbackFor)
+			}
 		}
 		for i, c := range r.extra {
 			if i < len(r.extraEcho) && r.extraEcho[i] {

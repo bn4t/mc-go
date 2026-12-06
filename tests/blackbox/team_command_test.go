@@ -31,31 +31,45 @@ func TestTeamCommandParity(t *testing.T) {
 	// script runs a command list against one server and returns, per
 	// command, each recipient's observed packets in order.
 	run := func(addr string, cmds []string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+		c, pr, pw := joinPlayBlackboxView(t, addr, "P", 2)
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 
-		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
+		c2, pr2, pw2 := joinPlayBlackboxView(t, addr, "Q", 2)
 		defer c2.Close()
 		_ = c2.SetDeadline(time.Time{})
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSink(pr2, pw2)
-		time.Sleep(400 * time.Millisecond)
+		waitDrained(t, pw, sink)
+		waitDrained(t, pw2, sink2)
 
 		var out [][]string
-		for _, cmd := range cmds {
+		for index, cmd := range cmds {
 			sink.take()
 			sink2.take()
 			sendCommand(t, pw, cmd)
-			time.Sleep(400 * time.Millisecond)
+			marker := fmt.Sprintf("TeamBarrier%d", index)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
 			for _, pair := range []struct {
 				name string
 				sn   *chatSink
 			}{{"P", sink}, {"Q", sink2}} {
-				for _, line := range pair.sn.take() {
+				var observed []string
+				deadline := time.Now().Add(8 * time.Second)
+				for !sawMarker(observed, marker) {
+					if time.Now().After(deadline) {
+						t.Fatalf("%s did not observe %s after %q: %s", pair.name, marker, cmd, pair.sn.health())
+					}
+					time.Sleep(20 * time.Millisecond)
+					observed = append(observed, pair.sn.take()...)
+				}
+				for _, line := range observed {
+					if strings.Contains(line, marker) {
+						break
+					}
 					i := strings.Index(line, ":")
 					if i < 0 {
 						continue

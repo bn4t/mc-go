@@ -46,6 +46,8 @@ type reply struct {
 	// opsEcho is sendSuccess's broadcastToOps flag: every op but the
 	// caller also hears the reply, as the gray italic admin line.
 	opsEcho bool
+	// opsEchoName preserves the source display name when a command changes it.
+	opsEchoName *component
 	// extraEcho is the per-line broadcastToOps for the extra messages —
 	// a command that emits several sendSuccess calls flags each one;
 	// extraEcho[i] is line extra[i]'s flag. opsEcho covers comp.
