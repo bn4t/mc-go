@@ -22146,3 +22146,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server ignoring a sneak press for metadata updates after Respawn while waiting for the new Player Loaded. Another press after Player Loaded changed the pose to sneaking, and release restored standing.
 - **Implemented** the existing terrain gate for the protocol 776 shift action while recording input axes and jump state on packet receipt.
 - **Pinned** the absence of early pose and shared-flag updates and the two admitted transitions in `TestPlayerInputAfterRespawnWireParity`. Respawn interaction gating, frozen grace, riding, spectator camera, sneak metadata and jump-statistics replays passed.
+
+## Verification — stock client after fractional chunk quota (2026-12-06)
+
+- **Verified** the unmodified 26.2 client against `39f829a` at compression threshold zero. It received 29 registry packets and 49 initial chunk columns, sent 34 chunk acknowledgements and Player Loaded, answered six keep-alives, opened and cleared the inline dialog and displayed both command replies. The client reported no packet decode errors. The launcher allowed additional startup time for the rendered client.
+- **Verified** all eight portable protocol 776 scenarios against the packaged server built from `8b208b8`, with compression threshold zero and an explicit loopback address.
