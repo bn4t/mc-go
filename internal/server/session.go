@@ -485,10 +485,11 @@ type Session struct {
 	// interactions only after that packet arrives, or after
 	// loadedGraceTicks have gone by - measured on 26.2, a use or a dig
 	// sent during terrain loading does nothing and works as soon as the
-	// packet lands. terrainLoadTick starts the grace at join or respawn.
-	loaded          atomic.Bool
-	terrainLoadTick atomic.Int64
-	cameraTarget    int32 // active protocol 776 camera target, owned by simulation
+	// packet lands. Protocol 776 counts connection ticks, including freezes.
+	loaded               atomic.Bool
+	terrainLoadTick      atomic.Int64 // legacy world tick at join
+	terrainLoadRemaining int
+	cameraTarget         int32 // active protocol 776 camera target, owned by simulation
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.
@@ -590,6 +591,7 @@ const loadedGraceTicks = 60
 
 func (sess *Session) beginTerrainLoad(now int64) {
 	sess.terrainLoadTick.Store(now)
+	sess.terrainLoadRemaining = loadedGraceTicks
 	sess.loaded.Store(false)
 }
 
@@ -598,8 +600,8 @@ func (sess *Session) beginTerrainLoad(now int64) {
 // loaded, or the grace runs out, the real server drops them: no editor,
 // no damage, no acknowledgement.
 func (sess *Session) interactionsOpen(now int64) bool {
-	if sess.ver.Protocol == ProtocolVersion && sess.dead {
-		return false
+	if sess.ver.Protocol == ProtocolVersion {
+		return !sess.dead && (sess.loaded.Load() || sess.terrainLoadRemaining == 0)
 	}
 	if sess.loaded.Load() {
 		return true

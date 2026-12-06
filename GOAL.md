@@ -22005,3 +22005,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending position before camera and preserving the spectator's look direction on attachment. Duplicate and empty selections were silent. Shift, the Spectate command and target removal each returned the camera to the player at the followed pose.
 - **Implemented** active camera tracking for protocol 776, with position and tracking-window updates and a camera reset on detachment.
 - **Pinned** the ordered position and camera bodies in `TestSpectatorCameraLifecycleWireParity`. The spectator teleport and captured 775 and 776 selection regressions passed.
+
+## Slice — terrain-load grace during a freeze (2026-12-06)
+
+- **Measured** the official server opening the post-respawn interaction gate after four consecutive Set Time packets with a constant world age. A client that withheld Player Loaded could then open the sign editor.
+- **Implemented** the 26.2 terrain deadline on per-player connection ticks so a frozen world still runs down the grace.
+- **Pinned** the exact sign editor exchange in `TestPlayerLoadFrozenGraceWireParity`. The initial and post-respawn Player Loaded checks and the spectator camera replay passed together on the integrated source snapshot.

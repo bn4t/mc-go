@@ -659,6 +659,9 @@ func (s *Server) playerTickOwned() {
 			return true
 		}
 		s.followSpectatorCameraOwned(sess)
+		if sess.terrainLoadRemaining > 0 {
+			sess.terrainLoadRemaining--
+		}
 		s.playerHeadTrackingTick(sess)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

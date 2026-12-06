@@ -11,6 +11,15 @@ import (
 )
 
 func TestPlayerLoadedAfterRespawnWireParity(t *testing.T) {
+	testPlayerLoadAfterRespawn(t, false)
+}
+
+func TestPlayerLoadFrozenGraceWireParity(t *testing.T) {
+	testPlayerLoadAfterRespawn(t, true)
+}
+
+func testPlayerLoadAfterRespawn(t *testing.T, frozen bool) {
+	t.Helper()
 	const name = "LoadedRespawn"
 	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "simulation-distance": "3"}, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer tg.cleanup()
@@ -19,6 +28,9 @@ func TestPlayerLoadedAfterRespawnWireParity(t *testing.T) {
 			peer := openChatTestPeer(t, target.addr, name)
 			capturePlayCommand(t, peer, "setblock 8 -60 0 minecraft:oak_sign[rotation=0]")
 			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			if frozen {
+				capturePlayCommand(t, peer, "tick freeze")
+			}
 			if err := peer.Command("kill @s"); err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +68,21 @@ func TestPlayerLoadedAfterRespawnWireParity(t *testing.T) {
 					t.Fatal("opened the editor before the new Player Loaded")
 				}
 			}
-			sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
+			if frozen {
+				var frozenAge int64
+				// Four updates span at least 60 server ticks at the
+				// once-per-20-tick cadence even when world age is fixed.
+				for i := 0; i < 4; i++ {
+					packet := wait(server.IDPlayUpdateTime)
+					age, err := protocol.NewPacketReader(packet.Data).Long()
+					if err != nil || (i > 0 && age != frozenAge) {
+						t.Fatalf("frozen world age %d, previous %d: %v", age, frozenAge, err)
+					}
+					frozenAge = age
+				}
+			} else {
+				sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
+			}
 			useSign(2)
 			p := wait(server.IDPlayOpenSignEditor)
 			r := protocol.NewPacketReader(p.Data)
