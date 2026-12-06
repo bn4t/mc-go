@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -222,7 +223,31 @@ func TestClientAppearanceWireParity(t *testing.T) {
 			if !paired {
 				// Leave the actor's tracking range before returning. A
 				// teleport within the same window cannot create a new pairing.
-				capturePlayCommand(t, peer, "tp AppearanceLate 256.5 -60 0.5")
+				teleportLate := func(x float64) {
+					t.Helper()
+					command := fmt.Sprintf("tp AppearanceLate %.1f -60 0.5 0 0", x)
+					replies := capturePlayCommand(t, peer, command)
+					confirmed := false
+					for _, reply := range replies {
+						confirmed = confirmed || chatKey(reply.Data) == "commands.teleport.success.location.single"
+					}
+					if !confirmed {
+						t.Fatalf("%q did not complete: %v", command, replies)
+					}
+					wait(late, func(p conformance.Packet) bool {
+						if p.ID != server.IDPlaySyncPos {
+							return false
+						}
+						r := protocol.NewPacketReader(p.Data)
+						_, idErr := r.VarInt()
+						position, posErr := r.Double()
+						return idErr == nil && posErr == nil && position == x
+					})
+					if err := late.Move(x, -60, 0.5, 0, 0, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				teleportLate(256.5)
 				wait(late, func(p conformance.Packet) bool {
 					if p.ID != server.IDPlayChunkData {
 						return false
@@ -232,7 +257,7 @@ func TestClientAppearanceWireParity(t *testing.T) {
 					z, errZ := r.Int()
 					return errX == nil && errZ == nil && x == 16 && z == 0
 				})
-				capturePlayCommand(t, peer, "tp AppearanceLate 2.5 -60 0.5")
+				teleportLate(2.5)
 				wait(late, matchesPairing)
 			}
 			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
