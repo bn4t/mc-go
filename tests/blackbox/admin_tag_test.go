@@ -118,30 +118,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 			t.Fatalf("issuer did not receive Q's join announcement: %s", sink.health())
 		}
 		sendCommand(t, pw, `tellraw P "AdminTagReady"`)
-		joinSetup := waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
-		joined := func() bool {
-			for _, line := range joinSetup {
-				if _, ok := componentTree(line, true); !ok {
-					continue
-				}
-				key, args, ok := componentArgs(line)
-				if !ok || key != "multiplayer.player.joined" || len(args) != 1 {
-					continue
-				}
-				if player, ok := args[0].(map[string]any); ok && player["text"] == "Q" {
-					return true
-				}
-			}
-			return false
-		}
-		joinDeadline = time.Now().Add(15 * time.Second)
-		for !joined() && time.Now().Before(joinDeadline) {
-			time.Sleep(10 * time.Millisecond)
-			joinSetup = append(joinSetup, sink.take()...)
-		}
-		if !joined() {
-			t.Fatalf("%s P did not observe Q joining: %s", addr, sink.health())
-		}
+		_ = waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
 		if operatorTarget {
 			sendCommand(t, pw, "op Q")
 			sendCommand(t, pw, `tellraw Q "AdminTagOperatorTargetReady"`)
