@@ -1243,6 +1243,11 @@ func (s *Server) dropFromMenu(sess *Session, it ItemStack) {
 // syncContainerMenuSlots sends Container Slot updates for touched menu
 // slots and the cursor.
 func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
+	s.sendContainerMenuSlots(sess, w, touched)
+	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
+}
+
+func (s *Server) sendContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
 	// The window state only advances when a state-bearing packet
 	// actually goes out: a no-op click (touched empty, e.g. a take on
 	// an already-empty result slot) emits nothing, and a silent bump
@@ -1278,7 +1283,6 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 		sess.writeSlot(&b, sess.menuStack(slot))
 		_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
 	}
-	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
 }
 
 // handleContainerClickPacket parses and applies a click on a generic

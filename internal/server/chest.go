@@ -649,7 +649,7 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 
 // handleChestClick implements the core click modes for an open chest
 // window. Unsupported modes fall back to a full menu resync.
-func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, button byte, mode int32, seq bool) {
+func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, button byte, mode int32, emptyPrediction bool) {
 	var furnaceBefore ItemStack
 	if w.furnace != nil {
 		furnaceBefore = sess.menuStack(furnaceOutput)
@@ -662,10 +662,13 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 	container := w.containerSize()
 	switch mode {
 	case 0:
+		target := sess.menuStack(int(slot))
+		if sess.ver.Protocol == ProtocolVersion && emptyPrediction && carried.Empty() && target.Empty() {
+			return
+		}
 		// The furnace output is take-only: takes move to the cursor,
 		// placements resync instead of diverging.
 		if w.furnace != nil && slot == furnaceOutput {
-			target := sess.menuStack(int(slot))
 			if target.Empty() {
 				break
 			}
@@ -708,7 +711,6 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		// by hand. Quick-move below still honors the accept rules, and
 		// the output stays take-only.
 		cur := carried
-		target := sess.menuStack(int(slot))
 		if button == 0 {
 			if cur.Empty() {
 				carried, target = target, ItemStack{}
@@ -903,7 +905,10 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 
 	if sess.ver.Protocol == ProtocolVersion {
 		sess.carriedMuSet(carried)
-		s.syncContainerMenuSlots(sess, w, touched)
+		s.sendContainerMenuSlots(sess, w, touched)
+		if !emptyPrediction || !carried.Empty() {
+			_ = s.sendCarriedItem(sess, carried)
+		}
 		return
 	}
 	sess.windowMu.Lock()
@@ -924,7 +929,6 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 	var cb protocol.Buffer
 	sess.writeSlot(&cb, carried)
 	_ = sess.write(sess.ids().PlaySetCarriedItem, cb.Bytes())
-	_ = seq
 }
 
 // handleChestClickPacket parses a Click Container for a chest window
@@ -960,13 +964,16 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
+	changed, ok := sess.readChangedSlots(r)
+	if !ok {
 		return
 	}
+	cursorOffset := len(p.Data) - r.Remaining()
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
 		return
 	} // server keeps its own cursor
-	s.handleChestClick(sess, w, slot, button, mode, true)
+	emptyPrediction := changed == 0 && p.Data[cursorOffset] == 0
+	s.handleChestClick(sess, w, slot, button, mode, emptyPrediction)
 }
 
 // handleCloseContainer retires the open window. Protocol 776 decodes the

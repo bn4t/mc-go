@@ -22355,3 +22355,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the default Go test suite, vet and tagged blackbox build on an immutable source snapshot with the Go files through `cb2501c`. It includes the revised chest slot-state sequence, initial player inventory state and interaction-gate fixtures. The server package completed in 675.6 seconds.
 - The updated inventory test passed separately with 144 checked and 112 partial packet entries. Every packet has a conformance reference.
+
+## Slice — empty chest click and cursor predictions (2026-12-06)
+
+- **Measured** that clicking an already-empty chest slot with an empty cursor and no predicted changes produced no inventory packets. The official server also sent no cursor packet on the following quick move, and sent a single three-stone cursor stack on pickup.
+- **Implemented** empty-click silence and suppressed redundant empty cursor packets in the protocol 776 chest path. The empty click leaves the state ID unchanged and the quick move still sends the two consecutive slot revisions.
+- **Pinned** the sequence in `TestContainerSlotStateIDsWireParity`. The fixture waits for the actual slot and cursor receipts because the official server can send them after a chat command reply. The broader click and creative clone replays and the targeted Go menu tests also passed.
