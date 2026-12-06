@@ -113,6 +113,7 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 	start := time.Now()
 	deadline := start.Add(10 * time.Second)
 	answered := tc.rate < 0
+	var batchStart time.Time
 	for {
 		if !time.Now().Before(deadline) {
 			return chunks, sizes, batches
@@ -128,10 +129,21 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 			return chunks, sizes, batches
 		}
 		switch p.ID {
+		case server.IDPlayChunkBatchStart:
+			if !batchStart.IsZero() || len(p.Data) != 0 {
+				t.Fatalf("%s: invalid chunk batch opening %x", tc.name, p.Data)
+			}
+			batchStart = time.Now()
 		case server.IDPlayChunkData:
 			chunks++
 		case server.IDPlayChunkBatchDone:
-			batches = append(batches, time.Since(start))
+			if batchStart.IsZero() {
+				t.Fatalf("%s: chunk batch completed without an opening", tc.name)
+			}
+			// Start receipts measure cadence before the chunk bodies and
+			// their compression add size-dependent transfer latency.
+			batches = append(batches, batchStart.Sub(start))
+			batchStart = time.Time{}
 			if n, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 				sizes = append(sizes, int(n))
 			}
@@ -308,7 +320,9 @@ func sameBatchIntervals(a, b []time.Duration, tol time.Duration) bool {
 			return false
 		}
 	}
-	if len(a) < 2 {
+	// Short streams still have an interval bound above. An average across
+	// one or two intervals also reflects when the client drained its socket.
+	if len(a) < 4 {
 		return true
 	}
 	last := len(a) - 1

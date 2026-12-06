@@ -21959,3 +21959,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** the integrated replay receiving the first completed Crafting state in the power-off capture on mc-go.
 - **Pinned** the output item spawn and completed animation before removing power, then waited for the released state before beginning the chest insertion. `TestCrafterWireParity` passed against both servers.
+
+## Slice — chunk pacing measured at batch openings (2026-12-06)
+
+- **Measured** the integrated replay matching every batch count and size while two short, high-rate sequences differed in elapsed time. The earlier fixture measured after receiving the last chunk in each batch.
+- **Pinned** cadence at Chunk Batch Start, exact batch sizes at completion, and the individual interval bound for every funded sequence. Sustained sequences also retain the tighter mean interval bound.
+- **Verified** `TestChunkThrottleParity`, `TestChunkThrottleStaysBlocked` and `TestChunkThrottleWhileFrozenParity` against both servers. The integrated replay passed its seven other cases, and the crafter correction passed separately.
