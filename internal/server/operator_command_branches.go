@@ -7,6 +7,12 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 	literal := byte(cmdNodeLiteral | cmdNodeExecutable)
 	arg := byte(cmdNodeArgument | cmdNodeExecutable)
 	switch name {
+	case "advancement":
+		return restricted, advancementCommandBranches()
+	case "attribute":
+		return restricted, attributeCommandBranches()
+	case "bossbar":
+		return restricted, bossbarCommandBranches()
 	case "gamemode":
 		return restricted, []commandBranch{
 			{flags: arg, name: "gamemode", parser: "minecraft:gamemode", children: []commandBranch{
@@ -20,6 +26,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 			{flags: literal, name: "peaceful"}, {flags: literal, name: "easy"},
 			{flags: literal, name: "normal"}, {flags: literal, name: "hard"},
 		}
+	case "effect":
+		return restricted, effectCommandBranches()
 	case "clear":
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{
@@ -95,6 +103,18 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted, teleportCommandBranches()
 	case "team":
 		return restricted, teamCommandBranches()
+	case "tag":
+		return restricted, []commandBranch{
+			{flags: cmdNodeArgument, name: "targets", parser: "minecraft:entity", properties: []byte{0}, children: []commandBranch{
+				{flags: cmdNodeLiteral, name: "add", children: []commandBranch{
+					{flags: arg, name: "name", parser: "brigadier:string", properties: []byte{0}},
+				}},
+				{flags: cmdNodeLiteral, name: "remove", children: []commandBranch{
+					{flags: arg | cmdNodeSuggestions, name: "name", parser: "brigadier:string", properties: []byte{0}},
+				}},
+				{flags: literal, name: "list"},
+			}},
+		}
 	case "swing":
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{0}, children: []commandBranch{

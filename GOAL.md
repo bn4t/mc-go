@@ -22029,3 +22029,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** four ordered open and filtering pairs, eight false flags for a new player, and no immediate echo when the client changes them. Rejoining restored the saved flags. A Play reload sent the latest flags after Update Recipes.
 - **Pinned** both full settings bodies and the reload order in `TestRecipeBookSettingsWireParity`, using a successful save and an observer's Player Info Remove packet before reconnect. The Play tag reload and recipe-burst comparisons passed alongside it.
+
+## Slice — Advancement, Attribute, Bossbar, Effect and Tag command trees (2026-12-06)
+
+- **Measured** five more official operator graphs, including typed registry arguments, numeric bounds, optional components and server-backed suggestion markers.
+- **Implemented** those five 26.2 subtrees for the existing command handlers.
+- **Pinned** all 31 measured operator roots or redirects in `TestOperatorCommandTreesWireParity`. The nonoperator tree and representative Advancement, Attribute, Bossbar, Remove Mob Effect and Entity Tag replays passed on the same source snapshot.
