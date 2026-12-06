@@ -376,6 +376,8 @@ pass nil to clear all server resource packs on connected 26.2 clients.
 Before Finish Configuration, embeddings can call `ShowConfigurationDialog`
 with an unnamed NBT dialog definition for a connecting 26.2 client or call
 `ClearConfigurationDialog` to dismiss the current dialog.
+`StoreClientCookie` sends a namespaced cookie of up to 5,120 bytes to a named
+26.2 client in initial Configuration or Play.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,

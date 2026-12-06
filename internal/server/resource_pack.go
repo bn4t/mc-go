@@ -29,19 +29,11 @@ func (s *Server) PopResourcePack(id *[16]byte) {
 	if id != nil {
 		body.UUID(*id)
 	}
+	ids := LatestVersion().IDs
 	s.simulationAction(func() {
 		s.sessions.Range(func(_, value any) bool {
 			sess := value.(*Session)
-			stage := sess.state.Load()
-			if (stage != StatePlay && stage != StateConfiguration) || sess.ver.Protocol != ProtocolVersion {
-				return true
-			}
-			switch stage {
-			case StatePlay:
-				_ = sess.write(sess.ids().PlayResourcePackPop, body.Bytes())
-			case StateConfiguration:
-				sess.writeConfigurationBroadcast(sess.ids().ConfigResourcePackPop, body.Bytes())
-			}
+			sess.writeCommon776(ids.ConfigResourcePackPop, ids.PlayResourcePackPop, body.Bytes())
 			return true
 		})
 	})

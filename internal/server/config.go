@@ -185,6 +185,18 @@ func (sess *Session) writeConfigurationBroadcast(id int32, body []byte) bool {
 	return sess.configBroadcastOpen && sess.write(id, body) == nil
 }
 
+// writeCommon776 selects the state-specific ID under simulation ownership.
+func (sess *Session) writeCommon776(configurationID, playID int32, body []byte) bool {
+	stage := sess.state.Load()
+	if (stage != StatePlay && stage != StateConfiguration) || sess.ver.Protocol != ProtocolVersion {
+		return false
+	}
+	if stage == StateConfiguration {
+		return sess.writeConfigurationBroadcast(configurationID, body)
+	}
+	return sess.write(playID, body) == nil
+}
+
 func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAliveProbe) bool {
 	delivered := make(chan struct{})
 	sess.configBroadcastMu.Lock()

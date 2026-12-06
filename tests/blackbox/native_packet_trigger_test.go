@@ -98,6 +98,7 @@ class InvokePacket {
                             switch (args[1]) {
                                 case "disk-warning" -> sendDiskWarning(server, m.thread());
                                 case "clear-dialog" -> clearDialog(vm, server, m.thread(), args[2]);
+                                case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
                                 default -> throw new IllegalArgumentException(args[1]);
                             }
                             return;
@@ -130,6 +131,35 @@ class InvokePacket {
         Value packet = clear.getValue(clear.fieldByName("INSTANCE"));
         Method send = ((ClassType) target.referenceType()).concreteMethodByName("send", "(Lnet/minecraft/network/protocol/Packet;)V");
         target.invokeMethod(thread, send, List.of(packet), flags);
+    }
+
+    private static void storeCookie(VirtualMachine vm, ObjectReference server, ThreadReference thread, String key, String hex) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType identifiers = (ClassType) vm.classesByName("net.minecraft.resources.Identifier").getFirst();
+        Method parse = identifiers.concreteMethodByName("parse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;");
+        Value id = identifiers.invokeMethod(thread, parse, List.of(vm.mirrorOf(key)), flags);
+        byte[] payload = java.util.HexFormat.of().parseHex(hex);
+        ArrayType bytesType = (ArrayType) vm.classesByName("byte[]").getFirst();
+        ArrayReference bytes = bytesType.newInstance(payload.length);
+        List<Value> values = new java.util.ArrayList<>(payload.length);
+        for (byte value : payload) values.add(vm.mirrorOf(value));
+        bytes.setValues(values);
+        ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundStoreCookiePacket").getFirst();
+        Method constructor = packetType.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;[B)V");
+        ObjectReference packet = packetType.newInstance(thread, constructor, List.of(id, bytes), flags);
+        Method connections = ((ClassType) server.referenceType()).concreteMethodByName("getConnection", "()Lnet/minecraft/server/network/ServerConnectionListener;");
+        ObjectReference listener = (ObjectReference) server.invokeMethod(thread, connections, List.of(), flags);
+        Method clients = ((ClassType) listener.referenceType()).concreteMethodByName("getConnections", "()Ljava/util/List;");
+        ObjectReference list = (ObjectReference) listener.invokeMethod(thread, clients, List.of(), flags);
+        ClassType listType = (ClassType) list.referenceType();
+        Method size = listType.concreteMethodByName("size", "()I");
+        Method get = listType.concreteMethodByName("get", "(I)Ljava/lang/Object;");
+        int count = ((IntegerValue) list.invokeMethod(thread, size, List.of(), flags)).value();
+        for (int i = 0; i < count; i++) {
+            ObjectReference connection = (ObjectReference) list.invokeMethod(thread, get, List.of(vm.mirrorOf(i)), flags);
+            Method send = ((ClassType) connection.referenceType()).concreteMethodByName("send", "(Lnet/minecraft/network/protocol/Packet;)V");
+            connection.invokeMethod(thread, send, List.of(packet), flags);
+        }
     }
 }
 `

@@ -21624,3 +21624,13 @@ The official server advertised `minecraft:minecart_improvements` alongside `mine
 - **Measured** the official server sending an empty `0x11` packet to a Configuration connection after displaying a notice. A loopback debugger invoked the official send path using its Clear Dialog packet instance. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** a targeted Configuration dialog dismissal operation that shares the queue gate with Finish Configuration.
 - **Pinned** the empty body and ordering after Show Dialog in `TestConfigurationDialogWireParity` against both servers. The mc-go leg rejects dismissal after Finish and still enters Play. The existing Play dialog and low-disk warning replays passed. The 256-packet inventory now has 82 checked, 156 partial and 18 open rows.
+
+## Slice — 26.2 client cookie storage (2026-12-06)
+
+- **Measured** the official server's Store Cookie packet serialization through its loopback test debugger. Configuration used `0x0a` and Play used `0x78`. The body for `example:probe` and bytes `00017fff` was `0d6578616d706c653a70726f62650400017fff` in both phases.
+- **Implemented** the targeted `StoreClientCookie` operation. It normalizes the key, bounds the value to 5,120 bytes, and selects the correct packet ID before queueing. Configuration delivery shares the Finish gate with resource pack removal.
+- **Pinned** both full packet bodies in `TestStoreCookieWireParity` against the official server and mc-go for an empty value, binary data, and a 5,120-byte value. The mc-go leg rejects oversized values, malformed keys and delivery after Finish. Resource pack removal also passed against both servers. The 256-packet inventory now has 84 checked, 156 partial and 16 open rows.
+
+## Verification — post-warning default Go suite (2026-12-06)
+
+The immutable `b5d9df6` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.

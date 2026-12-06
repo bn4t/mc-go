@@ -67,6 +67,7 @@ const (
 	IDConfigResourcePackSB   = 0x06
 	IDConfigResourcePackPop  = 0x08
 	IDConfigResourcePackPush = 0x09
+	IDConfigStoreCookie      = 0x0A
 
 	IDConfigCodeOfConduct = 0x13
 	IDConfigServerLinks   = 0x10

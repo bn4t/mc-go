@@ -35,7 +35,7 @@ configuration	clientbound	minecraft:reset_chat	0x06	open		Outbound reset and act
 configuration	clientbound	minecraft:registry_data	0x07	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/registry_known_packs_test.go#TestRegistryKnownPackCustomEntryParity	Default catalog order, every inline entry NBT and matching core omissions, plus selected custom entries
 configuration	clientbound	minecraft:resource_pack_pop	0x08	partial	tests/blackbox/resource_pack_pop_wire_test.go#TestResourcePackPopWireParity	Native UUID-present body before Finish, clear-all and Finish boundary on mc-go
 configuration	clientbound	minecraft:resource_pack_push	0x09	checked	tests/blackbox/configuration_resource_pack_test.go#TestConfigurationResourcePackParity	Pack ID, URL, hash, required flag, prompt and response
-configuration	clientbound	minecraft:store_cookie	0x0a	open		Outbound cookie storage needs a Configuration fixture
+configuration	clientbound	minecraft:store_cookie	0x0a	checked	tests/blackbox/store_cookie_wire_test.go#TestStoreCookieWireParity	Canonical key and length-prefixed bytes, empty and 5120-byte limits and Finish boundary
 configuration	clientbound	minecraft:transfer	0x0b	open		Outbound Configuration transfer needs a fixture
 configuration	clientbound	minecraft:update_enabled_features	0x0c	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/configuration_server_links_test.go#TestConfigurationServerLinksParity	Default enabled flags and order before Known Packs
 configuration	clientbound	minecraft:update_tags	0x0d	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity	Default tag registry names, tag identifiers and ordered numeric members in both known-pack paths
@@ -234,7 +234,7 @@ play	clientbound	minecraft:sound_entity	0x74	partial	tests/blackbox/dispensershe
 play	clientbound	minecraft:sound	0x75	partial	tests/blackbox/fx_test.go#TestFxParity,tests/blackbox/entitysound_test.go#TestEntitySoundChannelParity	Direct positional command bodies with seed masked, and registry sound IDs and recipient selection for hurt events
 play	clientbound	minecraft:start_configuration	0x76	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Empty transition packet and same-connection round trip
 play	clientbound	minecraft:stop_sound	0x77	checked	tests/blackbox/stop_sound_wire_test.go#TestStopSoundWireParity,tests/blackbox/fx_test.go#TestFxParity	All four flag combinations, category ordinal, optional identifier, command ordering and incomplete wildcard suppression
-play	clientbound	minecraft:store_cookie	0x78	open		
+play	clientbound	minecraft:store_cookie	0x78	checked	tests/blackbox/store_cookie_wire_test.go#TestStoreCookieWireParity	Canonical key and length-prefixed bytes, empty and 5120-byte limits and Play ID
 play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	Error components, overlay framing, command replies and shutdown ordering
 play	clientbound	minecraft:tab_list	0x7a	open		
 play	clientbound	minecraft:tag_query	0x7b	partial	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Transaction, null result and selected entity NBT, block query pending
