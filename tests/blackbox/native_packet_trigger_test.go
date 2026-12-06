@@ -103,6 +103,7 @@ class InvokePacket {
                                 case "transfer" -> transfer(vm, server, m.thread(), args[2], Integer.parseInt(args[3]));
                                 case "play-chat-ui" -> sendChatUI(vm, server, m.thread());
                                 case "play-links" -> sendPlayLinks(vm, server, m.thread());
+                                case "login-query" -> sendLoginQuery(vm, server, m.thread(), Integer.parseInt(args[2]), args[3]);
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -250,6 +251,24 @@ class InvokePacket {
         ClassType links = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundServerLinksPacket").getFirst();
         Method constructor = links.concreteMethodByName("<init>", "(Ljava/util/List;)V");
         ObjectReference packet = links.newInstance(thread, constructor, List.of(entries), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void sendLoginQuery(VirtualMachine vm, ObjectReference server, ThreadReference thread, int transaction, String channel) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType identifiers = (ClassType) vm.classesByName("net.minecraft.resources.Identifier").getFirst();
+        Method parse = identifiers.concreteMethodByName("parse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;");
+        Value id = identifiers.invokeMethod(thread, parse, List.of(vm.mirrorOf(channel)), flags);
+        ClassType classType = (ClassType) vm.classesByName("java.lang.Class").getFirst();
+        Method loadClass = classType.concreteMethodByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+        Value payloadName = vm.mirrorOf("net.minecraft.network.protocol.login.custom.DiscardedQueryPayload");
+        ClassObjectReference payloadClass = (ClassObjectReference) classType.invokeMethod(thread, loadClass, List.of(payloadName, vm.mirrorOf(true), server.referenceType().classLoader()), flags);
+        ClassType payload = (ClassType) payloadClass.reflectedType();
+        Method payloadConstructor = payload.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;)V");
+        Value empty = payload.newInstance(thread, payloadConstructor, List.of(id), flags);
+        ClassType query = (ClassType) vm.classesByName("net.minecraft.network.protocol.login.ClientboundCustomQueryPacket").getFirst();
+        Method queryConstructor = query.concreteMethodByName("<init>", "(ILnet/minecraft/network/protocol/login/custom/CustomQueryPayload;)V");
+        ObjectReference packet = query.newInstance(thread, queryConstructor, List.of(vm.mirrorOf(transaction), empty), flags);
         broadcastCommonPacket(vm, server, thread, packet);
     }
 

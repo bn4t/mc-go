@@ -17,20 +17,8 @@ import (
 func TestLoginCookieRequestWireParity(t *testing.T) {
 	const key, name = "example:resume", "CookieLogin"
 	t.Run("vanilla", func(t *testing.T) {
-		jar := blackboxJar(t)
-		gamePort, ok := freePort()
-		if !ok {
-			t.Fatal("no gameplay port")
-		}
-		debugPort, ok := freePort()
-		if !ok || debugPort == gamePort {
-			t.Fatal("no distinct debugger port")
-		}
-		base := os.Getenv("JAVA_TOOL_OPTIONS")
-		t.Setenv("JAVA_TOOL_OPTIONS", fmt.Sprintf("%s -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:%d", base, debugPort))
-		addr, stop := startVanillaCfgFiles(t, jar, gamePort, map[string]string{"online-mode": "true"}, nil)
+		addr, debugPort, stop := startNativeLoginPacketTarget(t)
 		defer stop()
-		t.Setenv("JAVA_TOOL_OPTIONS", base)
 		conn, reader, _ := loginStart(t, addr, name)
 		defer conn.Close()
 		if err := conn.SetDeadline(time.Now().Add(26 * time.Second)); err != nil {
@@ -115,6 +103,24 @@ func TestLoginCookieRequestWireParity(t *testing.T) {
 			})
 		}
 	})
+}
+
+func startNativeLoginPacketTarget(t *testing.T) (string, int, func()) {
+	t.Helper()
+	jar := blackboxJar(t)
+	gamePort, ok := freePort()
+	if !ok {
+		t.Fatal("no gameplay port")
+	}
+	debugPort, ok := freePort()
+	if !ok || debugPort == gamePort {
+		t.Fatal("no distinct debugger port")
+	}
+	base := os.Getenv("JAVA_TOOL_OPTIONS")
+	t.Setenv("JAVA_TOOL_OPTIONS", fmt.Sprintf("%s -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:%d", base, debugPort))
+	addr, stop := startVanillaCfgFiles(t, jar, gamePort, map[string]string{"online-mode": "true"}, nil)
+	t.Setenv("JAVA_TOOL_OPTIONS", base)
+	return addr, debugPort, stop
 }
 
 func TestClientCookieRequestWireParity(t *testing.T) {

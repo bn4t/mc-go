@@ -100,6 +100,9 @@ func (s *Server) handleLogin(sess *Session) {
 		if request := s.loginCookie.Load(); request != nil && !s.requestLoginCookie(sess, name, request) {
 			return
 		}
+		if queries := s.loginQueries.Load(); queries != nil && !s.runLoginCustomQueries(sess, name, *queries) {
+			return
+		}
 	}
 	if s.secureProfilesConfigured(ver.Protocol) {
 		s.profileCertificateKeys()
@@ -213,8 +216,8 @@ func (s *Server) rejectInvalidLoginPacket(sess *Session, packet protocol.Packet,
 	case IDLoginAcknowledged:
 		name, packetType, detail = "login_acknowledged", "ServerboundLoginAcknowledgedPacket", "Unexpected login acknowledgement packet"
 	case IDLoginCustomQueryAnswer:
-		_, err = r.VarInt()
-		if err != nil || r.Remaining() > 1<<20 {
+		_, err = readLoginCustomQueryTransaction(r)
+		if err != nil {
 			s.sendLoginPacketDecodeError(sess, "custom_query_answer", "ServerboundCustomQueryAnswerPacket", 0)
 		} else {
 			s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unexpected_query_response"}`)

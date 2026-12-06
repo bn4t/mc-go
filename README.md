@@ -381,6 +381,8 @@ with an unnamed NBT dialog definition for a connecting 26.2 client or call
 `RequestClientCookie` retrieves a cookie in either phase and reports whether
 the client has a value. Embeddings can use `SetLoginCookieRequest` to register
 an optional cookie exchange before Login Success.
+`SetLoginCustomQueries` configures optional Login plugin transactions with
+an opaque response callback for each request.
 `SendClientPing` queues a signed 32-bit Ping token in either phase for the
 client to echo in Pong.
 `SendClientReportDetails` sets the client's custom crash-report details in

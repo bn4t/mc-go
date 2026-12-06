@@ -44,6 +44,7 @@ const (
 	IDLoginDisconnect     = 0x00
 	IDLoginEncryptionReq  = 0x01
 	IDLoginSuccess        = 0x02
+	IDLoginCustomQuery    = 0x04
 	IDLoginCookieRequest  = 0x05
 	IDLoginSetCompression = 0x03
 	// Compression threshold, matching the vanilla default

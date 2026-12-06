@@ -78,6 +78,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"login", "clientbound", "login_disconnect", IDLoginDisconnect},
 		{"login", "clientbound", "login_finished", IDLoginSuccess},
 		{"login", "clientbound", "login_compression", IDLoginSetCompression},
+		{"login", "clientbound", "custom_query", IDLoginCustomQuery},
 		{"login", "clientbound", "cookie_request", IDLoginCookieRequest},
 
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
