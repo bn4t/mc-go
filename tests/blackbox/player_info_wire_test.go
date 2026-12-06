@@ -195,7 +195,7 @@ func TestClientAppearanceWireParity(t *testing.T) {
 				}
 			}
 			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
-			check(presenceClientInformation(0, 1), 16, 0, 0xff)
+			check(presenceClientInformation(0, 1), 16, 0, 0, 0xff)
 			check(presenceClientInformation(5, 0), left...)
 			// A new observer first watches its spawn column. The actor
 			// enters that column with its existing appearance state.
