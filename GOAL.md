@@ -21160,3 +21160,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** an empty request, malformed list and identifier, trailing bytes, out-of-range values, duplicate edits, operator and non-operator recipients, and value queries with `TestGameRuleBatchWireParity`. `TestGameRulesParity` covers the default table.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 rejoin attribute fixture readiness (2026-12-06)
+
+- **Measured** repeatable early closure with the previous fixture. It disconnected the first client before reading the Play burst, and the second connection timed out waiting for the expected modifier packet.
+- **Implemented** a fully admitted first Play connection and an observed departure before reconnecting. The rejoin capture acknowledges transport traffic and matches both attribute packets to the joining player.
+- **Pinned** the three-entry reset and modifier follow-up with the revised `TestRejoinAttributesParity` on vanilla and mc-go. `TestRecipeBookSettingsWireParity` passed with the same departure check.

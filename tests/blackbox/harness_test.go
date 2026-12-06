@@ -105,6 +105,17 @@ func requireBlackboxFiles(t *testing.T, vanillaProps, vanillaFiles map[string]st
 	}
 }
 
+func waitForNoOnlinePlayers(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for fetchStatus(t, addr).Players.Online != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("source session did not close")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // blackboxJar is the real server jar, absolute, or a skip: the suite's
 // requirements are one check, and a test that boots the jar itself
 // (rather than through requireBlackboxFiles) needs the same guard.

@@ -38,13 +38,7 @@ func TestRecipeBookSettingsWireParity(t *testing.T) {
 			if err := peer.Close(); err != nil {
 				t.Fatal(err)
 			}
-			deadline := time.Now().Add(5 * time.Second)
-			for fetchStatus(t, target.addr).Players.Online != 0 {
-				if time.Now().After(deadline) {
-					t.Fatal("source session did not close")
-				}
-				time.Sleep(50 * time.Millisecond)
-			}
+			waitForNoOnlinePlayers(t, target.addr)
 			rejoined := openChatTestPeer(t, target.addr, name)
 			if got := initialBookSettings(t, rejoined); !bytes.Equal(got, want) {
 				t.Fatalf("rejoined book settings %x, want %x", got, want)
