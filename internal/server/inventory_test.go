@@ -294,11 +294,23 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument+4
 			teamRoot = i + 1
 		case "time":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 7, firstArgument+5
+			wantFlags, wantChildren = cmdNodeLiteral|cmdNodeRestricted, 7
+		case "help", "list":
+			wantChildren = 1
+		case "random":
+			wantFlags, wantChildren = cmdNodeLiteral, 2
+		case "trigger":
+			wantFlags, wantChildren = cmdNodeLiteral, 1
 		case "tell", "w":
 			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, privateRoot
 		case "tm":
 			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, teamRoot
+		}
+		if name == "time" || name == "help" || name == "list" || name == "random" || name == "trigger" {
+			if child < firstArgument+5 || child >= nodes {
+				t.Fatalf("literal %q child index %d lies outside its subtree nodes", name, child)
+			}
+			wantChild = child
 		}
 		if f != wantFlags || n != wantChildren || child != wantChild {
 			t.Fatalf("literal %q flags=%#x, children=%d, child or redirect=%d", name, f, n, child)

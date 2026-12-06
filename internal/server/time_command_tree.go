@@ -60,7 +60,7 @@ func timeCommandBranches(defaultClock bool) []commandBranch {
 	return branches
 }
 
-func encodeTimeCommandTree(profile *javaProfile, first int32) ([]int32, [][]byte, error) {
+func encodeCommandBranches(profile *javaProfile, first int32, branches []commandBranch) ([]int32, [][]byte, error) {
 	var nodes [][]byte
 	var encode func([]commandBranch) ([]int32, error)
 	encode = func(branches []commandBranch) ([]int32, error) {
@@ -92,7 +92,7 @@ func encodeTimeCommandTree(profile *javaProfile, first int32) ([]int32, [][]byte
 		}
 		return indexes, nil
 	}
-	children, err := encode(timeCommandBranches(true))
+	children, err := encode(branches)
 	return children, nodes, err
 }
 

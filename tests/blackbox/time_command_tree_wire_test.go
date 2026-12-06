@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
@@ -51,6 +52,44 @@ type brigadierWireNode struct {
 }
 
 func timeTreeSignature(t *testing.T, body []byte) string {
+	t.Helper()
+	nodes, root := readBrigadierWireTree(t, body)
+	for _, child := range nodes[root].children {
+		if nodes[child].name == "time" {
+			return commandTreeSignature(t, nodes, []int32{child})
+		}
+	}
+	return ""
+}
+
+func TestOrdinaryCommandTreeWireParity(t *testing.T) {
+	const name = "TreeVisitor"
+	targets := requireBlackboxFiles(t, nil, nil, func(s *server.Server) { s.OpsRequired = true })
+	defer targets.cleanup()
+	read := func(addr string) string {
+		t.Helper()
+		peer := openChatTestPeer(t, addr, name)
+		for _, p := range peer.InitialPackets() {
+			if p.ID == server.IDPlayCommands {
+				nodes, root := readBrigadierWireTree(t, p.Data)
+				if len(nodes) != 26 {
+					t.Fatalf("%s ordinary command tree contains %d nodes, want 26", addr, len(nodes))
+				}
+				children := nodes[root].children
+				sort.Slice(children, func(i, j int) bool { return nodes[children[i]].name < nodes[children[j]].name })
+				return commandTreeSignature(t, nodes, children)
+			}
+		}
+		t.Fatalf("%s missed Commands in the initial Play packets", addr)
+		return ""
+	}
+	want, got := read(targets.vanilla), read(targets.mcgo)
+	if got != want {
+		t.Fatalf("ordinary command tree differs\nvanilla:\n%s\nmc-go:\n%s", want, got)
+	}
+}
+
+func readBrigadierWireTree(t *testing.T, body []byte) ([]brigadierWireNode, int32) {
 	t.Helper()
 	r := protocol.NewPacketReader(body)
 	require := func(err error) {
@@ -141,22 +180,29 @@ func timeTreeSignature(t *testing.T, body []byte) string {
 	if root < 0 || root >= count || nodes[root].flags != 0 || r.Remaining() != 0 {
 		t.Fatalf("invalid Commands root %d or trailing bytes %d", root, r.Remaining())
 	}
+	return nodes, root
+}
+
+func commandTreeSignature(t *testing.T, nodes []brigadierWireNode, roots []int32) string {
+	t.Helper()
 	var result strings.Builder
 	var walk func(int32, int)
 	walk = func(index int32, depth int) {
 		n := nodes[index]
-		if depth > 12 || n.redirect != -1 {
-			t.Fatalf("unexpected redirect or cycle in time node %s", n.name)
+		if depth > 12 {
+			t.Fatalf("unexpected command-tree cycle at %s", n.name)
 		}
-		fmt.Fprintf(&result, "%s%s %02x %d %x %s\n", strings.Repeat(" ", depth), n.name, n.flags, n.parser, n.properties, n.suggestion)
+		var redirect string
+		if n.redirect >= 0 {
+			redirect = nodes[n.redirect].name
+		}
+		fmt.Fprintf(&result, "%s%s %02x %d %x %s %s\n", strings.Repeat(" ", depth), n.name, n.flags, n.parser, n.properties, n.suggestion, redirect)
 		for _, child := range n.children {
 			walk(child, depth+1)
 		}
 	}
-	for _, child := range nodes[root].children {
-		if nodes[child].name == "time" {
-			walk(child, 0)
-		}
+	for _, child := range roots {
+		walk(child, 0)
 	}
 	return result.String()
 }

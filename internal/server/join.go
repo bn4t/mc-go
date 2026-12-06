@@ -82,8 +82,8 @@ func (s *Server) sendCommands(sess *Session) error {
 
 	nodeCount := int32(len(names) + 1)
 	var messageParser, entityParser int32
-	var timeChildren []int32
-	var timeNodes [][]byte
+	var subtrees map[string]commandRootEncoding
+	var subtreeNodes [][]byte
 	arguments := make(map[string]int32)
 	roots := make(map[string]int32)
 	if sess.ver.Protocol == ProtocolVersion {
@@ -110,12 +110,19 @@ func (s *Server) sendCommands(sess *Session) error {
 			}
 			roots[name] = int32(i + 1)
 		}
-		if roots["time"] != 0 {
-			timeChildren, timeNodes, err = encodeTimeCommandTree(profile, nodeCount)
+		subtrees = make(map[string]commandRootEncoding)
+		for _, name := range names {
+			flags, branches := knownCommandBranches(name)
+			if len(branches) == 0 {
+				continue
+			}
+			children, nodes, err := encodeCommandBranches(profile, nodeCount, branches)
 			if err != nil {
 				return err
 			}
-			nodeCount += int32(len(timeNodes))
+			subtrees[name] = commandRootEncoding{flags: flags, children: children}
+			subtreeNodes = append(subtreeNodes, nodes...)
+			nodeCount += int32(len(nodes))
 		}
 	}
 	var b protocol.Buffer
@@ -134,10 +141,11 @@ func (s *Server) sendCommands(sess *Session) error {
 		case "tm":
 			redirect = roots["teammsg"]
 		}
+		subtree, hasSubtree := subtrees[name]
 		switch {
-		case name == "time" && len(timeChildren) != 0:
-			b.Byte(cmdNodeLiteral | cmdNodeRestricted)
-			writeCommandChildren(&b, timeChildren)
+		case hasSubtree:
+			b.Byte(subtree.flags)
+			writeCommandChildren(&b, subtree.children)
 		case arguments[name] != 0:
 			flags := byte(cmdNodeLiteral)
 			if name == "say" {
@@ -175,7 +183,7 @@ func (s *Server) sendCommands(sess *Session) error {
 		}
 		writeMessageCommandArgument(&b, argumentName, messageParser)
 	}
-	for _, body := range timeNodes {
+	for _, body := range subtreeNodes {
 		b.Raw(body)
 	}
 	b.VarInt(0) // root index
