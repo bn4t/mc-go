@@ -455,6 +455,9 @@ then writes the detached snapshot outside it while the caller waits. Public
 `-world-dir` saves also capture native world, entity and player state before
 writing outside ownership. Capture can still pause gameplay and increase memory;
 owned disconnect saves and `/save-all` still wait under ownership.
+On Linux and macOS, completed native saves check the world filesystem and
+notify connected 26.2 operators with permission level 3 or higher when
+available space falls below 64 MiB.
 Public `SaveServerData` also writes a detached player/block-entity JSON snapshot;
 its schema-three numeric item IDs are unchanged, and remembered offline players
 survive subsequent saves. A committed newer Java session also prevents delayed

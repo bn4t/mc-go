@@ -21601,7 +21601,7 @@ The immutable `4eaa585` and `56c8bf1` runs of `go test -p 1 -count=1 -timeout 30
 ## Verification — protocol 776 client smoke at ecb921f (2026-12-06)
 
 - The unmodified client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the immutable build in offline mode with compression threshold zero. The trace recorded Login Success, the Known Packs exchange, 29 core registry frames, both Finish Configuration packets, Play Login, 49 chunk columns, batch acknowledgements, Player Loaded, movement and four complete Play keepalive exchanges. The 100-second launcher limit ended the connection after 79 seconds in Play. The last relay event was a TCP reset at shutdown.
-- The packet ID and inventory tests and `go vet ./...` passed on the current source. Both servers passed the seven declared portable scenarios and `TestDialogPacketsParity`. The full default Go suite for `d380b9d` is running.
+- The packet ID and inventory tests and `go vet ./...` passed on the current source. Both servers passed the seven declared portable scenarios and `TestDialogPacketsParity`. The full default Go suite for `d380b9d` passed.
 
 ## Measurement — experimental 26.2 minecart steps (2026-12-06)
 
@@ -21612,3 +21612,9 @@ The official server advertised `minecraft:minecart_improvements` alongside `mine
 - **Measured** feature negotiation and the complete movement bodies above on the official server.
 - **Implemented** a portable decoder for the 26.2 movement body. It checks the count against the available complete steps and requires full body consumption.
 - **Pinned** the captured initial frame and malformed body controls in `TestDecodeOfficialMinecartMovement`. `TestNativeExperimentalMinecartSteps` passed against the official 26.2 server and decoded multiple ordered steps for the same powered-rail cart. The mc-go feature and send path remain open.
+
+## Slice — 26.2 low-disk warning (2026-12-06)
+
+- **Measured** the official server's warning method sending an empty Play `0x32` packet to a level-3 operator. A level-2 operator and a guest received no warning before their command receipts. The fixture invoked the warning on the official server via a loopback debugger. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the empty packet and operator-level filter. Native saves on Linux and macOS check the world's available filesystem space after writing and publish the warning below the official 64 MiB threshold.
+- **Pinned** the wire body and recipients in `TestLowDiskWarningWireParity` against both servers, notification once per completed save in `TestNativeSaveReportsLowDiskSpaceOnce`, and native save/restart regressions. The filesystem trigger was checked through the saved result without exhausting disk space. The 256-packet inventory now has 81 checked, 156 partial and 19 open rows.

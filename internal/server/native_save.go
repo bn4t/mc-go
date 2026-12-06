@@ -10,14 +10,15 @@ import (
 	"mc-go/internal/world"
 )
 
-// nativeWorldSaveJob is published before capture. Closing done publishes both
-// error fields; its worker never reads live gameplay state or acquires ownership.
+// nativeWorldSaveJob is published before capture. Closing done publishes the
+// write results; its worker never reads live gameplay state or acquires ownership.
 type nativeWorldSaveJob struct {
 	done                    chan struct{}
 	err                     error
 	playerErr               error
 	entityOwnership         map[string]nativeEntityOwnership
 	entityOwnershipRecorded bool
+	lowDiskSpace            bool
 }
 
 type nativeDimensionSave struct {
@@ -88,6 +89,9 @@ func (s *Server) recordNativeSaveOwned(job *nativeWorldSaveJob) {
 			s.completeNativeEntityWritesOwned(job.entityOwnership)
 		}
 		job.entityOwnershipRecorded = true
+		if job.lowDiskSpace {
+			s.sendLowDiskSpaceWarningOwned()
+		}
 	}
 	if job != nil && job.playerErr != nil && s.dataSaveErr == nil {
 		s.dataSaveErr = job.playerErr
@@ -140,6 +144,7 @@ func (s *Server) startNativeWorldSaveOwned() (*nativeWorldSaveJob, error) {
 	s.submitNativeWriteOwned(job.done, func() {
 		job.err = write(snapshot)
 		job.playerErr = snapshot.playerErr
+		job.lowDiskSpace = worldDiskSpaceLow(snapshot.level.Dir)
 	})
 	return job, nil
 }
