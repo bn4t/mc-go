@@ -194,14 +194,27 @@ func (s *Server) routeClickContainer(sess *Session, p protocol.Packet) {
 	s.handleClickContainer(sess, p)
 }
 
-// routeChatCommandSigned is the signed Chat Command (0x08). mc-go runs
-// the same command path; the signature chain is parsed for shape but
-// the command itself is what changes state.
+// routeChatCommandSigned is the signed Chat Command (0x08).
 func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	cmd, err := r.String()
-	if err != nil {
+	if sess.ver.Protocol != ProtocolVersion {
+		if text, err := r.String(); err == nil {
+			s.dispatchCommandText(sess, text)
+		}
 		return
 	}
-	s.dispatchCommandText(sess, cmd)
+	text, ack, err := readSignedChatCommand(r)
+	if err != nil {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Signed Chat Command"))
+		return
+	}
+	if !ack.validWithoutSignatures() {
+		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
+		return
+	}
+	if illegalChatText(text) {
+		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+		return
+	}
+	s.dispatchCommandText(sess, text)
 }

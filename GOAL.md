@@ -20764,3 +20764,11 @@ All eight 776 portable conformance scenarios passed on the same build with compr
 - **Pinned:** `TestUnsignedChatCommandWireParity` compares regular `list` and the Unicode boundary with the official server and checks typed disconnects and closure for the invalid packets.
 
 Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `FriendlyByteBuf.readUtf` supplies the 32,767-code-unit default.
+
+## Slice — 26.2 signed Chat Command framing (2026-12-06)
+
+- **Measured:** The official 26.2 server accepted a signed-command packet with an empty argument-signature list and an empty last-seen update. Negative or oversized lists, overlong argument names, short signatures, and incomplete or trailing acknowledgement data caused the generic decode disconnect. A well-framed update acknowledging a signed message that was never delivered caused the chat-validation disconnect.
+- **Implemented:** Decode the 776 command string, timestamp and salt, up to eight named 256-byte argument signatures, and the complete last-seen update before dispatch. Share last-seen decoding and empty-window validation with Chat Message. Signature trust remains unimplemented.
+- **Pinned:** `TestSignedChatCommandWireParity` compares the normal `list` reply and both rejection categories with the official server. `TestUnsignedChatCommandWireParity` and `TestChatAcknowledgementParity` also passed after the parser change.
+
+Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined at compression threshold zero, sent unsigned `/list` and `/say`, displayed both replies, and continued exchanging keepalives. All eight portable 776 scenarios passed.

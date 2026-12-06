@@ -116,6 +116,10 @@ func readChatMessageAcknowledgement(r *protocol.PacketReader) (chatAcknowledgeme
 			return chatAcknowledgement{}, err
 		}
 	}
+	return readChatAcknowledgement(r)
+}
+
+func readChatAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, error) {
 	offset, err := r.VarInt()
 	if err != nil {
 		return chatAcknowledgement{}, err
@@ -125,13 +129,42 @@ func readChatMessageAcknowledgement(r *protocol.PacketReader) (chatAcknowledgeme
 		return chatAcknowledgement{}, err
 	}
 	if r.Remaining() != 0 {
-		return chatAcknowledgement{}, errors.New("trailing Chat Message acknowledgement data")
+		return chatAcknowledgement{}, errors.New("trailing chat acknowledgement data")
 	}
 	return chatAcknowledgement{
 		offset:   offset,
 		bits:     [3]byte(body[:3]),
 		checksum: body[3],
 	}, nil
+}
+
+// readSignedChatCommand checks the wire shape before dispatch. The signature
+// bytes carry no trust until authenticated command signing is implemented.
+func readSignedChatCommand(r *protocol.PacketReader) (string, chatAcknowledgement, error) {
+	text, err := readChatString(r, protocol.MaxStringLen)
+	if err != nil {
+		return "", chatAcknowledgement{}, err
+	}
+	if _, err := r.Read(16); err != nil { // timestamp and salt
+		return "", chatAcknowledgement{}, err
+	}
+	count, err := r.VarInt()
+	if err != nil {
+		return "", chatAcknowledgement{}, err
+	}
+	if count < 0 || count > 8 {
+		return "", chatAcknowledgement{}, errors.New("invalid command argument signature count")
+	}
+	for range count {
+		if _, err := readChatString(r, 16); err != nil {
+			return "", chatAcknowledgement{}, err
+		}
+		if _, err := r.Read(256); err != nil {
+			return "", chatAcknowledgement{}, err
+		}
+	}
+	ack, err := readChatAcknowledgement(r)
+	return text, ack, err
 }
 
 func (s *Server) handleChatText(sess *Session, text string, command bool) {
