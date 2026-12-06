@@ -21112,3 +21112,21 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 A stock 26.2 client selected the core Known Pack, completed configuration and Play join over compressed offline loopback, sent movement, player input, inventory close, and advancement packets, and displayed the `/list` and `/say` responses. It answered a keepalive and exited normally. The server recorded that it left the game. The client bundle's SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`. Native wire comparisons used official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The broader inventory sweep on `3ebac83` reached its seven-minute test deadline in `TestGeneratedBlockEntityWireParity` during mc-go terrain capture. That run yielded no completed comparison for the case. A rerun of the same archived test is using a longer deadline.
+
+## Slice — 26.2 teleport acknowledgement state (2026-12-06)
+
+- **Measured** that unrelated acknowledgement IDs preserve both pending and confirmed teleports. The official server opened a reachable chest after a confirmed teleport followed by an unrelated ID. A second acknowledgement for the latest already-confirmed teleport yielded `multiplayer.disconnect.invalid_player_movement` and closed Play.
+- **Implemented** confirmation only for the latest teleport ID on 776. Preserve the current state on unrelated IDs and return the native disconnect for a repeated current confirmation.
+- **Pinned** the menu interaction outcomes and the repeat disconnect with `TestTeleportAckStateParity`. Both live-window movement checks, the menu use gates, and the Play control framing regressions passed.
+
+The archived `3ebac83` rerun of `TestGeneratedBlockEntityWireParity` passed in 506.47 seconds. It matched 51 block entities, five with an update tag. This completes the comparison that hit the initial sweep's seven-minute deadline.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 Play transfer response body (2026-12-06)
+
+- **Measured** exact Play Transfer frames for the default port and an explicit port. The scripted source connection continued to accept commands after those replies.
+- **Implemented** scoped inventory evidence for the transfer host and port. Following the transfer into another server remains a separate test case.
+- **Pinned** both exact payloads and source connection liveness with `TestPlayTransferWireParity` against vanilla and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`).

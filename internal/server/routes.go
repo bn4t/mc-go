@@ -151,11 +151,22 @@ func (s *Server) disconnectKeepAlive(sess *Session, phase int32, reason componen
 	s.disconnectWithComponent(sess, reason)
 }
 
-// routeTeleportConfirm records the teleport id the client confirmed.
+// routeTeleportConfirm records the confirmation for the latest teleport.
 func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
-	if id, ok := s.readPlayVarIntBody(sess, p, "ServerboundAcceptTeleportationPacket", 0); ok {
-		sess.teleportAck.Store(id)
+	id, ok := s.readPlayVarIntBody(sess, p, "ServerboundAcceptTeleportationPacket", 0)
+	if !ok {
+		return
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		if id != sess.teleportNext.Load()-1 {
+			return
+		}
+		if id == sess.teleportAck.Load() {
+			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
+			return
+		}
+	}
+	sess.teleportAck.Store(id)
 }
 
 // readPlayVarIntBody handles packets whose complete 776 body is a VarInt.
