@@ -28,6 +28,8 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlayContainerButtonClickSB, "container_button_click", "ServerboundContainerButtonClickPacket", []byte{0}, []byte{0, 0x80, 1}},
 				{server.IDPlayContainerSlotStateChangedSB, "container_slot_state_changed", "ServerboundContainerSlotStateChangedPacket", []byte{0, 0}, []byte{0, 0, 0xff}},
 				{server.IDPlayCloseContainerSB, "container_close", "ServerboundContainerClosePacket", []byte{0x80}, []byte{0x80, 1}},
+				{server.IDPlayEditBookSB, "edit_book", "ServerboundEditBookPacket", []byte{0, 0}, []byte{0, 0, 0xff, 0}},
+				{server.IDPlayJigsawGenerateSB, "jigsaw_generate", "ServerboundJigsawGeneratePacket", make([]byte, 9), append(make([]byte, 9), 0xff)},
 				{server.IDPlayLockDifficultySB, "lock_difficulty", "ServerboundLockDifficultyPacket", nil, []byte{0xff}},
 				{server.IDPlayMoveVehicleSB, "move_vehicle", "ServerboundMoveVehiclePacket", make([]byte, 32), append(make([]byte, 32), 0xff)},
 				{server.IDPlayPickItemFromBlockSB, "pick_item_from_block", "ServerboundPickItemFromBlockPacket", make([]byte, 8), append(make([]byte, 8), 0xff)},
@@ -45,6 +47,7 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlaySelectTradeSB, "select_trade", "ServerboundSelectTradePacket", []byte{0x80}, []byte{0x80, 1}},
 				{server.IDPlaySpectatorActionSB, "spectator_action", "ServerboundSpectatorActionPacket", []byte{0x80}, []byte{0xff, 0xff, 0xff, 0xff, 0x0f}},
 				{server.IDPlayTeleportToEntitySB, "teleport_to_entity", "ServerboundTeleportToEntityPacket", make([]byte, 15), make([]byte, 16)},
+				{server.IDPlaySetBeaconSB, "set_beacon", "ServerboundSetBeaconPacket", []byte{0}, []byte{0xff, 0, 0}},
 				{server.IDPlayHeldChangeSB, "set_carried_item", "ServerboundSetCarriedItemPacket", []byte{0}, []byte{0, 8}},
 			} {
 				t.Run(shape.name, func(t *testing.T) {

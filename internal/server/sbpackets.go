@@ -957,12 +957,32 @@ func (s *Server) handleRenameItem(sess *Session, p protocol.Packet) {
 // entity and consumes one payment item.
 func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	primary, hasPrimary, err := r.OptionalVarInt()
-	if err != nil {
-		return
+	readEffect := func() (int32, bool, error) {
+		if sess.ver.Protocol != ProtocolVersion {
+			return r.OptionalVarInt()
+		}
+		present, err := readPlayBool(r, sess.ver.Protocol)
+		if err != nil || !present {
+			return 0, present, err
+		}
+		id, err := r.VarInt()
+		if err != nil {
+			return 0, false, err
+		}
+		profile, err := sess.javaProfile()
+		if err != nil {
+			return 0, false, err
+		}
+		effect, err := profile.canonicalBuiltinRegistryID("minecraft:mob_effect", id)
+		return effect, true, err
 	}
-	secondary, hasSecondary, err := r.OptionalVarInt()
-	if err != nil {
+	primary, hasPrimary, err := readEffect()
+	var secondary int32
+	var hasSecondary bool
+	if err == nil {
+		secondary, hasSecondary, err = readEffect()
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetBeaconPacket", err, r.Remaining()) {
 		return
 	}
 	sess.windowMu.Lock()

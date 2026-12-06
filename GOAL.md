@@ -21262,3 +21262,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** a timeout in `TestCraftingPackets` as the sole failure in the archived default Go suite at `a03181e`. The fixture sent crafting clicks without an inventory-assignment receipt.
 - **Implemented** an explicit hotbar assignment and success receipt before requesting the current menu state. The shared state probe uses a non-mutating stale click.
 - **Pinned** the existing 2×2 result, cursor and grid assertions and the 3×3 crafting-table assertions across three consecutive focused runs.
+
+## Slice — 26.2 book, beacon and jigsaw request framing (2026-12-06)
+
+- **Measured** permissive presence and keep-jigsaw booleans, exact length handling, the book page and title bounds, and rejection of an unknown beacon effect registry ID.
+- **Implemented** whole-body validation before editing a book, committing beacon effects or generating a jigsaw structure. The 26.2 book decoder uses the Java string limits for pages and titles.
+- **Pinned** framing and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`. The book edit, beacon effects and jigsaw generation comparisons all passed against vanilla and mc-go.
