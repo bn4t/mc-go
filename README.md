@@ -409,6 +409,9 @@ in the client's Server Links menu.
 Configuration or Play, with built-in link types or custom text labels.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
+Put a 64-by-64 `server-icon.png` in the server directory to include an icon
+in Status and Play Server Data. The world directory's `icon.png` is the
+fallback when the server icon is absent.
 In a visible sample, players who disable Allow Server Listings appear as
 anonymous entries. The last Client Information packet before the Finish
 Configuration acknowledgment sets the player's initial preference.

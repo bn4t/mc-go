@@ -34,6 +34,8 @@ type Server struct {
 	worldviews      map[*worldviewSubscription]struct{} // simulation-owned
 	Addr            string
 	MOTD            string
+	serverIconPNG   []byte
+	serverIconURL   string
 	MaxPlayers      int
 	// SpawnProtection is server.properties spawn-protection: the
 	// Chebyshev radius around the world spawn non-ops may not build in

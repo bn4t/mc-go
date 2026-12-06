@@ -21721,3 +21721,9 @@ The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server reading flight speed `0.125` and walk speed `0.3` from native player data. Play `0x40` carried those floats on join and across creative, spectator and survival transitions. The first post-death packet carried constructor speeds `0.05` and `0.1`.
 - **Implemented** loading, saving and publishing the player's flight speed with the existing walking speed. Both return to the measured defaults on death respawn.
 - **Pinned** the complete bodies, mode flags, mc-go save output and respawn in `TestPlayerAbilitySpeedsWireParity`. The flight-toggle and player respawn attribute lifecycle comparisons passed. The inventory now has 105 checked and 151 partial rows.
+
+## Slice — 26.2 Status and Play server icons (2026-12-06)
+
+- **Measured** the official server returning unchanged 64-by-64 PNG bytes as the Status favicon data URL and the optional Play Server Data byte array. It uses the world icon when the server icon is absent and omits the icon when the selected file has invalid dimensions.
+- **Implemented** the startup icon lookup and matching optional fields in Status and Play. The status encoder uses Java's UTF-16 length limit when sending the JSON.
+- **Pinned** the exact bytes, lookup precedence, fallback and invalid dimensions in `TestServerIconWireParity` against both servers. Status, spawn-state and portable status/login/configuration/framing checks passed. The inventory now has 106 checked and 150 partial rows.

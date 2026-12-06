@@ -27,6 +27,7 @@ func (s *Server) Start() error {
 	if err := s.LoadWorld(); err != nil {
 		return err
 	}
+	s.loadServerIcon()
 	stopRcon, err := s.startRcon()
 	if err != nil {
 		return err

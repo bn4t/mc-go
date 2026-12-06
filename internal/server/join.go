@@ -242,11 +242,17 @@ func (s *Server) sendRecipeBookUnlock(sess *Session) error {
 	return sess.write(sess.ids().PlayRecipeBookAdd, recipeBookUnlock)
 }
 
-// sendServerData sends the MOTD (and no icon).
+// sendServerData sends the MOTD and optional PNG icon.
 func (s *Server) sendServerData(sess *Session) error {
 	var b protocol.Buffer
 	b.Raw(textComponentContent(s.MOTD))
-	b.Bool(false) // no icon
+	icon := s.serverIconPNG
+	include := len(icon) > 0 && b.Len()+len(icon)+7 <= protocol.MaxPacketLen
+	b.Bool(include)
+	if include {
+		b.VarInt(int32(len(icon)))
+		b.Raw(icon)
+	}
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 

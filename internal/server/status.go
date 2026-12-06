@@ -23,6 +23,7 @@ type statusResponse struct {
 		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
 	Description        map[string]string `json:"description"`
+	Favicon            string            `json:"favicon,omitempty"`
 	EnforcesSecureChat bool              `json:"enforcesSecureChat,omitempty"`
 }
 
@@ -97,8 +98,13 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 		resp.Players.Sample = s.onlineSample()
 	}
 	resp.Description = map[string]string{"text": s.MOTD}
+	resp.Favicon = s.serverIconURL
 	resp.EnforcesSecureChat = s.secureProfilesRequired(version.Protocol)
 	b, _ := json.Marshal(resp)
+	if resp.Favicon != "" && javaStringLength(string(b)) > protocol.MaxStringLen {
+		resp.Favicon = ""
+		b, _ = json.Marshal(resp)
+	}
 	return string(b)
 }
 
@@ -115,7 +121,11 @@ func (s *Server) handleStatus(sess *Session) {
 				return
 			}
 			var b protocol.Buffer
-			b.String(s.buildStatusJSONFor(sess.clientProto.Load()))
+			status := s.buildStatusJSONFor(sess.clientProto.Load())
+			if javaStringLength(status) > protocol.MaxStringLen {
+				return
+			}
+			writeJavaString(&b, status)
 			if err := sess.write(IDStatusResponse, b.Bytes()); err != nil {
 				return
 			}
