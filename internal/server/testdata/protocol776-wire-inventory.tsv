@@ -48,9 +48,9 @@ configuration	clientbound	minecraft:code_of_conduct	0x13	checked	tests/blackbox/
 play	serverbound	minecraft:accept_teleportation	0x00	partial	tests/blackbox/play_control_framing_wire_test.go#TestPlayControlFramingParity,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	VarInt shape, malformed disconnect and normal acknowledgement. Pending and stale ID behavior needs further coverage
 play	serverbound	minecraft:attack	0x01	open		
 play	serverbound	minecraft:block_entity_tag_query	0x02	open		
-play	serverbound	minecraft:bundle_item_selected	0x03	open		
+play	serverbound	minecraft:bundle_item_selected	0x03	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/bundle_inventory_test.go#TestBundleInventoryParity	Two VarInts, malformed disconnect and selected bundle entry extraction
 play	serverbound	minecraft:change_difficulty	0x04	checked	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/difficulty_control_wire_test.go#TestDifficultyControlWireParity	Complete VarInt, signed wrap, operator updates and locked-state suppression
-play	serverbound	minecraft:change_game_mode	0x05	open		
+play	serverbound	minecraft:change_game_mode	0x05	checked	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/serverbound_test.go#TestChangeGameModeParity	VarInt body, malformed disconnect, valid operator changes and survival fallback
 play	serverbound	minecraft:chat_ack	0x06	checked	tests/blackbox/chat_message_wire_test.go#TestChatAcknowledgementParity,tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity	Offsets, checksum and signature windows
 play	serverbound	minecraft:chat_command	0x07	checked	tests/blackbox/chat_command_wire_test.go#TestUnsignedChatCommandWireParity,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity	Java string body, signed-argument gating and invalid payloads
 play	serverbound	minecraft:chat_command_signed	0x08	checked	tests/blackbox/signed_chat_command_wire_test.go#TestSignedChatCommandWireParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/signed_team_chat_wire_test.go#TestSignedTeamMessageAndAnnouncementParity,tests/blackbox/unsigned_signable_command_wire_test.go#TestNestedCommandSignatureBoundaryParity	Signature lists and acknowledgements, representative direct arguments and nested boundary
@@ -64,7 +64,7 @@ play	serverbound	minecraft:command_suggestion	0x0f	partial	tests/blackbox/server
 play	serverbound	minecraft:configuration_acknowledged	0x10	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Reconfiguration transition acknowledgement and malformed variant
 play	serverbound	minecraft:container_button_click	0x11	open		
 play	serverbound	minecraft:container_click	0x12	open		
-play	serverbound	minecraft:container_close	0x13	open		
+play	serverbound	minecraft:container_close	0x13	checked	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/container_close_id_wire_test.go#TestContainerCloseWindowIDParity	Complete VarInt, malformed disconnect, mismatched window ID closure and cursor return
 play	serverbound	minecraft:container_slot_state_changed	0x14	open		
 play	serverbound	minecraft:cookie_response	0x15	partial	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity	Unsolicited responses and body validation, initiated exchange pending
 play	serverbound	minecraft:custom_payload	0x16	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Brand and unknown-channel layouts and bounds
@@ -79,7 +79,7 @@ play	serverbound	minecraft:move_player_pos	0x1e	checked	tests/blackbox/player_mo
 play	serverbound	minecraft:move_player_pos_rot	0x1f	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity,tests/blackbox/player_numeric_test.go#TestMovePlayerNumericParity,tests/blackbox/robustness_test.go#TestMovementParity	Three doubles, two floats and flags, fixed-length rejection and non-finite fields
 play	serverbound	minecraft:move_player_rot	0x20	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity,tests/blackbox/player_numeric_test.go#TestMovePlayerNumericParity	Two floats and flags, fixed-length rejection and non-finite rotation
 play	serverbound	minecraft:move_player_status_only	0x21	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity	Single flags byte, reserved flag acceptance and fixed-length rejection
-play	serverbound	minecraft:move_vehicle	0x22	partial	tests/blackbox/vehicle_numeric_test.go#TestMoveVehicleNumericParity	Representative vehicle movement, coordinates and numeric rejection
+play	serverbound	minecraft:move_vehicle	0x22	checked	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/vehicle_test.go#TestVehicleMoveParity,tests/blackbox/vehicle_numeric_test.go#TestMoveVehicleNumericParity	Fixed position, rotation and boolean body, malformed disconnect and numeric movement checks
 play	serverbound	minecraft:paddle_boat	0x23	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/vehicle_test.go#TestVehicleMoveParity	Two booleans, nonzero encodings and mounted observer metadata for paddle changes
 play	serverbound	minecraft:pick_item_from_block	0x24	open		
 play	serverbound	minecraft:pick_item_from_entity	0x25	open		
@@ -88,12 +88,12 @@ play	serverbound	minecraft:place_recipe	0x27	open
 play	serverbound	minecraft:player_abilities	0x28	checked	tests/blackbox/flight_toggle_wire_test.go#TestFlightToggleWireParity,internal/server/interact_test.go#TestSurvivalCannotFly,tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity	Flags byte, malformed disconnect, takeoff and landing without an echo, survival flight denial
 play	serverbound	minecraft:player_action	0x29	open		
 play	serverbound	minecraft:player_command	0x2a	open		
-play	serverbound	minecraft:player_input	0x2b	open		
+play	serverbound	minecraft:player_input	0x2b	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/passengers_test.go#TestSetPassengersParity	One flags byte, malformed disconnect and shift dismount through the rider input
 play	serverbound	minecraft:player_loaded	0x2c	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/interactiongate_test.go#TestInteractionGateParity	Empty body, trailing-byte disconnect and terrain interaction gate
 play	serverbound	minecraft:pong	0x2d	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Four-byte response and invalid lengths
 play	serverbound	minecraft:recipe_book_change_settings	0x2e	open		
 play	serverbound	minecraft:recipe_book_seen_recipe	0x2f	open		
-play	serverbound	minecraft:rename_item	0x30	open		
+play	serverbound	minecraft:rename_item	0x30	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/anvil_parity_test.go#TestAnvilParity	String body and malformed disconnect, anvil rename and output recalculation
 play	serverbound	minecraft:resource_pack	0x31	partial	tests/blackbox/configuration_resource_pack_test.go#TestUnsolicitedResourcePackResponseParity,tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Unsolicited and after-transition responses
 play	serverbound	minecraft:seen_advancements	0x32	open		
 play	serverbound	minecraft:select_trade	0x33	open		
@@ -131,7 +131,7 @@ play	clientbound	minecraft:chunks_biomes	0x0d	open
 play	clientbound	minecraft:clear_titles	0x0e	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:command_suggestions	0x0f	partial	tests/blackbox/serverbound_test.go#TestCommandSuggestionsShape	Suggestion range and result strings for command completion
 play	clientbound	minecraft:commands	0x10	partial	tests/blackbox/signed_chat_command_wire_test.go#TestSignedEmoteRelayParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/signed_team_chat_wire_test.go#TestSignedTeamMessageAndAnnouncementParity	Signed chat command nodes and permission visibility, full Brigadier tree pending
-play	clientbound	minecraft:container_close	0x11	partial	tests/blackbox/advancement_pickup_menu_test.go#TestAdvancementPickupClosesMenuBeforeTickScoreParity	Forced menu closure in pickup reward packet ordering
+play	clientbound	minecraft:container_close	0x11	partial	tests/blackbox/container_close_id_wire_test.go#TestContainerCloseWindowIDParity,tests/blackbox/advancement_pickup_menu_test.go#TestAdvancementPickupClosesMenuBeforeTickScoreParity	Forced menu closure ordering and silence after a client-initiated close
 play	clientbound	minecraft:container_set_content	0x12	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity,tests/blackbox/mountscreen_test.go#TestMountScreenParity	Container ID, state ID, slot-list contents and mount player slot count
 play	clientbound	minecraft:container_set_data	0x13	partial	tests/blackbox/anvil_parity_test.go#TestAnvilParity	Menu property ID and value for anvil level cost
 play	clientbound	minecraft:container_set_slot	0x14	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Container ID, state ID, signed slot and stack changes in menu interactions
@@ -221,7 +221,7 @@ play	clientbound	minecraft:set_experience	0x67	partial	tests/blackbox/furnace_ta
 play	clientbound	minecraft:set_health	0x68	partial	tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Zero-health float on death and restored health after respawn
 play	clientbound	minecraft:set_held_slot	0x69	open		
 play	clientbound	minecraft:set_objective	0x6a	open		
-play	clientbound	minecraft:set_passengers	0x6b	open		
+play	clientbound	minecraft:set_passengers	0x6b	partial	tests/blackbox/passengers_test.go#TestSetPassengersParity	Vehicle ID and passenger lists on rider mount and dismount
 play	clientbound	minecraft:set_player_inventory	0x6c	open		
 play	clientbound	minecraft:set_player_team	0x6d	checked	tests/blackbox/team_command_test.go#TestTeamCommandParity	Team create, update, remove and member bodies
 play	clientbound	minecraft:set_score	0x6e	open		

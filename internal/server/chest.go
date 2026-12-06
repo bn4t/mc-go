@@ -964,17 +964,16 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	s.handleChestClick(sess, w, slot, button, mode, true)
 }
 
-// handleCloseContainer retires a container window at the client's
-// request.
+// handleCloseContainer retires the open window. Protocol 776 decodes the
+// client's window ID but closes the active menu regardless of that value.
 func (s *Server) handleCloseContainer(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	win, err := r.VarInt()
-	if err != nil {
+	win, ok := s.readPlayVarIntBody(sess, p, "ServerboundContainerClosePacket", 0)
+	if !ok {
 		return
 	}
 	sess.windowMu.Lock()
 	w := sess.window
-	if w == nil || w.id != win {
+	if w == nil || (sess.ver.Protocol != ProtocolVersion && w.id != win) {
 		sess.windowMu.Unlock()
 		return
 	}

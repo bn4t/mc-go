@@ -21080,3 +21080,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the scope of existing packet assertions for menus, block updates, movement, time, player status, equipment, and selected presentation packets.
 - **Implemented** links for 18 previously open clientbound rows. Record packet occurrence and ordering where the fixture checks delivery, and the specific decoded fields where the fixture checks a body.
 - **Pinned** the added evidence references and the 256-row official packet list with `TestProtocol776WireInventory`.
+
+## Slice — 26.2 vehicle, menu, and mode request bodies (2026-12-06)
+
+- **Measured** packet-specific disconnect components for incomplete and trailing bodies in Player Input, Move Vehicle, Change Game Mode, Container Close, Bundle Item Selected, and Rename Item. Vanilla accepted a nonzero vehicle ground byte, selected survival for undefined game-mode IDs, and retired the active menu on a complete close with an unrelated window ID.
+- **Implemented** exact body checks for the six request types. Decode the native vehicle boolean and Java string fields, apply the survival fallback before authorized mode changes, and close the active 776 menu independently of the decoded ID.
+- **Pinned** the body checks with `TestSmallPlayControlFramingParity`, the game-event reply with `TestChangeGameModeParity`, and the mismatched window close, cursor return, and absence of a close echo with `TestContainerCloseWindowIDParity`.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

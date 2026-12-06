@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -357,37 +358,33 @@ func TestChangeGameModeParity(t *testing.T) {
 	}, func(s *server.Server) { s.OpsRequired = false })
 	defer tg.cleanup()
 
-	check := func(addr string) (byte, float32) {
-		s := joinPlayOp(t, addr, "ModeProbe")
-		defer s.conn.Close()
-		var req protocol.Buffer
-		req.VarInt(server.GameModeAdventure)
-		if err := s.pw.WritePacket(server.IDPlayChangeGameModeSB, req.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		p := readUntil(t, addr, s, func(p protocol.Packet) bool {
-			if p.ID != server.IDPlayGameEvent {
-				return false
+	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			s := joinPlayOp(t, target.addr, "ModeProbe")
+			defer s.conn.Close()
+			for _, step := range []struct{ input, mode int32 }{
+				{server.GameModeAdventure, server.GameModeAdventure},
+				{4, server.GameModeSurvival},
+				{server.GameModeCreative, server.GameModeCreative},
+				{-1, server.GameModeSurvival},
+				{server.GameModeSpectator, server.GameModeSpectator},
+				{128, server.GameModeSurvival},
+			} {
+				var req protocol.Buffer
+				req.VarInt(step.input)
+				if err := s.pw.WritePacket(server.IDPlayChangeGameModeSB, req.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+				p := readUntil(t, target.addr, s, func(p protocol.Packet) bool {
+					return p.ID == server.IDPlayGameEvent && len(p.Data) > 0 && p.Data[0] == 3
+				})
+				var want protocol.Buffer
+				want.Byte(3)
+				want.Float(float32(step.mode))
+				if !bytes.Equal(p.Data, want.Bytes()) {
+					t.Fatalf("game mode %d yielded body %x, want %x", step.input, p.Data, want.Bytes())
+				}
 			}
-			r := protocol.NewPacketReader(p.Data)
-			event, err := r.Byte()
-			return err == nil && event == 3
 		})
-		r := protocol.NewPacketReader(p.Data)
-		event, err := r.Byte()
-		if err != nil {
-			t.Fatalf("%s: game event: %v", addr, err)
-		}
-		value, err := r.Float()
-		if err != nil {
-			t.Fatalf("%s: game event value: %v", addr, err)
-		}
-		return event, value
-	}
-
-	wantEvent, wantValue := check(tg.vanilla)
-	gotEvent, gotValue := check(tg.mcgo)
-	if wantEvent != gotEvent || wantValue != gotValue {
-		t.Fatalf("game event mc-go (%d,%v), vanilla (%d,%v)", gotEvent, gotValue, wantEvent, wantValue)
 	}
 }

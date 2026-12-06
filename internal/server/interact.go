@@ -712,6 +712,9 @@ const (
 // handlePlayerInput tracks the client's movement input flags and
 // broadcasts pose metadata when sneaking starts or stops.
 func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerInputPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	flags, err := r.Byte()
 	if err != nil {

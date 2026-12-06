@@ -210,10 +210,15 @@ func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
 
 // handleChangeGameMode applies the Change Game Mode packet (op level 2).
 func (s *Server) handleChangeGameMode(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	mode, err := r.VarInt()
-	if err != nil || mode < 0 || mode > GameModeSpectator {
+	mode, ok := s.readPlayVarIntBody(sess, p, "ServerboundChangeGameModePacket", 0)
+	if !ok {
 		return
+	}
+	if mode < 0 || mode > GameModeSpectator {
+		if sess.ver.Protocol != ProtocolVersion {
+			return
+		}
+		mode = GameModeSurvival
 	}
 	if sess.opLevel() < 2 {
 		return
@@ -870,9 +875,18 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 // field's 50-character cap, which is what the checks reproduce.
 func (s *Server) handleRenameItem(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	name, err := r.String()
-	if err != nil {
-		return
+	var name string
+	var err error
+	if sess.ver.Protocol == ProtocolVersion {
+		name, err = readJavaString(r, protocol.MaxStringLen)
+		if !s.checkDecodedPlayBody(sess, p, "ServerboundRenameItemPacket", err, r.Remaining()) {
+			return
+		}
+	} else {
+		name, err = r.String()
+		if err != nil {
+			return
+		}
 	}
 	name, valid := anvilValidatedName(name)
 	if !valid {
@@ -970,6 +984,9 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 // Only the first passenger on a client-controllable vehicle steers
 // (boats; saddled steerables).
 func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundMoveVehiclePacket", 3*8+2*4+1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	x, err := r.Double()
 	if err != nil {
@@ -991,7 +1008,7 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	onGround, err := r.Bool()
+	onGround, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -1160,11 +1177,11 @@ func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
 func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.VarInt()
-	if err != nil {
-		return
+	var index int32
+	if err == nil {
+		index, err = r.VarInt()
 	}
-	index, err := r.VarInt()
-	if err != nil || r.Remaining() != 0 {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSelectBundleItemPacket", err, r.Remaining()) {
 		return
 	}
 	s.selectBundleItem(sess, slot, index)

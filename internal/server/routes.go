@@ -166,15 +166,21 @@ func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType
 	if sess.ver.Protocol != ProtocolVersion {
 		return value, err == nil
 	}
-	if err != nil || (enumSize > 0 && (value < 0 || value >= enumSize)) {
+	if err == nil && enumSize > 0 && (value < 0 || value >= enumSize) {
 		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 		return 0, false
 	}
-	if r.Remaining() != 0 {
-		s.disconnectPlayDecodeError(sess, p.ID, packetType, r.Remaining())
-		return 0, false
+	return value, s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
+}
+
+func (s *Server) checkDecodedPlayBody(sess *Session, p protocol.Packet, packetType string, err error, remaining int) bool {
+	if err != nil {
+		remaining = -1
 	}
-	return value, true
+	if remaining != 0 && sess.ver.Protocol == ProtocolVersion {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, remaining)
+	}
+	return remaining == 0
 }
 
 func (s *Server) checkFixedPlayBody(sess *Session, p protocol.Packet, packetType string, size int) bool {

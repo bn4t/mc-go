@@ -18,13 +18,19 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				name, class string
 				short, good []byte
 			}{
+				{server.IDPlayBundleItemSelectedSB, "bundle_item_selected", "ServerboundSelectBundleItemPacket", []byte{0}, []byte{0, 0}},
 				{server.IDPlayChangeDifficultySB, "change_difficulty", "ServerboundChangeDifficultyPacket", []byte{0x80}, []byte{0x80, 1}},
+				{server.IDPlayChangeGameModeSB, "change_game_mode", "ServerboundChangeGameModePacket", []byte{0x80}, []byte{0x80, 1}},
 				{server.IDPlayChunkBatchRecvSB, "chunk_batch_received", "ServerboundChunkBatchReceivedPacket", []byte{0, 0, 0}, []byte{0x7f, 0xc0, 0, 0}},
 				{server.IDPlayClientTickEndSB, "client_tick_end", "ServerboundClientTickEndPacket", nil, nil},
+				{server.IDPlayCloseContainerSB, "container_close", "ServerboundContainerClosePacket", []byte{0x80}, []byte{0x80, 1}},
 				{server.IDPlayLockDifficultySB, "lock_difficulty", "ServerboundLockDifficultyPacket", nil, []byte{0xff}},
+				{server.IDPlayMoveVehicleSB, "move_vehicle", "ServerboundMoveVehiclePacket", make([]byte, 32), append(make([]byte, 32), 0xff)},
 				{server.IDPlayPlayerAbilitiesSB, "player_abilities", "ServerboundPlayerAbilitiesPacket", nil, []byte{0xff}},
+				{server.IDPlayPlayerInputSB, "player_input", "ServerboundPlayerInputPacket", nil, []byte{0xff}},
 				{server.IDPlayPaddleBoatSB, "paddle_boat", "ServerboundPaddleBoatPacket", []byte{0}, []byte{0xff, 2}},
 				{server.IDPlayPlayerLoadedSB, "player_loaded", "ServerboundPlayerLoadedPacket", nil, nil},
+				{server.IDPlayRenameItemSB, "rename_item", "ServerboundRenameItemPacket", []byte{1}, []byte{1, 0xff}},
 				{server.IDPlayHeldChangeSB, "set_carried_item", "ServerboundSetCarriedItemPacket", []byte{0}, []byte{0, 8}},
 			} {
 				t.Run(shape.name, func(t *testing.T) {
