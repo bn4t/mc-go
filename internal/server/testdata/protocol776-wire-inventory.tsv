@@ -160,7 +160,7 @@ play	clientbound	minecraft:hurt_animation	0x2a	partial	tests/blackbox/combat_lif
 play	clientbound	minecraft:initialize_border	0x2b	checked	tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	Exact static join and active-transition snapshot with configured center and warnings
 play	clientbound	minecraft:keep_alive	0x2c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAlivePendingTimeoutParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Challenge framing, deadline and connection outcome
 play	clientbound	minecraft:level_chunk_with_light	0x2d	partial	tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla,tests/blackbox/chunkbe_test.go#TestChunkPacketBlockEntityParity,conformance/chunk_test.go#TestDecodeOfficialChunksAndNegativeControls,tests/blackbox/chunk_biome_update_wire_test.go#TestChunkBiomeUpdateWireParity	Window, packed palettes including edited biomes on a late join, light masks and selected block-entity payloads
-play	clientbound	minecraft:level_event	0x2e	open		
+play	clientbound	minecraft:level_event	0x2e	partial	tests/blackbox/level_event_wire_test.go#TestBlockBreakLevelEventWireParity	Exact block-break event ID, signed packed position, block-state data and global flag; plain replacement is silent
 play	clientbound	minecraft:level_particles	0x2f	partial	tests/blackbox/fx_test.go#TestFxParity	Exact representative command particle bodies, force and normal modes, counts and selector handling
 play	clientbound	minecraft:light_update	0x30	partial	tests/blackbox/light_test.go#TestBlockChangeSendsLightUpdate,tests/blackbox/live_window_preparation_test.go#TestLiveWindowObserverProgressAndCanonicalLight	Representative updated chunk light masks and live observer delivery
 play	clientbound	minecraft:login	0x31	checked	tests/blackbox/joinburst_test.go#TestJoinGameFields,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,conformance/conformance_test.go#TestCapturedVanillaProfileBodies	Dimension and mode fields, secure and online flags, complete body decoder
@@ -249,7 +249,7 @@ play	clientbound	minecraft:update_attributes	0x83	partial	tests/blackbox/spawnst
 play	clientbound	minecraft:update_mob_effect	0x84	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity	Effect flags for updates and amplifier and duration after totem use
 play	clientbound	minecraft:update_recipes	0x85	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe body with normalized unordered sets
 play	clientbound	minecraft:update_tags	0x86	partial	tests/blackbox/play_reload_tags_wire_test.go#TestPlayReloadTagsWireParity	Default registry tags on reload with Login and Configuration isolation
-play	clientbound	minecraft:projectile_power	0x87	open		
+play	clientbound	minecraft:projectile_power	0x87	partial	tests/blackbox/projpower_test.go#TestProjectilePowerParity	Entity VarInt, Double acceleration, motion bundle ordering and runtime acceleration changes for wind charges and wither skulls
 play	clientbound	minecraft:custom_report_details	0x88	open		
 play	clientbound	minecraft:server_links	0x89	open		
 play	clientbound	minecraft:waypoint	0x8a	partial	tests/blackbox/waypoint_test.go#TestWaypointParity	Track, update and untrack, coordinate and azimuth variants, style and team color, join, leave and entity removal

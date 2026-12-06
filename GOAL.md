@@ -21396,3 +21396,11 @@ The full default Go suite passed from archive `588cae6`.
 - **Pinned** recipient filtering, empty entry, exact packet fields, the timeout range, and lethal packet order with `TestCombatLifecycleWireParity`. `TestCombatStatePackets` fixes the tick phase to check the strict expiry boundary and elapsed time after environmental damage refreshes combat. Additional source types and angles remain open.
 
 All eight portable protocol 776 scenarios passed against the dedicated mc-go build with compression threshold zero.
+
+## Slice — 26.2 block-break level event and projectile power (2026-12-06)
+
+- **Measured** exact Level Event bytes for breaking stone at a signed position and observed silence on ordinary block replacement. The projectile replay observed the acceleration payload in the same bundle as Motion for the same entity, including a runtime change.
+- **Implemented** a Level Event regression that checks the event integer, packed position, state integer and global flag, with a command receipt for both branches. The projectile inventory row now references its existing replay.
+- **Pinned** `TestBlockBreakLevelEventWireParity` and `TestProjectilePowerParity` on both servers, using Go 1.27.3 and the official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The Level Event result covers the block-break case. The projectile replay covers wind charges and wither skulls.
+
+The 256-packet inventory now has 81 checked, 141 partial and 34 open rows.
