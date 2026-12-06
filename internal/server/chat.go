@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"time"
 
@@ -27,12 +28,19 @@ func textComponentContent(text string) []byte {
 // ChatMessage is published on TopicChat for plugins.
 type ChatMessage = event.ChatMessage
 
+const chatValidationFailed = "multiplayer.disconnect.chat_validation_failed"
+
 func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
 	if sess.ver.Protocol == ProtocolVersion {
-		if err != nil || len(text) > 3*256 || javaStringLength(text) > 256 || !validChatMessageTail(r) {
+		ack, ackErr := readChatMessageAcknowledgement(r)
+		if err != nil || len(text) > 3*256 || javaStringLength(text) > 256 || ackErr != nil {
 			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Message"))
+			return
+		}
+		if !ack.validWithoutSignatures() {
+			s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 			return
 		}
 		if strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' }) {
@@ -50,25 +58,48 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	s.handleChatText(sess, text, false)
 }
 
-// validChatMessageTail checks the framing of the signed-message fields.
-// Validation of keys, signatures and acknowledgement state is separate.
-func validChatMessageTail(r *protocol.PacketReader) bool {
+type chatAcknowledgement struct {
+	offset   int32
+	bits     [3]byte
+	checksum byte
+}
+
+// mc-go sends no signed chat messages, so each slot in the recipient's
+// last-seen window is empty. Zero bypasses the checksum check, and one is
+// the checksum of an empty window.
+func (ack chatAcknowledgement) validWithoutSignatures() bool {
+	return ack.offset == 0 && ack.bits == [3]byte{} && ack.checksum <= 1
+}
+
+func readChatMessageAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, error) {
 	if _, err := r.Read(16); err != nil { // timestamp and salt
-		return false
+		return chatAcknowledgement{}, err
 	}
 	hasSignature, err := r.Byte()
 	if err != nil {
-		return false
+		return chatAcknowledgement{}, err
 	}
 	if hasSignature != 0 {
 		if _, err := r.Read(256); err != nil {
-			return false
+			return chatAcknowledgement{}, err
 		}
 	}
-	if _, err := r.VarInt(); err != nil { // last-seen message offset
-		return false
+	offset, err := r.VarInt()
+	if err != nil {
+		return chatAcknowledgement{}, err
 	}
-	return r.Remaining() == 4 // three acknowledgement bytes and checksum
+	body, err := r.Read(4)
+	if err != nil {
+		return chatAcknowledgement{}, err
+	}
+	if r.Remaining() != 0 {
+		return chatAcknowledgement{}, errors.New("trailing Chat Message acknowledgement data")
+	}
+	return chatAcknowledgement{
+		offset:   offset,
+		bits:     [3]byte(body[:3]),
+		checksum: body[3],
+	}, nil
 }
 
 func (s *Server) handleChatText(sess *Session, text string, command bool) {

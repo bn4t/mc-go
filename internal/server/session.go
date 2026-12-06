@@ -486,7 +486,7 @@ type Session struct {
 	// chatSession is the client's signed-chat session key, from the
 	// Player Session packet; nil until the client publishes one.
 	chatSession *chatSessionKey
-	// lastChatAck is the highest acknowledged chat message count.
+	// lastChatAck records the legacy profile's last reported acknowledgement offset.
 	lastChatAck atomic.Int32
 	// customBrand is the client's reported brand, from the
 	// minecraft:brand plugin channel.

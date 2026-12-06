@@ -20,15 +20,114 @@ import (
 )
 
 func unsignedChatBody(text string) []byte {
+	return unsignedChatBodyWithAck(text, 0, [3]byte{}, 0)
+}
+
+func unsignedChatBodyWithAck(text string, offset int32, bits [3]byte, checksum byte) []byte {
 	var body protocol.Buffer
 	body.String(text)
 	body.Long(time.Now().UnixMilli())
 	body.Long(0)
 	body.Bool(false)
-	body.VarInt(0)
-	body.Raw([]byte{0, 0, 0})
-	body.Byte(0)
+	body.VarInt(offset)
+	body.Raw(bits[:])
+	body.Byte(checksum)
 	return body.Bytes()
+}
+
+func TestChatAcknowledgementParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	const failed = "multiplayer.disconnect.chat_validation_failed"
+	const after = "chat acknowledgement check"
+	cases := []struct {
+		name, reason string
+		id           int32
+		body         []byte
+	}{
+		{"standalone_zero", "", server.IDPlayChatAckSB, []byte{0}},
+		{"standalone_positive", failed, server.IDPlayChatAckSB, []byte{1}},
+		{"standalone_negative", failed, server.IDPlayChatAckSB, protocol.AppendVarInt(nil, -1)},
+		{"standalone_truncated", "disconnect.genericReason", server.IDPlayChatAckSB, []byte{0x80}},
+		{"standalone_trailing", "disconnect.genericReason", server.IDPlayChatAckSB, []byte{0, 0}},
+		{"checksum_empty", "", server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 1)},
+		{"checksum_wrong", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 2)},
+		{"offset_positive", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 1, [3]byte{}, 0)},
+		{"offset_negative", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, -1, [3]byte{}, 0)},
+		{"missing_signature", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{1}, 0)},
+		{"bit_outside_window", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{0, 0, 0x10}, 0)},
+	}
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for i, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
+						Endpoint: target.address, Protocol: server.ProtocolVersion,
+						Username: "AckWire" + strconv.Itoa(i), Timeout: 15 * time.Second,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer peer.Close()
+					ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+					defer cancel()
+					const initial = "unsigned message before acknowledgement"
+					sendChatAckProbe(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(initial))
+					waitForChatAckProbe(t, ctx, peer, initial, "")
+
+					sendChatAckProbe(t, peer, tc.id, tc.body)
+					if tc.id == server.IDPlayChatAckSB && tc.reason == "" {
+						sendChatAckProbe(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(after))
+					}
+					waitForChatAckProbe(t, ctx, peer, after, tc.reason)
+				})
+			}
+		})
+	}
+}
+
+func sendChatAckProbe(t *testing.T, peer *conformance.PlayClient, id int32, body []byte) {
+	t.Helper()
+	if err := peer.SendPacket(id, body); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitForChatAckProbe(t *testing.T, ctx context.Context, peer *conformance.PlayClient, text, reason string) {
+	t.Helper()
+	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		return p.ID == server.IDPlayDisconnect || p.ID == server.IDPlayPlayerChatCB
+	})
+	if err != nil {
+		t.Fatalf("waiting for chat outcome: %v", err)
+	}
+	if reason == "" {
+		if p.ID != server.IDPlayPlayerChatCB || !bytes.Contains(p.Data, []byte(text)) {
+			t.Fatalf("expected relayed chat text, got packet %#x (%q)", p.ID, p.Data)
+		}
+		return
+	}
+	assertChatDisconnect(t, ctx, peer, p, reason)
+}
+
+func assertChatDisconnect(t *testing.T, ctx context.Context, peer *conformance.PlayClient, packet conformance.Packet, want string) {
+	t.Helper()
+	if packet.ID != server.IDPlayDisconnect {
+		t.Fatalf("expected Play Disconnect, got ID %#x", packet.ID)
+	}
+	payload := bytes.NewReader(packet.Data)
+	root, err := nbt.ReadUnnamed(payload)
+	reason, _ := root.(map[string]any)
+	if err != nil || payload.Len() != 0 || reason["translate"] != want {
+		t.Fatalf("expected %s, got %#v, %v", want, root, err)
+	}
+	if p, err := peer.ReadPacket(ctx); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("want close after Play Disconnect, got packet %#x, %v", p.ID, err)
+	}
 }
 
 func TestChatMessageWireParity(t *testing.T) {
@@ -101,22 +200,7 @@ func TestChatMessageWireParity(t *testing.T) {
 						}
 						return
 					}
-					if response.ID != server.IDPlayDisconnect {
-						t.Fatalf("expected Play Disconnect, got ID %#x", response.ID)
-					}
-					if tc.reason == "disconnect.genericReason" {
-						assertPlayDecodeDisconnect(t, ctx, peer, response)
-						return
-					}
-					payload := bytes.NewReader(response.Data)
-					root, err := nbt.ReadUnnamed(payload)
-					reason, _ := root.(map[string]any)
-					if err != nil || payload.Len() != 0 || reason["translate"] != tc.reason {
-						t.Fatalf("expected %s, got %#v, %v", tc.reason, root, err)
-					}
-					if packet, err := peer.ReadPacket(ctx); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
-						t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
-					}
+					assertChatDisconnect(t, ctx, peer, response, tc.reason)
 				})
 			}
 		})

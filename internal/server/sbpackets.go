@@ -342,13 +342,23 @@ func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 // send play-stage Pings, so there is nothing to correlate.
 func (s *Server) handlePong(sess *Session, p protocol.Packet) {}
 
-// handleChatAck records the client's acknowledged chat count. mc-go
-// relays chat without signatures, so the count only feeds /debug-style
-// introspection; no client-visible state changes.
+// handleChatAck validates a standalone offset for a session with no
+// outstanding signed chat messages.
 func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	if n, err := r.VarInt(); err == nil {
-		sess.lastChatAck.Store(n)
+	offset, err := r.VarInt()
+	if sess.ver.Protocol != ProtocolVersion {
+		if err == nil {
+			sess.lastChatAck.Store(offset)
+		}
+		return
+	}
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Acknowledgement"))
+		return
+	}
+	if offset != 0 {
+		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 	}
 }
 

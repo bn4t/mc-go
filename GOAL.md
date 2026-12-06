@@ -20739,3 +20739,11 @@ Evidence: the checksum-verified unmodified 26.2 client (SHA-1 `2dc72797acbc1b63f
 - **Pinned:** `TestChatParity` decodes the full first unsigned Chat Message response and compares the indices, UUID, text, signature and override presence, salt, previous-message count, filter, registered chat type, display name component, and absent target against the official server. Both packets were 267 bytes in the teamless fixture. The unmodified client displayed the message after the change and continued exchanging keepalives.
 
 Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Online secure chat and subsequent acknowledgement semantics still need protocol tests.
+
+## Slice — 26.2 unsigned chat acknowledgements (2026-12-06)
+
+- **Measured:** After delivering an unsigned Player Chat packet, the official server accepted standalone acknowledgement zero and an empty last-seen window with either checksum zero or checksum one. Positive and negative offsets, acknowledgement bits without a tracked signature, bits beyond the 20-slot window, and a mismatched checksum caused a Play Disconnect with the chat-validation translation. Truncated or trailing standalone fields caused the generic decode disconnect.
+- **Implemented:** Check standalone acknowledgement framing and validate offsets, bits, and checksum against the empty signed-message window. Validate the acknowledgement before processing the Chat Message text. Keep packet framing errors distinct from chat validation failures on the wire.
+- **Pinned:** `TestChatAcknowledgementParity` tests both packet types after observing an unsigned message delivered to the same connection. It checks the return to normal chat for accepted updates, and the reason and connection closure for rejected updates. Signed-message tracking remains open.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client joined at compression threshold zero, sent and displayed chat, and continued exchanging keepalives after the validator was enabled.
