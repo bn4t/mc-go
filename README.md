@@ -30,8 +30,8 @@ not establish complete vanilla behavior for its entire subsystem.
 The protocol 776 Commands packet carries the complete nonoperator command graph.
 It also carries measured operator branches for inventory, teleportation,
 game mode, time, tick control, spawn, titles, weather, the world border,
-dialogs, experience, recipes, the world seed, spectating, sounds, swing
-and transfer. The client receives the `tp` and `xp` redirects.
+dialogs, experience, recipes, the world seed, spectating, sounds, swing,
+transfer, scoreboards and teams. The client receives the `tp` and `xp` redirects.
 Per-packet evidence is tracked in the
 [protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).
 

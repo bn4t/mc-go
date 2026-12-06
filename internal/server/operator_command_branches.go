@@ -65,6 +65,11 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 			{flags: cmdNodeLiteral, name: "give", children: targets},
 			{flags: cmdNodeLiteral, name: "take", children: targets},
 		}
+	case "scoreboard":
+		return restricted, []commandBranch{
+			{flags: cmdNodeLiteral, name: "objectives", children: scoreboardObjectiveBranches()},
+			{flags: cmdNodeLiteral, name: "players", children: scoreboardPlayerBranches()},
+		}
 	case "seed":
 		return restricted | cmdNodeExecutable, nil
 	case "spectate":
@@ -88,6 +93,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		}
 	case "teleport":
 		return restricted, teleportCommandBranches()
+	case "team":
+		return restricted, teamCommandBranches()
 	case "swing":
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{0}, children: []commandBranch{

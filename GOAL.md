@@ -21976,3 +21976,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** all eight portable protocol 776 scenarios against the immutable map-slice build at compression threshold zero. The Play window contained 49 chunk columns.
 - **Verified** the full default Go test suite, vet and blackbox-tagged build on the source in `fb7de2a`.
+
+## Slice — Scoreboard and Team command trees (2026-12-06)
+
+- **Measured** the official object and score-holder arguments, score operations, display components and number formats in Scoreboard. The Team tree includes its color parser, modification literals and member suggestions.
+- **Implemented** both typed protocol 776 subtrees.
+- **Pinned** both graphs in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Scoreboard number formats and Team packet comparisons passed on the same source snapshot.
