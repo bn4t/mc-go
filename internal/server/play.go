@@ -125,9 +125,10 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if s.forceGameMode {
 		mode := s.GameMode
 		sess.modeMu.Lock()
+		previous := sess.gameMode
 		sess.gameMode = mode
 		sess.modeMu.Unlock()
-		sess.applyGameModeFlight(mode)
+		sess.applyGameModeFlight(previous, mode)
 	}
 	x, y, z, yaw, pitch, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{

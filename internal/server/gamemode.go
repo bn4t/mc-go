@@ -18,13 +18,17 @@ func parseGameMode(tok string) (byte, bool) {
 }
 
 // applyGameModeFlight updates flight when a server chooses the player's mode.
-// Creative keeps the current flight state.
-func (sess *Session) applyGameModeFlight(mode byte) {
+// Creative preserves ordinary flight and clears the forced spectator flight.
+func (sess *Session) applyGameModeFlight(previous, mode byte) {
 	switch mode {
 	case GameModeSpectator:
 		sess.flying = true
 	case GameModeSurvival, GameModeAdventure:
 		sess.flying = false
+	case GameModeCreative:
+		if previous == GameModeSpectator {
+			sess.flying = false
+		}
 	}
 }
 
@@ -36,7 +40,7 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 		return false
 	}
 	sess.setMode(mode)
-	sess.applyGameModeFlight(mode)
+	sess.applyGameModeFlight(old, mode)
 	_ = s.sendAbilities(sess)
 	s.broadcastPlayerInfoGamemode(sess)
 	_ = s.sendGameEvent(sess, 3, float32(mode))
@@ -97,7 +101,7 @@ func (s *Server) runGamemode(player string, args []string) reply {
 		return reply{result: 0, hasResult: true, outcome: commandSucceeded}
 	}
 	target.setMode(mode)
-	target.applyGameModeFlight(mode)
+	target.applyGameModeFlight(old, mode)
 	_ = s.sendAbilities(target)
 	_ = s.sendGameEvent(target, 3, float32(mode))
 	modeName := translatable("gameMode." + args[0])
