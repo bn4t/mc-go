@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net"
 	"strings"
@@ -11,6 +10,7 @@ import (
 )
 
 const maxCookiePayload = 5120
+const unexpectedCookieResponse = "multiplayer.disconnect.unexpected_query_response"
 
 type cookieRequestResult struct {
 	value   []byte
@@ -52,12 +52,14 @@ func (s *Server) requestLoginCookie(sess *Session, name string, request *loginCo
 		}
 		return false
 	}
-	key, result, ok := parseCookieResponse(packet.Data)
-	if ok {
-		key, err = clientCookieKey(key)
+	key, result, extra := parseCookieResponse(packet.Data)
+	if extra != 0 {
+		s.rejectLoginCookieBody(sess, extra)
+		return false
 	}
-	if !ok || err != nil || key != request.key {
-		s.rejectLoginCookieResponse(sess, packet)
+	key, err = clientCookieKey(key)
+	if err != nil || key != request.key {
+		s.rejectLoginCookieBody(sess, 0)
 		return false
 	}
 	request.receive(name, result.value, result.present)
@@ -161,53 +163,50 @@ func (s *Server) RequestClientCookie(ctx context.Context, name, key string) (val
 	}
 }
 
-func parseCookieResponse(data []byte) (key string, result cookieRequestResult, ok bool) {
+// parseCookieResponse returns the trailing byte count, or -1 on a decode failure.
+func parseCookieResponse(data []byte) (key string, result cookieRequestResult, extra int) {
 	r := protocol.NewPacketReader(data)
-	key, err := r.String()
+	key, err := readJavaString(r, protocol.MaxStringLen)
 	if err != nil || !validJavaIdentifier(key) {
-		return "", result, false
+		return "", result, -1
 	}
 	present, err := r.Byte()
 	if err != nil {
-		return "", result, false
+		return "", result, -1
 	}
 	if present != 0 {
 		size, err := r.VarInt()
-		if err != nil || size < 0 || size > maxCookiePayload || int(size) != r.Remaining() {
-			return "", result, false
+		if err != nil || size < 0 || size > maxCookiePayload {
+			return "", result, -1
 		}
 		result.value, err = r.Read(int(size))
 		if err != nil {
-			return "", result, false
+			return "", result, -1
 		}
 		result.present = true
 	}
-	return key, result, r.Remaining() == 0
+	return key, result, r.Remaining()
 }
 
-func validCookieResponse(data []byte) bool {
-	_, _, ok := parseCookieResponse(data)
-	return ok
-}
-
-func (sess *Session) acceptCookieResponse(data []byte) bool {
-	key, result, ok := parseCookieResponse(data)
-	if !ok {
-		return false
+func (sess *Session) acceptCookieResponse(data []byte, state string) (component, bool) {
+	key, result, extra := parseCookieResponse(data)
+	if extra != 0 {
+		detail := javaPacketDecodeDetail(state, "cookie_response", "ServerboundCookieResponsePacket", extra)
+		return translatable("disconnect.genericReason", "Internal Exception: "+detail), false
 	}
 	key, err := clientCookieKey(key)
 	if err != nil {
-		return false
+		return translatable(unexpectedCookieResponse), false
 	}
 	sess.cookieMu.Lock()
 	defer sess.cookieMu.Unlock()
 	reply := sess.cookieRequests[key]
 	if reply == nil {
-		return false
+		return translatable(unexpectedCookieResponse), false
 	}
 	delete(sess.cookieRequests, key)
 	reply <- result
-	return true
+	return component{}, true
 }
 
 func (sess *Session) endCookieRequests() {
@@ -223,23 +222,19 @@ func (sess *Session) endCookieRequests() {
 	clear(sess.cookieRequests)
 }
 
-func unsolicitedCookieReason(data []byte) component {
-	if !validCookieResponse(data) {
-		return translatable("disconnect.genericReason", "Invalid Cookie Response")
-	}
-	return translatable("multiplayer.disconnect.unexpected_query_response")
-}
-
 func (s *Server) rejectLoginCookieResponse(sess *Session, packet protocol.Packet) bool {
 	if packet.ID != IDLoginCookieResponse {
 		return false
 	}
-	reason := unsolicitedCookieReason(packet.Data)
-	wireReason := map[string]any{"translate": reason.translate}
-	if len(reason.with) > 0 {
-		wireReason["with"] = reason.with
-	}
-	encoded, _ := json.Marshal(wireReason)
-	s.sendLoginDisconnect(sess, string(encoded))
+	_, _, extra := parseCookieResponse(packet.Data)
+	s.rejectLoginCookieBody(sess, extra)
 	return true
+}
+
+func (s *Server) rejectLoginCookieBody(sess *Session, extra int) {
+	if extra == 0 {
+		s.sendLoginDisconnect(sess, `{"translate":"`+unexpectedCookieResponse+`"}`)
+		return
+	}
+	s.sendLoginPacketDecodeError(sess, "cookie_response", "ServerboundCookieResponsePacket", extra)
 }

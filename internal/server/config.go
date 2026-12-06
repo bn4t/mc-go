@@ -285,9 +285,11 @@ func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAli
 				}
 			}
 		case IDConfigCookieResponse:
-			if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
-				sess.closeQueue()
-				return false
+			if sess.ver.Protocol == ProtocolVersion {
+				if _, ok := sess.acceptCookieResponse(p.Data, PacketStateConfiguration); !ok {
+					sess.closeQueue()
+					return false
+				}
 			}
 		case sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
@@ -367,9 +369,11 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 	case sess.ids().ConfigKeepAliveSB:
 		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)
 	case IDConfigCookieResponse:
-		if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
-			s.disconnectConfiguration(sess, unsolicitedCookieReason(p.Data))
-			return false
+		if sess.ver.Protocol == ProtocolVersion {
+			if reason, ok := sess.acceptCookieResponse(p.Data, PacketStateConfiguration); !ok {
+				s.disconnectConfiguration(sess, reason)
+				return false
+			}
 		}
 	case sess.ids().ConfigFinishAck:
 		if sess.ver.Protocol == ProtocolVersion {

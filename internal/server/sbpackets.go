@@ -707,8 +707,10 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 }
 
 func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
-		s.disconnectWithComponent(sess, unsolicitedCookieReason(p.Data))
+	if sess.ver.Protocol == ProtocolVersion {
+		if reason, ok := sess.acceptCookieResponse(p.Data, PacketStatePlay); !ok {
+			s.disconnectWithComponent(sess, reason)
+		}
 	}
 }
 

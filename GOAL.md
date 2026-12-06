@@ -21942,3 +21942,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 ## Verification — 212-case native wire replay (2026-12-06)
 
 The immutable `cd9e5df` replay ran all 212 selected tests against the official 26.2 server and mc-go. It recorded 203 initial passes and nine failures. All nine passed focused replays on corrected checkpoints, including chunk pacing, the two menu workflows, entity tracking, firework boost, terrain grace, advancement tracking and team command packets. An integrated rerun of the nine cases is in progress.
+
+## Slice — Cookie Response framing across connection phases (2026-12-06)
+
+- **Measured** the official Login, Configuration and Play decoders accepting a bare key, any nonzero presence flag and up to 5,120 bytes. Truncated fields and invalid keys return a generic decoder error. A complete body with extra bytes reports the phase, packet type and extra byte count.
+- **Implemented** the measured disconnect details and kept the existing pending-request and Finish acknowledgement behavior.
+- **Pinned** the full reasons in `TestUnsolicitedCookieResponseParity` on both servers. The Login and live Cookie Request regressions also passed.
