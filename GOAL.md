@@ -21921,3 +21921,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official Play Show Dialog packet using a zero VarInt holder followed by one unnamed NBT dialog definition. Registry references use positive holder IDs.
 - **Implemented** `ShowPlayDialog` and `ClearPlayDialog` for embedded servers, with Play state checks and complete NBT body validation before sending.
 - **Pinned** six inline samples and the empty Clear body in `TestDirectPlayDialogWireParity` on both servers. The Configuration and registry-backed Play tests also passed.
+
+## Slice — team replay readiness receipts (2026-12-06)
+
+- **Measured** the broad replay capturing the observer's setup chat marker in the first Team command group.
+- **Pinned** Play readiness for both participants, then required one shared readiness message and exact per-command chat markers. `TestTeamCommandParity` and `TestSignedTeamMessageAndAnnouncementParity` passed on both servers.

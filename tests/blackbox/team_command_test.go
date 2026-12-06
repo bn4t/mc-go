@@ -18,8 +18,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"mc-go/internal/server"
 )
 
 func TestTeamCommandParity(t *testing.T) {
@@ -31,19 +29,19 @@ func TestTeamCommandParity(t *testing.T) {
 	// script runs a command list against one server and returns, per
 	// command, each recipient's observed packets in order.
 	run := func(addr string, cmds []string) [][]string {
-		c, pr, pw := joinPlayBlackboxView(t, addr, "P", 2)
+		c, pr, pw := joinPlayQuietView(t, addr, "P", 2)
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "team actor", c, pr, pw)
 		sink := newChatSink(pr, pw)
 
-		c2, pr2, pw2 := joinPlayBlackboxView(t, addr, "Q", 2)
+		c2, pr2, pw2 := joinPlayQuietView(t, addr, "Q", 2)
 		defer c2.Close()
-		_ = c2.SetDeadline(time.Time{})
-		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "team observer", c2, pr2, pw2)
 		sink2 := newChatSink(pr2, pw2)
-		waitDrained(t, pw, sink)
-		waitDrained(t, pw2, sink2)
+		const ready = "TeamReplayReady"
+		sendCommand(t, pw, "say "+ready)
+		waitForExactSayBB(t, sink, ready, 12*time.Second)
+		waitForExactSayBB(t, sink2, ready, 12*time.Second)
 
 		var out [][]string
 		for index, cmd := range cmds {
@@ -57,17 +55,9 @@ func TestTeamCommandParity(t *testing.T) {
 				name string
 				sn   *chatSink
 			}{{"P", sink}, {"Q", sink2}} {
-				var observed []string
-				deadline := time.Now().Add(8 * time.Second)
-				for !sawMarker(observed, marker) {
-					if time.Now().After(deadline) {
-						t.Fatalf("%s did not observe %s after %q: %s", pair.name, marker, cmd, pair.sn.health())
-					}
-					time.Sleep(20 * time.Millisecond)
-					observed = append(observed, pair.sn.take()...)
-				}
+				observed := waitForExactSayBB(t, pair.sn, marker, 8*time.Second)
 				for _, line := range observed {
-					if strings.Contains(line, marker) {
+					if structureSaidBB([]string{line}, marker) {
 						break
 					}
 					i := strings.Index(line, ":")
