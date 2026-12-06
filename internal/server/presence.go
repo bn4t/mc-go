@@ -33,6 +33,7 @@ type playerEntry struct {
 	gamemode int32
 	listed   bool
 	latency  int32
+	chat     *chatSessionKey
 }
 
 // encodePlayerInfoGamemode builds a gamemode-only Player Info Update:
@@ -73,8 +74,8 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	for _, e := range entries {
 		b.UUID(e.uuid)
 		b.String(e.name)
-		b.VarInt(0)   // properties: none in offline mode
-		b.Bool(false) // initialize chat: no signature data
+		b.VarInt(0) // properties: none in offline mode
+		writePlayerInfoChat(&b, e.chat)
 		b.VarInt(e.gamemode)
 		b.Bool(e.listed)
 		b.VarInt(e.latency)
@@ -83,6 +84,34 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 		b.Bool(false) // hat layer visible
 	}
 	return b.Bytes()
+}
+
+func writePlayerInfoChat(body *protocol.Buffer, key *chatSessionKey) {
+	body.Bool(key != nil)
+	if key == nil {
+		return
+	}
+	body.UUID(key.UUID)
+	body.Long(key.ExpiresAt)
+	body.VarInt(int32(len(key.PublicKey)))
+	body.Raw(key.PublicKey)
+	body.VarInt(int32(len(key.Signature)))
+	body.Raw(key.Signature)
+}
+
+func (s *Server) broadcastPlayerInfoChat(sess *Session) {
+	var body protocol.Buffer
+	body.Byte(infoChat)
+	body.VarInt(1)
+	body.UUID(sess.getUUID())
+	writePlayerInfoChat(&body, sess.chatSession)
+	s.sessions.Range(func(_, value any) bool {
+		other := value.(*Session)
+		if other.state.Load() == StatePlay {
+			_ = other.write(other.ids().PlayPlayerInfoUpd, body.Bytes())
+		}
+		return true
+	})
 }
 
 // encodePlayerInfoLatency builds a Player Info Update body carrying
@@ -142,13 +171,17 @@ func encodePlayerInfoRemove(uuids [][16]byte) []byte {
 
 // selfEntry snapshots the session's own tab-list row.
 func selfEntry(sess *Session) playerEntry {
-	return playerEntry{
+	entry := playerEntry{
 		uuid:     sess.getUUID(),
 		name:     sess.getName(),
 		gamemode: 1, // creative, matching Join Game
 		listed:   true,
 		latency:  sess.tabLatencyMS.Load(),
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		entry.chat = sess.chatSession
+	}
+	return entry
 }
 
 // othersEntries collects tab-list rows for every play-stage session

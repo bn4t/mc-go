@@ -52,6 +52,10 @@ func (s *Server) readPlayPackets(sess *Session) bool {
 		var acknowledged, rejectPlay bool
 		var rejectConfiguration string
 		sess.busy.Add(1)
+		if registered && p.ID == IDPlayChatSessionUpdateSB && sess.ver.Protocol == ProtocolVersion &&
+			sess.state.Load() == StatePlay {
+			h = s.prepareChatSessionUpdate(p)
+		}
 		s.simulationAction(func() {
 			if pending := sess.reconfiguration; pending != nil {
 				switch {

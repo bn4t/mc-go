@@ -113,6 +113,10 @@ type Server struct {
 	// stub instead of the real service.
 	HasJoinedURL string
 
+	// ProfileKeySetURL overrides Mojang's public service key endpoint.
+	ProfileKeySetURL string
+	profileKeys      certificateKeyCache
+
 	// loadMu guards worldLoaded, which makes LoadWorld idempotent so
 	// the world a server was configured with is loaded exactly once
 	// however many times loading is asked for.

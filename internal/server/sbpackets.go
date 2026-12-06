@@ -28,8 +28,7 @@ const (
 	DifficultyHard     = 3
 )
 
-// chatSessionKey is the key material a client offers in Chat Session
-// Update. Signature trust requires separate verification.
+// chatSessionKey is the key material a client offers in Chat Session Update.
 type chatSessionKey struct {
 	UUID      [16]byte
 	ExpiresAt int64
@@ -365,17 +364,15 @@ func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleChatSessionUpdate stores the client's signed-chat session key.
+// The Play reader prepares 776 session updates before entering the simulation.
+// This handler retains the legacy profile's session update behavior.
 func (s *Server) handleChatSessionUpdate(sess *Session, p protocol.Packet) {
-	latest := sess.ver.Protocol == ProtocolVersion
-	key, ok := decodeChatSession(p.Data, latest)
-	if !ok {
-		if latest {
-			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Session Update"))
-		}
+	if sess.ver.Protocol == ProtocolVersion {
 		return
 	}
-	sess.chatSession = &key
+	if key, ok := decodeChatSession(p.Data, false); ok {
+		sess.chatSession = &key
+	}
 }
 
 func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
@@ -402,7 +399,12 @@ func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
 	}
 	if latest {
 		parsed, err := x509.ParsePKIXPublicKey(pub)
-		if _, ok := parsed.(*rsa.PublicKey); err != nil || !ok || r.Remaining() != 0 {
+		key, ok := parsed.(*rsa.PublicKey)
+		if err != nil || !ok || r.Remaining() != 0 {
+			return chatSessionKey{}, false
+		}
+		pub, err = x509.MarshalPKIXPublicKey(key)
+		if err != nil {
 			return chatSessionKey{}, false
 		}
 	}

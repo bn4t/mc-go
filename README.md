@@ -525,6 +525,9 @@ On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up
 to 32,767 UTF-16 code units.
+The server verifies 26.2 chat session certificates with Mojang's public
+player-certificate keys. It announces verified sessions in Player Info
+Update. Signed chat message validation and relay are still pending.
 Client Information controls player chat visibility. Full mode receives player
 chat. System-only mode can send it. Hidden mode returns a chat-disabled
 message when the player tries to send chat.
@@ -536,9 +539,9 @@ The latency shown in the player list weights the previous value three to one
 against the latest keepalive round trip. The server broadcasts the player
 list's latency entries together every 601 server ticks.
 Configuration uses the same heartbeat while waiting for the client's Known
-Packs reply, conduct acknowledgment, or resource-pack status. After it sends
-Finish Configuration, the server gives the
-client 15 seconds to acknowledge it before closing the connection.
+Packs reply, conduct acknowledgment, or resource-pack status. A matching
+reply to an outstanding challenge remains valid after Finish Configuration.
+The server gives the client 15 seconds to acknowledge Finish Configuration.
 
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their

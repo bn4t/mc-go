@@ -20914,3 +20914,11 @@ Forward measurement for Configuration Keep Alive during Finish. An unsolicited e
 - **Pinned:** `TestFinishConfigurationKeepAliveParity` passed for both servers, and the server-initiated reconfiguration and internal keepalive regressions passed.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 trusted chat session certificates (2026-12-06)
+
+- **Measured:** The official server announced a trusted certificate in an Initialize Chat update to the sender and to other connected players. Later joiners received the certificate in their initial player list. A certificate bound to another UUID produced an invalid-public-key-signature disconnect, and an older expiry after initialization produced the expired-public-key disconnect.
+- **Implemented:** Load and cache Mojang's player-certificate keys outside simulation ownership. Verify the certificate against the session's profile UUID, retain its public key and expiry, and publish the session through Player Info Update. If the service provides no trusted keys, leave the proposed session unpublished. Signed message validation and relay still require separate work.
+- **Pinned:** `TestTrustedChatSessionParity` passed against both servers with a loopback key service and an independently generated RSA signing key. The test checks the Initialize Chat packet body, later joins, wrong-profile signatures, and older expiry. The Chat Session Update framing suite and targeted presence, keepalive, online login, and conformance tests passed. Build and vet passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
