@@ -21485,3 +21485,9 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 ### Map Data measurement
 
 The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero map that remained unselected in the player's inventory. The packet carried map ID 0, the unlocked flag, one player marker at map coordinates `(1, 1)` with rotation 0 and no label, and a `128 × 128` zero-filled color patch starting at `(0, 0)`. The 16,401-byte body had SHA-256 `b3f6e9a44f04b6596397a7d5a3869aa89d9cbf6d089580b263a896e886054d27`. Selecting the same map produced two terrain patches with the decoration list absent. Map Data remains open in the protocol inventory.
+
+## Slice — sound and particle command replay receipts (2026-12-06)
+
+- **Measured** the archived sound and particle replay receiving the initial teleport feedback and three sound replies together during its fourth capture window. The fixed windows had attributed prior packet replies to the fourth command.
+- **Implemented** Play admission, teleport acknowledgements, and an exact command receipt for each capture. The receipt is removed from the compared packet stream.
+- **Pinned** all 48 original sequences in `TestFxParity` on both servers, including sound and particle payloads, success replies, and command errors. The replay passed against the official 26.2 bundle in 23 seconds.

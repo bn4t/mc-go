@@ -1,11 +1,10 @@
 package blackbox
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
-
-	"mc-go/internal/server"
 )
 
 // TestFxParity covers /playsound, /stopsound and /particle: success
@@ -82,22 +81,25 @@ func TestFxParity(t *testing.T) {
 		return line
 	}
 
-	run := func(addr string) [][]string {
+	run := func(name, addr string) [][]string {
 		c, pr, pw := joinPlayBlackbox(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
+		awaitPlayReadyBlackbox(t, name, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
+		sink.mu.Lock()
 		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		sink.mu.Unlock()
 		var out [][]string
 		for i, cmd := range cmds {
-			sink.take()
 			t.Logf("send %d %q", i, cmd)
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+			marker := fmt.Sprintf("FX_WIRE_%d", i)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
-			for _, line := range sink.take() {
+			for _, line := range waitForExactSayBB(t, sink, marker, 15*time.Second) {
+				if structureSaidBB([]string{line}, marker) {
+					break
+				}
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				} else if keep(line) {
@@ -109,8 +111,8 @@ func TestFxParity(t *testing.T) {
 		return out
 	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
+	want := run("vanilla", targets.vanilla)
+	got := run("mc-go", targets.mcgo)
 	for i, cmd := range cmds {
 		if len(want[i]) != len(got[i]) {
 			t.Errorf("cmd %q: vanilla %v\n  mc-go %v", cmd, want[i], got[i])
