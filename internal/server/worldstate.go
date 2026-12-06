@@ -238,11 +238,14 @@ func (s *Server) dispatchCommandText(sess *Session, text string) {
 		return
 	}
 	name := sess.getName()
-	input := body
 	r, ok := s.runCommand(name, fields[0], fields[1:])
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
+	s.sendCommandReply(sess, body, r)
+}
+
+func (s *Server) sendCommandReply(sess *Session, input string, r reply) {
 	if s.gameRuleBool("minecraft:send_command_feedback") {
 		s.sendReply(sess, r)
 		if r.fail != nil {

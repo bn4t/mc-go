@@ -217,7 +217,7 @@ func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 		return
 	}
-	if s.handleSignedEmote(sess, command, seen) {
+	if s.handleSignedChatCommandArgument(sess, command, seen) {
 		return
 	}
 	s.dispatchCommandText(sess, command.text)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"testing"
 
 	"mc-go/internal/protocol"
@@ -252,12 +253,13 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seen := map[string]bool{}
+	seen := map[string]int32{}
+	var privateRoot int32
 	for i := int32(0); i < children; i++ {
 		f, _ := r.Byte()
 		n, _ := r.VarInt()
 		var child int32
-		if n == 1 {
+		if n == 1 || f&cmdNodeRedirect != 0 {
 			child, err = r.VarInt()
 			if err != nil {
 				t.Fatal(err)
@@ -267,25 +269,46 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name == "me" {
-			if f != cmdNodeLiteral || n != 1 || child != nodes-1 {
-				t.Fatalf("emote literal flags=%#x, children=%d, child=%d", f, n, child)
-			}
-		} else if f != cmdNodeLiteral|cmdNodeExecutable || n != 0 {
-			t.Fatalf("literal %q flags=%#x, children=%d", name, f, n)
+		wantFlags, wantChildren, wantChild := byte(cmdNodeLiteral|cmdNodeExecutable), int32(0), int32(0)
+		switch name {
+		case "me":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-3
+		case "msg":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-2
+			privateRoot = i + 1
+		case "tell", "w":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, privateRoot
 		}
-		seen[name] = true
+		if f != wantFlags || n != wantChildren || child != wantChild {
+			t.Fatalf("literal %q flags=%#x, children=%d, child or redirect=%d", name, f, n, child)
+		}
+		seen[name] = i + 1
 	}
 	argFlags, _ := r.Byte()
 	argChildren, _ := r.VarInt()
 	argument, _ := r.String()
 	parser, _ := r.VarInt()
-	root, rootErr := r.VarInt()
-	if nodes != children+2 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 || rootErr != nil || root != 0 || r.Remaining() != 0 {
-		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d, root=%d, remaining=%d", argFlags, argChildren, argument, parser, root, r.Remaining())
+	if nodes != children+4 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
+		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d", argFlags, argChildren, argument, parser)
+	}
+	var privateNodes protocol.Buffer
+	privateNodes.Byte(cmdNodeArgument)
+	privateNodes.VarInt(1)
+	privateNodes.VarInt(nodes - 1)
+	privateNodes.String("targets")
+	privateNodes.VarInt(6)
+	privateNodes.Byte(0x02)
+	privateNodes.Byte(cmdNodeArgument | cmdNodeExecutable)
+	privateNodes.VarInt(0)
+	privateNodes.String("message")
+	privateNodes.VarInt(20)
+	privateNodes.VarInt(0) // root
+	tail, err := r.Read(r.Remaining())
+	if err != nil || !bytes.Equal(tail, privateNodes.Bytes()) {
+		t.Fatalf("private command nodes = %x, want %x, error %v", tail, privateNodes.Bytes(), err)
 	}
 	for _, name := range names {
-		if !seen[name] {
+		if seen[name] == 0 {
 			t.Fatalf("command %q missing from tree", name)
 		}
 	}

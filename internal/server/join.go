@@ -59,10 +59,11 @@ const (
 	cmdNodeLiteral    = 0x01
 	cmdNodeArgument   = 0x02
 	cmdNodeExecutable = 0x04
+	cmdNodeRedirect   = 0x08
 )
 
-// sendCommands advertises registered literals and the signed /me action
-// parser. The client uses the argument node to choose signed command framing.
+// sendCommands advertises registered literals and signable message arguments.
+// The client uses the argument nodes to choose signed command framing.
 func (s *Server) sendCommands(sess *Session) error {
 	// The tree carries only the commands the player's level may run —
 	// vanilla builds the client the same filtered view.
@@ -77,8 +78,8 @@ func (s *Server) sendCommands(sess *Session) error {
 	sort.Strings(names)
 
 	nodeCount := int32(len(names) + 1)
-	var emoteArgument, messageParser int32
-	if i := sort.SearchStrings(names, "me"); sess.ver.Protocol == ProtocolVersion && i < len(names) && names[i] == "me" {
+	var emoteArgument, privateTargets, privateRoot, messageParser, entityParser int32
+	if sess.ver.Protocol == ProtocolVersion {
 		profile, err := sess.javaProfile()
 		if err != nil {
 			return err
@@ -87,8 +88,19 @@ func (s *Server) sendCommands(sess *Session) error {
 		if err != nil {
 			return err
 		}
-		emoteArgument = nodeCount
-		nodeCount++
+		if i := sort.SearchStrings(names, "me"); i < len(names) && names[i] == "me" {
+			emoteArgument = nodeCount
+			nodeCount++
+		}
+		if i := sort.SearchStrings(names, "msg"); i < len(names) && names[i] == "msg" {
+			entityParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:entity")
+			if err != nil {
+				return err
+			}
+			privateRoot = int32(i + 1)
+			privateTargets = nodeCount
+			nodeCount += 2
+		}
 	}
 	var b protocol.Buffer
 	b.VarInt(nodeCount)
@@ -100,11 +112,20 @@ func (s *Server) sendCommands(sess *Session) error {
 	}
 	// Literal nodes, in the same order.
 	for _, name := range names {
-		if name == "me" && emoteArgument != 0 {
+		switch {
+		case name == "me" && emoteArgument != 0:
 			b.Byte(cmdNodeLiteral)
 			b.VarInt(1)
 			b.VarInt(emoteArgument)
-		} else {
+		case name == "msg" && privateTargets != 0:
+			b.Byte(cmdNodeLiteral)
+			b.VarInt(1)
+			b.VarInt(privateTargets)
+		case (name == "tell" || name == "w") && privateRoot != 0:
+			b.Byte(cmdNodeLiteral | cmdNodeRedirect)
+			b.VarInt(0)
+			b.VarInt(privateRoot)
+		default:
 			b.Byte(cmdNodeLiteral | cmdNodeExecutable)
 			b.VarInt(0)
 		}
@@ -114,6 +135,18 @@ func (s *Server) sendCommands(sess *Session) error {
 		b.Byte(cmdNodeArgument | cmdNodeExecutable)
 		b.VarInt(0)
 		b.String("action")
+		b.VarInt(messageParser)
+	}
+	if privateTargets != 0 {
+		b.Byte(cmdNodeArgument)
+		b.VarInt(1)
+		b.VarInt(privateTargets + 1)
+		b.String("targets")
+		b.VarInt(entityParser)
+		b.Byte(0x02) // players only, multiple targets allowed
+		b.Byte(cmdNodeArgument | cmdNodeExecutable)
+		b.VarInt(0)
+		b.String("message")
 		b.VarInt(messageParser)
 	}
 	b.VarInt(0) // root index

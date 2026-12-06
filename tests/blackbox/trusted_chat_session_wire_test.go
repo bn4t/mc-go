@@ -52,6 +52,7 @@ func requireChatCertificateService(t *testing.T) (targets, *rsa.PrivateKey) {
 		" -Dminecraft.api.services.host="+service.URL+" -Dminecraft.api.profiles.host="+service.URL)
 	targets := requireBlackboxCfg(t, nil, func(s *server.Server) {
 		s.ProfileKeySetURL = service.URL + "/publickeys"
+		s.OpsRequired = true
 	})
 	t.Cleanup(targets.cleanup)
 	return targets, signer

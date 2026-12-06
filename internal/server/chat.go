@@ -178,12 +178,32 @@ func readSignedChatCommand(r *protocol.PacketReader) (signedChatCommand, chatAck
 	return command, ack, err
 }
 
-// handleSignedEmote handles the directly parsed /me action. The signature
-// covers the argument's original bytes, including spaces Brigadier retains.
-func (s *Server) handleSignedEmote(sess *Session, command signedChatCommand, seen []*chatSignature) bool {
+// The signed message body contains the original argument bytes, including
+// spaces Brigadier retains after consuming the argument separator.
+func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedChatCommand, seen []*chatSignature) bool {
 	root, text, _ := strings.Cut(command.text, " ")
-	if root != "me" {
+	var argument, target string
+	switch root {
+	case "me":
+		argument = "action"
+	case "msg", "tell", "w":
+		argument = "message"
+		if fields := splitCommandArgs(text); len(fields) != 0 {
+			target = fields[0]
+		}
+		var parsed bool
+		text, parsed = strings.CutPrefix(text, target+" ")
+		if target == "" || !parsed {
+			text = ""
+		}
+	default:
 		return false
+	}
+	name := sess.getName()
+	level := s.permissionLevel(name)
+	if strings.HasPrefix(target, "@") && level < 2 {
+		// A forbidden selector fails to parse before the message argument.
+		text = ""
 	}
 	if len(command.arguments) == 0 {
 		if text != "" && sess.chatSession != nil {
@@ -195,7 +215,7 @@ func (s *Server) handleSignedEmote(sess *Session, command signedChatCommand, see
 	var msg signedPlayerMessage
 	for i := range command.arguments {
 		arg := &command.arguments[i]
-		if arg.name != "action" || text == "" {
+		if arg.name != argument || text == "" {
 			sess.signedChat.broken = true
 			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.invalid_command_signature", color: "red"})
 			return true
@@ -211,13 +231,32 @@ func (s *Server) handleSignedEmote(sess *Session, command signedChatCommand, see
 	if msg.signature == nil {
 		return false
 	}
-	name := sess.getName()
 	content := literal(text)
-	if s.permissionLevel(name) >= 2 {
+	if level >= 2 {
 		content = s.messageText(name, text)
 	}
-	s.broadcastDecoratedPlayerChat(sess, text, &msg, "emote_command", &content)
+	if target == "" {
+		s.broadcastDecoratedPlayerChat(sess, text, &msg, "emote_command", &content)
+		return true
+	}
+
+	targets, failure := s.privateMessageTargets(name, target)
+	if failure != nil {
+		s.sendCommandReply(sess, command.text, *failure)
+		return true
+	}
+	s.relayPrivateChat(sess, targets, text, &msg, &content)
 	return true
+}
+
+func (s *Server) relayPrivateChat(sess *Session, targets []*Session, text string, msg *signedPlayerMessage, content *component) {
+	incoming, outgoing := privateChatTypes()
+	delivery := s.newPlayerChatDelivery(sess, text, msg, content)
+	for _, recipient := range targets {
+		targetName := s.teamFormattedName(recipient)
+		s.sendPlayerChat(sess, &delivery, outgoing, &targetName)
+		s.sendPlayerChat(recipient, &delivery, incoming, nil)
+	}
 }
 
 func (s *Server) handleChatText(sess *Session, text string, command bool, signed *signedPlayerMessage) {
@@ -246,12 +285,7 @@ func (s *Server) handleChatText(sess *Session, text string, command bool, signed
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
-	if s.gameRuleBool("minecraft:send_command_feedback") {
-		s.sendReply(sess, r)
-		if r.fail != nil {
-			s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
-		}
-	}
+	s.sendCommandReply(sess, input, r)
 }
 
 // broadcastPlayerChat relays chat with recipient-specific signature references.
@@ -265,80 +299,107 @@ func (s *Server) broadcastDecoratedPlayerChat(sender *Session, text string, sign
 		s.broadcastSystemChat("<" + sender.getName() + "> " + text)
 		return
 	}
-	legacyIndex := sender.chatIndex.Add(1) - 1
-	unsignedStamp := time.Now().UnixMilli()
-	displayName := s.teamFormattedName(sender)
-	senderName := displayName.content()
-	var unsignedContent []byte
-	if commandContent != nil && (commandContent.text != text || len(commandContent.extra) != 0) {
-		unsignedContent = commandContent.content()
-	}
+	delivery := s.newPlayerChatDelivery(sender, text, signed, commandContent)
 	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		legacyChat := sess.ver.Protocol != ProtocolVersion
-		if sess.state.Load() != StatePlay || (!legacyChat && sess.chatMode() != chatFull) {
-			return true
-		}
-		if legacyChat && commandContent != nil {
-			sendDisguisedChat(sess, chatType, displayName, *commandContent, nil)
-			return true
-		}
-		profile, err := sess.javaProfile()
-		var wireChatType int32
-		if err == nil {
-			wireChatType, err = profile.projectRegistryID("minecraft:chat_type", chatType)
-		}
-		if err != nil {
-			sess.closeQueue()
-			return true
-		}
-		global := sess.chatGlobal.Add(1) - 1
-		var b protocol.Buffer
-		b.VarInt(global)
-		b.UUID(sender.getUUID())
-		if legacyChat {
-			b.VarInt(legacyIndex)
-		} else if signed != nil {
-			b.VarInt(signed.index)
-		} else {
-			b.VarInt(0) // unsigned messages have no advancing signature link
-		}
-		useSignature := signed != nil && !legacyChat
-		b.Bool(useSignature)
-		if useSignature {
-			b.Raw(signed.signature[:])
-		}
-		b.String(text)
-		if useSignature {
-			b.Long(signed.stamp)
-			b.Long(signed.salt)
-			sess.chatDelivery.writeLastSeen(&b, signed.lastSeen)
-		} else {
-			b.Long(unsignedStamp)
-			b.Long(0)
-			b.VarInt(0)
-		}
-		b.Bool(legacyChat || unsignedContent != nil)
-		if legacyChat {
-			b.Raw(textComponentContent(text))
-		} else if unsignedContent != nil {
-			b.Raw(unsignedContent)
-		}
-		b.VarInt(0) // filter type: pass through
-		b.VarInt(wireChatType + 1)
-		if legacyChat {
-			b.Raw(textComponentContent(sender.getName()))
-		} else {
-			b.Raw(senderName)
-		}
-		b.Bool(false) // no target name
-		if err := sess.write(sess.ids().PlayPlayerChat, b.Bytes()); err == nil && useSignature {
-			if !sess.chatDelivery.record(signed) {
-				s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.too_many_pending_chats"))
-			}
-		}
+		s.sendPlayerChat(v.(*Session), &delivery, chatType, nil)
 		return true
 	})
+}
+
+type playerChatDelivery struct {
+	sender          *Session
+	text            string
+	signed          *signedPlayerMessage
+	displayName     component
+	senderName      []byte
+	commandContent  *component
+	unsignedContent []byte
+	unsignedStamp   int64
+	legacyIndex     int32
+}
+
+func (s *Server) newPlayerChatDelivery(sender *Session, text string, signed *signedPlayerMessage, commandContent *component) playerChatDelivery {
+	displayName := s.teamFormattedName(sender)
+	delivery := playerChatDelivery{
+		sender: sender, text: text, signed: signed, displayName: displayName,
+		senderName: displayName.content(), commandContent: commandContent,
+		unsignedStamp: time.Now().UnixMilli(),
+	}
+	if commandContent == nil {
+		delivery.legacyIndex = sender.chatIndex.Add(1) - 1
+	} else if commandContent.text != text || len(commandContent.extra) != 0 {
+		delivery.unsignedContent = commandContent.content()
+	}
+	return delivery
+}
+
+func (s *Server) sendPlayerChat(sess *Session, delivery *playerChatDelivery, chatType int32, target *component) {
+	legacyChat := sess.ver.Protocol != ProtocolVersion
+	if chatType < 0 || sess.state.Load() != StatePlay || (!legacyChat && sess.chatMode() != chatFull) {
+		return
+	}
+	if legacyChat && delivery.commandContent != nil {
+		sendDisguisedChat(sess, chatType, delivery.displayName, *delivery.commandContent, target)
+		return
+	}
+	profile, err := sess.javaProfile()
+	var wireChatType int32
+	if err == nil {
+		wireChatType, err = profile.projectRegistryID("minecraft:chat_type", chatType)
+	}
+	if err != nil {
+		sess.closeQueue()
+		return
+	}
+	global := sess.chatGlobal.Add(1) - 1
+	var b protocol.Buffer
+	b.VarInt(global)
+	b.UUID(delivery.sender.getUUID())
+	signed := delivery.signed
+	if legacyChat {
+		b.VarInt(delivery.legacyIndex)
+	} else if signed != nil {
+		b.VarInt(signed.index)
+	} else {
+		b.VarInt(0) // unsigned messages have no advancing signature link
+	}
+	useSignature := signed != nil && !legacyChat
+	b.Bool(useSignature)
+	if useSignature {
+		b.Raw(signed.signature[:])
+	}
+	b.String(delivery.text)
+	if useSignature {
+		b.Long(signed.stamp)
+		b.Long(signed.salt)
+		sess.chatDelivery.writeLastSeen(&b, signed.lastSeen)
+	} else {
+		b.Long(delivery.unsignedStamp)
+		b.Long(0)
+		b.VarInt(0)
+	}
+	b.Bool(legacyChat || delivery.unsignedContent != nil)
+	if legacyChat {
+		b.Raw(textComponentContent(delivery.text))
+	} else if delivery.unsignedContent != nil {
+		b.Raw(delivery.unsignedContent)
+	}
+	b.VarInt(0) // filter type: pass through
+	b.VarInt(wireChatType + 1)
+	if legacyChat {
+		b.Raw(textComponentContent(delivery.sender.getName()))
+	} else {
+		b.Raw(delivery.senderName)
+	}
+	b.Bool(target != nil)
+	if target != nil {
+		b.Raw(target.content())
+	}
+	if err := sess.write(sess.ids().PlayPlayerChat, b.Bytes()); err == nil && useSignature {
+		if !sess.chatDelivery.record(signed) {
+			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.too_many_pending_chats"))
+		}
+	}
 }
 
 // splitCommandArgs tokenizes a command line the way brigadier's
