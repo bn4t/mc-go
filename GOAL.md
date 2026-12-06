@@ -21422,3 +21422,11 @@ The immutable `d8b7dba` default Go suite passed. The extended anvil rerun passed
 - **Pinned** `TestWindChargeExplodeParity` and `TestWindChargeTriggerBlocksParity` on both servers with official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other explosion sources and nonempty weighted lists remain open.
 
 A second breeze replay retained the setup's initial unpowered button update before the press and release. The fixture now observes the powered-to-unpowered transition and the final closed door even when that setup update arrives late. Both wind charge replays passed again.
+
+## Slice — 26.2 ghost recipe placement (2026-12-06)
+
+- **Measured** an inventory-window VarInt followed by the same shaped display advertised in the recipe book when the player asks to place a known recipe with insufficient ingredients. The request left all three planks in the hotbar. Locked recipes and wrong-window requests were silent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Temurin 25.0.5+8 inspection also established the recipe ownership check and the distinction between clearing the grid and placing a complete set of ingredients.
+- **Implemented** recipe and window validation, an atomic ingredient allocation that handles overlapping tags, and a ghost response built from the negotiated recipe display. A full survival inventory blocks the grid clear. Successful shift-click still places one serving, and the ghost fixture covers the player inventory crafting grid.
+- **Pinned** exact ghost bytes, request rejection, preserved hotbar contents and a successful result slot with `TestGhostRecipeWireParity`, which passed on both servers. A Game Rule Values response on the same Play listener provides the request boundary. `TestPlaceRecipeIngredientAllocationIsAtomic` covers alternative ingredients and failure without partial removal.
+
+The 256-packet inventory now has 81 checked, 144 partial and 31 open rows. The archived TCP batch reported a dirt-drop mismatch in `TestBlockDropParity`; an isolated rerun of the same archive is queued.

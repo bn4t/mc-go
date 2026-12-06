@@ -1478,7 +1478,14 @@ func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
-	s.placeRecipe(sess, windowID, int32(canonical), makeAll)
+	if s.placeRecipe(sess, windowID, canonical, makeAll) {
+		if display := profile.ghostRecipeDisplay(canonical, recipeID); display != nil {
+			var body protocol.Buffer
+			body.VarInt(windowID)
+			body.Raw(display)
+			_ = sess.write(sess.ids().PlayPlaceGhostRecipe, body.Bytes())
+		}
+	}
 }
 
 // entityTypeNameOr renders an entity type id as its registry name.

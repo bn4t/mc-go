@@ -75,6 +75,7 @@ func TestJavaPlaceRecipeIngressProjectsDisplayIDs(t *testing.T) {
 		sess.profile, sess.ver = profile, profile.version
 		planks, _ := world.ItemID("oak_planks")
 		sess.setStack(slotHotbarStart, ItemStack{ID: planks, Count: 4})
+		sess.unlockRecipe(recipeIndex["crafting_table"])
 		display, _ := profile.recipeDisplayIDs(recipeIndex["crafting_table"])
 		var b protocol.Buffer
 		b.VarInt(0)
@@ -95,6 +96,27 @@ func TestJavaPlaceRecipeIngressProjectsDisplayIDs(t *testing.T) {
 		}
 	}
 }
+func TestPlaceRecipeIngredientAllocationIsAtomic(t *testing.T) {
+	oak, _ := world.ItemID("oak_planks")
+	birch, _ := world.ItemID("birch_planks")
+	shape := []data.Ingredient{
+		{Items: []string{"oak_planks", "birch_planks"}},
+		{Items: []string{"oak_planks"}},
+	}
+	var inv [slotCount]ItemStack
+	inv[slotMainStart] = ItemStack{ID: oak, Count: 1}
+	var grid [2]ItemStack
+	before := inv
+	if fillRecipeGrid(&inv, grid[:], shape) || inv != before || grid != [2]ItemStack{} {
+		t.Fatalf("missing ingredient mutated recipe inputs: inventory=%+v grid=%+v", inv[slotMainStart], grid)
+	}
+	inv[slotMainStart+1] = ItemStack{ID: birch, Count: 1}
+	if !fillRecipeGrid(&inv, grid[:], shape) || grid[0].ID != birch || grid[1].ID != oak ||
+		!inv[slotMainStart].Empty() || !inv[slotMainStart+1].Empty() {
+		t.Fatalf("overlapping ingredient sets did not use the alternative: grid=%+v", grid)
+	}
+}
+
 func TestRecipeCaptureParserRejectsTruncationAndTrailingBytes(t *testing.T) {
 	for _, body := range [][]byte{java775RecipeBook[:len(java775RecipeBook)-1], append(append([]byte(nil), java775RecipeBook...), 0), {1, 0, 127}} {
 		if _, err := splitRecipeBook(body); err == nil {

@@ -147,6 +147,7 @@ type ProtoIDs struct {
 	PlaySelectAdvancementsTab int32
 	PlayActionBarText         int32
 	PlayTabList               int32
+	PlayPlaceGhostRecipe      int32
 	PlayBossEvent             int32
 	PlayLevelEvent            int32
 	PlayLevelParticles        int32
@@ -357,6 +358,7 @@ var supportedVersions = []Version{
 			PlaySelectAdvancementsTab: cb("select_advancements_tab"),
 			PlayActionBarText:         cb("set_action_bar_text"),
 			PlayTabList:               cb("tab_list"),
+			PlayPlaceGhostRecipe:      cb("place_ghost_recipe"),
 			PlayBossEvent:             cb("boss_event"),
 			PlayLevelEvent:            cb("level_event"),
 			PlayLevelParticles:        cb("level_particles"),

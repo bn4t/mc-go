@@ -22,55 +22,184 @@ func recipeByID(id int32) (data.Recipe, bool) {
 	return r, true
 }
 
-// gridSide reports the open crafting grid's side length: 3 for a
-// crafting table, 2 for the player's own grid, and 0 when no crafting
-// grid is open.
-func (s *Server) gridSide(sess *Session) int {
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	if w == nil {
-		return 2 // the player inventory grid is always present
+// placeRecipe places a single set of ingredients or clears the grid and
+// requests a ghost preview when the recipe cannot be made.
+func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int, makeAll bool) bool {
+	sess.recipesMu.Lock()
+	known := sess.unlockedRecipes[recipeID]
+	sess.recipesMu.Unlock()
+	if !known || sess.mode() == GameModeSpectator {
+		return false
 	}
-	if w.craft != nil {
-		return 3
-	}
-	return 0
-}
-
-// handlePlaceRecipe fills the open crafting grid from a recipe-book
-// click: the grid is emptied back into the inventory, then one of each
-// required ingredient is drawn from the inventory. makeAll repeats the
-// draw as far as the inventory allows, matching shift-click.
-func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, makeAll bool) {
-	side := s.gridSide(sess)
-	if side == 0 {
-		return
-	}
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	if w != nil && w.id != windowID {
-		return
-	}
-	rec, ok := recipeByID(recipeID)
+	rec, ok := recipeByID(int32(recipeID))
 	if !ok {
-		return
+		return false
+	}
+
+	sess.windowMu.Lock()
+	w := sess.window
+	side := 2
+	if w == nil {
+		if windowID != 0 {
+			sess.windowMu.Unlock()
+			return false
+		}
+	} else {
+		if w.id != windowID || w.craft == nil {
+			sess.windowMu.Unlock()
+			return false
+		}
+		side = 3
 	}
 	shape, ok := recipeShape(rec, side)
 	if !ok {
-		return
+		sess.windowMu.Unlock()
+		return false
 	}
-	s.clearGrid(sess, w, side)
-	s.fillGrid(sess, w, side, shape)
-	if makeAll {
-		// Vanilla repeats while the inventory still satisfies the
-		// recipe; mc-go draws once per click and lets the client
-		// re-click, which keeps the packet flow identical without
-		// modelling the repeat count.
-		_ = makeAll
+
+	sess.invMu.Lock()
+	inv := sess.inv
+	grid := inv[slotCraftStart : slotCraftStart+side*side]
+	var table [10]ItemStack
+	if w != nil {
+		table = w.craft.slots
+		grid = table[craftTableGridOff:]
 	}
-	s.syncCraftGrid(sess, w, side)
+	var leftovers []ItemStack
+	for i, stack := range grid {
+		if rest := returnRecipeInput(&inv, invSlotForHotbar(sess.held.Load()), stack); !rest.Empty() {
+			leftovers = append(leftovers, rest)
+		}
+		grid[i] = ItemStack{}
+	}
+	if len(leftovers) != 0 && sess.mode() != GameModeCreative {
+		sess.invMu.Unlock()
+		sess.windowMu.Unlock()
+		return false
+	}
+	// A successful shift-click still places one serving.
+	_ = makeAll
+	placed := fillRecipeGrid(&inv, grid, shape)
+	inventoryChanged := inv != sess.inv
+	sess.inv = inv
+	if w != nil {
+		inventoryChanged = inventoryChanged || table != w.craft.slots
+		w.craft.slots = table
+	}
+	sess.invMu.Unlock()
+	sess.windowMu.Unlock()
+
+	for _, stack := range leftovers {
+		s.dropMenuItem(sess, stack)
+	}
+	if inventoryChanged {
+		if w != nil {
+			s.refreshTableResult(sess, w.craft)
+			s.sendCraftTableContent(sess, w.craft)
+		} else {
+			s.refreshCraftResult(sess)
+			_ = s.sendContainerContent(sess)
+		}
+	}
+	return !placed
+}
+
+// returnRecipeInput fits a returned input into a detached inventory,
+// using the same merge priority as a closing menu.
+func returnRecipeInput(inv *[slotCount]ItemStack, held int16, stack ItemStack) ItemStack {
+	if stack.Empty() {
+		return ItemStack{}
+	}
+	merge := func(slot int16) {
+		dst := &inv[slot]
+		if dst.Stackable(stack) {
+			n := min(stack.Count, maxStackOfID(dst.ID)-dst.Count)
+			if n > 0 {
+				dst.Count += n
+				stack.Count -= n
+			}
+		}
+	}
+	merge(held)
+	merge(slotOffhand)
+	for slot := int16(slotHotbarStart); slot < slotOffhand; slot++ {
+		merge(slot)
+	}
+	for slot := int16(slotMainStart); slot < slotHotbarStart; slot++ {
+		merge(slot)
+	}
+	for _, slots := range [][2]int16{{slotHotbarStart, slotOffhand}, {slotMainStart, slotHotbarStart}} {
+		for slot := slots[0]; slot < slots[1] && !stack.Empty(); slot++ {
+			if inv[slot].Empty() {
+				n := min(stack.Count, maxStackOfID(stack.ID))
+				inv[slot] = stack.withCount(n)
+				stack.Count -= n
+			}
+		}
+	}
+	return stack
+}
+
+// fillRecipeGrid matches each ingredient to a distinct available inventory
+// unit. A later ingredient can claim a previously matched unit if the
+// previous ingredient can use an alternative. No stacks move on failure.
+func fillRecipeGrid(inv *[slotCount]ItemStack, grid []ItemStack, shape []data.Ingredient) bool {
+	allowed := make([]map[int32]bool, len(shape))
+	for i, ingredient := range shape {
+		if len(ingredient.Items) == 0 {
+			continue
+		}
+		allowed[i] = make(map[int32]bool, len(ingredient.Items))
+		for _, item := range ingredient.Items {
+			if id, ok := world.ItemID(item); ok {
+				allowed[i][id] = true
+			}
+		}
+	}
+	var units []int16
+	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
+		stack := inv[slot]
+		if !stack.Empty() && stack.Damage == 0 && stack.Name == "" && stack.Ench == "" {
+			for range min(int(stack.Count), len(shape)) {
+				units = append(units, slot)
+			}
+		}
+	}
+	owner := make([]int, len(units))
+	for i := range owner {
+		owner[i] = -1
+	}
+	var assign func(int, []bool) bool
+	assign = func(cell int, visited []bool) bool {
+		for i, slot := range units {
+			if visited[i] || !allowed[cell][inv[slot].ID] {
+				continue
+			}
+			visited[i] = true
+			if owner[i] < 0 || assign(owner[i], visited) {
+				owner[i] = cell
+				return true
+			}
+		}
+		return false
+	}
+	for cell, options := range allowed {
+		if options != nil && !assign(cell, make([]bool, len(units))) {
+			return false
+		}
+	}
+	for i, cell := range owner {
+		if cell < 0 {
+			continue
+		}
+		slot := units[i]
+		grid[cell] = inv[slot].withCount(1)
+		inv[slot].Count--
+		if inv[slot].Empty() {
+			inv[slot] = ItemStack{}
+		}
+	}
+	return true
 }
 
 // recipeShape normalises a recipe into a side x side ingredient matrix
@@ -111,109 +240,4 @@ func recipeShape(rec data.Recipe, side int) ([]data.Ingredient, bool) {
 		}
 	}
 	return grid, true
-}
-
-// gridSlot maps a (row, col) grid cell to its menu slot.
-func gridSlot(w *openWindow, side, cell int) int16 {
-	if w != nil && w.craft != nil {
-		return int16(craftTableGridOff + cell)
-	}
-	// The player inventory grid is 2x2 at menu slots 1-4.
-	row, col := cell/side, cell%side
-	return int16(slotCraftStart + row*2 + col)
-}
-
-// clearGrid returns every grid stack to the inventory.
-func (s *Server) clearGrid(sess *Session, w *openWindow, side int) {
-	for cell := 0; cell < side*side; cell++ {
-		slot := gridSlot(w, side, cell)
-		it := s.gridStack(sess, w, slot)
-		if it.Empty() {
-			continue
-		}
-		s.setGridStack(sess, w, slot, ItemStack{})
-		sess.addStack(it)
-	}
-}
-
-// fillGrid draws one of each required ingredient from the inventory
-// into its grid cell, trying the ingredient's acceptable items in
-// order and taking the first the player has. Ingredients the inventory
-// cannot supply leave the cell empty, which is what vanilla does when
-// the recipe is only partly craftable.
-func (s *Server) fillGrid(sess *Session, w *openWindow, side int, shape []data.Ingredient) {
-	for cell, want := range shape {
-		if len(want.Items) == 0 {
-			continue
-		}
-		for _, name := range want.Items {
-			itemID, ok := world.ItemID(name)
-			if !ok {
-				continue
-			}
-			if !sess.takeOneFromInventory(itemID) {
-				continue
-			}
-			s.setGridStack(sess, w, gridSlot(w, side, cell), ItemStack{ID: itemID, Count: 1})
-			break
-		}
-	}
-}
-
-// gridStack reads one crafting-grid slot for the open menu.
-func (s *Server) gridStack(sess *Session, w *openWindow, slot int16) ItemStack {
-	if w != nil && w.craft != nil {
-		sess.windowMu.Lock()
-		it := w.craft.slots[slot]
-		sess.windowMu.Unlock()
-		return it
-	}
-	return sess.stackAt(slot)
-}
-
-// setGridStack writes one crafting-grid slot for the open menu.
-func (s *Server) setGridStack(sess *Session, w *openWindow, slot int16, it ItemStack) {
-	if w != nil && w.craft != nil {
-		sess.windowMu.Lock()
-		w.craft.slots[slot] = it
-		sess.windowMu.Unlock()
-		return
-	}
-	sess.setStack(slot, it)
-}
-
-// syncCraftGrid re-sends the grid, the result, and the whole player
-// window after a placement, which is the packet set vanilla produces.
-func (s *Server) syncCraftGrid(sess *Session, w *openWindow, side int) {
-	if w != nil && w.craft != nil {
-		s.refreshTableResult(sess, w.craft)
-		s.sendCraftTableContent(sess, w.craft)
-		return
-	}
-	_ = side
-	_ = s.sendContainerContent(sess)
-}
-
-// takeOneFromInventory removes a single item of the given id from the
-// player's main inventory or hotbar, reporting whether one was found.
-func (sess *Session) takeOneFromInventory(itemID int32) bool {
-	sess.invMu.Lock()
-	defer sess.invMu.Unlock()
-	for slot := int16(slotMainStart); slot < slotCount; slot++ {
-		if slot == slotOffhand {
-			continue
-		}
-		it := sess.inv[slot]
-		if it.ID != itemID || it.Empty() {
-			continue
-		}
-		it.Count--
-		if it.Count <= 0 {
-			sess.inv[slot] = ItemStack{}
-		} else {
-			sess.inv[slot] = it
-		}
-		return true
-	}
-	return false
 }

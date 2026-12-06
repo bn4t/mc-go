@@ -101,7 +101,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"PlaySetPassengers": "set_passengers", "PlaySetEntityLink": "set_entity_link",
 		"PlaySetEntityMotion": "set_entity_motion", "PlayUpdateMobEffect": "update_mob_effect",
 		"PlayRemoveMobEffect": "remove_mob_effect", "PlaySelectAdvancementsTab": "select_advancements_tab",
-		"PlayActionBarText": "set_action_bar_text", "PlayTabList": "tab_list",
+		"PlayActionBarText": "set_action_bar_text", "PlayTabList": "tab_list", "PlayPlaceGhostRecipe": "place_ghost_recipe",
 		"PlayBossEvent": "boss_event", "PlayLevelEvent": "level_event",
 		"PlayLevelParticles": "level_particles", "PlayExplode": "explode",
 		"PlayBlockDestruction": "block_destruction", "PlayBlockEvent": "block_event",
