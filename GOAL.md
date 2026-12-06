@@ -20788,3 +20788,14 @@ Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `Cli
 - **Pinned:** `TestInvalidPlayTransitionParity` covers the two acknowledgement bodies, the unregistered ID, the typed reason, and actual socket closure against the official server.
 
 Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Server-initiated reconfiguration remains open.
+
+## Slice — 26.2 unregistered Login and Configuration packet IDs (2026-12-06)
+
+- **Measured:** An unregistered serverbound ID produced a typed generic Disconnect before Login Success and during active Configuration. The same ID closed the connection without a Disconnect packet during Handshake, Status, and the acknowledgement windows after Login Success and Finish Configuration.
+- **Implemented:** Check IDs against the official 776 packet inventory in Login and Configuration. Send the phase-appropriate disconnect before the transition and use the direct-close behavior while awaiting the transition acknowledgement.
+- **Pinned:** `TestUnregisteredPacketPhaseParity` compares the outcome in all six phases and acknowledgement windows. The existing Play transition and Cookie Response tests cover adjacent ingress paths.
+
+Evidence: TCP probes against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+All eight portable 776 scenarios passed at compression threshold zero. The checksum-verified unmodified 26.2 client joined, displayed the replies to `/list` and `/say`, and exchanged Play keepalives.
+
+Forward measurement for server-initiated reconfiguration. With `-DMC_DEBUG_ENABLED=true -DMC_DEBUG_DEV_COMMANDS=true` on the official server, an operator ran `debugconfig config ConfigTarget` on a second connected player. The target received an empty Start Configuration packet and acknowledged it. The operator then ran `debugconfig unconfig <uuid>`. The target observed Finish Configuration as the sole Configuration packet in that debug exchange, acknowledged it, and received a new Play Login packet on the same connection.

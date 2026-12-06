@@ -25,7 +25,7 @@ import (
 // On success it advances the session into Configuration.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
-	if err != nil || s.rejectLoginCookieResponse(sess, p) || p.ID != IDLoginStart {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p) || p.ID != IDLoginStart {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
@@ -135,6 +135,21 @@ func (s *Server) handleLogin(sess *Session) {
 	s.handleConfig(sess)
 }
 
+func (s *Server) rejectInvalidLoginPacket(sess *Session, packet protocol.Packet) bool {
+	if sess.clientProto.Load() != ProtocolVersion {
+		return false
+	}
+	if s.rejectLoginCookieResponse(sess, packet) {
+		return true
+	}
+	if _, registered := officialName(PacketStateLogin, PacketDirServerbound, packet.ID); registered {
+		return false
+	}
+	s.sendLoginDisconnect(sess, fmt.Sprintf(
+		`{"translate":"disconnect.genericReason","with":["Unregistered Login packet ID %#x"]}`, packet.ID))
+	return true
+}
+
 func (s *Server) sendLoginDisconnect(sess *Session, reason string) {
 	var b protocol.Buffer
 	b.String(reason)
@@ -202,7 +217,7 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 	}
 
 	p, err := sess.pr.ReadPacket()
-	if err != nil || s.rejectLoginCookieResponse(sess, p) || p.ID != IDLoginKey {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p) || p.ID != IDLoginKey {
 		return [16]byte{}, nil, false
 	}
 	r := protocol.NewPacketReader(p.Data)

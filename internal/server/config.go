@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -204,6 +205,11 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 			}
 		case sess.ids().ConfigFinishAck:
 			return len(p.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
+		default:
+			if sess.unregisteredConfigurationPacket(p.ID) {
+				sess.closeQueue()
+				return false
+			}
 		}
 	}
 }
@@ -241,8 +247,22 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 			s.disconnectConfiguration(sess, unsolicitedCookieReason(p.Data))
 			return false
 		}
+	default:
+		if sess.unregisteredConfigurationPacket(p.ID) {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason",
+				fmt.Sprintf("Unregistered Configuration packet ID %#x", p.ID)))
+			return false
+		}
 	}
 	return true
+}
+
+func (sess *Session) unregisteredConfigurationPacket(id int32) bool {
+	if sess.ver.Protocol != ProtocolVersion {
+		return false
+	}
+	_, registered := officialName(PacketStateConfiguration, PacketDirServerbound, id)
+	return !registered
 }
 
 func (s *Server) disconnectConfiguration(sess *Session, reason component) {

@@ -46,7 +46,7 @@ func unsolicitedCookieReason(data []byte) component {
 }
 
 func (s *Server) rejectLoginCookieResponse(sess *Session, packet protocol.Packet) bool {
-	if packet.ID != IDLoginCookieResponse || sess.clientProto.Load() != ProtocolVersion {
+	if packet.ID != IDLoginCookieResponse {
 		return false
 	}
 	reason := unsolicitedCookieReason(packet.Data)

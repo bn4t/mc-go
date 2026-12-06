@@ -85,7 +85,7 @@ func TestUnsolicitedCookieResponseParity(t *testing.T) {
 								scanConfigForKnownPacks(t, target.name, pr)
 								if tc.name == "finish_configuration" {
 									sendKnownPacks(t, pw, "99.9-test")
-									waitForCookieWirePacket(t, pr, server.IDConfigFinish)
+									waitForWirePacket(t, pr, server.IDConfigFinish)
 								}
 							case "play":
 								conn, pr, pw = joinPlayBlackboxView(t, target.address, name, 2)
@@ -108,8 +108,8 @@ func TestUnsolicitedCookieResponseParity(t *testing.T) {
 								}
 								return
 							}
-							p := waitForCookieWirePacket(t, pr, tc.disconnect)
-							assertCookieDisconnect(t, pr, p.Data, tc.name == "login", probe.want)
+							p := waitForWirePacket(t, pr, tc.disconnect)
+							assertWireDisconnect(t, pr, p.Data, tc.name == "login", probe.want)
 						})
 					}
 				})
@@ -118,7 +118,7 @@ func TestUnsolicitedCookieResponseParity(t *testing.T) {
 	}
 }
 
-func waitForCookieWirePacket(t *testing.T, r *protocol.Reader, id int32) protocol.Packet {
+func waitForWirePacket(t *testing.T, r *protocol.Reader, id int32) protocol.Packet {
 	t.Helper()
 	for {
 		packet, err := r.ReadPacket()
@@ -131,7 +131,7 @@ func waitForCookieWirePacket(t *testing.T, r *protocol.Reader, id int32) protoco
 	}
 }
 
-func assertCookieDisconnect(t *testing.T, reader *protocol.Reader, payload []byte, login bool, want string) {
+func assertWireDisconnect(t *testing.T, reader *protocol.Reader, payload []byte, login bool, want string) {
 	t.Helper()
 	b := bytes.NewReader(payload)
 	var reason map[string]any

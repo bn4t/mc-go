@@ -505,6 +505,9 @@ The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An unsolicited Configuration Acknowledged packet or an unregistered Play
 packet ID disconnects a 26.2 client.
+Unregistered packet IDs in 26.2 Login and Configuration also trigger a
+disconnect. During either phase's final acknowledgement window, the server
+closes the connection without a Disconnect packet.
 An invalid Known Packs reply triggers a Configuration Disconnect before
 registry data is sent.
 Unsolicited Cookie Responses trigger a disconnect in Login, Configuration,
