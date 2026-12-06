@@ -57,10 +57,8 @@ type Server struct {
 	// KeepAliveEvery schedules Java Configuration and Play pings; non-positive
 	// values select the 15s default.
 	KeepAliveEvery time.Duration
-	// KeepAliveTimeout is the response window after the first unanswered
-	// ping is written. In Configuration the exact echo clears the challenge.
-	// In Play any client packet resets the window. Non-positive values select
-	// the 30s default.
+	// KeepAliveTimeout bounds the time between writing a challenge and
+	// receiving its matching echo. Non-positive values select the 15s default.
 	KeepAliveTimeout time.Duration
 	// SelectLoginJavaCookie optionally requests one 26.2 cookie after the
 	// Login admission checks. Set it before Serve.

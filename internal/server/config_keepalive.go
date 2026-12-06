@@ -24,10 +24,10 @@ type configurationKeepAlive struct {
 func (s *Server) keepAliveDurations() (every, timeout time.Duration) {
 	every, timeout = s.KeepAliveEvery, s.KeepAliveTimeout
 	if every <= 0 {
-		every = 10 * time.Second
+		every = defaultKeepAliveInterval
 	}
 	if timeout <= 0 {
-		timeout = 30 * time.Second
+		timeout = defaultKeepAliveInterval
 	}
 	return every, timeout
 }

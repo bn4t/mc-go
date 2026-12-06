@@ -59,18 +59,13 @@ type Session struct {
 	// lastPlayerAction is the idle clock for an admitted Java player. The
 	// simulation owns it independently of the connection keepalive clock.
 	lastPlayerAction time.Time
-	// These are owned by the simulation executor.
-	stopPlayKeepAlive func()
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping for configuration and play.
-	lastAck         atomic.Int64
-	kaTime          atomic.Int64
-	kaAwaitingSince atomic.Int64
-	kaNext          atomic.Int64
-	keepAlive       atomic.Pointer[keepAliveProbe]
-	rtt             atomic.Int64 // last measured round-trip, nanos
-	tabLatencyMS    atomic.Int32
+	kaNext       atomic.Int64
+	keepAlive    atomic.Pointer[keepAliveProbe]
+	rtt          atomic.Int64 // last measured round-trip, nanos
+	tabLatencyMS atomic.Int32
 	// busy counts packets currently being handled by the read loop. A
 	// slow handler (a big /tick step runs hundreds of ticks inline, as
 	// vanilla's does) leaves the client's queued replies unread, so the
@@ -956,32 +951,6 @@ func nameUUID(name string) [16]byte {
 	sum[6] = (sum[6] & 0x0F) | 0x30
 	sum[8] = (sum[8] & 0x3F) | 0x80
 	return sum
-}
-
-// markAlive records a client response for the timeout watchdog.
-func (sess *Session) markAlive() {
-	sess.lastAck.Store(time.Now().UnixNano())
-	sess.kaAwaitingSince.Store(0)
-}
-
-// keepAliveWritten records a completed network write. A response can arrive
-// before WritePacket returns, so that response must not be rearmed as pending.
-func (sess *Session) keepAliveWritten(started time.Time) {
-	ack := sess.lastAck.Load()
-	if ack >= started.UnixNano() {
-		return
-	}
-	written := time.Now().UnixNano()
-	if !sess.kaAwaitingSince.CompareAndSwap(0, written) {
-		return // later pings must not extend the first unanswered request
-	}
-	if sess.lastAck.Load() != ack {
-		sess.kaAwaitingSince.CompareAndSwap(written, 0)
-	}
-}
-
-func (sess *Session) lastAlive() time.Time {
-	return time.Unix(0, sess.lastAck.Load())
 }
 
 func (sess *Session) clientTerrainReady() bool {

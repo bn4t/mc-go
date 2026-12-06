@@ -72,9 +72,6 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 			}
 			return s.acknowledgeReconfiguration(sess)
 		}
-		// Any packet proves liveness; keep-alive echoes feed the
-		// timeout watchdog explicitly.
-		sess.markAlive()
 		profile, profileErr := sess.javaProfile()
 		if profileErr != nil {
 			return nil
@@ -98,7 +95,6 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 			}
 		})
 		sess.busy.Add(-1)
-		sess.markAlive()
 	}
 }
 
@@ -660,14 +656,7 @@ func (sess *Session) startKeepAlive(phase int32) func() {
 // runKeepAlive also returns the last unacknowledged probe when stopped.
 // Its delivery signal distinguishes probes sent on the wire from skipped work.
 func (sess *Session) runKeepAlive(phase int32) func() *keepAliveProbe {
-	every := sess.server.KeepAliveEvery
-	if every <= 0 {
-		every = defaultKeepAliveInterval
-	}
-	timeout := sess.server.KeepAliveTimeout
-	if timeout <= 0 {
-		timeout = defaultKeepAliveInterval
-	}
+	every, timeout := sess.server.keepAliveDurations()
 	stop := make(chan struct{})
 	stopped := make(chan struct{})
 	packetID := sess.ids().PlayKeepAliveCB
