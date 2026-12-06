@@ -22446,3 +22446,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the remaining Debug, Fetch Profile, Say, Tellraw, Test, Version and Waypoint roots on the official server. Say already matched. The other roots had missing argument branches or a missing restriction flag.
 - **Implemented** the measured branches, including nested GameTest controls and the protocol 776 `minecraft:team_color` parser. An initial candidate used the 775 color parser name and disconnected operators before Play readiness. The corrected parser passed the permission and GameTest highlight replays.
 - **Pinned** the final seven subtrees in `TestRemainingCommandTreesWireParity`. Together with the earlier comparisons and the five-level visibility test, this covers all 90 stock command roots. The Commands entry now has checked wire coverage.
+
+## Slice — arrow-hit Game Event delivery (2026-12-06)
+
+- **Measured** that an arrow damaging another player sends its shooter one Game Event 6 with a zero float value. The victim received the health update without that event. mc-go applied the damage and omitted the shooter event.
+- **Implemented** the shooter feedback after a successful, audible arrow hit on another player in protocol 776.
+- **Pinned** the exact body, recipient and single delivery in `TestArrowPlayerHitGameEventWireParity`. The existing arrow advancement and projectile-power packet comparisons also passed.

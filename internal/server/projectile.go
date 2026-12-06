@@ -1312,6 +1312,9 @@ func (s *Server) projectileCollide(e *Entity, ox, oy, oz float64, flat float32, 
 					if e.FireTicks > 0 && sess.fireTicks < 100 {
 						sess.fireTicks = 100 // doPostHurtEffects' 5s ignite
 					}
+					if typeName == "arrow" && !e.Silent && shooter.ver.Protocol == ProtocolVersion {
+						_ = s.sendGameEvent(shooter, 6, 0)
+					}
 				}
 			} else {
 				dealt := s.damageWith(sess, damage, translatable("death.attack."+typeName,
