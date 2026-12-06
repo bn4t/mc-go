@@ -21250,3 +21250,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** absolute and mixed relative rotation bodies, including a rotated command source whose angles differ from the target. Position and entity Look At packets carried their source anchor, and the entity form carried its requested target anchor and resolved fallback position.
 - **Implemented** relative angle deltas against the target's previous orientation and preserved the executor's anchor in look packets. Eye positions reuse the command eye-height model. The server stores the resulting orientation for a later relative rotation.
 - **Pinned** exact packet bodies with `TestPlayerLookPacketsWireParity` against vanilla and mc-go.
+
+## Slice — 26.2 held slot and default spawn updates (2026-12-06)
+
+- **Measured** the selected hotbar slot on admission and after picking a matching block into an already populated slot. The Overworld spawn broadcast included the dimension, packed position, yaw and pitch. Repeating the exact command emitted no update, while a late join received the saved values.
+- **Implemented** exact scoped evidence for the two clientbound packets.
+- **Pinned** the admission, in-Play changes and late-join body with `TestPlayerJoinUpdatesWireParity` against vanilla and mc-go. The broader `TestEntCmdParity` run also passed after the rotation packet changes.
