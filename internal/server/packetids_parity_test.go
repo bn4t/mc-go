@@ -93,6 +93,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "clientbound", "resource_pack_pop", IDConfigResourcePackPop},
 		{"configuration", "clientbound", "code_of_conduct", IDConfigCodeOfConduct},
 		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
+		{"configuration", "clientbound", "show_dialog", IDConfigShowDialog},
 		{"configuration", "clientbound", "finish_configuration", IDConfigFinish},
 		{"configuration", "clientbound", "keep_alive", IDConfigKeepAliveCB},
 		{"configuration", "clientbound", "registry_data", IDConfigRegistryData},

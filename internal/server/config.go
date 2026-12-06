@@ -179,6 +179,12 @@ func (s *Server) prepareConfiguration(sess *Session) (pending *keepAliveProbe, r
 	return nil, s.configureResourcePack(sess)
 }
 
+func (sess *Session) writeConfigurationBroadcast(id int32, body []byte) bool {
+	sess.configBroadcastMu.Lock()
+	defer sess.configBroadcastMu.Unlock()
+	return sess.configBroadcastOpen && sess.write(id, body) == nil
+}
+
 func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAliveProbe) bool {
 	delivered := make(chan struct{})
 	sess.configBroadcastMu.Lock()

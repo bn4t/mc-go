@@ -40,11 +40,7 @@ func (s *Server) PopResourcePack(id *[16]byte) {
 			case StatePlay:
 				_ = sess.write(sess.ids().PlayResourcePackPop, body.Bytes())
 			case StateConfiguration:
-				sess.configBroadcastMu.Lock()
-				if sess.configBroadcastOpen {
-					_ = sess.write(sess.ids().ConfigResourcePackPop, body.Bytes())
-				}
-				sess.configBroadcastMu.Unlock()
+				sess.writeConfigurationBroadcast(sess.ids().ConfigResourcePackPop, body.Bytes())
 			}
 			return true
 		})

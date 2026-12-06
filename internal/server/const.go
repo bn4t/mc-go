@@ -70,6 +70,7 @@ const (
 
 	IDConfigCodeOfConduct = 0x13
 	IDConfigServerLinks   = 0x10
+	IDConfigShowDialog    = 0x12
 	// Play clientbound (join + core sync set)
 	IDPlayJoinGame         = 0x31
 	IDPlaySyncPos          = 0x48
