@@ -18,8 +18,8 @@ type wearObs struct {
 	slots []string
 	evs   []int32
 	stats []statEntry
-	// Non-nil when a cooldown probe is waiting for a game-time receipt.
-	gameTime *int64
+	// Non-nil when a cooldown probe is waiting for a player-frame receipt.
+	playerFrame *int32
 	// spawnedPos records every add_entity the drain saw:
 	// eid -> type, x, y, z — for picking the entity a summon just
 	// produced out of ambient spawn traffic.
@@ -49,13 +49,14 @@ func drainWear(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Write
 		}
 		switch p.ID {
 		case server.IDPlaySystemChatCB:
-			if obs.gameTime == nil {
+			if obs.playerFrame == nil {
 				continue
 			}
 			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
-			if ok && key == "commands.time.query.gametime" && len(args) == 1 {
-				if tick, ok := args[0].(int64); ok {
-					*obs.gameTime = tick
+			if ok && key == "commands.scoreboard.players.get.success" && len(args) == 3 {
+				wrapped, _ := args[1].(map[string]any)
+				if frame, ok := wrapped[""].(int32); ok {
+					*obs.playerFrame = frame
 					return
 				}
 			}
@@ -432,6 +433,8 @@ func runCooldownScenario(t *testing.T, addr, name string) []wearObs {
 	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
 	defer c.Close()
+	drainToJoinBlackbox(t, name, pr)
+	awaitPlayReadyBlackbox(t, name, c, pr, pw)
 	_ = c.SetDeadline(time.Now().Add(120 * time.Second))
 	var pos [3]float64
 	obs := wearObs{}
@@ -471,33 +474,34 @@ func runCooldownScenario(t *testing.T, addr, name string) []wearObs {
 		}
 	}
 	po := wearObs{}
-	gameTime := func() int64 {
+	playerFrame := func() int32 {
 		t.Helper()
-		tick := int64(-1)
-		po.gameTime = &tick
-		sendCommand(t, pw, "time query gametime")
+		frame := int32(-1)
+		po.playerFrame = &frame
+		sendCommand(t, pw, "scoreboard players get @s CooldownFrame")
 		drainWear(t, c, pr, pw, &pos, 4*time.Second, &po, nil)
-		po.gameTime = nil
-		if tick < 0 {
-			t.Fatal("missing game-time reply during cooldown probe")
+		po.playerFrame = nil
+		if frame < 0 {
+			t.Fatal("missing player-frame reply during cooldown probe")
 		}
-		return tick
+		return frame
 	}
-	waitTicks := func(ticks int64) {
+	waitTicks := func(ticks int32) {
 		t.Helper()
-		want := gameTime() + ticks
+		want := playerFrame() + ticks
 		deadline := time.Now().Add(20 * time.Second)
-		for now := gameTime(); now != want; now = gameTime() {
+		for now := playerFrame(); now != want; now = playerFrame() {
 			if now > want || time.Now().After(deadline) {
 				t.Fatalf("cooldown probe did not reach its tick barrier: got %d, want %d", now, want)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	// Use slower live ticks so the next attack can be sent inside the
-	// observed tick. A wall-clock sleep can reach either side of full charge.
+	// Play time advances on the same player frame as the attack ticker.
+	// Slower live ticks leave time to send an attack after observing its frame.
+	sendCommand(t, pw, "scoreboard objectives add CooldownFrame minecraft.custom:minecraft.play_time")
 	sendCommand(t, pw, "tick rate 4")
-	gameTime()
+	playerFrame()
 	swing()
 	waitTicks(11)
 	swing()
