@@ -34,11 +34,16 @@ Use the official 26.2 server as the wire-level reference.
 ### Protocol (776)
 - [x] Handshake / status / ping
 - [x] Login (offline), compression
-- [~] Configuration: known packs, feature flags, registry data, tags,
-      keepalives, server links, code-of-conduct acceptance, and resource packs.
+- [x] Configuration wire coverage: all 30 inventory rows have checked evidence.
+      This includes known packs, feature flags, registry data, tags, keepalives,
+      server links, code-of-conduct acceptance, and resource packs.
       Matching 26.2 core pack replies omit built-in registry NBT while custom
-      entries and overrides remain inline.
-- [~] Play join burst
+      entries and overrides remain inline. The official-server replay and the
+      unmodified client also completed server-initiated reconfiguration.
+- [~] Play join burst: the unmodified client completes the initial terrain
+      exchange and subsequent movement, commands and menu actions. Individual
+      Play packet assertions and conditional exchanges are tracked in the wire
+      inventory.
 - [~] Full packet ID + shape coverage for all states: all 256 inventory rows
       match the official report, and all 69 serverbound play IDs have routes
       in the admitted 776 profile. No play route remains
