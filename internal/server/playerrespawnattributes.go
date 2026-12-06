@@ -8,6 +8,8 @@ func (s *Server) resetPlayerBodyAttributes(sess *Session) float32 {
 	sess.infiniteEffectAge, sess.infiniteEffectAgeSet = 0, false
 	sess.walkingSpeed = 0
 	sess.walkingSpeedSet = false
+	sess.flyingSpeed = 0
+	sess.flyingSpeedSet = false
 	sess.effMu.Lock()
 	sess.effects = nil
 	sess.effMu.Unlock()

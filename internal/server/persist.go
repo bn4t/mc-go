@@ -20,6 +20,7 @@ import (
 
 type playerPersist struct {
 	WalkSpeed  *playerAttributeJSONNumber `json:"walk_speed,omitempty"`
+	FlySpeed   *playerAttributeJSONNumber `json:"fly_speed,omitempty"`
 	Effects    []playerEffectPersist      `json:"effects,omitempty"`
 	Attributes []playerAttributePersist   `json:"attributes,omitempty"`
 	Inv        [slotCount]ItemStack       `json:"inv"`
@@ -153,6 +154,8 @@ func snapshotPlayer(sess *Session) playerPersist {
 	sess.invMu.RUnlock()
 	walkSpeed := playerAttributeJSONNumber(sess.playerWalkingSpeed())
 	p.WalkSpeed = &walkSpeed
+	flySpeed := playerAttributeJSONNumber(sess.playerFlyingSpeed())
+	p.FlySpeed = &flySpeed
 	p.Attributes = snapshotPlayerAttributes(sess)
 	p.Effects = snapshotPlayerEffects(sess)
 	p.XPTotal = sess.xpTotal
@@ -441,6 +444,9 @@ func (s *Server) applySavedPlayer(sess *Session) {
 	sess.invMu.Unlock()
 	if p.WalkSpeed != nil {
 		sess.walkingSpeed, sess.walkingSpeedSet = p.savedWalkingSpeed(), true
+	}
+	if p.FlySpeed != nil {
+		sess.flyingSpeed, sess.flyingSpeedSet = p.savedFlyingSpeed(), true
 	}
 	s.restoreSavedPlayerEffects(sess, p.Effects)
 	sess.seenCredits = p.SeenCredits

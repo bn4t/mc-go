@@ -2359,7 +2359,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		"walkSpeed":    sess.playerWalkingSpeed(),
 		"mayBuild":     nbtBool(gm <= 1),
 		"flying":       nbtBool(sess.flying),
-		"flySpeed":     float32(0.05),
+		"flySpeed":     sess.playerFlyingSpeed(),
 	}
 	m["warden_spawn_tracker"] = map[string]any{
 		"warning_level":            int32(0),

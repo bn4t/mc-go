@@ -763,7 +763,7 @@ const abilityFlagsCreative = 0x01 | 0x04 | 0x08
 // adventure-to-spectator /gamemode switch, which answers flags 0x07.
 const abilityFlagsSpectator = 0x01 | 0x02 | 0x04
 
-// sendAbilities syncs the game mode's ability flags and default speeds.
+// sendAbilities syncs the game mode's ability flags and player speeds.
 // The mode is the player's own, not the server default: /gamemode
 // resends this on every switch. Per-mode flags measured off those
 // switches: creative 0x0D (plus the flying bit while airborne),
@@ -781,7 +781,7 @@ func (s *Server) sendAbilities(sess *Session) error {
 	}
 	var b protocol.Buffer
 	b.Byte(flags)
-	b.Float(0.05)
+	b.Float(sess.playerFlyingSpeed())
 	b.Float(sess.playerWalkingSpeed())
 	return sess.write(sess.ids().PlayAbilitiesCB, b.Bytes())
 }

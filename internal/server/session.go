@@ -30,6 +30,8 @@ type Session struct {
 	retiredEffects    []playerEffectPersist
 	walkingSpeed      float32
 	walkingSpeedSet   bool
+	flyingSpeed       float32
+	flyingSpeedSet    bool
 	conn              net.Conn
 	pr                *protocol.Reader
 	pw                *protocol.Writer

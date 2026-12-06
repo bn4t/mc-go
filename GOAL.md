@@ -21715,3 +21715,9 @@ The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** identical native resource-pack offers in Configuration `0x09` and Play `0x51`. Removing all packs emitted the single byte `00` in Configuration `0x08` and Play `0x50`.
 - **Implemented** `PushClientResourcePack` to deliver a live offer in either phase using the existing offer codec and Configuration Finish gate.
 - **Pinned** both offer and removal bodies and all eight Play resource-pack status values in `TestClientResourcePackLifecycleWireParity`. The UUID-selected removal, initial offers, unsolicited response and required-pack refusal regressions passed. The inventory now has 104 checked and 152 partial rows.
+
+## Slice — 26.2 Player Abilities speed fields (2026-12-06)
+
+- **Measured** the official server reading flight speed `0.125` and walk speed `0.3` from native player data. Play `0x40` carried those floats on join and across creative, spectator and survival transitions. The first post-death packet carried constructor speeds `0.05` and `0.1`.
+- **Implemented** loading, saving and publishing the player's flight speed with the existing walking speed. Both return to the measured defaults on death respawn.
+- **Pinned** the complete bodies, mode flags, mc-go save output and respawn in `TestPlayerAbilitySpeedsWireParity`. The flight-toggle and player respawn attribute lifecycle comparisons passed. The inventory now has 105 checked and 151 partial rows.
