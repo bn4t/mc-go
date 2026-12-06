@@ -75,6 +75,65 @@ func TestAwardStatisticsWireParity(t *testing.T) {
 	}
 }
 
+func TestPlayerInputJumpStatWireParity(t *testing.T) {
+	const name, awardStats = "JumpInputWire", 0x03
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			capturePlayCommand(t, peer, "setblock 0 69 0 stone")
+			capturePlayCommand(t, peer, "tp @s 0.5 70 0.5", server.IDPlaySyncPos)
+			if err := peer.Move(.5, 70, .5, 0, 0, true); err != nil {
+				t.Fatal(err)
+			}
+			jump, _ := server.CustomStatID("jump")
+			check := func(want int32) {
+				t.Helper()
+				sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{1})
+				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+				defer cancel()
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == awardStats || p.ID == server.IDPlayDisconnect
+				})
+				if err != nil || p.ID != awardStats {
+					t.Fatalf("statistics request yielded packet %#x, error %v", p.ID, err)
+				}
+				r := protocol.NewPacketReader(p.Data)
+				n, err := r.VarInt()
+				if err != nil || n < 0 || n > 1024 {
+					t.Fatalf("invalid statistics count %d, error %v, body %x", n, err, p.Data)
+				}
+				var rows, value int32
+				for range n {
+					category, categoryErr := r.VarInt()
+					id, idErr := r.VarInt()
+					count, countErr := r.VarInt()
+					if categoryErr != nil || idErr != nil || countErr != nil {
+						t.Fatalf("truncated statistics row in %x", p.Data)
+					}
+					if category == 8 && id == jump {
+						rows++
+						value = count
+					}
+				}
+				if r.Remaining() != 0 || (want == 0 && rows != 0) || (want != 0 && (rows != 1 || value != want)) {
+					t.Fatalf("jump statistics got %d rows with value %d and %d trailing bytes, want value %d", rows, value, r.Remaining(), want)
+				}
+			}
+			check(0)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0x90})
+			check(0)
+			if err := peer.Move(.5, 70.42, .5, 0, 0, false); err != nil {
+				t.Fatal(err)
+			}
+			check(1)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0})
+			check(0)
+		})
+	}
+}
+
 // drainStats reads until the Award Statistics packet arrives, keeping
 // the connection alive (keepalives echoed, teleports confirmed) and
 // reporting the last SyncPos position it saw.

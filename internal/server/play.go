@@ -391,10 +391,17 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	sess.lastMoveAt = at
 	// handleMovePlayer's jump check: the server-side onGround flag was
 	// up, the packet reports airborne, and the move rose — that's the
-	// client's jump, so jumpFromGround banks the jump stat. Motion
-	// stays client-driven; only the counter applies.
+	// client's jump, so jumpFromGround banks its stat and exhaustion.
+	// Motion stays client-driven.
 	if og && !onGround && y > oy {
 		sess.addCustomStat("jump", 1)
+		if mode := sess.mode(); sess.ver.Protocol == ProtocolVersion && (mode == GameModeSurvival || mode == GameModeAdventure) {
+			if sess.sprinting {
+				sess.addExhaustion(0.2)
+			} else {
+				sess.addExhaustion(0.05)
+			}
+		}
 	}
 	// Sneaking drops step emissions at the source (getMovementEmission
 	// is NONE), but checkFallDamage posts HIT_GROUND unconditionally on

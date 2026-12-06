@@ -765,7 +765,7 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	}
 	// Vanilla reads only the shift flag here; sprinting stays
 	// player_command-driven.
-	if jump && !sess.jumping {
+	if sess.ver.Protocol != ProtocolVersion && jump && !sess.jumping {
 		_, _, _, _, _, onGround := sess.Pos()
 		if onGround && !sess.flying {
 			sess.addCustomStat("jump", 1)

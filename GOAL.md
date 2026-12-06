@@ -22089,3 +22089,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Tag removal suggesting the union of the selected targets' tags, with case-insensitive word matching. Bossbar Get, Set and Remove suggested live identifiers and matched both qualified and unqualified paths.
 - **Implemented** both server-provided completions with the operator permission gate and the existing command replacement range.
 - **Pinned** packet bodies, permission visibility and updates after removal in `TestTagAndBossBarSuggestionWireParity`. The general, Trigger, Tick and Time suggestions and Recipe command comparisons passed alongside it.
+
+## Slice — Player Input and jump statistics (2026-12-06)
+
+- **Measured** the official server recording no jump when the client sent a jump key edge with the unused high bit set. An accepted upward airborne Move from grounded support recorded exactly one jump.
+- **Implemented** movement-owned jump accounting for 26.2, including the official survival and adventure exhaustion values for a normal or sprinting jump.
+- **Pinned** the dirty statistic rows in `TestPlayerInputJumpStatWireParity`. The statistics, sneak pose, passengers and hunger-sprint regressions passed on the same source snapshot.
