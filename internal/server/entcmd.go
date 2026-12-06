@@ -292,11 +292,14 @@ func (s *Server) runRideDismount(rider *dataEntity) reply {
 		}
 	}
 	veh.Passengers = append([]int32(nil), keep...)
+	if rider.sess != nil {
+		rider.sess.riding.Store(0)
+		s.sendRiddenMobEffects(rider.sess, veh, true)
+	}
 	s.broadcastSetPassengers(veh)
 	// The rider's client snaps back to a real position once it stops
 	// riding; vanilla teleports it to the vehicle's spot.
 	if rider.sess != nil {
-		rider.sess.riding.Store(0)
 		x, y, z, yaw, pitch, _ := rider.sess.Pos()
 		x, y, z = veh.X, veh.Y, veh.Z
 		s.teleportPlayerRot(rider.sess.getName(), x, y, z, yaw, pitch)
@@ -352,6 +355,7 @@ func (s *Server) runRideMount(sender *Session, rider *dataEntity, vehTok string)
 		// ride stats from the seat, not the pre-mount position.
 		sx, sy, sz := playerSeatPos(vehEnt, rider.sess.entityID.Load(), rider.sess.collisionScale)
 		s.teleportPlayerRot(rider.sess.getName(), sx, sy, sz, yaw, pitch)
+		s.sendRiddenMobEffects(rider.sess, vehEnt, false)
 	}
 	s.broadcastSetPassengers(vehEnt)
 	return opsEchoReply(translatable("commands.ride.mount.success",

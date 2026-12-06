@@ -408,11 +408,17 @@ func (s *Server) mobGiveEffectFlags(e *Entity, id, amplifier, ticks int32, flags
 			changed := potionMergeFlags(&prev, flags, false, amplifier, ticks, now)
 			e.Effects[id] = prev
 			e.MetaDirty = e.MetaDirty || changed
+			if changed {
+				s.sendMobEffectToRiders(e, id, prev, false)
+			}
 			return changed
 		default:
 			changed := potionMergeFlags(&prev, flags, false, amplifier, ticks, now)
 			e.Effects[id] = prev
 			e.MetaDirty = e.MetaDirty || changed
+			if changed {
+				s.sendMobEffectToRiders(e, id, prev, false)
+			}
 			return changed
 		}
 	}
@@ -423,6 +429,7 @@ func (s *Server) mobGiveEffectFlags(e *Entity, id, amplifier, ticks int32, flags
 	// the attribute-modifier resend on the next sendChanges.
 	e.MetaDirty = true
 	e.AttrDirty = true
+	s.sendMobEffectToRiders(e, id, newInst, false)
 	return true
 }
 
@@ -475,12 +482,12 @@ func mobHasLiveEffect(e *Entity, id int32, now int64) bool {
 }
 
 // mobClearAllEffects is LivingEntity.removeAllEffects for world
-// entities; the removal surfaces on the next sendChanges metadata and
-// attribute resend, not on remove_mob_effect (vanilla sends that packet
-// to passengers only).
+// entities. Riders receive direct removals. Other trackers receive the
+// resulting metadata and attributes on the next entity update.
 func (s *Server) mobClearAllEffects(e *Entity) {
-	for id := range e.Effects {
+	for id, inst := range e.Effects {
 		removeNPCMovementEffectAttribute(e, id)
+		s.sendMobEffectToRiders(e, id, inst, true)
 	}
 	e.Effects = nil
 	e.MetaDirty = true
@@ -489,8 +496,9 @@ func (s *Server) mobClearAllEffects(e *Entity) {
 
 // mobClearEffect removes one live instance the same way.
 func (s *Server) mobClearEffect(e *Entity, id int32) {
-	if _, present := e.Effects[id]; present {
+	if inst, present := e.Effects[id]; present {
 		removeNPCMovementEffectAttribute(e, id)
+		s.sendMobEffectToRiders(e, id, inst, true)
 	}
 	delete(e.Effects, id)
 	e.MetaDirty = true
@@ -534,10 +542,7 @@ func (s *Server) finishRemovedMobEffect(sess *Session, id int32) {
 		sess.levitationStart = nil
 	}
 	s.removePlayerEffectAttributes(sess, id)
-	var b protocol.Buffer
-	b.VarInt(sess.entityID.Load())
-	b.VarInt(id)
-	body := b.Bytes()
+	body := mobEffectRemoveBody(sess.entityID.Load(), id)
 	_ = sess.writeMobEffect776(body, true)
 	s.broadcastMobEffect776(sess.dimName(), sess, body, true)
 	s.fireEffectsChanged(sess)
@@ -568,23 +573,22 @@ func mobEffectFlags(hideParticles bool) byte {
 // sendMobEffectUpdate emits one Update Mob Effect for the live
 // instance of id — used on give and on the hidden-effect downgrade.
 func (s *Server) sendMobEffectUpdate(sess *Session, id int32, e mobEffectInst) {
-	var b protocol.Buffer
-	b.VarInt(sess.entityID.Load())
-	b.VarInt(id)
-	b.VarInt(e.amplifier)
-	remaining := e.expiry - sess.effectNow()
-	if e.expiry < 0 {
-		remaining = -1
-	}
-	b.VarInt(int32(remaining))
+	s.sendMobEffectUpdateFlags(sess, id, e.amplifier, e.wireRemaining(sess.effectNow()), e.wireFlags())
+}
+
+func (e mobEffectInst) wireFlags() byte {
 	flags := e.flags
 	if flags == 0 && !e.flagsSet {
 		flags = mobEffectFlags(e.hide)
 	}
-	b.Byte(flags)
-	body := b.Bytes()
-	_ = sess.writeMobEffect776(body, false)
-	s.broadcastMobEffect776(sess.dimName(), sess, body, false)
+	return flags
+}
+
+func (e mobEffectInst) wireRemaining(now int64) int32 {
+	if e.expiry < 0 {
+		return -1
+	}
+	return int32(e.expiry - now)
 }
 
 // mobEffectTickStep expires active effects on the game clock and emits
@@ -686,9 +690,8 @@ func (s *Server) mobEffectTickStep() {
 	if !s.clock.isFrozen() {
 		s.playerEffectTickStep()
 	}
-	// The world-entity arm of LivingEntity.tickEffects: the same
-	// expiry/downgrade pass on e.Effects, remove_mob_effect /
-	// update_mob_effect out to trackers instead of the session write.
+	// World-entity expiry and downgrades send effect packets to riders.
+	// Other trackers receive the resulting metadata and attributes.
 	// applyEffectTick hooks run first — the same periodic rates as
 	// the session arm (poison 25, wither 40, regen 50 >>amplifier).
 	cloudType, cloudOK := EntityTypeID("area_effect_cloud")
@@ -720,9 +723,11 @@ func (s *Server) mobEffectTickStep() {
 				if inst.hidden != nil {
 					ep.Effects[id] = *inst.hidden
 					setNPCMovementEffectAttribute(ep, id, *inst.hidden)
+					s.sendMobEffectToRiders(ep, id, *inst.hidden, false)
 				} else {
 					removeNPCMovementEffectAttribute(ep, id)
 					delete(ep.Effects, id)
+					s.sendMobEffectToRiders(ep, id, inst, true)
 				}
 				changed = true
 			}
@@ -834,15 +839,53 @@ func (s *Server) badOmenTick(sess *Session, inst mobEffectInst) {
 // byte spelled out — ServerPlayer.onEffectUpdated always sends the
 // no-blend form, which is what the extra raid-omen frame is.
 func (s *Server) sendMobEffectUpdateFlags(sess *Session, id, amplifier, duration int32, flags byte) {
+	body := mobEffectUpdateBody(sess.entityID.Load(), id, amplifier, duration, flags)
+	_ = sess.writeMobEffect776(body, false)
+	s.broadcastMobEffect776(sess.dimName(), sess, body, false)
+}
+
+func mobEffectUpdateBody(entity, id, amplifier, duration int32, flags byte) []byte {
 	var b protocol.Buffer
-	b.VarInt(sess.entityID.Load())
+	b.VarInt(entity)
 	b.VarInt(id)
 	b.VarInt(amplifier)
 	b.VarInt(duration)
 	b.Byte(flags)
-	body := b.Bytes()
+	return b.Bytes()
+}
+
+func mobEffectRemoveBody(entity, id int32) []byte {
+	var b protocol.Buffer
+	b.VarInt(entity)
+	b.VarInt(id)
+	return b.Bytes()
+}
+
+func (s *Server) writeVehicleEffect(sess *Session, vehicle *Entity, id int32, effect mobEffectInst, remove bool) {
+	if remove {
+		_ = sess.writeMobEffect776(mobEffectRemoveBody(vehicle.ID, id), true)
+		return
+	}
+	body := mobEffectUpdateBody(vehicle.ID, id, effect.amplifier, effect.wireRemaining(s.clock.count), effect.wireFlags()&^0x08)
 	_ = sess.writeMobEffect776(body, false)
-	s.broadcastMobEffect776(sess.dimName(), sess, body, false)
+}
+
+func (s *Server) sendMobEffectToRiders(vehicle *Entity, id int32, effect mobEffectInst, remove bool) {
+	for _, rider := range vehicle.Passengers {
+		sess := s.sessionByEntityID(rider)
+		if sess != nil && sess.ver.Protocol == ProtocolVersion && sess.riding.Load() == vehicle.ID && sess.state.Load() == StatePlay {
+			s.writeVehicleEffect(sess, vehicle, id, effect, remove)
+		}
+	}
+}
+
+func (s *Server) sendRiddenMobEffects(sess *Session, vehicle *Entity, remove bool) {
+	if sess.ver.Protocol != ProtocolVersion || !vehicle.Living || sess.state.Load() != StatePlay {
+		return
+	}
+	for id, effect := range vehicle.Effects {
+		s.writeVehicleEffect(sess, vehicle, id, effect, remove)
+	}
 }
 
 // A 776 client receives another player's effect packets only while riding

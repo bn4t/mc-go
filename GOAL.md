@@ -22105,3 +22105,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** the red team sidebar using display slot 15 for assignment and clearing. Whole-holder resets carried an absent objective flag, and specific resets carried the objective string.
 - **Pinned** both endings without trailing bytes in `TestScoreboardTrackingParity`. The late-join ordering and number-format comparisons passed on the same snapshot.
+
+## Slice — mounted effect packets (2026-12-06)
+
+- **Measured** the official server sending the mounted mob's existing effects to its rider, without the owner blend flag. Updates while riding kept that form. Explicit removal, timed expiry and dismount sent the source ID and effect ID to the rider alone.
+- **Implemented** effect snapshots at mount, rider updates and cleanup when the rider dismounts or an effect expires.
+- **Pinned** the exact finite and infinite duration bodies, rider receipts, and observer silence in `TestMountedEffectWireParity`. Mount teleport, minecart dismount and player effect comparisons passed on the implementation. Forced removal of the vehicle remains under review.
