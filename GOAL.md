@@ -21326,3 +21326,9 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Measured** vanilla spawning item entities for slots -1 and -2 and sending the submitted stack in entity metadata. Empty, oversized and survival-mode requests produced no item. The official listener charges 20 units per admitted negative-slot request, rejects at 1480 units and decays one unit per player tick.
 - **Implemented** negative-slot handling and the per-Play-session rate limit. Creative drops reuse the existing thrown-item path and its drop statistics.
 - **Pinned** the item spawn and exact stack metadata, negative-slot admission, count limit and creative gate with `TestCreativeDropWireParity` against both servers. `TestCreativeSlotFramingWireParity` and the local survival drop and pickup regression also passed.
+
+## Slice — 26.2 chunk biome updates and late joins (2026-12-06)
+
+- **Measured** vanilla sending one Chunks Biomes packet after an edit. Each entry carries a signed packed column position and length-prefixed biome palettes for all sections. An edit across a column boundary sends both entries, and a replacement filter that matches no cells still refreshes the requested column.
+- **Implemented** 26.2 biome updates for viewers that already received the affected columns. Pending and later full chunk snapshots use the edited palettes. Filtered edits resolve the existing cell biome and report the matched count. Snapshot budgeting includes the detached biome array.
+- **Pinned** all biome cells in single-column, filtered and cross-column packets and the later join with `TestChunkBiomeUpdateWireParity`. The world command, local-coordinate fill, chunk pipeline and historical chunk encoding regressions passed. The full default Go suite passed on archived `d8d4222`.

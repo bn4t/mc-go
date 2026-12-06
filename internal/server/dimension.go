@@ -54,9 +54,8 @@ type dimension struct {
 	skylight   bool
 	biome      string
 	// biomes overrides the dimension's single biome at quart
-	// granularity (4x4x4 cells), written by /fillbiome — chunk encode
-	// still ships the base palette; gameplay reads go through
-	// s.biomeAt.
+	// granularity (4x4x4 cells), written by /fillbiome and read by
+	// gameplay and 26.2 chunk packet encoding.
 	biomes   map[[3]int]string
 	biomesMu sync.RWMutex
 	// biomesRev counts writes to biomes (under biomesMu) so derived

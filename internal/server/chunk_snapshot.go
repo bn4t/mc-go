@@ -38,10 +38,10 @@ type chunkSnapshotBlockEntity struct {
 }
 
 // chunkSnapshotUpperBound reserves snapshot memory before allocating block and
-// light arrays. Runtime block IDs are uint32; light has at most one 2048-byte
-// sky and block array per section. Metadata/NBT are copied, never borrowed.
+// light arrays. Runtime block IDs are uint32. Each section can retain 64
+// biome IDs and 2048 bytes each of sky and block light. Metadata/NBT are copied.
 func chunkSnapshotUpperBound(d *dimension, blockEntities []clientBlockEntity) int64 {
-	n := int64(d.height)*256*4 + int64(d.sections()+2)*4096 + 512
+	n := int64(d.height)*256*4 + int64(d.sections()+2)*4096 + int64(d.sections())*64*4 + 512
 	for _, be := range blockEntities {
 		n += int64(len(be.nbt)) + 128
 	}
@@ -73,26 +73,9 @@ func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []cli
 		}
 		snapshot.bedStates = legacyBedStates()
 	}
-	snapshot.biome = profile.registryEntryID("minecraft:worldgen/biome", d.biome)
-	if snapshot.biome < 0 {
-		snapshot.projectionErr = fmt.Errorf("Java protocol %d has no biome %q", profile.version.Protocol, d.biome)
+	snapshot.biome, snapshot.biomes, snapshot.projectionErr = captureChunkBiomes(d, cx, cz, profile)
+	if snapshot.projectionErr != nil {
 		return snapshot
-	}
-	if cells := d.w.ChunkBiomes(cx, cz); len(cells) > 0 {
-		snapshot.biomes = make([]int32, len(cells))
-		ids := map[string]int32{}
-		for i, name := range cells {
-			id, ok := ids[name]
-			if !ok {
-				id = profile.registryEntryID("minecraft:worldgen/biome", name)
-				if id < 0 {
-					snapshot.projectionErr = fmt.Errorf("Java protocol %d has no biome %q", profile.version.Protocol, name)
-					return snapshot
-				}
-				ids[name] = id
-			}
-			snapshot.biomes[i] = id
-		}
 	}
 	snapshot.blockEntities = make([]chunkSnapshotBlockEntity, len(blockEntities))
 	for i, be := range blockEntities {
@@ -122,7 +105,7 @@ func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []cli
 // The small struct/slice headers are conservatively included in the fixed and
 // per-entry allowances, shared immutable mapping tables are not job-owned.
 func (snapshot *chunkSnapshot) retainedBytes() int64 {
-	n := int64(len(snapshot.states))*4 + int64(cap(snapshot.light)) + 256
+	n := int64(len(snapshot.states))*4 + int64(cap(snapshot.light)) + int64(cap(snapshot.biomes))*4 + 256
 	for _, be := range snapshot.blockEntities {
 		n += int64(cap(be.nbt)) + 128
 	}
@@ -158,10 +141,6 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 	}
 	var data protocol.Buffer
 	vals := make([]int32, 4096)
-	biomes := make([]int32, 64)
-	for i := range biomes {
-		biomes[i] = snapshot.biome
-	}
 	for sy := 0; sy < snapshot.height/16; sy++ {
 		var blockCount, fluidCount int16
 		for i, block := range snapshot.states[sy*4096 : (sy+1)*4096] {
@@ -185,11 +164,7 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 		data.Short(blockCount)
 		data.Short(fluidCount)
 		encodePalettedContainer(&data, vals, 4096, 4)
-		if snapshot.biomes != nil && len(snapshot.biomes) >= (sy+1)*64 {
-			encodePalettedContainer(&data, snapshot.biomes[sy*64:(sy+1)*64], 64, 1)
-		} else {
-			encodePalettedContainer(&data, biomes, 64, 1)
-		}
+		writeChunkBiomeSection(&data, snapshot.biome, snapshot.biomes, sy)
 	}
 	b.VarInt(int32(data.Len()))
 	b.Raw(data.Bytes())

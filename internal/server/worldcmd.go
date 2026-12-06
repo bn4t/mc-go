@@ -304,17 +304,8 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 		return componentReply(commandError("commands.fillbiome.toobig",
 			int32(limit), vol))
 	}
-	current := ""
-	if d != nil {
-		current = strings.TrimPrefix(d.w.Biome(), "minecraft:")
-	}
 	n := int64(0)
-	if filter == "" || filter == current {
-		n = vol
-	}
 	if d != nil {
-		// Store the quart overrides gameplay reads through biomeAt;
-		// the chunk palette still ships the base biome.
 		d.biomesMu.Lock()
 		d.biomesRev++
 		if d.biomes == nil {
@@ -324,17 +315,22 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 			for qy := lo[1] / 4; qy <= hi[1]/4; qy++ {
 				for qz := lo[2] / 4; qz <= hi[2]/4; qz++ {
 					key := [3]int{qx, qy, qz}
-					eff := current
-					if prev, has := d.biomes[key]; has {
-						eff = strings.TrimPrefix(prev, "minecraft:")
+					if filter != "" {
+						effective, edited := d.biomes[key]
+						if !edited {
+							effective = d.w.BiomeAt(qx*4, qy*4, qz*4)
+						}
+						if strings.TrimPrefix(effective, "minecraft:") != filter {
+							continue
+						}
 					}
-					if filter == "" || eff == filter {
-						d.biomes[key] = "minecraft:" + biome
-					}
+					d.biomes[key] = "minecraft:" + biome
+					n++
 				}
 			}
 		}
 		d.biomesMu.Unlock()
+		s.sendChunkBiomeUpdates(d, lo, hi)
 	}
 	return opsEchoReply(translatable("commands.fillbiome.success.count",
 		int32(n), int32(lo[0]), int32(lo[1]), int32(lo[2]),
