@@ -42,6 +42,37 @@ func readConfigIdentifier(t *testing.T, r *bytes.Reader) string {
 	return id
 }
 
+func readRegistryTags(t *testing.T, r *bytes.Reader) map[string]map[string][]int32 {
+	t.Helper()
+	count := readConfigListCount(t, r)
+	registries := make(map[string]map[string][]int32, count)
+	for range count {
+		registry := readConfigIdentifier(t, r)
+		if _, exists := registries[registry]; exists {
+			t.Fatalf("duplicate tag registry %s", registry)
+		}
+		tagCount := readConfigListCount(t, r)
+		tags := make(map[string][]int32, tagCount)
+		for range tagCount {
+			name := readConfigIdentifier(t, r)
+			if _, exists := tags[name]; exists {
+				t.Fatalf("duplicate tag %s in %s", name, registry)
+			}
+			ids := make([]int32, readConfigListCount(t, r))
+			for i := range ids {
+				id, err := protocol.ReadVarInt(r)
+				if err != nil || id < 0 {
+					t.Fatalf("tag %s %s member %d: %v", registry, name, id, err)
+				}
+				ids[i] = id
+			}
+			tags[name] = ids
+		}
+		registries[registry] = tags
+	}
+	return registries
+}
+
 func collectConfigCatalog(t *testing.T, addr string, knownCore bool) configCatalog {
 	t.Helper()
 	conn, pr, pw := loginStart(t, addr, "ConfigCatalog")
@@ -114,32 +145,7 @@ func collectConfigCatalog(t *testing.T, addr string, knownCore bool) configCatal
 			if len(result.registries) == 0 || result.tags != nil {
 				t.Fatal("invalid Configuration tags ordering")
 			}
-			count := readConfigListCount(t, r)
-			result.tags = make(map[string]map[string][]int32, count)
-			for range count {
-				registry := readConfigIdentifier(t, r)
-				if _, exists := result.tags[registry]; exists {
-					t.Fatalf("duplicate tag registry %s", registry)
-				}
-				tagCount := readConfigListCount(t, r)
-				tags := make(map[string][]int32, tagCount)
-				for range tagCount {
-					name := readConfigIdentifier(t, r)
-					if _, exists := tags[name]; exists {
-						t.Fatalf("duplicate tag %s in %s", name, registry)
-					}
-					ids := make([]int32, readConfigListCount(t, r))
-					for i := range ids {
-						id, err := protocol.ReadVarInt(r)
-						if err != nil || id < 0 {
-							t.Fatalf("tag %s %s member %d: %v", registry, name, id, err)
-						}
-						ids[i] = id
-					}
-					tags[name] = ids
-				}
-				result.tags[registry] = tags
-			}
+			result.tags = readRegistryTags(t, r)
 		case server.IDConfigFinish:
 			if r.Len() != 0 || len(result.flags) == 0 || len(result.registries) == 0 || len(result.tags) == 0 {
 				t.Fatalf("incomplete Configuration catalog, finish=%x, flags=%v, registries=%d, tag domains=%d", p.Data, result.flags, len(result.registries), len(result.tags))

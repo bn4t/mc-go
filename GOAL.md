@@ -21222,3 +21222,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the objective, display-slot, score and reset packet streams on both servers. The comparison covered displayed and hidden objectives, global and objective-specific resets, and the initial snapshot for a newly joined viewer.
 - **Implemented** scoped wire-inventory evidence for the four clientbound scoreboard packets.
 - **Pinned** tracking and reset order with `TestScoreboardTrackingParity`, exact late-join packet bodies with `TestScoreboardLateJoinParity`, and the default objective components with the local `TestScoreboardPackets` check.
+
+## Slice — 26.2 Play reload tag delivery (2026-12-06)
+
+- **Measured** vanilla sending the default registry tag catalog to the admitted player during reload. A connection awaiting Login acknowledgement and one awaiting a Configuration Known Packs reply continued through their normal packet sequences. The baseline mc-go run leaked three Play packets ahead of the Login connection's Configuration burst.
+- **Implemented** a Play-state guard for the reload tag, recipe and book-settings broadcasts.
+- **Pinned** the exact decoded default tag identifiers and numeric members, plus the parked Login and Configuration connections, with `TestPlayReloadTagsWireParity`. `TestConfigurationCatalogWireParity` also passed for both core-pack selections.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

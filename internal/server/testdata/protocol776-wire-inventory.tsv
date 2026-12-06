@@ -248,7 +248,7 @@ play	clientbound	minecraft:update_advancements	0x82	partial	tests/blackbox/invad
 play	clientbound	minecraft:update_attributes	0x83	partial	tests/blackbox/spawnstate_test.go#TestRejoinAttributesParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Join attribute shape and rejoin modifiers
 play	clientbound	minecraft:update_mob_effect	0x84	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity	Effect flags for updates and amplifier and duration after totem use
 play	clientbound	minecraft:update_recipes	0x85	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe body with normalized unordered sets
-play	clientbound	minecraft:update_tags	0x86	open		
+play	clientbound	minecraft:update_tags	0x86	partial	tests/blackbox/play_reload_tags_wire_test.go#TestPlayReloadTagsWireParity	Default registry tags on reload with Login and Configuration isolation
 play	clientbound	minecraft:projectile_power	0x87	open		
 play	clientbound	minecraft:custom_report_details	0x88	open		
 play	clientbound	minecraft:server_links	0x89	open		

@@ -154,7 +154,7 @@ func (s *Server) runReloadCmd(player string, args []string) reply {
 	// Resource apply invalidates positive and negative template lookups.
 	s.structureTemplates = nil
 	s.sessions.Range(func(_, v any) bool {
-		if sess, ok := v.(*Session); ok {
+		if sess, ok := v.(*Session); ok && sess.state.Load() == StatePlay {
 			_ = sess.write(sess.ids().PlayUpdateTags, reloadTagsBody)
 			_ = sess.write(sess.ids().PlayUpdateRecipes, reloadRecipesBody)
 			_ = s.sendRecipeBookSettings(sess)
