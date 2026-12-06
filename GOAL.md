@@ -22151,3 +22151,7 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the unmodified 26.2 client against `39f829a` at compression threshold zero. It received 29 registry packets and 49 initial chunk columns, sent 34 chunk acknowledgements and Player Loaded, answered six keep-alives, opened and cleared the inline dialog and displayed both command replies. The client reported no packet decode errors. The launcher allowed additional startup time for the rendered client.
 - **Verified** all eight portable protocol 776 scenarios against the packaged server built from `8b208b8`, with compression threshold zero and an explicit loopback address.
+
+## Verification — sign editor readiness (2026-12-06)
+
+- **Pinned** the existing sign editor lock comparison with Play readiness before its first requested teleport and an actual Open Sign Editor receipt for its first successful interaction. The complete lock, release, distance and disconnect replay passed against both servers.

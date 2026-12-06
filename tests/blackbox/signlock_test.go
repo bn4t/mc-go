@@ -42,11 +42,17 @@ type lockRun struct {
 // step marks the packet stream, runs one action, and records everything
 // the server said in answer - "none" when it said nothing, which is the
 // answer a refused use gets.
-func (r *lockRun) step(label string, act func()) []string {
+func (r *lockRun) step(label string, act func(), receipt ...string) []string {
 	mark := r.sink.mark()
 	act()
 	time.Sleep(550 * time.Millisecond)
 	events := r.sink.since(mark)
+	if len(receipt) != 0 {
+		for deadline := time.Now().Add(5 * time.Second); !sawStep(events, "", receipt[0]) && time.Now().Before(deadline); {
+			time.Sleep(25 * time.Millisecond)
+			events = r.sink.since(mark)
+		}
+	}
 	if len(events) == 0 {
 		events = []string{"none"}
 	}
@@ -82,7 +88,7 @@ func (r *lockRun) tp(x, y, z float64) func() {
 func signLockJoin(t *testing.T, tag, addr, name string, at [3]int) *lockRun {
 	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
-	_ = c.SetDeadline(time.Time{})
+	awaitPlayReadyBlackbox(t, tag+"/"+name, c, pr, pw)
 	r := &lockRun{t: t, tag: tag, name: name, c: c, sink: newSignSink(pr, pw), pw: pw}
 	r.step("join and walk up to the sign", r.tp(float64(at[0])+0.5, float64(at[1]), float64(at[2])+3.5))
 	return r
@@ -133,7 +139,7 @@ func signLockSteps(t *testing.T, tag, addr, name string) (a, b, c []string) {
 	defer rc.c.Close()
 
 	// 1. A opens the sign's editor and keeps it open.
-	ra.step("A uses the sign, empty hand", ra.use(lockSign))
+	ra.step("A uses the sign, empty hand", ra.use(lockSign), "editor(8,-60,0) side=front")
 	// 2. B, standing at the same sign, gets nothing at all - not even the
 	//    block entity data an empty hand could bring.
 	rb.step("B uses the sign A is editing, empty hand", rb.use(lockSign))
