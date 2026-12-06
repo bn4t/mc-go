@@ -31,17 +31,16 @@ func drainToQuietBlackbox(t *testing.T, c interface{ SetReadDeadline(time.Time) 
 	}
 }
 
-// syncClickState returns a window's live container state: it sends a
-// stale click, which both vanilla and mc-go ignore, answering with a
-// full resync that carries the current state id.
+// syncClickState uses a stale, non-mutating click to request the
+// full snapshot carrying a window's current state ID.
 func syncClickState(t *testing.T, pr *protocol.Reader, pw *protocol.Writer, win int32) int32 {
 	t.Helper()
 	var b protocol.Buffer
 	b.VarInt(win)
 	b.VarInt(-1) // stale by construction
-	b.Short(0)
+	b.Short(-999)
 	b.Byte(0)
-	b.VarInt(0)
+	b.VarInt(3) // clone mode without a slot or middle button
 	b.VarInt(0)
 	b.VarInt(0)
 	if err := pw.WritePacket(server.IDPlayClickContainerSB, b.Bytes()); err != nil {
@@ -1756,9 +1755,16 @@ func TestCraftingPackets(t *testing.T) {
 	awaitPlayReadyBlackbox(t, "crafter", c, pr, pw)
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "give oak_log 1")
-
-	// The give bumped the window-0 state, so sync it before clicking.
+	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "item replace entity @s hotbar.0 with minecraft:oak_log")
+	for {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for hotbar assignment: %v", err)
+		}
+		if p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.item.entity.set.success.single" {
+			break
+		}
+	}
 	st := syncClickState(t, pr, pw, 0)
 	click := func(slot int16) {
 		t.Helper()
@@ -1775,7 +1781,7 @@ func TestCraftingPackets(t *testing.T) {
 		}
 		st++
 	}
-	// Give lands in hotbar slot 36; move it into the grid's top-left.
+	// Move the log from hotbar slot 36 to the grid's top-left.
 	click(36)
 	click(1)
 

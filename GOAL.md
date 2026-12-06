@@ -21256,3 +21256,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the selected hotbar slot on admission and after picking a matching block into an already populated slot. The Overworld spawn broadcast included the dimension, packed position, yaw and pitch. Repeating the exact command emitted no update, while a late join received the saved values.
 - **Implemented** exact scoped evidence for the two clientbound packets.
 - **Pinned** the admission, in-Play changes and late-join body with `TestPlayerJoinUpdatesWireParity` against vanilla and mc-go. The broader `TestEntCmdParity` run also passed after the rotation packet changes.
+
+## Slice — 26.2 crafting inventory receipt (2026-12-06)
+
+- **Measured** a timeout in `TestCraftingPackets` as the sole failure in the archived default Go suite at `a03181e`. The fixture sent crafting clicks without an inventory-assignment receipt.
+- **Implemented** an explicit hotbar assignment and success receipt before requesting the current menu state. The shared state probe uses a non-mutating stale click.
+- **Pinned** the existing 2×2 result, cursor and grid assertions and the 3×3 crafting-table assertions across three consecutive focused runs.
