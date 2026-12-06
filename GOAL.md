@@ -21543,3 +21543,9 @@ The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing 
 - **Measured** the bee subscription on an already tracked NoAI bee with signed hive and flower positions. The server sent both optional positions, zero travel ticks and an empty hive blacklist. Removing the flower position through `/data` produced a changed snapshot with the flower absent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** initial and changed snapshots for tracked bees with AI disabled. Entity save edits now reload the two positions so removing either field is visible on the wire. Live AI travel state, blacklists and other entity sources remain open.
 - **Pinned** both complete packet bodies in `TestDebugBeeValueWireParity` against both servers. `TestBeeNestDestroyedParity` passed in the same run. The 256-packet inventory now has 81 checked, 149 partial and 26 open rows.
+
+## Slice — structure editor placement receipt (2026-12-06)
+
+- **Measured** the resumed native sweep missing the author assertion after using the structure block item. The original fixture queued a teleport immediately before placement and checked the NBT before observing a block update.
+- **Implemented** an early confirmed teleport, an explicit clear target, a selected-item assertion and a Block Update receipt for the new structure block before querying its author.
+- **Pinned** the revised placement and existing editor assertions in `TestStructureBlockEditorParity` against both servers.
