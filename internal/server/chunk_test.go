@@ -308,16 +308,6 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 		t.Fatal("the jump streams nothing")
 	}
 	readMovementChunkCenter(t, next, 10, 0)
-	readMovementChunkBatchStart(t, next)
-	for i := 0; i < len(fresh); i++ {
-		ch, err := next()
-		if err != nil || ch.ID != IDPlayChunkData {
-			t.Fatalf("stream chunk %d = %#x, err %v", i, ch.ID, err)
-		}
-	}
-	if p, err := next(); err != nil || p.ID != IDPlayChunkBatchDone {
-		t.Fatalf("batch done = %#x, err %v", p.ID, err)
-	}
 	want := forgotColumns(2, 0, 0, 10, 0)
 	if len(want) == 0 {
 		t.Fatal("the jump forgets nothing")
@@ -335,6 +325,17 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 		if x != w[0] || z != w[1] {
 			t.Fatalf("forget %d = %d,%d want %d,%d", i, x, z, w[0], w[1])
 		}
+	}
+	tickMovementChunks(t, s, "Walker")
+	readMovementChunkBatchStart(t, next)
+	for i := 0; i < len(fresh); i++ {
+		ch, err := next()
+		if err != nil || ch.ID != IDPlayChunkData {
+			t.Fatalf("stream chunk %d = %#x, err %v", i, ch.ID, err)
+		}
+	}
+	if p, err := next(); err != nil || p.ID != IDPlayChunkBatchDone {
+		t.Fatalf("batch done = %#x, err %v", p.ID, err)
 	}
 }
 

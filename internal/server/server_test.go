@@ -568,6 +568,30 @@ func readMovementChunkBatchStart(t *testing.T, next func() (protocol.Packet, err
 	}
 }
 
+// Pipe-backed sessions have no connection tick loop. Advance one send tick
+// after the async movement window is committed and has columns to stream.
+func tickMovementChunks(t *testing.T, s *Server, name string) {
+	t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+		if session := s.findSessionByName(name); session != nil {
+			var ready bool
+			s.simulationAction(func() {
+				session.sentMu.Lock()
+				ready = session.livePreparation == nil && len(session.pending) != 0
+				session.sentMu.Unlock()
+				if ready {
+					s.chunkTickStep()
+				}
+			})
+			if ready {
+				return
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s movement window never became ready to stream", name)
+}
+
 func TestMovementUpdatesPos(t *testing.T) {
 	s := New("unused")
 	c, pr, pw := joinPlay(t, s, "Mover")
@@ -592,6 +616,7 @@ func TestMovementUpdatesPos(t *testing.T) {
 	// the session writer.
 	fresh := freshColumns(2, 0, 0, 0, -1)
 	readMovementChunkCenter(t, next, 0, -1)
+	tickMovementChunks(t, s, "Mover")
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(fresh); i++ {
 		ch, err := next()
@@ -791,6 +816,7 @@ func TestChunkStreamingOnMove(t *testing.T) {
 		t.Fatal("the move streams nothing")
 	}
 	readMovementChunkCenter(t, next, 2, 0)
+	tickMovementChunks(t, s, "Walker")
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(want); i++ {
 		ch, err := next()
