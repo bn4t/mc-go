@@ -22324,3 +22324,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** an official-server chest quick move producing updates for destination slot 0 and source slot 54 in that order, with a new state ID on each packet. The previous mc-go output put the source first and reused one state ID for both slots.
 - **Implemented** ascending slot order and a separate 15-bit state advance for protocol 776 updates through the shared container path. The chest click handler now uses that path.
 - **Pinned** the ordered state sequence in `TestContainerSlotStateIDsWireParity`. The broader chest click, creative cursor and forced close comparisons also passed.
+
+## Slice — player inventory state on join (2026-12-06)
+
+- **Measured** the official server sending window 0 with state ID 1, 46 empty slots and an empty cursor on a fresh join. The previous mc-go packet used state 0.
+- **Implemented** the state advance for the protocol 776 join inventory snapshot.
+- **Pinned** the complete inventory body in `TestPlayerInventoryInitialStateWireParity`. The Go inventory-content and login-join tests also passed.

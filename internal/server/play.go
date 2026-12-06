@@ -218,6 +218,10 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// then the player window state and inventory.
 	scx, scz := int(x)>>4, int(z)>>4
 	s.sendCenterChunk(sess, scx, scz)
+	if sess.ver.Protocol == ProtocolVersion {
+		// The initial InventoryMenu snapshot consumes its first state ID.
+		sess.invState.Store((sess.invState.Load() + 1) & 32767)
+	}
 	if err := s.sendContainerContent(sess); err != nil {
 		return false
 	}
