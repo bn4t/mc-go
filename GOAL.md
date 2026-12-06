@@ -21606,3 +21606,9 @@ The immutable `4eaa585` and `56c8bf1` runs of `go test -p 1 -count=1 -timeout 30
 ## Measurement — experimental 26.2 minecart steps (2026-12-06)
 
 The official server advertised `minecraft:minecart_improvements` alongside `minecraft:vanilla` with the built-in experimental pack enabled, then emitted `move_minecart_along_track` `0x37` for a powered-rail minecart. Three captured bodies contained one, five and four steps. The first frame had position `(4.5, -60, 2.5)`, velocity `(0.25, 0, 0)`, zero rotation bytes and weight `1.0`. The measured layout is a VarInt entity ID, a VarInt count, and steps with three position doubles, three velocity doubles, two rotation bytes and a float weight. The feature and step stream remain open in mc-go.
+
+## Slice — independent experimental minecart decoding (2026-12-06)
+
+- **Measured** feature negotiation and the complete movement bodies above on the official server.
+- **Implemented** a portable decoder for the 26.2 movement body. It checks the count against the available complete steps and requires full body consumption.
+- **Pinned** the captured initial frame and malformed body controls in `TestDecodeOfficialMinecartMovement`. `TestNativeExperimentalMinecartSteps` passed against the official 26.2 server and decoded multiple ordered steps for the same powered-rail cart. The mc-go feature and send path remain open.

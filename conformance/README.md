@@ -164,3 +164,7 @@ framed stream; it cannot resume safely after consuming a partial frame.
 `DecodeChunk` independently checks complete 775/776 chunk/light bodies against
 explicit dimension and registry bounds. These helpers support experiments and
 blackbox assertions; they do not implement rendering or complete gameplay.
+
+`DecodeMinecartMovement` decodes the complete 26.2 experimental minecart
+movement body, including the absolute position, velocity, packed rotations and
+interpolation weight for each step.
