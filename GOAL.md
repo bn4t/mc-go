@@ -20882,3 +20882,5 @@ The unmodified 26.2 client sent its brand during Configuration, joined Play, dis
 - **Pinned:** `TestPlayMarkerFramingParity` passed against the official server for both outcomes on each packet. The interaction gate regression and all eight portable 776 conformance scenarios also passed.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+Forward measurement for Custom Click Action. During Configuration the official server accepted TAG_End, an empty compound, and an empty list inside the length-prefixed payload. It tolerated unread bytes inside that length. It rejected an empty slice, an invalid tag or identifier, and bytes outside the declared length. A 65,536-byte slice containing TAG_End and padding was accepted, while a 65,537-byte slice was rejected. The unnamed byte-array root accepted 32,744 entries and rejected 32,745. Compound nesting accepted depth 16 and rejected depth 17. The official packet codec specifies a 32,768-byte NBT accounting budget and a maximum depth of 16.
