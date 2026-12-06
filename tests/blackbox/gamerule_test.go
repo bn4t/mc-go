@@ -1,9 +1,13 @@
 package blackbox
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -44,24 +48,35 @@ func TestGameRuleParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+			if err := peer.Command(cmd); err != nil {
+				t.Fatal(err)
+			}
+			// An explicit Tellraw still delivers when command feedback is disabled.
+			const marker = "wire gamerule command complete"
+			if err := peer.Command(`tellraw @s "` + marker + `"`); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			var evs []string
-			for _, line := range sink.take() {
-				if tree, ok := componentTree(line, true); ok {
+			for {
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlaySystemChatCB || p.ID == server.IDPlayDisconnect
+				})
+				if err != nil || p.ID == server.IDPlayDisconnect {
+					cancel()
+					t.Fatalf("%s %q missed the command receipt, packet %#x: %v", addr, cmd, p.ID, err)
+				}
+				if bytes.Contains(p.Data, []byte(marker)) {
+					break
+				}
+				if tree, ok := componentTree(fmt.Sprintf("%#x:%s", p.ID, p.Data), true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				}
 			}
+			cancel()
 			out = append(out, evs)
 		}
 		return out

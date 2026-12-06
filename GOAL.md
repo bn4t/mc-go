@@ -22263,3 +22263,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** both open viewers receiving a property update for an empty slot that changed state. The official server stayed silent for repeated state assignments, occupied slots, spectators, stale window IDs and invalid slots.
 - **Implemented** those admission and change checks for protocol 776.
 - **Pinned** the exact window IDs and property values for both viewers in `TestCrafterSlotStateWireParity`, including a nonzero boolean encoding. The wider crafter replay and the small Play packet framing suite passed.
+
+## Verification — game-rule reply receipts and the integrated Go suite (2026-12-06)
+
+- **Verified** the game-rule reply script with a Tellraw receipt after each command. This kept the full error component and cursor checks and the command-feedback silence cases intact. All replies matched the official server.
+- **Verified** the full default Go package suite, vet and tagged blackbox compilation against the Go source and test files through `661d005`. That run also passed the API plugin package, including a hook-scope test that had failed once on `d03c68d` and passed 40 isolated repetitions.
