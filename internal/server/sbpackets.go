@@ -649,11 +649,15 @@ func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleResourcePackResponse consumes a Play-phase pack status. The
-// configured pack offer and its required flag are handled in configuration.
+// handleResourcePackResponse consumes a Play-phase pack status.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
-	if _, ok := parseResourcePackResponse(p.Data); !ok {
+	action, ok := parseResourcePackResponse(p.Data)
+	if !ok {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Resource Pack response"))
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && action == resourcePackDeclined && s.resourcePack.requiresPack() {
+		s.disconnectWithComponent(sess, translatable(requiredResourcePackDisconnect))
 	}
 }
 

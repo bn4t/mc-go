@@ -14,6 +14,91 @@ import (
 	"mc-go/internal/server"
 )
 
+func TestUnsolicitedResourcePackResponseParity(t *testing.T) {
+	response := func(action int32) []byte {
+		var body protocol.Buffer
+		body.UUID([16]byte{1})
+		body.VarInt(action)
+		return body.Bytes()
+	}
+	testCommonPackets(t, []commonPacketCase{
+		{"accepted", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(3), true},
+		{"downloaded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(4), true},
+		{"success", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(0), true},
+		{"declined", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(1), true},
+		{"discarded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(7), true},
+		{"unknown action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(8), false},
+		{"trailing data", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0), false},
+		{"missing body", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, nil, false},
+	})
+}
+
+func TestRequiredResourcePackDeclinePhaseParity(t *testing.T) {
+	properties := map[string]string{
+		"resource-pack":         "https://example.invalid/pack.zip",
+		"require-resource-pack": "true",
+	}
+	targets := requireBlackboxCfg(t, properties, func(s *server.Server) {
+		applyHandshakeFixtureProperties(t, s, "resource-pack="+properties["resource-pack"]+"\nrequire-resource-pack=true")
+	})
+	defer targets.cleanup()
+
+	var decline protocol.Buffer
+	decline.UUID([16]byte{1})
+	decline.VarInt(1)
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		for _, phase := range []string{"configuration", "after_finish", "play"} {
+			t.Run(target.name+"/"+phase, func(t *testing.T) {
+				conn, reader, writer := loginStart(t, target.addr, "RequiredProbe")
+				defer conn.Close()
+				readLoginSuccess(t, reader, writer, target.name)
+				if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+					t.Fatal(err)
+				}
+				scanConfigForKnownPacks(t, target.name, reader)
+				if phase != "configuration" {
+					sendKnownPacks(t, writer, "26.2")
+					pack := waitForWirePacket(t, reader, server.IDConfigResourcePackPush)
+					packID, err := protocol.NewPacketReader(pack.Data).UUID()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var loaded protocol.Buffer
+					loaded.UUID(packID)
+					loaded.VarInt(0)
+					if err := writer.WritePacket(server.IDConfigResourcePackSB, loaded.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					receiveFinishConfiguration(t, reader)
+				}
+				id, disconnect := int32(server.IDConfigResourcePackSB), int32(server.IDConfigDisconnect)
+				if phase == "play" {
+					if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+						t.Fatal(err)
+					}
+					waitForWirePacket(t, reader, server.IDPlayJoinGame)
+					id, disconnect = server.IDPlayResourcePackSB, server.IDPlayDisconnect
+				}
+				if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if err := writer.WritePacket(id, decline.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+				if phase == "after_finish" {
+					packet, err := reader.ReadPacket()
+					if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("want connection close after Finish, got packet %#x, %v", packet.ID, err)
+					}
+					return
+				}
+				packet := waitForWirePacket(t, reader, disconnect)
+				assertWireDisconnect(t, reader, packet.Data, false, "multiplayer.requiredTexturePrompt.disconnect")
+			})
+		}
+	}
+}
+
 func TestConfigurationResourcePackParity(t *testing.T) {
 	const packURL = "https://example.invalid/mcgo-pack.zip"
 	const packHash = "0123456789012345678901234567890123456789"

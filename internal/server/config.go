@@ -215,6 +215,13 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 			if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
 				return false
 			}
+		case sess.ids().ConfigResourcePackSB:
+			if sess.ver.Protocol == ProtocolVersion {
+				action, ok := parseResourcePackResponse(p.Data)
+				if !ok || (action == resourcePackDeclined && sess.server.resourcePack.requiresPack()) {
+					return false
+				}
+			}
 		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
 				// Vanilla closes directly for invalid task replies once Finish
@@ -276,6 +283,18 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 		if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
 			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Custom Click Action"))
 			return false
+		}
+	case sess.ids().ConfigResourcePackSB:
+		if sess.ver.Protocol == ProtocolVersion {
+			action, ok := parseResourcePackResponse(p.Data)
+			if !ok {
+				s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Resource Pack response"))
+				return false
+			}
+			if action == resourcePackDeclined && s.resourcePack.requiresPack() {
+				s.disconnectConfiguration(sess, translatable(requiredResourcePackDisconnect))
+				return false
+			}
 		}
 	case sess.ids().ConfigKeepAliveSB:
 		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)

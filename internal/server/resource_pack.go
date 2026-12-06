@@ -19,6 +19,12 @@ const (
 	resourcePackDiscarded  = 7
 )
 
+const requiredResourcePackDisconnect = "multiplayer.requiredTexturePrompt.disconnect"
+
+func (settings resourcePackSettings) requiresPack() bool {
+	return settings.required && len(settings.pushBody()) != 0
+}
+
 func (settings resourcePackSettings) pushBody() []byte {
 	if settings.url == "" || len(settings.url) > protocol.MaxStringLen {
 		return nil
@@ -93,7 +99,7 @@ func (s *Server) configureResourcePack(sess *Session) bool {
 			return false
 		}
 		if action == resourcePackDeclined && s.resourcePack.required {
-			s.disconnectConfiguration(sess, translatable("multiplayer.requiredTexturePrompt.disconnect"))
+			s.disconnectConfiguration(sess, translatable(requiredResourcePackDisconnect))
 			return false
 		}
 		if action != resourcePackAccepted && action != resourcePackDownloaded {

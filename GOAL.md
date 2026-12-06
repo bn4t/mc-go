@@ -20892,3 +20892,11 @@ Forward measurement for Custom Click Action. During Configuration the official s
 - **Pinned:** `TestCustomClickActionParity` passed all 108 comparisons across Configuration, the Finish acknowledgement window, and Play. It covers the outer length, byte-array and supplementary string accounting, and the nesting boundary. Custom Payload and Pong passed their 66 existing comparisons with the shared test harness.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `ServerboundCustomClickActionPacket` and NBT codecs.
+
+## Slice — 26.2 Resource Pack reply phases (2026-12-06)
+
+- **Measured:** With no required pack, the official server allowed well-formed unsolicited Resource Pack replies before and after Finish Configuration. Malformed bodies caused a generic Configuration Disconnect before Finish and direct closure afterward. When a pack was required, a decline produced the required-pack reason during active Configuration and Play, even when the reply used a different pack UUID. A decline during the Finish acknowledgement window closed the socket directly.
+- **Implemented:** Decode Resource Pack replies in each Configuration window. Allow a well-formed reply to pass outside the pack task and enforce required-pack declines in Configuration and Play. Keep the pending pack task's existing acceptance, download, and completion handling.
+- **Pinned:** `TestUnsolicitedResourcePackResponseParity` and `TestRequiredResourcePackDeclinePhaseParity` cover the phase matrix. The real 26.2 client downloaded a required pack from a local HTTP fixture, sent Accepted, Downloaded, and Successfully Loaded, completed Configuration, and displayed `/list` and `/say` in Play.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and unmodified client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`).
