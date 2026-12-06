@@ -20747,3 +20747,12 @@ Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943
 - **Pinned:** `TestChatAcknowledgementParity` tests both packet types after observing an unsigned message delivered to the same connection. It checks the return to normal chat for accepted updates, and the reason and connection closure for rejected updates. Signed-message tracking remains open.
 
 Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client joined at compression threshold zero, sent and displayed chat, and continued exchanging keepalives after the validator was enabled.
+
+## Slice — 26.2 player chat visibility and unsigned indices (2026-12-06)
+
+- **Measured:** The official server delivered Player Chat to full-mode recipients. System-only players could send chat while receiving no Player Chat, including their own echo. Hidden players received a red `chat.disabled.options` System Chat response when trying to send. Changing the listener back to full resumed delivery. The sender index stayed zero on unsigned messages, and the per-recipient index advanced only for delivered Player Chat packets.
+- **Implemented:** Keep the chat mode from Client Information, apply it to 776 Player Chat sending and delivery, and send the localized hidden-chat warning. Use sender index zero for unsigned 776 messages while retaining the per-recipient sequence.
+- **Pinned:** `TestPlayerChatVisibilityParity` covers all modes, changing back to full, the warning payload, and index continuity across suppressed deliveries. The test observes world-time packets after the settings change before probing the broadcast. `TestChatAcknowledgementParity` also pins both indices across a second unsigned message.
+
+Evidence: wire oracle official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+All eight 776 portable conformance scenarios passed on the same build with compression threshold zero. The checksum-verified unmodified 26.2 client completed configuration, displayed its Player Chat message in full mode, and answered three keepalives.

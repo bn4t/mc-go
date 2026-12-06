@@ -30,6 +30,11 @@ type ChatMessage = event.ChatMessage
 
 const chatValidationFailed = "multiplayer.disconnect.chat_validation_failed"
 
+const (
+	chatFull   int32 = 0
+	chatHidden int32 = 2
+)
+
 func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
@@ -45,6 +50,10 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 		}
 		if strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' }) {
 			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+			return
+		}
+		if sess.chatMode() == chatHidden {
+			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.options", color: "red"})
 			return
 		}
 	} else {
@@ -147,12 +156,13 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 		s.broadcastSystemChat("<" + sender.getName() + "> " + text)
 		return
 	}
-	index := sender.chatIndex.Add(1) - 1
+	legacyIndex := sender.chatIndex.Add(1) - 1
 	stamp := time.Now().UnixMilli()
 	senderName := s.teamFormattedName(sender).content()
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		legacyChat := sess.ver.Protocol != ProtocolVersion
+		if sess.state.Load() != StatePlay || (!legacyChat && sess.chatMode() != chatFull) {
 			return true
 		}
 		profile, err := sess.javaProfile()
@@ -168,13 +178,16 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 		var b protocol.Buffer
 		b.VarInt(global)
 		b.UUID(sender.getUUID())
-		b.VarInt(index)
+		if legacyChat {
+			b.VarInt(legacyIndex)
+		} else {
+			b.VarInt(0) // unsigned messages have no advancing signature link
+		}
 		b.Bool(false) // no message signature
 		b.String(text)
 		b.Long(stamp)
 		b.Long(0)   // salt
 		b.VarInt(0) // previous messages
-		legacyChat := sess.ver.Protocol != ProtocolVersion
 		b.Bool(legacyChat)
 		if legacyChat {
 			b.Raw(textComponentContent(text))

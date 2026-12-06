@@ -841,6 +841,7 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 type clientInfo struct {
 	Locale             string
 	ViewDistance       byte
+	ChatMode           int32
 	ChatColors         bool
 	SkinParts          byte
 	MainHand           int32
@@ -859,7 +860,7 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 		return clientInfo{}, false
 	}
 	chatMode, err := r.VarInt()
-	if err != nil || chatMode < 0 || chatMode > 2 {
+	if err != nil || chatMode < chatFull || chatMode > chatHidden {
 		return clientInfo{}, false
 	}
 	chatColors, err := r.Bool()
@@ -884,6 +885,7 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 	return clientInfo{
 		Locale:             locale,
 		ViewDistance:       view,
+		ChatMode:           chatMode,
 		ChatColors:         chatColors,
 		SkinParts:          skin,
 		MainHand:           main,
@@ -900,6 +902,12 @@ func (sess *Session) applyClientInfo(data []byte) bool {
 	sess.info = info
 	sess.infoMu.Unlock()
 	return true
+}
+
+func (sess *Session) chatMode() int32 {
+	sess.infoMu.Lock()
+	defer sess.infoMu.Unlock()
+	return sess.info.ChatMode
 }
 
 // handleClientInfo stores the client's settings packet.

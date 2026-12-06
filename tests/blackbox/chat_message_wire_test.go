@@ -76,28 +76,45 @@ func TestChatAcknowledgementParity(t *testing.T) {
 					ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 					defer cancel()
 					const initial = "unsigned message before acknowledgement"
-					sendChatAckProbe(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(initial))
-					waitForChatAckProbe(t, ctx, peer, initial, "")
+					sendChatWirePacket(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(initial))
+					assertUnsignedChatIndex(t, waitForChatAckProbe(t, ctx, peer, initial, ""), 0)
 
-					sendChatAckProbe(t, peer, tc.id, tc.body)
+					sendChatWirePacket(t, peer, tc.id, tc.body)
 					if tc.id == server.IDPlayChatAckSB && tc.reason == "" {
-						sendChatAckProbe(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(after))
+						sendChatWirePacket(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(after))
 					}
-					waitForChatAckProbe(t, ctx, peer, after, tc.reason)
+					response := waitForChatAckProbe(t, ctx, peer, after, tc.reason)
+					if tc.reason == "" {
+						assertUnsignedChatIndex(t, response, 1)
+					}
 				})
 			}
 		})
 	}
 }
 
-func sendChatAckProbe(t *testing.T, peer *conformance.PlayClient, id int32, body []byte) {
+func assertUnsignedChatIndex(t *testing.T, p conformance.Packet, want int32) {
+	t.Helper()
+	r := protocol.NewPacketReader(p.Data)
+	if index, err := r.VarInt(); err != nil || index != want {
+		t.Fatalf("recipient message index = %d, want %d, error %v", index, want, err)
+	}
+	if _, err := r.UUID(); err != nil {
+		t.Fatal(err)
+	}
+	if index, err := r.VarInt(); err != nil || index != 0 {
+		t.Fatalf("unsigned sender message index = %d, want 0, error %v", index, err)
+	}
+}
+
+func sendChatWirePacket(t *testing.T, peer *conformance.PlayClient, id int32, body []byte) {
 	t.Helper()
 	if err := peer.SendPacket(id, body); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func waitForChatAckProbe(t *testing.T, ctx context.Context, peer *conformance.PlayClient, text, reason string) {
+func waitForChatAckProbe(t *testing.T, ctx context.Context, peer *conformance.PlayClient, text, reason string) conformance.Packet {
 	t.Helper()
 	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
 		return p.ID == server.IDPlayDisconnect || p.ID == server.IDPlayPlayerChatCB
@@ -109,9 +126,10 @@ func waitForChatAckProbe(t *testing.T, ctx context.Context, peer *conformance.Pl
 		if p.ID != server.IDPlayPlayerChatCB || !bytes.Contains(p.Data, []byte(text)) {
 			t.Fatalf("expected relayed chat text, got packet %#x (%q)", p.ID, p.Data)
 		}
-		return
+		return p
 	}
 	assertChatDisconnect(t, ctx, peer, p, reason)
+	return p
 }
 
 func assertChatDisconnect(t *testing.T, ctx context.Context, peer *conformance.PlayClient, packet conformance.Packet, want string) {
