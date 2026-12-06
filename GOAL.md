@@ -22435,3 +22435,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** that the official server widens single-precision command coordinates to doubles in Set Border Center. It accepts centers through 29,999,984 blocks on each axis and suppresses updates for out-of-range or unchanged centers and unchanged warning settings.
 - **Implemented** the coordinate conversion and bounds, and suppressed redundant center, warning delay and warning distance updates.
 - **Pinned** the exact bodies and silence cases in `TestWorldBorderUpdatesWireParity`. The broad border, moving-border and respawn level-info replays passed. The five border update entries now have checked wire coverage.
+
+## Verification — integrated Go suite at 8d37aec (2026-12-06)
+
+- **Verified** the default configurations of all 62 Go packages on an immutable archive of `8d37aec`. All 17 package test binaries passed from their own package directories. Vet and the tagged blackbox build also completed successfully.
+- This run covers the revised Execute graph, live game-rule events, restored level settings on dimension changes and the reconfiguration fixture. The later cross-dimension death flag and border updates passed their own native comparisons.
