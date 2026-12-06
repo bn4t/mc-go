@@ -37,6 +37,8 @@ func joinPrepTestSession(t *testing.T, s *Server, name string) *Session {
 	sess, _ := outboundPipe(t, s, false)
 	sess.playerRecord.java, sess.playerRecord.core = sess, s
 	sess.setIdentity(name, offlineUUID(name))
+	sess.teleportNext.Store(1)
+	sess.teleportAck.Store(-1)
 	sess.state.Store(StateConfiguration)
 	s.simulationAction(func() {
 		if err := s.reservePlayerOwned(context.Background(), &sess.playerRecord); err != nil {

@@ -55,7 +55,6 @@ func TestLiveTeleportMotionUsesCurrentPosition(t *testing.T) {
 			}
 
 			s.simulationAction(func() {
-				beforeEcho := sess.supportMotionPending
 				s.routeTeleportConfirm(sess, confirmation)
 				x, y, z, _, _, ground := sess.Pos()
 				if got := [3]float64{x, y, z}; got != arrival || !ground {
@@ -86,16 +85,7 @@ func TestLiveTeleportMotionUsesCurrentPosition(t *testing.T) {
 
 				// Explicit owner tracker frames keep both operations before
 				// ordinary air travel has a chance to start.
-				afterEcho := sess.supportMotionPending
-				ready := chunkSpawnReady(d, 20, 20)
-				ordinary := s.canContinueAirborneMotion(sess, x, y, z)
-				supported := s.playerHasFootSupportAt(sess, x, y, z)
-				pending := sess.teleportTravelPending
-				gravity := s.playerTravelGravity(sess)
-				beforeTracking, _ := s.entities.Get(sess.entityID.Load())
-				riding, gone, sleeping := sess.riding.Load(), sess.gone(), sess.sleeping.Load()
 				s.playerHeadTrackingTick(sess)
-				pendingAfterFirst := sess.supportMotionPending
 				s.playerHeadTrackingTick(sess)
 				entity, ok := s.entities.Get(sess.entityID.Load())
 				if !ok {
@@ -109,7 +99,7 @@ func TestLiveTeleportMotionUsesCurrentPosition(t *testing.T) {
 						t.Fatalf("teleport travel started at the displaced pose: MotionY=%g", entity.MotionY)
 					}
 				} else if entity.MotionY >= 0 {
-					t.Fatalf("same-position airborne echo stopped teleport travel: MotionY=%g, pending before/after echo, first/last tracking=%d/%d/%d/%d, terrain ready=%t, ordinary=%t, supported=%t, position/ticket=%+v/%d, gravity=%g, grounded=%t, before velocity=%g/%g/%g Java owner=%t, gone=%t sleeping=%t riding=%d", entity.MotionY, beforeEcho, afterEcho, pendingAfterFirst, sess.supportMotionPending, ready, ordinary, supported, pending, sess.teleportNext.Load(), gravity, entity.Grounded, beforeTracking.MotionX, beforeTracking.MotionY, beforeTracking.MotionZ, beforeTracking.javaPlayer == sess, gone, sleeping, riding)
+					t.Fatalf("same-position airborne echo stopped teleport travel: MotionY=%g", entity.MotionY)
 				}
 			})
 		})
