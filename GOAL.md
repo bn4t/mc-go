@@ -21491,3 +21491,9 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 - **Measured** the archived sound and particle replay receiving the initial teleport feedback and three sound replies together during its fourth capture window. The fixed windows had attributed prior packet replies to the fourth command.
 - **Implemented** Play admission, teleport acknowledgements, and an exact command receipt for each capture. The receipt is removed from the compared packet stream.
 - **Pinned** all 48 original sequences in `TestFxParity` on both servers, including sound and particle payloads, success replies, and command errors. The replay passed against the official 26.2 bundle in 23 seconds.
+
+## Slice — chest clone after menu resynchronization (2026-12-06)
+
+- **Measured** the intermittent native clone failure in the reopened-chest sequence. The successful wire probe observed the stale-click content snapshot advance the reopened window from state 1 to 2 before the native cursor response.
+- **Implemented** a state-change and empty-cursor receipt before cloning in both reopened-chest cases. The original positive cursor and inventory return checks remain active.
+- **Pinned** `TestContainerClickParity` without packet tracing against the official 26.2 server and mc-go in 95 seconds. The immutable `41df3b1` default Go suite also passed.

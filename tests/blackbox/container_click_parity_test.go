@@ -530,8 +530,8 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 
 // click sends one Container Click on the open window, or on window 0
 // when w0 is set, then folds the answer. With badState the click goes
-// out with a stale state id: vanilla ignores it and resyncs the whole
-// window, and the fold heals the tracked state off that resync.
+// out with a stale state ID. The whole-window snapshot after the click
+// gives the fold the current state ID.
 func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 bool, badState bool, updatedSlots ...int16) {
 	d.t.Helper()
 	win := d.win
@@ -710,11 +710,10 @@ func TestContainerClickParity(t *testing.T) {
 		{tag: "drag-add4", slot: 4, button: 1, mode: 5},
 		{tag: "drag-end", slot: 2, button: 2, mode: 5},
 		{tag: "dblclick", slot: 2, button: 0, mode: 6},
-		// Stale window state: ignored, whole menu resynced.
+		// Stale window state requests a whole-menu resync after the click.
 		{tag: "stale-menu", slot: 5, button: 0, mode: 0, badState: true},
-		// Creative clone: a middle-click copies the full stack onto
-		// the cursor and leaves the slot alone; other buttons and
-		// empty slots are ignored.
+		// Creative clone copies the full stack onto an empty cursor and
+		// leaves the slot alone. Later clone attempts find an occupied cursor.
 		{tag: "clone-menu1", slot: 1, button: 2, mode: 3},
 		{tag: "clone-menu1-left", slot: 1, button: 0, mode: 3},
 		{tag: "clone-empty", slot: 5, button: 2, mode: 3},
@@ -733,7 +732,7 @@ func TestContainerClickParity(t *testing.T) {
 		{tag: "w0-pickup", slot: 44, button: 0, mode: 0, w0: true},
 		{tag: "w0-place", slot: 10, button: 0, mode: 0, w0: true},
 		{tag: "w0-shift", slot: 10, button: 0, mode: 1, w0: true},
-		// Stale window-0 state: ignored, whole inventory resynced.
+		// Stale window-0 state requests a whole-inventory resync.
 		{tag: "stale-w0", slot: 10, button: 0, mode: 0, w0: true, badState: true},
 		// Close with a full cursor returns it to the inventory. With
 		// hotbar.0 occupied and main slot 1 cleared, hotbar-first and
@@ -769,6 +768,7 @@ func TestContainerClickParity(t *testing.T) {
 		opN := 0
 		snaps := make([]clickSnap, 0, len(steps))
 		for _, s := range steps {
+			priorState := d.state
 			switch {
 			case s.expectSetup:
 			case s.closeFirst:
@@ -790,6 +790,8 @@ func TestContainerClickParity(t *testing.T) {
 				d.click(s.tag, s.slot, s.button, s.mode, s.w0, s.badState, s.updatedSlots...)
 			}
 			switch s.tag {
+			case "ord-heal", "full-heal":
+				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return d.state != priorState && snap.carried == "-" })
 			case "ord-clone", "full-clone":
 				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return snap.carried == clonedCobble })
 			case "ord-close":
