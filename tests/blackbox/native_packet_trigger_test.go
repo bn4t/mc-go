@@ -105,6 +105,7 @@ class InvokePacket {
                                 case "play-links" -> sendPlayLinks(vm, server, m.thread());
                                 case "login-query" -> sendLoginQuery(vm, server, m.thread(), Integer.parseInt(args[2]), args[3]);
                                 case "chat-and-payload" -> sendChatAndPayload(vm, server, m.thread());
+                                case "pack-lifecycle" -> sendPackLifecycle(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -318,6 +319,24 @@ class InvokePacket {
             ObjectReference packet = delete.newInstance(thread, createDelete, List.of(packed), flags);
             broadcastPacketToListener(vm, server, thread, packet, play);
         }
+    }
+
+    private static void sendPackLifecycle(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType optional = (ClassType) vm.classesByName("java.util.Optional").getFirst();
+        Method emptyMethod = optional.concreteMethodByName("empty", "()Ljava/util/Optional;");
+        Value empty = optional.invokeMethod(thread, emptyMethod, List.of(), flags);
+        ClassType uuid = (ClassType) vm.classesByName("java.util.UUID").getFirst();
+        Method parse = uuid.concreteMethodByName("fromString", "(Ljava/lang/String;)Ljava/util/UUID;");
+        Value id = uuid.invokeMethod(thread, parse, List.of(vm.mirrorOf("01234567-89ab-cdef-8123-456789abcdef")), flags);
+        ClassType push = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket").getFirst();
+        Method makePush = push.concreteMethodByName("<init>", "(Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ZLjava/util/Optional;)V");
+        ObjectReference offer = push.newInstance(thread, makePush, List.of(id, vm.mirrorOf("https://example.invalid/pack.zip"), vm.mirrorOf(""), vm.mirrorOf(false), empty), flags);
+        broadcastCommonPacket(vm, server, thread, offer);
+        ClassType pop = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket").getFirst();
+        Method makePop = pop.concreteMethodByName("<init>", "(Ljava/util/Optional;)V");
+        ObjectReference removeAll = pop.newInstance(thread, makePop, List.of(empty), flags);
+        broadcastCommonPacket(vm, server, thread, removeAll);
     }
 
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {

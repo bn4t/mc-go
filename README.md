@@ -373,6 +373,8 @@ can supply the pack UUID, hash, and JSON prompt. With
 `require-resource-pack=true`, declining the offer disconnects the client.
 Server embeddings can call `PopResourcePack` to remove one pack by UUID or
 pass nil to clear all server resource packs on connected 26.2 clients.
+`PushClientResourcePack` offers a pack to a named 26.2 client in initial
+Configuration or Play.
 Before Finish Configuration, embeddings can call `ShowConfigurationDialog`
 with an unnamed NBT dialog definition for a connecting 26.2 client or call
 `ClearConfigurationDialog` to dismiss the current dialog.

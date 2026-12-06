@@ -21705,3 +21705,13 @@ The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server advertising `minecraft:minecart_improvements` and sending Play `0x37` with the entity ID and ordered weighted steps. Each step carries absolute position and velocity as six doubles, packed yaw and pitch, and a float weight.
 - **Implemented** feature negotiation and batched track packets built from the cart simulation. The tracking interval groups moving samples for 26.2 clients. A 26.1 viewer receives the ordinary position and motion packets for the same cart.
 - **Pinned** the negotiated flags, complete step bodies and moving track sequence in `TestExperimentalMinecartStepsWireParity` on both servers, including the 26.1 viewer on mc-go. The default minecart roll and rail comparisons passed. All 256 packet rows now have direct or partial wire evidence, with 100 checked and 156 partial.
+
+## Verification — post-query default suite and stock minecart trace (2026-12-06)
+
+The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...`. An unmodified 26.2 client with bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` negotiated the experimental feature on the `99d6127` server code, joined and loaded terrain, received 14 multi-step movement packets, and answered five Keep Alives before the launcher ended the session.
+
+## Slice — 26.2 live resource-pack lifecycle (2026-12-06)
+
+- **Measured** identical native resource-pack offers in Configuration `0x09` and Play `0x51`. Removing all packs emitted the single byte `00` in Configuration `0x08` and Play `0x50`.
+- **Implemented** `PushClientResourcePack` to deliver a live offer in either phase using the existing offer codec and Configuration Finish gate.
+- **Pinned** both offer and removal bodies and all eight Play resource-pack status values in `TestClientResourcePackLifecycleWireParity`. The UUID-selected removal, initial offers, unsolicited response and required-pack refusal regressions passed. The inventory now has 104 checked and 152 partial rows.
