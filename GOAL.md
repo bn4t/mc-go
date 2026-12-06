@@ -21811,3 +21811,13 @@ The unmodified client bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` co
 ## Verification — standalone 26.2 endpoint profile (2026-12-06)
 
 The standalone `mc-conformance` binary passed all eight scenarios against a separately launched `d1976e4` executable at compression threshold zero. It covered Status and Ping, offline identity, Configuration through Play admission, the complete 49-column Play window, and all three rejection scenarios. The window parser checks the empty Chunk Batch Start body, prohibits nesting, and requires the finish count after the chunk frames. Both the mc-go and official-server Play-window tests are linked in the inventory. It now has 121 checked and 135 partial rows.
+
+## Slice — 26.2 item swing animation components (2026-12-06)
+
+- **Measured** the official component ID `0x28`, animation ordinal and duration VarInts. The capture includes a 132-tick stab, a one-tick animation, an explicit removal and omission of a patch that equals the item prototype.
+- **Implemented** swing components in creative slot ingress, outbound slots, item commands and saved data. Play Swing uses the previous swinging hand's current item duration when deciding whether to repeat.
+- **Pinned** exact slot bodies and the item-defined repeat threshold in `TestItemSwingAnimationWireParity` and `TestItemSwingRepeatWireParity` on both servers. The effect-adjusted regression and both Java profiles' creative and save round trips passed. The inventory now has 122 checked and 134 partial rows.
+
+## Verification — default Go suite after map marker and swing timing changes (2026-12-06)
+
+The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.

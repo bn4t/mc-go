@@ -338,6 +338,7 @@ type Session struct {
 	// Swing packet timing belongs to the player entity and its living ticks.
 	wireSwingActive bool
 	wireSwingAge    int32
+	wireSwingHand   int32
 	// Decoration state for the unselected maps carried by this session.
 	inventoryMaps map[mapInventoryKey]mapInventoryView
 	// creativeDropThrottle is owned by the simulation action and decays on player ticks.

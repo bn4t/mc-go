@@ -12,6 +12,15 @@ import (
 )
 
 func TestSwingRepeatWireParity(t *testing.T) {
+	runSwingRepeatWireParity(t, "effect give @s minecraft:mining_fatigue 30 63 true")
+}
+
+func TestItemSwingRepeatWireParity(t *testing.T) {
+	runSwingRepeatWireParity(t, `item replace entity @s hotbar.0 with minecraft:stick[minecraft:swing_animation={type:"stab",duration:132}]`)
+}
+
+func runSwingRepeatWireParity(t *testing.T, setup string) {
+	t.Helper()
 	const name = "SwingTiming"
 	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
 		s.SetOpLevel(name, 4)
@@ -33,7 +42,7 @@ func TestSwingRepeatWireParity(t *testing.T) {
 				return waitForExactSayBB(t, sink, marker, 10*time.Second)
 			}
 			setupPlayerTickBarrierBB(t, writer)
-			sendCommand(t, writer, "effect give @s minecraft:mining_fatigue 30 63 true")
+			sendCommand(t, writer, setup)
 			sendCommand(t, writer, "say SWINGPROBE_READY")
 			collect("SWINGPROBE_READY")
 			swing := func(hand byte) {

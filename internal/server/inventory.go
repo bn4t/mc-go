@@ -42,6 +42,11 @@ type ItemStack struct {
 	// on.
 	Damage     int32 `json:"damage,omitempty"`
 	RepairCost int32 `json:"repair_cost,omitempty"`
+	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
+	SwingType     int32 `json:"swing_type,omitempty"`
+	SwingDuration int32 `json:"swing_duration,omitempty"`
+	SwingSet      bool  `json:"swing_set,omitempty"`
+	SwingRemoved  bool  `json:"swing_removed,omitempty"`
 	// Name is the minecraft:custom_name component's literal text (the
 	// anvil's rename product), absent when empty: an empty rename field
 	// clears the component, so no custom_name is ever the empty string.
@@ -181,6 +186,8 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
+		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
+		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
 		it.Name == other.Name && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
 		it.BlockState == other.BlockState &&
@@ -440,12 +447,18 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.PotDeco != "" {
 		add++
 	}
+	if it.SwingSet {
+		add++
+	}
 	b.VarInt(add)
+	var removed int32
 	if it.InstrumentRemoved {
-		b.VarInt(1)
-	} else {
-		b.VarInt(0)
-	} // components to remove
+		removed++
+	}
+	if it.SwingRemoved {
+		removed++
+	}
+	b.VarInt(removed)
 	if it.Bundle != "" {
 		b.VarInt(compBundleContents)
 		writeBundleContents(b, it)
@@ -678,8 +691,16 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compDyedColor)
 		b.Int(it.DyedColor)
 	}
+	if it.SwingSet {
+		b.VarInt(compSwingAnimation)
+		b.VarInt(it.SwingType)
+		b.VarInt(it.SwingDuration)
+	}
 	if it.InstrumentRemoved {
 		b.VarInt(compInstrument)
+	}
+	if it.SwingRemoved {
+		b.VarInt(compSwingAnimation)
 	}
 }
 
@@ -775,6 +796,12 @@ func readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error {
 	var err error
 	switch typ {
+	case compSwingAnimation:
+		kind, duration, err := readItemSwingAnimation(r)
+		if err != nil {
+			return err
+		}
+		it.SwingType, it.SwingDuration, it.SwingSet = kind, duration, true
 	case compDamage: // minecraft:damage, VarInt payload (measured 26.2)
 		if it.Damage, err = r.VarInt(); err != nil {
 			return err

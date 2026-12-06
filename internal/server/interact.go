@@ -23,7 +23,7 @@ func (s *Server) handleSwing(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
-	if sess.ver.Protocol == ProtocolVersion && !sess.beginWireSwing() {
+	if sess.ver.Protocol == ProtocolVersion && !sess.beginWireSwing(hand) {
 		return
 	}
 	anim := byte(animSwingMainArm)
@@ -67,12 +67,13 @@ func (s *Server) sendEntityAnimation(except *Session, eid int32, anim byte, trac
 	})
 }
 
-func (sess *Session) beginWireSwing() bool {
+func (sess *Session) beginWireSwing(hand int32) bool {
 	if sess.wireSwingActive && sess.wireSwingAge >= 0 && sess.wireSwingAge < sess.wireSwingDuration()/2 {
 		return false
 	}
 	sess.wireSwingActive = true
 	sess.wireSwingAge = -1
+	sess.wireSwingHand = hand
 	return true
 }
 
@@ -87,17 +88,21 @@ func (sess *Session) advanceWireSwing() {
 }
 
 func (sess *Session) wireSwingDuration() int32 {
-	const defaultDuration int32 = 6
+	slot := invSlotForHotbar(sess.held.Load())
+	if sess.wireSwingHand == 1 {
+		slot = slotOffhand
+	}
+	duration := sess.stackAt(slot).swingAnimationTicks()
 	now := sess.effectNow()
 	haste, hasHaste := sessEffect(sess, effectHaste, now)
 	conduit, hasConduit := sessEffect(sess, effectConduitPower, now)
 	if hasHaste || hasConduit {
-		return defaultDuration - 1 - max(haste.amplifier, conduit.amplifier)
+		return duration - 1 - max(haste.amplifier, conduit.amplifier)
 	}
 	if fatigue, ok := sessEffect(sess, effectMiningFatigue, now); ok {
-		return defaultDuration + 2*(fatigue.amplifier+1)
+		return duration + 2*(fatigue.amplifier+1)
 	}
-	return defaultDuration
+	return duration
 }
 
 // Player Action statuses that are not block breaking.

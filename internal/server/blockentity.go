@@ -671,6 +671,19 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.RepairCost > 0 {
 		comps["minecraft:repair_cost"] = it.RepairCost
 	}
+	if it.SwingSet {
+		animation := make(map[string]any)
+		if it.SwingType != swingWhack && it.SwingType >= 0 && it.SwingType < int32(len(swingAnimationNames)) {
+			animation["type"] = swingAnimationNames[it.SwingType]
+		}
+		if it.SwingDuration != defaultSwingTicks {
+			animation["duration"] = it.SwingDuration
+		}
+		comps["minecraft:swing_animation"] = animation
+	}
+	if it.SwingRemoved {
+		comps["!minecraft:swing_animation"] = map[string]any{}
+	}
 	if it.Ench != "" {
 		lvls := map[string]any{}
 		for _, e := range strings.Split(it.Ench, ",") {

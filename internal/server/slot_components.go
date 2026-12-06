@@ -98,6 +98,14 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
+	case compSwingAnimation:
+		kind, duration, err := readItemSwingAnimation(r)
+		if err != nil {
+			return err
+		}
+		b.VarInt(kind)
+		b.VarInt(duration)
+		return nil
 	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity:
 		return integer()
 	case compDyedColor:
