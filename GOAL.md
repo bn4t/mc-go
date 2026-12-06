@@ -21597,3 +21597,12 @@ The immutable `4eaa585` and `56c8bf1` runs of `go test -p 1 -count=1 -timeout 30
 - **Measured** the official server sending Config Show Dialog `0x12` with a direct, unnamed NBT compound for both an inline notice and the registered Quick Actions dialog. The inline literal notice body was `0a0800057469746c65000d436f6e666967206e6f746963650800047479706500106d696e6563726166743a6e6f7469636500`. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** a host operation that sends one complete NBT dialog to a named connecting client during initial Configuration. It validates NBT framing and uses the same outbound gate as resource pack removal.
 - **Pinned** fully decoded notice payloads for literal and styled titles in `TestConfigurationDialogWireParity` against both servers. The mc-go leg also rejects trailing data and requests after Finish Configuration. Configuration Clear Dialog remains open. The 256-packet inventory now has 81 checked, 155 partial and 20 open rows.
+
+## Verification — protocol 776 client smoke at ecb921f (2026-12-06)
+
+- The unmodified client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the immutable build in offline mode with compression threshold zero. The trace recorded Login Success, the Known Packs exchange, 29 core registry frames, both Finish Configuration packets, Play Login, 49 chunk columns, batch acknowledgements, Player Loaded, movement and four complete Play keepalive exchanges. The 100-second launcher limit ended the connection after 79 seconds in Play. The last relay event was a TCP reset at shutdown.
+- The packet ID and inventory tests and `go vet ./...` passed on the current source. Both servers passed the seven declared portable scenarios and `TestDialogPacketsParity`. The full default Go suite for `d380b9d` is running.
+
+## Measurement — experimental 26.2 minecart steps (2026-12-06)
+
+The official server advertised `minecraft:minecart_improvements` alongside `minecraft:vanilla` with the built-in experimental pack enabled, then emitted `move_minecart_along_track` `0x37` for a powered-rail minecart. Three captured bodies contained one, five and four steps. The first frame had position `(4.5, -60, 2.5)`, velocity `(0.25, 0, 0)`, zero rotation bytes and weight `1.0`. The measured layout is a VarInt entity ID, a VarInt count, and steps with three position doubles, three velocity doubles, two rotation bytes and a float weight. The feature and step stream remain open in mc-go.
