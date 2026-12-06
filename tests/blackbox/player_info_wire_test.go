@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -160,7 +160,10 @@ func TestClientAppearanceWireParity(t *testing.T) {
 				id, err := protocol.NewPacketReader(p.Data).VarInt()
 				return err == nil && id == peer.EntityID
 			})
-			capturePlayCommand(t, peer, "tp @s 0.5 -60 0.5", server.IDPlaySyncPos)
+			capturePlayCommand(t, peer, "tp @s 0.5 -60 0.5 0 0", server.IDPlaySyncPos)
+			if err := peer.Move(0.5, -60, 0.5, 0, 0, true); err != nil {
+				t.Fatal(err)
+			}
 			var entity protocol.Buffer
 			entity.VarInt(peer.EntityID)
 			bodyForPlayer := func(p conformance.Packet) []byte {
@@ -184,12 +187,30 @@ func TestClientAppearanceWireParity(t *testing.T) {
 			}
 			left := []byte{15, 42, 0, 16, 0, 5, 0xff}
 			check(presenceClientInformation(5, 0), left...)
+			command := func(text, key string) {
+				t.Helper()
+				replies := capturePlayCommand(t, peer, text)
+				if !slices.ContainsFunc(replies, func(reply conformance.Packet) bool { return chatKey(reply.Data) == key }) {
+					t.Fatalf("%q did not complete: %v", text, replies)
+				}
+			}
+			// Start the late observer outside the actor's window so its
+			// first pairing is created after both appearance changes.
+			capturePlayCommand(t, peer, "gamerule minecraft:respawn_radius 0")
+			command("setworldspawn 256 -60 0", "commands.setworldspawn.success")
 			late := openChatTestPeer(t, target.addr, "AppearanceLate")
+			var metadata [][]byte
+			t.Cleanup(func() {
+				if t.Failed() {
+					t.Logf("late observer metadata for actor %d: %x", peer.EntityID, metadata)
+				}
+			})
 			matchesPairing := func(p conformance.Packet) bool {
 				body := bodyForPlayer(p)
 				if len(body) == 0 {
 					return false
 				}
+				metadata = append(metadata, body)
 				r := protocol.NewPacketReader(body)
 				var hasHand, hasSkin bool
 				for r.Remaining() > 0 {
@@ -216,48 +237,22 @@ func TestClientAppearanceWireParity(t *testing.T) {
 				}
 				return false
 			}
+			command("tp AppearanceLate 2.5 -60 0.5 0 0", "commands.teleport.success.location.single")
 			var paired bool
-			for _, p := range late.InitialPackets() {
+			wait(late, func(p conformance.Packet) bool {
 				paired = paired || matchesPairing(p)
+				if p.ID != server.IDPlaySyncPos {
+					return false
+				}
+				r := protocol.NewPacketReader(p.Data)
+				_, idErr := r.VarInt()
+				x, posErr := r.Double()
+				return idErr == nil && posErr == nil && x == 2.5
+			})
+			if err := late.Move(2.5, -60, 0.5, 0, 0, true); err != nil {
+				t.Fatal(err)
 			}
 			if !paired {
-				// Leave the actor's tracking range before returning. A
-				// teleport within the same window cannot create a new pairing.
-				teleportLate := func(x float64) {
-					t.Helper()
-					command := fmt.Sprintf("tp AppearanceLate %.1f -60 0.5 0 0", x)
-					replies := capturePlayCommand(t, peer, command)
-					confirmed := false
-					for _, reply := range replies {
-						confirmed = confirmed || chatKey(reply.Data) == "commands.teleport.success.location.single"
-					}
-					if !confirmed {
-						t.Fatalf("%q did not complete: %v", command, replies)
-					}
-					wait(late, func(p conformance.Packet) bool {
-						if p.ID != server.IDPlaySyncPos {
-							return false
-						}
-						r := protocol.NewPacketReader(p.Data)
-						_, idErr := r.VarInt()
-						position, posErr := r.Double()
-						return idErr == nil && posErr == nil && position == x
-					})
-					if err := late.Move(x, -60, 0.5, 0, 0, true); err != nil {
-						t.Fatal(err)
-					}
-				}
-				teleportLate(256.5)
-				wait(late, func(p conformance.Packet) bool {
-					if p.ID != server.IDPlayChunkData {
-						return false
-					}
-					r := protocol.NewPacketReader(p.Data)
-					x, errX := r.Int()
-					z, errZ := r.Int()
-					return errX == nil && errZ == nil && x == 16 && z == 0
-				})
-				teleportLate(2.5)
 				wait(late, matchesPairing)
 			}
 			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
