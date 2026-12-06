@@ -531,6 +531,10 @@ On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up
 to 32,767 UTF-16 code units.
+The 26.2 game-rule screen sends a list of rule edits. Valid edits apply in
+packet order, and operators receive a message for each accepted entry. The
+client requests the current table separately. Recipe-book settings are
+restored when the player reconnects.
 The server verifies 26.2 chat session certificates with Mojang's public
 player-certificate keys. It announces verified sessions in Player Info
 Update. With online mode and `enforce-secure-profile` enabled, the server

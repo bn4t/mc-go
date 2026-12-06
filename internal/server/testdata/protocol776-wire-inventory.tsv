@@ -102,7 +102,7 @@ play	serverbound	minecraft:set_carried_item	0x35	partial	tests/blackbox/small_pl
 play	serverbound	minecraft:set_command_block	0x36	open		
 play	serverbound	minecraft:set_command_minecart	0x37	open		
 play	serverbound	minecraft:set_creative_mode_slot	0x38	open		
-play	serverbound	minecraft:set_game_rule	0x39	open		
+play	serverbound	minecraft:set_game_rule	0x39	checked	tests/blackbox/game_rule_batch_wire_test.go#TestGameRuleBatchWireParity	Identifier and string list, ordered application, permissions, malformed-batch rejection and operator feedback
 play	serverbound	minecraft:set_jigsaw_block	0x3a	open		
 play	serverbound	minecraft:set_structure_block	0x3b	open		
 play	serverbound	minecraft:set_test_block	0x3c	open		
@@ -153,7 +153,7 @@ play	clientbound	minecraft:entity_position_sync	0x23	partial	tests/blackbox/play
 play	clientbound	minecraft:explode	0x24	open		
 play	clientbound	minecraft:forget_level_chunk	0x25	partial	tests/blackbox/chunkwindow_test.go#TestChunkWindowParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyForgetChunkOnFarMove	Movement window deltas and unloaded columns
 play	clientbound	minecraft:game_event	0x26	partial	tests/blackbox/serverbound_test.go#TestChangeGameModeParity,tests/blackbox/gamemode_parity_test.go#TestGamemodeParity	Change-game-mode event code and value
-play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbound_test.go#TestGameRulesParity	Default rule name and value table over the operator packet
+play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbound_test.go#TestGameRulesParity,tests/blackbox/game_rule_batch_wire_test.go#TestGameRuleBatchWireParity	Default and updated rule tables through the operator request
 play	clientbound	minecraft:game_test_highlight_pos	0x28	open		
 play	clientbound	minecraft:mount_screen_open	0x29	partial	tests/blackbox/mountscreen_test.go#TestMountScreenParity	Mount container ID, inventory columns and linked entity ID
 play	clientbound	minecraft:hurt_animation	0x2a	open		

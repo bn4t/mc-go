@@ -226,9 +226,8 @@ func (s *Server) handleChangeGameMode(sess *Session, p protocol.Packet) {
 	s.setGameMode(sess, byte(mode))
 }
 
-// handleSetGameRule applies one game rule (op level 2) and broadcasts
-// the resulting table, matching vanilla's Game Rule Values packet.
-func (s *Server) handleSetGameRule(sess *Session, p protocol.Packet) {
+// handleLegacySetGameRule applies the legacy single-entry request.
+func (s *Server) handleLegacySetGameRule(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	name, err := r.String()
 	if err != nil {

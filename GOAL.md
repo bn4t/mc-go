@@ -21152,3 +21152,11 @@ The stock-client bundle SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`.
 - **Pinned** valid, truncated and trailing bodies with `TestSmallPlayControlFramingParity`, invalid book ordinals with `TestPlayActionFieldRejectionParity`, and the quiet update and reconnect lifecycle with `TestRecipeBookSettingsWireParity`.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 game-rule editor requests (2026-12-06)
+
+- **Measured** a count-prefixed list of rule identifiers and string values. Vanilla applied valid entries in packet order, normalized accepted values and sent direct game-rule feedback to the editing operator and a second operator. That feedback continued with command feedback disabled. Unknown rules, invalid values and non-operator edits left the table unchanged.
+- **Implemented** whole-packet decoding before any edit, rule-specific value parsing and ordered system-chat feedback. Client Status action 2 returns the updated table.
+- **Pinned** an empty request, malformed list and identifier, trailing bytes, out-of-range values, duplicate edits, operator and non-operator recipients, and value queries with `TestGameRuleBatchWireParity`. `TestGameRulesParity` covers the default table.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
