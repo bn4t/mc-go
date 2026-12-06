@@ -21767,3 +21767,7 @@ The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWirePar
 - **Measured** the official action mask `0x68` for list membership, display name and order. The set packet carried an unnamed NBT string with a supplementary Unicode character. The reset carried listed true, an absent display name and order zero.
 - **Implemented** `SetPlayerListPresentation` for live updates and late-join rows. Large snapshots split into valid frames while preserving row order.
 - **Pinned** exact set and reset bodies in `TestPlayerListPresentationWireParity` against both servers, including self, observer and late-join delivery on mc-go. The same run validated split snapshots and oversized display rejection. The inventory now has 119 checked and 137 partial rows.
+
+## Verification — 26.2 Tag Query response forms (2026-12-06)
+
+`TestBlockTagQueryParity` and `TestEntityTagQueryParity` passed on the official 26.2 server and the immutable `cd9e5df` archive. The inventory now links both request families to the shared clientbound response. It records signed transaction IDs, empty tag responses, complete unnamed NBT and permission controls. The inventory has 120 checked and 136 partial rows.
