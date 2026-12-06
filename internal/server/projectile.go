@@ -665,7 +665,8 @@ func (s *Server) arrowTickStep() {
 		// −0.1 with the usual 170-190° facing spin.
 		if sticks {
 			if b := s.borderFor(e.Dim); b != nil {
-				half := b.size / 2
+				width, _ := b.widthAt(s.gameTime())
+				half := width / 2
 				if e.X < b.centerX-half || e.X > b.centerX+half ||
 					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
 					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))
@@ -682,7 +683,8 @@ func (s *Server) arrowTickStep() {
 			// and the border clip is a BLOCK hit: the charge/ball runs
 			// its onHitBlock impact at the face and despawns.
 			if b := s.borderFor(e.Dim); b != nil {
-				half := b.size / 2
+				width, _ := b.widthAt(s.gameTime())
+				half := width / 2
 				if e.X < b.centerX-half || e.X > b.centerX+half ||
 					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
 					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))

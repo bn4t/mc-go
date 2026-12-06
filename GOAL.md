@@ -21208,3 +21208,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** `TestTellrawTitleParity`, `TestBossbarParity` and `TestWorldBorderParity` against vanilla and mc-go. The full default Go suite also passed from archived commit `7474646`. The public conformance and command-line conformance tests passed on the later working tree.
 
 An addition during an active five-tick border transition remains open. In the rapid replay, vanilla used width 1 and sent width 101 after adding 100. mc-go used the target width 40 and sent width 140. An expanded chest replay also had an intermittent creative-clone result in the vanilla leg. The separate stale-click snapshot regression passed on both servers.
+
+## Slice — 26.2 moving world-border packets (2026-12-06)
+
+- **Measured** a frozen, stepped border transition and decoded the Initialize Border snapshot of a joining client. After three ticks of a 100-to-200 transition, the snapshot carried width 130, target 200 and seven remaining ticks. The initial default warning delay was 300 ticks.
+- **Implemented** width sampling from simulation age. A timed addition starts from the current width and adds its explicit duration to the remaining transition. An untimed addition applies immediately. Join snapshots carry the current width, target, remaining ticks and configured warnings.
+- **Pinned** exact default and mid-transition join bodies, immediate and timed additions, shrink and completion with `TestWorldBorderTransitionWireParity`. `TestWorldBorderParity` also passed against both servers.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

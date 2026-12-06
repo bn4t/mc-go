@@ -157,7 +157,7 @@ play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbo
 play	clientbound	minecraft:game_test_highlight_pos	0x28	open		
 play	clientbound	minecraft:mount_screen_open	0x29	partial	tests/blackbox/mountscreen_test.go#TestMountScreenParity	Mount container ID, inventory columns and linked entity ID
 play	clientbound	minecraft:hurt_animation	0x2a	open		
-play	clientbound	minecraft:initialize_border	0x2b	open		
+play	clientbound	minecraft:initialize_border	0x2b	checked	tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	Exact static join and active-transition snapshot with configured center and warnings
 play	clientbound	minecraft:keep_alive	0x2c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAlivePendingTimeoutParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Challenge framing, deadline and connection outcome
 play	clientbound	minecraft:level_chunk_with_light	0x2d	partial	tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla,tests/blackbox/chunkbe_test.go#TestChunkPacketBlockEntityParity,conformance/chunk_test.go#TestDecodeOfficialChunksAndNegativeControls	Window, packed palettes, light masks and selected block-entity payloads
 play	clientbound	minecraft:level_event	0x2e	open		
@@ -203,8 +203,8 @@ play	clientbound	minecraft:select_advancements_tab	0x55	partial	tests/blackbox/p
 play	clientbound	minecraft:server_data	0x56	partial	tests/blackbox/spawnstate_test.go#TestSpawnStateParity	Join MOTD in an unnamed string component and absent favicon
 play	clientbound	minecraft:set_action_bar_text	0x57	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_border_center	0x58	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
-play	clientbound	minecraft:set_border_lerp_size	0x59	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
-play	clientbound	minecraft:set_border_size	0x5a	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_border_lerp_size	0x59	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity,tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	World border command updates and transition replacement with remaining ticks
+play	clientbound	minecraft:set_border_size	0x5a	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity,tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	World border command updates and immediate adjustment from an in-progress width
 play	clientbound	minecraft:set_border_warning_delay	0x5b	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
 play	clientbound	minecraft:set_border_warning_distance	0x5c	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
 play	clientbound	minecraft:set_camera	0x5d	open		

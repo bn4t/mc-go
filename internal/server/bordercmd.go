@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"strconv"
 
 	"mc-go/internal/protocol"
@@ -10,7 +11,10 @@ import (
 // vanilla WorldBorder fields the command and join packet read.
 type border struct {
 	centerX, centerZ float64
-	size             float64
+	targetSize       float64
+	startSize        float64
+	startTick        int64
+	endTick          int64
 	warnBlocks       int32
 	warnTime         int32
 	damagePerBlock   float32
@@ -19,12 +23,22 @@ type border struct {
 
 func defaultBorder() *border {
 	return &border{
-		size:           59999968,
+		targetSize:     59999968,
 		warnBlocks:     5,
-		warnTime:       15,
+		warnTime:       300,
 		damagePerBlock: 0.2,
 		damageSafeZone: 5,
 	}
+}
+
+// widthAt samples the border at the current simulation age and reports
+// the remaining transition ticks for a client joining mid-transition.
+func (b *border) widthAt(age int64) (width float64, remaining int64) {
+	if age >= b.endTick || b.endTick <= b.startTick {
+		return b.targetSize, 0
+	}
+	progress := float64(age-b.startTick) / float64(b.endTick-b.startTick)
+	return b.startSize + progress*(b.targetSize-b.startSize), b.endTick - age
 }
 
 // borderFor returns the sender-dimension border, creating it lazily.
@@ -65,7 +79,8 @@ func (s *Server) runWorldBorder(player string, args []string) reply {
 		if len(args) > 1 {
 			return errToken("command.unknown.argument", 2)
 		}
-		return componentReply(translatable("commands.worldborder.get", wbFmt(b.size)))
+		width, _ := b.widthAt(s.gameTime())
+		return componentReply(translatable("commands.worldborder.get", wbFmt(math.Round(width))))
 	case "center":
 		return s.runWorldBorderCenter(sender, b, dim, args)
 	case "set":
@@ -119,8 +134,10 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 	if err != nil {
 		return errToken("parsing.double.expected", 2)
 	}
+	age := s.gameTime()
+	old, remaining := b.widthAt(age)
 	if add {
-		v += b.size
+		v += old
 	}
 	if v < 0 {
 		return errToken("argument.double.low", 2, float64(0), v)
@@ -143,12 +160,18 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 4)
 	}
-	old := b.size
 	if old == v {
 		return componentReply(commandError("commands.worldborder.set.failed.nochange"))
 	}
-	b.size = v
-	if ticks <= 0 {
+	duration := int64(ticks)
+	if add && len(args) == 3 {
+		duration += remaining
+	}
+	b.targetSize = v
+	b.startSize = old
+	b.startTick = age
+	b.endTick = age + duration
+	if duration <= 0 {
 		var pkt protocol.Buffer
 		pkt.Double(v)
 		s.broadcastToDim(dim, nil, LatestVersion().IDs.PlaySetBorderSize, pkt.Bytes())
@@ -158,11 +181,15 @@ func (s *Server) runWorldBorderSet(b *border, dim string, args []string, add boo
 	var pkt protocol.Buffer
 	pkt.Double(old)
 	pkt.Double(v)
-	pkt.VarLong(int64(ticks))
+	pkt.VarLong(duration)
 	s.broadcastToDim(dim, nil, LatestVersion().IDs.PlaySetBorderLerpSize, pkt.Bytes())
-	return opsEchoReply(translatable("commands.worldborder.set.grow",
+	key := "commands.worldborder.set.grow"
+	if v < old {
+		key = "commands.worldborder.set.shrink"
+	}
+	return opsEchoReply(translatable(key,
 		strconv.FormatFloat(v, 'f', 1, 64),
-		strconv.FormatFloat(float64(ticks)*0.05, 'f', 2, 64)))
+		strconv.FormatFloat(float64(duration)/20, 'f', 2, 64)))
 }
 
 // runWorldBorderDamage implements /worldborder damage amount|buffer

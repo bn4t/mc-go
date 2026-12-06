@@ -250,16 +250,16 @@ func (s *Server) sendServerData(sess *Session) error {
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 
-// sendInitializeBorder sends the world border state: full vanilla
-// border at the origin, static, with default warnings.
+// sendInitializeBorder sends the current border and any ongoing transition.
 func (s *Server) sendInitializeBorder(sess *Session) error {
 	bd := s.borderFor(sess.dimName())
 	var b protocol.Buffer
 	b.Double(bd.centerX)
 	b.Double(bd.centerZ)
-	b.Double(bd.size)
-	b.Double(bd.size)
-	b.VarLong(0)       // speed
+	width, remaining := bd.widthAt(s.gameTime())
+	b.Double(width)
+	b.Double(bd.targetSize)
+	b.VarLong(remaining)
 	b.VarInt(29999984) // portal teleport boundary
 	b.VarInt(bd.warnBlocks)
 	b.VarInt(bd.warnTime)

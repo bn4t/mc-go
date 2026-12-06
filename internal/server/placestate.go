@@ -1352,8 +1352,10 @@ func withinWorldBorder(s *Server, d *dimension, p world.Pos) bool {
 	if b == nil {
 		return true
 	}
+	age := s.gameTime()
 	s.borderMu.Lock()
-	half, cx, cz := b.size/2, b.centerX, b.centerZ
+	width, _ := b.widthAt(age)
+	half, cx, cz := width/2, b.centerX, b.centerZ
 	s.borderMu.Unlock()
 	x, z := float64(p.X), float64(p.Z)
 	return x >= cx-half && x < cx+half && z >= cz-half && z < cz+half
