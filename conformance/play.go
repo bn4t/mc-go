@@ -37,8 +37,7 @@ type PlayClient struct {
 }
 
 // OpenPlay establishes an offline session and waits for the initial player
-// attribute sync, a measured marker after the initial chunk burst. Timeout
-// bounds the entire join, not each individual packet. Caller context also owns
+// attribute sync. Timeout bounds the entire join. Caller context also owns
 // the returned connection's lifetime; Close releases it explicitly.
 func OpenPlay(ctx context.Context, c Config) (client *PlayClient, err error) {
 	c = normalizeConfig(c)

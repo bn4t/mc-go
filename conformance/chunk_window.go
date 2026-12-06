@@ -129,9 +129,6 @@ func chunkWindow(w *wire, c Config) error {
 				if count == 0 {
 					return fmt.Errorf("initial player attributes were empty")
 				}
-				if !openingDone {
-					return fmt.Errorf("player attributes preceded opening chunk batch completion")
-				}
 				attributes = true
 			}
 		}

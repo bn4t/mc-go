@@ -91,9 +91,10 @@ centered 7-by-7 window. It independently decodes complete chunk/light bodies,
 including palette bounds and light mask ranges/disjointness, and checks batch
 start/end framing and exact declared counts. The opening batch must include the
 player's column; its size and later batch sizes are allowed to vary. A nonempty,
-structurally valid attribute update for the admitted player must follow the
-opening batch. The probe answers keepalives and chunk batches, sends Player
-Loaded, and passes only after the complete window's final batch has finished.
+structurally valid attribute update for the admitted player can arrive before
+or after the opening batch. The probe answers keepalives and chunk batches,
+sends Player Loaded after receiving both the opening batch and that update,
+and passes after the complete window's final batch has finished.
 Respawn, unloading, duplicate/outside chunks and moved cache centers violate this
 stationary fixture. Other packets remain in the transcript without a claim that
 their gameplay semantics were checked. This scenario does not assert a chunk

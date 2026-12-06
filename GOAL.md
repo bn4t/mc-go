@@ -22308,3 +22308,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official Datapack, Function, Particle, Reload, Rotate and Schedule trees, including quoted names, function input sources, particle bounds and the scheduler's duration arguments.
 - **Implemented** those Brigadier nodes with the measured parser types, suggestion providers, flags and branch order.
 - **Pinned** all six roots in the operator comparison. The full ordinary graph, schedule grammar and Play tag reload comparisons also passed. The operator checks now cover 62 roots or redirects.
+
+## Slice — portable bootstrap and early player attributes (2026-12-06)
+
+- **Measured** a fresh official server sending the player's attributes before the first opening chunk batch. The portable probe rejected that session at the attributes packet.
+- **Implemented** acceptance of attributes on either side of the opening batch, with Player Loaded still sent after both the attributes and the completed batch. The probe continues to decode complete chunks and batches, check the player's column and require all 49 columns.
+- **Pinned** the early order with independent 775 and 776 peers. The conformance Go packages passed, and the updated CLI passed all eight declared checks against the packaged mc-go endpoint at `74e475e`. The official server rerun is in progress.
