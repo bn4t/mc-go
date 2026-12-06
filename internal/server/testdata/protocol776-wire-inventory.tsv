@@ -252,6 +252,6 @@ play	clientbound	minecraft:update_tags	0x86	partial	tests/blackbox/play_reload_t
 play	clientbound	minecraft:projectile_power	0x87	open		
 play	clientbound	minecraft:custom_report_details	0x88	open		
 play	clientbound	minecraft:server_links	0x89	open		
-play	clientbound	minecraft:waypoint	0x8a	open		
+play	clientbound	minecraft:waypoint	0x8a	partial	tests/blackbox/waypoint_test.go#TestWaypointParity	Track, update and untrack, coordinate and azimuth variants, style and team color, join, leave and entity removal
 play	clientbound	minecraft:clear_dialog	0x8b	checked	tests/blackbox/dialog_test.go#TestDialogPacketsParity	Empty body before command feedback, invalid targets emit no dialog packet
 play	clientbound	minecraft:show_dialog	0x8c	partial	tests/blackbox/dialog_test.go#TestDialogPacketsParity	Exact registry holder IDs and packet-before-reply order for three built-in dialogs

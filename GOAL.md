@@ -21372,3 +21372,9 @@ The inventory now records 80 checked, 130 partial and 46 open packets. The biome
 - **Pinned** crack start, progression, clear, miner and distance filtering with `TestBlockDestructionWireParity`. The two-block fill passed `TestSectionBlockUpdatesWireParity`, and the focused survival and digging tests passed. An overlapping replay of `TestDigParity` reported a stone break at 149.3 versus 167.0 wall-clock ticks and is being repeated.
 
 The full default Go suite passed from archive `4047024`.
+
+## Slice — 26.2 waypoint tracking lifecycle (2026-12-06)
+
+- **Measured** tracking and update packets across nearby position, distant chunk and azimuth representations, plus untracking on player departure and entity removal. The initial replay's fixed windows missed packets under startup and tick load.
+- **Implemented** an observed teleport receipt and bounded waits for initial tracks and the mob's terminal untrack.
+- **Pinned** the waypoint operations, coordinate variants, style and team colors, and connection lifecycle with the revised `TestWaypointParity`. Both server comparisons passed.

@@ -203,16 +203,19 @@ func TestWaypointParity(t *testing.T) {
 		connA, prA, pwA := joinPlayBlackbox(t, tg.addr, "PrjA")
 		sinkA := newChatSinkTP(prA, pwA)
 		sendCommand(t, pwA, "tp @s 0 -60 0 0 0")
-		time.Sleep(400 * time.Millisecond)
-		sinkA.take()
+		waitKey(t, sinkA, "commands.teleport.success.location.single", 10*time.Second)
 
 		connB, prB, pwB := joinPlayBlackbox(t, tg.addr, "PrjB")
 		sinkB := newChatSinkTP(prB, pwB)
 
 		// W1: B joined — A tracks B (VEC3I at B's spawn, x/z jitter from
 		// spawn radius), B tracks A at A's fixed (0,-60,0).
-		gotA := wpWindow(t, sinkA, 1400*time.Millisecond)
-		gotB := wpWindow(t, sinkB, 100*time.Millisecond)
+		var gotA, gotB []map[string]any
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) && (len(gotA) == 0 || len(gotB) == 0) {
+			gotA = append(gotA, wpWindow(t, sinkA, 50*time.Millisecond)...)
+			gotB = append(gotB, wpWindow(t, sinkB, 0)...)
+		}
 		if len(gotA) != 1 || len(gotB) != 1 {
 			t.Fatalf("%s: join waypoint counts A=%d B=%d: %v %v", tg.tag, len(gotA), len(gotB), gotA, gotB)
 		}
@@ -322,7 +325,12 @@ func TestWaypointParity(t *testing.T) {
 
 		// W11: kill the zombie -> UNTRACK it too.
 		sendCommand(t, pwA, "kill @e[type=minecraft:zombie]")
-		check(t, tg.tag+" zombie-killed", wpWindow(t, sinkA, 1200*time.Millisecond), []expect{
+		var removed []map[string]any
+		deadline = time.Now().Add(10 * time.Second)
+		for len(removed) == 0 && time.Now().Before(deadline) {
+			removed = wpWindow(t, sinkA, 50*time.Millisecond)
+		}
+		check(t, tg.tag+" zombie-killed", removed, []expect{
 			{op: 1, kind: -1, uuid: uuids["z"]},
 		})
 
