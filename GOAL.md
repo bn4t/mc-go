@@ -21727,3 +21727,9 @@ The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server returning unchanged 64-by-64 PNG bytes as the Status favicon data URL and the optional Play Server Data byte array. It uses the world icon when the server icon is absent and omits the icon when the selected file has invalid dimensions.
 - **Implemented** the startup icon lookup and matching optional fields in Status and Play. The status encoder uses Java's UTF-16 length limit when sending the JSON.
 - **Pinned** the exact bytes, lookup precedence, fallback and invalid dimensions in `TestServerIconWireParity` against both servers. Status, spawn-state and portable status/login/configuration/framing checks passed. The inventory now has 106 checked and 150 partial rows.
+
+## Slice — 26.2 Player Info profile and hat fields (2026-12-06)
+
+- **Measured** the official server emitting the survival mode and current hat bit in the initial `0xff` Player Info row. An authenticated fixture emitted both unsigned and signed profile properties. Toggling the hat through Client Information broadcast a `0x80` action with the player's UUID and new boolean to the player and an observer.
+- **Implemented** complete profile property encoding shared with Login Success, current mode and hat in new rows, and the live hat action when the settings bit changes.
+- **Pinned** the complete initial and live bodies in `TestPlayerInfoProfileAndHatWireParity` on both servers. Game-mode, secure-profile, login-state, spawn-state and presence regression tests passed. Player Info remains partial for live list presentation actions.

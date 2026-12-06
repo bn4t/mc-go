@@ -30,10 +30,12 @@ const infoActions = infoAdd | infoChat | infoGamemode | infoListed |
 type playerEntry struct {
 	uuid     [16]byte
 	name     string
+	props    []profileProperty
 	gamemode int32
 	listed   bool
 	latency  int32
 	chat     *chatSessionKey
+	hat      bool
 }
 
 // encodePlayerInfoGamemode builds a gamemode-only Player Info Update:
@@ -53,7 +55,10 @@ func encodePlayerInfoGamemode(uuid [16]byte, gamemode int32) []byte {
 // play-stage session, the changed player included: the differential
 // test caught the target's own copy on both self and remote switches.
 func (s *Server) broadcastPlayerInfoGamemode(sess *Session) {
-	body := encodePlayerInfoGamemode(sess.getUUID(), int32(sess.mode()))
+	s.broadcastPlayerInfoUpdate(encodePlayerInfoGamemode(sess.getUUID(), int32(sess.mode())))
+}
+
+func (s *Server) broadcastPlayerInfoUpdate(body []byte) {
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other.state.Load() != StatePlay {
@@ -65,8 +70,7 @@ func (s *Server) broadcastPlayerInfoGamemode(sess *Session) {
 }
 
 // encodePlayerInfoAdd builds a Player Info Update body: Byte actions,
-// VarInt entry count, then per entry UUID + name + empty properties +
-// gamemode + listed + latency, in action-enum order.
+// VarInt entry count, then each UUID and fields in action order.
 func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	var b protocol.Buffer
 	b.Byte(infoActions)
@@ -74,14 +78,14 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	for _, e := range entries {
 		b.UUID(e.uuid)
 		b.String(e.name)
-		b.VarInt(0) // properties: none in offline mode
+		writeProfileProperties(&b, e.props)
 		writePlayerInfoChat(&b, e.chat)
 		b.VarInt(e.gamemode)
 		b.Bool(e.listed)
 		b.VarInt(e.latency)
 		b.Bool(false) // no display-name override
 		b.VarInt(0)   // list priority
-		b.Bool(false) // hat layer visible
+		b.Bool(e.hat)
 	}
 	return b.Bytes()
 }
@@ -105,13 +109,16 @@ func (s *Server) broadcastPlayerInfoChat(sess *Session) {
 	body.VarInt(1)
 	body.UUID(sess.getUUID())
 	writePlayerInfoChat(&body, sess.chatSession)
-	s.sessions.Range(func(_, value any) bool {
-		other := value.(*Session)
-		if other.state.Load() == StatePlay {
-			_ = other.write(other.ids().PlayPlayerInfoUpd, body.Bytes())
-		}
-		return true
-	})
+	s.broadcastPlayerInfoUpdate(body.Bytes())
+}
+
+func (s *Server) broadcastPlayerInfoHat(sess *Session, visible bool) {
+	var body protocol.Buffer
+	body.Byte(infoHat)
+	body.VarInt(1)
+	body.UUID(sess.getUUID())
+	body.Bool(visible)
+	s.broadcastPlayerInfoUpdate(body.Bytes())
 }
 
 // encodePlayerInfoLatency builds a Player Info Update body carrying
@@ -174,9 +181,11 @@ func selfEntry(sess *Session) playerEntry {
 	entry := playerEntry{
 		uuid:     sess.getUUID(),
 		name:     sess.getName(),
-		gamemode: 1, // creative, matching Join Game
+		props:    sess.profileProps,
+		gamemode: int32(sess.mode()),
 		listed:   true,
 		latency:  sess.tabLatencyMS.Load(),
+		hat:      sess.showsHat(),
 	}
 	if sess.ver.Protocol == ProtocolVersion {
 		entry.chat = sess.chatSession
@@ -205,6 +214,9 @@ func (s *Server) othersEntries(except *Session) []playerEntry {
 }
 
 func recordEntry(p *playerRecord) playerEntry {
+	if p.java != nil {
+		return selfEntry(p.java)
+	}
 	profile := p.profile()
 	return playerEntry{uuid: profile.UUID, name: profile.Name, gamemode: int32(p.mode()), listed: true}
 }

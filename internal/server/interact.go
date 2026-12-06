@@ -918,6 +918,12 @@ func (sess *Session) chatMode() int32 {
 	return sess.info.ChatMode
 }
 
+func (sess *Session) showsHat() bool {
+	sess.infoMu.Lock()
+	defer sess.infoMu.Unlock()
+	return sess.info.SkinParts&0x40 != 0
+}
+
 // handleClientInfo stores the client's settings packet.
 //
 // A view distance that changes mid-game widens or narrows the window the
@@ -929,13 +935,20 @@ func (sess *Session) chatMode() int32 {
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 	before := sess.viewRadius(s.currentViewDistance())
+	hatBefore := sess.showsHat()
 	if !sess.applyClientInfo(p.Data) {
 		if sess.ver.Protocol == ProtocolVersion {
 			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
 		}
 		return
 	}
-	if sess.state.Load() != StatePlay || sess.viewRadius(s.currentViewDistance()) == before {
+	if sess.state.Load() != StatePlay {
+		return
+	}
+	if hat := sess.showsHat(); hat != hatBefore {
+		s.broadcastPlayerInfoHat(sess, hat)
+	}
+	if sess.viewRadius(s.currentViewDistance()) == before {
 		return
 	}
 	x, _, z, _, _, _ := sess.Pos()

@@ -258,7 +258,8 @@ func (s *Server) sendLoginPacketDecodeError(sess *Session, name, packetType stri
 // profileProperty is one GameProfile properties entry — the Mojang
 // texture blob is the live user.
 type profileProperty struct {
-	name, value, signature string
+	name, value string
+	signature   *string
 }
 
 const mojangHasJoined = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
@@ -438,9 +439,9 @@ func (s *Server) verifyProfile(sess *Session, name, serverID string) ([16]byte, 
 	var prof struct {
 		ID         string `json:"id"`
 		Properties []struct {
-			Name      string `json:"name"`
-			Value     string `json:"value"`
-			Signature string `json:"signature"`
+			Name      string  `json:"name"`
+			Value     string  `json:"value"`
+			Signature *string `json:"signature"`
 		} `json:"properties"`
 	}
 	if json.Unmarshal(body, &prof) != nil {
