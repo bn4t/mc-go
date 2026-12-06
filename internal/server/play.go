@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -16,9 +17,7 @@ import (
 )
 
 // handlePlay runs the Play stage: Join Game + Synchronize Player
-// Position + spawn chunks, then holds the connection open.
-// Chat/keep-alive handling lands with the signed-chat milestone;
-// unknown play packets are ignored so the session stays up.
+// Position + spawn chunks, then dispatches packets in the negotiated profile.
 func (s *Server) handlePlay(sess *Session) {
 	if !s.joinPlayPrepared(sess) {
 		return
@@ -33,19 +32,22 @@ func (s *Server) handlePlay(sess *Session) {
 			}
 			return
 		}
-		// Every serverbound play packet the 776 client can send has a
-		// route (see playServerbound); an id outside the table is not
-		// a 776 packet and is dropped, which is vanilla's behavior for
-		// an unknown id.
 		profile, profileErr := sess.javaProfile()
 		if profileErr != nil {
 			return
 		}
-		if h, ok := profile.playHandler(p.ID); ok {
-			sess.busy.Add(1)
-			s.simulationAction(func() { h(s, sess, p) })
-			sess.busy.Add(-1)
+		h, ok := profile.playHandler(p.ID)
+		if !ok {
+			if sess.ver.Protocol == ProtocolVersion {
+				s.disconnectWithComponent(sess, translatable("disconnect.genericReason", fmt.Sprintf("Unregistered Play packet ID %#x", p.ID)))
+				sess.flush(2 * time.Second)
+				return
+			}
+			continue
 		}
+		sess.busy.Add(1)
+		s.simulationAction(func() { h(s, sess, p) })
+		sess.busy.Add(-1)
 	}
 }
 

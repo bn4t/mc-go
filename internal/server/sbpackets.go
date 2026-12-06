@@ -439,11 +439,18 @@ func (s *Server) handleDebugSubscriptionRequest(sess *Session, p protocol.Packet
 	sess.debugSubs.Store(&subs)
 }
 
-// handleConfigurationAcknowledged re-runs the configuration stage when
-// the client asks for it, matching vanilla's Start Configuration +
-// configuration handshake.
+// handleConfigurationAcknowledged handles the client's response to a server
+// transition. Protocol 776 has no pending Play configuration requests.
 func (s *Server) handleConfigurationAcknowledged(sess *Session, p protocol.Packet) {
 	if sess.state.Load() != StatePlay {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		reason := "Client acknowledged configuration, but none was requested"
+		if len(p.Data) != 0 {
+			reason = "Invalid Configuration Acknowledged packet"
+		}
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", reason))
 		return
 	}
 	if err := sess.write(sess.ids().PlayStartConfiguration, nil); err != nil {

@@ -503,6 +503,8 @@ duplicate status requests or trailing bytes in a status request or ping.
 Trailing bytes in Login Start produce a Login Disconnect before compression.
 The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
+An unsolicited Configuration Acknowledged packet or an unregistered Play
+packet ID disconnects a 26.2 client.
 An invalid Known Packs reply triggers a Configuration Disconnect before
 registry data is sent.
 Unsolicited Cookie Responses trigger a disconnect in Login, Configuration,

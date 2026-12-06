@@ -20780,3 +20780,11 @@ Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The 
 - **Pinned:** `TestUnsolicitedCookieResponseParity` compares both disconnect modes with the official server. It tests absent and present payloads, the size boundary, and malformed responses.
 
 Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `ClientboundStoreCookiePacket.PAYLOAD_STREAM_CODEC` is shared by the response and has a 5,120-byte limit.
+
+## Slice — 26.2 unsolicited Play configuration acknowledgements (2026-12-06)
+
+- **Measured:** In Play, an unsolicited Configuration Acknowledged packet produced a generic typed Play Disconnect and closed the connection. The same outcome followed an acknowledgement with trailing bytes or an unregistered Play packet ID. mc-go was sending Start Configuration on the client acknowledgement and silently consuming the unregistered packet.
+- **Implemented:** Reject both forms of an unsolicited acknowledgement in profile 776 and send a disconnect for an ID absent from the negotiated Play routes. Flush the disconnect before retiring the connection.
+- **Pinned:** `TestInvalidPlayTransitionParity` covers the two acknowledgement bodies, the unregistered ID, the typed reason, and actual socket closure against the official server.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Server-initiated reconfiguration remains open.
