@@ -101,6 +101,7 @@ class InvokePacket {
                                 case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
                                 case "report-details" -> reportDetails(vm, server, m.thread());
                                 case "transfer" -> transfer(vm, server, m.thread(), args[2], Integer.parseInt(args[3]));
+                                case "play-chat-ui" -> sendChatUI(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -192,6 +193,34 @@ class InvokePacket {
         Method constructor = type.concreteMethodByName("<init>", "(Ljava/lang/String;I)V");
         ObjectReference packet = type.newInstance(thread, constructor, List.of(vm.mirrorOf(host), vm.mirrorOf(port)), ObjectReference.INVOKE_SINGLE_THREADED);
         broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void sendChatUI(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        InterfaceType components = (InterfaceType) vm.classesByName("net.minecraft.network.chat.Component").getFirst();
+        Method literal = components.methodsByName("literal", "(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;").getFirst();
+        Value header = components.invokeMethod(thread, literal, List.of(vm.mirrorOf("Server")), flags);
+        Value footer = components.invokeMethod(thread, literal, List.of(vm.mirrorOf("Status 🌎")), flags);
+        ClassType tabs = (ClassType) vm.classesByName("net.minecraft.network.protocol.game.ClientboundTabListPacket").getFirst();
+        Method tabConstructor = tabs.concreteMethodByName("<init>", "(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/Component;)V");
+        ObjectReference tabPacket = tabs.newInstance(thread, tabConstructor, List.of(header, footer), flags);
+        broadcastCommonPacket(vm, server, thread, tabPacket);
+
+        ClassType classType = (ClassType) vm.classesByName("java.lang.Class").getFirst();
+        Method loadClass = classType.concreteMethodByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+        Value actionName = vm.mirrorOf("net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket$Action");
+        ClassObjectReference actionClass = (ClassObjectReference) classType.invokeMethod(thread, loadClass, List.of(actionName, vm.mirrorOf(true), server.referenceType().classLoader()), flags);
+        ClassType types = (ClassType) actionClass.reflectedType();
+        InterfaceType listType = (InterfaceType) vm.classesByName("java.util.List").getFirst();
+        Method of = listType.methodsByName("of", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;").getFirst();
+        Value entries = listType.invokeMethod(thread, of, List.of(vm.mirrorOf("alpha"), vm.mirrorOf("β")), flags);
+        ClassType completions = (ClassType) vm.classesByName("net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket").getFirst();
+        Method completionConstructor = completions.concreteMethodByName("<init>", "(Lnet/minecraft/network/protocol/game/ClientboundCustomChatCompletionsPacket$Action;Ljava/util/List;)V");
+        for (String action : List.of("ADD", "REMOVE", "SET")) {
+            Value mode = types.getValue(types.fieldByName(action));
+            ObjectReference packet = completions.newInstance(thread, completionConstructor, List.of(mode, entries), flags);
+            broadcastCommonPacket(vm, server, thread, packet);
+        }
     }
 
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {

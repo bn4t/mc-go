@@ -21671,3 +21671,13 @@ An unmodified client bundle with SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754
 - **Implemented** `TransferClient` for initial Configuration and Play. The operation uses the existing Transfer command's host and port body and the Configuration Finish gate.
 - **Pinned** the complete body in `TestConfigurationTransferWireParity` on both servers, plus invalid ports and refusal after Finish on mc-go. `TestPlayTransferWireParity` and `TestTransferHandshakeParity` passed in the same run. The 256-packet inventory now has 92 checked, 156 partial and 8 open rows.
 - **Verified** an unmodified 26.2 client transferring from Configuration between two loopback mc-go instances at compression threshold zero. The client used handshake intent `3`, completed the destination's Login and Configuration, loaded terrain, and answered four Keep Alives before the launcher's time limit.
+
+## Slice — 26.2 tab list and custom chat completions (2026-12-06)
+
+- **Measured** the official server sending two consecutive unnamed NBT text components in Play Tab List `0x7a`. `Server` and `Status 🌎` produced `08000653657276657208000d53746174757320eda0bcedbc8e`. Custom Chat Completions `0x17` sent actions `0`, `1`, and `2` for add, remove, and set. All three used `0205616c70686102ceb2` for the two entries `alpha` and `β`.
+- **Implemented** Play delivery for both packets, using the existing modified UTF-8 NBT codec for tab-list components and the protocol UTF-8 string codec for completion entries.
+- **Pinned** the exact tab-list and three completion bodies in `TestClientChatUIWireParity` against both servers. The mc-go leg verifies clearing both features, and both peers continue to process commands afterward. The 256-packet inventory now has 94 checked, 156 partial and 6 open rows.
+
+## Verification — post-cookie default Go suite (2026-12-06)
+
+The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...`. The Custom Report Details snapshot passed `go vet -p 1 ./...` and the tagged Blackbox test build.

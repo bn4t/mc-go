@@ -387,6 +387,8 @@ client to echo in Pong.
 initial Configuration or Play. Pass an empty map to clear the details.
 `TransferClient` asks a named 26.2 client to connect to another server from
 initial Configuration or Play. The destination must accept transfer logins.
+In Play, `SetClientTabList` sets the tab-list header and footer, and
+`UpdateClientChatCompletions` adds, removes, or replaces custom chat suggestions.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,
