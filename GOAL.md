@@ -21369,7 +21369,7 @@ The inventory now records 80 checked, 130 partial and 46 open packets. The biome
 
 - **Measured** vanilla sending a breaker VarInt, packed block position and progress byte to other players within 32 blocks. A cancel or an accepted finish sent `0xff`. Finish commits at 70% or higher, with earlier finishes arming a delayed break. A two-block fill emitted the signed section position and two section-local state changes.
 - **Implemented** observer crack updates when the stage changes, the clear on cancel or commit, and the finish threshold. The section update is covered by a signed-coordinate fixture.
-- **Pinned** crack start, progression, clear, miner and distance filtering with `TestBlockDestructionWireParity`. The two-block fill passed `TestSectionBlockUpdatesWireParity`, and the focused survival and digging tests passed. An overlapping replay of `TestDigParity` reported a stone break at 149.3 versus 167.0 wall-clock ticks and is being repeated.
+- **Pinned** crack start, progression, clear, miner and distance filtering with `TestBlockDestructionWireParity`. The two-block fill passed `TestSectionBlockUpdatesWireParity`, and the focused survival and digging tests passed. An overlapping replay of `TestDigParity` reported a stone break at 149.3 versus 167.0 wall-clock ticks. The standalone rerun passed with 150.1 versus 155.3 wall-clock ticks.
 
 The full default Go suite passed from archive `4047024`.
 
@@ -21378,3 +21378,11 @@ The full default Go suite passed from archive `4047024`.
 - **Measured** tracking and update packets across nearby position, distant chunk and azimuth representations, plus untracking on player departure and entity removal. The initial replay's fixed windows missed packets under startup and tick load.
 - **Implemented** an observed teleport receipt and bounded waits for initial tracks and the mob's terminal untrack.
 - **Pinned** the waypoint operations, coordinate variants, style and team colors, and connection lifecycle with the revised `TestWaypointParity`. Both server comparisons passed.
+
+## Slice — 26.2 combat death and hidden death messages (2026-12-06)
+
+- **Measured** the native victim ID and death component. With `show_death_messages` disabled, vanilla sent an empty component and suppressed the death chat broadcast.
+- **Implemented** the same gamerule boundary for the combat packet and chat. The wire fixture observes a respawn and position acknowledgement before exercising the second death.
+- **Pinned** the full packet decode, enabled and disabled message forms, and broadcast behavior with two consecutive passing runs of `TestCombatDeathWireParity` against both servers. `TestSurvivalDeathRespawnPackets` also passed.
+
+The 256-packet inventory now has 81 checked, 136 partial and 39 open rows.

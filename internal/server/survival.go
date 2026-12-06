@@ -1115,13 +1115,18 @@ func (s *Server) killPlayer(sess *Session, message component) {
 		s.dropInventory(sess)
 	}
 	_ = s.sendHealth(sess)
+	showMessage := s.gameRuleBool("minecraft:show_death_messages")
 	var b protocol.Buffer
 	b.VarInt(sess.entityID.Load())
-	b.Raw(message.content())
+	if showMessage {
+		b.Raw(message.content())
+	} else {
+		b.Raw(literal("").content())
+	}
 	_ = sess.write(sess.ids().PlayCombatDeath, b.Bytes())
-	// Vanilla also fans the death message out as a system chat line to
-	// every player (the same translatable combat_death carries).
-	s.broadcastSystemChatComponent(message)
+	if showMessage {
+		s.broadcastSystemChatComponent(message)
+	}
 }
 
 // dropInventory scatters every item stack at the player's death spot

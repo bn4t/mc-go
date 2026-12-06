@@ -182,7 +182,7 @@ play	clientbound	minecraft:player_abilities	0x40	partial	tests/blackbox/flight_t
 play	clientbound	minecraft:player_chat	0x41	checked	tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Signed and unsigned relay, chat decorations, cache references and recipient visibility
 play	clientbound	minecraft:player_combat_end	0x42	open		
 play	clientbound	minecraft:player_combat_enter	0x43	open		
-play	clientbound	minecraft:player_combat_kill	0x44	open		
+play	clientbound	minecraft:player_combat_kill	0x44	partial	tests/blackbox/combat_death_wire_test.go#TestCombatDeathWireParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Player entity VarInt and unnamed NBT component, empty message and suppressed broadcast with the rule off, respawn round trip
 play	clientbound	minecraft:player_info_remove	0x45	partial	tests/blackbox/player_info_removal_wire_test.go#TestPlayerInfoRemovalWireParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyOpsCommands	Single UUID removal after a peer disconnects, surviving viewer, and kick-driven removal
 play	clientbound	minecraft:player_info_update	0x46	partial	tests/blackbox/trusted_chat_session_wire_test.go#TestTrustedChatSessionParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveLatencySmoothingParity	Initialize Chat, player info membership and latency action, other action bodies pending
 play	clientbound	minecraft:player_look_at	0x47	checked	tests/blackbox/player_look_packets_wire_test.go#TestPlayerLookPacketsWireParity	Exact position and entity forms, with feet and eyes anchors and entity fallback coordinates
