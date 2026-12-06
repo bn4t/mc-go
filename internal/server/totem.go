@@ -48,6 +48,7 @@ const (
 	effectInstantDamage  = 6
 	effectRegeneration   = 9
 	effectFireResistance = 11
+	effectInvisibility   = 13
 	effectAbsorption     = 21
 	effectSaturation     = 22
 	effectGlowing        = 23
@@ -651,6 +652,13 @@ func (s *Server) playerEffectTickStep() {
 				delete(sess.effects, id)
 			}
 		}
+		var flags byte
+		if _, glowing := sess.effects[effectGlowing]; glowing {
+			flags |= 0x40
+		}
+		if _, invisible := sess.effects[effectInvisibility]; invisible || sess.mode() == GameModeSpectator {
+			flags |= 0x20
+		}
 		sess.effMu.Unlock()
 		for _, id := range expired {
 			s.finishRemovedMobEffect(sess, id)
@@ -662,6 +670,10 @@ func (s *Server) playerEffectTickStep() {
 				s.sendMobEffectUpdate(sess, id, e)
 				s.fireEffectsChanged(sess)
 			}
+		}
+		if sess.effectSharedFlags != flags {
+			sess.effectSharedFlags = flags
+			s.broadcastSharedFlags(sess)
 		}
 		return true
 	})

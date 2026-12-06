@@ -1857,8 +1857,13 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 // applies, so the pairing stream ships 0x7f (all parts shown).
 // DATA_PLAYER_MAIN_HAND (index 15) sits at its right-hand default and
 // stays off the wire.
-func encodePlayerAttachMeta(health float32, pose int32, useFlags byte) []byte {
+func encodePlayerAttachMeta(health float32, pose int32, flags, useFlags byte) []byte {
 	var b protocol.Buffer
+	if flags != 0 {
+		b.Byte(0)
+		b.Byte(0)
+		b.Byte(flags)
+	}
 	if pose != 0 {
 		b.Byte(6)  // index: DATA_POSE
 		b.Byte(20) // type: POSE
@@ -1970,7 +1975,11 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	case e.Item.ID != 0:
 		meta = encodeItemMetadata(e.Item)
 	case e.Type == mustEntityType("player"):
-		meta = encodePlayerAttachMeta(s.playerAttachHealth(e), e.Pose, s.playerAttachEyeUseFlags(e))
+		var flags byte
+		if owner := s.sessionByEntityID(e.ID); owner != nil {
+			flags = byte(owner.sharedFlags.Load())
+		}
+		meta = encodePlayerAttachMeta(s.playerAttachHealth(e), e.Pose, flags, s.playerAttachEyeUseFlags(e))
 	case e.Living:
 		meta = encodeLivingMetadata(e, nil)
 		gravityPacked = true

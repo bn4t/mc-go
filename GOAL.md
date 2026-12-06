@@ -21452,3 +21452,9 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 - **Measured** the archived native combat replay missing the attacker's copy of Damage Event before it proved that the attacker tracked the victim. A separate Glowing probe found the native player metadata flag without an equivalent mc-go flag.
 - **Implemented** grounded movement after both teleports and an observed sneak flag from the victim before issuing damage. The attacker stream keeps the recipient exclusions active while it waits for the actual Damage Event.
 - **Pinned** `TestCombatLifecycleWireParity` on both servers, retaining the empty Combat Enter, relative hurt angle, elapsed Combat End, and lethal-hit ordering assertions. The Glowing flag remains a separate metadata gap.
+
+## Slice — 26.2 player effect metadata flags (2026-12-06)
+
+- **Measured** player Glowing at bit `0x40` and Invisibility at bit `0x20` in shared entity metadata index `0`, serializer `0`. The official server sent updates to the affected player and a tracking observer and included the flags when pairing a late observer. The official 26.2 bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** flag changes from live player effects at the living tick and included the published byte in new player pairing metadata. The shared byte retains the current movement and fire flags.
+- **Pinned** the combined byte, single-effect clear, clear-all, expiry, and receipt by a late observer in `TestPlayerEffectFlagsWireParity`. `TestRemoveMobEffectWireParity` also passed on both servers. The inventory row remains partial for other entity metadata fields and lifecycle cases.

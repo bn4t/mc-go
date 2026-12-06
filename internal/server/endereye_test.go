@@ -63,7 +63,7 @@ func TestEnderEyeUseAttachSnapshot(t *testing.T) {
 		if got != tc.flags {
 			t.Fatalf("hand%d attachflags%d want%d", tc.hand, got, tc.flags)
 		}
-		payload := encodePlayerAttachMeta(20, 0, got)
+		payload := encodePlayerAttachMeta(20, 0, 0, got)
 		if got == 0 {
 			if payload[0] != 9 {
 				t.Fatalf("idle attach has extra metadata: %v", payload)

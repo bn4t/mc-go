@@ -1051,15 +1051,10 @@ func (s *Server) endSprintKnockback(sess *Session) {
 	s.broadcastSharedFlags(sess)
 }
 
-// broadcastSharedFlags sends the index-0 entity flags byte (sneak 0x02,
-// sprint 0x08, etc.) to every play-state session in the dimension,
-// including the subject like the other metadata broadcasts.
-func (s *Server) broadcastSharedFlags(sess *Session) {
-	eid := sess.entityID.Load()
-	if eid == 0 {
-		return
-	}
-	flags := byte(0)
+// playerSharedFlags combines the current player state with the last
+// effect flags published by the living tick.
+func playerSharedFlags(sess *Session) byte {
+	flags := sess.effectSharedFlags
 	if sess.fireTicks > 0 {
 		flags |= 0x01
 	}
@@ -1072,6 +1067,16 @@ func (s *Server) broadcastSharedFlags(sess *Session) {
 	if sess.fallFlying {
 		flags |= 0x80
 	}
+	return flags
+}
+
+func (s *Server) broadcastSharedFlags(sess *Session) {
+	eid := sess.entityID.Load()
+	if eid == 0 {
+		return
+	}
+	flags := playerSharedFlags(sess)
+	sess.sharedFlags.Store(uint32(flags))
 	dim := sess.dimName()
 	var b protocol.Buffer
 	b.VarInt(eid)
