@@ -21807,3 +21807,7 @@ The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 ## Verification — stock 26.2 Player Info presentation (2026-12-06)
 
 The unmodified client bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` completed compressed Login and Configuration and loaded terrain on `994a2f3`. A test-only launcher invoked the new presentation method and captured two `0x68` updates for change and restore. The client displayed the `/list` and `/say` replies and answered two Keep Alives. The TCP relay recorded a connection reset when the launcher time limit ended the client process.
+
+## Verification — standalone 26.2 endpoint profile (2026-12-06)
+
+The standalone `mc-conformance` binary passed all eight scenarios against a separately launched `d1976e4` executable at compression threshold zero. It covered Status and Ping, offline identity, Configuration through Play admission, the complete 49-column Play window, and all three rejection scenarios. The window parser checks the empty Chunk Batch Start body, prohibits nesting, and requires the finish count after the chunk frames. Both the mc-go and official-server Play-window tests are linked in the inventory. It now has 121 checked and 135 partial rows.
