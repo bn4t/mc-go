@@ -1464,18 +1464,16 @@ func (s *Server) sessionByUUID(id [16]byte) *Session {
 func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	windowID, err := r.VarInt()
-	if err != nil {
-		return
+	var recipeID int32
+	var makeAll bool
+	if err == nil {
+		recipeID, err = r.VarInt()
 	}
-	recipeID, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		makeAll, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	makeAll, err := readPlayBool(r, sess.ver.Protocol)
-	if err != nil {
-		return
-	}
-	if r.Remaining() != 0 {
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlaceRecipePacket", err, remaining) || err != nil || remaining != 0 {
 		return
 	}
 	profile, err := sess.javaProfile()
