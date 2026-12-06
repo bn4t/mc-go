@@ -1171,6 +1171,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	newBodyHealth := s.resetPlayerBodyAttributes(sess)
 	s.removePlayerMenus(sess)
 	sess.dead = false
+	sess.wireSwingActive = false
 	sess.health = newBodyHealth
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
@@ -1446,6 +1447,7 @@ func (s *Server) playerFluidTickStep() {
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
+		sess.advanceWireSwing()
 		if sess.inCombat && sess.entityTicks%20 == 0 && sess.entityTicks-sess.combatLastDamage > combatTimeoutTicks {
 			s.endCombat(sess)
 		}

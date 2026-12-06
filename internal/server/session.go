@@ -335,6 +335,9 @@ type Session struct {
 	// the last attack() call; it paces the damage cooldown scale and
 	// resets on every attack that reaches the damage code.
 	attackTicker int32
+	// Swing packet timing belongs to the player entity and its living ticks.
+	wireSwingActive bool
+	wireSwingAge    int32
 	// creativeDropThrottle is owned by the simulation action and decays on player ticks.
 	creativeDropThrottle int
 	// locTicks paces the location advancement trigger, which vanilla

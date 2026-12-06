@@ -21771,3 +21771,13 @@ The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWirePar
 ## Verification — 26.2 Tag Query response forms (2026-12-06)
 
 `TestBlockTagQueryParity` and `TestEntityTagQueryParity` passed on the official 26.2 server and the immutable `cd9e5df` archive. The inventory now links both request families to the shared clientbound response. It records signed transaction IDs, empty tag responses, complete unnamed NBT and permission controls. The inventory has 120 checked and 136 partial rows.
+
+## Slice — 26.2 Swing packet repeat timing (2026-12-06)
+
+- **Measured** the official server emitting main-hand animation immediately, suppressing an early off-hand swing under Mining Fatigue and emitting the off-hand animation after the player ticks crossed the repeat threshold.
+- **Implemented** effect-adjusted Play Swing timing and delivery to the player entity's trackers. The animation clock advances on player entity ticks and resets on respawn.
+- **Pinned** `TestSwingRepeatWireParity`, `TestSwingAnimationWireParity` and `TestPlayControlFramingParity` against both servers. The inventory leaves custom item swing durations and other animation actions partial.
+
+## Verification — default Go suite after Player Info profile and hat (2026-12-06)
+
+The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.

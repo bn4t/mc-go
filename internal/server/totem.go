@@ -44,6 +44,8 @@ type mobEffectInst struct {
 // The effect ids are the mob_effect registry protocol ids.
 const (
 	effectSpeed          = 0
+	effectHaste          = 2
+	effectMiningFatigue  = 3
 	effectInstantHealth  = 5
 	effectInstantDamage  = 6
 	effectRegeneration   = 9
@@ -54,6 +56,7 @@ const (
 	effectGlowing        = 23
 	effectLevitation     = 24
 	effectSlowFalling    = 27
+	effectConduitPower   = 28
 	effectBadOmen        = 30
 	effectHeroOfVillage  = 31
 	effectRaidOmen       = 34

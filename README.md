@@ -81,6 +81,9 @@ physics now preserves tiny free movement, clips near-plane contacts and retains
 slime bounce support when collision leaves a small gap above the surface.
 Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
+Protocol 776 Swing sends hand animations to observers tracking the player.
+Repeat timing accounts for Haste, Conduit Power and Mining Fatigue.
+Custom item swing durations remain pending.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock

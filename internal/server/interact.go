@@ -23,16 +23,23 @@ func (s *Server) handleSwing(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && !sess.beginWireSwing() {
+		return
+	}
 	anim := byte(animSwingMainArm)
 	if hand == 1 {
 		anim = animSwingOffhand
 	}
-	s.broadcastEntityAnimation(sess, sess.entityID.Load(), anim)
+	s.sendEntityAnimation(sess, sess.entityID.Load(), anim, sess.ver.Protocol == ProtocolVersion)
 }
 
 // broadcastEntityAnimation sends one Entity Animation to every other
 // spawned play-stage session in the subject's dimension.
 func (s *Server) broadcastEntityAnimation(except *Session, eid int32, anim byte) {
+	s.sendEntityAnimation(except, eid, anim, false)
+}
+
+func (s *Server) sendEntityAnimation(except *Session, eid int32, anim byte, trackersOnly bool) {
 	if eid == 0 {
 		return
 	}
@@ -52,9 +59,45 @@ func (s *Server) broadcastEntityAnimation(except *Session, eid int32, anim byte)
 		if sess.dimName() != dim {
 			return true
 		}
+		if trackersOnly && !sess.tracksEntity(eid) {
+			return true
+		}
 		_ = sess.write(sess.ids().PlayEntityAnimation, body)
 		return true
 	})
+}
+
+func (sess *Session) beginWireSwing() bool {
+	if sess.wireSwingActive && sess.wireSwingAge >= 0 && sess.wireSwingAge < sess.wireSwingDuration()/2 {
+		return false
+	}
+	sess.wireSwingActive = true
+	sess.wireSwingAge = -1
+	return true
+}
+
+func (sess *Session) advanceWireSwing() {
+	if !sess.wireSwingActive {
+		return
+	}
+	sess.wireSwingAge++
+	if sess.wireSwingAge >= sess.wireSwingDuration() {
+		sess.wireSwingActive = false
+	}
+}
+
+func (sess *Session) wireSwingDuration() int32 {
+	const defaultDuration int32 = 6
+	now := sess.effectNow()
+	haste, hasHaste := sessEffect(sess, effectHaste, now)
+	conduit, hasConduit := sessEffect(sess, effectConduitPower, now)
+	if hasHaste || hasConduit {
+		return defaultDuration - 1 - max(haste.amplifier, conduit.amplifier)
+	}
+	if fatigue, ok := sessEffect(sess, effectMiningFatigue, now); ok {
+		return defaultDuration + 2*(fatigue.amplifier+1)
+	}
+	return defaultDuration
 }
 
 // Player Action statuses that are not block breaking.
