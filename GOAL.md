@@ -22100,3 +22100,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** both servers ignoring a valid page-jump button addressed to a stale menu ID. The active lectern accepted page jump, previous, next and take-book buttons.
 - **Pinned** the stale-menu control, authoritative page and pickup receipts in `TestLecternParity`. Enchanting, loom and stonecutter button cases and malformed Play-control framing passed in the related suite.
+
+## Slice — Reset Score and team-colored display slot bodies (2026-12-06)
+
+- **Measured** the red team sidebar using display slot 15 for assignment and clearing. Whole-holder resets carried an absent objective flag, and specific resets carried the objective string.
+- **Pinned** both endings without trailing bytes in `TestScoreboardTrackingParity`. The late-join ordering and number-format comparisons passed on the same snapshot.

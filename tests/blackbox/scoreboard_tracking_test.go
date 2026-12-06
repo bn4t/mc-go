@@ -26,6 +26,8 @@ func TestScoreboardTrackingParity(t *testing.T) {
 		{"scoreboard players get one diag", []string{}},
 		{"scoreboard objectives modify diag displayname \"HiddenName\"", []string{}},
 		{"scoreboard objectives setdisplay sidebar diag", []string{"objective:diag:0", "display:1:diag", "score:one:diag:1"}},
+		{"scoreboard objectives setdisplay sidebar.team.red diag", []string{"display:15:diag"}},
+		{"scoreboard objectives setdisplay sidebar.team.red", []string{"display:15:"}},
 		{"scoreboard players set one diag 2", []string{"score:one:diag:2"}},
 		{"scoreboard objectives setdisplay below_name diag", []string{"display:2:diag"}},
 		{"scoreboard objectives setdisplay sidebar", []string{"display:1:"}},
@@ -88,8 +90,11 @@ func TestScoreboardTrackingParity(t *testing.T) {
 						mode, _ := r.Byte()
 						got = append(got, fmt.Sprintf("objective:%s:%d", name, mode))
 					case fmt.Sprintf("0x%x", server.IDPlayDisplayObjective):
-						slot, _ := r.VarInt()
-						name, _ := r.String()
+						slot, slotErr := r.VarInt()
+						name, nameErr := r.String()
+						if slotErr != nil || nameErr != nil || r.Remaining() != 0 {
+							t.Fatalf("%s sent malformed Set Display Objective body %x", control.command, line[i+1:])
+						}
 						got = append(got, fmt.Sprintf("display:%d:%s", slot, name))
 					case fmt.Sprintf("0x%x", server.IDPlayUpdateScore):
 						holder, _ := r.String()
@@ -97,11 +102,21 @@ func TestScoreboardTrackingParity(t *testing.T) {
 						value, _ := r.VarInt()
 						got = append(got, fmt.Sprintf("score:%s:%s:%d", holder, obj, value))
 					case fmt.Sprintf("0x%x", server.IDPlayResetScore):
-						holder, _ := r.String()
-						has, _ := r.Bool()
+						holder, holderErr := r.String()
+						present, flagErr := r.Byte()
+						if holderErr != nil || flagErr != nil || present > 1 {
+							t.Fatalf("%s sent malformed Reset Score header %x", control.command, line[i+1:])
+						}
 						obj := "*"
-						if has {
-							obj, _ = r.String()
+						if present == 1 {
+							var err error
+							obj, err = r.String()
+							if err != nil {
+								t.Fatalf("%s sent malformed Reset Score objective %x: %v", control.command, line[i+1:], err)
+							}
+						}
+						if r.Remaining() != 0 {
+							t.Fatalf("%s sent trailing Reset Score bytes in %x", control.command, line[i+1:])
 						}
 						got = append(got, fmt.Sprintf("reset:%s:%s", holder, obj))
 					}
