@@ -1425,27 +1425,34 @@ func (s *Server) handleTeleportToEntity(sess *Session, p protocol.Packet) {
 	var x, y, z float64
 	var yaw, pitch float32
 	var dim string
-	if target := s.sessionByUUID(id); target != nil {
-		x, y, z, yaw, pitch, _ = target.Pos()
-		dim = target.dimName()
-	} else {
-		found := false
+	for _, target := range s.activePlayersOwned() {
+		if target.profile().UUID == id {
+			pose := target.position()
+			x, y, z, yaw, pitch = pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch
+			dim = target.physicalDimName()
+			break
+		}
+	}
+	if dim == "" {
 		for _, e := range s.entities.All() {
-			if e.UUID == id && !e.Dormant {
+			if e.UUID == id && !e.Dormant && e.Type != mustEntityType("player") {
 				x, y, z, yaw, pitch, dim = e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Dim
-				found = true
 				break
 			}
 		}
-		if !found {
-			return
-		}
 	}
+	if dim == "" {
+		return
+	}
+	var dst *dimension
 	if dim != sess.dimName() {
-		dst := s.dims[dim]
+		dst = s.dims[dim]
 		if dst == nil {
 			return
 		}
+	}
+	s.resetSpectatorCameraOwned(sess)
+	if dst != nil {
 		s.changeDimensionFacing(sess, dst, x, y, z, yaw, pitch, false, 0, 0)
 		return
 	}

@@ -1,12 +1,15 @@
 package blackbox
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -104,5 +107,107 @@ func TestSpectatorTeleportEntityParity(t *testing.T) {
 	}
 	if !reflect.DeepEqual(want[1], []float64{12.5, 70.5, 15.5, 75, 20}) {
 		t.Fatalf("oracle did not teleport: %v", want)
+	}
+}
+
+func TestSpectatorTeleportTargetAdmissionWireParity(t *testing.T) {
+	const name, targetName = "SpectatorWire", "TargetLoading"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, name)
+			capturePlayCommand(t, peer, "tp @s 1.5 -60 0.5 0 0", server.IDPlaySyncPos)
+			capturePlayCommand(t, peer, "gamemode spectator")
+			conn, reader, writer := loginStart(t, host.addr, targetName)
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, host.name)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			scanConfigForKnownPacks(t, host.name, reader)
+			var request protocol.Buffer
+			request.UUID(server.OfflineUUID(targetName))
+			sendChatWirePacket(t, peer, server.IDPlayTeleportToEntitySB, request.Bytes())
+			for _, p := range capturePlayCommand(t, peer, "version", server.IDPlayRespawn, server.IDPlaySyncPos) {
+				if p.ID == server.IDPlayRespawn || p.ID == server.IDPlaySyncPos {
+					t.Fatalf("a target in Configuration triggered teleport packet %#x, body %x", p.ID, p.Data)
+				}
+			}
+			sendKnownPacks(t, writer, "26.2")
+			receiveFinishConfiguration(t, reader)
+			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+				t.Fatal(err)
+			}
+			awaitPlayReadyBlackbox(t, targetName, conn, reader, writer)
+			capturePlayCommand(t, peer, "tp "+targetName+" 7.5 -60 2.5 45 12")
+			wait := func(match func(conformance.Packet) bool) conformance.Packet {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				p, err := peer.WaitPacket(ctx, match)
+				if err != nil {
+					t.Fatalf("waiting for spectator travel: %v", err)
+				}
+				return p
+			}
+			checkPosition := func(p conformance.Packet, x, z float64, yaw, pitch float32) {
+				t.Helper()
+				r := protocol.NewPacketReader(p.Data)
+				_, seqErr := r.VarInt()
+				position, _ := r.Read(r.Remaining())
+				var want protocol.Buffer
+				for _, coordinate := range []float64{x, -60, z, 0, 0, 0} {
+					want.Double(coordinate)
+				}
+				want.Float(yaw)
+				want.Float(pitch)
+				want.Int(0)
+				if p.ID != server.IDPlaySyncPos || seqErr != nil || !bytes.Equal(position, want.Bytes()) {
+					t.Fatalf("spectator packet %#x body %x, want position %x after sequence", p.ID, p.Data, want.Bytes())
+				}
+			}
+			sendChatWirePacket(t, peer, server.IDPlayTeleportToEntitySB, request.Bytes())
+			checkPosition(wait(func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos }), 7.5, 2.5, 45, 12)
+			capturePlayCommand(t, peer, "tp @s 7.5 -60 2.5 0 0", server.IDPlaySyncPos)
+			if err := peer.Command("summon pig 5.5 -60 0.5 {NoAI:1b,NoGravity:1b}"); err != nil {
+				t.Fatal(err)
+			}
+			var pig int32
+			pigType, _ := server.EntityTypeID("pig")
+			wait(func(p conformance.Packet) bool {
+				if p.ID != server.IDPlaySpawnEntity {
+					return false
+				}
+				r := protocol.NewPacketReader(p.Data)
+				id, _ := r.VarInt()
+				_, _ = r.UUID()
+				kind, err := r.VarInt()
+				if err != nil || kind != pigType {
+					return false
+				}
+				pig = id
+				return true
+			})
+			cameraID := server.LatestVersion().IDs.PlaySetCamera
+			cameraOrPosition := func(p conformance.Packet) bool { return p.ID == cameraID || p.ID == server.IDPlaySyncPos }
+			checkCamera := func(p conformance.Packet, id int32) {
+				t.Helper()
+				var want protocol.Buffer
+				want.VarInt(id)
+				if p.ID != cameraID || !bytes.Equal(p.Data, want.Bytes()) {
+					t.Fatalf("spectator camera packet %#x body %x, want %#x body %x", p.ID, p.Data, cameraID, want.Bytes())
+				}
+			}
+			var selectPig protocol.Buffer
+			selectPig.VarInt(pig + 1)
+			sendChatWirePacket(t, peer, server.IDPlaySpectatorActionSB, selectPig.Bytes())
+			checkPosition(wait(cameraOrPosition), 5.5, .5, 0, 0)
+			checkCamera(wait(cameraOrPosition), pig)
+			sendChatWirePacket(t, peer, server.IDPlayTeleportToEntitySB, request.Bytes())
+			checkPosition(wait(cameraOrPosition), 5.5, .5, 0, 0)
+			checkCamera(wait(cameraOrPosition), peer.EntityID)
+			checkPosition(wait(cameraOrPosition), 7.5, 2.5, 45, 12)
+		})
 	}
 }

@@ -22129,3 +22129,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** those Brigadier branches for protocol 776. The measured operator comparison now covers 47 roots or redirects.
 - **Pinned** the typed graph and reran nonoperator, admin and kick comparisons. The admin fixture waits for the target's actual join announcement before checking command replies.
 - **Verified** the full default Go tests, vet and the tagged blackbox build on the immutable source in `bbc600c`.
+
+## Slice — spectator UUID target admission and camera reset (2026-12-06)
+
+- **Measured** an official spectator UUID request ignoring a target in Configuration and resolving the same UUID after Play admission. Visiting the player from a pig camera sent a position correction, a self-camera packet and the target's absolute position and rotation in that order.
+- **Implemented** resolution through committed player records and loaded entities, with a camera reset after validating the destination.
+- **Pinned** the admission gate and the exact camera and position bodies in `TestSpectatorTeleportTargetAdmissionWireParity`. Cross-dimension travel, creative and invalid-target controls, camera lifecycle and malformed Play-control framing passed as well.
