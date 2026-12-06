@@ -22210,3 +22210,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 ## Verification — complete Go suite after the chunk fixture correction (2026-12-06)
 
 - **Verified** the full default Go package suite, vet and the tagged blackbox build on the immutable source of `df2024d`. The movement tests passed in the full run with explicit connection ticks. The stock client and portable endpoint evidence above remains independently recorded.
+
+## Verification — block and entity placement replay (2026-12-06)
+
+- **Verified** all 81 block placement cases against the official server with exact Use Item On framing.
+- **Corrected** the entity interaction fixture to track streamed and forgotten columns before exercising the target pad, and to retain the full packet batch when it contains a command receipt. The earlier fixture could discard metadata already read alongside that receipt.
+- **Verified** all 44 entity interaction cases against the official server, including the full ordered spawn, metadata and sound traces.

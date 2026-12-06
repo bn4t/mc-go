@@ -225,7 +225,41 @@ func TestEntityItemUseOnParity(t *testing.T) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
 		sink := newChatSinkTP(pr, pw)
+		sink.mu.Lock()
 		sink.cap = 1 << 16
+		sink.mu.Unlock()
+		loaded := make(map[[2]int32]bool)
+		chunkPrefix := fmt.Sprintf("%#x:", server.IDPlayChunkData)
+		forgetPrefix := fmt.Sprintf("%#x:", server.IDPlayForgetChunk)
+		take := func() []string {
+			lines := sink.take()
+			for _, line := range lines {
+				if body, ok := strings.CutPrefix(line, chunkPrefix); ok {
+					r := protocol.NewPacketReader([]byte(body))
+					x, xErr := r.Int()
+					z, zErr := r.Int()
+					if xErr == nil && zErr == nil {
+						loaded[[2]int32{x, z}] = true
+					}
+				} else if body, ok := strings.CutPrefix(line, forgetPrefix); ok {
+					key, err := protocol.NewPacketReader([]byte(body)).Long()
+					if err == nil {
+						delete(loaded, [2]int32{int32(key), int32(key >> 32)})
+					}
+				}
+			}
+			return lines
+		}
+		windowReady := func(x, z int) bool {
+			for cx := (x - 3) >> 4; cx <= (x+3)>>4; cx++ {
+				for cz := (z - 3) >> 4; cz <= (z+3)>>4; cz++ {
+					if !loaded[[2]int32{int32(cx), int32(cz)}] {
+						return false
+					}
+				}
+			}
+			return true
+		}
 		if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -236,8 +270,9 @@ func TestEntityItemUseOnParity(t *testing.T) {
 			var lines []string
 			deadline := time.Now().Add(10 * time.Second)
 			for time.Now().Before(deadline) {
-				for _, l := range sink.take() {
-					lines = append(lines, l)
+				batch := take()
+				lines = append(lines, batch...)
+				for _, l := range batch {
 					if strings.Contains(l, marker) {
 						return lines
 					}
@@ -251,14 +286,23 @@ func TestEntityItemUseOnParity(t *testing.T) {
 		sendCommand(t, pw, "function zz:e0")
 		wait("SETUP0X")
 		time.Sleep(2 * time.Second)
-		sink.take()
+		take()
 		var out []string
 		for i, ec := range entityItemCases {
 			sendCommand(t, pw, fmt.Sprintf("function zz:e%d", i))
 			wait(fmt.Sprintf("SETUP%dX", i))
 			time.Sleep(time.Second)
-			sink.take()
 			ox, oy, oz := entityItemOrigin(i)
+			take()
+			// Test packet ordering after the test pad has streamed and can
+			// pair entities immediately on both hosts.
+			for deadline := time.Now().Add(10 * time.Second); !windowReady(ox, oz); {
+				if time.Now().After(deadline) {
+					t.Fatalf("%s: %s pad columns never streamed", addr, ec.name)
+				}
+				time.Sleep(20 * time.Millisecond)
+				take()
+			}
 			if ec.sneak {
 				sendPlayerInput(pw, 0x20)
 				time.Sleep(100 * time.Millisecond)
@@ -277,7 +321,7 @@ func TestEntityItemUseOnParity(t *testing.T) {
 			sendCommand(t, pw, fmt.Sprintf("say DONE%dX", i))
 			lines := wait(fmt.Sprintf("DONE%dX", i))
 			time.Sleep(time.Second)
-			lines = append(lines, sink.take()...)
+			lines = append(lines, take()...)
 			want, _ := server.EntityTypeID(ec.entity)
 			roles := map[int32]bool{}
 			sounds := map[string]bool{}
