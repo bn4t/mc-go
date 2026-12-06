@@ -22291,3 +22291,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the initial Container Set Content packet using state ID 1 when opening a chest, ender chest, crafting table, furnace, hopper, anvil, stonecutter or crafter. The previous mc-go openings used state 0 for those menus.
 - **Implemented** the initial protocol 776 state when publishing each open window. Mount menus already started at state 1.
 - **Pinned** the state and its corresponding window ID for all eight menus in `TestContainerInitialStateWireParity`. The targeted Go chest, furnace, hopper and protocol-inventory tests passed.
+
+## Verification — stock client menu screens and integrated Go tests (2026-12-06)
+
+- **Verified** the unmodified 26.2 client opening and closing two chest windows after joining at compression threshold zero. Its right clicks produced Open Screen and Container Set Content for windows 1 and 2 with state ID 1. The client sent a matching Close Container for each and reported no protocol decode or packet handling errors. The client ran against `74e475e` with the menu-state changes verified in `8a1cee9`.
+- **Verified** the full default Go suite, vet and tagged blackbox compile on an immutable archive based on `1d30f1c` with the per-player window counter, Player Command gate and sparse container slot encoding in development. The inventory check reported 144 checked, 112 partial and zero open entries.
