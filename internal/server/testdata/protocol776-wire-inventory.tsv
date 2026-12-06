@@ -154,7 +154,7 @@ play	clientbound	minecraft:explode	0x24	partial	tests/blackbox/explode_test.go#T
 play	clientbound	minecraft:forget_level_chunk	0x25	partial	tests/blackbox/chunkwindow_test.go#TestChunkWindowParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyForgetChunkOnFarMove	Movement window deltas and unloaded columns
 play	clientbound	minecraft:game_event	0x26	partial	tests/blackbox/serverbound_test.go#TestChangeGameModeParity,tests/blackbox/gamemode_parity_test.go#TestGamemodeParity	Change-game-mode event code and value
 play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbound_test.go#TestGameRulesParity,tests/blackbox/game_rule_batch_wire_test.go#TestGameRuleBatchWireParity	Default and updated rule tables through the operator request
-play	clientbound	minecraft:game_test_highlight_pos	0x28	open		
+play	clientbound	minecraft:game_test_highlight_pos	0x28	partial	tests/blackbox/game_test_highlight_wire_test.go#TestGameTestHighlightWireParity	Two packed positions for a looked-at test block, rotated bounds, direct feedback order and missing-test silence
 play	clientbound	minecraft:mount_screen_open	0x29	partial	tests/blackbox/mountscreen_test.go#TestMountScreenParity	Mount container ID, inventory columns and linked entity ID
 play	clientbound	minecraft:hurt_animation	0x2a	partial	tests/blackbox/combat_lifecycle_wire_test.go#TestCombatLifecycleWireParity	Victim-only entity VarInt and pose-relative Float after attributed player damage
 play	clientbound	minecraft:initialize_border	0x2b	checked	tests/blackbox/worldborder_transition_test.go#TestWorldBorderTransitionWireParity	Exact static join and active-transition snapshot with configured center and warnings

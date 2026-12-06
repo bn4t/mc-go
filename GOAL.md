@@ -21438,3 +21438,11 @@ The immutable `d271cd7` default Go suite passed.
 - **Measured** the archived block-drop test losing the first dirt item on mc-go while vanilla delivered it. The discrepancy reproduced in isolation. A focused probe received mc-go's dirt item and block update after observing the destination teleport and placing the target there.
 - **Implemented** Play readiness before probing, a teleport receipt before each block setup, and a grounded movement report before digging.
 - **Pinned** all 12 original block and tool cases with `TestBlockDropParity` on both servers, including the two positive dirt receipts. The replay used the 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and passed in 243 seconds.
+
+## Slice — 26.2 Game Test position highlight (2026-12-06)
+
+- **Measured** `/test pos` selecting the looked-at block, finding a test instance that contains that point, and sending the absolute and structure-relative positions as two packed BlockPos values. The official server gave a coordinate error without a highlight when no test contained the point. The 26.2 bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a` and the codec and bounds were inspected with Temurin 25.0.5+8.
+- **Implemented** the existing outline raycast and test instance bounds, including definition padding and effective size rotation. The direct command sends its copyable coordinate feedback before the highlight. The nested command has the same payload coverage, with feedback ordering still open.
+- **Pinned** signed world positions, relative offsets, a rotated boundary, an optional clipboard variable, and the missing-test branch in `TestGameTestHighlightWireParity`. The existing editor and registered runtime replays also passed.
+
+The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.

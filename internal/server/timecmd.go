@@ -22,9 +22,11 @@ type reply struct {
 	// after its disconnect, directly or as an operator. Executor/source
 	// rebinding must not suppress feedback to a different issuing session.
 	omitFeedbackFor *Session
-	comp            component
-	styled          bool
-	text            string
+	// afterFeedback emits command packets that follow optional chat feedback.
+	afterFeedback func()
+	comp          component
+	styled        bool
+	text          string
 	// extra holds follow-up messages, for commands whose reply is more
 	// than one line.
 	extra []component

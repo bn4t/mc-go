@@ -691,14 +691,11 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 
 // ---- test (GameTest) ----
 
-// runTest implements /test's literal surface. There is no test
-// instance framework, so executing subcommands land on their
-// "no tests" replies, matching vanilla on an empty world.
+// runTest dispatches the Game Test commands.
 func (s *Server) runTest(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
-	sender := s.findSessionByName(player)
 	// radiusTail parses the optional [radius] int every
 	// run/clear/reset literal takes.
 	radiusTail := func(done reply) reply {
@@ -723,14 +720,11 @@ func (s *Server) runTest(player string, args []string) reply {
 		if len(args) > 2 {
 			return errToken("command.unknown.argument", 3)
 		}
-		x, y, z := int32(0), int32(0), int32(0)
-		if sender != nil {
-			fx, fy, fz, _, _, _ := sender.Pos()
-			x = int32(math.Floor(fx))
-			y = int32(math.Floor(fy))
-			z = int32(math.Floor(fz))
+		variable := "pos"
+		if len(args) == 2 {
+			variable = args[1]
 		}
-		return componentReply(commandError("commands.test.error.no_test_containing_pos", x, y, z))
+		return s.highlightTestPosition(player, variable)
 	case "stop":
 		if len(args) != 1 {
 			return errTokenEnd("command.unknown.command", 1)

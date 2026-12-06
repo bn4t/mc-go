@@ -252,6 +252,9 @@ func (s *Server) sendCommandReply(sess *Session, input string, r reply) {
 			s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
 		}
 	}
+	if r.afterFeedback != nil {
+		r.afterFeedback()
+	}
 }
 
 // handleInteract processes a right-click use on an entity: Interact
