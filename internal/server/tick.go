@@ -662,6 +662,9 @@ func (s *Server) playerTickOwned() {
 		if sess.attackTicker < 200 {
 			sess.attackTicker++
 		}
+		if sess.creativeDropThrottle > 0 {
+			sess.creativeDropThrottle--
+		}
 		if sess.locTicks++; sess.locTicks%20 == 0 && sess.spawned.Load() {
 			s.fireLocation(sess)
 		}

@@ -321,6 +321,8 @@ type Session struct {
 	// the last attack() call; it paces the damage cooldown scale and
 	// resets on every attack that reaches the damage code.
 	attackTicker int32
+	// creativeDropThrottle is owned by the simulation action and decays on player ticks.
+	creativeDropThrottle int
 	// locTicks paces the location advancement trigger, which vanilla
 	// fires for a player every twenty ticks (tickCount % 20).
 	locTicks int32

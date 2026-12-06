@@ -21320,3 +21320,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** framing and connection outcomes with `TestCreativeSlotFramingWireParity` and representative component preservation with `TestNativeZeroDyedColorParity`. The shared slot ingress regressions also passed.
 
 The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every serverbound Play packet has at least partial evidence. Remaining gaps include clientbound packets and additional cases for the partially covered packets.
+
+## Slice — 26.2 creative inventory drop requests (2026-12-06)
+
+- **Measured** vanilla spawning item entities for slots -1 and -2 and sending the submitted stack in entity metadata. Empty, oversized and survival-mode requests produced no item. The official listener charges 20 units per admitted negative-slot request, rejects at 1480 units and decays one unit per player tick.
+- **Implemented** negative-slot handling and the per-Play-session rate limit. Creative drops reuse the existing thrown-item path and its drop statistics.
+- **Pinned** the item spawn and exact stack metadata, negative-slot admission, count limit and creative gate with `TestCreativeDropWireParity` against both servers. `TestCreativeSlotFramingWireParity` and the local survival drop and pickup regression also passed.

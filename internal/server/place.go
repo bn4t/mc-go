@@ -148,7 +148,7 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 }
 
 // handleCreativeSlot accepts fully decoded, representable creative stacks for
-// inventory slots 1 through 45. A stack cannot exceed its item stack limit.
+// inventory slots 1 through 45 and 26.2's negative-slot item drops.
 func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	native := sess.ver.Protocol == ProtocolVersion
 	if !native && sess.mode() != GameModeCreative {
@@ -172,7 +172,7 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 		}
 		if errors.Is(err, errUnmodeledSlotComponent) ||
 			!s.checkDecodedPlayBody(sess, p, "ServerboundSetCreativeModeSlotPacket", err, r.Remaining()) ||
-			!validSlot || sess.mode() != GameModeCreative {
+			(!validSlot && slot >= 0) || sess.mode() != GameModeCreative {
 			return
 		}
 		canonical := protocol.NewPacketReader(projected.Bytes())
@@ -192,6 +192,14 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	if stack.Empty() {
 		stack = ItemStack{}
 	} else if stack.Count > maxStackOfID(stack.ID) {
+		return
+	}
+	if slot < 0 {
+		const dropCost, dropThreshold = 20, 1480
+		if sess.creativeDropThrottle < dropThreshold {
+			sess.creativeDropThrottle += dropCost
+			s.dropPlayerItem(sess, stack, true)
+		}
 		return
 	}
 	sess.setStack(slot, stack)
