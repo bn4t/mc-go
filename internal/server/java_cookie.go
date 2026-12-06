@@ -104,7 +104,10 @@ func (s *Server) RequestJavaCookie(name, key string) (<-chan JavaCookieResult, e
 		if err != nil {
 			return
 		}
-		if sess.cookieRequest != nil {
+		sess.cookieMu.Lock()
+		duplicate := sess.cookieRequests[key] != nil
+		sess.cookieMu.Unlock()
+		if sess.cookieRequest != nil || duplicate {
 			err = player.ErrBusy
 			return
 		}
@@ -132,6 +135,12 @@ func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
 	if request := sess.cookieRequest; request != nil {
 		if result, ok := decodeJavaCookieResponse(request.key, p.Data); ok {
 			sess.finishJavaCookieRequestOwned(result)
+			return
+		}
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		if reason, ok := sess.acceptCookieResponse(p.Data, PacketStatePlay); !ok {
+			s.disconnectWithComponent(sess, reason)
 		}
 	}
 }

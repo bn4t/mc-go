@@ -65,7 +65,7 @@ func (s *Server) SetClientServerLinks(name string, links []ClientServerLink) (bo
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigServerLinks, ids.PlayServerLinks, body.Bytes())
 		}
 	})

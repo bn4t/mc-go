@@ -95,7 +95,7 @@ func (s *Server) StoreClientCookie(name, key string, value []byte) (bool, error)
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigStoreCookie, ids.PlayStoreCookie, body.Bytes())
 		}
 	})
@@ -120,14 +120,14 @@ func (s *Server) RequestClientCookie(ctx context.Context, name, key string) (val
 		if err = ctx.Err(); err != nil {
 			return
 		}
-		sess = s.findSessionByName(name)
+		sess = s.findCommonSessionByName(name)
 		if sess == nil {
 			err = net.ErrClosed
 			return
 		}
 		sess.cookieMu.Lock()
 		defer sess.cookieMu.Unlock()
-		if sess.cookieRequests[key] != nil {
+		if sess.cookieRequests[key] != nil || (sess.cookieRequest != nil && sess.cookieRequest.key == key) {
 			err = errors.New("cookie request for this key is already pending")
 			return
 		}

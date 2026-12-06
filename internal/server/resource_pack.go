@@ -49,7 +49,7 @@ func (s *Server) PushClientResourcePack(name string, pack ClientResourcePack) (b
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigResourcePackPush, ids.PlayResourcePackPush, body)
 		}
 	})

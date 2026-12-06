@@ -65,6 +65,8 @@ func (s *Server) beginJavaReconfiguration(name string, automatic, resetChat bool
 		}
 
 		s.releasePlayerWorldLinksOwned(sess)
+		sess.endCookieRequests()
+		sess.finishJavaCookieRequestOwned(JavaCookieResult{Err: net.ErrClosed})
 		var clone dataSaveCloner
 		reentry := &playReconfiguration{saved: clone.player(snapshotPlayer(sess)), automatic: automatic, resetChat: resetChat}
 		sess.reconfiguration.Store(reentry)

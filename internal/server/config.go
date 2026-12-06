@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"strings"
@@ -36,15 +37,15 @@ func parseKnownPacks(data []byte) ([]packEntry, error) {
 	}
 	out := make([]packEntry, 0, n)
 	for i := int32(0); i < n; i++ {
-		ns, err := r.String()
+		ns, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}
-		id, err := r.String()
+		id, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}
-		ver, err := r.String()
+		ver, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}
@@ -221,6 +222,7 @@ func (sess *Session) readConfigurationUntil(want int32, keepAlive *configuration
 }
 
 func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *configurationKeepAlive, limit time.Time) (protocol.Packet, error) {
+	earlyFinish := false
 	for {
 		now := time.Now()
 		if !limit.IsZero() && !now.Before(limit) {
@@ -236,6 +238,26 @@ func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *confi
 				continue
 			}
 			return protocol.Packet{}, err
+		}
+		if earlyFinish {
+			continue
+		}
+		if sess.ver.Protocol == ProtocolVersion && p.ID != want {
+			switch p.ID {
+			case sess.ids().ConfigFinishAck:
+				if len(p.Data) != 0 {
+					return protocol.Packet{}, sess.invalidConfigurationBody("Invalid Finish Configuration acknowledgment")
+				}
+				// An early empty acknowledgment stops task dispatch.
+				// The still-active heartbeat closes this phase on timeout.
+				earlyFinish = true
+				continue
+			case sess.ids().ConfigAcceptCodeOfConduct, sess.ids().ConfigKnownPacks:
+				if want == sess.ids().ConfigFinishAck {
+					return protocol.Packet{}, net.ErrClosed
+				}
+				return protocol.Packet{}, sess.invalidConfigurationBody("Unexpected Configuration task response")
+			}
 		}
 		switch p.ID {
 		case want:
@@ -262,8 +284,7 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 		if reentry := sess.reconfiguration.Load(); reentry == nil || !reentry.acceptCookieResponse(p.Data) {
 			reason, accepted := sess.acceptCookieResponse(p.Data, PacketStateConfiguration)
 			if !accepted {
-				sess.sendConfigurationDisconnect(reason)
-				return net.ErrClosed
+				return sess.rejectConfigurationPacket(reason)
 			}
 			return nil
 		}
@@ -286,8 +307,7 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 	default:
 		if sess.ver.Protocol == ProtocolVersion {
 			if _, registered := officialName(PacketStateConfiguration, PacketDirServerbound, p.ID); !registered {
-				sess.closeQueue()
-				return net.ErrClosed
+				return sess.rejectConfigurationPacket(translatable("disconnect.genericReason", fmt.Sprintf("Unregistered Configuration packet ID %#x", p.ID)))
 			}
 		}
 	}
@@ -295,7 +315,16 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 }
 
 func (sess *Session) invalidConfigurationBody(detail string) error {
-	sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", detail))
+	return sess.rejectConfigurationPacket(translatable("disconnect.genericReason", detail))
+}
+
+func (sess *Session) rejectConfigurationPacket(reason component) error {
+	sess.configBroadcastMu.Lock()
+	open := sess.configBroadcastOpen
+	sess.configBroadcastMu.Unlock()
+	if open {
+		sess.sendConfigurationDisconnect(reason)
+	}
 	return net.ErrClosed
 }
 
@@ -331,7 +360,7 @@ func (s *Server) SendClientPing(name string, token int32) bool {
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigPing, ids.PlayPing, body.Bytes())
 		}
 	})
@@ -369,4 +398,23 @@ func parseServerLink(value string) string {
 		return ""
 	}
 	return value
+}
+
+// findCommonSessionByName admits Configuration control packets without exposing
+// the pending connection to ordinary gameplay commands.
+func (s *Server) findCommonSessionByName(name string) *Session {
+	if sess := s.findSessionByName(name); sess != nil {
+		return sess
+	}
+	var found *Session
+	s.sessions.Range(func(_, value any) bool {
+		sess := value.(*Session)
+		if sess.state.Load() == StateConfiguration && sess.ver.Protocol == ProtocolVersion &&
+			!sess.gone() && !sess.persistenceSuperseded && sess.getName() == name &&
+			(found == nil || sess.id > found.id) {
+			found = sess
+		}
+		return true
+	})
+	return found
 }

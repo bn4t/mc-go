@@ -28,7 +28,7 @@ func (s *Server) TransferClient(name, host string, port int32) (bool, error) {
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigTransfer, ids.PlayTransfer, body)
 		}
 	})

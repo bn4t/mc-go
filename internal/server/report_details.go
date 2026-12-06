@@ -32,7 +32,7 @@ func (s *Server) SendClientReportDetails(name string, details map[string]string)
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigReportDetails, ids.PlayCustomReportDetails, body.Bytes())
 		}
 	})

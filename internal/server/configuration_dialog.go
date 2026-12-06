@@ -64,7 +64,7 @@ func (s *Server) ClearPlayDialog(name string) bool {
 func (s *Server) sendConfigurationDialog(name string, id int32, body []byte) bool {
 	var sent bool
 	s.simulationAction(func() {
-		sess := s.findSessionByName(name)
+		sess := s.findCommonSessionByName(name)
 		if sess == nil || sess.state.Load() != StateConfiguration || sess.ver.Protocol != ProtocolVersion {
 			return
 		}
