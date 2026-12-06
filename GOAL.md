@@ -22314,3 +22314,7 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** a fresh official server sending the player's attributes before the first opening chunk batch. The portable probe rejected that session at the attributes packet.
 - **Implemented** acceptance of attributes on either side of the opening batch, with Player Loaded still sent after both the attributes and the completed batch. The probe continues to decode complete chunks and batches, check the player's column and require all 49 columns.
 - **Pinned** the early order with independent 775 and 776 peers. The conformance Go packages passed, and the updated CLI passed all eight declared checks against the packaged mc-go endpoint at `74e475e`. The official server rerun is in progress.
+
+## Verification — chest click state receipts (2026-12-06)
+
+- The first broad replay after the initial menu state change missed the quick-move slot updates. The fixture now waits for each preceding pickup, insertion and merge to return its slot update before sending the next click. The complete `TestContainerClickParity` replay passed again against both servers.
