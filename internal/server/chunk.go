@@ -417,8 +417,8 @@ func encodeLightFor(d *dimension, cx, cz int) []byte {
 	return b.Bytes()
 }
 
-// pruneBorder is how many columns past the view window the server
-// keeps before forgetting them, avoiding churn on small movements.
+// pruneBorder is the legacy margin beyond the view window. Protocol 776
+// forgets every column that leaves the advertised window.
 const pruneBorder = 2
 
 // minViewDistance is the smallest client view distance the real server
@@ -850,7 +850,10 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 		return err
 	}
 
-	prune := radius + pruneBorder
+	prune := radius
+	if sess.ver.Protocol != ProtocolVersion {
+		prune += pruneBorder
+	}
 	var forgot [][2]int
 	sess.sentMu.Lock()
 	for k := range sess.queued {

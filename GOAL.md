@@ -81,9 +81,9 @@ Use the official 26.2 server as the wire-level reference.
       which opens ten in-flight batch slots. Each later acknowledgement
       restores one slot. Connection ticks spend fractional request quota
       clamped to [0.01, 64]. See `TestChunkThrottleParity` and
-      `TestChunkThrottleStaysBlocked`. Live preparation retains mc-go's
-      historical pending/forget order; near-window pruning and forget/batch
-      ordering differences remain, as documented in the live-window slice.
+      `TestChunkThrottleStaysBlocked`. Protocol 776 retires columns outside
+      the new window after each move. The live-window comparison still shows
+      a difference in the order of column retirement and new batches.
 - [~] Vanilla terrain generation (seed, noise, biomes, structures):
       noise stage (density functions, cell interpolation, aquifers, ore
       veins) matches the real server block for block -
@@ -22216,3 +22216,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Verified** all 81 block placement cases against the official server with exact Use Item On framing.
 - **Corrected** the entity interaction fixture to track streamed and forgotten columns before exercising the target pad, and to retain the full packet batch when it contains a command receipt. The earlier fixture could discard metadata already read alongside that receipt.
 - **Verified** all 44 entity interaction cases against the official server, including the full ordered spawn, metadata and sound traces.
+
+## Slice — live column retirement (2026-12-06)
+
+- **Measured** protocol 776 retiring 49, seven and 49 columns on a cold teleport, a one-column move and a far negative teleport at view distance two. The previous mc-go path retired 49, zero and 56.
+- **Implemented** retirement against the new tracking window. The Go movement fixtures now check the exact retired sets and continue to advance explicit send ticks.
+- **Pinned** the three retirement counts and 49 retained columns after every stage in `TestLiveWindowMovementTeleportVanilla` and `TestLiveWindowMovementTeleportWire`. The Go movement, native window and far-forget controls passed. The same trace found that the official server sends its first Forget Level Chunk before the new batch, which remains under correction.

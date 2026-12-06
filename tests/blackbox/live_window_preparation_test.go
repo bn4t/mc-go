@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -134,7 +135,7 @@ func (w *liveWindowTrace) apply(c *conformance.PlayClient, shape conformance.Chu
 		}
 		delete(w.loaded, key)
 		w.forgets++
-		if w.forgets == 1 {
+		if !slices.Contains(w.events, "first-forget") {
 			w.events = append(w.events, "first-forget")
 		}
 	}
@@ -186,8 +187,8 @@ func liveWindowFence(t *testing.T, ctx context.Context, c *conformance.PlayClien
 // The same scripted movement and teleport contract runs against both official
 // profiles and Go: complete, independently decoded destination windows, matching
 // centers, exact batch counts and eventual removal of a distant prior window.
-// Vanilla's measured center/forget/batch ordering is recorded as evidence;
-// batch segmentation and the existing Go near-window prune margin may differ.
+// Protocol 776 also retires the exact columns leaving a near window. The
+// trace records the observed center/forget/batch order and segmentation.
 func TestLiveWindowMovementTeleportWire(t *testing.T) {
 	for _, number := range []int32{775, 776} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) { runLiveWindowMovement(t, requireMcGoOnly(t), number) })
@@ -270,7 +271,10 @@ func runLiveWindowMovement(t *testing.T, addr string, number int32) {
 		if got := w.chunks - beforeChunks; got != stage.newColumns {
 			t.Fatalf("%s: %d new columns, want %d", stage.name, got, stage.newColumns)
 		}
-		if !stage.move && len(w.loaded) != 49 {
+		if number == 776 && w.forgets-beforeForgets != stage.newColumns {
+			t.Fatalf("%s: %d forgotten columns, want %d", stage.name, w.forgets-beforeForgets, stage.newColumns)
+		}
+		if (number == 776 || !stage.move) && len(w.loaded) != 49 {
 			t.Fatalf("%s retained %d columns after far prune", stage.name, len(w.loaded))
 		}
 		t.Logf("protocol %d %s: %d new columns, %d forgets, events=%v", number, stage.name, w.chunks-beforeChunks, w.forgets-beforeForgets, w.events)
