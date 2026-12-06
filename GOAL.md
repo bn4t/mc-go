@@ -21838,3 +21838,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** a single frozen-world acknowledgement producing ten one-column batches on the official 26.2 server. The previous mc-go scheduler sent the first batch and kept the other nine pending until the game tick resumed.
 - **Implemented** spending outstanding 26.2 chunk credits on connection ticks during a freeze.
 - **Pinned** exact opening and funded batch bodies and silence after the ten credits in `TestChunkThrottleWhileFrozenParity`. Both servers passed, along with `TestChunkThrottleStaysBlocked` for a client that never acknowledges.
+
+## Slice — firework boost capture after Play readiness (2026-12-06)
+
+- **Measured** a corpus replay missing the boost spawn, launch sound, use statistic and attached damage on mc-go.
+- **Pinned** the same assertions after both clients complete the Play readiness exchange. Command predicates now wait for an exact chat receipt. `TestFireworkBoostParity` passed against the official server and mc-go.

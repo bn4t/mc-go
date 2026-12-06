@@ -128,9 +128,19 @@ func TestFireworkBoostParity(t *testing.T) {
 
 	run := func(addr, name string) []string {
 		var res []string
-		cP, prP, pwP := joinPlayBlackbox(t, addr, "P")
-		defer cP.Close()
-		sinkP := newChatSinkTP(prP, pwP)
+		joinReady := func(player string) (*chatSink, *protocol.Writer, func()) {
+			t.Helper()
+			conn, reader, writer := joinPlayBlackboxView(t, addr, player, 2)
+			if err := conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+				_ = conn.Close()
+				t.Fatal(err)
+			}
+			waitForWirePacket(t, reader, server.IDPlayJoinGame)
+			awaitPlayReadyBlackbox(t, name, conn, reader, writer)
+			return newChatSinkTP(reader, writer), writer, func() { conn.Close() }
+		}
+		sinkP, pwP, closeP := joinReady("P")
+		defer closeP()
 		defer func() {
 			if t.Failed() {
 				t.Logf("%s P stream: %s", name, sinkP.health())
@@ -146,15 +156,13 @@ func TestFireworkBoostParity(t *testing.T) {
 				}
 			}
 		}()
-		cQ, prQ, pwQ := joinPlayBlackbox(t, addr, "Q")
-		defer cQ.Close()
-		sinkQ := newChatSinkTP(prQ, pwQ)
+		sinkQ, _, closeQ := joinReady("Q")
+		defer closeQ()
 		defer func() {
 			if t.Failed() {
 				t.Logf("%s Q stream: %s", name, sinkQ.health())
 			}
 		}()
-		time.Sleep(500 * time.Millisecond)
 		sinkP.take()
 		sinkQ.take()
 
@@ -206,10 +214,13 @@ func TestFireworkBoostParity(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		var sayCount int
 		say := func(cmd, marker string) bool {
+			sayCount++
+			receipt := fmt.Sprintf("ZFW-query-%d", sayCount)
 			sendCommand(t, pwP, cmd)
-			time.Sleep(450 * time.Millisecond)
-			return sawMarker(sinkQ.take(), marker)
+			sendCommand(t, pwP, "say "+receipt)
+			return structureSaidBB(waitForExactSayBB(t, sinkQ, receipt, 10*time.Second), marker)
 		}
 
 		sendCommand(t, pwP, "scoreboard objectives add zuse minecraft.used:minecraft.firework_rocket")
