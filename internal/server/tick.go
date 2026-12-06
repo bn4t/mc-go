@@ -658,6 +658,7 @@ func (s *Server) playerTickOwned() {
 			return true
 		}
 		s.playerHeadTrackingTick(sess)
+		s.syncDebugHiveValues(sess)
 		if sess.attackTicker < 200 {
 			sess.attackTicker++
 		}

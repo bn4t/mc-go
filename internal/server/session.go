@@ -489,7 +489,8 @@ type Session struct {
 	// from debug_subscription_request (0 = dedicated_server_tick_time),
 	// like ServerPlayer.debugSubscriptions. The map is immutable: a new
 	// request stores a fresh map, so the tick loop reads it lock-free.
-	debugSubs atomic.Pointer[map[int32]struct{}]
+	debugSubs       atomic.Pointer[map[int32]struct{}]
+	debugHiveValues debugHiveValues
 	// Player statistics counters and the last-sent baseline.
 	statMu sync.Mutex
 	stats  *statStore

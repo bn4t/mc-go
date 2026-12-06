@@ -532,6 +532,8 @@ server sends the initial blank color patch and player marker. Held-map
 terrain updates and subsequent marker changes remain open.
 The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.
+The hive debug subscription reports occupant count, honey level and smoke
+state for hives in streamed chunks.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up

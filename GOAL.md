@@ -21531,3 +21531,9 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 ## Verification — resumed native protocol sweep (2026-12-06)
 
 The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing tests, eight failures, and `TestScoreboardLateJoinParity` interrupted. The eight failed cases passed in targeted replays after the fixes recorded above. A new immutable `7b2ecac` run picked up the 59 tests that had no recorded outcome, including the interrupted test, in batches of up to 18.
+
+## Slice — 26.2 hive debug values (2026-12-06)
+
+- **Measured** the official server sending a hive snapshot on subscription and subsequent changes to occupant count, honey level and smoke exposure. Removal sent an absent value at the same signed position. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** initial and changed values for hives in streamed chunks. Hives placed without occupants now retain the block entity identity needed to publish their values.
+- **Pinned** the complete packet bodies in `TestDebugHiveValueWireParity` against both servers. `TestDebugGameEventWireParity` and `TestBeeReleaseParity` passed in the same run. The 256-packet inventory now has 81 checked, 148 partial and 27 open rows.

@@ -427,13 +427,19 @@ func blockEntityUpdateTag(typ string, f map[string]any) []byte {
 func (s *Server) genericBEOnWrite(d *dimension, pos world.Pos, blk, old world.Block) {
 	s.jukeboxOnWrite(d, pos, blk, old, true)
 	g := d.genericBE[pos]
-	if g == nil || blk == old {
-		return
+	if g != nil && blk != old {
+		nn, _ := world.StateOwner(blk)
+		on, _ := world.StateOwner(old)
+		if spec, ok := blockEntityOf(blk); !ok || spec.name != g.id || nn != on {
+			delete(d.genericBE, pos)
+			g = nil
+		}
 	}
-	nn, _ := world.StateOwner(blk)
-	on, _ := world.StateOwner(old)
-	if spec, ok := blockEntityOf(blk); !ok || spec.name != g.id || nn != on {
-		delete(d.genericBE, pos)
+	if g == nil && isBeeNestBlock(blk) {
+		if d.genericBE == nil {
+			d.genericBE = make(map[world.Pos]*genericBlockEntity)
+		}
+		d.genericBE[pos] = &genericBlockEntity{id: "minecraft:beehive", fields: genBlockEntityDefaults("beehive")}
 	}
 }
 
