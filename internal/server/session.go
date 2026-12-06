@@ -184,6 +184,8 @@ type Session struct {
 	// Client settings from Client Information.
 	infoMu sync.Mutex
 	info   clientInfo
+	// Appearance changes accumulate until the player connection tick.
+	mainHandDirty, skinPartsDirty bool
 	// The pending prediction acknowledgement is flushed on the Play tick.
 	blockAckSequence int32
 	blockAckPending  bool
@@ -704,6 +706,7 @@ func (s *Server) handleConn(c net.Conn) {
 		server: s,
 		conn:   c,
 		done:   make(chan struct{}),
+		info:   clientInfo{MainHand: 1},
 	}
 	sess.playerRecord.java, sess.playerRecord.core = sess, s
 	sess.initOutbound()

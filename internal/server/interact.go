@@ -970,10 +970,16 @@ func (sess *Session) chatMode() int32 {
 	return sess.info.ChatMode
 }
 
-func (sess *Session) showsHat() bool {
+func (sess *Session) clientSettings() clientInfo {
 	sess.infoMu.Lock()
 	defer sess.infoMu.Unlock()
-	return sess.info.SkinParts&0x40 != 0
+	return sess.info
+}
+
+func (info clientInfo) showsHat() bool { return info.SkinParts&0x40 != 0 }
+
+func (sess *Session) showsHat() bool {
+	return sess.clientSettings().showsHat()
 }
 
 // handleClientInfo stores the client's settings packet.
@@ -987,7 +993,7 @@ func (sess *Session) showsHat() bool {
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 	before := sess.viewRadius(s.currentViewDistance())
-	hatBefore := sess.showsHat()
+	previous := sess.clientSettings()
 	if !sess.applyClientInfo(p.Data) {
 		if sess.ver.Protocol == ProtocolVersion {
 			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
@@ -997,8 +1003,13 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 	if sess.state.Load() != StatePlay {
 		return
 	}
-	if hat := sess.showsHat(); hat != hatBefore {
+	current := sess.clientSettings()
+	if hat := current.showsHat(); hat != previous.showsHat() {
 		s.broadcastPlayerInfoHat(sess, hat)
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.mainHandDirty = sess.mainHandDirty || previous.MainHand != current.MainHand
+		sess.skinPartsDirty = sess.skinPartsDirty || previous.SkinParts != current.SkinParts
 	}
 	if sess.viewRadius(s.currentViewDistance()) == before {
 		return

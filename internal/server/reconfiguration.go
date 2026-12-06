@@ -57,6 +57,7 @@ func (s *Server) beginReconfigurationOwned(sess *Session, resetChat bool) bool {
 	sess.loaded.Store(false)
 	sess.cameraTarget = 0
 	sess.blockAckPending = false
+	sess.mainHandDirty, sess.skinPartsDirty = false, false
 	sess.equipInit = false
 	sess.setEntityID(0)
 	sess.resetChunks()

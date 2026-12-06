@@ -1853,14 +1853,9 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 	return first
 }
 
-// encodePlayerAttachMeta packs the player entity's attach-burst
-// entries: health (index 9, float — the player's real health rides the
-// record-less player entity) and DATA_PLAYER_MODE_CUSTOMISATION (index
-// 16, byte) — vanilla marks skin parts dirty when client information
-// applies, so the pairing stream ships 0x7f (all parts shown).
-// DATA_PLAYER_MAIN_HAND (index 15) sits at its right-hand default and
-// stays off the wire.
-func encodePlayerAttachMeta(health float32, pose int32, flags, useFlags byte) []byte {
+// encodePlayerAttachMeta packs the player entity's current health and
+// the nondefault entries needed when a client starts tracking it.
+func encodePlayerAttachMeta(health float32, pose int32, flags, useFlags byte, appearance clientInfo) []byte {
 	var b protocol.Buffer
 	if flags != 0 {
 		b.Byte(0)
@@ -1880,11 +1875,33 @@ func encodePlayerAttachMeta(health float32, pose int32, flags, useFlags byte) []
 	b.Byte(9) // index: DATA_HEALTH_ID
 	b.Byte(3) // type: float
 	b.Float(health)
-	b.Byte(16) // index: skin parts
-	b.Byte(0)  // type: byte
-	b.Byte(0x7f)
+	writePlayerAppearance(&b, appearance, appearance.MainHand != 1, appearance.SkinParts != 0)
 	b.Byte(0xFF)
 	return b.Bytes()
+}
+
+func writePlayerAppearance(b *protocol.Buffer, info clientInfo, handChanged, skinChanged bool) {
+	if handChanged {
+		b.Byte(15)
+		b.VarInt(42) // HumanoidArm
+		b.VarInt(info.MainHand)
+	}
+	if skinChanged {
+		b.Byte(16)
+		b.VarInt(0) // Byte
+		b.Byte(info.SkinParts)
+	}
+}
+
+func (s *Server) flushClientAppearance(sess *Session) {
+	if !sess.mainHandDirty && !sess.skinPartsDirty {
+		return
+	}
+	var b protocol.Buffer
+	writePlayerAppearance(&b, sess.clientSettings(), sess.mainHandDirty, sess.skinPartsDirty)
+	b.Byte(0xff)
+	sess.mainHandDirty, sess.skinPartsDirty = false, false
+	s.broadcastEntityMetadata(sess.entityID.Load(), b.Bytes())
 }
 
 // playerAttachEyeUseFlags includes active zero-duration eye use when a
@@ -1979,10 +1996,14 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 		meta = encodeItemMetadata(e.Item)
 	case e.Type == mustEntityType("player"):
 		var flags byte
+		appearance := clientInfo{MainHand: 1, SkinParts: 0x7f}
 		if owner := s.sessionByEntityID(e.ID); owner != nil {
 			flags = byte(owner.sharedFlags.Load())
+			if owner.ver.Protocol == ProtocolVersion {
+				appearance = owner.clientSettings()
+			}
 		}
-		meta = encodePlayerAttachMeta(s.playerAttachHealth(e), e.Pose, flags, s.playerAttachEyeUseFlags(e))
+		meta = encodePlayerAttachMeta(s.playerAttachHealth(e), e.Pose, flags, s.playerAttachEyeUseFlags(e), appearance)
 	case e.Living:
 		meta = encodeLivingMetadata(e, nil)
 		gravityPacked = true

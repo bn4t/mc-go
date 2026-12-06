@@ -22111,3 +22111,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending the mounted mob's existing effects to its rider, without the owner blend flag. Updates while riding kept that form. Explicit removal, timed expiry and dismount sent the source ID and effect ID to the rider alone.
 - **Implemented** effect snapshots at mount, rider updates and cleanup when the rider dismounts or an effect expires.
 - **Pinned** the exact finite and infinite duration bodies, rider receipts, and observer silence in `TestMountedEffectWireParity`. Mount teleport, minecart dismount and player effect comparisons passed on the implementation. Forced removal of the vehicle remains under review.
+
+## Slice — client appearance updates and late pairing (2026-12-06)
+
+- **Measured** the official server sending the dominant-arm and skin-part metadata to both the player and their tracker. Changing one option sent only its own entry. A newly tracking client received the current nondefault values.
+- **Implemented** dirty appearance entries on protocol 776 connection ticks and used stored client options in the pairing snapshot.
+- **Pinned** the exact live bodies and later pairing entries in `TestClientAppearanceWireParity`. Client Information rejection, chat visibility, online and offline Player Info and the internal entity-profile regressions passed.

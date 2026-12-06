@@ -89,7 +89,7 @@ func TestPlayerInfoProfileAndHatWireParity(t *testing.T) {
 						t.Fatal(err)
 					}
 					scanConfigForKnownPacks(t, target.addr, reader)
-					if err := writer.WritePacket(server.IDConfigClientInformation, presenceClientInformation(64)); err != nil {
+					if err := writer.WritePacket(server.IDConfigClientInformation, presenceClientInformation(64, 1)); err != nil {
 						t.Fatal(err)
 					}
 					sendKnownPacks(t, writer, "26.2")
@@ -123,7 +123,7 @@ func TestPlayerInfoProfileAndHatWireParity(t *testing.T) {
 					}
 					assertSelf(fullPrefix, full.Bytes())
 					assertObserver(fullPrefix, full.Bytes())
-					if err := writer.WritePacket(server.IDPlayClientInfoSB, presenceClientInformation(0)); err != nil {
+					if err := writer.WritePacket(server.IDPlayClientInfoSB, presenceClientInformation(0, 1)); err != nil {
 						t.Fatal(err)
 					}
 					assertSelf(hat.Bytes()[:18], hat.Bytes())
@@ -134,14 +134,109 @@ func TestPlayerInfoProfileAndHatWireParity(t *testing.T) {
 	}
 }
 
-func presenceClientInformation(skin byte) []byte {
+func TestClientAppearanceWireParity(t *testing.T) {
+	const name = "AppearanceWire"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			watcher := openChatTestPeer(t, target.addr, "AppearanceWatch")
+			peer := openChatTestPeer(t, target.addr, name)
+			wait := func(client *conformance.PlayClient, match func(conformance.Packet) bool) conformance.Packet {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+				defer cancel()
+				p, err := client.WaitPacket(ctx, match)
+				if err != nil {
+					t.Fatalf("%s waiting for player appearance metadata: %v", client.Username(), err)
+				}
+				return p
+			}
+			wait(watcher, func(p conformance.Packet) bool {
+				if p.ID != server.IDPlaySpawnEntity {
+					return false
+				}
+				id, err := protocol.NewPacketReader(p.Data).VarInt()
+				return err == nil && id == peer.EntityID
+			})
+			capturePlayCommand(t, peer, "tp @s 0.5 -60 0.5", server.IDPlaySyncPos)
+			var entity protocol.Buffer
+			entity.VarInt(peer.EntityID)
+			bodyForPlayer := func(p conformance.Packet) []byte {
+				if p.ID != server.IDPlayEntityMetadata || !bytes.HasPrefix(p.Data, entity.Bytes()) {
+					return nil
+				}
+				return p.Data[len(entity.Bytes()):]
+			}
+			check := func(info []byte, wanted ...byte) {
+				t.Helper()
+				sendChatWirePacket(t, peer, server.IDPlayClientInfoSB, info)
+				for _, client := range []*conformance.PlayClient{peer, watcher} {
+					p := wait(client, func(p conformance.Packet) bool {
+						body := bodyForPlayer(p)
+						return len(body) > 0 && body[0] == wanted[0]
+					})
+					if !bytes.Equal(bodyForPlayer(p), wanted) {
+						t.Fatalf("%s received appearance %x, want %x", client.Username(), bodyForPlayer(p), wanted)
+					}
+				}
+			}
+			left := []byte{15, 42, 0, 16, 0, 5, 0xff}
+			check(presenceClientInformation(5, 0), left...)
+			late := openChatTestPeer(t, target.addr, "AppearanceLate")
+			matchesPairing := func(p conformance.Packet) bool {
+				body := bodyForPlayer(p)
+				if len(body) == 0 {
+					return false
+				}
+				r := protocol.NewPacketReader(body)
+				var hasHand, hasSkin bool
+				for r.Remaining() > 0 {
+					index, err := r.Byte()
+					if err != nil || index == 0xff {
+						return hasHand && hasSkin
+					}
+					kind, err := r.VarInt()
+					if err != nil {
+						t.Fatalf("invalid appearance pairing metadata %x", body)
+					}
+					if kind == 42 {
+						hand, err := r.VarInt()
+						hasHand = err == nil && index == 15 && hand == 0
+						continue
+					}
+					value, ok := readMetaValue(r, int(kind))
+					if !ok {
+						t.Fatalf("unsupported player pairing metadata %x at index %d, type %d", body, index, kind)
+					}
+					if index == 16 && kind == 0 && value == 5 {
+						hasSkin = true
+					}
+				}
+				return false
+			}
+			var paired bool
+			for _, p := range late.InitialPackets() {
+				paired = paired || matchesPairing(p)
+			}
+			if !paired {
+				capturePlayCommand(t, peer, "tp AppearanceLate 2.5 -60 0.5")
+				wait(late, matchesPairing)
+			}
+			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
+			check(presenceClientInformation(0, 1), 16, 0, 0, 0xff)
+		})
+	}
+}
+
+func presenceClientInformation(skin byte, hand int32) []byte {
 	var b protocol.Buffer
 	b.String("en_us")
 	b.Byte(2)
 	b.VarInt(0)
 	b.Bool(true)
 	b.Byte(skin)
-	b.VarInt(1)
+	b.VarInt(hand)
 	b.Bool(false)
 	b.Bool(true)
 	b.VarInt(0)
