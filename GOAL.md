@@ -21994,3 +21994,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending Set Held Slot followed by a player-window slot update with the next state ID when a creative client picks a pig, armor stand or empty item frame. Reselecting the existing pig spawn egg sent only the slot selection.
 - **Implemented** the measured item forms and advanced the 26.2 player-window state for each changed slot sent by the pick path.
 - **Pinned** exact stack and held-slot bodies in `TestPickEntityWireParity` on both servers. Pick Block and the container-click replay passed on the same source snapshot.
+
+## Slice — nested dialog lists in Configuration and Play (2026-12-06)
+
+- **Measured** the official server encoding a dialog list's single inline child as a compound, with its layout and exit action alongside it.
+- **Pinned** the nested definition in `TestConfigurationDialogWireParity` and `TestDirectPlayDialogWireParity`. The tests exercise all five registered dialog types and both Play holder forms.

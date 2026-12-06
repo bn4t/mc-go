@@ -34,6 +34,9 @@ var dialogWireSamples = []struct {
 			}}}},
 	{`{type:"minecraft:server_links",title:"Links",button_width:201,columns:4}`,
 		map[string]any{"type": "minecraft:server_links", "title": "Links", "button_width": int32(201), "columns": int32(4)}},
+	{`{type:"minecraft:dialog_list",title:"More",dialogs:[{type:"minecraft:notice",title:"Nested"}],columns:4,button_width:120,exit_action:{label:"Back"}}`,
+		map[string]any{"type": "minecraft:dialog_list", "title": "More", "columns": int32(4), "button_width": int32(120),
+			"dialogs": map[string]any{"type": "minecraft:notice", "title": "Nested"}, "exit_action": map[string]any{"label": "Back"}}},
 }
 
 func TestConfigurationDialogWireParity(t *testing.T) {
