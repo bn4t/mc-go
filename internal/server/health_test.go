@@ -369,29 +369,36 @@ func TestCombatStatePackets(t *testing.T) {
 	bob := s.findSessionByName("Bob")
 	s.handleAttack(bob, attackPacket(t, alice.entityID.Load()))
 
-	// Both fighters enter combat.
+	// Only the damaged player enters combat.
 	if p, err := waitPacket(t, pra, IDPlayEnterCombat); err != nil || len(p.Data) != 0 {
 		t.Fatalf("alice enter combat = %#x, err %v", p.ID, err)
 	}
-	if p, err := waitPacket(t, prb, IDPlayEnterCombat); err != nil || len(p.Data) != 0 {
-		t.Fatalf("bob enter combat = %#x, err %v", p.ID, err)
+	if !alice.inCombat || bob.inCombat {
+		t.Fatalf("combat state: alice=%v bob=%v", alice.inCombat, bob.inCombat)
 	}
-	if alice.combatTicks != combatTimeoutTicks || bob.combatTicks != combatTimeoutTicks {
-		t.Fatalf("combat ticks = %d/%d", alice.combatTicks, bob.combatTicks)
+	// Environmental damage extends active combat without a second entry.
+	alice.entityTicks = 200
+	alice.invulnTicks = 0
+	s.damageWith(alice, 1, literal("fall"), srcFall)
+	if alice.combatLastDamage != 200 || alice.combatStart != 0 {
+		t.Fatalf("combat timestamps = %d/%d", alice.combatStart, alice.combatLastDamage)
 	}
-
-	// The timer expires and both receive End Combat with the duration.
-	for i := 0; i < combatTimeoutTicks; i++ {
-		s.combatTickStep()
+	alice.entityTicks = 499
+	s.playerFluidTickStep()
+	if !alice.inCombat {
+		t.Fatal("combat ended at exactly 300 ticks since the last damage")
 	}
+	alice.entityTicks = 519
+	s.playerFluidTickStep()
 	p, err := waitPacket(t, pra, IDPlayEndCombat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := protocol.NewPacketReader(p.Data).VarInt(); err != nil || d != combatTimeoutTicks {
+	r := protocol.NewPacketReader(p.Data)
+	if d, err := r.VarInt(); err != nil || d != 520 || r.Remaining() != 0 {
 		t.Fatalf("end combat duration = %d, err %v", d, err)
 	}
-	if alice.combatTicks != 0 {
+	if alice.inCombat {
 		t.Fatal("alice still in combat")
 	}
 }

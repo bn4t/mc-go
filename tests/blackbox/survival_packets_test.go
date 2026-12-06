@@ -2889,24 +2889,18 @@ func TestCombatEnterPackets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sawAlice, sawBob := false, false
 	_ = ca.SetDeadline(deadline)
-	for !(sawAlice && sawBob) && time.Now().Before(deadline) {
-		if p, ok := readWithin(pra, 100*time.Millisecond); ok && p.ID == server.IDPlayEnterCombat {
+	for {
+		p, err := pra.ReadPacket()
+		if err != nil {
+			t.Fatalf("alice waiting for combat enter: %v", err)
+		}
+		if p.ID == server.IDPlayEnterCombat {
 			if len(p.Data) != 0 {
 				t.Fatalf("enter combat body = %x", p.Data)
 			}
-			sawAlice = true
+			break
 		}
-		if p, ok := readWithin(prb, 100*time.Millisecond); ok && p.ID == server.IDPlayEnterCombat {
-			if len(p.Data) != 0 {
-				t.Fatalf("enter combat body = %x", p.Data)
-			}
-			sawBob = true
-		}
-	}
-	if !(sawAlice && sawBob) {
-		t.Fatalf("enter combat: alice=%v bob=%v", sawAlice, sawBob)
 	}
 }
 

@@ -1127,6 +1127,7 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	if showMessage {
 		s.broadcastSystemChatComponent(message)
 	}
+	s.endCombat(sess)
 }
 
 // dropInventory scatters every item stack at the player's death spot
@@ -1445,6 +1446,9 @@ func (s *Server) playerFluidTickStep() {
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
+		if sess.inCombat && sess.entityTicks%20 == 0 && sess.entityTicks-sess.combatLastDamage > combatTimeoutTicks {
+			s.endCombat(sess)
+		}
 		// LivingEntity.aiStep clears accumulated descent while either effect
 		// is active, before travel. Packet movement can accumulate again
 		// between ticks, so this is deliberately an entity-tick reset.

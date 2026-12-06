@@ -320,10 +320,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	if !sess.withinAttackRange(tx, ty, tz, [2]float64{0.6, 1.8}) {
 		return
 	}
-	ax, _, az, _, _, _ := sess.Pos()
 	sess.addExhaustion(0.1) // attacking costs hunger
-	s.startCombat(sess)
-	s.startCombat(target)
 	// damageWith wears the armor and applies the armor reduction
 	// inside (vanilla's getDamageAfterArmorAbsorb); the attacker's
 	// damage_dealt counts the post-absorb amount. The cooldown scale
@@ -355,7 +352,6 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	}
 	sess.attackTicker = 0
 	sess.addCustomStat("damage_dealt", int32(math.Round(float64(dealt*10))))
-	s.sendHurtAnimation(target, hurtYaw(tx, tz, ax, az))
 	if dealt > 0 {
 		// fire_aspect's post_attack ignites the victim 4s/level — the
 		// shared-flags byte picks up the on-fire bit.
@@ -673,22 +669,6 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 
 // hurtYaw is the yaw of the damage direction (from the victim toward
 // the attacker), matching the Hurt Animation convention.
-func hurtYaw(tx, tz, ax, az float64) float32 {
-	dx, dz := ax-tx, az-tz
-	if dx == 0 && dz == 0 {
-		return 0
-	}
-	// Minecraft yaw: 0 faces +Z, increasing toward -X.
-	return float32(math.Atan2(-dx, dz) * 180 / math.Pi)
-}
-
-func (s *Server) sendHurtAnimation(sess *Session, yaw float32) {
-	var b protocol.Buffer
-	b.VarInt(sess.entityID.Load())
-	b.Float(yaw)
-	_ = sess.write(sess.ids().PlayHurtAnimation, b.Bytes())
-}
-
 // Player Input flag bits: 0x20 sneak; vanilla ignores the sprint bit
 // here (sprint is player_command-driven).
 const (

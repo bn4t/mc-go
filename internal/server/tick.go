@@ -650,7 +650,6 @@ func (s *Server) playerTickOwned() {
 	s.frozenMountedScaleCallbacksOwned()
 	s.digTickStep()
 	s.hungerTickStep()
-	s.combatTickStep()
 	s.eatTickStep()
 	s.portalTickStep()
 	s.sessions.Range(func(_, v any) bool {

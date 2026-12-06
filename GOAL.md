@@ -21386,3 +21386,13 @@ The full default Go suite passed from archive `4047024`.
 - **Pinned** the full packet decode, enabled and disabled message forms, and broadcast behavior with two consecutive passing runs of `TestCombatDeathWireParity` against both servers. `TestSurvivalDeathRespawnPackets` also passed.
 
 The 256-packet inventory now has 81 checked, 136 partial and 39 open rows.
+
+The full default Go suite passed from archive `588cae6`.
+
+## Slice — 26.2 combat entry, expiry, and hurt animation (2026-12-06)
+
+- **Measured** the official 26.2 server sending an empty Combat Enter to the damaged player, a victim-only Hurt Animation containing the entity ID and camera-relative angle, and a Combat End carrying elapsed entity ticks. One hit expired in 302 ticks in the first trace. Inspection of `CombatTracker`, `LivingEntity`, and `ServerPlayer` via Temurin 25.0.5+8 showed an expiry check every 20 entity ticks after more than 300 ticks without damage. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** combat entry at damage from a living cause, refresh on health damage, expiry on the entity tick clock, and termination after the combat death notice. Hurt Animation now uses the target's camera yaw and is sent from the accepted damage path.
+- **Pinned** recipient filtering, empty entry, exact packet fields, the timeout range, and lethal packet order with `TestCombatLifecycleWireParity`. `TestCombatStatePackets` fixes the tick phase to check the strict expiry boundary and elapsed time after environmental damage refreshes combat. Additional source types and angles remain open.
+
+All eight portable protocol 776 scenarios passed against the dedicated mc-go build with compression threshold zero.

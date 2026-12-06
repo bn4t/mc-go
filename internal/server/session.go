@@ -245,8 +245,9 @@ type Session struct {
 	// leave 0. Feeds ServerPlayer.getLastClientMoveIntent.
 	moveInputX int8
 	moveInputZ int8
-	// combatTicks counts down the combat timer (300 ticks in vanilla).
-	combatTicks int32
+	// Combat timestamps use the player entity's age.
+	inCombat                      bool
+	combatStart, combatLastDamage int64
 	// eatingTicks counts down an in-progress food use.
 	eatingTicks int32
 	eatingItem  int32
