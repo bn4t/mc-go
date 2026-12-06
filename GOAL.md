@@ -21911,3 +21911,13 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the official server emitting an unnamed NBT compound for a notice with a plain message, a confirmation with two button definitions, a multi-action dialog with a compound list, and a server-links dialog with layout fields.
 - **Pinned** all four shapes in `TestConfigurationDialogWireParity` on both servers. The test consumes the entire body, checks an empty Clear packet, and exercises the Finish Configuration boundary.
+
+## Verification — package suite at the time-tree checkpoint (2026-12-06)
+
+- **Verified** an immutable export of `0b1f58c` with `go test -p 1 -count=1 -timeout 30m ./...`, `go vet -p 1 ./...`, and a blackbox-tagged test build.
+
+## Slice — inline Play dialog holders (2026-12-06)
+
+- **Measured** the official Play Show Dialog packet using a zero VarInt holder followed by one unnamed NBT dialog definition. Registry references use positive holder IDs.
+- **Implemented** `ShowPlayDialog` and `ClearPlayDialog` for embedded servers, with Play state checks and complete NBT body validation before sending.
+- **Pinned** six inline samples and the empty Clear body in `TestDirectPlayDialogWireParity` on both servers. The Configuration and registry-backed Play tests also passed.
