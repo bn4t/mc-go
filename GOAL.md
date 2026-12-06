@@ -21476,3 +21476,8 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 - **Measured** the archived native replay losing its final chat marker after a cross-dimension teleport. The earlier native queries and permission rejections had already completed.
 - **Implemented** a decoded Nether Respawn receipt before the cross-dimension query. The fixture still sends the stale old-dimension entity query and checks the following player response with its exact transaction and dimension.
 - **Pinned** both legs of `TestEntityTagQueryParity` against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The targeted replay passed in 22 seconds with its original payload and permission assertions.
+
+## Verification — protocol 776 client smoke at 41df3b1 (2026-12-06)
+
+- **Unmodified client** SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the archive build in offline mode with compression threshold zero. The trace recorded Login Success, both Configuration finish packets, Play Login, chunk-batch acknowledgement, Player Loaded, movement and input, inventory close, chat commands and four Play keepalive round trips. The client displayed both `/list` and `/say` replies. The launcher time limit ended the session after 66 seconds in Play and the relay recorded the resulting TCP reset.
+- **Portable conformance** passed all eight scenarios on the same archive binary, including status, offline identity, Configuration and Play admission, chunk streaming, and malformed frame rejection. The native differential sweep continues separately.
