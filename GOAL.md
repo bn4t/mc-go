@@ -20838,3 +20838,11 @@ Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a9419
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
 
 Forward measurement for Client Information. During Configuration the official 26.2 server accepted a locale of 16 UTF-16 units and signed view-distance bytes of 127 and −1. A 17-unit locale, invalid chat visibility, main hand or particle status, omitted particle status, and trailing bytes each produced a generic Configuration Disconnect.
+
+## Slice — 26.2 Client Information validation (2026-12-06)
+
+- **Measured:** The official server interprets nonzero boolean bytes as true and requires all nine fields. While awaiting the Finish Configuration acknowledgement, a malformed settings packet closes the socket directly. During Play the same packet produces a typed Disconnect with the generic decode reason.
+- **Implemented:** Decode the signed view distance, bounded locale, three enums, all boolean fields, and exact end of the 776 packet. Apply the existing minimum and server view-distance limits. Reject malformed settings using the current phase's disconnect behavior.
+- **Pinned:** `TestConfigurationClientInformationParity` and `TestClientInformationPhaseRejectionParity` passed against the official server. Status sampling and chat visibility regressions also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`). The unchanged 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) sent Client Information, finished Configuration, reported that Play terrain had loaded, displayed `/list` and `/say` replies, and answered keepalives at compression threshold zero.

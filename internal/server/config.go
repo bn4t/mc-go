@@ -16,7 +16,7 @@ var errBadPacks = errors.New("bad known packs")
 
 const (
 	finishConfigurationTimeout = 15 * time.Second
-	configurationReadTimeout  = 30 * time.Second
+	configurationReadTimeout   = 30 * time.Second
 )
 
 // packEntry is one Known Packs entry: namespace + id + version.
@@ -200,7 +200,9 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 		}
 		switch p.ID {
 		case sess.ids().ConfigClientInfo:
-			sess.applyClientInfo(p.Data)
+			if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
+				return false
+			}
 		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
 				// Vanilla closes directly for invalid task replies once Finish
@@ -244,7 +246,10 @@ func (s *Server) awaitKnownPacks(sess *Session) ([]packEntry, bool) {
 func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) bool {
 	switch p.ID {
 	case sess.ids().ConfigClientInfo:
-		sess.applyClientInfo(p.Data)
+		if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
+			return false
+		}
 	case sess.ids().ConfigKeepAliveSB:
 		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)
 	case IDConfigCookieResponse:
