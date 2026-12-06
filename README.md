@@ -534,6 +534,8 @@ The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.
 The hive debug subscription reports occupant count, honey level and smoke
 state for hives in streamed chunks.
+The bee debug subscription reports hive and flower positions for tracked
+bees with AI disabled.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up

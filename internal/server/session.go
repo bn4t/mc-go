@@ -491,6 +491,7 @@ type Session struct {
 	// request stores a fresh map, so the tick loop reads it lock-free.
 	debugSubs       atomic.Pointer[map[int32]struct{}]
 	debugHiveValues debugHiveValues
+	debugBeeValues  map[int32]debugBeeValue // simulation owner
 	// Player statistics counters and the last-sent baseline.
 	statMu sync.Mutex
 	stats  *statStore

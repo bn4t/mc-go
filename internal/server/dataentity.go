@@ -1371,6 +1371,18 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	name, _ := EntityTypeName(e.Type)
+	if name == "bee" {
+		hive, _ := save["hive_pos"].([]int32)
+		e.BeeHivePos, e.BeeHivePosSet = [3]int32{}, len(hive) == 3
+		if e.BeeHivePosSet {
+			e.BeeHivePos = [3]int32(hive)
+		}
+		flower, _ := save["flower_pos"].([]int32)
+		e.BeeFlowerPos, e.BeeFlowerPosSet = [3]int32{}, len(flower) == 3
+		if e.BeeFlowerPosSet {
+			e.BeeFlowerPos = [3]int32(flower)
+		}
+	}
 	if name == "creeper" {
 		// Changing the limit leaves the already elapsed swell intact.
 		e.MaxSwell = int32(itemSavedShort(save["Fuse"], 30))

@@ -142,7 +142,7 @@ play	clientbound	minecraft:custom_payload	0x18	open
 play	clientbound	minecraft:damage_event	0x19	partial	tests/blackbox/survival_packets_test.go#TestDamageEventPackets,tests/blackbox/survival_packets_test.go#TestVoidDamagePackets	Selected attack and void payloads
 play	clientbound	minecraft:debug/block_value	0x1a	partial	tests/blackbox/debug_hive_value_wire_test.go#TestDebugHiveValueWireParity	Hive subscription snapshot, occupants, honey, smoke and removal with signed packed position
 play	clientbound	minecraft:debug/chunk_value	0x1b	open		
-play	clientbound	minecraft:debug/entity_value	0x1c	open		
+play	clientbound	minecraft:debug/entity_value	0x1c	partial	tests/blackbox/debug_bee_value_wire_test.go#TestDebugBeeValueWireParity	Tracked NoAI bee snapshot and position changes, both optional packed positions, zero travel and blacklist
 play	clientbound	minecraft:debug/event	0x1d	partial	tests/blackbox/debug_game_event_wire_test.go#TestDebugGameEventWireParity	Game-events subscription ID, block destruction event holder and signed double coordinates, listener and operator gates and unsubscribe
 play	clientbound	minecraft:debug_sample	0x1e	partial	tests/blackbox/debug_subscription_wire_test.go#TestDebugSubscriptionWireParity,tests/blackbox/openbook_test.go#TestDebugSampleParity	Four tick timing longs, sample kind, recipient permission and paced stream
 play	clientbound	minecraft:delete_chat	0x1f	open		
