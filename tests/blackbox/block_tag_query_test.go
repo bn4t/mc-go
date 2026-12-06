@@ -225,7 +225,30 @@ func TestBlockTagQueryParity(t *testing.T) {
 				}
 				t.Logf("%s denied, live owner barrier", name)
 			}
-			command("execute in minecraft:the_nether run tp BlockQueryAdmin 0.5 200 0.5 0 0")
+			lines := command("execute in minecraft:the_nether run tp BlockQueryAdmin 0.5 200 0.5 0 0")
+			respawnPrefix := fmt.Sprintf("%#x:", server.IDPlayRespawn)
+			positionPrefix := fmt.Sprintf("%#x:", server.IDPlaySyncPos)
+			respawned, positioned := false, false
+			for deadline := time.Now().Add(time.Minute); !positioned; {
+				for _, line := range lines {
+					if body, ok := strings.CutPrefix(line, respawnPrefix); ok {
+						respawn := decodeRespawnBlackbox(t, target.name, []byte(body))
+						if respawn.dim != "minecraft:the_nether" {
+							t.Fatalf("respawn dimension %q, want minecraft:the_nether", respawn.dim)
+						}
+						respawned = true
+					}
+					positioned = positioned || respawned && strings.HasPrefix(line, positionPrefix)
+				}
+				if positioned {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("Nether respawn or position missing: %s", admin.sink.health())
+				}
+				time.Sleep(20 * time.Millisecond)
+				lines = admin.sink.take()
+			}
 			if e := admin.pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); e != nil {
 				t.Fatal(e)
 			}
