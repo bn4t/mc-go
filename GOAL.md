@@ -22035,3 +22035,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** five more official operator graphs, including typed registry arguments, numeric bounds, optional components and server-backed suggestion markers.
 - **Implemented** those five 26.2 subtrees for the existing command handlers.
 - **Pinned** all 31 measured operator roots or redirects in `TestOperatorCommandTreesWireParity`. The nonoperator tree and representative Advancement, Attribute, Bossbar, Remove Mob Effect and Entity Tag replays passed on the same source snapshot.
+
+## Slice — Boss Event visibility and unchanged fields (2026-12-06)
+
+- **Measured** the official server using a stable UUID through add, remove, progress, title and style. Hidden edits and membership changes sent no packets. Showing the bar sent its current full state. A value change at the progress cap was silent.
+- **Implemented** visibility gating and change detection for command-driven Boss Event packets.
+- **Pinned** action bodies, UUID continuity and silence in `TestBossBarVisibilityWireParity`. The existing Bossbar command differential also passed. The properties-only action remains partial.
