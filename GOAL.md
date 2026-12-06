@@ -21430,3 +21430,11 @@ A second breeze replay retained the setup's initial unpowered button update befo
 - **Pinned** exact ghost bytes, request rejection, preserved hotbar contents and a successful result slot with `TestGhostRecipeWireParity`, which passed on both servers. A Game Rule Values response on the same Play listener provides the request boundary. `TestPlaceRecipeIngredientAllocationIsAtomic` covers alternative ingredients and failure without partial removal.
 
 The 256-packet inventory now has 81 checked, 144 partial and 31 open rows. The archived TCP batch reported a dirt-drop mismatch in `TestBlockDropParity`; an isolated rerun of the same archive is queued.
+
+The immutable `d271cd7` default Go suite passed.
+
+## Slice — block-drop replay admission and positioning (2026-12-06)
+
+- **Measured** the archived block-drop test losing the first dirt item on mc-go while vanilla delivered it. The discrepancy reproduced in isolation. A focused probe received mc-go's dirt item and block update after observing the destination teleport and placing the target there.
+- **Implemented** Play readiness before probing, a teleport receipt before each block setup, and a grounded movement report before digging.
+- **Pinned** all 12 original block and tool cases with `TestBlockDropParity` on both servers, including the two positive dirt receipts. The replay used the 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and passed in 243 seconds.

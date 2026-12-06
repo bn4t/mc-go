@@ -167,29 +167,56 @@ func TestBlockDropParity(t *testing.T) {
 	run := func(addr string) [][]string {
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
+		drainToJoinBlackbox(t, addr, pr)
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
 		sendClientInformation(t, pw)
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sendCommand(t, pw, "gamemode survival @s")
 		ackBatches(c, pr, pw)
 		var out [][]string
 		for i, p := range probes {
 			pos := world.Pos{X: 40, Y: -60, Z: i * 4}
-			if p.under != "" {
-				sendCommand(t, pw, "setblock 40 -61 "+strconv.Itoa(pos.Z)+" minecraft:"+p.under)
+			z := strconv.Itoa(pos.Z)
+			// Confirm the teleport before setting up or mining the target.
+			sendCommand(t, pw, "tp @s 41.5 -60 "+z+".5 0 90")
+			_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+			for {
+				packet, err := pr.ReadPacket()
+				if err != nil {
+					t.Fatalf("%s waiting for probe teleport at %v: %v", addr, pos, err)
+				}
+				switch packet.ID {
+				case server.IDPlayKeepAliveCB:
+					_ = pw.WritePacket(server.IDPlayKeepAliveSB, packet.Data)
+				case server.IDPlayChunkBatchDone:
+					if err := ackChunkBatch(pw); err != nil {
+						t.Fatal(err)
+					}
+				case server.IDPlaySyncPos:
+					id, err := protocol.NewPacketReader(packet.Data).VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var confirm protocol.Buffer
+					confirm.VarInt(id)
+					if err := pw.WritePacket(server.IDPlayTeleportConfirmSB, confirm.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					goto teleported
+				}
 			}
-			// Solid ground under the player — an airborne dig runs at
-			// a fifth of the speed on vanilla.
-			sendCommand(t, pw, "setblock 41 -61 "+strconv.Itoa(pos.Z)+" minecraft:dirt")
-			sendCommand(t, pw, "setblock 40 -60 "+strconv.Itoa(pos.Z)+" minecraft:"+p.block)
-			sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:"+p.tool)
-			time.Sleep(200 * time.Millisecond)
-			// Stand just beside the probe and dig down on it. The move
-			// has to be a command: a client move packet this far is
-			// rejected by vanilla's moved-too-quickly check, leaving the
-			// player at spawn out of reach of the probe.
-			sendCommand(t, pw, "tp @s 41.5 -60 "+strconv.Itoa(pos.Z)+".5 0 90")
+		teleported:
 			ackBatches(c, pr, pw)
+			if p.under != "" {
+				sendCommand(t, pw, "setblock 40 -61 "+z+" minecraft:"+p.under)
+			}
+			// Solid ground under the player keeps the dig on the grounded clock.
+			sendCommand(t, pw, "setblock 41 -61 "+z+" minecraft:dirt")
+			sendCommand(t, pw, "setblock 40 -60 "+z+" minecraft:"+p.block)
+			sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:"+p.tool)
+			ackBatches(c, pr, pw)
+			if err := sendMovePosRot(pw, 41.5, -60, float64(pos.Z)+.5); err != nil {
+				t.Fatal(err)
+			}
 			sendDig(t, pw, 0, int32(pos.X), int32(pos.Y), int32(pos.Z), 1)
 			got := dig(c, pr, pw, pos, p.waitMs)
 			t.Logf("%s -> %v", p.name, got)
