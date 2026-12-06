@@ -530,6 +530,8 @@ still carry their data in the packet. Other valid replies receive full registry 
 When a player creates a map that lands in their unselected inventory, the
 server sends the initial blank color patch and player marker. Held-map
 terrain updates and subsequent marker changes remain open.
+The 26.2 game-event debug subscription reports events that reach sculk
+sensor listeners to authorized players tracking the source chunk.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up

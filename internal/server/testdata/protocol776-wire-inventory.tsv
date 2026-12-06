@@ -68,7 +68,7 @@ play	serverbound	minecraft:container_close	0x13	checked	tests/blackbox/small_pla
 play	serverbound	minecraft:container_slot_state_changed	0x14	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/crafter_wire_test.go#TestCrafterWireParity	Slot and container VarInts, nonzero boolean and malformed disconnect and crafter slot update
 play	serverbound	minecraft:cookie_response	0x15	partial	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity	Unsolicited responses and body validation, initiated exchange pending
 play	serverbound	minecraft:custom_payload	0x16	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Brand and unknown-channel layouts and bounds
-play	serverbound	minecraft:debug_subscription_request	0x17	partial	tests/blackbox/debug_subscription_wire_test.go#TestDebugSubscriptionWireParity	Bounded registry ID set, malformed disconnects, operator tick-timing subscription and unsubscribe
+play	serverbound	minecraft:debug_subscription_request	0x17	partial	tests/blackbox/debug_subscription_wire_test.go#TestDebugSubscriptionWireParity,tests/blackbox/debug_game_event_wire_test.go#TestDebugGameEventWireParity	Bounded registry ID set, malformed disconnects, operator tick-timing and game-event subscriptions and unsubscribe
 play	serverbound	minecraft:edit_book	0x18	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/play_action_fields_wire_test.go#TestPlayActionFieldRejectionParity,tests/blackbox/book_edit_test.go#TestBookEditSignParity	Exact slot, bounded UTF-16 pages and optional title, malformed disconnect, and representative editing and signing
 play	serverbound	minecraft:entity_tag_query	0x19	checked	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Entity ID, transaction, permission and selected returned entity state
 play	serverbound	minecraft:interact	0x1a	partial	tests/blackbox/small_play_control_wire_test.go#TestSmallPlayControlFramingParity,tests/blackbox/animalinteract_test.go#TestAnimalInteractParity	Target and hand VarInts, compact hit vector and permissive boolean, out-of-range hand fallback and representative entity interactions
@@ -143,7 +143,7 @@ play	clientbound	minecraft:damage_event	0x19	partial	tests/blackbox/survival_pac
 play	clientbound	minecraft:debug/block_value	0x1a	open		
 play	clientbound	minecraft:debug/chunk_value	0x1b	open		
 play	clientbound	minecraft:debug/entity_value	0x1c	open		
-play	clientbound	minecraft:debug/event	0x1d	open		
+play	clientbound	minecraft:debug/event	0x1d	partial	tests/blackbox/debug_game_event_wire_test.go#TestDebugGameEventWireParity	Game-events subscription ID, block destruction event holder and signed double coordinates, listener and operator gates and unsubscribe
 play	clientbound	minecraft:debug_sample	0x1e	partial	tests/blackbox/debug_subscription_wire_test.go#TestDebugSubscriptionWireParity,tests/blackbox/openbook_test.go#TestDebugSampleParity	Four tick timing longs, sample kind, recipient permission and paced stream
 play	clientbound	minecraft:delete_chat	0x1f	open		
 play	clientbound	minecraft:disconnect	0x20	checked	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	NBT reason, closure and shutdown ordering

@@ -21503,3 +21503,9 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 - **Measured** the complete initial payload for two fresh maps kept outside the selected hand and offhand. The official server used successive IDs, a player marker with signed coordinates and a four-bit rotation, and a complete zero-filled color patch. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** the creator's initial inventory-tick emission using the map's center and the player's current position and heading. Active maps need the terrain path, which remains open along with later patches, markers and viewer tracking.
 - **Pinned** both full packet bodies in `TestInitialMapDataWireParity`. The existing `TestCartographyParity` and `TestMapExtendingParity` passed against both servers in the same run. The 256-packet inventory now has 81 checked, 146 partial and 29 open rows.
+
+## Slice — 26.2 game-event debug stream (2026-12-06)
+
+- **Measured** Debug Event after block destruction reached a nearby sculk listener. The official server sent the game-events subscription ID `15`, block-destruction event ID `5`, and source coordinates as three doubles. Without a nearby listener, with insufficient permissions, or after unsubscribe, the corresponding frame was absent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** game-event debug delivery to authorized 776 subscribers tracking the source chunk in the event dimension. It reuses the sensor dispatch's listener range and the existing debug subscription permission check.
+- **Pinned** the complete packet and the three silence controls in `TestDebugGameEventWireParity` against both servers. Other event sources and debug-value streams remain partial or open. The 256-packet inventory now has 81 checked, 147 partial and 28 open rows.

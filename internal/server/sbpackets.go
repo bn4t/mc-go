@@ -577,14 +577,8 @@ func (s *Server) debugSampleTick(full, work, idle, legacyTick time.Duration) {
 			return true
 		}
 		native := sess.ver.Protocol == ProtocolVersion
-		if native && s.OpsRequired {
-			name := sess.getName()
-			s.rulesMu.RLock()
-			_, allowed := s.ops[name]
-			s.rulesMu.RUnlock()
-			if !allowed {
-				return true
-			}
+		if native && !s.canReceiveDebugSubscription(sess) {
+			return true
 		}
 		var b protocol.Buffer
 		if native {
