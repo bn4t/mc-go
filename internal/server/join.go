@@ -295,6 +295,34 @@ func (s *Server) sendServerData(sess *Session) error {
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 
+func (s *Server) sendLevelInfo(sess *Session) error {
+	if err := s.sendInitializeBorder(sess); err != nil {
+		return err
+	}
+	if err := s.sendUpdateTime(sess); err != nil {
+		return err
+	}
+	if err := s.sendDefaultSpawn(sess); err != nil {
+		return err
+	}
+	if err := s.sendWeatherState(sess); err != nil {
+		return err
+	}
+	return s.sendGameEvent(sess, 13, 0)
+}
+
+func (s *Server) sendRespawnLevelInfo(sess *Session, replacePlayer bool) error {
+	if sess.ver.Protocol != ProtocolVersion {
+		return nil
+	}
+	if replacePlayer {
+		if err := s.sendDefaultSpawn(sess); err != nil {
+			return err
+		}
+	}
+	return s.sendLevelInfo(sess)
+}
+
 // sendInitializeBorder sends the current border and any ongoing transition.
 func (s *Server) sendInitializeBorder(sess *Session) error {
 	bd := s.borderFor(sess.dimName())

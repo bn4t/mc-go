@@ -1217,7 +1217,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	if sess.dimension() != dest {
 		// Cross-dimension respawn: entity tracking, chunks, and
 		// dimension bookkeeping all run through changeDimension.
-		s.changeDimension(sess, dest, x, y, z, 0)
+		s.changeDimensionSync(sess, dest, x, y, z, 0, 0, 0, 0, 0, 0, true)
 		_ = s.sendAbilities(sess)
 		// changeDimension zeroes the view rotation; restore the spawn
 		// point's angles on the session side for selectors/tracking.
@@ -1234,9 +1234,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()
 	_ = s.sendSyncPos(sess, x, y, z)
-	if sess.ver.Protocol == ProtocolVersion {
-		_ = s.sendGameEvent(sess, 13, 0)
-	}
+	_ = s.sendRespawnLevelInfo(sess, true)
 	_ = s.sendHealth(sess)
 	_ = s.sendContainerContent(sess)
 	sess.resetChunks()

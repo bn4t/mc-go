@@ -350,14 +350,14 @@ func (s *Server) changeDimensionFacing(sess *Session, dst *dimension, x, y, z fl
 	if relative {
 		flags = syncRelRotDelta
 	}
-	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, portalCooldown)
+	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, portalCooldown, false)
 }
 
 // changeDimensionSync is the dimension change with the arrival sync's
 // Relative flags spelled out: syncYaw/syncPitch are what the packet
 // carries (deltas for the relative axes), yaw/pitch the server-side
 // result.
-func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, portalCooldown int32) {
+func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, portalCooldown int32, replacePlayer bool) {
 	old := sess.dimension()
 	if old == dst {
 		s.teleportWithin(sess, x, y, z)
@@ -389,9 +389,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	} else {
 		_ = s.sendSyncPos(sess, x, y, z)
 	}
-	if sess.ver.Protocol == ProtocolVersion {
-		_ = s.sendGameEvent(sess, 13, 0)
-	}
+	_ = s.sendRespawnLevelInfo(sess, replacePlayer)
 	_ = s.sendHealth(sess)
 
 	// Restream: drop the old window, center and fill the new one.

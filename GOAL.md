@@ -22395,3 +22395,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 ## Verification — integrated Go suite at 10156df (2026-12-06)
 
 - **Verified** the full default Go suite, vet and the tagged blackbox build on an immutable archive of `10156df`, which includes scripted Play readiness, empty chest click corrections and the five utility command subtrees. The server package tests completed in 719.9 seconds.
+
+## Slice — level settings after respawn and dimension transfer (2026-12-06)
+
+- **Measured** the destination border, two-clock time update and global default spawn in that order before Game Event 13. Respawning after death sent an additional default-spawn snapshot before the border. The border packets used the configured Overworld center and the default Nether center.
+- **Implemented** reuse of the initial level-info sequence after protocol 776 position sync and the extra spawn snapshot when a player is recreated. The initial join emits the same packet sequence as before.
+- **Pinned** the exact border and spawn bodies, the clock count and packet order in `TestTerrainStartGameEventWireParity`. The official portable check, portal respawn comparison and frozen terrain-admission replay also passed.

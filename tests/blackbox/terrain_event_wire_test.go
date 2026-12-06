@@ -3,6 +3,8 @@ package blackbox
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -17,7 +19,16 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
 		map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
-	read := func(t *testing.T, addr string) []int {
+	type respawnTrace struct {
+		events    int
+		levelInfo []string
+	}
+	type trace struct {
+		initial int
+		same    respawnTrace
+		cross   respawnTrace
+	}
+	read := func(t *testing.T, addr string) trace {
 		t.Helper()
 		peer := openChatTestPeer(t, addr, name)
 		defer peer.Close()
@@ -49,7 +60,7 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 		if initial != 1 {
 			t.Errorf("fresh join sent %d terrain-start packets, want 1", initial)
 		}
-		observeRespawn := func(dimension string) int {
+		observeRespawn := func(dimension string) respawnTrace {
 			t.Helper()
 			r := protocol.NewPacketReader(wait(server.IDPlayRespawn).Data)
 			_, typeErr := r.VarInt()
@@ -59,7 +70,8 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
-			var events, clockUpdates int
+			var out respawnTrace
+			var clockUpdates int
 			var synced bool
 			for clockUpdates < 2 {
 				p, err := peer.ReadPacket(ctx)
@@ -70,7 +82,23 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 					if !synced {
 						t.Error("received the terrain-start event before the respawn position sync")
 					}
-					events++
+					out.events++
+				}
+				if synced && out.events == 0 {
+					switch p.ID {
+					case server.IDPlayInitializeBorder, server.IDPlayDefaultSpawn:
+						out.levelInfo = append(out.levelInfo, fmt.Sprintf("%#x:%x", p.ID, p.Data))
+					case server.IDPlayUpdateTime:
+						r := protocol.NewPacketReader(p.Data)
+						_, ageErr := r.Long()
+						clocks, clocksErr := r.VarInt()
+						if ageErr != nil || clocksErr != nil || clocks < 0 {
+							t.Fatalf("invalid Update Time header %x: %v %v", p.Data, ageErr, clocksErr)
+						}
+						if clocks > 0 {
+							out.levelInfo = append(out.levelInfo, fmt.Sprintf("%#x:%d clocks", p.ID, clocks))
+						}
+					}
 				}
 				if p.ID == server.IDPlaySyncPos {
 					synced = true
@@ -80,9 +108,11 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 				}
 			}
 			sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
-			return events
+			return out
 		}
 		capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+		capturePlayCommand(t, peer, "setworldspawn 3 -60 2 17 0")
+		capturePlayCommand(t, peer, "worldborder center 9.5 -8.5")
 		if err := peer.Command("kill @s"); err != nil {
 			t.Fatal(err)
 		}
@@ -93,15 +123,15 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		cross := observeRespawn("minecraft:the_nether")
-		return []int{initial, same, cross}
+		return trace{initial, same, cross}
 	}
-	var want, got []int
+	var want, got trace
 	t.Run("vanilla", func(t *testing.T) { want = read(t, targets.vanilla) })
 	t.Run("mc-go", func(t *testing.T) { got = read(t, targets.mcgo) })
-	if !slices.Equal(want, []int{1, 1, 1}) {
-		t.Errorf("official terrain-start counts on join, death respawn and dimension transfer %v, want one each", want)
+	if counts := []int{want.initial, want.same.events, want.cross.events}; !slices.Equal(counts, []int{1, 1, 1}) {
+		t.Errorf("official terrain-start counts on join, death respawn and dimension transfer %v, want one each", counts)
 	}
-	if !slices.Equal(want, got) {
-		t.Errorf("terrain-start counts on join, death respawn and dimension transfer: vanilla %v, mc-go %v", want, got)
+	if !reflect.DeepEqual(want, got) {
+		t.Errorf("level setup and terrain-start events differ\nvanilla: %+v\nmc-go: %+v", want, got)
 	}
 }
