@@ -392,8 +392,13 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		portalCooldown = 10
 	}
 	dataKept := byte(3)
-	if sess.ver.Protocol == ProtocolVersion && arrival == dimensionDeathRespawn {
-		dataKept = 0
+	if sess.ver.Protocol == ProtocolVersion {
+		switch arrival {
+		case dimensionDeathRespawn:
+			dataKept = 0
+		case dimensionCreditsRespawn:
+			dataKept = 1
+		}
 	}
 	_ = s.sendRespawn(sess, dst, portalCooldown, dataKept)
 	if flags != 0 {

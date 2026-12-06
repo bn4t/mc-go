@@ -22452,3 +22452,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** that an arrow damaging another player sends its shooter one Game Event 6 with a zero float value. The victim received the health update without that event. mc-go applied the damage and omitted the shooter event.
 - **Implemented** the shooter feedback after a successful, audible arrow hit on another player in protocol 776.
 - **Pinned** the exact body, recipient and single delivery in `TestArrowPlayerHitGameEventWireParity`. The existing arrow advancement and projectile-power packet comparisons also passed.
+
+## Slice — Win Game event and return from the End credits (2026-12-06)
+
+- **Measured** the five-byte Win Game event when a fresh player enters an End exit portal. After the client's Perform Respawn request, the official server returned the player to the Overworld with the data-kept byte set to 1. mc-go had sent 3 for this return.
+- **Implemented** the protocol 776 credits-specific data-kept flag on the existing return path.
+- **Pinned** the entry to the End, exact credits event and subsequent Respawn in `TestEndCreditsGameEventWireParity`.
