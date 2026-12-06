@@ -21889,3 +21889,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official operator branches for Clear, Default Gamemode, Difficulty, Gamemode, Give, Kill, Summon and Teleport. The `tp` node redirects to the Teleport root.
 - **Implemented** those branches with their typed arguments, numeric bounds, restriction flags, summon registry metadata and the redirect.
 - **Pinned** the normalized subtrees in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Time subtree and signed emote cases also passed on the same source snapshot.
+
+## Slice — 26.2 world administration command trees (2026-12-06)
+
+- **Measured** the official Set World Spawn, Spawnpoint, Tick, Title, Weather and World Border branches. The graph carries nested rotation and position arguments, tick suggestion providers, time-duration bounds and numeric ranges.
+- **Implemented** those six protocol 776 branches using the measured types, modifiers and executable nodes.
+- **Pinned** the six branches alongside the prior operator trees in `TestOperatorCommandTreesWireParity`. The full nonoperator graph comparison passed on the same source snapshot.

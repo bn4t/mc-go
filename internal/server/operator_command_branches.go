@@ -54,7 +54,7 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 	case "teleport":
 		return restricted, teleportCommandBranches()
 	}
-	return 0, nil
+	return worldCommandBranches(name)
 }
 
 func integerArgumentWithMinimum(name string, minimum int32) commandBranch {

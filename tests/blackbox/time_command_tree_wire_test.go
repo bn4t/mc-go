@@ -109,7 +109,10 @@ func TestOperatorCommandTreesWireParity(t *testing.T) {
 				indexes[nodes[child].name] = child
 			}
 			var roots []int32
-			for _, name := range []string{"clear", "defaultgamemode", "difficulty", "gamemode", "give", "kill", "summon", "teleport", "tp"} {
+			for _, name := range []string{
+				"clear", "defaultgamemode", "difficulty", "gamemode", "give", "kill",
+				"setworldspawn", "spawnpoint", "summon", "teleport", "tick", "title", "tp", "weather", "worldborder",
+			} {
 				i, ok := indexes[name]
 				if !ok {
 					t.Fatalf("%s missed operator command %s", addr, name)
