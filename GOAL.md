@@ -22335,3 +22335,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The expanded run timed out in Configuration before the interaction-gate replay could begin. The fixture now allows more time for login and Configuration while keeping its actual 60-tick terrain grace assertion.
 - **Verified** the early-use silence, successful use after Player Loaded, and successful use after 60 ticks without the report against both servers. The separate post-respawn gate comparison passed in the same run.
+
+## Slice — scripted Play readiness (2026-12-06)
+
+- **Implemented** independent waits for the player's initial attributes and a nonempty opening chunk batch in the scripted `OpenPlay` helper. The helper acknowledges the batch before sending Player Loaded and accepts either packet order.
+- **Verified** both orders with synthetic peers. The official portable check and the native comparisons for the player inventory snapshot, per-client window IDs and post-respawn input also passed.

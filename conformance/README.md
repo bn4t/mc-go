@@ -158,10 +158,11 @@ go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565 -protocol 775 -version 26.
 
 `OpenPlay(ctx, Config)` opens a scripted offline session for either measured
 profile. It validates login/configuration/Join Game, services teleport,
-chunk-batch and keepalive replies, waits for initial player attributes, and
-sends Player Loaded. The caller can inspect captured initial/configuration
-packets and send/read further bodies over real TCP. A read timeout closes the
-framed stream; it cannot resume safely after consuming a partial frame.
+chunk-batch and keepalive replies, waits for initial player attributes and
+the opening chunk batch, and sends Player Loaded. The caller can inspect
+captured initial/configuration packets and exchange further bodies over real
+TCP. A read timeout closes the framed stream because it may have consumed
+part of a frame.
 `DecodeChunk` independently checks complete 775/776 chunk/light bodies against
 explicit dimension and registry bounds. These helpers support experiments and
 blackbox assertions; they do not implement rendering or complete gameplay.
