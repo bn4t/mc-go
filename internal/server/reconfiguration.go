@@ -1,0 +1,109 @@
+package server
+
+import "time"
+
+type playReconfiguration struct {
+	acknowledged chan struct{}
+	entity       Entity
+}
+
+// ReconfigurePlayer starts a configuration round trip for a live Java 26.2
+// player. The client keeps its registry data and returns to Play on the same
+// connection. The result reports whether Start Configuration was queued.
+func (s *Server) ReconfigurePlayer(name string) bool {
+	var started bool
+	s.simulationAction(func() {
+		player := s.findPlayerByNameOwned(name)
+		if player != nil && player.java != nil {
+			started = s.beginReconfigurationOwned(player.java)
+		}
+	})
+	return started
+}
+
+func (s *Server) beginReconfigurationOwned(sess *Session) bool {
+	if s.ShuttingDown() || sess.gone() || sess.ver.Protocol != ProtocolVersion ||
+		sess.state.Load() != StatePlay || !sess.spawned.Load() {
+		return false
+	}
+	sess.stopPlayKeepAliveOwned()
+	s.removePlayerMenus(sess)
+	s.dismount(sess)
+	s.releaseSignEdits(sess)
+	s.wpDropAll(sess)
+	entity, ok := playerEntity(sess)
+	if !ok {
+		return false
+	}
+
+	req := &playReconfiguration{acknowledged: make(chan struct{}), entity: entity}
+	sess.reconfiguration = req
+	sess.state.Store(StateConfiguration)
+	s.retirePlayerOwned(&sess.playerRecord, "Reconfiguring")
+	s.saveDepartingPlayerOwned(sess)
+	sess.spawned.Store(false)
+	sess.loaded.Store(false)
+	sess.equipInit = false
+	sess.setEntityID(0)
+	sess.resetChunks()
+	sess.sentMu.Lock()
+	sess.rate, sess.burst, sess.interval, sess.cool = 0, 0, 0, 0
+	sess.opened, sess.centerSet = false, false
+	sess.sentMu.Unlock()
+	sess.trackMu.Lock()
+	clear(sess.trackedEnts)
+	sess.lastTrackSect = [3]int{}
+	sess.trackMu.Unlock()
+
+	delivered := make(chan struct{})
+	if err := sess.writePacket(sendPkt{id: sess.ids().PlayStartConfiguration, delivered: delivered}); err != nil {
+		return false
+	}
+	go sess.waitForReconfigurationAck(delivered, req.acknowledged)
+	return true
+}
+
+func (sess *Session) waitForReconfigurationAck(delivered, acknowledged <-chan struct{}) {
+	select {
+	case <-sess.done:
+		return
+	case <-delivered:
+	}
+	timer := time.NewTimer(finishConfigurationTimeout)
+	defer timer.Stop()
+	select {
+	case <-sess.done:
+	case <-acknowledged:
+	case <-timer.C:
+		select {
+		case <-acknowledged:
+		default:
+			sess.closeQueue()
+		}
+	}
+}
+
+func (sess *Session) stopPlayKeepAliveOwned() {
+	if sess.stopPlayKeepAlive != nil {
+		sess.stopPlayKeepAlive()
+		sess.stopPlayKeepAlive = nil
+	}
+}
+
+func (s *Server) resumeReconfiguration(sess *Session) bool {
+	if !sess.finishConfiguration(finishConfigurationTimeout) {
+		return false
+	}
+	var reserved bool
+	s.simulationAction(func() {
+		if sess.gone() || sess.persistenceSuperseded {
+			return
+		}
+		if err := s.reservePlayerOwned(s.runtimeCtx, &sess.playerRecord); err == nil {
+			sess.left = false
+			sess.admitted = false
+			reserved = true
+		}
+	})
+	return reserved && s.joinPlayPrepared(sess)
+}

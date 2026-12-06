@@ -505,6 +505,10 @@ The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An unsolicited Configuration Acknowledged packet or an unregistered Play
 packet ID disconnects a 26.2 client.
+An embedding host can call `Server.ReconfigurePlayer(name)` to move a 26.2
+client out of Play, finish Configuration, and return it on the same
+connection with its existing registry data. The call reports whether the
+server queued the transition.
 Unregistered packet IDs in 26.2 Login and Configuration also trigger a
 disconnect. During either phase's final acknowledgement window, the server
 closes the connection without a Disconnect packet.

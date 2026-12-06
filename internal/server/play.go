@@ -22,32 +22,71 @@ func (s *Server) handlePlay(sess *Session) {
 	if !s.joinPlayPrepared(sess) {
 		return
 	}
-	stopKA := sess.startKeepAlive(StatePlay)
-	defer stopKA()
+	for {
+		s.simulationAction(func() {
+			if sess.state.Load() == StatePlay {
+				sess.stopPlayKeepAlive = sess.startKeepAlive(StatePlay)
+			}
+		})
+		if !s.readPlayPackets(sess) || !s.resumeReconfiguration(sess) {
+			s.simulationAction(sess.stopPlayKeepAliveOwned)
+			return
+		}
+	}
+}
+
+func (s *Server) readPlayPackets(sess *Session) bool {
+	profile, err := sess.javaProfile()
+	if err != nil {
+		return false
+	}
 	for {
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
 			if !sess.closing.Load() && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
 				log.Printf("%s dropped: read: %v", sess.getName(), err)
 			}
-			return
+			return false
 		}
-		profile, profileErr := sess.javaProfile()
-		if profileErr != nil {
-			return
-		}
-		h, ok := profile.playHandler(p.ID)
-		if !ok {
-			if sess.ver.Protocol == ProtocolVersion {
-				s.disconnectWithComponent(sess, translatable("disconnect.genericReason", fmt.Sprintf("Unregistered Play packet ID %#x", p.ID)))
-				sess.flush(2 * time.Second)
+		h, registered := profile.playHandler(p.ID)
+		var acknowledged, rejectPlay bool
+		var rejectConfiguration string
+		sess.busy.Add(1)
+		s.simulationAction(func() {
+			if pending := sess.reconfiguration; pending != nil {
+				switch {
+				case !registered:
+					rejectConfiguration = fmt.Sprintf("Unregistered Play packet ID %#x", p.ID)
+				case p.ID == IDPlayConfigurationAcknowledgedSB:
+					if len(p.Data) != 0 {
+						rejectConfiguration = "Invalid Configuration Acknowledged packet"
+					} else {
+						close(pending.acknowledged)
+						acknowledged = true
+					}
+				}
 				return
 			}
-			continue
-		}
-		sess.busy.Add(1)
-		s.simulationAction(func() { h(s, sess, p) })
+			if registered {
+				h(s, sess, p)
+			} else if sess.ver.Protocol == ProtocolVersion {
+				sess.closing.Store(true)
+				rejectPlay = true
+			}
+		})
 		sess.busy.Add(-1)
+		if acknowledged {
+			return true
+		}
+		if rejectConfiguration != "" {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", rejectConfiguration))
+			return false
+		}
+		if rejectPlay {
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", fmt.Sprintf("Unregistered Play packet ID %#x", p.ID)))
+			sess.flush(2 * time.Second)
+			return false
+		}
 	}
 }
 
@@ -57,25 +96,41 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if s.ShuttingDown() {
 		return false
 	}
-	overworld := s.dims[dimOverworld]
-	sess.setDimension(overworld)
 	// Joining opens the interaction gate; the client lifts it by
 	// reporting its terrain loaded.
 	sess.joinTick.Store(s.TickCount())
-	x, y, z := s.playerSpawn()
-	sess.setPos(x, y, z, 0, 0, false)
-	sess.initSurvival()
-	s.applySavedPlayer(sess)
-	// A returning player resumes where they logged out; the spawn
-	// position, entity record, and teleport all follow the restored
-	// coordinates, not the world spawn.
-	x, y, z, _, _, _ = sess.Pos()
-	sess.setEntityID(s.entities.Spawn(&Entity{
-		UUID: sess.getUUID(), Type: mustEntityType("player"),
-		Dim: sess.dimName(),
-		X:   x, Y: y, Z: z,
-	}).ID)
-	s.applySavedPlayerAttributes(sess)
+	var heldSlot int32
+	metadataHealth := float32(20)
+	if pending := sess.reconfiguration; pending != nil {
+		// Configuration preserves the session's gameplay state and rebuilds
+		// the client's view of Play around a new physical player entity.
+		x, y, z, yaw, pitch, _ := sess.Pos()
+		body := pending.entity
+		body.X, body.Y, body.Z, body.Yaw, body.Pitch = x, y, z, yaw, pitch
+		body.HeadYaw = yaw
+		sess.setEntityID(s.entities.Spawn(&body).ID)
+		s.restoreSavedPlayerEffects(sess, sess.retiredEffects)
+		sess.chatGlobal.Store(0)
+		sess.chatIndex.Store(0)
+		sess.chatSession = nil
+		sess.teleportNext.Store(1)
+		heldSlot = sess.held.Load()
+		metadataHealth = sess.health
+	} else {
+		sess.setDimension(s.dims[dimOverworld])
+		x, y, z := s.playerSpawn()
+		sess.setPos(x, y, z, 0, 0, false)
+		sess.initSurvival()
+		s.applySavedPlayer(sess)
+		// A returning player resumes from the saved position.
+		x, y, z, _, _, _ = sess.Pos()
+		sess.setEntityID(s.entities.Spawn(&Entity{
+			UUID: sess.getUUID(), Type: mustEntityType("player"),
+			Dim: sess.dimName(), X: x, Y: y, Z: z,
+		}).ID)
+		s.applySavedPlayerAttributes(sess)
+	}
+	x, y, z, _, _, _ := sess.Pos()
 	if err := s.sendJoinGame(sess); err != nil {
 		return false
 	}
@@ -91,7 +146,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendAbilities(sess); err != nil {
 		return false
 	}
-	if err := s.sendSetHeldSlot(sess, 0); err != nil {
+	if err := s.sendSetHeldSlot(sess, heldSlot); err != nil {
 		return false
 	}
 	if err := s.sendUpdateRecipes(sess); err != nil {
@@ -161,7 +216,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendContainerContent(sess); err != nil {
 		return false
 	}
-	if err := s.sendEntityHealthMetadata(sess, sess.entityID.Load(), 20); err != nil {
+	if err := s.sendEntityHealthMetadata(sess, sess.entityID.Load(), metadataHealth); err != nil {
 		return false
 	}
 	if err := s.sendRecipeBookUnlock(sess); err != nil {
@@ -200,6 +255,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// has successfully entered this connection's bounded FIFO.
 	s.replacePlayersOwned(&sess.playerRecord)
 	s.commitPlayerAdmissionOwned(&sess.playerRecord)
+	sess.reconfiguration = nil
 	s.broadcastSystemChatComponentExcept(sess, component{
 		color:     "yellow",
 		translate: "multiplayer.player.joined",

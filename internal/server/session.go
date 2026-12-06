@@ -43,6 +43,9 @@ type Session struct {
 	// profile is selected once at login and owns codec/projection choices.
 	// Legacy in-tree fixtures that set only ver resolve the same immutable profile.
 	profile *javaProfile
+	// These are owned by the simulation executor.
+	reconfiguration   *playReconfiguration
+	stopPlayKeepAlive func()
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
 	// Keep-alive bookkeeping for configuration and play.

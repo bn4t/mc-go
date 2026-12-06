@@ -679,32 +679,37 @@ func (s *Server) untrack(sess *Session) {
 	// in memory always, to disk when a data path is configured. A
 	// vanilla-layout world writes the player's .dat here, the same file
 	// vanilla's PlayerList.save touches on disconnect.
-	if sess.playerRecord.admitted {
-		sess.addCustomStat("leave_game", 1)
-		s.savedPlayersMu.Lock()
-		p := snapshotPlayer(sess)
-		// A successfully replaced incarnation may tear down after its successor
-		// has saved newer state. A retired kick/rejoin predecessor is superseded
-		// too: remembered state feeds later JSON and native snapshots.
-		if !sess.replacement && !sess.persistenceSuperseded {
-			s.rememberPlayerLocked(name, p)
+	if sess.playerRecord.admitted && sess.reconfiguration == nil {
+		s.saveDepartingPlayerOwned(sess)
+	}
+}
+
+func (s *Server) saveDepartingPlayerOwned(sess *Session) {
+	name := sess.getName()
+	sess.addCustomStat("leave_game", 1)
+	s.savedPlayersMu.Lock()
+	p := snapshotPlayer(sess)
+	// A successfully replaced incarnation may tear down after its successor
+	// has saved newer state. A retired kick/rejoin predecessor is superseded
+	// too: remembered state feeds later JSON and native snapshots.
+	if !sess.replacement && !sess.persistenceSuperseded {
+		s.rememberPlayerLocked(name, p)
+	}
+	s.savedPlayersMu.Unlock()
+	if s.dataPath() != "" {
+		if err := s.saveServerDataOwned(); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
-		s.savedPlayersMu.Unlock()
-		if s.dataPath() != "" {
-			if err := s.saveServerDataOwned(); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
+	}
+	// A newer admitted Java incarnation owns this UUID's native files.
+	// Its authority survives retirement: late transport cleanup must not
+	// overwrite its inventory, statistics or advancements after it leaves.
+	if !sess.replacement && !sess.persistenceSuperseded {
+		if err := s.savePlayerFile(p); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
-		// A newer admitted Java incarnation owns this UUID's native files.
-		// Its authority survives retirement: late transport cleanup must not
-		// overwrite its inventory, statistics or advancements after it leaves.
-		if !sess.replacement && !sess.persistenceSuperseded {
-			if err := s.savePlayerFile(p); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
-			if err := s.savePlayerMetaFile(p); err != nil && s.dataSaveErr == nil {
-				s.dataSaveErr = err
-			}
+		if err := s.savePlayerMetaFile(p); err != nil && s.dataSaveErr == nil {
+			s.dataSaveErr = err
 		}
 	}
 }

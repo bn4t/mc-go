@@ -20799,3 +20799,12 @@ Evidence: TCP probes against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac4
 All eight portable 776 scenarios passed at compression threshold zero. The checksum-verified unmodified 26.2 client joined, displayed the replies to `/list` and `/say`, and exchanged Play keepalives.
 
 Forward measurement for server-initiated reconfiguration. With `-DMC_DEBUG_ENABLED=true -DMC_DEBUG_DEV_COMMANDS=true` on the official server, an operator ran `debugconfig config ConfigTarget` on a second connected player. The target received an empty Start Configuration packet and acknowledged it. The operator then ran `debugconfig unconfig <uuid>`. The target observed Finish Configuration as the sole Configuration packet in that debug exchange, acknowledged it, and received a new Play Login packet on the same connection.
+
+## Slice — 26.2 server-initiated reconfiguration (2026-12-06)
+
+- **Measured:** The official server temporarily removed the target from the online player list, then restored its position and inventory after a fresh Play Login on the same connection. Sending a Play Configuration Acknowledged packet with a trailing byte produced a Configuration Disconnect with the generic decode reason and closed the connection.
+- **Implemented:** `Server.ReconfigurePlayer` starts a 776 round trip with the existing registry data. It saves and retires the live player, sends Start Configuration, checks the acknowledgement, completes Configuration, and returns the same session to Play through the normal join path. The connection reader waits for acknowledgements outside the simulation lock.
+- **Pinned:** `TestServerReconfigurationRoundTripParity` compares the transition packets, player visibility, restored position and inventory, and the malformed acknowledgement against the official server. The unregistered-packet phase regression also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). At compression threshold zero the client completed both Play joins on one TCP connection, displayed the replies to `/list` and `/say` after returning to Play, and answered subsequent keepalives.
+All eight portable 776 scenarios passed against the updated dedicated server at compression threshold zero.

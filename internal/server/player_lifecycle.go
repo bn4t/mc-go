@@ -66,8 +66,10 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	if s.OnlineCount() >= s.MaxPlayers {
 		return fmt.Errorf("%w: server is full", player.ErrAdmissionRejected)
 	}
-	if _, err := rand.Read(p.incarnation[:]); err != nil {
-		return err
+	if p.incarnation == (player.ID{}) {
+		if _, err := rand.Read(p.incarnation[:]); err != nil {
+			return err
+		}
 	}
 	p.core = s
 	p.counted = true
