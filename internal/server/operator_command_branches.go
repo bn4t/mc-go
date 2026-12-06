@@ -11,6 +11,14 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted, blockRegionCommandBranches(name)
 	case "damage", "return", "ride", "spreadplayers", "stopwatch":
 		return restricted, utilityCommandBranches(name)
+	case "data":
+		return restricted, dataCommandBranches()
+	case "item":
+		return restricted, itemCommandBranches()
+	case "loot":
+		return restricted, lootCommandBranches()
+	case "place":
+		return restricted, placeCommandBranches()
 	case "datapack", "function", "particle", "rotate", "schedule":
 		return restricted, functionAndEffectCommandBranches(name)
 	case "reload":

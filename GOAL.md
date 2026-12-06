@@ -22385,3 +22385,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Game Event 11 for immediate respawn and 12 for limited crafting. Both operator and ordinary clients received each five-byte update, including a repeated immediate-respawn value and an ordered two-rule packet batch. New clients received the current settings in the Join Game flags.
 - **Implemented** a shared notification path for command and packet updates and populated the corresponding 776 Join Game booleans from the stored rules.
 - **Pinned** the exact event bodies, order, recipients and fresh versus late join flags in `TestGameRuleClientEventsWireParity`. The batch and integer-bound comparisons also passed.
+
+## Slice — data, item, loot and placement command trees (2026-12-06)
+
+- **Measured** the four typed subtrees from the official server, including NBT paths and string slicing, slot and loot-modifier parsers, loot sources, and placement registry keys and bounds. mc-go had advertised the four roots as executable bare literals.
+- **Implemented** the measured branch order, flags and typed arguments in the 776 Commands packet.
+- **Pinned** the four complete subtrees in `TestItemPlacementCommandTreesWireParity`. The operator and utility graph comparisons passed in the same run. The operator checks now cover 71 roots or redirects.
+
+## Verification — integrated Go suite at 10156df (2026-12-06)
+
+- **Verified** the full default Go suite, vet and the tagged blackbox build on an immutable archive of `10156df`, which includes scripted Play readiness, empty chest click corrections and the five utility command subtrees. The server package tests completed in 719.9 seconds.

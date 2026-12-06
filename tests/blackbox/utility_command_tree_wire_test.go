@@ -8,8 +8,11 @@ import (
 )
 
 func TestUtilityCommandTreesWireParity(t *testing.T) {
-	const name = "UtilityTree"
-	commands := []string{"damage", "return", "ride", "spreadplayers", "stopwatch"}
+	compareCommandWireTrees(t, "UtilityTree", []string{"damage", "return", "ride", "spreadplayers", "stopwatch"})
+}
+
+func compareCommandWireTrees(t *testing.T, name string, commands []string) {
+	t.Helper()
 	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
 		s.OpsRequired = true
 		s.SetOpLevel(name, 4)
