@@ -22194,3 +22194,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The expanded protocol sweep missed the Command Minecart Add Entity packet during setup. The replay now waits for Play readiness, the actor's requested position and the loaded target chunk before freezing the world and summoning the cart.
 - **Pinned** the actual entity ID and initial metadata before the edits. The complete replay passed against both servers, including all ten strict state predicates and the operator and game-mode controls.
+
+## Slice — Use Item and Use Item On packet framing (2026-12-06)
+
+- **Measured** the official server requiring both rotations on Use Item and both hit-result booleans plus one prediction sequence on Use Item On. Both decoders rejected truncation and extra bytes, and Use Item On rejected an invalid direction ordinal. Nonzero booleans were accepted.
+- **Implemented** exact protocol 776 decoding before terrain admission and added the border boolean to older test fixtures that omitted it.
+- **Pinned** all seven framing cases in `TestItemUseFramingWireParity`. Invalid hands, prediction acknowledgements, respawn admission, hand priority, Go placement and shulker placement tests, and the direct wire placement test passed. The wider entity placement replay showed two arrival-order differences, and a rerun waits for the interaction area to stream before comparing spawn and sound packets.

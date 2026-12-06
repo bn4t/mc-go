@@ -89,6 +89,7 @@ func useItemPkt(hand, x, y, z, face int32, seq *int32) protocol.Packet {
 	b.Float(0.5)
 	b.Float(0.5)
 	b.Bool(true)
+	b.Bool(false)
 	if seq != nil {
 		b.VarInt(*seq)
 	}
@@ -204,7 +205,11 @@ func TestPlaceDenials(t *testing.T) {
 			if len(updates) != c.updates {
 				t.Fatalf("denied place fanned %d updates, want %d", len(updates), c.updates)
 			}
-			if len(acks) != 1 || acks[0] != 3 {
+			if c.name == "bad face" {
+				if len(acks) != 0 {
+					t.Fatalf("invalid direction acknowledged prediction: %v", acks)
+				}
+			} else if len(acks) != 1 || acks[0] != 3 {
 				t.Fatalf("acks = %v, want [3]", acks)
 			}
 			select {
@@ -228,16 +233,16 @@ func TestPlaceDenials(t *testing.T) {
 	}
 }
 
-func TestPlaceWithoutSeq(t *testing.T) {
+func TestPlaceRejectsMissingSequence(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "Builder", 8.5, -60, 8.5)
 	sess.setSlot(slotHotbarStart, int32(ItemDirt), 1)
 	s.handleUseItem(sess, useItemPkt(0, 8, -61, 8, 1, nil))
-	if got := s.world.GetBlock(world.Pos{X: 8, Y: -60, Z: 8}); got != world.Dirt {
-		t.Fatalf("target = %v, want dirt", got)
+	if got := s.world.GetBlock(world.Pos{X: 8, Y: -60, Z: 8}); got != world.Air {
+		t.Fatalf("target = %v, want air", got)
 	}
 	updates, acks := drainAcks(t, sess)
-	if len(updates) != 3 || len(acks) != 0 {
+	if len(updates) != 0 || len(acks) != 0 {
 		t.Fatalf("updates=%d acks=%v", len(updates), acks)
 	}
 }
@@ -313,6 +318,7 @@ func TestPlaceFlowOverWire(t *testing.T) {
 	b.Float(0.5)
 	b.Float(0.5)
 	b.Bool(true)
+	b.Bool(false)
 	b.VarInt(11)
 	if err := pw.WritePacket(IDPlayUseItemOnSB, b.Bytes()); err != nil {
 		t.Fatal(err)

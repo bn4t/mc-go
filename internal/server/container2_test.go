@@ -631,7 +631,8 @@ func TestShulkerBoxContentsSurvivePickupAndPlace(t *testing.T) {
 	stone, _ := world.BlockState("stone")
 	s.setBlockAndBroadcast("Mover", world.Pos{X: to.X, Y: to.Y - 1, Z: to.Z}, stone)
 	sess.held.Store(0)
-	s.handleUseItem(sess, useItemPkt(0, int32(to.X), int32(to.Y-1), int32(to.Z), 1, nil))
+	seq := int32(0)
+	s.handleUseItem(sess, useItemPkt(0, int32(to.X), int32(to.Y-1), int32(to.Z), 1, &seq))
 	c2 := s.containerAt(s.dims[dimOverworld], to)
 	if c2 == nil {
 		t.Fatal("placed box created no block entity")

@@ -213,59 +213,66 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 // placeReachM mirrors the dig-side reach: eye to target-center.
 const placeReachM = 6.5
 
-// handleUseItem places the held block against the clicked face in
-// creative mode: hand, BlockPos, face, 3 cursor floats, inside-block,
-// then a version-varying tail whose LAST varint is the prediction
-// sequence (a Bool border-hit flag, when present, harmlessly decodes
-// as a one-byte varint first). Denials still ack the sequence so the
-// client retires its prediction instead of desyncing.
+// handleUseItem applies a block-targeted use after decoding the hit result
+// and its prediction sequence. Valid requests after admission acknowledge
+// the client's prediction even when the action is denied.
 func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundUseItemOnPacket"
+	native := sess.ver.Protocol == ProtocolVersion
 	r := protocol.NewPacketReader(p.Data)
 	hand, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	if s.rejectInvalidItemHand(sess, hand, "use_item_on") {
 		return
 	}
-	// A valid use in the first moments of a session, before the client has
-	// reported its terrain loaded, is dropped whole: no placement, no
-	// editor, no acknowledgement.
-	if !sess.interactionsOpen(s.TickCount()) {
-		return
-	}
-
 	x, y, z, err := r.Position()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	face, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
+		return
+	}
+	if native && (face < 0 || face >= 6) {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 		return
 	}
 	var cursor [3]float64
 	for i := 0; i < 3; i++ {
 		f, err := r.Float()
-		if err != nil { // cursor
+		if err != nil {
+			s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 			return
 		}
 		cursor[i] = float64(f)
 	}
-	inside, err := r.Bool()
+	inside, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	seq := int32(-1)
-	haveSequence := false
-	for r.Remaining() > 0 {
-		v, err := r.VarInt()
-		if err != nil {
-			break
+	if native {
+		_, borderErr := readPlayBool(r, sess.ver.Protocol)
+		seq, err = r.VarInt()
+		if !s.checkDecodedPlayBody(sess, p, packetType, errors.Join(borderErr, err), r.Remaining()) || seq < 0 {
+			return
 		}
-		seq = v
-		haveSequence = true
+	} else {
+		for r.Remaining() > 0 {
+			value, err := r.VarInt()
+			if err != nil {
+				break
+			}
+			seq = value
+		}
 	}
-	if sess.ver.Protocol == ProtocolVersion && haveSequence && seq < 0 {
+	if !sess.interactionsOpen(s.TickCount()) {
 		return
 	}
 	acked := false

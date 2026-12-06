@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -80,31 +81,23 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 // is acknowledged by coverage only for now. Like a use on a block it is
 // dropped until the client reports its terrain loaded.
 func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundUseItemPacket"
 	r := protocol.NewPacketReader(p.Data)
 	hand, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	if s.rejectInvalidItemHand(sess, hand, "use_item") {
 		return
 	}
-	if !sess.interactionsOpen(s.TickCount()) {
+	seq, seqErr := r.VarInt()
+	yaw, yawErr := r.Float()
+	pitch, pitchErr := r.Float()
+	if !s.checkDecodedPlayBody(sess, p, packetType, errors.Join(seqErr, yawErr, pitchErr), r.Remaining()) {
 		return
 	}
-
-	seq, err := r.VarInt()
-	if err != nil || sess.ver.Protocol == ProtocolVersion && seq < 0 {
-		return
-	}
-	yaw, err := r.Float()
-	if err != nil { // yaw
-		return
-	}
-	pitch, err := r.Float()
-	if err != nil { // pitch
-		return
-	}
-	if sess.dead {
+	if !sess.interactionsOpen(s.TickCount()) || sess.dead || (sess.ver.Protocol == ProtocolVersion && seq < 0) {
 		return
 	}
 	// ackBlockChangesUpTo runs unconditionally at the top of vanilla's

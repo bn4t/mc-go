@@ -716,6 +716,7 @@ func TestMcGoOnlyPlaceBlock(t *testing.T) {
 	b.Float(0.5)
 	b.Float(0.5)
 	b.Bool(true)
+	b.Bool(false)
 	b.VarInt(5)
 	if err := pwb.WritePacket(server.IDPlayUseItemOnSB, b.Bytes()); err != nil {
 		t.Fatal(err)

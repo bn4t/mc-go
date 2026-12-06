@@ -238,6 +238,7 @@ func TestPlacementParity(t *testing.T) {
 			b.Float(pc.cursor[1])
 			b.Float(pc.cursor[2])
 			b.Bool(false)
+			b.Bool(false)
 			b.VarInt(int32(1000 + i))
 			if err := pw.WritePacket(server.IDPlayUseItemOnSB, b.Bytes()); err != nil {
 				t.Fatal(err)
