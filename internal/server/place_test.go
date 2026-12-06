@@ -96,6 +96,7 @@ func useItemPkt(hand, x, y, z, face int32, seq *int32) protocol.Packet {
 }
 
 func drainAcks(t *testing.T, sess *Session) (updates []protocol.Packet, acks []int32) {
+	flushBlockAck(sess)
 	for {
 		select {
 		case pkt := <-sess.sendCh:
@@ -316,6 +317,7 @@ func TestPlaceFlowOverWire(t *testing.T) {
 	if err := pw.WritePacket(IDPlayUseItemOnSB, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
+	flushTestBlockAck(t, s, "Builder")
 
 	sawUpdate, sawAck := false, false
 	for i := 0; i < 40 && !(sawUpdate && sawAck); i++ {

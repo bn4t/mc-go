@@ -92,7 +92,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	}
 
 	seq, err := r.VarInt()
-	if err != nil { // sequence
+	if err != nil || sess.ver.Protocol == ProtocolVersion && seq < 0 {
 		return
 	}
 	yaw, err := r.Float()

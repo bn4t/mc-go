@@ -658,6 +658,7 @@ func (s *Server) playerTickOwned() {
 		if !sess.gameplayTickReady() {
 			return true
 		}
+		flushBlockAck(sess)
 		s.followSpectatorCameraOwned(sess)
 		if sess.terrainLoadRemaining > 0 {
 			sess.terrainLoadRemaining--

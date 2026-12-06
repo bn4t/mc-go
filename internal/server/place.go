@@ -251,12 +251,17 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		return
 	}
 	seq := int32(-1)
+	haveSequence := false
 	for r.Remaining() > 0 {
 		v, err := r.VarInt()
 		if err != nil {
 			break
 		}
 		seq = v
+		haveSequence = true
+	}
+	if sess.ver.Protocol == ProtocolVersion && haveSequence && seq < 0 {
+		return
 	}
 	acked := false
 	var dispatched bool

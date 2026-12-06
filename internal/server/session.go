@@ -183,6 +183,9 @@ type Session struct {
 	// Client settings from Client Information.
 	infoMu sync.Mutex
 	info   clientInfo
+	// The pending prediction acknowledgement is flushed on the Play tick.
+	blockAckSequence int32
+	blockAckPending  bool
 	// Survival digging state (see digTickStep): the latched dig, plus
 	// vanilla's hasDelayedDestroy arm — a stop that arrived before the
 	// progress completed still breaks the block once the tick count

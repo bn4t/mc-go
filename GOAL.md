@@ -22018,3 +22018,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** the measured detach field for protocol 776.
 - **Pinned** the source and holder bytes for both recipients in `TestLeashDetachWireParity`. Leash summon and leash death-drop replays passed alongside it.
 - **Verified** the full default Go tests, vet and the blackbox-tagged build on the source in `1b46d36`.
+
+## Slice — block prediction acknowledgement cadence (2026-12-06)
+
+- **Measured** the official server returning a single VarInt `300` when item use and block actions submitted sequences `27`, `300` and `12` together. The unrelated drop's sequence had no effect. A later lower valid sequence received a fresh acknowledgement, and a negative sequence did not suppress the next valid reply.
+- **Implemented** one pending maximum per connection tick for protocol 776 and cleared it on entry to Configuration.
+- **Pinned** the exact bodies and absence of extra replies in `TestBlockPredictionAckWireParity`. The dig, terrain gate, and invalid-hand differentials and mc-go's internal digging and placement tests passed.
