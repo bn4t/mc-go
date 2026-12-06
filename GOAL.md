@@ -21988,3 +21988,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official 26.2 server ignoring a sign interaction after Respawn and position confirmation until the client sent a fresh Player Loaded packet. The same interaction opened the editor immediately on the previous mc-go build.
 - **Implemented** a new terrain-load gate for each protocol 776 respawn, including the End credits return. The gate also blocks world interactions while the player is dead.
 - **Pinned** the sign editor packet exchange in `TestPlayerLoadedAfterRespawnWireParity`. The initial terrain gate, equipment respawn, death and End portal tests passed.
+
+## Slice — entity picks and inventory state IDs (2026-12-06)
+
+- **Measured** the official server sending Set Held Slot followed by a player-window slot update with the next state ID when a creative client picks a pig, armor stand or empty item frame. Reselecting the existing pig spawn egg sent only the slot selection.
+- **Implemented** the measured item forms and advanced the 26.2 player-window state for each changed slot sent by the pick path.
+- **Pinned** exact stack and held-slot bodies in `TestPickEntityWireParity` on both servers. Pick Block and the container-click replay passed on the same source snapshot.

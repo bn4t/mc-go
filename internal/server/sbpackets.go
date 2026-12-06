@@ -1310,8 +1310,7 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	sess.pickItem(itemID)
 }
 
-// handlePickItemFromEntity implements middle-click on an entity: the
-// entity's item form (currently its spawn egg) is selected in the hotbar.
+// handlePickItemFromEntity picks an entity's inventory form into the hotbar.
 func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
@@ -1325,7 +1324,7 @@ func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	if !ok || e.Dim != sess.dimName() || !s.withinInteractRange(sess, id) {
 		return
 	}
-	if itemID, ok := pickItemForEntity(e.Type); ok {
+	if itemID, ok := pickItemForEntity(e.Type, sess.ver.Protocol); ok {
 		sess.pickItem(itemID)
 	}
 }
@@ -1356,17 +1355,18 @@ func (sess *Session) withinReach(pos world.Pos) bool {
 	return dx*dx+dy*dy+dz*dz <= reach*reach
 }
 
-// pickItemForEntity maps an entity type to the item vanilla's pick
-// block produces for it: the spawn egg when the entity has one.
-func pickItemForEntity(entityType int32) (int32, bool) {
+func pickItemForEntity(entityType, protocolVersion int32) (int32, bool) {
 	name, ok := EntityTypeName(entityType)
 	if !ok {
 		return 0, false
 	}
-	if id, ok := world.ItemID(name + "_spawn_egg"); ok {
-		return id, true
+	if protocolVersion == ProtocolVersion {
+		switch name {
+		case "armor_stand", "item_frame", "glow_item_frame":
+			return world.ItemID(name)
+		}
 	}
-	return 0, false
+	return world.ItemID(name + "_spawn_egg")
 }
 
 // handleSpectatorAction decodes this profile's selection at packet0x3e. The

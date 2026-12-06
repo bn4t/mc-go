@@ -72,6 +72,9 @@ func (sess *Session) pickItem(itemID int32) {
 	// Stable player-window order keeps the updates deterministic.
 	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
 		if it, ok := changed[slot]; ok {
+			if sess.ver.Protocol == ProtocolVersion {
+				sess.invState.Add(1)
+			}
 			_ = sess.server.sendContainerSlot(sess, slot, it)
 		}
 	}
