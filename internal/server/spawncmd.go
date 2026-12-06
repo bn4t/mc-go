@@ -72,6 +72,10 @@ func (s *Server) parseRotation(sender *Session, args []string, tokBase int) (flo
 	if sender != nil {
 		_, _, _, baseYaw, basePitch, _ = sender.Pos()
 	}
+	return parseRotationFrom(args, tokBase, baseYaw, basePitch)
+}
+
+func parseRotationFrom(args []string, tokBase int, baseYaw, basePitch float32) (float32, float32, *reply) {
 	parse := func(tok string, base float32, tokIdx int) (float32, *reply) {
 		v := tok
 		rel := false

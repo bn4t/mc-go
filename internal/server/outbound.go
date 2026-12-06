@@ -63,16 +63,28 @@ func (sess *Session) closeQueueLocked() {
 // progress. Once admission fails the connection closes, since continuing after
 // an omitted game-state packet would leave the client's state inconsistent.
 func (sess *Session) write(id int32, data []byte) error {
-	projected, err := sess.projectJavaOutbound(id, data)
+	if sess.suppressContainerUpdates.Load() {
+		ids := sess.ids()
+		switch id {
+		case ids.PlayContainerContent, ids.PlayContainerSlot, ids.PlaySetCarriedItem, ids.PlaySetCursorItem:
+			return nil
+		}
+	}
+	return sess.writePacket(sendPkt{id: id, data: data})
+}
+
+func (sess *Session) writePacket(pkt sendPkt) error {
+	projected, err := sess.projectJavaOutbound(pkt.id, pkt.data)
 	if err != nil {
 		if !errors.Is(err, ErrJavaUnsupportedCosmetic) {
-			log.Printf("%s dropped: outbound packet 0x%02x: %v", sess.getName(), id, err)
+			log.Printf("%s dropped: outbound packet 0x%02x: %v", sess.getName(), pkt.id, err)
 			sess.closeQueue()
 		}
 		return err
 	}
-	data = projected
-	return sess.enqueue(sendPkt{id: id, data: data, charge: int64(len(data)) + int64(protocol.VarIntLen(id))})
+	pkt.data = projected
+	pkt.charge = int64(len(projected)) + int64(protocol.VarIntLen(pkt.id))
+	return sess.enqueue(pkt)
 }
 
 func (sess *Session) writePlayOnly(id int32, data []byte) error {
@@ -233,6 +245,12 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	if err := sess.conn.SetWriteDeadline(started.Add(timeout)); err != nil {
 		return false
 	}
+	if pkt.probe != nil {
+		if sess.keepAlive.Load() != pkt.probe {
+			return true // the phase stopped while this challenge was queued
+		}
+		pkt.probe.writing.Store(true)
+	}
 	if err := sess.pw.WritePacket(pkt.id, pkt.data); err != nil {
 		if !sess.closing.Load() {
 			log.Printf("%s dropped: write packet 0x%02x after %v: %v", sess.getName(), pkt.id, time.Since(started).Round(time.Millisecond), err)
@@ -242,8 +260,12 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	if pkt.writtenAt != nil {
 		pkt.writtenAt <- time.Now()
 	}
-	if pkt.id == sess.ids().PlayKeepAliveCB {
-		sess.keepAliveWritten(started)
+	if pkt.terminal || pkt.id == sess.ids().PlayDisconnect {
+		// Disconnect ends the stream even with later queued output.
+		return false
+	}
+	if pkt.delivered != nil {
+		close(pkt.delivered)
 	}
 	return true
 }

@@ -69,6 +69,7 @@ func TestGoatHornParity(t *testing.T) {
 		out := map[string]string{}
 		pLines, qLines := []string{}, []string{}
 		take := func() { pLines = append(pLines, sinkP.take()...); qLines = append(qLines, sinkQ.take()...) }
+		heldReceipt := 0
 
 		drain := func() {
 			end := time.Now().Add(90 * time.Second)
@@ -84,17 +85,25 @@ func TestGoatHornParity(t *testing.T) {
 			}
 		}
 		waitHeld := func(item string) {
-			sendCommand(t, pw, fmt.Sprintf(`execute if entity @s[nbt={SelectedItem:{id:"minecraft:%s"}}] run say ZZHLD`, item))
+			heldReceipt++
+			marker := fmt.Sprintf("ZZHLD%d", heldReceipt)
+			sendCommand(t, pw, fmt.Sprintf(`execute if entity @s[nbt={SelectedItem:{id:"minecraft:%s"}}] run say %s`, item, marker))
 			end := time.Now().Add(25 * time.Second)
 			for time.Now().Before(end) {
 				take()
 				for _, l := range pLines {
-					if strings.Contains(l, "ZZHLD") {
+					if strings.Contains(l, marker) {
 						return
 					}
 				}
 				time.Sleep(30 * time.Millisecond)
 			}
+			t.Fatalf("held item receipt missing for %s", item)
+		}
+		waitCooldown := func() {
+			take()
+			sendCommand(t, pw, "tick sprint 150")
+			waitForKey(t, sinkP, nil, "commands.tick.sprint.report", 30*time.Second)
 		}
 		useItem := func() {
 			var ib protocol.Buffer
@@ -159,12 +168,10 @@ func TestGoatHornParity(t *testing.T) {
 		}
 		// Leg C: seek patch — snd.2=843. Sprint past the 140-tick
 		// cooldown first on both servers.
-		sendCommand(t, pw, "tick sprint 150")
-		drain()
+		waitCooldown()
 		hornLeg(`[minecraft:instrument="minecraft:seek_goat_horn"]`, 843, "sk")
 		// Leg D: !instrument — FAIL, nothing emits.
-		sendCommand(t, pw, "tick sprint 150")
-		drain()
+		waitCooldown()
 		hornLeg(`[!minecraft:instrument]`, 841, "no")
 		return out
 	}

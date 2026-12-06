@@ -19,7 +19,10 @@ type Packet struct {
 	Data []byte
 }
 
-const MaxPacketLen = 1 << 20 // 1 MiB safety cap, vanilla uses ~2MB+ for chunks later
+const frameLengthBytes = 3
+
+// MaxPacketLen is the largest body representable by the frame's length prefix.
+const MaxPacketLen = 1<<(7*frameLengthBytes) - 1
 
 var ErrPacketTooLarge = errors.New("packet too large")
 var errCompressedBelowThreshold = errors.New("compressed packet below threshold")
@@ -54,11 +57,18 @@ func (pw *Writer) SetThreshold(n int32) {
 func (pw *Writer) WritePacket(id int32, data []byte) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
-	bodyLen := int32(VarIntLen(id) + len(data))
+	size := VarIntLen(id) + len(data)
+	if size > MaxInflatedLen {
+		return ErrPacketTooLarge
+	}
+	bodyLen := int32(size)
 	if pw.noComp || bodyLen < pw.threshold {
 		length := bodyLen
 		if !pw.noComp {
 			length++ // compression framing adds a one-byte data length of zero
+		}
+		if length > MaxPacketLen {
+			return ErrPacketTooLarge
 		}
 		header := AppendVarInt(pw.header[:0], length)
 		if !pw.noComp {
@@ -75,7 +85,11 @@ func (pw *Writer) WritePacket(id int32, data []byte) error {
 	if err != nil {
 		return err
 	}
-	header := AppendVarInt(pw.header[:0], int32(VarIntLen(bodyLen)+len(deflated)))
+	length := VarIntLen(bodyLen) + len(deflated)
+	if length > MaxPacketLen {
+		return ErrPacketTooLarge
+	}
+	header := AppendVarInt(pw.header[:0], int32(length))
 	header = AppendVarInt(header, bodyLen)
 	if err := pw.writePart(header); err != nil {
 		return err
@@ -133,7 +147,7 @@ type Reader struct {
 	r                 io.Reader
 	threshold         int32
 	validateThreshold bool
-	length            [5]byte
+	length            [frameLengthBytes]byte
 	lengthN           int
 	frame             []byte
 	frameN            int
@@ -179,7 +193,11 @@ func (pr *Reader) readFrame() ([]byte, error) {
 			if err != nil {
 				return readError(err)
 			}
-			if pr.length[pr.lengthN-1]&0x80 != 0 && pr.lengthN < len(pr.length) {
+			if pr.length[pr.lengthN-1]&0x80 != 0 {
+				if pr.lengthN == len(pr.length) {
+					pr.lengthN = 0
+					return nil, ErrPacketTooLarge
+				}
 				continue
 			}
 			length, _, err := ReadVarIntFromBytes(pr.length[:pr.lengthN])
@@ -187,8 +205,8 @@ func (pr *Reader) readFrame() ([]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			if length < 0 || length > MaxPacketLen {
-				return nil, ErrPacketTooLarge
+			if length == 0 {
+				return nil, io.ErrUnexpectedEOF
 			}
 			pr.frame = make([]byte, length)
 			break
@@ -355,6 +373,11 @@ func (r *PacketReader) OptionalVarInt() (int32, bool, error) {
 // (type byte, u16 name, payload) — as written by writeNbt.
 func (r *PacketReader) NamedTag() (string, any, error) {
 	return nbt.ReadNamed(r.buf)
+}
+
+// UnnamedTag reads one network NBT value and leaves any following bytes unread.
+func (r *PacketReader) UnnamedTag() (any, error) {
+	return nbt.ReadUnnamed(r.buf)
 }
 
 func (r *PacketReader) Read(n int) ([]byte, error) {

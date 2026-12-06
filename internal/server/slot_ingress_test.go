@@ -61,6 +61,30 @@ func slotTestSession(p *javaProfile) *Session {
 	return s
 }
 
+func TestSwingAnimationCreativeAndSaveRoundTrip(t *testing.T) {
+	host := New("unused")
+	defer host.Stop()
+	patched := ItemStack{ID: world.ItemIDs["stick"], Count: 1, SwingSet: true, SwingType: swingStab, SwingDuration: 132}
+	removed := ItemStack{ID: world.ItemIDs["wooden_spear"], Count: 1, SwingRemoved: true}
+	for _, want := range []ItemStack{patched, removed} {
+		for _, version := range []int32{775, 776} {
+			profile, _ := javaProfileFor(version)
+			sess := slotTestSession(profile)
+			sess.server = host
+			var body protocol.Buffer
+			body.Short(36)
+			body.Raw(untrustedSlotForTest(t, profile, want))
+			host.handleCreativeSlot(sess, protocol.Packet{ID: IDPlayCreativeSlotSB, Data: body.Bytes()})
+			if got := sess.stackAt(36); got != want {
+				t.Fatalf("protocol %d lost the swing animation patch: %+v, want %+v", version, got, want)
+			}
+		}
+		if got := itemFromNBT(itemNBT(want)); got != want {
+			t.Fatalf("save round trip lost the swing animation patch: %+v, want %+v", got, want)
+		}
+	}
+}
+
 func TestCreativeSlotProfilesPreserveComponentsAndRejectBeforeMutation(t *testing.T) {
 	server := New("unused")
 	defer server.Stop()

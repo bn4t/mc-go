@@ -1,10 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 )
+
+var errUnmodeledSlotComponent = errors.New("slot: unmodeled component")
 
 func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, typ int32, depth int) error {
 	integer := func() error {
@@ -46,7 +50,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		if holder {
 			if id == 0 {
-				return fmt.Errorf("slot: inline registry holder unsupported")
+				return fmt.Errorf("%w: inline registry holder", errUnmodeledSlotComponent)
 			}
 			id--
 		}
@@ -67,7 +71,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		if holder {
 			if id == 0 {
-				return fmt.Errorf("slot: inline registry holder unsupported")
+				return fmt.Errorf("%w: inline registry holder", errUnmodeledSlotComponent)
 			}
 			id--
 		}
@@ -95,12 +99,33 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
+	case compSwingAnimation:
+		kind, duration, err := readItemSwingAnimation(r)
+		if err != nil {
+			return err
+		}
+		b.VarInt(kind)
+		b.VarInt(duration)
+		return nil
 	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity, compSalmonSize, compAxolotlVariant, compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
 		return integer()
 	case compDyedColor:
 		return fixed(4)
 	case compCustomName, compItemName:
 		return t.nbt(r, b, false, depth+1)
+	case compBlockEntityData:
+		if err := mapBuiltin(slotBlockEntityDomain, false); err != nil {
+			return err
+		}
+		tag, err := r.Byte()
+		if err != nil {
+			return err
+		}
+		if tag != nbt.TagCompound {
+			return fmt.Errorf("slot: block entity data is not a compound")
+		}
+		b.Byte(tag)
+		return t.nbtValue(r, b, tag, depth+1)
 	case compEnchantments, compStoredEnch:
 		return list(256, func() error {
 			if e := mapSynced(slotEnchantmentRegistry, false); e != nil {
@@ -266,7 +291,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		return list(256, func() error { return t.firework(r, b) })
 	default:
-		return errUnknownComponent(typ, -1)
+		return fmt.Errorf("%w: %w", errUnmodeledSlotComponent, errUnknownComponent(typ, -1))
 	}
 }
 func (t *slotProjector) effectDetails(r *protocol.PacketReader, b *protocol.Buffer, depth int) error {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"testing"
 
 	"mc-go/internal/protocol"
@@ -105,15 +106,17 @@ func TestClickCreativeClone(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "Clicker", 8.5, -60, 8.5)
 	sess.setStack(slotMainStart, ItemStack{ID: 1, Count: 7})
+	sess.setStack(slotMainStart+1, ItemStack{ID: 55, Count: 5})
 	sess.setMode(GameModeCreative)
 
 	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart, 0, 3))
-	if got := sess.carried; !got.Empty() {
-		t.Fatalf("clone wrong button = %+v", got)
+	want := ItemStack{ID: 1, Count: maxStack}
+	if got := sess.carried; got != want {
+		t.Fatalf("clone full = %+v, want %+v", got, want)
 	}
-	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart, 2, 3))
-	if got := sess.carried; got != (ItemStack{ID: 1, Count: maxStack}) {
-		t.Fatalf("clone full = %+v", got)
+	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart+1, 2, 3))
+	if got := sess.carried; got != want {
+		t.Fatalf("occupied cursor = %+v, want %+v", got, want)
 	}
 }
 
@@ -252,23 +255,93 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seen := map[string]bool{}
+	seen := map[string]int32{}
+	var privateRoot, teamRoot int32
+	firstArgument := children + 1
 	for i := int32(0); i < children; i++ {
 		f, _ := r.Byte()
-		if f != cmdNodeLiteral|cmdNodeExecutable {
-			t.Fatalf("literal flags = %#x", f)
+		n, _ := r.VarInt()
+		var child int32
+		for childIndex := int32(0); childIndex < n; childIndex++ {
+			index, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if childIndex == 0 {
+				child = index
+			}
 		}
-		if n, _ := r.VarInt(); n != 0 {
-			t.Fatalf("literal children = %d", n)
+		if f&cmdNodeRedirect != 0 {
+			child, err = r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		name, err := r.String()
 		if err != nil {
 			t.Fatal(err)
 		}
-		seen[name] = true
+		wantFlags, wantChildren, wantChild := byte(cmdNodeLiteral|cmdNodeExecutable), int32(0), int32(0)
+		switch name {
+		case "me":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument
+		case "msg":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument+1
+			privateRoot = i + 1
+		case "say":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 1, firstArgument+3
+		case "teammsg":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument+4
+			teamRoot = i + 1
+		case "tell", "w":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, privateRoot
+		case "tm":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, teamRoot
+		case "tp":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect|cmdNodeRestricted, seen["teleport"]
+		case "xp":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect|cmdNodeRestricted, seen["experience"]
+		}
+		if flags, branches := knownCommandBranches(name); flags != 0 {
+			wantFlags, wantChildren = flags, int32(len(branches))
+			if len(branches) != 0 {
+				if child < firstArgument+5 || child >= nodes {
+					t.Fatalf("literal %q child index %d lies outside its subtree nodes", name, child)
+				}
+				wantChild = child
+			}
+		}
+		if f != wantFlags || n != wantChildren || child != wantChild {
+			t.Fatalf("literal %q flags=%#x, children=%d, child or redirect=%d", name, f, n, child)
+		}
+		seen[name] = i + 1
+	}
+	argFlags, _ := r.Byte()
+	argChildren, _ := r.VarInt()
+	argument, _ := r.String()
+	parser, _ := r.VarInt()
+	if nodes <= children+6 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
+		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d", argFlags, argChildren, argument, parser)
+	}
+	var messageNodes protocol.Buffer
+	messageNodes.Byte(cmdNodeArgument)
+	messageNodes.VarInt(1)
+	messageNodes.VarInt(firstArgument + 2)
+	messageNodes.String("targets")
+	messageNodes.VarInt(6)
+	messageNodes.Byte(0x02)
+	for range 3 { // /msg, /say, /teammsg
+		messageNodes.Byte(cmdNodeArgument | cmdNodeExecutable)
+		messageNodes.VarInt(0)
+		messageNodes.String("message")
+		messageNodes.VarInt(20)
+	}
+	tail, err := r.Read(messageNodes.Len())
+	if err != nil || !bytes.Equal(tail, messageNodes.Bytes()) {
+		t.Fatalf("message command nodes = %x, want %x, error %v", tail, messageNodes.Bytes(), err)
 	}
 	for _, name := range names {
-		if !seen[name] {
+		if seen[name] == 0 {
 			t.Fatalf("command %q missing from tree", name)
 		}
 	}

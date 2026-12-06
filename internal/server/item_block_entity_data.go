@@ -1,0 +1,55 @@
+package server
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+
+	"mc-go/internal/nbt"
+)
+
+const blockEntityTypeRegistry = "minecraft:block_entity_type"
+
+// itemBlockEntityData stores the registered type and canonical compound from
+// the block_entity_data component. Base64 preserves the NBT in JSON player
+// saves and keeps stack values comparable.
+type itemBlockEntityData struct {
+	Type string `json:"type"`
+	NBT  string `json:"nbt"`
+}
+
+func newItemBlockEntityData(kind string, data map[string]any) (itemBlockEntityData, error) {
+	if _, ok := builtinDomain(ProtocolVersion, blockEntityTypeRegistry).byName[kind]; !ok {
+		return itemBlockEntityData{}, fmt.Errorf("slot: unknown block entity type %q", kind)
+	}
+	var body bytes.Buffer
+	if err := nbt.WriteUnnamed(&body, data); err != nil {
+		return itemBlockEntityData{}, err
+	}
+	return itemBlockEntityData{Type: kind, NBT: base64.StdEncoding.EncodeToString(body.Bytes())}, nil
+}
+
+func (data itemBlockEntityData) wire() (int32, []byte) {
+	if data.Type == "" {
+		return 0, nil
+	}
+	id, ok := builtinDomain(ProtocolVersion, blockEntityTypeRegistry).byName[data.Type]
+	body, err := base64.StdEncoding.DecodeString(data.NBT)
+	if !ok || err != nil || len(body) == 0 {
+		return 0, nil
+	}
+	return id, body
+}
+
+func (data itemBlockEntityData) compound() map[string]any {
+	_, body := data.wire()
+	if body == nil {
+		return nil
+	}
+	value, err := nbt.ReadUnnamed(bytes.NewReader(body))
+	if err != nil {
+		return nil
+	}
+	compound, _ := value.(map[string]any)
+	return compound
+}

@@ -383,6 +383,10 @@ func (s *Server) Shutdown(reason string) {
 	if reason == "" {
 		reason = "Server closed"
 	}
+	s.shutdown(literal(reason))
+}
+
+func (s *Server) shutdown(reason component) {
 	if !s.shuttingDown.CompareAndSwap(false, true) {
 		if s.runtimeDone != nil {
 			<-s.runtimeDone
@@ -410,7 +414,7 @@ func (s *Server) Shutdown(reason string) {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() == StatePlay {
-			s.disconnectSoon(sess, reason)
+			s.disconnectWithComponent(sess, reason)
 		} else {
 			_ = sess.conn.Close()
 		}

@@ -19,21 +19,27 @@ const (
 
 // handleSwing broadcasts the arm swing animation to other players.
 func (s *Server) handleSwing(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	hand, err := r.VarInt()
-	if err != nil {
+	hand, ok := s.readPlayVarIntBody(sess, p, "ServerboundSwingPacket", 2)
+	if !ok {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && !sess.beginWireSwing(hand) {
 		return
 	}
 	anim := byte(animSwingMainArm)
 	if hand == 1 {
 		anim = animSwingOffhand
 	}
-	s.broadcastEntityAnimation(sess, sess.entityID.Load(), anim)
+	s.sendEntityAnimation(sess, sess.entityID.Load(), anim, sess.ver.Protocol == ProtocolVersion)
 }
 
 // broadcastEntityAnimation sends one Entity Animation to every other
 // spawned play-stage session in the subject's dimension.
 func (s *Server) broadcastEntityAnimation(except *Session, eid int32, anim byte) {
+	s.sendEntityAnimation(except, eid, anim, false)
+}
+
+func (s *Server) sendEntityAnimation(except *Session, eid int32, anim byte, trackersOnly bool) {
 	if eid == 0 {
 		return
 	}
@@ -53,9 +59,50 @@ func (s *Server) broadcastEntityAnimation(except *Session, eid int32, anim byte)
 		if sess.dimName() != dim {
 			return true
 		}
+		if trackersOnly && !sess.tracksEntity(eid) {
+			return true
+		}
 		_ = sess.write(sess.ids().PlayEntityAnimation, body)
 		return true
 	})
+}
+
+func (sess *Session) beginWireSwing(hand int32) bool {
+	if sess.wireSwingActive && sess.wireSwingAge >= 0 && sess.wireSwingAge < sess.wireSwingDuration()/2 {
+		return false
+	}
+	sess.wireSwingActive = true
+	sess.wireSwingAge = -1
+	sess.wireSwingHand = hand
+	return true
+}
+
+func (sess *Session) advanceWireSwing() {
+	if !sess.wireSwingActive {
+		return
+	}
+	sess.wireSwingAge++
+	if sess.wireSwingAge >= sess.wireSwingDuration() {
+		sess.wireSwingActive = false
+	}
+}
+
+func (sess *Session) wireSwingDuration() int32 {
+	slot := invSlotForHotbar(sess.held.Load())
+	if sess.wireSwingHand == 1 {
+		slot = slotOffhand
+	}
+	duration := sess.stackAt(slot).swingAnimationTicks()
+	now := sess.effectNow()
+	haste, hasHaste := sessEffect(sess, effectHaste, now)
+	conduit, hasConduit := sessEffect(sess, effectConduitPower, now)
+	if hasHaste || hasConduit {
+		return duration - 1 - max(haste.amplifier, conduit.amplifier)
+	}
+	if fatigue, ok := sessEffect(sess, effectMiningFatigue, now); ok {
+		return duration + 2*(fatigue.amplifier+1)
+	}
+	return duration
 }
 
 // Player Action statuses that are not block breaking.
@@ -163,9 +210,8 @@ func (sess *Session) withinAttackRange(cx, cy, cz float64, bb [2]float64) bool {
 // animation, and knockback (motion sync). Entity types beyond players
 // arrive with the entity milestone.
 func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	targetID, err := r.VarInt()
-	if err != nil {
+	targetID, ok := s.readPlayVarIntBody(sess, p, "ServerboundAttackPacket", 0)
+	if !ok {
 		return
 	}
 	s.attackEntity(sess, targetID)
@@ -322,10 +368,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	if !sess.withinAttackRange(tx, ty, tz, [2]float64{0.6, 1.8}) {
 		return
 	}
-	ax, _, az, _, _, _ := sess.Pos()
 	sess.addExhaustion(0.1) // attacking costs hunger
-	s.startCombat(sess)
-	s.startCombat(target)
 	// damageWith wears the armor and applies the armor reduction
 	// inside (vanilla's getDamageAfterArmorAbsorb); the attacker's
 	// damage_dealt counts the post-absorb amount. The cooldown scale
@@ -357,7 +400,6 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	}
 	sess.attackTicker = 0
 	sess.addCustomStat("damage_dealt", int32(math.Round(float64(dealt*10))))
-	s.sendHurtAnimation(target, hurtYaw(tx, tz, ax, az))
 	if dealt > 0 {
 		// fire_aspect's post_attack ignites the victim 4s/level — the
 		// shared-flags byte picks up the on-fire bit.
@@ -675,22 +717,6 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 
 // hurtYaw is the yaw of the damage direction (from the victim toward
 // the attacker), matching the Hurt Animation convention.
-func hurtYaw(tx, tz, ax, az float64) float32 {
-	dx, dz := ax-tx, az-tz
-	if dx == 0 && dz == 0 {
-		return 0
-	}
-	// Minecraft yaw: 0 faces +Z, increasing toward -X.
-	return float32(math.Atan2(-dx, dz) * 180 / math.Pi)
-}
-
-func (s *Server) sendHurtAnimation(sess *Session, yaw float32) {
-	var b protocol.Buffer
-	b.VarInt(sess.entityID.Load())
-	b.Float(yaw)
-	_ = sess.write(sess.ids().PlayHurtAnimation, b.Bytes())
-}
-
 // Player Input flag bits: 0x20 sneak; vanilla ignores the sprint bit
 // here (sprint is player_command-driven).
 const (
@@ -713,6 +739,9 @@ const (
 // handlePlayerInput tracks the client's movement input flags and
 // broadcasts pose metadata when sneaking starts or stops.
 func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerInputPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	flags, err := r.Byte()
 	if err != nil {
@@ -736,7 +765,7 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	}
 	// Vanilla reads only the shift flag here; sprinting stays
 	// player_command-driven.
-	if jump && !sess.jumping {
+	if sess.ver.Protocol != ProtocolVersion && jump && !sess.jumping {
 		_, _, _, _, _, onGround := sess.Pos()
 		if onGround && !sess.flying {
 			sess.addCustomStat("jump", 1)
@@ -746,6 +775,9 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 		}
 	}
 	sess.jumping = jump
+	if sess.ver.Protocol == ProtocolVersion && !sess.interactionsOpen(s.TickCount()) {
+		return
+	}
 	if sneak && sess.riding.Load() != 0 {
 		// Player.tick: wantsToStopRiding (shift key down) -> stopRiding.
 		s.dismount(sess)
@@ -794,10 +826,12 @@ func (s *Server) broadcastPose(sess *Session, pose int32) {
 	})
 }
 
-// handlePlayerAbilities applies the client's ability flag update
-// (flight toggle) and echoes the server-authoritative flags, exactly
-// like vanilla. Modes without flight cannot start flying.
+// handlePlayerAbilities applies the client's flight toggle. Modes without
+// flight cannot start flying, and protocol 776 sends no acknowledgement.
 func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerAbilitiesPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	flags, err := r.Byte()
 	if err != nil {
@@ -811,27 +845,40 @@ func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
 		return
 	}
 	sess.flying = flying
-	_ = s.sendAbilities(sess)
+	if sess.ver.Protocol != ProtocolVersion {
+		_ = s.sendAbilities(sess)
+	}
 }
 
-// handleChunkBatchReceived applies the client's chunk-batch
-// acknowledgement: the chunks-per-tick rate it asks for, which the
-// streaming throttle spends on ten batches from the next tick on. The
-// real server floors the request to a whole number of chunks and clamps
-// it to [1, 64], and ignores acknowledgements that do not parse.
-//
-// The first of the ten batches goes out at once rather than on a tick, as
-// it does in the real server, so a client that acknowledges every batch
-// keeps its window streaming without waiting for a tick boundary.
+// handleChunkBatchReceived releases batch credit and applies the client's
+// requested rate. The 26.2 sender spends fractional quota on its tick.
 func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundChunkBatchReceivedPacket", 4) {
+		return
+	}
 	rate, err := protocol.NewPacketReader(p.Data).Float()
 	if err != nil {
 		return
 	}
 	sess.sentMu.Lock()
+	if sess.ver.Protocol == ProtocolVersion {
+		if sess.desiredChunkRate == 0 {
+			sess.burst = burstBatches
+		} else {
+			sess.burst = min(sess.burst+1, burstBatches)
+		}
+		sess.desiredChunkRate = clampChunkBatchRate(rate)
+		if sess.burst == burstBatches {
+			sess.chunkQuota = 1
+		}
+		// The next connection tick accrues the new rate before sending.
+		sess.cool = 1
+		sess.sentMu.Unlock()
+		return
+	}
+	sess.burst = burstBatches
 	sess.rate = chunkRate(rate)
 	sess.interval = chunkInterval(rate)
-	sess.burst = burstBatches
 	sess.cool = 0
 	sess.sentMu.Unlock()
 	_ = s.pumpChunks(sess)
@@ -908,21 +955,35 @@ func (s *Server) flushPlayerAppearance(sess *Session) {
 }
 
 // parseClientInfo decodes a Client Information body.
-func parseClientInfo(data []byte) (clientInfo, bool) {
+func parseClientInfo(data []byte, latest bool) (clientInfo, bool) {
 	r := protocol.NewPacketReader(data)
-	locale, err := r.String()
-	if err != nil || len(locale) > 64 {
+	var locale string
+	var err error
+	readBool := r.Bool
+	if latest {
+		locale, err = readJavaString(r, 16)
+		readBool = func() (bool, error) {
+			value, err := r.Byte()
+			return value != 0, err
+		}
+	} else {
+		locale, err = r.String()
+	}
+	if err != nil || (!latest && len(locale) > 64) {
 		return clientInfo{}, false
 	}
 	view, err := r.Byte()
-	if err != nil || view > 32 {
+	if err != nil || (!latest && view > 32) {
 		return clientInfo{}, false
+	}
+	if latest {
+		view = byte(max(minViewDistance, int(int8(view))))
 	}
 	chatMode, err := r.VarInt()
 	if err != nil || chatMode < int32(chatVisibilityFull) || chatMode > int32(chatVisibilityHidden) {
 		return clientInfo{}, false
 	}
-	chatColors, err := r.Bool()
+	chatColors, err := readBool()
 	if err != nil {
 		return clientInfo{}, false
 	}
@@ -931,13 +992,21 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 		return clientInfo{}, false
 	}
 	main, err := r.VarInt()
+	if err != nil || (latest && (main < 0 || main > 1)) {
+		return clientInfo{}, false
+	}
+	if _, err := readBool(); err != nil { // text filtering
+		return clientInfo{}, false
+	}
+	allowListing, err := readBool()
 	if err != nil {
 		return clientInfo{}, false
 	}
-	// Clients that omit the listing option stay anonymous.
-	var allowListing bool
-	if _, err := r.Bool(); err == nil { // text filtering
-		allowListing, _ = r.Bool()
+	if latest {
+		particles, err := r.VarInt()
+		if err != nil || particles < 0 || particles > 2 || r.Remaining() != 0 {
+			return clientInfo{}, false
+		}
 	}
 	return clientInfo{
 		Locale:              locale,
@@ -950,6 +1019,35 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 	}, true
 }
 
+func (sess *Session) applyClientInfo(data []byte) bool {
+	info, ok := parseClientInfo(data, sess.ver.Protocol == ProtocolVersion)
+	if !ok {
+		return false
+	}
+	sess.infoMu.Lock()
+	sess.info = info
+	sess.infoMu.Unlock()
+	return true
+}
+
+func (sess *Session) chatMode() int32 {
+	sess.infoMu.Lock()
+	defer sess.infoMu.Unlock()
+	return int32(sess.info.ChatVisibility)
+}
+
+func (sess *Session) clientSettings() clientInfo {
+	sess.infoMu.Lock()
+	defer sess.infoMu.Unlock()
+	return sess.info
+}
+
+func (info clientInfo) showsHat() bool { return info.SkinParts&0x40 != 0 }
+
+func (sess *Session) showsHat() bool {
+	return sess.clientSettings().showsHat()
+}
+
 // handleClientInfo stores the client's settings packet.
 //
 // A view distance that changes mid-game widens or narrows the window the
@@ -960,11 +1058,14 @@ func parseClientInfo(data []byte) (clientInfo, bool) {
 // where the default window is 49), and asking for a smaller distance
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
-	info, ok := parseClientInfo(p.Data)
+	info, ok := parseClientInfo(p.Data, sess.ver.Protocol == ProtocolVersion)
 	if !ok {
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
+		}
 		return
 	}
-	before := sess.viewRadius(s.ViewDistance)
+	before := sess.viewRadius(s.currentViewDistance())
 	hat := info.hatVisible()
 	hatChanged := false
 	sess.infoMu.Lock()
@@ -977,7 +1078,7 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 	if hatChanged {
 		s.broadcastPlayerInfoHat(sess, hat)
 	}
-	if sess.viewRadius(s.ViewDistance) == before || sess.state.Load() != StatePlay {
+	if sess.viewRadius(s.currentViewDistance()) == before || sess.state.Load() != StatePlay {
 		return
 	}
 	x, _, z, _, _, _ := sess.Pos()
@@ -1114,15 +1215,10 @@ func (s *Server) endSprintKnockback(sess *Session) {
 	s.broadcastSharedFlags(sess)
 }
 
-// broadcastSharedFlags sends the index-0 entity flags byte (sneak 0x02,
-// sprint 0x08, etc.) to every play-state session in the dimension,
-// including the subject like the other metadata broadcasts.
-func (s *Server) broadcastSharedFlags(sess *Session) {
-	eid := sess.entityID.Load()
-	if eid == 0 {
-		return
-	}
-	flags := byte(0)
+// playerSharedFlags combines the current player state with the last
+// effect flags published by the living tick.
+func playerSharedFlags(sess *Session) byte {
+	flags := sess.effectSharedFlags
 	if sess.fireTicks > 0 {
 		flags |= 0x01
 	}
@@ -1135,6 +1231,16 @@ func (s *Server) broadcastSharedFlags(sess *Session) {
 	if sess.fallFlying {
 		flags |= 0x80
 	}
+	return flags
+}
+
+func (s *Server) broadcastSharedFlags(sess *Session) {
+	eid := sess.entityID.Load()
+	if eid == 0 {
+		return
+	}
+	flags := playerSharedFlags(sess)
+	sess.sharedFlags.Store(uint32(flags))
 	dim := sess.dimName()
 	var b protocol.Buffer
 	b.VarInt(eid)
@@ -1166,11 +1272,8 @@ func (s *Server) broadcastEntityMotion(dim string, eid int32, vx, vy, vz float64
 	s.broadcastEntityMotionExcept(dim, eid, nil, vx, vy, vz)
 }
 
-// broadcastEntityMotionExcept is broadcastEntityMotion skipping one
-// session — a player victim never receives its own hurt knockback:
-// vanilla's delta sync only reaches chunk trackers, and the victim's
-// client derives the lurch from the damage_event's source position
-// instead. Sending it anyway would double the shove on a real client.
+// broadcastEntityMotionExcept sends motion to the entity's trackers
+// and its own session, with an optional recipient exclusion.
 func (s *Server) broadcastEntityMotionExcept(dim string, eid int32, except *Session, vx, vy, vz float64) {
 	body := encodeEntityMotion(eid, vx, vy, vz)
 	s.sessions.Range(func(_, v any) bool {

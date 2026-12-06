@@ -111,8 +111,9 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 	defer c.Close()
 	sendClientInfo(t, pw, tc.vd)
 	start := time.Now()
-	deadline := start.Add(tc.wait + tc.after)
+	deadline := start.Add(10 * time.Second)
 	answered := tc.rate < 0
+	var batchStart time.Time
 	for {
 		if !time.Now().Before(deadline) {
 			return
@@ -128,17 +129,30 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 			return
 		}
 		switch p.ID {
+		case server.IDPlayChunkBatchStart:
+			if !batchStart.IsZero() || len(p.Data) != 0 {
+				t.Fatalf("%s: invalid chunk batch opening %x", tc.name, p.Data)
+			}
+			batchStart = time.Now()
 		case server.IDPlayChunkData:
 			chunks++
 		case server.IDPlayChunkBatchDone:
-			batches = append(batches, time.Since(start))
+			if batchStart.IsZero() {
+				t.Fatalf("%s: chunk batch completed without an opening", tc.name)
+			}
+			// Start receipts measure cadence before the chunk bodies and
+			// their compression add size-dependent transfer latency.
+			batches = append(batches, batchStart.Sub(start))
+			batchStart = time.Time{}
 			if n, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 				sizes = append(sizes, int(n))
 			}
 			if tc.rate < 0 && len(batches) == 1 {
 				deadline = time.Now().Add(tc.after)
 			}
-			if !answered {
+			if tc.rate < 0 && len(batches) == 1 {
+				deadline = time.Now().Add(tc.after)
+			} else if !answered {
 				answered = true
 				// Nothing more is due until the answer goes out, so the
 				// hold-back is spent here rather than in the read loop.

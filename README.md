@@ -31,6 +31,13 @@ The server is under active parity development. The detailed supported cases
 and remaining work are tracked in [GOAL.md](GOAL.md); a checked scenario does
 not establish complete vanilla behavior for its entire subsystem.
 
+The protocol 776 Commands packet carries all 90 stock command trees. Wire
+tests compare their argument graphs, redirects and visibility at permission
+levels 0 through 4 with the official server. The
+[protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv)
+links conformance evidence for all 256 packet entries and records which
+payload cases each comparison exercises.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus
@@ -153,6 +160,10 @@ world freeze.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.
+Protocol 776 Swing sends hand animations to observers tracking the player.
+Repeat timing accounts for Haste, Conduit Power and Mining Fatigue.
+The held item supplies the base duration. Custom swing animation additions
+and removals survive creative slot updates and player saves.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock
@@ -800,6 +811,66 @@ Chat Visibility from Configuration or Play controls which chat messages the
 client receives. System mode keeps system messages and action bars. Hidden
 mode keeps action bars and returns a disabled-chat notice for attempted chat.
 
+Incoming transfers are disabled by default. Set `accepts-transfers=true` to
+accept the transfer handshake and continue through the server's usual login.
+Set `enable-status=false` to close server-list status connections without a
+reply while continuing to accept logins.
+Set `network-compression-threshold` to the minimum packet size to compress
+after login negotiation. The default is 256 bytes. Negative values disable
+compression, and zero compresses every subsequent packet.
+Set `resource-pack` to a pack URL to offer it during configuration.
+`resource-pack-id`, `resource-pack-sha1`, and `resource-pack-prompt`
+can supply the pack UUID, hash, and JSON prompt. With
+`require-resource-pack=true`, declining the offer disconnects the client.
+Server embeddings can call `PopResourcePack` to remove one pack by UUID or
+pass nil to clear all server resource packs on connected 26.2 clients.
+`PushClientResourcePack` offers a pack to a named 26.2 client in initial
+Configuration or Play.
+Before Finish Configuration, embeddings can call `ShowConfigurationDialog`
+with an unnamed NBT dialog definition for a connecting 26.2 client or call
+`ClearConfigurationDialog` to dismiss the current dialog.
+In Play, `ShowPlayDialog` sends an inline unnamed NBT dialog definition to
+a named 26.2 client, and `ClearPlayDialog` dismisses it.
+Embeddings can call `SendClientMapUpdate` in Play to send a rectangular map
+color patch, replace decorations, or send both in one packet.
+`StoreClientCookie` sends a namespaced cookie of up to 5,120 bytes to a named
+26.2 client in initial Configuration or Play.
+`RequestClientCookie` retrieves a cookie in either phase and reports whether
+the client has a value. Embeddings can use `SetLoginCookieRequest` to register
+an optional cookie exchange before Login Success.
+`SetLoginCustomQueries` configures optional Login plugin transactions with
+an opaque response callback for each request.
+`SendClientPing` queues a signed 32-bit Ping token in either phase for the
+client to echo in Pong.
+`SendClientReportDetails` sets the client's custom crash-report details in
+initial Configuration or Play. Pass an empty map to clear the details.
+`TransferClient` asks a named 26.2 client to connect to another server from
+initial Configuration or Play. The destination must accept transfer logins.
+In Play, `SetClientTabList` sets the tab-list header and footer, and
+`UpdateClientChatCompletions` adds, removes, or replaces custom chat suggestions.
+`SendClientCustomPayload` queues a plugin message in either phase.
+`DeleteClientChat` removes a signed message during Play. Embeddings can clear
+retained chat with `ResetConfigurationChat` or `ReconfigurePlayerWithChatReset`.
+Set `initial-enabled-packs=vanilla,minecart_improvements` to advertise the
+experimental minecart feature to 26.2 clients and send the cart simulation's
+movement as interpolated track steps.
+Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
+`codeofconduct/en_us.txt` in the server directory to require acceptance
+during configuration. The server uses the client's locale, then `en_us`,
+then the first available file in filename order.
+Set `bug-report-link` to an HTTP or HTTPS URL to include a bug-report entry
+in the client's Server Links menu.
+`SetClientServerLinks` replaces that menu for a named 26.2 client in initial
+Configuration or Play, with built-in link types or custom text labels.
+Set `hide-online-players=true` to omit the player sample while keeping the
+online count and capacity in the server-list response.
+Put a 64-by-64 `server-icon.png` in the server directory to include an icon
+in Status and Play Server Data. The world directory's `icon.png` is the
+fallback when the server icon is absent.
+In a visible sample, players who disable Allow Server Listings appear as
+anonymous entries. The last Client Information packet before the Finish
+Configuration acknowledgment sets the player's initial preference.
+
 ```sh
 printf 'online-mode=false\n' > server.properties
 ./mc-go
@@ -876,6 +947,9 @@ preserve the sequence and newly created map records across restarts and between
 mc-go and official 26.2, including maps created by cartography and crafting.
 Locked maps send their saved pixels to players carrying them, including in an
 unselected inventory slot. Player markers update as carriers gain or lose copies.
+On Linux and macOS, completed native saves check the world filesystem and
+notify connected 26.2 operators with permission level 3 or higher when
+available space falls below 64 MiB.
 Public `SaveServerData` also writes a detached player/block-entity JSON snapshot;
 its schema-three numeric item IDs are unchanged, and remembered offline players
 survive subsequent saves. A committed newer Java session also prevents delayed
@@ -962,6 +1036,99 @@ The default profile checks status and ping. Opt into offline login,
 configuration and rejection checks with an endpoint manifest; see
 [conformance/README.md](conformance/README.md) for capabilities, report
 statuses and limitations.
+
+The handshake address is limited to 255 UTF-16 code units, and the handshake
+packet must end after the next-state field.
+Packet frame lengths use at most three VarInt bytes, for a maximum encoded
+body of 2,097,151 bytes. A compressed packet can inflate to 8,388,608 bytes.
+mc-go accepts one status request per connection. It closes the connection on
+duplicate status requests or trailing bytes in a status request or ping.
+Malformed Login Start and Encryption Response packets produce a Login
+Disconnect before compression. Protocol 776 checks username length in
+UTF-16 code units and accepts printable non-space ASCII characters.
+When `prevent-proxy-connections` is enabled, online login includes the
+client IP in the session-server lookup. A rejected session and an
+unavailable session service send their respective encrypted disconnects.
+The Login Acknowledged and Finish Configuration acknowledgment packets must
+have empty bodies to advance to the next protocol state.
+An unsolicited Configuration Acknowledged packet or an unregistered Play
+packet ID disconnects a 26.2 client.
+An embedding host can call `Server.ReconfigurePlayer(name)` to move a 26.2
+client out of Play, finish Configuration, and return it on the same
+connection with its existing registry data. The call reports whether the
+server queued the transition.
+Unregistered packet IDs in 26.2 Login and Configuration also trigger a
+disconnect. During either phase's final acknowledgement window, the server
+closes the connection without a Disconnect packet.
+An invalid Known Packs reply triggers a Configuration Disconnect before
+registry data is sent.
+Unsolicited Cookie Responses trigger a disconnect in Login, Configuration,
+and Play. While awaiting an acknowledgement of Login Success or Finish
+Configuration, the server closes the connection without a Disconnect packet.
+When a 26.2 client echoes the advertised core pack exactly, the server
+sends built-in registry entry names in wire order and the client supplies
+their data from its local core pack. Server-authored registry overrides
+still carry their data in the packet. Other valid replies receive full registry data.
+When a player creates a map that lands in their unselected inventory, the
+server sends the initial blank color patch and player marker. The unselected
+map receives marker-only updates as the player moves out of range and back.
+Held-map terrain updates remain open.
+The 26.2 game-event debug subscription reports events that reach sculk
+sensor listeners to authorized players tracking the source chunk.
+The hive debug subscription reports occupant count, honey level and smoke
+state for hives in streamed chunks.
+The bee debug subscription reports hive and flower positions for tracked
+bees with AI disabled.
+The raid debug subscription reports raid centers by streamed chunk and
+updates the list when a raid starts or ends.
+Server embeddings can update the live chunk and simulation distances with
+`SetViewDistance` and `SetSimulationDistance`. Connected 26.2 clients receive
+distance updates, and joining clients receive the current values in Join Game.
+During `/tick freeze`, chunk streaming continues within the client's
+acknowledgement credits. Periodic world-age sync follows server ticks and
+reports a constant world age while frozen.
+On protocol 776, mc-go validates Play Chat Message framing and limits
+the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
+relayed as chat. The unsigned Chat Command packet carries one string of up
+to 32,767 UTF-16 code units.
+Command Suggestion requests allow up to 32,500 UTF-16 code units. Empty
+results have a zero replacement range. Operator message and teleport
+selector suggestions include translated tooltips.
+The 26.2 game-rule screen sends a list of rule edits. Valid edits apply in
+packet order, and operators receive a message for each accepted entry. The
+client requests the current table separately. Recipe-book settings are
+restored when the player reconnects.
+The server verifies 26.2 chat session certificates with Mojang's public
+player-certificate keys. It announces verified sessions in Player Info
+Update. With online mode and `enforce-secure-profile` enabled, the server
+advertises secure chat while the certificate keys are available. Players
+can join and run commands such as `/list` before their chat key is verified.
+Chat messages and signable commands require a verified key in that mode.
+Signed Player Chat preserves the original signature, timestamp,
+and salt. The server tracks each recipient's acknowledgements and
+signature cache. Direct signed `/me`, `/say`, `/msg`, `/tell`, `/w`,
+`/teammsg`, and `/tm` arguments use the same chain as ordinary chat.
+Private and team messages use separate wire decorations for the sender
+and addressed players. An offline client can use the signed-command
+envelope without a key and receive unsigned Player Chat. Signatures are
+rejected for commands reached through a redirect to the command root.
+Client Information controls player chat visibility. Full mode receives player
+chat. System-only mode can send it. Hidden mode returns a chat-disabled
+message when the player tries to send chat.
+Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
+value. The server keeps one Play Keep Alive challenge outstanding at a time.
+By default it sends challenges 15 seconds apart and allows 15 seconds from
+delivery for the matching echo.
+The latency shown in the player list weights the previous value three to one
+against the latest keepalive round trip. The server broadcasts the player
+list's latency entries together every 601 server ticks.
+Server embeddings can call `SetPlayerListPresentation` to change a 26.2
+player's list visibility, display name and order for connected and
+newly joining clients.
+Configuration uses the same heartbeat while waiting for the client's Known
+Packs reply, conduct acknowledgment, or resource-pack status. A matching
+reply to an outstanding challenge remains valid after Finish Configuration.
+The server gives the client 15 seconds to acknowledge Finish Configuration.
 
 Before publication, validate a clean export of the actual committed tree with
 `git archive HEAD`, build it, and run the public `server` package tests. Their

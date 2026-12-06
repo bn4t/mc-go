@@ -1232,6 +1232,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	}
 	patch.ID = id
 	patch.Count = count
+	patch.normalizeSwingAnimation()
 	return patch, reply{}, true
 }
 
@@ -1317,6 +1318,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "instrument":
 				it.Instrument = ""
 				it.InstrumentRemoved = true
+			case "swing_animation":
+				it.SwingType, it.SwingDuration, it.SwingSet, it.SwingRemoved = 0, 0, false, true
 			case "ominous_bottle_amplifier":
 				it.BottleAmpSet = false
 				it.BottleAmp = 0
@@ -1692,6 +1695,10 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			}
 			it.Instrument = strings.TrimPrefix(vtag.str, "minecraft:")
 			it.InstrumentRemoved = false
+		case "swing_animation":
+			if !it.setSwingAnimation(snbtToValue(vtag)) {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
 		case "suspicious_stew_effects":
 			// [{id:"effect",duration:N},...] — a list of compounds,
 			// joined "name:dur,...".

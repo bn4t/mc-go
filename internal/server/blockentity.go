@@ -677,6 +677,10 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.TropicalPatternColor != "" {
 		comps["minecraft:tropical_fish/pattern_color"] = it.TropicalPatternColor
 	}
+	if data := it.BlockEntityData.compound(); data != nil {
+		data["id"] = it.BlockEntityData.Type
+		comps["minecraft:block_entity_data"] = data
+	}
 	if it.Bundle != "" {
 		comps["minecraft:bundle_contents"] = bundleContentsNBT(it)
 	}
@@ -688,6 +692,19 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	}
 	if it.RepairCost > 0 {
 		comps["minecraft:repair_cost"] = it.RepairCost
+	}
+	if it.SwingSet {
+		animation := make(map[string]any)
+		if it.SwingType != swingWhack && it.SwingType >= 0 && it.SwingType < int32(len(swingAnimationNames)) {
+			animation["type"] = swingAnimationNames[it.SwingType]
+		}
+		if it.SwingDuration != defaultSwingTicks {
+			animation["duration"] = it.SwingDuration
+		}
+		comps["minecraft:swing_animation"] = animation
+	}
+	if it.SwingRemoved {
+		comps["!minecraft:swing_animation"] = map[string]any{}
 	}
 	if it.Ench != "" {
 		lvls := map[string]any{}
@@ -860,14 +877,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	case "minecraft:jukebox":
 		s.restoreJukebox(d, pos, be)
 	case "minecraft:chest", "minecraft:trapped_chest":
-		if name, ok := be["CustomName"].(string); ok && name != "" {
-			if d.beNames == nil {
-				d.beNames = map[world.Pos]string{}
-			}
-			d.beNames[pos] = name
-		} else {
-			delete(d.beNames, pos)
-		}
+		restoreContainerName(d, pos, be["CustomName"])
 		c := s.chestAt(d, pos)
 		d.chests.mu.Lock()
 		clear(c.slots[:])
@@ -967,6 +977,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		d.containers.mu.Lock()
 		clear(c.slots)
 		itemsInto(be["Items"], c.slots)
+		restoreContainerName(d, pos, be["CustomName"])
 		if bt, ok := nbtNumber(be["BrewTime"]); ok {
 			c.brewTime = int32(bt)
 		}
@@ -1001,6 +1012,18 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 			s.restoreGenericBlockEntity(d, pos, id, be)
 		}
 	}
+}
+
+func restoreContainerName(d *dimension, pos world.Pos, value any) {
+	name, _ := value.(string)
+	if name == "" {
+		delete(d.beNames, pos)
+		return
+	}
+	if d.beNames == nil {
+		d.beNames = make(map[world.Pos]string)
+	}
+	d.beNames[pos] = name
 }
 
 // itemsInto reads a saved slot list into the storage a block entity
@@ -1067,6 +1090,17 @@ func itemFromNBT(m map[string]any) ItemStack {
 		decoded.Contents, decoded.Bundle = it.Contents, it.Bundle
 		decoded.Trim = it.Trim
 		decoded.BookWritable, decoded.BookWritten = it.BookWritable, it.BookWritten
+		if data, ok := comps["minecraft:block_entity_data"].(map[string]any); ok {
+			if kind, ok := data["id"].(string); ok {
+				payload := make(map[string]any, len(data)-1)
+				for k, v := range data {
+					if k != "id" {
+						payload[k] = v
+					}
+				}
+				decoded.BlockEntityData, _ = newItemBlockEntityData(kind, payload)
+			}
+		}
 		decoded.Potion, decoded.PotionExtra = it.Potion, it.PotionExtra
 		decoded.PotionScaleSet, decoded.PotionScale = it.PotionScaleSet, it.PotionScale
 		if _, hasName := comps["minecraft:item_name"]; hasName && jukeboxIsOminous(comps) {

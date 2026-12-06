@@ -212,6 +212,9 @@ func (s *Server) showEndCredits(sess *Session) {
 func (s *Server) returnThroughEnd(sess *Session) {
 	fromCredits := sess.wonGame
 	sess.wonGame = false
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.beginTerrainLoad(s.TickCount())
+	}
 	if fromCredits {
 		sess.portalCooldownTicks = 0
 	} else {

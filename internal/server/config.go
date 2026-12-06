@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
+	"strings"
 	"time"
+	"unicode"
 
 	"mc-go/internal/protocol"
 )
+
+const finishConfigurationTimeout = 15 * time.Second
 
 var errBadPacks = errors.New("bad known packs")
 
@@ -45,6 +50,9 @@ func parseKnownPacks(data []byte) ([]packEntry, error) {
 		}
 		out = append(out, packEntry{ns, id, ver})
 	}
+	if r.Remaining() != 0 {
+		return nil, errBadPacks
+	}
 	return out, nil
 }
 
@@ -80,9 +88,17 @@ func (s *Server) sendFeatureFlags(sess *Session) error {
 	if err != nil {
 		return err
 	}
-	b.VarInt(int32(len(profile.config.featureFlags)))
+	minecarts := s.MinecartImprovements && sess.ver.Protocol == ProtocolVersion
+	count := len(profile.config.featureFlags)
+	if minecarts {
+		count++
+	}
+	b.VarInt(int32(count))
 	for _, flag := range profile.config.featureFlags {
 		b.String(flag)
+	}
+	if minecarts {
+		b.String("minecraft:minecart_improvements")
 	}
 	return sess.write(sess.ids().ConfigFeatureFlags, b.Bytes())
 }
@@ -136,6 +152,7 @@ func (s *Server) handleConfig(sess *Session) {
 	}
 	selected, err := parseKnownPacks(p.Data)
 	if err != nil {
+		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", "Invalid Known Packs reply"))
 		return
 	}
 	if err := s.sendRegistries(sess, selected); err != nil {
@@ -156,14 +173,7 @@ func (s *Server) handleConfig(sess *Session) {
 	if err := keepAlive.finish(sess); err != nil {
 		return
 	}
-	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
-		return
-	}
-	ack, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive)
-	if err != nil {
-		return
-	}
-	if sess.ver.Protocol == ProtocolVersion && (len(ack.Data) != 0 || !s.reserveJavaPlaySlot(sess, nil)) {
+	if !sess.finishConfiguration(finishConfigurationTimeout, &keepAlive) || (sess.ver.Protocol == ProtocolVersion && !s.reserveJavaPlaySlot(sess, nil)) {
 		return
 	}
 	s.handlePlay(sess)
@@ -249,21 +259,114 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 	case sess.ids().ConfigKeepAliveSB:
 		return keepAlive.acceptEcho(sess, p.Data)
 	case sess.ids().ConfigCookieResponse:
-		if reentry := sess.reconfiguration.Load(); reentry != nil {
-			reentry.acceptCookieResponse(p.Data)
+		if reentry := sess.reconfiguration.Load(); reentry == nil || !reentry.acceptCookieResponse(p.Data) {
+			reason, accepted := sess.acceptCookieResponse(p.Data, PacketStateConfiguration)
+			if !accepted {
+				sess.sendConfigurationDisconnect(reason)
+				return net.ErrClosed
+			}
+			return nil
 		}
 	case sess.ids().ConfigClientInfo:
-		if info, ok := parseClientInfo(p.Data); ok {
-			sess.infoMu.Lock()
-			sess.info = info
-			sess.infoMu.Unlock()
+		if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
+			return sess.invalidConfigurationBody("Invalid Client Information")
+		}
+	case IDConfigCustomPayload:
+		if sess.ver.Protocol == ProtocolVersion && !sess.applyCustomPayload(p.Data) {
+			return sess.invalidConfigurationBody("Invalid Custom Payload")
+		}
+	case IDConfigPongSB:
+		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
+			return sess.invalidConfigurationBody("Invalid Pong")
+		}
+	case IDConfigCustomClickAction:
+		if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
+			return sess.invalidConfigurationBody("Invalid Custom Click Action")
+		}
+	default:
+		if sess.ver.Protocol == ProtocolVersion {
+			if _, registered := officialName(PacketStateConfiguration, PacketDirServerbound, p.ID); !registered {
+				sess.closeQueue()
+				return net.ErrClosed
+			}
 		}
 	}
 	return nil
+}
+
+func (sess *Session) invalidConfigurationBody(detail string) error {
+	sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", detail))
+	return net.ErrClosed
 }
 
 func (sess *Session) sendConfigurationDisconnect(reason component) {
 	sess.closing.Store(true)
 	_ = sess.write(sess.ids().ConfigDisconnect, reason.content())
 	sess.flush(2 * time.Second)
+}
+
+func (sess *Session) writeConfigurationBroadcast(id int32, body []byte) bool {
+	sess.configBroadcastMu.Lock()
+	defer sess.configBroadcastMu.Unlock()
+	return sess.configBroadcastOpen && sess.write(id, body) == nil
+}
+
+// writeCommon776 selects the state-specific ID under simulation ownership.
+func (sess *Session) writeCommon776(configurationID, playID int32, body []byte) bool {
+	stage := sess.state.Load()
+	if (stage != StatePlay && stage != StateConfiguration) || sess.ver.Protocol != ProtocolVersion {
+		return false
+	}
+	if stage == StateConfiguration {
+		return sess.writeConfigurationBroadcast(configurationID, body)
+	}
+	return sess.write(playID, body) == nil
+}
+
+// SendClientPing queues a common Ping token for a named 26.2 connection
+// during initial Configuration or Play.
+func (s *Server) SendClientPing(name string, token int32) bool {
+	var body protocol.Buffer
+	body.Int(token)
+	ids := LatestVersion().IDs
+	var sent bool
+	s.simulationAction(func() {
+		if sess := s.findSessionByName(name); sess != nil {
+			sent = sess.writeCommon776(ids.ConfigPing, ids.PlayPing, body.Bytes())
+		}
+	})
+	return sent
+}
+
+// finishConfiguration starts the acknowledgment deadline when the writer finishes
+// the packet. Broadcasts stop before Finish enters the writer queue.
+func (sess *Session) finishConfiguration(timeout time.Duration, keepAlive *configurationKeepAlive) bool {
+	delivered := make(chan struct{})
+	sess.configBroadcastMu.Lock()
+	sess.configBroadcastOpen = false
+	err := sess.writePacket(sendPkt{id: sess.ids().ConfigFinish, delivered: delivered})
+	sess.configBroadcastMu.Unlock()
+	if err != nil {
+		return false
+	}
+	select {
+	case <-sess.done:
+		return false
+	case <-delivered:
+	}
+	if keepAlive == nil {
+		keepAlive = &configurationKeepAlive{}
+	}
+	ack, err := sess.readConfigurationUntilDeadline(sess.ids().ConfigFinishAck, keepAlive, time.Now().Add(timeout))
+	sess.endCookieRequests()
+	return err == nil && len(ack.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
+}
+
+func parseServerLink(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		strings.IndexFunc(value, unicode.IsSpace) >= 0 || javaStringLength(value) > protocol.MaxStringLen {
+		return ""
+	}
+	return value
 }

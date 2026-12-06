@@ -30,11 +30,13 @@ func TestVehicleCargoParity(t *testing.T) {
 		contents := 0
 		cells := map[int32]string{}
 		carried := "-"
+		cursorPackets := 0
 		returnedCursor := false
 		var chats []string
 		var closed bool
 		var title any
 		var stacks []string
+		var teleportX, teleportZ float64
 		pump := func() []string {
 			lines := sink.take()
 			for _, line := range lines {
@@ -47,6 +49,14 @@ func TestVehicleCargoParity(t *testing.T) {
 				}
 				r := protocol.NewPacketReader([]byte(body))
 				switch prefix {
+				case fmt.Sprintf("%#x", server.IDPlaySyncPos):
+					_, idErr := r.VarInt()
+					x, xErr := r.Double()
+					_, yErr := r.Double()
+					z, zErr := r.Double()
+					if idErr == nil && xErr == nil && yErr == nil && zErr == nil {
+						teleportX, teleportZ = x, z
+					}
 				case fmt.Sprintf("%#x", server.IDPlaySpawnEntity):
 					id, e := r.VarInt()
 					if e != nil {
@@ -115,6 +125,7 @@ func TestVehicleCargoParity(t *testing.T) {
 						t.Fatal(err)
 					}
 					carried = stackKey(item)
+					cursorPackets++
 				case fmt.Sprintf("%#x", server.IDPlayContainerClose):
 					id, _ := r.VarInt()
 					if id == window {
@@ -390,19 +401,24 @@ func TestVehicleCargoParity(t *testing.T) {
 			if index == 0 {
 				sendCommand(t, pw, "gamemode survival @s")
 				sendCommand(t, pw, "tp @s 6.5 -60 -1.90")
-				barrier()
+				until("near teleport", func() bool { return teleportX == 6.5 && teleportZ == -1.90 })
 				step()
-				pump()
 				if closed {
 					t.Errorf("%s cargo menu closed inside measured distance", leg.name)
 				}
-				sendCommand(t, pw, "tp @s 6.5 -60 -1.96")
+				click(4, 0)
+				until("near cargo pickup", func() bool { return cells[4] == "-" && carried == diamondKey(1) })
+				beforeRestore := cursorPackets
+				click(4, 0)
+				until("near cargo restoration", func() bool { return cells[4] == diamondKey(1) })
 				barrier()
-				step()
-				pump()
-				if !closed {
-					t.Errorf("%s cargo menu stayed open outside measured distance", leg.name)
+				if cursorPackets != beforeRestore {
+					t.Errorf("%s sent %d cursor updates for the matching empty cargo prediction", leg.name, cursorPackets-beforeRestore)
 				}
+				sendCommand(t, pw, "tp @s 6.5 -60 -1.96")
+				until("far teleport", func() bool { return teleportX == 6.5 && teleportZ == -1.96 })
+				step()
+				until("cargo close outside measured distance", func() bool { return closed })
 			}
 		}
 		c.Close()

@@ -31,11 +31,10 @@ func isCraftingTableBlock(b world.Block) bool {
 
 // openCraftingTable shows the 3x3 crafting menu.
 func (s *Server) openCraftingTable(sess *Session, pos world.Pos) {
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	table := &craftTable{}
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}
-	sess.windowState = 0
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}, 0)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer
@@ -192,7 +191,7 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.craftMenuStack(table, int(slot)), button); ok {
+		if out, ok := creativeClone(sess, sess.carried, sess.craftMenuStack(table, int(slot)), button); ok {
 			sess.carried = out
 			touched = append(touched, int(slot))
 			break

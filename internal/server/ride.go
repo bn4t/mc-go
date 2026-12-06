@@ -158,6 +158,7 @@ func (s *Server) rideVehicle(sess *Session, eid int32, sneaking bool) {
 	sx, sy, sz := playerSeatPos(veh, sess.entityID.Load(), sess.collisionScale)
 	sess.setPos(sx, sy, sz, yaw, pitch, og)
 	s.sendStartRidingAnswer(sess, veh, sx, sy, sz)
+	s.sendRiddenMobEffects(sess, veh, false)
 	s.broadcastSetPassengers(veh)
 	s.fireStartedRiding(sess)
 }
@@ -236,6 +237,7 @@ func (s *Server) dismount(sess *Session) {
 		}
 	}
 	p.Passengers = out
+	s.sendRiddenMobEffects(sess, p, true)
 	s.broadcastSetPassengers(p)
 	// removeVehicle pushes the rider to the vehicle's dismount
 	// location and syncs it — the rider gets a position packet and
@@ -1248,6 +1250,10 @@ func (s *Server) minecartTickStep() {
 		}
 		w := s.dimWorld(e.Dim)
 		ox, oz := ep.X, ep.Z
+		var before minecartTrackStep
+		if s.MinecartImprovements {
+			before = minecartTrackState(ep)
+		}
 		if !ep.NoGravity {
 			ep.MotionY -= 0.08
 		} // Entity.applyGravity
@@ -1306,6 +1312,9 @@ func (s *Server) minecartTickStep() {
 				rp.NeedsSync = true
 				s.mobSyncFlush(rp)
 			}
+		}
+		if s.MinecartImprovements {
+			ep.recordMinecartTrackStep(before)
 		}
 		s.mobSyncFlush(ep)
 	}

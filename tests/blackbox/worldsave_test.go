@@ -610,7 +610,6 @@ func tolerateVanillaExtraSections(t *testing.T, secs map[int8]map[string]any) {
 	}
 }
 
-
 // vanillaLogHas reports whether the marker text has reached the
 // vanilla server's console log yet.
 func vanillaLogHas(dir, marker string) bool {

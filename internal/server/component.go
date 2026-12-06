@@ -66,6 +66,7 @@ type component struct {
 	// token a failed parse points at, and on the cursor marker.
 	underlined bool
 	italic     bool
+	bold       bool
 	// click is the input of a suggest_command click event, which is how
 	// vanilla makes a failed command clickable in the client.
 	click string
@@ -279,7 +280,7 @@ func (c component) isPlain() bool {
 	return !c.hasTranslation() && c.keybind == nil && c.selector == nil && c.unresolvedContent == nil && c.color == "" && c.font == nil && len(c.extra) == 0 &&
 		c.emptyKey == "" && !c.forceCompound && c.click == "" && c.copyTo == "" &&
 		c.runCmd == "" && len(c.clickEvent) == 0 && c.style == (componentStyle{}) &&
-		c.insertion == "" && len(c.hover) == 0 && !c.underlined && !c.italic
+		c.insertion == "" && len(c.hover) == 0 && !c.underlined && !c.italic && !c.bold
 }
 
 // nested renders the component as an NBT compound.
@@ -318,6 +319,9 @@ func (c component) nested() map[string]any {
 	}
 	if c.italic {
 		m["italic"] = int8(1)
+	}
+	if c.bold {
+		m["bold"] = int8(1)
 	}
 	if c.insertion != "" {
 		m["insertion"] = c.insertion
@@ -453,7 +457,7 @@ func componentsNBT(cs []component) nbt.List {
 		}
 		return c.emptyKey != "" && !c.forceCompound && c.color == "" && c.font == nil &&
 			len(c.extra) == 0 && c.click == "" && c.copyTo == "" && c.runCmd == "" && len(c.clickEvent) == 0 && c.insertion == "" &&
-			len(c.hover) == 0 && !c.hasTranslation() && c.keybind == nil && c.selector == nil && c.unresolvedContent == nil && c.style == (componentStyle{}) && !c.underlined && !c.italic
+			len(c.hover) == 0 && !c.hasTranslation() && c.keybind == nil && c.selector == nil && c.unresolvedContent == nil && c.style == (componentStyle{}) && !c.underlined && !c.italic && !c.bold
 	}
 	compound := false
 	for _, c := range cs {

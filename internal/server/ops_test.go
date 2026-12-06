@@ -479,8 +479,6 @@ func sendCmdPipe(t *testing.T, pw *protocol.Writer, cmd string) {
 	t.Helper()
 	var b protocol.Buffer
 	b.String(cmd)
-	b.Long(0)
-	b.Long(0)
 	if err := pw.WritePacket(IDPlayChatCommandSB, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}

@@ -15,12 +15,12 @@ func testBlockPacket(mode int32, message string) []byte {
 }
 func TestTestBlockDecodeAndNativeDefaults(t *testing.T) {
 	data := testBlockPacket(-1, "  λ raw:[]  ")
-	edit, ok := readTestBlockEdit(data)
-	if !ok || edit.mode != "start" || edit.message != "  λ raw:[]  " || edit.pos != (world.Pos{X: 4, Y: 0, Z: 4}) {
-		t.Fatal("packet", edit, ok)
+	edit, err := readTestBlockEdit(protocol.NewPacketReader(data), ProtocolVersion)
+	if err != nil || edit.mode != "start" || edit.message != "  λ raw:[]  " || edit.pos != (world.Pos{X: 4, Y: 0, Z: 4}) {
+		t.Fatal("packet", edit, err)
 	}
 	for n := 0; n < len(data); n++ {
-		if _, ok := readTestBlockEdit(data[:n]); ok {
+		if _, err := readTestBlockEdit(protocol.NewPacketReader(data[:n]), ProtocolVersion); err == nil {
 			t.Fatal("truncated packet accepted", n)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -109,17 +110,18 @@ func stackKey(it server.ItemStack) string {
 // clickDriver runs clicks on one open chest and folds the resulting
 // slot traffic into logical state.
 type clickDriver struct {
-	t        *testing.T
-	name     string
-	sink     *useClient
-	pw       *protocol.Writer
-	stationX int32
-	win      int32
-	state    int32
-	p0state  int32
-	snap     clickSnap
-	opened   []usePkt
-	debug    bool
+	chestSnapshots int
+	t              *testing.T
+	name           string
+	sink           *useClient
+	pw             *protocol.Writer
+	stationX       int32
+	win            int32
+	state          int32
+	p0state        int32
+	snap           clickSnap
+	opened         []usePkt
+	debug          bool
 	// cost is the last Container Property 0 seen on the open window
 	// (the anvil's level cost), with costSeen false until the first
 	// one arrives. xpLevel is the last Set Experience level, likewise
@@ -246,6 +248,35 @@ func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gi
 	return d
 }
 
+func (d *clickDriver) requireChestContent(tag string, seq int32) {
+	d.t.Helper()
+	v := judgeUse(d.opened)
+	if !v.open || v.menu != 2 || !slices.Contains(v.acks, seq) {
+		d.t.Fatalf("%s: %s did not open chest for sequence %d: %+v", d.name, tag, seq, v)
+	}
+	for _, p := range d.opened {
+		if p.id != server.IDPlayContainerContent {
+			continue
+		}
+		r := protocol.NewPacketReader(p.data)
+		win, winErr := r.VarInt()
+		_, stateErr := r.VarInt()
+		slots, slotsErr := r.VarInt()
+		if winErr != nil || stateErr != nil || slotsErr != nil || win != d.win || slots != 63 {
+			continue
+		}
+		for range slots + 1 { // container slots and the carried stack
+			if _, err := readSlotBB(r); err != nil {
+				d.t.Fatalf("%s: %s invalid chest content: %v", d.name, tag, err)
+			}
+		}
+		if r.Remaining() == 0 {
+			return
+		}
+	}
+	d.t.Fatalf("%s: %s missing full chest content for window %d", d.name, tag, d.win)
+}
+
 // reopen uses the menu block again (first open or after a close) and
 // folds the answer, keeping the open packets for title checks.
 func (d *clickDriver) reopen(x, y, z, seq int32, tag string) {
@@ -283,6 +314,18 @@ func (d *clickDriver) reopen(x, y, z, seq int32, tag string) {
 func (d *clickDriver) fold() {
 	d.t.Helper()
 	d.foldPkts(d.sink.take())
+}
+
+func (d *clickDriver) awaitSnapshot(tag string, matches func(clickSnap) bool) {
+	d.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !matches(d.snap) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		d.fold()
+	}
+	if !matches(d.snap) {
+		d.t.Fatalf("%s: %s missing inventory receipt: cursor=%s player=%v menu=%v", d.name, tag, d.snap.carried, d.snap.p0, d.snap.menu)
+	}
 }
 
 // foldPkts merges already-captured packets, so setup can judge the
@@ -345,17 +388,21 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 			} else {
 				continue
 			}
-			for i := int32(0); i < n; i++ {
+			var decoded int32
+			for ; decoded < n; decoded++ {
 				it, err := readSlotBB(r)
 				if err != nil {
 					break
 				}
-				m[i] = stackKey(it)
+				m[decoded] = stackKey(it)
 			}
 			// Window 0 content also ends with the cursor stack.
 			if it, err := readSlotBB(r); err == nil {
 				d.snap.carried = stackKey(it)
 				sawCarried = true
+				if wid == d.win && n == 63 && decoded == n && r.Remaining() == 0 {
+					d.chestSnapshots++
+				}
 			}
 		case server.IDPlayContainerSlot:
 			wid, err1 := r.VarInt()
@@ -486,7 +533,7 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 // click sends one Container Click on the open window, or on window 0
 // when w0 is set, then folds the answer. A stale state id requests a
 // full resync, but does not prevent an otherwise valid click from acting.
-func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 bool, badState bool) {
+func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 bool, badState bool, updatedSlots ...int16) {
 	d.t.Helper()
 	win := d.win
 	st := d.state
@@ -511,12 +558,39 @@ func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 
 	if err := d.pw.WritePacket(server.IDPlayClickContainerSB, b.Bytes()); err != nil {
 		d.t.Fatal(err)
 	}
+	pending := make(map[int16]bool, len(updatedSlots))
+	for _, slot := range updatedSlots {
+		pending[slot] = true
+	}
 	var touched, carried bool
-	settleUse(d.t, d.sink, func(pkts []usePkt) {
+	fold := func(pkts []usePkt) {
 		mt, sc := d.foldPkts(pkts)
 		touched = touched || mt
 		carried = carried || sc
-	}, tag)
+		for _, p := range pkts {
+			if len(pending) == 0 || p.id != server.IDPlayContainerSlot {
+				continue
+			}
+			r := protocol.NewPacketReader(p.data)
+			id, idErr := r.VarInt()
+			_, stateErr := r.VarInt()
+			i, slotErr := r.Short()
+			if idErr == nil && stateErr == nil && slotErr == nil && id == win {
+				delete(pending, i)
+			}
+		}
+	}
+	settleUse(d.t, d.sink, fold, tag)
+	if len(pending) != 0 {
+		deadline := time.Now().Add(10 * time.Second)
+		for len(pending) != 0 && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+			fold(d.sink.take())
+		}
+		if len(pending) != 0 {
+			d.t.Fatalf("%s: %s missing window %d slot updates %v", d.name, tag, win, pending)
+		}
+	}
 	if touched && !carried {
 		d.snap.carried = "-"
 	}
@@ -604,29 +678,31 @@ func TestContainerClickParity(t *testing.T) {
 		"ops.json": opsJSONFor("ClickV", "ClickM"),
 	}, nil)
 	defer tg.cleanup()
+	clonedCobble := stackKey(server.ItemStack{ID: world.ItemIDs["cobblestone"], Count: 64})
 
 	steps := []struct {
-		tag         string
-		slot        int16
-		button      byte
-		mode        int32
-		w0          bool
-		badState    bool
-		closeFirst  bool
-		reopen      bool
-		ops         []string
-		expectSetup bool
+		tag          string
+		slot         int16
+		button       byte
+		mode         int32
+		w0           bool
+		badState     bool
+		closeFirst   bool
+		reopen       bool
+		ops          []string
+		expectSetup  bool
+		updatedSlots []int16
 	}{
 		{tag: "setup", expectSetup: true},
-		{tag: "pickup-dirt", slot: 54, button: 0, mode: 0},
-		{tag: "place-chest0", slot: 0, button: 0, mode: 0},
-		{tag: "half-cobble", slot: 55, button: 1, mode: 0},
-		{tag: "place-one", slot: 1, button: 1, mode: 0},
-		{tag: "merge-rest", slot: 1, button: 0, mode: 0},
-		{tag: "pickup-back", slot: 1, button: 0, mode: 0},
-		{tag: "place-back", slot: 1, button: 0, mode: 0},
-		{tag: "shift-chest0", slot: 0, button: 0, mode: 1},
-		{tag: "swap-num", slot: 54, button: 1, mode: 2},
+		{tag: "pickup-dirt", slot: 54, button: 0, mode: 0, updatedSlots: []int16{54}},
+		{tag: "place-chest0", slot: 0, button: 0, mode: 0, updatedSlots: []int16{0}},
+		{tag: "half-cobble", slot: 55, button: 1, mode: 0, updatedSlots: []int16{55}},
+		{tag: "place-one", slot: 1, button: 1, mode: 0, updatedSlots: []int16{1}},
+		{tag: "merge-rest", slot: 1, button: 0, mode: 0, updatedSlots: []int16{1}},
+		{tag: "pickup-back", slot: 1, button: 0, mode: 0, updatedSlots: []int16{1}},
+		{tag: "place-back", slot: 1, button: 0, mode: 0, updatedSlots: []int16{1}},
+		{tag: "shift-chest0", slot: 0, button: 0, mode: 1, updatedSlots: []int16{0, 62}},
+		{tag: "swap-num", slot: 54, button: 1, mode: 2, updatedSlots: []int16{54, 55}},
 		{tag: "throw-one", slot: 54, button: 0, mode: 4},
 		{tag: "throw-rest", slot: 54, button: 1, mode: 4},
 		{tag: "pickup-cobble", slot: 55, button: 0, mode: 0},
@@ -637,9 +713,8 @@ func TestContainerClickParity(t *testing.T) {
 		{tag: "dblclick", slot: 2, button: 0, mode: 6},
 		// Resync the menu with an empty target.
 		{tag: "stale-menu", slot: 5, button: 0, mode: 0, badState: true},
-		// Creative clone: a middle-click copies the full stack onto
-		// the cursor and leaves the slot alone; other buttons and
-		// empty slots are ignored.
+		// Creative clone copies the full stack onto an empty cursor and
+		// leaves the slot alone. Later clone attempts find an occupied cursor.
 		{tag: "clone-menu1", slot: 1, button: 2, mode: 3},
 		{tag: "clone-menu1-left", slot: 1, button: 0, mode: 3},
 		{tag: "clone-empty", slot: 5, button: 2, mode: 3},
@@ -689,6 +764,7 @@ func TestContainerClickParity(t *testing.T) {
 
 	run := func(addr, name string) []clickSnap {
 		d := newClickDriver(t, addr, name)
+		d.requireChestContent("setup", 11)
 		seq := int32(12)
 		opN := 0
 		cobble := stackKey(server.ItemStack{ID: world.ItemIDs["cobblestone"], Count: 64})
@@ -756,6 +832,7 @@ func TestContainerClickParity(t *testing.T) {
 		}
 		snaps := make([]clickSnap, 0, len(steps))
 		for _, s := range steps {
+			priorSnapshots := d.chestSnapshots
 			switch {
 			case s.expectSetup:
 			case s.closeFirst:
@@ -781,7 +858,17 @@ func TestContainerClickParity(t *testing.T) {
 			case s.tag == "ord-heal" || s.tag == "full-heal":
 				syncWindow(s.tag, false)
 			default:
-				d.click(s.tag, s.slot, s.button, s.mode, s.w0, s.badState)
+				d.click(s.tag, s.slot, s.button, s.mode, s.w0, s.badState, s.updatedSlots...)
+			}
+			switch s.tag {
+			case "ord-heal", "full-heal":
+				d.awaitSnapshot(s.tag, func(snap clickSnap) bool {
+					return d.chestSnapshots > priorSnapshots && snap.carried == "-"
+				})
+			case "ord-clone", "full-clone":
+				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return snap.carried == clonedCobble })
+			case "ord-close":
+				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return snap.p0[37] == clonedCobble })
 				if s.tag == "ord-clone" || s.tag == "full-clone" {
 					syncWindow(s.tag, false)
 				}

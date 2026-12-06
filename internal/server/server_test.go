@@ -569,6 +569,30 @@ func readMovementChunkBatchStart(t *testing.T, next func() (protocol.Packet, err
 	}
 }
 
+// Pipe-backed sessions have no connection tick loop. Advance one send tick
+// after the async movement window is committed and has columns to stream.
+func tickMovementChunks(t *testing.T, s *Server, name string) {
+	t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+		if session := s.findSessionByName(name); session != nil {
+			var ready bool
+			s.simulationAction(func() {
+				session.sentMu.Lock()
+				ready = session.livePreparation == nil && len(session.pending) != 0
+				session.sentMu.Unlock()
+				if ready {
+					s.chunkTickStep()
+				}
+			})
+			if ready {
+				return
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s movement window never became ready to stream", name)
+}
+
 func TestMovementUpdatesPos(t *testing.T) {
 	s := New("unused")
 	s.gameRules["minecraft:respawn_radius"] = "0"
@@ -642,8 +666,13 @@ func sendChat(t *testing.T, pw *protocol.Writer, id int32, text string) {
 	t.Helper()
 	var b protocol.Buffer
 	b.String(text)
-	b.Long(0) // timestamp placeholder; server reads the head only
-	b.Long(0) // salt placeholder
+	if id == IDPlayChatMessageSB {
+		b.Long(0)
+		b.Long(0)
+		b.Bool(false)
+		b.VarInt(0)
+		b.Raw([]byte{0, 0, 0, 0})
+	}
 	if err := pw.WritePacket(id, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}

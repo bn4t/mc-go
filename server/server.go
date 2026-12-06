@@ -16,3 +16,43 @@ func New(addr string) *Server { return core.New(addr) }
 type JavaProfileSupport = core.JavaProfileSupport
 
 func JavaProfiles() []JavaProfileSupport { return core.JavaProfiles() }
+
+// LoginCustomQuery describes a request and its reply callback during Login.
+type LoginCustomQuery = core.LoginCustomQuery
+
+// ClientResourcePack describes a resource pack offered to a client.
+type ClientResourcePack = core.ClientResourcePack
+
+// ClientServerLink describes a link shown in the client's server links list.
+type ClientServerLink = core.ClientServerLink
+
+// ClientMapUpdate, ClientMapDecoration and ClientMapPatch describe a map packet.
+type ClientMapUpdate = core.ClientMapUpdate
+type ClientMapDecoration = core.ClientMapDecoration
+type ClientMapPatch = core.ClientMapPatch
+
+// ChatCompletionAction selects how a packet updates the client's suggestions.
+type ChatCompletionAction = core.ChatCompletionAction
+
+const (
+	ChatCompletionsAdd    = core.ChatCompletionsAdd
+	ChatCompletionsRemove = core.ChatCompletionsRemove
+	ChatCompletionsSet    = core.ChatCompletionsSet
+)
+
+// ServerLinkType identifies a built-in link label or a custom component.
+type ServerLinkType = core.ServerLinkType
+
+const (
+	ServerLinkCustom              = core.ServerLinkCustom
+	ServerLinkBugReport           = core.ServerLinkBugReport
+	ServerLinkCommunityGuidelines = core.ServerLinkCommunityGuidelines
+	ServerLinkSupport             = core.ServerLinkSupport
+	ServerLinkStatus              = core.ServerLinkStatus
+	ServerLinkFeedback            = core.ServerLinkFeedback
+	ServerLinkCommunity           = core.ServerLinkCommunity
+	ServerLinkWebsite             = core.ServerLinkWebsite
+	ServerLinkForums              = core.ServerLinkForums
+	ServerLinkNews                = core.ServerLinkNews
+	ServerLinkAnnouncements       = core.ServerLinkAnnouncements
+)

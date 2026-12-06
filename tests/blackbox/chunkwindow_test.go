@@ -48,11 +48,11 @@ var windowCases = []struct {
 // chunk batch rate the real server throttles its streaming on - and
 // records which columns it was sent.
 type windowClient struct {
-	mu     sync.Mutex
-	cols   map[[2]int]bool
-	radius int
-	syncs  int
-	err    error
+	mu              sync.Mutex
+	cols            map[[2]int]bool
+	distanceUpdates int
+	syncs           int
+	err             error
 }
 
 func newWindowClient(t *testing.T, addr, name string) (net.Conn, *windowClient, *protocol.Writer) {
@@ -64,6 +64,7 @@ func newWindowClient(t *testing.T, addr, name string) (net.Conn, *windowClient, 
 		t.Fatal(err)
 	}
 	var writeMu sync.Mutex
+	simulationDistance := server.LatestVersion().IDs.PlaySetSimulationDistance
 	go func() {
 		for {
 			p, err := pr.ReadPacket()
@@ -84,12 +85,10 @@ func newWindowClient(t *testing.T, addr, name string) (net.Conn, *windowClient, 
 				w.mu.Lock()
 				w.cols[[2]int{int(cx), int(cz)}] = true
 				w.mu.Unlock()
-			case server.IDPlayChunkCacheRadius:
-				if n, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					w.mu.Lock()
-					w.radius = int(n)
-					w.mu.Unlock()
-				}
+			case server.IDPlayChunkCacheRadius, simulationDistance:
+				w.mu.Lock()
+				w.distanceUpdates++
+				w.mu.Unlock()
 			case server.IDPlaySyncPos:
 				w.mu.Lock()
 				w.syncs++
@@ -170,7 +169,9 @@ func TestChunkWindowParity(t *testing.T) {
 			defer c.Close()
 			conns = append(conns, conn{c, w})
 			infos = append(infos, pw)
+			w.mu.Lock()
 			before := w.syncs
+			w.mu.Unlock()
 			sendCommand(t, pw, fmt.Sprintf("tp %s 8.5 -60 3.5 180 10", name))
 			if !waitClientSync(w, before, 5*time.Second) {
 				t.Fatalf("%s/%s: no teleport to accept after /tp", tag, name)
@@ -199,7 +200,23 @@ func TestChunkWindowParity(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		time.Sleep(6 * time.Second)
+		// A wider window can wait behind cold chunk preparation. Wait for
+		// the expected receipts, then keep capturing to detect extra columns.
+		deadline := time.Now().Add(40 * time.Second)
+		for time.Now().Before(deadline) {
+			ready := true
+			for i, tc := range windowCases {
+				w := conns[i].w
+				w.mu.Lock()
+				ready = ready && (len(w.cols) >= tc.count || w.err != nil)
+				w.mu.Unlock()
+			}
+			if ready {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		time.Sleep(time.Second)
 
 		out := map[string][]string{}
 		for i, tc := range windowCases {
@@ -213,9 +230,11 @@ func TestChunkWindowParity(t *testing.T) {
 				t.Errorf("%s/%s (nothing announced): %d columns, want %d",
 					tag, tc.name, len(cols), tc.count)
 			}
-			if w.radius != 0 {
-				t.Errorf("%s/%s: chunk cache radius %d, but the real server sends none",
-					tag, tc.name, w.radius)
+			w.mu.Lock()
+			updates := w.distanceUpdates
+			w.mu.Unlock()
+			if updates != 0 {
+				t.Errorf("%s/%s: %d unexpected server distance updates", tag, tc.name, updates)
 			}
 			out[tc.name] = cols
 		}

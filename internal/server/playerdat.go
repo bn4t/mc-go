@@ -150,7 +150,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 	}
 	creative := p.GameMode == GameModeCreative
 	m["abilities"] = map[string]any{
-		"flySpeed":     float32(0.05),
+		"flySpeed":     p.savedFlyingSpeed(),
 		"flying":       nbtBool(p.Flying),
 		"instabuild":   nbtBool(creative),
 		"invulnerable": int8(0),
@@ -345,6 +345,10 @@ func playerFromDat(root map[string]any) playerPersist {
 		if speed, valid := nbtDouble(ab["walkSpeed"]); valid {
 			value := playerAttributeJSONNumber(float32(speed))
 			p.WalkSpeed = &value
+		}
+		if speed, valid := nbtDouble(ab["flySpeed"]); valid {
+			value := playerAttributeJSONNumber(float32(speed))
+			p.FlySpeed = &value
 		}
 	}
 	if p.WalkSpeed == nil {

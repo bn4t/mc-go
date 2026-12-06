@@ -32,6 +32,7 @@ func TestSurvivalClickRestrictions(t *testing.T) {
 		reopen     bool
 	}{
 		{tag: "setup"},
+		{tag: "close", closeFirst: true},
 		// Heal window-0 state: setup traffic is dropped, so this
 		// stale click forces a full inventory resync on both servers.
 		{tag: "surv-sync", slot: 10, button: 0, mode: 0, w0: true, badState: true},
@@ -54,10 +55,12 @@ func TestSurvivalClickRestrictions(t *testing.T) {
 		for _, s := range steps {
 			switch {
 			case s.tag == "setup":
+				d.requireChestContent(s.tag, 11)
 			case s.closeFirst:
 				d.close()
 			case s.reopen:
-				d.reopen(8, -61, 0, seq, "reopen-surv")
+				d.reopen(d.stationX, -61, 0, seq, s.tag)
+				d.requireChestContent(s.tag, seq)
 				seq++
 			default:
 				d.click(s.tag, s.slot, s.button, s.mode, s.w0, s.badState)

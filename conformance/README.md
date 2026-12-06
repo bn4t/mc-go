@@ -11,6 +11,18 @@ public [Java protocol reference](https://minecraft.wiki/w/Java_Edition_protocol)
 is additional format context. mc-go admits both measured profiles against the
 same world; admission does not establish complete older-version gameplay parity.
 
+The server's packet inventory is checked separately against all 256 rows in
+the official protocol 776 report. The admitted profile has a route for each of
+the 69 serverbound Play packets. The scenarios below describe which wire
+payloads and exchanges the portable runner exercises.
+
+The [776 wire inventory](../internal/server/testdata/protocol776-wire-inventory.tsv)
+lists every packet with its payload evidence and the scope of the assertion.
+`checked` records a direct check of the listed body or exchange. `partial`
+records narrower evidence, such as an unsolicited-packet rejection.
+`open` tracks packets awaiting an evidence review or fixture. The inventory
+test checks the official packet list and the referenced test declarations.
+
 ```sh
 go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565
 go run ./cmd/mc-conformance -config conformance/endpoint.example.json -output report.json
@@ -80,9 +92,10 @@ centered 7-by-7 window. It independently decodes complete chunk/light bodies,
 including palette bounds and light mask ranges/disjointness, and checks batch
 start/end framing and exact declared counts. The opening batch must include the
 player's column; its size and later batch sizes are allowed to vary. A nonempty,
-structurally valid attribute update for the admitted player must follow the
-opening batch. The probe answers keepalives and chunk batches, sends Player
-Loaded, and passes only after the complete window's final batch has finished.
+structurally valid attribute update for the admitted player can arrive before
+or after the opening batch. The probe answers keepalives and chunk batches,
+sends Player Loaded after receiving both the opening batch and that update,
+and passes after the complete window's final batch has finished.
 Respawn, unloading, duplicate/outside chunks and moved cache centers violate this
 stationary fixture. Other packets remain in the transcript without a claim that
 their gameplay semantics were checked. This scenario does not assert a chunk
@@ -146,10 +159,15 @@ go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565 -protocol 775 -version 26.
 
 `OpenPlay(ctx, Config)` opens a scripted offline session for either measured
 profile. It validates login/configuration/Join Game, services teleport,
-chunk-batch and keepalive replies, waits for initial player attributes, and
-sends Player Loaded. The caller can inspect captured initial/configuration
-packets and send/read further bodies over real TCP. A read timeout closes the
-framed stream; it cannot resume safely after consuming a partial frame.
+chunk-batch and keepalive replies, waits for initial player attributes and
+the opening chunk batch, and sends Player Loaded. The caller can inspect
+captured initial/configuration packets and exchange further bodies over real
+TCP. A read timeout closes the framed stream because it may have consumed
+part of a frame.
 `DecodeChunk` independently checks complete 775/776 chunk/light bodies against
 explicit dimension and registry bounds. These helpers support experiments and
 blackbox assertions; they do not implement rendering or complete gameplay.
+
+`DecodeMinecartMovement` decodes the complete 26.2 experimental minecart
+movement body, including the absolute position, velocity, packed rotations and
+interpolation weight for each step.

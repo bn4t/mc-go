@@ -23,8 +23,9 @@ type statusResponse struct {
 		Online int            `json:"online"`
 		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
-	Description string `json:"description"`
-	Favicon     string `json:"favicon,omitempty"`
+	Description        string `json:"description"`
+	Favicon            string `json:"favicon,omitempty"`
+	EnforcesSecureChat bool   `json:"enforcesSecureChat,omitempty"`
 }
 
 const (
@@ -97,6 +98,9 @@ func (s *Server) statusResponseFor(requested int32) statusResponse {
 	if selected, ok := NegotiateVersion(requested); ok {
 		version = selected
 	}
+	if s.secureProfilesConfigured(version.Protocol) {
+		s.profileCertificateKeys()
+	}
 	resp.Version.Name = version.Name
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
@@ -106,6 +110,7 @@ func (s *Server) statusResponseFor(requested int32) statusResponse {
 	}
 	resp.Description = s.MOTD
 	resp.Favicon = s.statusFavicon.uri
+	resp.EnforcesSecureChat = s.secureProfilesRequired(version.Protocol)
 	return resp
 }
 

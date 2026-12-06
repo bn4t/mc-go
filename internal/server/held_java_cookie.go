@@ -63,7 +63,7 @@ func (s *Server) withOpenJavaConfigurationHold(uuid [16]byte, action func(*Sessi
 	return err
 }
 
-func (reentry *playReconfiguration) acceptCookieResponse(body []byte) {
+func (reentry *playReconfiguration) acceptCookieResponse(body []byte) bool {
 	reentry.mu.Lock()
 	defer reentry.mu.Unlock()
 	if request := reentry.cookieRequest; request != nil {
@@ -71,7 +71,9 @@ func (reentry *playReconfiguration) acceptCookieResponse(body []byte) {
 			reentry.cookieRequest = nil
 			request.complete(result)
 		}
+		return true
 	}
+	return false
 }
 
 func (reentry *playReconfiguration) closeCookies() {

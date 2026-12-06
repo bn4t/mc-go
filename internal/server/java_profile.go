@@ -188,19 +188,23 @@ func (p *javaProfile) encodeLoginSuccess(login javaLoginSuccess) []byte {
 	var b protocol.Buffer
 	b.UUID(login.UUID)
 	b.String(login.Name)
-	b.VarInt(int32(len(login.Properties)))
-	for _, property := range login.Properties {
-		b.String(property.name)
-		b.String(property.value)
-		b.Bool(property.signature != "")
-		if property.signature != "" {
-			b.String(property.signature)
-		}
-	}
+	writeProfileProperties(&b, login.Properties)
 	if p.loginSessionID {
 		b.UUID(login.SessionID)
 	}
 	return b.Bytes()
+}
+
+func writeProfileProperties(body *protocol.Buffer, properties []profileProperty) {
+	body.VarInt(int32(len(properties)))
+	for _, property := range properties {
+		writeJavaString(body, property.name)
+		writeJavaString(body, property.value)
+		body.Bool(property.signature != nil)
+		if property.signature != nil {
+			writeJavaString(body, *property.signature)
+		}
+	}
 }
 
 // javaJoinGame is detached input for the profile-owned Java packet layout.

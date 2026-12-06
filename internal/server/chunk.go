@@ -499,27 +499,29 @@ const initialChunkBatch = 9
 // batches of 64.
 const maxChunkBatch = 64
 
-// burstBatches is how many batches one acknowledgement buys. Measured on
-// 26.2: a client that acknowledges once and then goes quiet receives
-// exactly ten batches at the rate it asked for - ten chunks after asking
-// for one a tick, twenty after two, thirty after three, ten after a
-// quarter - and then nothing at all, however long it waits. A client that
-// acknowledges every batch never runs the burst out, because each
-// acknowledgement buys ten more.
+// burstBatches is the post-opening limit of batches in flight. The first
+// acknowledgement raises the limit from one to ten, and each subsequent
+// 26.2 acknowledgement releases one occupied slot.
 const burstBatches = 10
 
-// zeroRateInterval is the tick spacing the real server uses after an
-// acknowledgement that asks for a rate of zero. Measured on 26.2: one
-// chunk at the acknowledgement and then one every 5050 ms, which is 101
-// ticks - what a rate of one per `1/rate` ticks comes to when the
-// division by zero is clamped rather than special-cased.
+func clampChunkBatchRate(rate float32) float32 {
+	const minimum = 0.01
+	if rate != rate {
+		return minimum
+	}
+	return max(minimum, min(rate, maxChunkBatch))
+}
+
+// zeroRateInterval is the tick spacing at the 26.2 minimum requested rate
+// of 0.01. A zero-rate wire probe received one chunk immediately and the
+// next 101 ticks later.
 const zeroRateInterval = 101
 
 // chunkRate turns a requested chunks-per-tick rate into the whole number
 // of chunks a batch holds: truncated, and clamped to at least one chunk
 // and at most maxChunkBatch. Measured on 26.2: 25 gives batches of 25,
-// 2.5 gives 2, 0.1 gives 1, 1000 gives 64. A NaN reads as zero, which is
-// what the real server's cast produces, and so becomes 1.
+// 2.5 gives 2, 0.1 gives 1, 1000 gives 64. A NaN uses the minimum rate
+// and therefore also gets a one-chunk batch.
 func chunkRate(rate float32) int {
 	switch {
 	case rate != rate:
@@ -540,7 +542,7 @@ func chunkRate(rate float32) int {
 // for 0.5 and 0.9, 4 for 0.25 and 10 for 0.1.
 func chunkInterval(rate float32) int {
 	switch {
-	case rate != rate, rate <= 0:
+	case rate != rate, rate <= 0.01:
 		return zeroRateInterval
 	case rate >= 1:
 		return 1
@@ -555,21 +557,11 @@ func chunkInterval(rate float32) int {
 
 // pumpChunks sends one chunk batch if the pacing allows it: the opening
 // batch of initialChunkBatch columns while the client has not
-// acknowledged a batch yet, and afterwards one of the ten batches the
-// last acknowledgement bought, at the size and spacing that
-// acknowledgement asked for.
+// acknowledged a batch yet, and afterwards one available batch at the
+// size and spacing requested by the latest acknowledgement.
 //
-// All of it is measured on 26.2. A client that never acknowledges gets
-// the nine-column opening batch and then nothing, for as long as it
-// waits. An acknowledgement arrives with a rate and buys ten batches:
-// `ack(25)` released the remaining 81 columns of a view distance of 3 as
-// 25, 25, 25, 6, and `ack(1)` released exactly ten columns as ten batches
-// of one a tick before falling silent. An acknowledgement that reaches
-// the server before the opening batch has gone out replaces it - the
-// first batch is at the acknowledged rate rather than nine columns - and
-// the batch it buys goes out at once rather than on the next tick, which
-// is where the real server sends the opening batch too: about twelve
-// milliseconds after the join burst.
+// Protocol 776 accrues fractional quota on connection ticks. Each batch
+// consumes the number of columns it actually queues and one in-flight slot.
 func (s *Server) pumpChunks(sess *Session) error {
 	sess.chunkPumpMu.Lock()
 	defer sess.chunkPumpMu.Unlock()
@@ -580,6 +572,10 @@ func (s *Server) pumpChunks(sess *Session) error {
 	}
 	size := 0
 	switch {
+	case sess.desiredChunkRate > 0:
+		if sess.burst > 0 && sess.cool <= 0 {
+			size = int(sess.chunkQuota)
+		}
 	case sess.rate > 0:
 		if sess.burst > 0 && sess.cool <= 0 {
 			size = sess.rate
@@ -654,7 +650,11 @@ func (s *Server) pumpChunks(sess *Session) error {
 		sess.sent[key] = true
 	}
 	sess.opened = true
-	if sess.rate > 0 && sess.burst > 0 {
+	if sess.desiredChunkRate > 0 {
+		sess.chunkQuota -= float32(len(batch))
+		sess.burst--
+		sess.cool = 1
+	} else if sess.rate > 0 && sess.burst > 0 {
 		sess.burst--
 		sess.cool = sess.interval
 	}
@@ -734,12 +734,19 @@ func (s *Server) evalChunkPairs(sess *Session, keys [][2]int) {
 // acknowledges once and goes quiet gets that acknowledgement's ten
 // batches and no more.
 func (s *Server) chunkTickStep() {
+	s.tickChunkConnections(false)
+}
+
+func (s *Server) tickChunkConnections(frozen bool) {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		if sess.state.Load() != StatePlay || (frozen && sess.ver.Protocol != ProtocolVersion) {
 			return true
 		}
 		sess.sentMu.Lock()
+		if rate := sess.desiredChunkRate; rate > 0 && sess.burst > 0 {
+			sess.chunkQuota = min(sess.chunkQuota+rate, max(1, rate))
+		}
 		if sess.cool > 0 {
 			sess.cool--
 		}
@@ -762,7 +769,7 @@ func chunkCenterAt(x, z float64) (int, int) {
 // What goes out on the wire is up to pumpChunks: the opening batch, or
 // whatever the client's last acknowledgement allows.
 func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
-	radius := sess.viewRadius(s.ViewDistance)
+	radius := sess.viewRadius(s.currentViewDistance())
 	if sess.spawned.Load() {
 		return s.stageLiveWindowOwned(sess, ccx, ccz, radius)
 	}

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -328,25 +330,6 @@ func TestMovementParity(t *testing.T) {
 	}
 }
 
-// sendFullChat writes a 776-shape chat packet: message, timestamp,
-// salt, no signature, zero message count, empty 20-bit acknowledge
-// set, zero checksum. Matches the vanilla protocol docs for Chat
-// Message (serverbound).
-func sendFullChat(t *testing.T, pw *protocol.Writer, id int32, text string) {
-	t.Helper()
-	var b protocol.Buffer
-	b.String(text)
-	b.Long(1)              // timestamp (ms since epoch)
-	b.Long(0)              // salt
-	b.Bool(false)          // signature: absent
-	b.VarInt(0)            // message count: no signed messages seen
-	b.Raw(make([]byte, 3)) // acknowledged Fixed BitSet (20)
-	b.Byte(0)              // checksum
-	if err := pw.WritePacket(id, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func drainToJoin(t *testing.T, tag string, pr *protocol.Reader) {
 	t.Helper()
 	for i := 0; i < 400; i++ {
@@ -362,9 +345,7 @@ func drainToJoin(t *testing.T, tag string, pr *protocol.Reader) {
 }
 
 // TestChatParity connects a chatter and a listener to each server and
-// requires the listener to receive the message bytes. This proves
-// delivery behavior without pinning packet IDs: mc-go relays via
-// System Chat, vanilla via signed Player Chat (see chat.go).
+// requires the listener to receive the text in a Player Chat packet.
 func TestChatParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
@@ -380,7 +361,9 @@ func TestChatParity(t *testing.T) {
 			defer cb.Close()
 			drainToJoin(t, tc.tag+"-b", prb)
 			const marker = "blackbox-hello-42"
-			sendFullChat(t, pwa, server.IDPlayChatMessageSB, marker)
+			if err := pwa.WritePacket(server.IDPlayChatMessageSB, unsignedChatBody(marker)); err != nil {
+				t.Fatal(err)
+			}
 			_ = cb.SetDeadline(time.Now().Add(6 * time.Second))
 			for {
 				p, err := prb.ReadPacket()
@@ -392,8 +375,9 @@ func TestChatParity(t *testing.T) {
 				}
 				if bytes.Contains(p.Data, []byte(marker)) {
 					if p.ID != server.IDPlayPlayerChatCB {
-						t.Errorf("%s chat delivered as %#x, want player chat %#x", tc.tag, p.ID, server.IDPlayPlayerChatCB)
+						t.Fatalf("%s chat delivered as %#x, want player chat %#x", tc.tag, p.ID, server.IDPlayPlayerChatCB)
 					}
+					assertUnsignedPlayerChat(t, p.Data, "Chatter", marker)
 					t.Logf("%s chat delivered as %#x (%d bytes)", tc.tag, p.ID, len(p.Data))
 					return
 				}
@@ -503,5 +487,151 @@ func TestParallelStatus(t *testing.T) {
 				t.Fatalf("%s: parallel status failed: %v", addr, err)
 			}
 		}
+	}
+}
+
+func TestFinishConfigurationAcknowledgedBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigAckWire")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendKnownPacks(t, writer, "99.9-test")
+			receiveFinishConfiguration(t, reader)
+			if err := writer.WritePacket(server.IDConfigFinishAck, []byte{0}); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close before play, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func receiveFinishConfiguration(t *testing.T, reader *protocol.Reader) {
+	t.Helper()
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for Finish Configuration: %v", err)
+		}
+		if packet.ID == server.IDConfigFinish {
+			return
+		}
+	}
+}
+
+func TestFinishConfigurationTimeoutParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "ConfigDeadline")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendKnownPacks(t, writer, "99.9-test")
+			receiveFinishConfiguration(t, reader)
+			start := time.Now()
+			if err := conn.SetDeadline(start.Add(22 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(8 * time.Second)
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, false)
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+				t.Fatalf("want connection close while waiting for the final acknowledgment, got %#x, %v", packet.ID, err)
+			}
+			if elapsed := time.Since(start); elapsed < 12*time.Second {
+				t.Fatalf("connection closed too early after %v", elapsed)
+			}
+		})
+	}
+}
+
+func TestHandshakeBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name, host         string
+				trailing, accepted bool
+			}{
+				{name: "maximum host length", host: strings.Repeat("a", 255), accepted: true},
+				{name: "maximum UTF-16 host length", host: strings.Repeat("😀", 127) + "a", accepted: true},
+				{name: "oversized host", host: strings.Repeat("a", 256)},
+				{name: "oversized UTF-16 host", host: strings.Repeat("😀", 128)},
+				{name: "trailing bytes", host: "localhost", trailing: true},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					conn, reader, _ := client(t, target.address)
+					defer conn.Close()
+					var body protocol.Buffer
+					body.VarInt(server.ProtocolVersion)
+					body.String(scenario.host)
+					body.UShort(25565)
+					body.VarInt(server.NextStatus)
+					if scenario.trailing {
+						body.Byte(0)
+					}
+					var frames bytes.Buffer
+					writer := protocol.NewWriter(&frames)
+					if err := writer.WritePacket(server.IDHandshake, body.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					// A valid status request supplies a response only if the
+					// handshake advanced the connection to the status state.
+					if err := writer.WritePacket(server.IDStatusRequest, nil); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := conn.Write(frames.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					packet, err := reader.ReadPacket()
+					if scenario.accepted {
+						if err != nil || packet.ID != server.IDStatusResponse {
+							t.Fatalf("want status response, got packet %#x, %v", packet.ID, err)
+						}
+					} else if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("want connection close before status, got packet %#x, %v", packet.ID, err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func sendFullChat(t *testing.T, pw *protocol.Writer, id int32, text string) {
+	t.Helper()
+	var b protocol.Buffer
+	b.String(text)
+	b.Long(1)              // timestamp (ms since epoch)
+	b.Long(0)              // salt
+	b.Bool(false)          // signature: absent
+	b.VarInt(0)            // message count: no signed messages seen
+	b.Raw(make([]byte, 3)) // acknowledged Fixed BitSet (20)
+	b.Byte(0)              // checksum
+	if err := pw.WritePacket(id, b.Bytes()); err != nil {
+		t.Fatal(err)
 	}
 }

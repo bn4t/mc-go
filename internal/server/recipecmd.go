@@ -198,6 +198,9 @@ func (sess *Session) lockRecipe(idx int) bool {
 		return false
 	}
 	delete(sess.unlockedRecipes, idx)
+	if sess.ver.Protocol == ProtocolVersion {
+		delete(sess.seenRecipes, int32(idx))
+	}
 	return true
 }
 

@@ -3,6 +3,7 @@ package server
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"strings"
 	"sync"
 
@@ -587,11 +588,10 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	// RandomizableContainer.unpackLootTable: an armed table fills the
 	// container as its menu opens.
 	s.unpackBlockContainerLoot(sess.dimension(), pos, c.slots, &c.lootTable, &c.lootSeed, sess)
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	w := &openWindow{id: id, pos: pos, dim: sess.dimension(), container: c, kind: c.spec.menu}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	if w.kind == menuLectern {
 		// The first full lectern update carries the first menu state.
 		sess.windowState = 1
@@ -643,6 +643,14 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 		sel := c.loomSel
 		w.dim.containers.mu.Unlock()
 		s.sendContainerProperty(sess, id, 0, sel)
+	}
+	if c.spec.menu == menuStonecutter {
+		// A new stonecutter's selection data slot starts at zero. The
+		// first input change resets it to -1 when the recipe list is built.
+		w.dim.containers.mu.Lock()
+		c.stoneSel = 0
+		w.dim.containers.mu.Unlock()
+		s.sendContainerProperty(sess, id, 0, 0)
 	}
 	if c.spec.crafter {
 		// sendAllDataToRemote on open: properties 0-8 are the slot
@@ -718,7 +726,7 @@ func (s *Server) sendContainerProperty(sess *Session, window int32, prop int16, 
 // (quick move), 2 (hotbar swap), and 4 (throw) for a generic container
 // menu. Result slots are take-only; a click on one runs the menu's
 // specialized action, and everything else behaves like storage.
-func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32) {
+func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, predictsEmptyCursor bool) {
 	if slot < 0 || int(slot) >= w.menuSize() {
 		return
 	}
@@ -833,7 +841,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.menuStack(int(slot)), button); ok {
+		if out, ok := creativeClone(sess, cur, sess.menuStack(int(slot)), button); ok {
 			s.setCarriedLocked(sess, out)
 			touched = append(touched, int(slot))
 			break
@@ -938,7 +946,11 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			s.cartographySync(sess, w, &touched)
 		}
 	}
-	s.syncContainerMenuSlots(sess, w, touched)
+	s.sendContainerMenuSlots(sess, w, touched)
+	cursor := sess.carriedBuffer()
+	if !predictsEmptyCursor || !cursor.Empty() {
+		_ = s.sendCarriedItem(sess, cursor)
+	}
 	if c.spec.brew {
 		for i := brewPotionFirst; i <= brewPotionLast; i++ {
 			old := brewTaken[i]
@@ -1256,10 +1268,20 @@ func (s *Server) dropFromMenu(sess *Session, it ItemStack) {
 // syncContainerMenuSlots sends Container Slot updates for touched menu
 // slots and the cursor.
 func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
+	s.sendContainerMenuSlots(sess, w, touched)
+	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
+}
+
+func (s *Server) sendContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
 	// The window state only advances when a state-bearing packet
 	// actually goes out: a no-op click (touched empty, e.g. a take on
 	// an already-empty result slot) emits nothing, and a silent bump
 	// would desync the client's state echo on the next click.
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
+	if currentProtocol && len(touched) > 1 {
+		touched = slices.Clone(touched)
+		slices.Sort(touched)
+	}
 	seen := map[int]bool{}
 	var state int32
 	bumped := false
@@ -1268,13 +1290,14 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 			continue
 		}
 		seen[slot] = true
-		if !bumped {
-			// One increment per broadcast batch, shared by every slot
-			// update in it (vanilla's incrementStateId inside
-			// broadcastChanges).
+		if !bumped || currentProtocol {
 			bumped = true
 			sess.windowMu.Lock()
 			sess.windowState++
+			if currentProtocol {
+				// Each 26.2 slot update consumes a 15-bit state ID.
+				sess.windowState &= 32767
+			}
 			state = sess.windowState
 			sess.windowMu.Unlock()
 		}
@@ -1285,7 +1308,6 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 		sess.writeSlot(&b, sess.menuStack(slot))
 		_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
 	}
-	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
 }
 
 // handleContainerClickPacket parses and applies a click on a generic
@@ -1325,6 +1347,7 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if _, ok := sess.readChangedSlots(r); !ok {
 		return
 	}
+	cursorOffset := len(p.Data) - r.Remaining()
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 { // carried item
 		return
 	}
@@ -1343,7 +1366,8 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		s.handleAnvilClick(sess, w, w.container, slot, button, mode)
 		return
 	}
-	s.handleContainerClick(sess, w, w.container, slot, button, mode)
+	predictsEmptyCursor := sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && p.Data[cursorOffset] == 0
+	s.handleContainerClick(sess, w, w.container, slot, button, mode, predictsEmptyCursor)
 }
 
 // openBlockMenu opens the menu a clicked block owns, reporting whether

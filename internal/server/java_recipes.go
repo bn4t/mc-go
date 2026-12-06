@@ -93,6 +93,34 @@ func (p *javaProfile) recipeCanonicalIndex(display int32) (int, bool) {
 	}
 	return 0, false
 }
+
+// ghostRecipeDisplay extracts the display already sent in the recipe book,
+// omitting the display ID and the book-only metadata.
+func (p *javaProfile) ghostRecipeDisplay(canonical int, id int32) []byte {
+	var entry []byte
+	if p.version.Protocol == 775 {
+		a, err := load775RecipeAssets()
+		if err != nil {
+			return nil
+		}
+		entry = a.entries[id]
+	} else {
+		var b protocol.Buffer
+		recipeEntry(&b, canonical, 0)
+		entry = b.Bytes()
+	}
+	r := &recipeBodyReader{r: protocol.NewPacketReader(entry)}
+	if r.vi() != id {
+		return nil
+	}
+	start := len(entry) - r.r.Remaining()
+	r.display()
+	if r.err != nil {
+		return nil
+	}
+	return entry[start : len(entry)-r.r.Remaining()]
+}
+
 func recipeEntryForSession(sess *Session, b *protocol.Buffer, index int, flags byte) int {
 	p, err := sess.javaProfile()
 	if err != nil {

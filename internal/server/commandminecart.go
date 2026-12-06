@@ -137,15 +137,15 @@ func (s *Server) commandMinecartLoadTag(e *Entity, tag *snbtTag) {
 func (s *Server) handleSetCommandMinecart(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
-		return
+	var command string
+	var tracking bool
+	if err == nil {
+		command, err = readPlayString(r, sess.ver.Protocol)
 	}
-	command, err := r.String()
-	if err != nil {
-		return
+	if err == nil {
+		tracking, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	tracking, err := r.Bool()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetCommandMinecartPacket", err, r.Remaining()) {
 		return
 	}
 	if sess.mode() != GameModeCreative || sess.opLevel() < 2 {

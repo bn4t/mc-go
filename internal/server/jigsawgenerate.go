@@ -65,15 +65,16 @@ func (s *Server) jigsawRuntimeData() worldgen.Data {
 func (s *Server) handleJigsawGenerate(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	x, y, z, err := r.Position()
-	if err != nil {
-		return
+	var depth int32
+	var keep bool
+	if err == nil {
+		depth, err = r.VarInt()
 	}
-	depth, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		keep, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	keep, err := r.Bool()
-	if err != nil || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundJigsawGeneratePacket", err, r.Remaining()) ||
+		sess.mode() != GameModeCreative || sess.opLevel() < 2 {
 		return
 	}
 	d := sess.dimension()

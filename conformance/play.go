@@ -37,9 +37,9 @@ type PlayClient struct {
 }
 
 // OpenPlay establishes an offline session and waits for the initial player
-// attribute sync, a measured marker after the initial chunk burst. Timeout
-// bounds the entire join, not each individual packet. Caller context also owns
-// the returned connection's lifetime; Close releases it explicitly.
+// attributes and opening chunk batch. Timeout bounds the entire join.
+// Caller context also owns the returned connection's lifetime. Close
+// releases it explicitly.
 func OpenPlay(ctx context.Context, c Config) (client *PlayClient, err error) {
 	c = normalizeConfig(c)
 	if len(c.Capabilities) == 0 {
@@ -104,7 +104,8 @@ func OpenPlay(ctx context.Context, c Config) (client *PlayClient, err error) {
 	if captureErr != nil {
 		return client, captureErr
 	}
-	for {
+	attributes, openingBatch := false, false
+	for !attributes || !openingBatch {
 		p, e := client.ReadPacket(joinCtx)
 		if e != nil {
 			return client, fmt.Errorf("play readiness: %w", e)
@@ -114,15 +115,23 @@ func OpenPlay(ctx context.Context, c Config) (client *PlayClient, err error) {
 			return client, errors.New("initial packet capture exceeds configured byte limit")
 		}
 		client.initial = append(client.initial, p)
-		if p.ID == 0x83 {
+		switch p.ID {
+		case 0x83:
 			r := bytes.NewReader(p.Data)
 			id, e := readInt(r)
 			if e != nil {
 				return client, e
 			}
 			if id == client.EntityID {
-				break
+				attributes = true
 			}
+		case 0x0b:
+			f := bodyFields(p.Data)
+			count := f.nonnegative()
+			if err := f.complete(); err != nil {
+				return client, fmt.Errorf("opening chunk batch: %w", err)
+			}
+			openingBatch = openingBatch || count > 0
 		}
 	}
 	if err = client.SendPacket(0x2c, nil); err != nil {

@@ -32,5 +32,6 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 		return base
 	}
 	patch.ID, patch.Count = base.ID, base.Count
+	patch.normalizeSwingAnimation()
 	return patch
 }

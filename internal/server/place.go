@@ -131,6 +131,9 @@ func (s *Server) sendBuildTooHigh(sess *Session, d *dimension) {
 // handleHeld tracks the selected hotbar slot (0-8); anything else is
 // ignored without touching state.
 func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundSetCarriedItemPacket", 2) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.Short()
 	if err != nil || slot < 0 || slot > 8 {
@@ -156,7 +159,8 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 // Measured776 empty sibling lists disconnect creative players even for slot0;
 // tested invalid colors also disconnect, while survival ignores both packets.
 func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
-	if sess.mode() != GameModeCreative {
+	native := sess.ver.Protocol == ProtocolVersion
+	if !native && sess.mode() != GameModeCreative {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
@@ -164,17 +168,34 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	profile, err := sess.javaProfile()
+	validSlot := slot >= 1 && slot < slotCount
+	profile, profileErr := sess.javaProfile()
+	if profileErr != nil {
+		return
+	}
+	var stack ItemStack
+	if native {
+		var projected protocol.Buffer
+		if err == nil {
+			projected, err = profile.projectCreativeStack(r)
+		}
+		if errors.Is(err, errUnmodeledSlotComponent) ||
+			!s.checkDecodedPlayBody(sess, p, "ServerboundSetCreativeModeSlotPacket", err, r.Remaining()) ||
+			(!validSlot && slot >= 0) || sess.mode() != GameModeCreative {
+			return
+		}
+		canonical := protocol.NewPacketReader(projected.Bytes())
+		stack, err = readCanonicalSlot(canonical, 0)
+		if canonical.Remaining() != 0 {
+			return
+		}
+	} else {
+		stack, err = profile.readUntrustedSlot(r)
+		if r.Remaining() != 0 {
+			return
+		}
+	}
 	if err != nil {
-		return
-	}
-	stack, err := profile.readUntrustedSlot(r)
-	var malformedName *componentFailure
-	if errors.As(err, &malformedName) {
-		s.disconnectPacketDecode(sess, "set_creative_mode_slot")
-		return
-	}
-	if err != nil || r.Remaining() != 0 {
 		return
 	}
 	if slot == 0 || slot >= slotCount {
@@ -213,16 +234,16 @@ func (s *Server) dropCreativeStack(sess *Session, stack ItemStack) {
 // placeReachM mirrors the dig-side reach: eye to target-center.
 const placeReachM = 6.5
 
-// handleUseItem places the held block against the clicked face in
-// creative mode: hand, BlockPos, face, 3 cursor floats, inside-block,
-// then a version-varying tail whose LAST varint is the prediction
-// sequence (a Bool border-hit flag, when present, harmlessly decodes
-// as a one-byte varint first). Denials still ack the sequence so the
-// client retires its prediction instead of desyncing.
+// handleUseItem applies a block-targeted use after decoding the hit result
+// and its prediction sequence. Valid requests after admission acknowledge
+// the client's prediction even when the action is denied.
 func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundUseItemOnPacket"
+	native := sess.ver.Protocol == ProtocolVersion
 	r := protocol.NewPacketReader(p.Data)
 	hand, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	if s.rejectInvalidItemHand(sess, hand, "use_item_on") {
@@ -237,31 +258,50 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 
 	x, y, z, err := r.Position()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	face, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
+		return
+	}
+	if native && (face < 0 || face >= 6) {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 		return
 	}
 	var cursor [3]float64
 	for i := 0; i < 3; i++ {
 		f, err := r.Float()
-		if err != nil { // cursor
+		if err != nil {
+			s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 			return
 		}
 		cursor[i] = float64(f)
 	}
-	inside, err := r.Bool()
+	inside, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	seq := int32(-1)
-	for r.Remaining() > 0 {
-		v, err := r.VarInt()
-		if err != nil {
-			break
+	if native {
+		_, borderErr := readPlayBool(r, sess.ver.Protocol)
+		seq, err = r.VarInt()
+		if !s.checkDecodedPlayBody(sess, p, packetType, errors.Join(borderErr, err), r.Remaining()) || seq < 0 {
+			return
 		}
-		seq = v
+	} else {
+		for r.Remaining() > 0 {
+			value, err := r.VarInt()
+			if err != nil {
+				break
+			}
+			seq = value
+		}
+	}
+	if !sess.interactionsOpen(s.TickCount()) {
+		return
 	}
 	acked := false
 	var dispatched bool
@@ -607,6 +647,14 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 			s.storePlayerHeadSound(d, target, held.NoteBlockSound, held.NoteBlockSound != "")
 		}
 		s.placedByOtherHalf(sess, d, target, blk)
+		if spec, ok := signSpecOf(blk); ok && spec.name == held.BlockEntityData.Type {
+			if data := held.BlockEntityData.compound(); data != nil {
+				data["id"] = spec.name
+				data["x"], data["y"], data["z"] = int32(target.X), int32(target.Y), int32(target.Z)
+				s.restoreBlockEntity(d, data)
+				s.queueBlockEntityDirty(d, target)
+			}
+		}
 	}
 	// The place sound reaches everyone but the placer, whose client
 	// plays it itself: SoundType volume (v+1)/2, pitch * 0.8.

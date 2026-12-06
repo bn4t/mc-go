@@ -327,7 +327,7 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 		// required.
 		var riderTpAt time.Time
 		for _, e := range riderEv {
-			if e.kind != "absolute" || e.at.After(mountAt.Add(-500 * time.Millisecond)) {
+			if e.kind != "absolute" || e.at.After(mountAt.Add(-500*time.Millisecond)) {
 				continue
 			}
 			x, y, z, _ := ftAbsolutePos(e.raw)

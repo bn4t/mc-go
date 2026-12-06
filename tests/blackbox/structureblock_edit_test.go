@@ -8,6 +8,7 @@ import (
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 func writeStructureEditBB(t *testing.T, w *protocol.Writer, pos [3]int32, action, mode int32, name string, offset, size [3]byte, mirror, rotation int32, data string, integrity float32, seed int64, flags byte) {
@@ -43,7 +44,7 @@ func TestStructureBlockEditorParity(t *testing.T) {
 			defer c.Close()
 			drainToJoinBlackbox(t, tc.tag, pr)
 			awaitPlayReadyBlackbox(t, tc.tag, c, pr, pw)
-			sink := newChatSinkTP(pr, pw)
+			sink := newChatSinkResolvedTP(pr, pw)
 			counter := 0
 			barrier := func() []string {
 				marker := fmt.Sprintf("STRUCTURE_DONE_%d", counter)
@@ -55,7 +56,7 @@ func TestStructureBlockEditorParity(t *testing.T) {
 				marker := fmt.Sprintf("STRUCTURE_PASS_%d", counter)
 				sendCommand(t, pw, "execute "+condition+" run say "+marker)
 				if !structureSaidBB(barrier(), marker) {
-					t.Errorf("failed%s", condition)
+					t.Errorf("failed %s", condition)
 				}
 			}
 			feedback := func(key string) {
@@ -71,6 +72,7 @@ func TestStructureBlockEditorParity(t *testing.T) {
 				t.Errorf("missing %s", key)
 			}
 			sendCommand(t, pw, "tick freeze")
+			sendCommand(t, pw, "tp @s 2.5 -60 2.5")
 			sendCommand(t, pw, "setblock 4 -60 4 minecraft:structure_block[mode=save]")
 			barrier()
 			check(`if data block 4 -60 4 {name:"",author:"",metadata:"",posX:0,posY:1,posZ:0,sizeX:0,sizeY:0,sizeZ:0,rotation:"NONE",mirror:"NONE",mode:"SAVE",ignoreEntities:1b,strict:0b,powered:0b,showair:0b,showboundingbox:1b,integrity:1.0f,seed:0L}`)
@@ -107,12 +109,37 @@ func TestStructureBlockEditorParity(t *testing.T) {
 			barrier()
 			check(`if data block 4 -60 4 {name:"minecraft:native",posX:48,posY:-48,sizeX:48,sizeY:0,mode:"LOAD",integrity:2.0f}`)
 			check(`if block 4 -60 4 minecraft:structure_block[mode=load]`)
-			sendCommand(t, pw, "tp @s 2.5 -60 2.5")
 			sendCommand(t, pw, "setblock 1 -61 1 minecraft:stone")
+			sendCommand(t, pw, "setblock 1 -60 1 minecraft:air")
 			sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:structure_block")
 			barrier()
+			check(`if data entity @s {SelectedItem:{id:"minecraft:structure_block"}}`)
 			sendUseItemOn(t, pw, 1, -61, 1, 1, 1)
-			barrier()
+			prefix := fmt.Sprintf("%#x:", server.IDPlayBlockUpdateCB)
+			deadline := time.Now().Add(10 * time.Second)
+			placed := false
+			for !placed && time.Now().Before(deadline) {
+				for _, line := range sink.take() {
+					body, ok := strings.CutPrefix(line, prefix)
+					if !ok {
+						continue
+					}
+					r := protocol.NewPacketReader([]byte(body))
+					x, y, z, posErr := r.Position()
+					state, stateErr := r.VarInt()
+					name, _ := world.StateOwner(world.Block(state))
+					if posErr == nil && stateErr == nil && x == 1 && y == -60 && z == 1 && name == "structure_block" {
+						placed = true
+						break
+					}
+				}
+				if !placed {
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
+			if !placed {
+				t.Fatalf("missing structure block placement update: %s", sink.health())
+			}
 			check(`if data block 1 -60 1 {author:"StructureEditor"}`)
 
 		})

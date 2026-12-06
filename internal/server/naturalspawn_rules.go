@@ -24,7 +24,8 @@ func below(p world.Pos) world.Pos { return world.Pos{X: p.X, Y: p.Y - 1, Z: p.Z}
 // insideBorder is WorldBorder.isWithinBounds(pos).
 func (s *Server) insideBorder(d *dimension, p world.Pos) bool {
 	b := s.borderFor(d.name)
-	h := b.size / 2
+	width := b.size
+	h := width / 2
 	x, z := float64(p.X), float64(p.Z)
 	return x >= b.centerX-h && x+1 <= b.centerX+h && z >= b.centerZ-h && z+1 <= b.centerZ+h
 }

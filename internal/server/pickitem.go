@@ -1,16 +1,62 @@
 package server
 
-// pickItem selects an existing identical plain stack, moves a main-inventory
+import "mc-go/internal/world"
+
+func (sess *Session) canPickBlock(pos world.Pos) bool {
+	if sess.ver.Protocol == ProtocolVersion {
+		return withinPlayerBlockInteractionRange(sess, pos, 1)
+	}
+	return withinReach(sess, pos, reachSurvival+1)
+}
+
+func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
+	if spec, ok := signSpecOf(block); ok {
+		text, _ := s.signAt(d, pos)
+		stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
+		return
+	}
+	var contents [shulkerSlots]ItemStack
+	name, _ := world.StateOwner(block)
+	switch {
+	case isChestBlock(block):
+		d.chests.mu.Lock()
+		if chest := d.chests.chests[pos]; chest != nil {
+			copy(contents[:], chest.slots[:])
+		}
+		d.chests.mu.Unlock()
+	case isShulkerBoxBlock(block) || name == "minecraft:barrel":
+		d.containers.mu.Lock()
+		if container := d.containers.containers[pos]; container != nil {
+			copy(contents[:], container.slots)
+		}
+		d.containers.mu.Unlock()
+	default:
+		return
+	}
+	stack.Name = d.beNames[pos]
+	for _, item := range contents {
+		if !item.Empty() {
+			stack.Contents = &contents
+			break
+		}
+	}
+}
+
+// pickItem selects a plain item of the given type.
+func (sess *Session) pickItem(itemID int32) {
+	sess.pickStack(ItemStack{ID: itemID, Count: 1})
+}
+
+// pickStack selects an existing identical stack, moves a main-inventory
 // stack to a suitable hotbar slot, or creates it for creative players. Measured
 // on 26.2 ServerGamePacketListenerImpl.tryPickItem and Inventory's pick helpers:
 // selection searches hotbar before main inventory, empty hotbar slots wrap from
 // the current selection, then unenchanted slots are preferred. The cursor is
 // independent of this operation.
-func (sess *Session) pickItem(itemID int32) {
-	if itemID == 0 {
+func (sess *Session) pickStack(target ItemStack) {
+	if target.Empty() {
 		return
 	}
-	target := ItemStack{ID: itemID, Count: 1}
 	sess.invMu.Lock()
 	selected := sess.held.Load()
 	found := int16(-1)
@@ -72,6 +118,9 @@ func (sess *Session) pickItem(itemID int32) {
 	// Stable player-window order keeps the updates deterministic.
 	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
 		if it, ok := changed[slot]; ok {
+			if sess.ver.Protocol == ProtocolVersion {
+				sess.invState.Add(1)
+			}
 			_ = sess.server.sendContainerSlot(sess, slot, it)
 		}
 	}

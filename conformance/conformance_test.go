@@ -100,6 +100,7 @@ func reply(c net.Conn, id byte, p []byte, compression int) {
 
 type behavior struct {
 	play          bool
+	earlyAttrs    bool
 	messages      chan []byte
 	capturedLogin []byte
 	capturedJoin  []byte
@@ -366,9 +367,14 @@ func serve(c net.Conn, b behavior) {
 	if b.play {
 		sync := append([]byte{7}, make([]byte, 60)...)
 		reply(c, 0x48, sync, b.compression)
-		reply(c, 0x0b, []byte{0}, b.compression)
 		reply(c, 0x2c, []byte{1, 2, 3, 4, 5, 6, 7, 8}, b.compression)
-		reply(c, 0x83, []byte{42, 0}, b.compression)
+		if b.earlyAttrs {
+			reply(c, 0x83, []byte{42, 0}, b.compression)
+		}
+		reply(c, 0x0b, []byte{1}, b.compression)
+		if !b.earlyAttrs {
+			reply(c, 0x83, []byte{42, 0}, b.compression)
+		}
 		for {
 			frame, err := receive(c, b.compression >= 0)
 			if err != nil {
@@ -605,7 +611,7 @@ func TestOpenPlayIndependentClientServicesControlAndKeepsCaptures(t *testing.T) 
 	for _, protocol := range []int32{775, 776} {
 		t.Run(fmt.Sprint(protocol), func(t *testing.T) {
 			messages := make(chan []byte, 16)
-			addr := endpoint(t, behavior{protocol: protocol, compression: 0, play: true, messages: messages})
+			addr := endpoint(t, behavior{protocol: protocol, compression: 0, play: true, earlyAttrs: protocol == 776, messages: messages})
 			c := config(addr)
 			c.Protocol = protocol
 			c.Timeout = time.Second

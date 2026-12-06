@@ -55,10 +55,15 @@ func TestAnvilEnchantmentParity(t *testing.T) {
 		if !d.xpSeen || d.xpLevel != 100 {
 			t.Fatalf("%s: setup XP packet not observed", name)
 		}
-		d.click("left", 30, 0, 0, false, false)
-		d.click("left-in", 0, 0, 0, false, false)
-		d.click("right", 31, 0, 0, false, false)
-		d.click("right-in", 1, 0, 0, false, false)
+		left, right := d.snap.menu[30], d.snap.menu[31]
+		d.click("left", 30, 0, 0, false, false, 30)
+		d.awaitSnapshot("left pickup", func(s clickSnap) bool { return s.carried == left })
+		d.click("left-in", 0, 0, 0, false, false, 0)
+		d.awaitSnapshot("left input", func(s clickSnap) bool { return s.menu[0] == left })
+		d.click("right", 31, 0, 0, false, false, 31)
+		d.awaitSnapshot("right pickup", func(s clickSnap) bool { return s.carried == right })
+		d.click("right-in", 1, 0, 0, false, false, 1)
+		d.awaitSnapshot("right input", func(s clickSnap) bool { return s.menu[1] == right })
 		result := []anvilSnap{snapAnvil(d)}
 		t.Logf("%s %s cost=%d output=%s", name, tc.tag, d.cost, d.snap.menu[2])
 		d.click("take", 2, 0, 0, false, false)

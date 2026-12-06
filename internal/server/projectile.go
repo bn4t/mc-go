@@ -292,7 +292,7 @@ func (s *Server) chunkTicketed(dim string, x, z float64) bool {
 		}
 		sawEligible = true
 		px, _, pz, _, _, _ := p.Pos()
-		radius := p.viewRadius(s.ViewDistance) + 1
+		radius := p.viewRadius(s.currentViewDistance()) + 1
 		dx := math.Abs(float64(ecx - int(math.Floor(px/16))))
 		dz := math.Abs(float64(ecz - int(math.Floor(pz/16))))
 		if int(math.Max(dx, dz)) <= radius {
@@ -665,7 +665,8 @@ func (s *Server) arrowTickStep() {
 		// −0.1 with the usual 170-190° facing spin.
 		if sticks {
 			if b := s.borderFor(e.Dim); b != nil {
-				half := b.size / 2
+				width := b.size
+				half := width / 2
 				if e.X < b.centerX-half || e.X > b.centerX+half ||
 					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
 					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))
@@ -682,7 +683,8 @@ func (s *Server) arrowTickStep() {
 			// and the border clip is a BLOCK hit: the charge/ball runs
 			// its onHitBlock impact at the face and despawns.
 			if b := s.borderFor(e.Dim); b != nil {
-				half := b.size / 2
+				width := b.size
+				half := width / 2
 				if e.X < b.centerX-half || e.X > b.centerX+half ||
 					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
 					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))
@@ -1309,6 +1311,9 @@ func (s *Server) projectileCollide(e *Entity, ox, oy, oz float64, flat float32, 
 					}
 					if e.FireTicks > 0 && sess.fireTicks < 100 {
 						sess.fireTicks = 100 // doPostHurtEffects' 5s ignite
+					}
+					if typeName == "arrow" && !e.Silent && shooter.ver.Protocol == ProtocolVersion {
+						_ = s.sendGameEvent(shooter, 6, 0)
 					}
 				}
 			} else {

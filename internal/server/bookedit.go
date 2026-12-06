@@ -1,10 +1,12 @@
 package server
 
 import (
+	"fmt"
+	"unicode/utf8"
+
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
-	"unicode/utf8"
 )
 
 // applyBookEdit implements the measured26.2 edit-book state transition.
@@ -73,36 +75,47 @@ func validBookText(text string, maxUnits int) bool {
 }
 func (s *Server) handleBookEditPacket(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	slot, err := r.VarInt()
-	if err != nil {
-		return
-	}
-	count, err := r.VarInt()
-	if err != nil || count < 0 || count > 100 {
-		return
-	}
-	pages := make([]string, 0, count)
-	for range count {
-		page, err := r.String()
-		if err != nil || !validBookText(page, 1024) {
-			return
-		}
-		pages = append(pages, page)
-	}
-	signed, err := r.Bool()
-	if err != nil {
-		return
-	}
-	var title *string
-	if signed {
-		text, err := r.String()
-		if err != nil || !validBookText(text, 32) {
-			return
-		}
-		title = &text
-	}
-	if r.Remaining() != 0 {
+	slot, pages, title, err := decodeBookEdit(r, sess.ver.Protocol)
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundEditBookPacket", err, r.Remaining()) || r.Remaining() != 0 {
 		return
 	}
 	s.applyBookEdit(sess, slot, pages, title)
+}
+
+func decodeBookEdit(r *protocol.PacketReader, version int32) (int32, []string, *string, error) {
+	slot, err := r.VarInt()
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	count, err := r.VarInt()
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	if count < 0 || count > 100 {
+		return 0, nil, nil, fmt.Errorf("invalid edit-book page count %d", count)
+	}
+	readText := func(limit int32) (string, error) {
+		if version == ProtocolVersion {
+			return readJavaString(r, limit)
+		}
+		text, err := r.String()
+		if err == nil && !validBookText(text, int(limit)) {
+			err = protocol.ErrStringTooLong
+		}
+		return text, err
+	}
+	pages := make([]string, 0, count)
+	for range count {
+		page, err := readText(1024)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		pages = append(pages, page)
+	}
+	signed, err := readPlayBool(r, version)
+	if err != nil || !signed {
+		return slot, pages, nil, err
+	}
+	title, err := readText(32)
+	return slot, pages, &title, err
 }

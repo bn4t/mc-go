@@ -14,6 +14,8 @@ import (
 type playReconfiguration struct {
 	saved         playerPersist
 	mu            sync.Mutex
+	automatic     bool
+	resetChat     bool
 	returning     bool
 	closed        bool
 	cookieRequest *javaCookieRequest
@@ -39,6 +41,18 @@ func malformedConfigurationAcknowledgmentReason(extra int) string {
 // Start Configuration on the existing connection. The peer's acknowledgment
 // completes the protocol switch.
 func (s *Server) BeginJavaReconfiguration(name string) bool {
+	return s.beginJavaReconfiguration(name, false, false)
+}
+
+func (s *Server) ReconfigurePlayer(name string) bool {
+	return s.beginJavaReconfiguration(name, true, false)
+}
+
+func (s *Server) ReconfigurePlayerWithChatReset(name string) bool {
+	return s.beginJavaReconfiguration(name, true, true)
+}
+
+func (s *Server) beginJavaReconfiguration(name string, automatic, resetChat bool) bool {
 	var started bool
 	s.simulationAction(func() {
 		player := s.findPlayerByNameOwned(name)
@@ -52,7 +66,7 @@ func (s *Server) BeginJavaReconfiguration(name string) bool {
 
 		s.releasePlayerWorldLinksOwned(sess)
 		var clone dataSaveCloner
-		reentry := &playReconfiguration{saved: clone.player(snapshotPlayer(sess))}
+		reentry := &playReconfiguration{saved: clone.player(snapshotPlayer(sess)), automatic: automatic, resetChat: resetChat}
 		sess.reconfiguration.Store(reentry)
 		sess.state.Store(stateAwaitingReconfigurationAck)
 		sess.spawned.Store(false)
@@ -94,7 +108,10 @@ func (s *Server) acknowledgeReconfiguration(sess *Session) *playReconfiguration 
 		if sess.state.Load() == stateAwaitingReconfigurationAck && !sess.gone() && !s.ShuttingDown() {
 			reentry = sess.reconfiguration.Load()
 			if reentry != nil {
+				sess.configBroadcastMu.Lock()
+				sess.configBroadcastOpen = true
 				sess.state.Store(StateConfiguration)
+				sess.configBroadcastMu.Unlock()
 			}
 		}
 	})
@@ -155,7 +172,18 @@ func (reentry *playReconfiguration) returnRequested() bool {
 func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration) bool {
 	defer reentry.closeCookies()
 	keepAlive := newConfigurationKeepAlive(s, time.Now())
-	for !reentry.returnRequested() {
+	if reentry.resetChat {
+		s.simulationAction(func() {
+			sess.chatDelivery = chatDeliveryState{}
+			sess.signedChat = signedChatChain{}
+			sess.chatSession = nil
+			sess.chatIndex.Store(0)
+		})
+		if err := sess.write(sess.ids().ConfigResetChat, nil); err != nil {
+			return false
+		}
+	}
+	for !reentry.automatic && !reentry.returnRequested() {
 		if err := keepAlive.prepareRead(sess, time.Now()); err != nil {
 			return false
 		}
@@ -178,11 +206,7 @@ func (s *Server) holdReconfiguration(sess *Session, reentry *playReconfiguration
 	if err := keepAlive.finish(sess); err != nil {
 		return false
 	}
-	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
-		return false
-	}
-	ack, err := sess.readConfigurationUntil(sess.ids().ConfigFinishAck, &keepAlive)
-	if err != nil || len(ack.Data) != 0 {
+	if !sess.finishConfiguration(finishConfigurationTimeout, &keepAlive) {
 		return false
 	}
 

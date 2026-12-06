@@ -1,6 +1,11 @@
 package server
 
-import "mc-go/internal/nbt"
+import (
+	"sort"
+	"strings"
+
+	"mc-go/internal/nbt"
+)
 
 // registerTagCommand wires /tag — entity tags feeding [tag=...]
 // selectors.
@@ -8,6 +13,29 @@ func (s *Server) registerTagCommand() {
 	s.registerComponentCommand("tag", func(player string, args []string) reply {
 		return s.runTag(player, args)
 	})
+}
+
+func (s *Server) suggestTagRemove(sess *Session, args []string, word string) []string {
+	if sess.opLevel() < 2 || len(args) != 2 || args[1] != "remove" {
+		return nil
+	}
+	targets, err := s.selectDataEntities(sess, args[0], 1, false, nil)
+	if err != nil {
+		return nil
+	}
+	prefix := strings.ToLower(word)
+	seen := make(map[string]bool)
+	var matches []string
+	for _, target := range targets {
+		for _, tag := range tagList(target) {
+			if tag != word && !seen[tag] && suggestionWordPrefix(strings.ToLower(tag), prefix) {
+				seen[tag] = true
+				matches = append(matches, tag)
+			}
+		}
+	}
+	sort.Slice(matches, func(i, j int) bool { return strings.ToLower(matches[i]) < strings.ToLower(matches[j]) })
+	return matches
 }
 
 // runTag implements /tag <targets> add|remove|list [name].

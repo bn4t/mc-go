@@ -3,6 +3,7 @@ package blackbox
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
@@ -100,6 +101,26 @@ func TestCrafterWireParity(t *testing.T) {
 			}
 			settleUse(t, sink, fold, name)
 		}
+		awaitState := func(condition, marker string) {
+			t.Helper()
+			received := false
+			deadline := time.Now().Add(10 * time.Second)
+			for !received && time.Now().Before(deadline) {
+				sendCommand(t, pw, "execute "+condition+" run say "+marker)
+				settleUse(t, sink, func(pkts []usePkt) {
+					fold(pkts)
+					for _, p := range pkts {
+						if p.id == server.LatestVersion().IDs.PlayDisguisedChat &&
+							structureSaidBB([]string{fmt.Sprintf("%#x:%s", p.id, p.data)}, marker) {
+							received = true
+						}
+					}
+				}, cur)
+			}
+			if !received {
+				t.Fatalf("%s: %s missing applied state %q", addr, cur, condition)
+			}
+		}
 		step("setup", func() {
 			sendCommand(t, pw, "tp @s 8.5 -60 12.5 0 0")
 			sendCommand(t, pw, "setblock 8 -60 8 minecraft:crafter[orientation=north_up]")
@@ -146,18 +167,25 @@ func TestCrafterWireParity(t *testing.T) {
 			fill()
 			sendCommand(t, pw, "say FILL")
 		})
-		// Arm: redstone below the crafter. The arm write latches
-		// TRIGGERED (flag 2), the craft at +4t sets CRAFTING=true (flag
-		// 2) and the clear at +6t writes CRAFTING=false (flag 3) — the
-		// 800ms settle quiet window covers the ~10-tick sequence.
+		// Arm: redstone below the crafter. Wait for the output spawn and
+		// completed animation before removing the power source.
 		step("arm", func() {
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:redstone_block")
 			sendCommand(t, pw, "say ARM")
 		})
+		deadline := time.Now().Add(10 * time.Second)
+		for !out.phases["arm"].spawn && time.Now().Before(deadline) {
+			settleUse(t, sink, fold, "arm")
+		}
+		if !out.phases["arm"].spawn {
+			t.Fatalf("%s: no item spawned from the first craft", addr)
+		}
+		awaitState("if block 8 -60 8 minecraft:crafter[crafting=false,triggered=true]", "CRAFTER_DISPENSED")
 		step("off", func() {
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:air")
 			sendCommand(t, pw, "say OFF")
 		})
+		awaitState("if block 8 -60 8 minecraft:crafter[triggered=false]", "CRAFTER_DISPENSER_RELEASED")
 		// A chest at the crafter's north face eats the whole result:
 		// vanilla's dispenseItem early-outs on a full insert, so no
 		// spawn, no 1049/2010.
@@ -167,10 +195,14 @@ func TestCrafterWireParity(t *testing.T) {
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:redstone_block")
 			sendCommand(t, pw, "say INS")
 		})
+		awaitState("if items block 8 -60 7 container.* minecraft:crafter if block 8 -60 8 minecraft:crafter[crafting=false,triggered=true]", "CRAFTER_INSERTED")
+		step("insertOff", func() {
+			sendCommand(t, pw, "setblock 8 -61 8 minecraft:air")
+		})
+		awaitState("if block 8 -60 8 minecraft:crafter[triggered=false]", "CRAFTER_RELEASED")
 		// Empty grid on a fresh rising edge: arm BU + the 1050 click,
 		// and nothing else.
 		step("fail", func() {
-			sendCommand(t, pw, "setblock 8 -61 8 minecraft:air")
 			sendCommand(t, pw, "setblock 8 -61 8 minecraft:redstone_block")
 			sendCommand(t, pw, "say FAIL")
 		})
@@ -192,6 +224,7 @@ func TestCrafterWireParity(t *testing.T) {
 	check("buArm", want.phases["arm"].bu, got.phases["arm"].bu)
 	check("buOff", want.phases["off"].bu, got.phases["off"].bu)
 	check("buIns", want.phases["insert"].bu, got.phases["insert"].bu)
+	check("buInsOff", want.phases["insertOff"].bu, got.phases["insertOff"].bu)
 	check("buFail", want.phases["fail"].bu, got.phases["fail"].bu)
 	check("evArm", want.phases["arm"].ev, got.phases["arm"].ev)
 	check("evIns", want.phases["insert"].ev, got.phases["insert"].ev)

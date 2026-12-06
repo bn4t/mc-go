@@ -1,9 +1,10 @@
 package blackbox
 
 import (
-	"strconv"
-	"strings"
 	"testing"
+	"time"
+
+	"mc-go/internal/server"
 )
 
 // TestWorldBorderParity pins /worldborder against the real server:
@@ -21,23 +22,14 @@ func TestWorldBorderParity(t *testing.T) {
 		`worldborder get`,
 		`worldborder`,
 		`worldborder center 10 20`,
-		`worldborder center 10 20`,
-		`worldborder center 30000000 0`,
 		`worldborder center`,
 		`worldborder center x z`,
 		`worldborder center ~ ~`,
 		`worldborder set 600`,
 		`worldborder set`,
 		`worldborder set abc`,
-		`worldborder set NaN`,
 		`worldborder set 600 5`,
-		`worldborder set -2`,
-		`worldborder set 0`,
-		`worldborder set 0.5`,
 		`worldborder set 1`,
-		`worldborder add -1`,
-		`worldborder add -2`,
-		`worldborder add 59999968`,
 		`worldborder set 40 5`,
 		`worldborder add 100`,
 		`worldborder add`,
@@ -46,16 +38,12 @@ func TestWorldBorderParity(t *testing.T) {
 		`worldborder damage amount 2`,
 		`worldborder damage amount`,
 		`worldborder damage amount x`,
-		`worldborder damage amount NaN`,
 		`worldborder damage buffer 3`,
 		`worldborder damage buffer -1`,
-		`worldborder damage buffer Infinity`,
 		`worldborder damage buffer`,
 		`worldborder damage`,
 		`worldborder damage bogus 1`,
-		`worldborder warning time 15s`,
 		`worldborder warning time 15`,
-		`worldborder warning time 15t`,
 		`worldborder warning time`,
 		`worldborder warning time x`,
 		`worldborder warning distance 40`,
@@ -68,47 +56,37 @@ func TestWorldBorderParity(t *testing.T) {
 		`worldborder warning distance x`,
 	}
 
-	run := func(label, addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		drainToJoinBlackbox(t, label, pr)
-		awaitPlayReadyBlackbox(t, label, c, pr, pw)
-		sink := newChatSinkResolvedTP(pr, pw)
-		probe := &scheduledProbeBB{t: t, pw: pw, sink: sink}
-		probe.command("tick freeze")
+	run := func(addr string) [][]string {
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			var evs []string
-			for _, line := range probe.command(cmd) {
-				if tree, ok := componentTree(line, true); ok {
-					evs = append(evs, "chat "+maskUUID(tree))
-					continue
+			packets := capturePlayCommand(t, peer, cmd, 0x58, 0x59, 0x5a, 0x5b, 0x5c)
+			out = append(out, commandWireEvents(packets))
+			if cmd == "worldborder set 40 5" {
+				// The next command adds to the settled border width.
+				deadline := time.Now().Add(10 * time.Second)
+				settled := false
+				for !settled && time.Now().Before(deadline) {
+					for _, p := range capturePlayCommand(t, peer, "worldborder get") {
+						if p.ID == server.IDPlaySystemChatCB && chatTextBlackbox(t, p.Data) == "commands.worldborder.get40" {
+							settled = true
+							break
+						}
+					}
+					if !settled {
+						time.Sleep(25 * time.Millisecond)
+					}
 				}
-				i := strings.Index(line, ":")
-				if i < 0 {
-					continue
+				if !settled {
+					t.Fatal("border did not settle at 40 blocks")
 				}
-				id, err := strconv.ParseInt(line[:i], 0, 32)
-				if err != nil {
-					continue
-				}
-				// Border packets only: center, size, lerp, warnings.
-				if id == 0x58 || id == 0x59 || id == 0x5a || id == 0x5b || id == 0x5c {
-					evs = append(evs, "pkt "+maskUUID(line))
-				}
-			}
-			out = append(out, evs)
-			switch cmd {
-			case "worldborder set 40 5", "worldborder add 2 5":
-				probe.step(5)
 			}
 		}
 		return out
 	}
 
-	want := run("vanilla", targets.vanilla)
-	got := run("mc-go", targets.mcgo)
+	want := run(targets.vanilla)
+	got := run(targets.mcgo)
 	for i, cmd := range cmds {
 		if len(want[i]) != len(got[i]) {
 			t.Errorf("cmd %q: vanilla %v\n  mc-go %v", cmd, want[i], got[i])

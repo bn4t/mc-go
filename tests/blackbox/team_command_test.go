@@ -32,16 +32,14 @@ func TestTeamCommandParity(t *testing.T) {
 	// script runs a command list against one server and returns, per
 	// command, each recipient's observed packets in order.
 	run := func(addr string, cmds []string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+		c, pr, pw := joinPlayQuietView(t, addr, "P", 2)
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "team actor", c, pr, pw)
 		sink := newChatSink(pr, pw)
 
-		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
+		c2, pr2, pw2 := joinPlayQuietView(t, addr, "Q", 2)
 		defer c2.Close()
-		_ = c2.SetDeadline(time.Time{})
-		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "team observer", c2, pr2, pw2)
 		sink2 := newChatSink(pr2, pw2)
 		// Q must be admitted before P starts broadcasting the barriers.
 		sendCommand(t, pw2, "say TEAM_Q_READY")

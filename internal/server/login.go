@@ -5,13 +5,17 @@ import (
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,27 +30,35 @@ const notWhitelistedTranslation = "multiplayer.disconnect.not_whitelisted"
 // advancing the session into Configuration.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
-	if err != nil || p.ID != IDLoginStart {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p, IDLoginStart) || p.ID != IDLoginStart {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
-	name, err := r.String()
-	if err != nil || name == "" || len(name) > 16 {
+	strict := sess.clientProto.Load() == ProtocolVersion
+	name, err := readLoginStartBody(r, strict)
+	if err != nil {
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "hello", "ServerboundHelloPacket", 0)
+		}
 		return
 	}
-	if _, err := r.UUID(); err != nil {
+	if !strict && (name == "" || len(name) > 16) {
+		return
+	}
+	if extra := r.Remaining(); extra != 0 {
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "hello", "ServerboundHelloPacket", extra)
+		} else {
+			s.sendLoginDisconnect(sess, fmt.Sprintf(
+				`{"translate":"disconnect.genericReason","with":["Login Start has %d trailing byte(s)"]}`, extra))
+		}
+		return
+	}
+	if strict && strings.ContainsFunc(name, func(ch rune) bool { return ch <= ' ' || ch >= 127 }) {
+		s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: Invalid characters in username")
 		return
 	}
 	ver := sess.ver
-	strictLoginBody := ver.Protocol == ProtocolVersion
-	if trailing := r.Remaining(); strictLoginBody && trailing != 0 {
-		message := fmt.Sprintf("Internal Exception: io.netty.handler.codec.DecoderException: java.io.IOException: "+
-			"Packet login/serverbound/minecraft:hello (ServerboundHelloPacket) was larger than I expected, "+
-			"found %d bytes extra whilst reading packet serverbound/minecraft:hello", trailing)
-		reason, _ := json.Marshal(map[string]any{"translate": "disconnect.genericReason", "with": []string{message}})
-		s.sendLoginDisconnect(sess, string(reason))
-		return
-	}
 	sess.profile, _ = javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
 	offlineWhitelist := s.usesOfflineUUIDAdmission(ver.Protocol) && s.whitelistOn.Load()
@@ -87,6 +99,17 @@ func (s *Server) handleLogin(sess *Session) {
 	if offlineWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
 		s.sendLoginDisconnect(sess, serverFullLogin)
 		return
+	}
+	if ver.Protocol == ProtocolVersion {
+		if request := s.loginCookie.Load(); request != nil && !s.requestLoginCookie(sess, name, request) {
+			return
+		}
+		if queries := s.loginQueries.Load(); queries != nil && !s.runLoginCustomQueries(sess, name, *queries) {
+			return
+		}
+	}
+	if s.secureProfilesConfigured(ver.Protocol) {
+		s.profileCertificateKeys()
 	}
 	var reservationErr error
 	s.simulationAction(func() { reservationErr = s.reservePlayerOwned(s.runtimeCtx, &sess.playerRecord) })
@@ -144,10 +167,13 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 
 	ack, err := sess.pr.ReadPacket()
-	if err != nil || ack.ID != IDLoginAcknowledged || (strictLoginBody && len(ack.Data) != 0) {
+	if err != nil || ack.ID != IDLoginAcknowledged || len(ack.Data) != 0 {
 		return
 	}
+	sess.configBroadcastMu.Lock()
+	sess.configBroadcastOpen = true
 	sess.state.Store(StateConfiguration)
+	sess.configBroadcastMu.Unlock()
 	s.handleConfig(sess)
 }
 
@@ -163,6 +189,78 @@ func (s *Server) canCheckLoginLimitException(name string) bool {
 	return s.hasPlayerLimitException(&uuid)
 }
 
+func readLoginStartBody(r *protocol.PacketReader, strict bool) (string, error) {
+	var name string
+	var err error
+	if strict {
+		name, err = readJavaString(r, 16)
+	} else {
+		name, err = r.String()
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = r.UUID()
+	return name, err
+}
+
+func readLoginKeyBody(r *protocol.PacketReader) (secret, challenge []byte, err error) {
+	secret, err = r.ByteArray()
+	if err != nil {
+		return nil, nil, err
+	}
+	challenge, err = r.ByteArray()
+	return secret, challenge, err
+}
+
+func (s *Server) rejectInvalidLoginPacket(sess *Session, packet protocol.Packet, expected int32) bool {
+	if sess.clientProto.Load() != ProtocolVersion {
+		return false
+	}
+	if s.rejectLoginCookieResponse(sess, packet) {
+		return true
+	}
+	if _, registered := officialName(PacketStateLogin, PacketDirServerbound, packet.ID); !registered {
+		s.sendLoginDisconnect(sess, fmt.Sprintf(
+			`{"translate":"disconnect.genericReason","with":["Unregistered Login packet ID %#x"]}`, packet.ID))
+		return true
+	}
+	if packet.ID == expected {
+		return false
+	}
+	r := protocol.NewPacketReader(packet.Data)
+	var name, packetType, detail string
+	var err error
+	switch packet.ID {
+	case IDLoginStart:
+		name, packetType, detail = "hello", "ServerboundHelloPacket", "Unexpected hello packet"
+		_, err = readLoginStartBody(r, true)
+	case IDLoginKey:
+		name, packetType, detail = "key", "ServerboundKeyPacket", "Unexpected key packet"
+		_, _, err = readLoginKeyBody(r)
+	case IDLoginAcknowledged:
+		name, packetType, detail = "login_acknowledged", "ServerboundLoginAcknowledgedPacket", "Unexpected login acknowledgement packet"
+	case IDLoginCustomQueryAnswer:
+		_, err = readLoginCustomQueryTransaction(r)
+		if err != nil {
+			s.sendLoginPacketDecodeError(sess, "custom_query_answer", "ServerboundCustomQueryAnswerPacket", 0)
+		} else {
+			s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unexpected_query_response"}`)
+		}
+		return true
+	default:
+		return false
+	}
+	if err != nil {
+		s.sendLoginPacketDecodeError(sess, name, packetType, 0)
+	} else if extra := r.Remaining(); extra != 0 {
+		s.sendLoginPacketDecodeError(sess, name, packetType, extra)
+	} else {
+		s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: "+detail)
+	}
+	return true
+}
+
 func (s *Server) sendLoginDisconnect(sess *Session, reason string) {
 	var b protocol.Buffer
 	b.String(reason)
@@ -170,10 +268,23 @@ func (s *Server) sendLoginDisconnect(sess *Session, reason string) {
 	sess.flush(2 * time.Second)
 }
 
+func (s *Server) sendLoginProtocolError(sess *Session, detail string) {
+	reason, _ := json.Marshal(struct {
+		Translate string   `json:"translate"`
+		With      []string `json:"with"`
+	}{Translate: "disconnect.genericReason", With: []string{"Internal Exception: " + detail}})
+	s.sendLoginDisconnect(sess, string(reason))
+}
+
+func (s *Server) sendLoginPacketDecodeError(sess *Session, name, packetType string, extra int) {
+	s.sendLoginProtocolError(sess, javaPacketDecodeDetail(PacketStateLogin, name, packetType, extra))
+}
+
 // profileProperty is one GameProfile properties entry — the Mojang
 // texture blob is the live user.
 type profileProperty struct {
-	name, value, signature string
+	name, value string
+	signature   *string
 }
 
 const mojangHasJoined = "https://sessionserver.mojang.com/session/minecraft/hasJoined"
@@ -230,37 +341,51 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 	}
 
 	p, err := sess.pr.ReadPacket()
-	if err != nil || p.ID != IDLoginKey {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p, IDLoginKey) || p.ID != IDLoginKey {
 		return [16]byte{}, nil, false
 	}
 	r := protocol.NewPacketReader(p.Data)
-	secretEnc, err := r.ByteArray()
+	strict := sess.ver.Protocol == ProtocolVersion
+	secretEnc, challengeEnc, err := readLoginKeyBody(r)
 	if err != nil {
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "key", "ServerboundKeyPacket", 0)
+		}
 		return [16]byte{}, nil, false
 	}
-	challengeEnc, err := r.ByteArray()
-	if err != nil {
+	if extra := r.Remaining(); strict && extra != 0 {
+		s.sendLoginPacketDecodeError(sess, "key", "ServerboundKeyPacket", extra)
+		return [16]byte{}, nil, false
+	}
+	invalidKey := func() ([16]byte, []profileProperty, bool) {
+		if strict {
+			s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: Protocol error")
+		} else {
+			s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
+		}
 		return [16]byte{}, nil, false
 	}
 	// ServerboundKeyPacket.isChallengeValid: RSA-decrypt the echo and
 	// compare; a mismatch is vanilla's "Protocol error" disconnect.
 	gotChallenge, err := rsa.DecryptPKCS1v15(rand.Reader, priv, challengeEnc)
 	if err != nil || string(gotChallenge) != string(challenge[:]) {
-		s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
-		return [16]byte{}, nil, false
+		return invalidKey()
 	}
 	secret, err := rsa.DecryptPKCS1v15(rand.Reader, priv, secretEnc)
 	if err != nil || len(secret) != 16 {
-		s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
-		return [16]byte{}, nil, false
+		return invalidKey()
 	}
-	// Crypt.digestData(serverId, publicKey, secretKey): SHA-1 of the
-	// three concatenated byte arrays, rendered BigInteger-signed hex.
+	// Java renders the SHA-1 of the empty server ID, secret key and
+	// public key as a signed, two's-complement integer in hexadecimal.
 	h := sha1.New()
-	h.Write([]byte(""))
 	h.Write(secret)
 	h.Write(pubDER)
-	serverID := new(big.Int).SetBytes(h.Sum(nil)).Text(16)
+	digest := h.Sum(nil)
+	sessionHash := new(big.Int).SetBytes(digest)
+	if digest[0]&0x80 != 0 {
+		sessionHash.Sub(sessionHash, new(big.Int).Lsh(big.NewInt(1), sha1.Size*8))
+	}
+	serverID := sessionHash.Text(16)
 
 	// Connection.setEncryptionKey: both directions switch to AES/CFB8
 	// immediately after the key packet — compression and login success
@@ -282,42 +407,74 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 }
 
 // verifyProfile performs the session-server hasJoined lookup and maps
-// the returned profile onto the session's identity. A failed lookup
-// disconnects like vanilla's unverified_username kick.
+// the returned profile onto the session's identity.
 func (s *Server) verifyProfile(sess *Session, name, serverID string) ([16]byte, []profileProperty, bool) {
+	const rejected = `{"translate":"multiplayer.disconnect.unverified_username"}`
+	const unavailable = `{"translate":"multiplayer.disconnect.authservers_down"}`
+	disconnect := func(reason string) ([16]byte, []profileProperty, bool) {
+		s.sendLoginDisconnect(sess, reason)
+		return [16]byte{}, nil, false
+	}
 	base := s.HasJoinedURL
 	if base == "" {
 		base = mojangHasJoined
 	}
-	url := fmt.Sprintf("%s?username=%s&serverId=%s", base, name, serverID)
+	endpoint, err := url.Parse(base)
+	if err != nil {
+		return disconnect(unavailable)
+	}
+	query := endpoint.Query()
+	query.Set("username", name)
+	query.Set("serverId", serverID)
+	query.Del("ip")
+	if peer, ok := sess.conn.RemoteAddr().(*net.TCPAddr); s.PreventProxyConnections && ok && peer.IP != nil {
+		query.Set("ip", peer.IP.String())
+	}
+	endpoint.RawQuery = query.Encode()
+	request, err := http.NewRequestWithContext(s.runtimeCtx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return disconnect(unavailable)
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		if resp != nil {
-			resp.Body.Close()
-		}
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+	resp, err := client.Do(request)
+	if err != nil {
+		return disconnect(unavailable)
 	}
 	defer resp.Body.Close()
+	const maxProfileBody = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProfileBody+1))
+	if err != nil {
+		return disconnect(unavailable)
+	}
+	if resp.StatusCode >= http.StatusInternalServerError {
+		var failure struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &failure) == nil {
+			switch failure.Error {
+			case "ForbiddenOperationException", "multiplayer.access.banned", "FORCED_USERNAME_CHANGE", "InsufficientPrivilegesException":
+				return disconnect(rejected)
+			}
+		}
+		return disconnect(unavailable)
+	}
+	if resp.StatusCode >= http.StatusBadRequest || len(body) > maxProfileBody {
+		return disconnect(rejected)
+	}
 	var prof struct {
 		ID         string `json:"id"`
-		Name       string `json:"name"`
 		Properties []struct {
-			Name      string `json:"name"`
-			Value     string `json:"value"`
-			Signature string `json:"signature"`
+			Name      string  `json:"name"`
+			Value     string  `json:"value"`
+			Signature *string `json:"signature"`
 		} `json:"properties"`
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || json.Unmarshal(body, &prof) != nil || prof.ID == "" {
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+	if json.Unmarshal(body, &prof) != nil {
+		return disconnect(rejected)
 	}
 	u, err := parseProfileUUID(prof.ID)
 	if err != nil {
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+		return disconnect(rejected)
 	}
 	props := make([]profileProperty, 0, len(prof.Properties))
 	for _, pp := range prof.Properties {
@@ -333,12 +490,6 @@ func parseProfileUUID(id string) ([16]byte, error) {
 	if len(id) != 32 {
 		return u, fmt.Errorf("profile id %q", id)
 	}
-	for i := 0; i < 16; i++ {
-		var v uint64
-		if _, err := fmt.Sscanf(id[i*2:i*2+2], "%02x", &v); err != nil {
-			return u, err
-		}
-		u[i] = byte(v)
-	}
-	return u, nil
+	_, err := hex.Decode(u[:], []byte(id))
+	return u, err
 }

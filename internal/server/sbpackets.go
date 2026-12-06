@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"crypto/rsa"
+	"crypto/x509"
 	"math"
 	"sort"
 	"strings"
@@ -25,16 +28,13 @@ const (
 	DifficultyHard     = 3
 )
 
-// chatSessionKey is the signed-chat session a client publishes in the
-// Player Session packet. mc-go does not verify signatures (chat
-// reporting is out of scope) but tracks the key so a later signed-chat
-// milestone has the data, and so /debug-style introspection can report
-// whether a client is "secure".
+// chatSessionKey is the key material a client offers in Chat Session Update.
 type chatSessionKey struct {
 	UUID      [16]byte
 	ExpiresAt int64
 	PublicKey []byte
 	Signature []byte
+	rsaKey    *rsa.PublicKey
 }
 
 // opLevel reports this session's permission level. Vanilla levels:
@@ -100,6 +100,9 @@ func (s *Server) setGameMode(sess *Session, mode byte) {
 	sess.flying = mode == GameModeSpectator
 	_ = s.sendAbilities(sess)
 	s.broadcastGameEvent(3, float32(mode))
+	if mode != GameModeSpectator {
+		s.resetSpectatorCameraOwned(sess)
+	}
 }
 
 // broadcastGameEvent sends a Game Event packet to every session.
@@ -117,10 +120,20 @@ func (s *Server) broadcastGameEvent(event byte, value float32) {
 // handleChangeDifficulty applies the Change Difficulty packet (op
 // level 2, like vanilla) and re-broadcasts the new value.
 func (s *Server) handleChangeDifficulty(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	d, err := r.Byte()
-	if err != nil || d > DifficultyHard {
-		return
+	var d byte
+	if sess.ver.Protocol == ProtocolVersion {
+		value, ok := s.readPlayVarIntBody(sess, p, "ServerboundChangeDifficultyPacket", 0)
+		if !ok {
+			return
+		}
+		// The four difficulty IDs wrap, including for negative VarInts.
+		d = byte(value & DifficultyHard)
+	} else {
+		var err error
+		d, err = protocol.NewPacketReader(p.Data).Byte()
+		if err != nil || d > DifficultyHard {
+			return
+		}
 	}
 	if sess.opLevel() < 2 {
 		return
@@ -168,8 +181,11 @@ func (s *Server) sendDifficultyLocked(sess *Session, d byte, locked bool) error 
 
 // handleLockDifficulty flips the /difficulty lock flag (op level 2).
 func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundLockDifficultyPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
-	locked, err := r.Bool()
+	locked, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -180,15 +196,24 @@ func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
 	s.difficultyLocked = locked
 	d := s.difficulty
 	s.rulesMu.Unlock()
+	if sess.ver.Protocol == ProtocolVersion {
+		s.broadcastDifficulty(d, locked)
+		return
+	}
 	s.broadcastDifficulty(d, locked)
 }
 
 // handleChangeGameMode applies the Change Game Mode packet (op level 2).
 func (s *Server) handleChangeGameMode(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	mode, err := r.VarInt()
-	if err != nil || mode < 0 || mode > GameModeSpectator {
+	mode, ok := s.readPlayVarIntBody(sess, p, "ServerboundChangeGameModePacket", 0)
+	if !ok {
 		return
+	}
+	if mode < 0 || mode > GameModeSpectator {
+		if sess.ver.Protocol != ProtocolVersion {
+			return
+		}
+		mode = GameModeSurvival
 	}
 	if sess.opLevel() < 2 {
 		return
@@ -196,9 +221,8 @@ func (s *Server) handleChangeGameMode(sess *Session, p protocol.Packet) {
 	s.setGameMode(sess, byte(mode))
 }
 
-// handleSetGameRule applies one game rule (op level 2) and broadcasts
-// the resulting table, matching vanilla's Game Rule Values packet.
-func (s *Server) handleSetGameRule(sess *Session, p protocol.Packet) {
+// handleLegacySetGameRule applies the legacy single-entry request.
+func (s *Server) handleLegacySetGameRule(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	name, err := r.String()
 	if err != nil {
@@ -273,16 +297,13 @@ func (s *Server) sendGameRules(sess *Session) error {
 // Query Response carrying metadata-free saved NBT, or TAG_End when the
 // block has no block entity (vanilla's "no NBT" encoding).
 func (s *Server) handleBlockEntityTagQuery(sess *Session, p protocol.Packet) {
-	if sess.opLevel() < 2 {
-		return
-	}
 	r := protocol.NewPacketReader(p.Data)
 	tx, err := r.VarInt()
-	if err != nil {
-		return
+	var x, y, z int32
+	if err == nil {
+		x, y, z, err = r.Position()
 	}
-	x, y, z, err := r.Position()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundBlockEntityTagQueryPacket", err, r.Remaining()) || sess.opLevel() < 2 {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
@@ -333,7 +354,8 @@ func tagQueryBody(tx int32, tag []byte) []byte {
 func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.Long()
-	if err != nil {
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Ping Request"))
 		return
 	}
 	var b protocol.Buffer
@@ -341,66 +363,127 @@ func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 	_ = sess.write(sess.ids().PlayPongResponseCB, b.Bytes())
 }
 
-// handlePong consumes a Pong Response to a server Ping. mc-go does not
-// send play-stage Pings, so there is nothing to correlate.
-func (s *Server) handlePong(sess *Session, p protocol.Packet) {}
-
-// handleChatAck records the client's acknowledged chat count. mc-go
-// relays chat without signatures, so the count only feeds /debug-style
-// introspection; no client-visible state changes.
-func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if n, err := r.VarInt(); err == nil {
-		sess.lastChatAck.Store(n)
+// handlePong validates the four-byte reply to a server Ping.
+func (s *Server) handlePong(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Pong"))
 	}
 }
 
-// handleChatSessionUpdate stores the client's signed-chat session key.
-func (s *Server) handleChatSessionUpdate(sess *Session, p protocol.Packet) {
+// handleChatAck advances the receiver's standalone acknowledgement offset.
+func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
+	offset, err := r.VarInt()
+	if sess.ver.Protocol != ProtocolVersion {
+		if err == nil {
+			sess.lastChatAck.Store(offset)
+		}
+		return
+	}
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Acknowledgement"))
+		return
+	}
+	if !sess.chatDelivery.advance(offset) {
+		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
+	}
+}
+
+// The Play reader prepares 776 session updates before entering the simulation.
+// This handler retains the legacy profile's session update behavior.
+func (s *Server) handleChatSessionUpdate(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion {
+		return
+	}
+	if key, ok := decodeChatSession(p.Data, false); ok {
+		sess.chatSession = &key
+	}
+}
+
+func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
+	r := protocol.NewPacketReader(data)
 	id, err := r.UUID()
 	if err != nil {
-		return
+		return chatSessionKey{}, false
 	}
 	expires, err := r.Long()
 	if err != nil {
-		return
+		return chatSessionKey{}, false
 	}
-	pub, err := r.ByteArray()
-	if err != nil {
-		return
+	keyLimit, signatureLimit := int32(r.Remaining()), int32(r.Remaining())
+	var rsaKey *rsa.PublicKey
+	if latest {
+		keyLimit, signatureLimit = 512, 4096
 	}
-	sig, err := r.ByteArray()
-	if err != nil {
-		return
+	pub, ok := readChatSessionBytes(r, keyLimit)
+	if !ok {
+		return chatSessionKey{}, false
 	}
-	sess.chatSession = &chatSessionKey{
-		UUID: id, ExpiresAt: expires, PublicKey: pub, Signature: sig,
+	sig, ok := readChatSessionBytes(r, signatureLimit)
+	if !ok {
+		return chatSessionKey{}, false
+	}
+	if latest {
+		parsed, err := x509.ParsePKIXPublicKey(pub)
+		key, ok := parsed.(*rsa.PublicKey)
+		if err != nil || !ok || r.Remaining() != 0 {
+			return chatSessionKey{}, false
+		}
+		pub, err = x509.MarshalPKIXPublicKey(key)
+		if err != nil {
+			return chatSessionKey{}, false
+		}
+		rsaKey = key
+	}
+	return chatSessionKey{
+		UUID: id, ExpiresAt: expires, PublicKey: pub, Signature: sig, rsaKey: rsaKey,
+	}, true
+}
+
+func readChatSessionBytes(r *protocol.PacketReader, limit int32) ([]byte, bool) {
+	size, err := r.VarInt()
+	if err != nil || size < 0 || size > limit || int(size) > r.Remaining() {
+		return nil, false
+	}
+	value, err := r.Read(int(size))
+	return value, err == nil
+}
+
+func (s *Server) handleCustomPayload(sess *Session, p protocol.Packet) {
+	if !sess.applyCustomPayload(p.Data) && sess.ver.Protocol == ProtocolVersion {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Payload"))
 	}
 }
 
-// handleCustomPayload consumes a serverbound plugin message. Vanilla
-// only acts on a small set of channels; the client brand is recorded
-// (it is what the server reports in /list and the debug screen) and
-// unknown channels are ignored, which is vanilla's behavior for
-// channels it does not register a handler for.
-func (s *Server) handleCustomPayload(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	channel, err := r.String()
+func (sess *Session) applyCustomPayload(data []byte) bool {
+	r := protocol.NewPacketReader(data)
+	latest := sess.ver.Protocol == ProtocolVersion
+	readString := r.String
+	if latest {
+		readString = func() (string, error) { return readJavaString(r, protocol.MaxStringLen) }
+	}
+	channel, err := readString()
 	if err != nil {
-		return
+		return false
 	}
-	rest, _ := r.Read(r.Remaining())
-	switch channel {
-	case "minecraft:brand", "MC|Brand":
-		// The brand is a length-prefixed string inside the payload.
-		br := protocol.NewPacketReader(rest)
-		if brand, err := br.String(); err == nil {
-			sess.brandMu.Lock()
-			sess.customBrand = brand
-			sess.brandMu.Unlock()
+	if latest {
+		if !validJavaIdentifier(channel) {
+			return false
 		}
+		if channel != "minecraft:brand" && channel != "brand" && channel != ":brand" {
+			return r.Remaining() <= 32767
+		}
+	} else if channel != "minecraft:brand" && channel != "MC|Brand" {
+		return true
 	}
+	brand, err := readString()
+	if err != nil || (latest && r.Remaining() != 0) {
+		return false
+	}
+	sess.brandMu.Lock()
+	sess.customBrand = brand
+	sess.brandMu.Unlock()
+	return true
 }
 
 // Brand reports the client brand this session announced, "" if none.
@@ -416,20 +499,38 @@ func (sess *Session) Brand() string {
 // order; 0 (dedicated_server_tick_time) is the one mc-go serves, the
 // rest are stored for the remaining debug-value streams.
 func (s *Server) handleDebugSubscriptionRequest(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundDebugSubscriptionRequestPacket"
+	native := sess.ver.Protocol == ProtocolVersion
+	var domain *javaBuiltinDomain
+	limit := int32(4096)
+	if native {
+		limit = 32
+		domain = builtinDomain(ProtocolVersion, "minecraft:debug_subscription")
+	}
 	r := protocol.NewPacketReader(p.Data)
 	n, err := r.VarInt()
-	if err != nil || n < 0 || n > 4096 {
+	if err != nil || n < 0 || n > limit {
+		if native {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		}
 		return
 	}
 	subs := make(map[int32]struct{}, n)
 	for i := int32(0); i < n; i++ {
-		id, err := r.VarInt()
+		var id int32
+		id, err = r.VarInt()
 		if err != nil {
+			break
+		}
+		if native && (domain == nil || id < 0 || int(id) >= len(domain.names)) {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 			return
 		}
 		subs[id] = struct{}{}
 	}
-	sess.debugSubs.Store(&subs)
+	if s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
+		sess.debugSubs.Store(&subs)
+	}
 }
 
 // debugSampleTick flushes one debug_sample per wall-clock tick to every
@@ -437,7 +538,10 @@ func (s *Server) handleDebugSubscriptionRequest(sess *Session, p protocol.Packet
 // dedicated_server_tick_time ships the tick's measured nanos as the
 // RemoteDebugSampleType.TICK_TIME (0) sample. It is a wall tick, not a
 // game tick: the stream keeps flowing while the game clock is frozen.
-func (s *Server) debugSampleTick(d time.Duration) {
+func (s *Server) debugSampleTick(full, work, idle, legacyTick time.Duration) {
+	idle = min(idle, full)
+	work = min(work, full-idle)
+	tasks := full - work - idle
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay || !sess.spawned.Load() {
@@ -450,10 +554,22 @@ func (s *Server) debugSampleTick(d time.Duration) {
 		if _, ok := (*subs)[0]; !ok {
 			return true
 		}
+		native := sess.ver.Protocol == ProtocolVersion
+		if native && !s.canReceiveDebugSubscription(sess) {
+			return true
+		}
 		var b protocol.Buffer
-		b.VarInt(1)
-		b.Long(d.Nanoseconds())
-		b.VarInt(0)
+		if native {
+			b.VarInt(4)
+			b.Long(full.Nanoseconds())
+			b.Long(work.Nanoseconds())
+			b.Long(tasks.Nanoseconds())
+			b.Long(idle.Nanoseconds())
+		} else {
+			b.VarInt(1)
+			b.Long(legacyTick.Nanoseconds())
+		}
+		b.VarInt(0) // RemoteDebugSampleType.TICK_TIME
 		_ = sess.write(sess.ids().PlayDebugSample, b.Bytes())
 		return true
 	})
@@ -476,11 +592,11 @@ const (
 func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	win, err := r.VarInt()
-	if err != nil {
-		return
+	var button int32
+	if err == nil {
+		button, err = r.VarInt()
 	}
-	button, err := r.VarInt()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerButtonClickPacket", err, r.Remaining()) {
 		return
 	}
 	sess.windowMu.Lock()
@@ -530,15 +646,19 @@ func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.VarInt()
-	if err != nil {
+	var win int32
+	var enabled bool
+	if err == nil {
+		win, err = r.VarInt()
+	}
+	if err == nil {
+		enabled, err = readPlayBool(r, sess.ver.Protocol)
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerSlotStateChangedPacket", err, r.Remaining()) {
 		return
 	}
-	win, err := r.VarInt()
-	if err != nil {
-		return
-	}
-	enabled, err := r.Bool()
-	if err != nil {
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
+	if currentProtocol && sess.mode() == GameModeSpectator {
 		return
 	}
 	sess.windowMu.Lock()
@@ -551,11 +671,16 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 		return
 	}
 	c := w.container
+	mask := uint16(1 << uint(slot))
 	w.dim.containers.mu.Lock()
+	if currentProtocol && (!c.slots[slot].Empty() || (c.disabled&mask == 0) == enabled) {
+		w.dim.containers.mu.Unlock()
+		return
+	}
 	if enabled {
-		c.disabled &^= 1 << uint(slot)
+		c.disabled &^= mask
 	} else {
-		c.disabled |= 1 << uint(slot)
+		c.disabled |= mask
 	}
 	w.dim.containers.mu.Unlock()
 	// CrafterMenu.clickMenuButton → setSlotState: the slot-enable lands
@@ -591,28 +716,32 @@ func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
 func (s *Server) handleSeenAdvancements(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	action, err := r.VarInt()
-	if err != nil {
+	native := sess.ver.Protocol == ProtocolVersion
+	var tab string
+	if err == nil && action == 0 {
+		if native {
+			tab, err = readJavaString(r, protocol.MaxStringLen)
+		} else {
+			tab, err = r.String()
+		}
+	}
+	if err == nil && native && (action < 0 || action > 1 || (action == 0 && !validJavaIdentifier(tab))) {
+		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundSeenAdvancementsPacket", 0)
 		return
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSeenAdvancementsPacket", err, r.Remaining()) || action != 0 {
+		return
+	}
+	if native && (!strings.ContainsRune(tab, ':') || strings.HasPrefix(tab, ":")) {
+		tab = "minecraft:" + strings.TrimPrefix(tab, ":")
 	}
 	sess.bookMu.Lock()
 	if sess.seenAdvTabs == nil {
 		sess.seenAdvTabs = map[string]bool{}
 	}
-	switch action {
-	case 0: // opened tab
-		tab, err := r.String()
-		if err != nil {
-			sess.bookMu.Unlock()
-			return
-		}
-		sess.seenAdvTabs[tab] = true
-		sess.bookMu.Unlock()
-		s.advSetSelectedTab(sess, tab)
-	case 1: // closed screen — vanilla keeps lastSelectedTab
-		sess.bookMu.Unlock()
-	default:
-		sess.bookMu.Unlock()
-	}
+	sess.seenAdvTabs[tab] = true
+	sess.bookMu.Unlock()
+	s.advSetSelectedTab(sess, tab)
 }
 
 // advSetSelectedTab mirrors PlayerAdvancements.setSelectedTab: an
@@ -665,28 +794,34 @@ func advSelectableTab(tab string) bool {
 	return err == nil && hasDisplay
 }
 
-// handleRecipeBookChangeSettings stores the recipe-book UI toggles and
-// echoes them back, which is what vanilla does when a client changes a
-// filter.
+// handleRecipeBookChangeSettings stores the recipe-book UI toggles.
+// Protocol 776 publishes those values in the Play join burst.
 func (s *Server) handleRecipeBookChangeSettings(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	book, err := r.VarInt()
-	if err != nil || book < 0 || book > 3 {
+	if err == nil && (book < 0 || book >= int32(len(sess.bookOpen))) {
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectPlayDecodeError(sess, p.ID, "ServerboundRecipeBookChangeSettingsPacket", 0)
+		}
 		return
 	}
-	open, err := r.Bool()
-	if err != nil {
-		return
+	var open, filter bool
+	if err == nil {
+		open, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	filter, err := r.Bool()
-	if err != nil {
+	if err == nil {
+		filter, err = readPlayBool(r, sess.ver.Protocol)
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundRecipeBookChangeSettingsPacket", err, r.Remaining()) {
 		return
 	}
 	sess.bookMu.Lock()
 	sess.bookOpen[book] = open
 	sess.bookFilter[book] = filter
 	sess.bookMu.Unlock()
-	_ = s.sendRecipeBookSettingsFor(sess)
+	if sess.ver.Protocol != ProtocolVersion {
+		_ = s.sendRecipeBookSettingsFor(sess)
+	}
 }
 
 // sendRecipeBookSettingsFor encodes the recipe-book toggles in the
@@ -706,13 +841,12 @@ func (s *Server) sendRecipeBookSettingsFor(sess *Session) error {
 	return sess.write(sess.ids().PlayRecipeBookSet, b.Bytes())
 }
 
-// handleRecipeBookSeenRecipe marks a recipe as seen or unseen. The
-// client tracks the badge itself; the server only remembers the set so
-// a reconnect can replay it.
+// handleRecipeBookSeenRecipe dismisses the new-recipe highlight for the
+// display's parent recipe. The next book snapshot carries the new state.
 func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundRecipeBookSeenRecipePacket", err, r.Remaining()) {
 		return
 	}
 	profile, err := sess.javaProfile()
@@ -724,12 +858,17 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 		return
 	}
 	id = int32(index)
-	seen, err := r.Bool()
-	if err != nil {
-		// Older framing carries no flag: the packet means "seen".
-		seen = true
+	seen := true
+	if sess.ver.Protocol != ProtocolVersion {
+		if flag, err := r.Bool(); err == nil {
+			seen = flag
+		}
 	}
-	sess.bookMu.Lock()
+	sess.recipesMu.Lock()
+	defer sess.recipesMu.Unlock()
+	if sess.ver.Protocol == ProtocolVersion && !sess.unlockedRecipes[index] {
+		return
+	}
 	if sess.seenRecipes == nil {
 		sess.seenRecipes = map[int32]bool{}
 	}
@@ -738,7 +877,6 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 	} else {
 		delete(sess.seenRecipes, id)
 	}
-	sess.bookMu.Unlock()
 }
 
 // handleRenameItem applies an anvil rename: the name becomes the open
@@ -747,9 +885,18 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 // field's 50-character cap, which is what the checks reproduce.
 func (s *Server) handleRenameItem(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	name, err := r.String()
-	if err != nil {
-		return
+	var name string
+	var err error
+	if sess.ver.Protocol == ProtocolVersion {
+		name, err = readJavaString(r, protocol.MaxStringLen)
+		if !s.checkDecodedPlayBody(sess, p, "ServerboundRenameItemPacket", err, r.Remaining()) {
+			return
+		}
+	} else {
+		name, err = r.String()
+		if err != nil {
+			return
+		}
 	}
 	name, valid := anvilValidatedName(name)
 	if !valid {
@@ -777,12 +924,32 @@ func (s *Server) handleRenameItem(sess *Session, p protocol.Packet) {
 // entity and consumes one payment item.
 func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	primary, hasPrimary, err := r.OptionalVarInt()
-	if err != nil {
-		return
+	readEffect := func() (int32, bool, error) {
+		if sess.ver.Protocol != ProtocolVersion {
+			return r.OptionalVarInt()
+		}
+		present, err := readPlayBool(r, sess.ver.Protocol)
+		if err != nil || !present {
+			return 0, present, err
+		}
+		id, err := r.VarInt()
+		if err != nil {
+			return 0, false, err
+		}
+		profile, err := sess.javaProfile()
+		if err != nil {
+			return 0, false, err
+		}
+		effect, err := profile.canonicalBuiltinRegistryID("minecraft:mob_effect", id)
+		return effect, true, err
 	}
-	secondary, hasSecondary, err := r.OptionalVarInt()
-	if err != nil {
+	primary, hasPrimary, err := readEffect()
+	var secondary int32
+	var hasSecondary bool
+	if err == nil {
+		secondary, hasSecondary, err = readEffect()
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetBeaconPacket", err, r.Remaining()) {
 		return
 	}
 	sess.windowMu.Lock()
@@ -847,6 +1014,9 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 // Only the first passenger on a client-controllable vehicle steers
 // (boats; saddled steerables).
 func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundMoveVehiclePacket", 3*8+2*4+1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	x, err := r.Double()
 	if err != nil {
@@ -868,7 +1038,7 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	onGround, err := r.Bool()
+	onGround, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -986,12 +1156,15 @@ func wrapDegrees32(d float32) float32 {
 // its value actually changed, so the flush emits just the entries
 // whose paddle moved.
 func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPaddleBoatPacket", 2) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
-	left, err := r.Bool()
+	left, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
-	right, err := r.Bool()
+	right, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -1034,27 +1207,35 @@ func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
 func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.VarInt()
-	if err != nil {
-		return
+	var index int32
+	if err == nil {
+		index, err = r.VarInt()
 	}
-	index, err := r.VarInt()
-	if err != nil || r.Remaining() != 0 {
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSelectBundleItemPacket", err, remaining) || remaining != 0 {
 		return
 	}
 	s.selectBundleItem(sess, slot, index)
 }
 
-// handleCustomClickAction consumes a dialog click action. mc-go shows no
-// dialogs, so there is no action to run; vanilla also drops an action
-// for a dialog that is not open.
 func (s *Server) handleCustomClickAction(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.String(); err != nil {
-		return
+	if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Click Action"))
 	}
-	if _, err := r.ByteArray(); err != nil {
-		return
+}
+
+func validCustomClickAction(data []byte) bool {
+	r := protocol.NewPacketReader(data)
+	id, err := readJavaString(r, protocol.MaxStringLen)
+	if err != nil || !validJavaIdentifier(id) {
+		return false
 	}
+	size, err := r.VarInt()
+	if err != nil || size <= 0 || size > 65536 || int(size) != r.Remaining() {
+		return false
+	}
+	payload, err := r.Read(int(size))
+	return err == nil && nbt.ValidateOptionalUnnamed(bytes.NewReader(payload), 32768, 16) == nil
 }
 
 // handleEditBook edits or signs the canonical writable-book component.
@@ -1078,16 +1259,20 @@ func (sess *Session) containerSlotBody(window int8, slot int16, it ItemStack) []
 // slot. Vanilla
 // requires the block to be within reach.
 func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPickItemFromBlockPacket", 9) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	x, y, z, err := r.Position()
 	if err != nil {
 		return
 	}
-	if _, err := r.Bool(); err != nil { // include data
+	includeData, err := readPlayBool(r, sess.ver.Protocol)
+	if err != nil {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
-	if !withinReach(sess, pos, reachSurvival+1.0) {
+	if !sess.canPickBlock(pos) {
 		return
 	}
 	blk := sess.world().GetBlock(pos)
@@ -1095,26 +1280,39 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
-	sess.pickItem(itemID)
+	stack := ItemStack{ID: itemID, Count: 1}
+	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative {
+		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
+	}
+	sess.pickStack(stack)
 }
 
-// handlePickItemFromEntity implements middle-click on an entity: the
-// entity's item form (currently its spawn egg) is selected in the hotbar.
+// handlePickItemFromEntity picks an entity's inventory form into the hotbar.
 func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
-		return
+	var includeData bool
+	if err == nil {
+		includeData, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	if _, err := r.Bool(); err != nil { // include data
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPickItemFromEntityPacket", err, r.Remaining()) {
 		return
 	}
 	e, ok := s.entities.Get(id)
 	if !ok || e.Dim != sess.dimName() || !s.withinInteractRange(sess, id) {
 		return
 	}
-	if itemID, ok := pickItemForEntity(e.Type); ok {
+	if sess.ver.Protocol == ProtocolVersion && !e.FrameItem.Empty() {
+		sess.pickStack(e.FrameItem)
+		return
+	}
+	if itemID, ok := pickItemForEntity(e.Type, sess.ver.Protocol); ok {
 		sess.pickItem(itemID)
+	}
+	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative && sess.opLevel() >= 2 {
+		if avatar := s.sessionByEntityID(id); avatar != nil {
+			s.sendSystemChatComponent(sess, playerProfileComponent(avatar))
+		}
 	}
 }
 
@@ -1144,17 +1342,25 @@ func (sess *Session) withinReach(pos world.Pos) bool {
 	return dx*dx+dy*dy+dz*dz <= reach*reach
 }
 
-// pickItemForEntity maps an entity type to the item vanilla's pick
-// block produces for it: the spawn egg when the entity has one.
-func pickItemForEntity(entityType int32) (int32, bool) {
+func pickItemForEntity(entityType, protocolVersion int32) (int32, bool) {
 	name, ok := EntityTypeName(entityType)
 	if !ok {
 		return 0, false
 	}
-	if id, ok := world.ItemID(name + "_spawn_egg"); ok {
-		return id, true
+	if protocolVersion == ProtocolVersion {
+		switch name {
+		case "armor_stand", "item_frame", "glow_item_frame", "painting", "end_crystal":
+			return world.ItemID(name)
+		case "leash_knot":
+			return world.ItemID("lead")
+		case "spawner_minecart":
+			return world.ItemID("minecart")
+		}
+		if isBoatEntityName(name) || isMinecartName(name) {
+			return world.ItemID(name)
+		}
 	}
-	return 0, false
+	return world.ItemID(name + "_spawn_egg")
 }
 
 // handleSpectatorAction decodes this profile's selection at packet0x3e. The
@@ -1164,8 +1370,10 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	selection, err := profile.decodeSpectatorSelection(p.Data)
-	if err != nil {
+	r := protocol.NewPacketReader(p.Data)
+	selection, err := profile.decodeSpectatorSelection(r)
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSpectatorActionPacket", err, remaining) || remaining != 0 {
 		return
 	}
 	s.applySpectatorSelectionOwned(sess, selection)
@@ -1175,6 +1383,9 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 // entities. Measured in 26.2 ServerGamePacketListenerImpl: spectator-only,
 // across dimensions, copying both position and look direction.
 func (s *Server) handleTeleportToEntity(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundTeleportToEntityPacket", 16) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.UUID()
 	if err != nil {
@@ -1186,27 +1397,34 @@ func (s *Server) handleTeleportToEntity(sess *Session, p protocol.Packet) {
 	var x, y, z float64
 	var yaw, pitch float32
 	var dim string
-	if target := s.sessionByUUID(id); target != nil {
-		x, y, z, yaw, pitch, _ = target.Pos()
-		dim = target.dimName()
-	} else {
-		found := false
+	for _, target := range s.activePlayersOwned() {
+		if target.profile().UUID == id {
+			pose := target.position()
+			x, y, z, yaw, pitch = pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch
+			dim = target.physicalDimName()
+			break
+		}
+	}
+	if dim == "" {
 		for _, e := range s.entities.All() {
-			if e.UUID == id && !e.Dormant {
+			if e.UUID == id && !e.Dormant && e.Type != mustEntityType("player") {
 				x, y, z, yaw, pitch, dim = e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Dim
-				found = true
 				break
 			}
 		}
-		if !found {
-			return
-		}
 	}
+	if dim == "" {
+		return
+	}
+	var dst *dimension
 	if dim != sess.dimName() {
-		dst := s.dims[dim]
+		dst = s.dims[dim]
 		if dst == nil {
 			return
 		}
+	}
+	s.resetSpectatorCameraOwned(sess)
+	if dst != nil {
 		s.changeDimensionFacing(sess, dst, x, y, z, yaw, pitch, false, 0)
 		return
 	}

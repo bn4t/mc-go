@@ -1,9 +1,9 @@
 package server
 
 import (
+	"fmt"
 	"math"
 	"strings"
-	"unicode/utf16"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -124,62 +124,79 @@ type structureBlockEdit struct {
 	flags                          byte
 }
 
-func readStructureBlockEdit(data []byte) (edit structureBlockEdit, ok bool) {
-	r := protocol.NewPacketReader(data)
-	x, y, z, e := r.Position()
-	if e != nil {
-		return
+func readStructureBlockEdit(r *protocol.PacketReader, version int32) (structureBlockEdit, error) {
+	var edit structureBlockEdit
+	readOrdinal := func(size int) (int32, error) {
+		value, err := r.VarInt()
+		if err == nil && (value < 0 || int(value) >= size) {
+			err = fmt.Errorf("structure block ordinal %d outside range with %d entries", value, size)
+		}
+		return value, err
+	}
+	x, y, z, err := r.Position()
+	if err != nil {
+		return edit, err
 	}
 	edit.pos = world.Pos{X: int(x), Y: int(y), Z: int(z)}
-	if edit.action, e = r.VarInt(); e != nil || edit.action < 0 || edit.action > 3 {
-		return
+	if edit.action, err = readOrdinal(4); err != nil {
+		return edit, err
 	}
-	if edit.mode, e = r.VarInt(); e != nil || edit.mode < 0 || edit.mode > 3 {
-		return
+	if edit.mode, err = readOrdinal(len(structureModes)); err != nil {
+		return edit, err
 	}
-	if edit.name, e = r.String(); e != nil {
-		return
+	if edit.name, err = readPlayString(r, version); err != nil {
+		return edit, err
 	}
 	for i := range edit.offset {
-		b, e := r.Byte()
-		if e != nil {
-			return edit, false
+		b, err := r.Byte()
+		if err != nil {
+			return edit, err
 		}
 		edit.offset[i] = max(int32(-48), min(int32(48), int32(int8(b))))
 	}
 	for i := range edit.size {
-		b, e := r.Byte()
-		if e != nil {
-			return edit, false
+		b, err := r.Byte()
+		if err != nil {
+			return edit, err
 		}
 		edit.size[i] = max(int32(0), min(int32(48), int32(int8(b))))
 	}
-	if edit.mirror, e = r.VarInt(); e != nil || edit.mirror < 0 || edit.mirror > 2 {
-		return
+	if edit.mirror, err = readOrdinal(len(structureMirrors)); err != nil {
+		return edit, err
 	}
-	if edit.rotation, e = r.VarInt(); e != nil || edit.rotation < 0 || edit.rotation > 3 {
-		return
+	if edit.rotation, err = readOrdinal(len(structureRotations)); err != nil {
+		return edit, err
 	}
-	if edit.data, e = r.String(); e != nil || len(utf16.Encode([]rune(edit.data))) > 128 {
-		return
+	const maxMetadataUnits = 128
+	if version == ProtocolVersion {
+		edit.data, err = readJavaString(r, maxMetadataUnits)
+	} else {
+		edit.data, err = r.String()
+		if err == nil && javaStringLength(edit.data) > maxMetadataUnits {
+			err = protocol.ErrStringTooLong
+		}
 	}
-	if edit.integrity, e = r.Float(); e != nil {
-		return
+	if err != nil {
+		return edit, err
+	}
+	if edit.integrity, err = r.Float(); err != nil {
+		return edit, err
 	}
 	if !math.IsNaN(float64(edit.integrity)) {
 		edit.integrity = max(float32(0), min(float32(1), edit.integrity))
 	}
-	if edit.seed, e = r.VarLong(); e != nil {
-		return
+	if edit.seed, err = r.VarLong(); err != nil {
+		return edit, err
 	}
-	if edit.flags, e = r.Byte(); e != nil {
-		return
-	}
-	return edit, true
+	edit.flags, err = r.Byte()
+	return edit, err
 }
+
 func (s *Server) handleSetStructureBlock(sess *Session, p protocol.Packet) {
-	edit, ok := readStructureBlockEdit(p.Data)
-	if !ok || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
+	r := protocol.NewPacketReader(p.Data)
+	edit, err := readStructureBlockEdit(r, sess.ver.Protocol)
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetStructureBlockPacket", err, r.Remaining()) ||
+		sess.mode() != GameModeCreative || sess.opLevel() < 2 {
 		return
 	}
 	d := sess.dimension()

@@ -31,16 +31,27 @@ func TestCommandMinecartEditParity(t *testing.T) {
 	})
 	defer targets.cleanup()
 	run := func(addr string) {
-		c, pr, pw := joinPlayQuiet(t, addr, "P")
+		c, pr, pw := joinPlayQuietView(t, addr, "P", 2)
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		sendClientInformation(t, pw)
-		sink := newChatSinkTP(pr, pw)
-		time.Sleep(time.Second)
-		for _, cmd := range []string{"tp @s 20 -55 20", "tick freeze", `summon minecraft:command_block_minecart 20.5 -55 20.5 {NoGravity:1b,Tags:["cartedit"],Command:"say seed",SuccessCount:7,LastExecution:12L,LastOutput:"old",CustomName:"Keeper"}`} {
-			sendCommand(t, pw, cmd)
-		}
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
+		sendCommand(t, pw, "tp @s 20.5 -55 20.5 0 0")
+		sendCommand(t, pw, "forceload add 20 20")
 		var observed []string
+		loaded := false
+		for attempt, deadline := 0, time.Now().Add(15*time.Second); !loaded && time.Now().Before(deadline); attempt++ {
+			ready, done := fmt.Sprintf("CME_LOADED%d", attempt), fmt.Sprintf("CME_LOAD_END%d", attempt)
+			sendCommand(t, pw, "execute positioned 20.5 -55 20.5 if entity @s[distance=..0.1] if loaded 20 -55 20 run say "+ready)
+			sendCommand(t, pw, "say "+done)
+			lines := waitForMarker(t, sink, done, 10*time.Second)
+			observed = append(observed, lines...)
+			loaded = sawMarker(lines, ready)
+		}
+		if !loaded {
+			t.Fatalf("%s: command minecart setup chunk or actor position never became ready", addr)
+		}
+		sendCommand(t, pw, "tick freeze")
+		sendCommand(t, pw, `summon minecraft:command_block_minecart 20.5 -55 20.5 {NoGravity:1b,Tags:["cartedit"],Command:"say seed",SuccessCount:7,LastExecution:12L,LastOutput:"old",CustomName:"Keeper"}`)
 		clock := func() int64 {
 			sendCommand(t, pw, "time query gametime")
 			deadline := time.Now().Add(10 * time.Second)

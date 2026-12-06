@@ -196,3 +196,62 @@ func (sess *Session) takeOneFromInventory(itemID int32) bool {
 	}
 	return false
 }
+
+func fillRecipeGrid(inv *[slotCount]ItemStack, grid []ItemStack, shape []data.Ingredient) bool {
+	allowed := make([]map[int32]bool, len(shape))
+	for i, ingredient := range shape {
+		if len(ingredient.Items) == 0 {
+			continue
+		}
+		allowed[i] = make(map[int32]bool, len(ingredient.Items))
+		for _, item := range ingredient.Items {
+			if id, ok := world.ItemID(item); ok {
+				allowed[i][id] = true
+			}
+		}
+	}
+	var units []int16
+	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
+		stack := inv[slot]
+		if !stack.Empty() && stack.Damage == 0 && stack.Name == "" && stack.Ench == "" {
+			for range min(int(stack.Count), len(shape)) {
+				units = append(units, slot)
+			}
+		}
+	}
+	owner := make([]int, len(units))
+	for i := range owner {
+		owner[i] = -1
+	}
+	var assign func(int, []bool) bool
+	assign = func(cell int, visited []bool) bool {
+		for i, slot := range units {
+			if visited[i] || !allowed[cell][inv[slot].ID] {
+				continue
+			}
+			visited[i] = true
+			if owner[i] < 0 || assign(owner[i], visited) {
+				owner[i] = cell
+				return true
+			}
+		}
+		return false
+	}
+	for cell, options := range allowed {
+		if options != nil && !assign(cell, make([]bool, len(units))) {
+			return false
+		}
+	}
+	for i, cell := range owner {
+		if cell < 0 {
+			continue
+		}
+		slot := units[i]
+		grid[cell] = inv[slot].withCount(1)
+		inv[slot].Count--
+		if inv[slot].Empty() {
+			inv[slot] = ItemStack{}
+		}
+	}
+	return true
+}

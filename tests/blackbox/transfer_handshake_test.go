@@ -11,7 +11,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func TestTransferHandshakeParity(t *testing.T) {
+func TestTransferHandshakeAdmissionParity(t *testing.T) {
 	t.Run("disabled by default", func(t *testing.T) {
 		tg := requireBlackbox(t)
 		defer tg.cleanup()

@@ -189,7 +189,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 			s.unpackBlockContainerLoot(d, origin, storage.slots[:], &storage.lootTable, &storage.lootSeed, sess)
 		}
 	}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	kind := int32(menuGeneric9x3)
 	title := "container.chest"
 	if combined {
@@ -199,8 +199,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	blockName, _ := world.StateOwner(d.w.GetBlock(pos))
 	w := &openWindow{chestBlockName: blockName, id: id, pos: pos, dim: d, chest: ch, chestOther: other, chestFirstPos: first, chestOtherPos: second, kind: kind}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	sess.windowMu.Unlock()
 	s.chestViewOpen(sess, w)
 	var b protocol.Buffer
@@ -474,12 +473,9 @@ func (s *Server) sendMountMenu(sess *Session, eid int32) {
 		copy(next, e.MountInv)
 		e.MountInv = next
 	}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}
-	// Vanilla's first container_set_content after openMenu carries
-	// stateId 1 — initializeMenu increments the container's counter.
-	sess.windowState = 1
+	sess.initializeWindowLocked(&openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}, 1)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer
@@ -519,6 +515,11 @@ func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	if st == cur {
 		return true
 	}
+	s.sendClickWindowContent(sess, w)
+	return false
+}
+
+func (s *Server) sendClickWindowContent(sess *Session, w *openWindow) {
 	switch {
 	case w.merchant != nil:
 		s.sendMerchantContent(sess, w)
@@ -533,7 +534,6 @@ func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	default:
 		s.sendChestContent(sess)
 	}
-	return false
 }
 
 // menuStack reads one chest-menu slot: 0-26 chest, 27-53 player main,
@@ -653,7 +653,7 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 
 // handleChestClick implements the core click modes for an open chest
 // window. Unsupported modes fall back to a full menu resync.
-func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, button byte, mode int32, seq bool) {
+func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, button byte, mode int32, emptyPrediction bool) {
 	var furnaceBefore ItemStack
 	if w.furnace != nil {
 		furnaceBefore = sess.menuStack(furnaceOutput)
@@ -666,10 +666,13 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 	container := w.containerSize()
 	switch mode {
 	case 0:
+		target := sess.menuStack(int(slot))
+		if sess.ver.Protocol == ProtocolVersion && emptyPrediction && carried.Empty() && target.Empty() {
+			return
+		}
 		// The furnace output is take-only: takes move to the cursor,
 		// placements resync instead of diverging.
 		if w.furnace != nil && slot == furnaceOutput {
-			target := sess.menuStack(int(slot))
 			if target.Empty() {
 				break
 			}
@@ -712,7 +715,6 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		// by hand. Quick-move below still honors the accept rules, and
 		// the output stays take-only.
 		cur := carried
-		target := sess.menuStack(int(slot))
 		if button == 0 {
 			if cur.Empty() {
 				carried, target = target, ItemStack{}
@@ -857,7 +859,7 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.menuStack(int(slot)), button); ok {
+		if out, ok := creativeClone(sess, carried, sess.menuStack(int(slot)), button); ok {
 			carried = out
 			touched = append(touched, int(slot))
 			break
@@ -905,6 +907,14 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		}
 	}
 
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.carriedMuSet(carried)
+		s.sendContainerMenuSlots(sess, w, touched)
+		if !emptyPrediction || !carried.Empty() {
+			_ = s.sendCarriedItem(sess, carried)
+		}
+		return
+	}
 	sess.windowMu.Lock()
 	sess.carried = carried
 	sess.windowState++
@@ -923,7 +933,6 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 	var cb protocol.Buffer
 	sess.writeSlot(&cb, carried)
 	_ = sess.write(sess.ids().PlaySetCarriedItem, cb.Bytes())
-	_ = seq
 }
 
 // handleChestClickPacket parses a Click Container for a chest window
@@ -959,26 +968,28 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
+	changed, ok := sess.readChangedSlots(r)
+	if !ok {
 		return
 	}
+	cursorOffset := len(p.Data) - r.Remaining()
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
 		return
 	} // server keeps its own cursor
-	s.handleChestClick(sess, w, slot, button, mode, true)
+	emptyPrediction := changed == 0 && p.Data[cursorOffset] == 0
+	s.handleChestClick(sess, w, slot, button, mode, emptyPrediction)
 }
 
-// handleCloseContainer retires a container window at the client's
-// request.
+// handleCloseContainer retires the open window. Protocol 776 decodes the
+// client's window ID but closes the active menu regardless of that value.
 func (s *Server) handleCloseContainer(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	win, err := r.VarInt()
-	if err != nil {
+	win, ok := s.readPlayVarIntBody(sess, p, "ServerboundContainerClosePacket", 0)
+	if !ok {
 		return
 	}
 	sess.windowMu.Lock()
 	w := sess.window
-	if w == nil || w.id != win {
+	if w == nil || (sess.ver.Protocol != ProtocolVersion && w.id != win) {
 		sess.windowMu.Unlock()
 		return
 	}

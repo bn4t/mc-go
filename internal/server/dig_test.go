@@ -57,18 +57,38 @@ func sendDig(t *testing.T, pw *protocol.Writer, status int32, x, y, z int32, seq
 	}
 }
 
-func readAck(t *testing.T, pr *protocol.Reader) int32 {
+// flushTestBlockAck drives the acknowledgement step for tests that attach a
+// net.Pipe directly and do not start the server's connection ticker.
+func flushTestBlockAck(t *testing.T, s *Server, name string) {
 	t.Helper()
-	p, err := pr.ReadPacket()
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		flushed := false
+		s.simulationAction(func() {
+			if sess := s.findSessionByName(name); sess != nil && sess.blockAckPending {
+				flushBlockAck(sess)
+				flushed = true
+			}
+		})
+		if flushed {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("%s has no pending block acknowledgement", name)
+}
+
+func readAck(t *testing.T, s *Server, name string, pr *protocol.Reader) int32 {
+	t.Helper()
+	flushTestBlockAck(t, s, name)
+	p, err := waitPacket(t, pr, IDPlayBlockChangedAck)
 	if err != nil {
 		t.Fatalf("ack read: %v", err)
 	}
-	if p.ID != IDPlayBlockChangedAck {
-		t.Fatalf("want ack %#x, got %#x", IDPlayBlockChangedAck, p.ID)
-	}
-	seq, err := protocol.NewPacketReader(p.Data).VarInt()
-	if err != nil {
-		t.Fatalf("ack seq: %v", err)
+	reader := protocol.NewPacketReader(p.Data)
+	seq, err := reader.VarInt()
+	if err != nil || reader.Remaining() != 0 {
+		t.Fatalf("ack sequence body %x: %v", p.Data, err)
 	}
 	return seq
 }
@@ -86,7 +106,7 @@ func TestDigBreaksBlockToAir(t *testing.T) {
 	s.world.SetBlock(pos, world.Stone) // direct: no broadcast
 	sendDig(t, pw, digStart, 2, 70, 2, 7)
 
-	upd, err := pr.ReadPacket()
+	upd, err := waitPacket(t, pr, IDPlayBlockUpdateCB)
 	if err != nil || upd.ID != IDPlayBlockUpdateCB {
 		t.Fatalf("update = %#x, err %v", upd.ID, err)
 	}
@@ -97,7 +117,7 @@ func TestDigBreaksBlockToAir(t *testing.T) {
 	if st, err := ur.VarInt(); err != nil || st != StateAir {
 		t.Fatalf("state = %d err %v, want air", st, err)
 	}
-	if seq := readAck(t, pr); seq != 7 {
+	if seq := readAck(t, s, "Digger", pr); seq != 7 {
 		t.Fatalf("ack seq = %d, want 7", seq)
 	}
 	if got := s.world.GetBlock(pos); got != world.Air {
@@ -124,11 +144,11 @@ func TestDigFinishAlsoBreaks(t *testing.T) {
 	pos := world.Pos{X: 4, Y: 70, Z: -1}
 	s.world.SetBlock(pos, world.Dirt)
 	sendDig(t, pw, digFinish, 4, 70, -1, 11)
-	upd, err := pr.ReadPacket()
+	upd, err := waitPacket(t, pr, IDPlayBlockUpdateCB)
 	if err != nil || upd.ID != IDPlayBlockUpdateCB {
 		t.Fatalf("update = %#x, err %v", upd.ID, err)
 	}
-	if seq := readAck(t, pr); seq != 11 {
+	if seq := readAck(t, s, "Digger", pr); seq != 11 {
 		t.Fatalf("ack = %d, want 11", seq)
 	}
 	if got := s.world.GetBlock(pos); got != world.Air {
@@ -146,7 +166,7 @@ func TestDigCancelChangesNothing(t *testing.T) {
 	pos := world.Pos{X: 2, Y: 70, Z: 2}
 	s.world.SetBlock(pos, world.Stone)
 	sendDig(t, pw, digCancel, 2, 70, 2, 8)
-	if seq := readAck(t, pr); seq != 8 {
+	if seq := readAck(t, s, "Digger", pr); seq != 8 {
 		t.Fatalf("ack = %d, want 8", seq)
 	}
 	if got := s.world.GetBlock(pos); got != world.Stone {
@@ -165,7 +185,7 @@ func TestDigAirIsAckOnly(t *testing.T) {
 
 	// (5,120,5) is air in the flat world and untouched.
 	sendDig(t, pw, digStart, 5, 120, 5, 9)
-	if seq := readAck(t, pr); seq != 9 {
+	if seq := readAck(t, s, "Digger", pr); seq != 9 {
 		t.Fatalf("ack = %d, want 9", seq)
 	}
 	select {
@@ -183,7 +203,7 @@ func TestDigOutOfRangeDropped(t *testing.T) {
 	drainToQuiet(t, pr)
 
 	sendDig(t, pw, digStart, 0, 9999, 0, 12)
-	if seq := readAck(t, pr); seq != 12 {
+	if seq := readAck(t, s, "Digger", pr); seq != 12 {
 		t.Fatalf("ack = %d, want 12", seq)
 	}
 }
@@ -211,7 +231,7 @@ func TestDigBroadcastReachesWatcher(t *testing.T) {
 	if _, err := prb.ReadPacket(); err != nil {
 		t.Fatalf("digger update: %v", err)
 	}
-	if seq := readAck(t, prb); seq != 21 {
+	if seq := readAck(t, s, "Digger", prb); seq != 21 {
 		t.Fatalf("digger ack = %d", seq)
 	}
 	// Watcher: update for the same block.

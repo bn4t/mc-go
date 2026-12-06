@@ -35,9 +35,7 @@ func (s *Server) rejectTrailingPlayData(sess *Session, p protocol.Packet, name, 
 }
 
 // handlePlay runs the Play stage: Join Game + Synchronize Player
-// Position + spawn chunks, then holds the connection open.
-// Chat/keep-alive handling lands with the signed-chat milestone;
-// unknown play packets are ignored so the session stays up.
+// Position + spawn chunks, then dispatches packets in the negotiated profile.
 func (s *Server) handlePlay(sess *Session) {
 	for first := true; s.joinPlayPrepared(sess); first = false {
 		if first && s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
@@ -53,7 +51,7 @@ func (s *Server) handlePlay(sess *Session) {
 }
 
 func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
-	stopKA := sess.startKeepAlive()
+	stopKA := sess.startKeepAlive(StatePlay)
 	defer stopKA()
 	for {
 		p, err := sess.pr.ReadPacket()
@@ -294,7 +292,6 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// Vanilla marks every stat dirty when the player is added; the
 	// first stats request then dumps the whole table.
 	sess.markAllStatsDirty()
-	sess.markAlive()
 	sess.teleportAck.Store(-1)
 	return true
 }
@@ -305,67 +302,60 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 // keep-alive round trip so detectors can excuse laggy clients.
 type PlayerMove = event.PlayerMove
 
-// handleMove applies a movement packet to the session position. All
-// 776 movement packets carry a flags byte (0x01 on ground, 0x02
-// pushing against wall) instead of a boolean. Truncated packets are ignored;
-// invalid numeric fields disconnect before shared movement validation.
-// The shared rule handles border, collision and plugin decisions.
+// handleMove validates the fixed-size movement frames before dispatch. All
+// 776 forms include the same flags byte for on-ground and wall contact.
 func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 	ids := sess.ids()
-	r := protocol.NewPacketReader(p.Data)
-	x, y, z, yaw, pitch, _ := sess.Pos()
-	var flags byte
-	var err error
-	switch p.ID {
-	case ids.PlayMovePosSB:
-		if x, err = r.Double(); err != nil {
-			return
+	hasPosition := p.ID == ids.PlayMovePosSB || p.ID == ids.PlayMovePosRotSB
+	hasRotation := p.ID == ids.PlayMoveRotSB || p.ID == ids.PlayMovePosRotSB
+	if sess.ver.Protocol == ProtocolVersion {
+		size := 1
+		if hasPosition {
+			size += 3 * 8
 		}
-		if y, err = r.Double(); err != nil {
-			return
+		if hasRotation {
+			size += 2 * 4
 		}
-		if z, err = r.Double(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMovePosRotSB:
-		if x, err = r.Double(); err != nil {
-			return
-		}
-		if y, err = r.Double(); err != nil {
-			return
-		}
-		if z, err = r.Double(); err != nil {
-			return
-		}
-		if yaw, err = r.Float(); err != nil {
-			return
-		}
-		if pitch, err = r.Float(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMoveRotSB:
-		if yaw, err = r.Float(); err != nil {
-			return
-		}
-		if pitch, err = r.Float(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMoveStatusSB:
-		if flags, err = r.Byte(); err != nil {
+		if extra := len(p.Data) - size; extra != 0 {
+			class := "StatusOnly"
+			switch {
+			case hasPosition && hasRotation:
+				class = "PosRot"
+			case hasPosition:
+				class = "Pos"
+			case hasRotation:
+				class = "Rot"
+			}
+			s.disconnectPlayDecodeError(sess, p.ID, class, extra)
 			return
 		}
 	}
-	hasPosition := p.ID == ids.PlayMovePosSB || p.ID == ids.PlayMovePosRotSB
-	hasRotation := p.ID == ids.PlayMoveRotSB || p.ID == ids.PlayMovePosRotSB
+	r := protocol.NewPacketReader(p.Data)
+	x, y, z, yaw, pitch, _ := sess.Pos()
+	var err error
+	if hasPosition {
+		if x, err = r.Double(); err != nil {
+			return
+		}
+		if y, err = r.Double(); err != nil {
+			return
+		}
+		if z, err = r.Double(); err != nil {
+			return
+		}
+	}
+	if hasRotation {
+		if yaw, err = r.Float(); err != nil {
+			return
+		}
+		if pitch, err = r.Float(); err != nil {
+			return
+		}
+	}
+	flags, err := r.Byte()
+	if err != nil {
+		return
+	}
 	if invalidPlayerPacketNumbers(hasPosition, hasRotation, x, y, z, yaw, pitch) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
 		return
@@ -421,6 +411,13 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// client's jump, so jumpFromGround banks the jump stat.
 	if og && !onGround && y > oy {
 		sess.addCustomStat("jump", 1)
+		if mode := sess.mode(); sess.ver.Protocol == ProtocolVersion && (mode == GameModeSurvival || mode == GameModeAdventure) {
+			if sess.sprinting {
+				sess.addExhaustion(0.2)
+			} else {
+				sess.addExhaustion(0.05)
+			}
+		}
 	}
 	// Sneaking drops step emissions at the source (getMovementEmission
 	// is NONE), but checkFallDamage posts HIT_GROUND unconditionally on
@@ -651,51 +648,120 @@ func badFloat(v float64) bool {
 	return v != v || v > 1e308 || v < -1e308
 }
 
-// startKeepAlive schedules pings on Server.KeepAliveEvery. Its response
-// timeout starts with the first unanswered ping actually written to the
-// peer; any incoming packet resets it. The returned function stops and
-// reaps this Play period's worker before switching phases.
-func (sess *Session) startKeepAlive() func() {
-	every, timeout := sess.server.keepAliveDurations()
+const defaultKeepAliveInterval = 15 * time.Second
+
+// startKeepAlive allows one outstanding challenge per connection.
+// The returned function stops it before the next protocol phase.
+func (sess *Session) startKeepAlive(phase int32) func() {
+	stop := sess.runKeepAlive(phase)
+	return func() { stop() }
+}
+
+// runKeepAlive also returns the last unacknowledged probe when stopped.
+// Its delivery signal distinguishes probes sent on the wire from skipped work.
+func (sess *Session) runKeepAlive(phase int32) func() *keepAliveProbe {
+	every := sess.server.KeepAliveEvery
+	if every <= 0 {
+		every = defaultKeepAliveInterval
+	}
+	timeout := sess.server.KeepAliveTimeout
+	if timeout <= 0 {
+		timeout = defaultKeepAliveInterval
+	}
 	stop := make(chan struct{})
-	done := make(chan struct{})
+	stopped := make(chan struct{})
+	packetID := sess.ids().PlayKeepAliveCB
+	if phase == StateConfiguration {
+		packetID = sess.ids().ConfigKeepAliveCB
+	}
+	var pending *keepAliveProbe
 	go func() {
-		defer close(done)
-		t := time.NewTicker(every)
-		defer t.Stop()
+		defer close(stopped)
+		timer := time.NewTimer(every)
+		defer timer.Stop()
 		for {
 			select {
 			case <-stop:
 				return
-			case <-t.C:
-				id := sess.kaNext.Add(1)
-				sess.kaTime.Store(time.Now().UnixNano())
-				var b protocol.Buffer
-				b.Long(id)
-				if err := sess.writePlayOnly(sess.ids().PlayKeepAliveCB, b.Bytes()); err != nil {
+			case <-sess.done:
+				return
+			case <-timer.C:
+				probe := sess.queueKeepAlive(packetID)
+				if probe == nil || !sess.waitForKeepAlive(probe, phase, timeout, stop) {
+					pending = probe
 					return
 				}
-				// A queued ping may still be behind a detached chunk encoder.
-				// Only an unanswered request actually written to the peer can
-				// establish a client timeout; server work is not peer silence.
-				awaiting := sess.kaAwaitingSince.Load()
-				if awaiting != 0 && sess.busy.Load() == 0 && time.Since(time.Unix(0, awaiting)) > timeout && time.Since(sess.lastAlive()) > timeout {
-					if err := sess.writePlayOnly(sess.ids().PlayDisconnect, literal("Timed out").content()); err != nil {
-						return
-					}
-					sess.closing.Store(true)
-					// Let the writer flush the kick before the socket
-					// goes away; the read loop exits on the close.
-					time.Sleep(200 * time.Millisecond)
-					_ = sess.conn.Close()
-					return
-				}
+				timer.Reset(max(0, every-time.Since(probe.queued)))
 			}
 		}
 	}()
-	return func() {
+	return func() *keepAliveProbe {
 		close(stop)
-		<-done
+		<-stopped
+		if pending != nil {
+			select {
+			case <-pending.answered:
+				return nil
+			default:
+			}
+		}
+		return pending
+	}
+}
+
+func (sess *Session) queueKeepAlive(packetID int32) *keepAliveProbe {
+	probe := &keepAliveProbe{
+		id: sess.kaNext.Add(1), queued: time.Now(),
+		delivered: make(chan struct{}), answered: make(chan struct{}),
+	}
+	if !sess.keepAlive.CompareAndSwap(nil, probe) {
+		return nil
+	}
+	var body protocol.Buffer
+	body.Long(probe.id)
+	if err := sess.writePacket(sendPkt{id: packetID, data: body.Bytes(), probe: probe, delivered: probe.delivered}); err != nil {
+		sess.keepAlive.CompareAndSwap(probe, nil)
+		return nil
+	}
+	return probe
+}
+
+func (sess *Session) waitForKeepAlive(probe *keepAliveProbe, phase int32, timeout time.Duration, stop <-chan struct{}) bool {
+	defer sess.keepAlive.CompareAndSwap(probe, nil)
+	select {
+	case <-stop:
+		return false
+	case <-sess.done:
+		return false
+	case <-probe.answered:
+		return true
+	case <-probe.delivered:
+	}
+	// Work queued in front of the heartbeat is server delay, so it does
+	// not consume any of the peer's response window.
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-stop:
+			return false
+		case <-sess.done:
+			return false
+		case <-probe.answered:
+			return true
+		case <-timer.C:
+			// A synchronous command may still block the read loop, with
+			// the response ready in the socket.
+			if sess.busy.Load() != 0 {
+				timer.Reset(min(timeout, 100*time.Millisecond))
+				continue
+			}
+			if !sess.keepAlive.CompareAndSwap(probe, nil) {
+				return true
+			}
+			sess.server.disconnectKeepAlive(sess, phase, translatable("disconnect.timeout"))
+			return false
+		}
 	}
 }
 
@@ -721,7 +787,7 @@ const abilityFlagsCreative = 0x01 | 0x04 | 0x08
 // adventure-to-spectator /gamemode switch, which answers flags 0x07.
 const abilityFlagsSpectator = 0x01 | 0x02 | 0x04
 
-// sendAbilities syncs the game mode's ability flags and default speeds.
+// sendAbilities syncs the game mode's ability flags and player speeds.
 // The mode is the player's own, not the server default: /gamemode
 // resends this on every switch. Per-mode flags measured off those
 // switches: creative 0x0D (plus the flying bit while airborne),
@@ -739,7 +805,7 @@ func (s *Server) sendAbilities(sess *Session) error {
 	}
 	var b protocol.Buffer
 	b.Byte(flags)
-	b.Float(0.05)
+	b.Float(sess.playerFlyingSpeed())
 	b.Float(sess.playerWalkingSpeed())
 	return sess.write(sess.ids().PlayAbilitiesCB, b.Bytes())
 }
@@ -768,11 +834,13 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		EntityID:   sess.entityID.Load(),
 		Hardcore:   hardcore,
 		Dimensions: []string{dimOverworld, dimEnd, dimNether},
-		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
+		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.currentViewDistance()), SimulationDistance: int32(s.currentSimulationDistance()),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: mode, PreviousGameMode: byte(previousMode), Flat: d.flat,
 		LastDeath:      sess.lastDeathLocation(),
 		PortalCooldown: int32(sess.portalCooldownTicks), SeaLevel: d.seaLevel,
+		OnlineMode: s.OnlineMode,
+		SecureChat: s.secureProfilesRequired(sess.ver.Protocol),
 	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }

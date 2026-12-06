@@ -201,16 +201,18 @@ func TestSurvivalStoneNeedsTool(t *testing.T) {
 	s.handleDigSurvival(sess, pos, digStart)
 	// Stone needs a pickaxe, so bare hands run at the slow rate: 150
 	// ticks, 7.5 seconds.
-	for i := 0; i < 148; i++ {
+	for i := 0; i < 103; i++ {
 		s.digTickStep()
 	}
 	s.handleDigSurvival(sess, pos, digFinish)
-	// The stop lands one tick short: it does not break, it arms the
-	// delayed destroy instead.
-	if got := s.world.GetBlock(pos); got != world.Stone {
-		t.Fatal("stone broke early without a pickaxe")
+	// The stop arrives below 70% and arms the delayed destroy. The
+	// first tick counts at start, so the delay completes at tick 149.
+	for tick := 103; tick < 149; tick++ {
+		if got := s.world.GetBlock(pos); got != world.Stone {
+			t.Fatalf("stone broke at tick %d without a pickaxe", tick)
+		}
+		s.digTickStep()
 	}
-	s.digTickStep()
 	if got := s.world.GetBlock(pos); got != world.Air {
 		t.Fatalf("stone did not break: %d", got)
 	}

@@ -20,6 +20,7 @@ import (
 
 type playerPersist struct {
 	WalkSpeed  *playerAttributeJSONNumber `json:"walk_speed,omitempty"`
+	FlySpeed   *playerAttributeJSONNumber `json:"fly_speed,omitempty"`
 	Effects    []playerEffectPersist      `json:"effects,omitempty"`
 	Attributes []playerAttributePersist   `json:"attributes,omitempty"`
 	Inv        [slotCount]ItemStack       `json:"inv"`
@@ -160,6 +161,8 @@ func snapshotPlayer(sess *Session) playerPersist {
 	sess.invMu.RUnlock()
 	walkSpeed := playerAttributeJSONNumber(sess.playerWalkingSpeed())
 	p.WalkSpeed = &walkSpeed
+	flySpeed := playerAttributeJSONNumber(sess.playerFlyingSpeed())
+	p.FlySpeed = &flySpeed
 	p.Attributes = snapshotPlayerAttributes(sess)
 	p.Effects = snapshotPlayerEffects(sess)
 	p.XPTotal = sess.xpTotal
@@ -217,11 +220,11 @@ func snapshotPlayer(sess *Session) playerPersist {
 	for idx := range sess.unlockedRecipes {
 		p.UnlockedRecipes = append(p.UnlockedRecipes, data.Recipes[idx].ID)
 	}
-	sess.recipesMu.Unlock()
-	sess.bookMu.Lock()
 	for id := range sess.seenRecipes {
 		p.SeenRecipes = append(p.SeenRecipes, id)
 	}
+	sess.recipesMu.Unlock()
+	sess.bookMu.Lock()
 	p.BookOpen, p.BookFilter = sess.bookOpen, sess.bookFilter
 	sess.bookMu.Unlock()
 	sess.advMu.Lock()
@@ -464,6 +467,9 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 	if p.WalkSpeed != nil {
 		sess.walkingSpeed, sess.walkingSpeedSet = p.savedWalkingSpeed(), true
 	}
+	if p.FlySpeed != nil {
+		sess.flyingSpeed, sess.flyingSpeedSet = p.savedFlyingSpeed(), true
+	}
 	s.restoreSavedPlayerEffects(sess, p.Effects)
 	sess.seenCredits = p.SeenCredits
 	sess.xpTotal = p.XPTotal
@@ -516,14 +522,16 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 				sess.unlockedRecipes[idx] = true
 			}
 		}
-		sess.recipesMu.Unlock()
-		sess.bookMu.Lock()
 		if sess.seenRecipes == nil {
 			sess.seenRecipes = map[int32]bool{}
 		}
 		for _, id := range p.SeenRecipes {
-			sess.seenRecipes[id] = true
+			if sess.ver.Protocol != ProtocolVersion || sess.unlockedRecipes[int(id)] {
+				sess.seenRecipes[id] = true
+			}
 		}
+		sess.recipesMu.Unlock()
+		sess.bookMu.Lock()
 		sess.bookOpen, sess.bookFilter = p.BookOpen, p.BookFilter
 		sess.bookMu.Unlock()
 	}

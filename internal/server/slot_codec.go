@@ -15,6 +15,7 @@ const (
 	slotPotionDomain
 	slotEffectDomain
 	slotEntityDomain
+	slotBlockEntityDomain
 	slotBuiltinDomainCount
 )
 const (
@@ -48,7 +49,7 @@ func slotDialectFor(p *javaProfile) (*slotDialect, error) {
 		}
 	}
 	d := &slotDialect{protocol: p.version.Protocol}
-	for i, name := range []string{"minecraft:item", "minecraft:data_component_type", "minecraft:potion", "minecraft:mob_effect", "minecraft:entity_type"} {
+	for i, name := range []string{"minecraft:item", "minecraft:data_component_type", "minecraft:potion", "minecraft:mob_effect", "minecraft:entity_type", blockEntityTypeRegistry} {
 		d.builtin[i] = builtinDomain(p.version.Protocol, name)
 		if d.builtin[i] == nil {
 			return nil, fmt.Errorf("slot: missing builtin registry %s for%d", name, p.version.Protocol)
@@ -307,6 +308,28 @@ func (p *javaProfile) readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func (p *javaProfile) readUntrustedSlot(r *protocol.PacketReader) (ItemStack, error) {
 	return p.readSlotInput(r, true)
 }
+
+// projectCreativeStack reads the 26.2 creative packet's optional stack into
+// the canonical wire form before applying inventory representation limits.
+func (p *javaProfile) projectCreativeStack(r *protocol.PacketReader) (protocol.Buffer, error) {
+	var projected protocol.Buffer
+	count, err := r.VarInt()
+	if err != nil {
+		return projected, err
+	}
+	projected.VarInt(max(0, count))
+	if count <= 0 {
+		return projected, nil
+	}
+	dialect, err := slotDialectFor(p)
+	if err != nil {
+		return projected, err
+	}
+	projector := slotProjector{source: dialect, target: dialect, nodes: 1}
+	err = projector.stackTail(r, &projected, count, 0, true, false)
+	return projected, err
+}
+
 func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (ItemStack, error) {
 	source, err := slotDialectFor(p)
 	if err != nil {
@@ -331,7 +354,8 @@ func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (I
 }
 
 func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool) {
-	present, err := slotBool(r)
+	native := p.version.Protocol == ProtocolVersion
+	present, err := readPlayBool(r, p.version.Protocol)
 	if err != nil {
 		return ItemStack{}, false
 	}
@@ -350,15 +374,18 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 	if canonical < 0 {
 		return ItemStack{}, false
 	}
-	count, err := slotWireCount(r, 127)
-	if err != nil || count == 0 {
+	count, err := r.VarInt()
+	if err != nil || (!native && (count < 1 || count > 127)) {
 		return ItemStack{}, false
 	}
 	added, err := slotWireCount(r, 256)
 	if err != nil {
 		return ItemStack{}, false
 	}
-	seen := map[int32]bool{}
+	var seen map[int32]bool
+	if !native {
+		seen = make(map[int32]bool)
+	}
 	for i := int32(0); i < added; i++ {
 		typ, e := r.VarInt()
 		if e != nil || typ < 0 || int64(typ) >= int64(len(source.builtin[slotComponentDomain].to776)) {
@@ -368,7 +395,9 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 		if component < 0 || seen[component] {
 			return ItemStack{}, false
 		}
-		seen[component] = true
+		if seen != nil {
+			seen[component] = true
+		}
 		if _, e = r.Int(); e != nil {
 			return ItemStack{}, false
 		}
@@ -386,7 +415,9 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 		if component < 0 || seen[component] {
 			return ItemStack{}, false
 		}
-		seen[component] = true
+		if seen != nil {
+			seen[component] = true
+		}
 	}
 	return ItemStack{ID: canonical, Count: count}, true
 }

@@ -244,7 +244,7 @@ func (s *Server) wpIgnore(src wpSource, r *Session, rx, ry, rz float64) bool {
 func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
 	rx, _, rz, _, _, _ := r.Pos()
 	rcx, rcz := int32(math.Floor(rx))>>4, int32(math.Floor(rz))>>4
-	vd := r.viewRadius(s.ViewDistance)
+	vd := r.viewRadius(s.currentViewDistance())
 	dx := chunk[0] - rcx
 	if dx < 0 {
 		dx = -dx

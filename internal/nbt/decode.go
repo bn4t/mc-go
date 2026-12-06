@@ -7,7 +7,36 @@ import (
 	"math"
 )
 
+var errReadBudget = errors.New("NBT read budget exceeded")
+
+type readBudget struct {
+	remaining uint64
+	maxDepth  int
+}
+
+func (b *readBudget) take(size uint64) bool {
+	if b == nil {
+		return true
+	}
+	if size > b.remaining {
+		return false
+	}
+	b.remaining -= size
+	return true
+}
+
 func readPayload(r io.Reader, tag byte) (any, error) {
+	return decodePayload(r, tag, nil, 0)
+}
+
+var scalarPayloadCost = [...]uint64{
+	TagByte: 9, TagShort: 10, TagInt: 12, TagLong: 16, TagFloat: 12, TagDouble: 16,
+}
+
+func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int) (any, error) {
+	if tag >= TagByte && tag <= TagDouble && !budget.take(scalarPayloadCost[tag]) {
+		return nil, errReadBudget
+	}
 	switch tag {
 	case TagByte:
 		b, err := readByte(r)
@@ -35,18 +64,21 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 		if n > maxString {
 			return nil, ErrBadString
 		}
+		if !budget.take(24 + n) {
+			return nil, errReadBudget
+		}
 		b := make([]byte, n)
 		_, err = io.ReadFull(r, b)
 		return b, err
 	case TagString:
-		return readString(r)
+		return readAccountedString(r, budget, 36)
 	case TagList:
+		if budget != nil && (depth >= budget.maxDepth || !budget.take(36)) {
+			return nil, errReadBudget
+		}
 		elem, err := readByte(r)
 		if err != nil {
 			return nil, err
-		}
-		if elem != TagEnd && !validTag(elem) {
-			return nil, ErrUnknownTag
 		}
 		n, err := readUint(r, 4)
 		if err != nil {
@@ -55,9 +87,16 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 		if n > maxString {
 			return nil, ErrBadString
 		}
+		if budget == nil {
+			if elem != TagEnd && !validTag(elem) {
+				return nil, ErrUnknownTag
+			}
+		} else if (n > 0 && !validTag(elem)) || !budget.take(4*n) {
+			return nil, errReadBudget
+		}
 		items := make([]any, 0, n)
 		for i := uint64(0); i < n; i++ {
-			it, err := readPayload(r, elem)
+			it, err := decodePayload(r, elem, budget, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -65,6 +104,9 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 		}
 		return List{Elem: elem, Items: items}, nil
 	case TagCompound:
+		if budget != nil && (depth >= budget.maxDepth || !budget.take(48)) {
+			return nil, errReadBudget
+		}
 		m := make(map[string]any)
 		for {
 			t, err := readByte(r)
@@ -77,13 +119,18 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 			if !validTag(t) {
 				return nil, ErrUnknownTag
 			}
-			name, err := readString(r)
+			name, err := readAccountedString(r, budget, 28)
 			if err != nil {
 				return nil, err
 			}
-			v, err := readPayload(r, t)
+			v, err := decodePayload(r, t, budget, depth+1)
 			if err != nil {
 				return nil, err
+			}
+			if budget != nil {
+				if _, exists := m[name]; !exists && !budget.take(36) {
+					return nil, errReadBudget
+				}
 			}
 			m[name] = v
 		}
@@ -94,6 +141,9 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 		}
 		if n > maxString {
 			return nil, ErrBadString
+		}
+		if !budget.take(24 + 4*n) {
+			return nil, errReadBudget
 		}
 		a := make([]int32, 0, n)
 		for i := uint64(0); i < n; i++ {
@@ -111,6 +161,9 @@ func readPayload(r io.Reader, tag byte) (any, error) {
 		}
 		if n > maxString {
 			return nil, ErrBadString
+		}
+		if !budget.take(24 + 8*n) {
+			return nil, errReadBudget
 		}
 		a := make([]int64, 0, n)
 		for i := uint64(0); i < n; i++ {
@@ -195,6 +248,10 @@ func writeString(w io.Writer, s string) error {
 }
 
 func readString(r io.Reader) (string, error) {
+	return readAccountedString(r, nil, 0)
+}
+
+func readAccountedString(r io.Reader, budget *readBudget, base uint64) (string, error) {
 	n, err := readUint(r, 2)
 	if err != nil {
 		return "", err
@@ -205,6 +262,18 @@ func readString(r io.Reader) (string, error) {
 	b := make([]byte, n)
 	if _, err := io.ReadFull(r, b); err != nil {
 		return "", errTrunc(err)
+	}
+	if budget != nil {
+		// Each modified UTF-8 character encodes one UTF-16 code unit.
+		units := uint64(0)
+		for _, char := range b {
+			if char&0xc0 != 0x80 {
+				units++
+			}
+		}
+		if !budget.take(base + 2*units) {
+			return "", errReadBudget
+		}
 	}
 	return decodeModifiedUTF8(b)
 }

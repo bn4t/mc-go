@@ -38,6 +38,8 @@ type playerRecord struct {
 	collisionScale float32
 	modeMu         sync.RWMutex
 	gameMode       byte
+
+	admissionRevision uint64 // order of committed presence, simulation-owned
 }
 
 func (p *playerRecord) ID() player.ID { return p.incarnation }

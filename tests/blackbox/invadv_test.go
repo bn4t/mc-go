@@ -8,9 +8,11 @@ package blackbox
 // emits when story/root completes.
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -24,14 +26,48 @@ func TestInventoryAdvancementParity(t *testing.T) {
 
 	run := func(addr string) *advFlush {
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "InvAdv")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
-		sendCommand(t, pw, "gamemode survival @s")
-		sendCommand(t, pw, "give @s minecraft:diamond")
-		sendCommand(t, pw, "give @s minecraft:crafting_table")
-		advCollect(t, c, pr, pw, 1500*time.Millisecond, f)
+		peer := openChatTestPeer(t, addr, "InvAdv")
+		var gives int
+		fold := func(p conformance.Packet) {
+			switch p.ID {
+			case server.IDPlayUpdateAdvance:
+				decodeUpdateAdv(t, p.Data, f)
+			case server.IDPlaySystemChatCB:
+				key := chatKey(p.Data)
+				f.chats = append(f.chats, key)
+				if key == "commands.give.success.single" {
+					gives++
+				}
+			}
+		}
+		for _, p := range peer.InitialPackets() {
+			fold(p)
+		}
+		for _, cmd := range []string{
+			"gamemode survival @s",
+			"give @s minecraft:diamond",
+			"give @s minecraft:crafting_table",
+		} {
+			if err := peer.Command(cmd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+		defer cancel()
+		for gives < 2 ||
+			!f.prog["minecraft:story/mine_diamond"]["diamond"] ||
+			!f.prog["minecraft:story/root"]["crafting_table"] {
+			p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+				return p.ID == server.IDPlayUpdateAdvance || p.ID == server.IDPlaySystemChatCB
+			})
+			if err != nil {
+				t.Fatalf("%s: missing inventory advancement or give receipt: %v", addr, err)
+			}
+			fold(p)
+		}
+		for _, p := range capturePlayCommand(t, peer, "list", server.IDPlayUpdateAdvance) {
+			fold(p)
+		}
 		return f
 	}
 

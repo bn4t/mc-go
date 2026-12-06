@@ -281,7 +281,30 @@ func TestEntityTagQueryParity(t *testing.T) {
 				}
 				t.Logf("%s denied without response; statistics barrier received", name)
 			}
-			command("execute in minecraft:the_nether run tp QueryAdmin 0.5 200 0.5 0 0")
+			// The cross-dimension teleport has its own receipt. Wait for
+			// it before querying; a chat marker can be delayed while the
+			// connection is receiving the new dimension.
+			admin.sink.take()
+			sendCommand(t, admin.pw, "execute in minecraft:the_nether run tp QueryAdmin 0.5 200 0.5 0 0")
+			respawnPrefix := fmt.Sprintf("%#x:", ids.PlayRespawn)
+			deadline = time.Now().Add(20 * time.Second)
+			arrived := false
+			for !arrived && time.Now().Before(deadline) {
+				for _, line := range admin.sink.take() {
+					if raw, ok := strings.CutPrefix(line, respawnPrefix); ok {
+						if got := decodeRespawnBlackbox(t, target.name, []byte(raw)).dim; got != "minecraft:the_nether" {
+							t.Fatalf("transfer respawn dimension %q, want minecraft:the_nether", got)
+						}
+						arrived = true
+					}
+				}
+				if !arrived {
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
+			if !arrived {
+				t.Fatalf("Nether transfer receipt missing: %s", admin.sink.health())
+			}
 			writeQuery(admin, npc, -19)
 			playerGolden(query(admin, admin.id, 103), "minecraft:the_nether")
 		})

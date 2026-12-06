@@ -82,19 +82,26 @@ func (s *Server) leashDrop(e *Entity, dropItem bool) {
 			s.spawnItemDrop(e.Dim, world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}, ItemStack{ID: lid, Count: 1})
 		}
 	}
-	s.broadcastEntityLink(e.Dim, e.ID, -1)
+	s.broadcastEntityLink(e.Dim, e.ID, 0)
 	// Leashable notifies the previous holder on detach — a leash_knot
 	// with no remaining leashees discards itself.
 	s.notifyLeasheeRemoved(oldHolder)
 }
 
 // broadcastEntityLink sends set_entity_link — sourceId then destId,
-// both raw int32s; destId -1 is the unlink.
+// both raw int32s. Protocol 776 uses a zero holder on detach.
 func (s *Server) broadcastEntityLink(dim string, sourceID, destID int32) {
 	var b protocol.Buffer
 	b.Int(sourceID)
 	b.Int(destID)
 	body := b.Bytes()
+	var legacyDetach []byte
+	if destID == 0 {
+		var legacy protocol.Buffer
+		legacy.Int(sourceID)
+		legacy.Int(-1)
+		legacyDetach = legacy.Bytes()
+	}
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != dim {
@@ -105,7 +112,11 @@ func (s *Server) broadcastEntityLink(dim string, sourceID, destID int32) {
 		if !other.tracksEntity(sourceID) {
 			return true
 		}
-		_ = other.write(other.ids().PlaySetEntityLink, body)
+		packet := body
+		if other.ver.Protocol != ProtocolVersion && legacyDetach != nil {
+			packet = legacyDetach
+		}
+		_ = other.write(other.ids().PlaySetEntityLink, packet)
 		return true
 	})
 }

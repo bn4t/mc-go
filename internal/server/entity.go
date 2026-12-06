@@ -29,6 +29,7 @@ type Entity struct {
 	Yaw, Pitch, HeadYaw float32
 	Data                int32
 	VX, VY, VZ          int16
+	minecartTrackSteps  []minecartTrackStep
 	// HangSet marks a HangingEntity placed through its item
 	// (HangingEntityItem.useOn): HangPos is the attachment block the
 	// add_entity packet ships as its position, HangDir the clicked
@@ -38,6 +39,8 @@ type Entity struct {
 	HangDir         int32
 	HangPos         world.Pos
 	PaintingVariant string
+	FrameItem       ItemStack
+	FrameFixed      bool
 	// hangResend is the dirty latch setDirection/setVariant leave on a
 	// freshly hung entity: its first sendChanges re-packs them.
 	hangResend bool
@@ -1991,16 +1994,6 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 // observer that starts tracking this player.
 func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clientInfo, score int32) []byte {
 	var b protocol.Buffer
-	if pose != 0 {
-		b.Byte(6)  // index: DATA_POSE
-		b.Byte(20) // type: POSE
-		b.VarInt(pose)
-	}
-	if useFlags != 0 {
-		b.Byte(8) // index: DATA_LIVING_ENTITY_FLAGS
-		b.Byte(0) // type: byte
-		b.Byte(useFlags)
-	}
 	b.Byte(9) // index: DATA_HEALTH_ID
 	b.Byte(3) // type: float
 	b.Float(health)
@@ -2010,6 +2003,30 @@ func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clie
 	}
 	b.Byte(0xFF)
 	return b.Bytes()
+}
+
+func writePlayerAppearance(b *protocol.Buffer, info clientInfo, handChanged, skinChanged bool) {
+	if handChanged {
+		b.Byte(15)
+		b.VarInt(42) // HumanoidArm
+		b.VarInt(info.MainHand)
+	}
+	if skinChanged {
+		b.Byte(16)
+		b.VarInt(0) // Byte
+		b.Byte(info.SkinParts)
+	}
+}
+
+func (s *Server) flushClientAppearance(sess *Session) {
+	if !sess.mainHandDirty && !sess.skinPartsDirty {
+		return
+	}
+	var b protocol.Buffer
+	writePlayerAppearance(&b, sess.clientSettings(), sess.mainHandDirty, sess.skinPartsDirty)
+	b.Byte(0xff)
+	sess.mainHandDirty, sess.skinPartsDirty = false, false
+	s.broadcastEntityMetadata(sess.entityID.Load(), b.Bytes())
 }
 
 func (s *Server) playerAttachMetadata(e *Entity) []byte {
@@ -2091,6 +2108,13 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 		gravityPacked = true
 	case e.HangSet:
 		meta = encodeHangingMeta(e)
+	case !e.FrameItem.Empty():
+		var b protocol.Buffer
+		b.Byte(9)
+		b.Byte(7)
+		writeSlot(&b, e.FrameItem)
+		b.Byte(0xff)
+		meta = b.Bytes()
 	default:
 		if name, ok := EntityTypeName(e.Type); ok && isBoatEntityName(name) {
 			meta = encodeBoatMeta(e)

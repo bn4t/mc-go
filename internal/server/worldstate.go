@@ -238,17 +238,27 @@ func (s *Server) dispatchCommandText(sess *Session, text string) {
 		return
 	}
 	name := sess.getName()
-	input := body
 	displayName := s.teamFormattedName(sess)
 	r, ok := s.runCommand(name, fields[0], fields[1:])
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
+	s.sendCommandReplyNamed(sess, displayName, body, r)
+}
+
+func (s *Server) sendCommandReply(sess *Session, input string, r reply) {
+	s.sendCommandReplyNamed(sess, s.teamFormattedName(sess), input, r)
+}
+
+func (s *Server) sendCommandReplyNamed(sess *Session, displayName component, input string, r reply) {
 	if s.gameRuleBool("minecraft:send_command_feedback") {
 		s.sendReplyNamed(sess, displayName, r)
 		if r.fail != nil {
 			s.sendSystemChatComponent(sess, errorContext(input, r.fail.cursor(input)))
 		}
+	}
+	if r.afterFeedback != nil {
+		r.afterFeedback()
 	}
 }
 
@@ -258,22 +268,27 @@ func (s *Server) dispatchCommandText(sess *Session, text string) {
 // arrive as their own Attack packet (0x01). The LpVec3 starts with a
 // byte that is 0 for Vec3.ZERO, otherwise three packed fields over six
 // bytes (plus a trailing VarInt when bit 2 of the first byte is set).
-// mc-go ignores the click position; vanilla uses it only for range.
+// The click height also selects an armor stand equipment slot.
 func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
-		return
-	}
-	hand, err := r.VarInt()
-	if err != nil {
-		return
+	var hand int32
+	if err == nil {
+		hand, err = r.VarInt()
 	}
 	var clickY float64
-	_, clickY, _, _ = r.ReadLpVec3()
-	sneaking, err := r.Bool()
-	if err != nil {
+	if err == nil {
+		_, clickY, _, err = r.ReadLpVec3()
+	}
+	var sneaking bool
+	if err == nil {
+		sneaking, err = readPlayBool(r, sess.ver.Protocol)
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundInteractPacket", err, r.Remaining()) {
 		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && (hand < 0 || hand > 1) {
+		hand = 0
 	}
 	// Vanilla drops the interact entirely when the eye-to-entity-box
 	// distance exceeds entity_interaction_range (base 3.0) + 3.0.
@@ -405,20 +420,27 @@ func (s *Server) withinInteractRange(sess *Session, eid int32) bool {
 	return dx*dx+dy*dy+dz*dz < 36
 }
 
-// handlePlayerCommand processes Player Command (0x2A): sneak, sprint,
-// leave bed, mount, and elytra transitions. The action enum is fixed by
-// the protocol; unrecognised ids are ignored, matching vanilla.
+// handlePlayerCommand processes sprint, leave-bed, mount, and elytra
+// actions after the client's terrain is ready.
 func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
 	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.VarInt(); err != nil { // entity id
+	_, err := r.VarInt() // entity id
+	var action, data int32
+	if err == nil {
+		action, err = r.VarInt()
+	}
+	if err == nil && currentProtocol && (action < 0 || action > 6) {
+		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundPlayerCommandPacket", 0)
 		return
 	}
-	action, err := r.VarInt()
-	if err != nil {
+	if err == nil {
+		data, err = r.VarInt() // jump boost
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlayerCommandPacket", err, r.Remaining()) {
 		return
 	}
-	data, err := r.VarInt() // jump boost
-	if err != nil {
+	if currentProtocol && !sess.interactionsOpen(s.TickCount()) {
 		return
 	}
 	// Vanilla 26.2's PlayerCommand actions; sneaking left the enum for
@@ -426,12 +448,12 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 	switch action {
 	case 0: // stop sleeping
 		s.stopSleeping(sess)
-	case 1: // start sprinting
-		sess.sprinting = true
-		s.broadcastSharedFlags(sess)
-	case 2: // stop sprinting
-		sess.sprinting = false
-		s.broadcastSharedFlags(sess)
+	case 1, 2: // start or stop sprinting
+		sprinting := action == 1
+		if !currentProtocol || sess.sprinting != sprinting {
+			sess.sprinting = sprinting
+			s.broadcastSharedFlags(sess)
+		}
 	case 3: // start riding jump
 		s.vehicleStartJump(sess, data)
 	case 4: // stop riding jump — vehicle.handleStopJump is empty on
@@ -510,16 +532,41 @@ var commandArgSuggesters = map[string]func(*Server, *Session, []string) []string
 // Command Suggestions Response. Argument parsers select the replacement
 // range, which may cover a whole argument or only its numeric unit suffix.
 func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
+	const maxSuggestionUnits = 32500
 	r := protocol.NewPacketReader(p.Data)
 	tx, err := r.VarInt()
-	if err != nil {
-		return
+	var text string
+	if err == nil {
+		if sess.ver.Protocol == ProtocolVersion {
+			text, err = readJavaString(r, maxSuggestionUnits)
+		} else {
+			text, err = r.String()
+		}
 	}
-	text, err := r.String()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundCommandSuggestionPacket", err, r.Remaining()) {
 		return
 	}
 	start, length, matches, tooltips := s.suggestCompletions(sess, text)
+
+	if sess.ver.Protocol == ProtocolVersion {
+		if command, arg, ok := strings.Cut(strings.TrimPrefix(text, "/"), " "); ok && arg == "@" && sess.opLevel() >= 2 {
+			switch command {
+			case "msg", "tp":
+				start, length = len(text)-1, 1
+				matches = []string{"@a", "@e", "@n", "@p", "@r", "@s"}
+				tooltips = make(map[string]string, len(matches))
+				for _, match := range matches {
+					tooltips[match] = "argument.entity.selector." + selectorSuggestionTooltips[match]
+				}
+			}
+		}
+		if len(matches) == 0 {
+			start, length = 0, 0
+		} else {
+			length = javaStringLength(text[start : start+length])
+			start = javaStringLength(text[:start])
+		}
+	}
 	var b protocol.Buffer
 	b.VarInt(tx)
 	b.VarInt(int32(start))
@@ -534,6 +581,15 @@ func (s *Server) handleCommandSuggestion(sess *Session, p protocol.Packet) {
 		}
 	}
 	_ = sess.write(sess.ids().PlayCommandSuggestionsCB, b.Bytes())
+}
+
+var selectorSuggestionTooltips = map[string]string{
+	"@a": "allPlayers",
+	"@e": "allEntities",
+	"@n": "nearestEntity",
+	"@p": "nearestPlayer",
+	"@r": "randomPlayer",
+	"@s": "self",
 }
 
 // suggestCompletions returns the replacement range and matching values
@@ -576,6 +632,22 @@ func (s *Server) suggestCompletions(sess *Session, text string) (start, length i
 			return 0, 0, nil, nil
 		}
 		return len(utf16Of(text[:start])), len(utf16Of(word)), matches, tooltips
+	}
+	if prior[0] == "tick" && sess.ver.Protocol == ProtocolVersion {
+		start, length, matches = suggestTickArguments(sess, prior[1:], word, start)
+		return start, length, matches, nil
+	}
+	if prior[0] == "trigger" && sess.ver.Protocol == ProtocolVersion {
+		start, length, matches = s.suggestTriggerArguments(sess.getName(), prior[1:], word, start)
+		return start, length, matches, nil
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		switch prior[0] {
+		case "tag":
+			return start, length, s.suggestTagRemove(sess, splitCommandArgs(body[:wordStart])[1:], word), nil
+		case "bossbar":
+			return start, length, s.suggestBossbarIDs(sess, prior[1:], word), nil
+		}
 	}
 	provider := commandArgSuggesters[prior[0]]
 	if provider == nil {

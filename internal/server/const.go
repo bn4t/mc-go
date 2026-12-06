@@ -46,6 +46,7 @@ const (
 	IDLoginDisconnect     = 0x00
 	IDLoginEncryptionReq  = 0x01
 	IDLoginSuccess        = 0x02
+	IDLoginCustomQuery    = 0x04
 	IDLoginSetCompression = 0x03
 	IDLoginCookieRequest  = 0x05
 	// Compression threshold, matching the vanilla default
@@ -71,6 +72,14 @@ const (
 	IDConfigKnownPacksCB     = 0x0E
 	IDConfigServerLinks      = 0x10
 	IDConfigCodeOfConduct    = 0x13
+	IDConfigPing             = 0x05
+	IDConfigResetChat        = 0x06
+	IDConfigResourcePackSB   = 0x06
+	IDConfigResourcePackPop  = 0x08
+	IDConfigTransfer         = 0x0B
+	IDConfigReportDetails    = 0x0F
+	IDConfigClearDialog      = 0x11
+	IDConfigShowDialog       = 0x12
 	// Play clientbound (join + core sync set)
 	IDPlayJoinGame         = 0x31
 	IDPlaySyncPos          = 0x48
@@ -232,6 +241,7 @@ const (
 	// Play clientbound packets the router above never sends yet but
 	// which handlers reference by name.
 	IDPlayTagQueryCB           = 0x7B
+	IDPlayPingCB               = 0x3D
 	IDPlayPongResponseCB       = 0x3E
 	IDPlayCommandSuggestionsCB = 0x0F
 	IDPlayGameRuleValuesCB     = 0x27

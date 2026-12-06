@@ -21,17 +21,17 @@ func jigsawPacketForTest(name, joint string) []byte {
 }
 func TestJigsawEditorDecodeAndDefaults(t *testing.T) {
 	data := jigsawPacketForTest("plain", "bad_joint")
-	edit, ok := readJigsawEdit(data)
-	if !ok || edit.name != "minecraft:plain" || edit.pool != "minecraft:" || edit.target != "example:door" || edit.finalState != " literal state " || edit.joint != "aligned" || edit.selection != math.MinInt32 || edit.placement != math.MaxInt32 {
-		t.Fatalf("edit %+v ok%v", edit, ok)
+	edit, err := readJigsawEdit(protocol.NewPacketReader(data), ProtocolVersion)
+	if err != nil || edit.name != "minecraft:plain" || edit.pool != "minecraft:" || edit.target != "example:door" || edit.finalState != " literal state " || edit.joint != "aligned" || edit.selection != math.MinInt32 || edit.placement != math.MaxInt32 {
+		t.Fatalf("edit %+v: %v", edit, err)
 	}
 	for i := 0; i < len(data); i++ {
-		if _, ok := readJigsawEdit(data[:i]); ok {
+		if _, err := readJigsawEdit(protocol.NewPacketReader(data[:i]), ProtocolVersion); err == nil {
 			t.Fatalf("accepted truncated packet length%d", i)
 		}
 	}
-	if _, ok := readJigsawEdit(jigsawPacketForTest("..:target", "rollable")); ok {
-		t.Fatal("accepted invalid '..' namespace")
+	if edit, err := readJigsawEdit(protocol.NewPacketReader(jigsawPacketForTest("..:target", "rollable")), ProtocolVersion); err != nil || edit.name != "" {
+		t.Fatalf("unsafe namespace became an applicable reference: %+v: %v", edit, err)
 	}
 	for raw, want := range map[string]string{"": "minecraft:", ":": "minecraft:", "plain": "minecraft:plain", ".:target": ".:target"} {
 		if got, ok := jigsawIdentifier(raw); !ok || got != want {

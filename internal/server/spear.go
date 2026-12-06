@@ -13,6 +13,7 @@ import (
 func (s *Server) spearStart(sess *Session, itemID int32, name string) {
 	kw := kineticWeaponMetadata[name]
 	sess.usingItemID = itemID
+	sess.usingItemOffhand = false
 	sess.spearUseTicks = 0
 	sess.stabbed = map[int32]int64{}
 	x, y, z, _, _, _ := sess.Pos()

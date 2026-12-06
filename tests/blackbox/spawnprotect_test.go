@@ -94,4 +94,3 @@ func TestSpawnProtectionParity(t *testing.T) {
 		}
 	}
 }
-

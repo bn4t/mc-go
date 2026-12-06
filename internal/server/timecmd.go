@@ -22,9 +22,11 @@ type reply struct {
 	// after its disconnect, directly or as an operator. Executor/source
 	// rebinding must not suppress feedback to a different issuing session.
 	omitFeedbackFor *Session
-	comp            component
-	styled          bool
-	text            string
+	// afterFeedback emits command packets that follow optional chat feedback.
+	afterFeedback func()
+	comp          component
+	styled        bool
+	text          string
 	// extra holds follow-up messages, for commands whose reply is more
 	// than one line.
 	extra []component
@@ -46,6 +48,8 @@ type reply struct {
 	// opsEcho is sendSuccess's broadcastToOps flag: every op but the
 	// caller also hears the reply, as the gray italic admin line.
 	opsEcho bool
+	// opsEchoName preserves the source display name when a command changes it.
+	opsEchoName *component
 	// extraEcho is the per-line broadcastToOps for the extra messages —
 	// a command that emits several sendSuccess calls flags each one;
 	// extraEcho[i] is line extra[i]'s flag. opsEcho covers comp.

@@ -1353,7 +1353,8 @@ func withinWorldBorder(s *Server, d *dimension, p world.Pos) bool {
 		return true
 	}
 	s.borderMu.Lock()
-	half, cx, cz := b.size/2, b.centerX, b.centerZ
+	width := b.size
+	half, cx, cz := width/2, b.centerX, b.centerZ
 	s.borderMu.Unlock()
 	x, z := float64(p.X), float64(p.Z)
 	return x >= cx-half && x < cx+half && z >= cz-half && z < cz+half

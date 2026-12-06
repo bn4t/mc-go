@@ -283,10 +283,10 @@ var bbMarkerBlocks = []struct {
 	name   string
 	marker string
 }{
-	{[3]int{4, -60, 4}, "minecraft:gold_block", "RCOK_GOLD"},      // chunk (0,0) -> gzip
-	{[3]int{20, -60, 4}, "minecraft:diamond_block", "RCOK_DIAMOND"}, // chunk (1,0) -> lz4
-	{[3]int{36, -60, 4}, "minecraft:emerald_block", "RCOK_EMERALD"}, // chunk (2,0) -> zlib control
-	{[3]int{4, -60, 20}, "minecraft:lapis_block", "RCOK_LAPIS"},    // chunk (0,1) -> external zlib
+	{[3]int{4, -60, 4}, "minecraft:gold_block", "RCOK_GOLD"},           // chunk (0,0) -> gzip
+	{[3]int{20, -60, 4}, "minecraft:diamond_block", "RCOK_DIAMOND"},    // chunk (1,0) -> lz4
+	{[3]int{36, -60, 4}, "minecraft:emerald_block", "RCOK_EMERALD"},    // chunk (2,0) -> zlib control
+	{[3]int{4, -60, 20}, "minecraft:lapis_block", "RCOK_LAPIS"},        // chunk (0,1) -> external zlib
 	{[3]int{20, -60, 20}, "minecraft:redstone_block", "RCOK_REDSTONE"}, // chunk (1,1) -> external lz4
 }
 

@@ -333,9 +333,10 @@ func readMovementForgets(t *testing.T, next func() (protocol.Packet, error), wan
 		if err != nil || p.ID != IDPlayForgetChunk || len(p.Data) != 8 {
 			t.Fatalf("forget %d = %#x, body bytes %d, err %v", i, p.ID, len(p.Data), err)
 		}
-		v, err := protocol.NewPacketReader(p.Data).Long()
-		if err != nil {
-			t.Fatalf("forget %d long: %v", i, err)
+		r := protocol.NewPacketReader(p.Data)
+		v, err := r.Long()
+		if err != nil || r.Remaining() != 0 {
+			t.Fatalf("forget %d body %x: %v", i, p.Data, err)
 		}
 		x, z := int32(uint64(v)&0xFFFFFFFF), int32(uint64(v)>>32)
 		if x != w[0] || z != w[1] {

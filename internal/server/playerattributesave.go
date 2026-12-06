@@ -199,3 +199,17 @@ func (p playerPersist) savedWalkingSpeed() float32 {
 	}
 	return .1
 }
+
+func (sess *Session) playerFlyingSpeed() float32 {
+	if sess.flyingSpeedSet {
+		return sess.flyingSpeed
+	}
+	return .05
+}
+
+func (p playerPersist) savedFlyingSpeed() float32 {
+	if p.FlySpeed != nil {
+		return float32(*p.FlySpeed)
+	}
+	return .05
+}

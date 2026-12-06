@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ type liveWindowTrace struct {
 	open                     bool
 	count                    int
 	chunks, forgets, batches int
+	forgetsAtFirstBatch      int
 	events                   []string
 }
 
@@ -98,6 +100,9 @@ func (w *liveWindowTrace) apply(c *conformance.PlayClient, shape conformance.Chu
 		}
 		w.open = true
 		w.count = 0
+		if !slices.Contains(w.events, "start") {
+			w.forgetsAtFirstBatch = w.forgets
+		}
 		w.events = append(w.events, "start")
 	case 0x2d:
 		if !w.open {
@@ -134,7 +139,7 @@ func (w *liveWindowTrace) apply(c *conformance.PlayClient, shape conformance.Chu
 		}
 		delete(w.loaded, key)
 		w.forgets++
-		if w.forgets == 1 {
+		if !slices.Contains(w.events, "first-forget") {
 			w.events = append(w.events, "first-forget")
 		}
 	}
@@ -253,6 +258,7 @@ func runLiveWindowMovement(t *testing.T, addr string, number int32) {
 	for _, stage := range stages {
 		beforeChunks, beforeForgets := w.chunks, w.forgets
 		w.events = nil
+		w.forgetsAtFirstBatch = -1
 		if stage.move {
 			err = c.Move(336.5, 71, 328.5, 0, 0, false)
 		} else {

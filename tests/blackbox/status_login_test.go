@@ -2,15 +2,19 @@ package blackbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -288,9 +292,8 @@ func TestLoginSuccessUUIDParity(t *testing.T) {
 	}
 }
 
-// TestStatusSampleParity proves the status player sample lists online
-// players with dashed UUIDs on both servers. The player is fully
-// loaded (teleport confirmed, terrain reported) before probing.
+// TestStatusSampleParity checks the anonymous and named entries for
+// a player who opts out in Configuration and later opts in during Play.
 func TestStatusSampleParity(t *testing.T) {
 	tg := requireBlackbox(t)
 	defer tg.cleanup()
@@ -304,19 +307,10 @@ func TestStatusSampleParity(t *testing.T) {
 		if err := pw.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
 			t.Fatal(err)
 		}
-		var info protocol.Buffer
-		info.String("en_US")
-		info.Byte(8)
-		info.VarInt(0) // chat mode: enabled
-		info.Bool(true)
-		info.Byte(0x7F)
-		info.VarInt(1)
-		info.Bool(false) // text filtering
-		info.Bool(true)  // allow server listings
-		info.VarInt(0)   // particle status: all
-		if err := pw.WritePacket(server.IDConfigClientInformation, info.Bytes()); err != nil {
-			t.Fatal(err)
+		sendInfo := func(id int32, allowListing bool) {
+			sendClientInformationPacket(t, pw, id, 8, allowListing)
 		}
+		sendInfo(server.IDConfigClientInformation, false)
 		sendKnownPacks(t, pw, "99.9-test")
 		for i := 0; i < 64; i++ {
 			p, err := pr.ReadPacket()
@@ -339,7 +333,32 @@ func TestStatusSampleParity(t *testing.T) {
 		// online for the status sample.
 		drainToQuietBlackbox(t, c, pr, 500*time.Millisecond)
 		v := fetchStatus(t, addr)
-		return v.Players.Sample
+		wantAnonymous := statusSampleJSON{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"}
+		if v.Players.Online != 1 || len(v.Players.Sample) != 1 || v.Players.Sample[0] != wantAnonymous {
+			t.Errorf("%s: want one anonymous player, got %+v", tag, v.Players)
+		}
+		sendInfo(server.IDPlayClientInfoSB, true)
+		waitForSample := func(name string) statusJSON {
+			// Vanilla can retain the previous entry until the next refresh.
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				v := fetchStatus(t, addr)
+				if len(v.Players.Sample) == 1 && v.Players.Sample[0].Name == name {
+					return v
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s: status did not show %q: %+v", tag, name, v.Players)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		named := waitForSample("Sampled")
+		sendInfo(server.IDPlayClientInfoSB, false)
+		private := waitForSample(wantAnonymous.Name)
+		if private.Players.Online != 1 || private.Players.Sample[0] != wantAnonymous {
+			t.Errorf("%s: want one anonymous player after opt-out, got %+v", tag, private.Players)
+		}
+		return named.Players.Sample
 	}
 
 	vSample := probe("vanilla", tg.vanilla)
@@ -367,5 +386,362 @@ func TestStatusSampleParity(t *testing.T) {
 	}
 	if len(mID) != 36 || mID[8] != '-' || mID[13] != '-' || mID[18] != '-' || mID[23] != '-' {
 		t.Fatalf("uuid not dashed: %q", mID)
+	}
+}
+
+func TestLoginAcknowledgedBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "LoginAckWire")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, []byte{0}); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close before configuration, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func TestLoginStartBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := client(t, target.address)
+			defer conn.Close()
+			if err := handshake(writer, server.NextLogin); err != nil {
+				t.Fatal(err)
+			}
+			var body protocol.Buffer
+			body.String("LoginStartWire")
+			body.Raw(make([]byte, 16))
+			body.Byte(0)
+			if err := writer.WritePacket(server.IDLoginStart, body.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if err != nil || packet.ID != server.IDLoginDisconnect {
+				t.Fatalf("want Login Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+			payload := protocol.NewPacketReader(packet.Data)
+			reason, err := payload.String()
+			if err != nil || payload.Remaining() != 0 {
+				t.Fatalf("invalid Login Disconnect body: %q, %v", reason, err)
+			}
+			var component struct {
+				Translate string   `json:"translate"`
+				With      []string `json:"with"`
+			}
+			if err := json.Unmarshal([]byte(reason), &component); err != nil ||
+				component.Translate != "disconnect.genericReason" ||
+				len(component.With) != 1 || component.With[0] == "" {
+				t.Fatalf("unexpected disconnect component: %q, %v", reason, err)
+			}
+			packet, err = reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("want connection close after Login Disconnect, got packet %#x, %v", packet.ID, err)
+			}
+		})
+	}
+}
+
+func TestTransferHandshakeParity(t *testing.T) {
+	for _, mode := range []struct {
+		name, property string
+		accepted       bool
+	}{
+		{name: "disabled", property: "false"},
+		{name: "enabled", property: "true", accepted: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			var configure func(*server.Server)
+			if mode.accepted {
+				configure = func(s *server.Server) {
+					applyHandshakeFixtureProperties(t, s, "accepts-transfers=true")
+				}
+			}
+			targets := requireBlackboxCfg(t, map[string]string{"accepts-transfers": mode.property}, configure)
+			defer targets.cleanup()
+
+			for _, target := range []struct{ name, address string }{
+				{"vanilla", targets.vanilla},
+				{"mc-go", targets.mcgo},
+			} {
+				t.Run(target.name, func(t *testing.T) {
+					conn, reader, writer := client(t, target.address)
+					defer conn.Close()
+					if err := handshake(writer, server.NextTransfer); err != nil {
+						t.Fatal(err)
+					}
+					if !mode.accepted {
+						packet, err := reader.ReadPacket()
+						if err != nil || packet.ID != server.IDLoginDisconnect {
+							t.Fatalf("want Login Disconnect before Login Start, got packet %#x, %v", packet.ID, err)
+						}
+						payload := protocol.NewPacketReader(packet.Data)
+						reason, err := payload.String()
+						if err != nil || payload.Remaining() != 0 {
+							t.Fatalf("invalid Login Disconnect body: %q, %v", reason, err)
+						}
+						var component struct {
+							Translate string `json:"translate"`
+						}
+						if err := json.Unmarshal([]byte(reason), &component); err != nil ||
+							component.Translate != "multiplayer.disconnect.transfers_disabled" {
+							t.Fatalf("unexpected disconnect reason: %q, %v", reason, err)
+						}
+						packet, err = reader.ReadPacket()
+						if !errors.Is(err, io.EOF) {
+							t.Fatalf("want connection close after Login Disconnect, got packet %#x, %v", packet.ID, err)
+						}
+						return
+					}
+
+					const name = "TransferWire"
+					var start protocol.Buffer
+					start.String(name)
+					start.Raw(make([]byte, 16))
+					if err := writer.WritePacket(server.IDLoginStart, start.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					id, gotName := readLoginSuccess(t, reader, writer, target.address)
+					if id != server.OfflineUUID(name) || gotName != name {
+						t.Fatalf("transfer identity = %x/%q", id, gotName)
+					}
+					if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+						t.Fatal(err)
+					}
+					sendKnownPacks(t, writer, "99.9-test")
+					for {
+						packet, err := reader.ReadPacket()
+						if err != nil {
+							t.Fatalf("waiting for transfer configuration: %v", err)
+						}
+						if packet.ID == server.IDConfigFinish {
+							break
+						}
+					}
+					if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+						t.Fatal(err)
+					}
+					drainToJoinBlackbox(t, target.name, reader)
+				})
+			}
+		})
+	}
+}
+
+func applyHandshakeFixtureProperties(t *testing.T, s *server.Server, setting string) {
+	t.Helper()
+	applyHandshakeFixturePropertiesInDir(t, s, t.TempDir(), setting)
+}
+
+func applyHandshakeFixturePropertiesInDir(t *testing.T, s *server.Server, dir, setting string) {
+	t.Helper()
+	path := filepath.Join(dir, "server.properties")
+	if err := os.WriteFile(path, []byte("online-mode=false\n"+setting+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	props, err := server.LoadServerProperties(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skip := map[string]bool{"server-port": true, "level-name": true, "level-type": true}
+	if err := s.ApplyProperties(props, dir, skip); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDisabledStatusParity(t *testing.T) {
+	targets := requireBlackboxCfg(t, map[string]string{"enable-status": "false"}, func(s *server.Server) {
+		applyHandshakeFixtureProperties(t, s, "enable-status=false")
+	})
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := client(t, target.address)
+			defer conn.Close()
+			if err := handshake(writer, server.NextStatus); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			packet, err := reader.ReadPacket()
+			if !errors.Is(err, io.EOF) {
+				t.Errorf("want immediate close after status intention, got packet %#x, %v", packet.ID, err)
+			}
+			const name = "StatusOffWire"
+			login, reader, writer := loginStart(t, target.address, name)
+			defer login.Close()
+			id, gotName := readLoginSuccess(t, reader, writer, target.address)
+			if id != server.OfflineUUID(name) || gotName != name {
+				t.Fatalf("login identity = %x/%q", id, gotName)
+			}
+		})
+	}
+}
+
+func TestHiddenStatusSampleParity(t *testing.T) {
+	targets := requireBlackboxCfg(t, map[string]string{"hide-online-players": "true"}, func(s *server.Server) {
+		applyHandshakeFixtureProperties(t, s, "hide-online-players=true")
+	})
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			player, err := conformance.OpenPlay(context.Background(), conformance.Config{
+				Endpoint: target.address, Protocol: server.ProtocolVersion, Username: "HiddenSample",
+				Timeout: 20 * time.Second,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer player.Close()
+
+			// Vanilla refreshes its cached status periodically after the join.
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				var status struct {
+					Players struct {
+						Online int             `json:"online"`
+						Max    int             `json:"max"`
+						Sample json.RawMessage `json:"sample"`
+					} `json:"players"`
+				}
+				payload := fetchStatusBody(t, target.address)
+				if err := json.Unmarshal([]byte(payload), &status); err != nil {
+					t.Fatal(err)
+				}
+				if status.Players.Online == 1 {
+					if status.Players.Max <= 0 || len(status.Players.Sample) != 0 {
+						t.Fatalf("want counts with no sample field, got %s", payload)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("status never reported one online player: %s", payload)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestLateConfigurationClientInformationParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			conn, reader, writer := loginStart(t, target.address, "LateConfig")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.address)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, true)
+			sendKnownPacks(t, writer, "99.9-test")
+			for {
+				packet, err := reader.ReadPacket()
+				if err != nil {
+					t.Fatalf("waiting for Finish Configuration: %v", err)
+				}
+				if packet.ID == server.IDConfigFinish {
+					break
+				}
+			}
+			sendClientInformationPacket(t, writer, server.IDConfigClientInformation, 2, false)
+			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+				t.Fatal(err)
+			}
+			drainToJoinBlackbox(t, target.name, reader)
+			deadline := time.Now().Add(8 * time.Second)
+			for {
+				status := fetchStatus(t, target.address)
+				if status.Players.Online == 1 {
+					want := statusSampleJSON{Name: "Anonymous Player", ID: "00000000-0000-0000-0000-000000000000"}
+					if len(status.Players.Sample) != 1 || status.Players.Sample[0] != want {
+						t.Fatalf("want anonymous sample from the last configuration setting, got %+v", status.Players)
+					}
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("status never showed the joined player: %+v", status.Players)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestStatusRequestSequenceParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name    string
+				initial bool
+				id      int32
+				body    []byte
+			}{
+				{name: "duplicate request", initial: true, id: server.IDStatusRequest},
+				{name: "trailing request bytes", id: server.IDStatusRequest, body: []byte{0}},
+				{name: "trailing ping bytes", id: server.IDPingRequest, body: make([]byte, 9)},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					conn, reader, writer := client(t, target.address)
+					defer conn.Close()
+					if err := handshake(writer, server.NextStatus); err != nil {
+						t.Fatal(err)
+					}
+					if scenario.initial {
+						if err := writer.WritePacket(server.IDStatusRequest, nil); err != nil {
+							t.Fatal(err)
+						}
+						response, err := reader.ReadPacket()
+						if err != nil || response.ID != server.IDStatusResponse {
+							t.Fatalf("initial response: %#x, %v", response.ID, err)
+						}
+					}
+					if err := writer.WritePacket(scenario.id, scenario.body); err != nil {
+						t.Fatal(err)
+					}
+					response, err := reader.ReadPacket()
+					if !errors.Is(err, io.EOF) {
+						t.Fatalf("want connection close without a packet, got packet %#x, %v", response.ID, err)
+					}
+				})
+			}
+		})
 	}
 }

@@ -42,11 +42,18 @@ type ItemStack struct {
 	// on.
 	Damage     int32 `json:"damage,omitempty"`
 	RepairCost int32 `json:"repair_cost,omitempty"`
-	// Name is literal text unless NameComp is set, in which case it is
-	// canonical SNBT for a structured minecraft:custom_name component.
-	// Empty denotes absence. Both fields keep ItemStack comparable.
-	Name     string `json:"name,omitempty"`
-	NameComp bool   `json:"name_comp,omitempty"`
+	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
+	SwingType     int32 `json:"swing_type,omitempty"`
+	SwingDuration int32 `json:"swing_duration,omitempty"`
+	SwingSet      bool  `json:"swing_set,omitempty"`
+	SwingRemoved  bool  `json:"swing_removed,omitempty"`
+	// Name is the minecraft:custom_name component's literal text (the
+	// anvil's rename product), absent when empty: an empty rename field
+	// clears the component, so no custom_name is ever the empty string.
+	// A plain string keeps ItemStack comparable with ==.
+	NameComp        bool                `json:"name_comp,omitempty"`
+	Name            string              `json:"name,omitempty"`
+	BlockEntityData itemBlockEntityData `json:"block_entity_data,omitzero"`
 	// Contents is a shulker box's stored items. It is a pointer so
 	// ItemStack stays comparable with ==, which the inventory tests and
 	// the change-detection paths rely on; a box holding anything is
@@ -231,7 +238,9 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
-		it.Name == other.Name && it.NameComp == other.NameComp && it.Ench == other.Ench &&
+		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
+		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
+		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
 		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
 		it.TropicalPattern == other.TropicalPattern && it.TropicalBaseColor == other.TropicalBaseColor && it.TropicalPatternColor == other.TropicalPatternColor &&
@@ -322,7 +331,8 @@ const (
 	// instrument carries InstrumentComponent: a VarInt registry holder (id+1)
 	// into the minecraft:instrument registry (admire=0, call=1,
 	// dream=2, feel=3, ponder=4, seek=5, sing=6, yearn=7 in dump order).
-	compInstrument = 61
+	compInstrument      = 61
+	compBlockEntityData = 60
 )
 
 // instrumentIDs/instrumentNames map the minecraft:instrument registry
@@ -529,12 +539,22 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.PotDeco != "" {
 		add++
 	}
+	blockEntityID, blockEntityData := it.BlockEntityData.wire()
+	if blockEntityData != nil {
+		add++
+	}
+	if it.SwingSet {
+		add++
+	}
 	b.VarInt(add)
+	var removed int32
 	if it.InstrumentRemoved {
-		b.VarInt(1)
-	} else {
-		b.VarInt(0)
-	} // components to remove
+		removed++
+	}
+	if it.SwingRemoved {
+		removed++
+	}
+	b.VarInt(removed)
 	if it.Bundle != "" {
 		b.VarInt(compBundleContents)
 		writeBundleContents(b, it)
@@ -605,6 +625,11 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.NoteBlockSound != "" {
 		b.VarInt(compNoteBlockSound)
 		b.String(it.NoteBlockSound)
+	}
+	if blockEntityData != nil {
+		b.VarInt(compBlockEntityData)
+		b.VarInt(blockEntityID)
+		b.Raw(blockEntityData)
 	}
 	if it.PotDeco != "" {
 		// PotDecorations STREAM_CODEC: ByteBufCodecs.list(4) of item
@@ -692,9 +717,12 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.Contents != nil {
 		b.VarInt(compContainer)
-		b.VarInt(shulkerSlots)
-		for i := 0; i < shulkerSlots; i++ {
-			inner := it.Contents[i]
+		contents := it.Contents[:]
+		for len(contents) > 0 && contents[len(contents)-1].Empty() {
+			contents = contents[:len(contents)-1]
+		}
+		b.VarInt(int32(len(contents)))
+		for _, inner := range contents {
 			if inner.Empty() {
 				b.Bool(false)
 				continue
@@ -799,8 +827,16 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compDyedColor)
 		b.Int(it.DyedColor)
 	}
+	if it.SwingSet {
+		b.VarInt(compSwingAnimation)
+		b.VarInt(it.SwingType)
+		b.VarInt(it.SwingDuration)
+	}
 	if it.InstrumentRemoved {
 		b.VarInt(compInstrument)
+	}
+	if it.SwingRemoved {
+		b.VarInt(compSwingAnimation)
 	}
 }
 
@@ -896,10 +932,35 @@ func readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error {
 	var err error
 	switch typ {
+	case compSwingAnimation:
+		kind, duration, err := readItemSwingAnimation(r)
+		if err != nil {
+			return err
+		}
+		it.SwingType, it.SwingDuration, it.SwingSet = kind, duration, true
 	case compDamage: // minecraft:damage, VarInt payload (measured 26.2)
 		if it.Damage, err = r.VarInt(); err != nil {
 			return err
 		}
+	case compBlockEntityData:
+		id, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		domain := builtinDomain(ProtocolVersion, blockEntityTypeRegistry)
+		if id < 0 || int(id) >= len(domain.names) {
+			return fmt.Errorf("slot: invalid block entity type %d", id)
+		}
+		value, err := r.UnnamedTag()
+		if err != nil {
+			return err
+		}
+		data, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("slot: block entity data is not a compound")
+		}
+		it.BlockEntityData, err = newItemBlockEntityData(domain.names[id], data)
+		return err
 	case compCustomName: // minecraft:custom_name, component NBT
 		value, err := (&slotProjector{}).readNBT(r, false, 0)
 		if err != nil {
@@ -1391,13 +1452,17 @@ func maxStackOfID(id int32) int32 {
 	return maxStack
 }
 
-// creativeClone answers a middle-click (mode 3) the way vanilla 26.2
-// does, measured: only a creative player clones, only with the middle
-// button, and only from a slot holding something - anything else is
-// ignored. The clone is a full stack that keeps the slot's components,
-// and the slot itself is unchanged.
-func creativeClone(sess *Session, it ItemStack, button byte) (ItemStack, bool) {
-	if sess.mode() != GameModeCreative || button != 2 || it.Empty() {
+// Protocol 776's Clone action copies an occupied slot onto an empty
+// creative cursor. The action type already identifies the gesture.
+func creativeClone(sess *Session, carried, it ItemStack, button byte) (ItemStack, bool) {
+	if sess.mode() != GameModeCreative || it.Empty() {
+		return ItemStack{}, false
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		if !carried.Empty() {
+			return ItemStack{}, false
+		}
+	} else if button != 2 {
 		return ItemStack{}, false
 	}
 	out := it
@@ -1462,8 +1527,8 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if err != nil {
 		return false
 	}
-	// Vanilla answers a stale click with a full resync of window 0,
-	// ignoring the click instead of applying it.
+	// Protocol 776's dispatcher reconciles a stale inventory ID
+	// before the click reaches this handler.
 	if st != sess.invState.Load() {
 		_ = s.sendContainerContent(sess)
 		return false
@@ -1589,7 +1654,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 			touch(swap)
 		}
 	case 3: // creative clone
-		if out, ok := creativeClone(sess, sess.inv[slot], button); ok {
+		if out, ok := creativeClone(sess, sess.carried, sess.inv[slot], button); ok {
 			sess.carried = out
 		}
 		touch(slot)

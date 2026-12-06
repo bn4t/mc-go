@@ -405,15 +405,14 @@ func (s *Server) runMsg(player string, args []string) reply {
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args))
 	}
-	targets, r := s.playerTargets(player, args, 1)
+	targets, r := s.privateMessageTargets(player, args[0])
 	if r != nil {
 		return *r
 	}
 	sender := s.findSessionByName(player)
 	name := s.commandDisplayName(player)
 	content := s.messageText(player, strings.Join(args[1:], " "))
-	incoming := registryEntryID("minecraft:chat_type", "minecraft:msg_command_incoming")
-	outgoing := registryEntryID("minecraft:chat_type", "minecraft:msg_command_outgoing")
+	incoming, outgoing := privateChatTypes()
 	for _, target := range targets {
 		if sender != nil && outgoing >= 0 {
 			tName := playerChatName(target)
@@ -424,4 +423,28 @@ func (s *Server) runMsg(player string, args []string) reply {
 		}
 	}
 	return reply{outcome: commandSucceeded}
+}
+
+func privateChatTypes() (incoming, outgoing int32) {
+	return registryEntryID("minecraft:chat_type", "minecraft:msg_command_incoming"),
+		registryEntryID("minecraft:chat_type", "minecraft:msg_command_outgoing")
+}
+
+func (s *Server) privateMessageTargets(sender, target string) ([]*Session, *reply) {
+	if strings.HasPrefix(target, "@") {
+		if s.permissionLevel(sender) < 2 {
+			r := errToken("argument.entity.selector.not_allowed", 1)
+			return nil, &r
+		}
+		return s.playerTargets(sender, []string{target}, 1)
+	}
+	// A quoted token is a name, even if the name begins with @.
+	name := unquote(target)
+	for _, player := range s.playSessionsOrdered() {
+		if !player.gone() && strings.EqualFold(player.getName(), name) {
+			return []*Session{player}, nil
+		}
+	}
+	r := componentReply(commandError("argument.entity.notfound.player"))
+	return nil, &r
 }

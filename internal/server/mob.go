@@ -2251,6 +2251,18 @@ func (s *Server) runSummon(player string, args []string) reply {
 					e.OminousSpawnAfter = int64(snbtNum(v))
 				}
 			}
+			if name == "item_frame" || name == "glow_item_frame" {
+				if itemTag := tag.vals["Item"]; itemTag != nil && itemTag.kind == snbtCompound {
+					item := snbtToValue(itemTag).(map[string]any)
+					e.FrameItem = itemFromNBT(item)
+					if !e.FrameItem.Empty() {
+						e.FrameItem.Count = 1
+					}
+				}
+				if fixed, ok := tag.vals["Fixed"]; ok {
+					e.FrameFixed = snbtNum(fixed) != 0 || fixed.str == "true"
+				}
+			}
 		}
 		s.entities.Spawn(e)
 		s.broadcastEntitySpawn(nil, *e)
@@ -5872,7 +5884,7 @@ func (s *Server) mobTickStep() {
 // any in-play, non-spectator player's simulation distance — the
 // Chebyshev chunk window that carries entity-ticking tickets.
 func (s *Server) mobInSimulationRange(e *Entity) bool {
-	limit := s.SimulationDistance
+	limit := s.currentSimulationDistance()
 	if limit == 0 {
 		limit = 10
 	}

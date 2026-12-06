@@ -321,14 +321,17 @@ func (s *Server) runFetchProfile(player string, args []string) reply {
 		if t.sess == nil {
 			return componentReply(commandError("commands.fetchprofile.no_profile", t.nameComp()))
 		}
-		u := t.sess.getUUID()
-		name := t.sess.getName()
-		ints := uuidInts(u)
-		profileSNBT := fmt.Sprintf("{id:[I;%d,%d,%d,%d],name:%q}", ints[0], ints[1], ints[2], ints[3], name)
-		return componentReply(translatable("commands.fetchprofile.entity.success",
-			t.nameComp(), profileActions(profileSNBT, u, name)))
+		return componentReply(playerProfileComponent(t.sess))
 	}
 	return errToken("command.unknown.argument", 1)
+}
+
+func playerProfileComponent(player *Session) component {
+	u := player.getUUID()
+	name := player.getName()
+	ints := uuidInts(u)
+	profileSNBT := fmt.Sprintf("{id:[I;%d,%d,%d,%d],name:%q}", ints[0], ints[1], ints[2], ints[3], name)
+	return translatable("commands.fetchprofile.entity.success", playerChatComponent(player), profileActions(profileSNBT, u, name))
 }
 
 // ---- attribute ----

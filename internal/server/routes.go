@@ -38,7 +38,7 @@ func init() {
 		IDPlayChatAckSB:           (*Server).handleChatAck,
 		IDPlayChatCommandSB:       (*Server).routeChatCommand,
 		IDPlayChatCommandSignedSB: (*Server).routeChatCommandSigned,
-		IDPlayChatMessageSB:       (*Server).routeChatMessage,
+		IDPlayChatMessageSB:       (*Server).handleChatMessage,
 		IDPlayChatSessionUpdateSB: (*Server).handleChatSessionUpdate,
 
 		IDPlayChunkBatchRecvSB:            (*Server).handleChunkBatchReceived,
@@ -117,40 +117,162 @@ func init() {
 // The coverage test tracks this list so omissions remain visible.
 func (s *Server) ignoreServerbound(sess *Session, p protocol.Packet) {}
 
-// routeKeepAlive consumes the client's keep-alive echo and feeds the
-// timeout watchdog and tab-list latency sync.
+// routeKeepAlive consumes the client's echo for the timeout watchdog
+// and records its round trip.
 func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if id, err := r.Long(); err == nil && id == sess.kaNext.Load() {
-		sess.rtt.Store(time.Now().UnixNano() - sess.kaTime.Load())
-		s.broadcastPlayerLatency(sess)
-	}
+	s.handleKeepAliveReply(sess, p.Data, StatePlay)
 }
 
-// routeTeleportConfirm records the teleport id the client confirmed.
+func (s *Server) handleKeepAliveReply(sess *Session, data []byte, phase int32) bool {
+	r := protocol.NewPacketReader(data)
+	id, err := r.Long()
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectKeepAlive(sess, phase, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
+		return false
+	}
+	probe := sess.keepAlive.Load()
+	if probe == nil || probe.id != id || !probe.writing.Load() || !sess.keepAlive.CompareAndSwap(probe, nil) {
+		s.disconnectKeepAlive(sess, phase, translatable("disconnect.timeout"))
+		return false
+	}
+	sess.recordKeepAliveRoundTrip(time.Since(probe.queued))
+	close(probe.answered)
+	return true
+}
+
+func (s *Server) disconnectKeepAlive(sess *Session, phase int32, reason component) {
+	if phase == StateConfiguration {
+		sess.sendConfigurationDisconnect(reason)
+		return
+	}
+	s.disconnectWithComponent(sess, reason)
+}
+
+// routeTeleportConfirm records the confirmation for the latest teleport.
 func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if id, err := r.VarInt(); err == nil {
-		sess.teleportAck.Store(id)
+	id, ok := s.readPlayVarIntBody(sess, p, "ServerboundAcceptTeleportationPacket", 0)
+	if !ok {
+		return
 		if sess.changingDimension && !teleportPending(sess) {
 			sess.changingDimension = false
 		}
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		if id != sess.teleportNext.Load()-1 {
+			return
+		}
+		if id == sess.teleportAck.Load() {
+			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
+			return
+		}
+	}
+	sess.teleportAck.Store(id)
 }
 
-// routeChatMessage is Player Chat (unsigned, 0x09).
-func (s *Server) routeChatMessage(sess *Session, p protocol.Packet) {
-	s.handleChat(sess, p, false)
+// readPlayVarIntBody handles packets whose complete 776 body is a VarInt.
+// A positive enumSize restricts its value to the defined enum ordinals.
+func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType string, enumSize int32) (int32, bool) {
+	r := protocol.NewPacketReader(p.Data)
+	value, err := r.VarInt()
+	if err == nil && sess.ver.Protocol == ProtocolVersion && enumSize > 0 && (value < 0 || value >= enumSize) {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return 0, false
+	}
+	return value, s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
+}
+
+func (s *Server) checkDecodedPlayBody(sess *Session, p protocol.Packet, packetType string, err error, remaining int) bool {
+	if sess.ver.Protocol != ProtocolVersion {
+		return err == nil
+	}
+	if err != nil {
+		remaining = -1
+	}
+	if remaining != 0 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, remaining)
+	}
+	return remaining == 0
+}
+
+func (s *Server) checkFixedPlayBody(sess *Session, p protocol.Packet, packetType string, size int) bool {
+	if extra := len(p.Data) - size; sess.ver.Protocol == ProtocolVersion && extra != 0 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, extra)
+		return false
+	}
+	return true
+}
+
+func readPlayString(r *protocol.PacketReader, version int32) (string, error) {
+	if version == ProtocolVersion {
+		return readJavaString(r, protocol.MaxStringLen)
+	}
+	return r.String()
+}
+
+func readPlayBool(r *protocol.PacketReader, version int32) (bool, error) {
+	if version != ProtocolVersion {
+		return r.Bool()
+	}
+	b, err := r.Byte()
+	return b != 0, err
+}
+
+func (s *Server) disconnectPlayDecodeError(sess *Session, id int32, packetType string, extra int) {
+	packet, _ := officialName(PacketStatePlay, PacketDirServerbound, id)
+	detail := javaPacketDecodeDetail(PacketStatePlay, packet, packetType, extra)
+	s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Internal Exception: "+detail))
 }
 
 // routeChatCommand is the unsigned Chat Command (0x07).
 func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
-	s.handleChat(sess, p, true)
+	r := protocol.NewPacketReader(p.Data)
+	if sess.ver.Protocol != ProtocolVersion {
+		if text, err := r.String(); err == nil {
+			s.handleChatText(sess, text, true, nil)
+		}
+		return
+	}
+	text, err := readJavaString(r, protocol.MaxStringLen)
+	if err != nil || r.Remaining() != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Command"))
+		return
+	}
+	if illegalChatText(text) {
+		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+		return
+	}
+	if s.secureProfilesRequired(sess.ver.Protocol) {
+		_, _, _, message := signableCommandArgument(text, sess.opLevel())
+		if message != "" {
+			s.sendSystemChatComponent(sess, component{translate: chatInvalidCommandSignature, color: "red"})
+			return
+		}
+	}
+	s.handleChatText(sess, text, true, nil)
 }
 
 // routePlayerAction runs the survival action extras first (drop/swap)
 // and falls back to the digging state machine.
 func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion {
+		const packetType = "ServerboundPlayerActionPacket"
+		r := protocol.NewPacketReader(p.Data)
+		action, err := r.VarInt()
+		if err == nil && (action < 0 || action > 7) {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return
+		}
+		if err == nil {
+			// Packed position and one unsigned direction byte.
+			_, err = r.Read(9)
+		}
+		if err == nil {
+			_, err = r.VarInt()
+		}
+		if !s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
+			return
+		}
+	}
 	if !s.handlePlayerActionExtras(sess, p) {
 		s.handleDig(sess, p)
 	}
@@ -159,17 +281,132 @@ func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
 // routeClickContainer handles a container click; any equipment slots
 // it moved are picked up by the tick-time detectEquipmentUpdates.
 func (s *Server) routeClickContainer(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion {
+		var ok bool
+		p, ok = s.decodeContainerClickBody(sess, p)
+		if !ok {
+			return
+		}
+		s.handleContainerClick776(sess, p)
+		return
+	}
 	s.handleClickContainer(sess, p)
 }
 
-// routeChatCommandSigned is the signed Chat Command (0x08). mc-go runs
-// the same command path; the signature chain is parsed for shape but
-// the command itself is what changes state.
-func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
+func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	cmd, err := r.String()
-	if err != nil {
+	windowID, _ := r.VarInt()
+	clientState, _ := r.VarInt()
+
+	sess.windowMu.Lock()
+	window, current := sess.window, sess.windowState
+	sess.windowMu.Unlock()
+	if window == nil {
+		current = sess.invState.Load()
+	}
+	sameWindow := (window == nil && windowID == 0) || (window != nil && window.id == windowID)
+	if !sameWindow || clientState == current {
+		s.handleClickContainer(sess, p)
 		return
 	}
-	s.dispatchCommandText(sess, cmd)
+
+	// Apply the click against the current menu, then send its authoritative
+	// snapshot in place of the deltas that a matching state normally gets.
+	var normalized protocol.Buffer
+	normalized.VarInt(windowID)
+	normalized.VarInt(current)
+	normalized.Raw(p.Data[len(p.Data)-r.Remaining():])
+	p.Data = normalized.Bytes()
+
+	sess.suppressContainerUpdates.Store(true)
+	s.handleClickContainer(sess, p)
+	sess.suppressContainerUpdates.Store(false)
+
+	next := (current + 1) & 32767
+	sess.windowMu.Lock()
+	if sess.window != window {
+		sess.windowMu.Unlock()
+		return
+	}
+	if window != nil {
+		sess.windowState = next
+	}
+	sess.windowMu.Unlock()
+	if window == nil {
+		sess.invState.Store(next)
+		_ = s.sendContainerContent(sess)
+	} else {
+		s.sendClickWindowContent(sess, window)
+	}
+}
+
+func (s *Server) decodeContainerClickBody(sess *Session, p protocol.Packet) (protocol.Packet, bool) {
+	const packetType = "ServerboundContainerClickPacket"
+	r := protocol.NewPacketReader(p.Data)
+	for range 2 { // container and state IDs
+		if _, err := r.VarInt(); err != nil {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return p, false
+		}
+	}
+	if _, err := r.Read(3); err != nil { // slot short and button byte
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	modeStart := len(p.Data) - r.Remaining()
+	mode, err := r.VarInt()
+	if err != nil {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	modeEnd := len(p.Data) - r.Remaining()
+	if _, ok := sess.readChangedSlots(r); !ok {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	if _, ok := sess.readHashedSlot(r); !ok {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	if !s.checkDecodedPlayBody(sess, p, packetType, nil, r.Remaining()) {
+		return p, false
+	}
+	if mode < 0 || mode > 6 {
+		// The 26.2 enumeration maps unrecognized ordinals to PICKUP.
+		var normalized protocol.Buffer
+		normalized.Raw(p.Data[:modeStart])
+		normalized.VarInt(0)
+		normalized.Raw(p.Data[modeEnd:])
+		p.Data = normalized.Bytes()
+	}
+	return p, true
+}
+
+// routeChatCommandSigned is the signed Chat Command (0x08).
+func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
+	r := protocol.NewPacketReader(p.Data)
+	if sess.ver.Protocol != ProtocolVersion {
+		if text, err := r.String(); err == nil {
+			s.dispatchCommandText(sess, text)
+		}
+		return
+	}
+	command, ack, err := readSignedChatCommand(r)
+	if err != nil {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Signed Chat Command"))
+		return
+	}
+	seen, ok := sess.chatDelivery.acknowledge(ack)
+	if !ok {
+		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
+		return
+	}
+	if illegalChatText(command.text) {
+		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
+		return
+	}
+	if s.handleSignedChatCommandArgument(sess, command, seen) {
+		return
+	}
+	s.dispatchCommandText(sess, command.text)
 }

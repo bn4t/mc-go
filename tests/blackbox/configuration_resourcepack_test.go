@@ -28,7 +28,7 @@ const (
 	resourcePackDerivedID   = "4b3df414-a34b-3b3d-9bd4-14a7e82b2a6f"
 )
 
-func TestConfigurationResourcePackParity(t *testing.T) {
+func TestStartupResourcePackOfferParity(t *testing.T) {
 	for _, scenario := range []struct {
 		name, required, id, prompt string
 	}{

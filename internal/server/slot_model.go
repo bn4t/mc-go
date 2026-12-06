@@ -255,10 +255,14 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
-		if typ != compInstrument {
+		switch typ {
+		case compInstrument:
+			it.InstrumentRemoved = true
+		case compSwingAnimation:
+			it.SwingRemoved = true
+		default:
 			return ItemStack{}, fmt.Errorf("slot: removal of component%d is unmodeled", typ)
 		}
-		it.InstrumentRemoved = true
 	}
 	if itemName || tooltip || rarity {
 		if !itemName || !tooltip || !rarity {
@@ -275,6 +279,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		it.Ominous = true
 		it.BannerPatterns = ""
 	}
+	it.normalizeSwingAnimation()
 	return it, nil
 }
 func readCanonicalBook(r *protocol.PacketReader, written bool) (map[string]any, error) {

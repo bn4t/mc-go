@@ -25,7 +25,8 @@ func TestSignBlockEntityLifecycle(t *testing.T) {
 	// the test opens the editor the way a player does, standing in front
 	// of the sign within reach.
 	sess.setPos(4.5, 4.5, 3.5, 0, 0, true)
-	s.handleUseItem(sess, useItemPkt(0, 4, 4, 4, 2, nil))
+	seq := int32(0)
+	s.handleUseItem(sess, useItemPkt(0, 4, 4, 4, 2, &seq))
 	if s.signEditorHolder(s.dims[dimOverworld], pos) != sess {
 		t.Fatal("sign editor not opened by the use")
 	}

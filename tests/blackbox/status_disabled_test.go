@@ -23,7 +23,7 @@ func probeOfflineLogin(addr string) bool {
 	return r.ExitCode() == 0
 }
 
-func TestDisabledStatusParity(t *testing.T) {
+func TestStatusDisabledAllowsLoginParity(t *testing.T) {
 	if os.Getenv(targetProp) != "" {
 		t.Skip("disabled status parity configures an in-process mc-go server")
 	}

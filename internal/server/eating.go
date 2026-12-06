@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -68,6 +69,7 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 		return
 	}
 	sess.usingItemID = st.ID
+	sess.usingItemOffhand = hand == 1
 	// Level.playSound(player, player, event, RECORDS, range/16, 1):
 	// entity-anchored to the tooter, broadcast at 16*16=256 blocks,
 	// the tooter excluded (the client plays it locally).
@@ -79,31 +81,23 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 // is acknowledged by coverage only for now. Like a use on a block it is
 // dropped until the client reports its terrain loaded.
 func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundUseItemPacket"
 	r := protocol.NewPacketReader(p.Data)
 	hand, err := r.VarInt()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	if s.rejectInvalidItemHand(sess, hand, "use_item") {
 		return
 	}
-	if !sess.clientTerrainReady() {
+	seq, seqErr := r.VarInt()
+	yaw, yawErr := r.Float()
+	pitch, pitchErr := r.Float()
+	if !s.checkDecodedPlayBody(sess, p, packetType, errors.Join(seqErr, yawErr, pitchErr), r.Remaining()) {
 		return
 	}
-
-	seq, err := r.VarInt()
-	if err != nil { // sequence
-		return
-	}
-	yaw, err := r.Float()
-	if err != nil { // yaw
-		return
-	}
-	pitch, err := r.Float()
-	if err != nil { // pitch
-		return
-	}
-	if sess.dead {
+	if !sess.interactionsOpen(s.TickCount()) || sess.dead || (sess.ver.Protocol == ProtocolVersion && seq < 0) {
 		return
 	}
 	// ackBlockChangesUpTo runs unconditionally at the top of vanilla's
@@ -140,6 +134,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		}
 	}
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() && un == "shield" {
+		sess.shieldOffhand = hand == 1
 		sess.blocking.Store(true)
 		return
 	}
@@ -238,6 +233,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		// use" until release or deselect and fires using_item every
 		// tick in between.
 		sess.usingItemID = held.ID
+		sess.usingItemOffhand = false
 		return
 	}
 	if name == "goat_horn" {
@@ -260,6 +256,23 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	}
 	sess.eatingTicks = f.eatTicks
 	sess.eatingItem = held.ID
+}
+
+// A different hotbar slot ends the old main-hand action without releasing a
+// charged item. Offhand hold actions remain active across the selection.
+func (s *Server) cancelMainHandUse(sess *Session) {
+	if sess.bowStartTick != 0 || sess.tridentStartTick != 0 || sess.crossbowStartTick != 0 || sess.eatingTicks > 0 {
+		x, y, z, _, _, _ := sess.Pos()
+		s.emitGameEvent(sess.dimension(), "item_interact_finish", x, y, z, sess, "")
+	}
+	sess.bowStartTick, sess.tridentStartTick, sess.crossbowStartTick = 0, 0, 0
+	sess.eatingTicks, sess.eatingItem = 0, 0
+	if !sess.shieldOffhand {
+		sess.blocking.Store(false)
+	}
+	if sess.eyeUseHand == 0 && sess.bundleUseHand == 0 && !sess.usingItemOffhand {
+		sess.usingItemID = 0
+	}
 }
 
 // eatTickStep advances eating; finishing restores hunger and consumes

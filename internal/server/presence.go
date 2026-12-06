@@ -1,7 +1,7 @@
 package server
 
 import (
-	"time"
+	"sort"
 
 	"mc-go/internal/protocol"
 )
@@ -30,10 +30,14 @@ const infoActions = infoAdd | infoChat | infoGamemode | infoListed |
 type playerEntry struct {
 	uuid     [16]byte
 	name     string
+	props    []profileProperty
 	gamemode int32
 	listed   bool
 	latency  int32
-	showHat  bool
+	chat     *chatSessionKey
+	display  []byte
+	priority int32
+	hat      bool
 }
 
 // encodePlayerInfoGamemode builds a gamemode-only Player Info Update:
@@ -56,17 +60,6 @@ func (s *Server) broadcastPlayerInfoGamemode(sess *Session) {
 	s.broadcastPlayerInfoUpdate(encodePlayerInfoGamemode(sess.getUUID(), int32(sess.mode())))
 }
 
-// broadcastPlayerInfoHat synchronizes the tab-list hat independently of
-// whether any given recipient tracks the player's entity.
-func (s *Server) broadcastPlayerInfoHat(sess *Session, visible bool) {
-	var b protocol.Buffer
-	b.Byte(infoHat)
-	b.VarInt(1)
-	b.UUID(sess.getUUID())
-	b.Bool(visible)
-	s.broadcastPlayerInfoUpdate(b.Bytes())
-}
-
 func (s *Server) broadcastPlayerInfoUpdate(body []byte) {
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
@@ -79,8 +72,7 @@ func (s *Server) broadcastPlayerInfoUpdate(body []byte) {
 }
 
 // encodePlayerInfoAdd builds a Player Info Update body: Byte actions,
-// VarInt entry count, then per entry UUID + name + empty properties +
-// gamemode + listed + latency, in action-enum order.
+// VarInt entry count, then each UUID and fields in action order.
 func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	var b protocol.Buffer
 	b.Byte(infoActions)
@@ -88,16 +80,46 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	for _, e := range entries {
 		b.UUID(e.uuid)
 		b.String(e.name)
-		b.VarInt(0)   // properties: none in offline mode
-		b.Bool(false) // initialize chat: no signature data
+		writeProfileProperties(&b, e.props)
+		writePlayerInfoChat(&b, e.chat)
 		b.VarInt(e.gamemode)
 		b.Bool(e.listed)
 		b.VarInt(e.latency)
-		b.Bool(false) // no display-name override
-		b.VarInt(0)   // list priority
-		b.Bool(e.showHat)
+		writePlayerInfoDisplay(&b, e.display, e.priority)
+		b.Bool(e.hat)
 	}
 	return b.Bytes()
+}
+
+func writePlayerInfoChat(body *protocol.Buffer, key *chatSessionKey) {
+	body.Bool(key != nil)
+	if key == nil {
+		return
+	}
+	body.UUID(key.UUID)
+	body.Long(key.ExpiresAt)
+	body.VarInt(int32(len(key.PublicKey)))
+	body.Raw(key.PublicKey)
+	body.VarInt(int32(len(key.Signature)))
+	body.Raw(key.Signature)
+}
+
+func (s *Server) broadcastPlayerInfoChat(sess *Session) {
+	var body protocol.Buffer
+	body.Byte(infoChat)
+	body.VarInt(1)
+	body.UUID(sess.getUUID())
+	writePlayerInfoChat(&body, sess.chatSession)
+	s.broadcastPlayerInfoUpdate(body.Bytes())
+}
+
+func (s *Server) broadcastPlayerInfoHat(sess *Session, visible bool) {
+	var body protocol.Buffer
+	body.Byte(infoHat)
+	body.VarInt(1)
+	body.UUID(sess.getUUID())
+	body.Bool(visible)
+	s.broadcastPlayerInfoUpdate(body.Bytes())
 }
 
 // encodePlayerInfoLatency builds a Player Info Update body carrying
@@ -113,21 +135,35 @@ func encodePlayerInfoLatency(entries []playerEntry) []byte {
 	return b.Bytes()
 }
 
-// playerInfoLatency reports the measured latency in whole milliseconds.
-func (sess *Session) playerInfoLatency() int32 {
-	return max(0, int32(sess.latency()/time.Millisecond))
-}
-
-// broadcastPlayerLatency announces one player's measured ping to every
-// play-stage session (including the subject, like vanilla).
-func (s *Server) broadcastPlayerLatency(sess *Session) {
-	if sess.state.Load() != StatePlay {
+// playerLatencyTickOwned broadcasts all committed player latencies on the
+// 601st server tick, in the order those players entered play.
+func (s *Server) playerLatencyTickOwned() {
+	s.playerLatencyTicks++
+	if s.playerLatencyTicks <= 600 {
 		return
 	}
-	s.broadcastPlayerInfoUpdate(encodePlayerInfoLatency([]playerEntry{{
-		uuid:    sess.getUUID(),
-		latency: sess.playerInfoLatency(),
-	}}))
+	s.playerLatencyTicks = 0
+	players := s.presencePlayersOwned()
+	if len(players) == 0 {
+		return
+	}
+	sort.Slice(players, func(i, j int) bool {
+		return players[i].admissionRevision < players[j].admissionRevision
+	})
+	entries := make([]playerEntry, 0, len(players))
+	for _, player := range players {
+		entry := playerEntry{uuid: player.profile().UUID}
+		if player.java != nil {
+			entry.latency = player.java.tabLatencyMS.Load()
+		}
+		entries = append(entries, entry)
+	}
+	body := encodePlayerInfoLatency(entries)
+	for _, player := range players {
+		if sess := player.java; sess != nil && sess.gameplayTickReady() {
+			_ = sess.write(sess.ids().PlayPlayerInfoUpd, body)
+		}
+	}
 }
 
 // encodePlayerInfoRemove builds a Player Info Remove body: VarInt count
@@ -143,14 +179,24 @@ func encodePlayerInfoRemove(uuids [][16]byte) []byte {
 
 // selfEntry snapshots the session's own tab-list row.
 func selfEntry(sess *Session) playerEntry {
-	return playerEntry{
+	entry := playerEntry{
 		uuid:     sess.getUUID(),
 		name:     sess.getName(),
+		props:    sess.profileProps,
 		gamemode: int32(sess.mode()),
 		listed:   true,
-		latency:  sess.playerInfoLatency(),
-		showHat:  sess.clientInfoSnapshot().hatVisible(),
+		latency:  sess.tabLatencyMS.Load(),
+		hat:      sess.showsHat(),
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		entry.chat = sess.chatSession
+	}
+	if view := sess.listPresentation; view != nil {
+		entry.listed = view.listed
+		entry.display = view.display
+		entry.priority = view.priority
+	}
+	return entry
 }
 
 // othersEntries collects tab-list rows for every play-stage session
@@ -174,6 +220,9 @@ func (s *Server) othersEntries(except *Session) []playerEntry {
 }
 
 func recordEntry(p *playerRecord) playerEntry {
+	if p.java != nil {
+		return selfEntry(p.java)
+	}
 	profile := p.profile()
 	return playerEntry{uuid: profile.UUID, name: profile.Name, gamemode: int32(p.mode()), listed: true}
 }
@@ -203,8 +252,19 @@ func (s *Server) removePlayerPresenceOwned(p *playerRecord) {
 
 // sendPlayerInfoTo sends rows for all existing players to one session.
 func (s *Server) sendPlayerInfoTo(sess *Session) error {
-	if others := s.othersEntries(sess); len(others) > 0 {
-		return sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd(others))
+	others := s.othersEntries(sess)
+	if len(others) == 0 {
+		return nil
+	}
+	if body := encodePlayerInfoAdd(others); len(body) <= maxPlayerInfoBody {
+		return sess.write(sess.ids().PlayPlayerInfoUpd, body)
+	}
+	// Large custom display names can put the combined snapshot over the
+	// frame limit. Keep the same row order and actions in separate frames.
+	for _, entry := range others {
+		if err := sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd([]playerEntry{entry})); err != nil {
+			return err
+		}
 	}
 	return nil
 }

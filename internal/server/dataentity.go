@@ -1406,6 +1406,18 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.MetaDirty = e.MetaDirty || eligible != (e.DupCooldown <= 0)
 		e.loadAllaySavedFields(save)
 	}
+	if name == "bee" {
+		hive, _ := save["hive_pos"].([]int32)
+		e.BeeHivePos, e.BeeHivePosSet = [3]int32{}, len(hive) == 3
+		if e.BeeHivePosSet {
+			e.BeeHivePos = [3]int32(hive)
+		}
+		flower, _ := save["flower_pos"].([]int32)
+		e.BeeFlowerPos, e.BeeFlowerPosSet = [3]int32{}, len(flower) == 3
+		if e.BeeFlowerPosSet {
+			e.BeeFlowerPos = [3]int32(flower)
+		}
+	}
 	if name == "creeper" {
 		// Changing the limit leaves the already elapsed swell intact.
 		e.MaxSwell = int32(itemSavedShort(save["Fuse"], 30))
@@ -2401,7 +2413,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		"walkSpeed":    sess.playerWalkingSpeed(),
 		"mayBuild":     nbtBool(gm <= 1),
 		"flying":       nbtBool(sess.flying),
-		"flySpeed":     float32(0.05),
+		"flySpeed":     sess.playerFlyingSpeed(),
 	}
 	m["warden_spawn_tracker"] = map[string]any{
 		"warning_level":            int32(0),
@@ -2412,6 +2424,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	// emits: every unlocked name, then the not-yet-shown subset.
 	recipes := nbt.List{Elem: nbt.TagString}
 	toShow := nbt.List{Elem: nbt.TagString}
+	sess.recipesMu.Lock()
 	names := make([]string, 0, len(sess.unlockedRecipes))
 	for idx := range sess.unlockedRecipes {
 		if idx >= 0 && idx < len(data.Recipes) {
@@ -2426,6 +2439,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 			toShow.Items = append(toShow.Items, full)
 		}
 	}
+	sess.recipesMu.Unlock()
 	m["recipeBook"] = map[string]any{
 		"recipes":       recipes,
 		"toBeDisplayed": toShow,

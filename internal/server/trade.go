@@ -134,11 +134,10 @@ func (s *Server) tradeVillager(sess *Session, eid int32, hand int32) {
 		s.merchantClose(sess, prev)
 	}
 	m := &merchantState{entID: eid, sel: merchantOffNone}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	w := &openWindow{id: id, dim: sess.dimension(), merchant: m, kind: menuMerchant}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer
@@ -232,9 +231,8 @@ func (s *Server) sendMerchantContent(sess *Session, w *openWindow) {
 // of the inventory into the payment slots, and show the result when
 // the inputs cover the offer.
 func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	sel, err := r.VarInt()
-	if err != nil {
+	sel, ok := s.readPlayVarIntBody(sess, p, "ServerboundSelectTradePacket", 0)
+	if !ok {
 		return
 	}
 	sess.windowMu.Lock()

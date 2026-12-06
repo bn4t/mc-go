@@ -111,6 +111,11 @@ func (s *Server) digTicks(info blockHardness, bname string, sess *Session) int {
 	if info.hardness < 0 {
 		return -1
 	}
+	speed, divisor := s.digSpeedAndDivisor(bname, sess)
+	return max(1, int(math.Ceil(info.hardness*divisor/speed)))
+}
+
+func (s *Server) digSpeedAndDivisor(bname string, sess *Session) (float64, float64) {
 	tool := sess.heldStack()
 	speed := toolDestroySpeed(tool, bname)
 	if eff := tool.enchLevel("minecraft:efficiency"); eff > 0 && speed > 1 {
@@ -133,11 +138,46 @@ func (s *Server) digTicks(info blockHardness, bname string, sess *Session) int {
 		// /100 divisor; anything else keeps the /30 baseline.
 		div = 100.0
 	}
-	n := int(math.Ceil(info.hardness * div / speed))
-	if n < 1 {
-		n = 1
+	return speed, div
+}
+
+func (s *Server) digProgress(info blockHardness, bname string, sess *Session, elapsed int) float32 {
+	if info.hardness < 0 {
+		return 0
 	}
-	return n
+	speed, divisor := s.digSpeedAndDivisor(bname, sess)
+	return float32(speed) / float32(info.hardness) / float32(divisor) * float32(elapsed+1)
+}
+
+func (s *Server) broadcastDigStage(miner *Session, pos world.Pos, stage int32) {
+	var body protocol.Buffer
+	body.VarInt(miner.entityID.Load())
+	body.Position(int32(pos.X), int32(pos.Y), int32(pos.Z))
+	body.Byte(byte(stage))
+	dimension := miner.dimension()
+	s.sessions.Range(func(_, value any) bool {
+		viewer := value.(*Session)
+		if viewer == miner || !viewer.gameplayTickReady() || viewer.dimension() != dimension || viewer.reconfiguration.Load() != nil {
+			return true
+		}
+		x, y, z, _, _, _ := viewer.Pos()
+		dx, dy, dz := x-float64(pos.X), y-float64(pos.Y), z-float64(pos.Z)
+		if dx*dx+dy*dy+dz*dz < 32*32 {
+			_ = viewer.write(viewer.ids().PlayBlockDestruction, body.Bytes())
+		}
+		return true
+	})
+}
+
+func (s *Server) updateDigStage(sess *Session, pos world.Pos, progress float32) {
+	stage := int32(min(float64(progress*10), math.MaxInt32))
+	sess.digMu.Lock()
+	changed := stage != sess.digStage
+	sess.digStage = stage
+	sess.digMu.Unlock()
+	if changed {
+		s.broadcastDigStage(sess, pos, stage)
+	}
 }
 
 // toolDestroySpeed mirrors ItemStack.getDestroySpeed: the first Tool
@@ -235,8 +275,8 @@ func withinReach(sess *Session, pos world.Pos, reach float64) bool {
 // mirroring vanilla's ServerPlayerGameMode.handleBlockBreakAction.
 // A start insta-breaks when first-tick progress reaches 1, otherwise it
 // latches the block and the server counts ticks (digTickStep) — the
-// tick loop itself never destroys the block. A stop on the latched pos
-// breaks it when accumulated progress completed, otherwise it arms a
+// tick loop itself never destroys an active dig. A stop on the latched pos
+// breaks it at 70% progress or above, otherwise it arms a
 // delayed destroy that fires on the first tick the progress reaches 1
 // (vanilla's hasDelayedDestroy, which survives the dig being unlatched).
 // An abort unlatches the dig; the delayed arm stays.
@@ -260,12 +300,13 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 			s.emitLightUpdate(sess.dimension(), pos)
 			return
 		}
+		stage := int32(s.digProgress(info, bname, sess, 0) * 10)
 		sess.digMu.Lock()
 		restart := sess.digActive
 		restartPos := sess.digPos
 		sess.digPos = pos
-		sess.digBlock = blk
 		sess.digTicks = 0
+		sess.digStage = stage
 		sess.digActive = true
 		sess.digMu.Unlock()
 		if restart {
@@ -273,23 +314,30 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 			// resync of the block that was being destroyed.
 			s.sendBlockResync(sess, restartPos)
 		}
+		s.broadcastDigStage(sess, pos, stage)
 	case digCancel:
 		sess.digMu.Lock()
+		previous := sess.digPos
+		active := sess.digActive
 		sess.digActive = false
 		sess.digTicks = 0
 		sess.digMu.Unlock()
+		if active && previous != pos {
+			s.broadcastDigStage(sess, previous, -1)
+		}
+		s.broadcastDigStage(sess, pos, -1)
 	case digFinish:
 		sess.digMu.Lock()
 		if !sess.digActive || sess.digPos != pos {
 			sess.digMu.Unlock()
 			return
 		}
-		bname, _ := world.StateOwner(sess.digBlock)
-		need := s.digTicks(info, bname, sess)
-		if sess.digTicks+1 >= need {
+		bname, _ := world.StateOwner(blk)
+		if s.digProgress(info, bname, sess, sess.digTicks) >= 0.7 {
 			sess.digActive = false
 			sess.digTicks = 0
 			sess.digMu.Unlock()
+			s.broadcastDigStage(sess, pos, -1)
 			s.breakBlock(sess, pos, info)
 			s.emitLightUpdate(sess.dimension(), pos)
 			return
@@ -328,7 +376,8 @@ func (s *Server) digTickStep() {
 			return true
 		}
 		sess.digMu.Lock()
-		if sess.digDelayed {
+		updatingDelayed := sess.digDelayed
+		if updatingDelayed {
 			sess.digDelayedTicks++
 			pos := sess.digDelayedPos
 			ticks := sess.digDelayedTicks
@@ -338,7 +387,10 @@ func (s *Server) digTickStep() {
 				cname, _ := world.StateOwner(cur)
 				// Vanilla re-reads the block state and the held tool
 				// every tick, so a swap changes when it fires.
-				if need := s.digTicks(hardnessOf(cur), cname, sess); ticks+1 >= need {
+				info := hardnessOf(cur)
+				progress := s.digProgress(info, cname, sess, ticks)
+				s.updateDigStage(sess, pos, progress)
+				if progress >= 1 {
 					s.breakBlock(sess, pos, hardnessOf(cur))
 					s.emitLightUpdate(sess.dimension(), pos)
 					sess.digMu.Lock()
@@ -358,12 +410,22 @@ func (s *Server) digTickStep() {
 		}
 		pos := sess.digPos
 		sess.digTicks++
+		ticks := sess.digTicks
 		sess.digMu.Unlock()
-		if sess.world().GetBlock(pos) == world.Air {
+		if updatingDelayed {
+			return true
+		}
+		cur := sess.world().GetBlock(pos)
+		if cur == world.Air {
 			// The block under the pick is already gone.
 			sess.digMu.Lock()
 			sess.digActive = false
+			sess.digStage = -1
 			sess.digMu.Unlock()
+			s.broadcastDigStage(sess, pos, -1)
+		} else {
+			name, _ := world.StateOwner(cur)
+			s.updateDigStage(sess, pos, s.digProgress(hardnessOf(cur), name, sess, ticks))
 		}
 		return true
 	})
@@ -1061,13 +1123,19 @@ func (s *Server) killPlayer(sess *Session, message component) {
 		s.awardExperience(sess.physicalDimName(), x, y, z, min(sess.xpLevel*7, 100))
 	}
 	_ = s.sendHealth(sess)
+	showMessage := s.gameRuleBool("minecraft:show_death_messages")
 	var b protocol.Buffer
 	b.VarInt(sess.entityID.Load())
-	b.Raw(message.content())
+	if showMessage {
+		b.Raw(message.content())
+	} else {
+		b.Raw(literal("").content())
+	}
 	_ = sess.write(sess.ids().PlayCombatDeath, b.Bytes())
-	// Vanilla also fans the death message out as a system chat line to
-	// every player (the same translatable combat_death carries).
-	s.broadcastSystemChatComponent(message)
+	if showMessage {
+		s.broadcastSystemChatComponent(message)
+	}
+	s.endCombat(sess)
 }
 
 const playerDeathTrackingAge = 20
@@ -1319,9 +1387,8 @@ func (s *Server) respawnPlayer(sess *Session) {
 // handleClientStatus processes the client's Client Command packet.
 // Action 0 (perform respawn) revives a dead player.
 func (s *Server) handleClientStatus(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	action, err := r.VarInt()
-	if err != nil {
+	action, ok := s.readPlayVarIntBody(sess, p, "ServerboundClientCommandPacket", 3)
+	if !ok {
 		return
 	}
 	switch action {
@@ -1526,6 +1593,10 @@ func (s *Server) playerFluidTickStep() {
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
+		sess.advanceWireSwing()
+		if sess.inCombat && sess.entityTicks%20 == 0 && sess.entityTicks-sess.combatLastDamage > combatTimeoutTicks {
+			s.endCombat(sess)
+		}
 		// LivingEntity.aiStep clears accumulated descent while either effect
 		// is active, before travel. Packet movement can accumulate again
 		// between ticks, so this is deliberately an entity-tick reset.

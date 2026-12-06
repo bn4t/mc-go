@@ -54,16 +54,19 @@ func (s *Server) sendEntityEvent(sess *Session, eid int32, status byte) error {
 }
 
 // Command-node flags: type in the low two bits (0 root, 1 literal,
-// 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions.
+// 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions,
+// 0x20 restricted.
 const (
-	cmdNodeLiteral    = 0x01
-	cmdNodeExecutable = 0x04
+	cmdNodeLiteral     = 0x01
+	cmdNodeArgument    = 0x02
+	cmdNodeExecutable  = 0x04
+	cmdNodeRedirect    = 0x08
+	cmdNodeSuggestions = 0x10
+	cmdNodeRestricted  = 0x20
 )
 
-// sendCommands sends the Brigadier command tree: a root with one
-// executable literal per registered command. Argument parsers arrive
-// with the full command milestone; literals let the client suggest and
-// complete exact command names today.
+// sendCommands advertises registered literals and signable message arguments.
+// The client uses the argument nodes to choose signed command framing.
 func (s *Server) sendCommands(sess *Session) error {
 	// The tree carries only the commands the player's level may run —
 	// vanilla builds the client the same filtered view.
@@ -77,22 +80,129 @@ func (s *Server) sendCommands(sess *Session) error {
 	}
 	sort.Strings(names)
 
+	nodeCount := int32(len(names) + 1)
+	var messageParser, entityParser int32
+	var subtrees map[string]commandRootEncoding
+	var subtreeNodes [][]byte
+	arguments := make(map[string]int32)
+	roots := make(map[string]int32)
+	if sess.ver.Protocol == ProtocolVersion {
+		profile, err := sess.javaProfile()
+		if err != nil {
+			return err
+		}
+		messageParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:message")
+		if err != nil {
+			return err
+		}
+		for i, name := range names {
+			switch name {
+			case "me", "say", "teammsg":
+				arguments[name] = nodeCount
+				nodeCount++
+			case "msg":
+				entityParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:entity")
+				if err != nil {
+					return err
+				}
+				arguments[name] = nodeCount
+				nodeCount += 2
+			}
+			roots[name] = int32(i + 1)
+		}
+		subtrees = make(map[string]commandRootEncoding)
+		for _, name := range names {
+			flags, branches := knownCommandBranches(name)
+			if flags == 0 {
+				continue
+			}
+			children, nodes, err := encodeCommandBranches(profile, nodeCount, roots, branches)
+			if err != nil {
+				return err
+			}
+			subtrees[name] = commandRootEncoding{flags: flags, children: children}
+			subtreeNodes = append(subtreeNodes, nodes...)
+			nodeCount += int32(len(nodes))
+		}
+	}
 	var b protocol.Buffer
-	b.VarInt(int32(len(names) + 1)) // node count: root + one per command
+	b.VarInt(nodeCount)
 	// Root node.
 	b.Byte(0)
 	b.VarInt(int32(len(names)))
 	for i := range names {
 		b.VarInt(int32(i + 1))
 	}
-	// Literal nodes, in the same order.
 	for _, name := range names {
-		b.Byte(cmdNodeLiteral | cmdNodeExecutable)
-		b.VarInt(0) // children count
+		var redirect int32
+		switch name {
+		case "tell", "w":
+			redirect = roots["msg"]
+		case "tm":
+			redirect = roots["teammsg"]
+		case "tp":
+			redirect = roots["teleport"]
+		case "xp":
+			redirect = roots["experience"]
+		}
+		subtree, hasSubtree := subtrees[name]
+		switch {
+		case hasSubtree:
+			b.Byte(subtree.flags)
+			writeCommandChildren(&b, subtree.children)
+		case arguments[name] != 0:
+			flags := byte(cmdNodeLiteral)
+			if name == "say" {
+				flags |= cmdNodeRestricted
+			}
+			b.Byte(flags)
+			b.VarInt(1)
+			b.VarInt(arguments[name])
+		case redirect != 0:
+			flags := byte(cmdNodeLiteral | cmdNodeRedirect)
+			if name == "tp" || name == "xp" {
+				flags |= cmdNodeRestricted
+			}
+			b.Byte(flags)
+			b.VarInt(0)
+			b.VarInt(redirect)
+		default:
+			b.Byte(cmdNodeLiteral | cmdNodeExecutable)
+			b.VarInt(0)
+		}
 		b.String(name)
+	}
+	for _, name := range names {
+		node := arguments[name]
+		if node == 0 {
+			continue
+		}
+		argumentName := "message"
+		switch name {
+		case "me":
+			argumentName = "action"
+		case "msg":
+			b.Byte(cmdNodeArgument)
+			b.VarInt(1)
+			b.VarInt(node + 1)
+			b.String("targets")
+			b.VarInt(entityParser)
+			b.Byte(0x02) // players only, multiple targets allowed
+		}
+		writeMessageCommandArgument(&b, argumentName, messageParser)
+	}
+	for _, body := range subtreeNodes {
+		b.Raw(body)
 	}
 	b.VarInt(0) // root index
 	return sess.write(sess.ids().PlayCommands, b.Bytes())
+}
+
+func writeMessageCommandArgument(b *protocol.Buffer, name string, parser int32) {
+	b.Byte(cmdNodeArgument | cmdNodeExecutable)
+	b.VarInt(0)
+	b.String(name)
+	b.VarInt(parser)
 }
 
 // sendRecipeBookSettings syncs the recipe book UI toggles — the
@@ -101,22 +211,29 @@ func (s *Server) sendRecipeBookSettings(sess *Session) error {
 	return s.sendRecipeBookSettingsFor(sess)
 }
 
-// sendRecipeBookAdd syncs known recipes: empty with replace for a
-// fresh player, which is what the real server sends at this point in
-// the burst, or the returning player's persisted book — each entry
-// with flags 0 (known recipes carry no toast and no new badge).
+// sendRecipeBookAdd replaces the client book with the known recipes.
+// Returning players retain highlights for unseen recipes without replaying
+// their toasts.
 func (s *Server) sendRecipeBookAdd(sess *Session) error {
+	type bookEntry struct {
+		index int
+		flags byte
+	}
 	sess.recipesMu.Lock()
-	idxs := make([]int, 0, len(sess.unlockedRecipes))
+	book := make([]bookEntry, 0, len(sess.unlockedRecipes))
 	for idx := range sess.unlockedRecipes {
-		idxs = append(idxs, idx)
+		entry := bookEntry{index: idx}
+		if sess.ver.Protocol == ProtocolVersion && !sess.seenRecipes[int32(idx)] {
+			entry.flags = 2
+		}
+		book = append(book, entry)
 	}
 	sess.recipesMu.Unlock()
-	sort.Ints(idxs)
+	sort.Slice(book, func(i, j int) bool { return book[i].index < book[j].index })
 	var b, entries protocol.Buffer
 	n := 0
-	for _, idx := range idxs {
-		n += recipeEntryForSession(sess, &entries, idx, 0)
+	for _, entry := range book {
+		n += recipeEntryForSession(sess, &entries, entry.index, entry.flags)
 	}
 	b.VarInt(int32(n))
 	b.Raw(entries.Bytes())
@@ -164,11 +281,17 @@ func (s *Server) sendRecipeBookUnlock(sess *Session) error {
 	return sess.write(sess.ids().PlayRecipeBookAdd, recipeBookUnlock)
 }
 
-// sendServerData sends the MOTD (and no icon).
+// sendServerData sends the MOTD and optional PNG icon.
 func (s *Server) sendServerData(sess *Session) error {
 	var b protocol.Buffer
 	b.Raw(textComponentContent(s.MOTD))
-	b.Bool(false) // no icon
+	icon := s.serverIconPNG
+	include := len(icon) > 0 && b.Len()+len(icon)+7 <= protocol.MaxPacketLen
+	b.Bool(include)
+	if include {
+		b.VarInt(int32(len(icon)))
+		b.Raw(icon)
+	}
 	return sess.write(sess.ids().PlayServerData, b.Bytes())
 }
 
@@ -250,6 +373,28 @@ func (s *Server) updateTimeSetBody(day int64) []byte {
 // session: the once-a-second sync.
 func (s *Server) broadcastUpdateTime() {
 	s.broadcastUpdateTimeBody(s.updateTimeTickBody())
+}
+
+func (s *Server) tickDefaultTimeSyncOwned() {
+	if s.TimeSyncEvery != 0 || !s.ticking.Load() {
+		return
+	}
+	s.defaultTimeSyncTicks++
+	if s.defaultTimeSyncTicks == 20 {
+		s.defaultTimeSyncTicks = 0
+		s.sendPeriodicAgeToProfile(true)
+	}
+}
+
+func (s *Server) sendPeriodicAgeToProfile(latest bool) {
+	body := s.updateTimeTickBody()
+	s.sessions.Range(func(_, value any) bool {
+		sess := value.(*Session)
+		if sess.state.Load() == StatePlay && (sess.ver.Protocol == ProtocolVersion) == latest {
+			_ = sess.write(sess.ids().PlayUpdateTime, body)
+		}
+		return true
+	})
 }
 
 // broadcastTimeSet pushes a /time set/add day change to every

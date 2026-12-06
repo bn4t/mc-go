@@ -284,7 +284,7 @@ func (s *Server) randomTickStep() {
 // randomTickTargets collects the chunks in d that are close enough to a
 // player to be simulated.
 func (s *Server) randomTickTargets(d *dimension) map[[2]int]bool {
-	sim := s.SimulationDistance
+	sim := s.currentSimulationDistance()
 	if sim <= 0 {
 		sim = 10
 	}

@@ -2,12 +2,14 @@ package blackbox
 
 import (
 	"bytes"
+	"context"
 	"math"
 	"sort"
 	"strconv"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -483,32 +485,31 @@ func TestRejoinAttributesParity(t *testing.T) {
 		{"vanilla", tg.vanilla},
 		{"mc-go", tg.mcgo},
 	} {
-		c, _, _ := joinPlayBlackbox(t, tc.addr, "Returner")
-		c.Close()
-		time.Sleep(2 * time.Second)
-		c2, pr2, _ := joinPlayBlackbox(t, tc.addr, "Returner")
-		func() {
-			defer c2.Close()
-			_ = c2.SetDeadline(time.Now().Add(60 * time.Second))
-			var stub, mods []byte
-			for i := 0; i < 200 && (stub == nil || mods == nil); i++ {
-				p, err := pr2.ReadPacket()
-				if err != nil {
-					t.Fatalf("%s rejoin: %v", tc.tag, err)
-				}
-				if p.ID == server.IDPlayUpdateAttributes {
-					if stub == nil {
-						stub = p.Data
-					} else if mods == nil {
-						mods = p.Data
-					}
-				}
+		joined := openChatTestPeer(t, tc.addr, "Returner")
+		if err := joined.Close(); err != nil {
+			t.Fatal(err)
+		}
+		waitForNoOnlinePlayers(t, tc.addr)
+		rejoined := openChatTestPeer(t, tc.addr, "Returner")
+		initial := rejoined.InitialPackets()
+		if len(initial) == 0 || initial[len(initial)-1].ID != server.IDPlayUpdateAttributes {
+			t.Fatalf("%s rejoin did not receive its initial attributes", tc.tag)
+		}
+		checkStubAttrs(t, tc.tag+" stub", initial[len(initial)-1].Data)
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		mods, err := rejoined.WaitPacket(ctx, func(p conformance.Packet) bool {
+			if p.ID != server.IDPlayUpdateAttributes {
+				return false
 			}
-			if stub == nil || mods == nil {
-				t.Fatalf("%s rejoin: stub=%v mods=%v", tc.tag, stub != nil, mods != nil)
-			}
-			checkStubAttrs(t, tc.tag+" stub", stub)
-			checkModsAttrs(t, tc.tag+" mods", mods)
-		}()
+			r := protocol.NewPacketReader(p.Data)
+			id, err := r.VarInt()
+			return err == nil && id == rejoined.EntityID
+		})
+		cancel()
+		if err != nil {
+			t.Fatalf("%s rejoin attribute modifiers: %v", tc.tag, err)
+		}
+		checkModsAttrs(t, tc.tag+" mods", mods.Data)
+		_ = rejoined.Close()
 	}
 }

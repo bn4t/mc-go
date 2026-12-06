@@ -34,6 +34,7 @@ type Server struct {
 	worldviews      map[*worldviewSubscription]struct{} // simulation-owned
 	Addr            string
 	MOTD            string
+	serverIconPNG   []byte
 	MaxPlayers      int
 	// EnableStatus allows the Java Status handshake. New enables it by default.
 	EnableStatus bool
@@ -49,8 +50,12 @@ type Server struct {
 	// while an ops list exists (0 disables).
 	SpawnProtection int
 
+	// MinecartImprovements advertises the 26.2 minecart_improvements
+	// feature and publishes track steps from the current cart simulation.
+	MinecartImprovements bool
+
 	// KeepAliveEvery schedules Java Configuration and Play pings; non-positive
-	// values select the 10s default.
+	// values select the 15s default.
 	KeepAliveEvery time.Duration
 	// KeepAliveTimeout is the response window after the first unanswered
 	// ping is written. In Configuration the exact echo clears the challenge.
@@ -103,7 +108,16 @@ type Server struct {
 	// X.509 public key, 4-byte challenge, shouldAuthenticate), the
 	// AES/CFB8 stream, and the session-server hasJoined lookup whose
 	// verified profile replaces the offline UUID.
-	OnlineMode bool
+	OnlineMode   bool
+	loginCookie  atomic.Pointer[loginCookieRequest]
+	loginQueries atomic.Pointer[[]LoginCustomQuery]
+
+	// PreventProxyConnections includes the peer's IP in the online session lookup.
+	PreventProxyConnections bool
+
+	// EnforceSecureProfile requires a verified chat key for 776 messages
+	// when online mode is enabled and player certificate keys are available.
+	EnforceSecureProfile bool
 
 	// AcceptsTransfers permits transfer handshakes to enter normal login.
 	AcceptsTransfers bool
@@ -122,6 +136,10 @@ type Server struct {
 	// verify against; empty selects Mojang's. Tests point it at a
 	// stub instead of the real service.
 	HasJoinedURL string
+
+	// ProfileKeySetURL overrides Mojang's public service key endpoint.
+	ProfileKeySetURL string
+	profileKeys      certificateKeyCache
 
 	// loadMu guards worldLoaded, which makes LoadWorld idempotent so
 	// the world a server was configured with is loaded exactly once
@@ -191,16 +209,17 @@ type Server struct {
 	// WorldPath with an explicit DataPath still persists data.
 	DataPath string
 
-	// TimeSyncEvery controls the world-age broadcast cadence; vanilla
-	// syncs once per second. Non-positive selects the 1s default, and
-	// negative disables periodic sync entirely.
+	// TimeSyncEvery overrides the world-age broadcast cadence. Zero
+	// uses twenty server ticks for 26.2 and one second for older
+	// clients. Negative disables periodic sync entirely.
 	TimeSyncEvery time.Duration
 
 	// ViewDistance is the server's chunk view distance in columns.
 	// The effective radius also honors the client's requested view
 	// distance; scripted clients that never send Client Information
 	// keep the minimal window. Zero selects the vanilla default (10).
-	ViewDistance int
+	ViewDistance     int
+	liveViewDistance atomic.Int32
 
 	// RegionCompression selects the record codec every region file a
 	// save writes - chunk and entity regions alike. The zero value is
@@ -208,9 +227,10 @@ type Server struct {
 	// selection existed.
 	RegionCompression world.RegionCodec
 
-	// SimulationDistance is advertised in Join Game; entity ticking
-	// will use it once entity simulation lands. Zero selects 10.
-	SimulationDistance int
+	// SimulationDistance controls the initial simulation radius in columns.
+	// Zero selects the vanilla default (10).
+	SimulationDistance     int
+	liveSimulationDistance atomic.Int32
 
 	// GameMode is the default game mode for joining players. The
 	// zero value is creative to keep library embeddings predictable;
@@ -399,7 +419,9 @@ type Server struct {
 	started       time.Time     // server boot, for world age sync
 
 	// clock is the game clock: 20 TPS, freezable and steppable.
-	clock tickClock
+	clock                tickClock
+	playerLatencyTicks   int // simulation-owned Player Info broadcast counter
+	defaultTimeSyncTicks int // simulation-owned 26.2 world-age sync counter
 	// ticks is the scheduled block/fluid tick queue; see scheduler.go
 	// and fluid.go.
 	ticks *tickScheduler
@@ -467,14 +489,17 @@ type Server struct {
 func New(addr string) *Server {
 	bus := event.New()
 	s := &Server{
+
+		EnforceSecureProfile: true,
+
 		Addr:             addr,
 		MOTD:             MOTD,
 		MaxPlayers:       MaxPlayers,
 		EnableStatus:     true,
 		SpawnProtection:  16,
 		beaconSpec:       *containerSpecs["beacon"],
-		KeepAliveEvery:   10 * time.Second,
-		KeepAliveTimeout: 30 * time.Second,
+		KeepAliveEvery:   defaultKeepAliveInterval,
+		KeepAliveTimeout: defaultKeepAliveInterval,
 		bus:              bus,
 		world:            world.New(bus, 8),
 		commands:         plugin.NewCommands(),

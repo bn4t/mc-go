@@ -159,6 +159,9 @@ func floorPos(e *Entity) world.Pos {
 // the -Z neighbour — a summon dropped into open air pops at the
 // checkInterval pass, and a block below doesn't count as support.
 func (s *Server) hangSurvives(e *Entity) bool {
+	if e.FrameFixed {
+		return true
+	}
 	d := s.dimensionByName(e.Dim)
 	if d == nil {
 		return false

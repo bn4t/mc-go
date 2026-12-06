@@ -23,11 +23,15 @@ import (
 // TestOnlineModeLogin drives the whole encrypted login stage: the
 // hello's shape (empty server id, X.509 key, 4-byte challenge,
 // shouldAuthenticate), the key exchange, the AES/CFB8 stream, and a
-// stubbed hasJoined whose profile UUID + properties land in Login
-// Success — the same end-to-end path vanilla runs against Mojang.
+// stubbed hasJoined whose profile UUID and properties land in Login
+// Success. It then stays encrypted through Configuration and Play.
 func TestOnlineModeLogin(t *testing.T) {
-	t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, false, "") })
-	t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, true, "") })
+	for _, negative := range []bool{false, true} {
+		t.Run(fmt.Sprintf("negative hash %t", negative), func(t *testing.T) {
+			t.Run("ordinary", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, false, "", negative) })
+			t.Run("login-cookie", func(t *testing.T) { testOnlineModeLogin(t, NextLogin, true, "", negative) })
+		})
+	}
 }
 
 const onlineLoginFixtureProfile = "069a79f444e94726a5befca90e38aaf5"
@@ -43,27 +47,23 @@ func TestOnlineModeTransferUsesVerifiedLimitException(t *testing.T) {
 func testOnlineModeUsesVerifiedLimitException(t *testing.T, intent int32) {
 	t.Helper()
 	t.Run("matching verified UUID", func(t *testing.T) {
-		testOnlineModeLogin(t, intent, false, onlineLoginFixtureProfile)
+		testOnlineModeLogin(t, intent, false, onlineLoginFixtureProfile, false)
 	})
 	t.Run("same configured name and different UUID", func(t *testing.T) {
-		testOnlineModeLogin(t, intent, false, "2f57cc1f5d164f499d3fcba9e4a9ad73")
+		testOnlineModeLogin(t, intent, false, "2f57cc1f5d164f499d3fcba9e4a9ad73", false)
 	})
 }
 
-func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configuredLimitUUID string) {
+func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configuredLimitUUID string, negative bool) {
 	t.Helper()
 	profileID := onlineLoginFixtureProfile
-	var stub *httptest.Server
-	stub = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sessionIDs := make(chan string, 1)
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("username") != "AuthPlayer" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		sid := r.URL.Query().Get("serverId")
-		if sid == "" || sid == "0" {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
+		sessionIDs <- r.URL.Query().Get("serverId")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id":   profileID,
 			"name": "AuthPlayer",
@@ -77,6 +77,7 @@ func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configured
 	s := New("unused")
 	s.OnlineMode = true
 	s.AcceptsTransfers = intent == NextTransfer
+	s.EnforceSecureProfile = false
 	s.HasJoinedURL = stub.URL
 	if configuredLimitUUID != "" {
 		configured, err := parseProfileUUID(configuredLimitUUID)
@@ -172,13 +173,30 @@ func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configured
 	}
 
 	// The client proves the channel: RSA-encrypt the shared secret and
-	// the challenge echo, then compute the session id exactly like
-	// vanilla's Crypt.digestData.
-	secret := make([]byte, 16)
-	if _, err := rand.Read(secret); err != nil {
-		t.Fatal(err)
+	// the challenge echo. Select a shared secret whose session hash has
+	// the sign under test, using the public key actually sent on the wire.
+	var secret [16]byte
+	var digest [sha1.Size]byte
+	for i := range 256 {
+		secret[0] = byte(i)
+		digest = sha1.Sum(append(secret[:], pubDER...))
+		if (digest[0]&0x80 != 0) == negative {
+			break
+		}
 	}
-	secretEnc, err := rsa.EncryptPKCS1v15(rand.Reader, pub, secret)
+	if (digest[0]&0x80 != 0) != negative {
+		t.Fatal("could not find a shared secret with the requested session hash sign")
+	}
+	want := new(big.Int)
+	if negative {
+		for i := range digest {
+			digest[i] = ^digest[i]
+		}
+		want.SetBytes(digest[:]).Add(want, big.NewInt(1)).Neg(want)
+	} else {
+		want.SetBytes(digest[:])
+	}
+	secretEnc, err := rsa.EncryptPKCS1v15(rand.Reader, pub, secret[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,14 +212,8 @@ func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configured
 	if err := pw.WritePacket(IDLoginKey, kb.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	h := sha1.New()
-	h.Write([]byte(""))
-	h.Write(secret)
-	h.Write(pubDER)
-	wantServerID := new(big.Int).SetBytes(h.Sum(nil)).Text(16)
-
 	// Both sides switch to AES/CFB8 right after the key packet.
-	cr, cw, err := protocol.CipherStreams(c, c, secret)
+	cr, cw, err := protocol.CipherStreams(c, c, secret[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,8 +346,62 @@ func testOnlineModeLogin(t *testing.T, intent int32, withCookie bool, configured
 	if configuredLimitUUID != "" && s.OnlineCount() != 2 {
 		t.Fatalf("verified operator Login reserved %d slots, want two", s.OnlineCount())
 	}
-	if wantServerID == "0" {
-		t.Fatal("client-side serverId collapsed to 0")
+	select {
+	case got := <-sessionIDs:
+		if expected := want.Text(16); got != expected {
+			t.Fatalf("hasJoined serverId = %q, want %q", got, expected)
+		}
+	default:
+		t.Fatal("no hasJoined request received")
+	}
+
+	if err := pw.WritePacket(IDLoginAcknowledged, nil); err != nil {
+		t.Fatal(err)
+	}
+	var packs protocol.Buffer
+	writeKnownPacks(&packs, knownPacksSelection)
+	if err := pw.WritePacket(IDConfigKnownPacks, packs.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if packet := waitForEncryptedPacket(t, pr, IDConfigFinish); len(packet.Data) != 0 {
+		t.Fatalf("encrypted Finish Configuration body has %d bytes", len(packet.Data))
+	}
+	if err := pw.WritePacket(IDConfigFinishAck, nil); err != nil {
+		t.Fatal(err)
+	}
+	join, err := pr.ReadPacket()
+	if err != nil || join.ID != IDPlayJoinGame {
+		t.Fatalf("want encrypted Play Login, got %#x, %v", join.ID, err)
+	}
+	// The final two 776 fields are Online Mode and Enforce Secure Chat.
+	if len(join.Data) < 2 || join.Data[len(join.Data)-2] != 1 {
+		t.Fatal("Play Login did not advertise the encrypted session as online mode")
+	}
+	if err := pw.WritePacket(IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+	var list protocol.Buffer
+	list.String("list")
+	if err := pw.WritePacket(IDPlayChatCommandSB, list.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	message := waitForEncryptedPacket(t, pr, IDPlaySystemChatCB)
+	if !bytes.Contains(message.Data, []byte("commands.list.players")) ||
+		!bytes.Contains(message.Data, []byte("AuthPlayer")) {
+		t.Fatalf("encrypted command reply missing the player list: %x", message.Data)
+	}
+}
+
+func waitForEncryptedPacket(t *testing.T, reader *protocol.Reader, id int32) protocol.Packet {
+	t.Helper()
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for encrypted packet %#x: %v", id, err)
+		}
+		if packet.ID == id {
+			return packet
+		}
 	}
 }
 

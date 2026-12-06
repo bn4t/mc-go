@@ -9,7 +9,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func TestConfigurationKeepAliveParity(t *testing.T) {
+func TestConfigurationKeepAliveTimingParity(t *testing.T) {
 	props := map[string]string{"resource-pack": resourcePackProbeURL}
 	apply := blackboxProperties(t, "resource-pack="+resourcePackProbeURL+"\n")
 	tg := requireBlackboxCfg(t, props, func(s *server.Server) {

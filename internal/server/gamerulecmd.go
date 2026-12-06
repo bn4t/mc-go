@@ -14,7 +14,7 @@ func (s *Server) registerGameRuleCommand() {
 
 // runGameRule implements /gamerule <rule> [value]: bare names and
 // minecraft:-prefixed names both resolve, bool rules take true/false,
-// int rules take non-negative int32s, and the replies echo the bare
+// int rules apply their individual bounds, and the replies echo the bare
 // rule name with the value as a string argument.
 func (s *Server) runGameRule(player string, args []string) reply {
 	if len(args) == 0 {
@@ -43,7 +43,11 @@ func (s *Server) runGameRule(player string, args []string) reply {
 		}
 	} else {
 		n, err := strconv.ParseInt(val, 10, 32)
-		if err != nil {
+		minimum, maximum := gameRuleIntegerBounds(key)
+		switch {
+		case strings.HasPrefix(val, "+"):
+			return errToken("parsing.int.expected", 2)
+		case err != nil:
 			var r2 reply
 			if _, perr := strconv.ParseInt(val, 10, 64); perr == nil {
 				r2 = errToken("parsing.int.invalid", 2, val)
@@ -51,9 +55,12 @@ func (s *Server) runGameRule(player string, args []string) reply {
 				r2 = errToken("parsing.int.expected", 2)
 			}
 			r = &r2
-		} else if n < 0 {
-			r2 := errToken("argument.integer.low", 2, int32(0), int32(n))
-			r = &r2
+		case n < int64(minimum):
+			return errToken("argument.integer.low", 2, minimum, int32(n))
+		case n > int64(maximum):
+			return errToken("argument.integer.big", 2, maximum, int32(n))
+		default:
+			val = strconv.FormatInt(n, 10)
 		}
 	}
 	if r != nil {
@@ -62,8 +69,6 @@ func (s *Server) runGameRule(player string, args []string) reply {
 	s.rulesMu.Lock()
 	s.gameRules[key] = val
 	s.rulesMu.Unlock()
-	if key == "minecraft:advance_time" {
-		s.worldClockRuleChanged()
-	}
+	s.sendGameRuleNotifications(key, val)
 	return opsEchoReply(translatable("commands.gamerule.set", name, val))
 }

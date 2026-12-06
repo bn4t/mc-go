@@ -179,7 +179,9 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Encryption and profile verification against a local authentication
       service. Native online authentication remains open.
 - [~] Cookie / transfer / dialog / code-of-conduct packets.
-      /transfer writes play transfer (host + port); /dialog show/clear
+      /transfer writes play transfer (host + port). Incoming transfers
+      honor `accepts-transfers` and use the ordinary login path when enabled.
+      /dialog show/clear
       write show_dialog (Holder VarInt = registry index + 1) and
       clear_dialog ahead of their echo - `TestDialogPacketsParity`.
       `TestCommandTransferHandoffParity` checks both directions between Java
@@ -210,7 +212,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       Native filled maps preserve their shared allocation sequence and saved
       records across dimensions and both directions of the 26.2 handoff.
 - [x] Chunk streaming, light packet. The streamed window is measured
-      and matched exactly (square radius viewDistance+1 less a circular
+      and matched (square radius viewDistance+1 less a circular
       corner cut at viewDistance+2.75, 49/81/117/213/329 columns for view
       distances default/3/4/6/8, with a late Client Information
       re-streaming it and no chunk cache radius packet sent -
@@ -29096,3 +29098,2006 @@ The strict `2f6a961` archive and overlays are under
 `/workspace/mcgo-tools/personal-score-verified-fixtures.30AerC/verified`,
 receipt SHA-256
 `3290d6a8ea96292c994515cc4181618bce0bdf302e874d3954a6914b0c808c3e`.
+
+## Slice — status request sequence and frame shape (2026-12-05)
+
+- **Measured:** The official 26.2 server closed the socket without replying to a second status request on one connection, a status request with an extra byte, and a ping with an extra byte after its long. Before the change, mc-go sent a second status reply, a status reply, and a pong, respectively.
+- **Implemented:** Track the single permitted status response for each connection and require complete status and ping payloads. Valid status and ping exchanges keep their existing responses.
+- **Pinned:** `TestStatusRequestSequenceParity` verifies all three closures against both endpoints. `TestStatusParity`, `TestPingEchoParity`, and the seven declared portable 776 smoke checks passed. The build, vet, and tagged test compilation passed.
+
+Evidence: live TCP packets using the existing scripted Go client with Go 1.27.3 and Temurin 25.0.5+8. The official 26.2 server bundle matched SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers status only; the portable smoke run did not declare the Play chunk-window scenario.
+
+## Slice — Login Acknowledged frame shape (2026-12-05)
+
+- **Measured:** After compressed Login Success, the official 26.2 server closed the connection without sending any configuration packet when Login Acknowledged carried one extra byte. mc-go began configuration and sent its brand payload.
+- **Implemented:** Require an empty Login Acknowledged body before entering configuration.
+- **Pinned:** `TestLoginAcknowledgedBodyParity` reproduced the difference before the fix and passed against both servers afterward. `TestLoginSuccessUUIDParity` and the seven declared portable 776 smoke checks also passed on both servers, including normal configuration and Play Login. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Finish Configuration acknowledgment frame shape (2026-12-05)
+
+- **Measured:** After sending Finish Configuration, the official 26.2 server closed the connection without sending a play packet when the client's acknowledgment carried one extra byte. mc-go previously accepted it and sent Play Login.
+- **Implemented:** Require an empty Finish Configuration acknowledgment body before entering play.
+- **Pinned:** `TestFinishConfigurationAcknowledgedBodyParity` reproduced the difference and then passed on both servers. `TestConfigStageAdvance` and all seven declared portable 776 smoke checks passed, including valid configuration and Play Login. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — handshake address length and frame shape (2026-12-05)
+
+- **Measured:** The official 26.2 server accepted 255 UTF-16 code units in the handshake address for both ASCII and supplementary Unicode controls. It closed before responding to status at 256 code units or with an extra byte after the next-state field. mc-go answered status in all three rejected cases.
+- **Implemented:** Count the handshake address in UTF-16 code units and require the packet to end after the next-state field.
+- **Pinned:** `TestHandshakeBodyParity` demonstrates the prior three mismatches and now passes both boundary controls and all three rejection cases against both servers. `TestBadHandshakeParity`, the seven portable 776 smoke checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Login Start packet boundary (2026-12-05)
+
+- **Measured:** After a valid login handshake, one extra byte after the Login Start UUID caused the official 26.2 server to send an uncompressed Login Disconnect with a `disconnect.genericReason` translation component and close. mc-go previously sent Set Compression and continued login.
+- **Implemented:** Reject trailing bytes before admission and compression, using the same packet and component shape with an mc-go diagnostic.
+- **Pinned:** `TestLoginStartBodyParity` checks the uncompressed disconnect ID, component structure, and EOF. `TestLoginAcknowledgedBodyParity` and the seven declared portable 776 smoke checks passed on both servers. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — complete protocol 776 packet ID inventory (2026-12-05)
+
+- **Measured:** The official 26.2 packet report has 256 rows across handshake, status, login, configuration, and play. The generated inventory agrees on all state, direction, name, and ID values. The admitted profile dispatches all 69 serverbound play IDs.
+- **Implemented:** Compare the full generated inventory against the checked-in report, including missing, unexpected, duplicate, and mismatched rows. Run the play routing and deliberate-ignore checks against the admitted profile.
+- **Pinned:** Inventory and route tests, portable conformance package and CLI tests, and build passed. A temporary Go overlay omitted Login Cookie Request and the inventory test identified the missing row. This slice changes test coverage, with no runtime wire change.
+
+Evidence: official data-generator packet report `internal/server/testdata/packets-776.json`, SHA-256 `02ab88951f242b28cc91e77c9f05815982b155ce8ab8b93af54aab48f4d4cb57`, verified with Go 1.27.3. Payload schemas, wire exchanges, and unmodified-client verification remain separate goal criteria.
+
+## Slice — unmodified 26.2 client interoperability smoke (2026-12-05)
+
+- **Measured:** A checksum-verified official Minecraft Java Edition 26.2 client joined a fresh offline-mode mc-go server built from `a3616f8`. A loopback relay recorded Login Success and acknowledgment, Configuration Client Information, known packs, registry data, tags, Finish Configuration in both directions, and Play Login. The session exchanged a teleport acknowledgment, 473 chunk-with-light packets, 148 chunk-batch acknowledgments, Player Loaded, movement and input packets after a keyboard input, and three keepalive requests and replies. mc-go logged the player leaving when the test terminated the client after 40 seconds. The client log and relay showed no packet decode or protocol errors during the session.
+- **Implemented:** No runtime changes. Used the official client, Linux libraries, and 5,059 indexed asset objects, each verified against the launcher metadata. Ran the client with Temurin 25.0.5+8 and software OpenGL on an isolated Xorg dummy display. The relay forwarded bytes unchanged and recorded packet names and counts across the compression and protocol-state transitions.
+- **Pinned:** This is a real-client observation of the verified build and offline join path. The portable scripted runner separately pins login, configuration, and chunk-window behavior in repeatable tests.
+
+Evidence: official launcher metadata SHA-1 `014ad484f47f238930708435310d64482631a969`, client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Microsoft authentication, signed chat, and exhaustive packet payload coverage were outside this smoke session. The client logged unavailable profile and Realms services while the local session proceeded.
+
+## Slice — signed online-login session hash (2026-12-05)
+
+- **Measured:** The official 26.2 runtime constructs the login digest from the empty server ID, AES secret, and encoded public key, then renders it as a signed Java BigInteger in base 16. A scripted negative digest produced an unsigned `hasJoined` query in mc-go before the fix. The positive control passed.
+- **Implemented:** Interpret the SHA-1 digest as a signed two's-complement value before formatting the session hash in hexadecimal.
+- **Pinned:** `TestOnlineModeLogin` now asserts the exact `hasJoined` query for both signs across RSA key exchange, AES/CFB8, compression, and Login Success, using a local session-service fixture. The bad challenge test, protocol package tests, vanilla `TestEncryptionHelloParity`, build, and vet passed.
+
+Evidence: factual bytecode inspection of the verified 26.2 runtime with Temurin `javap` 25.0.5+8 and a scripted Go 1.27.3 client. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. This did not call the live Mojang session service.
+
+## Slice — incoming transfer handshake (2026-12-05)
+
+- **Measured:** With `accepts-transfers=false`, the official 26.2 server answered handshake intention 3 with an uncompressed Login Disconnect reason `multiplayer.disconnect.transfers_disabled`, then closed before Login Start. With `accepts-transfers=true`, the same handshake proceeded through offline identity, compression, configuration, and Play Login. mc-go previously closed both connections without a login response.
+- **Implemented:** Admit the transfer intention into the existing login handler when enabled, or send the disabled-transfer reason before reading Login Start. Apply the existing default-false server property.
+- **Pinned:** `TestTransferHandshakeParity` exercises rejection and a complete accepted login against both servers, configuring the enabled mc-go endpoint via its properties loader. Unknown handshake state, portable smoke checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The accepted scenario used offline mode and a scripted client.
+
+## Slice — Configuration brand and Known Packs packet shapes (2026-12-05)
+
+- **Measured:** The official 26.2 server sends the brand channel followed by one length-prefixed brand String. mc-go had an extra length prefix, which decoded as a leading control byte in its brand. After a zero-entry Known Packs reply with an extra byte, vanilla sent Configuration Disconnect with an unnamed NBT `disconnect.genericReason` component and closed. mc-go began sending registries.
+- **Implemented:** Encode the brand as two protocol Strings, reject unconsumed bytes in Known Packs, and send the configuration-state disconnect packet for an invalid reply before closing the connection.
+- **Pinned:** `TestConfigurationPacketShapesParity` asserts brand framing, the disconnect packet ID and NBT translation key, and closure without registries. Known Packs, all 29 registry IDs and their ordering, portable smoke, packet ID, and version table checks passed. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
+
+## Slice — disabling server-list status (2026-12-05)
+
+- **Measured:** With `enable-status=false`, the official 26.2 server closed immediately after the status handshake, before the client sent a Status Request. A normal login on the same endpoint still reached Login Success. mc-go ignored the property and waited for a status packet.
+- **Implemented:** Honor the existing default-true property and close at the Java status intention when it is set to false. The test harness uses startup completion as readiness for the disabled-status oracle.
+- **Pinned:** `TestDisabledStatusParity` checks a close without a response and verifies normal offline identity on both endpoints. Enabled status, ping echo, and transfer handshake regressions passed. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — hiding the status player sample (2026-12-05)
+
+- **Measured:** With `hide-online-players=true`, the official 26.2 server omitted the status `sample` field while reporting one online player and a positive capacity. mc-go previously exposed that player's name and UUID.
+- **Implemented:** Apply the existing server property and omit empty samples from status JSON. Keep the independent online and maximum player counts.
+- **Pinned:** `TestHiddenStatusSampleParity` completes a Play join on both endpoints, waits for the status count to reflect it, and checks the absence of the sample field. The default named sample, ordinary status, portable conformance, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Play Keep Alive reply frame shape (2026-12-05)
+
+- **Measured:** After the client echoed a valid Play Keep Alive challenge, a reply carrying the same eight bytes and one extra byte caused the official 26.2 server to send a Play Disconnect with an unnamed NBT `disconnect.genericReason` component, then close. mc-go kept the connection open.
+- **Implemented:** Require exactly one long in a Play Keep Alive reply and disconnect on a decode failure or unconsumed bytes. Existing valid echo and delivery timeout handling remain in use.
+- **Pinned:** `TestPlayKeepAliveReplyBodyParity` observes a complete valid challenge and echo before asserting the disconnect shape and closure on both endpoints. Existing keepalive and mc-go 775/776 chunk-window checks, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific. Challenge matching and deadline parity remain separate from the packet body check.
+
+## Slice — Play Ping request shape and terminal disconnect (2026-12-05)
+
+- **Measured:** The official 26.2 server echoed a signed 64-bit Play Ping value in the eight-byte Pong Response and sent an NBT Play Disconnect for both a four-byte request and one with trailing bytes. mc-go ignored the four-byte request and echoed the nine-byte request. The follow-up probe also observed mc-go send a chunk packet after Play Disconnect while output was still queued.
+- **Implemented:** Require exactly one long in Play Ping Request. Stop the outbound writer after serializing Play Disconnect so queued packets cannot follow it.
+- **Pinned:** `TestPlayPingParity` checks an exact negative 64-bit echo. `TestPlayPingRequestBodyParity` checks both invalid lengths, the NBT reason, and closure without a Pong Response or later packet. `TestOutboundPlayDisconnectEndsStream` independently queues a packet behind the disconnect and verifies closure and queue cleanup. Keepalive wire, outbound, and keepalive unit tests passed, along with build and vet.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The diagnostic text is mc-go-specific.
+
+## Slice — anonymous status entries for client listing opt-out (2026-12-05)
+
+- **Measured:** With Allow Server Listings disabled in Configuration Client Information, the official 26.2 server counted the player and sampled an anonymous name with a nil UUID. Play Client Information toggles changed the sample to the named profile and back on subsequent status refreshes. mc-go previously exposed the named profile even after opt-out.
+- **Implemented:** Read and retain the listing boolean from Client Information and use it to select the anonymous or named status sample entry. The default client settings opt out.
+- **Pinned:** `TestStatusSampleParity` checks the initial anonymous profile, the named Play opt-in with the correct dashed UUID, and Play opt-out. The server-wide hidden sample, portable protocol smoke, both mc-go Play chunk-window profiles, client-information parsing, status counting, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The default listing boolean was checked in the official runtime's `ClientInformation.createDefault` with `javap`. The configuration test sends Client Information before Known Packs.
+
+## Slice — Client Information until the end of configuration (2026-12-05)
+
+- **Measured:** The official 26.2 server used a Client Information update sent after receiving Finish Configuration and before acknowledging it. The probe opted into listings before Known Packs, opted out immediately before the acknowledgment, and appeared anonymously after joining. Before the fix, mc-go exposed the named profile from the earlier packet.
+- **Implemented:** Apply Client Information throughout configuration, including while awaiting the final acknowledgment. Share settings storage with the Play handler and preserve Play's view-window update path.
+- **Pinned:** `TestLateConfigurationClientInformationParity` verifies the final setting on both servers. The early configuration and Play listing tests, Finish Configuration acknowledgment regression, 775/776 Play chunk windows, client settings unit test, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — configurable Java network compression (2026-12-05)
+
+- **Measured:** The official 26.2 server sent Login Success directly at `network-compression-threshold=-1`. At zero it first sent the uncompressed Set Compression frame `020300`, then used compressed framing. Both settings reached Play Login. mc-go advertised 256 in both configurations before the change.
+- **Implemented:** Apply the property to Java login, skip the compression switch for negative thresholds, and keep the asynchronous writer's threshold switch ordered after Set Compression for nonnegative thresholds. Default to 256 bytes.
+- **Pinned:** `TestCompressionThresholdParity` checks the initial raw frame and both directions of the exchange through Play Login at -1 and 0 on both servers. The default portable suite, protocol and conformance packages, encrypted-login and outbound compression tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The configurable threshold wire cases use offline login.
+
+## Verification — protocol regression sweep at 0108878 (2026-12-05)
+
+- **Default suite:** A clean `git archive 0108878` passed `go test -p 2 -timeout 25m -count=1 ./...`. The default run does not enable vanilla oracle legs.
+- **Wire suite:** The same export passed 22 selected top-level blackbox tests, covering the declared portable scenarios and Play chunk window, handshake and status, transfer and encryption hello, compression, login and configuration boundaries, late Client Information, and Play ping and keepalive. The only skipped subtest was the protocol 775 vanilla chunk window, whose matching jar was absent. The protocol 776 vanilla chunk window ran and passed.
+- **Real client:** The checksum-verified unmodified 26.2 client joined the exported server with `network-compression-threshold=0` and a two-chunk view distance. The loopback trace recorded compression negotiation, Configuration completion, Play Login, terrain loading, chunk acknowledgments, and a keepalive round trip. The repeat run verified no transport or decode errors before deliberately shutting down the offline test client.
+
+Sources: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go 1.27.3, Temurin 25.0.5+8. The sweep does not cover live authentication or every Play payload.
+
+## Slice — rejecting an incorrect Play Keep Alive challenge (2026-12-05)
+
+- **Measured:** With a heartbeat outstanding, the official 26.2 server rejected an eight-byte reply containing the wrong challenge and immediately sent a Play Disconnect with `disconnect.timeout`. mc-go previously kept the connection open.
+- **Implemented:** Track the highest challenge whose network write has begun and the last accepted echo. Reject challenges outside that outstanding range with the measured timeout component. Record a challenge before its write returns so a fast echo survives the existing asynchronous delivery race.
+- **Pinned:** `TestPlayKeepAliveWrongChallengeParity` checks the component and stream closure before the next heartbeat. `TestKeepAliveAcceptsOlderChallengeOnce` checks a delayed valid echo and its replay. Body shape, delivery race, outbound queue, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The mc-go delivery watchdog still permits multiple outstanding requests. Native single-challenge cadence, idle timeout behavior, and latency smoothing remain separate.
+
+## Slice — one outstanding Play Keep Alive challenge (2026-12-05)
+
+- **Measured:** The official 26.2 server sent one challenge and disconnected with `disconnect.timeout` about 15 seconds later when the echo was withheld, even while it accepted and answered unrelated Play Ping Requests. mc-go sent another challenge instead.
+- **Implemented:** Schedule one Play challenge at a time, with a 15-second default interval and a 15-second matching-echo window after delivery. Preserve the asynchronous writer's protection against timing out undelivered packets or a blocked server handler. A response arriving before the writer returns clears the challenge without rearming its deadline.
+- **Pinned:** `TestPlayKeepAlivePendingTimeoutParity` requires successful unrelated pings, no second challenge, the timeout component, and closure on both endpoints. Wrong value, malformed body, replay, delayed delivery, outbound queue, and 775/776 chunk-window checks passed. Focused delivery tests passed under the race detector. Build and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. This slice covers Play; Configuration heartbeats and latency smoothing are separate.
+
+## Slice — Configuration Keep Alive while waiting for Known Packs (2026-12-05)
+
+- **Measured:** After Login Acknowledged, the official 26.2 server sent a Configuration Keep Alive while waiting for the Known Packs reply. Echoing the eight-byte challenge allowed the client to complete configuration and receive Play Login. mc-go previously sent no heartbeat. A separate observation with the final acknowledgment withheld produced EOF without a heartbeat after Finish Configuration.
+- **Implemented:** Reuse the one-challenge scheduler during the Known Packs wait, with Configuration packet IDs and disconnect framing. Stop the scheduler before sending registry data, and discard an unsent challenge once that phase ends.
+- **Pinned:** `TestConfigurationKeepAliveParity` observes and answers the Configuration heartbeat, then requires Play Login on both endpoints. The stale queued probe regression, Play heartbeat, portable conformance, 775/776 chunk-window, version table, build, and vet checks passed. Focused keepalive tests passed under the race detector.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. A timeout while awaiting the final configuration acknowledgment is still outstanding.
+
+## Slice — Finish Configuration acknowledgment deadline (2026-12-05)
+
+- **Measured:** When the client withheld the final acknowledgment, the official 26.2 server closed the connection without another packet in about 15 seconds. A valid Client Information update at eight seconds did not extend the window. Before the change, mc-go remained connected until the probe deadline.
+- **Implemented:** Start a 15-second read deadline after the writer serializes Finish Configuration, then clear it on a valid empty acknowledgment before entering Play. Waiting for registry output does not consume the client's response window.
+- **Pinned:** `TestFinishConfigurationTimeoutParity` checks timed closure with a late Client Information packet on both endpoints. The writer test holds delivery, then proves that a valid acknowledgment clears the deadline for the next read. Malformed acknowledgment, late Client Information, Configuration heartbeat, portable conformance, 775/776 Play windows, focused race tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — smoothed latency in Player Info (2026-12-05)
+
+- **Measured:** With an 800 ms delayed first Keep Alive echo, the official 26.2 server advertised a fractional latency in Player Info, while mc-go advertised the full 800 ms. The official runtime uses integer milliseconds and computes `(3*previous+sample)/4`. Player Info entries read that smoothed value.
+- **Implemented:** Keep the advertised latency separate from the raw round trip consumed by movement and runtime APIs. Publish the smoothed value in latency updates and initial Java player list entries.
+- **Pinned:** `TestPlayKeepAliveLatencySmoothingParity` verifies the delayed echo on both endpoints. The deterministic unit check covers successive samples and preserves the raw round trip. The mc-go latency fan-out, Configuration Keep Alive, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official runtime's keepalive arithmetic and Player Info entry fields with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The existing latency broadcast cadence still differs from vanilla.
+
+## Slice — periodic batched Player Info latency updates (2026-12-05)
+
+- **Measured:** Two clients on official 26.2 received the same latency-only Player Info batch, with both rows in admission order. A Play Ping barrier after a valid Keep Alive echo arrived before any latency update. Before the change, mc-go sent an individual row immediately after the echo. The official PlayerList tick broadcasts when its counter passes 600, then resets it.
+- **Implemented:** Publish all committed player latency rows together every 601 server ticks. Preserve admission order independently of name ordering and keep gameplay-frozen tick handling on the runtime's player cadence.
+- **Pinned:** `TestPlayLatencyBroadcastCadenceParity` checks the ping barrier and the complete ordered batch on both peers against the official server. `TestLatencyBroadcast` checks the exact tick boundary and both recipients in process. Latency smoothing, player replication, keepalive, tick, 775/776 chunk-window, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official 26.2 PlayerList tick threshold with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential cadence check uses the normal tick rate.
+
+## Slice — configured resource pack negotiation (2026-12-05)
+
+- **Measured:** With a configured pack URL, explicit UUID, SHA-1, required flag, and text prompt, the official 26.2 server offered a Configuration Resource Pack Push before Finish Configuration. Accepted and Downloaded kept the configuration task open while Keep Alive continued. Successfully Loaded released the task, while Declined for a required pack produced a Configuration Disconnect with `multiplayer.requiredTexturePrompt.disconnect`. mc-go previously entered Finish Configuration without the offer.
+- **Implemented:** Read the resource-pack properties, encode the UUID, URL, hash, required flag, and optional component, and wait for the terminal resource-pack response. Keep Configuration heartbeats active during the task. Decode resource-pack replies as a UUID and action in both protocol states.
+- **Pinned:** `TestConfigurationResourcePackParity` compares the offer, nonterminal responses with a heartbeat barrier, successful Play Login, and required-decline closure against the official server. The URL-derived UUID and legacy hash, portable conformance, Configuration heartbeat and packet-shape, ID table, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of official 26.2 resource-pack settings and action ordinals with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. The differential test uses a reserved URL and scripted responses, so it does not download a pack.
+
+## Slice — configured code of conduct (2026-12-05)
+
+- **Measured:** With `enable-code-of-conduct=true`, the official 26.2 server selected a UTF-8 conduct file using the client's locale, fell back to `en_us`, normalized line endings and removed classic formatting codes. It sent the text during Configuration, continued Keep Alive while acceptance was pending, proceeded to Play on an empty acceptance, and disconnected on an acceptance with trailing bytes. mc-go previously skipped the conduct task.
+- **Implemented:** Load locale files from the server's `codeofconduct` directory, reject paths resolving outside it, and run the conduct task before a configured resource pack. On servers with no locale match or `en_us`, use the first file in filename order.
+- **Pinned:** `TestConfigurationCodeOfConductParity` checks locale selection, line and formatting normalization, English fallback, the heartbeat barrier, Play Login, and malformed-acceptance closure against the official server. The out-of-directory file test, resource-pack, portable conformance, handshake, packet IDs, build, and vet checks passed.
+
+Evidence: live TCP packets and factual inspection of the official 26.2 locale fallback, text normalization, and packet codec with Go 1.27.3 and Temurin `javap` 25.0.5+8. Runtime SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — configured bug-report server link (2026-12-05)
+
+- **Measured:** The official 26.2 server sent one built-in bug-report Server Links entry immediately after the brand and before feature flags. It preserved the configured HTTPS URI's case, escapes, query, and fragment. With an FTP URI it omitted the packet and proceeded through Play Login. mc-go previously omitted the valid link.
+- **Implemented:** Read `bug-report-link` from server properties, accept HTTP and HTTPS URIs, and advertise the typed link in Configuration.
+- **Pinned:** `TestConfigurationServerLinksParity` checks packet placement, type and exact URI, omission for an unsupported scheme, and successful login for both configurations. Packet shapes, portable 776 smoke checks, packet ID tests, build, and vet passed.
+
+Evidence: live TCP packets with Go 1.27.3 and Temurin 25.0.5+8 against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The scripted client checked the advertisement without opening the link.
+
+## Slice — core pack registry negotiation (2026-12-05)
+
+- **Measured:** The official 26.2 server advertised `minecraft:core@26.2`. An exact echo suppressed inline NBT for all 397 built-in entries across 29 registries while preserving registry and entry order. Empty, wrong-version, extra-pack, and duplicate-pack replies got every entry inline. With the core pack selected, a datapack's added test environment and override of the default environment both carried NBT, while the unchanged built-in test instance still omitted it.
+- **Implemented:** Select names-only registry bodies for an exact Known Packs reply on protocol 776, then apply server-authored registry overlays to that body. Other valid replies use the captured full bodies. Protocol 775 continues using full bodies.
+- **Pinned:** `TestRegistryKnownPackPayloadParity` compares every registry key, entry name, order, and NBT presence for all five replies. `TestRegistryKnownPackCustomEntryParity` compares the added and overridden entries against vanilla. The existing Known Packs, registry, and Configuration shape tests and all eight shipped 776 portable conformance scenarios passed.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. The unmodified client echoed the advertised pack, received all 397 names without inline NBT, acknowledged Finish Configuration, and completed Play Login, chunk-batch acknowledgments, Player Loaded, and keepalive round trips with compression threshold zero in offline mode.
+
+The compression-zero client remained in Play for 59 seconds before mc-go closed the connection at its 4,096-packet outbound queue limit. The trace recorded 19,886 particle packets and three keepalive replies before the disconnect. This run verified registry negotiation and Play join while exposing a separate sustained-throughput issue.
+
+## Slice — sustained zlib packet framing (2026-12-05)
+
+- **Measured:** At compression threshold zero the unmodified client reached Play, then the server filled its 4,096-packet outbound queue during a busy session. A local 30-byte payload benchmark measured about 1,076,000 bytes allocated per compressed frame with a new zlib writer each time. The default threshold of 256 stayed connected through the 100-second launch window and answered five Play keepalives.
+- **Implemented:** Reset and reuse zlib writers across independent packet frames. Release their previous destinations before returning writers to the pool so retained compressor state does not retain packet bytes.
+- **Pinned:** `TestDeflateRetainsIndependentFrames` checks that parallel callers can retain and independently decode each output after subsequent compression. The protocol race tests passed. Official TCP `TestCompressionThresholdParity` passed with compression disabled and with every frame compressed. All eight 776 portable conformance scenarios passed at threshold zero.
+
+Evidence: two short Go 1.27.3 Linux amd64 benchmark samples with two logical processors measured about 316–327 allocated bytes per 30-byte compressed frame after reuse, down from about 1,076,000. The unmodified 26.2 client at threshold zero then remained in Play for 69 seconds until the launcher ended, received 19,788 particle packets, and answered four keepalives without an outbound queue drop. This is a single sustained Play run with a fresh flat world and view distance two.
+
+## Slice — three-byte packet frame lengths (2026-12-05)
+
+- **Measured:** The official 26.2 server immediately closed on a zero-length frame and on three consecutive continuation bytes. It waited for the body after the largest legal prefix, `ff ff 7f`. mc-go previously waited for extra prefix bytes and refused the legal maximum of 2,097,151 bytes. The official compression encoder allows up to 8,388,608 bytes before compression, and its length prepender rejects frames wider than three bytes.
+- **Implemented:** Enforce the three-byte outer length on reads and writes while preserving fragmented reads across deadlines. Reject oversized writes before transmitting a prefix. The portable runner now applies the independent 8 MiB decompressed limit after checking the outer frame size.
+- **Pinned:** `TestFrameLengthPrefixParity` covers zero, the maximum legal prefix, and an overwide prefix against both servers. `TestPacketFrameSizeLimits` covers accepted and rejected sizes for plaintext, compressed streams, and raw packets after compression negotiation. `TestWireReadInflatedFrameAboveEncodedLimit` covers the portable runner. All eight 776 portable conformance scenarios passed with compression threshold zero.
+
+Evidence: TCP observations and numeric limits from `Varint21FrameDecoder`, `Varint21LengthFieldPrepender`, and `CompressionEncoder` in the official 26.2 runtime, SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — 26.2 Chat Message framing and text (2026-12-05)
+
+- **Measured:** The official 26.2 server relayed 256 UTF-16 code units of non-ASCII text intact. It sent a Play Disconnect for an oversized message, missing checksum byte, or trailing byte. Newline and the section sign produced the illegal-chat-characters translation. An empty message and a message beginning with a slash both arrived in unsigned Player Chat packets. Before the change, mc-go truncated valid Unicode, relayed malformed messages, and did not relay the last two cases.
+- **Implemented:** Apply the 776 chat string bounds and check the timestamp, salt, optional 256-byte signature, and acknowledgement field framing before processing the message. Send the matching disconnect categories for malformed text or packet bodies. Treat the 776 Chat Message payload as text, with command dispatch through the command packets.
+- **Pinned:** `TestChatMessageWireParity` checks the decoded chat text, typed disconnects, and connection closure against the official server. `TestChatParity` verifies delivery to another client as Player Chat. Signature trust and the semantics of the last-seen acknowledgement remain open.
+
+Evidence: the checksum-verified unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined in offline mode with compression threshold zero, sent Chat Message, and displayed the returned unsigned Player Chat message. The wire differential used the official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — 26.2 unsigned Player Chat payload (2026-12-06)
+
+- **Measured:** The first unsigned Player Chat packet from a fresh teamless sender carried the text in its message body, with no optional replacement component. The sender name was an NBT component with name insertion, a `/tell` suggestion, and a player hover containing the sender's UUID. Before the change mc-go added the optional replacement component and sent the sender name as a literal.
+- **Implemented:** Send the existing decorated player display name in the 776 Player Chat packet and omit the redundant optional text component. Use one timestamp for all recipients of the message.
+- **Pinned:** `TestChatParity` decodes the full first unsigned Chat Message response and compares the indices, UUID, text, signature and override presence, salt, previous-message count, filter, registered chat type, display name component, and absent target against the official server. Both packets were 267 bytes in the teamless fixture. The unmodified client displayed the message after the change and continued exchanging keepalives.
+
+Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Online secure chat and subsequent acknowledgement semantics still need protocol tests.
+
+## Slice — 26.2 unsigned chat acknowledgements (2026-12-06)
+
+- **Measured:** After delivering an unsigned Player Chat packet, the official server accepted standalone acknowledgement zero and an empty last-seen window with either checksum zero or checksum one. Positive and negative offsets, acknowledgement bits without a tracked signature, bits beyond the 20-slot window, and a mismatched checksum caused a Play Disconnect with the chat-validation translation. Truncated or trailing standalone fields caused the generic decode disconnect.
+- **Implemented:** Check standalone acknowledgement framing and validate offsets, bits, and checksum against the empty signed-message window. Validate the acknowledgement before processing the Chat Message text. Keep packet framing errors distinct from chat validation failures on the wire.
+- **Pinned:** `TestChatAcknowledgementParity` tests both packet types after observing an unsigned message delivered to the same connection. It checks the return to normal chat for accepted updates, and the reason and connection closure for rejected updates. Signed-message tracking remains open.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client joined at compression threshold zero, sent and displayed chat, and continued exchanging keepalives after the validator was enabled.
+
+## Slice — 26.2 player chat visibility and unsigned indices (2026-12-06)
+
+- **Measured:** The official server delivered Player Chat to full-mode recipients. System-only players could send chat while receiving no Player Chat, including their own echo. Hidden players received a red `chat.disabled.options` System Chat response when trying to send. Changing the listener back to full resumed delivery. The sender index stayed zero on unsigned messages, and the per-recipient index advanced only for delivered Player Chat packets.
+- **Implemented:** Keep the chat mode from Client Information, apply it to 776 Player Chat sending and delivery, and send the localized hidden-chat warning. Use sender index zero for unsigned 776 messages while retaining the per-recipient sequence.
+- **Pinned:** `TestPlayerChatVisibilityParity` covers all modes, changing back to full, the warning payload, and index continuity across suppressed deliveries. The test observes world-time packets after the settings change before probing the broadcast. `TestChatAcknowledgementParity` also pins both indices across a second unsigned message.
+
+Evidence: wire oracle official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+All eight 776 portable conformance scenarios passed on the same build with compression threshold zero. The checksum-verified unmodified 26.2 client completed configuration, displayed its Player Chat message in full mode, and answered three keepalives.
+
+## Slice — 26.2 unsigned Chat Command framing (2026-12-06)
+
+- **Measured:** The official 26.2 server parsed an unsigned Chat Command containing 32,767 UTF-16 code units and 65,534 UTF-8 bytes far enough to issue a command error. A 32,768-code-unit supplementary string, truncation, and trailing bytes produced typed generic Play Disconnects. A newline produced the illegal-characters disconnect instead of executing the command.
+- **Implemented:** Decode the single command string using the 776 byte and UTF-16 bounds. Reject invalid framing and illegal characters before dispatch. Correct the legacy fixture bodies used to exercise 776 commands.
+- **Pinned:** `TestUnsignedChatCommandWireParity` compares regular `list` and the Unicode boundary with the official server and checks typed disconnects and closure for the invalid packets.
+
+Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `FriendlyByteBuf.readUtf` supplies the 32,767-code-unit default.
+
+## Slice — 26.2 signed Chat Command framing (2026-12-06)
+
+- **Measured:** The official 26.2 server accepted a signed-command packet with an empty argument-signature list and an empty last-seen update. Negative or oversized lists, overlong argument names, short signatures, and incomplete or trailing acknowledgement data caused the generic decode disconnect. A well-framed update acknowledging a signed message that was never delivered caused the chat-validation disconnect.
+- **Implemented:** Decode the 776 command string, timestamp and salt, up to eight named 256-byte argument signatures, and the complete last-seen update before dispatch. Share last-seen decoding and empty-window validation with Chat Message. Signature trust remains unimplemented.
+- **Pinned:** `TestSignedChatCommandWireParity` compares the normal `list` reply and both rejection categories with the official server. `TestUnsignedChatCommandWireParity` and `TestChatAcknowledgementParity` also passed after the parser change.
+
+Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined at compression threshold zero, sent unsigned `/list` and `/say`, displayed both replies, and continued exchanging keepalives. All eight portable 776 scenarios passed.
+
+## Slice — 26.2 unsolicited Cookie Response handling (2026-12-06)
+
+- **Measured:** A well-formed Cookie Response without a preceding request produced the unexpected-query disconnect before Login Success, in Configuration, and in Play. The official server accepted a structurally present 5,120-byte payload before rejecting it as unsolicited. A 5,121-byte payload, an invalid identifier, and trailing bytes caused the generic decode disconnect. While waiting for the acknowledgement of Login Success or Finish Configuration, the official server closed the TCP connection without a Disconnect packet.
+- **Implemented:** Validate the identifier, optional payload and length limit, then reject unsolicited responses in the current protocol state. Use the Login JSON or Configuration and Play NBT reason as appropriate, and close directly in the transition acknowledgement windows.
+- **Pinned:** `TestUnsolicitedCookieResponseParity` compares both disconnect modes with the official server. It tests absent and present payloads, the size boundary, and malformed responses.
+
+Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `ClientboundStoreCookiePacket.PAYLOAD_STREAM_CODEC` is shared by the response and has a 5,120-byte limit.
+
+## Slice — 26.2 unsolicited Play configuration acknowledgements (2026-12-06)
+
+- **Measured:** In Play, an unsolicited Configuration Acknowledged packet produced a generic typed Play Disconnect and closed the connection. The same outcome followed an acknowledgement with trailing bytes or an unregistered Play packet ID. mc-go was sending Start Configuration on the client acknowledgement and silently consuming the unregistered packet.
+- **Implemented:** Reject both forms of an unsolicited acknowledgement in profile 776 and send a disconnect for an ID absent from the negotiated Play routes. Flush the disconnect before retiring the connection.
+- **Pinned:** `TestInvalidPlayTransitionParity` covers the two acknowledgement bodies, the unregistered ID, the typed reason, and actual socket closure against the official server.
+
+Evidence: official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Server-initiated reconfiguration remains open.
+
+## Slice — 26.2 unregistered Login and Configuration packet IDs (2026-12-06)
+
+- **Measured:** An unregistered serverbound ID produced a typed generic Disconnect before Login Success and during active Configuration. The same ID closed the connection without a Disconnect packet during Handshake, Status, and the acknowledgement windows after Login Success and Finish Configuration.
+- **Implemented:** Check IDs against the official 776 packet inventory in Login and Configuration. Send the phase-appropriate disconnect before the transition and use the direct-close behavior while awaiting the transition acknowledgement.
+- **Pinned:** `TestUnregisteredPacketPhaseParity` compares the outcome in all six phases and acknowledgement windows. The existing Play transition and Cookie Response tests cover adjacent ingress paths.
+
+Evidence: TCP probes against the official 26.2 bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+All eight portable 776 scenarios passed at compression threshold zero. The checksum-verified unmodified 26.2 client joined, displayed the replies to `/list` and `/say`, and exchanged Play keepalives.
+
+Forward measurement for server-initiated reconfiguration. With `-DMC_DEBUG_ENABLED=true -DMC_DEBUG_DEV_COMMANDS=true` on the official server, an operator ran `debugconfig config ConfigTarget` on a second connected player. The target received an empty Start Configuration packet and acknowledged it. The operator then ran `debugconfig unconfig <uuid>`. The target observed Finish Configuration as the sole Configuration packet in that debug exchange, acknowledged it, and received a new Play Login packet on the same connection.
+
+## Slice — 26.2 server-initiated reconfiguration (2026-12-06)
+
+- **Measured:** The official server temporarily removed the target from the online player list, then restored its position and inventory after a fresh Play Login on the same connection. Sending a Play Configuration Acknowledged packet with a trailing byte produced a Configuration Disconnect with the generic decode reason and closed the connection.
+- **Implemented:** `Server.ReconfigurePlayer` starts a 776 round trip with the existing registry data. It saves and retires the live player, sends Start Configuration, checks the acknowledgement, completes Configuration, and returns the same session to Play through the normal join path. The connection reader waits for acknowledgements outside the simulation lock.
+- **Pinned:** `TestServerReconfigurationRoundTripParity` compares the transition packets, player visibility, restored position and inventory, and the malformed acknowledgement against the official server. The unregistered-packet phase regression also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). At compression threshold zero the client completed both Play joins on one TCP connection, displayed the replies to `/list` and `/say` after returning to Play, and answered subsequent keepalives.
+All eight portable 776 scenarios passed against the updated dedicated server at compression threshold zero. The broader `go test -timeout 12m ./...` run passed. It started before the final pose and effect restoration adjustments, which were included in the targeted differential run.
+
+## Slice — 26.2 Configuration task rejection (2026-12-06)
+
+- **Measured:** While waiting for Known Packs, the official server sent a Configuration Disconnect with the generic reason and closed the socket after either a Finish Configuration acknowledgement with trailing data or an unsolicited Code of Conduct acceptance.
+- **Implemented:** Validate both packets during the active Configuration tasks and send the phase-appropriate disconnect. The dedicated Code of Conduct task still accepts the expected empty acknowledgement.
+- **Pinned:** `TestConfigurationTaskRejectionParity` compares the disconnect using the official server. `TestConfigurationCodeOfConductParity` passed for localized and fallback rules, valid acceptance, and malformed acceptance.
+
+Evidence from TCP probes against the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+After sending Finish Configuration, the official server closed the socket directly if it received another Known Packs reply, a malformed Known Packs reply, an unsolicited Code of Conduct acceptance, or a malformed Finish Configuration acknowledgement. mc-go now closes in this window for both task replies. `TestConfigurationTaskRejectionParity` covers all four late cases.
+
+A separate probe sent a well-formed Finish Configuration acknowledgement before Known Packs. The official server stopped replying for the two-second observation window, even after receiving Known Packs. mc-go proceeded with registry sync and sent Finish Configuration. The official server's eventual teardown remains to be measured.
+
+## Slice — 26.2 premature Finish Configuration acknowledgement (2026-12-06)
+
+- **Measured:** After an empty Finish Configuration acknowledgement arrived before Known Packs, the official server ignored Known Packs, sent one Configuration Keep Alive at about 15 seconds, and closed at about 30 seconds. Probes observed both direct closure and a Configuration timeout disconnect before closure. The official packet decoder marks a well-formed Finish Configuration acknowledgement as terminal, and the network listener uses a 30-second read timeout.
+- **Implemented:** Stop dispatching inbound Configuration packets after an early empty acknowledgement. Preserve the outbound heartbeat and bound the wait for either timeout.
+- **Pinned:** `TestConfigurationEarlyFinishParity` sends Known Packs and echoes the keepalive after the early acknowledgement. It checks that the only intermediate packet is a keepalive and that the connection subsequently closes with one of the measured timeout outcomes.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 Known Packs string limits (2026-12-06)
+
+- **Measured:** The official server accepted a Known Packs version string of 32,767 UTF-16 code units, even when the UTF-8 representation exceeded 32,767 bytes. A 32,768-code-unit string produced a generic Configuration Disconnect. Supplementary characters counted as two units each.
+- **Implemented:** Decode all three Known Packs strings with the Java UTF-8 byte budget and UTF-16 length limit. The parser shares the existing string decoder used for chat commands.
+- **Pinned:** `TestKnownPacksStringLimitParity` covers ASCII and multibyte inputs at both sides of the code-unit boundary. The Known Packs registry payload and signed and unsigned command regressions passed, as did all eight portable 776 conformance scenarios at compression threshold zero.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+Forward measurement for Client Information. During Configuration the official 26.2 server accepted a locale of 16 UTF-16 units and signed view-distance bytes of 127 and −1. A 17-unit locale, invalid chat visibility, main hand or particle status, omitted particle status, and trailing bytes each produced a generic Configuration Disconnect.
+
+## Slice — 26.2 Client Information validation (2026-12-06)
+
+- **Measured:** The official server interprets nonzero boolean bytes as true and requires all nine fields. While awaiting the Finish Configuration acknowledgement, a malformed settings packet closes the socket directly. During Play the same packet produces a typed Disconnect with the generic decode reason.
+- **Implemented:** Decode the signed view distance, bounded locale, three enums, all boolean fields, and exact end of the 776 packet. Apply the existing minimum and server view-distance limits. Reject malformed settings using the current phase's disconnect behavior.
+- **Pinned:** `TestConfigurationClientInformationParity` and `TestClientInformationPhaseRejectionParity` passed against the official server. Status sampling and chat visibility regressions also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`). The unchanged 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) sent Client Information, finished Configuration, reported that Play terrain had loaded, displayed `/list` and `/say` replies, and answered keepalives at compression threshold zero.
+
+## Slice — encrypted Configuration and Play regression (2026-12-06)
+
+- **Measured:** The existing online-mode wire regression verifies both signed forms of the session hash, the RSA challenge, AES/CFB8, the authenticated profile fields, and compression inside the encrypted stream.
+- **Implemented:** Extend the scripted client to complete encrypted Known Packs and Finish Configuration, receive Play Login, report that terrain loaded, and issue an encrypted `/list`.
+- **Pinned:** Both `TestOnlineModeLogin` cases passed and decoded a player-list response containing the name returned by the local session-service fixture. Live account verification with the unmodified client remains open.
+
+## Slice — 26.2 Chat Session Update framing (2026-12-06)
+
+- **Measured:** The official server accepts up to 512 bytes for the PKIX RSA public key and 4,096 bytes for its signature. It disconnects with the generic reason for an invalid DER key, an oversized field, an incomplete packet, or trailing bytes. A well-formed packet carrying a 4,096-byte test signature reached the session handler and a subsequent `/list` succeeded with the oracle's service verifier unavailable.
+- **Implemented:** Bound both length-prefixed fields, decode the RSA key, and require the complete body before recording the session update. Malformed proposals produce a typed Play Disconnect. Service signature validation and signed-message delivery remain open.
+- **Pinned:** `TestChatSessionUpdateFramingParity` checks the maximum signature size and the malformed cases. When a service verifier is available, the differential test accepts the official server's separate rejection of the locally generated signature.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `FriendlyByteBuf.readPublicKey` and `ProfilePublicKey.Data` codecs.
+
+The full `go test -timeout 12m ./...` run passed with the Client Information changes. It started before the encrypted Play test extension and Chat Session parser changes. Both later changes passed their targeted suites, and the final code passed build, vet, and the portable conformance package tests.
+
+Forward measurement for Custom Payload and Pong. During Configuration the official server accepted an unknown channel with 32,767 data bytes and rejected 32,768 bytes. Missing and invalid channel identifiers produced a generic Configuration Disconnect. The registered `minecraft:brand` channel accepted a valid string and rejected a missing string or extra bytes. An unsolicited Pong allowed a subsequent Known Packs exchange when its body contained exactly four bytes and produced a generic Configuration Disconnect for empty and five-byte bodies. During Play a 32,767-byte unknown payload and a four-byte Pong both allowed a subsequent `/list`. A 32,768-byte unknown payload, trailing brand data, and a five-byte Pong each caused a generic Play Disconnect.
+
+## Slice — 26.2 Custom Payload and Pong framing (2026-12-06)
+
+- **Measured:** After Finish Configuration, valid Custom Payload and Pong packets allowed the same connection to proceed to Play. Malformed counterparts closed the socket directly. The handshakes in the forward measurement establish the typed disconnects during active Configuration and Play.
+- **Implemented:** Validate shared resource identifiers, decode exactly one Java string for the brand channel, and enforce the 32,767-byte limit for unknown payloads. Record the brand during Configuration as well as Play. Require a four-byte body for Pong and select the disconnect behavior for the current phase.
+- **Pinned:** `TestCustomPayloadAndPongParity` passed all 66 cases against the official server, covering both accepted replies and the phase-specific disconnects. Cookie Response and Play Ping regressions also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+The unmodified 26.2 client sent its brand during Configuration, joined Play, displayed the replies to `/list` and `/say`, and answered keepalives. The client and portable conformance runs used compression threshold zero.
+
+## Slice — 26.2 Player Loaded and Client Tick End framing (2026-12-06)
+
+- **Measured:** The official server accepted the empty body for both packets and processed a subsequent `/list`. Adding one byte to either body caused a generic Play Disconnect.
+- **Implemented:** Require empty bodies before applying the terrain-loaded flag or the client tick boundary in protocol 776.
+- **Pinned:** `TestPlayMarkerFramingParity` passed against the official server for both outcomes on each packet. The interaction gate regression and all eight portable 776 conformance scenarios also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+Forward measurement for Custom Click Action. During Configuration the official server accepted TAG_End, an empty compound, and an empty list inside the length-prefixed payload. It tolerated unread bytes inside that length. It rejected an empty slice, an invalid tag or identifier, and bytes outside the declared length. A 65,536-byte slice containing TAG_End and padding was accepted, while a 65,537-byte slice was rejected. The unnamed byte-array root accepted 32,744 entries and rejected 32,745. Compound nesting accepted depth 16 and rejected depth 17. The official packet codec specifies a 32,768-byte NBT accounting budget and a maximum depth of 16.
+
+## Slice — 26.2 Custom Click Action framing (2026-12-06)
+
+- **Measured:** In Play the official server accepted an absent tag with padding inside the declared slice and an empty list with an unknown element type. An invalid root tag or negative list length produced a generic Play Disconnect. The official server closed directly on malformed actions in the Finish Configuration acknowledgement window.
+- **Implemented:** Validate the identifier and declared payload length, then check the optional unnamed tag against the Java NBT accounting and depth limits. The packet can carry padding inside the length prefix. Apply phase-specific disconnect behavior in protocol 776.
+- **Pinned:** `TestCustomClickActionParity` passed all 108 comparisons across Configuration, the Finish acknowledgement window, and Play. It covers the outer length, byte-array and supplementary string accounting, and the nesting boundary. Custom Payload and Pong passed their 66 existing comparisons with the shared test harness.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `ServerboundCustomClickActionPacket` and NBT codecs.
+
+## Slice — 26.2 Resource Pack reply phases (2026-12-06)
+
+- **Measured:** With no required pack, the official server allowed well-formed unsolicited Resource Pack replies before and after Finish Configuration. Malformed bodies caused a generic Configuration Disconnect before Finish and direct closure afterward. When a pack was required, a decline produced the required-pack reason during active Configuration and Play, even when the reply used a different pack UUID. A decline during the Finish acknowledgement window closed the socket directly.
+- **Implemented:** Decode Resource Pack replies in each Configuration window. Allow a well-formed reply to pass outside the pack task and enforce required-pack declines in Configuration and Play. Keep the pending pack task's existing acceptance, download, and completion handling.
+- **Pinned:** `TestUnsolicitedResourcePackResponseParity` and `TestRequiredResourcePackDeclinePhaseParity` cover the phase matrix. The real 26.2 client downloaded a required pack from a local HTTP fixture, sent Accepted, Downloaded, and Successfully Loaded, completed Configuration, and displayed `/list` and `/say` in Play.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and unmodified client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`).
+
+The full `go test -timeout 12m ./...` run passed with bounded NBT and Custom Click Action. It started before the Resource Pack reply changes, which passed their targeted differential suite on the final code. The final build, vet, and portable conformance package tests passed.
+
+Forward measurement for trusted chat sessions. The official server used a loopback Authlib service configured through `minecraft.api.session.host`, `minecraft.api.services.host`, and `minecraft.api.profiles.host`. The service's `/publickeys` response supplied a test RSA key in `playerCertificateKeys`. A certificate signed with RSA PKCS#1 v1.5 and SHA-1 over the 16-byte player UUID, eight-byte big-endian expiry in Unix milliseconds, and PKIX DER player key produced a Player Info Update carrying the initialized chat session. Signing the same payload for another UUID produced `multiplayer.disconnect.invalid_public_key_signature`. The player's own chat signature algorithm is SHA256withRSA, as recorded by `ProfilePublicKey.createSignatureValidator`.
+
+Forward measurement for Configuration Keep Alive during Finish. An unsolicited eight-byte reply produced a typed `disconnect.timeout` before Finish and direct closure afterward. A malformed reply after Finish also closed the socket directly. With no Finish acknowledgement, the official server closed after about 15 seconds. A matching reply to a probe sent while waiting for Known Packs remained valid after Finish and allowed the normal Play Login.
+
+## Slice — 26.2 Keep Alive during Finish Configuration (2026-12-06)
+
+- **Measured:** The official server accepted one matching reply after Finish Configuration. It closed directly for an unsolicited, malformed, or replayed reply in the acknowledgement window.
+- **Implemented:** Stop the Configuration heartbeat before sending Finish and carry the outstanding probe into the acknowledgement window. Its delivery signal prevents a canceled queued probe from being accepted. A matching reply consumes the probe and records latency.
+- **Pinned:** `TestFinishConfigurationKeepAliveParity` passed for both servers, and the server-initiated reconfiguration and internal keepalive regressions passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 trusted chat session certificates (2026-12-06)
+
+- **Measured:** The official server announced a trusted certificate in an Initialize Chat update to the sender and to other connected players. Later joiners received the certificate in their initial player list. A certificate bound to another UUID produced an invalid-public-key-signature disconnect, and an older expiry after initialization produced the expired-public-key disconnect.
+- **Implemented:** Load and cache Mojang's player-certificate keys outside simulation ownership. Verify the certificate against the session's profile UUID, retain its public key and expiry, and publish the session through Player Info Update. If the service provides no trusted keys, leave the proposed session unpublished. Signed message validation and relay still require separate work.
+- **Pinned:** `TestTrustedChatSessionParity` passed against both servers with a loopback key service and an independently generated RSA signing key. The test checks the Initialize Chat packet body, later joins, wrong-profile signatures, and older expiry. The Chat Session Update framing suite and targeted presence, keepalive, online login, and conformance tests passed. Build and vet passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+Forward measurement for signed Player Chat. The official server echoed the exact 256-byte RSA signature on a valid first message, with global and sender indices both zero and the original text, timestamp in milliseconds, salt, and empty last-seen list. A tampered second signature produced red System Chat with `chat.disabled.invalid_signature` and left the connection open. The signing input uses big-endian fixed-width values in this order: version Int 1, player UUID, session UUID, sender index Int, salt Long, timestamp in epoch seconds as Long, UTF-8 byte count Int, text bytes, last-seen count Int, then full last-seen signatures. The Go fixture signed these bytes with RSA PKCS#1 v1.5 and SHA-256.
+
+## Slice — 26.2 signed Player Chat (2026-12-06)
+
+- **Measured:** Two clients with trusted chat sessions exchanged signed messages through the official server. The sender index advanced independently of the recipient's global index. Replies used the recipient's signature cache for last-seen entries. A standalone acknowledgement advanced the window, and an invalid signature caused red System Chat followed by a chain-broken error on the next signed message.
+- **Implemented:** Verify ordinary signed Player Chat against the trusted session and its message chain. Relay the original signature, timestamp, and salt. Track each recipient's last-seen window, checksum, and cached signature references. Configuration reentry resets the Play delivery state. Signed command argument verification and relay remain open.
+- **Pinned:** `TestSignedPlayerChatRelayParity` passed for both servers, covering both players, cache references, and broken-chain feedback. Existing acknowledgement, chat framing, visibility, and trusted-session regressions passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its signed message and last-seen codecs.
+
+Forward measurement for signed command arguments. A signed `me` command uses the `action` argument name and relays that signed text in Player Chat. The next ordinary chat message used sender index 1 after the command consumed index 0. An unexpected argument name produced red `chat.disabled.invalid_command_signature` and left the connection open.
+
+## Slice — online-mode flag in 26.2 Play Login (2026-12-06)
+
+- **Measured:** The official server passes its authentication setting into Play Login. The unmodified client uses that flag to prepare its profile key pair. In a loopback-authenticated session, a false flag let the encrypted join succeed while the client sent unsigned chat.
+- **Implemented:** Set the 776 Play Login online-mode flag from the server's authentication setting.
+- **Pinned:** The encrypted login regression asserts the flag in the actual Play Login body for both signs of the session hash.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the client login listener.
+
+End-to-end client evidence. The unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) used a loopback session and certificate service, negotiated encrypted login, completed Configuration, and entered Play. A test-only server trace confirmed that the chat message `authenticated signed smoke` passed signature verification, and the client rendered the echoed message without an insecure-chat marker. The smoke fixture used generated keys and a local test identity. Live Mojang account verification remains open.
+
+The full `go test -timeout 12m ./...` run passed with signed Player Chat. It started before the final signature-cache equality check and Play Login flag change. The updated relay test, cache equality regression, encrypted login tests, build, vet, and portable conformance package tests passed afterward.
+
+## Slice — 26.2 signed emote commands (2026-12-06)
+
+- **Measured:** The official server kept the original `/me` action bytes, including leading and repeated spaces. It relayed the signature with the emote chat type and consumed an ordinary chat-chain index. An empty signature list on a trusted session produced red `chat.disabled.missingProfileKey`. An unexpected argument name produced red `chat.disabled.invalid_command_signature` and broke the chain.
+- **Implemented:** Advertise `/me` with an executable `action` node using the native `minecraft:message` parser. Decode the signed command envelope and verify the direct emote action against the shared signature chain. Relay it through the existing Player Chat path with the emote decoration and recipient-specific delivery tracking. Other signable command trees and command argument verification remain open.
+- **Pinned:** `TestSignedEmoteRelayParity` checks the server's Commands advertisement, both recipients' Player Chat bodies and emote decoration, the following ordinary chat link, and the red error responses. `TestCommandTreeListsBuiltins` validates the generated `/me` child index and parser.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). In the encrypted loopback-authenticated session, the Commands node caused the client to sign `/me signed emote smoke`. The server verified both the emote and the following ordinary chat message, and the client rendered both as Player Chat. The fixture used generated keys and a local test identity.
+
+Forward measurement for signed private messages. A trusted client sent `msg PrivateRecipient private  message` with the `message` argument signature covering `private  message`. The native server returned that exact signature and text to the sender and recipient at sender index 0 and recipient-global index 0. The sender's copy used chat-type holder reference 4 and included the recipient's decorated display name as the target. The recipient's copy used holder reference 3 and omitted the target. A third connected client received no Player Chat during the observation window.
+
+## Slice — 26.2 signed private messages (2026-12-06)
+
+- **Measured:** The official Commands graph uses a multiple-player entity argument named `targets`, followed by the signable `message` argument of `/msg`. `/tell` and `/w` redirect to `/msg`. A quoted `"@a"` resolves as a name and consumes a valid signature link when the named player is absent. An unprivileged selector yields red `chat.disabled.invalid_command_signature` and breaks the chain.
+- **Implemented:** Advertise the targets and message arguments and the two alias redirects. Verify direct signed private messages over the original argument text and route the recipient-specific decorations through the existing signature cache and delivery window. Resolve named recipients case-insensitively and keep quoted target names literal. Other signable commands, nested commands, and full selector grammar coverage remain open.
+- **Pinned:** `TestSignedPrivateMessageParity` checks both bodies for all three roots, signature indices, name handling, rejected selectors, and a live third player's stream. `TestCommandTreeListsBuiltins` checks the target parser, child indices, and alias redirects.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The client used `/tell` to address itself in an encrypted session with a loopback certificate service. The server verified the signed argument and following ordinary chat message. The client displayed the outgoing whisper, incoming whisper, and ordinary chat.
+
+Forward measurement for signed team messages and announcements. The native server relayed a signed `/tm` with holder reference 7 to the sender and 6 to a teammate. Both carried the bracketed team name, its hover text, and the `/teammsg ` suggestion as the target component. A subsequent signed `/say` used holder reference 5 with no target. Its signature advanced the same sender chain to index 1. The unrelated player's first Player Chat was the announcement at recipient-global index 0.
+
+## Slice — 26.2 signed team messages and announcements (2026-12-06)
+
+- **Measured:** The official Commands graph advertises `/teammsg` with a signable `message` argument and `/tm` as a redirect. It advertises `/say` as restricted and filters it out for unprivileged players. A signed team message from a player without a team consumes a signature link and returns `commands.teammsg.failed.noteam`. A signed `/say` from an unprivileged player produces `chat.disabled.invalid_command_signature` and breaks the chain.
+- **Implemented:** Advertise the measured argument nodes and redirect. Verify direct team and announcement arguments with the shared message chain. Use the team membership and decorated team target for team delivery, and the announcement chat type for `/say`. Direct signable chat commands are covered. Nested commands and complete selector behavior remain open.
+- **Pinned:** `TestSignedTeamMessageAndAnnouncementParity` checks both team roots, the three recipients' indices and packet decorations, the missing-team response, and the rejected announcement. `TestCommandTreeListsBuiltins` checks the argument and redirect IDs and the restricted flag. The preceding private-message commit passed the full default Go suite.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The encrypted client session used a generated loopback profile and certificate. The server verified `/tm`, `/say`, and a subsequent ordinary chat message, and the client displayed all three.
+
+## Slice — 26.2 unsigned arguments in signed-command packets (2026-12-06)
+
+- **Measured:** In an offline session, the official server returned unsigned Player Chat for `/me` in a signed-command envelope. It used the player's UUID, sender index zero, a fresh timestamp, and zero salt. An ordinary Chat Command request produced Disguised Chat. Command argument discovery stopped on a redirect to the root. An empty envelope for `/execute as ... run me` produced Disguised Chat and left the signature chain at index zero. A supplied nested signature yielded red `chat.disabled.invalid_command_signature` and broke the chain.
+- **Implemented:** Deliver valid direct signed-command envelopes as unsigned Player Chat when the session has no trusted key, with the current timestamp and empty signature and acknowledgement fields. Reject signature entries on commands whose root context has no signable argument, including a redirect back to the command root.
+- **Pinned:** `TestUnsignedSignableCommandEnvelopeParity` checks both empty and untrusted signature lists on offline sessions and the distinct ordinary Chat Command response. `TestNestedCommandSignatureBoundaryParity` checks ordinary execution through an empty signed envelope, chain continuity, and rejected signatures on nested commands.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its command argument traversal.
+
+## Slice — 26.2 team command feedback (2026-12-06)
+
+- **Measured:** The fixed 400 ms capture missed the opening team creation packets on both the preceding build and the signed-team build. A command acknowledgement barrier exposed two wire differences. Native team list replies go only to the requester. Admin feedback attributes a team mutation to the source display name from before the command ran.
+- **Implemented:** Send team listing feedback only to the requester and preserve the source display name for team admin echoes. Use a command response on both players' streams to delimit each team test capture.
+- **Pinned:** The existing `TestTeamCommandParity` passed all 44 comparisons against the official server after the fixture and feedback fixes. The signed team and announcement regression passed independently earlier in the slice.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and `TeamCommand`'s list feedback flags.
+
+## Slice — 26.2 secure-profile enforcement (2026-12-06)
+
+- **Measured:** The official server enforced secure chat when online mode, `enforce-secure-profile`, and certificate validation keys were all available. It included `enforcesSecureChat: true` in Status and set the final Play Login boolean. The player could join and run `/list` before registering a trusted session. Ordinary chat and signable requests in a signed envelope yielded red `chat.disabled.missingProfileKey`. A signable request in the ordinary command packet yielded red `chat.disabled.invalid_command_signature`. Those replies left the connection open.
+- **Implemented:** Apply the server property, publish the effective policy in Status and Play Login, and enforce it when decoding chat and direct signable commands. Use the cached key availability in Play and resolve service keys from the connection thread. Accept signed chat when the client's certificate and message have been verified.
+- **Pinned:** `TestSecureProfileWireParity` covers the enforced, disabled, offline, and empty-key-set configurations over the live protocol. It checks both advertisements, rejection categories, an unaffected command, and signed chat after certificate installation.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The client completed an encrypted login with a loopback authentication and certificate fixture, then sent and displayed signed `/me` and ordinary chat while enforcement was active.
+
+Forward measurement for encrypted login authentication. The official server accepted the UUID from the loopback `hasJoined` response and kept the case of the requested username when the response used different capitalization. An HTTP 204 response produced `multiplayer.disconnect.unverified_username`. An HTTP 503 response with an error body produced `multiplayer.disconnect.authservers_down`. A response with an invalid UUID produced no Login result during the probe's ten-second read deadline. This window did not establish the eventual disconnect reason.
+
+## Slice — 26.2 encrypted login authentication outcomes (2026-12-06)
+
+- **Measured:** The official server sent the connection's address as `ip` to `hasJoined` when `prevent-proxy-connections` was enabled. The disabled setting omitted the field. HTTP 204, HTTP 429, and a credentials rejection in the error body yielded the unverified-username disconnect. A service outage or closed upstream connection yielded the authentication-servers-down disconnect. The replies traveled under encryption before any compression packet.
+- **Implemented:** Honor the proxy-check setting and encode the session lookup query. Preserve existing endpoint parameters and use the authenticated UUID and requested username. Distinguish service failures from rejected sessions and validate UUID hex strictly.
+- **Pinned:** `TestOnlineProfileLoginOutcomesParity` checks both IP policies, the authenticated profile name and UUID, and the encrypted disconnects against vanilla. The preceding secure-profile build passed the complete default Go suite.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the bundled session-service client. The sessions used a loopback service fixture.
+
+## Slice — 26.2 malformed login hello and key packets (2026-12-06)
+
+- **Measured:** The official server rejected an overlong username, missing login UUID, or truncated key body with the decoder-specific Login Disconnect. Non-ASCII characters and spaces yielded an invalid-username protocol error. Empty and printable punctuation usernames reached the online Encryption Request. Trailing bytes reported the packet and byte count. A wrong challenge or a non-16-byte shared key yielded the protocol-error reason before encryption.
+- **Implemented:** Decode the 776 Login Start name with the Java string limit and validate its character range. Send the measured disconnect details for malformed or oversized Login Start and Encryption Response bodies. Close after delivering the disconnect. The existing identity admission checks run after authentication.
+- **Pinned:** `TestMalformedEncryptedLoginParity` checks both sides of the username boundary, exact Login Disconnect components, and connection closure for the two packet shapes.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 known packets at the wrong login stage (2026-12-06)
+
+- **Measured:** Before the hello or key exchange, the official server sent protocol-error details for unexpected Hello, Key, or Login Acknowledged packets. Unsolicited Login Plugin Response packets with a decoded transaction ID and up to 1 MiB of payload yielded `multiplayer.disconnect.unexpected_query_response`. A truncated transaction ID or larger payload produced the packet decoder error. After Login Success, other known login packets closed the connection while the server was waiting for the acknowledgement.
+- **Implemented:** Validate rejected packet bodies and send the corresponding disconnect components before authentication. Keep the phase-boundary close after Login Success.
+- **Pinned:** `TestKnownLoginPacketStateParity` checks the early and post-success states, payload bounds, disconnect reasons, and closure on an encrypted online connection. The Encryption Request and malformed login regressions also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 wire evidence inventory and Configuration catalog (2026-12-06)
+
+- **Measured:** Reviewed the 256 official packet IDs and linked the scoped assertions from existing wire tests. A fresh comparison of stock Configuration sessions found matching default enabled features, ordered registry values, and tag membership between the official server and mc-go. The comparison covered both an empty Known Packs reply and selection of the advertised core pack.
+- **Implemented:** Record a payload evidence row for every packet. The initial review found 55 rows with direct checks, 45 with partial evidence, and 156 open rows. Add a differential catalog fixture that parses entire registry entries and tag lists, checks the inline-NBT condition, and validates the ordering through Finish Configuration.
+- **Pinned:** `TestProtocol776WireInventory` checks each row against the official inventory and checks the referenced test declarations. `TestConfigurationCatalogWireParity` compares feature flags, every entry and inline NBT, and every tag identifier and numeric member in the stock fixture. The preceding login changes also passed the full default Go suite.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the checked-in packet report and [wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).
+
+## Slice — 26.2 movement packet framing (2026-12-06)
+
+- **Measured:** The official server required movement bodies of 25, 33, 9, and 1 byte for position, position with rotation, rotation, and status only. Truncation and trailing data produced distinct decoder details in Play Disconnect, followed by connection closure. Each valid body remained usable with reserved flag bits set.
+- **Implemented:** Enforce the four protocol 776 sizes before applying movement and send the corresponding Play Disconnect component for malformed bodies. Use the same Java decoder detail formatter for the existing Login and item-hand paths.
+- **Pinned:** `TestMovePlayerFramingParity` exercises the three body cases for each packet against both servers. The movement inventory rows record the framing fixtures and the existing numeric and movement checks.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 single-VarInt Play controls (2026-12-06)
+
+- **Measured:** Teleport acknowledgement, client command and arm swing each have one VarInt. The official server closed the connection after reporting incomplete values, trailing bytes or an undefined ordinal in either enum. It kept the connection open after unrelated teleport IDs, including negative IDs. Isolated main-hand and offhand swings produced Animate packets with values 0 and 3.
+- **Implemented:** Validate the complete body and enum domains before dispatching these three packets. Send the measured Play Disconnect details. Reuse the Play decoder error path for the movement size checks.
+- **Pinned:** `TestPlayControlFramingParity` checks incomplete values, trailing bytes, unrelated teleport IDs, valid enum ordinals and values outside the enums. `TestSwingAnimationWireParity` compares the complete animation body for each isolated hand. `TestGameRulesParity` passed for the command's game-rule request.
+
+The official server suppressed a rapid second swing in the initial two-swing probe. mc-go sent both animations. The wire inventory records repeat timing as partial. The existing `TestStatsParity` failed on both this slice and its baseline with different missing statistics rows. The statistics packet remains open in the inventory. Build and vet passed, along with all eight portable endpoint checks and the 26.2 live movement and teleport checks. The complete default Go suite passed on the preceding movement commit.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`).
+
+## Slice — 26.2 difficulty and small Play control bodies (2026-12-06)
+
+- **Measured:** The official server read difficulty as a complete VarInt and wrapped it into the four difficulty IDs. Signed values worked, and a locked difficulty suppressed change requests. Changes and lock toggles reached both the requester and a second player. Lock and paddle values used nonzero-true booleans. Flight flags and selected slots used one byte and a signed short, respectively. Incomplete and trailing bodies produced packet-specific Play Disconnect components.
+- **Implemented:** Decode the difficulty VarInt, honor the lock, and deliver lock updates to Play peers. Enforce fixed widths for the other four bodies before processing their fields. Accept nonzero booleans on the measured 776 paths.
+- **Pinned:** `TestDifficultyControlWireParity` compares exact update bodies across two streams. `TestSmallPlayControlFramingParity` matches valid input and exact disconnect details across all five packet types. The single-VarInt control regression also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 terrain receipts and flight transitions (2026-12-06)
+
+- **Measured:** The official server rejected extra bytes after the empty Client Tick End and Player Loaded bodies, and required a complete four-byte float for Chunk Batch Received. Zero, NaN, and positive infinity were admitted as float values. The native chunk sender uses a 0.01 rate floor. A creative client could take off and land with its flags byte, and state queries confirmed both changes without an Abilities echo.
+- **Implemented:** Match the three packet body widths and error components, apply the minimum chunk pacing interval, and suppress the extra Play Abilities packet on accepted 776 flight toggles.
+- **Pinned:** `TestSmallPlayControlFramingParity` covers the receipt bodies and disconnect details. `TestChunkBatchMinimumPacing` covers the low-rate interval. `TestFlightToggleWireParity` checks both authoritative flying values and the absence of an echo. The chunk throttling and client tick-end movement regressions, build, and vet also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`) and the native chunk sender's rate bounds.
+
+## Slice — 26.2 statistics response body (2026-12-06)
+
+- **Measured:** A fully joined, stationary client received four time counters after requesting statistics. Both servers sent the same category and counter order. The values were equal within each packet and increased across successive reports.
+- **Implemented:** Record narrow statistics evidence in the packet inventory. Retain the open event-driven discrepancies from the older drop, mine, and walk scenario.
+- **Pinned:** `TestAwardStatisticsWireParity` compares two complete responses on each live endpoint, including the VarInt row count, the triples, the absence of trailing bytes, and the loaded client's updated counter values. The previous terrain and flight revision passed the full default Go suite and all eight portable checks.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 clientbound Play evidence review (2026-12-06)
+
+- **Measured** the scope of existing packet assertions for menus, block updates, movement, time, player status, equipment, and selected presentation packets.
+- **Implemented** links for 18 previously open clientbound rows. Record packet occurrence and ordering where the fixture checks delivery, and the specific decoded fields where the fixture checks a body.
+- **Pinned** the added evidence references and the 256-row official packet list with `TestProtocol776WireInventory`.
+
+## Slice — 26.2 vehicle, menu, and mode request bodies (2026-12-06)
+
+- **Measured** packet-specific disconnect components for incomplete and trailing bodies in Player Input, Move Vehicle, Change Game Mode, Container Close, Bundle Item Selected, and Rename Item. Vanilla accepted a nonzero vehicle ground byte, selected survival for undefined game-mode IDs, and retired the active menu on a complete close with an unrelated window ID.
+- **Implemented** exact body checks for the six request types. Decode the native vehicle boolean and Java string fields, apply the survival fallback before authorized mode changes, and close the active 776 menu independently of the decoded ID.
+- **Pinned** the body checks with `TestSmallPlayControlFramingParity`, the game-event reply with `TestChangeGameModeParity`, and the mismatched window close, cursor return, and absence of a close echo with `TestContainerCloseWindowIDParity`.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 held-item equipment observation (2026-12-06)
+
+- **Measured** that the earlier capture included the delayed cobblestone setup packet in the next held-slot step. The watcher saw the intended dirt delta after that setup packet.
+- **Implemented** a setup barrier that waits for the observed main-hand cobblestone update before issuing and checking the held-slot switch. The existing single-packet and no-packet assertions remain in the fixture.
+- **Pinned** held-item, armor, and swap behavior by rerunning `TestPlayerEquipDeltaParity` against both servers. The latest vehicle and menu revision also passed build, vet, its archived packet-inventory tests, and the portable endpoint contract.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 entity, advancement, and ticking evidence review (2026-12-06)
+
+- **Measured** the scope of existing observer tests for movement, tracking, position updates, effects, entity links, and clientbound ticking and advancement packets.
+- **Implemented** inventory references for 15 previously open rows. Each row records the fields, delivery, or packet ordering that the linked fixture asserts.
+- **Pinned** the references and official inventory with `TestProtocol776WireInventory`. The prior vehicle and menu revision passed the complete default Go suite.
+
+## Slice — 26.2 Play action framing and advancement identifiers (2026-12-06)
+
+- **Measured** the official disconnect components for truncated and trailing Attack, Block Entity Tag Query, Container Button Click, Player Command, Seen Advancements, and Select Trade bodies. The official server rejected an invalid command or advancement ordinal and an invalid advancement identifier. It resolved both an omitted and an empty advancement namespace to `minecraft`.
+- **Implemented** complete body validation before dispatching the six requests. Reject an invalid ordinal or identifier during decoding, then normalize valid advancement identifiers. Block query permission checks still govern their response after decoding.
+- **Pinned** the six framing fixtures, field rejection, and resolved advancement reply bodies with `TestSmallPlayControlFramingParity`, `TestPlayActionFieldRejectionParity`, and `TestAdvancementTabIdentifierWireParity`. The preceding control framing and the block query, advancement selection, and villager trade comparisons also passed.
+
+A stock 26.2 client selected the core Known Pack, completed configuration and Play join over compressed offline loopback, sent movement, player input, inventory close, and advancement packets, and displayed the `/list` and `/say` responses. It answered a keepalive and exited normally. The server recorded that it left the game. The client bundle's SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`. Native wire comparisons used official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The broader inventory sweep on `3ebac83` reached its seven-minute test deadline in `TestGeneratedBlockEntityWireParity` during mc-go terrain capture. That run yielded no completed comparison for the case. A rerun of the same archived test is using a longer deadline.
+
+## Slice — 26.2 teleport acknowledgement state (2026-12-06)
+
+- **Measured** that unrelated acknowledgement IDs preserve both pending and confirmed teleports. The official server opened a reachable chest after a confirmed teleport followed by an unrelated ID. A second acknowledgement for the latest already-confirmed teleport yielded `multiplayer.disconnect.invalid_player_movement` and closed Play.
+- **Implemented** confirmation only for the latest teleport ID on 776. Preserve the current state on unrelated IDs and return the native disconnect for a repeated current confirmation.
+- **Pinned** the menu interaction outcomes and the repeat disconnect with `TestTeleportAckStateParity`. Both live-window movement checks, the menu use gates, and the Play control framing regressions passed.
+
+The archived `3ebac83` rerun of `TestGeneratedBlockEntityWireParity` passed in 506.47 seconds. It matched 51 block entities, five with an update tag. This completes the comparison that hit the initial sweep's seven-minute deadline.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 Play transfer response body (2026-12-06)
+
+- **Measured** exact Play Transfer frames for the default port and an explicit port. The scripted source connection continued to accept commands after those replies.
+- **Implemented** scoped inventory evidence for the transfer host and port. Following the transfer into another server remains a separate test case.
+- **Pinned** both exact payloads and source connection liveness with `TestPlayTransferWireParity` against vanilla and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`).
+
+## Slice — 26.2 stock-client transfer lifecycle (2026-12-06)
+
+- **Measured** the unmodified 26.2 client receiving Play Transfer and opening a new connection with handshake intention 3. The destination accepted the transfer, completed Configuration and Play admission, served the terrain load, and exchanged a keepalive and chat commands. The source recorded the player's departure, and the client exited normally from the destination.
+- **Implemented** the evidence link between the exact transfer payload check, incoming transfer admission, and the observed client lifecycle.
+- **Pinned** the source host and port with `TestPlayTransferWireParity` and incoming transfer admission with `TestTransferHandshakeParity`. The stock-client smoke used two compressed offline loopback mc-go servers on `c593912`, with transfers enabled at the destination.
+
+The stock-client bundle SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`.
+
+## Slice — 26.2 periodic time fixture readiness (2026-12-06)
+
+- **Measured** a 289 ms arrival gap in the official server's initial queued time updates. A separate run saw a 17-tick initial interval before the periodic sequence.
+- **Implemented** clockless sampling through a fully joined Play client. Require two consecutive intervals with the existing age and wall-time bounds.
+- **Pinned** the revised `TestPeriodicTimeParity` in two consecutive runs against both servers. `TestTimeSetBroadcastParity` passed independently.
+
+## Slice — 26.2 Play item and recipe request bodies (2026-12-06)
+
+- **Measured** the official server's packet lengths and nonzero boolean encodings for block and entity pick, recipe placement, recipe-book settings and crafter slot state. Recipe seen carries one display ID. An invalid recipe-book ordinal closes the connection, and a valid toggle persists to reconnect without an immediate response.
+- **Implemented** exact body consumption and typed decode-failure disconnects for all six requests. The 26.2 settings handler publishes the stored toggles on join.
+- **Pinned** valid, truncated and trailing bodies with `TestSmallPlayControlFramingParity`, invalid book ordinals with `TestPlayActionFieldRejectionParity`, and the quiet update and reconnect lifecycle with `TestRecipeBookSettingsWireParity`.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 game-rule editor requests (2026-12-06)
+
+- **Measured** a count-prefixed list of rule identifiers and string values. Vanilla applied valid entries in packet order, normalized accepted values and sent direct game-rule feedback to the editing operator and a second operator. That feedback continued with command feedback disabled. Unknown rules, invalid values and non-operator edits left the table unchanged.
+- **Implemented** whole-packet decoding before any edit, rule-specific value parsing and ordered system-chat feedback. Client Status action 2 returns the updated table.
+- **Pinned** an empty request, malformed list and identifier, trailing bytes, out-of-range values, duplicate edits, operator and non-operator recipients, and value queries with `TestGameRuleBatchWireParity`. `TestGameRulesParity` covers the default table.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 rejoin attribute fixture readiness (2026-12-06)
+
+- **Measured** repeatable early closure with the previous fixture. It disconnected the first client before reading the Play burst, and the second connection timed out waiting for the expected modifier packet.
+- **Implemented** a fully admitted first Play connection and an observed departure before reconnecting. The rejoin capture acknowledges transport traffic and matches both attribute packets to the joining player.
+- **Pinned** the three-entry reset and modifier follow-up with the revised `TestRejoinAttributesParity` on vanilla and mc-go. `TestRecipeBookSettingsWireParity` passed with the same departure check.
+
+## Slice — 26.2 container-click body validation (2026-12-06)
+
+- **Measured** a VarInt container and state, short slot, byte button, input ordinal, bounded predicted-slot map and hashed carried stack. The official server accepted unknown input ordinals, repeated component IDs and hashed carried counts outside ordinary slot limits. It disconnected for truncated fields, a map above 128 entries and trailing bytes.
+- **Implemented** validation before inventory or menu handlers run, including decode-failure disconnects and the pickup fallback for unknown input ordinals. Hashed prediction stacks use the 26.2 boolean and count encoding.
+- **Pinned** body acceptance and rejection independently of menu contents with `TestContainerClickFramingParity`. State-ID reconciliation remains open. An archived baseline at `d413aa7` reproduced the repair and patterned-shield crafting snapshot differences.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 stale container-click state (2026-12-06)
+
+- **Measured** a left click on an occupied chest-menu hotbar slot with an intentionally stale state ID. Vanilla applied the pickup and sent a full menu snapshot at the next state ID, with the source slot empty and the item on the cursor. No slot or cursor delta preceded that snapshot.
+- **Implemented** reconciliation for a stale state ID on the active menu before applying the click. mc-go publishes the resulting snapshot after the mutation.
+- **Pinned** the actual pickup, next state ID, snapshot and absence of preceding deltas with `TestStaleContainerClickWireParity` against vanilla and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 chest block event and server-data audit (2026-12-06)
+
+- **Measured** the event stream for normal and trapped double chests and the join server-data packet containing the MOTD and absent-favicon flag.
+- **Implemented** scoped inventory entries for those clientbound packets and linked the block-pick inventory comparison to its existing ingress entry.
+- **Pinned** paired chest positions, opener counts and retired events with `TestChestBlockEventParity`, the join server-data body with `TestSpawnStateParity`, and representative block-pick outcomes with `TestPickBlockInventoryParity`. All three ran against vanilla and mc-go.
+
+## Slice — 26.2 boss-event command receipts (2026-12-06)
+
+- **Measured** an older timer-based replay assigning a delayed block of command feedback to a later command. The viewer packet comparison passed when it waited for each command's receipt.
+- **Implemented** Play admission and an exact List reply as the per-command capture boundary.
+- **Pinned** the observed viewer add and remove packets, bar data and command feedback with `TestBossbarParity` against vanilla and mc-go. Packet comparison still masks each server's generated bar UUID.
+
+## Slice — 26.2 book opening packet (2026-12-06)
+
+- **Measured** one hand VarInt for both main-hand and offhand use with written-book content. A bare written book acknowledged the use without opening the screen.
+- **Implemented** an item-assignment receipt and a matching use sequence acknowledgement before closing the capture window.
+- **Pinned** exact hand bytes and the bare-book case with the revised `TestOpenBookParity` against vanilla and mc-go.
+
+## Slice — 26.2 title and settled world-border command captures (2026-12-06)
+
+- **Measured** the archived 92-test wire sweep with 88 initial passes and four retries needed. The generated block-entity capture passed with a longer deadline. The resumed attribute, title and settled border comparisons passed with their revised fixtures.
+- **Implemented** a shared Play capture through the exact List reply after each command. The border comparison observes its intermediate target width before adding to the settled border.
+- **Pinned** `TestTellrawTitleParity`, `TestBossbarParity` and `TestWorldBorderParity` against vanilla and mc-go. The full default Go suite also passed from archived commit `7474646`. The public conformance and command-line conformance tests passed on the later working tree.
+
+An addition during an active five-tick border transition remains open. In the rapid replay, vanilla used width 1 and sent width 101 after adding 100. mc-go used the target width 40 and sent width 140. An expanded chest replay also had an intermittent creative-clone result in the vanilla leg. The separate stale-click snapshot regression passed on both servers.
+
+## Slice — 26.2 moving world-border packets (2026-12-06)
+
+- **Measured** a frozen, stepped border transition and decoded the Initialize Border snapshot of a joining client. After three ticks of a 100-to-200 transition, the snapshot carried width 130, target 200 and seven remaining ticks. The initial default warning delay was 300 ticks.
+- **Implemented** width sampling from simulation age. A timed addition starts from the current width and adds its explicit duration to the remaining transition. An untimed addition applies immediately. Join snapshots carry the current width, target, remaining ticks and configured warnings.
+- **Pinned** exact default and mid-transition join bodies, immediate and timed additions, shrink and completion with `TestWorldBorderTransitionWireParity`. `TestWorldBorderParity` also passed against both servers.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 scoreboard packet audit (2026-12-06)
+
+- **Measured** the objective, display-slot, score and reset packet streams on both servers. The comparison covered displayed and hidden objectives, global and objective-specific resets, and the initial snapshot for a newly joined viewer.
+- **Implemented** scoped wire-inventory evidence for the four clientbound scoreboard packets.
+- **Pinned** tracking and reset order with `TestScoreboardTrackingParity`, exact late-join packet bodies with `TestScoreboardLateJoinParity`, and the default objective components with the local `TestScoreboardPackets` check.
+
+## Slice — 26.2 Play reload tag delivery (2026-12-06)
+
+- **Measured** vanilla sending the default registry tag catalog to the admitted player during reload. A connection awaiting Login acknowledgement and one awaiting a Configuration Known Packs reply continued through their normal packet sequences. The baseline mc-go run leaked three Play packets ahead of the Login connection's Configuration burst.
+- **Implemented** a Play-state guard for the reload tag, recipe and book-settings broadcasts.
+- **Pinned** the exact decoded default tag identifiers and numeric members, plus the parked Login and Configuration connections, with `TestPlayReloadTagsWireParity`. `TestConfigurationCatalogWireParity` also passed for both core-pack selections.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 debug subscription and timing sample packets (2026-12-06)
+
+- **Measured** a set body capped at 32 entries, registry ID bounds, exact-length rejection and duplicate admission. Vanilla emitted four longs in the tick timing packet, denied the stream to a guest and stopped sending after an empty subscription request.
+- **Implemented** exact subscription framing and registry validation, operator-only delivery when permissions are enabled, and the four-field 26.2 sample. The timing fields use mc-go's wall interval, measured tick work and idle time, with the remainder reported as task overhead.
+- **Pinned** the decode and subscription lifecycle with `TestDebugSubscriptionWireParity` and the paced stream with `TestDebugSampleParity`. Both passed against the official server and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 spectator packet framing (2026-12-06)
+
+- **Measured** the optional entity VarInt and the separate 16-byte teleport UUID. Vanilla accepted a signed negative optional-entity encoding with no target and disconnected for truncated or trailing packet bodies.
+- **Implemented** the 26.2 decode and length checks. The 775 raw entity ID continues to use its own decoder.
+- **Pinned** malformed and valid body handling with `TestSmallPlayControlFramingParity`, spectator teleport behavior with `TestSpectatorTeleportEntityParity`, and exact initial camera packets with the existing two-version conformance capture.
+
+## Slice — 26.2 player rotation and look-at bytes (2026-12-06)
+
+- **Measured** absolute and mixed relative rotation bodies, including a rotated command source whose angles differ from the target. Position and entity Look At packets carried their source anchor, and the entity form carried its requested target anchor and resolved fallback position.
+- **Implemented** relative angle deltas against the target's previous orientation and preserved the executor's anchor in look packets. Eye positions reuse the command eye-height model. The server stores the resulting orientation for a later relative rotation.
+- **Pinned** exact packet bodies with `TestPlayerLookPacketsWireParity` against vanilla and mc-go.
+
+## Slice — 26.2 held slot and default spawn updates (2026-12-06)
+
+- **Measured** the selected hotbar slot on admission and after picking a matching block into an already populated slot. The Overworld spawn broadcast included the dimension, packed position, yaw and pitch. Repeating the exact command emitted no update, while a late join received the saved values.
+- **Implemented** exact scoped evidence for the two clientbound packets.
+- **Pinned** the admission, in-Play changes and late-join body with `TestPlayerJoinUpdatesWireParity` against vanilla and mc-go. The broader `TestEntCmdParity` run also passed after the rotation packet changes.
+
+## Slice — 26.2 crafting inventory receipt (2026-12-06)
+
+- **Measured** a timeout in `TestCraftingPackets` as the sole failure in the archived default Go suite at `a03181e`. The fixture sent crafting clicks without an inventory-assignment receipt.
+- **Implemented** an explicit hotbar assignment and success receipt before requesting the current menu state. The shared state probe uses a non-mutating stale click.
+- **Pinned** the existing 2×2 result, cursor and grid assertions and the 3×3 crafting-table assertions across three consecutive focused runs.
+
+## Slice — 26.2 book, beacon and jigsaw request framing (2026-12-06)
+
+- **Measured** permissive presence and keep-jigsaw booleans, exact length handling, the book page and title bounds, and rejection of an unknown beacon effect registry ID.
+- **Implemented** whole-body validation before editing a book, committing beacon effects or generating a jigsaw structure. The 26.2 book decoder uses the Java string limits for pages and titles.
+- **Pinned** framing and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`. The book edit, beacon effects and jigsaw generation comparisons all passed against vanilla and mc-go.
+
+## Slice — 26.2 command, jigsaw and test block editor requests (2026-12-06)
+
+- **Measured** exact body lengths, the command block mode ordinal and flags, the permissive minecart tracking boolean, jigsaw identifier syntax and the test-block mode fallback to Start.
+- **Implemented** complete request decoding before permission checks or world edits. The 26.2 decoders apply Java string limits. Jigsaw edits also retain the existing resource path guard.
+- **Pinned** malformed and valid bodies with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`. `TestCommandBlockEditParity`, `TestCommandMinecartEditParity`, `TestJigsawEditorParity` and `TestTestBlockEditorParity` passed against both servers. Each packet has scoped evidence in `internal/server/testdata/protocol776-wire-inventory.tsv`.
+
+## Slice — 26.2 entity interaction and player action requests (2026-12-06)
+
+- **Measured** the interaction hand fallback, compact hit vector and permissive secondary-action flag. Player Action used one direction byte and a following VarInt sequence, with typed rejection for ordinal 8.
+- **Implemented** whole-body validation before dispatch, the interaction hand fallback and the one-byte direction read on the mining path.
+- **Pinned** exact valid and malformed requests plus acknowledgement of sequence 257 after direction `0xff`. `TestAnimalInteractParity`, `TestInteractionGateParity` and the local mining packet regression also passed. The two serverbound rows link the wire evidence in `internal/server/testdata/protocol776-wire-inventory.tsv`.
+
+## Slice — 26.2 sign editor request framing (2026-12-06)
+
+- **Measured** a packed position, a permissive side byte and four strings bounded at 384 UTF-16 code units per line. A line of 192 supplementary characters was accepted. A line of 193 was rejected.
+- **Implemented** the 26.2 string limit and exact body validation before checking the sign editor and applying any text.
+- **Pinned** the string boundary, truncated and trailing bodies, and sign ownership with `TestSmallPlayControlFramingParity`, `TestPlayActionFieldRejectionParity` and `TestSignEditorLockParity` on both servers. The local `TestSignEditorPackets` also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 shutdown reply and disconnect order (2026-12-06)
+
+- **Measured** vanilla sending `commands.stop.stopping`, then the Play Disconnect with `multiplayer.disconnect.server_shutdown`, then EOF. `TestOpsFlowOverWire` was the sole failure in the default Go suite archived at `f03fbe1`. The shutdown goroutine could queue the terminal packet before the command reply.
+- **Implemented** a shutdown request that waits for the command action to release the simulation owner after queuing feedback. The `/stop` command sends the measured translatable disconnect reason.
+- **Pinned** the reply order, exact disconnect body and socket closure with `TestStopReplyWireParity` against vanilla and mc-go. `TestOpsFlowOverWire` passed 25 consecutive runs and `TestMcGoOnlyOpsCommands` passed over loopback.
+
+## Slice — 26.2 structure block editor request (2026-12-06)
+
+- **Measured** the signed offset and size bytes, metadata bound of 128 UTF-16 code units, seed VarLong and the final flags byte. Vanilla rejected unknown action, mode, mirror and rotation ordinals, truncation, trailing data and a 130-unit metadata string.
+- **Implemented** whole-body validation before applying structure block edits. The editor retains its existing offset, size and integrity limits.
+- **Pinned** all four ordinal errors, both sides of the metadata boundary and exact lengths with `TestStructureBlockEditFramingWireParity`. The editor, save/load and seeded placement comparisons also passed against both servers.
+
+## Slice — 26.2 test instance action and status packets (2026-12-06)
+
+- **Measured** fallback action and status ordinals, wrapped rotation, signed dimensions, and nonzero encodings of the optional and ignore-entities flags. An invalid test identifier or error component produced the typed disconnect. Bytes after a complete error component produced the trailing-body disconnect.
+- **Implemented** exact action decoding before applying a test instance edit. The optional component decoder consumes one unnamed NBT value. An identifier that parses on the wire remains subject to the resource path guard.
+- **Pinned** body and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`, and the status component, response count and optional dimensions with `TestTestInstanceEditorParity` and `TestTestInstanceRegisteredParity`. All four passed on both servers.
+
+## Slice — 26.2 player roster removal (2026-12-06)
+
+- **Measured** vanilla and mc-go sending a count of one followed by the departing player's exact UUID when the second admitted player disconnected.
+- **Implemented** a packet comparison that observes the departing player's tab-list admission before closing the connection.
+- **Pinned** the entire removal body and the surviving viewer's command round trip with `TestPlayerInfoRemovalWireParity`. The full default Go suite also passed from archived commit `0ed6526`, including the shutdown fix.
+
+## Slice — 26.2 creative inventory request framing (2026-12-06)
+
+- **Measured** the signed slot and optional stack. Negative counts decode as empty. Vanilla kept the connection open for a stack of 65 stone and for a valid custom stack limit. Missing count, trailing data and unknown item IDs produced decoder disconnects even when the signed slot was negative.
+- **Implemented** exact decoding ahead of the creative permission and inventory slot checks. Valid delimited components outside mc-go's item representation leave the connection usable. Custom stack-limit persistence and item drops requested through negative slots remain open.
+- **Pinned** framing and connection outcomes with `TestCreativeSlotFramingWireParity` and representative component preservation with `TestNativeZeroDyedColorParity`. The shared slot ingress regressions also passed.
+
+The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every serverbound Play packet has at least partial evidence. Remaining gaps include clientbound packets and additional cases for the partially covered packets.
+
+## Slice — 26.2 creative inventory drop requests (2026-12-06)
+
+- **Measured** vanilla spawning item entities for slots -1 and -2 and sending the submitted stack in entity metadata. Empty, oversized and survival-mode requests produced no item. The official listener charges 20 units per admitted negative-slot request, rejects at 1480 units and decays one unit per player tick.
+- **Implemented** negative-slot handling and the per-Play-session rate limit. Creative drops reuse the existing thrown-item path and its drop statistics.
+- **Pinned** the item spawn and exact stack metadata, negative-slot admission, count limit and creative gate with `TestCreativeDropWireParity` against both servers. `TestCreativeSlotFramingWireParity` and the local survival drop and pickup regression also passed.
+
+## Slice — 26.2 chunk biome updates and late joins (2026-12-06)
+
+- **Measured** vanilla sending one Chunks Biomes packet after an edit. Each entry carries a signed packed column position and length-prefixed biome palettes for all sections. An edit across a column boundary sends both entries, and a replacement filter that matches no cells still refreshes the requested column.
+- **Implemented** 26.2 biome updates for viewers that already received the affected columns. Pending and later full chunk snapshots use the edited palettes. Filtered edits resolve the existing cell biome and report the matched count. Snapshot budgeting includes the detached biome array.
+- **Pinned** all biome cells in single-column, filtered and cross-column packets and the later join with `TestChunkBiomeUpdateWireParity`. The world command, local-coordinate fill, chunk pipeline and historical chunk encoding regressions passed. The full default Go suite passed on archived `d8d4222`.
+
+## Slice — 26.2 player effect removal (2026-12-06)
+
+- **Measured** the entity and effect VarInts from vanilla when clearing one player effect. Clearing it again emitted no removal. Clearing all remaining effects removed only the effect still present.
+- **Implemented** a live capture that observes both effect grants before testing selective and full clears.
+- **Pinned** exact removal bodies and the absent-effect case with `TestRemoveMobEffectWireParity` against vanilla and mc-go.
+
+## Slice — 26.2 Stop Sound flags and effect command packets (2026-12-06)
+
+- **Measured** all four Stop Sound flag combinations. Vanilla sends an identifier with no category for `stopsound @s * <sound>` and emits no Stop Sound packet for an incomplete wildcard. The existing effect command comparison also captured positional sound and particle bodies.
+- **Implemented** the wildcard argument and its sound-only packet and command feedback. Added scoped inventory evidence for positional Sound and Level Particles.
+- **Pinned** exact Stop Sound bytes and feedback order with `TestStopSoundWireParity`. `TestFxParity` and `TestEntitySoundChannelParity` passed alongside it. The positional sound command comparison masks vanilla's random seed.
+
+## Slice — 26.2 item pickup notification (2026-12-06)
+
+- **Measured** a three-item pickup producing a Take Item Entity body containing the item entity ID, collector entity ID and count as VarInts. The item removal followed the notification.
+- **Implemented** a wire capture that waits for the item spawn, then checks the pickup and removal bodies against the observed entity IDs.
+- **Pinned** the exact payloads and their order with `TestTakeItemEntityWireParity` against vanilla and mc-go. The survival break, drop and pickup regression also passed.
+
+## Slice — 26.2 entity sound and goat horn cooldown (2026-12-06)
+
+- **Measured** dispenser shear sounds anchored to the sheep and mooshroom, and goat horn sounds sent to the nearby viewer. The horn user received a cooldown of 140 ticks. An initial replay reached the second use while vanilla was still sprinting.
+- **Implemented** a fresh held-item receipt for each horn and an explicit sprint completion barrier before retrying after the cooldown.
+- **Pinned** the anchored shear sounds with `TestDispenserShearParity` and the horn sound, audience, cooldown and suppression with the revised `TestGoatHornParity`. Both passed against vanilla and mc-go.
+
+The inventory now records 80 checked, 130 partial and 46 open packets. The biome wire fixture carries the blackbox build tag for its terrain parsing helpers, and the default and tagged blackbox test builds pass.
+
+## Slice — 26.2 Play dialogs and recipe removals (2026-12-06)
+
+- **Measured** three built-in dialog holder bodies, the empty Clear Dialog packet, and three exact recipe removal bodies in the existing command replay. The timer-based dialog capture initially assigned delayed packets to later commands under load.
+- **Implemented** a List receipt for each dialog command and explicit checks for whether that command emits a dialog packet. The wire inventory now links the Play dialog and recipe removal evidence.
+- **Pinned** exact Play dialog bodies, feedback order and error cases with `TestDialogPacketsParity`, and recipe removal bodies with `TestRecipeCommandParity`. Both comparisons passed against vanilla and mc-go.
+
+## Slice — 26.2 block destruction and section block updates (2026-12-06)
+
+- **Measured** vanilla sending a breaker VarInt, packed block position and progress byte to other players within 32 blocks. A cancel or an accepted finish sent `0xff`. Finish commits at 70% or higher, with earlier finishes arming a delayed break. A two-block fill emitted the signed section position and two section-local state changes.
+- **Implemented** observer crack updates when the stage changes, the clear on cancel or commit, and the finish threshold. The section update is covered by a signed-coordinate fixture.
+- **Pinned** crack start, progression, clear, miner and distance filtering with `TestBlockDestructionWireParity`. The two-block fill passed `TestSectionBlockUpdatesWireParity`, and the focused survival and digging tests passed. An overlapping replay of `TestDigParity` reported a stone break at 149.3 versus 167.0 wall-clock ticks. The standalone rerun passed with 150.1 versus 155.3 wall-clock ticks.
+
+The full default Go suite passed from archive `4047024`.
+
+## Slice — 26.2 waypoint tracking lifecycle (2026-12-06)
+
+- **Measured** tracking and update packets across nearby position, distant chunk and azimuth representations, plus untracking on player departure and entity removal. The initial replay's fixed windows missed packets under startup and tick load.
+- **Implemented** an observed teleport receipt and bounded waits for initial tracks and the mob's terminal untrack.
+- **Pinned** the waypoint operations, coordinate variants, style and team colors, and connection lifecycle with the revised `TestWaypointParity`. Both server comparisons passed.
+
+## Slice — 26.2 combat death and hidden death messages (2026-12-06)
+
+- **Measured** the native victim ID and death component. With `show_death_messages` disabled, vanilla sent an empty component and suppressed the death chat broadcast.
+- **Implemented** the same gamerule boundary for the combat packet and chat. The wire fixture observes a respawn and position acknowledgement before exercising the second death.
+- **Pinned** the full packet decode, enabled and disabled message forms, and broadcast behavior with two consecutive passing runs of `TestCombatDeathWireParity` against both servers. `TestSurvivalDeathRespawnPackets` also passed.
+
+The 256-packet inventory now has 81 checked, 136 partial and 39 open rows.
+
+The full default Go suite passed from archive `588cae6`.
+
+## Slice — 26.2 combat entry, expiry, and hurt animation (2026-12-06)
+
+- **Measured** the official 26.2 server sending an empty Combat Enter to the damaged player, a victim-only Hurt Animation containing the entity ID and camera-relative angle, and a Combat End carrying elapsed entity ticks. One hit expired in 302 ticks in the first trace. Inspection of `CombatTracker`, `LivingEntity`, and `ServerPlayer` via Temurin 25.0.5+8 showed an expiry check every 20 entity ticks after more than 300 ticks without damage. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** combat entry at damage from a living cause, refresh on health damage, expiry on the entity tick clock, and termination after the combat death notice. Hurt Animation now uses the target's camera yaw and is sent from the accepted damage path.
+- **Pinned** recipient filtering, empty entry, exact packet fields, the timeout range, and lethal packet order with `TestCombatLifecycleWireParity`. `TestCombatStatePackets` fixes the tick phase to check the strict expiry boundary and elapsed time after environmental damage refreshes combat. Additional source types and angles remain open.
+
+All eight portable protocol 776 scenarios passed against the dedicated mc-go build with compression threshold zero.
+
+## Slice — 26.2 block-break level event and projectile power (2026-12-06)
+
+- **Measured** exact Level Event bytes for breaking stone at a signed position and observed silence on ordinary block replacement. The projectile replay observed the acceleration payload in the same bundle as Motion for the same entity, including a runtime change.
+- **Implemented** a Level Event regression that checks the event integer, packed position, state integer and global flag, with a command receipt for both branches. The projectile inventory row now references its existing replay.
+- **Pinned** `TestBlockBreakLevelEventWireParity` and `TestProjectilePowerParity` on both servers, using Go 1.27.3 and the official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The Level Event result covers the block-break case. The projectile replay covers wind charges and wither skulls.
+
+The 256-packet inventory now has 81 checked, 141 partial and 34 open rows.
+
+## Slice — 26.2 returned cursor inventory packet (2026-12-06)
+
+- **Measured** a Set Player Inventory packet for hotbar slot zero and a two-diamond stack after the client closed its cargo menu. The wire receipt preceded an independent inventory query.
+- **Implemented** an inventory reference to the demonstrated cargo close path.
+- **Pinned** `TestVehicleCargoParity` on both servers against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The first separate anvil replay reached its four-minute harness deadline, and a rerun has an eight-minute budget.
+
+The 256-packet inventory now has 81 checked, 142 partial and 33 open rows. An archived run of the 193 TCP tests referenced by the preceding inventory is in progress from `d8b7dba`; it includes the combat, Level Event and Projectile Power pins. Vehicle cargo was verified separately.
+
+The immutable `d8b7dba` default Go suite passed. The extended anvil rerun passed in 268 seconds and the same test passed on the archived oracle run.
+
+## Slice — 26.2 wind charge explosion (2026-12-06)
+
+- **Measured** a radius of 1.2, particle ID 34, sound holder 1773, and an empty weighted block-particle list for both the victim and observer. The nearby victim received inline knockback. The breeze trigger replay observed its radius-3 variant and matching target block changes.
+- **Implemented** exact assertions for the shared fields and required the motion comparison to use the victim ID from Play Login. The earlier observer comparison could miss the ID when the initial chunk drain consumed the spawn.
+- **Pinned** `TestWindChargeExplodeParity` and `TestWindChargeTriggerBlocksParity` on both servers with official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other explosion sources and nonempty weighted lists remain open.
+
+A second breeze replay retained the setup's initial unpowered button update before the press and release. The fixture now observes the powered-to-unpowered transition and the final closed door even when that setup update arrives late. Both wind charge replays passed again.
+
+## Slice — 26.2 ghost recipe placement (2026-12-06)
+
+- **Measured** an inventory-window VarInt followed by the same shaped display advertised in the recipe book when the player asks to place a known recipe with insufficient ingredients. The request left all three planks in the hotbar. Locked recipes and wrong-window requests were silent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Temurin 25.0.5+8 inspection also established the recipe ownership check and the distinction between clearing the grid and placing a complete set of ingredients.
+- **Implemented** recipe and window validation, an atomic ingredient allocation that handles overlapping tags, and a ghost response built from the negotiated recipe display. A full survival inventory blocks the grid clear. Successful shift-click still places one serving, and the ghost fixture covers the player inventory crafting grid.
+- **Pinned** exact ghost bytes, request rejection, preserved hotbar contents and a successful result slot with `TestGhostRecipeWireParity`, which passed on both servers. A Game Rule Values response on the same Play listener provides the request boundary. `TestPlaceRecipeIngredientAllocationIsAtomic` covers alternative ingredients and failure without partial removal.
+
+The 256-packet inventory now has 81 checked, 144 partial and 31 open rows. The archived TCP batch reported a dirt-drop mismatch in `TestBlockDropParity`; an isolated rerun of the same archive is queued.
+
+The immutable `d271cd7` default Go suite passed.
+
+## Slice — block-drop replay admission and positioning (2026-12-06)
+
+- **Measured** the archived block-drop test losing the first dirt item on mc-go while vanilla delivered it. The discrepancy reproduced in isolation. A focused probe received mc-go's dirt item and block update after observing the destination teleport and placing the target there.
+- **Implemented** Play readiness before probing, a teleport receipt before each block setup, and a grounded movement report before digging.
+- **Pinned** all 12 original block and tool cases with `TestBlockDropParity` on both servers, including the two positive dirt receipts. The replay used the 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and passed in 243 seconds.
+
+## Slice — 26.2 Game Test position highlight (2026-12-06)
+
+- **Measured** `/test pos` selecting the looked-at block, finding a test instance that contains that point, and sending the absolute and structure-relative positions as two packed BlockPos values. The official server gave a coordinate error without a highlight when no test contained the point. The 26.2 bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a` and the codec and bounds were inspected with Temurin 25.0.5+8.
+- **Implemented** the existing outline raycast and test instance bounds, including definition padding and effective size rotation. The direct command sends its copyable coordinate feedback before the highlight. The nested command has the same payload coverage, with feedback ordering still open.
+- **Pinned** signed world positions, relative offsets, a rotated boundary, an optional clipboard variable, and the missing-test branch in `TestGameTestHighlightWireParity`. The existing editor and registered runtime replays also passed.
+
+The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
+
+## Slice — combat observer tracking receipt (2026-12-06)
+
+- **Measured** the archived native combat replay missing the attacker's copy of Damage Event before it proved that the attacker tracked the victim. A separate Glowing probe found the native player metadata flag without an equivalent mc-go flag.
+- **Implemented** grounded movement after both teleports and an observed sneak flag from the victim before issuing damage. The attacker stream keeps the recipient exclusions active while it waits for the actual Damage Event.
+- **Pinned** `TestCombatLifecycleWireParity` on both servers, retaining the empty Combat Enter, relative hurt angle, elapsed Combat End, and lethal-hit ordering assertions. The Glowing flag remains a separate metadata gap.
+
+## Slice — 26.2 player effect metadata flags (2026-12-06)
+
+- **Measured** player Glowing at bit `0x40` and Invisibility at bit `0x20` in shared entity metadata index `0`, serializer `0`. The official server sent updates to the affected player and a tracking observer and included the flags when pairing a late observer. The official 26.2 bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** flag changes from live player effects at the living tick and included the published byte in new player pairing metadata. The shared byte retains the current movement and fire flags.
+- **Pinned** the combined byte, single-effect clear, clear-all, expiry, and receipt by a late observer in `TestPlayerEffectFlagsWireParity`. `TestRemoveMobEffectWireParity` also passed on both servers. The inventory row remains partial for other entity metadata fields and lifecycle cases.
+
+## Slice — container click replay receipts (2026-12-06)
+
+- **Measured** the archived chest replay acknowledging both reopen uses without opening a screen. The uses targeted X 8 while the fixture had placed the chests at X 456 and X 168. At the correct station, both servers sent the two slot updates for number-key swap. The native wire replay also recorded the full-stack clone and its return to hotbar slot 1 on close.
+- **Implemented** reopen probes at the assigned stations, with positive sequence acknowledgement, Open Screen and 63-slot content checks. The click replay waits for both affected slots at the shift and number-key steps and for the clone and cursor-return receipts. The Ender Chest relocation uses the assigned station and a separate reachable block.
+- **Pinned** corrected-station replays in `TestContainerClickParity`, `TestEnderChestParity` and `TestSurvivalClickRestrictions` against the official 26.2 server. The corrected chest replay passed with packet tracing, and the Ender Chest and Survival replays passed with the full-content assertions.
+
+## Slice — 26.2 creative clone cursor rules (2026-12-06)
+
+- **Measured** the official 26.2 server preserving an occupied cursor on Clone and accepting Clone with button zero when the cursor is empty. Chest and player-inventory packets both gave these outcomes. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** that cursor gate across the existing 776 creative clone handlers and used the Clone action type independently of the supplied button.
+- **Pinned** cursor, source slot and untouched inventory state in `TestContainerCloneCursorWireParity` on both servers and updated `TestClickCreativeClone`. The larger chest replay still reproduces an intermittent missing native cursor receipt after reopening. Other click delta and state counter cases remain partial.
+
+## Slice — entity query after a dimension transition (2026-12-06)
+
+- **Measured** the archived native replay losing its final chat marker after a cross-dimension teleport. The earlier native queries and permission rejections had already completed.
+- **Implemented** a decoded Nether Respawn receipt before the cross-dimension query. The fixture still sends the stale old-dimension entity query and checks the following player response with its exact transaction and dimension.
+- **Pinned** both legs of `TestEntityTagQueryParity` against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The targeted replay passed in 22 seconds with its original payload and permission assertions.
+
+## Verification — protocol 776 client smoke at 41df3b1 (2026-12-06)
+
+- **Unmodified client** SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the archive build in offline mode with compression threshold zero. The trace recorded Login Success, both Configuration finish packets, Play Login, chunk-batch acknowledgement, Player Loaded, movement and input, inventory close, chat commands and four Play keepalive round trips. The client displayed both `/list` and `/say` replies. The launcher time limit ended the session after 66 seconds in Play and the relay recorded the resulting TCP reset.
+- **Portable conformance** passed all eight scenarios on the same archive binary, including status, offline identity, Configuration and Play admission, chunk streaming, and malformed frame rejection. The native differential sweep continues separately.
+
+### Map Data measurement
+
+The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero map that remained unselected in the player's inventory. The packet carried map ID 0, the unlocked flag, one player marker at map coordinates `(1, 1)` with rotation 0 and no label, and a `128 × 128` zero-filled color patch starting at `(0, 0)`. The 16,401-byte body had SHA-256 `b3f6e9a44f04b6596397a7d5a3869aa89d9cbf6d089580b263a896e886054d27`. Selecting the same map produced two terrain patches with the decoration list absent. Map Data remains open in the protocol inventory.
+
+## Slice — sound and particle command replay receipts (2026-12-06)
+
+- **Measured** the archived sound and particle replay receiving the initial teleport feedback and three sound replies together during its fourth capture window. The fixed windows had attributed prior packet replies to the fourth command.
+- **Implemented** Play admission, teleport acknowledgements, and an exact command receipt for each capture. The receipt is removed from the compared packet stream.
+- **Pinned** all 48 original sequences in `TestFxParity` on both servers, including sound and particle payloads, success replies, and command errors. The replay passed against the official 26.2 bundle in 23 seconds.
+
+## Slice — chest clone after menu resynchronization (2026-12-06)
+
+- **Measured** the intermittent native clone failure in the reopened-chest sequence. The successful wire probe observed the stale-click content snapshot advance the reopened window from state 1 to 2 before the native cursor response.
+- **Implemented** a state-change and empty-cursor receipt before cloning in both reopened-chest cases. The original positive cursor and inventory return checks remain active.
+- **Pinned** `TestContainerClickParity` without packet tracing against the official 26.2 server and mc-go in 95 seconds. The immutable `41df3b1` default Go suite also passed.
+
+## Slice — 26.2 initial Map Data snapshot (2026-12-06)
+
+- **Measured** the complete initial payload for two fresh maps kept outside the selected hand and offhand. The official server used successive IDs, a player marker with signed coordinates and a four-bit rotation, and a complete zero-filled color patch. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the creator's initial inventory-tick emission using the map's center and the player's current position and heading. Active maps need the terrain path, which remains open along with later patches, markers and viewer tracking.
+- **Pinned** both full packet bodies in `TestInitialMapDataWireParity`. The existing `TestCartographyParity` and `TestMapExtendingParity` passed against both servers in the same run. The 256-packet inventory now has 81 checked, 146 partial and 29 open rows.
+
+## Slice — 26.2 game-event debug stream (2026-12-06)
+
+- **Measured** Debug Event after block destruction reached a nearby sculk listener. The official server sent the game-events subscription ID `15`, block-destruction event ID `5`, and source coordinates as three doubles. Without a nearby listener, with insufficient permissions, or after unsubscribe, the corresponding frame was absent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** game-event debug delivery to authorized 776 subscribers tracking the source chunk in the event dimension. It reuses the sensor dispatch's listener range and the existing debug subscription permission check.
+- **Pinned** the complete packet and the three silence controls in `TestDebugGameEventWireParity` against both servers. Other event sources and debug-value streams remain partial or open. The 256-packet inventory now has 81 checked, 147 partial and 28 open rows.
+
+## Slice — pick-block inventory receipt (2026-12-06)
+
+- **Measured** the archived native replay reaching `/data get` before receiving a picked stack. The revised capture observed the destination inventory slot and its new stack before querying the selected item.
+- **Implemented** a Play readiness gate, a decoded inventory update before each query, and exact chat markers for the command receipts.
+- **Pinned** all three original pick cases in `TestPickBlockInventoryParity` against both servers in 18 seconds. Creative creation, survival transfer of the 17-stack and selection past a named stack retained their expected counts and hotbar slots.
+
+## Slice — 26.2 player melee velocity delivery (2026-12-06)
+
+- **Measured** the victim receiving the expected velocity and then a zero-velocity frame on mc-go. The official 26.2 server sent one immediate melee velocity frame to the victim and cleared the pending hurt mark. Its attacker stream separately showed ordinary vertical tracking motion and no horizontal melee impulse. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the direct victim receipt for protocol 776 and cleared the tracker mark after composing velocity. The replay now confirms each teleport before reporting grounded movement and counts the victim's frames through the attack window.
+- **Pinned** the plain and sprint player and pig strikes in `TestKnockbackParity` against both servers. `TestDamageKnockbackParity`, `TestPlayerArmorKnockbackParity` and the focused Go tests for motion packets and canonical knockback resistance passed. Other motion sources remain partial.
+
+## Slice — debug timing sample cadence (2026-12-06)
+
+- **Measured** the archived two-second window missing its count under load. An instrumented replay observed 19 timing samples across 19 elapsed server ticks.
+- **Implemented** cadence assertions between periodic Update Time frames after subscription, with exact four-duration payloads and sample kind on each frame.
+- **Pinned** one sample per elapsed tick across two intervals and silence before subscription in `TestDebugSampleParity` against both servers.
+
+## Verification — resumed native protocol sweep (2026-12-06)
+
+The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing tests, eight failures, and `TestScoreboardLateJoinParity` interrupted. The eight failed cases passed in targeted replays after the fixes recorded above. A new immutable `7b2ecac` run picked up the 59 tests that had no recorded outcome, including the interrupted test, in batches of up to 18.
+
+## Slice — 26.2 hive debug values (2026-12-06)
+
+- **Measured** the official server sending a hive snapshot on subscription and subsequent changes to occupant count, honey level and smoke exposure. Removal sent an absent value at the same signed position. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** initial and changed values for hives in streamed chunks. Hives placed without occupants now retain the block entity identity needed to publish their values.
+- **Pinned** the complete packet bodies in `TestDebugHiveValueWireParity` against both servers. `TestDebugGameEventWireParity` and `TestBeeReleaseParity` passed in the same run. The 256-packet inventory now has 81 checked, 148 partial and 27 open rows.
+
+## Slice — 26.2 bee entity debug values (2026-12-06)
+
+- **Measured** the bee subscription on an already tracked NoAI bee with signed hive and flower positions. The server sent both optional positions, zero travel ticks and an empty hive blacklist. Removing the flower position through `/data` produced a changed snapshot with the flower absent. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** initial and changed snapshots for tracked bees with AI disabled. Entity save edits now reload the two positions so removing either field is visible on the wire. Live AI travel state, blacklists and other entity sources remain open.
+- **Pinned** both complete packet bodies in `TestDebugBeeValueWireParity` against both servers. `TestBeeNestDestroyedParity` passed in the same run. The 256-packet inventory now has 81 checked, 149 partial and 26 open rows.
+
+## Slice — structure editor placement receipt (2026-12-06)
+
+- **Measured** the resumed native sweep missing the author assertion after using the structure block item. The original fixture queued a teleport immediately before placement and checked the NBT before observing a block update.
+- **Implemented** an early confirmed teleport, an explicit clear target, a selected-item assertion and a Block Update receipt for the new structure block before querying its author.
+- **Pinned** the revised placement and existing editor assertions in `TestStructureBlockEditorParity` against both servers.
+
+## Slice — tick command reply capture (2026-12-06)
+
+- **Measured** identical tick packet sequences and tick-command replies in the resumed sweep. One join announcement reached a different peer during setup and entered the command reply comparison.
+- **Implemented** exclusion of the player-join component from the two reply sequences. Tick-state, tick-step, direct command responses and operator echoes retain their ordered comparisons.
+- **Pinned** the revised `TestTickingStateParity` against both servers. Both stops interrupted the 4,000-tick request.
+
+## Verification — resumed native protocol sweep outcomes (2026-12-06)
+
+The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes and two failures, `TestStructureBlockEditorParity` and `TestTickingStateParity`. Both passed in the focused replays above after the fixture changes. All 193 tests selected for the original sweep now have a passing result across the archived runs and focused replays. The latest full default `go test -p 1 -count=1 -timeout 30m ./...` result was green for `3c9e0d4`. A full default run of `4eaa585` is in progress.
+
+## Slice — 26.2 live view and simulation distances (2026-12-06)
+
+- **Measured** the official server's live view and simulation distance updates using its loopback management socket. Two connected clients received one VarInt each for both changes to each setting. A later join received the new values in Join Game. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** live setters for server embeddings. The setters update the values used for chunk and simulation scheduling and synchronize connected 26.2 clients. The view setter requests a new chunk window when the player's effective radius changes.
+- **Pinned** packet IDs, entire payloads, both recipients, and the initial and late join values in `TestLiveDistanceWireParity` against both servers. Runtime chunk-window contents after a server-initiated distance change remain to be measured. The 256-packet inventory now has 81 checked, 151 partial and 24 open rows.
+
+## Slice — chunk window delivery receipt (2026-12-06)
+
+- **Measured** a concurrent replay sampling the view-distance-eight client after six seconds, while mc-go had only delivered its initial 49 columns. An isolated receipt-based replay collected all 329 columns on both servers.
+- **Implemented** bounded waits for the expected streamed columns followed by an observation interval for extra columns. The fixture now counts every distance update packet, including a frame with a zero or malformed body.
+- **Pinned** the existing exact coordinate sets and the absence of separate server distance updates after Client Information in `TestChunkWindowParity` against both servers.
+
+## Measurement — 26.2 raid chunk debug snapshots (2026-12-06)
+
+The official server sends Debug Chunk Value `0x1b` for tracked chunks immediately after raid subscription `11`, even when the chunk has no active raid. A flat-world probe observed complete bodies `00000001000000010b0100`, `ffffffff000000000b0100`, `fffffffeffffffff0b0100`, `00000002fffffffd0b0100`, `00000000000000010b0100` and `fffffffffffffffe0b0100`. The payload carries the packed chunk position with signed Z in the high 32 bits and signed X in the low 32 bits, a VarInt subscription ID, a present flag and a zero-length raid center list.
+
+## Slice — 26.2 raid chunk debug values (2026-12-06)
+
+- **Measured** the official server sending an empty list for tracked chunk `(-1, 0)`, a list with the raid center at `(-6, -60, 5)` after Raid Omen expired, and an empty list after changing difficulty to peaceful. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** initial raid snapshots and changes for authorized subscribers tracking streamed chunks. Each snapshot carries the packed chunk position and the current packed block positions of the raid centers.
+- **Pinned** all three complete packet bodies in `TestDebugRaidChunkWireParity` against both servers. The bee and hive debug comparisons passed with the shared chunk tracking predicate. Structure debug sources remain open. The 256-packet inventory now has 81 checked, 152 partial and 23 open rows.
+
+## Verification — post-debug default Go suite (2026-12-06)
+
+The immutable `4eaa585` and `56c8bf1` runs of `go test -p 1 -count=1 -timeout 30m ./...` both passed, including their default `tests/blackbox` package runs in 182 and 143 seconds respectively.
+
+## Slice — 26.2 resource pack removal in Configuration and Play (2026-12-06)
+
+- **Measured** the official server's development command sending `010123456789abcdef8123456789abcdef` to a Configuration connection with packet ID `0x08` and to a Play connection with ID `0x50`. The official codec also accepts an absent UUID. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a host pack-removal operation for one UUID or all packs. Configuration delivery shares a queue gate with Finish Configuration so the removal cannot enter the outbound queue after Finish.
+- **Pinned** the selected UUID and both phase IDs in `TestResourcePackPopWireParity` against both servers. The mc-go leg also verifies clear-all and delivery around Finish. Existing resource-pack and reconfiguration comparisons passed. The 256-packet inventory now has 81 checked, 154 partial and 21 open rows.
+
+## Slice — 26.2 Configuration dialogs (2026-12-06)
+
+- **Measured** the official server sending Config Show Dialog `0x12` with a direct, unnamed NBT compound for both an inline notice and the registered Quick Actions dialog. The inline literal notice body was `0a0800057469746c65000d436f6e666967206e6f746963650800047479706500106d696e6563726166743a6e6f7469636500`. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a host operation that sends one complete NBT dialog to a named connecting client during initial Configuration. It validates NBT framing and uses the same outbound gate as resource pack removal.
+- **Pinned** fully decoded notice payloads for literal and styled titles in `TestConfigurationDialogWireParity` against both servers. The mc-go leg also rejects trailing data and requests after Finish Configuration. Configuration Clear Dialog remains open. The 256-packet inventory now has 81 checked, 155 partial and 20 open rows.
+
+## Verification — protocol 776 client smoke at ecb921f (2026-12-06)
+
+- The unmodified client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the immutable build in offline mode with compression threshold zero. The trace recorded Login Success, the Known Packs exchange, 29 core registry frames, both Finish Configuration packets, Play Login, 49 chunk columns, batch acknowledgements, Player Loaded, movement and four complete Play keepalive exchanges. The 100-second launcher limit ended the connection after 79 seconds in Play. The last relay event was a TCP reset at shutdown.
+- The packet ID and inventory tests and `go vet ./...` passed on the current source. Both servers passed the seven declared portable scenarios and `TestDialogPacketsParity`. The full default Go suite for `d380b9d` passed.
+
+## Measurement — experimental 26.2 minecart steps (2026-12-06)
+
+The official server advertised `minecraft:minecart_improvements` alongside `minecraft:vanilla` with the built-in experimental pack enabled, then emitted `move_minecart_along_track` `0x37` for a powered-rail minecart. Three captured bodies contained one, five and four steps. The first frame had position `(4.5, -60, 2.5)`, velocity `(0.25, 0, 0)`, zero rotation bytes and weight `1.0`. The measured layout is a VarInt entity ID, a VarInt count, and steps with three position doubles, three velocity doubles, two rotation bytes and a float weight. The feature and step stream remain open in mc-go.
+
+## Slice — independent experimental minecart decoding (2026-12-06)
+
+- **Measured** feature negotiation and the complete movement bodies above on the official server.
+- **Implemented** a portable decoder for the 26.2 movement body. It checks the count against the available complete steps and requires full body consumption.
+- **Pinned** the captured initial frame and malformed body controls in `TestDecodeOfficialMinecartMovement`. `TestNativeExperimentalMinecartSteps` passed against the official 26.2 server and decoded multiple ordered steps for the same powered-rail cart. The mc-go feature and send path remain open.
+
+## Slice — 26.2 low-disk warning (2026-12-06)
+
+- **Measured** the official server's warning method sending an empty Play `0x32` packet to a level-3 operator. A level-2 operator and a guest received no warning before their command receipts. The fixture invoked the warning on the official server via a loopback debugger. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the empty packet and operator-level filter. Native saves on Linux and macOS check the world's available filesystem space after writing and publish the warning below the official 64 MiB threshold.
+- **Pinned** the wire body and recipients in `TestLowDiskWarningWireParity` against both servers, notification once per completed save in `TestNativeSaveReportsLowDiskSpaceOnce`, and native save/restart regressions. The filesystem trigger was checked through the saved result without exhausting disk space. The 256-packet inventory now has 81 checked, 156 partial and 19 open rows.
+
+## Slice — 26.2 Configuration dialog dismissal (2026-12-06)
+
+- **Measured** the official server sending an empty `0x11` packet to a Configuration connection after displaying a notice. A loopback debugger invoked the official send path using its Clear Dialog packet instance. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a targeted Configuration dialog dismissal operation that shares the queue gate with Finish Configuration.
+- **Pinned** the empty body and ordering after Show Dialog in `TestConfigurationDialogWireParity` against both servers. The mc-go leg rejects dismissal after Finish and still enters Play. The existing Play dialog and low-disk warning replays passed. The 256-packet inventory now has 82 checked, 156 partial and 18 open rows.
+
+## Slice — 26.2 client cookie storage (2026-12-06)
+
+- **Measured** the official server's Store Cookie packet serialization through its loopback test debugger. Configuration used `0x0a` and Play used `0x78`. The body for `example:probe` and bytes `00017fff` was `0d6578616d706c653a70726f62650400017fff` in both phases.
+- **Implemented** the targeted `StoreClientCookie` operation. It normalizes the key, bounds the value to 5,120 bytes, and selects the correct packet ID before queueing. Configuration delivery shares the Finish gate with resource pack removal.
+- **Pinned** both full packet bodies in `TestStoreCookieWireParity` against the official server and mc-go for an empty value, binary data, and a 5,120-byte value. The mc-go leg rejects oversized values, malformed keys and delivery after Finish. Resource pack removal also passed against both servers. The 256-packet inventory now has 84 checked, 156 partial and 16 open rows.
+
+## Verification — post-warning default Go suite (2026-12-06)
+
+The immutable `b5d9df6` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.
+
+## Slice — 26.2 outbound Ping in Configuration and Play (2026-12-06)
+
+- **Measured** the official server delivering the signed 32-bit token `81abf012` under `0x05` in Configuration and `0x3d` in Play. Both connections accepted the echoed Pong and continued in their respective phases. The loopback debugger invoked the official packet send path. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a host Ping operation that selects the packet ID for the client's current phase and uses the existing Finish Configuration gate.
+- **Pinned** both exact bodies, Pong receipt and continued admission or command processing in `TestClientPingWireParity` against both servers. Existing Pong and Store Cookie comparisons passed in the same run. The 256-packet inventory now has 86 checked, 156 partial and 14 open rows.
+
+## Slice — 26.2 Cookie Request exchanges (2026-12-06)
+
+- **Measured** the official server serializing Cookie Request as Login `0x05`, Configuration `0x00`, and Play `0x15`. All three bodies for `example:resume` were `0e6578616d706c653a726573756d65`. The loopback debugger invoked the native packet send path and held the Login connection at Encryption Request while its outbound serializer was still in Login. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the opt-in Login query before Login Success and a targeted host request in initial Configuration and Play. The matching response resolves one pending request by key. A canceled caller leaves its key reserved through the late reply or the end of the phase. Configuration permits replies to earlier queries until Finish is acknowledged.
+- **Pinned** the exact outbound payloads in `TestLoginCookieRequestWireParity` and `TestClientCookieRequestWireParity`. Scripted mc-go peers cover present and absent values, invalid replies, phase transitions, and cancellation. The native send fixture covers outbound serialization. Unsolicited-reply and reconfiguration regressions passed separately. The 256-packet inventory now has 89 checked, 156 partial and 11 open rows.
+
+## Verification — post-storage default Go suite (2026-12-06)
+
+The immutable `93c9881` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.
+
+## Verification — post-cookie portable 26.2 conformance (2026-12-06)
+
+The immutable `4df849f` archive passed all eight declared protocol 776 portable scenarios against mc-go and the official server, comprising the seven status, login, configuration and framing checks and the 49-chunk Play window. The Cookie Request, unsolicited Cookie Response, and reconfiguration round-trip regressions passed in the same archive.
+
+## Slice — 26.2 Custom Report Details (2026-12-06)
+
+- **Measured** the official server serializing `Region=north` and `Shard=é🌎` as `0206526567696f6e056e6f72746805536861726406c3a9f09f8c8e` in Configuration `0x0f` and Play `0x88`. The fixture used the official packet serializer through its loopback debugger. The official codec bounds the map at 32 entries, keys at 128 UTF-16 units, and values at 4,096 UTF-16 units.
+- **Implemented** `SendClientReportDetails` with the measured bounds, deterministic entry order, empty-map clearing, and the existing Configuration Finish gate.
+- **Pinned** both exact bodies in `TestClientReportDetailsWireParity` against the official server and mc-go. The mc-go leg also checks invalid keys, values and counts, clearing and refusal after Finish. Configuration Server Links and Ping passed in the same run. The 256-packet inventory now has 91 checked, 156 partial and 9 open rows.
+
+## Verification — stock 26.2 Cookie Request (2026-12-06)
+
+An unmodified client bundle with SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined a `4df849f` server with smoke-specific host callbacks and compression threshold zero. The client returned an absent Login cookie before Login Success. After Player Loaded, the server delivered a Store Cookie packet and requested the same key. The client returned `000180ff` in Play and displayed the `/list` and `/say` replies. Two Play keepalive exchanges completed before the launcher's intentional time limit closed the connection.
+
+## Slice — 26.2 Configuration Transfer (2026-12-06)
+
+- **Measured** the official server serializing `127.0.0.1` and port `26001` as body `093132372e302e302e3191cb01` in Configuration `0x0b`. The loopback debugger invoked the native send path while the client was negotiating Known Packs.
+- **Implemented** `TransferClient` for initial Configuration and Play. The operation uses the existing Transfer command's host and port body and the Configuration Finish gate.
+- **Pinned** the complete body in `TestConfigurationTransferWireParity` on both servers, plus invalid ports and refusal after Finish on mc-go. `TestPlayTransferWireParity` and `TestTransferHandshakeParity` passed in the same run. The 256-packet inventory now has 92 checked, 156 partial and 8 open rows.
+- **Verified** an unmodified 26.2 client transferring from Configuration between two loopback mc-go instances at compression threshold zero. The client used handshake intent `3`, completed the destination's Login and Configuration, loaded terrain, and answered four Keep Alives before the launcher's time limit.
+
+## Slice — 26.2 tab list and custom chat completions (2026-12-06)
+
+- **Measured** the official server sending two consecutive unnamed NBT text components in Play Tab List `0x7a`. `Server` and `Status 🌎` produced `08000653657276657208000d53746174757320eda0bcedbc8e`. Custom Chat Completions `0x17` sent actions `0`, `1`, and `2` for add, remove, and set. All three used `0205616c70686102ceb2` for the two entries `alpha` and `β`.
+- **Implemented** Play delivery for both packets, using the existing modified UTF-8 NBT codec for tab-list components and the protocol UTF-8 string codec for completion entries.
+- **Pinned** the exact tab-list and three completion bodies in `TestClientChatUIWireParity` against both servers. The mc-go leg verifies clearing both features, and both peers continue to process commands afterward. The 256-packet inventory now has 94 checked, 156 partial and 6 open rows.
+
+## Verification — post-cookie default Go suite (2026-12-06)
+
+The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...`. The Custom Report Details snapshot passed `go vet -p 1 ./...` and the tagged Blackbox test build.
+
+## Slice — 26.2 live Server Links (2026-12-06)
+
+- **Measured** identical native list bodies in Configuration `0x10` and Play `0x89` with a built-in Support link followed by the custom label `Docs🌎`. The body preserves list order, writes a type discriminator before each label, and uses modified UTF-8 for the NBT label and UTF-8 for the URLs.
+- **Implemented** `SetClientServerLinks` for both phases with built-in and custom link types, URL validation, and empty-list clearing. Transfer hosts and chat completions now also encode valid Java strings whose UTF-8 size exceeds 32,767 bytes while their UTF-16 length stays within the codec limit.
+- **Pinned** both full Server Links bodies, clearing, invalid inputs and the Finish boundary in `TestClientServerLinksWireParity`. The Configuration Server Links, tab-list, chat-completion and Configuration Transfer regressions passed, including 36,000-byte multibyte strings. The 256-packet inventory now has 95 checked, 156 partial and 5 open rows.
+
+## Slice — 26.2 Login Custom Query (2026-12-06)
+
+- **Measured** Login `0x04` for transaction `300` and channel `example:probe` as `ac020d6578616d706c653a70726f6265` on the official server. The native request codec appends an opaque payload, and the native response decoder consumes up to 1 MiB of bytes after the transaction ID.
+- **Implemented** opt-in ordered plugin transactions before Login Success. Each reply must match the live transaction ID and delivers its exact opaque bytes. Earlier unsolicited-response rejection uses the same transaction ID and payload bound validation.
+- **Pinned** the native request and scripted transaction sequence in `TestLoginCustomQueryWireParity`. The mc-go leg covers empty and nonempty responses, wrong and truncated transaction IDs, threshold-zero compression and Configuration entry. Login Cookie Request and the full known-Login-packet state comparison passed. The 256-packet inventory now has 96 checked, 156 partial and 4 open rows.
+
+## Slice — 26.2 client chat and plugin messages (2026-12-06)
+
+- **Measured** the official server sending empty Reset Chat in Configuration `0x06`, brand and opaque-channel Custom Payload in Play `0x18`, and Delete Chat in Play `0x1f`. Delete Chat used a zero byte followed by the complete 256-byte signature or a one-based cache reference. The native cache-slot-three fixture emitted `04`.
+- **Implemented** Reset Chat before Finish in initial Configuration or an explicit reconfiguration, Custom Payload for both phases, and Delete Chat using the recipient's existing signature cache.
+- **Pinned** the native packets and mc-go exchanges in `TestClientChatAndPayloadWireParity`, including binary plugin bytes, the reconfiguration reset before Finish and continued Play admission. The reconfiguration round-trip and signed chat relay regressions passed. The 256-packet inventory now has 99 checked, 156 partial and 1 open row.
+
+## Slice — 26.2 experimental minecart track movement (2026-12-06)
+
+- **Measured** the official server advertising `minecraft:minecart_improvements` and sending Play `0x37` with the entity ID and ordered weighted steps. Each step carries absolute position and velocity as six doubles, packed yaw and pitch, and a float weight.
+- **Implemented** feature negotiation and batched track packets built from the cart simulation. The tracking interval groups moving samples for 26.2 clients. A 26.1 viewer receives the ordinary position and motion packets for the same cart.
+- **Pinned** the negotiated flags, complete step bodies and moving track sequence in `TestExperimentalMinecartStepsWireParity` on both servers, including the 26.1 viewer on mc-go. The default minecart roll and rail comparisons passed. All 256 packet rows now have direct or partial wire evidence, with 100 checked and 156 partial.
+
+## Verification — post-query default suite and stock minecart trace (2026-12-06)
+
+The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...`. An unmodified 26.2 client with bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` negotiated the experimental feature on the `99d6127` server code, joined and loaded terrain, received 14 multi-step movement packets, and answered five Keep Alives before the launcher ended the session.
+
+## Slice — 26.2 live resource-pack lifecycle (2026-12-06)
+
+- **Measured** identical native resource-pack offers in Configuration `0x09` and Play `0x51`. Removing all packs emitted the single byte `00` in Configuration `0x08` and Play `0x50`.
+- **Implemented** `PushClientResourcePack` to deliver a live offer in either phase using the existing offer codec and Configuration Finish gate.
+- **Pinned** both offer and removal bodies and all eight Play resource-pack status values in `TestClientResourcePackLifecycleWireParity`. The UUID-selected removal, initial offers, unsolicited response and required-pack refusal regressions passed. The inventory now has 104 checked and 152 partial rows.
+
+## Slice — 26.2 Player Abilities speed fields (2026-12-06)
+
+- **Measured** the official server reading flight speed `0.125` and walk speed `0.3` from native player data. Play `0x40` carried those floats on join and across creative, spectator and survival transitions. The first post-death packet carried constructor speeds `0.05` and `0.1`.
+- **Implemented** loading, saving and publishing the player's flight speed with the existing walking speed. Both return to the measured defaults on death respawn.
+- **Pinned** the complete bodies, mode flags, mc-go save output and respawn in `TestPlayerAbilitySpeedsWireParity`. The flight-toggle and player respawn attribute lifecycle comparisons passed. The inventory now has 105 checked and 151 partial rows.
+
+## Slice — 26.2 Status and Play server icons (2026-12-06)
+
+- **Measured** the official server returning unchanged 64-by-64 PNG bytes as the Status favicon data URL and the optional Play Server Data byte array. It uses the world icon when the server icon is absent and omits the icon when the selected file has invalid dimensions.
+- **Implemented** the startup icon lookup and matching optional fields in Status and Play. The status encoder uses Java's UTF-16 length limit when sending the JSON.
+- **Pinned** the exact bytes, lookup precedence, fallback and invalid dimensions in `TestServerIconWireParity` against both servers. Status, spawn-state and portable status/login/configuration/framing checks passed. The inventory now has 106 checked and 150 partial rows.
+
+## Slice — 26.2 Player Info profile and hat fields (2026-12-06)
+
+- **Measured** the official server emitting the survival mode and current hat bit in the initial `0xff` Player Info row. An authenticated fixture emitted both unsigned and signed profile properties. Toggling the hat through Client Information broadcast a `0x80` action with the player's UUID and new boolean to the player and an observer.
+- **Implemented** complete profile property encoding shared with Login Success, current mode and hat in new rows, and the live hat action when the settings bit changes.
+- **Pinned** the complete initial and live bodies in `TestPlayerInfoProfileAndHatWireParity` on both servers. Game-mode, secure-profile, login-state, spawn-state and presence regression tests passed. Player Info remains partial for live list presentation actions.
+
+## Verification — post-resource-pack default Go suite (2026-12-06)
+
+The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the experimental minecart and resource-pack server changes.
+
+## Slice — 26.2 title packet bodies (2026-12-06)
+
+- **Measured** the official clear and reset booleans, the three big-endian animation times, and unnamed NBT components for title, subtitle and action bar text.
+- **Pinned** complete bodies in `TestTitlePacketShapesWireParity` on both servers. The fixture exercised supplementary Unicode text, styled components, and animation times spanning several integer widths. The existing tellraw and title command comparison passed. The inventory now has 111 checked and 145 partial rows.
+
+## Slice — 26.2 scoreboard format bodies (2026-12-06)
+
+- **Measured and pinned** complete Set Objective and Set Score packets carrying absent, blank, fixed, and styled number formats in `TestScoreboardFormatsWireParity` against both servers. Set Score coverage includes negative values and adding and clearing its optional display name.
+- **Verified** late-join scoreboard snapshots in the same run. The inventory now has 113 checked and 143 partial rows.
+
+## Slice — sheep shearing packet receipt (2026-12-06)
+
+- **Measured** the first `cd9e5df` corpus batch receiving the shearing sound on both connections while the later wool state query missed on mc-go.
+- **Pinned** the spawned item entity and its exact red-wool slot in `TestAnimalInteractParity`. The focused replay passed against the official server and mc-go, with the sound and wool captured together before either client could collect the drop.
+
+## Verification — 26.2 combat lifecycle packet bodies (2026-12-06)
+
+The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWireParity` and `TestCombatDeathWireParity`. The captures prove the empty victim-only Combat Enter body, the elapsed-tick Combat End VarInt on timeout and death, and the Combat Kill entity ID and NBT component with death messages enabled and disabled. They also prove the ordering of the three packets on a lethal hit. The inventory now marks the three combat lifecycle packets as checked.
+
+## Slice — 26.2 health and experience packet bodies (2026-12-06)
+
+- **Measured** exact official progress, level and total experience fields after adding or setting points and setting levels. The health capture carried health 17, food 20 and the separately changed saturation 9.
+- **Pinned** the exact bodies with `TestPlayerVitalsWireParity` against both servers. Existing furnace, death and respawn evidence remains linked. The inventory now has 118 checked and 138 partial rows.
+
+## Slice — 26.2 Player Info presentation actions (2026-12-06)
+
+- **Measured** the official action mask `0x68` for list membership, display name and order. The set packet carried an unnamed NBT string with a supplementary Unicode character. The reset carried listed true, an absent display name and order zero.
+- **Implemented** `SetPlayerListPresentation` for live updates and late-join rows. Large snapshots split into valid frames while preserving row order.
+- **Pinned** exact set and reset bodies in `TestPlayerListPresentationWireParity` against both servers, including self, observer and late-join delivery on mc-go. The same run validated split snapshots and oversized display rejection. The inventory now has 119 checked and 137 partial rows.
+
+## Verification — 26.2 Tag Query response forms (2026-12-06)
+
+`TestBlockTagQueryParity` and `TestEntityTagQueryParity` passed on the official 26.2 server and the immutable `cd9e5df` archive. The inventory now links both request families to the shared clientbound response. It records signed transaction IDs, empty tag responses, complete unnamed NBT and permission controls. The inventory has 120 checked and 136 partial rows.
+
+## Slice — 26.2 Swing packet repeat timing (2026-12-06)
+
+- **Measured** the official server emitting main-hand animation immediately, suppressing an early off-hand swing under Mining Fatigue and emitting the off-hand animation after the player ticks crossed the repeat threshold.
+- **Implemented** effect-adjusted Play Swing timing and delivery to the player entity's trackers. The animation clock advances on player entity ticks and resets on respawn.
+- **Pinned** `TestSwingRepeatWireParity`, `TestSwingAnimationWireParity` and `TestPlayControlFramingParity` against both servers. The inventory leaves custom item swing durations and other animation actions partial.
+
+## Verification — default Go suite after Player Info profile and hat (2026-12-06)
+
+The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.
+
+## Slice — 26.2 inventory map marker updates (2026-12-06)
+
+- **Measured** the official server sending decoration-only updates for an unselected map. Moving the player changes the signed coordinates and rotation, crossing the map edge selects the off-map marker, and leaving the tracking range sends a present empty decoration list. Returning restores the player marker.
+- **Implemented** per-session decoration state and paced updates for freshly created unselected maps, preserving the existing full blank initial color patch.
+- **Pinned** `TestInventoryMapMarkerWireParity`, `TestInitialMapDataWireParity` and `TestCartographyParity` against both servers. Held-map color updates remain partial.
+
+## Slice — 26.2 Command Suggestion framing and tooltip bodies (2026-12-06)
+
+- **Measured** official acceptance at 32,500 UTF-16 code units with a supplementary-character request and decoder disconnects for oversize, truncation and trailing bytes. Empty suggestions carry a zero range. The message and teleport selector responses carry six optional translated NBT tooltips.
+- **Implemented** the request bound and exact body consumption, UTF-16 replacement ranges, empty response framing and the measured selector tooltips.
+- **Pinned** `TestCommandSuggestionWireParity`, `TestCommandSuggestionsShape`, `TestTimeRootPermissionsParity` and `TestTimeSuggestionsParity` on both servers. Additional command completion contexts and the full Brigadier tree remain partial.
+
+## Slice — chunk throttle collection and pacing checks (2026-12-06)
+
+- **Measured** the same opening sizes and ten acknowledgement-funded batches in both endpoints. Concurrent replays also observed a cold opening past two seconds and scheduling delays accumulating across the slow stream.
+- **Pinned** the opening receipt before starting the no-acknowledgement observation, exact batch sizes and counts, and spacing and mean pace within the acknowledgement-funded batches. Both `TestChunkThrottleParity` and `TestChunkThrottleStaysBlocked` passed in an isolated official-server replay.
+
+## Slice — crafter phase receipts (2026-12-06)
+
+- **Measured** a corpus replay in which the full insert's block update reached the next capture phase on mc-go. The affected test used elapsed quiet time as the boundary between craft and redstone release.
+- **Pinned** the chest's actual crafter item, the completed crafting state and the release of the trigger before the next rising edge. `TestCrafterWireParity` then passed on both servers, with the existing block updates, the silent insertion and the failed-craft event still checked. `TestMapExtendingParity` also passed on the `d1976e4` map checkpoint.
+
+## Verification — stock 26.2 Player Info presentation (2026-12-06)
+
+The unmodified client bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` completed compressed Login and Configuration and loaded terrain on `994a2f3`. A test-only launcher invoked the new presentation method and captured two `0x68` updates for change and restore. The client displayed the `/list` and `/say` replies and answered two Keep Alives. The TCP relay recorded a connection reset when the launcher time limit ended the client process.
+
+## Verification — standalone 26.2 endpoint profile (2026-12-06)
+
+The standalone `mc-conformance` binary passed all eight scenarios against a separately launched `d1976e4` executable at compression threshold zero. It covered Status and Ping, offline identity, Configuration through Play admission, the complete 49-column Play window, and all three rejection scenarios. The window parser checks the empty Chunk Batch Start body, prohibits nesting, and requires the finish count after the chunk frames. Both the mc-go and official-server Play-window tests are linked in the inventory. It now has 121 checked and 135 partial rows.
+
+## Slice — 26.2 item swing animation components (2026-12-06)
+
+- **Measured** the official component ID `0x28`, animation ordinal and duration VarInts. The capture includes a 132-tick stab, a one-tick animation, an explicit removal and omission of a patch that equals the item prototype.
+- **Implemented** swing components in creative slot ingress, outbound slots, item commands and saved data. Play Swing uses the previous swinging hand's current item duration when deciding whether to repeat.
+- **Pinned** exact slot bodies and the item-defined repeat threshold in `TestItemSwingAnimationWireParity` and `TestItemSwingRepeatWireParity` on both servers. The effect-adjusted regression and both Java profiles' creative and save round trips passed. The inventory now has 122 checked and 134 partial rows.
+
+## Verification — default Go suite after map marker and swing timing changes (2026-12-06)
+
+The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.
+
+## Slice — tracked entity spawn after column receipt (2026-12-06)
+
+- **Measured** a cold corpus replay in which `TestEntityTrackingParity` saw no armor stand spawn within its original observation window.
+- **Pinned** Play readiness and the exact home column before the summon. The focused replay passed on both servers for the first spawn, same-column movement, tracking exit and fresh pairing on return.
+
+## Slice — 26.2 periodic world-age sync cadence (2026-12-06)
+
+- **Measured** the official server advancing the clockless Set Time packet by exactly 20 world ticks at both 10 and 40 ticks per second. The previous mc-go scheduler ran every wall second and emitted different ages at both rates.
+- **Implemented** default 26.2 world-age sync on server ticks, including frozen ticks, and preserved the explicit embedding interval.
+- **Pinned** exact age deltas and constant frozen age in `TestPeriodicTimeAcrossRatesParity` on both servers. The default-rate periodic and explicit time-set packet tests also passed.
+
+## Slice — 26.2 chunk credits during a frozen game (2026-12-06)
+
+- **Measured** a single frozen-world acknowledgement producing ten one-column batches on the official 26.2 server. The previous mc-go scheduler sent the first batch and kept the other nine pending until the game tick resumed.
+- **Implemented** spending outstanding 26.2 chunk credits on connection ticks during a freeze.
+- **Pinned** exact opening and funded batch bodies and silence after the ten credits in `TestChunkThrottleWhileFrozenParity`. Both servers passed, along with `TestChunkThrottleStaysBlocked` for a client that never acknowledges.
+
+## Slice — firework boost capture after Play readiness (2026-12-06)
+
+- **Measured** a corpus replay missing the boost spawn, launch sound, use statistic and attached damage on mc-go.
+- **Pinned** the same assertions after both clients complete the Play readiness exchange. Command predicates now wait for an exact chat receipt. `TestFireworkBoostParity` passed against the official server and mc-go.
+
+## Slice — Java network string UTF-8 replacement (2026-12-06)
+
+- **Measured** the official decoder replacing a truncated sequence or an encoded surrogate with one replacement character, and replacing disallowed lead and continuation bytes individually. A literal NUL still caused the illegal-characters disconnect on the chat command path.
+- **Implemented** the measured replacement behavior before checking Java string length in UTF-16 code units.
+- **Pinned** representative malformed sequences, supplementary Unicode and NUL handling in `TestJavaUTF8CommandWireParity` on both servers. Existing signed and unsigned chat command and Chat Message framing tests passed too.
+
+## Slice — terrain grace and inventory advancement receipts (2026-12-06)
+
+- **Measured** a corpus replay where the fixed wall-clock wait had not established the terrain grace result on mc-go. The inventory replay ended without either Give reply or the expected advancement packets.
+- **Pinned** the terrain grace against the age reported by Set Time, then waited for the sign editor after one use. The inventory fixture now completes Play readiness and waits for both Give replies and the two advancement criteria before comparing the captured definitions and progress.
+- **Verified** `TestInteractionGateParity` and `TestInventoryAdvancementParity` against the official server and mc-go.
+
+## Slice — chest reopen and stale click receipts (2026-12-06)
+
+- **Measured** the official server sending Container Close for the reopened chest before the scripted stale click arrived. The original assertion only inferred the resync from a change in the menu state ID.
+- **Pinned** the actor's standing position before each reopen and required an actual complete 63-slot chest snapshot after the stale click. `TestContainerClickParity` passed on both servers with the clone, occupied-slot ordering and full-inventory close assertions intact.
+
+## Slice — 26.2 world-clock command tree (2026-12-06)
+
+- **Measured** the official Commands graph at all five permission levels. The operator's `time` subtree carries relative child relationships, a signed minimum for Add, bounded Float rates, world-clock and timeline registry arguments, and suggestion provider identifiers. The subtree is absent at permission levels 0 and 1.
+- **Implemented** the full `time` subtree in the protocol 776 Commands packet.
+- **Pinned** the native subtree and nonoperator omission in `TestTimeCommandTreeWireParity`. The signed emote and time permission regressions also passed. Other administrative subtrees remain partial.
+
+## Slice — complete 26.2 nonoperator command graph (2026-12-06)
+
+- **Measured** the official Commands graph at permission level zero, including all 26 nodes and their child relationships. Help, List, Random and Trigger carry different executable and argument nodes.
+- **Implemented** the nonoperator branches with exact parser and suggestion metadata.
+- **Pinned** the entire 26-node nonoperator graph in `TestOrdinaryCommandTreeWireParity` on both servers, normalizing root order. The time subtree, signed emote and time permission comparisons also passed on the same source snapshot.
+
+## Slice — sign replay chunk and block entity receipts (2026-12-06)
+
+- **Measured** the earlier comparison missing the first sign block entity update on mc-go. The fixture recorded its comparison watermark after sending SetBlock.
+- **Pinned** the actor and observer's Play readiness and sign chunk columns before the first command, then took the watermark before SetBlock and waited for the block entity packet. `TestSignInteractionParity` and `TestInteractionGateParity` passed against both servers.
+
+## Slice — stock 26.2 command exchange and lifecycle replay (2026-12-06)
+
+- **Verified** the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) through Login, Configuration and compressed Play against an executable built from `0b1f58c`, with compression threshold zero. The wire trace captured Commands, Player Loaded and a Keep Alive response.
+- **Pinned** the client's rendered `/list` and `/time query gametime` results and player chat from `/say time tree smoke`. The client reported no packet decode or handling errors.
+- **Verified** `TestLoginCookieRequestWireParity`, `TestClientCookieRequestWireParity` and `TestServerReconfigurationRoundTripParity` on the same server source against the official reference.
+
+## Slice — 26.2 operator inventory and teleport command trees (2026-12-06)
+
+- **Measured** the official operator branches for Clear, Default Gamemode, Difficulty, Gamemode, Give, Kill, Summon and Teleport. The `tp` node redirects to the Teleport root.
+- **Implemented** those branches with their typed arguments, numeric bounds, restriction flags, summon registry metadata and the redirect.
+- **Pinned** the normalized subtrees in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Time subtree and signed emote cases also passed on the same source snapshot.
+
+## Slice — 26.2 world administration command trees (2026-12-06)
+
+- **Measured** the official Set World Spawn, Spawnpoint, Tick, Title, Weather and World Border branches. The graph carries nested rotation and position arguments, tick suggestion providers, time-duration bounds and numeric ranges.
+- **Implemented** those six protocol 776 branches using the measured types, modifiers and executable nodes.
+- **Pinned** the six branches alongside the prior operator trees in `TestOperatorCommandTreesWireParity`. The full nonoperator graph comparison passed on the same source snapshot.
+
+## Slice — 26.2 trigger command suggestions (2026-12-06)
+
+- **Measured** the official server suggesting trigger objectives enabled for the requesting player. The objective argument accepts any parsed name for the following Add and Set literal suggestions, including names with locked scores.
+- **Implemented** objective and action completions from scoreboard eligibility and the current argument, with the measured replacement ranges and empty response.
+- **Pinned** the exact response bytes in `TestTriggerSuggestionWireParity`, including exclusion of another player's objective and removal after the trigger is used. The representative command suggestion framing suite also passed on both servers.
+
+## Slice — sneaking transition receipts (2026-12-06)
+
+- **Measured** a default-suite run where the observer read the sneaking pose again while the test was waiting for standing.
+- **Pinned** both clients' Play readiness and the observer's tracked player before sending input. The test now requires each new pose on the subject and observer and accepts a repeat of the preceding pose while waiting. Eight consecutive runs of `TestSneakPosePackets` passed.
+
+## Slice — 26.2 Configuration dialog payload shapes (2026-12-06)
+
+- **Measured** the official server emitting an unnamed NBT compound for a notice with a plain message, a confirmation with two button definitions, a multi-action dialog with a compound list, and a server-links dialog with layout fields.
+- **Pinned** all four shapes in `TestConfigurationDialogWireParity` on both servers. The test consumes the entire body, checks an empty Clear packet, and exercises the Finish Configuration boundary.
+
+## Verification — package suite at the time-tree checkpoint (2026-12-06)
+
+- **Verified** an immutable export of `0b1f58c` with `go test -p 1 -count=1 -timeout 30m ./...`, `go vet -p 1 ./...`, and a blackbox-tagged test build.
+
+## Slice — inline Play dialog holders (2026-12-06)
+
+- **Measured** the official Play Show Dialog packet using a zero VarInt holder followed by one unnamed NBT dialog definition. Registry references use positive holder IDs.
+- **Implemented** `ShowPlayDialog` and `ClearPlayDialog` for embedded servers, with Play state checks and complete NBT body validation before sending.
+- **Pinned** six inline samples and the empty Clear body in `TestDirectPlayDialogWireParity` on both servers. The Configuration and registry-backed Play tests also passed.
+
+## Slice — team replay readiness receipts (2026-12-06)
+
+- **Measured** the broad replay capturing the observer's setup chat marker in the first Team command group.
+- **Pinned** Play readiness for both participants, then required one shared readiness message and exact per-command chat markers. `TestTeamCommandParity` and `TestSignedTeamMessageAndAnnouncementParity` passed on both servers.
+
+## Slice — 26.2 dialog, experience, recipe and utility command trees (2026-12-06)
+
+- **Measured** the native Dialog, Experience, Recipe, Seed, Spectate, Stop Sound, Swing and Transfer subtrees. The `xp` node redirects to Experience. The Seed root is executable and has a restriction flag without child nodes.
+- **Implemented** the eight subtrees and alias with measured selectors, holder parser types, recipe registry key, numeric bounds and sound suggestion metadata.
+- **Pinned** these branches in `TestOperatorCommandTreesWireParity`. The complete nonoperator comparison, player vitals wire comparison and inventory validation also passed.
+
+## Slice — public packet options and stock Login query (2026-12-06)
+
+- **Measured** the stock 26.2 client replying to an unknown Login Custom Query with transaction zero and a false payload flag. The server callback received the exact `00` body after the transaction ID.
+- **Implemented** public aliases for the login query, resource pack and server links option types used by the embedding API.
+- **Pinned** those options in the separate external module test. In the stock-client run based on `f1c5b85` with these aliases, the client completed Configuration, received and cleared an inline Play dialog, answered two Keep Alives, and displayed `/list` and chat replies.
+
+## Verification — 212-case native wire replay (2026-12-06)
+
+The immutable `cd9e5df` replay ran all 212 selected tests against the official 26.2 server and mc-go. It recorded 203 initial passes and nine failures. All nine passed focused replays on corrected checkpoints, including chunk pacing, the two menu workflows, entity tracking, firework boost, terrain grace, advancement tracking and team command packets. An integrated rerun of the nine cases is in progress.
+
+## Slice — Cookie Response framing across connection phases (2026-12-06)
+
+- **Measured** the official Login, Configuration and Play decoders accepting a bare key, any nonzero presence flag and up to 5,120 bytes. Truncated fields and invalid keys return a generic decoder error. A complete body with extra bytes reports the phase, packet type and extra byte count.
+- **Implemented** the measured disconnect details and kept the existing pending-request and Finish acknowledgement behavior.
+- **Pinned** the full reasons in `TestUnsolicitedCookieResponseParity` on both servers. The Login and live Cookie Request regressions also passed.
+
+## Slice — 26.2 tick command suggestions (2026-12-06)
+
+- **Measured** native Tick literal, rate, step and sprint completions. The rate suggestion remains `20` after a live rate change. Step and sprint offer fixed durations at the argument start.
+- **Implemented** those suggestions with the Tick permission gate and measured replacement ranges.
+- **Pinned** the exact responses and nonoperator omission in `TestTickSuggestionWireParity` on both servers. The general and Trigger suggestion comparisons passed on the same source snapshot.
+
+## Slice — first crafter dispense and animation receipts (2026-12-06)
+
+- **Measured** the integrated replay receiving the first completed Crafting state in the power-off capture on mc-go.
+- **Pinned** the output item spawn and completed animation before removing power, then waited for the released state before beginning the chest insertion. `TestCrafterWireParity` passed against both servers.
+
+## Slice — chunk pacing measured at batch openings (2026-12-06)
+
+- **Measured** the integrated replay matching every batch count and size while two short, high-rate sequences differed in elapsed time. The earlier fixture measured after receiving the last chunk in each batch.
+- **Pinned** cadence at Chunk Batch Start, exact batch sizes at completion, and the individual interval bound for every funded sequence. Sustained sequences also retain the tighter mean interval bound.
+- **Verified** `TestChunkThrottleParity`, `TestChunkThrottleStaysBlocked` and `TestChunkThrottleWhileFrozenParity` against both servers. The integrated replay passed its seven other cases, and the crafter correction passed separately.
+
+## Slice — rectangular map patches and named decorations (2026-12-06)
+
+- **Measured** the official server's patch-only and decoration-clear forms, plus a mixed update with signed decoration coordinates, an unnamed marker and a modified UTF-8 text label.
+- **Implemented** a shared Map Item Data encoder for inventory updates and `SendClientMapUpdate`. An absent decoration field preserves the client list and an empty list clears it. The public Go embedding test exercises the map and custom chat completion options.
+- **Pinned** the exact Map Item Data bytes in `TestMapPatchWireParity`. Initial maps, player marker movement, cartography and map extending also passed on both servers. Built-in held-map terrain sampling remains partial.
+
+## Verification — packaged endpoint and package suite (2026-12-06)
+
+- **Verified** all eight portable protocol 776 scenarios against the immutable map-slice build at compression threshold zero. The Play window contained 49 chunk columns.
+- **Verified** the full default Go test suite, vet and blackbox-tagged build on the source in `fb7de2a`.
+
+## Slice — Scoreboard and Team command trees (2026-12-06)
+
+- **Measured** the official object and score-holder arguments, score operations, display components and number formats in Scoreboard. The Team tree includes its color parser, modification literals and member suggestions.
+- **Implemented** both typed protocol 776 subtrees.
+- **Pinned** both graphs in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Scoreboard number formats and Team packet comparisons passed on the same source snapshot.
+
+## Slice — Player Loaded after respawn (2026-12-06)
+
+- **Measured** the official 26.2 server ignoring a sign interaction after Respawn and position confirmation until the client sent a fresh Player Loaded packet. The same interaction opened the editor immediately on the previous mc-go build.
+- **Implemented** a new terrain-load gate for each protocol 776 respawn, including the End credits return. The gate also blocks world interactions while the player is dead.
+- **Pinned** the sign editor packet exchange in `TestPlayerLoadedAfterRespawnWireParity`. The initial terrain gate, equipment respawn, death and End portal tests passed.
+
+## Slice — entity picks and inventory state IDs (2026-12-06)
+
+- **Measured** the official server sending Set Held Slot followed by a player-window slot update with the next state ID when a creative client picks a pig, armor stand or empty item frame. Reselecting the existing pig spawn egg sent only the slot selection.
+- **Implemented** the measured item forms and advanced the 26.2 player-window state for each changed slot sent by the pick path.
+- **Pinned** exact stack and held-slot bodies in `TestPickEntityWireParity` on both servers. Pick Block and the container-click replay passed on the same source snapshot.
+
+## Slice — nested dialog lists in Configuration and Play (2026-12-06)
+
+- **Measured** the official server encoding a dialog list's single inline child as a compound, with its layout and exit action alongside it.
+- **Pinned** the nested definition in `TestConfigurationDialogWireParity` and `TestDirectPlayDialogWireParity`. The tests exercise all five registered dialog types and both Play holder forms.
+
+## Slice — spectator camera follow and detach (2026-12-06)
+
+- **Measured** the official server sending position before camera and preserving the spectator's look direction on attachment. Duplicate and empty selections were silent. Shift, the Spectate command and target removal each returned the camera to the player at the followed pose.
+- **Implemented** active camera tracking for protocol 776, with position and tracking-window updates and a camera reset on detachment.
+- **Pinned** the ordered position and camera bodies in `TestSpectatorCameraLifecycleWireParity`. The spectator teleport and captured 775 and 776 selection regressions passed.
+
+## Slice — terrain-load grace during a freeze (2026-12-06)
+
+- **Measured** the official server opening the post-respawn interaction gate after four consecutive Set Time packets with a constant world age. A client that withheld Player Loaded could then open the sign editor.
+- **Implemented** the 26.2 terrain deadline on per-player connection ticks so a frozen world still runs down the grace.
+- **Pinned** the exact sign editor exchange in `TestPlayerLoadFrozenGraceWireParity`. The initial and post-respawn Player Loaded checks and the spectator camera replay passed together on the integrated source snapshot.
+
+## Slice — leash detachment on the wire (2026-12-06)
+
+- **Measured** the official 26.2 server sending two fixed-width integers for attachment and detachment. Both the player attaching the lead and a nearby tracking player received the same message. The detached holder was zero.
+- **Implemented** the measured detach field for protocol 776.
+- **Pinned** the source and holder bytes for both recipients in `TestLeashDetachWireParity`. Leash summon and leash death-drop replays passed alongside it.
+- **Verified** the full default Go tests, vet and the blackbox-tagged build on the source in `1b46d36`.
+
+## Slice — block prediction acknowledgement cadence (2026-12-06)
+
+- **Measured** the official server returning a single VarInt `300` when item use and block actions submitted sequences `27`, `300` and `12` together. The unrelated drop's sequence had no effect. A later lower valid sequence received a fresh acknowledgement, and a negative sequence did not suppress the next valid reply.
+- **Implemented** one pending maximum per connection tick for protocol 776 and cleared it on entry to Configuration.
+- **Pinned** the exact bodies and absence of extra replies in `TestBlockPredictionAckWireParity`. The dig, terrain gate, and invalid-hand differentials and mc-go's internal digging and placement tests passed.
+
+## Slice — recipe-book settings across reconnect and reload (2026-12-06)
+
+- **Measured** four ordered open and filtering pairs, eight false flags for a new player, and no immediate echo when the client changes them. Rejoining restored the saved flags. A Play reload sent the latest flags after Update Recipes.
+- **Pinned** both full settings bodies and the reload order in `TestRecipeBookSettingsWireParity`, using a successful save and an observer's Player Info Remove packet before reconnect. The Play tag reload and recipe-burst comparisons passed alongside it.
+
+## Slice — Advancement, Attribute, Bossbar, Effect and Tag command trees (2026-12-06)
+
+- **Measured** five more official operator graphs, including typed registry arguments, numeric bounds, optional components and server-backed suggestion markers.
+- **Implemented** those five 26.2 subtrees for the existing command handlers.
+- **Pinned** all 31 measured operator roots or redirects in `TestOperatorCommandTreesWireParity`. The nonoperator tree and representative Advancement, Attribute, Bossbar, Remove Mob Effect and Entity Tag replays passed on the same source snapshot.
+
+## Slice — Boss Event visibility and unchanged fields (2026-12-06)
+
+- **Measured** the official server using a stable UUID through add, remove, progress, title and style. Hidden edits and membership changes sent no packets. Showing the bar sent its current full state. A value change at the progress cap was silent.
+- **Implemented** visibility gating and change detection for command-driven Boss Event packets.
+- **Pinned** action bodies, UUID continuity and silence in `TestBossBarVisibilityWireParity`. The existing Bossbar command differential also passed. The properties-only action remains partial.
+
+## Slice — player effect packet recipients (2026-12-06)
+
+- **Measured** the official server delivering both Update Mob Effect forms and Remove Mob Effect to the affected player alone in an ordinary tracking pair. The observer had already received the player's Add Entity packet.
+- **Implemented** the protocol 776 recipient rule for player effects. A direct rider is eligible for the rider form, which clears the owner's blend flag.
+- **Pinned** the exact owner bytes and observer silence in `TestPlayerEffectRecipientWireParity`. The effect-removal, observer metadata, weaker mob effect and frozen effect comparisons and the mixed-profile package test passed. A live mount-and-dismount replay remains pending.
+
+## Slice — picking a filled item frame (2026-12-06)
+
+- **Measured** the official server presenting one copy of the frame stack in entity metadata and selecting that item on a pick, even when the summon supplied a larger count.
+- **Implemented** the displayed stack on summoned frames, its pairing metadata and the inventory pick path that preserves a stack's components.
+- **Pinned** the exact frame item and hotbar packet bytes in `TestPickEntityWireParity`. Hanging support, entity-item placement and Pick Block inventory replays also passed. Placing an item into a frame through live interaction and avatar profile picks remain pending.
+- **Verified** the full Go package suite, vet and the tagged blackbox build on the immutable source in `a99bb5a`.
+
+## Slice — chunk batch acknowledgement credit (2026-12-06)
+
+- **Measured** the official server opening a ten-batch in-flight limit on the first acknowledgement. Two later acknowledgements allowed twelve batches total, and one more acknowledgement from the blocked state released exactly one batch.
+- **Implemented** single-slot replenishment for subsequent 26.2 acknowledgements.
+- **Pinned** credit and the exact paired batch bodies in `TestChunkBatchRepeatedAcknowledgementsWireParity`. The pacing, teleport blockage and frozen-connection comparisons passed on the serialized rerun, and the targeted chunk package tests passed. Fractional quota updates on rate changes remain partial.
+
+## Slice — avatar profile feedback on entity pick (2026-12-06)
+
+- **Measured** the official server sending character profile feedback at close range when a creative operator requested include-data on another player. The profile matched the direct Fetch Profile output byte for byte and left the inventory alone. The ordinary pick and a survival operator received no profile.
+- **Implemented** the within-range creative operator path using the shared profile component.
+- **Pinned** the permission controls, untouched inventory and exact profile component in `TestPickAvatarProfileWireParity`. The entity pick and small Play-control framing comparisons passed alongside it.
+
+## Verification — stock client and packaged endpoint (2026-12-06)
+
+- **Verified** the unmodified 26.2 client on `11e22ee` at compression threshold zero. It answered the unknown Login Query with `00 00`, finished Configuration, loaded 49 columns, sent Player Loaded, opened and cleared an inline dialog, displayed List and Say, and answered three keep-alives. The captured client log had no packet decode errors.
+- **Verified** all eight portable protocol 776 scenarios against the packaged server from the same archive at compression threshold zero.
+
+## Slice — recipe highlights across reconnect (2026-12-06)
+
+- **Measured** the official server preserving a recipe's highlight on reconnect after an unknown display ID. Marking the known display seen cleared the highlight in the next full recipe book without sending an immediate delta.
+- **Implemented** persisted highlights for unseen recipes and associated Seen state with the recipe-book membership lock.
+- **Pinned** the exact Recipe Book Add bodies in `TestRecipeBookSeenWireParity`. Recipe Book Settings, the initial recipe burst, Entity Tag Query and the targeted Go recipe and persistence tests passed.
+
+## Slice — nonliving entity pick item forms (2026-12-06)
+
+- **Measured** the official server selecting the matching oak boat, bamboo chest raft and End crystal items. A spawner minecart produced an ordinary minecart item. The official type methods also identify the painting and leash-knot item forms.
+- **Implemented** those object and vehicle item mappings for protocol 776.
+- **Pinned** the exact held slot, inventory state and stack bodies for four additional entities in `TestPickEntityWireParity`. The avatar profile, Pick Block and leash detachment comparisons also passed.
+
+## Slice — Tag and Bossbar command suggestions (2026-12-06)
+
+- **Measured** Tag removal suggesting the union of the selected targets' tags, with case-insensitive word matching. Bossbar Get, Set and Remove suggested live identifiers and matched both qualified and unqualified paths.
+- **Implemented** both server-provided completions with the operator permission gate and the existing command replacement range.
+- **Pinned** packet bodies, permission visibility and updates after removal in `TestTagAndBossBarSuggestionWireParity`. The general, Trigger, Tick and Time suggestions and Recipe command comparisons passed alongside it.
+
+## Slice — Player Input and jump statistics (2026-12-06)
+
+- **Measured** the official server recording no jump when the client sent a jump key edge with the unused high bit set. An accepted upward airborne Move from grounded support recorded exactly one jump.
+- **Implemented** movement-owned jump accounting for 26.2, including the official survival and adventure exhaustion values for a normal or sprinting jump.
+- **Pinned** the dirty statistic rows in `TestPlayerInputJumpStatWireParity`. The statistics, sneak pose, passengers and hunger-sprint regressions passed on the same source snapshot.
+
+## Slice — Container Button Click routing (2026-12-06)
+
+- **Measured** both servers ignoring a valid page-jump button addressed to a stale menu ID. The active lectern accepted page jump, previous, next and take-book buttons.
+- **Pinned** the stale-menu control, authoritative page and pickup receipts in `TestLecternParity`. Enchanting, loom and stonecutter button cases and malformed Play-control framing passed in the related suite.
+
+## Slice — Reset Score and team-colored display slot bodies (2026-12-06)
+
+- **Measured** the red team sidebar using display slot 15 for assignment and clearing. Whole-holder resets carried an absent objective flag, and specific resets carried the objective string.
+- **Pinned** both endings without trailing bytes in `TestScoreboardTrackingParity`. The late-join ordering and number-format comparisons passed on the same snapshot.
+
+## Slice — mounted effect packets (2026-12-06)
+
+- **Measured** the official server sending the mounted mob's existing effects to its rider, without the owner blend flag. Updates while riding kept that form. Explicit removal, timed expiry and dismount sent the source ID and effect ID to the rider alone.
+- **Implemented** effect snapshots at mount, rider updates and cleanup when the rider dismounts or an effect expires.
+- **Pinned** the exact finite and infinite duration bodies, rider receipts, and observer silence in `TestMountedEffectWireParity`. Mount teleport, minecart dismount and player effect comparisons passed on the implementation. Forced removal of the vehicle remains under review.
+
+## Slice — client appearance updates and late pairing (2026-12-06)
+
+- **Measured** the official server sending the dominant-arm and skin-part metadata to both the player and their tracker. Changing one option sent only its own entry. A newly tracking client received the current nondefault values.
+- **Implemented** dirty appearance entries on protocol 776 connection ticks and used stored client options in the pairing snapshot.
+- **Pinned** the exact live bodies and later pairing entries in `TestClientAppearanceWireParity`. Client Information rejection, chat visibility, online and offline Player Info and the internal entity-profile regressions passed.
+
+## Slice — forced Container Close body (2026-12-06)
+
+- **Measured** removing an open chest sending one Container Close with the open window's VarInt and no trailing bytes.
+- **Pinned** the exact close body and absence of duplicates in `TestForcedContainerCloseWireParity`. The client-close silence and advancement-driven pickup, closure and cursor ordering replays passed alongside it.
+
+## Slice — administration and lifecycle command trees (2026-12-06)
+
+- **Measured** sixteen additional operator roots, including profile arguments, typed reasons, whitelist operations, idle timeout and save commands.
+- **Implemented** those Brigadier branches for protocol 776. The measured operator comparison now covers 47 roots or redirects.
+- **Pinned** the typed graph and reran nonoperator, admin and kick comparisons. The admin fixture waits for the target's actual join announcement before checking command replies.
+- **Verified** the full default Go tests, vet and the tagged blackbox build on the immutable source in `bbc600c`.
+
+## Slice — spectator UUID target admission and camera reset (2026-12-06)
+
+- **Measured** an official spectator UUID request ignoring a target in Configuration and resolving the same UUID after Play admission. Visiting the player from a pig camera sent a position correction, a self-camera packet and the target's absolute position and rotation in that order.
+- **Implemented** resolution through committed player records and loaded entities, with a camera reset after validating the destination.
+- **Pinned** the admission gate and the exact camera and position bodies in `TestSpectatorTeleportTargetAdmissionWireParity`. Cross-dimension travel, creative and invalid-target controls, camera lifecycle and malformed Play-control framing passed as well.
+
+## Slice — fractional chunk batch quota after rate changes (2026-12-06)
+
+- **Measured** an acknowledgement requesting 0.25 columns per tick while other batches were still in flight. At five server ticks per second the official server stayed quiet through the early observation window and then sent one batch containing one column.
+- **Implemented** fractional credit accumulation on connection ticks while preserving unspent quota across outstanding acknowledgements. Reconfiguration resets the rate and quota.
+- **Pinned** repeated acknowledgement credit and the fractional rate change in `TestChunkBatchRepeatedAcknowledgementsWireParity`. Throttling, teleport blockage, frozen pacing, packet framing, portable window and Go chunk pump regressions passed.
+
+## Slice — Player Input terrain admission after respawn (2026-12-06)
+
+- **Measured** the official server ignoring a sneak press for metadata updates after Respawn while waiting for the new Player Loaded. Another press after Player Loaded changed the pose to sneaking, and release restored standing.
+- **Implemented** the existing terrain gate for the protocol 776 shift action while recording input axes and jump state on packet receipt.
+- **Pinned** the absence of early pose and shared-flag updates and the two admitted transitions in `TestPlayerInputAfterRespawnWireParity`. Respawn interaction gating, frozen grace, riding, spectator camera, sneak metadata and jump-statistics replays passed.
+
+## Verification — stock client after fractional chunk quota (2026-12-06)
+
+- **Verified** the unmodified 26.2 client against `39f829a` at compression threshold zero. It received 29 registry packets and 49 initial chunk columns, sent 34 chunk acknowledgements and Player Loaded, answered six keep-alives, opened and cleared the inline dialog and displayed both command replies. The client reported no packet decode errors. The launcher allowed additional startup time for the rendered client.
+- **Verified** all eight portable protocol 776 scenarios against the packaged server built from `8b208b8`, with compression threshold zero and an explicit loopback address.
+
+## Verification — sign editor readiness (2026-12-06)
+
+- **Pinned** the existing sign editor lock comparison with Play readiness before its first requested teleport and an actual Open Sign Editor receipt for its first successful interaction. The complete lock, release, distance and disconnect replay passed against both servers.
+
+## Slice — block pick with sign data (2026-12-06)
+
+- **Measured** a plain sign pick returning an empty component patch. A creative pick with the data flag returned component 60, the sign block-entity type ID and an unnamed compound carrying both sides, color, glow and waxing.
+- **Implemented** the typed block-entity data component in slot projection and persistence, and copied the sign data on the creative pick and on placement. Creative ingress reads the component's bounded payload length.
+- **Pinned** both slot forms and the copied sign's Block Entity Data after importing the picked stack through Set Creative Mode Slot and placing it. `TestPickBlockEntityDataWireParity`, the creative slot and drop cases, existing pick and sign interactions, and targeted Go slot tests passed. Additional block-entity pick types remain partial.
+
+## Slice — block-pick interaction range (2026-12-06)
+
+- **Measured** the official server using the current block interaction range attribute for Pick Item from Block. A click denied by the default reach succeeded after raising the attribute. Lowering it also denied a normally reachable block without a held slot or inventory update.
+- **Implemented** the protocol 776 range check through the shared player eye position and effective block interaction attribute, with the one-block packet allowance.
+- **Pinned** the silent denials and exact selected slot and item on admission in `TestPickBlockInteractionRangeWireParity`. Existing picks, chest block events and the targeted Go range and inventory tests passed.
+
+## Slice — mounted effect retirement on source death (2026-12-06)
+
+- **Measured** both servers retiring a killed mounted mob with Remove Entities. Neither the rider nor the observer received a separate Remove Mob Effect during death and retirement.
+- **Pinned** rider and observer receipt of the source removal and the absence of a separate effect removal in `TestMountedEffectWireParity`. The same replay covers expiry, explicit removal and live dismount.
+
+## Slice — held slot changes cancel main-hand use (2026-12-06)
+
+- **Measured** the official server canceling a bow draw on valid slot change. Returning to the bow and releasing produced no projectile. Negative, out-of-range and unchanged selections preserved the active draw.
+- **Implemented** cancellation of active protocol 776 main-hand actions when the held slot changes, preserving offhand activity and the existing slot checks.
+- **Pinned** projectile silence and a successful release after ignored selections in `TestHeldSlotCancelsMainHandUseWireParity`. Equipment deltas, crossbow, hand routing and spear use regressions passed.
+
+## Verification — movement windows in the Go pipe tests (2026-12-06)
+
+- The first full Go run after `39f829a` exposed three pipe fixtures that expected post-join chunks without advancing a send tick. The far-move fixture also expected the new batch before older columns were forgotten.
+- **Pinned** the movement center, ordered far-column retirement and complete destination batch with an explicit send tick after the move's window commits. The three previously failing Go movement tests passed alongside the focused chunk pump and live-window preparation tests. The full Go rerun is in progress.
+
+## Slice — Enchant, Locate, Play Sound and Set Block command trees (2026-12-06)
+
+- **Measured** four more operator command trees, including the enchantment registry, three Locate registry arguments, all eleven sound categories with their numeric bounds, and the four Set Block modes.
+- **Implemented** those Brigadier branches. The comparison now covers 51 operator roots or redirects.
+- **Pinned** the operator and nonoperator trees and reran Enchant, Locate, sound and command block-drops comparisons against the official server.
+
+## Verification — command minecart edit readiness (2026-12-06)
+
+- The expanded protocol sweep missed the Command Minecart Add Entity packet during setup. The replay now waits for Play readiness, the actor's requested position and the loaded target chunk before freezing the world and summoning the cart.
+- **Pinned** the actual entity ID and initial metadata before the edits. The complete replay passed against both servers, including all ten strict state predicates and the operator and game-mode controls.
+
+## Slice — Use Item and Use Item On packet framing (2026-12-06)
+
+- **Measured** the official server requiring both rotations on Use Item and both hit-result booleans plus one prediction sequence on Use Item On. Both decoders rejected truncation and extra bytes, and Use Item On rejected an invalid direction ordinal. Nonzero booleans were accepted.
+- **Implemented** exact protocol 776 decoding before terrain admission and added the border boolean to older test fixtures that omitted it.
+- **Pinned** all seven framing cases in `TestItemUseFramingWireParity`. Invalid hands, prediction acknowledgements, respawn admission, hand priority, Go placement and shulker placement tests, and the direct wire placement test passed. The wider entity placement replay showed two arrival-order differences, and a rerun waits for the interaction area to stream before comparing spawn and sound packets.
+
+## Slice — anvil preview for an unchanged default hover name (2026-12-06)
+
+- **Measured** the official anvil keeping its output empty and level cost zero when a plain iron pickaxe received its existing display name. A distinct name produced a one-level offer. Returning to the default cleared the result again.
+- **Implemented** the comparison for standard item display names. Content-derived names remain partial.
+- **Pinned** the three preview states in `TestAnvilDefaultHoverNameWireParity`. The targeted Go anvil and rename tests passed. The broader enchantment replay exposed timing around inventory receipts and is being rerun with explicit slot and cursor checks.
+
+## Verification — complete Go suite after the chunk fixture correction (2026-12-06)
+
+- **Verified** the full default Go package suite, vet and the tagged blackbox build on the immutable source of `df2024d`. The movement tests passed in the full run with explicit connection ticks. The stock client and portable endpoint evidence above remains independently recorded.
+
+## Verification — block and entity placement replay (2026-12-06)
+
+- **Verified** all 81 block placement cases against the official server with exact Use Item On framing.
+- **Corrected** the entity interaction fixture to track streamed and forgotten columns before exercising the target pad, and to retain the full packet batch when it contains a command receipt. The earlier fixture could discard metadata already read alongside that receipt.
+- **Verified** all 44 entity interaction cases against the official server, including the full ordered spawn, metadata and sound traces.
+
+## Slice — live column retirement (2026-12-06)
+
+- **Measured** protocol 776 retiring 49, seven and 49 columns on a cold teleport, a one-column move and a far negative teleport at view distance two. The previous mc-go path retired 49, zero and 56.
+- **Implemented** retirement against the new tracking window. The Go movement fixtures now check the exact retired sets and continue to advance explicit send ticks.
+- **Pinned** the three retirement counts and 49 retained columns after every stage in `TestLiveWindowMovementTeleportVanilla` and `TestLiveWindowMovementTeleportWire`. The Go movement, native window and far-forget controls passed. The same trace found that the official server sends its first Forget Level Chunk before the new batch, which remains under correction.
+
+## Slice — opening container properties (2026-12-06)
+
+- **Measured** the official server sending an opening selection property of zero for a stonecutter. The other nine tested menus already matched their opening property sequences.
+- **Implemented** the initial stonecutter selection and its Container Property packet. The first input change still resets selection as it builds the recipe list.
+- **Pinned** the exact window VarInt and ordered signed-short properties for ten menus in `TestContainerInitialPropertiesWireParity`, with the enchantment seed normalized. The wider `TestStonecutterParity` replay also passed against both servers.
+
+## Verification — anvil input receipts (2026-12-06)
+
+- The enchantment fixture now checks the source slot and the cursor after each pickup and the input slot and cursor after each insertion. The preview assertion starts once those items reach the anvil.
+- **Verified** all twelve cases in `TestAnvilEnchantmentParity` and the separate default hover-name comparison against the official server.
+
+## Verification — stock client crossing four chunk columns (2026-12-06)
+
+- **Verified** the unmodified Java Edition 26.2 client against the runtime in `7cf7ba6` at compression threshold zero. It received 29 registries and 49 initial columns, sent Player Loaded, answered nine keep-alives, opened and cleared the inline dialog, and displayed the List, Say and Spectator Mode replies.
+- In seven seconds of keyboard movement, the client sent 141 position packets and received four center updates and 28 Forget Level Chunk packets. The complete session carried 77 columns and 50 batch acknowledgements. The client reported no protocol decode or packet handling errors before the test ended the process.
+
+## Slice — retire old columns before the destination batch (2026-12-06)
+
+- **Measured** all Forget Level Chunk packets arriving after the new center and before the first destination batch for the cold teleport, one-column move and far negative teleport. The prior mc-go order started the batch before retirement.
+- **Implemented** protocol 776 retirement and pending-queue pruning before opening the new batch. An out-of-window column that was queued but never sent is dropped without receiving a Forget Level Chunk packet.
+- **Pinned** the exact packed position framing, complete retired sets and batch order in the live movement comparisons. The Go frozen handoff verifies that the stale pending column is never sent. Frozen batch pacing, repeated acknowledgements, cross-dimension retargeting, the far-forget replay and the live observer progress and light check passed.
+
+## Slice — typed game-rule commands and integer bounds (2026-12-06)
+
+- **Measured** the official server advertising both spellings of 58 rules with typed values. Fire spread radius accepts -1, snow accumulation accepts 0 through 8, and maximum block modifications starts at 1. The official reply normalizes an accepted `08` to `8`.
+- **Implemented** all 116 literal branches and reused the integer bounds across command encoding, command execution and the Play settings packet. The branch comparison sorts the rule literals by name because the official server enumerates an identity-keyed map.
+- **Pinned** the bounds, normalized reply and retained values in `TestGameRuleIntegerBoundsWireParity`. The complete ordinary command graph and 52 operator roots or redirects passed their differential comparisons.
+
+## Slice — typed block-region command trees (2026-12-06)
+
+- **Measured** the official Clone tree with separate source and target dimension paths, strict and filtered forms and three movement modes. Also captured the Fill modes, Fill Biome's biome registry arguments and Force Load's column positions.
+- **Implemented** the four trees with the measured Brigadier types, executable nodes and child order.
+- **Pinned** the complete subtrees in `TestBlockRegionCommandTreesWireParity`. The operator tree comparisons now cover 56 roots or redirects.
+
+## Slice — crafter slot state receipts (2026-12-06)
+
+- **Measured** both open viewers receiving a property update for an empty slot that changed state. The official server stayed silent for repeated state assignments, occupied slots, spectators, stale window IDs and invalid slots.
+- **Implemented** those admission and change checks for protocol 776.
+- **Pinned** the exact window IDs and property values for both viewers in `TestCrafterSlotStateWireParity`, including a nonzero boolean encoding. The wider crafter replay and the small Play packet framing suite passed.
+
+## Verification — game-rule reply receipts and the integrated Go suite (2026-12-06)
+
+- **Verified** the game-rule reply script with a Tellraw receipt after each command. This kept the full error component and cursor checks and the command-feedback silence cases intact. All replies matched the official server.
+- **Verified** the full default Go package suite, vet and tagged blackbox compilation against the Go source and test files through `661d005`. That run also passed the API plugin package, including a hook-scope test that had failed once on `d03c68d` and passed 40 isolated repetitions.
+
+## Verification — tracked entity return and anvil transfer receipts (2026-12-06)
+
+- The expanded comparison missed the armor stand's fresh Add Entity on the official server. The replay now waits for the distant column to be ready before moving the entity there, then waits for the actual pairing packet on return. Both servers passed the complete tracking replay with the same entity ID.
+- The wider anvil script once read an input insertion before the inventory update arrived. It now waits for the changed slot and the cursor on ordinary moves involving an empty slot. The full script passed against the official server, including all per-step inventory, name, cost, experience and sound comparisons.
+
+## Slice — per-player container window IDs (2026-12-06)
+
+- **Measured** each official-server client starting at window 1, with subsequent successful opens counting independently and wrapping after 100. The previous mc-go counter was shared across clients and kept increasing.
+- **Implemented** the protocol 776 counter per session and used it for the block, merchant, mount and vehicle menu openings.
+- **Pinned** 102 chest openings on one client, an interleaved first and second opening on another, and the matching content and close IDs in `TestContainerWindowIDsWireParity`. Container click, forced closure, and the ten-menu property comparison also passed.
+
+## Slice — Player Command admission and repeated sprint actions (2026-12-06)
+
+- **Measured** an early sprint action after Respawn leaving shared metadata unchanged until Player Loaded. After admission, start and stop each changed the sprint flag once. Repeated actions were silent, and the packet's entity ID and jump boost did not affect sprinting.
+- **Implemented** the protocol 776 terrain gate after decoding Player Command and suppressed repeated sprint flags.
+- **Pinned** the post-respawn exchange in `TestPlayerCommandSprintAfterRespawnWireParity`. The Player Input, Elytra and bunk-bed comparisons also passed. The Elytra fixture now waits for Play readiness and the first equipment command receipt before deploying.
+
+## Slice — initial container state IDs (2026-12-06)
+
+- **Measured** the initial Container Set Content packet using state ID 1 when opening a chest, ender chest, crafting table, furnace, hopper, anvil, stonecutter or crafter. The previous mc-go openings used state 0 for those menus.
+- **Implemented** the initial protocol 776 state when publishing each open window. Mount menus already started at state 1.
+- **Pinned** the state and its corresponding window ID for all eight menus in `TestContainerInitialStateWireParity`. The targeted Go chest, furnace, hopper and protocol-inventory tests passed.
+
+## Verification — stock client menu screens and integrated Go tests (2026-12-06)
+
+- **Verified** the unmodified 26.2 client opening and closing two chest windows after joining at compression threshold zero. Its right clicks produced Open Screen and Container Set Content for windows 1 and 2 with state ID 1. The client sent a matching Close Container for each and reported no protocol decode or packet handling errors. The client ran against `74e475e` with the menu-state changes verified in `8a1cee9`.
+- **Verified** the full default Go suite, vet and tagged blackbox compile on an immutable archive based on `1d30f1c` with the per-player window counter, Player Command gate and sparse container slot encoding in development. The inventory check reported 144 checked, 112 partial and zero open entries.
+
+## Slice — container data on creative block picks (2026-12-06)
+
+- **Measured** the official server returning item components for the contents of a filled chest and the contents and plain custom name of a colored shulker. Empty-barrel and ordinary picks emitted empty patches. The contents list ended at the highest occupied slot.
+- **Implemented** the contents and name snapshot for those creative picks, retained literal names when restoring generic container data, and encoded the component's sparse tail.
+- **Pinned** the exact held-slot and item patch bytes in `TestPickBlockContainerDataWireParity`. The sign and Creative Slot comparisons, nested-container save and restart and custom-name codec tests passed. The separate block-entity-copy replay passed on mc-go and missed the reference server's named chest drop during its first leg.
+
+## Slice — datapack, function, scheduling and effect command trees (2026-12-06)
+
+- **Measured** the official Datapack, Function, Particle, Reload, Rotate and Schedule trees, including quoted names, function input sources, particle bounds and the scheduler's duration arguments.
+- **Implemented** those Brigadier nodes with the measured parser types, suggestion providers, flags and branch order.
+- **Pinned** all six roots in the operator comparison. The full ordinary graph, schedule grammar and Play tag reload comparisons also passed. The operator checks now cover 62 roots or redirects.
+
+## Slice — portable bootstrap and early player attributes (2026-12-06)
+
+- **Measured** a fresh official server sending the player's attributes before the first opening chunk batch. The portable probe rejected that session at the attributes packet.
+- **Implemented** acceptance of attributes on either side of the opening batch, with Player Loaded still sent after both the attributes and the completed batch. The probe continues to decode complete chunks and batches, check the player's column and require all 49 columns.
+- **Pinned** the early order with independent 775 and 776 peers. The conformance Go packages passed, and the updated CLI passed all eight declared checks against both the official 26.2 server and the packaged mc-go endpoint at `74e475e`.
+
+## Verification — chest click state receipts (2026-12-06)
+
+- The first broad replay after the initial menu state change missed the quick-move slot updates. The fixture now waits for each preceding pickup, insertion and merge to return its slot update before sending the next click. The complete `TestContainerClickParity` replay passed again against both servers.
+
+## Slice — slot update state IDs and order (2026-12-06)
+
+- **Measured** an official-server chest quick move producing updates for destination slot 0 and source slot 54 in that order, with a new state ID on each packet. The previous mc-go output put the source first and reused one state ID for both slots.
+- **Implemented** ascending slot order and a separate 15-bit state advance for protocol 776 updates through the shared container path. The chest click handler now uses that path.
+- **Pinned** the ordered state sequence in `TestContainerSlotStateIDsWireParity`. The broader chest click, creative cursor and forced close comparisons also passed.
+
+## Slice — player inventory state on join (2026-12-06)
+
+- **Measured** the official server sending window 0 with state ID 1, 46 empty slots and an empty cursor on a fresh join. The previous mc-go packet used state 0.
+- **Implemented** the state advance for the protocol 776 join inventory snapshot.
+- **Pinned** the complete inventory body in `TestPlayerInventoryInitialStateWireParity`. The Go inventory-content and login-join tests also passed.
+
+## Verification — terrain admission replay deadline (2026-12-06)
+
+- The expanded run timed out in Configuration before the interaction-gate replay could begin. The fixture now allows more time for login and Configuration while keeping its actual 60-tick terrain grace assertion.
+- **Verified** the early-use silence, successful use after Player Loaded, and successful use after 60 ticks without the report against both servers. The separate post-respawn gate comparison passed in the same run.
+
+## Slice — scripted Play readiness (2026-12-06)
+
+- **Implemented** independent waits for the player's initial attributes and a nonempty opening chunk batch in the scripted `OpenPlay` helper. The helper acknowledges the batch before sending Player Loaded and accepts either packet order.
+- **Verified** both orders with synthetic peers. The official portable check and the native comparisons for the player inventory snapshot, per-client window IDs and post-respawn input also passed.
+
+## Verification — Game Event variants (2026-12-06)
+
+- **Verified** the Game Event packet across game-mode changes, the timed rain and thunder ramps and clear transitions in a test environment, and the elder guardian event paired with Mining Fatigue III. The elder event used type 10 and float value 1 on both servers.
+- **Recorded** the weather and elder guardian comparisons in the wire inventory. The Game Event row remains partial while additional event types need measurement.
+
+## Verification — integrated Go protocol regressions (2026-12-06)
+
+- **Verified** the default Go test suite, vet and tagged blackbox build on an immutable source snapshot with the Go files through `cb2501c`. It includes the revised chest slot-state sequence, initial player inventory state and interaction-gate fixtures. The server package completed in 675.6 seconds.
+- The updated inventory test passed separately with 144 checked and 112 partial packet entries. Every packet has a conformance reference.
+
+## Slice — empty chest click and cursor predictions (2026-12-06)
+
+- **Measured** that clicking an already-empty chest slot with an empty cursor and no predicted changes produced no inventory packets. The official server also sent no cursor packet on the following quick move, and sent a single three-stone cursor stack on pickup.
+- **Implemented** empty-click silence and suppressed redundant empty cursor packets in the protocol 776 chest path. The empty click leaves the state ID unchanged and the quick move still sends the two consecutive slot revisions.
+- **Pinned** the sequence in `TestContainerSlotStateIDsWireParity`. The fixture waits for the actual slot and cursor receipts because the official server can send them after a chat command reply. The broader click and creative clone replays and the targeted Go menu tests also passed.
+
+## Slice — damage, return, ride, spreadplayers and stopwatch command trees (2026-12-06)
+
+- **Measured** the five typed command trees on the official server, including the damage-type registry, single-entity flags, float bounds, Return's redirect to the root, and stopwatch suggestions. mc-go had advertised each as an executable bare literal.
+- **Implemented** the measured Brigadier branches and their flags. Return's `run` child now points to the graph root so the client can continue parsing a nested command.
+- **Pinned** all five roots in `TestUtilityCommandTreesWireParity`. The earlier ordinary and operator graph comparisons also passed. Across the operator checks, 67 roots or redirects now have measured evidence.
+
+## Slice — terrain-start event on Play transitions (2026-12-06)
+
+- **Measured** one Game Event 13 with a float value of zero during fresh login, same-dimension death respawn and a transfer to the Nether. In both respawn variants the official server sent it after position sync. mc-go previously sent it only during fresh login.
+- **Implemented** the event after the position sync on the protocol 776 respawn and dimension-change paths.
+- **Pinned** the exact five-byte event and transition counts in `TestTerrainStartGameEventWireParity`. The Player Loaded admission and Player Input after respawn comparisons also passed.
+
+## Slice — world-border command source and update recipients (2026-12-06)
+
+- **Measured** the exact five border update bodies on the official server. A command issued from the Overworld through `execute in` changed the Nether border and sent its update to Nether clients. A positioned command source also set the reference point for relative centers.
+- **Implemented** the effective command source's dimension and coordinates for world-border changes, retaining each dimension's existing recipient filter.
+- **Pinned** the payloads, signed coordinates, multibyte durations and warnings, and both positive and negative recipient controls in `TestWorldBorderUpdatesWireParity`. The moving-border replacement comparison passed in the same run.
+
+## Slice — live client game-rule events and join flags (2026-12-06)
+
+- **Measured** Game Event 11 for immediate respawn and 12 for limited crafting. Both operator and ordinary clients received each five-byte update, including a repeated immediate-respawn value and an ordered two-rule packet batch. New clients received the current settings in the Join Game flags.
+- **Implemented** a shared notification path for command and packet updates and populated the corresponding 776 Join Game booleans from the stored rules.
+- **Pinned** the exact event bodies, order, recipients and fresh versus late join flags in `TestGameRuleClientEventsWireParity`. The batch and integer-bound comparisons also passed.
+
+## Slice — data, item, loot and placement command trees (2026-12-06)
+
+- **Measured** the four typed subtrees from the official server, including NBT paths and string slicing, slot and loot-modifier parsers, loot sources, and placement registry keys and bounds. mc-go had advertised the four roots as executable bare literals.
+- **Implemented** the measured branch order, flags and typed arguments in the 776 Commands packet.
+- **Pinned** the four complete subtrees in `TestItemPlacementCommandTreesWireParity`. The operator and utility graph comparisons passed in the same run. The operator checks now cover 71 roots or redirects.
+
+## Verification — integrated Go suite at 10156df (2026-12-06)
+
+- **Verified** the full default Go suite, vet and the tagged blackbox build on an immutable archive of `10156df`, which includes scripted Play readiness, empty chest click corrections and the five utility command subtrees. The server package tests completed in 719.9 seconds.
+
+## Slice — level settings after respawn and dimension transfer (2026-12-06)
+
+- **Measured** the destination border, two-clock time update and global default spawn in that order before Game Event 13. Respawning after death sent an additional default-spawn snapshot before the border. The border packets used the configured Overworld center and the default Nether center.
+- **Implemented** reuse of the initial level-info sequence after protocol 776 position sync and the extra spawn snapshot when a player is recreated. The initial join emits the same packet sequence as before.
+- **Pinned** the exact border and spawn bodies, the clock count and packet order in `TestTerrainStartGameEventWireParity`. The official portable check, portal respawn comparison and frozen terrain-admission replay also passed.
+
+## Slice — Execute command graph continuations (2026-12-06)
+
+- **Measured** the official Execute command graph, including conditional and stored results, spatial and entity context changes, typed summon arguments and redirects back to Execute or to the graph root.
+- **Implemented** the typed branches and named redirects in the 776 Commands encoder. This lets the client parse further modifiers, conditions and nested commands after each continuation.
+- **Pinned** the complete Execute subtree in `TestExecuteCommandTreeWireParity`. The item and placement, operator and utility graph comparisons and the nested signed-command boundary passed. The operator checks now cover 72 roots or redirects.
+
+## Verification — repeated Configuration transition receipts (2026-12-06)
+
+- The expanded sweep's official-server leg closed the connection before the expected disconnect packet on a malformed second Configuration Acknowledged. The first round trip and the mc-go leg passed.
+- The replay now completes the returned Play session's opening chunk batch, sends Player Loaded, and checks the operator's player list after each Start Configuration. Three consecutive runs passed on both servers, including the typed Configuration Disconnect and subsequent socket closure.
+
+## Slice — Respawn data-kept flags across dimensions (2026-12-06)
+
+- **Measured** the official Respawn data-kept byte as 0 after death in either dimension and 3 on ordinary dimension transfer. mc-go had sent 3 when a player died in the Nether and respawned in the Overworld.
+- **Implemented** distinct arrival reasons for the dimension change path and emit the death flags when a protocol 776 player is recreated after dying.
+- **Pinned** all three flag values and the surrounding level settings in `TestTerrainStartGameEventWireParity`. The portal transfer and survival death packet tests also passed.
+
+## Verification — Commands visibility at every permission level (2026-12-06)
+
+- **Verified** the presence or absence of all 90 stock command roots in the Commands packet for permission levels 0 through 4. The official server exposed 10, 10, 71, 84 and 90 roots respectively. mc-go matched each stock root's visibility without a runtime change.
+- `TestCommandRootPermissionsWireParity` pins the five permission levels. The scoped subtree comparisons separately verify argument bodies and redirects.
+
+## Verification — stock client on the updated Play transitions (2026-12-06)
+
+- **Verified** the unmodified 26.2 client against a loopback probe built from `9a80cbc`, at compression threshold zero. It completed Login and Configuration with 29 registry packets, rendered command and dialog replies, and opened and closed chest windows 1 and 2 with content state ID 1.
+- The client entered the Nether through the typed Execute command. The relay recorded Respawn, the renewed border and default-spawn snapshots, and Game Event 13 with its zero value. The client sent a second Player Loaded. The full trace contained 98 chunk columns, 85 chunk-batch acknowledgements and ten matching keepalive exchanges.
+- **Verified** the official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. The isolated run ended at its planned time limit without client packet decode or handling errors.
+
+## Slice — world-border numeric bounds and unchanged-state packets (2026-12-06)
+
+- **Measured** that the official server widens single-precision command coordinates to doubles in Set Border Center. It accepts centers through 29,999,984 blocks on each axis and suppresses updates for out-of-range or unchanged centers and unchanged warning settings.
+- **Implemented** the coordinate conversion and bounds, and suppressed redundant center, warning delay and warning distance updates.
+- **Pinned** the exact bodies and silence cases in `TestWorldBorderUpdatesWireParity`. The broad border, moving-border and respawn level-info replays passed. The five border update entries now have checked wire coverage.
+
+## Verification — integrated Go suite at 8d37aec (2026-12-06)
+
+- **Verified** the default configurations of all 62 Go packages on an immutable archive of `8d37aec`. All 17 package test binaries passed from their own package directories. Vet and the tagged blackbox build also completed successfully.
+- This run covers the revised Execute graph, live game-rule events, restored level settings on dimension changes and the reconfiguration fixture. The later cross-dimension death flag and border updates passed their own native comparisons.
+
+## Slice — final stock Commands subtrees (2026-12-06)
+
+- **Measured** the remaining Debug, Fetch Profile, Say, Tellraw, Test, Version and Waypoint roots on the official server. Say already matched. The other roots had missing argument branches or a missing restriction flag.
+- **Implemented** the measured branches, including nested GameTest controls and the protocol 776 `minecraft:team_color` parser. An initial candidate used the 775 color parser name and disconnected operators before Play readiness. The corrected parser passed the permission and GameTest highlight replays.
+- **Pinned** the final seven subtrees in `TestRemainingCommandTreesWireParity`. Together with the earlier comparisons and the five-level visibility test, this covers all 90 stock command roots. The Commands entry now has checked wire coverage.
+
+## Slice — arrow-hit Game Event delivery (2026-12-06)
+
+- **Measured** that an arrow damaging another player sends its shooter one Game Event 6 with a zero float value. The victim received the health update without that event. mc-go applied the damage and omitted the shooter event.
+- **Implemented** the shooter feedback after a successful, audible arrow hit on another player in protocol 776.
+- **Pinned** the exact body, recipient and single delivery in `TestArrowPlayerHitGameEventWireParity`. The existing arrow advancement and projectile-power packet comparisons also passed.
+
+## Slice — Win Game event and return from the End credits (2026-12-06)
+
+- **Measured** the five-byte Win Game event when a fresh player enters an End exit portal. After the client's Perform Respawn request, the official server returned the player to the Overworld with the data-kept byte set to 1. mc-go had sent 3 for this return.
+- **Implemented** the protocol 776 credits-specific data-kept flag on the existing return path.
+- **Pinned** the entry to the End, exact credits event and subsequent Respawn in `TestEndCreditsGameEventWireParity`.
+
+## Verification — expanded native sweep and cargo close receipts (2026-12-06)
+
+- The 257-case sweep at `bbc600c` recorded 252 first-pass successes. The initial failures in command-minecart editing, entity tracking, terrain admission and reconfiguration passed the focused replays recorded in `950da2c`, `1d30f1c`, `cb2501c` and `8d37aec`.
+- The remaining vehicle-cargo replay now waits for each teleport, proves the menu stays usable on the nearby side of the boundary, and waits for the actual Close Container packet on the far side. The official server can suppress an empty cursor update when the client's prediction already matches, so the restoration check uses the cargo slot receipt.
+- All 11 cases in `TestVehicleCargoParity` passed on both servers with the corrected fixture. All 257 original scenarios have passing evidence across the initial run and the five focused replays.
+
+## Slice — matching empty cursor predictions for vehicle cargo (2026-12-06)
+
+- **Measured** a normal cargo click placing the last cursor item back into the vehicle inventory. Vanilla sent the slot update and suppressed the cursor packet because the client had already predicted an empty cursor. mc-go sent a redundant cursor update.
+- **Implemented** the same suppression for protocol 776 vehicle cargo pickup and placement when the predicted and authoritative cursors are both empty.
+- **Pinned** the slot receipt and cursor silence in `TestVehicleCargoParity`. The broad chest click and slot-revision replays and five Go container tests also passed.
+
+## Verification — integrated Go suite at 9e960b0 (2026-12-06)
+
+- **Verified** the default configurations of all 62 Go packages, vet and the tagged blackbox build from an immutable archive of `9e960b0`. This includes the complete stock command graph, border updates, arrow-hit feedback, and the End-credits Respawn flag. The subsequent cargo cursor correction passed its scoped Go and native runs.
+
+## Verification — supplemental packet coverage and elder guardian (2026-12-06)
+
+- The supplemental sweep at `9d7399c` ran 35 scenarios absent from the original sweep. Thirty-four passed on the first run. The official server did not send the elder curse within the original wall-clock window. A focused tick-sprint attempt captured the native curse after explicit setup, while the mc-go test reached its read deadline.
+- The successful focused replay confirms the player's position and the guardian summon, keeps the guardian's chunk loaded, and holds the guardian at its spawn height. Both servers sent the exact Game Event 10 body with float value 1 and a Mining Fatigue update for the receiving player with amplifier 2 and duration within the expected window. The official leg took 62 seconds and the mc-go leg 65 seconds.
+- The 257-case original sweep, 35 supplemental cases, and separate arrow-hit, End-credits and final Commands replays exercise all 292 blackbox tests linked in the inventory, plus three supplemental endpoint tests. The remaining 12 inventory references are tests in the default Go suite. The inventory has 150 checked entries and 106 partial entries, all in Play, across 256 packets with evidence.
+
+## Verification — standalone 776 conformance on both servers (2026-12-06)
+
+- A standalone `mc-conformance` build from the `928bef3` archive passed all eight scenarios against both the corresponding mc-go executable and the official 26.2 server. The endpoints used compression threshold zero. The checks covered Status, Ping, offline identity, Configuration through Play, the initial chunk window and three rejection or recovery scenarios.
+
+## Verification — final protocol 776 goal checks (2026-12-06)
+
+- The final default Go suite verified 62 packages and ran all 17 test binaries successfully. The logs show an explicit pass for all 12 inventory references in the default suite. Vet and the blackbox-tagged build also passed. The archive of `928bef3` included the exact elder guardian fixture committed in `4cf7cf3`.
+- The unmodified 26.2 client repeated the stock-client scenario on the `4cf7cf3` archive. It joined after receiving 29 registry packets, rendered command and dialog replies, opened and closed chest windows 1 and 2 at content state 1, and entered the Nether. The trace recorded 98 chunk columns, 28 chunk-batch acknowledgments, 14 matching keepalive exchanges and two Player Loaded reports. No packet decode or handling errors appeared before the planned client stop.

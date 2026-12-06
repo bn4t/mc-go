@@ -1,9 +1,12 @@
 package blackbox
 
 import (
+	"bytes"
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -198,7 +201,7 @@ func TestPlayPingParity(t *testing.T) {
 		s := joinPlayOp(t, addr, "PingProbe")
 		defer s.conn.Close()
 		var req protocol.Buffer
-		req.Long(0x5EED1234)
+		req.Long(-0x1234567887654321)
 		if err := s.pw.WritePacket(server.IDPlayPingRequestSB, req.Bytes()); err != nil {
 			t.Fatal(err)
 		}
@@ -207,19 +210,62 @@ func TestPlayPingParity(t *testing.T) {
 		})
 		r := protocol.NewPacketReader(p.Data)
 		id, err := r.Long()
-		if err != nil {
-			t.Fatalf("%s: pong id: %v", addr, err)
+		if err != nil || r.Remaining() != 0 {
+			t.Fatalf("%s: pong id: %v, %d trailing bytes", addr, err, r.Remaining())
 		}
 		return id
 	}
 
 	want := check(tg.vanilla)
 	got := check(tg.mcgo)
-	if want != 0x5EED1234 {
+	if want != -0x1234567887654321 {
 		t.Fatalf("vanilla pong id = %#x, want the request id", want)
 	}
 	if got != want {
 		t.Fatalf("mc-go pong id = %#x, vanilla %#x", got, want)
+	}
+}
+
+func TestPlayPingRequestBodyParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, address string }{
+		{"vanilla", targets.vanilla},
+		{"mc-go", targets.mcgo},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name string
+				size int
+			}{
+				{"four-byte request", 4},
+				{"trailing bytes", 9},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
+						Endpoint: target.address, Protocol: server.ProtocolVersion, Username: "PingBodyWire",
+						Timeout: 20 * time.Second,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer peer.Close()
+					if err := peer.SendPacket(server.IDPlayPingRequestSB, make([]byte, scenario.size)); err != nil {
+						t.Fatal(err)
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+					defer cancel()
+					response, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+						return p.ID == server.IDPlayPongResponseCB || p.ID == server.IDPlayDisconnect
+					})
+					if err != nil {
+						t.Fatalf("waiting for Play Ping Request result: %v", err)
+					}
+					assertPlayDecodeDisconnect(t, ctx, peer, response)
+				})
+			}
+		})
 	}
 }
 
@@ -315,37 +361,50 @@ func TestChangeGameModeParity(t *testing.T) {
 	}, func(s *server.Server) { s.OpsRequired = false })
 	defer tg.cleanup()
 
-	check := func(addr string) (byte, float32) {
-		s := joinPlayOp(t, addr, "ModeProbe")
-		defer s.conn.Close()
-		var req protocol.Buffer
-		req.VarInt(server.GameModeAdventure)
-		if err := s.pw.WritePacket(server.IDPlayChangeGameModeSB, req.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		p := readUntil(t, addr, s, func(p protocol.Packet) bool {
-			if p.ID != server.IDPlayGameEvent {
-				return false
+	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			s := joinPlayOp(t, target.addr, "ModeProbe")
+			defer s.conn.Close()
+			for _, step := range []struct{ input, mode int32 }{
+				{server.GameModeAdventure, server.GameModeAdventure},
+				{4, server.GameModeSurvival},
+				{server.GameModeCreative, server.GameModeCreative},
+				{-1, server.GameModeSurvival},
+				{server.GameModeSpectator, server.GameModeSpectator},
+				{128, server.GameModeSurvival},
+			} {
+				var req protocol.Buffer
+				req.VarInt(step.input)
+				if err := s.pw.WritePacket(server.IDPlayChangeGameModeSB, req.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+				p := readUntil(t, target.addr, s, func(p protocol.Packet) bool {
+					return p.ID == server.IDPlayGameEvent && len(p.Data) > 0 && p.Data[0] == 3
+				})
+				var want protocol.Buffer
+				want.Byte(3)
+				want.Float(float32(step.mode))
+				if !bytes.Equal(p.Data, want.Bytes()) {
+					t.Fatalf("game mode %d yielded body %x, want %x", step.input, p.Data, want.Bytes())
+				}
 			}
-			r := protocol.NewPacketReader(p.Data)
-			event, err := r.Byte()
-			return err == nil && event == 3
 		})
-		r := protocol.NewPacketReader(p.Data)
-		event, err := r.Byte()
-		if err != nil {
-			t.Fatalf("%s: game event: %v", addr, err)
-		}
-		value, err := r.Float()
-		if err != nil {
-			t.Fatalf("%s: game event value: %v", addr, err)
-		}
-		return event, value
 	}
+}
 
-	wantEvent, wantValue := check(tg.vanilla)
-	gotEvent, gotValue := check(tg.mcgo)
-	if wantEvent != gotEvent || wantValue != gotValue {
-		t.Fatalf("game event mc-go (%d,%v), vanilla (%d,%v)", gotEvent, gotValue, wantEvent, wantValue)
+func sendClientInformationPacket(t *testing.T, pw *protocol.Writer, id int32, viewDist byte, allowListing bool) {
+	t.Helper()
+	var b protocol.Buffer
+	b.String("en_us")
+	b.Byte(viewDist) // view distance
+	b.VarInt(0)      // chat mode: enabled
+	b.Bool(true)     // chat colors
+	b.Byte(0x7F)     // skin parts: all
+	b.VarInt(1)      // main hand: right
+	b.Bool(false)    // text filtering
+	b.Bool(allowListing)
+	b.VarInt(0) // particle status: all
+	if err := pw.WritePacket(id, b.Bytes()); err != nil {
+		t.Fatal(err)
 	}
 }

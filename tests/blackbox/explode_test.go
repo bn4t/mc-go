@@ -5,6 +5,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"math"
 	"os"
 	"path/filepath"
@@ -21,13 +22,14 @@ import (
 // for players the burst pushed), particle id, and the one-based sound
 // holder.
 type explodePkt struct {
-	x, y, z     float64
-	radius      float32
-	blockCount  int32
-	hasKB       bool
-	kb          [3]float64
-	particleID  int32
-	soundHolder int32
+	x, y, z        float64
+	radius         float32
+	blockCount     int32
+	hasKB          bool
+	kb             [3]float64
+	particleID     int32
+	soundHolder    int32
+	blockParticles []byte
 }
 
 func decodeExplode(t *testing.T, data []byte) explodePkt {
@@ -47,6 +49,7 @@ func decodeExplode(t *testing.T, data []byte) explodePkt {
 	}
 	ep.particleID, _ = r.VarInt()
 	ep.soundHolder, _ = r.VarInt()
+	ep.blockParticles, _ = r.Read(r.Remaining())
 	return ep
 }
 
@@ -69,6 +72,20 @@ func TestWindChargeExplodeParity(t *testing.T) {
 	run := func(addr string) capture {
 		cv, prv, pwv := joinPlayBlackbox(t, addr, "BoomV")
 		defer cv.Close()
+		var victimEID int32
+		for {
+			p, err := prv.ReadPacket()
+			if err != nil {
+				t.Fatalf("victim Play Login: %v", err)
+			}
+			if p.ID == server.IDPlayJoinGame {
+				victimEID, err = protocol.NewPacketReader(p.Data).Int()
+				if err != nil || victimEID <= 0 {
+					t.Fatalf("victim entity ID %d, error %v", victimEID, err)
+				}
+				break
+			}
+		}
 		cw, prw, pww := joinPlayBlackbox(t, addr, "BoomW")
 		defer cw.Close()
 		_ = cv.SetDeadline(time.Time{})
@@ -91,8 +108,6 @@ func TestWindChargeExplodeParity(t *testing.T) {
 		sendCommand(t, pww, "summon minecraft:wind_charge 8.5 -60.2 8.5 {Motion:[0d,-0.2d,0d]}")
 
 		var got capture
-		var victimEID int32
-		playerType, _ := server.EntityTypeID("player")
 		end := time.Now().Add(8 * time.Second)
 		for time.Now().Before(end) && (got.victim.radius == 0 || got.watcher.radius == 0) {
 			_ = cv.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
@@ -112,7 +127,10 @@ func TestWindChargeExplodeParity(t *testing.T) {
 				case server.IDPlayRemoveEntity:
 					got.burstOrder = append(got.burstOrder, 0x4d)
 				case 0x65:
-					got.victimMotion = true
+					r := protocol.NewPacketReader(p.Data)
+					if eid, _ := r.VarInt(); eid == victimEID {
+						got.victimMotion = true
+					}
 				}
 			}
 			_ = cw.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
@@ -126,14 +144,6 @@ func TestWindChargeExplodeParity(t *testing.T) {
 					_ = pww.WritePacket(server.IDPlayKeepAliveSB, p.Data)
 				case server.IDPlayChunkBatchDone:
 					_ = ackChunkBatch(pww)
-				case server.IDPlaySpawnEntity:
-					r := protocol.NewPacketReader(p.Data)
-					id, _ := r.VarInt()
-					_, _ = r.Read(16)
-					typ, _ := r.VarInt()
-					if typ == playerType {
-						victimEID = id
-					}
 				case 0x24:
 					got.watcher = decodeExplode(t, p.Data)
 				case 0x65:
@@ -159,11 +169,21 @@ func TestWindChargeExplodeParity(t *testing.T) {
 	if got.victim.radius == 0 || got.watcher.radius == 0 {
 		t.Fatalf("mc-go explode missing: victim=%+v watcher=%+v", got.victim, got.watcher)
 	}
-	if got.victim.radius != van.victim.radius {
-		t.Fatalf("radius %v, want %v", got.victim.radius, van.victim.radius)
-	}
-	if got.victim.particleID != van.victim.particleID || got.victim.soundHolder != van.victim.soundHolder {
-		t.Fatalf("particle/sound = %d/%d, want %d/%d", got.victim.particleID, got.victim.soundHolder, van.victim.particleID, van.victim.soundHolder)
+	// All four deliveries use the same particle and sound holder. Wind
+	// charges send an empty weighted block particle list.
+	for _, sample := range []struct {
+		name string
+		pkt  explodePkt
+	}{
+		{"vanilla victim", van.victim}, {"vanilla observer", van.watcher},
+		{"mc-go victim", got.victim}, {"mc-go observer", got.watcher},
+	} {
+		ep := sample.pkt
+		if ep.radius != 1.2 || ep.particleID != 34 || ep.soundHolder != 1773 ||
+			!bytes.Equal(ep.blockParticles, []byte{0}) {
+			t.Errorf("%s wind explosion fields: radius=%g particle=%d sound=%d block particles=%x",
+				sample.name, ep.radius, ep.particleID, ep.soundHolder, ep.blockParticles)
+		}
 	}
 	// The blast sampler is randomized per explosion — both counts just
 	// have to land in the flat-ground band.
@@ -181,7 +201,7 @@ func TestWindChargeExplodeParity(t *testing.T) {
 	// Player directly under the burst: knockback is mostly up, of the
 	// (1-dist)*1.22 order — compare loosely across the differing
 	// contact points.
-	if got.victim.kb[1] <= 0.5 || math.Abs(got.victim.kb[1]-van.victim.kb[1]) > 0.5 {
+	if !(got.victim.kb[1] > 0.5 && van.victim.kb[1] > 0.5 && math.Abs(got.victim.kb[1]-van.victim.kb[1]) <= 0.5) {
 		t.Fatalf("victim kb.y mc=%v van=%v", got.victim.kb[1], van.victim.kb[1])
 	}
 	if got.victimMotion != van.victimMotion || got.watcherMotion != van.watcherMotion {
@@ -257,6 +277,19 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 		"ops.json": opsJSONFor("Trig"),
 	}, func(s *server.Server) {})
 	defer targets.cleanup()
+
+	buttonPulsed := func(states []int32) bool {
+		pressed := false
+		for _, state := range states {
+			powered, _ := world.StateProperty(world.Block(state), "powered")
+			if powered == "true" {
+				pressed = true
+			} else if pressed && powered == "false" {
+				return true
+			}
+		}
+		return false
+	}
 
 	type trig struct {
 		explode bool
@@ -343,7 +376,7 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 				v, _ := world.StateProperty(world.Block(st[len(st)-1]), "open")
 				lastDoorClosed = v == "false"
 			}
-			if out.explode && len(out.states[buttonPos]) >= 2 && lastDoorClosed {
+			if out.explode && buttonPulsed(out.states[buttonPos]) && lastDoorClosed {
 				break
 			}
 		}
@@ -416,7 +449,7 @@ func TestWindChargeTriggerBlocksParity(t *testing.T) {
 	// The stone button presses and releases on its 20-tick schedule.
 	buttonPos := [3]int32{9, -60, 8}
 	for tag, st := range map[string][]int32{"vanilla": van.states[buttonPos], "mc-go": got.states[buttonPos]} {
-		if len(st) < 2 || prop(st[:1], "powered") != "true" || prop(st, "powered") != "false" {
+		if !buttonPulsed(st) || prop(st, "powered") != "false" {
 			t.Fatalf("%s button never pressed+released (states=%v)", tag, st)
 		}
 	}

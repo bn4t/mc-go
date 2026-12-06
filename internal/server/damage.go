@@ -72,37 +72,35 @@ func (s *Server) broadcastDamageEvent(eid int32, info damageInfo) {
 	})
 }
 
-// combatTimeoutTicks is vanilla's 15-second combat tag.
-const combatTimeoutTicks = 15 * 20
+// Combat expires after 300 ticks without damage, checked every 20 entity ticks.
+const combatTimeoutTicks = 300
 
-// startCombat tags a player as in combat, sending Enter Combat the
-// first time.
-func (s *Server) startCombat(sess *Session) {
-	if sess.combatTicks > 0 {
-		sess.combatTicks = combatTimeoutTicks
+func (s *Server) recordCombatDamage(sess *Session, cause int32) {
+	if sess.inCombat && sess.entityTicks-sess.combatLastDamage > combatTimeoutTicks {
+		s.endCombat(sess)
+	}
+	sess.combatLastDamage = sess.entityTicks
+	if sess.inCombat || cause == 0 {
 		return
 	}
-	sess.combatTicks = combatTimeoutTicks
-	var b protocol.Buffer // Enter Combat has an empty body
-	_ = sess.write(sess.ids().PlayEnterCombat, b.Bytes())
+	if s.sessionByEntityID(cause) == nil {
+		if entity := s.entityByID(cause); entity == nil || !entity.Living {
+			return
+		}
+	}
+	sess.inCombat = true
+	sess.combatStart = sess.entityTicks
+	_ = sess.write(sess.ids().PlayEnterCombat, nil)
 }
 
-// combatTickStep counts combat timers down and emits End Combat when a
-// player leaves combat.
-func (s *Server) combatTickStep() {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if !sess.gameplayTickReady() || sess.combatTicks <= 0 {
-			return true
-		}
-		sess.combatTicks--
-		if sess.combatTicks == 0 {
-			var b protocol.Buffer
-			b.VarInt(combatTimeoutTicks)
-			_ = sess.write(sess.ids().PlayEndCombat, b.Bytes())
-		}
-		return true
-	})
+func (s *Server) endCombat(sess *Session) {
+	if !sess.inCombat {
+		return
+	}
+	sess.inCombat = false
+	var b protocol.Buffer
+	b.VarInt(int32(sess.entityTicks - sess.combatStart))
+	_ = sess.write(sess.ids().PlayEndCombat, b.Bytes())
 }
 
 // damageSource tracks how a damage call should be attributed.
@@ -247,6 +245,9 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 		x, y, z, _, _, _ := sess.Pos()
 		s.emitGameEvent(sess.dimension(), "entity_damage", x, y, z, sess, "")
 	}
+	if amount > sess.absorb {
+		s.recordCombatDamage(sess, src.cause)
+	}
 	// Vanilla counts damage in tenths of a heart.
 	sess.addCustomStat("damage_taken", int32(amount*10))
 	eid := sess.entityID.Load()
@@ -258,6 +259,9 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 			hasPos:   src.hasPos,
 			x:        src.x, y: src.y, z: src.z,
 		})
+		if !noKnockback(src.typeName) {
+			s.sendHurtAnimation(sess, src)
+		}
 	}
 	// damage_dealt-style accounting counts health lost, not the raw
 	// hit: an overkill blow still reports only what remained.
@@ -403,6 +407,37 @@ func (s *Server) playerHurtVoice(sess *Session, src damageSource) {
 		snd = v
 	}
 	s.playSoundSrc(sess.dimName(), x, y, z, snd, srcPlayers, 1, voicePitch(), sess)
+}
+
+// The hurt direction is relative to the victim's yaw. The camera tilt
+// packet goes only to that player; other clients track the Damage Event.
+func (s *Server) sendHurtAnimation(sess *Session, src damageSource) {
+	px, _, pz, yaw, _, _ := sess.Pos()
+	var dx, dz float64
+	if src.hasPos {
+		dx, dz = src.x-px, src.z-pz
+	} else if source := s.sessionByEntityID(src.direct); source != nil {
+		x, _, z, _, _, _ := source.Pos()
+		dx, dz = x-px, z-pz
+	} else if source := s.entityByID(src.direct); source != nil {
+		name, _ := EntityTypeName(source.Type)
+		if projectileTickTypes[name] || hurtingProjectileTypes[name] {
+			dx, dz = -source.MotionX, -source.MotionZ
+		} else {
+			dx, dz = source.X-px, source.Z-pz
+		}
+	}
+	angle := -yaw
+	if dx != 0 || dz != 0 {
+		if dz == 0 {
+			dz = 0 // normalize signed zero along the X axis
+		}
+		angle = float32(math.Atan2(dz, dx)*180/math.Pi - float64(yaw))
+	}
+	var b protocol.Buffer
+	b.VarInt(sess.entityID.Load())
+	b.Float(angle)
+	_ = sess.write(sess.ids().PlayHurtAnimation, b.Bytes())
 }
 
 // playerHurtKnockback applies LivingEntity.dealDefaultKnockback to a

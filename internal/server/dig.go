@@ -460,8 +460,27 @@ func (s *Server) syncContainerBlock(d *dimension, pos world.Pos, blk world.Block
 	s.ensureContainer(d, pos, blk)
 }
 
-// sendBlockAck retires one client prediction slot.
+// sendBlockAck retires block predictions. Protocol 776 reports the highest
+// sequence accepted during each connection tick.
 func (s *Server) sendBlockAck(sess *Session, seq int32) {
+	if sess.ver.Protocol == ProtocolVersion {
+		if !sess.blockAckPending || seq > sess.blockAckSequence {
+			sess.blockAckSequence = seq
+			sess.blockAckPending = true
+		}
+		return
+	}
+	writeBlockAck(sess, seq)
+}
+
+func flushBlockAck(sess *Session) {
+	if sess.blockAckPending {
+		writeBlockAck(sess, sess.blockAckSequence)
+		sess.blockAckPending = false
+	}
+}
+
+func writeBlockAck(sess *Session, seq int32) {
 	var b protocol.Buffer
 	b.VarInt(seq)
 	_ = sess.write(sess.ids().PlayBlockChangedAck, b.Bytes())
@@ -488,14 +507,20 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	// Best-effort tail: face then sequence. Face values 0-5 decode
-	// identically as Byte or VarInt, so one VarInt read skips either
-	// framing; the last VarInt present is the prediction sequence.
+	// Skip the face before reading the block prediction sequence.
+	if sess.ver.Protocol == ProtocolVersion {
+		_, err = r.Byte()
+	} else {
+		_, err = r.VarInt()
+	}
 	seq := int32(-1)
-	if _, err := r.VarInt(); err == nil {
+	if err == nil {
 		if v, err := r.VarInt(); err == nil {
 			seq = v
 		}
+	}
+	if sess.ver.Protocol == ProtocolVersion && seq < 0 {
+		return
 	}
 	acked := false
 	defer func() {

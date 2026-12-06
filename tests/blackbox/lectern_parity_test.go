@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -143,6 +144,21 @@ func TestLecternParity(t *testing.T) {
 		out = append(out, "booked:"+string(dataGet("")))
 		out = append(out, "analog1:"+string(compGet()))
 		use("open", 21)
+		beforePage := dataGet(" Page")
+		if beforePage == nil {
+			t.Fatalf("%s: could not read the open lectern page", name)
+		}
+		pageBefore, turnsBefore := d.props[0], d.pageTurns
+		var stale protocol.Buffer
+		stale.VarInt(d.win + 1)
+		stale.VarInt(102)
+		if err := pw.WritePacket(server.IDPlayContainerButtonClickSB, stale.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		settleUse(t, d.sink, func(pkts []usePkt) { d.foldPkts(pkts) }, "stale-lectern-button")
+		if !bytes.Equal(dataGet(" Page"), beforePage) || d.props[0] != pageBefore || d.pageTurns != turnsBefore {
+			t.Fatalf("%s: stale menu button changed page %d to %d or emitted a page turn", name, pageBefore, d.props[0])
+		}
 		d.button("pg2", 102)
 		out = append(out, "pg2:"+snap())
 		out = append(out, "page2:"+string(dataGet(" Page")))
@@ -150,6 +166,8 @@ func TestLecternParity(t *testing.T) {
 		d.button("prev", 1)
 		out = append(out, "prev:"+snap())
 		out = append(out, "analog8:"+string(compGet()))
+		d.button("next", 2)
+		out = append(out, "next:"+snap())
 		d.button("take", 3)
 		out = append(out, "take:"+snap())
 		out = append(out, "took:"+string(dataGet("")))
@@ -160,7 +178,16 @@ func TestLecternParity(t *testing.T) {
 		use("place2", 22)
 		out = append(out, "booked2:"+string(dataGet("")))
 		use("open2", 23)
+		writtenBefore := d.blkUps[lectern]
 		d.click("pick", 0, 0, 0, false, false)
+		deadline := time.Now().Add(8 * time.Second)
+		for d.snap.menu[0] != "-" || d.snap.carried != `1250#1[bw"x"/"";"y"/""]` || d.blkUps[lectern] == writtenBefore {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: missing second lectern pickup receipt: %s", name, snap())
+			}
+			time.Sleep(40 * time.Millisecond)
+			d.foldPkts(d.sink.take())
+		}
 		out = append(out, "pick:"+snap())
 		d.click("park", 20, 0, 0, false, false)
 		out = append(out, "park:"+snap())
@@ -177,7 +204,7 @@ func TestLecternParity(t *testing.T) {
 
 		setup("BAD", `item replace entity @s weapon.mainhand with minecraft:written_book[minecraft:written_book_content={title:"X"}]`)
 		d.sink.take()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline = time.Now().Add(5 * time.Second)
 		var bad []byte
 		for time.Now().Before(deadline) && bad == nil {
 			time.Sleep(40 * time.Millisecond)

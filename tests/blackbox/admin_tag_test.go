@@ -84,7 +84,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 	run := func(addr string) [][]string {
 		c, pr, pw := joinPlayBlackbox(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
+		awaitPlayReadyBlackbox(t, "admin issuer", c, pr, pw)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.setCaptureLimit(1 << 20)
@@ -100,6 +100,23 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		sink2.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, `tellraw Q "AdminTagTargetReady"`)
 		_ = waitForMarker(t, sink2, "AdminTagTargetReady", 15*time.Second)
+		joinDeadline := time.Now().Add(15 * time.Second)
+		var targetJoined bool
+		for !targetJoined && time.Now().Before(joinDeadline) {
+			for _, line := range sink.take() {
+				key, args, ok := componentArgs(line)
+				if ok && key == "multiplayer.player.joined" && len(args) == 1 && componentPlain(args[0]) == "Q" {
+					targetJoined = true
+					break
+				}
+			}
+			if !targetJoined {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if !targetJoined {
+			t.Fatalf("issuer did not receive Q's join announcement: %s", sink.health())
+		}
 		sendCommand(t, pw, `tellraw P "AdminTagReady"`)
 		joinSetup := waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
 		joined := func() bool {
@@ -117,7 +134,7 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 			}
 			return false
 		}
-		joinDeadline := time.Now().Add(15 * time.Second)
+		joinDeadline = time.Now().Add(15 * time.Second)
 		for !joined() && time.Now().Before(joinDeadline) {
 			time.Sleep(10 * time.Millisecond)
 			joinSetup = append(joinSetup, sink.take()...)

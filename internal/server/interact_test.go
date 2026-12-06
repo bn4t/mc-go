@@ -113,47 +113,18 @@ func TestClientInfoParsed(t *testing.T) {
 	}
 }
 
-func TestFlightToggleEcho(t *testing.T) {
-	s := New("unused") // creative: flight allowed
-	c, pr, pw := joinPlay(t, s, "Flyer")
-	defer c.Close()
-	drainJoinBurst(t, pr)
-	drainToQuiet(t, pr)
-
-	sess := s.findSessionByName("Flyer")
-	if sess == nil {
-		t.Fatal("session missing")
-	}
-
-	// Take off.
-	var b protocol.Buffer
-	b.Byte(abilityFlagFlying)
-	if err := pw.WritePacket(IDPlayPlayerAbilitiesSB, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	p, err := waitPacket(t, pr, IDPlayAbilitiesCB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := protocol.NewPacketReader(p.Data)
-	flags, err := r.Byte()
-	if err != nil || flags&abilityFlagFlying == 0 {
-		t.Fatalf("takeoff flags = %#x, err %v", flags, err)
-	}
-
-	// Land.
-	b.Reset()
-	b.Byte(0)
-	if err := pw.WritePacket(IDPlayPlayerAbilitiesSB, b.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	p, err = waitPacket(t, pr, IDPlayAbilitiesCB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	flags, _ = protocol.NewPacketReader(p.Data).Byte()
-	if flags&abilityFlagFlying != 0 {
-		t.Fatalf("landing flags = %#x", flags)
+func TestFlightToggleState(t *testing.T) {
+	s := New("unused")
+	sess := placeSession(t, s, "Flyer", 0, 0, 0)
+	sess.setMode(GameModeCreative)
+	for _, tc := range []struct {
+		flags  byte
+		flying bool
+	}{{abilityFlagFlying, true}, {0, false}} {
+		s.handlePlayerAbilities(sess, protocol.Packet{ID: IDPlayPlayerAbilitiesSB, Data: []byte{tc.flags}})
+		if sess.flying != tc.flying {
+			t.Fatalf("flying = %t for flags %#x, want %t", sess.flying, tc.flags, tc.flying)
+		}
 	}
 }
 

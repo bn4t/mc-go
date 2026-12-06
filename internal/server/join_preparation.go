@@ -53,7 +53,7 @@ func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarge
 			d, x, z = restored, saved.X, saved.Z
 		}
 	}
-	radius := sess.viewRadius(s.ViewDistance)
+	radius := sess.viewRadius(s.currentViewDistance())
 	if d == nil || radius < 1 || radius > maxJoinPreparationRadius {
 		return joinPreparationTarget{}, false
 	}

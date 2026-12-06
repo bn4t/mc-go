@@ -543,6 +543,7 @@ func (s *Server) gameTickOwned() {
 	s.activateSavedTicksOwned(false)
 	s.refreshDefaultSpawnOwned()
 	s.advanceWorldBordersOwned()
+	s.tickDefaultTimeSyncOwned()
 	// ServerLevel.tickTime advances world age before block/fluid deadlines
 	// and the rest of the simulation. Callbacks that schedule another tick
 	// must read this same current age when computing their new deadlines.
@@ -638,6 +639,7 @@ func (s *Server) gameTickOwned() {
 	s.chunkTickStep()
 	// GameTestTicker advances once per world tick, after level work.
 	s.testInstanceTickStep()
+	s.playerLatencyTickOwned()
 
 	if s.bus != nil {
 		s.bus.Publish(event.TopicTick, s.TickCount())
@@ -676,7 +678,6 @@ func (s *Server) playerTickOwned() {
 	s.frozenMountedScaleCallbacksOwned()
 	s.digTickStep()
 	s.hungerTickStep()
-	s.combatTickStep()
 	s.eatTickStep()
 	s.portalTickStep()
 	idleTimeoutMinutes := time.Duration(s.idleTimeoutMinutes.Load())
@@ -700,9 +701,21 @@ func (s *Server) playerTickOwned() {
 		if sess.creativeDropThrottle > 0 {
 			sess.creativeDropThrottle--
 		}
+		flushBlockAck(sess)
+		s.flushClientAppearance(sess)
+		s.followSpectatorCameraOwned(sess)
+		if sess.terrainLoadRemaining > 0 {
+			sess.terrainLoadRemaining--
+		}
 		s.playerHeadTrackingTick(sess)
+		s.syncDebugHiveValues(sess)
+		s.syncDebugBeeValues(sess)
+		s.syncDebugRaidValues(sess)
 		if sess.attackTicker < 200 {
 			sess.attackTicker++
+		}
+		if sess.creativeDropThrottle > 0 {
+			sess.creativeDropThrottle--
 		}
 		if sess.locTicks++; sess.locTicks%20 == 0 && sess.spawned.Load() {
 			s.fireLocation(sess)
@@ -748,6 +761,7 @@ func (s *Server) playerTickOwned() {
 		sess.invMu.RLock()
 		inv := sess.inv
 		sess.invMu.RUnlock()
+		s.syncInventoryMaps(sess, &inv)
 		if !sess.invSnapOK || inv != sess.invSnap {
 			sess.invSnap = inv
 			sess.invSnapOK = true
@@ -817,15 +831,19 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 	var since time.Duration
 	lastPlayerTick := time.Now()
 	target := time.Now()
+	sampleStart := lastPlayerTick
+	var sampleWork, sampleIdle time.Duration
 	for {
 		wait, run, grid := s.clock.next(target)
 		if wait > 0 {
+			waitStart := time.Now()
 			t := time.NewTimer(wait)
 			select {
 			case <-stop:
 				t.Stop()
 				return
 			case <-t.C:
+				sampleIdle += time.Since(waitStart)
 			}
 		}
 		select {
@@ -858,11 +876,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				lastPlayerTick = time.Now()
 			}
 			s.simulationAction(func() {
+				workStart := time.Now()
 				s.playerTickOwned()
-				// debug_sample rides the wall tick (vanilla's
-				// ServerDebugSubscribers.tick), not the game tick: subscribers
-				// keep seeing it while the world is frozen.
-				s.debugSampleTick(since)
+				sampleEnd := time.Now()
+				sampleWork += sampleEnd.Sub(workStart)
+				s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
+				sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
 			})
 		}
 		// A sprint owns every simulated tick while it runs — vanilla's
@@ -884,9 +903,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			if s.clock.isFrozen() && !s.clock.isSprinting() {
 				s.simulationAction(func() {
 					if !s.shuttingDown.Load() && s.clock.isFrozen() && !s.clock.isSprinting() {
+						workStart := time.Now()
 						// The frozen 5ms command poll is not an entity tick.
 						if playerTickDue {
+							s.tickDefaultTimeSyncOwned()
 							s.playerFluidTickStep()
+							s.playerLatencyTickOwned()
 						}
 						// ServerLevel.tick runs chunkSource.tick whether or
 						// not the tick rate manager runs normally: the
@@ -894,6 +916,10 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						// broadcast every wall tick of a freeze.
 						s.lightChangesFlushStep()
 						s.blockChangesFlushStep()
+						if playerTickDue {
+							s.tickChunkConnections(true)
+						}
+						sampleWork += time.Since(workStart)
 					}
 				})
 			}
@@ -907,7 +933,9 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			// Recheck after acquiring ownership: a command may have frozen
 			// or begun a sprint while this wall tick was waiting.
 			if !s.clock.isFrozen() && !s.clock.isSprinting() {
+				workStart := time.Now()
 				s.gameTickOwned()
+				sampleWork += time.Since(workStart)
 			}
 		})
 		s.clock.runMu.Unlock()

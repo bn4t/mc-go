@@ -30,6 +30,38 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		return m.ProtocolID, true
 	}
 
+	t.Run("complete inventory", func(t *testing.T) {
+		seen := make(map[[3]string]bool, len(officialPackets))
+		for _, packet := range officialPackets {
+			key := [3]string{packet.State, packet.Dir, "minecraft:" + packet.Name}
+			if seen[key] {
+				t.Errorf("duplicate inventory row for %v", key)
+			}
+			seen[key] = true
+			want, ok := lookup(packet.State, packet.Dir, packet.Name)
+			if !ok {
+				t.Errorf("inventory packet %v missing from official report", key)
+			} else if packet.ID != want {
+				t.Errorf("inventory packet %v = %#x, official report says %#x", key, packet.ID, want)
+			}
+		}
+		reportCount := 0
+		for state, directions := range doc {
+			for direction, packets := range directions {
+				for name := range packets {
+					reportCount++
+					key := [3]string{state, direction, name}
+					if !seen[key] {
+						t.Errorf("official packet %v missing from inventory", key)
+					}
+				}
+			}
+		}
+		if reportCount != 256 {
+			t.Errorf("expected 256 protocol 776 packet rows, report has %d", reportCount)
+		}
+	})
+
 	cases := []struct {
 		state, dir, name string
 		got              int32
@@ -47,6 +79,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"login", "clientbound", "login_disconnect", IDLoginDisconnect},
 		{"login", "clientbound", "login_finished", IDLoginSuccess},
 		{"login", "clientbound", "login_compression", IDLoginSetCompression},
+		{"login", "clientbound", "custom_query", IDLoginCustomQuery},
 		{"login", "clientbound", "cookie_request", IDLoginCookieRequest},
 
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
@@ -60,10 +93,21 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
 		{"configuration", "clientbound", "cookie_request", IDConfigCookieRequest},
 		{"configuration", "clientbound", "custom_payload", IDConfigPluginMessageCB},
-		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
 		{"configuration", "clientbound", "disconnect", IDConfigDisconnect},
+		{"configuration", "clientbound", "resource_pack_push", IDConfigResourcePackPush},
+		{"configuration", "clientbound", "resource_pack_pop", IDConfigResourcePackPop},
+		{"configuration", "clientbound", "store_cookie", IDConfigStoreCookie},
+		{"configuration", "clientbound", "reset_chat", IDConfigResetChat},
+		{"configuration", "clientbound", "transfer", IDConfigTransfer},
+		{"configuration", "clientbound", "cookie_request", IDConfigCookieRequest},
+		{"configuration", "clientbound", "code_of_conduct", IDConfigCodeOfConduct},
+		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
+		{"configuration", "clientbound", "custom_report_details", IDConfigReportDetails},
+		{"configuration", "clientbound", "clear_dialog", IDConfigClearDialog},
+		{"configuration", "clientbound", "show_dialog", IDConfigShowDialog},
 		{"configuration", "clientbound", "finish_configuration", IDConfigFinish},
 		{"configuration", "clientbound", "keep_alive", IDConfigKeepAliveCB},
+		{"configuration", "clientbound", "ping", IDConfigPing},
 		{"configuration", "clientbound", "registry_data", IDConfigRegistryData},
 		{"configuration", "clientbound", "resource_pack_push", IDConfigResourcePackPush},
 		{"configuration", "clientbound", "store_cookie", IDConfigStoreCookie},
@@ -86,6 +130,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"play", "clientbound", "remove_entities", IDPlayRemoveEntity},
 		{"play", "clientbound", "entity_position_sync", IDPlayEntityTeleportCB},
 		{"play", "clientbound", "keep_alive", IDPlayKeepAliveCB},
+		{"play", "clientbound", "ping", IDPlayPingCB},
 		{"play", "clientbound", "system_chat", IDPlaySystemChatCB},
 		{"play", "clientbound", "player_chat", IDPlayPlayerChatCB},
 		{"play", "clientbound", "block_update", IDPlayBlockUpdateCB},

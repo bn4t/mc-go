@@ -224,7 +224,7 @@ func serveChunkWindowPeer(c net.Conn, protocol int32, fault string) {
 	if fault == "other-attributes-before-self" {
 		reply(c, 0x83, []byte{43, 0}, -1)
 	}
-	if fault != "missing-attributes" && fault != "delayed-attributes" {
+	if fault != "missing-attributes" && fault != "delayed-attributes" && fault != "attributes-before-batch" {
 		entity := byte(42)
 		if fault == "other-entity-attributes" {
 			entity = 43
@@ -369,13 +369,22 @@ func windowPeerConfig(addr string, protocol int32) conformance.Config {
 
 func TestPlayChunkWindowIndependentPeers(t *testing.T) {
 	for _, protocol := range []int32{775, 776} {
-		for _, mode := range []string{"", "delayed-attributes", "other-attributes-before-self"} {
+		for _, mode := range []string{"", "attributes-before-batch", "delayed-attributes", "other-attributes-before-self"} {
 			t.Run(fmt.Sprintf("%d/%s", protocol, mode), func(t *testing.T) {
 				c := windowPeerConfig(chunkWindowPeer(t, protocol, mode), protocol)
 				report := conformance.Run(context.Background(), c)
 				result := find(t, report, "play.chunk-window")
 				if result.Status != conformance.Pass || report.ExitCode() != 0 || len(result.Transcript) == 0 {
 					t.Fatalf("independent custom-dimension peer rejected: %+v", report.Results)
+				}
+				openingDone := false
+				for _, event := range result.Transcript {
+					if event.Direction == "clientbound" && event.PacketID == 0x0b {
+						openingDone = true
+					}
+					if event.Direction == "serverbound" && event.PacketID == 0x2c && !openingDone {
+						t.Fatal("Player Loaded preceded the opening chunk batch")
+					}
 				}
 			})
 		}
@@ -385,7 +394,7 @@ func TestPlayChunkWindowIndependentPeers(t *testing.T) {
 func TestPlayChunkWindowAdversarialPeers(t *testing.T) {
 	for _, fault := range []string{
 		"missing-readiness", "missing-position", "truncated-position", "relative-position", "unknown-position-flags", "nonfinite-position", "missing-center", "wrong-center", "trailing-center",
-		"attributes-before-batch", "missing-attributes", "other-entity-attributes", "empty-attributes", "truncated-attributes", "incomplete-window", "missing-final-done",
+		"missing-attributes", "other-entity-attributes", "empty-attributes", "truncated-attributes", "incomplete-window", "missing-final-done",
 		"done-without-start", "chunk-without-start", "start-body", "nested-start", "batch-count", "trailing-done",
 		"opening-misses-own-column", "duplicate-column", "outside-window", "wrong-section-shape", "block-registry-bound", "biome-registry-bound", "section-count",
 		"high-mask-bit", "overlapping-masks", "array-mask-count", "light-array-size", "truncated-chunk", "trailing-chunk",

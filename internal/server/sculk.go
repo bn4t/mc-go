@@ -164,6 +164,7 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 	bx, by, bz := int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))
 	now := s.TickCount()
 	rad := int(calibratedListenRadius)
+	visitedListener := false
 	for px := bx - rad; px <= bx+rad; px++ {
 		for py := by - rad; py <= by+rad; py++ {
 			for pz := bz - rad; pz <= bz+rad; pz++ {
@@ -183,6 +184,7 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 				if float64(bdx*bdx+bdy*bdy+bdz*bdz) > lr*lr {
 					continue
 				}
+				visitedListener = true
 				sen := d.sculk[p]
 				// handleGameEvent's first gate: a listener busy
 				// traveling a vibration hears nothing.
@@ -233,6 +235,9 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 				sen.selectCandidate(vibration{event: event, freq: freq, x: x, y: y, z: z, dist: math.Sqrt(dist2), selectTick: now})
 			}
 		}
+	}
+	if visitedListener {
+		s.broadcastDebugGameEvent(d, bx>>4, bz>>4, event, x, y, z)
 	}
 }
 

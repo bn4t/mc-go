@@ -69,8 +69,10 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 	if s.ShuttingDown() {
 		return player.ErrClosed
 	}
-	if _, err := rand.Read(p.incarnation[:]); err != nil {
-		return err
+	if p.incarnation == (player.ID{}) {
+		if _, err := rand.Read(p.incarnation[:]); err != nil {
+			return err
+		}
 	}
 	if p.java != nil && p.java.ver.Protocol == ProtocolVersion && p.java.state.Load() == StateLogin {
 		// In 26.2 the initial Login and Configuration phases track an
@@ -179,7 +181,9 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	}
 	state := p.snapshot()
 	p.published.Store(&state)
-	s.publishPlayerUpdateOwned(player.Update{Kind: player.Added, Player: state}, p)
+	s.playerRevision++
+	p.admissionRevision = s.playerRevision
+	s.publishPlayerUpdateOwned(player.Update{Revision: p.admissionRevision, Kind: player.Added, Player: state}, p)
 	if s.bus != nil {
 		s.bus.Publish(event.TopicPlayerJoined, event.PlayerJoined{Player: state})
 		s.bus.Publish(event.TopicPlayerJoin, map[string]string{"name": state.Profile.Name})

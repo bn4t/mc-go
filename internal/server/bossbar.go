@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"sort"
 	"strconv"
@@ -53,6 +54,18 @@ func (s *Server) registerBossbar() {
 	s.registerComponentCommand("bossbar", func(player string, args []string) reply {
 		return s.runBossbar(player, args)
 	})
+}
+
+func (s *Server) suggestBossbarIDs(sess *Session, args []string, word string) []string {
+	if sess.opLevel() < 2 || len(args) != 1 || (args[0] != "get" && args[0] != "set" && args[0] != "remove") {
+		return nil
+	}
+	s.bossbarMu.Lock()
+	ids := append([]string(nil), s.bossbarOrder...)
+	s.bossbarMu.Unlock()
+	matches := resourceSuggestions(word, ids)
+	sort.Strings(matches)
+	return matches
 }
 
 // bossBarComp is the hoverable [name] label every bossbar reply
@@ -270,7 +283,9 @@ func (s *Server) runBossbarRemove(args []string) reply {
 	if !ok {
 		return componentReply(commandError("commands.bossbar.unknown", bossbarID(args[1])))
 	}
-	s.bossbarSend(b, 1, nil)
+	if b.visible {
+		s.bossbarSend(b, 1, nil)
+	}
 	return opsEchoReply(translatable("commands.bossbar.remove.success",
 		s.bossBarComp(b)))
 }
@@ -354,29 +369,34 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 		if len(args) > 4 {
 			return errToken("command.unknown.argument", 5)
 		}
+		before := b.progress()
 		if args[2] == "max" {
 			b.max = n
-			s.bossbarUpdateProgress(b)
+			s.bossbarUpdateProgress(b, before)
 			return opsEchoReply(translatable("commands.bossbar.set.max.success",
 				bc(), nestedCompound{key: "", value: n}))
 		}
 		b.value = n
-		s.bossbarUpdateProgress(b)
+		s.bossbarUpdateProgress(b, before)
 		return opsEchoReply(translatable("commands.bossbar.set.value.success",
 			bc(), nestedCompound{key: "", value: n}))
 	case "color":
 		if _, ok := bossBarColors[args[3]]; !ok {
 			return errToken("command.unknown.argument", 4)
 		}
-		b.color = args[3]
-		s.bossbarUpdateStyle(b)
+		if b.color != args[3] {
+			b.color = args[3]
+			s.bossbarUpdateStyle(b)
+		}
 		return opsEchoReply(translatable("commands.bossbar.set.color.success", bc()))
 	case "style":
 		if _, ok := bossBarStyles[args[3]]; !ok {
 			return errToken("command.unknown.argument", 4)
 		}
-		b.style = args[3]
-		s.bossbarUpdateStyle(b)
+		if b.style != args[3] {
+			b.style = args[3]
+			s.bossbarUpdateStyle(b)
+		}
 		return opsEchoReply(translatable("commands.bossbar.set.style.success", bc()))
 	case "visible":
 		if args[3] != "true" && args[3] != "false" {
@@ -403,10 +423,11 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 		if serr != nil {
 			return errToken("command.unknown.argument", 4)
 		}
+		previousName := componentBytes(b.name)
 		b.name = compNormalize(v)
-		var p protocol.Buffer
-		p.Raw(componentBytes(b.name))
-		s.bossbarSend(b, 3, p.Bytes())
+		if title := componentBytes(b.name); b.visible && !bytes.Equal(previousName, title) {
+			s.bossbarSend(b, 3, title)
+		}
 		return opsEchoReply(translatable("commands.bossbar.set.name.success", bc()))
 	case "players":
 		if len(args) > 4 {
@@ -481,6 +502,10 @@ func samePlayerSet(a, b map[*Session]bool) bool {
 // bossbarSetPlayers swaps the member set: removed players get REMOVE,
 // added players get the full ADD.
 func (s *Server) bossbarSetPlayers(b *bossBar, want map[*Session]bool) {
+	if !b.visible {
+		b.players = want
+		return
+	}
 	for p := range b.players {
 		if !want[p] {
 			_ = p.write(p.ids().PlayBossEvent, bossbarEvent(b, 1, nil))
@@ -518,34 +543,34 @@ func bossbarEvent(b *bossBar, op int32, payload []byte) []byte {
 func (s *Server) bossbarAddPayload(b *bossBar) []byte {
 	var p protocol.Buffer
 	p.Raw(componentBytes(b.name))
-	var prog float32
-	if b.max > 0 {
-		prog = float32(b.value) / float32(b.max)
-		if prog > 1 {
-			prog = 1
-		}
-	}
-	p.Float(prog)
+	p.Float(b.progress())
 	p.VarInt(bossBarColors[b.color].idx)
 	p.VarInt(bossBarStyles[b.style])
 	p.Byte(0)
 	return p.Bytes()
 }
 
-func (s *Server) bossbarUpdateProgress(b *bossBar) {
-	var p protocol.Buffer
-	var prog float32
-	if b.max > 0 {
-		prog = float32(b.value) / float32(b.max)
-		if prog > 1 {
-			prog = 1
-		}
+func (b *bossBar) progress() float32 {
+	if b.max <= 0 {
+		return 0
 	}
-	p.Float(prog)
+	return min(float32(b.value)/float32(b.max), 1)
+}
+
+func (s *Server) bossbarUpdateProgress(b *bossBar, before float32) {
+	progress := b.progress()
+	if !b.visible || before == progress {
+		return
+	}
+	var p protocol.Buffer
+	p.Float(progress)
 	s.bossbarSend(b, 2, p.Bytes())
 }
 
 func (s *Server) bossbarUpdateStyle(b *bossBar) {
+	if !b.visible {
+		return
+	}
 	var p protocol.Buffer
 	p.VarInt(bossBarColors[b.color].idx)
 	p.VarInt(bossBarStyles[b.style])

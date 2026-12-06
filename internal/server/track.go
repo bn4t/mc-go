@@ -272,8 +272,8 @@ func (sess *Session) viewBlocks() float64 {
 	sess.infoMu.Lock()
 	v := int(sess.info.ViewDistance)
 	sess.infoMu.Unlock()
-	if v == 0 || v > sess.server.ViewDistance {
-		v = sess.server.ViewDistance
+	if serverView := sess.server.currentViewDistance(); v == 0 || v > serverView {
+		v = serverView
 	}
 	return float64(v * 16)
 }
@@ -287,6 +287,16 @@ func (sess *Session) viewBlocks() float64 {
 func (sess *Session) chunkSeen(cx, cz int) bool {
 	x, _, z, _, _, _ := sess.Pos()
 	pcx, pcz := int(x)>>4, int(z)>>4
+	dist := sess.viewRadius(sess.server.currentViewDistance())
+	if !chunkInTrackingView(pcx, pcz, dist, cx, cz) {
+		return false
+	}
+	sess.sentMu.Lock()
+	defer sess.sentMu.Unlock()
+	return sess.sent[[2]int{cx, cz}]
+}
+
+func chunkInTrackingView(pcx, pcz, dist, cx, cz int) bool {
 	dx, dz := cx-pcx, cz-pcz
 	if dx < 0 {
 		dx = -dx
@@ -302,13 +312,7 @@ func (sess *Session) chunkSeen(cx, cz int) bool {
 	if dz < 0 {
 		dz = 0
 	}
-	dist := sess.viewRadius(sess.server.ViewDistance)
-	if dx*dx+dz*dz >= dist*dist {
-		return false
-	}
-	sess.sentMu.Lock()
-	defer sess.sentMu.Unlock()
-	return sess.sent[[2]int{cx, cz}]
+	return dx*dx+dz*dz < dist*dist
 }
 
 // tracksEntity reports whether the session's seenBy set holds id.

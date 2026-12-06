@@ -193,6 +193,8 @@ func sawEditor(events []string) bool {
 // interactions until the terrain-loaded report arrives, and act on them
 // once it does, or once the grace has run out without it.
 func TestInteractionGateParity(t *testing.T) {
+	defer func(previous time.Duration) { clientDeadline = previous }(clientDeadline)
+	clientDeadline = 45 * time.Second
 	// The setup client needs the same operator level as the rest: without
 	// it the real server refuses the setblock, no sign exists, and every
 	// use is answered with nothing - which is exactly what a gate looks

@@ -14,27 +14,37 @@ type ProtoIDs struct {
 	LoginSetCompression int32
 	LoginCookieRequest  int32
 	LoginCookieResponse int32
+	LoginCustomQuery    int32
 
-	ConfigClientInfo       int32
-	ConfigCookieRequest    int32
-	ConfigStoreCookie      int32
-	ConfigCookieResponse   int32
-	ConfigPluginMessageCB  int32
-	ConfigServerLinks      int32
-	ConfigKnownPacks       int32
-	ConfigKnownPacksCB     int32
-	ConfigRegistryData     int32
-	ConfigFeatureFlags     int32
-	ConfigUpdateTags       int32
-	ConfigResourcePackPush int32
-	ConfigResourcePack     int32
-	ConfigDisconnect       int32
-	ConfigKeepAliveCB      int32
-	ConfigKeepAliveSB      int32
-	ConfigCodeOfConduct    int32
-	ConfigAcceptConduct    int32
-	ConfigFinish           int32
-	ConfigFinishAck        int32
+	ConfigClientInfo          int32
+	ConfigCookieRequest       int32
+	ConfigStoreCookie         int32
+	ConfigCookieResponse      int32
+	ConfigPluginMessageCB     int32
+	ConfigServerLinks         int32
+	ConfigKnownPacks          int32
+	ConfigKnownPacksCB        int32
+	ConfigRegistryData        int32
+	ConfigFeatureFlags        int32
+	ConfigUpdateTags          int32
+	ConfigResourcePackPush    int32
+	ConfigResourcePack        int32
+	ConfigDisconnect          int32
+	ConfigKeepAliveCB         int32
+	ConfigKeepAliveSB         int32
+	ConfigCodeOfConduct       int32
+	ConfigAcceptConduct       int32
+	ConfigFinish              int32
+	ConfigFinishAck           int32
+	ConfigPing                int32
+	ConfigResetChat           int32
+	ConfigResourcePackSB      int32
+	ConfigResourcePackPop     int32
+	ConfigTransfer            int32
+	ConfigAcceptCodeOfConduct int32
+	ConfigReportDetails       int32
+	ConfigClearDialog         int32
+	ConfigShowDialog          int32
 
 	PlayJoinGame          int32
 	PlaySyncPos           int32
@@ -53,6 +63,7 @@ type ProtoIDs struct {
 	PlayEntityTeleportCB  int32
 	PlayKeepAliveCB       int32
 	PlayKeepAliveSB       int32
+	PlayPing              int32
 	PlayTeleportConfirm   int32
 	PlayChatMessageSB     int32
 	PlayChatCommandSB     int32
@@ -151,6 +162,7 @@ type ProtoIDs struct {
 	PlaySelectAdvancementsTab int32
 	PlayActionBarText         int32
 	PlayTabList               int32
+	PlayPlaceGhostRecipe      int32
 	PlayBossEvent             int32
 	PlayLevelEvent            int32
 	PlayLevelParticles        int32
@@ -250,96 +262,107 @@ var supportedVersions = []Version{
 			ConfigFinish:           IDConfigFinish,
 			ConfigFinishAck:        IDConfigFinishAck,
 
-			PlayJoinGame:          IDPlayJoinGame,
-			PlaySyncPos:           IDPlaySyncPos,
-			PlayDisconnect:        IDPlayDisconnect,
-			PlayChunkData:         IDPlayChunkData,
-			PlayUpdateLight:       IDPlayUpdateLight,
-			PlayChunkBatchStart:   IDPlayChunkBatchStart,
-			PlayChunkBatchDone:    IDPlayChunkBatchDone,
-			PlayChunkCacheRadius:  IDPlayChunkCacheRadius,
-			PlayChunkBatchRecvSB:  IDPlayChunkBatchRecvSB,
-			PlaySpawnEntity:       IDPlaySpawnEntity,
-			PlayEntityAnimation:   IDPlayEntityAnimation,
-			PlayRemoveEntity:      IDPlayRemoveEntity,
-			EntityTypePig:         EntityTypePig,
-			EntityTypePlayer:      EntityTypePlayer,
-			PlayEntityTeleportCB:  IDPlayEntityTeleportCB,
-			PlayKeepAliveCB:       IDPlayKeepAliveCB,
-			PlayKeepAliveSB:       IDPlayKeepAliveSB,
-			PlayTeleportConfirm:   IDPlayTeleportConfirmSB,
-			PlayChatMessageSB:     IDPlayChatMessageSB,
-			PlayChatCommandSB:     IDPlayChatCommandSB,
-			PlaySystemChatCB:      IDPlaySystemChatCB,
-			PlayPlayerChat:        IDPlayPlayerChatCB,
-			PlayMovePosSB:         IDPlayMovePosSB,
-			PlayMovePosRotSB:      IDPlayMovePosRotSB,
-			PlayMoveRotSB:         IDPlayMoveRotSB,
-			PlayMoveStatusSB:      IDPlayMoveStatusSB,
-			PlayPlayerActionSB:    IDPlayPlayerActionSB,
-			PlayUseItemOnSB:       IDPlayUseItemOnSB,
-			PlayUseItemSB:         IDPlayUseItemSB,
-			PlaySwingArmSB:        IDPlaySwingArmSB,
-			PlayClientInfoSB:      IDPlayClientInfoSB,
-			PlayClientStatusSB:    IDPlayClientStatusSB,
-			PlayAttackSB:          IDPlayAttackSB,
-			PlayPlayerInputSB:     IDPlayPlayerInputSB,
-			PlayUpdateSignSB:      IDPlayUpdateSignSB,
-			PlayPlayerAbilitiesSB: IDPlayPlayerAbilitiesSB,
-			PlayCloseContainerSB:  IDPlayCloseContainerSB,
-			PlayPlayerLoadedSB:    IDPlayPlayerLoadedSB,
-			PlayHeldChangeSB:      IDPlayHeldChangeSB,
-			PlayCreativeSlotSB:    IDPlayCreativeSlotSB,
-			PlayBlockUpdateCB:     IDPlayBlockUpdateCB,
-			PlayBlockChangedAck:   IDPlayBlockChangedAck,
-			PlayPlayerInfoUpd:     IDPlayPlayerInfoUpdate,
-			PlayPlayerInfoRem:     IDPlayPlayerInfoRemove,
-			PlayForgetChunk:       IDPlayForgetChunk,
-			PlayDifficulty:        IDPlayDifficulty,
-			PlayAbilitiesCB:       IDPlayAbilitiesCB,
-			PlaySetCenterChunk:    IDPlaySetCenterChunk,
-			PlayGameEvent:         IDPlayGameEvent,
-			PlaySetHealth:         IDPlaySetHealth,
-			PlaySetExperience:     IDPlaySetExperience,
-			PlaySetHeldItemCB:     IDPlaySetHeldItemCB,
-			PlayEntityEvent:       IDPlayEntityEvent,
-			PlayEntityUpdatePos:   IDPlayEntityUpdatePos,
-			PlayEntityUpdateRot:   IDPlayEntityUpdateRot,
-			PlayEntityMetadata:    IDPlayEntityMetadata,
-			PlayRespawn:           IDPlayRespawn,
-			PlayCombatDeath:       IDPlayCombatDeath,
-			PlayHurtAnimation:     IDPlayHurtAnimation,
-			PlayCommands:          IDPlayCommands,
-			PlayUpdateAttributes:  IDPlayUpdateAttributes,
-			PlayContainerContent:  IDPlayContainerContent,
-			PlayContainerSlot:     IDPlayContainerSlot,
-			PlayContainerProperty: IDPlayContainerProperty,
-			PlayContainerClose:    IDPlayContainerClose,
-			PlaySetCarriedItem:    IDPlaySetCarriedItem,
-			PlayClickContainerSB:  IDPlayClickContainerSB,
-			PlayInitializeBorder:  IDPlayInitializeBorder,
-			PlayRecipeBookAdd:     IDPlayRecipeBookAdd,
-			PlayRecipeBookSet:     IDPlayRecipeBookSet,
-			PlayServerData:        IDPlayServerData,
-			PlayDefaultSpawn:      IDPlayDefaultSpawn,
-			PlayBlockEntityData:   IDPlayBlockEntityData,
-			PlayDamageEvent:       IDPlayDamageEvent,
-			PlayObjective:         IDPlayObjectiveCB,
-			PlayUpdateScore:       IDPlayUpdateScore,
-			PlayDisplayObjective:  IDPlayDisplayObjective,
-			PlayResetScore:        IDPlayResetScore,
-			PlayEnterCombat:       IDPlayEnterCombat,
-			PlayEndCombat:         IDPlayEndCombat,
-			PlaySetEquipment:      IDPlaySetEquipment,
-			PlayOpenSignEditor:    IDPlayOpenSignEditor,
-			PlayOpenScreen:        IDPlayOpenScreen,
-			PlayTakeItem:          IDPlayTakeItem,
-			PlayTickingState:      IDPlayTickingState,
-			PlayTickingStep:       IDPlayTickingStep,
-			PlayUpdateAdvance:     IDPlayUpdateAdvance,
-			PlayUpdateRecipes:     IDPlayUpdateRecipes,
-			PlayUpdateTags:        cb("update_tags"),
-			PlayUpdateTime:        IDPlayUpdateTime,
+			LoginCustomQuery:          IDLoginCustomQuery,
+			ConfigPing:                IDConfigPing,
+			ConfigResetChat:           IDConfigResetChat,
+			ConfigResourcePackSB:      IDConfigResourcePackSB,
+			ConfigResourcePackPop:     IDConfigResourcePackPop,
+			ConfigTransfer:            IDConfigTransfer,
+			ConfigAcceptCodeOfConduct: IDConfigAcceptCodeOfConduct,
+			ConfigReportDetails:       IDConfigReportDetails,
+			ConfigClearDialog:         IDConfigClearDialog,
+			ConfigShowDialog:          IDConfigShowDialog,
+			PlayJoinGame:              IDPlayJoinGame,
+			PlaySyncPos:               IDPlaySyncPos,
+			PlayDisconnect:            IDPlayDisconnect,
+			PlayChunkData:             IDPlayChunkData,
+			PlayUpdateLight:           IDPlayUpdateLight,
+			PlayChunkBatchStart:       IDPlayChunkBatchStart,
+			PlayChunkBatchDone:        IDPlayChunkBatchDone,
+			PlayChunkCacheRadius:      IDPlayChunkCacheRadius,
+			PlayChunkBatchRecvSB:      IDPlayChunkBatchRecvSB,
+			PlaySpawnEntity:           IDPlaySpawnEntity,
+			PlayEntityAnimation:       IDPlayEntityAnimation,
+			PlayRemoveEntity:          IDPlayRemoveEntity,
+			EntityTypePig:             EntityTypePig,
+			EntityTypePlayer:          EntityTypePlayer,
+			PlayEntityTeleportCB:      IDPlayEntityTeleportCB,
+			PlayKeepAliveCB:           IDPlayKeepAliveCB,
+			PlayKeepAliveSB:           IDPlayKeepAliveSB,
+			PlayPing:                  IDPlayPingCB,
+			PlayTeleportConfirm:       IDPlayTeleportConfirmSB,
+			PlayChatMessageSB:         IDPlayChatMessageSB,
+			PlayChatCommandSB:         IDPlayChatCommandSB,
+			PlaySystemChatCB:          IDPlaySystemChatCB,
+			PlayPlayerChat:            IDPlayPlayerChatCB,
+			PlayMovePosSB:             IDPlayMovePosSB,
+			PlayMovePosRotSB:          IDPlayMovePosRotSB,
+			PlayMoveRotSB:             IDPlayMoveRotSB,
+			PlayMoveStatusSB:          IDPlayMoveStatusSB,
+			PlayPlayerActionSB:        IDPlayPlayerActionSB,
+			PlayUseItemOnSB:           IDPlayUseItemOnSB,
+			PlayUseItemSB:             IDPlayUseItemSB,
+			PlaySwingArmSB:            IDPlaySwingArmSB,
+			PlayClientInfoSB:          IDPlayClientInfoSB,
+			PlayClientStatusSB:        IDPlayClientStatusSB,
+			PlayAttackSB:              IDPlayAttackSB,
+			PlayPlayerInputSB:         IDPlayPlayerInputSB,
+			PlayUpdateSignSB:          IDPlayUpdateSignSB,
+			PlayPlayerAbilitiesSB:     IDPlayPlayerAbilitiesSB,
+			PlayCloseContainerSB:      IDPlayCloseContainerSB,
+			PlayPlayerLoadedSB:        IDPlayPlayerLoadedSB,
+			PlayHeldChangeSB:          IDPlayHeldChangeSB,
+			PlayCreativeSlotSB:        IDPlayCreativeSlotSB,
+			PlayBlockUpdateCB:         IDPlayBlockUpdateCB,
+			PlayBlockChangedAck:       IDPlayBlockChangedAck,
+			PlayPlayerInfoUpd:         IDPlayPlayerInfoUpdate,
+			PlayPlayerInfoRem:         IDPlayPlayerInfoRemove,
+			PlayForgetChunk:           IDPlayForgetChunk,
+			PlayDifficulty:            IDPlayDifficulty,
+			PlayAbilitiesCB:           IDPlayAbilitiesCB,
+			PlaySetCenterChunk:        IDPlaySetCenterChunk,
+			PlayGameEvent:             IDPlayGameEvent,
+			PlaySetHealth:             IDPlaySetHealth,
+			PlaySetExperience:         IDPlaySetExperience,
+			PlaySetHeldItemCB:         IDPlaySetHeldItemCB,
+			PlayEntityEvent:           IDPlayEntityEvent,
+			PlayEntityUpdatePos:       IDPlayEntityUpdatePos,
+			PlayEntityUpdateRot:       IDPlayEntityUpdateRot,
+			PlayEntityMetadata:        IDPlayEntityMetadata,
+			PlayRespawn:               IDPlayRespawn,
+			PlayCombatDeath:           IDPlayCombatDeath,
+			PlayHurtAnimation:         IDPlayHurtAnimation,
+			PlayCommands:              IDPlayCommands,
+			PlayUpdateAttributes:      IDPlayUpdateAttributes,
+			PlayContainerContent:      IDPlayContainerContent,
+			PlayContainerSlot:         IDPlayContainerSlot,
+			PlayContainerProperty:     IDPlayContainerProperty,
+			PlayContainerClose:        IDPlayContainerClose,
+			PlaySetCarriedItem:        IDPlaySetCarriedItem,
+			PlayClickContainerSB:      IDPlayClickContainerSB,
+			PlayInitializeBorder:      IDPlayInitializeBorder,
+			PlayRecipeBookAdd:         IDPlayRecipeBookAdd,
+			PlayRecipeBookSet:         IDPlayRecipeBookSet,
+			PlayServerData:            IDPlayServerData,
+			PlayDefaultSpawn:          IDPlayDefaultSpawn,
+			PlayBlockEntityData:       IDPlayBlockEntityData,
+			PlayDamageEvent:           IDPlayDamageEvent,
+			PlayObjective:             IDPlayObjectiveCB,
+			PlayUpdateScore:           IDPlayUpdateScore,
+			PlayDisplayObjective:      IDPlayDisplayObjective,
+			PlayResetScore:            IDPlayResetScore,
+			PlayEnterCombat:           IDPlayEnterCombat,
+			PlayEndCombat:             IDPlayEndCombat,
+			PlaySetEquipment:          IDPlaySetEquipment,
+			PlayOpenSignEditor:        IDPlayOpenSignEditor,
+			PlayOpenScreen:            IDPlayOpenScreen,
+			PlayTakeItem:              IDPlayTakeItem,
+			PlayTickingState:          IDPlayTickingState,
+			PlayTickingStep:           IDPlayTickingStep,
+			PlayUpdateAdvance:         IDPlayUpdateAdvance,
+			PlayUpdateRecipes:         IDPlayUpdateRecipes,
+			PlayUpdateTags:            cb("update_tags"),
+			PlayUpdateTime:            IDPlayUpdateTime,
 
 			// The rest of the clientbound surface is resolved from
 			// the generated official table by name, so an id can
@@ -365,6 +388,7 @@ var supportedVersions = []Version{
 			PlaySelectAdvancementsTab: cb("select_advancements_tab"),
 			PlayActionBarText:         cb("set_action_bar_text"),
 			PlayTabList:               cb("tab_list"),
+			PlayPlaceGhostRecipe:      cb("place_ghost_recipe"),
 			PlayBossEvent:             cb("boss_event"),
 			PlayLevelEvent:            cb("level_event"),
 			PlayLevelParticles:        cb("level_particles"),

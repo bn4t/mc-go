@@ -28,17 +28,17 @@ func TestPlayerTickSkipsUnpublishedSessions(t *testing.T) {
 			s.track(sess)
 			t.Cleanup(func() { s.simulationAction(func() { s.untrack(sess) }) })
 			sess.attackTicker, sess.locTicks = 7, 19
-			sess.combatTicks, sess.eatingTicks = 1, 1
+			sess.eatingTicks = 1
 			sess.food, sess.saturation, sess.takeXpDelay = 10, 0, 3
 			bread := ItemStack{ID: world.ItemIDs["bread"], Count: 1}
 			sess.inv[slotHotbarStart], sess.eatingItem = bread, bread.ID
 			sess.healthDirty.Store(true)
 			s.playerTick()
-			if sess.attackTicker != 7 || sess.locTicks != 19 || sess.combatTicks != 1 || sess.eatingTicks != 1 ||
+			if sess.attackTicker != 7 || sess.locTicks != 19 || sess.eatingTicks != 1 ||
 				sess.food != 10 || sess.saturation != 0 || sess.takeXpDelay != 3 || sess.inv[slotHotbarStart] != bread ||
 				!sess.healthDirty.Load() || sess.invSnapOK || len(sess.sendCh) != 0 {
-				t.Fatalf("unpublished player tick mutated gameplay: attack=%d location=%d combat=%d eating=%d food=%d saturation=%v xpDelay=%d bread=%+v healthDirty=%v inventorySnapshot=%v packets=%d",
-					sess.attackTicker, sess.locTicks, sess.combatTicks, sess.eatingTicks, sess.food, sess.saturation, sess.takeXpDelay,
+				t.Fatalf("unpublished player tick mutated gameplay: attack=%d location=%d eating=%d food=%d saturation=%v xpDelay=%d bread=%+v healthDirty=%v inventorySnapshot=%v packets=%d",
+					sess.attackTicker, sess.locTicks, sess.eatingTicks, sess.food, sess.saturation, sess.takeXpDelay,
 					sess.inv[slotHotbarStart], sess.healthDirty.Load(), sess.invSnapOK, len(sess.sendCh))
 			}
 			// The same gameplay clocks become eligible at actual admission.
@@ -47,7 +47,7 @@ func TestPlayerTickSkipsUnpublishedSessions(t *testing.T) {
 				s.commitPlayerAdmissionOwned(&sess.playerRecord)
 			})
 			s.playerTick()
-			if sess.attackTicker != 8 || sess.locTicks != 20 || sess.combatTicks != 0 || sess.eatingTicks != 0 ||
+			if sess.attackTicker != 8 || sess.locTicks != 20 || sess.eatingTicks != 0 ||
 				sess.food != 15 || !sess.inv[slotHotbarStart].Empty() || !sess.invSnapOK || len(sess.sendCh) == 0 {
 				t.Fatal("admitted player's gameplay clocks did not resume")
 			}

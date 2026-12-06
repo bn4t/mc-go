@@ -21,11 +21,11 @@ import (
 	_ "embed"
 	"fmt"
 	"math/rand"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
-
-	"mc-go/internal/protocol"
 )
 
 func registerMiscCommands(s *Server) {
@@ -166,7 +166,7 @@ func (s *Server) runReloadCmd(player string, args []string) reply {
 	// Resource apply invalidates positive and negative template lookups.
 	s.structureTemplates = nil
 	s.sessions.Range(func(_, v any) bool {
-		if sess, ok := v.(*Session); ok {
+		if sess, ok := v.(*Session); ok && sess.state.Load() == StatePlay {
 			_ = sess.write(sess.ids().PlayUpdateTags, reloadTagsBody)
 			_ = sess.write(sess.ids().PlayUpdateRecipes, reloadRecipesBody)
 			_ = s.sendRecipeBookSettings(sess)
@@ -340,6 +340,37 @@ func (s *Server) runTrigger(player string, args []string) reply {
 		nestedCompound{key: "", value: value}))
 }
 
+func (s *Server) suggestTriggerArguments(player string, prior []string, word string, start int) (int, int, []string) {
+	var candidates []string
+	switch len(prior) {
+	case 0:
+		s.board.mu.Lock()
+		for name, score := range s.board.scores[player] {
+			if objective := s.board.objectives[name]; objective != nil && objective.criteria == "trigger" && !score.locked {
+				candidates = append(candidates, name)
+			}
+		}
+		s.board.mu.Unlock()
+	case 1:
+		candidates = []string{"add", "set"}
+	}
+	prefix := strings.ToLower(word)
+	matches := candidates[:0]
+	for _, name := range candidates {
+		if name != word && strings.HasPrefix(strings.ToLower(name), prefix) {
+			matches = append(matches, name)
+		}
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		x, y := strings.ToLower(matches[i]), strings.ToLower(matches[j])
+		if x != y {
+			return x < y
+		}
+		return matches[i] < matches[j]
+	})
+	return start, len(word), matches
+}
+
 func (s *Server) runRandom(player string, args []string) reply {
 	if len(args) < 1 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
@@ -396,6 +427,10 @@ func (s *Server) runSpectate(player string, args []string) reply {
 		return componentReply(commandError("commands.spectate.not_spectator", name))
 	}
 	if len(args) == 0 {
+		if sender != nil && sender.ver.Protocol == ProtocolVersion && sender.mode() == GameModeSpectator {
+			s.resetSpectatorCameraOwned(sender)
+			return componentReply(translatable("commands.spectate.success.stopped"))
+		}
 		return notSpectator()
 	}
 	if len(args) > 1 {
@@ -469,11 +504,9 @@ func (s *Server) runTransfer(player string, args []string) reply {
 	if len(live) == 0 {
 		return componentReply(commandError("commands.transfer.error.no_players"))
 	}
+	body := transferBody(host, int32(port))
 	for _, t := range live {
-		var p protocol.Buffer
-		p.String(host)
-		p.VarInt(int32(port))
-		_ = t.write(t.ids().PlayTransfer, p.Bytes())
+		_ = t.write(t.ids().PlayTransfer, body)
 	}
 	hostComp := nestedCompound{key: "", value: host}
 	portComp := nestedCompound{key: "", value: int32(port)}

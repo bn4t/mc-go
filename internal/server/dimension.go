@@ -54,9 +54,8 @@ type dimension struct {
 	skylight   bool
 	biome      string
 	// biomes overrides the dimension's single biome at quart
-	// granularity (4x4x4 cells), written by /fillbiome — chunk encode
-	// still ships the base palette; gameplay reads go through
-	// s.biomeAt.
+	// granularity (4x4x4 cells), written by /fillbiome and read by
+	// gameplay and 26.2 chunk packet encoding.
 	biomes   map[[3]int]string
 	biomesMu sync.RWMutex
 	// biomesRev counts writes to biomes (under biomesMu) so derived
@@ -378,6 +377,9 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 			_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
 		} else {
 			_ = s.sendSyncPos(sess, x, y, z)
+		}
+		if sess.ver.Protocol == ProtocolVersion {
+			_ = s.sendLevelInfo(sess)
 		}
 		_ = s.sendHealth(sess)
 	})

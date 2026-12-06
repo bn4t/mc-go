@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"slices"
 	"sync"
 
 	"mc-go/internal/nbt"
@@ -18,6 +19,29 @@ type mapData struct {
 	locked, tracking, unlimited bool
 	colors                      []byte
 	banners, frames             nbt.List
+	first                       *initialMapSnapshot
+}
+
+type initialMapSnapshot struct {
+	owner            int64
+	centerX, centerZ float64
+}
+
+type mapInventoryKey struct {
+	dimension *dimension
+	id        int32
+}
+
+type mapInventoryMarker struct {
+	kind           string
+	x, z, rotation byte
+}
+
+type mapInventoryView struct {
+	origin    *initialMapSnapshot
+	marker    mapInventoryMarker
+	dirty     bool
+	dirtyTick uint8
 }
 
 const mapColorCount = 128 * 128
@@ -64,6 +88,19 @@ func (ms *mapStore) putLocked(md mapData) int32 {
 	return id
 }
 
+func (ms *mapStore) takeInitialSnapshot(id int32, owner int64) *initialMapSnapshot {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	data := ms.data[id]
+	first := data.first
+	if first == nil || first.owner != owner {
+		return nil
+	}
+	data.first = nil
+	ms.data[id] = data
+	return first
+}
+
 func (ms *mapStore) create(dimension string, x, z int32) int32 {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
@@ -93,6 +130,7 @@ func (ms *mapStore) derive(src, post int32) int32 {
 	default:
 		return -1
 	}
+	md.first = nil
 	return ms.putLocked(md)
 }
 
@@ -128,4 +166,110 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 	} else if rest, _ := sess.addStack(filled); !rest.Empty() {
 		s.dropItemLocked(sess, rest)
 	}
+}
+
+// syncInventoryMaps emits fresh unselected map snapshots and subsequent
+// decoration-only updates. Selected maps need a terrain color update.
+func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
+	d := sess.dimension()
+	mainHandID := inv[invSlotForHotbar(sess.held.Load())].MapID
+	offHandID := inv[slotOffhand].MapID
+	var ids [slotCount]int32
+	var count int
+	for slot := slotMainStart; slot <= slotOffhand; slot++ {
+		it := &inv[slot]
+		if it.Empty() || it.MapID == 0 {
+			continue
+		}
+		id := it.MapID - 1
+		if slices.Contains(ids[:count], id) {
+			continue
+		}
+		ids[count] = id
+		count++
+		key := mapInventoryKey{d, id}
+		first := s.maps.takeInitialSnapshot(id, sess.id)
+		if it.MapID == mainHandID || it.MapID == offHandID {
+			continue
+		}
+		if first != nil {
+			marker := s.inventoryMapMarker(sess, d, first)
+			s.sendInventoryMap(sess, id, marker, true)
+			if sess.ver.Protocol == ProtocolVersion {
+				if sess.inventoryMaps == nil {
+					sess.inventoryMaps = make(map[mapInventoryKey]mapInventoryView)
+				}
+				sess.inventoryMaps[key] = mapInventoryView{origin: first, marker: marker, dirtyTick: 1}
+			}
+			continue
+		}
+		if view, ok := sess.inventoryMaps[key]; ok {
+			marker := s.inventoryMapMarker(sess, d, view.origin)
+			if marker != view.marker {
+				view.marker, view.dirty = marker, true
+			}
+			if view.dirty {
+				if view.dirtyTick == 0 {
+					s.sendInventoryMap(sess, id, marker, false)
+					view.dirty = false
+				}
+				view.dirtyTick = (view.dirtyTick + 1) % 5
+				sess.inventoryMaps[key] = view
+			}
+		}
+	}
+	for key := range sess.inventoryMaps {
+		if key.dimension != d || !slices.Contains(ids[:count], key.id) {
+			delete(sess.inventoryMaps, key)
+		}
+	}
+}
+
+func (s *Server) inventoryMapMarker(sess *Session, d *dimension, first *initialMapSnapshot) mapInventoryMarker {
+	x, _, z, yaw, _, _ := sess.Pos()
+	dx, dz := float32(x-first.centerX), float32(z-first.centerZ)
+	if abs(float64(dx)) >= 320 || abs(float64(dz)) >= 320 {
+		return mapInventoryMarker{}
+	}
+	kind := "minecraft:player"
+	var rotation byte
+	if dx < -63 || dx > 63 || dz < -63 || dz > 63 {
+		kind = "minecraft:player_off_map"
+	} else if d.name == dimNether {
+		time := int32(s.gameTime() / 10)
+		rotation = byte((time*time*34187121 + time*121) >> 15 & 15)
+	} else {
+		rotation = byte(int((float64(yaw)+math.Copysign(8, float64(yaw)))*16/360) & 15)
+	}
+	return mapInventoryMarker{kind, mapMarkerCoordinate(dx), mapMarkerCoordinate(dz), rotation}
+}
+
+func (s *Server) sendInventoryMap(sess *Session, id int32, marker mapInventoryMarker, initial bool) {
+	profile, err := sess.javaProfile()
+	if err != nil {
+		return
+	}
+	update := ClientMapUpdate{ID: id, Decorations: []ClientMapDecoration{}}
+	if marker.kind != "" {
+		update.Decorations = []ClientMapDecoration{{
+			Type: marker.kind, X: int8(marker.x), Y: int8(marker.z), Rotation: marker.rotation,
+		}}
+	}
+	if initial {
+		update.Patch = &ClientMapPatch{Width: mapSide, Height: mapSide, Colors: blankMapColors[:]}
+	}
+	body, err := encodeClientMapUpdate(profile, update)
+	if err == nil {
+		_ = sess.write(sess.ids().PlayMapItemData, body)
+	}
+}
+
+func mapMarkerCoordinate(delta float32) byte {
+	if delta <= -63 {
+		return 128
+	}
+	if delta >= 63 {
+		return 127
+	}
+	return byte(int(float64(delta*2) + 0.5))
 }

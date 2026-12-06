@@ -85,10 +85,9 @@ func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 
 // openHopper shows the hopper window and its five slots.
 func (s *Server) openHopper(sess *Session, pos world.Pos) {
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, pos: pos, dim: sess.dimension(), hopper: s.hopperAt(sess.dimension(), pos), kind: menuHopper}
-	sess.windowState = 0
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: sess.dimension(), hopper: s.hopperAt(sess.dimension(), pos), kind: menuHopper}, 0)
 	// Hoppers emit no container_open — no ContainerOpenersCounter.
 	sess.windowMu.Unlock()
 
@@ -261,7 +260,7 @@ func (s *Server) handleHopperClick(sess *Session, w *openWindow, h *hopperData, 
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.hopperMenuStack(h, int(slot)), button); ok {
+		if out, ok := creativeClone(sess, sess.carriedBuffer(), sess.hopperMenuStack(h, int(slot)), button); ok {
 			sess.carriedMuSet(out)
 			touched = append(touched, int(slot))
 			break

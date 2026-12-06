@@ -61,7 +61,7 @@ func (s *Server) chunkGenSpawnStep() {
 			return true
 		}
 		x, _, z, _, _, _ := p.Pos()
-		r := max(p.viewRadius(s.ViewDistance), 1)
+		r := max(p.viewRadius(s.currentViewDistance()), 1)
 		windows[p.dimName()] = append(windows[p.dimName()], [3]int{int(math.Floor(x)) >> 4, int(math.Floor(z)) >> 4, r})
 		return true
 	})

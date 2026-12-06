@@ -736,7 +736,7 @@ func (s *Server) naturalSpawnDim(d *dimension, spawnEnemies, spawnPersistent boo
 		return
 	}
 	c := &spawnTickContext{d: d, players: players, local: make([]map[mobCategory]int, len(players))}
-	c.sim = s.SimulationDistance
+	c.sim = s.currentSimulationDistance()
 	if c.sim == 0 {
 		c.sim = 10
 	}

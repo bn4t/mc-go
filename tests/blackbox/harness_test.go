@@ -23,18 +23,21 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -135,6 +138,44 @@ func requireBlackboxFiles(t *testing.T, vanillaProps, vanillaFiles map[string]st
 		vanilla: vAddr,
 		mcgo:    mAddr,
 		cleanup: stopVanilla,
+	}
+}
+
+func waitForNoOnlinePlayers(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for fetchStatus(t, addr).Players.Online != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("source session did not close")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// capturePlayCommand reads through the following List reply so each call
+// includes the command's preceding feedback and matching Play packets.
+func capturePlayCommand(t *testing.T, peer *conformance.PlayClient, command string, ids ...int32) []conformance.Packet {
+	t.Helper()
+	if err := peer.Command(command); err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Command("list"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var packets []conformance.Packet
+	for {
+		p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+			return p.ID == server.IDPlaySystemChatCB || p.ID == server.IDPlayDisconnect || slices.Contains(ids, p.ID)
+		})
+		if err != nil || p.ID == server.IDPlayDisconnect {
+			t.Fatalf("%q lost its command receipt: packet %#x, error %v", command, p.ID, err)
+		}
+		if p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.list.players" {
+			return packets
+		}
+		packets = append(packets, p)
 	}
 }
 
@@ -470,6 +511,9 @@ func startMcGoWithProbe(t *testing.T, port int, mutate func(*server.Server), rea
 	}
 	go func() { _ = s.Serve(ln) }()
 	t.Cleanup(func() { _ = ln.Close(); s.Stop() })
+	if !s.EnableStatus {
+		return addr
+	}
 	// A generated world finds its spawn before it listens.
 	deadline := time.Now().Add(180 * time.Second)
 	for time.Now().Before(deadline) {

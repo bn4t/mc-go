@@ -2,7 +2,9 @@ package server
 
 import (
 	"crypto/md5"
+	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,6 +30,9 @@ type Session struct {
 	retiredEffects    []playerEffectPersist
 	walkingSpeed      float32
 	walkingSpeedSet   bool
+	flyingSpeed       float32
+	flyingSpeedSet    bool
+	listPresentation  *playerListPresentation
 	conn              net.Conn
 	pr                *protocol.Reader
 	pw                *protocol.Writer
@@ -35,6 +40,12 @@ type Session struct {
 	state             atomic.Int32
 	reconfiguration   atomic.Pointer[playReconfiguration]
 	cookieRequest     *javaCookieRequest // simulation-owned
+	// Configuration broadcasts and Finish Configuration share this gate so
+	// the outbound queue cannot carry a configuration broadcast after Finish.
+	configBroadcastMu   sync.Mutex
+	configBroadcastOpen bool
+	cookieMu            sync.Mutex
+	cookieRequests      map[string]chan cookieRequestResult
 	// profileProps is the session-server GameProfile properties
 	// attached to Login Success in online mode; empty offline.
 	profileProps []profileProperty
@@ -48,15 +59,18 @@ type Session struct {
 	// lastPlayerAction is the idle clock for an admitted Java player. The
 	// simulation owns it independently of the connection keepalive clock.
 	lastPlayerAction time.Time
+	// These are owned by the simulation executor.
+	stopPlayKeepAlive func()
 	// clientProto is the raw handshake protocol number.
 	clientProto atomic.Int32
-	// Keep-alive bookkeeping (play stage only).
-	lastAck atomic.Int64 // unix nanos of last client response
-	kaNext  atomic.Int64 // next keep-alive id to send
-	kaTime  atomic.Int64 // unix nanos the latest keep-alive was queued
-	// kaAwaitingSince starts only after the first unanswered ping is written.
+	// Keep-alive bookkeeping for configuration and play.
+	lastAck         atomic.Int64
+	kaTime          atomic.Int64
 	kaAwaitingSince atomic.Int64
+	kaNext          atomic.Int64
+	keepAlive       atomic.Pointer[keepAliveProbe]
 	rtt             atomic.Int64 // last measured round-trip, nanos
+	tabLatencyMS    atomic.Int32
 	// busy counts packets currently being handled by the read loop. A
 	// slow handler (a big /tick step runs hundreds of ticks inline, as
 	// vanilla's does) leaves the client's queued replies unread, so the
@@ -71,10 +85,11 @@ type Session struct {
 	// Player position (play stage). Guarded by posMu; the read loop
 	// writes, tick/broadcast paths read.
 	teleportAck atomic.Int32 // last confirmed teleport id, -1 none
-	// unlockedRecipes holds the recipe-book keys the session has been
-	// given, keyed by data.Recipes index; guarded by recipesMu.
+	// Known and seen recipe-book keys are indexed by data.Recipes and
+	// guarded by recipesMu.
 	recipesMu       sync.Mutex
 	unlockedRecipes map[int]bool
+	seenRecipes     map[int32]bool
 	// trackedEnts is the session's seenBy set — entity ids currently
 	// paired, guarded by trackMu. lastTrackSect is the session's own
 	// last-evaluated 16-block section (vanilla's movedPlayers branch).
@@ -143,6 +158,10 @@ type Session struct {
 	// death_protection component's death effects).
 	effMu   sync.Mutex
 	effects map[int32]mobEffectInst
+	// effectSharedFlags is the effect-owned part of Entity metadata index zero.
+	effectSharedFlags byte
+	// sharedFlags holds the last published metadata byte for entity pairing.
+	sharedFlags atomic.Uint32
 	// effectFrozenTicks separates player effect age from frozen world steps.
 	effectFrozenTicks int64
 	// Last actual/projected entity age consumed by infinite effects.
@@ -181,14 +200,19 @@ type Session struct {
 	info   clientInfo
 	// appearanceDirty belongs to the simulation owner.
 	appearanceDirty byte
+	// Appearance changes accumulate until the player connection tick.
+	mainHandDirty, skinPartsDirty bool
+	// The pending prediction acknowledgement is flushed on the Play tick.
+	blockAckSequence int32
+	blockAckPending  bool
 	// Survival digging state (see digTickStep): the latched dig, plus
 	// vanilla's hasDelayedDestroy arm — a stop that arrived before the
 	// progress completed still breaks the block once the tick count
 	// crosses the requirement.
 	digMu           sync.Mutex
 	digPos          world.Pos
-	digBlock        world.Block
 	digTicks        int
+	digStage        int32
 	digActive       bool
 	digDelayed      bool
 	digDelayedPos   world.Pos
@@ -260,8 +284,9 @@ type Session struct {
 	// leave 0. Feeds ServerPlayer.getLastClientMoveIntent.
 	moveInputX int8
 	moveInputZ int8
-	// combatTicks counts down the combat timer (300 ticks in vanilla).
-	combatTicks int32
+	// Combat timestamps use the player entity's age.
+	inCombat                      bool
+	combatStart, combatLastDamage int64
 	// eatingTicks counts down an in-progress food use.
 	eatingTicks int32
 	eatingItem  int32
@@ -288,7 +313,9 @@ type Session struct {
 	// usingItemID is the item id currently in continuous use
 	// (spyglass scope); 0 when nothing is in use. Vanilla fires
 	// using_item every tick while set.
-	usingItemID int32
+	usingItemID      int32
+	usingItemOffhand bool
+	shieldOffhand    bool
 	// Bundle continuous-use countdown, hand (1 main / 2 off), and identity.
 	bundleUseRemaining int32
 	bundleUseHand      uint8
@@ -336,6 +363,12 @@ type Session struct {
 	// the last attack() call; it paces the damage cooldown scale and
 	// resets on every attack that reaches the damage code.
 	attackTicker int32
+	// Swing packet timing belongs to the player entity and its living ticks.
+	wireSwingActive bool
+	wireSwingAge    int32
+	wireSwingHand   int32
+	// Decoration state for the unselected maps carried by this session.
+	inventoryMaps map[mapInventoryKey]mapInventoryView
 	// locTicks paces the location advancement trigger, which vanilla
 	// fires for a player every twenty ticks (tickCount % 20).
 	locTicks int32
@@ -405,10 +438,14 @@ type Session struct {
 	// sets it to 4*(amplifier+1) when the Absorption effect lands and
 	// clears it on removal; damage soaks it before touching health.
 	absorb float32
-	// Open container window (chest) and its state id.
-	windowMu    sync.Mutex
-	window      *openWindow
-	windowState int32
+	// Open container and the window and state counters sent to the client.
+	windowMu      sync.Mutex
+	window        *openWindow
+	windowState   int32
+	windowCounter int32
+	// Stale container clicks publish a full menu snapshot after applying
+	// the click. Suppress intermediate slot and cursor updates to the actor.
+	suppressContainerUpdates atomic.Bool
 	// dim is the player's current dimension; set on play entry and by
 	// dimension changes. nil means the overworld.
 	// dimSwapPrev is the dimension the session really stands in while
@@ -444,19 +481,21 @@ type Session struct {
 	// client acknowledges a batch (see pumpChunks).
 	// Live preparation targets/generations are owner-only. The pointer is also
 	// read under sentMu by the chunk pump, which pauses the old pending queue.
-	livePreparation *joinPreparationJob
-	liveGeneration  uint64
-	liveTarget      joinPreparationTarget
-	liveTargetSet   bool
-	sentMu          sync.Mutex
-	queued          map[[2]int]bool
-	sent            map[[2]int]bool
-	pending         [][2]int
-	rate            int
-	opened          bool
-	burst           int
-	interval        int
-	cool            int
+	livePreparation  *joinPreparationJob
+	liveGeneration   uint64
+	liveTarget       joinPreparationTarget
+	liveTargetSet    bool
+	sentMu           sync.Mutex
+	queued           map[[2]int]bool
+	sent             map[[2]int]bool
+	pending          [][2]int
+	rate             int
+	opened           bool
+	burst            int
+	interval         int
+	cool             int
+	desiredChunkRate float32
+	chunkQuota       float32
 	// chunkPumpMu serializes whole batches: a window change on the
 	// connection goroutine and the tick loop can pump at the same time.
 	chunkPumpMu sync.Mutex
@@ -471,12 +510,10 @@ type Session struct {
 	// before the last change, or -1 until the first switch.
 	prevGameMode int32
 	// Recipe book UI toggles per vanilla RecipeBookType (crafting,
-	// furnace, blast furnace, smoker: open then filtering) and the set
-	// of recipes the player has seen, from the recipe book packets.
-	bookMu      sync.Mutex
-	bookOpen    [4]bool
-	bookFilter  [4]bool
-	seenRecipes map[int32]bool
+	// furnace, blast furnace, smoker: open then filtering).
+	bookMu     sync.Mutex
+	bookOpen   [4]bool
+	bookFilter [4]bool
 	// Pages and title written into book-and-quill stacks, keyed by
 	// inventory slot. The item model carries no components yet, so the
 	// book's contents live here until components land.
@@ -484,8 +521,11 @@ type Session struct {
 	bookTitle map[int16]string
 	// Player Loaded opens the interaction gate immediately. Otherwise the
 	// grace expires after the admitted player frames counted by the owner.
-	loaded             atomic.Bool
-	terrainGraceFrames int
+	loaded               atomic.Bool
+	terrainGraceFrames   int
+	terrainLoadTick      atomic.Int64
+	terrainLoadRemaining int
+	cameraTarget         int32
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.
@@ -501,7 +541,10 @@ type Session struct {
 	// from debug_subscription_request (0 = dedicated_server_tick_time),
 	// like ServerPlayer.debugSubscriptions. The map is immutable: a new
 	// request stores a fresh map, so the tick loop reads it lock-free.
-	debugSubs atomic.Pointer[map[int32]struct{}]
+	debugSubs       atomic.Pointer[map[int32]struct{}]
+	debugHiveValues debugHiveValues
+	debugBeeValues  map[int32]debugBeeValue // simulation owner
+	debugRaidValues debugRaidValues
 	// Player statistics counters and the last-sent baseline.
 	statMu sync.Mutex
 	stats  *statStore
@@ -510,10 +553,11 @@ type Session struct {
 	// lastAdvTab mirrors PlayerAdvancements.lastSelectedTab: the root
 	// tab the client last opened (empty = none selected).
 	lastAdvTab string
-	// chatSession is the client's signed-chat session key, from the
-	// Player Session packet; nil until the client publishes one.
-	chatSession *chatSessionKey
-	// lastChatAck is the highest acknowledged chat message count.
+	// Chat verification and delivery state are owned by the simulation.
+	chatSession  *chatSessionKey
+	signedChat   signedChatChain
+	chatDelivery chatDeliveryState
+	// lastChatAck records the legacy profile's last reported acknowledgement offset.
 	lastChatAck atomic.Int32
 	// customBrand is the client's reported brand, from the
 	// minecraft:brand plugin channel.
@@ -554,8 +598,11 @@ type Session struct {
 // so the Set Compression packet itself goes out raw and everything
 // after it is framed, exactly like the synchronous vanilla handshake.
 type sendPkt struct {
-	id   int32
-	data []byte
+	id        int32
+	data      []byte
+	terminal  bool
+	probe     *keepAliveProbe
+	delivered chan struct{} // closed by the writer after a successful write
 	// setThreshold, when non-nil, switches the writer's compression
 	// threshold instead of sending a packet.
 	setThreshold *int32
@@ -571,13 +618,57 @@ type sendPkt struct {
 	closeAfter bool
 }
 
+type keepAliveProbe struct {
+	id        int64
+	queued    time.Time
+	writing   atomic.Bool // an echo can arrive before the write returns
+	delivered chan struct{}
+	answered  chan struct{}
+}
+
 // The terrain-load grace follows admitted player frames during world freeze.
 const loadedGraceFrames = 60
 
-// clientTerrainReady checks the Player Loaded report or the admitted frame
-// grace period. Its callers hold simulation ownership.
-func (sess *Session) clientTerrainReady() bool {
-	return sess.loaded.Load() || sess.terrainGraceFrames >= loadedGraceFrames
+func (sess *Session) beginTerrainLoad(now int64) {
+	sess.terrainLoadTick.Store(now)
+	sess.terrainLoadRemaining = loadedGraceFrames
+	sess.loaded.Store(false)
+}
+
+// interactionsOpen reports whether this session's world interactions -
+// a use, a dig - are acted on yet. Until the client reports its terrain
+// loaded, or the grace runs out, the real server drops them: no editor,
+// no damage, no acknowledgement.
+func (sess *Session) interactionsOpen(now int64) bool {
+	if sess.ver.Protocol == ProtocolVersion {
+		return !sess.dead && (sess.loaded.Load() || sess.terrainLoadRemaining == 0)
+	}
+	if sess.loaded.Load() {
+		return true
+	}
+	return now-sess.terrainLoadTick.Load() >= loadedGraceFrames
+}
+
+func (sess *Session) nextContainerID() int32 {
+	if sess.ver.Protocol != ProtocolVersion {
+		return sess.server.nextWindow.Add(1)
+	}
+	sess.windowMu.Lock()
+	// Zero is the player's inventory. Menu IDs repeat after 100 opens.
+	sess.windowCounter = sess.windowCounter%100 + 1
+	id := sess.windowCounter
+	sess.windowMu.Unlock()
+	return id
+}
+
+// initializeWindowLocked publishes a menu while windowMu is held. The
+// protocol 776 initial content snapshot consumes the first state ID.
+func (sess *Session) initializeWindowLocked(window *openWindow, legacyState int32) {
+	sess.window = window
+	sess.windowState = legacyState
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.windowState = 1
+	}
 }
 
 // Pos returns the last known player position.
@@ -649,6 +740,12 @@ func (sess *Session) latency() time.Duration {
 	return time.Duration(sess.rtt.Load())
 }
 
+func (sess *Session) recordKeepAliveRoundTrip(rtt time.Duration) {
+	sess.rtt.Store(rtt.Nanoseconds())
+	// The latency in Player Info weights the previous value three to one.
+	sess.tabLatencyMS.Store(int32((3*int64(sess.tabLatencyMS.Load()) + rtt.Milliseconds()) / 4))
+}
+
 // hasChunk reports whether the session is tracking column (cx,cz), the
 // question the block, light, dig and sign fan-outs ask before sending an
 // update. A column counts as tracked from the moment the session takes
@@ -672,32 +769,6 @@ func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) 
 	sess.glideSim = [3]float64{x, y, z}
 	sess.posMu.Unlock()
 	sess.playerRecord.markStateDirty()
-}
-
-// markAlive records a client response for the timeout watchdog.
-func (sess *Session) markAlive() {
-	sess.lastAck.Store(time.Now().UnixNano())
-	sess.kaAwaitingSince.Store(0)
-}
-
-// keepAliveWritten records a completed network write. A response can arrive
-// before WritePacket returns, so that response must not be rearmed as pending.
-func (sess *Session) keepAliveWritten(started time.Time) {
-	ack := sess.lastAck.Load()
-	if ack >= started.UnixNano() {
-		return
-	}
-	written := time.Now().UnixNano()
-	if !sess.kaAwaitingSince.CompareAndSwap(0, written) {
-		return // later pings must not extend the first unanswered request
-	}
-	if sess.lastAck.Load() != ack {
-		sess.kaAwaitingSince.CompareAndSwap(written, 0)
-	}
-}
-
-func (sess *Session) lastAlive() time.Time {
-	return time.Unix(0, sess.lastAck.Load())
 }
 
 // handleConn runs handshake dispatch, then the phase state machine.
@@ -817,6 +888,61 @@ func (sess *Session) readLoop() {
 	}
 }
 
+func validJavaIdentifier(id string) bool {
+	namespace, path, qualified := strings.Cut(id, ":")
+	if !qualified {
+		namespace, path = "", namespace
+	}
+	allowed := func(char rune) bool {
+		return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || strings.ContainsRune("_.-", char)
+	}
+	return !strings.ContainsFunc(namespace, func(char rune) bool { return !allowed(char) }) &&
+		!strings.ContainsFunc(path, func(char rune) bool { return char != '/' && !allowed(char) })
+}
+
+func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {
+	size, err := r.VarInt()
+	if err != nil {
+		return "", err
+	}
+	if size < 0 || size > 3*maxUnits {
+		return "", protocol.ErrStringTooLong
+	}
+	raw, err := r.Read(int(size))
+	if err != nil {
+		return "", err
+	}
+	text := decodeJavaUTF8(raw)
+	if javaStringLength(text) > int(maxUnits) {
+		return "", protocol.ErrStringTooLong
+	}
+	return text, nil
+}
+
+// writeJavaString writes UTF-8 after the caller checks the Java UTF-16 limit.
+func writeJavaString(b *protocol.Buffer, text string) {
+	b.VarInt(int32(len(text)))
+	b.Raw([]byte(text))
+}
+
+func javaPacketDecodeDetail(state, name, packetType string, extra int) string {
+	const decoder = "io.netty.handler.codec.DecoderException: "
+	packet := "serverbound/minecraft:" + name
+	if extra > 0 {
+		return fmt.Sprintf("%sjava.io.IOException: Packet %s/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s",
+			decoder, state, packet, packetType, extra, packet)
+	}
+	return decoder + "Failed to decode packet '" + packet + "'"
+}
+
+func javaStringLength(text string) int {
+	length := 0
+	for _, char := range text {
+		length += utf16.RuneLen(char)
+	}
+	return length
+}
+
 // OfflineUUID is the profile UUID vanilla assigns in offline mode.
 // Exported so blackbox tests can build ops.json entries that name the
 // same player the server will see.
@@ -825,8 +951,42 @@ func OfflineUUID(name string) [16]byte { return offlineUUID(name) }
 // offlineUUID derives the vanilla offline-mode UUID:
 // MD5("OfflinePlayer:"+name) with version/variant bits set.
 func offlineUUID(name string) [16]byte {
-	sum := md5.Sum([]byte("OfflinePlayer:" + name))
+	return nameUUID("OfflinePlayer:" + name)
+}
+
+func nameUUID(name string) [16]byte {
+	sum := md5.Sum([]byte(name))
 	sum[6] = (sum[6] & 0x0F) | 0x30
 	sum[8] = (sum[8] & 0x3F) | 0x80
 	return sum
+}
+
+// markAlive records a client response for the timeout watchdog.
+func (sess *Session) markAlive() {
+	sess.lastAck.Store(time.Now().UnixNano())
+	sess.kaAwaitingSince.Store(0)
+}
+
+// keepAliveWritten records a completed network write. A response can arrive
+// before WritePacket returns, so that response must not be rearmed as pending.
+func (sess *Session) keepAliveWritten(started time.Time) {
+	ack := sess.lastAck.Load()
+	if ack >= started.UnixNano() {
+		return
+	}
+	written := time.Now().UnixNano()
+	if !sess.kaAwaitingSince.CompareAndSwap(0, written) {
+		return // later pings must not extend the first unanswered request
+	}
+	if sess.lastAck.Load() != ack {
+		sess.kaAwaitingSince.CompareAndSwap(written, 0)
+	}
+}
+
+func (sess *Session) lastAlive() time.Time {
+	return time.Unix(0, sess.lastAck.Load())
+}
+
+func (sess *Session) clientTerrainReady() bool {
+	return sess.loaded.Load() || sess.terrainGraceFrames >= loadedGraceFrames
 }

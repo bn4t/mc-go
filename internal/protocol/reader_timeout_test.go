@@ -94,7 +94,7 @@ func TestReaderTerminalFrameErrorsReset(t *testing.T) {
 	}{
 		{"prefix_eof", []byte{0x80}, io.EOF},
 		{"body_eof", []byte{3, 1}, io.ErrUnexpectedEOF},
-		{"varint_limit", []byte{0x80, 0x80, 0x80, 0x80, 0x80}, ErrVarIntTooBig},
+		{"varint_limit", []byte{0x80, 0x80, 0x80}, ErrPacketTooLarge},
 		{"negative_length", AppendVarInt(nil, -1), ErrPacketTooLarge},
 		{"frame_limit", AppendVarInt(nil, MaxPacketLen+1), ErrPacketTooLarge},
 		{"empty_frame", []byte{0}, io.ErrUnexpectedEOF},
@@ -106,6 +106,7 @@ func TestReaderTerminalFrameErrorsReset(t *testing.T) {
 			if _, err := r.ReadPacket(); !errors.Is(err, tc.want) {
 				t.Fatalf("got%v want%v", err, tc.want)
 			}
+			buf.Reset()
 			if err := NewWriter(buf).WritePacket(9, []byte("fresh")); err != nil {
 				t.Fatal(err)
 			}

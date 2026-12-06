@@ -18,6 +18,63 @@ type keepAlivePeer struct {
 	pings     atomic.Int64
 }
 
+func TestKeepAliveRejectsReplay(t *testing.T) {
+	s := New("unused")
+	sess, client := outboundPipe(t, s, true)
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	probe := sess.queueKeepAlive(sess.ids().PlayKeepAliveCB)
+	if probe == nil {
+		t.Fatal("could not queue a heartbeat")
+	}
+	packet, err := protocol.NewReader(client).ReadPacket()
+	if err != nil || packet.ID != IDPlayKeepAliveCB {
+		t.Fatalf("want keepalive challenge, got %#x, %v", packet.ID, err)
+	}
+	reply := protocol.Packet{ID: IDPlayKeepAliveSB, Data: packet.Data}
+	s.routeKeepAlive(sess, reply)
+	if sess.gone() || sess.keepAlive.Load() != nil {
+		t.Fatal("valid echo was rejected")
+	}
+	s.routeKeepAlive(sess, reply)
+	if !sess.gone() {
+		t.Fatal("duplicate echo did not close the session")
+	}
+}
+
+func TestKeepAliveStoppedConfigurationSkipsQueuedProbe(t *testing.T) {
+	s := New("unused")
+	s.KeepAliveEvery = 10 * time.Millisecond
+	sess, client := outboundPipe(t, s, false)
+	sess.state.Store(StateConfiguration)
+	stop := sync.OnceFunc(sess.startKeepAlive(StateConfiguration))
+	defer stop()
+	deadline := time.Now().Add(time.Second)
+	for {
+		if packets, _ := outboundPending(sess); packets == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("configuration keepalive was never queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	stop()
+	if err := sess.write(sess.ids().ConfigFinish, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sess.wg.Add(1)
+	go sess.writeLoop()
+	packet, err := protocol.NewReader(client).ReadPacket()
+	if err != nil || packet.ID != sess.ids().ConfigFinish {
+		t.Fatalf("want Finish Configuration without the canceled keepalive, got %#x, %v", packet.ID, err)
+	}
+}
+
 // The peer always reads. Its mode controls whether it echoes heartbeats,
 // sends another valid play packet instead, or remains silent.
 func readKeepAlivePeer(s *Server, sess *Session, client net.Conn, mode string) *keepAlivePeer {
@@ -64,7 +121,6 @@ func readKeepAlivePeer(s *Server, sess *Session, client net.Conn, mode string) *
 			if err != nil {
 				return
 			}
-			sess.markAlive()
 			if p.ID == sess.ids().PlayKeepAliveSB {
 				s.routeKeepAlive(sess, p)
 			}
@@ -83,13 +139,12 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 			s.KeepAliveEvery = 10 * time.Millisecond
 			s.KeepAliveTimeout = 60 * time.Millisecond
 			sess, client := outboundPipe(t, s, true)
-			sess.markAlive()
 			future := &chunkFuture{done: make(chan struct{})}
 			if err := sess.writeChunkFuture(sess.ids().PlayChunkData, future); err != nil {
 				t.Fatal(err)
 			}
 			peer := readKeepAlivePeer(s, sess, client, mode)
-			stop := sess.startKeepAlive()
+			stop := sess.startKeepAlive(StatePlay)
 			defer stop()
 			time.Sleep(3 * s.KeepAliveTimeout)
 			if peer.pings.Load() != 0 {
@@ -118,13 +173,20 @@ func TestKeepAliveWaitsForChunkDelivery(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("ready output never delivered a heartbeat")
 			}
-			if mode == "silent" {
+			if mode == "silent" || mode == "other" {
+				if mode == "other" {
+					select {
+					case <-peer.replySeen:
+					case <-time.After(time.Second):
+						t.Fatal("did not receive unrelated play traffic")
+					}
+				}
 				deadline := time.Now().Add(time.Second)
 				for !sess.gone() && time.Now().Before(deadline) {
 					time.Sleep(time.Millisecond)
 				}
-				if !sess.gone() {
-					t.Fatal("later heartbeat writes kept an unresponsive client alive")
+				if !sess.gone() || peer.pings.Load() != 1 {
+					t.Fatalf("want one unanswered heartbeat and closure, got %d heartbeats, closed=%v", peer.pings.Load(), sess.gone())
 				}
 				return
 			}
@@ -167,7 +229,6 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	s.KeepAliveEvery = 10 * time.Millisecond
 	s.KeepAliveTimeout = 60 * time.Millisecond
 	sess, client := outboundPipe(t, s, false)
-	sess.markAlive()
 	release := make(chan struct{})
 	held := make(chan struct{})
 	var released sync.Once
@@ -206,7 +267,7 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	released.Do(func() { close(release) })
-	stop := sess.startKeepAlive()
+	stop := sess.startKeepAlive(StatePlay)
 	defer stop()
 	time.Sleep(3 * s.KeepAliveTimeout)
 	if sess.gone() {
