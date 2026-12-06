@@ -101,9 +101,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		return false
 	}
 	sess.creativeDropThrottle = 0
-	// Joining opens the interaction gate; the client lifts it by
-	// reporting its terrain loaded.
-	sess.joinTick.Store(s.TickCount())
+	sess.beginTerrainLoad(s.TickCount())
 	var heldSlot int32
 	metadataHealth := float32(20)
 	if pending := sess.reconfiguration; pending != nil {

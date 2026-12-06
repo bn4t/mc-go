@@ -1,0 +1,73 @@
+package blackbox
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+)
+
+func TestPlayerLoadedAfterRespawnWireParity(t *testing.T) {
+	const name = "LoadedRespawn"
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "simulation-distance": "3"}, map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer tg.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			capturePlayCommand(t, peer, "setblock 8 -60 0 minecraft:oak_sign[rotation=0]")
+			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			if err := peer.Command("kill @s"); err != nil {
+				t.Fatal(err)
+			}
+			wait := func(id int32) conformance.Packet {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == id })
+				if err != nil {
+					t.Fatalf("wait for %#x: %v", id, err)
+				}
+				return p
+			}
+			wait(server.IDPlayCombatDeath)
+			sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
+			wait(server.IDPlayRespawn)
+			wait(server.IDPlaySyncPos)
+			useSign := func(sequence int32) {
+				t.Helper()
+				var use protocol.Buffer
+				use.VarInt(0)
+				use.Position(8, -60, 0)
+				use.VarInt(3)
+				use.Float(0.5)
+				use.Float(1)
+				use.Float(0.5)
+				use.Bool(false)
+				use.Bool(false)
+				use.VarInt(sequence)
+				sendChatWirePacket(t, peer, server.IDPlayUseItemOnSB, use.Bytes())
+			}
+			useSign(1)
+			for _, p := range capturePlayCommand(t, peer, `tellraw @s "respawn gate barrier"`, server.IDPlayOpenSignEditor) {
+				if p.ID == server.IDPlayOpenSignEditor {
+					t.Fatal("opened the editor before the new Player Loaded")
+				}
+			}
+			sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
+			useSign(2)
+			p := wait(server.IDPlayOpenSignEditor)
+			r := protocol.NewPacketReader(p.Data)
+			x, y, z, err := r.Position()
+			if err != nil || x != 8 || y != -60 || z != 0 {
+				t.Fatalf("unexpected sign editor %x: %v", p.Data, err)
+			}
+			if _, err := r.Bool(); err != nil || r.Remaining() != 0 {
+				t.Fatalf("invalid sign editor body %x: %v", p.Data, err)
+			}
+
+		})
+	}
+}

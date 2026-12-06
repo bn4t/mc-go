@@ -484,11 +484,10 @@ type Session struct {
 	// terrain loaded. The real server acts on a player's world
 	// interactions only after that packet arrives, or after
 	// loadedGraceTicks have gone by - measured on 26.2, a use or a dig
-	// sent in the first moments of a session does nothing at all and
-	// works the instant the packet lands. joinTick is the game tick the
-	// session entered play, where that grace is counted from.
-	loaded   atomic.Bool
-	joinTick atomic.Int64
+	// sent during terrain loading does nothing and works as soon as the
+	// packet lands. terrainLoadTick starts the grace at join or respawn.
+	loaded          atomic.Bool
+	terrainLoadTick atomic.Int64
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.
@@ -588,15 +587,23 @@ type keepAliveProbe struct {
 // well inside that, which is why the gate is invisible in normal play.
 const loadedGraceTicks = 60
 
+func (sess *Session) beginTerrainLoad(now int64) {
+	sess.terrainLoadTick.Store(now)
+	sess.loaded.Store(false)
+}
+
 // interactionsOpen reports whether this session's world interactions -
 // a use, a dig - are acted on yet. Until the client reports its terrain
 // loaded, or the grace runs out, the real server drops them: no editor,
 // no damage, no acknowledgement.
 func (sess *Session) interactionsOpen(now int64) bool {
+	if sess.ver.Protocol == ProtocolVersion && sess.dead {
+		return false
+	}
 	if sess.loaded.Load() {
 		return true
 	}
-	return now-sess.joinTick.Load() >= loadedGraceTicks
+	return now-sess.terrainLoadTick.Load() >= loadedGraceTicks
 }
 
 // Pos returns the last known player position.

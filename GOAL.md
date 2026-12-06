@@ -21982,3 +21982,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official object and score-holder arguments, score operations, display components and number formats in Scoreboard. The Team tree includes its color parser, modification literals and member suggestions.
 - **Implemented** both typed protocol 776 subtrees.
 - **Pinned** both graphs in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Scoreboard number formats and Team packet comparisons passed on the same source snapshot.
+
+## Slice — Player Loaded after respawn (2026-12-06)
+
+- **Measured** the official 26.2 server ignoring a sign interaction after Respawn and position confirmation until the client sent a fresh Player Loaded packet. The same interaction opened the editor immediately on the previous mc-go build.
+- **Implemented** a new terrain-load gate for each protocol 776 respawn, including the End credits return. The gate also blocks world interactions while the player is dead.
+- **Pinned** the sign editor packet exchange in `TestPlayerLoadedAfterRespawnWireParity`. The initial terrain gate, equipment respawn, death and End portal tests passed.

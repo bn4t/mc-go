@@ -211,6 +211,9 @@ func (s *Server) showEndCredits(sess *Session) {
 // portal): its respawn point, else the world spawn.
 func (s *Server) returnThroughEnd(sess *Session) {
 	sess.wonGame = false
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.beginTerrainLoad(s.TickCount())
+	}
 	overworld := s.dims[dimOverworld]
 	sess.posMu.Lock()
 	hasSpawn, spawnPos, spawnDim := sess.hasSpawnPos, sess.spawnPos, sess.spawnDim
