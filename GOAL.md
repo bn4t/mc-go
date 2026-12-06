@@ -21932,3 +21932,13 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the native Dialog, Experience, Recipe, Seed, Spectate, Stop Sound, Swing and Transfer subtrees. The `xp` node redirects to Experience. The Seed root is executable and has a restriction flag without child nodes.
 - **Implemented** the eight subtrees and alias with measured selectors, holder parser types, recipe registry key, numeric bounds and sound suggestion metadata.
 - **Pinned** these branches in `TestOperatorCommandTreesWireParity`. The complete nonoperator comparison, player vitals wire comparison and inventory validation also passed.
+
+## Slice — public packet options and stock Login query (2026-12-06)
+
+- **Measured** the stock 26.2 client replying to an unknown Login Custom Query with transaction zero and a false payload flag. The server callback received the exact `00` body after the transaction ID.
+- **Implemented** public aliases for the login query, resource pack and server links option types used by the embedding API.
+- **Pinned** those options in the separate external module test. In the stock-client run based on `f1c5b85` with these aliases, the client completed Configuration, received and cleared an inline Play dialog, answered two Keep Alives, and displayed `/list` and chat replies.
+
+## Verification — 212-case native wire replay (2026-12-06)
+
+The immutable `cd9e5df` replay ran all 212 selected tests against the official 26.2 server and mc-go. It recorded 203 initial passes and nine failures. All nine passed focused replays on corrected checkpoints, including chunk pacing, the two menu workflows, entity tracking, firework boost, terrain grace, advancement tracking and team command packets. An integrated rerun of the nine cases is in progress.

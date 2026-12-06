@@ -61,3 +61,24 @@ func TestPublicRuntimeProfilesAndCanonicalRegistry(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicJavaClientPacketOptions(t *testing.T) {
+	runtime := server.New("unused")
+	t.Cleanup(runtime.Stop)
+	if err := runtime.SetLoginCustomQueries([]server.LoginCustomQuery{
+		{Channel: "example:probe", Payload: []byte{0xff}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := runtime.PushClientResourcePack("offline", server.ClientResourcePack{
+		URL: "https://example.invalid/probe.zip",
+	}); err != nil || sent {
+		t.Fatalf("resource pack for an offline client: queued=%v error=%v", sent, err)
+	}
+	if sent, err := runtime.SetClientServerLinks("offline", []server.ClientServerLink{
+		{Type: server.ServerLinkWebsite, URL: "https://example.invalid/"},
+		{Type: server.ServerLinkCustom, Label: "Status", URL: "https://example.invalid/status"},
+	}); err != nil || sent {
+		t.Fatalf("links for an offline client: queued=%v error=%v", sent, err)
+	}
+}
