@@ -21571,3 +21571,7 @@ The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes an
 - **Measured** a concurrent replay sampling the view-distance-eight client after six seconds, while mc-go had only delivered its initial 49 columns. An isolated receipt-based replay collected all 329 columns on both servers.
 - **Implemented** bounded waits for the expected streamed columns followed by an observation interval for extra columns. The fixture now counts every distance update packet, including a frame with a zero or malformed body.
 - **Pinned** the existing exact coordinate sets and the absence of separate server distance updates after Client Information in `TestChunkWindowParity` against both servers.
+
+## Measurement — 26.2 raid chunk debug snapshots (2026-12-06)
+
+The official server sends Debug Chunk Value `0x1b` for tracked chunks immediately after raid subscription `11`, even when the chunk has no active raid. A flat-world probe observed complete bodies `00000001000000010b0100`, `ffffffff000000000b0100`, `fffffffeffffffff0b0100`, `00000002fffffffd0b0100`, `00000000000000010b0100` and `fffffffffffffffe0b0100`. The payload carries signed X and Z chunk coordinates as two 32-bit integers, a VarInt subscription ID, a present flag and a zero-length raid center list. The next fixture needs an active raid and its removal to exercise nonempty and cleared lists.
