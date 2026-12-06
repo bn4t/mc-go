@@ -117,13 +117,31 @@ func (s *Server) broadcastGameEvent(event byte, value float32) {
 // handleChangeDifficulty applies the Change Difficulty packet (op
 // level 2, like vanilla) and re-broadcasts the new value.
 func (s *Server) handleChangeDifficulty(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	d, err := r.Byte()
-	if err != nil || d > DifficultyHard {
-		return
+	var d byte
+	if sess.ver.Protocol == ProtocolVersion {
+		value, ok := s.readPlayVarIntBody(sess, p, "ServerboundChangeDifficultyPacket", 0)
+		if !ok {
+			return
+		}
+		// The four difficulty IDs wrap, including for negative VarInts.
+		d = byte(value & DifficultyHard)
+	} else {
+		var err error
+		d, err = protocol.NewPacketReader(p.Data).Byte()
+		if err != nil || d > DifficultyHard {
+			return
+		}
 	}
 	if sess.opLevel() < 2 {
 		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		s.rulesMu.RLock()
+		locked := s.difficultyLocked
+		s.rulesMu.RUnlock()
+		if locked {
+			return
+		}
 	}
 	s.setDifficulty(d)
 }
@@ -144,6 +162,10 @@ func (s *Server) setDifficulty(d byte) {
 	s.difficulty = d
 	locked := s.difficultyLocked
 	s.rulesMu.Unlock()
+	s.broadcastDifficulty(d, locked)
+}
+
+func (s *Server) broadcastDifficulty(d byte, locked bool) {
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
 		if !ok || sess.state.Load() != StatePlay {
@@ -164,8 +186,11 @@ func (s *Server) sendDifficultyLocked(sess *Session, d byte, locked bool) error 
 
 // handleLockDifficulty flips the /difficulty lock flag (op level 2).
 func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundLockDifficultyPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
-	locked, err := r.Bool()
+	locked, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -176,6 +201,10 @@ func (s *Server) handleLockDifficulty(sess *Session, p protocol.Packet) {
 	s.difficultyLocked = locked
 	d := s.difficulty
 	s.rulesMu.Unlock()
+	if sess.ver.Protocol == ProtocolVersion {
+		s.broadcastDifficulty(d, locked)
+		return
+	}
 	_ = s.sendDifficultyLocked(sess, d, locked)
 }
 
@@ -1081,12 +1110,15 @@ func wrapDegrees32(d float32) float32 {
 // its value actually changed, so the flush emits just the entries
 // whose paddle moved.
 func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPaddleBoatPacket", 2) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
-	left, err := r.Bool()
+	left, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
-	right, err := r.Bool()
+	right, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}

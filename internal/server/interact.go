@@ -797,6 +797,9 @@ func (s *Server) broadcastPose(sess *Session, pose int32) {
 // (flight toggle) and echoes the server-authoritative flags, exactly
 // like vanilla. Modes without flight cannot start flying.
 func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerAbilitiesPacket", 1) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	flags, err := r.Byte()
 	if err != nil {

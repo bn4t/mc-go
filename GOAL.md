@@ -21050,3 +21050,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 The official server suppressed a rapid second swing in the initial two-swing probe. mc-go sent both animations. The wire inventory records repeat timing as partial. The existing `TestStatsParity` failed on both this slice and its baseline with different missing statistics rows. The statistics packet remains open in the inventory. Build and vet passed, along with all eight portable endpoint checks and the 26.2 live movement and teleport checks. The complete default Go suite passed on the preceding movement commit.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`).
+
+## Slice — 26.2 difficulty and small Play control bodies (2026-12-06)
+
+- **Measured:** The official server read difficulty as a complete VarInt and wrapped it into the four difficulty IDs. Signed values worked, and a locked difficulty suppressed change requests. Changes and lock toggles reached both the requester and a second player. Lock and paddle values used nonzero-true booleans. Flight flags and selected slots used one byte and a signed short, respectively. Incomplete and trailing bodies produced packet-specific Play Disconnect components.
+- **Implemented:** Decode the difficulty VarInt, honor the lock, and deliver lock updates to Play peers. Enforce fixed widths for the other four bodies before processing their fields. Accept nonzero booleans on the measured 776 paths.
+- **Pinned:** `TestDifficultyControlWireParity` compares exact update bodies across two streams. `TestSmallPlayControlFramingParity` matches valid input and exact disconnect details across all five packet types. The single-VarInt control regression also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

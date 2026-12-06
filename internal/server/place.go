@@ -129,6 +129,9 @@ func (s *Server) sendBuildTooHigh(sess *Session, d *dimension) {
 // handleHeld tracks the selected hotbar slot (0-8); anything else is
 // ignored without touching state.
 func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundSetCarriedItemPacket", 2) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.Short()
 	if err != nil || slot < 0 || slot > 8 {

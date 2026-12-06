@@ -177,6 +177,22 @@ func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType
 	return value, true
 }
 
+func (s *Server) checkFixedPlayBody(sess *Session, p protocol.Packet, packetType string, size int) bool {
+	if extra := len(p.Data) - size; sess.ver.Protocol == ProtocolVersion && extra != 0 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, extra)
+		return false
+	}
+	return true
+}
+
+func readPlayBool(r *protocol.PacketReader, version int32) (bool, error) {
+	if version != ProtocolVersion {
+		return r.Bool()
+	}
+	b, err := r.Byte()
+	return b != 0, err
+}
+
 func (s *Server) disconnectPlayDecodeError(sess *Session, id int32, packetType string, extra int) {
 	packet, _ := officialName(PacketStatePlay, PacketDirServerbound, id)
 	detail := javaPacketDecodeDetail(PacketStatePlay, packet, packetType, extra)
