@@ -337,9 +337,12 @@ func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 	_ = sess.write(sess.ids().PlayPongResponseCB, b.Bytes())
 }
 
-// handlePong consumes a Pong Response to a server Ping. mc-go does not
-// send play-stage Pings, so there is nothing to correlate.
-func (s *Server) handlePong(sess *Session, p protocol.Packet) {}
+// handlePong validates the four-byte reply to a server Ping.
+func (s *Server) handlePong(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Pong"))
+	}
+}
 
 // handleChatAck validates a standalone offset for a session with no
 // outstanding signed chat messages.
@@ -416,28 +419,41 @@ func readChatSessionBytes(r *protocol.PacketReader, limit int32) ([]byte, bool) 
 	return value, err == nil
 }
 
-// handleCustomPayload consumes a serverbound plugin message. Vanilla
-// only acts on a small set of channels; the client brand is recorded
-// (it is what the server reports in /list and the debug screen) and
-// unknown channels are ignored, which is vanilla's behavior for
-// channels it does not register a handler for.
 func (s *Server) handleCustomPayload(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	channel, err := r.String()
+	if !sess.applyCustomPayload(p.Data) && sess.ver.Protocol == ProtocolVersion {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Payload"))
+	}
+}
+
+func (sess *Session) applyCustomPayload(data []byte) bool {
+	r := protocol.NewPacketReader(data)
+	latest := sess.ver.Protocol == ProtocolVersion
+	readString := r.String
+	if latest {
+		readString = func() (string, error) { return readJavaString(r, protocol.MaxStringLen) }
+	}
+	channel, err := readString()
 	if err != nil {
-		return
+		return false
 	}
-	rest, _ := r.Read(r.Remaining())
-	switch channel {
-	case "minecraft:brand", "MC|Brand":
-		// The brand is a length-prefixed string inside the payload.
-		br := protocol.NewPacketReader(rest)
-		if brand, err := br.String(); err == nil {
-			sess.brandMu.Lock()
-			sess.customBrand = brand
-			sess.brandMu.Unlock()
+	if latest {
+		if !validJavaIdentifier(channel) {
+			return false
 		}
+		if channel != "minecraft:brand" && channel != "brand" && channel != ":brand" {
+			return r.Remaining() <= 32767
+		}
+	} else if channel != "minecraft:brand" && channel != "MC|Brand" {
+		return true
 	}
+	brand, err := readString()
+	if err != nil || (latest && r.Remaining() != 0) {
+		return false
+	}
+	sess.brandMu.Lock()
+	sess.customBrand = brand
+	sess.brandMu.Unlock()
+	return true
 }
 
 // Brand reports the client brand this session announced, "" if none.

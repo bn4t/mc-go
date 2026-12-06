@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"strings"
 
 	"mc-go/internal/protocol"
 )
@@ -12,7 +11,7 @@ const maxCookiePayload = 5120
 func validCookieResponse(data []byte) bool {
 	r := protocol.NewPacketReader(data)
 	key, err := r.String()
-	if err != nil || !validCookieKey(key) {
+	if err != nil || !validJavaIdentifier(key) {
 		return false
 	}
 	present, err := r.Byte()
@@ -24,18 +23,6 @@ func validCookieResponse(data []byte) bool {
 	}
 	size, err := r.VarInt()
 	return err == nil && size >= 0 && size <= maxCookiePayload && int(size) == r.Remaining()
-}
-
-func validCookieKey(key string) bool {
-	namespace, path, qualified := strings.Cut(key, ":")
-	if !qualified {
-		namespace, path = "", namespace
-	}
-	allowed := func(char rune) bool {
-		return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || strings.ContainsRune("_.-", char)
-	}
-	return !strings.ContainsFunc(namespace, func(char rune) bool { return !allowed(char) }) &&
-		!strings.ContainsFunc(path, func(char rune) bool { return char != '/' && !allowed(char) })
 }
 
 func unsolicitedCookieReason(data []byte) component {

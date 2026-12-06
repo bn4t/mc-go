@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/md5"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -746,6 +747,18 @@ func (sess *Session) readLoop() {
 	default:
 		return
 	}
+}
+
+func validJavaIdentifier(id string) bool {
+	namespace, path, qualified := strings.Cut(id, ":")
+	if !qualified {
+		namespace, path = "", namespace
+	}
+	allowed := func(char rune) bool {
+		return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || strings.ContainsRune("_.-", char)
+	}
+	return !strings.ContainsFunc(namespace, func(char rune) bool { return !allowed(char) }) &&
+		!strings.ContainsFunc(path, func(char rune) bool { return char != '/' && !allowed(char) })
 }
 
 func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {

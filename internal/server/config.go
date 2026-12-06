@@ -203,6 +203,14 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 			if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
 				return false
 			}
+		case IDConfigCustomPayload:
+			if sess.ver.Protocol == ProtocolVersion && !sess.applyCustomPayload(p.Data) {
+				return false
+			}
+		case IDConfigPongSB:
+			if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
+				return false
+			}
 		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
 				// Vanilla closes directly for invalid task replies once Finish
@@ -248,6 +256,16 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 	case sess.ids().ConfigClientInfo:
 		if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
 			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
+			return false
+		}
+	case IDConfigCustomPayload:
+		if sess.ver.Protocol == ProtocolVersion && !sess.applyCustomPayload(p.Data) {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Custom Payload"))
+			return false
+		}
+	case IDConfigPongSB:
+		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Pong"))
 			return false
 		}
 	case sess.ids().ConfigKeepAliveSB:
