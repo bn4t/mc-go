@@ -426,6 +426,15 @@ func vanillaConsoleExistingAt(t *testing.T, jar, addr, dir string) (say func(str
 // Files may name subdirectories; they are created as needed.
 func startVanillaInDir(t *testing.T, jar string, port int, extra, files map[string]string, dir string) (string, func()) {
 	t.Helper()
+	if extra["enable-status"] == "false" {
+		if dir == "" {
+			dir = t.TempDir()
+		}
+		return startVanillaWithProbe(t, jar, port, extra, files, dir, func(string) bool {
+			log, _ := os.ReadFile(filepath.Join(dir, "vanilla.log"))
+			return strings.Contains(string(log), "Done (")
+		})
+	}
 	return startVanillaWithProbe(t, jar, port, extra, files, dir, probeStatus)
 }
 

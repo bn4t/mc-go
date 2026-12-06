@@ -281,13 +281,21 @@ func runArmorScenario(t *testing.T, addr, victim, attacker string) (victimObs, a
 	// the attacker's own drain and teaches the test its entity id.
 	ca, pra, pwa := joinPlayBlackbox(t, addr, attacker)
 	defer ca.Close()
+	drainToJoinBlackbox(t, attacker, pra)
+	awaitPlayReadyBlackbox(t, attacker, ca, pra, pwa)
+	sendCommand(t, pwa, "tp @s 0.5 -60 0.5 0 0")
 	cv, prv, pwv := joinPlayBlackbox(t, addr, victim)
 	defer cv.Close()
+	drainToJoinBlackbox(t, victim, prv)
+	awaitPlayReadyBlackbox(t, victim, cv, prv, pwv)
 	_ = ca.SetDeadline(time.Now().Add(120 * time.Second))
 	_ = cv.SetDeadline(time.Now().Add(120 * time.Second))
 	var posA, posV [3]float64
 	obsA, obsV := wearObs{}, wearObs{}
 
+	// Place both admitted players within sword reach before measuring
+	// pairing. Vanilla can spread their initial spawn positions apart.
+	sendCommand(t, pwv, "tp @s 0.5 -60 0.5 0 0")
 	drainWear(t, cv, prv, pwv, &posV, 1200*time.Millisecond, &obsV, nil)
 	sp := map[int32]int32{}
 	drainWear(t, ca, pra, pwa, &posA, 1200*time.Millisecond, &obsA, sp)
@@ -295,11 +303,6 @@ func runArmorScenario(t *testing.T, addr, victim, attacker string) (victimObs, a
 	if victimEID == 0 {
 		t.Fatalf("%s: %s never saw %s spawn", addr, attacker, victim)
 	}
-
-	// Vanilla spreads fresh joins around the world spawn; the hit
-	// needs the victim inside the 3-block attack reach, so bring her
-	// to the attacker's synced position first.
-	sendCommand(t, pwv, fmt.Sprintf("tp @s %v %v %v", posA[0], posA[1], posA[2]))
 
 	// The victim's own replaces settle on her client; the attacker
 	// just needs the sword.
