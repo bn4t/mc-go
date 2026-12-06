@@ -21216,3 +21216,9 @@ An addition during an active five-tick border transition remains open. In the ra
 - **Pinned** exact default and mid-transition join bodies, immediate and timed additions, shrink and completion with `TestWorldBorderTransitionWireParity`. `TestWorldBorderParity` also passed against both servers.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 scoreboard packet audit (2026-12-06)
+
+- **Measured** the objective, display-slot, score and reset packet streams on both servers. The comparison covered displayed and hidden objectives, global and objective-specific resets, and the initial snapshot for a newly joined viewer.
+- **Implemented** scoped wire-inventory evidence for the four clientbound scoreboard packets.
+- **Pinned** tracking and reset order with `TestScoreboardTrackingParity`, exact late-join packet bodies with `TestScoreboardLateJoinParity`, and the default objective components with the local `TestScoreboardPackets` check.

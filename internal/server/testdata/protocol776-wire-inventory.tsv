@@ -193,7 +193,7 @@ play	clientbound	minecraft:recipe_book_remove	0x4b	open
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity,tests/blackbox/recipe_book_settings_wire_test.go#TestRecipeBookSettingsWireParity	Eight booleans at join, including toggles persisted between connections
 play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity	Entity ID removal when leaving tracking range and absence inside the same chunk
 play	clientbound	minecraft:remove_mob_effect	0x4e	open		
-play	clientbound	minecraft:reset_score	0x4f	open		
+play	clientbound	minecraft:reset_score	0x4f	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity	Whole-holder and objective-specific reset shapes, including hidden objectives
 play	clientbound	minecraft:resource_pack_pop	0x50	open		
 play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack offered at the Configuration to Play boundary
 play	clientbound	minecraft:respawn	0x52	partial	tests/blackbox/dimension_test.go#TestDimensionRespawnParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Dimension change and death respawn variants
@@ -212,7 +212,7 @@ play	clientbound	minecraft:set_chunk_cache_center	0x5e	partial	tests/blackbox/li
 play	clientbound	minecraft:set_chunk_cache_radius	0x5f	open		
 play	clientbound	minecraft:set_cursor_item	0x60	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Cursor stack contents during container clicks
 play	clientbound	minecraft:set_default_spawn_position	0x61	open		
-play	clientbound	minecraft:set_display_objective	0x62	open		
+play	clientbound	minecraft:set_display_objective	0x62	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity,tests/blackbox/scoreboard_join_test.go#TestScoreboardLateJoinParity	List, sidebar and below-name slot assignment, clearing and late-join ordering
 play	clientbound	minecraft:set_entity_data	0x63	partial	tests/blackbox/entity_nogravity_metadata_test.go#TestEntityNoGravityMetadataParity	Entity ID, serializer and NoGravity value in initial and later metadata
 play	clientbound	minecraft:set_entity_link	0x64	partial	tests/blackbox/leash_test.go#TestLeashSummonWireParity	Integer entity and holder fields and link packet ordering after spawn bundles
 play	clientbound	minecraft:set_entity_motion	0x65	partial	tests/blackbox/guardiankb_test.go#TestDamageKnockbackParity	Entity ID and decoded LpVec3 velocity after damage knockback
@@ -220,11 +220,11 @@ play	clientbound	minecraft:set_equipment	0x66	partial	tests/blackbox/equipbody_t
 play	clientbound	minecraft:set_experience	0x67	partial	tests/blackbox/furnace_take_test.go#TestFurnaceOutputAwardsParity	Total experience field after furnace output pickup
 play	clientbound	minecraft:set_health	0x68	partial	tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Zero-health float on death and restored health after respawn
 play	clientbound	minecraft:set_held_slot	0x69	open		
-play	clientbound	minecraft:set_objective	0x6a	open		
+play	clientbound	minecraft:set_objective	0x6a	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity,tests/blackbox/scoreboard_join_test.go#TestScoreboardLateJoinParity	Create, edit and remove modes, with exact default display and number-format bytes on late join
 play	clientbound	minecraft:set_passengers	0x6b	partial	tests/blackbox/passengers_test.go#TestSetPassengersParity	Vehicle ID and passenger lists on rider mount and dismount
 play	clientbound	minecraft:set_player_inventory	0x6c	open		
 play	clientbound	minecraft:set_player_team	0x6d	checked	tests/blackbox/team_command_test.go#TestTeamCommandParity	Team create, update, remove and member bodies
-play	clientbound	minecraft:set_score	0x6e	open		
+play	clientbound	minecraft:set_score	0x6e	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity,tests/blackbox/scoreboard_join_test.go#TestScoreboardLateJoinParity	Tracked holder and objective updates, values, and exact late-join snapshot bodies
 play	clientbound	minecraft:set_simulation_distance	0x6f	open		
 play	clientbound	minecraft:set_subtitle_text	0x70	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_time	0x71	partial	tests/blackbox/timesync_test.go#TestPeriodicTimeParity,tests/blackbox/timesync_test.go#TestTimeSetBroadcastParity	Periodic clockless frames and the explicit day-clock broadcast
