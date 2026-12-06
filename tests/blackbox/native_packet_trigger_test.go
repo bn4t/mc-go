@@ -106,6 +106,7 @@ class InvokePacket {
                                 case "login-query" -> sendLoginQuery(vm, server, m.thread(), Integer.parseInt(args[2]), args[3]);
                                 case "chat-and-payload" -> sendChatAndPayload(vm, server, m.thread());
                                 case "pack-lifecycle" -> sendPackLifecycle(vm, server, m.thread());
+                                case "player-presentation" -> sendPlayerPresentation(vm, server, m.thread(), args[2]);
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -337,6 +338,41 @@ class InvokePacket {
         Method makePop = pop.concreteMethodByName("<init>", "(Ljava/util/Optional;)V");
         ObjectReference removeAll = pop.newInstance(thread, makePop, List.of(empty), flags);
         broadcastCommonPacket(vm, server, thread, removeAll);
+    }
+
+    private static void sendPlayerPresentation(VirtualMachine vm, ObjectReference server, ThreadReference thread, String uuid) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType uuids = loadWireClass(vm, server, thread, "java.util.UUID");
+        Method fromString = uuids.concreteMethodByName("fromString", "(Ljava/lang/String;)Ljava/util/UUID;");
+        Value playerID = uuids.invokeMethod(thread, fromString, List.of(vm.mirrorOf(uuid)), flags);
+        InterfaceType components = (InterfaceType) vm.classesByName("net.minecraft.network.chat.Component").getFirst();
+        Method literal = components.methodsByName("literal", "(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;").getFirst();
+        Value label = components.invokeMethod(thread, literal, List.of(vm.mirrorOf("Visitor 🌎")), flags);
+
+        ClassType row = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket$Entry");
+        Method makeRow = row.concreteMethodByName("<init>", "(Ljava/util/UUID;Lcom/mojang/authlib/GameProfile;ZILnet/minecraft/world/level/GameType;Lnet/minecraft/network/chat/Component;ZILnet/minecraft/network/chat/RemoteChatSession$Data;)V");
+        ClassType update = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket");
+        Method makeUpdate = update.concreteMethodByName("<init>", "(Lnet/minecraft/network/RegistryFriendlyByteBuf;)V");
+        ClassType registryBuffer = loadWireClass(vm, server, thread, "net.minecraft.network.RegistryFriendlyByteBuf");
+        Method wrap = registryBuffer.concreteMethodByName("<init>", "(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/RegistryAccess;)V");
+        Method writeByte = registryBuffer.concreteMethodByName("writeByte", "(I)Lnet/minecraft/network/FriendlyByteBuf;");
+        Method writeCount = registryBuffer.concreteMethodByName("writeVarInt", "(I)Lnet/minecraft/network/FriendlyByteBuf;");
+        ClassType unpooled = loadWireClass(vm, server, thread, "io.netty.buffer.Unpooled");
+        Method buffer = unpooled.concreteMethodByName("buffer", "()Lio/netty/buffer/ByteBuf;");
+        Method registries = ((ClassType) server.referenceType()).concreteMethodByName("registryAccess", "()Lnet/minecraft/core/RegistryAccess$Frozen;");
+        Value access = server.invokeMethod(thread, registries, List.of(), flags);
+        for (boolean reset : List.of(false, true)) {
+            ObjectReference entry = row.newInstance(thread, makeRow, java.util.Arrays.asList(playerID, null, vm.mirrorOf(reset), vm.mirrorOf(0), null, reset ? null : label, vm.mirrorOf(false), vm.mirrorOf(reset ? 0 : 42), null), flags);
+            Value storage = unpooled.invokeMethod(thread, buffer, List.of(), flags);
+            ObjectReference input = registryBuffer.newInstance(thread, wrap, List.of(storage, access), flags);
+            input.invokeMethod(thread, writeByte, List.of(vm.mirrorOf(0x68)), flags);
+            input.invokeMethod(thread, writeCount, List.of(vm.mirrorOf(0)), flags);
+            ObjectReference packet = update.newInstance(thread, makeUpdate, List.of(input), flags);
+            ObjectReference entries = (ObjectReference) packet.getValue(update.fieldByName("entries"));
+            Method add = ((ClassType) entries.referenceType()).concreteMethodByName("add", "(Ljava/lang/Object;)Z");
+            entries.invokeMethod(thread, add, List.of(entry), flags);
+            broadcastCommonPacket(vm, server, thread, packet);
+        }
     }
 
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {

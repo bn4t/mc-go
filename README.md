@@ -609,6 +609,9 @@ delivery for the matching echo.
 The latency shown in the player list weights the previous value three to one
 against the latest keepalive round trip. The server broadcasts the player
 list's latency entries together every 601 server ticks.
+Server embeddings can call `SetPlayerListPresentation` to change a 26.2
+player's list visibility, display name and order for connected and
+newly joining clients.
 Configuration uses the same heartbeat while waiting for the client's Known
 Packs reply, conduct acknowledgment, or resource-pack status. A matching
 reply to an outstanding challenge remains valid after Finish Configuration.

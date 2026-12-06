@@ -21761,3 +21761,9 @@ The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWirePar
 
 - **Measured** exact official progress, level and total experience fields after adding or setting points and setting levels. The health capture carried health 17, food 20 and the separately changed saturation 9.
 - **Pinned** the exact bodies with `TestPlayerVitalsWireParity` against both servers. Existing furnace, death and respawn evidence remains linked. The inventory now has 118 checked and 138 partial rows.
+
+## Slice — 26.2 Player Info presentation actions (2026-12-06)
+
+- **Measured** the official action mask `0x68` for list membership, display name and order. The set packet carried an unnamed NBT string with a supplementary Unicode character. The reset carried listed true, an absent display name and order zero.
+- **Implemented** `SetPlayerListPresentation` for live updates and late-join rows. Large snapshots split into valid frames while preserving row order.
+- **Pinned** exact set and reset bodies in `TestPlayerListPresentationWireParity` against both servers, including self, observer and late-join delivery on mc-go. The same run validated split snapshots and oversized display rejection. The inventory now has 119 checked and 137 partial rows.

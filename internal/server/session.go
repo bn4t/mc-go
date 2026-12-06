@@ -32,6 +32,7 @@ type Session struct {
 	walkingSpeedSet   bool
 	flyingSpeed       float32
 	flyingSpeedSet    bool
+	listPresentation  *playerListPresentation
 	conn              net.Conn
 	pr                *protocol.Reader
 	pw                *protocol.Writer

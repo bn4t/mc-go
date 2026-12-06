@@ -35,6 +35,8 @@ type playerEntry struct {
 	listed   bool
 	latency  int32
 	chat     *chatSessionKey
+	display  []byte
+	priority int32
 	hat      bool
 }
 
@@ -83,8 +85,7 @@ func encodePlayerInfoAdd(entries []playerEntry) []byte {
 		b.VarInt(e.gamemode)
 		b.Bool(e.listed)
 		b.VarInt(e.latency)
-		b.Bool(false) // no display-name override
-		b.VarInt(0)   // list priority
+		writePlayerInfoDisplay(&b, e.display, e.priority)
 		b.Bool(e.hat)
 	}
 	return b.Bytes()
@@ -190,6 +191,11 @@ func selfEntry(sess *Session) playerEntry {
 	if sess.ver.Protocol == ProtocolVersion {
 		entry.chat = sess.chatSession
 	}
+	if view := sess.listPresentation; view != nil {
+		entry.listed = view.listed
+		entry.display = view.display
+		entry.priority = view.priority
+	}
 	return entry
 }
 
@@ -246,8 +252,19 @@ func (s *Server) removePlayerPresenceOwned(p *playerRecord) {
 
 // sendPlayerInfoTo sends rows for all existing players to one session.
 func (s *Server) sendPlayerInfoTo(sess *Session) error {
-	if others := s.othersEntries(sess); len(others) > 0 {
-		return sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd(others))
+	others := s.othersEntries(sess)
+	if len(others) == 0 {
+		return nil
+	}
+	if body := encodePlayerInfoAdd(others); len(body) <= maxPlayerInfoBody {
+		return sess.write(sess.ids().PlayPlayerInfoUpd, body)
+	}
+	// Large custom display names can put the combined snapshot over the
+	// frame limit. Keep the same row order and actions in separate frames.
+	for _, entry := range others {
+		if err := sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd([]playerEntry{entry})); err != nil {
+			return err
+		}
 	}
 	return nil
 }
