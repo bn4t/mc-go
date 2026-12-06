@@ -88,10 +88,13 @@ type signEvent struct {
 // placed sixteen blocks away is announced to nobody - measured, and the
 // reason this sink answers the batch flow.
 type signSink struct {
-	mu     sync.Mutex
-	events []signEvent
-	syncs  int
-	err    error
+	mu           sync.Mutex
+	events       []signEvent
+	syncs        int
+	err          error
+	gameAgeSeen  bool
+	firstGameAge int64
+	lastGameAge  int64
 }
 
 func newSignSink(pr *protocol.Reader, pw *protocol.Writer) *signSink {
@@ -107,6 +110,17 @@ func newSignSink(pr *protocol.Reader, pw *protocol.Writer) *signSink {
 				return
 			}
 			switch p.ID {
+			case server.IDPlayUpdateTime:
+				age, err := protocol.NewPacketReader(p.Data).Long()
+				if err == nil {
+					s.mu.Lock()
+					if !s.gameAgeSeen {
+						s.gameAgeSeen = true
+						s.firstGameAge = age
+					}
+					s.lastGameAge = age
+					s.mu.Unlock()
+				}
 			case server.IDPlayBlockEntityData:
 				r := protocol.NewPacketReader(p.Data)
 				x, y, z, err := r.Position()

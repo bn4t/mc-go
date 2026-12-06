@@ -21849,3 +21849,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official decoder replacing a truncated sequence or an encoded surrogate with one replacement character, and replacing disallowed lead and continuation bytes individually. A literal NUL still caused the illegal-characters disconnect on the chat command path.
 - **Implemented** the measured replacement behavior before checking Java string length in UTF-16 code units.
 - **Pinned** representative malformed sequences, supplementary Unicode and NUL handling in `TestJavaUTF8CommandWireParity` on both servers. Existing signed and unsigned chat command and Chat Message framing tests passed too.
+
+## Slice — terrain grace and inventory advancement receipts (2026-12-06)
+
+- **Measured** a corpus replay where the fixed wall-clock wait had not established the terrain grace result on mc-go. The inventory replay ended without either Give reply or the expected advancement packets.
+- **Pinned** the terrain grace against the age reported by Set Time, then waited for the sign editor after one use. The inventory fixture now completes Play readiness and waits for both Give replies and the two advancement criteria before comparing the captured definitions and progress.
+- **Verified** `TestInteractionGateParity` and `TestInventoryAdvancementParity` against the official server and mc-go.

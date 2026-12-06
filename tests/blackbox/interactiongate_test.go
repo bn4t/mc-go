@@ -91,12 +91,31 @@ func gateSteps(t *testing.T, tag, addr, name string) gateOutcome {
 	if !slow.waitSync(before, 10*time.Second) {
 		t.Fatalf("%s: no teleport to accept for the slow client", tag)
 	}
-	time.Sleep(3500 * time.Millisecond)
+	// The grace is counted in game ticks. Use the server's published age
+	// so a busy chunk encoder cannot turn 3.5 wall seconds into fewer ticks.
+	deadline := time.Now().Add(12 * time.Second)
+	for {
+		slow.mu.Lock()
+		elapsed, readErr := slow.lastGameAge-slow.firstGameAge, slow.err
+		slow.mu.Unlock()
+		if elapsed >= 60 {
+			break
+		}
+		if readErr != nil || time.Now().After(deadline) {
+			t.Fatalf("%s: waited for 60 ticks of terrain grace, received %d: %v", tag, elapsed, readErr)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 	signHold(t, pw2, "")
 	mark = slow.mark()
 	signUse(t, pw2, gateSlowSign, 3)
-	time.Sleep(500 * time.Millisecond)
-	out.afterGrace = sawEditor(slow.since(mark))
+	deadline = time.Now().Add(8 * time.Second)
+	for !out.afterGrace && time.Now().Before(deadline) {
+		out.afterGrace = sawEditor(slow.since(mark))
+		if !out.afterGrace {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
 
 	t.Logf("%s: use swallowed=%v, acted on after the report=%v, after the grace=%v",
 		tag, out.swallowed, out.afterReport, out.afterGrace)
