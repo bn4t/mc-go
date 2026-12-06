@@ -22155,3 +22155,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 ## Verification — sign editor readiness (2026-12-06)
 
 - **Pinned** the existing sign editor lock comparison with Play readiness before its first requested teleport and an actual Open Sign Editor receipt for its first successful interaction. The complete lock, release, distance and disconnect replay passed against both servers.
+
+## Slice — block pick with sign data (2026-12-06)
+
+- **Measured** a plain sign pick returning an empty component patch. A creative pick with the data flag returned component 60, the sign block-entity type ID and an unnamed compound carrying both sides, color, glow and waxing.
+- **Implemented** the typed block-entity data component in slot projection and persistence, and copied the sign data on the creative pick and on placement. Creative ingress reads the component's bounded payload length.
+- **Pinned** both slot forms and the copied sign's Block Entity Data after importing the picked stack through Set Creative Mode Slot and placing it. `TestPickBlockEntityDataWireParity`, the creative slot and drop cases, existing pick and sign interactions, and targeted Go slot tests passed. Additional block-entity pick types remain partial.

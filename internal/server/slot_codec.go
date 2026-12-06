@@ -15,6 +15,7 @@ const (
 	slotPotionDomain
 	slotEffectDomain
 	slotEntityDomain
+	slotBlockEntityDomain
 	slotBuiltinDomainCount
 )
 const (
@@ -48,7 +49,7 @@ func slotDialectFor(p *javaProfile) (*slotDialect, error) {
 		}
 	}
 	d := &slotDialect{protocol: p.version.Protocol}
-	for i, name := range []string{"minecraft:item", "minecraft:data_component_type", "minecraft:potion", "minecraft:mob_effect", "minecraft:entity_type"} {
+	for i, name := range []string{"minecraft:item", "minecraft:data_component_type", "minecraft:potion", "minecraft:mob_effect", "minecraft:entity_type", blockEntityTypeRegistry} {
 		d.builtin[i] = builtinDomain(p.version.Protocol, name)
 		if d.builtin[i] == nil {
 			return nil, fmt.Errorf("slot: missing builtin registry %s for%d", name, p.version.Protocol)

@@ -659,6 +659,10 @@ func itemNBT(it ItemStack) map[string]any {
 // box, which travel with the item and are what a dropped box holds.
 func itemComponentsNBT(it ItemStack) map[string]any {
 	comps := map[string]any{}
+	if data := it.BlockEntityData.compound(); data != nil {
+		data["id"] = it.BlockEntityData.Type
+		comps["minecraft:block_entity_data"] = data
+	}
 	if it.Bundle != "" {
 		comps["minecraft:bundle_contents"] = bundleContentsNBT(it)
 	}
@@ -1054,6 +1058,17 @@ func itemFromNBT(m map[string]any) ItemStack {
 		decoded.Contents, decoded.Bundle = it.Contents, it.Bundle
 		decoded.Trim = it.Trim
 		decoded.BookWritable, decoded.BookWritten = it.BookWritable, it.BookWritten
+		if data, ok := comps["minecraft:block_entity_data"].(map[string]any); ok {
+			if kind, ok := data["id"].(string); ok {
+				payload := make(map[string]any, len(data)-1)
+				for k, v := range data {
+					if k != "id" {
+						payload[k] = v
+					}
+				}
+				decoded.BlockEntityData, _ = newItemBlockEntityData(kind, payload)
+			}
+		}
 		decoded.Potion, decoded.PotionExtra = it.Potion, it.PotionExtra
 		decoded.PotionScaleSet, decoded.PotionScale = it.PotionScaleSet, it.PotionScale
 		if _, hasName := comps["minecraft:item_name"]; hasName && jukeboxIsOminous(comps) {

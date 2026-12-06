@@ -594,6 +594,14 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		}
 		blk = d.w.GetBlock(target)
 		s.placedByOtherHalf(sess, d, target, blk)
+		if spec, ok := signSpecOf(blk); ok && spec.name == held.BlockEntityData.Type {
+			if data := held.BlockEntityData.compound(); data != nil {
+				data["id"] = spec.name
+				data["x"], data["y"], data["z"] = int32(target.X), int32(target.Y), int32(target.Z)
+				s.restoreBlockEntity(d, data)
+				s.queueBlockEntityDirty(d, target)
+			}
+		}
 	}
 	// The place sound reaches everyone but the placer, whose client
 	// plays it itself: SoundType volume (v+1)/2, pitch * 0.8.

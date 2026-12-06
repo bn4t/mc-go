@@ -300,12 +300,16 @@ func (s *Server) releaseSignEdits(sess *Session) {
 // position and no saved-only fields, which is what the real server sends.
 func signNBT(st signText) []byte {
 	var buf bytes.Buffer
-	_ = nbt.WriteUnnamed(&buf, map[string]any{
+	_ = nbt.WriteUnnamed(&buf, signData(st))
+	return buf.Bytes()
+}
+
+func signData(st signText) map[string]any {
+	return map[string]any{
 		"front_text": signTextNBT(st.Front, st.frontColor, st.frontGlowing),
 		"back_text":  signTextNBT(st.Back, st.backColor, st.backGlowing),
 		"is_waxed":   boolByte(st.waxed),
-	})
-	return buf.Bytes()
+	}
 }
 
 // boolByte is the byte the real server writes for a boolean field.

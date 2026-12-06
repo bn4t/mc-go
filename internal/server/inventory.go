@@ -51,7 +51,8 @@ type ItemStack struct {
 	// anvil's rename product), absent when empty: an empty rename field
 	// clears the component, so no custom_name is ever the empty string.
 	// A plain string keeps ItemStack comparable with ==.
-	Name string `json:"name,omitempty"`
+	Name            string              `json:"name,omitempty"`
+	BlockEntityData itemBlockEntityData `json:"block_entity_data,omitzero"`
 	// Contents is a shulker box's stored items. It is a pointer so
 	// ItemStack stays comparable with ==, which the inventory tests and
 	// the change-detection paths rely on; a box holding anything is
@@ -188,7 +189,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
-		it.Name == other.Name && it.Ench == other.Ench &&
+		it.Name == other.Name && it.BlockEntityData == other.BlockEntityData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
 		it.BlockState == other.BlockState &&
 		it.Potion == other.Potion && it.PotionExtra == other.PotionExtra && it.PotionScaleSet == other.PotionScaleSet && it.PotionScale == other.PotionScale && it.StewEffects == other.StewEffects &&
@@ -276,7 +277,8 @@ const (
 	// instrument carries InstrumentComponent: a VarInt registry holder (id+1)
 	// into the minecraft:instrument registry (admire=0, call=1,
 	// dream=2, feel=3, ponder=4, seek=5, sing=6, yearn=7 in dump order).
-	compInstrument = 61
+	compInstrument      = 61
+	compBlockEntityData = 60
 )
 
 // instrumentIDs/instrumentNames map the minecraft:instrument registry
@@ -447,6 +449,10 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.PotDeco != "" {
 		add++
 	}
+	blockEntityID, blockEntityData := it.BlockEntityData.wire()
+	if blockEntityData != nil {
+		add++
+	}
 	if it.SwingSet {
 		add++
 	}
@@ -525,6 +531,11 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.VarInt(compInstrument)
 			b.VarInt(iid + 1)
 		}
+	}
+	if blockEntityData != nil {
+		b.VarInt(compBlockEntityData)
+		b.VarInt(blockEntityID)
+		b.Raw(blockEntityData)
 	}
 	if it.PotDeco != "" {
 		// PotDecorations STREAM_CODEC: ByteBufCodecs.list(4) of item
@@ -806,6 +817,25 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		if it.Damage, err = r.VarInt(); err != nil {
 			return err
 		}
+	case compBlockEntityData:
+		id, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		domain := builtinDomain(ProtocolVersion, blockEntityTypeRegistry)
+		if id < 0 || int(id) >= len(domain.names) {
+			return fmt.Errorf("slot: invalid block entity type %d", id)
+		}
+		value, err := r.UnnamedTag()
+		if err != nil {
+			return err
+		}
+		data, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("slot: block entity data is not a compound")
+		}
+		it.BlockEntityData, err = newItemBlockEntityData(domain.names[id], data)
+		return err
 	case compCustomName: // minecraft:custom_name, NBT string tag
 		tag, err := r.Byte()
 		if err != nil {

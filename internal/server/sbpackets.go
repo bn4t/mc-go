@@ -1300,7 +1300,8 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if _, err := readPlayBool(r, sess.ver.Protocol); err != nil { // include data
+	includeData, err := readPlayBool(r, sess.ver.Protocol)
+	if err != nil {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
@@ -1312,7 +1313,14 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
-	sess.pickItem(itemID)
+	stack := ItemStack{ID: itemID, Count: 1}
+	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative {
+		if spec, ok := signSpecOf(blk); ok {
+			text, _ := s.signAt(sess.dimension(), pos)
+			stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
+		}
+	}
+	sess.pickStack(stack)
 }
 
 // handlePickItemFromEntity picks an entity's inventory form into the hotbar.
