@@ -22373,3 +22373,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** one Game Event 13 with a float value of zero during fresh login, same-dimension death respawn and a transfer to the Nether. In both respawn variants the official server sent it after position sync. mc-go previously sent it only during fresh login.
 - **Implemented** the event after the position sync on the protocol 776 respawn and dimension-change paths.
 - **Pinned** the exact five-byte event and transition counts in `TestTerrainStartGameEventWireParity`. The Player Loaded admission and Player Input after respawn comparisons also passed.
+
+## Slice — world-border command source and update recipients (2026-12-06)
+
+- **Measured** the exact five border update bodies on the official server. A command issued from the Overworld through `execute in` changed the Nether border and sent its update to Nether clients. A positioned command source also set the reference point for relative centers.
+- **Implemented** the effective command source's dimension and coordinates for world-border changes, retaining each dimension's existing recipient filter.
+- **Pinned** the payloads, signed coordinates, multibyte durations and warnings, and both positive and negative recipient controls in `TestWorldBorderUpdatesWireParity`. The moving-border replacement comparison passed in the same run.
