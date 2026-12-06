@@ -100,6 +100,7 @@ class InvokePacket {
                                 case "clear-dialog" -> clearDialog(vm, server, m.thread(), args[2]);
                                 case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
                                 case "report-details" -> reportDetails(vm, server, m.thread());
+                                case "transfer" -> transfer(vm, server, m.thread(), args[2], Integer.parseInt(args[3]));
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -183,6 +184,13 @@ class InvokePacket {
         ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacket").getFirst();
         Method constructor = packetType.concreteMethodByName("<init>", "(Ljava/util/Map;)V");
         ObjectReference packet = packetType.newInstance(thread, constructor, List.of(map), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void transfer(VirtualMachine vm, ObjectReference server, ThreadReference thread, String host, int port) throws Exception {
+        ClassType type = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundTransferPacket").getFirst();
+        Method constructor = type.concreteMethodByName("<init>", "(Ljava/lang/String;I)V");
+        ObjectReference packet = type.newInstance(thread, constructor, List.of(vm.mirrorOf(host), vm.mirrorOf(port)), ObjectReference.INVOKE_SINGLE_THREADED);
         broadcastCommonPacket(vm, server, thread, packet);
     }
 

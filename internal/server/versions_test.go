@@ -30,6 +30,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"ConfigResourcePackSB": IDConfigResourcePackSB, "ConfigResourcePackPush": IDConfigResourcePackPush,
 		"ConfigResourcePackPop":     IDConfigResourcePackPop,
 		"ConfigStoreCookie":         IDConfigStoreCookie,
+		"ConfigTransfer":            IDConfigTransfer,
 		"ConfigCookieRequest":       IDConfigCookieRequest,
 		"ConfigAcceptCodeOfConduct": IDConfigAcceptCodeOfConduct, "ConfigCodeOfConduct": IDConfigCodeOfConduct,
 		"ConfigReportDetails": IDConfigReportDetails,

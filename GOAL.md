@@ -21660,3 +21660,14 @@ The immutable `4df849f` archive passed all eight declared protocol 776 portable 
 - **Measured** the official server serializing `Region=north` and `Shard=é🌎` as `0206526567696f6e056e6f72746805536861726406c3a9f09f8c8e` in Configuration `0x0f` and Play `0x88`. The fixture used the official packet serializer through its loopback debugger. The official codec bounds the map at 32 entries, keys at 128 UTF-16 units, and values at 4,096 UTF-16 units.
 - **Implemented** `SendClientReportDetails` with the measured bounds, deterministic entry order, empty-map clearing, and the existing Configuration Finish gate.
 - **Pinned** both exact bodies in `TestClientReportDetailsWireParity` against the official server and mc-go. The mc-go leg also checks invalid keys, values and counts, clearing and refusal after Finish. Configuration Server Links and Ping passed in the same run. The 256-packet inventory now has 91 checked, 156 partial and 9 open rows.
+
+## Verification — stock 26.2 Cookie Request (2026-12-06)
+
+An unmodified client bundle with SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined a `4df849f` server with smoke-specific host callbacks and compression threshold zero. The client returned an absent Login cookie before Login Success. After Player Loaded, the server delivered a Store Cookie packet and requested the same key. The client returned `000180ff` in Play and displayed the `/list` and `/say` replies. Two Play keepalive exchanges completed before the launcher's intentional time limit closed the connection.
+
+## Slice — 26.2 Configuration Transfer (2026-12-06)
+
+- **Measured** the official server serializing `127.0.0.1` and port `26001` as body `093132372e302e302e3191cb01` in Configuration `0x0b`. The loopback debugger invoked the native send path while the client was negotiating Known Packs.
+- **Implemented** `TransferClient` for initial Configuration and Play. The operation uses the existing Transfer command's host and port body and the Configuration Finish gate.
+- **Pinned** the complete body in `TestConfigurationTransferWireParity` on both servers, plus invalid ports and refusal after Finish on mc-go. `TestPlayTransferWireParity` and `TestTransferHandshakeParity` passed in the same run. The 256-packet inventory now has 92 checked, 156 partial and 8 open rows.
+- **Verified** an unmodified 26.2 client transferring from Configuration between two loopback mc-go instances at compression threshold zero. The client used handshake intent `3`, completed the destination's Login and Configuration, loaded terrain, and answered four Keep Alives before the launcher's time limit.

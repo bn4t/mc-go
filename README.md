@@ -385,6 +385,8 @@ an optional cookie exchange before Login Success.
 client to echo in Pong.
 `SendClientReportDetails` sets the client's custom crash-report details in
 initial Configuration or Play. Pass an empty map to clear the details.
+`TransferClient` asks a named 26.2 client to connect to another server from
+initial Configuration or Play. The destination must accept transfer logins.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,

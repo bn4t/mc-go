@@ -32,6 +32,7 @@ type ProtoIDs struct {
 	ConfigResourcePackPop  int32
 	ConfigResourcePackPush int32
 	ConfigStoreCookie      int32
+	ConfigTransfer         int32
 	ConfigCookieRequest    int32
 
 	ConfigAcceptCodeOfConduct int32
@@ -252,6 +253,7 @@ var supportedVersions = []Version{
 			ConfigResourcePackPop:  IDConfigResourcePackPop,
 			ConfigResourcePackPush: IDConfigResourcePackPush,
 			ConfigStoreCookie:      IDConfigStoreCookie,
+			ConfigTransfer:         IDConfigTransfer,
 			ConfigCookieRequest:    IDConfigCookieRequest,
 
 			ConfigAcceptCodeOfConduct: IDConfigAcceptCodeOfConduct,

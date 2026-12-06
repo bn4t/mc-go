@@ -24,8 +24,6 @@ import (
 	"strconv"
 	"sync/atomic"
 	"time"
-
-	"mc-go/internal/protocol"
 )
 
 func registerMiscCommands(s *Server) {
@@ -460,11 +458,9 @@ func (s *Server) runTransfer(player string, args []string) reply {
 	if len(live) == 0 {
 		return componentReply(commandError("commands.transfer.error.no_players"))
 	}
+	body := transferBody(host, int32(port))
 	for _, t := range live {
-		var p protocol.Buffer
-		p.String(host)
-		p.VarInt(int32(port))
-		_ = t.write(t.ids().PlayTransfer, p.Bytes())
+		_ = t.write(t.ids().PlayTransfer, body)
 	}
 	hostComp := nestedCompound{key: "", value: host}
 	portComp := nestedCompound{key: "", value: int32(port)}
