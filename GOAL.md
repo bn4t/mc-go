@@ -21747,3 +21747,8 @@ The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured and pinned** complete Set Objective and Set Score packets carrying absent, blank, fixed, and styled number formats in `TestScoreboardFormatsWireParity` against both servers. Set Score coverage includes negative values and adding and clearing its optional display name.
 - **Verified** late-join scoreboard snapshots in the same run. The inventory now has 113 checked and 143 partial rows.
+
+## Slice — sheep shearing packet receipt (2026-12-06)
+
+- **Measured** the first `cd9e5df` corpus batch receiving the shearing sound on both connections while the later wool state query missed on mc-go.
+- **Pinned** the spawned item entity and its exact red-wool slot in `TestAnimalInteractParity`. The focused replay passed against the official server and mc-go, with the sound and wool captured together before either client could collect the drop.

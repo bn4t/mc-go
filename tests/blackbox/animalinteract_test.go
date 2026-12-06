@@ -33,6 +33,7 @@ import (
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 // aniSnd is one parsed clientbound sound packet — 0x75 positional or
@@ -43,6 +44,45 @@ type aniSnd struct {
 	eid        int32
 	x, y, z    float64
 	vol, pitch float32
+}
+
+func aniWoolReceipt(t *testing.T, lines []string, items map[int32]bool) bool {
+	t.Helper()
+	itemType, _ := server.EntityTypeID("item")
+	spawn := fmt.Sprintf("%#x", server.IDPlaySpawnEntity)
+	metadata := fmt.Sprintf("%#x", server.IDPlayEntityMetadata)
+	var wool bool
+	for _, line := range lines {
+		kind, data, ok := strings.Cut(line, ":")
+		if !ok || (kind != spawn && kind != metadata) {
+			continue
+		}
+		r := protocol.NewPacketReader([]byte(data))
+		eid, err := r.VarInt()
+		if err != nil {
+			continue
+		}
+		if kind == spawn {
+			_, _ = r.UUID()
+			typeID, err := r.VarInt()
+			if err == nil && typeID == itemType {
+				items[eid] = true
+			}
+		} else if items[eid] {
+			scanMobLifecycleMetadata(t, r, func(index byte, typ int32) bool {
+				if index != 8 || typ != 7 {
+					return false
+				}
+				stack, err := readSlotBB(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wool = wool || stack.ID == world.ItemIDs["red_wool"] && stack.Count >= 1 && stack.Count <= 3
+				return true
+			})
+		}
+	}
+	return wool
 }
 
 func aniParseSounds(lines []string) []aniSnd {
@@ -333,31 +373,32 @@ func TestAnimalInteractParity(t *testing.T) {
 		sendCommand(t, pw, "tp @s @e[type=minecraft:sheep,sort=nearest,limit=1]")
 		waitHeld("shears")
 		waitProx("sheep")
+		sinkP.take()
+		sinkQ.take()
 		click(sheepID)
-		// Sheep.shear leads with playSound(null, sheep, SHEEP_SHEAR,
-		// PLAYERS, 1, 1) — entity-anchored 0x74, heard by BOTH conns
-		// (null except-player, unlike milk/dye's self-exclusion). The
-		// actor's sink must be polled BEFORE the wool waitFor — that
-		// helper drains sinkP itself.
-		out["shearSoundP"] = "miss"
-		sndEnd := time.Now().Add(2 * time.Second)
-		for time.Now().Before(sndEnd) {
-			if hasSnd(sinkP.take(), true, 1441, 7, sheepID) {
+		// Keep both captures through the sheep's sound and the spawned
+		// item's metadata. Either player can collect the wool after the
+		// pickup delay.
+		actorItems, observerItems := map[int32]bool{}, map[int32]bool{}
+		out["shearSoundP"], out["shearSoundQ"], out["wool"] = "miss", "miss", "miss"
+		end := time.Now().Add(8 * time.Second)
+		for time.Now().Before(end) {
+			actor, observer := sinkP.take(), sinkQ.take()
+			if hasSnd(actor, true, 1441, 7, sheepID) {
 				out["shearSoundP"] = "hit"
+			}
+			if hasSnd(observer, true, 1441, 7, sheepID) {
+				out["shearSoundQ"] = "hit"
+			}
+			woolActor := aniWoolReceipt(t, actor, actorItems)
+			woolObserver := aniWoolReceipt(t, observer, observerItems)
+			if woolActor || woolObserver {
+				out["wool"] = "hit"
+			}
+			if out["shearSoundP"] == "hit" && out["shearSoundQ"] == "hit" && out["wool"] == "hit" {
 				break
 			}
 			time.Sleep(30 * time.Millisecond)
-		}
-		// The actor stands on the sheep: vanilla vacuums the drop into
-		// inventory before the entity probe can see it; either shape
-		// proves the color carried.
-		out["wool"] = waitFor(`entity @s[nbt={Inventory:[{id:"minecraft:red_wool"}]}]`, "WI")
-		if out["wool"] != "hit" {
-			out["wool"] = waitFor(`entity @e[type=minecraft:item,sort=nearest,limit=1,nbt={Item:{id:"minecraft:red_wool"}}]`, "DW")
-		}
-		out["shearSoundQ"] = "miss"
-		if hasSnd(sinkQ.take(), true, 1441, 7, sheepID) {
-			out["shearSoundQ"] = "hit"
 		}
 		return out
 	}
