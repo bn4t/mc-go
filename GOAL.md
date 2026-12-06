@@ -22361,3 +22361,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** that clicking an already-empty chest slot with an empty cursor and no predicted changes produced no inventory packets. The official server also sent no cursor packet on the following quick move, and sent a single three-stone cursor stack on pickup.
 - **Implemented** empty-click silence and suppressed redundant empty cursor packets in the protocol 776 chest path. The empty click leaves the state ID unchanged and the quick move still sends the two consecutive slot revisions.
 - **Pinned** the sequence in `TestContainerSlotStateIDsWireParity`. The fixture waits for the actual slot and cursor receipts because the official server can send them after a chat command reply. The broader click and creative clone replays and the targeted Go menu tests also passed.
+
+## Slice — damage, return, ride, spreadplayers and stopwatch command trees (2026-12-06)
+
+- **Measured** the five typed command trees on the official server, including the damage-type registry, single-entity flags, float bounds, Return's redirect to the root, and stopwatch suggestions. mc-go had advertised each as an executable bare literal.
+- **Implemented** the measured Brigadier branches and their flags. Return's `run` child now points to the graph root so the client can continue parsing a nested command.
+- **Pinned** all five roots in `TestUtilityCommandTreesWireParity`. The earlier ordinary and operator graph comparisons also passed. Across the operator checks, 67 roots or redirects now have measured evidence.

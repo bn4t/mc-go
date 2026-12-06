@@ -77,6 +77,9 @@ func encodeCommandBranches(profile *javaProfile, first int32, branches []command
 			var b protocol.Buffer
 			b.Byte(branch.flags)
 			writeCommandChildren(&b, children)
+			if branch.flags&cmdNodeRedirect != 0 {
+				b.VarInt(0) // Nested command input starts at the graph root.
+			}
 			b.String(branch.name)
 			if branch.parser != "" {
 				parserID, err := profile.builtinRegistryID("minecraft:command_argument_type", branch.parser)

@@ -9,6 +9,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 	switch name {
 	case "clone", "fill", "fillbiome", "forceload":
 		return restricted, blockRegionCommandBranches(name)
+	case "damage", "return", "ride", "spreadplayers", "stopwatch":
+		return restricted, utilityCommandBranches(name)
 	case "datapack", "function", "particle", "rotate", "schedule":
 		return restricted, functionAndEffectCommandBranches(name)
 	case "reload":
