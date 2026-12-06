@@ -22222,3 +22222,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** protocol 776 retiring 49, seven and 49 columns on a cold teleport, a one-column move and a far negative teleport at view distance two. The previous mc-go path retired 49, zero and 56.
 - **Implemented** retirement against the new tracking window. The Go movement fixtures now check the exact retired sets and continue to advance explicit send ticks.
 - **Pinned** the three retirement counts and 49 retained columns after every stage in `TestLiveWindowMovementTeleportVanilla` and `TestLiveWindowMovementTeleportWire`. The Go movement, native window and far-forget controls passed. The same trace found that the official server sends its first Forget Level Chunk before the new batch, which remains under correction.
+
+## Slice — opening container properties (2026-12-06)
+
+- **Measured** the official server sending an opening selection property of zero for a stonecutter. The other nine tested menus already matched their opening property sequences.
+- **Implemented** the initial stonecutter selection and its Container Property packet. The first input change still resets selection as it builds the recipe list.
+- **Pinned** the exact window VarInt and ordered signed-short properties for ten menus in `TestContainerInitialPropertiesWireParity`, with the enchantment seed normalized. The wider `TestStonecutterParity` replay also passed against both servers.

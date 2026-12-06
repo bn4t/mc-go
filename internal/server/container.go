@@ -631,6 +631,14 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 		w.dim.containers.mu.Unlock()
 		s.sendContainerProperty(sess, id, 0, sel)
 	}
+	if c.spec.menu == menuStonecutter {
+		// A new stonecutter's selection data slot starts at zero. The
+		// first input change resets it to -1 when the recipe list is built.
+		w.dim.containers.mu.Lock()
+		c.stoneSel = 0
+		w.dim.containers.mu.Unlock()
+		s.sendContainerProperty(sess, id, 0, 0)
+	}
 	if c.spec.crafter {
 		// sendAllDataToRemote on open: properties 0-8 are the slot
 		// enables (1=SLOT_ENABLED, 0=SLOT_DISABLED), 9 is the
