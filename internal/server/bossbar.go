@@ -55,6 +55,18 @@ func (s *Server) registerBossbar() {
 	})
 }
 
+func (s *Server) suggestBossbarIDs(sess *Session, args []string, word string) []string {
+	if sess.opLevel() < 2 || len(args) != 1 || (args[0] != "get" && args[0] != "set" && args[0] != "remove") {
+		return nil
+	}
+	s.bossbarMu.Lock()
+	ids := append([]string(nil), s.bossbarOrder...)
+	s.bossbarMu.Unlock()
+	matches := resourceSuggestions(word, ids)
+	sort.Strings(matches)
+	return matches
+}
+
 // bossBarComp is the hoverable [name] label every bossbar reply
 // carries: the stored name inside chat.square_brackets, colored by the
 // bar's color, with show_text hover and insertion for the id.

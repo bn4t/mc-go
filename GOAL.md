@@ -22083,3 +22083,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server selecting the matching oak boat, bamboo chest raft and End crystal items. A spawner minecart produced an ordinary minecart item. The official type methods also identify the painting and leash-knot item forms.
 - **Implemented** those object and vehicle item mappings for protocol 776.
 - **Pinned** the exact held slot, inventory state and stack bodies for four additional entities in `TestPickEntityWireParity`. The avatar profile, Pick Block and leash detachment comparisons also passed.
+
+## Slice — Tag and Bossbar command suggestions (2026-12-06)
+
+- **Measured** Tag removal suggesting the union of the selected targets' tags, with case-insensitive word matching. Bossbar Get, Set and Remove suggested live identifiers and matched both qualified and unqualified paths.
+- **Implemented** both server-provided completions with the operator permission gate and the existing command replacement range.
+- **Pinned** packet bodies, permission visibility and updates after removal in `TestTagAndBossBarSuggestionWireParity`. The general, Trigger, Tick and Time suggestions and Recipe command comparisons passed alongside it.

@@ -38,7 +38,7 @@ func (s *Server) suggestTimeArguments(sess *Session, prior []string, word string
 	root := true
 	if len(prior) > 0 && prior[0] == "of" {
 		if len(prior) == 1 {
-			return timeSuggestionRange(start, word, timeResourceSuggestions(word, []string{"minecraft:overworld", "minecraft:the_end"}))
+			return timeSuggestionRange(start, word, resourceSuggestions(word, []string{"minecraft:overworld", "minecraft:the_end"}))
 		}
 		name, valid := jigsawIdentifier(prior[1])
 		var known bool
@@ -69,7 +69,7 @@ func (s *Server) suggestTimeArguments(sess *Session, prior []string, word string
 				for name := range timeMarkers {
 					names = append(names, "minecraft:"+name)
 				}
-				return timeSuggestionRange(start, word, timeResourceSuggestions(word, names))
+				return timeSuggestionRange(start, word, resourceSuggestions(word, names))
 			}
 		case "query":
 			literals := []string{"time"}
@@ -78,7 +78,7 @@ func (s *Server) suggestTimeArguments(sess *Session, prior []string, word string
 			}
 			matches := timeLiteralSuggestions(word, literals)
 			if hasClock && id == 0 {
-				matches = append(matches, timeResourceSuggestions(word, []string{"minecraft:day", "minecraft:early_game", "minecraft:moon", "minecraft:villager_schedule"})...)
+				matches = append(matches, resourceSuggestions(word, []string{"minecraft:day", "minecraft:early_game", "minecraft:moon", "minecraft:villager_schedule"})...)
 			}
 			return timeSuggestionRange(start, word, matches)
 		}
@@ -111,7 +111,7 @@ func timeLiteralSuggestions(word string, candidates []string) []string {
 	return matches
 }
 
-func timeResourceSuggestions(word string, candidates []string) []string {
+func resourceSuggestions(word string, candidates []string) []string {
 	var matches []string
 	prefix := strings.ToLower(word)
 	for _, candidate := range candidates {
@@ -120,10 +120,10 @@ func timeResourceSuggestions(word string, candidates []string) []string {
 		}
 		matched := false
 		if strings.Contains(prefix, ":") {
-			matched = timeResourceWordPrefix(candidate, prefix)
+			matched = suggestionWordPrefix(candidate, prefix)
 		} else {
 			namespace, path, _ := strings.Cut(candidate, ":")
-			matched = timeResourceWordPrefix(namespace, prefix) || timeResourceWordPrefix(path, prefix)
+			matched = suggestionWordPrefix(namespace, prefix) || suggestionWordPrefix(path, prefix)
 		}
 		if matched {
 			matches = append(matches, candidate)
@@ -132,7 +132,7 @@ func timeResourceSuggestions(word string, candidates []string) []string {
 	return matches
 }
 
-func timeResourceWordPrefix(value, prefix string) bool {
+func suggestionWordPrefix(value, prefix string) bool {
 	if strings.HasPrefix(value, prefix) {
 		return true
 	}

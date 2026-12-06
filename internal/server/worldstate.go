@@ -617,6 +617,14 @@ func (s *Server) suggestCompletions(sess *Session, text string) (start, length i
 	if prior[0] == "trigger" && sess.ver.Protocol == ProtocolVersion {
 		return s.suggestTriggerArguments(sess.getName(), prior[1:], word, start)
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		switch prior[0] {
+		case "tag":
+			return start, length, s.suggestTagRemove(sess, splitCommandArgs(body[:wordStart])[1:], word)
+		case "bossbar":
+			return start, length, s.suggestBossbarIDs(sess, prior[1:], word)
+		}
+	}
 	provider := commandArgSuggesters[prior[0]]
 	if provider == nil {
 		return start, length, nil

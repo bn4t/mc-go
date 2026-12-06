@@ -168,6 +168,53 @@ func TestTickSuggestionWireParity(t *testing.T) {
 	}
 }
 
+func TestTagAndBossBarSuggestionWireParity(t *testing.T) {
+	const name, other = "ScopedSuggest", "ScopedOther"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
+		s.OpsRequired = true
+		s.SetOpLevel(name, 4)
+	})
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			ordinary := openChatTestPeer(t, target.addr, other)
+			for _, command := range []string{
+				"tag @s add alpha_only", "tag " + other + " add beta_only", "tag @a add mixed_WITNESS",
+				`bossbar add stone_trial "Stone"`, `bossbar add wire:alpha "Alpha"`, `bossbar add wire:beta "Beta"`,
+			} {
+				capturePlayCommand(t, peer, command)
+			}
+			var tx int32
+			check := func(client *conformance.PlayClient, query string, matches ...string) {
+				t.Helper()
+				var start, length int32
+				if len(matches) != 0 {
+					start = int32(strings.LastIndexByte(query, ' ') + 1)
+					length = int32(len(query)) - start
+				}
+				tx++
+				assertPlainCommandSuggestion(t, client, tx, query, start, length, matches...)
+			}
+			check(peer, "/tag @s remove ", "alpha_only", "mixed_WITNESS")
+			check(peer, "/tag @a remove ", "alpha_only", "beta_only", "mixed_WITNESS")
+			check(peer, "/tag @a remove w", "mixed_WITNESS")
+			check(peer, "/tag @a add ")
+			check(peer, "/tag NoSuchPlayer remove ")
+			check(peer, "/bossbar get ", "minecraft:stone_trial", "wire:alpha", "wire:beta")
+			check(peer, "/bossbar set wire:a", "wire:alpha")
+			check(peer, "/bossbar remove trial", "minecraft:stone_trial")
+			check(peer, "/bossbar set alpha", "wire:alpha")
+			check(ordinary, "/tag @a remove ")
+			check(ordinary, "/bossbar get ")
+			capturePlayCommand(t, peer, "tag @s remove alpha_only")
+			capturePlayCommand(t, peer, "bossbar remove wire:alpha")
+			check(peer, "/tag @s remove ", "mixed_WITNESS")
+			check(peer, "/bossbar remove wire:", "wire:beta")
+		})
+	}
+}
+
 func assertPlainCommandSuggestion(t *testing.T, peer *conformance.PlayClient, tx int32, query string, start, length int32, matches ...string) {
 	t.Helper()
 	var request, want protocol.Buffer
