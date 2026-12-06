@@ -21096,3 +21096,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** held-item, armor, and swap behavior by rerunning `TestPlayerEquipDeltaParity` against both servers. The latest vehicle and menu revision also passed build, vet, its archived packet-inventory tests, and the portable endpoint contract.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 entity, advancement, and ticking evidence review (2026-12-06)
+
+- **Measured** the scope of existing observer tests for movement, tracking, position updates, effects, entity links, and clientbound ticking and advancement packets.
+- **Implemented** inventory references for 15 previously open rows. Each row records the fields, delivery, or packet ordering that the linked fixture asserts.
+- **Pinned** the references and official inventory with `TestProtocol776WireInventory`. The prior vehicle and menu revision passed the complete default Go suite.

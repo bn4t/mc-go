@@ -148,8 +148,8 @@ play	clientbound	minecraft:debug_sample	0x1e	open
 play	clientbound	minecraft:delete_chat	0x1f	open		
 play	clientbound	minecraft:disconnect	0x20	checked	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	NBT reason and closure
 play	clientbound	minecraft:disguised_chat	0x21	checked	tests/blackbox/chatcommand_test.go#TestMsgCommandParity,tests/blackbox/unsigned_signable_command_wire_test.go#TestNestedCommandSignatureBoundaryParity	Chat types, names and ordinary command decoration
-play	clientbound	minecraft:entity_event	0x22	open		
-play	clientbound	minecraft:entity_position_sync	0x23	open		
+play	clientbound	minecraft:entity_event	0x22	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity,tests/blackbox/equipdelta_test.go#TestPlayerEquipDeltaParity	Totem pop event 35 and hand-swap event 55
+play	clientbound	minecraft:entity_position_sync	0x23	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity,tests/blackbox/survival_packets_test.go#TestMobMovePacketFamilyParity	Observer orientation and ground flag when sent as a sync, and a walking-mob send bound
 play	clientbound	minecraft:explode	0x24	open		
 play	clientbound	minecraft:forget_level_chunk	0x25	partial	tests/blackbox/chunkwindow_test.go#TestChunkWindowParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyForgetChunkOnFarMove	Movement window deltas and unloaded columns
 play	clientbound	minecraft:game_event	0x26	partial	tests/blackbox/serverbound_test.go#TestChangeGameModeParity,tests/blackbox/gamemode_parity_test.go#TestGamemodeParity	Change-game-mode event code and value
@@ -167,10 +167,10 @@ play	clientbound	minecraft:login	0x31	checked	tests/blackbox/joinburst_test.go#T
 play	clientbound	minecraft:low_disk_space_warning	0x32	open		
 play	clientbound	minecraft:map_item_data	0x33	open		
 play	clientbound	minecraft:merchant_offers	0x34	open		
-play	clientbound	minecraft:move_entity_pos	0x35	open		
-play	clientbound	minecraft:move_entity_pos_rot	0x36	open		
+play	clientbound	minecraft:move_entity_pos	0x35	partial	tests/blackbox/survival_packets_test.go#TestMobMovePacketFamilyParity	Walking-mob position delta family and signed short range
+play	clientbound	minecraft:move_entity_pos_rot	0x36	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity,tests/blackbox/survival_packets_test.go#TestMobMovePacketFamilyParity	Relative pose delivery and rotation and ground fields on observer updates
 play	clientbound	minecraft:move_minecart_along_track	0x37	open		
-play	clientbound	minecraft:move_entity_rot	0x38	open		
+play	clientbound	minecraft:move_entity_rot	0x38	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity	Observed yaw, pitch and ground values for a body rotation
 play	clientbound	minecraft:move_vehicle	0x39	partial	tests/blackbox/vehicle_test.go#TestVehicleMoveParity	Delivery of the correction packet to a vehicle driver
 play	clientbound	minecraft:open_book	0x3a	open		
 play	clientbound	minecraft:open_screen	0x3b	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity	Menu type and encoded title on successful use
@@ -191,13 +191,13 @@ play	clientbound	minecraft:player_rotation	0x49	open
 play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book body
 play	clientbound	minecraft:recipe_book_remove	0x4b	open		
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book settings body
-play	clientbound	minecraft:remove_entities	0x4d	open		
+play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity	Entity ID removal when leaving tracking range and absence inside the same chunk
 play	clientbound	minecraft:remove_mob_effect	0x4e	open		
 play	clientbound	minecraft:reset_score	0x4f	open		
 play	clientbound	minecraft:resource_pack_pop	0x50	open		
 play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack offered at the Configuration to Play boundary
 play	clientbound	minecraft:respawn	0x52	partial	tests/blackbox/dimension_test.go#TestDimensionRespawnParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Dimension change and death respawn variants
-play	clientbound	minecraft:rotate_head	0x53	open		
+play	clientbound	minecraft:rotate_head	0x53	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity,tests/blackbox/player_head_tracking_test.go#TestPlayerObserverFrozenHeadParity	Entity ID, angle byte, exact length and suppression on a pitch-only change
 play	clientbound	minecraft:section_blocks_update	0x54	open		
 play	clientbound	minecraft:select_advancements_tab	0x55	partial	tests/blackbox/advtab_test.go#TestSelectAdvancementsTabParity	Nullable identifier and selected-tab change suppression
 play	clientbound	minecraft:server_data	0x56	open		
@@ -213,9 +213,9 @@ play	clientbound	minecraft:set_chunk_cache_radius	0x5f	open
 play	clientbound	minecraft:set_cursor_item	0x60	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Cursor stack contents during container clicks
 play	clientbound	minecraft:set_default_spawn_position	0x61	open		
 play	clientbound	minecraft:set_display_objective	0x62	open		
-play	clientbound	minecraft:set_entity_data	0x63	open		
-play	clientbound	minecraft:set_entity_link	0x64	open		
-play	clientbound	minecraft:set_entity_motion	0x65	open		
+play	clientbound	minecraft:set_entity_data	0x63	partial	tests/blackbox/entity_nogravity_metadata_test.go#TestEntityNoGravityMetadataParity	Entity ID, serializer and NoGravity value in initial and later metadata
+play	clientbound	minecraft:set_entity_link	0x64	partial	tests/blackbox/leash_test.go#TestLeashSummonWireParity	Integer entity and holder fields and link packet ordering after spawn bundles
+play	clientbound	minecraft:set_entity_motion	0x65	partial	tests/blackbox/guardiankb_test.go#TestDamageKnockbackParity	Entity ID and decoded LpVec3 velocity after damage knockback
 play	clientbound	minecraft:set_equipment	0x66	partial	tests/blackbox/equipbody_test.go#TestEquipBodyParity,tests/blackbox/equipdelta_test.go#TestPlayerEquipDeltaParity	Spawn body slot and item/count, held-slot and armor deltas, and silent equipment after hand swap
 play	clientbound	minecraft:set_experience	0x67	partial	tests/blackbox/furnace_take_test.go#TestFurnaceOutputAwardsParity	Total experience field after furnace output pickup
 play	clientbound	minecraft:set_health	0x68	partial	tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Zero-health float on death and restored health after respawn
@@ -239,14 +239,14 @@ play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profil
 play	clientbound	minecraft:tab_list	0x7a	open		
 play	clientbound	minecraft:tag_query	0x7b	partial	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Transaction, null result and selected entity NBT, block query pending
 play	clientbound	minecraft:take_item_entity	0x7c	open		
-play	clientbound	minecraft:teleport_entity	0x7d	open		
+play	clientbound	minecraft:teleport_entity	0x7d	partial	tests/blackbox/mounttp_test.go#TestMountTeleportParity	Rider-stack teleport position, velocity, rotation, relative flags and ground state
 play	clientbound	minecraft:test_instance_block_status	0x7e	open		
-play	clientbound	minecraft:ticking_state	0x7f	open		
-play	clientbound	minecraft:ticking_step	0x80	open		
+play	clientbound	minecraft:ticking_state	0x7f	partial	tests/blackbox/tickstate_test.go#TestTickingStateParity	Exact body width, tick rate and freeze flag during tick commands and join
+play	clientbound	minecraft:ticking_step	0x80	partial	tests/blackbox/tickstate_test.go#TestTickingStateParity	Owed tick-step counts during tick commands and join
 play	clientbound	minecraft:transfer	0x81	open		
-play	clientbound	minecraft:update_advancements	0x82	open		
+play	clientbound	minecraft:update_advancements	0x82	partial	tests/blackbox/invadv_test.go#TestInventoryAdvancementParity	Advancement definitions and inventory-triggered criterion progress
 play	clientbound	minecraft:update_attributes	0x83	partial	tests/blackbox/spawnstate_test.go#TestRejoinAttributesParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Join attribute shape and rejoin modifiers
-play	clientbound	minecraft:update_mob_effect	0x84	open		
+play	clientbound	minecraft:update_mob_effect	0x84	partial	tests/blackbox/effectflags_test.go#TestOrdinaryEffectFlagsParity	Effect flags for updates and amplifier and duration after totem use
 play	clientbound	minecraft:update_recipes	0x85	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe body with normalized unordered sets
 play	clientbound	minecraft:update_tags	0x86	open		
 play	clientbound	minecraft:projectile_power	0x87	open		
