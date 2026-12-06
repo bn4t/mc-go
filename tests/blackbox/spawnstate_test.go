@@ -491,25 +491,34 @@ func TestRejoinAttributesParity(t *testing.T) {
 		}
 		waitForNoOnlinePlayers(t, tc.addr)
 		rejoined := openChatTestPeer(t, tc.addr, "Returner")
-		initial := rejoined.InitialPackets()
-		if len(initial) == 0 || initial[len(initial)-1].ID != server.IDPlayUpdateAttributes {
-			t.Fatalf("%s rejoin did not receive its initial attributes", tc.tag)
-		}
-		checkStubAttrs(t, tc.tag+" stub", initial[len(initial)-1].Data)
-		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-		mods, err := rejoined.WaitPacket(ctx, func(p conformance.Packet) bool {
+		isOwnerAttributes := func(p conformance.Packet) bool {
 			if p.ID != server.IDPlayUpdateAttributes {
 				return false
 			}
 			r := protocol.NewPacketReader(p.Data)
 			id, err := r.VarInt()
 			return err == nil && id == rejoined.EntityID
-		})
-		cancel()
-		if err != nil {
-			t.Fatalf("%s rejoin attribute modifiers: %v", tc.tag, err)
 		}
-		checkModsAttrs(t, tc.tag+" mods", mods.Data)
+		var attributes []conformance.Packet
+		for _, p := range rejoined.InitialPackets() {
+			if isOwnerAttributes(p) {
+				attributes = append(attributes, p)
+			}
+		}
+		if len(attributes) == 0 {
+			t.Fatalf("%s rejoin did not receive its initial attributes", tc.tag)
+		}
+		if len(attributes) == 1 {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			mods, err := rejoined.WaitPacket(ctx, isOwnerAttributes)
+			cancel()
+			if err != nil {
+				t.Fatalf("%s rejoin attribute modifiers: %v", tc.tag, err)
+			}
+			attributes = append(attributes, mods)
+		}
+		checkStubAttrs(t, tc.tag+" stub", attributes[0].Data)
+		checkModsAttrs(t, tc.tag+" mods", attributes[1].Data)
 		_ = rejoined.Close()
 	}
 }
