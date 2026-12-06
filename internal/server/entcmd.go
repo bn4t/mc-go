@@ -306,7 +306,7 @@ func (s *Server) runRideDismount(rider *dataEntity) reply {
 	veh.Passengers = append([]int32(nil), keep...)
 	if rider.sess != nil {
 		rider.sess.riding.Store(0)
-		s.sendRiddenMobEffects(rider.sess, veh, true)
+		s.clearRiddenMobEffects(rider.sess, veh)
 	}
 	s.broadcastSetPassengers(veh)
 	if rp, ok := s.entities.GetPtr(id); ok {
@@ -368,7 +368,6 @@ func (s *Server) runRideMount(sender *Session, rider *dataEntity, vehTok string)
 		sx, sy, sz := playerSeatPos(vehEnt, rider.sess.entityID.Load(), rider.sess.collisionScale)
 		rider.sess.setPos(sx, sy, sz, yaw, pitch, og)
 		s.sendStartRidingAnswer(rider.sess, vehEnt, sx, sy, sz)
-		s.sendRiddenMobEffects(rider.sess, vehEnt, false)
 	}
 	s.broadcastSetPassengers(vehEnt)
 	return opsEchoReply(translatable("commands.ride.mount.success",

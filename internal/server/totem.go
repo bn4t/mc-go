@@ -882,12 +882,12 @@ func (s *Server) sendMobEffectToRiders(vehicle *Entity, id int32, effect mobEffe
 	}
 }
 
-func (s *Server) sendRiddenMobEffects(sess *Session, vehicle *Entity, remove bool) {
+func (s *Server) clearRiddenMobEffects(sess *Session, vehicle *Entity) {
 	if sess.ver.Protocol != ProtocolVersion || !vehicle.Living || sess.state.Load() != StatePlay {
 		return
 	}
-	for id, effect := range vehicle.Effects {
-		s.writeVehicleEffect(sess, vehicle, id, effect, remove)
+	for id := range vehicle.Effects {
+		_ = sess.writeMobEffect776(mobEffectRemoveBody(vehicle.ID, id), true)
 	}
 }
 

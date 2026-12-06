@@ -158,7 +158,6 @@ func (s *Server) rideVehicle(sess *Session, eid int32, sneaking bool) {
 	sx, sy, sz := playerSeatPos(veh, sess.entityID.Load(), sess.collisionScale)
 	sess.setPos(sx, sy, sz, yaw, pitch, og)
 	s.sendStartRidingAnswer(sess, veh, sx, sy, sz)
-	s.sendRiddenMobEffects(sess, veh, false)
 	s.broadcastSetPassengers(veh)
 	s.fireStartedRiding(sess)
 }
@@ -237,7 +236,7 @@ func (s *Server) dismount(sess *Session) {
 		}
 	}
 	p.Passengers = out
-	s.sendRiddenMobEffects(sess, p, true)
+	s.clearRiddenMobEffects(sess, p)
 	s.broadcastSetPassengers(p)
 	// removeVehicle pushes the rider to the vehicle's dismount
 	// location and syncs it — the rider gets a position packet and
