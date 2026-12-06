@@ -288,67 +288,62 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 // keep-alive round trip so detectors can excuse laggy clients.
 type PlayerMove = event.PlayerMove
 
-// handleMove applies a movement packet to the session position. All
-// 776 movement packets carry a flags byte (0x01 on ground, 0x02
-// pushing against wall) instead of a boolean. Truncated packets are ignored;
-// invalid numeric fields disconnect before shared movement validation.
-// The shared rule handles border, collision and plugin decisions.
+// handleMove validates the fixed-size movement frames before dispatch. All
+// 776 forms include the same flags byte for on-ground and wall contact.
 func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 	ids := sess.ids()
-	r := protocol.NewPacketReader(p.Data)
-	x, y, z, yaw, pitch, _ := sess.Pos()
-	var flags byte
-	var err error
-	switch p.ID {
-	case ids.PlayMovePosSB:
-		if x, err = r.Double(); err != nil {
-			return
+	hasPosition := p.ID == ids.PlayMovePosSB || p.ID == ids.PlayMovePosRotSB
+	hasRotation := p.ID == ids.PlayMoveRotSB || p.ID == ids.PlayMovePosRotSB
+	if sess.ver.Protocol == ProtocolVersion {
+		size := 1
+		if hasPosition {
+			size += 3 * 8
 		}
-		if y, err = r.Double(); err != nil {
-			return
+		if hasRotation {
+			size += 2 * 4
 		}
-		if z, err = r.Double(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMovePosRotSB:
-		if x, err = r.Double(); err != nil {
-			return
-		}
-		if y, err = r.Double(); err != nil {
-			return
-		}
-		if z, err = r.Double(); err != nil {
-			return
-		}
-		if yaw, err = r.Float(); err != nil {
-			return
-		}
-		if pitch, err = r.Float(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMoveRotSB:
-		if yaw, err = r.Float(); err != nil {
-			return
-		}
-		if pitch, err = r.Float(); err != nil {
-			return
-		}
-		if flags, err = r.Byte(); err != nil {
-			return
-		}
-	case ids.PlayMoveStatusSB:
-		if flags, err = r.Byte(); err != nil {
+		if extra := len(p.Data) - size; extra != 0 {
+			packet, _ := officialName(PacketStatePlay, PacketDirServerbound, p.ID)
+			class := "StatusOnly"
+			switch {
+			case hasPosition && hasRotation:
+				class = "PosRot"
+			case hasPosition:
+				class = "Pos"
+			case hasRotation:
+				class = "Rot"
+			}
+			detail := javaPacketDecodeDetail(PacketStatePlay, packet, class, extra)
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Internal Exception: "+detail))
 			return
 		}
 	}
-	hasPosition := p.ID == ids.PlayMovePosSB || p.ID == ids.PlayMovePosRotSB
-	hasRotation := p.ID == ids.PlayMoveRotSB || p.ID == ids.PlayMovePosRotSB
+	r := protocol.NewPacketReader(p.Data)
+	x, y, z, yaw, pitch, _ := sess.Pos()
+	var err error
+	if hasPosition {
+		if x, err = r.Double(); err != nil {
+			return
+		}
+		if y, err = r.Double(); err != nil {
+			return
+		}
+		if z, err = r.Double(); err != nil {
+			return
+		}
+	}
+	if hasRotation {
+		if yaw, err = r.Float(); err != nil {
+			return
+		}
+		if pitch, err = r.Float(); err != nil {
+			return
+		}
+	}
+	flags, err := r.Byte()
+	if err != nil {
+		return
+	}
 	if invalidPlayerPacketNumbers(hasPosition, hasRotation, x, y, z, yaw, pitch) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
 		return

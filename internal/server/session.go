@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/md5"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -779,6 +780,16 @@ func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {
 		return "", protocol.ErrStringTooLong
 	}
 	return text, nil
+}
+
+func javaPacketDecodeDetail(state, name, packetType string, extra int) string {
+	const decoder = "io.netty.handler.codec.DecoderException: "
+	packet := "serverbound/minecraft:" + name
+	if extra > 0 {
+		return fmt.Sprintf("%sjava.io.IOException: Packet %s/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s",
+			decoder, state, packet, packetType, extra, packet)
+	}
+	return decoder + "Failed to decode packet '" + packet + "'"
 }
 
 func javaStringLength(text string) int {

@@ -21032,3 +21032,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestProtocol776WireInventory` checks each row against the official inventory and checks the referenced test declarations. `TestConfigurationCatalogWireParity` compares feature flags, every entry and inline NBT, and every tag identifier and numeric member in the stock fixture. The preceding login changes also passed the full default Go suite.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the checked-in packet report and [wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).
+
+## Slice — 26.2 movement packet framing (2026-12-06)
+
+- **Measured:** The official server required movement bodies of 25, 33, 9, and 1 byte for position, position with rotation, rotation, and status only. Truncation and trailing data produced distinct decoder details in Play Disconnect, followed by connection closure. Each valid body remained usable with reserved flag bits set.
+- **Implemented:** Enforce the four protocol 776 sizes before applying movement and send the corresponding Play Disconnect component for malformed bodies. Use the same Java decoder detail formatter for the existing Login and item-hand paths.
+- **Pinned:** `TestMovePlayerFramingParity` exercises the three body cases for each packet against both servers. The movement inventory rows record the framing fixtures and the existing numeric and movement checks.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

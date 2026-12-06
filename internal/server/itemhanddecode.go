@@ -6,7 +6,7 @@ func (s *Server) rejectInvalidItemHand(sess *Session, hand int32, packet string)
 	if hand == 0 || hand == 1 {
 		return false
 	}
-	reason := "Internal Exception: io.netty.handler.codec.DecoderException: Failed to decode packet 'serverbound/minecraft:" + packet + "'"
+	reason := "Internal Exception: " + javaPacketDecodeDetail(PacketStatePlay, packet, "", 0)
 	s.disconnectWithComponent(sess, translatable("disconnect.genericReason", reason))
 	return true
 }

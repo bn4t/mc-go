@@ -75,10 +75,10 @@ play	serverbound	minecraft:interact	0x1a	open
 play	serverbound	minecraft:jigsaw_generate	0x1b	open		
 play	serverbound	minecraft:keep_alive	0x1c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveReplyBodyParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Eight-byte echo, malformed and mismatched challenges
 play	serverbound	minecraft:lock_difficulty	0x1d	open		
-play	serverbound	minecraft:move_player_pos	0x1e	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Representative position updates and admitted movement
-play	serverbound	minecraft:move_player_pos_rot	0x1f	partial	tests/blackbox/robustness_test.go#TestMovementParity	Legal position and rotation frame accepted by both servers
-play	serverbound	minecraft:move_player_rot	0x20	open		
-play	serverbound	minecraft:move_player_status_only	0x21	open		
+play	serverbound	minecraft:move_player_pos	0x1e	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity,tests/blackbox/player_numeric_test.go#TestMovePlayerNumericParity,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Three doubles and flags, fixed-length rejection and non-finite position
+play	serverbound	minecraft:move_player_pos_rot	0x1f	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity,tests/blackbox/player_numeric_test.go#TestMovePlayerNumericParity,tests/blackbox/robustness_test.go#TestMovementParity	Three doubles, two floats and flags, fixed-length rejection and non-finite fields
+play	serverbound	minecraft:move_player_rot	0x20	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity,tests/blackbox/player_numeric_test.go#TestMovePlayerNumericParity	Two floats and flags, fixed-length rejection and non-finite rotation
+play	serverbound	minecraft:move_player_status_only	0x21	checked	tests/blackbox/player_move_framing_wire_test.go#TestMovePlayerFramingParity	Single flags byte, reserved flag acceptance and fixed-length rejection
 play	serverbound	minecraft:move_vehicle	0x22	partial	tests/blackbox/vehicle_numeric_test.go#TestMoveVehicleNumericParity	Representative vehicle movement, coordinates and numeric rejection
 play	serverbound	minecraft:paddle_boat	0x23	open		
 play	serverbound	minecraft:pick_item_from_block	0x24	open		

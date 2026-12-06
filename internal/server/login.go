@@ -241,14 +241,7 @@ func (s *Server) sendLoginProtocolError(sess *Session, detail string) {
 }
 
 func (s *Server) sendLoginPacketDecodeError(sess *Session, name, packetType string, extra int) {
-	const decoder = "io.netty.handler.codec.DecoderException: "
-	packet := "serverbound/minecraft:" + name
-	detail := decoder + "Failed to decode packet '" + packet + "'"
-	if extra > 0 {
-		detail = fmt.Sprintf("%sjava.io.IOException: Packet login/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s",
-			decoder, packet, packetType, extra, packet)
-	}
-	s.sendLoginProtocolError(sess, detail)
+	s.sendLoginProtocolError(sess, javaPacketDecodeDetail(PacketStateLogin, name, packetType, extra))
 }
 
 // profileProperty is one GameProfile properties entry — the Mojang
