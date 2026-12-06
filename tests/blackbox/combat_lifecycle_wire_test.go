@@ -28,6 +28,30 @@ func TestCombatLifecycleWireParity(t *testing.T) {
 				assertPlayControlOutcome(t, peer, "")
 			}
 
+			if err := attacker.Move(2.5, -60, 0.5, 90, 0, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := victim.Move(0.5, -60, 0.5, 45, 0, true); err != nil {
+				t.Fatal(err)
+			}
+			sendChatWirePacket(t, victim, server.IDPlayPlayerInputSB, []byte{0x20})
+			trackingCtx, stopTracking := context.WithTimeout(t.Context(), 8*time.Second)
+			defer stopTracking()
+			if _, err := attacker.WaitPacket(trackingCtx, func(p conformance.Packet) bool {
+				if p.ID != server.IDPlayEntityMetadata {
+					return false
+				}
+				r := protocol.NewPacketReader(p.Data)
+				id, idErr := r.VarInt()
+				index, indexErr := r.Byte()
+				typ, typErr := r.VarInt()
+				flags, flagErr := r.Byte()
+				return idErr == nil && indexErr == nil && typErr == nil && flagErr == nil &&
+					id == victim.EntityID && index == 0 && typ == 0 && flags&0x02 != 0
+			}); err != nil {
+				t.Fatalf("attacker never received the victim's sneak flag: %v", err)
+			}
+
 			var entries, animations int
 			for _, p := range capturePlayCommand(t, victim, "damage @s 1 minecraft:player_attack by "+attackerName, server.IDPlayEnterCombat, server.IDPlayHurtAnimation) {
 				switch p.ID {
@@ -49,18 +73,29 @@ func TestCombatLifecycleWireParity(t *testing.T) {
 			if entries != 1 || animations != 1 {
 				t.Errorf("victim received %d Combat Enter and %d Hurt Animation packets", entries, animations)
 			}
-			sawDamage := false
-			for _, p := range capturePlayCommand(t, attacker, "time query gametime", server.IDPlayEnterCombat, server.IDPlayHurtAnimation, server.IDPlayDamageEvent) {
-				switch p.ID {
-				case server.IDPlayEnterCombat, server.IDPlayHurtAnimation:
+			observeCtx, stopObserving := context.WithTimeout(t.Context(), 8*time.Second)
+			defer stopObserving()
+			checkAttacker := func(p conformance.Packet) {
+				if p.ID == server.IDPlayEnterCombat || p.ID == server.IDPlayHurtAnimation {
 					t.Errorf("attacker received victim packet %#x (%x)", p.ID, p.Data)
-				case server.IDPlayDamageEvent:
-					id, err := protocol.NewPacketReader(p.Data).VarInt()
-					sawDamage = sawDamage || err == nil && id == victim.EntityID
 				}
 			}
-			if !sawDamage {
-				t.Error("attacker never received the victim's Damage Event")
+			for {
+				p, err := attacker.WaitPacket(observeCtx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayEnterCombat || p.ID == server.IDPlayHurtAnimation || p.ID == server.IDPlayDamageEvent
+				})
+				if err != nil {
+					t.Fatalf("attacker never received the victim's Damage Event: %v", err)
+				}
+				checkAttacker(p)
+				if p.ID == server.IDPlayDamageEvent {
+					if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil && id == victim.EntityID {
+						break
+					}
+				}
+			}
+			for _, p := range capturePlayCommand(t, attacker, "time query gametime", server.IDPlayEnterCombat, server.IDPlayHurtAnimation) {
+				checkAttacker(p)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 			defer cancel()

@@ -21446,3 +21446,9 @@ The immutable `d271cd7` default Go suite passed.
 - **Pinned** signed world positions, relative offsets, a rotated boundary, an optional clipboard variable, and the missing-test branch in `TestGameTestHighlightWireParity`. The existing editor and registered runtime replays also passed.
 
 The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
+
+## Slice — combat observer tracking receipt (2026-12-06)
+
+- **Measured** the archived native combat replay missing the attacker's copy of Damage Event before it proved that the attacker tracked the victim. A separate Glowing probe found the native player metadata flag without an equivalent mc-go flag.
+- **Implemented** grounded movement after both teleports and an observed sneak flag from the victim before issuing damage. The attacker stream keeps the recipient exclusions active while it waits for the actual Damage Event.
+- **Pinned** `TestCombatLifecycleWireParity` on both servers, retaining the empty Combat Enter, relative hurt angle, elapsed Combat End, and lethal-hit ordering assertions. The Glowing flag remains a separate metadata gap.
