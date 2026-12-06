@@ -21338,3 +21338,9 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Measured** the entity and effect VarInts from vanilla when clearing one player effect. Clearing it again emitted no removal. Clearing all remaining effects removed only the effect still present.
 - **Implemented** a live capture that observes both effect grants before testing selective and full clears.
 - **Pinned** exact removal bodies and the absent-effect case with `TestRemoveMobEffectWireParity` against vanilla and mc-go.
+
+## Slice — 26.2 Stop Sound flags and effect command packets (2026-12-06)
+
+- **Measured** all four Stop Sound flag combinations. Vanilla sends an identifier with no category for `stopsound @s * <sound>` and emits no Stop Sound packet for an incomplete wildcard. The existing effect command comparison also captured positional sound and particle bodies.
+- **Implemented** the wildcard argument and its sound-only packet and command feedback. Added scoped inventory evidence for positional Sound and Level Particles.
+- **Pinned** exact Stop Sound bytes and feedback order with `TestStopSoundWireParity`. `TestFxParity` and `TestEntitySoundChannelParity` passed alongside it. The positional sound command comparison masks vanilla's random seed.

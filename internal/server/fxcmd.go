@@ -195,11 +195,17 @@ func (s *Server) runStopsound(player string, args []string) reply {
 	source := int32(0)
 	sound := ""
 	if len(args) >= 2 {
-		c, ok := soundSources[args[1]]
-		if !ok {
-			return errToken("command.unknown.argument", 2)
+		if args[1] == "*" {
+			if len(args) == 2 {
+				return errTokenEnd("command.unknown.command", 2)
+			}
+		} else {
+			c, ok := soundSources[args[1]]
+			if !ok {
+				return errToken("command.unknown.argument", 2)
+			}
+			hasSource, source = true, c
 		}
-		hasSource, source = true, c
 	}
 	if len(args) >= 3 {
 		hasSound = true
@@ -227,6 +233,8 @@ func (s *Server) runStopsound(player string, args []string) reply {
 		_ = t.write(t.ids().PlayStopSound, p.Bytes())
 	}
 	switch {
+	case !hasSource && hasSound:
+		return opsEchoReply(translatable("commands.stopsound.success.sourceless.sound", sound))
 	case !hasSource:
 		return opsEchoReply(translatable("commands.stopsound.success.sourceless.any"))
 	case !hasSound:

@@ -161,7 +161,7 @@ play	clientbound	minecraft:initialize_border	0x2b	checked	tests/blackbox/worldbo
 play	clientbound	minecraft:keep_alive	0x2c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAlivePendingTimeoutParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Challenge framing, deadline and connection outcome
 play	clientbound	minecraft:level_chunk_with_light	0x2d	partial	tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla,tests/blackbox/chunkbe_test.go#TestChunkPacketBlockEntityParity,conformance/chunk_test.go#TestDecodeOfficialChunksAndNegativeControls,tests/blackbox/chunk_biome_update_wire_test.go#TestChunkBiomeUpdateWireParity	Window, packed palettes including edited biomes on a late join, light masks and selected block-entity payloads
 play	clientbound	minecraft:level_event	0x2e	open		
-play	clientbound	minecraft:level_particles	0x2f	open		
+play	clientbound	minecraft:level_particles	0x2f	partial	tests/blackbox/fx_test.go#TestFxParity	Exact representative command particle bodies, force and normal modes, counts and selector handling
 play	clientbound	minecraft:light_update	0x30	partial	tests/blackbox/light_test.go#TestBlockChangeSendsLightUpdate,tests/blackbox/live_window_preparation_test.go#TestLiveWindowObserverProgressAndCanonicalLight	Representative updated chunk light masks and live observer delivery
 play	clientbound	minecraft:login	0x31	checked	tests/blackbox/joinburst_test.go#TestJoinGameFields,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,conformance/conformance_test.go#TestCapturedVanillaProfileBodies	Dimension and mode fields, secure and online flags, complete body decoder
 play	clientbound	minecraft:low_disk_space_warning	0x32	open		
@@ -231,9 +231,9 @@ play	clientbound	minecraft:set_time	0x71	partial	tests/blackbox/timesync_test.go
 play	clientbound	minecraft:set_title_text	0x72	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_titles_animation	0x73	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:sound_entity	0x74	open		
-play	clientbound	minecraft:sound	0x75	open		
+play	clientbound	minecraft:sound	0x75	partial	tests/blackbox/fx_test.go#TestFxParity,tests/blackbox/entitysound_test.go#TestEntitySoundChannelParity	Direct positional command bodies with seed masked, and registry sound IDs and recipient selection for hurt events
 play	clientbound	minecraft:start_configuration	0x76	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Empty transition packet and same-connection round trip
-play	clientbound	minecraft:stop_sound	0x77	open		
+play	clientbound	minecraft:stop_sound	0x77	checked	tests/blackbox/stop_sound_wire_test.go#TestStopSoundWireParity,tests/blackbox/fx_test.go#TestFxParity	All four flag combinations, category ordinal, optional identifier, command ordering and incomplete wildcard suppression
 play	clientbound	minecraft:store_cookie	0x78	open		
 play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	Error components, overlay framing, command replies and shutdown ordering
 play	clientbound	minecraft:tab_list	0x7a	open		
