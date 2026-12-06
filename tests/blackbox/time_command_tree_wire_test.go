@@ -111,8 +111,8 @@ func TestOperatorCommandTreesWireParity(t *testing.T) {
 			var roots []int32
 			for _, name := range []string{
 				"advancement", "attribute", "ban", "ban-ip", "banlist", "bossbar", "clear", "defaultgamemode", "deop", "dialog",
-				"difficulty", "effect", "experience", "gamemode", "give", "jfr", "kick", "kill", "op", "pardon", "pardon-ip", "perf",
-				"recipe", "save-all", "save-off", "save-on", "scoreboard", "seed", "setidletimeout", "setworldspawn", "spawnpoint",
+				"difficulty", "effect", "enchant", "experience", "gamemode", "give", "jfr", "kick", "kill", "locate", "op", "pardon", "pardon-ip", "perf", "playsound",
+				"recipe", "save-all", "save-off", "save-on", "scoreboard", "seed", "setblock", "setidletimeout", "setworldspawn", "spawnpoint",
 				"spectate", "stop", "stopsound", "summon", "swing", "tag", "team", "teleport", "tick", "title", "tp", "transfer",
 				"weather", "whitelist", "worldborder", "xp",
 			} {

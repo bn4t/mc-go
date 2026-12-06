@@ -22183,3 +22183,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The first full Go run after `39f829a` exposed three pipe fixtures that expected post-join chunks without advancing a send tick. The far-move fixture also expected the new batch before older columns were forgotten.
 - **Pinned** the movement center, ordered far-column retirement and complete destination batch with an explicit send tick after the move's window commits. The three previously failing Go movement tests passed alongside the focused chunk pump and live-window preparation tests. The full Go rerun is in progress.
+
+## Slice — Enchant, Locate, Play Sound and Set Block command trees (2026-12-06)
+
+- **Measured** four more operator command trees, including the enchantment registry, three Locate registry arguments, all eleven sound categories with their numeric bounds, and the four Set Block modes.
+- **Implemented** those Brigadier branches. The comparison now covers 51 operator roots or redirects.
+- **Pinned** the operator and nonoperator trees and reran Enchant, Locate, sound and command block-drops comparisons against the official server.

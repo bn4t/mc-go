@@ -31,6 +31,16 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		}
 	case "effect":
 		return restricted, effectCommandBranches()
+	case "enchant":
+		var registry protocol.Buffer
+		registry.String("minecraft:enchantment")
+		return restricted, []commandBranch{
+			{flags: cmdNodeArgument, name: "targets", parser: "minecraft:entity", properties: []byte{0}, children: []commandBranch{
+				{flags: arg, name: "enchantment", parser: "minecraft:resource", properties: registry.Bytes(), children: []commandBranch{
+					integerArgumentWithMinimum("level", 0),
+				}},
+			}},
+		}
 	case "clear":
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{
@@ -63,6 +73,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{0}},
 		}
+	case "playsound":
+		return restricted, playSoundCommandBranches()
 	case "recipe":
 		var registry protocol.Buffer
 		registry.String("minecraft:recipe")
@@ -162,13 +174,45 @@ func experienceCommandBranches() []commandBranch {
 	}
 }
 
+var commandSoundSources = []string{"master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice", "ui"}
+
+func playSoundCommandBranches() []commandBranch {
+	arg := byte(cmdNodeArgument | cmdNodeExecutable)
+	var volume, pitch, minimumVolume protocol.Buffer
+	volume.Byte(1)
+	volume.Float(0)
+	pitch.Byte(3)
+	pitch.Float(0)
+	pitch.Float(2)
+	minimumVolume.Byte(3)
+	minimumVolume.Float(0)
+	minimumVolume.Float(1)
+	targets := []commandBranch{
+		{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{
+			{flags: arg, name: "pos", parser: "minecraft:vec3", children: []commandBranch{
+				{flags: arg, name: "volume", parser: "brigadier:float", properties: volume.Bytes(), children: []commandBranch{
+					{flags: arg, name: "pitch", parser: "brigadier:float", properties: pitch.Bytes(), children: []commandBranch{
+						{flags: arg, name: "minVolume", parser: "brigadier:float", properties: minimumVolume.Bytes()},
+					}},
+				}},
+			}},
+		}},
+	}
+	sources := make([]commandBranch, 0, len(commandSoundSources))
+	for _, name := range commandSoundSources {
+		sources = append(sources, commandBranch{flags: cmdNodeLiteral | cmdNodeExecutable, name: name, children: targets})
+	}
+	return []commandBranch{{flags: arg | cmdNodeSuggestions, name: "sound", parser: "minecraft:resource_location",
+		suggestion: "minecraft:available_sounds", children: sources}}
+}
+
 func stopSoundCommandBranches() []commandBranch {
 	sound := []commandBranch{
 		{flags: cmdNodeArgument | cmdNodeExecutable | cmdNodeSuggestions, name: "sound",
 			parser: "minecraft:resource_location", suggestion: "minecraft:available_sounds"},
 	}
 	sources := []commandBranch{{flags: cmdNodeLiteral, name: "*", children: sound}}
-	for _, name := range []string{"master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice", "ui"} {
+	for _, name := range commandSoundSources {
 		sources = append(sources, commandBranch{flags: cmdNodeLiteral | cmdNodeExecutable, name: name, children: sound})
 	}
 	return []commandBranch{

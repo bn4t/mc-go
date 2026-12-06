@@ -7,6 +7,28 @@ func worldCommandBranches(name string) (byte, []commandBranch) {
 	literal := byte(cmdNodeLiteral | cmdNodeExecutable)
 	arg := byte(cmdNodeArgument | cmdNodeExecutable)
 	switch name {
+	case "locate":
+		locate := func(name, parser, key string) commandBranch {
+			var registry protocol.Buffer
+			registry.String(key)
+			return commandBranch{flags: cmdNodeLiteral, name: name, children: []commandBranch{
+				{flags: arg, name: name, parser: parser, properties: registry.Bytes()},
+			}}
+		}
+		return restricted, []commandBranch{
+			locate("structure", "minecraft:resource_or_tag_key", "minecraft:worldgen/structure"),
+			locate("biome", "minecraft:resource_or_tag", "minecraft:worldgen/biome"),
+			locate("poi", "minecraft:resource_or_tag", "minecraft:point_of_interest_type"),
+		}
+	case "setblock":
+		return restricted, []commandBranch{
+			{flags: cmdNodeArgument, name: "pos", parser: "minecraft:block_pos", children: []commandBranch{
+				{flags: arg, name: "block", parser: "minecraft:block_state", children: []commandBranch{
+					{flags: literal, name: "destroy"}, {flags: literal, name: "keep"},
+					{flags: literal, name: "replace"}, {flags: literal, name: "strict"},
+				}},
+			}},
+		}
 	case "spawnpoint", "setworldspawn":
 		pos := []commandBranch{{flags: arg, name: "pos", parser: "minecraft:block_pos",
 			children: []commandBranch{{flags: arg, name: "rotation", parser: "minecraft:rotation"}}}}
