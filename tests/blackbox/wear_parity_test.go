@@ -18,6 +18,8 @@ type wearObs struct {
 	slots []string
 	evs   []int32
 	stats []statEntry
+	// Non-nil when a cooldown probe is waiting for a game-time receipt.
+	gameTime *int64
 	// spawnedPos records every add_entity the drain saw:
 	// eid -> type, x, y, z — for picking the entity a summon just
 	// produced out of ambient spawn traffic.
@@ -46,6 +48,17 @@ func drainWear(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Write
 			break
 		}
 		switch p.ID {
+		case server.IDPlaySystemChatCB:
+			if obs.gameTime == nil {
+				continue
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if ok && key == "commands.time.query.gametime" && len(args) == 1 {
+				if tick, ok := args[0].(int64); ok {
+					*obs.gameTime = tick
+					return
+				}
+			}
 		case server.IDPlayKeepAliveCB:
 			var kb protocol.Buffer
 			kb.Raw(p.Data)
@@ -457,12 +470,40 @@ func runCooldownScenario(t *testing.T, addr, name string) []wearObs {
 			t.Fatal(err)
 		}
 	}
-	swing()
-	time.Sleep(560 * time.Millisecond)
-	swing()
-	time.Sleep(1500 * time.Millisecond)
-	swing()
 	po := wearObs{}
+	gameTime := func() int64 {
+		t.Helper()
+		tick := int64(-1)
+		po.gameTime = &tick
+		sendCommand(t, pw, "time query gametime")
+		drainWear(t, c, pr, pw, &pos, 4*time.Second, &po, nil)
+		po.gameTime = nil
+		if tick < 0 {
+			t.Fatal("missing game-time reply during cooldown probe")
+		}
+		return tick
+	}
+	waitTicks := func(ticks int64) {
+		t.Helper()
+		want := gameTime() + ticks
+		deadline := time.Now().Add(20 * time.Second)
+		for now := gameTime(); now != want; now = gameTime() {
+			if now > want || time.Now().After(deadline) {
+				t.Fatalf("cooldown probe did not reach its tick barrier: got %d, want %d", now, want)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	// Use slower live ticks so the next attack can be sent inside the
+	// observed tick. A wall-clock sleep can reach either side of full charge.
+	sendCommand(t, pw, "tick rate 4")
+	gameTime()
+	swing()
+	waitTicks(11)
+	swing()
+	waitTicks(16)
+	swing()
+	sendCommand(t, pw, "tick rate 20")
 	drainWear(t, c, pr, pw, &pos, 1200*time.Millisecond, &po, nil)
 	po.stats = drainStats(t, c, pr, pw, &pos, 5*time.Second)
 	return []wearObs{po}
