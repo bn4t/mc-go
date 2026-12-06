@@ -213,8 +213,8 @@ func TestContainerClickTransfer(t *testing.T) {
 		sess.windowMu.Unlock()
 		hotbarMenu := c.spec.slots + 27
 		// Pick the stack up, then place it in the container slot.
-		s.handleContainerClick(sess, w, c, int16(hotbarMenu), 0, 0)
-		s.handleContainerClick(sess, w, c, int16(tc.slot), 0, 0)
+		s.handleContainerClick(sess, w, c, int16(hotbarMenu), 0, 0, false)
+		s.handleContainerClick(sess, w, c, int16(tc.slot), 0, 0, false)
 
 		got := sess.menuStack(tc.slot)
 		if tc.allowed {
@@ -256,7 +256,7 @@ func TestContainerQuickMoveFromContainer(t *testing.T) {
 		sess.windowMu.Lock()
 		w := sess.window
 		sess.windowMu.Unlock()
-		s.handleContainerClick(sess, w, c, 0, 0, 1)
+		s.handleContainerClick(sess, w, c, 0, 0, 1, false)
 
 		if !sess.menuStack(0).Empty() {
 			t.Fatalf("%s slot 0 still holds %+v", block, sess.menuStack(0))
@@ -284,8 +284,8 @@ func TestContainerQuickMoveIntoInputs(t *testing.T) {
 	sess.windowMu.Unlock()
 	// The first hotbar stack fills the first input, the second the other
 	// input; the third has nowhere to go and stays put.
-	s.handleContainerClick(sess, w, c, int16(3+27), 0, 1)
-	s.handleContainerClick(sess, w, c, int16(3+28), 0, 1)
+	s.handleContainerClick(sess, w, c, int16(3+27), 0, 1, false)
+	s.handleContainerClick(sess, w, c, int16(3+28), 0, 1, false)
 	if got := sess.menuStack(anvilLeft); got.ID != world.ItemIDs["stone"] {
 		t.Fatalf("anvil left = %+v", got)
 	}
@@ -293,7 +293,7 @@ func TestContainerQuickMoveIntoInputs(t *testing.T) {
 		t.Fatalf("anvil right = %+v", got)
 	}
 	sess.setStack(invSlotForHotbar(2), ItemStack{ID: world.ItemIDs["diamond"], Count: 2})
-	s.handleContainerClick(sess, w, c, int16(3+29), 0, 1)
+	s.handleContainerClick(sess, w, c, int16(3+29), 0, 1, false)
 	if got := sess.menuStack(anvilResult); !got.Empty() {
 		t.Fatalf("anvil result took %+v", got)
 	}
@@ -303,8 +303,8 @@ func TestContainerQuickMoveIntoInputs(t *testing.T) {
 
 	// A click straight onto the result slot neither places nor takes.
 	sess.setStack(invSlotForHotbar(3), ItemStack{ID: world.ItemIDs["stone"], Count: 1})
-	s.handleContainerClick(sess, w, c, int16(3+30), 0, 0)
-	s.handleContainerClick(sess, w, c, anvilResult, 0, 0)
+	s.handleContainerClick(sess, w, c, int16(3+30), 0, 0, false)
+	s.handleContainerClick(sess, w, c, anvilResult, 0, 0, false)
 	if got := sess.menuStack(anvilResult); !got.Empty() {
 		t.Fatalf("result slot = %+v after a place attempt", got)
 	}
@@ -336,7 +336,7 @@ func TestContainerQuickMoveIntoBrewing(t *testing.T) {
 		sess.windowMu.Lock()
 		w := sess.window
 		sess.windowMu.Unlock()
-		s.handleContainerClick(sess, w, c, int16(c.spec.slots+27), 0, 1)
+		s.handleContainerClick(sess, w, c, int16(c.spec.slots+27), 0, 1, false)
 		if got := sess.menuStack(tc.slot); got.ID != world.ItemIDs[tc.item] {
 			t.Fatalf("%s quick move landed in %+v, want slot %d", tc.item, got, tc.slot)
 		}

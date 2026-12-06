@@ -713,7 +713,7 @@ func (s *Server) sendContainerProperty(sess *Session, window int32, prop int16, 
 // (quick move), 2 (hotbar swap), and 4 (throw) for a generic container
 // menu. Result slots are take-only; a click on one runs the menu's
 // specialized action, and everything else behaves like storage.
-func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32) {
+func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, predictsEmptyCursor bool) {
 	if slot < 0 || int(slot) >= w.menuSize() {
 		return
 	}
@@ -938,7 +938,11 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			s.cartographySync(sess, w, &touched)
 		}
 	}
-	s.syncContainerMenuSlots(sess, w, touched)
+	s.sendContainerMenuSlots(sess, w, touched)
+	cursor := sess.carriedBuffer()
+	if !predictsEmptyCursor || !cursor.Empty() {
+		_ = s.sendCarriedItem(sess, cursor)
+	}
 	if c.spec.brew {
 		for i := brewPotionFirst; i <= brewPotionLast; i++ {
 			old := brewTaken[i]
@@ -1321,6 +1325,7 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if _, ok := sess.readChangedSlots(r); !ok {
 		return
 	}
+	cursorOffset := len(p.Data) - r.Remaining()
 	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 { // carried item
 		return
 	}
@@ -1336,7 +1341,8 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		s.handleAnvilClick(sess, w, w.container, slot, button, mode)
 		return
 	}
-	s.handleContainerClick(sess, w, w.container, slot, button, mode)
+	predictsEmptyCursor := sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && p.Data[cursorOffset] == 0
+	s.handleContainerClick(sess, w, w.container, slot, button, mode, predictsEmptyCursor)
 }
 
 // openBlockMenu opens the menu a clicked block owns, reporting whether

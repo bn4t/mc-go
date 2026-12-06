@@ -22464,3 +22464,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The 257-case sweep at `bbc600c` recorded 252 first-pass successes. The initial failures in command-minecart editing, entity tracking, terrain admission and reconfiguration passed the focused replays recorded in `950da2c`, `1d30f1c`, `cb2501c` and `8d37aec`.
 - The remaining vehicle-cargo replay now waits for each teleport, proves the menu stays usable on the nearby side of the boundary, and waits for the actual Close Container packet on the far side. The official server can suppress an empty cursor update when the client's prediction already matches, so the restoration check uses the cargo slot receipt.
 - All 11 cases in `TestVehicleCargoParity` passed on both servers with the corrected fixture. All 257 original scenarios have passing evidence across the initial run and the five focused replays.
+
+## Slice — matching empty cursor predictions for vehicle cargo (2026-12-06)
+
+- **Measured** a normal cargo click placing the last cursor item back into the vehicle inventory. Vanilla sent the slot update and suppressed the cursor packet because the client had already predicted an empty cursor. mc-go sent a redundant cursor update.
+- **Implemented** the same suppression for protocol 776 vehicle cargo pickup and placement when the predicted and authoritative cursors are both empty.
+- **Pinned** the slot receipt and cursor silence in `TestVehicleCargoParity`. The broad chest click and slot-revision replays and five Go container tests also passed.
+
+## Verification — integrated Go suite at 9e960b0 (2026-12-06)
+
+- **Verified** the default configurations of all 62 Go packages, vet and the tagged blackbox build from an immutable archive of `9e960b0`. This includes the complete stock command graph, border updates, arrow-hit feedback, and the End-credits Respawn flag. The subsequent cargo cursor correction passed its scoped Go and native runs.

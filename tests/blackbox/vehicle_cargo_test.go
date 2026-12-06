@@ -30,6 +30,7 @@ func TestVehicleCargoParity(t *testing.T) {
 		contents := 0
 		cells := map[int32]string{}
 		carried := "-"
+		cursorPackets := 0
 		returnedCursor := false
 		var chats []string
 		var closed bool
@@ -124,6 +125,7 @@ func TestVehicleCargoParity(t *testing.T) {
 						t.Fatal(err)
 					}
 					carried = stackKey(item)
+					cursorPackets++
 				case fmt.Sprintf("%#x", server.IDPlayContainerClose):
 					id, _ := r.VarInt()
 					if id == window {
@@ -406,8 +408,13 @@ func TestVehicleCargoParity(t *testing.T) {
 				}
 				click(4, 0)
 				until("near cargo pickup", func() bool { return cells[4] == "-" && carried == diamondKey(1) })
+				beforeRestore := cursorPackets
 				click(4, 0)
 				until("near cargo restoration", func() bool { return cells[4] == diamondKey(1) })
+				barrier()
+				if cursorPackets != beforeRestore {
+					t.Errorf("%s sent %d cursor updates for the matching empty cargo prediction", leg.name, cursorPackets-beforeRestore)
+				}
 				sendCommand(t, pw, "tp @s 6.5 -60 -1.96")
 				until("far teleport", func() bool { return teleportX == 6.5 && teleportZ == -1.96 })
 				step()
