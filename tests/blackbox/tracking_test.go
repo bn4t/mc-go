@@ -12,6 +12,7 @@ package blackbox
 // the assertions match on packet presence, never count or order.
 
 import (
+	"bytes"
 	"net"
 	"slices"
 	"testing"
@@ -129,6 +130,32 @@ func TestEntityTrackingParity(t *testing.T) {
 		if !slices.ContainsFunc(initial, home) {
 			readUntil(t, tag, peer, home)
 		}
+		// Keep the same entity available to the command selector during the
+		// out-of-range leg, regardless of when the distant column loads.
+		sendCommand(t, pw, "forceload add 140 140")
+		readUntil(t, tag, peer, func(p protocol.Packet) bool {
+			return p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.forceload.added.single"
+		})
+		ready := false
+		for deadline := time.Now().Add(15 * time.Second); !ready && time.Now().Before(deadline); {
+			if err := c.SetReadDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			sendCommand(t, pw, "execute if loaded 140 -60 140")
+			readUntil(t, tag, peer, func(p protocol.Packet) bool {
+				if p.ID != server.IDPlaySystemChatCB {
+					return false
+				}
+				ready = chatKey(p.Data) == "commands.execute.conditional.pass"
+				return ready || bytes.Contains(p.Data, []byte("commands.execute.conditional.fail"))
+			})
+			if !ready {
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		if !ready {
+			t.Fatalf("%s distant armor stand column never became ready", tag)
+		}
 		sendCommand(t, pw, "summon minecraft:armor_stand 8.5 -60 8.5 {Marker:1b,NoGravity:1b}")
 		if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
 			t.Fatal(err)
@@ -153,14 +180,20 @@ func TestEntityTrackingParity(t *testing.T) {
 		trackRead(t, tag, c, pr, pw, entID, 300*time.Millisecond)
 
 		var legs [][]trackEvent
-		for _, dest := range []string{
+		for leg, dest := range []string{
 			"10.5 -60 10.5",   // same chunk — position sync, stays paired
 			"25.5 -60 25.5",   // a chunk over — still inside range+view
 			"140.5 -60 140.5", // in the 8-chunk view but past 128 blocks
 			"8.5 -60 8.5",     // home again — re-pairs with a fresh add
 		} {
 			sendCommand(t, pw, "tp @e[type=minecraft:armor_stand,limit=1] "+dest)
-			legs = append(legs, trackRead(t, tag, c, pr, pw, entID, 1800*time.Millisecond))
+			events := trackRead(t, tag, c, pr, pw, entID, 1800*time.Millisecond)
+			if leg == 3 {
+				for deadline := time.Now().Add(8 * time.Second); !trackHas(events, 0x01) && time.Now().Before(deadline); {
+					events = append(events, trackRead(t, tag, c, pr, pw, entID, 300*time.Millisecond)...)
+				}
+			}
+			legs = append(legs, events)
 		}
 		return legs
 	}

@@ -148,7 +148,14 @@ func TestAnvilParity(t *testing.T) {
 		snaps = append(snaps, s)
 
 		step := func(tag string, slot int16, button byte, mode int32) {
-			d.click(tag, slot, button, mode, false, false)
+			index := int32(slot)
+			before, carried := d.snap.menu[index], d.snap.carried
+			if slot != 2 && mode == 0 && button == 0 && before != carried && (before == "-" || carried == "-") {
+				d.click(tag, slot, button, mode, false, false, slot)
+				d.awaitSnapshot(tag, func(s clickSnap) bool { return s.menu[index] == carried && s.carried == before })
+			} else {
+				d.click(tag, slot, button, mode, false, false)
+			}
 			snaps = append(snaps, snapAnvil(d))
 		}
 		// Every take rolls a 12% chance to wear the anvil down; three

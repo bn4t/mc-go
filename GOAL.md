@@ -22268,3 +22268,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the game-rule reply script with a Tellraw receipt after each command. This kept the full error component and cursor checks and the command-feedback silence cases intact. All replies matched the official server.
 - **Verified** the full default Go package suite, vet and tagged blackbox compilation against the Go source and test files through `661d005`. That run also passed the API plugin package, including a hook-scope test that had failed once on `d03c68d` and passed 40 isolated repetitions.
+
+## Verification — tracked entity return and anvil transfer receipts (2026-12-06)
+
+- The expanded comparison missed the armor stand's fresh Add Entity on the official server. The replay now waits for the distant column to be ready before moving the entity there, then waits for the actual pairing packet on return. Both servers passed the complete tracking replay with the same entity ID.
+- The wider anvil script once read an input insertion before the inventory update arrived. It now waits for the changed slot and the cursor on ordinary moves involving an empty slot. The full script passed against the official server, including all per-step inventory, name, cost, experience and sound comparisons.
