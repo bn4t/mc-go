@@ -355,7 +355,7 @@ on first start. A saved world’s valid generator seed, including zero, takes
 precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
-`motd`, `max-players`, `online-mode`, `accepts-transfers`,
+`motd`, `max-players`, `online-mode`, `enforce-secure-profile`, `accepts-transfers`,
 `gamemode`, `difficulty`, the view/simulation distances, RCON and query
 come from the file. Command-line flags still win over it.
 
@@ -527,7 +527,11 @@ relayed as chat. The unsigned Chat Command packet carries one string of up
 to 32,767 UTF-16 code units.
 The server verifies 26.2 chat session certificates with Mojang's public
 player-certificate keys. It announces verified sessions in Player Info
-Update. Signed Player Chat preserves the original signature, timestamp,
+Update. With online mode and `enforce-secure-profile` enabled, the server
+advertises secure chat while the certificate keys are available. Players
+can join and run commands such as `/list` before their chat key is verified.
+Chat messages and signable commands require a verified key in that mode.
+Signed Player Chat preserves the original signature, timestamp,
 and salt. The server tracks each recipient's acknowledgements and
 signature cache. Direct signed `/me`, `/say`, `/msg`, `/tell`, `/w`,
 `/teammsg`, and `/tm` arguments use the same chain as ordinary chat.

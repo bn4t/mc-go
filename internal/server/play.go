@@ -810,6 +810,7 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat,
 		SeaLevel: d.seaLevel, OnlineMode: s.OnlineMode,
+		SecureChat: s.secureProfilesRequired(sess.ver.Protocol),
 	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }

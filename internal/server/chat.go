@@ -30,6 +30,9 @@ type ChatMessage = event.ChatMessage
 
 const chatValidationFailed = "multiplayer.disconnect.chat_validation_failed"
 
+const chatMissingProfileKey = "chat.disabled.missingProfileKey"
+const chatInvalidCommandSignature = "chat.disabled.invalid_command_signature"
+
 const (
 	chatFull   int32 = 0
 	chatHidden int32 = 2
@@ -69,6 +72,9 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 				return
 			}
 			signed = &msg
+		} else if s.secureProfilesRequired(sess.ver.Protocol) {
+			s.sendSystemChatComponent(sess, component{translate: chatMissingProfileKey, color: "red"})
+			return
 		}
 	} else {
 		if err != nil {
@@ -178,11 +184,10 @@ func readSignedChatCommand(r *protocol.PacketReader) (signedChatCommand, chatAck
 	return command, ack, err
 }
 
-// The signed message body contains the original argument bytes, including
+// signableCommandArgument returns the original argument bytes, including
 // spaces Brigadier retains after consuming the argument separator.
-func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedChatCommand, seen []*chatSignature) bool {
-	root, text, _ := strings.Cut(command.text, " ")
-	var argument, target string
+func signableCommandArgument(input string, level int) (root, argument, target, text string) {
+	root, text, _ = strings.Cut(input, " ")
 	switch root {
 	case "me":
 		argument = "action"
@@ -199,24 +204,26 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 			text = ""
 		}
 	default:
-		if len(command.arguments) == 0 {
-			return false
-		}
-		s.rejectSignedCommandArguments(sess)
-		return true
+		return root, "", "", ""
 	}
-	name := sess.getName()
-	level := s.permissionLevel(name)
 	if level < commandLevel(root) || (strings.HasPrefix(target, "@") && level < 2) {
 		// A gated command or selector fails to parse before its message argument.
 		text = ""
 	}
+	return root, argument, target, text
+}
+
+func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedChatCommand, seen []*chatSignature) bool {
+	name := sess.getName()
+	level := s.permissionLevel(name)
+	root, argument, target, text := signableCommandArgument(command.text, level)
+	secureRequired := s.secureProfilesRequired(sess.ver.Protocol)
 	if len(command.arguments) == 0 {
 		if text == "" {
 			return false
 		}
-		if sess.chatSession != nil {
-			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.missingProfileKey", color: "red"})
+		if sess.chatSession != nil || secureRequired {
+			s.sendSystemChatComponent(sess, component{translate: chatMissingProfileKey, color: "red"})
 			return true
 		}
 	}
@@ -233,6 +240,9 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 				s.sendSystemChatComponent(sess, component{translate: reason, color: "red"})
 				return true
 			}
+		} else if secureRequired {
+			s.sendSystemChatComponent(sess, component{translate: chatMissingProfileKey, color: "red"})
+			return true
 		}
 	}
 	if root == "teammsg" || root == "tm" {
@@ -263,7 +273,7 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 
 func (s *Server) rejectSignedCommandArguments(sess *Session) {
 	sess.signedChat.broken = true
-	s.sendSystemChatComponent(sess, component{translate: "chat.disabled.invalid_command_signature", color: "red"})
+	s.sendSystemChatComponent(sess, component{translate: chatInvalidCommandSignature, color: "red"})
 }
 
 func (s *Server) relayPrivateChat(sess *Session, targets []*Session, text string, msg *signedPlayerMessage, content *component) {

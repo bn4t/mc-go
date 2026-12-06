@@ -177,6 +177,13 @@ func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 		return
 	}
+	if s.secureProfilesRequired(sess.ver.Protocol) {
+		_, _, _, message := signableCommandArgument(text, sess.opLevel())
+		if message != "" {
+			s.sendSystemChatComponent(sess, component{translate: chatInvalidCommandSignature, color: "red"})
+			return
+		}
+	}
 	s.handleChatText(sess, text, true, nil)
 }
 

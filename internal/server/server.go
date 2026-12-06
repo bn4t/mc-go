@@ -94,6 +94,10 @@ type Server struct {
 	// verified profile replaces the offline UUID.
 	OnlineMode bool
 
+	// EnforceSecureProfile requires a verified chat key for 776 messages
+	// when online mode is enabled and player certificate keys are available.
+	EnforceSecureProfile bool
+
 	// AcceptsTransfers enables the transfer handshake used for incoming
 	// connections redirected by another server.
 	AcceptsTransfers bool
@@ -442,6 +446,7 @@ func New(addr string) *Server {
 	bus := event.New()
 	s := &Server{
 		CompressionThreshold: CompressionThreshold,
+		EnforceSecureProfile: true,
 
 		Addr:             addr,
 		MOTD:             MOTD,

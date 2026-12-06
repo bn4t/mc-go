@@ -370,6 +370,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"max-players", func(v string) error { s.MaxPlayers = atoi(v, 20); return nil }},
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
 		{"online-mode", func(v string) error { s.OnlineMode = v == "true"; return nil }},
+		{"enforce-secure-profile", func(v string) error { s.EnforceSecureProfile = v == "true"; return nil }},
 		{"network-compression-threshold", func(v string) error {
 			threshold, err := strconv.ParseInt(strings.TrimSpace(v), 10, 32)
 			if err != nil {

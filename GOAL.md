@@ -20990,3 +20990,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** The existing `TestTeamCommandParity` passed all 44 comparisons against the official server after the fixture and feedback fixes. The signed team and announcement regression passed independently earlier in the slice.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and `TeamCommand`'s list feedback flags.
+
+## Slice — 26.2 secure-profile enforcement (2026-12-06)
+
+- **Measured:** The official server enforced secure chat when online mode, `enforce-secure-profile`, and certificate validation keys were all available. It included `enforcesSecureChat: true` in Status and set the final Play Login boolean. The player could join and run `/list` before registering a trusted session. Ordinary chat and signable requests in a signed envelope yielded red `chat.disabled.missingProfileKey`. A signable request in the ordinary command packet yielded red `chat.disabled.invalid_command_signature`. Those replies left the connection open.
+- **Implemented:** Apply the server property, publish the effective policy in Status and Play Login, and enforce it when decoding chat and direct signable commands. Use the cached key availability in Play and resolve service keys from the connection thread. Accept signed chat when the client's certificate and message have been verified.
+- **Pinned:** `TestSecureProfileWireParity` covers the enforced, disabled, offline, and empty-key-set configurations over the live protocol. It checks both advertisements, rejection categories, an unaffected command, and signed chat after certificate installation.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The client completed an encrypted login with a loopback authentication and certificate fixture, then sent and displayed signed `/me` and ordinary chat while enforcement was active.

@@ -22,7 +22,8 @@ type statusResponse struct {
 		Online int            `json:"online"`
 		Sample []statusSample `json:"sample,omitempty"`
 	} `json:"players"`
-	Description map[string]string `json:"description"`
+	Description        map[string]string `json:"description"`
+	EnforcesSecureChat bool              `json:"enforcesSecureChat,omitempty"`
 }
 
 // sampleLimit matches vanilla's cap on the status player sample.
@@ -85,6 +86,9 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 	if selected, ok := NegotiateVersion(requested); ok {
 		version = selected
 	}
+	if s.secureProfilesConfigured(version.Protocol) {
+		s.profileCertificateKeys()
+	}
 	resp.Version.Name = version.Name
 	resp.Version.Protocol = int(version.Protocol)
 	resp.Players.Max = s.MaxPlayers
@@ -93,6 +97,7 @@ func (s *Server) buildStatusJSONFor(requested int32) string {
 		resp.Players.Sample = s.onlineSample()
 	}
 	resp.Description = map[string]string{"text": s.MOTD}
+	resp.EnforcesSecureChat = s.secureProfilesRequired(version.Protocol)
 	b, _ := json.Marshal(resp)
 	return string(b)
 }

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mc-go/internal/protocol"
@@ -20,10 +21,19 @@ import (
 const mojangProfileKeySet = "https://api.minecraftservices.com/publickeys"
 
 type certificateKeyCache struct {
-	mu       sync.Mutex
-	keys     []*rsa.PublicKey
-	next     time.Time
-	failures int
+	mu        sync.Mutex
+	keys      []*rsa.PublicKey
+	next      time.Time
+	failures  int
+	available atomic.Bool
+}
+
+func (s *Server) secureProfilesConfigured(version int32) bool {
+	return version == ProtocolVersion && s.OnlineMode && s.EnforceSecureProfile
+}
+
+func (s *Server) secureProfilesRequired(version int32) bool {
+	return s.secureProfilesConfigured(version) && s.profileKeys.available.Load()
 }
 
 // prepareChatSessionUpdate runs on the connection reader before the
@@ -55,6 +65,7 @@ func (s *Server) profileCertificateKeys() []*rsa.PublicKey {
 	keys, err := fetchProfileCertificateKeys(s.runtimeCtx, endpoint)
 	if err == nil {
 		cache.keys = keys
+		cache.available.Store(len(keys) != 0)
 		cache.failures = 0
 		cache.next = time.Now().Add(24 * time.Hour)
 	} else {

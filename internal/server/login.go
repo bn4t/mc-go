@@ -81,6 +81,9 @@ func (s *Server) handleLogin(sess *Session) {
 			`{"translate":"multiplayer.disconnect.not_whitelisted"}`)
 		return
 	}
+	if s.secureProfilesConfigured(ver.Protocol) {
+		s.profileCertificateKeys()
+	}
 	var reservationErr error
 	s.simulationAction(func() { reservationErr = s.reservePlayerOwned(s.runtimeCtx, &sess.playerRecord) })
 	if reservationErr != nil {

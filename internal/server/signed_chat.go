@@ -31,7 +31,7 @@ type signedChatChain struct {
 
 func (chain *signedChatChain) verify(sender [16]byte, key *chatSessionKey, text string, msg *signedPlayerMessage) string {
 	if msg.signature == nil {
-		return "chat.disabled.missingProfileKey"
+		return chatMissingProfileKey
 	}
 	if key.ExpiresAt < time.Now().UnixMilli() {
 		return "chat.disabled.expiredProfileKey"

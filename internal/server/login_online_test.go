@@ -48,6 +48,7 @@ func testOnlineModeLogin(t *testing.T, negative bool) {
 
 	s := New("unused")
 	s.OnlineMode = true
+	s.EnforceSecureProfile = false
 	s.HasJoinedURL = stub.URL
 	c, pr, pw := pipePair(t, s)
 	defer c.Close()
