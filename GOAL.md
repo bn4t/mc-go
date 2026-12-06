@@ -22189,3 +22189,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** four more operator command trees, including the enchantment registry, three Locate registry arguments, all eleven sound categories with their numeric bounds, and the four Set Block modes.
 - **Implemented** those Brigadier branches. The comparison now covers 51 operator roots or redirects.
 - **Pinned** the operator and nonoperator trees and reran Enchant, Locate, sound and command block-drops comparisons against the official server.
+
+## Verification — command minecart edit readiness (2026-12-06)
+
+- The expanded protocol sweep missed the Command Minecart Add Entity packet during setup. The replay now waits for Play readiness, the actor's requested position and the loaded target chunk before freezing the world and summoning the cart.
+- **Pinned** the actual entity ID and initial metadata before the edits. The complete replay passed against both servers, including all ten strict state predicates and the operator and game-mode controls.
