@@ -22011,3 +22011,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server opening the post-respawn interaction gate after four consecutive Set Time packets with a constant world age. A client that withheld Player Loaded could then open the sign editor.
 - **Implemented** the 26.2 terrain deadline on per-player connection ticks so a frozen world still runs down the grace.
 - **Pinned** the exact sign editor exchange in `TestPlayerLoadFrozenGraceWireParity`. The initial and post-respawn Player Loaded checks and the spectator camera replay passed together on the integrated source snapshot.
+
+## Slice — leash detachment on the wire (2026-12-06)
+
+- **Measured** the official 26.2 server sending two fixed-width integers for attachment and detachment. Both the player attaching the lead and a nearby tracking player received the same message. The detached holder was zero.
+- **Implemented** the measured detach field for protocol 776.
+- **Pinned** the source and holder bytes for both recipients in `TestLeashDetachWireParity`. Leash summon and leash death-drop replays passed alongside it.
+- **Verified** the full default Go tests, vet and the blackbox-tagged build on the source in `1b46d36`.
