@@ -35,25 +35,6 @@ const (
 	chatHidden int32 = 2
 )
 
-func readChatString(r *protocol.PacketReader, maxUnits int32) (string, error) {
-	size, err := r.VarInt()
-	if err != nil {
-		return "", err
-	}
-	if size < 0 || size > 3*maxUnits {
-		return "", protocol.ErrStringTooLong
-	}
-	raw, err := r.Read(int(size))
-	if err != nil {
-		return "", err
-	}
-	text := string(raw)
-	if javaStringLength(text) > int(maxUnits) {
-		return "", protocol.ErrStringTooLong
-	}
-	return text, nil
-}
-
 func illegalChatText(text string) bool {
 	return strings.ContainsFunc(text, func(char rune) bool { return char < ' ' || char == 0x7f || char == '§' })
 }
@@ -141,7 +122,7 @@ func readChatAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, err
 // readSignedChatCommand checks the wire shape before dispatch. The signature
 // bytes carry no trust until authenticated command signing is implemented.
 func readSignedChatCommand(r *protocol.PacketReader) (string, chatAcknowledgement, error) {
-	text, err := readChatString(r, protocol.MaxStringLen)
+	text, err := readJavaString(r, protocol.MaxStringLen)
 	if err != nil {
 		return "", chatAcknowledgement{}, err
 	}
@@ -156,7 +137,7 @@ func readSignedChatCommand(r *protocol.PacketReader) (string, chatAcknowledgemen
 		return "", chatAcknowledgement{}, errors.New("invalid command argument signature count")
 	}
 	for range count {
-		if _, err := readChatString(r, 16); err != nil {
+		if _, err := readJavaString(r, 16); err != nil {
 			return "", chatAcknowledgement{}, err
 		}
 		if _, err := r.Read(256); err != nil {

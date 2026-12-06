@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"mc-go/internal/nbt"
@@ -20,6 +21,52 @@ type registryWireEntry struct {
 type registryWireShape struct {
 	key     string
 	entries []registryWireEntry
+}
+
+func TestKnownPacksStringLimitParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			for _, scenario := range []struct {
+				name   string
+				value  string
+				accept bool
+			}{
+				{"multibyte", strings.Repeat("é", 16384), true},
+				{"ASCII at limit", strings.Repeat("x", 32767), true},
+				{"ASCII past limit", strings.Repeat("x", 32768), false},
+				{"supplementary characters at limit", strings.Repeat("🙂", 16383) + "x", true},
+				{"supplementary characters past limit", strings.Repeat("🙂", 16384), false},
+			} {
+				t.Run(scenario.name, func(t *testing.T) {
+					conn, reader, writer := loginStart(t, target.addr, "KnownPackProbe")
+					defer conn.Close()
+					readLoginSuccess(t, reader, writer, target.name)
+					if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+						t.Fatal(err)
+					}
+					scanConfigForKnownPacks(t, target.name, reader)
+					var body protocol.Buffer
+					body.VarInt(1)
+					body.String("minecraft")
+					body.String("core")
+					body.VarInt(int32(len(scenario.value)))
+					body.Raw([]byte(scenario.value))
+					if err := writer.WritePacket(server.IDConfigKnownPacks, body.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					if scenario.accept {
+						waitForWirePacket(t, reader, server.IDConfigRegistryData)
+					} else {
+						reply := waitForWirePacket(t, reader, server.IDConfigDisconnect)
+						assertWireDisconnect(t, reader, reply.Data, false, "disconnect.genericReason")
+					}
+				})
+			}
+		})
+	}
 }
 
 func readRegistryWireShape(t *testing.T, body []byte) registryWireShape {

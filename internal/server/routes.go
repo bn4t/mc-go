@@ -168,7 +168,7 @@ func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
 		}
 		return
 	}
-	text, err := readChatString(r, protocol.MaxStringLen)
+	text, err := readJavaString(r, protocol.MaxStringLen)
 	if err != nil || r.Remaining() != 0 {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Command"))
 		return

@@ -20828,3 +20828,13 @@ A separate probe sent a well-formed Finish Configuration acknowledgement before 
 - **Pinned:** `TestConfigurationEarlyFinishParity` sends Known Packs and echoes the keepalive after the early acknowledgement. It checks that the only intermediate packet is a keepalive and that the connection subsequently closes with one of the measured timeout outcomes.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 Known Packs string limits (2026-12-06)
+
+- **Measured:** The official server accepted a Known Packs version string of 32,767 UTF-16 code units, even when the UTF-8 representation exceeded 32,767 bytes. A 32,768-code-unit string produced a generic Configuration Disconnect. Supplementary characters counted as two units each.
+- **Implemented:** Decode all three Known Packs strings with the Java UTF-8 byte budget and UTF-16 length limit. The parser shares the existing string decoder used for chat commands.
+- **Pinned:** `TestKnownPacksStringLimitParity` covers ASCII and multibyte inputs at both sides of the code-unit boundary. The Known Packs registry payload and signed and unsigned command regressions passed, as did all eight portable 776 conformance scenarios at compression threshold zero.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+Forward measurement for Client Information. During Configuration the official 26.2 server accepted a locale of 16 UTF-16 units and signed view-distance bytes of 127 and −1. A 17-unit locale, invalid chat visibility, main hand or particle status, omitted particle status, and trailing bytes each produced a generic Configuration Disconnect.

@@ -39,15 +39,15 @@ func parseKnownPacks(data []byte) ([]packEntry, error) {
 	}
 	out := make([]packEntry, 0, n)
 	for i := int32(0); i < n; i++ {
-		ns, err := r.String()
+		ns, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}
-		id, err := r.String()
+		id, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}
-		ver, err := r.String()
+		ver, err := readJavaString(r, protocol.MaxStringLen)
 		if err != nil {
 			return nil, err
 		}

@@ -748,6 +748,25 @@ func (sess *Session) readLoop() {
 	}
 }
 
+func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {
+	size, err := r.VarInt()
+	if err != nil {
+		return "", err
+	}
+	if size < 0 || size > 3*maxUnits {
+		return "", protocol.ErrStringTooLong
+	}
+	raw, err := r.Read(int(size))
+	if err != nil {
+		return "", err
+	}
+	text := string(raw)
+	if javaStringLength(text) > int(maxUnits) {
+		return "", protocol.ErrStringTooLong
+	}
+	return text, nil
+}
+
 func javaStringLength(text string) int {
 	length := 0
 	for _, char := range text {
