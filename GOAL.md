@@ -21144,3 +21144,11 @@ The stock-client bundle SHA-1 was `2dc72797acbc1b63fc16a11c4ac393605f453754`.
 - **Measured** a 289 ms arrival gap in the official server's initial queued time updates. A separate run saw a 17-tick initial interval before the periodic sequence.
 - **Implemented** clockless sampling through a fully joined Play client. Require two consecutive intervals with the existing age and wall-time bounds.
 - **Pinned** the revised `TestPeriodicTimeParity` in two consecutive runs against both servers. `TestTimeSetBroadcastParity` passed independently.
+
+## Slice — 26.2 Play item and recipe request bodies (2026-12-06)
+
+- **Measured** the official server's packet lengths and nonzero boolean encodings for block and entity pick, recipe placement, recipe-book settings and crafter slot state. Recipe seen carries one display ID. An invalid recipe-book ordinal closes the connection, and a valid toggle persists to reconnect without an immediate response.
+- **Implemented** exact body consumption and typed decode-failure disconnects for all six requests. The 26.2 settings handler publishes the stored toggles on join.
+- **Pinned** valid, truncated and trailing bodies with `TestSmallPlayControlFramingParity`, invalid book ordinals with `TestPlayActionFieldRejectionParity`, and the quiet update and reconnect lifecycle with `TestRecipeBookSettingsWireParity`.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

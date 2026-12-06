@@ -639,15 +639,15 @@ func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.VarInt()
-	if err != nil {
-		return
+	var win int32
+	var enabled bool
+	if err == nil {
+		win, err = r.VarInt()
 	}
-	win, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		enabled, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	enabled, err := r.Bool()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerSlotStateChangedPacket", err, r.Remaining()) {
 		return
 	}
 	sess.windowMu.Lock()
@@ -794,28 +794,34 @@ func advSelectableTab(tab string) bool {
 	return err == nil && hasDisplay
 }
 
-// handleRecipeBookChangeSettings stores the recipe-book UI toggles and
-// echoes them back, which is what vanilla does when a client changes a
-// filter.
+// handleRecipeBookChangeSettings stores the recipe-book UI toggles.
+// Protocol 776 publishes those values in the Play join burst.
 func (s *Server) handleRecipeBookChangeSettings(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	book, err := r.VarInt()
-	if err != nil || book < 0 || book > 3 {
+	if err == nil && (book < 0 || book >= int32(len(sess.bookOpen))) {
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectPlayDecodeError(sess, p.ID, "ServerboundRecipeBookChangeSettingsPacket", 0)
+		}
 		return
 	}
-	open, err := r.Bool()
-	if err != nil {
-		return
+	var open, filter bool
+	if err == nil {
+		open, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	filter, err := r.Bool()
-	if err != nil {
+	if err == nil {
+		filter, err = readPlayBool(r, sess.ver.Protocol)
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundRecipeBookChangeSettingsPacket", err, r.Remaining()) {
 		return
 	}
 	sess.bookMu.Lock()
 	sess.bookOpen[book] = open
 	sess.bookFilter[book] = filter
 	sess.bookMu.Unlock()
-	_ = s.sendRecipeBookSettingsFor(sess)
+	if sess.ver.Protocol != ProtocolVersion {
+		_ = s.sendRecipeBookSettingsFor(sess)
+	}
 }
 
 // sendRecipeBookSettingsFor encodes the recipe-book toggles in the
@@ -841,7 +847,7 @@ func (s *Server) sendRecipeBookSettingsFor(sess *Session) error {
 func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundRecipeBookSeenRecipePacket", err, r.Remaining()) {
 		return
 	}
 	profile, err := sess.javaProfile()
@@ -853,10 +859,11 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 		return
 	}
 	id = int32(index)
-	seen, err := r.Bool()
-	if err != nil {
-		// Older framing carries no flag: the packet means "seen".
-		seen = true
+	seen := true
+	if sess.ver.Protocol != ProtocolVersion {
+		if flag, err := r.Bool(); err == nil {
+			seen = flag
+		}
 	}
 	sess.bookMu.Lock()
 	if sess.seenRecipes == nil {
@@ -1230,12 +1237,15 @@ func (sess *Session) containerSlotBody(window int8, slot int16, it ItemStack) []
 // slot. Vanilla
 // requires the block to be within reach.
 func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPickItemFromBlockPacket", 9) {
+		return
+	}
 	r := protocol.NewPacketReader(p.Data)
 	x, y, z, err := r.Position()
 	if err != nil {
 		return
 	}
-	if _, err := r.Bool(); err != nil { // include data
+	if _, err := readPlayBool(r, sess.ver.Protocol); err != nil { // include data
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
@@ -1255,10 +1265,10 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		_, err = readPlayBool(r, sess.ver.Protocol) // include data
 	}
-	if _, err := r.Bool(); err != nil { // include data
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPickItemFromEntityPacket", err, r.Remaining()) {
 		return
 	}
 	e, ok := s.entities.Get(id)
@@ -1388,18 +1398,16 @@ func (s *Server) sessionByUUID(id [16]byte) *Session {
 func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	windowID, err := r.VarInt()
-	if err != nil {
-		return
+	var recipeID int32
+	var makeAll bool
+	if err == nil {
+		recipeID, err = r.VarInt()
 	}
-	recipeID, err := r.VarInt()
-	if err != nil {
-		return
+	if err == nil {
+		makeAll, err = readPlayBool(r, sess.ver.Protocol)
 	}
-	makeAll, err := r.Bool()
-	if err != nil {
-		return
-	}
-	if r.Remaining() != 0 {
+	remaining := r.Remaining()
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlaceRecipePacket", err, remaining) || remaining != 0 {
 		return
 	}
 	profile, err := sess.javaProfile()

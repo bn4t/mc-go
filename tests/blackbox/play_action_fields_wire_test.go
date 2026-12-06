@@ -25,6 +25,7 @@ func TestPlayActionFieldRejectionParity(t *testing.T) {
 				{"unknown_player_action", "player_command", server.IDPlayPlayerCommandSB, []byte{0, 8, 0}},
 				{"unknown_tab_action", "seen_advancements", server.IDPlaySeenAdvancementsSB, []byte{2}},
 				{"invalid_tab_identifier", "seen_advancements", server.IDPlaySeenAdvancementsSB, []byte{0, 1, 'X'}},
+				{"unknown_recipe_book", "recipe_book_change_settings", server.IDPlayRecipeBookChangeSettingsSB, []byte{4, 0, 0}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					peer := openChatTestPeer(t, target.addr, "ActionFields")
