@@ -214,6 +214,15 @@ func TestJigsawEditorParity(t *testing.T) {
 		}
 		command(`setblock 4 70 4 minecraft:jigsaw[orientation=up_north]{}`)
 		edit("example:after", "example:goal", "minecraft:empty", "minecraft:air", "bad_joint", 0, 0)
+		// Setting the block can leave its original data update in flight.
+		// Wait for the update that contains the edit before probing the block.
+		for deadline := time.Now().Add(2 * time.Second); response["name"] != "example:after"; {
+			if time.Now().After(deadline) {
+				t.Fatalf("missing jigsaw edit response: %#v", response)
+			}
+			time.Sleep(10 * time.Millisecond)
+			pump()
+		}
 		check(`if data block 4 70 4 {name:"example:after",joint:"aligned"}`)
 		gc, gpr, gpw := joinPlayBlackbox(t, addr, "JigsawGuest")
 		defer gc.Close()
