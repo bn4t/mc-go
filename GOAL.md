@@ -21016,3 +21016,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestMalformedEncryptedLoginParity` checks both sides of the username boundary, exact Login Disconnect components, and connection closure for the two packet shapes.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 known packets at the wrong login stage (2026-12-06)
+
+- **Measured:** Before the hello or key exchange, the official server sent protocol-error details for unexpected Hello, Key, or Login Acknowledged packets. Unsolicited Login Plugin Response packets with a decoded transaction ID and up to 1 MiB of payload yielded `multiplayer.disconnect.unexpected_query_response`. A truncated transaction ID or larger payload produced the packet decoder error. After Login Success, other known login packets closed the connection while the server was waiting for the acknowledgement.
+- **Implemented:** Validate rejected packet bodies and send the corresponding disconnect components before authentication. Keep the phase-boundary close after Login Success.
+- **Pinned:** `TestKnownLoginPacketStateParity` checks the early and post-success states, payload bounds, disconnect reasons, and closure on an encrypted online connection. The Encryption Request and malformed login regressions also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

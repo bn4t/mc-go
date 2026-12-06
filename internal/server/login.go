@@ -28,24 +28,19 @@ import (
 // compression, then enters Configuration after Login Acknowledged.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
-	if err != nil || s.rejectInvalidLoginPacket(sess, p) || p.ID != IDLoginStart {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p, IDLoginStart) || p.ID != IDLoginStart {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
 	strict := sess.clientProto.Load() == ProtocolVersion
-	var name string
-	if strict {
-		name, err = readJavaString(r, 16)
-	} else {
-		name, err = r.String()
-		if name == "" || len(name) > 16 {
-			return
-		}
-	}
-	if _, uuidErr := r.UUID(); err != nil || uuidErr != nil {
+	name, err := readLoginStartBody(r, strict)
+	if err != nil {
 		if strict {
 			s.sendLoginPacketDecodeError(sess, "hello", "ServerboundHelloPacket", 0)
 		}
+		return
+	}
+	if !strict && (name == "" || len(name) > 16) {
 		return
 	}
 	if extra := r.Remaining(); extra != 0 {
@@ -158,18 +153,75 @@ func (s *Server) handleLogin(sess *Session) {
 	s.handleConfig(sess)
 }
 
-func (s *Server) rejectInvalidLoginPacket(sess *Session, packet protocol.Packet) bool {
+func readLoginStartBody(r *protocol.PacketReader, strict bool) (string, error) {
+	var name string
+	var err error
+	if strict {
+		name, err = readJavaString(r, 16)
+	} else {
+		name, err = r.String()
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = r.UUID()
+	return name, err
+}
+
+func readLoginKeyBody(r *protocol.PacketReader) (secret, challenge []byte, err error) {
+	secret, err = r.ByteArray()
+	if err != nil {
+		return nil, nil, err
+	}
+	challenge, err = r.ByteArray()
+	return secret, challenge, err
+}
+
+func (s *Server) rejectInvalidLoginPacket(sess *Session, packet protocol.Packet, expected int32) bool {
 	if sess.clientProto.Load() != ProtocolVersion {
 		return false
 	}
 	if s.rejectLoginCookieResponse(sess, packet) {
 		return true
 	}
-	if _, registered := officialName(PacketStateLogin, PacketDirServerbound, packet.ID); registered {
+	if _, registered := officialName(PacketStateLogin, PacketDirServerbound, packet.ID); !registered {
+		s.sendLoginDisconnect(sess, fmt.Sprintf(
+			`{"translate":"disconnect.genericReason","with":["Unregistered Login packet ID %#x"]}`, packet.ID))
+		return true
+	}
+	if packet.ID == expected {
 		return false
 	}
-	s.sendLoginDisconnect(sess, fmt.Sprintf(
-		`{"translate":"disconnect.genericReason","with":["Unregistered Login packet ID %#x"]}`, packet.ID))
+	r := protocol.NewPacketReader(packet.Data)
+	var name, packetType, detail string
+	var err error
+	switch packet.ID {
+	case IDLoginStart:
+		name, packetType, detail = "hello", "ServerboundHelloPacket", "Unexpected hello packet"
+		_, err = readLoginStartBody(r, true)
+	case IDLoginKey:
+		name, packetType, detail = "key", "ServerboundKeyPacket", "Unexpected key packet"
+		_, _, err = readLoginKeyBody(r)
+	case IDLoginAcknowledged:
+		name, packetType, detail = "login_acknowledged", "ServerboundLoginAcknowledgedPacket", "Unexpected login acknowledgement packet"
+	case IDLoginCustomQueryAnswer:
+		_, err = r.VarInt()
+		if err != nil || r.Remaining() > 1<<20 {
+			s.sendLoginPacketDecodeError(sess, "custom_query_answer", "ServerboundCustomQueryAnswerPacket", 0)
+		} else {
+			s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unexpected_query_response"}`)
+		}
+		return true
+	default:
+		return false
+	}
+	if err != nil {
+		s.sendLoginPacketDecodeError(sess, name, packetType, 0)
+	} else if extra := r.Remaining(); extra != 0 {
+		s.sendLoginPacketDecodeError(sess, name, packetType, extra)
+	} else {
+		s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: "+detail)
+	}
 	return true
 }
 
@@ -259,14 +311,13 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 	}
 
 	p, err := sess.pr.ReadPacket()
-	if err != nil || s.rejectInvalidLoginPacket(sess, p) || p.ID != IDLoginKey {
+	if err != nil || s.rejectInvalidLoginPacket(sess, p, IDLoginKey) || p.ID != IDLoginKey {
 		return [16]byte{}, nil, false
 	}
 	r := protocol.NewPacketReader(p.Data)
 	strict := sess.ver.Protocol == ProtocolVersion
-	secretEnc, secretErr := r.ByteArray()
-	challengeEnc, challengeErr := r.ByteArray()
-	if secretErr != nil || challengeErr != nil {
+	secretEnc, challengeEnc, err := readLoginKeyBody(r)
+	if err != nil {
 		if strict {
 			s.sendLoginPacketDecodeError(sess, "key", "ServerboundKeyPacket", 0)
 		}
