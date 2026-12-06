@@ -176,8 +176,8 @@ type Session struct {
 	// crosses the requirement.
 	digMu           sync.Mutex
 	digPos          world.Pos
-	digBlock        world.Block
 	digTicks        int
+	digStage        int32
 	digActive       bool
 	digDelayed      bool
 	digDelayedPos   world.Pos

@@ -119,7 +119,7 @@ play	clientbound	minecraft:add_entity	0x01	partial	tests/blackbox/bundle_test.go
 play	clientbound	minecraft:animate	0x02	partial	tests/blackbox/play_control_framing_wire_test.go#TestSwingAnimationWireParity	Exact entity ID and animation byte for isolated main-hand and offhand swings
 play	clientbound	minecraft:award_stats	0x03	partial	tests/blackbox/stats_parity_test.go#TestAwardStatisticsWireParity	Complete VarInt triples, time counter order and successive updates. Event-driven rows under review
 play	clientbound	minecraft:block_changed_ack	0x04	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity,tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Use sequence acknowledgements and absence after an invalid hand
-play	clientbound	minecraft:block_destruction	0x05	open		
+play	clientbound	minecraft:block_destruction	0x05	partial	tests/blackbox/block_destruction_wire_test.go#TestBlockDestructionWireParity	Exact breaker ID, position and progress byte, cancel and finish clear, miner and out-of-range exclusion
 play	clientbound	minecraft:block_entity_data	0x06	partial	tests/blackbox/generated_be_test.go#TestGeneratedBlockEntityWireParity,tests/blackbox/structureblock_refresh_test.go#TestStructureTemplateBlockEntityRefreshParity	Selected block-entity update payloads
 play	clientbound	minecraft:block_event	0x07	partial	tests/blackbox/chest_blockevent_test.go#TestChestBlockEventParity	Normal and trapped chest events, paired positions, opener counts, deduplication and retirement
 play	clientbound	minecraft:block_update	0x08	partial	tests/blackbox/blockdrop_test.go#TestBlockDropParity	Packed block position and air state after a block breaks
@@ -198,7 +198,7 @@ play	clientbound	minecraft:resource_pack_pop	0x50	open
 play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack offered at the Configuration to Play boundary
 play	clientbound	minecraft:respawn	0x52	partial	tests/blackbox/dimension_test.go#TestDimensionRespawnParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Dimension change and death respawn variants
 play	clientbound	minecraft:rotate_head	0x53	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity,tests/blackbox/player_head_tracking_test.go#TestPlayerObserverFrozenHeadParity	Entity ID, angle byte, exact length and suppression on a pitch-only change
-play	clientbound	minecraft:section_blocks_update	0x54	open		
+play	clientbound	minecraft:section_blocks_update	0x54	partial	tests/blackbox/section_block_updates_wire_test.go#TestSectionBlockUpdatesWireParity	Signed packed section position and two exact section-local block coordinates and registry states, no trailing body
 play	clientbound	minecraft:select_advancements_tab	0x55	partial	tests/blackbox/play_action_fields_wire_test.go#TestAdvancementTabIdentifierWireParity,tests/blackbox/advtab_test.go#TestSelectAdvancementsTabParity	Nullable identifier, resolved namespace and selected-tab change suppression
 play	clientbound	minecraft:server_data	0x56	partial	tests/blackbox/spawnstate_test.go#TestSpawnStateParity	Join MOTD in an unnamed string component and absent favicon
 play	clientbound	minecraft:set_action_bar_text	0x57	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies

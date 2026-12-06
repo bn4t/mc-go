@@ -21364,3 +21364,11 @@ The inventory now records 80 checked, 130 partial and 46 open packets. The biome
 - **Measured** three built-in dialog holder bodies, the empty Clear Dialog packet, and three exact recipe removal bodies in the existing command replay. The timer-based dialog capture initially assigned delayed packets to later commands under load.
 - **Implemented** a List receipt for each dialog command and explicit checks for whether that command emits a dialog packet. The wire inventory now links the Play dialog and recipe removal evidence.
 - **Pinned** exact Play dialog bodies, feedback order and error cases with `TestDialogPacketsParity`, and recipe removal bodies with `TestRecipeCommandParity`. Both comparisons passed against vanilla and mc-go.
+
+## Slice — 26.2 block destruction and section block updates (2026-12-06)
+
+- **Measured** vanilla sending a breaker VarInt, packed block position and progress byte to other players within 32 blocks. A cancel or an accepted finish sent `0xff`. Finish commits at 70% or higher, with earlier finishes arming a delayed break. A two-block fill emitted the signed section position and two section-local state changes.
+- **Implemented** observer crack updates when the stage changes, the clear on cancel or commit, and the finish threshold. The section update is covered by a signed-coordinate fixture.
+- **Pinned** crack start, progression, clear, miner and distance filtering with `TestBlockDestructionWireParity`. The two-block fill passed `TestSectionBlockUpdatesWireParity`, and the focused survival and digging tests passed. An overlapping replay of `TestDigParity` reported a stone break at 149.3 versus 167.0 wall-clock ticks and is being repeated.
+
+The full default Go suite passed from archive `4047024`.
