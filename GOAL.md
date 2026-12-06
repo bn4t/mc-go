@@ -21843,3 +21843,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** a corpus replay missing the boost spawn, launch sound, use statistic and attached damage on mc-go.
 - **Pinned** the same assertions after both clients complete the Play readiness exchange. Command predicates now wait for an exact chat receipt. `TestFireworkBoostParity` passed against the official server and mc-go.
+
+## Slice — Java network string UTF-8 replacement (2026-12-06)
+
+- **Measured** the official decoder replacing a truncated sequence or an encoded surrogate with one replacement character, and replacing disallowed lead and continuation bytes individually. A literal NUL still caused the illegal-characters disconnect on the chat command path.
+- **Implemented** the measured replacement behavior before checking Java string length in UTF-16 code units.
+- **Pinned** representative malformed sequences, supplementary Unicode and NUL handling in `TestJavaUTF8CommandWireParity` on both servers. Existing signed and unsigned chat command and Chat Message framing tests passed too.

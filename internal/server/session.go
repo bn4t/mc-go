@@ -803,7 +803,7 @@ func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := string(raw)
+	text := decodeJavaUTF8(raw)
 	if javaStringLength(text) > int(maxUnits) {
 		return "", protocol.ErrStringTooLong
 	}
