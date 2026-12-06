@@ -2850,9 +2850,8 @@ func TestDamageEventPackets(t *testing.T) {
 	}
 }
 
-// TestCombatEnterPackets proves Enter Combat reaches both fighters: Bob
-// attacks Alice and both sessions receive the empty Enter Combat
-// packet.
+// TestCombatEnterPackets checks the empty Enter Combat packet sent
+// to Alice after Bob attacks her.
 func TestCombatEnterPackets(t *testing.T) {
 	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
