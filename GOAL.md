@@ -21332,3 +21332,9 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Measured** vanilla sending one Chunks Biomes packet after an edit. Each entry carries a signed packed column position and length-prefixed biome palettes for all sections. An edit across a column boundary sends both entries, and a replacement filter that matches no cells still refreshes the requested column.
 - **Implemented** 26.2 biome updates for viewers that already received the affected columns. Pending and later full chunk snapshots use the edited palettes. Filtered edits resolve the existing cell biome and report the matched count. Snapshot budgeting includes the detached biome array.
 - **Pinned** all biome cells in single-column, filtered and cross-column packets and the later join with `TestChunkBiomeUpdateWireParity`. The world command, local-coordinate fill, chunk pipeline and historical chunk encoding regressions passed. The full default Go suite passed on archived `d8d4222`.
+
+## Slice — 26.2 player effect removal (2026-12-06)
+
+- **Measured** the entity and effect VarInts from vanilla when clearing one player effect. Clearing it again emitted no removal. Clearing all remaining effects removed only the effect still present.
+- **Implemented** a live capture that observes both effect grants before testing selective and full clears.
+- **Pinned** exact removal bodies and the absent-effect case with `TestRemoveMobEffectWireParity` against vanilla and mc-go.

@@ -192,7 +192,7 @@ play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipebur
 play	clientbound	minecraft:recipe_book_remove	0x4b	open		
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity,tests/blackbox/recipe_book_settings_wire_test.go#TestRecipeBookSettingsWireParity	Eight booleans at join, including toggles persisted between connections
 play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity	Entity ID removal when leaving tracking range and absence inside the same chunk
-play	clientbound	minecraft:remove_mob_effect	0x4e	open		
+play	clientbound	minecraft:remove_mob_effect	0x4e	partial	tests/blackbox/remove_mob_effect_wire_test.go#TestRemoveMobEffectWireParity	Exact player entity and effect VarInts, selective clear, no repeat for an absent effect and clear-all of the remaining effect
 play	clientbound	minecraft:reset_score	0x4f	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity	Whole-holder and objective-specific reset shapes, including hidden objectives
 play	clientbound	minecraft:resource_pack_pop	0x50	open		
 play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack offered at the Configuration to Play boundary
