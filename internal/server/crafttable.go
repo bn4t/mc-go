@@ -236,7 +236,7 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.craftMenuStack(table, int(slot)), button); ok {
+		if out, ok := creativeClone(sess, sess.carried, sess.craftMenuStack(table, int(slot)), button); ok {
 			sess.carried = out
 			touched = append(touched, int(slot))
 			break

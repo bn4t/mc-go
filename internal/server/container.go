@@ -825,7 +825,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.menuStack(int(slot)), button); ok {
+		if out, ok := creativeClone(sess, cur, sess.menuStack(int(slot)), button); ok {
 			s.setCarriedLocked(sess, out)
 			touched = append(touched, int(slot))
 			break

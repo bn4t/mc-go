@@ -1227,13 +1227,17 @@ func maxStackOfID(id int32) int32 {
 	return maxStack
 }
 
-// creativeClone answers a middle-click (mode 3) the way vanilla 26.2
-// does, measured: only a creative player clones, only with the middle
-// button, and only from a slot holding something - anything else is
-// ignored. The clone is a full stack that keeps the slot's components,
-// and the slot itself is unchanged.
-func creativeClone(sess *Session, it ItemStack, button byte) (ItemStack, bool) {
-	if sess.mode() != GameModeCreative || button != 2 || it.Empty() {
+// Protocol 776's Clone action copies an occupied slot onto an empty
+// creative cursor. The action type already identifies the gesture.
+func creativeClone(sess *Session, carried, it ItemStack, button byte) (ItemStack, bool) {
+	if sess.mode() != GameModeCreative || it.Empty() {
+		return ItemStack{}, false
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		if !carried.Empty() {
+			return ItemStack{}, false
+		}
+	} else if button != 2 {
 		return ItemStack{}, false
 	}
 	out := it
@@ -1425,7 +1429,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 			touch(swap)
 		}
 	case 3: // creative clone
-		if out, ok := creativeClone(sess, sess.inv[slot], button); ok {
+		if out, ok := creativeClone(sess, sess.carried, sess.inv[slot], button); ok {
 			sess.carried = out
 		}
 		touch(slot)

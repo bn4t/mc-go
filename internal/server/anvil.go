@@ -355,7 +355,7 @@ func (s *Server) handleAnvilClick(sess *Session, w *openWindow, c *containerData
 		if int(slot) == anvilResult {
 			break // the result slot answers a clone with nothing
 		}
-		if out, ok := creativeClone(sess, sess.menuStack(int(slot)), button); ok {
+		if out, ok := creativeClone(sess, cur, sess.menuStack(int(slot)), button); ok {
 			s.setCarriedLocked(sess, out)
 			s.anvilSendMenuSlot(sess, w, int(slot))
 			_ = s.sendCarriedItem(sess, out)

@@ -106,15 +106,17 @@ func TestClickCreativeClone(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "Clicker", 8.5, -60, 8.5)
 	sess.setStack(slotMainStart, ItemStack{ID: 1, Count: 7})
+	sess.setStack(slotMainStart+1, ItemStack{ID: 55, Count: 5})
 	sess.setMode(GameModeCreative)
 
 	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart, 0, 3))
-	if got := sess.carried; !got.Empty() {
-		t.Fatalf("clone wrong button = %+v", got)
+	want := ItemStack{ID: 1, Count: maxStack}
+	if got := sess.carried; got != want {
+		t.Fatalf("clone full = %+v, want %+v", got, want)
 	}
-	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart, 2, 3))
-	if got := sess.carried; got != (ItemStack{ID: 1, Count: maxStack}) {
-		t.Fatalf("clone full = %+v", got)
+	s.handleClickContainer(sess, clickPacket(t, sess, slotMainStart+1, 2, 3))
+	if got := sess.carried; got != want {
+		t.Fatalf("occupied cursor = %+v, want %+v", got, want)
 	}
 }
 

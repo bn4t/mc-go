@@ -21464,3 +21464,9 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 - **Measured** the archived chest replay acknowledging both reopen uses without opening a screen. The uses targeted X 8 while the fixture had placed the chests at X 456 and X 168. At the correct station, both servers sent the two slot updates for number-key swap. The native wire replay also recorded the full-stack clone and its return to hotbar slot 1 on close.
 - **Implemented** reopen probes at the assigned stations, with positive sequence acknowledgement, Open Screen and 63-slot content checks. The click replay waits for both affected slots at the shift and number-key steps and for the clone and cursor-return receipts. The Ender Chest relocation uses the assigned station and a separate reachable block.
 - **Pinned** corrected-station replays in `TestContainerClickParity`, `TestEnderChestParity` and `TestSurvivalClickRestrictions` against the official 26.2 server. The corrected chest replay passed with packet tracing, and the Ender Chest and Survival replays passed with the full-content assertions.
+
+## Slice — 26.2 creative clone cursor rules (2026-12-06)
+
+- **Measured** the official 26.2 server preserving an occupied cursor on Clone and accepting Clone with button zero when the cursor is empty. Chest and player-inventory packets both gave these outcomes. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** that cursor gate across the existing 776 creative clone handlers and used the Clone action type independently of the supplied button.
+- **Pinned** cursor, source slot and untouched inventory state in `TestContainerCloneCursorWireParity` on both servers and updated `TestClickCreativeClone`. The larger chest replay still reproduces an intermittent missing native cursor receipt after reopening. Other click delta and state counter cases remain partial.

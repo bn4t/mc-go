@@ -261,7 +261,7 @@ func (s *Server) handleHopperClick(sess *Session, w *openWindow, h *hopperData, 
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.hopperMenuStack(h, int(slot)), button); ok {
+		if out, ok := creativeClone(sess, sess.carriedBuffer(), sess.hopperMenuStack(h, int(slot)), button); ok {
 			sess.carriedMuSet(out)
 			touched = append(touched, int(slot))
 			break

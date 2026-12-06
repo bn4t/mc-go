@@ -857,7 +857,7 @@ func (s *Server) handleChestClick(sess *Session, w *openWindow, slot int16, butt
 		// the slot unchanged. A clone carries the slot's update so the
 		// client stays live; anything else resyncs like an
 		// unsupported mode instead of diverging.
-		if out, ok := creativeClone(sess, sess.menuStack(int(slot)), button); ok {
+		if out, ok := creativeClone(sess, carried, sess.menuStack(int(slot)), button); ok {
 			carried = out
 			touched = append(touched, int(slot))
 			break
