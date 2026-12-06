@@ -22117,3 +22117,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending the dominant-arm and skin-part metadata to both the player and their tracker. Changing one option sent only its own entry. A newly tracking client received the current nondefault values.
 - **Implemented** dirty appearance entries on protocol 776 connection ticks and used stored client options in the pairing snapshot.
 - **Pinned** the exact live bodies and later pairing entries in `TestClientAppearanceWireParity`. Client Information rejection, chat visibility, online and offline Player Info and the internal entity-profile regressions passed.
+
+## Slice — forced Container Close body (2026-12-06)
+
+- **Measured** removing an open chest sending one Container Close with the open window's VarInt and no trailing bytes.
+- **Pinned** the exact close body and absence of duplicates in `TestForcedContainerCloseWireParity`. The client-close silence and advancement-driven pickup, closure and cursor ordering replays passed alongside it.
