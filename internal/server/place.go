@@ -148,6 +148,9 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 	if sess.eyeUseHand == 1 {
 		s.stopEnderEyeUse(sess)
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		s.cancelMainHandUse(sess)
+	}
 	sess.held.Store(int32(slot))
 	sess.lastPlayerAction = time.Now()
 }
