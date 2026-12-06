@@ -21733,3 +21733,12 @@ The immutable `790897d` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server emitting the survival mode and current hat bit in the initial `0xff` Player Info row. An authenticated fixture emitted both unsigned and signed profile properties. Toggling the hat through Client Information broadcast a `0x80` action with the player's UUID and new boolean to the player and an observer.
 - **Implemented** complete profile property encoding shared with Login Success, current mode and hat in new rows, and the live hat action when the settings bit changes.
 - **Pinned** the complete initial and live bodies in `TestPlayerInfoProfileAndHatWireParity` on both servers. Game-mode, secure-profile, login-state, spawn-state and presence regression tests passed. Player Info remains partial for live list presentation actions.
+
+## Verification — post-resource-pack default Go suite (2026-12-06)
+
+The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the experimental minecart and resource-pack server changes.
+
+## Slice — 26.2 title packet bodies (2026-12-06)
+
+- **Measured** the official clear and reset booleans, the three big-endian animation times, and unnamed NBT components for title, subtitle and action bar text.
+- **Pinned** complete bodies in `TestTitlePacketShapesWireParity` on both servers. The fixture exercised ordinary and supplemental Unicode text, styled components, and animation times spanning several integer widths. The existing tellraw and title command comparison passed. The inventory now has 111 checked and 145 partial rows.
