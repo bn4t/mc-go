@@ -21793,3 +21793,8 @@ The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** official acceptance at 32,500 UTF-16 code units with a supplementary-character request and decoder disconnects for oversize, truncation and trailing bytes. Empty suggestions carry a zero range. The message and teleport selector responses carry six optional translated NBT tooltips.
 - **Implemented** the request bound and exact body consumption, UTF-16 replacement ranges, empty response framing and the measured selector tooltips.
 - **Pinned** `TestCommandSuggestionWireParity`, `TestCommandSuggestionsShape`, `TestTimeRootPermissionsParity` and `TestTimeSuggestionsParity` on both servers. Additional command completion contexts and the full Brigadier tree remain partial.
+
+## Slice — chunk throttle collection and pacing checks (2026-12-06)
+
+- **Measured** the same opening sizes and ten acknowledgement-funded batches in both endpoints. Concurrent replays also observed a cold opening past two seconds and scheduling delays accumulating across the slow stream.
+- **Pinned** the opening receipt before starting the no-acknowledgement observation, exact batch sizes and counts, and spacing and mean pace within the acknowledgement-funded batches. Both `TestChunkThrottleParity` and `TestChunkThrottleStaysBlocked` passed in an isolated official-server replay.

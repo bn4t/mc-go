@@ -27,6 +27,8 @@ package blackbox
 // they see are compared exactly, because a stream that is merely the
 // right size is not enough: the sizes say whether the pacing is right.
 import (
+	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -52,7 +54,7 @@ type throttleCase struct {
 	// two seconds to finish the window first.
 	wait time.Duration
 	// after is how long it keeps listening once that answer is out, or
-	// from the start for a client that never answers.
+	// from the opening batch for a client that never answers.
 	after time.Duration
 	// chunks and sizes are what the real server was measured to send.
 	chunks int
@@ -109,7 +111,7 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 	defer c.Close()
 	sendClientInfo(t, pw, tc.vd)
 	start := time.Now()
-	deadline := start.Add(tc.wait + tc.after)
+	deadline := start.Add(10 * time.Second)
 	answered := tc.rate < 0
 	for {
 		if !time.Now().Before(deadline) {
@@ -120,8 +122,9 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 		}
 		p, err := pr.ReadPacket()
 		if err != nil {
-			// The listener ran out of time, which is the normal end of a
-			// case: a server that keeps streaming would have kept reading.
+			if !errors.Is(err, os.ErrDeadlineExceeded) || len(batches) == 0 {
+				t.Fatalf("%s: reading chunk stream after %d chunks: %v", addr, chunks, err)
+			}
 			return chunks, sizes, batches
 		}
 		switch p.ID {
@@ -132,7 +135,9 @@ func throttleScript(t *testing.T, addr string, tc throttleCase) (chunks int, siz
 			if n, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 				sizes = append(sizes, int(n))
 			}
-			if !answered {
+			if tc.rate < 0 && len(batches) == 1 {
+				deadline = time.Now().Add(tc.after)
+			} else if !answered {
 				answered = true
 				// Nothing more is due until the answer goes out, so the
 				// hold-back is spent here rather than in the read loop.
@@ -178,10 +183,10 @@ func TestChunkThrottleParity(t *testing.T) {
 				tc.name, mChunks, mSizes, vChunks, vSizes)
 			continue
 		}
-		// A batch is due one a tick, and the acknowledgement's first batch
-		// at once, so the times have to line up batch for batch.
-		if !sameTimes(vAt, mAt, 120*time.Millisecond) {
-			t.Errorf("%s: batch times do not line up:\n vanilla %v\n mc-go   %v",
+		// Measure pacing within the acknowledgement-funded sequence. The
+		// wait before the acknowledgement includes client and server delay.
+		if tc.rate >= 0 && !sameBatchIntervals(vAt[1:], mAt[1:], 120*time.Millisecond) {
+			t.Errorf("%s: batch spacing differs:\n vanilla %v\n mc-go   %v",
 				tc.name, vAt, mAt)
 		}
 		t.Logf("%s: %d chunks in batches %v, batches at %v", tc.name, mChunks, mSizes, mAt)
@@ -291,20 +296,22 @@ func sameInts(a, b []int) bool {
 	return true
 }
 
-// sameTimes reports whether two batch-time sequences are paced the same
-// way, comparing the gaps from the first batch rather than clock times: a
-// batch is due one a tick and the acknowledgement's first batch at once,
-// so a server that paces differently is out by whole ticks, not by the
-// tolerance a batch a tick on two servers allows for.
-func sameTimes(a, b []time.Duration, tol time.Duration) bool {
+// sameBatchIntervals checks individual gaps and average pacing. A delayed
+// read can lengthen one gap and shorten the next under host load.
+func sameBatchIntervals(a, b []time.Duration, tol time.Duration) bool {
 	if len(a) != len(b) {
 		return false
 	}
-	for i := range a {
-		d := (a[i] - a[0]) - (b[i] - b[0])
-		if d > tol || d < -tol {
+	for i := 1; i < len(a); i++ {
+		d := (a[i] - a[i-1]) - (b[i] - b[i-1])
+		if d > 2*tol || d < -2*tol {
 			return false
 		}
 	}
-	return true
+	if len(a) < 2 {
+		return true
+	}
+	last := len(a) - 1
+	meanDifference := ((a[last] - a[0]) - (b[last] - b[0])) / time.Duration(last)
+	return meanDifference <= tol/3 && meanDifference >= -tol/3
 }
