@@ -22429,3 +22429,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Verified** the unmodified 26.2 client against a loopback probe built from `9a80cbc`, at compression threshold zero. It completed Login and Configuration with 29 registry packets, rendered command and dialog replies, and opened and closed chest windows 1 and 2 with content state ID 1.
 - The client entered the Nether through the typed Execute command. The relay recorded Respawn, the renewed border and default-spawn snapshots, and Game Event 13 with its zero value. The client sent a second Player Loaded. The full trace contained 98 chunk columns, 85 chunk-batch acknowledgements and ten matching keepalive exchanges.
 - **Verified** the official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. The isolated run ended at its planned time limit without client packet decode or handling errors.
+
+## Slice — world-border numeric bounds and unchanged-state packets (2026-12-06)
+
+- **Measured** that the official server widens single-precision command coordinates to doubles in Set Border Center. It accepts centers through 29,999,984 blocks on each axis and suppresses updates for out-of-range or unchanged centers and unchanged warning settings.
+- **Implemented** the coordinate conversion and bounds, and suppressed redundant center, warning delay and warning distance updates.
+- **Pinned** the exact bodies and silence cases in `TestWorldBorderUpdatesWireParity`. The broad border, moving-border and respawn level-info replays passed. The five border update entries now have checked wire coverage.

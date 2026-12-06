@@ -33,10 +33,20 @@ func TestWorldBorderUpdatesWireParity(t *testing.T) {
 		want  []update
 	}{
 		{input: "worldborder center -12.5 3.25", want: []update{{center, "c029000000000000400a000000000000"}}},
+		{input: "worldborder center -12.5 3.25"},
+		{input: "worldborder center 2.123456789 -3.123456789", want: []update{{center, "4000fcd6e0000000c008fcd6e0000000"}}},
+		{input: "worldborder center 29999984.0 -29999984.0", want: []update{{center, "417c9c3700000000c17c9c3700000000"}}},
+		{input: "worldborder center 40000000.0 -40000000.0"},
+		{input: "worldborder center -12.5 3.25", want: []update{{center, "c029000000000000400a000000000000"}}},
 		{input: "worldborder set 256", want: []update{{size, "4070000000000000"}}},
+		{input: "worldborder set 256"},
 		{input: "worldborder set 512 128t", want: []update{{lerp, "407000000000000040800000000000008001"}}},
 		{input: "worldborder warning time 129t", want: []update{{warningTime, "8101"}}},
+		{input: "worldborder warning time 129t"},
+		{input: "worldborder warning time 0t", want: []update{{warningTime, "00"}}},
 		{input: "worldborder warning distance 130", want: []update{{warningDistance, "8201"}}},
+		{input: "worldborder warning distance 130"},
+		{input: "worldborder warning distance 0", want: []update{{warningDistance, "00"}}},
 		{input: "worldborder damage buffer 6"},
 		{input: "worldborder warning distance -1"},
 	}

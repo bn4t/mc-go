@@ -113,6 +113,15 @@ func (s *Server) runWorldBorderCenter(player string, b *border, dim string, args
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 4)
 	}
+	// The command's Vec2 stores Float coordinates before the packet widens them.
+	x, z = float64(float32(x)), float64(float32(z))
+	if x == b.centerX && z == b.centerZ {
+		return componentReply(commandError("commands.worldborder.center.failed"))
+	}
+	const maxCenter = 29999984
+	if math.Abs(x) > maxCenter || math.Abs(z) > maxCenter {
+		return componentReply(commandError("commands.worldborder.set.failed.far", float64(maxCenter)))
+	}
 	b.centerX, b.centerZ = x, z
 	var pkt protocol.Buffer
 	pkt.Double(x)
@@ -225,9 +234,7 @@ func (s *Server) runWorldBorderDamage(b *border, args []string) reply {
 	return opsEchoReply(translatable(key, strconv.FormatFloat(v, 'f', 2, 32)))
 }
 
-// runWorldBorderWarning implements /worldborder warning time|distance
-// <n> — both arguments parse as floats on the wire even though time
-// stores whole seconds.
+// runWorldBorderWarning updates the warning duration in ticks or the distance in blocks.
 func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) reply {
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
@@ -249,6 +256,9 @@ func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) rep
 		if bad < 0 {
 			return errTokenEnd("argument.time.tick_count_too_low", 3, int32(0), bad)
 		}
+		if t == b.warnTime {
+			return componentReply(commandError("commands.worldborder.warning.time.failed"))
+		}
 		b.warnTime = t
 		var pkt protocol.Buffer
 		pkt.VarInt(t)
@@ -262,6 +272,9 @@ func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) rep
 	}
 	if n < 0 {
 		return errToken("argument.integer.low", 3, int32(0), int32(n))
+	}
+	if int32(n) == b.warnBlocks {
+		return componentReply(commandError("commands.worldborder.warning.distance.failed"))
 	}
 	b.warnBlocks = int32(n)
 	var pkt protocol.Buffer
