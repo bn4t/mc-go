@@ -693,9 +693,19 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 	s.broadcastContainerProp(c, int16(slot), val)
 }
 
-// Configuration handles the active offer. Play has no pending pack task.
+// handleResourcePackResponse applies the configured requirement during Play.
 func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
-	readResourcePackAction(p.Data)
+	if sess.ver.Protocol != ProtocolVersion {
+		return
+	}
+	action, ok := parseResourcePackResponse(p.Data)
+	if !ok {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Resource Pack response"))
+		return
+	}
+	if pack := s.resourcePack; action == resourcePackDeclined && pack != nil && pack.required {
+		s.disconnectWithComponent(sess, translatable(requiredResourcePackDisconnect))
+	}
 }
 
 // handlePlayerLoaded opens the body's terrain-load interaction gate after

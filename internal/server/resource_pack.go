@@ -74,10 +74,6 @@ func (s *Server) PopResourcePack(id *[16]byte) {
 	})
 }
 
-func (settings resourcePackSettings) requiresPack() bool {
-	return settings.required && len(settings.pushBody()) != 0
-}
-
 func (settings resourcePackSettings) pushBody() []byte {
 	if settings.url == "" || len(settings.url) > protocol.MaxStringLen {
 		return nil
@@ -123,10 +119,6 @@ func resourcePackPushBody(id [16]byte, url, hash string, required bool, prompt [
 }
 
 func parseResourcePackResponse(data []byte) (int32, bool) {
-	reader := protocol.NewPacketReader(data)
-	if _, err := reader.UUID(); err != nil {
-		return 0, false
-	}
-	action, err := reader.VarInt()
-	return action, err == nil && action >= 0 && action <= resourcePackDiscarded && reader.Remaining() == 0
+	action, trailing, valid := readResourcePackAction(data)
+	return action, valid && trailing == 0
 }

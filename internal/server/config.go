@@ -259,16 +259,8 @@ func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *confi
 				return protocol.Packet{}, sess.invalidConfigurationBody("Unexpected Configuration task response")
 			}
 		}
-		switch p.ID {
-		case want:
+		if p.ID == want {
 			return p, nil
-		case sess.ids().ConfigResourcePack:
-			if sess.ver.Protocol == ProtocolVersion && want == sess.ids().ConfigFinishAck {
-				_, trailing, valid := readResourcePackAction(p.Data)
-				if !valid || trailing != 0 {
-					return protocol.Packet{}, net.ErrClosed
-				}
-			}
 		}
 		if err := sess.handleConfigurationPacket(p, keepAlive); err != nil {
 			return protocol.Packet{}, err
@@ -291,6 +283,16 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 	case sess.ids().ConfigClientInfo:
 		if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
 			return sess.invalidConfigurationBody("Invalid Client Information")
+		}
+	case sess.ids().ConfigResourcePack:
+		if sess.ver.Protocol == ProtocolVersion {
+			action, ok := parseResourcePackResponse(p.Data)
+			if !ok {
+				return sess.invalidConfigurationBody("Invalid Resource Pack response")
+			}
+			if pack := sess.server.resourcePack; action == resourcePackDeclined && pack != nil && pack.required {
+				return sess.rejectConfigurationPacket(translatable(requiredResourcePackDisconnect))
+			}
 		}
 	case IDConfigCustomPayload:
 		if sess.ver.Protocol == ProtocolVersion && !sess.applyCustomPayload(p.Data) {
