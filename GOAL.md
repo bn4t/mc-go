@@ -21521,3 +21521,13 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 - **Measured** the victim receiving the expected velocity and then a zero-velocity frame on mc-go. The official 26.2 server sent one immediate melee velocity frame to the victim and cleared the pending hurt mark. Its attacker stream separately showed ordinary vertical tracking motion and no horizontal melee impulse. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** the direct victim receipt for protocol 776 and cleared the tracker mark after composing velocity. The replay now confirms each teleport before reporting grounded movement and counts the victim's frames through the attack window.
 - **Pinned** the plain and sprint player and pig strikes in `TestKnockbackParity` against both servers. `TestDamageKnockbackParity`, `TestPlayerArmorKnockbackParity` and the focused Go tests for motion packets and canonical knockback resistance passed. Other motion sources remain partial.
+
+## Slice — debug timing sample cadence (2026-12-06)
+
+- **Measured** the archived two-second window missing its count under load. An instrumented replay observed 19 timing samples across 19 elapsed server ticks.
+- **Implemented** cadence assertions between periodic Update Time frames after subscription, with exact four-duration payloads and sample kind on each frame.
+- **Pinned** one sample per elapsed tick across two intervals and silence before subscription in `TestDebugSampleParity` against both servers.
+
+## Verification — resumed native protocol sweep (2026-12-06)
+
+The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing tests, eight failures, and `TestScoreboardLateJoinParity` interrupted. The eight failed cases passed in targeted replays after the fixes recorded above. A new immutable `7b2ecac` run picked up the 59 tests that had no recorded outcome, including the interrupted test, in batches of up to 18.

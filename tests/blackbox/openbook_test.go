@@ -94,84 +94,73 @@ func TestOpenBookParity(t *testing.T) {
 // TICK_TIME}. Sample values are real tick nanos — inherently unequal —
 // so only the shape and cadence are compared.
 func TestDebugSampleParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("DSP"),
-	}, nil)
+	const name = "DSP"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
-
-	run := func(addr string) (count int, sawShape bool, unsubNone bool) {
-		c, pr, pw := joinPlayBlackbox(t, addr, "DSP")
-		defer c.Close()
-		// Window with no subscription must carry no debug_sample.
-		var unsub int
-		deadline := time.Now().Add(600 * time.Millisecond)
-		for time.Now().Before(deadline) {
-			_ = c.SetReadDeadline(time.Now().Add(80 * time.Millisecond))
-			for {
-				p, err := pr.ReadPacket()
+	ids := server.LatestVersion().IDs
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			next := func() conformance.Packet {
+				t.Helper()
+				packet, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == ids.PlayDebugSample || p.ID == ids.PlayUpdateTime && len(p.Data) == 9 && p.Data[8] == 0
+				})
 				if err != nil {
-					break
+					t.Fatal(err)
 				}
-				if p.ID == 0x1e {
-					unsub++
-				}
+				return packet
 			}
-		}
-		unsubNone = unsub == 0
-		var sub protocol.Buffer
-		sub.VarInt(1)
-		sub.VarInt(0) // dedicated_server_tick_time
-		if err := pw.WritePacket(server.IDPlayDebugSubscriptionRequestSB, sub.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		deadline = time.Now().Add(2 * time.Second)
-		for time.Now().Before(deadline) {
-			_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-			for {
-				p, err := pr.ReadPacket()
-				if err != nil {
-					break
+			if p := next(); p.ID != ids.PlayUpdateTime {
+				t.Fatalf("debug sample before subscription: %x", p.Data)
+			}
+			sendChatWirePacket(t, peer, server.IDPlayDebugSubscriptionRequestSB, []byte{1, 0})
+			validateSample := func(p conformance.Packet) {
+				t.Helper()
+				r := protocol.NewPacketReader(p.Data)
+				count, err := r.VarInt()
+				if err != nil || count != 4 {
+					t.Fatalf("sample header %x, want four durations", p.Data)
 				}
-				if p.ID == 0x1e {
-					count++
-					r := protocol.NewPacketReader(p.Data)
-					if n, err := r.VarInt(); err == nil && n >= 1 {
-						ok := true
-						for i := int32(0); i < n; i++ {
-							if _, err := r.Long(); err != nil {
-								ok = false
-								break
-							}
-						}
-						if ty, err := r.VarInt(); ok && err == nil && ty == 0 {
-							sawShape = true
-						}
+				for range count {
+					if duration, err := r.Long(); err != nil || duration < 0 {
+						t.Fatalf("invalid sample duration %d, error %v", duration, err)
 					}
 				}
+				kind, err := r.VarInt()
+				if err != nil || kind != 0 || r.Remaining() != 0 {
+					t.Fatalf("invalid tick timing sample kind or tail: %x", p.Data)
+				}
 			}
-		}
-		return
-	}
-
-	vCount, vShape, vUnsub := run(targets.vanilla)
-	mCount, mShape, mUnsub := run(targets.mcgo)
-	// 2s at ~20 Hz; allow generous slack for scheduling jitter.
-	if vCount < 20 {
-		t.Fatalf("vanilla emitted %d debug_sample in 2s, want ~40", vCount)
-	}
-	if mCount < 20 {
-		t.Fatalf("mc-go emitted %d debug_sample in 2s, want ~40", mCount)
-	}
-	if !vShape {
-		t.Fatal("vanilla debug_sample payload never parsed as {long[], varint 0}")
-	}
-	if !mShape {
-		t.Fatal("mc-go debug_sample payload never parsed as {long[], varint 0}")
-	}
-	if !vUnsub {
-		t.Fatal("vanilla emitted debug_sample before any subscription")
-	}
-	if !mUnsub {
-		t.Fatal("mc-go emitted debug_sample before any subscription")
+			for p := next(); ; p = next() {
+				if p.ID == ids.PlayDebugSample {
+					validateSample(p)
+					break
+				}
+			}
+			boundary := func() (age int64, samples int) {
+				t.Helper()
+				for {
+					p := next()
+					if p.ID == ids.PlayDebugSample {
+						validateSample(p)
+						samples++
+						continue
+					}
+					age, _ := protocol.NewPacketReader(p.Data).Long()
+					return age, samples
+				}
+			}
+			begin, _ := boundary()
+			for range 2 {
+				end, samples := boundary()
+				if ticks := end - begin; ticks <= 0 || int64(samples) != ticks {
+					t.Fatalf("%d samples across %d elapsed server ticks, want one per tick", samples, ticks)
+				}
+				begin = end
+			}
+		})
 	}
 }
