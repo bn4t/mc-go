@@ -44,10 +44,10 @@ Use the official 26.2 server as the wire-level reference.
       exchange and subsequent movement, commands and menu actions. Individual
       Play packet assertions and conditional exchanges are tracked in the wire
       inventory.
-- [~] Full packet ID + shape coverage for all states: all 256 inventory rows
-      match the official report, and all 69 serverbound play IDs have routes
-      in the admitted 776 profile. No play route remains
-      explicitly assigned to ignoreServerbound. Structure, jigsaw, test-block
+- [~] Packet IDs and payload coverage: all 256 inventory rows match the
+      official report and link wire evidence. The inventory records 150
+      checked entries and 106 with partial coverage, all in Play. The admitted
+      776 profile routes all 69 serverbound Play IDs. Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
       signal-driven block tests and difficulty/weather environments have scoped pins.
@@ -22474,3 +22474,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 ## Verification — integrated Go suite at 9e960b0 (2026-12-06)
 
 - **Verified** the default configurations of all 62 Go packages, vet and the tagged blackbox build from an immutable archive of `9e960b0`. This includes the complete stock command graph, border updates, arrow-hit feedback, and the End-credits Respawn flag. The subsequent cargo cursor correction passed its scoped Go and native runs.
+
+## Verification — supplemental packet coverage and elder guardian (2026-12-06)
+
+- The supplemental sweep at `9d7399c` ran 35 scenarios absent from the original sweep. Thirty-four passed on the first run. The official server did not send the elder curse within the original wall-clock window. A focused tick-sprint attempt captured the native curse after explicit setup, while the mc-go test reached its read deadline.
+- The successful focused replay confirms the player's position and the guardian summon, keeps the guardian's chunk loaded, and holds the guardian at its spawn height. Both servers sent the exact Game Event 10 body with float value 1 and a Mining Fatigue update for the receiving player with amplifier 2 and duration within the expected window. The official leg took 62 seconds and the mc-go leg 65 seconds.
+- The 257-case original sweep, 35 supplemental cases, and separate arrow-hit, End-credits and final Commands replays exercise all 292 blackbox tests linked in the inventory, plus three supplemental endpoint tests. The remaining 12 inventory references are tests in the default Go suite. The inventory has 150 checked entries and 106 partial entries, all in Play, across 256 packets with evidence.
+
+## Verification — standalone 776 conformance on both servers (2026-12-06)
+
+- A standalone `mc-conformance` build from the `928bef3` archive passed all eight scenarios against both the corresponding mc-go executable and the official 26.2 server. The endpoints used compression threshold zero. The checks covered Status, Ping, offline identity, Configuration through Play, the initial chunk window and three rejection or recovery scenarios.

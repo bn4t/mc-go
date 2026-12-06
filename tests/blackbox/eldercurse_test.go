@@ -1,115 +1,90 @@
 package blackbox
 
 import (
+	"bytes"
+	"context"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 // ElderGuardian.customServerAiStep: when (tickCount+entityId)%1200 hits
-// zero — every 60 s — each survival-mode player inside 50 blocks gets
+// zero — every 1200 entity ticks — each survival-mode player inside 50 blocks gets
 // Mining Fatigue III (amplifier 2, 6000 ticks) pushed as
 // update_mob_effect, plus the GUARDIAN_ELDER_EFFECT game event (type
 // 10, param 1.0 — 0.0 only when the elder is silent). The elder sits
 // ~20 blocks out: inside the curse radius but past follow_range 16 so
 // the attack beam never arms during the wait.
 func TestElderCurseParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("P")}, nil)
+	const name = "ElderCurseWire"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
-
-	type result struct {
-		event  bool
-		param  float32
-		effect bool
-		amp    int
-		dur    int
-	}
 	fatigueID, _ := server.MobEffectID("mining_fatigue")
-
-	run := func(addr string) result {
-		var r result
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Now().Add(120 * time.Second))
-		obs := &fleeObs{}
-
-		sendCommand(t, pw, "gamemode creative P")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pw, "tp P 0.5 -60 0.5")
-		fleePump(t, c, pr, pw, obs, 600*time.Millisecond)
-		sendCommand(t, pw, "summon minecraft:elder_guardian 20.5 -59 0.5")
-		sendCommand(t, pw, "gamemode survival P")
-
-		start := time.Now()
-		for time.Since(start) < 72*time.Second {
-			_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-			p, err := pr.ReadPacket()
-			if err != nil {
-				continue
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			for _, command := range []string{
+				"gamemode creative @s", "kill @e[type=!minecraft:player]", "forceload add 20 0",
+			} {
+				capturePlayCommand(t, peer, command)
 			}
-			switch p.ID {
-			case server.IDPlayKeepAliveCB:
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-			case server.IDPlaySyncPos:
-				rd := protocol.NewPacketReader(p.Data)
-				if id, err := rd.VarInt(); err == nil {
-					var b protocol.Buffer
-					b.VarInt(id)
-					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-				}
-			case server.IDPlayGameEvent:
-				rd := protocol.NewPacketReader(p.Data)
-				typ, _ := rd.Byte()
-				v, _ := rd.Float()
-				if typ == 10 && !r.event {
-					r.event = true
-					r.param = v
-				}
-			case server.IDPlayUpdateMobEffect:
-				rd := protocol.NewPacketReader(p.Data)
-				rd.VarInt() // entity id
-				eff, _ := rd.VarInt()
-				amp, _ := rd.Byte()
-				dur, _ := rd.VarInt()
-				if eff == fatigueID && !r.effect {
-					r.effect = true
-					r.amp = int(amp)
-					r.dur = int(dur)
+			if err := peer.Command("tp @s 0.5 -60 0.5 0 0"); err != nil {
+				t.Fatal(err)
+			}
+			posCtx, stopPosition := context.WithTimeout(t.Context(), 15*time.Second)
+			defer stopPosition()
+			waitReconfigurationPosition(t, posCtx, peer, [3]float64{0.5, -60, 0.5}, 0, 0)
+			summoned := false
+			for _, p := range capturePlayCommand(t, peer, "summon minecraft:elder_guardian 20.5 -59 0.5 {NoGravity:1b}") {
+				if p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.summon.success" {
+					summoned = true
 				}
 			}
-			if r.event && r.effect {
-				break
+			if !summoned {
+				t.Fatal("missing elder guardian summon receipt")
 			}
-		}
-		return r
-	}
-
-	van := run(targets.vanilla)
-	mc := run(targets.mcgo)
-	t.Logf("van %+v", van)
-	t.Logf("mc  %+v", mc)
-	for name, r := range map[string]result{"vanilla": van, "mc-go": mc} {
-		if !r.event {
-			t.Errorf("%s: no GUARDIAN_ELDER_EFFECT game event within 72s", name)
-		} else if r.param < 0.9 || r.param > 1.1 {
-			t.Errorf("%s: curse event param %v, want 1.0", name, r.param)
-		}
-		if !r.effect {
-			t.Errorf("%s: no mining_fatigue update_mob_effect within 72s", name)
-		} else {
-			if r.amp != 2 {
-				t.Errorf("%s: mining_fatigue amplifier %d, want 2", name, r.amp)
+			capturePlayCommand(t, peer, "gamemode survival @s")
+			// Allow a full 1200-tick curse cycle with headroom when either
+			// server is processing initial terrain or running below 20 TPS.
+			ctx, cancel := context.WithTimeout(t.Context(), 110*time.Second)
+			defer cancel()
+			var event, effect bool
+			for !event || !effect {
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayGameEvent || p.ID == server.IDPlayUpdateMobEffect || p.ID == server.IDPlayDisconnect
+				})
+				if err != nil || p.ID == server.IDPlayDisconnect {
+					t.Fatalf("waiting for guardian curse: event=%t effect=%t, packet %#x, %v", event, effect, p.ID, err)
+				}
+				if p.ID == server.IDPlayGameEvent {
+					if len(p.Data) > 0 && p.Data[0] == 10 {
+						if !bytes.Equal(p.Data, []byte{10, 0x3f, 0x80, 0, 0}) {
+							t.Fatalf("guardian curse body %x", p.Data)
+						}
+						event = true
+					}
+					continue
+				}
+				r := protocol.NewPacketReader(p.Data)
+				entity, entityErr := r.VarInt()
+				id, idErr := r.VarInt()
+				if entityErr != nil || idErr != nil || entity != peer.EntityID || id != fatigueID {
+					continue
+				}
+				amp, ampErr := r.VarInt()
+				duration, durationErr := r.VarInt()
+				if ampErr != nil || durationErr != nil || amp != 2 || duration < 5900 || duration > 6000 {
+					t.Fatalf("guardian curse effect amplifier=%d duration=%d, body %x", amp, duration, p.Data)
+				}
+				effect = true
 			}
-			if r.dur < 5900 || r.dur > 6000 {
-				t.Errorf("%s: mining_fatigue duration %d, want 6000", name, r.dur)
-			}
-		}
+		})
 	}
 }
 

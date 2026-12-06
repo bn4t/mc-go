@@ -27,13 +27,12 @@ The server is under active parity development. The detailed supported cases
 and remaining work are tracked in [GOAL.md](GOAL.md); a checked scenario does
 not establish complete vanilla behavior for its entire subsystem.
 
-The protocol 776 Commands packet carries the complete nonoperator command graph.
-It also carries measured operator branches for inventory, teleportation,
-game mode, time, tick control, spawn, titles, weather, the world border,
-dialogs, experience, recipes, the world seed, spectating, sounds, swing,
-transfer, scoreboards and teams. The client receives the `tp` and `xp` redirects.
-Per-packet evidence is tracked in the
-[protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).
+The protocol 776 Commands packet carries all 90 stock command trees. Wire
+tests compare their argument graphs, redirects and visibility at each of the
+five operator levels with the official server. The
+[protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv)
+links conformance evidence for all 256 packet entries and records which
+payload cases each comparison exercises.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
