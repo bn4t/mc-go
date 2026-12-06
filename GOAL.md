@@ -22296,3 +22296,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the unmodified 26.2 client opening and closing two chest windows after joining at compression threshold zero. Its right clicks produced Open Screen and Container Set Content for windows 1 and 2 with state ID 1. The client sent a matching Close Container for each and reported no protocol decode or packet handling errors. The client ran against `74e475e` with the menu-state changes verified in `8a1cee9`.
 - **Verified** the full default Go suite, vet and tagged blackbox compile on an immutable archive based on `1d30f1c` with the per-player window counter, Player Command gate and sparse container slot encoding in development. The inventory check reported 144 checked, 112 partial and zero open entries.
+
+## Slice — container data on creative block picks (2026-12-06)
+
+- **Measured** the official server returning item components for the contents of a filled chest and the contents and plain custom name of a colored shulker. Empty-barrel and ordinary picks emitted empty patches. The contents list ended at the highest occupied slot.
+- **Implemented** the contents and name snapshot for those creative picks, retained literal names when restoring generic container data, and encoded the component's sparse tail.
+- **Pinned** the exact held-slot and item patch bytes in `TestPickBlockContainerDataWireParity`. The sign and Creative Slot comparisons, nested-container save and restart and custom-name codec tests passed. The separate block-entity-copy replay passed on mc-go and missed the reference server's named chest drop during its first leg.

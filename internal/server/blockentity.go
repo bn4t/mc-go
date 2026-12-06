@@ -857,14 +857,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	case "minecraft:jukebox":
 		s.restoreJukebox(d, pos, be)
 	case "minecraft:chest", "minecraft:trapped_chest":
-		if name, ok := be["CustomName"].(string); ok && name != "" {
-			if d.beNames == nil {
-				d.beNames = map[world.Pos]string{}
-			}
-			d.beNames[pos] = name
-		} else {
-			delete(d.beNames, pos)
-		}
+		restoreContainerName(d, pos, be["CustomName"])
 		c := s.chestAt(d, pos)
 		d.chests.mu.Lock()
 		clear(c.slots[:])
@@ -964,6 +957,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		d.containers.mu.Lock()
 		clear(c.slots)
 		itemsInto(be["Items"], c.slots)
+		restoreContainerName(d, pos, be["CustomName"])
 		if bt, ok := nbtNumber(be["BrewTime"]); ok {
 			c.brewTime = int32(bt)
 		}
@@ -998,6 +992,18 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 			s.restoreGenericBlockEntity(d, pos, id, be)
 		}
 	}
+}
+
+func restoreContainerName(d *dimension, pos world.Pos, value any) {
+	name, _ := value.(string)
+	if name == "" {
+		delete(d.beNames, pos)
+		return
+	}
+	if d.beNames == nil {
+		d.beNames = make(map[world.Pos]string)
+	}
+	d.beNames[pos] = name
 }
 
 // itemsInto reads a saved slot list into the storage a block entity

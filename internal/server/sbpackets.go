@@ -1324,10 +1324,7 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	}
 	stack := ItemStack{ID: itemID, Count: 1}
 	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative {
-		if spec, ok := signSpecOf(blk); ok {
-			text, _ := s.signAt(sess.dimension(), pos)
-			stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
-		}
+		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
 	}
 	sess.pickStack(stack)
 }

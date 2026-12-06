@@ -9,6 +9,39 @@ func (sess *Session) canPickBlock(pos world.Pos) bool {
 	return withinReach(sess, pos, reachSurvival+1)
 }
 
+func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
+	if spec, ok := signSpecOf(block); ok {
+		text, _ := s.signAt(d, pos)
+		stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
+		return
+	}
+	var contents [shulkerSlots]ItemStack
+	name, _ := world.StateOwner(block)
+	switch {
+	case isChestBlock(block):
+		d.chests.mu.Lock()
+		if chest := d.chests.chests[pos]; chest != nil {
+			copy(contents[:], chest.slots[:])
+		}
+		d.chests.mu.Unlock()
+	case isShulkerBoxBlock(block) || name == "minecraft:barrel":
+		d.containers.mu.Lock()
+		if container := d.containers.containers[pos]; container != nil {
+			copy(contents[:], container.slots)
+		}
+		d.containers.mu.Unlock()
+	default:
+		return
+	}
+	stack.Name = d.beNames[pos]
+	for _, item := range contents {
+		if !item.Empty() {
+			stack.Contents = &contents
+			break
+		}
+	}
+}
+
 // pickItem selects a plain item of the given type.
 func (sess *Session) pickItem(itemID int32) {
 	sess.pickStack(ItemStack{ID: itemID, Count: 1})

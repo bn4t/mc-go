@@ -623,9 +623,12 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.Contents != nil {
 		b.VarInt(compContainer)
-		b.VarInt(shulkerSlots)
-		for i := 0; i < shulkerSlots; i++ {
-			inner := it.Contents[i]
+		contents := it.Contents[:]
+		for len(contents) > 0 && contents[len(contents)-1].Empty() {
+			contents = contents[:len(contents)-1]
+		}
+		b.VarInt(int32(len(contents)))
+		for _, inner := range contents {
 			if inner.Empty() {
 				b.Bool(false)
 				continue
