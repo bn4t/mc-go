@@ -21350,3 +21350,11 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Measured** a three-item pickup producing a Take Item Entity body containing the item entity ID, collector entity ID and count as VarInts. The item removal followed the notification.
 - **Implemented** a wire capture that waits for the item spawn, then checks the pickup and removal bodies against the observed entity IDs.
 - **Pinned** the exact payloads and their order with `TestTakeItemEntityWireParity` against vanilla and mc-go. The survival break, drop and pickup regression also passed.
+
+## Slice — 26.2 entity sound and goat horn cooldown (2026-12-06)
+
+- **Measured** dispenser shear sounds anchored to the sheep and mooshroom, and goat horn sounds sent to the nearby viewer. The horn user received a cooldown of 140 ticks. An initial replay reached the second use while vanilla was still sprinting.
+- **Implemented** a fresh held-item receipt for each horn and an explicit sprint completion barrier before retrying after the cooldown.
+- **Pinned** the anchored shear sounds with `TestDispenserShearParity` and the horn sound, audience, cooldown and suppression with the revised `TestGoatHornParity`. Both passed against vanilla and mc-go.
+
+The inventory now records 80 checked, 130 partial and 46 open packets. The biome wire fixture carries the blackbox build tag for its terrain parsing helpers, and the default and tagged blackbox test builds pass.

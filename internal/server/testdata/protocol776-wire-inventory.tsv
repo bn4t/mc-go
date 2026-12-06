@@ -136,7 +136,7 @@ play	clientbound	minecraft:container_set_content	0x12	partial	tests/blackbox/con
 play	clientbound	minecraft:container_set_data	0x13	partial	tests/blackbox/anvil_parity_test.go#TestAnvilParity	Menu property ID and value for anvil level cost
 play	clientbound	minecraft:container_set_slot	0x14	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Container ID, state ID, signed slot and stack changes in menu interactions
 play	clientbound	minecraft:cookie_request	0x15	open		
-play	clientbound	minecraft:cooldown	0x16	open		
+play	clientbound	minecraft:cooldown	0x16	partial	tests/blackbox/goathorn_test.go#TestGoatHornParity	Goat horn identifier and 140-tick duration, reuse suppression and use after cooldown
 play	clientbound	minecraft:custom_chat_completions	0x17	open		
 play	clientbound	minecraft:custom_payload	0x18	open		
 play	clientbound	minecraft:damage_event	0x19	partial	tests/blackbox/survival_packets_test.go#TestDamageEventPackets,tests/blackbox/survival_packets_test.go#TestVoidDamagePackets	Selected attack and void payloads
@@ -230,7 +230,7 @@ play	clientbound	minecraft:set_subtitle_text	0x70	partial	tests/blackbox/tellraw
 play	clientbound	minecraft:set_time	0x71	partial	tests/blackbox/timesync_test.go#TestPeriodicTimeParity,tests/blackbox/timesync_test.go#TestTimeSetBroadcastParity	Periodic clockless frames and the explicit day-clock broadcast
 play	clientbound	minecraft:set_title_text	0x72	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_titles_animation	0x73	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
-play	clientbound	minecraft:sound_entity	0x74	open		
+play	clientbound	minecraft:sound_entity	0x74	partial	tests/blackbox/dispensershear_test.go#TestDispenserShearParity,tests/blackbox/goathorn_test.go#TestGoatHornParity,tests/blackbox/entitysound_test.go#TestEntitySoundChannelParity	Registered sound and category, exact dispenser shearing entity anchor, goat horn recipient selection and positional hurt separation
 play	clientbound	minecraft:sound	0x75	partial	tests/blackbox/fx_test.go#TestFxParity,tests/blackbox/entitysound_test.go#TestEntitySoundChannelParity	Direct positional command bodies with seed masked, and registry sound IDs and recipient selection for hurt events
 play	clientbound	minecraft:start_configuration	0x76	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Empty transition packet and same-connection round trip
 play	clientbound	minecraft:stop_sound	0x77	checked	tests/blackbox/stop_sound_wire_test.go#TestStopSoundWireParity,tests/blackbox/fx_test.go#TestFxParity	All four flag combinations, category ordinal, optional identifier, command ordering and incomplete wildcard suppression
