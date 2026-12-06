@@ -8,6 +8,7 @@ package blackbox
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -57,29 +58,30 @@ func TestEnderChestParity(t *testing.T) {
 			case s.closeFirst:
 				d.close()
 			case s.reopen:
-				d.reopen(8, -61, 0, seq, "reopen")
-				seq++
+				d.reopen(d.stationX, -61, 0, seq, s.tag)
 			case s.moveChest:
-				sendCommand(t, d.pw, "setblock 8 -61 0 minecraft:air")
+				sendCommand(t, d.pw, fmt.Sprintf("setblock %d -61 0 minecraft:air", d.stationX))
 				if !digSentinel(t, d.pw, d.sink, "BRK", 10*time.Second) {
 					t.Fatalf("%s: no break", name)
 				}
-				sendCommand(t, d.pw, "setblock 10 -61 0 minecraft:ender_chest")
+				newX := d.stationX + 1
+				sendCommand(t, d.pw, fmt.Sprintf("setblock %d -61 0 minecraft:ender_chest", newX))
 				if !digSentinel(t, d.pw, d.sink, "SB2", 10*time.Second) {
 					t.Fatalf("%s: no setblock2", name)
 				}
 				d.sink.take()
-				d.reopen(10, -61, 0, seq, "reopen-moved")
-				seq++
+				d.reopen(newX, -61, 0, seq, s.tag)
 			case !s.expectOpen:
 				d.click(s.tag, s.slot, s.button, s.mode, false, false)
 			}
 			if s.expectOpen {
-				v := judgeUse(d.opened)
-				if !v.open || v.menu != 2 {
-					t.Fatalf("%s: step %s did not open (open=%v menu=%d)",
-						name, s.tag, v.open, v.menu)
+				openSeq := int32(11)
+				if s.reopen || s.moveChest {
+					openSeq = seq
+					seq++
 				}
+				d.requireChestContent(s.tag, openSeq)
+				v := judgeUse(d.opened)
 				titles = append(titles, v.title)
 			}
 			cp := clickSnap{carried: d.snap.carried, menu: map[int32]string{}, p0: map[int32]string{}}
