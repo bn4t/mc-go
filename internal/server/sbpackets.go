@@ -504,20 +504,38 @@ func (sess *Session) Brand() string {
 // order; 0 (dedicated_server_tick_time) is the one mc-go serves, the
 // rest are stored for the remaining debug-value streams.
 func (s *Server) handleDebugSubscriptionRequest(sess *Session, p protocol.Packet) {
+	const packetType = "ServerboundDebugSubscriptionRequestPacket"
+	native := sess.ver.Protocol == ProtocolVersion
+	var domain *javaBuiltinDomain
+	limit := int32(4096)
+	if native {
+		limit = 32
+		domain = builtinDomain(ProtocolVersion, "minecraft:debug_subscription")
+	}
 	r := protocol.NewPacketReader(p.Data)
 	n, err := r.VarInt()
-	if err != nil || n < 0 || n > 4096 {
+	if err != nil || n < 0 || n > limit {
+		if native {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		}
 		return
 	}
 	subs := make(map[int32]struct{}, n)
 	for i := int32(0); i < n; i++ {
-		id, err := r.VarInt()
+		var id int32
+		id, err = r.VarInt()
 		if err != nil {
+			break
+		}
+		if native && (domain == nil || id < 0 || int(id) >= len(domain.names)) {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 			return
 		}
 		subs[id] = struct{}{}
 	}
-	sess.debugSubs.Store(&subs)
+	if s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
+		sess.debugSubs.Store(&subs)
+	}
 }
 
 // handleConfigurationAcknowledged handles the client's response to a server
@@ -540,12 +558,12 @@ func (s *Server) handleConfigurationAcknowledged(sess *Session, p protocol.Packe
 	s.handleConfig(sess)
 }
 
-// debugSampleTick flushes one debug_sample per wall-clock tick to every
-// subscribed session — ServerDebugSubscribers.tick for
-// dedicated_server_tick_time ships the tick's measured nanos as the
-// RemoteDebugSampleType.TICK_TIME (0) sample. It is a wall tick, not a
-// game tick: the stream keeps flowing while the game clock is frozen.
-func (s *Server) debugSampleTick(d time.Duration) {
+// debugSampleTick publishes the complete wall-tick interval, work, task
+// overhead and idle time while the server is running or frozen.
+func (s *Server) debugSampleTick(full, work, idle, legacyTick time.Duration) {
+	idle = min(idle, full)
+	work = min(work, full-idle)
+	tasks := full - work - idle
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay || !sess.spawned.Load() {
@@ -558,10 +576,28 @@ func (s *Server) debugSampleTick(d time.Duration) {
 		if _, ok := (*subs)[0]; !ok {
 			return true
 		}
+		native := sess.ver.Protocol == ProtocolVersion
+		if native && s.OpsRequired {
+			name := sess.getName()
+			s.rulesMu.RLock()
+			_, allowed := s.ops[name]
+			s.rulesMu.RUnlock()
+			if !allowed {
+				return true
+			}
+		}
 		var b protocol.Buffer
-		b.VarInt(1)
-		b.Long(d.Nanoseconds())
-		b.VarInt(0)
+		if native {
+			b.VarInt(4)
+			b.Long(full.Nanoseconds())
+			b.Long(work.Nanoseconds())
+			b.Long(tasks.Nanoseconds())
+			b.Long(idle.Nanoseconds())
+		} else {
+			b.VarInt(1)
+			b.Long(legacyTick.Nanoseconds())
+		}
+		b.VarInt(0) // RemoteDebugSampleType.TICK_TIME
 		_ = sess.write(sess.ids().PlayDebugSample, b.Bytes())
 		return true
 	})

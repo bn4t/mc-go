@@ -738,15 +738,19 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 	defer s.ticking.Store(false)
 	var since time.Duration
 	lastPlayerTick := time.Now()
+	sampleStart := lastPlayerTick
+	var sampleWork, sampleIdle time.Duration
 	for {
 		wait, run := s.clock.next(since)
 		if wait > 0 {
+			waitStart := time.Now()
 			t := time.NewTimer(wait)
 			select {
 			case <-stop:
 				t.Stop()
 				return
 			case <-t.C:
+				sampleIdle += time.Since(waitStart)
 			}
 		}
 		select {
@@ -759,11 +763,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		if playerTickDue {
 			lastPlayerTick = time.Now()
 			s.simulationAction(func() {
+				workStart := time.Now()
 				s.playerTickOwned()
-				// debug_sample rides the wall tick (vanilla's
-				// ServerDebugSubscribers.tick), not the game tick: subscribers
-				// keep seeing it while the world is frozen.
-				s.debugSampleTick(since)
+				sampleEnd := time.Now()
+				sampleWork += sampleEnd.Sub(workStart)
+				s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
+				sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
 			})
 		}
 		// A sprint owns every simulated tick while it runs — vanilla's
@@ -781,6 +786,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			if s.clock.isFrozen() && !s.clock.isSprinting() {
 				s.simulationAction(func() {
 					if !s.shuttingDown.Load() && s.clock.isFrozen() && !s.clock.isSprinting() {
+						workStart := time.Now()
 						// The frozen 5ms command poll is not an entity tick.
 						if playerTickDue {
 							s.playerFluidTickStep()
@@ -792,6 +798,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						// broadcast every wall tick of a freeze.
 						s.lightChangesFlushStep()
 						s.blockChangesFlushStep()
+						sampleWork += time.Since(workStart)
 					}
 				})
 			}
@@ -804,7 +811,9 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			// Recheck after acquiring ownership: a command may have frozen
 			// or begun a sprint while this wall tick was waiting.
 			if !s.clock.isFrozen() && !s.clock.isSprinting() {
+				workStart := time.Now()
 				s.gameTickOwned()
+				sampleWork += time.Since(workStart)
 			}
 		})
 		s.clock.runMu.Unlock()

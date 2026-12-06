@@ -21230,3 +21230,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** the exact decoded default tag identifiers and numeric members, plus the parked Login and Configuration connections, with `TestPlayReloadTagsWireParity`. `TestConfigurationCatalogWireParity` also passed for both core-pack selections.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 debug subscription and timing sample packets (2026-12-06)
+
+- **Measured** a set body capped at 32 entries, registry ID bounds, exact-length rejection and duplicate admission. Vanilla emitted four longs in the tick timing packet, denied the stream to a guest and stopped sending after an empty subscription request.
+- **Implemented** exact subscription framing and registry validation, operator-only delivery when permissions are enabled, and the four-field 26.2 sample. The timing fields use mc-go's wall interval, measured tick work and idle time, with the remainder reported as task overhead.
+- **Pinned** the decode and subscription lifecycle with `TestDebugSubscriptionWireParity` and the paced stream with `TestDebugSampleParity`. Both passed against the official server and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
