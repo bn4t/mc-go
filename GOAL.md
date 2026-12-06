@@ -22330,3 +22330,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending window 0 with state ID 1, 46 empty slots and an empty cursor on a fresh join. The previous mc-go packet used state 0.
 - **Implemented** the state advance for the protocol 776 join inventory snapshot.
 - **Pinned** the complete inventory body in `TestPlayerInventoryInitialStateWireParity`. The Go inventory-content and login-join tests also passed.
+
+## Verification — terrain admission replay deadline (2026-12-06)
+
+- The expanded run timed out in Configuration before the interaction-gate replay could begin. The fixture now allows more time for login and Configuration while keeping its actual 60-tick terrain grace assertion.
+- **Verified** the early-use silence, successful use after Player Loaded, and successful use after 60 ticks without the report against both servers. The separate post-respawn gate comparison passed in the same run.
