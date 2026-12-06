@@ -19,9 +19,8 @@ const (
 
 // handleSwing broadcasts the arm swing animation to other players.
 func (s *Server) handleSwing(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	hand, err := r.VarInt()
-	if err != nil {
+	hand, ok := s.readPlayVarIntBody(sess, p, "ServerboundSwingPacket", 2)
+	if !ok {
 		return
 	}
 	anim := byte(animSwingMainArm)

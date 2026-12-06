@@ -97,17 +97,22 @@ func TestMovePlayerFramingParity(t *testing.T) {
 								}
 								return
 							}
-							assertChatDisconnect(t, ctx, peer, p, "disconnect.genericReason")
-							root, _ := nbt.ReadUnnamed(bytes.NewReader(p.Data))
-							comp, _ := root.(map[string]any)
-							args, _ := comp["with"].(nbt.List)
-							if len(args.Items) != 1 || args.Items[0] != tc.reason {
-								t.Fatalf("disconnect detail = %#v, want %q", comp, tc.reason)
-							}
+							assertPlayDecodeDetail(t, ctx, peer, p, tc.reason)
 						})
 					}
 				})
 			}
 		})
+	}
+}
+
+func assertPlayDecodeDetail(t *testing.T, ctx context.Context, peer *conformance.PlayClient, p conformance.Packet, want string) {
+	t.Helper()
+	assertChatDisconnect(t, ctx, peer, p, "disconnect.genericReason")
+	root, _ := nbt.ReadUnnamed(bytes.NewReader(p.Data))
+	comp, _ := root.(map[string]any)
+	args, _ := comp["with"].(nbt.List)
+	if len(args.Items) != 1 || args.Items[0] != want {
+		t.Fatalf("disconnect detail = %#v, want %q", comp, want)
 	}
 }

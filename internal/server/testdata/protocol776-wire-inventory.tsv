@@ -45,7 +45,7 @@ configuration	clientbound	minecraft:server_links	0x10	checked	tests/blackbox/con
 configuration	clientbound	minecraft:clear_dialog	0x11	open		Outbound dialog clearing needs a Configuration fixture
 configuration	clientbound	minecraft:show_dialog	0x12	open		Outbound prompt needs a Configuration fixture
 configuration	clientbound	minecraft:code_of_conduct	0x13	checked	tests/blackbox/configuration_conduct_test.go#TestConfigurationCodeOfConductParity	Language-dependent text and acceptance gate
-play	serverbound	minecraft:accept_teleportation	0x00	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Teleport acknowledgement in movement flows, malformed acknowledgement pending
+play	serverbound	minecraft:accept_teleportation	0x00	partial	tests/blackbox/play_control_framing_wire_test.go#TestPlayControlFramingParity,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	VarInt shape, malformed disconnect and normal acknowledgement. Pending and stale ID behavior needs further coverage
 play	serverbound	minecraft:attack	0x01	open		
 play	serverbound	minecraft:block_entity_tag_query	0x02	open		
 play	serverbound	minecraft:bundle_item_selected	0x03	open		
@@ -57,7 +57,7 @@ play	serverbound	minecraft:chat_command_signed	0x08	checked	tests/blackbox/signe
 play	serverbound	minecraft:chat	0x09	checked	tests/blackbox/chat_message_wire_test.go#TestChatMessageWireParity,tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity	Bounded text, signature body, acknowledgement and relay
 play	serverbound	minecraft:chat_session_update	0x0a	checked	tests/blackbox/chat_session_wire_test.go#TestChatSessionUpdateFramingParity,tests/blackbox/trusted_chat_session_wire_test.go#TestTrustedChatSessionParity	Profile certificate body, trust and renewal errors
 play	serverbound	minecraft:chunk_batch_received	0x0b	partial	tests/blackbox/chunkthrottle_test.go#TestChunkThrottleParity,tests/blackbox/chunkthrottle_test.go#TestChunkThrottleStaysBlocked	Batch feedback and throttle, broader input cases pending
-play	serverbound	minecraft:client_command	0x0c	partial	tests/blackbox/serverbound_test.go#TestGameRulesParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Game-rule table request and respawn, other actions pending
+play	serverbound	minecraft:client_command	0x0c	partial	tests/blackbox/play_control_framing_wire_test.go#TestPlayControlFramingParity,tests/blackbox/serverbound_test.go#TestGameRulesParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Three command ordinals, malformed disconnect, game-rule response and respawn. Statistics differences under review
 play	serverbound	minecraft:client_tick_end	0x0d	partial	tests/blackbox/client_tick_end_test.go#TestClientTickEndMovementParity,tests/blackbox/client_tick_end_vehicle_test.go#TestClientTickEndVehicleSpearParity	Client movement and vehicle timing controlled by tick-end frames
 play	serverbound	minecraft:client_information	0x0e	partial	tests/blackbox/client_information_wire_test.go#TestClientInformationPhaseRejectionParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Malformed Play settings and visibility changes
 play	serverbound	minecraft:command_suggestion	0x0f	partial	tests/blackbox/serverbound_test.go#TestCommandSuggestionsShape	Transaction and basic command completion exchange
@@ -108,15 +108,15 @@ play	serverbound	minecraft:set_structure_block	0x3b	open
 play	serverbound	minecraft:set_test_block	0x3c	open		
 play	serverbound	minecraft:sign_update	0x3d	partial	tests/blackbox/survival_packets_test.go#TestSignEditorPackets,tests/blackbox/signlock_test.go#TestSignEditorLockParity	Sign editor update and edit ownership
 play	serverbound	minecraft:spectator_action	0x3e	open		
-play	serverbound	minecraft:swing	0x3f	open		
+play	serverbound	minecraft:swing	0x3f	partial	tests/blackbox/play_control_framing_wire_test.go#TestPlayControlFramingParity,tests/blackbox/play_control_framing_wire_test.go#TestSwingAnimationWireParity	Two hand ordinals, malformed disconnect and isolated observer animation. Repeat timing differs
 play	serverbound	minecraft:teleport_to_entity	0x40	partial	tests/blackbox/spectator_teleport_test.go#TestSpectatorTeleportEntityParity	Spectator teleport and target restrictions
 play	serverbound	minecraft:test_instance_block_action	0x41	open		
-play	serverbound	minecraft:use_item_on	0x42	open		
-play	serverbound	minecraft:use_item	0x43	open		
+play	serverbound	minecraft:use_item_on	0x42	partial	tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Invalid hand disconnect, unchanged inventory and missing block acknowledgement
+play	serverbound	minecraft:use_item	0x43	partial	tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Invalid hand disconnect and unchanged inventory
 play	serverbound	minecraft:custom_click_action	0x44	checked	tests/blackbox/custom_click_wire_test.go#TestCustomClickActionParity	Identifier, length-prefixed optional NBT and size or depth limits
 play	clientbound	minecraft:bundle_delimiter	0x00	checked	tests/blackbox/bundle_test.go#TestPairingBundleParity	Entity pairing bundle boundaries and enclosed packet sequence
 play	clientbound	minecraft:add_entity	0x01	partial	tests/blackbox/bundle_test.go#TestPairingBundleParity,tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Pairing sequence and representative spawn identities
-play	clientbound	minecraft:animate	0x02	open		
+play	clientbound	minecraft:animate	0x02	partial	tests/blackbox/play_control_framing_wire_test.go#TestSwingAnimationWireParity	Exact entity ID and animation byte for isolated main-hand and offhand swings
 play	clientbound	minecraft:award_stats	0x03	open		
 play	clientbound	minecraft:block_changed_ack	0x04	open		
 play	clientbound	minecraft:block_destruction	0x05	open		

@@ -153,10 +153,34 @@ func (s *Server) disconnectKeepAlive(sess *Session, phase int32, reason componen
 
 // routeTeleportConfirm records the teleport id the client confirmed.
 func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if id, err := r.VarInt(); err == nil {
+	if id, ok := s.readPlayVarIntBody(sess, p, "ServerboundAcceptTeleportationPacket", 0); ok {
 		sess.teleportAck.Store(id)
 	}
+}
+
+// readPlayVarIntBody handles packets whose complete 776 body is a VarInt.
+// A positive enumSize restricts its value to the defined enum ordinals.
+func (s *Server) readPlayVarIntBody(sess *Session, p protocol.Packet, packetType string, enumSize int32) (int32, bool) {
+	r := protocol.NewPacketReader(p.Data)
+	value, err := r.VarInt()
+	if sess.ver.Protocol != ProtocolVersion {
+		return value, err == nil
+	}
+	if err != nil || (enumSize > 0 && (value < 0 || value >= enumSize)) {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return 0, false
+	}
+	if r.Remaining() != 0 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, r.Remaining())
+		return 0, false
+	}
+	return value, true
+}
+
+func (s *Server) disconnectPlayDecodeError(sess *Session, id int32, packetType string, extra int) {
+	packet, _ := officialName(PacketStatePlay, PacketDirServerbound, id)
+	detail := javaPacketDecodeDetail(PacketStatePlay, packet, packetType, extra)
+	s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Internal Exception: "+detail))
 }
 
 // routeChatCommand is the unsigned Chat Command (0x07).

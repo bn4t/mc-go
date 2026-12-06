@@ -21040,3 +21040,13 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestMovePlayerFramingParity` exercises the three body cases for each packet against both servers. The movement inventory rows record the framing fixtures and the existing numeric and movement checks.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 single-VarInt Play controls (2026-12-06)
+
+- **Measured:** Teleport acknowledgement, client command and arm swing each have one VarInt. The official server closed the connection after reporting incomplete values, trailing bytes or an undefined ordinal in either enum. It kept the connection open after unrelated teleport IDs, including negative IDs. Isolated main-hand and offhand swings produced Animate packets with values 0 and 3.
+- **Implemented:** Validate the complete body and enum domains before dispatching these three packets. Send the measured Play Disconnect details. Reuse the Play decoder error path for the movement size checks.
+- **Pinned:** `TestPlayControlFramingParity` checks incomplete values, trailing bytes, unrelated teleport IDs, valid enum ordinals and values outside the enums. `TestSwingAnimationWireParity` compares the complete animation body for each isolated hand. `TestGameRulesParity` passed for the command's game-rule request.
+
+The official server suppressed a rapid second swing in the initial two-swing probe. mc-go sent both animations. The wire inventory records repeat timing as partial. The existing `TestStatsParity` failed on both this slice and its baseline with different missing statistics rows. The statistics packet remains open in the inventory. Build and vet passed, along with all eight portable endpoint checks and the 26.2 live movement and teleport checks. The complete default Go suite passed on the preceding movement commit.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`).

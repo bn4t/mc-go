@@ -1172,9 +1172,8 @@ func (s *Server) respawnPlayer(sess *Session) {
 // handleClientStatus processes the client's Client Command packet.
 // Action 0 (perform respawn) revives a dead player.
 func (s *Server) handleClientStatus(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	action, err := r.VarInt()
-	if err != nil {
+	action, ok := s.readPlayVarIntBody(sess, p, "ServerboundClientCommandPacket", 3)
+	if !ok {
 		return
 	}
 	switch action {

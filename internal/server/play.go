@@ -303,7 +303,6 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 			size += 2 * 4
 		}
 		if extra := len(p.Data) - size; extra != 0 {
-			packet, _ := officialName(PacketStatePlay, PacketDirServerbound, p.ID)
 			class := "StatusOnly"
 			switch {
 			case hasPosition && hasRotation:
@@ -313,8 +312,7 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 			case hasRotation:
 				class = "Rot"
 			}
-			detail := javaPacketDecodeDetail(PacketStatePlay, packet, class, extra)
-			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Internal Exception: "+detail))
+			s.disconnectPlayDecodeError(sess, p.ID, class, extra)
 			return
 		}
 	}
