@@ -21681,3 +21681,9 @@ An unmodified client bundle with SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754
 ## Verification — post-cookie default Go suite (2026-12-06)
 
 The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...`. The Custom Report Details snapshot passed `go vet -p 1 ./...` and the tagged Blackbox test build.
+
+## Slice — 26.2 live Server Links (2026-12-06)
+
+- **Measured** identical native list bodies in Configuration `0x10` and Play `0x89` with a built-in Support link followed by the custom label `Docs🌎`. The body preserves list order, writes a type discriminator before each label, and uses modified UTF-8 for the NBT label and UTF-8 for the URLs.
+- **Implemented** `SetClientServerLinks` for both phases with built-in and custom link types, URL validation, and empty-list clearing. Transfer hosts and chat completions now also encode valid Java strings whose UTF-8 size exceeds 32,767 bytes while their UTF-16 length stays within the codec limit.
+- **Pinned** both full Server Links bodies, clearing, invalid inputs and the Finish boundary in `TestClientServerLinksWireParity`. The Configuration Server Links, tab-list, chat-completion and Configuration Transfer regressions passed, including 36,000-byte multibyte strings. The 256-packet inventory now has 95 checked, 156 partial and 5 open rows.

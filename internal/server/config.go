@@ -86,7 +86,7 @@ func (s *Server) sendConfigBrand(sess *Session) error {
 	return sess.write(sess.ids().ConfigPluginMessageCB, b.Bytes())
 }
 
-func parseBugReportLink(value string) string {
+func parseServerLink(value string) string {
 	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
 		strings.IndexFunc(value, unicode.IsSpace) >= 0 || javaStringLength(value) > protocol.MaxStringLen {
@@ -102,9 +102,8 @@ func (s *Server) sendConfigServerLinks(sess *Session) error {
 	var body protocol.Buffer
 	body.VarInt(1)
 	body.Bool(true) // built-in link type
-	body.VarInt(0)  // bug report
-	body.VarInt(int32(len(s.bugReportLink)))
-	body.Raw([]byte(s.bugReportLink))
+	body.VarInt(int32(ServerLinkBugReport))
+	writeJavaString(&body, s.bugReportLink)
 	return sess.write(sess.ids().ConfigServerLinks, body.Bytes())
 }
 

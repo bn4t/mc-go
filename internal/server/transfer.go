@@ -9,7 +9,7 @@ import (
 
 func transferBody(host string, port int32) []byte {
 	var body protocol.Buffer
-	body.String(host)
+	writeJavaString(&body, host)
 	body.VarInt(port)
 	return body.Bytes()
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"errors"
+	"io"
 	"unicode/utf8"
 
 	"mc-go/internal/nbt"
@@ -25,19 +26,23 @@ const (
 func (s *Server) SetClientTabList(name string, header, footer any) (bool, error) {
 	var body bytes.Buffer
 	for _, text := range []any{header, footer} {
-		switch text.(type) {
-		case string, map[string]any, nbt.List:
-			if err := nbt.WriteUnnamed(&body, text); err != nil {
-				return false, err
-			}
-		default:
-			return false, errors.New("invalid Java tab-list component")
+		if err := writeClientTextComponent(&body, text); err != nil {
+			return false, err
 		}
 	}
 	if body.Len() > protocol.MaxPacketLen-2 {
 		return false, protocol.ErrPacketTooLarge
 	}
 	return s.sendNamedPlayPacket776(name, LatestVersion().IDs.PlayTabList, body.Bytes()), nil
+}
+
+func writeClientTextComponent(w io.Writer, text any) error {
+	switch text.(type) {
+	case string, map[string]any, nbt.List:
+		return nbt.WriteUnnamed(w, text)
+	default:
+		return errors.New("invalid Java text component")
+	}
 }
 
 // UpdateClientChatCompletions updates the custom chat suggestions of a named
@@ -56,7 +61,7 @@ func (s *Server) UpdateClientChatCompletions(name string, action ChatCompletionA
 		if !utf8.ValidString(entry) || javaStringLength(entry) > protocol.MaxStringLen {
 			return false, errors.New("invalid Java chat completion")
 		}
-		body.String(entry)
+		writeJavaString(&body, entry)
 		if body.Len() > protocol.MaxPacketLen-2 {
 			return false, protocol.ErrPacketTooLarge
 		}

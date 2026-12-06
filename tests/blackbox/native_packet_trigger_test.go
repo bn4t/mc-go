@@ -102,6 +102,7 @@ class InvokePacket {
                                 case "report-details" -> reportDetails(vm, server, m.thread());
                                 case "transfer" -> transfer(vm, server, m.thread(), args[2], Integer.parseInt(args[3]));
                                 case "play-chat-ui" -> sendChatUI(vm, server, m.thread());
+                                case "play-links" -> sendPlayLinks(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -221,6 +222,35 @@ class InvokePacket {
             ObjectReference packet = completions.newInstance(thread, completionConstructor, List.of(mode, entries), flags);
             broadcastCommonPacket(vm, server, thread, packet);
         }
+    }
+
+    private static void sendPlayLinks(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType classType = (ClassType) vm.classesByName("java.lang.Class").getFirst();
+        Method loadClass = classType.concreteMethodByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+        Value typeName = vm.mirrorOf("net.minecraft.server.ServerLinks$KnownLinkType");
+        ClassObjectReference knownClass = (ClassObjectReference) classType.invokeMethod(thread, loadClass, List.of(typeName, vm.mirrorOf(true), server.referenceType().classLoader()), flags);
+        ClassType known = (ClassType) knownClass.reflectedType();
+        Value support = known.getValue(known.fieldByName("SUPPORT"));
+        InterfaceType components = (InterfaceType) vm.classesByName("net.minecraft.network.chat.Component").getFirst();
+        Method literal = components.methodsByName("literal", "(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;").getFirst();
+        Value label = components.invokeMethod(thread, literal, List.of(vm.mirrorOf("Docs🌎")), flags);
+        ClassType either = (ClassType) vm.classesByName("com.mojang.datafixers.util.Either").getFirst();
+        Method left = either.concreteMethodByName("left", "(Ljava/lang/Object;)Lcom/mojang/datafixers/util/Either;");
+        Method right = either.concreteMethodByName("right", "(Ljava/lang/Object;)Lcom/mojang/datafixers/util/Either;");
+        Value supportType = either.invokeMethod(thread, left, List.of(support), flags);
+        Value customType = either.invokeMethod(thread, right, List.of(label), flags);
+        ClassType entry = (ClassType) vm.classesByName("net.minecraft.server.ServerLinks$UntrustedEntry").getFirst();
+        Method createEntry = entry.concreteMethodByName("<init>", "(Lcom/mojang/datafixers/util/Either;Ljava/lang/String;)V");
+        Value first = entry.newInstance(thread, createEntry, List.of(supportType, vm.mirrorOf("https://example.invalid/help")), flags);
+        Value second = entry.newInstance(thread, createEntry, List.of(customType, vm.mirrorOf("https://example.invalid/docs")), flags);
+        InterfaceType listType = (InterfaceType) vm.classesByName("java.util.List").getFirst();
+        Method of = listType.methodsByName("of", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;").getFirst();
+        Value entries = listType.invokeMethod(thread, of, List.of(first, second), flags);
+        ClassType links = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundServerLinksPacket").getFirst();
+        Method constructor = links.concreteMethodByName("<init>", "(Ljava/util/List;)V");
+        ObjectReference packet = links.newInstance(thread, constructor, List.of(entries), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
     }
 
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {

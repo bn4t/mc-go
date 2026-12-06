@@ -3,10 +3,12 @@ package blackbox
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -56,6 +58,13 @@ func TestClientChatUIWireParity(t *testing.T) {
 				}
 				assertPacket(ids.PlayTabList, []byte{8, 0, 0, 8, 0, 0})
 				assertPacket(ids.PlayCustomChatCompletions, []byte{2, 0})
+
+				long := strings.Repeat("界", 12000)
+				if sent, err := host.UpdateClientChatCompletions(name, server.ChatCompletionsSet, []string{long}); err != nil || !sent {
+					t.Fatalf("queue multibyte completion: queued=%t, err=%v", sent, err)
+				}
+				want := append([]byte{2, 1}, protocol.AppendVarInt(nil, int32(len(long)))...)
+				assertPacket(ids.PlayCustomChatCompletions, append(want, long...))
 			}
 			capturePlayCommand(t, peer, "list")
 		})

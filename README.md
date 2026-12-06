@@ -395,6 +395,8 @@ during configuration. The server uses the client's locale, then `en_us`,
 then the first available file in filename order.
 Set `bug-report-link` to an HTTP or HTTPS URL to include a bug-report entry
 in the client's Server Links menu.
+`SetClientServerLinks` replaces that menu for a named 26.2 client in initial
+Configuration or Play, with built-in link types or custom text labels.
 Set `hide-online-players=true` to omit the player sample while keeping the
 online count and capacity in the server-list response.
 In a visible sample, players who disable Allow Server Listings appear as

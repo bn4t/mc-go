@@ -2,9 +2,11 @@ package blackbox
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -39,6 +41,18 @@ func TestConfigurationTransferWireParity(t *testing.T) {
 			p := waitForWirePacket(t, reader, server.IDConfigTransfer)
 			if !bytes.Equal(p.Data, want) {
 				t.Fatalf("Configuration Transfer body %x, want %x", p.Data, want)
+			}
+			if target.name == "mc-go" {
+				long := strings.Repeat("界", 12000)
+				if sent, err := host.TransferClient(name, long, port); err != nil || !sent {
+					t.Fatalf("queue multibyte Transfer host: queued=%t, err=%v", sent, err)
+				}
+				p := waitForWirePacket(t, reader, server.IDConfigTransfer)
+				want := append(protocol.AppendVarInt(nil, int32(len(long))), long...)
+				want = protocol.AppendVarInt(want, port)
+				if !bytes.Equal(p.Data, want) {
+					t.Fatalf("multibyte Transfer body is %d bytes, want %d", len(p.Data), len(want))
+				}
 			}
 			sendKnownPacks(t, writer, "26.2")
 			receiveFinishConfiguration(t, reader)

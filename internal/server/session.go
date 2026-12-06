@@ -801,6 +801,12 @@ func readJavaString(r *protocol.PacketReader, maxUnits int32) (string, error) {
 	return text, nil
 }
 
+// writeJavaString writes UTF-8 after the caller checks the Java UTF-16 limit.
+func writeJavaString(b *protocol.Buffer, text string) {
+	b.VarInt(int32(len(text)))
+	b.Raw([]byte(text))
+}
+
 func javaPacketDecodeDetail(state, name, packetType string, extra int) string {
 	const decoder = "io.netty.handler.codec.DecoderException: "
 	packet := "serverbound/minecraft:" + name
