@@ -21756,3 +21756,8 @@ The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 ## Verification — 26.2 combat lifecycle packet bodies (2026-12-06)
 
 The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWireParity` and `TestCombatDeathWireParity`. The captures prove the empty victim-only Combat Enter body, the elapsed-tick Combat End VarInt on timeout and death, and the Combat Kill entity ID and NBT component with death messages enabled and disabled. They also prove the ordering of the three packets on a lethal hit. The inventory now marks the three combat lifecycle packets as checked.
+
+## Slice — 26.2 health and experience packet bodies (2026-12-06)
+
+- **Measured** exact official progress, level and total experience fields after adding or setting points and setting levels. The health capture carried health 17, food 20 and the separately changed saturation 9.
+- **Pinned** the exact bodies with `TestPlayerVitalsWireParity` against both servers. Existing furnace, death and respawn evidence remains linked. The inventory now has 118 checked and 138 partial rows.
