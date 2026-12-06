@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -94,27 +95,24 @@ func parseWireGameRule(key, current, input string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	switch key {
-	case "minecraft:fire_spread_radius_around_player":
-		if n < -1 {
-			return "", false
-		}
-	case "minecraft:max_block_modifications":
-		if n < 1 {
-			return "", false
-		}
-	case "minecraft:max_snow_accumulation_height":
-		if n < 0 || n > 8 {
-			return "", false
-		}
-	case "minecraft:max_minecart_speed":
-		if n < 1 || n > 1000 {
-			return "", false
-		}
-	default:
-		if n < 0 {
-			return "", false
-		}
+	minimum, maximum := gameRuleIntegerBounds(key)
+	if n < int64(minimum) || n > int64(maximum) {
+		return "", false
 	}
 	return strconv.FormatInt(n, 10), true
+}
+
+func gameRuleIntegerBounds(key string) (minimum, maximum int32) {
+	switch key {
+	case "minecraft:fire_spread_radius_around_player":
+		return -1, math.MaxInt32
+	case "minecraft:max_block_modifications":
+		return 1, math.MaxInt32
+	case "minecraft:max_snow_accumulation_height":
+		return 0, 8
+	case "minecraft:max_minecart_speed":
+		return 1, 1000
+	default:
+		return 0, math.MaxInt32
+	}
 }

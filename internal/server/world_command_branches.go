@@ -1,12 +1,21 @@
 package server
 
-import "mc-go/internal/protocol"
+import (
+	"maps"
+	"math"
+	"slices"
+	"strings"
+
+	"mc-go/internal/protocol"
+)
 
 func worldCommandBranches(name string) (byte, []commandBranch) {
 	restricted := byte(cmdNodeLiteral | cmdNodeRestricted)
 	literal := byte(cmdNodeLiteral | cmdNodeExecutable)
 	arg := byte(cmdNodeArgument | cmdNodeExecutable)
 	switch name {
+	case "gamerule":
+		return restricted, gameRuleCommandBranches()
 	case "locate":
 		locate := func(name, parser, key string) commandBranch {
 			var registry protocol.Buffer
@@ -83,6 +92,29 @@ func worldCommandBranches(name string) (byte, []commandBranch) {
 		return restricted, worldBorderCommandBranches()
 	}
 	return 0, nil
+}
+
+func gameRuleCommandBranches() []commandBranch {
+	rules := defaultGameRules()
+	branches := make([]commandBranch, 0, 2*len(rules))
+	for _, key := range slices.Sorted(maps.Keys(rules)) {
+		value := commandBranch{flags: cmdNodeArgument | cmdNodeExecutable, name: "value", parser: "brigadier:bool"}
+		if rules[key] != "true" && rules[key] != "false" {
+			minimum, maximum := gameRuleIntegerBounds(key)
+			value = integerArgumentWithMinimum("value", minimum)
+			if maximum != math.MaxInt32 {
+				var bounds protocol.Buffer
+				bounds.Byte(3)
+				bounds.Int(minimum)
+				bounds.Int(maximum)
+				value.properties = bounds.Bytes()
+			}
+		}
+		for _, name := range []string{strings.TrimPrefix(key, "minecraft:"), key} {
+			branches = append(branches, commandBranch{flags: cmdNodeLiteral | cmdNodeExecutable, name: name, children: []commandBranch{value}})
+		}
+	}
+	return branches
 }
 
 func timeArgument(flags byte, name string, minimum int32, children ...commandBranch) commandBranch {

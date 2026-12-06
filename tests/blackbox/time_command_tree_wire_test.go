@@ -111,7 +111,7 @@ func TestOperatorCommandTreesWireParity(t *testing.T) {
 			var roots []int32
 			for _, name := range []string{
 				"advancement", "attribute", "ban", "ban-ip", "banlist", "bossbar", "clear", "defaultgamemode", "deop", "dialog",
-				"difficulty", "effect", "enchant", "experience", "gamemode", "give", "jfr", "kick", "kill", "locate", "op", "pardon", "pardon-ip", "perf", "playsound",
+				"difficulty", "effect", "enchant", "experience", "gamemode", "gamerule", "give", "jfr", "kick", "kill", "locate", "op", "pardon", "pardon-ip", "perf", "playsound",
 				"recipe", "save-all", "save-off", "save-on", "scoreboard", "seed", "setblock", "setidletimeout", "setworldspawn", "spawnpoint",
 				"spectate", "stop", "stopsound", "summon", "swing", "tag", "team", "teleport", "tick", "title", "tp", "transfer",
 				"weather", "whitelist", "worldborder", "xp",
@@ -119,6 +119,14 @@ func TestOperatorCommandTreesWireParity(t *testing.T) {
 				i, ok := indexes[name]
 				if !ok {
 					t.Fatalf("%s missed operator command %s", addr, name)
+				}
+				if name == "gamerule" {
+					// Vanilla enumerates rules from an identity-keyed hash map.
+					children := nodes[i].children
+					if len(children) != 116 {
+						t.Fatalf("%s gamerule has %d branches, want 116", addr, len(children))
+					}
+					sort.Slice(children, func(i, j int) bool { return nodes[children[i]].name < nodes[children[j]].name })
 				}
 				roots = append(roots, i)
 			}

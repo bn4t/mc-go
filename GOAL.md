@@ -22245,3 +22245,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** all Forget Level Chunk packets arriving after the new center and before the first destination batch for the cold teleport, one-column move and far negative teleport. The prior mc-go order started the batch before retirement.
 - **Implemented** protocol 776 retirement and pending-queue pruning before opening the new batch. An out-of-window column that was queued but never sent is dropped without receiving a Forget Level Chunk packet.
 - **Pinned** the exact packed position framing, complete retired sets and batch order in the live movement comparisons. The Go frozen handoff verifies that the stale pending column is never sent. Frozen batch pacing, repeated acknowledgements, cross-dimension retargeting, the far-forget replay and the live observer progress and light check passed.
+
+## Slice — typed game-rule commands and integer bounds (2026-12-06)
+
+- **Measured** the official server advertising both spellings of 58 rules with typed values. Fire spread radius accepts -1, snow accumulation accepts 0 through 8, and maximum block modifications starts at 1. The official reply normalizes an accepted `08` to `8`.
+- **Implemented** all 116 literal branches and reused the integer bounds across command encoding, command execution and the Play settings packet. The branch comparison sorts the rule literals by name because the official server enumerates an identity-keyed map.
+- **Pinned** the bounds, normalized reply and retained values in `TestGameRuleIntegerBoundsWireParity`. The complete ordinary command graph and 52 operator roots or redirects passed their differential comparisons.
