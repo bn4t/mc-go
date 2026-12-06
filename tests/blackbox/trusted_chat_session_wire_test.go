@@ -20,21 +20,22 @@ import (
 	"mc-go/internal/server"
 )
 
-func TestTrustedChatSessionParity(t *testing.T) {
-	generate := func() (*rsa.PrivateKey, []byte) {
-		t.Helper()
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			t.Fatal(err)
-		}
-		der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return key, der
+func generateChatTestKey(t *testing.T) (*rsa.PrivateKey, []byte) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
 	}
-	signer, rootDER := generate()
-	_, playerDER := generate()
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, der
+}
+
+func requireChatCertificateService(t *testing.T) (targets, *rsa.PrivateKey) {
+	t.Helper()
+	signer, rootDER := generateChatTestKey(t)
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/publickeys" {
 			http.NotFound(w, r)
@@ -46,53 +47,60 @@ func TestTrustedChatSessionParity(t *testing.T) {
 			"playerCertificateKeys": []any{map[string]any{"publicKey": rootDER}},
 		})
 	}))
-	defer service.Close()
+	t.Cleanup(service.Close)
 	t.Setenv("JAVA_TOOL_OPTIONS", "-Dminecraft.api.session.host="+service.URL+
 		" -Dminecraft.api.services.host="+service.URL+" -Dminecraft.api.profiles.host="+service.URL)
 	targets := requireBlackboxCfg(t, nil, func(s *server.Server) {
 		s.ProfileKeySetURL = service.URL + "/publickeys"
 	})
-	defer targets.cleanup()
+	t.Cleanup(targets.cleanup)
+	return targets, signer
+}
 
-	certify := func(t *testing.T, session, uuid [16]byte, expires int64) []byte {
-		t.Helper()
-		var signed protocol.Buffer
-		signed.UUID(uuid)
-		signed.Long(expires)
-		signed.Raw(playerDER)
-		digest := sha1.Sum(signed.Bytes())
-		signature, err := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA1, digest[:])
-		if err != nil {
-			t.Fatal(err)
-		}
-		var body protocol.Buffer
-		body.UUID(session)
-		body.Long(expires)
-		body.VarInt(int32(len(playerDER)))
-		body.Raw(playerDER)
-		body.VarInt(int32(len(signature)))
-		body.Raw(signature)
-		return body.Bytes()
+func certifyChatTestKey(t *testing.T, signer *rsa.PrivateKey, playerDER []byte, session, uuid [16]byte, expires int64) []byte {
+	t.Helper()
+	var signed protocol.Buffer
+	signed.UUID(uuid)
+	signed.Long(expires)
+	signed.Raw(playerDER)
+	digest := sha1.Sum(signed.Bytes())
+	signature, err := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA1, digest[:])
+	if err != nil {
+		t.Fatal(err)
 	}
+	var body protocol.Buffer
+	body.UUID(session)
+	body.Long(expires)
+	body.VarInt(int32(len(playerDER)))
+	body.Raw(playerDER)
+	body.VarInt(int32(len(signature)))
+	body.Raw(signature)
+	return body.Bytes()
+}
+
+func openChatTestPeer(t *testing.T, addr, name string) *conformance.PlayClient {
+	t.Helper()
+	peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
+		Endpoint: addr, Protocol: server.ProtocolVersion, Username: name, Timeout: 15 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = peer.Close() })
+	return peer
+}
+
+func TestTrustedChatSessionParity(t *testing.T) {
+	targets, signer := requireChatCertificateService(t)
+	_, playerDER := generateChatTestKey(t)
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
-			open := func(name string) *conformance.PlayClient {
-				t.Helper()
-				peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
-					Endpoint: target.addr, Protocol: server.ProtocolVersion, Username: name, Timeout: 15 * time.Second,
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = peer.Close() })
-				return peer
-			}
 			const senderName = "ProfileProbe"
-			sender := open(senderName)
-			watcher := open("ProfileWatcher")
+			sender := openChatTestPeer(t, target.addr, senderName)
+			watcher := openChatTestPeer(t, target.addr, "ProfileWatcher")
 			expires := time.Now().Add(time.Hour).UnixMilli()
 			senderID := server.OfflineUUID(senderName)
-			signed := certify(t, [16]byte{2}, senderID, expires)
+			signed := certifyChatTestKey(t, signer, playerDER, [16]byte{2}, senderID, expires)
 			sendChatWirePacket(t, sender, server.IDPlayChatSessionUpdateSB, signed)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
@@ -113,13 +121,13 @@ func TestTrustedChatSessionParity(t *testing.T) {
 					t.Fatalf("Initialize Chat = %x", p.Data)
 				}
 			}
-			late := open("LateProfileWatch")
+			late := openChatTestPeer(t, target.addr, "LateProfileWatch")
 			if !slices.ContainsFunc(late.InitialPackets(), func(p conformance.Packet) bool {
 				return p.ID == server.IDPlayPlayerInfoUpdate && bytes.Contains(p.Data, signed)
 			}) {
 				t.Fatal("late joiner missed the verified chat session")
 			}
-			wrong := open("WrongProfile")
+			wrong := openChatTestPeer(t, target.addr, "WrongProfile")
 			rejectCtx, cancelReject := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancelReject()
 			sendChatWirePacket(t, wrong, server.IDPlayChatSessionUpdateSB, signed)
@@ -128,7 +136,7 @@ func TestTrustedChatSessionParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertChatDisconnect(t, rejectCtx, wrong, reply, "multiplayer.disconnect.invalid_public_key_signature")
-			older := certify(t, [16]byte{3}, senderID, expires-1000)
+			older := certifyChatTestKey(t, signer, playerDER, [16]byte{3}, senderID, expires-1000)
 			sendChatWirePacket(t, sender, server.IDPlayChatSessionUpdateSB, older)
 			reply, err = sender.WaitPacket(rejectCtx, func(p conformance.Packet) bool { return p.ID == server.IDPlayDisconnect })
 			if err != nil {

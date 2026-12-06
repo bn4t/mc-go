@@ -224,6 +224,10 @@ func testOnlineModeLogin(t *testing.T, negative bool) {
 	if err != nil || join.ID != IDPlayJoinGame {
 		t.Fatalf("want encrypted Play Login, got %#x, %v", join.ID, err)
 	}
+	// The final two 776 fields are Online Mode and Enforce Secure Chat.
+	if len(join.Data) < 2 || join.Data[len(join.Data)-2] != 1 {
+		t.Fatal("Play Login did not advertise the encrypted session as online mode")
+	}
 	if err := pw.WritePacket(IDPlayPlayerLoadedSB, nil); err != nil {
 		t.Fatal(err)
 	}

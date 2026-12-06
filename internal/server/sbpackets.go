@@ -34,6 +34,7 @@ type chatSessionKey struct {
 	ExpiresAt int64
 	PublicKey []byte
 	Signature []byte
+	rsaKey    *rsa.PublicKey
 }
 
 // opLevel reports this session's permission level. Vanilla levels:
@@ -344,8 +345,7 @@ func (s *Server) handlePong(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleChatAck validates a standalone offset for a session with no
-// outstanding signed chat messages.
+// handleChatAck advances the receiver's standalone acknowledgement offset.
 func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	offset, err := r.VarInt()
@@ -359,7 +359,7 @@ func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Acknowledgement"))
 		return
 	}
-	if offset != 0 {
+	if !sess.chatDelivery.advance(offset) {
 		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 	}
 }
@@ -386,6 +386,7 @@ func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
 		return chatSessionKey{}, false
 	}
 	keyLimit, signatureLimit := int32(r.Remaining()), int32(r.Remaining())
+	var rsaKey *rsa.PublicKey
 	if latest {
 		keyLimit, signatureLimit = 512, 4096
 	}
@@ -407,9 +408,10 @@ func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
 		if err != nil {
 			return chatSessionKey{}, false
 		}
+		rsaKey = key
 	}
 	return chatSessionKey{
-		UUID: id, ExpiresAt: expires, PublicKey: pub, Signature: sig,
+		UUID: id, ExpiresAt: expires, PublicKey: pub, Signature: sig, rsaKey: rsaKey,
 	}, true
 }
 

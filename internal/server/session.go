@@ -487,9 +487,10 @@ type Session struct {
 	// lastAdvTab mirrors PlayerAdvancements.lastSelectedTab: the root
 	// tab the client last opened (empty = none selected).
 	lastAdvTab string
-	// chatSession is the client's signed-chat session key, from the
-	// Player Session packet; nil until the client publishes one.
-	chatSession *chatSessionKey
+	// Chat verification and delivery state are owned by the simulation.
+	chatSession  *chatSessionKey
+	signedChat   signedChatChain
+	chatDelivery chatDeliveryState
 	// lastChatAck records the legacy profile's last reported acknowledgement offset.
 	lastChatAck atomic.Int32
 	// customBrand is the client's reported brand, from the

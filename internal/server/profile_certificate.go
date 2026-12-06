@@ -135,6 +135,7 @@ func (s *Server) applyVerifiedChatSession(sess *Session, offered *chatSessionKey
 	for _, serviceKey := range keys {
 		if rsa.VerifyPKCS1v15(serviceKey, crypto.SHA1, digest[:], offered.Signature) == nil {
 			sess.chatSession = offered
+			sess.signedChat = signedChatChain{}
 			s.broadcastPlayerInfoChat(sess)
 			return
 		}

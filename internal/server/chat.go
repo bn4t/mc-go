@@ -42,13 +42,15 @@ func illegalChatText(text string) bool {
 func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	text, err := r.String()
+	var signed *signedPlayerMessage
 	if sess.ver.Protocol == ProtocolVersion {
-		ack, ackErr := readChatMessageAcknowledgement(r)
+		msg, ack, ackErr := readChatMessageBody(r)
 		if err != nil || len(text) > 3*256 || javaStringLength(text) > 256 || ackErr != nil {
 			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Message"))
 			return
 		}
-		if !ack.validWithoutSignatures() {
+		seen, ok := sess.chatDelivery.acknowledge(ack)
+		if !ok {
 			s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 			return
 		}
@@ -60,6 +62,14 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.options", color: "red"})
 			return
 		}
+		if sess.chatSession != nil {
+			msg.lastSeen = seen
+			if reason := sess.signedChat.verify(sess.getUUID(), sess.chatSession, text, &msg); reason != "" {
+				s.sendSystemChatComponent(sess, component{translate: reason, color: "red"})
+				return
+			}
+			signed = &msg
+		}
 	} else {
 		if err != nil {
 			return
@@ -68,7 +78,7 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 			text = text[:256]
 		}
 	}
-	s.handleChatText(sess, text, false)
+	s.handleChatText(sess, text, false, signed)
 }
 
 type chatAcknowledgement struct {
@@ -77,27 +87,29 @@ type chatAcknowledgement struct {
 	checksum byte
 }
 
-// mc-go sends no signed chat messages, so each slot in the recipient's
-// last-seen window is empty. Zero bypasses the checksum check, and one is
-// the checksum of an empty window.
-func (ack chatAcknowledgement) validWithoutSignatures() bool {
-	return ack.offset == 0 && ack.bits == [3]byte{} && ack.checksum <= 1
-}
-
-func readChatMessageAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, error) {
-	if _, err := r.Read(16); err != nil { // timestamp and salt
-		return chatAcknowledgement{}, err
+func readChatMessageBody(r *protocol.PacketReader) (signedPlayerMessage, chatAcknowledgement, error) {
+	var msg signedPlayerMessage
+	var err error
+	if msg.stamp, err = r.Long(); err != nil {
+		return msg, chatAcknowledgement{}, err
+	}
+	if msg.salt, err = r.Long(); err != nil {
+		return msg, chatAcknowledgement{}, err
 	}
 	hasSignature, err := r.Byte()
 	if err != nil {
-		return chatAcknowledgement{}, err
+		return msg, chatAcknowledgement{}, err
 	}
 	if hasSignature != 0 {
-		if _, err := r.Read(256); err != nil {
-			return chatAcknowledgement{}, err
+		raw, err := r.Read(len(chatSignature{}))
+		if err != nil {
+			return msg, chatAcknowledgement{}, err
 		}
+		sig := chatSignature(raw)
+		msg.signature = &sig
 	}
-	return readChatAcknowledgement(r)
+	ack, err := readChatAcknowledgement(r)
+	return msg, ack, err
 }
 
 func readChatAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, error) {
@@ -148,7 +160,7 @@ func readSignedChatCommand(r *protocol.PacketReader) (string, chatAcknowledgemen
 	return text, ack, err
 }
 
-func (s *Server) handleChatText(sess *Session, text string, command bool) {
+func (s *Server) handleChatText(sess *Session, text string, command bool, signed *signedPlayerMessage) {
 	legacyChat := sess.ver.Protocol != ProtocolVersion
 	if text == "" && (command || legacyChat) {
 		return
@@ -158,7 +170,7 @@ func (s *Server) handleChatText(sess *Session, text string, command bool) {
 		s.bus.Publish(event.TopicChat, ChatMessage{Name: name, Text: text, Command: command})
 	}
 	if !command && (!legacyChat || !strings.HasPrefix(text, "/")) {
-		s.broadcastPlayerChat(sess, text)
+		s.broadcastPlayerChat(sess, text, signed)
 		return
 	}
 	// Preserve the input for vanilla's parse-error context and cursor.
@@ -182,19 +194,15 @@ func (s *Server) handleChatText(sess *Session, text string, command bool) {
 	}
 }
 
-// broadcastPlayerChat relays one player's chat message with the vanilla
-// Player Chat Message packet: text without a signature, the chat
-// type from the synced registry, and per-sender/global ordering
-// indices. Fallback is System Chat when the chat_type registry is not
-// available.
-func (s *Server) broadcastPlayerChat(sender *Session, text string) {
+// broadcastPlayerChat relays chat with recipient-specific signature references.
+func (s *Server) broadcastPlayerChat(sender *Session, text string, signed *signedPlayerMessage) {
 	chatType := registryEntryID("minecraft:chat_type", "minecraft:chat")
 	if chatType < 0 {
 		s.broadcastSystemChat("<" + sender.getName() + "> " + text)
 		return
 	}
 	legacyIndex := sender.chatIndex.Add(1) - 1
-	stamp := time.Now().UnixMilli()
+	unsignedStamp := time.Now().UnixMilli()
 	senderName := s.teamFormattedName(sender).content()
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
@@ -217,14 +225,26 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 		b.UUID(sender.getUUID())
 		if legacyChat {
 			b.VarInt(legacyIndex)
+		} else if signed != nil {
+			b.VarInt(signed.index)
 		} else {
 			b.VarInt(0) // unsigned messages have no advancing signature link
 		}
-		b.Bool(false) // no message signature
+		useSignature := signed != nil && !legacyChat
+		b.Bool(useSignature)
+		if useSignature {
+			b.Raw(signed.signature[:])
+		}
 		b.String(text)
-		b.Long(stamp)
-		b.Long(0)   // salt
-		b.VarInt(0) // previous messages
+		if useSignature {
+			b.Long(signed.stamp)
+			b.Long(signed.salt)
+			sess.chatDelivery.writeLastSeen(&b, signed.lastSeen)
+		} else {
+			b.Long(unsignedStamp)
+			b.Long(0)
+			b.VarInt(0)
+		}
 		b.Bool(legacyChat)
 		if legacyChat {
 			b.Raw(textComponentContent(text))
@@ -237,7 +257,11 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 			b.Raw(senderName)
 		}
 		b.Bool(false) // no target name
-		_ = sess.write(sess.ids().PlayPlayerChat, b.Bytes())
+		if err := sess.write(sess.ids().PlayPlayerChat, b.Bytes()); err == nil && useSignature {
+			if !sess.chatDelivery.record(signed) {
+				s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.too_many_pending_chats"))
+			}
+		}
 		return true
 	})
 }

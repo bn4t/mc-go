@@ -117,6 +117,8 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		sess.chatGlobal.Store(0)
 		sess.chatIndex.Store(0)
 		sess.chatSession = nil
+		sess.signedChat = signedChatChain{}
+		sess.chatDelivery = chatDeliveryState{}
 		sess.teleportNext.Store(1)
 		heldSlot = sess.held.Load()
 		metadataHealth = sess.health
@@ -807,7 +809,7 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat,
-		SeaLevel: d.seaLevel,
+		SeaLevel: d.seaLevel, OnlineMode: s.OnlineMode,
 	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }

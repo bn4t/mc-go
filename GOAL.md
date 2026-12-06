@@ -20924,3 +20924,25 @@ Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a9419
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
 
 Forward measurement for signed Player Chat. The official server echoed the exact 256-byte RSA signature on a valid first message, with global and sender indices both zero and the original text, timestamp in milliseconds, salt, and empty last-seen list. A tampered second signature produced red System Chat with `chat.disabled.invalid_signature` and left the connection open. The signing input uses big-endian fixed-width values in this order: version Int 1, player UUID, session UUID, sender index Int, salt Long, timestamp in epoch seconds as Long, UTF-8 byte count Int, text bytes, last-seen count Int, then full last-seen signatures. The Go fixture signed these bytes with RSA PKCS#1 v1.5 and SHA-256.
+
+## Slice — 26.2 signed Player Chat (2026-12-06)
+
+- **Measured:** Two clients with trusted chat sessions exchanged signed messages through the official server. The sender index advanced independently of the recipient's global index. Replies used the recipient's signature cache for last-seen entries. A standalone acknowledgement advanced the window, and an invalid signature caused red System Chat followed by a chain-broken error on the next signed message.
+- **Implemented:** Verify ordinary signed Player Chat against the trusted session and its message chain. Relay the original signature, timestamp, and salt. Track each recipient's last-seen window, checksum, and cached signature references. Configuration reentry resets the Play delivery state. Signed command argument verification and relay remain open.
+- **Pinned:** `TestSignedPlayerChatRelayParity` passed for both servers, covering both players, cache references, and broken-chain feedback. Existing acknowledgement, chat framing, visibility, and trusted-session regressions passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its signed message and last-seen codecs.
+
+Forward measurement for signed command arguments. A signed `me` command uses the `action` argument name and relays that signed text in Player Chat. The next ordinary chat message used sender index 1 after the command consumed index 0. An unexpected argument name produced red `chat.disabled.invalid_command_signature` and left the connection open.
+
+## Slice — online-mode flag in 26.2 Play Login (2026-12-06)
+
+- **Measured:** The official server passes its authentication setting into Play Login. The unmodified client uses that flag to prepare its profile key pair. In a loopback-authenticated session, a false flag let the encrypted join succeed while the client sent unsigned chat.
+- **Implemented:** Set the 776 Play Login online-mode flag from the server's authentication setting.
+- **Pinned:** The encrypted login regression asserts the flag in the actual Play Login body for both signs of the session hash.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the client login listener.
+
+End-to-end client evidence. The unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) used a loopback session and certificate service, negotiated encrypted login, completed Configuration, and entered Play. A test-only server trace confirmed that the chat message `authenticated signed smoke` passed signature verification, and the client rendered the echoed message without an insecure-chat marker. The smoke fixture used generated keys and a local test identity. Live Mojang account verification remains open.
+
+The full `go test -timeout 12m ./...` run passed with signed Player Chat. It started before the final signature-cache equality check and Play Login flag change. The updated relay test, cache equality regression, encrypted login tests, build, vet, and portable conformance package tests passed afterward.

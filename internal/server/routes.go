@@ -164,7 +164,7 @@ func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	if sess.ver.Protocol != ProtocolVersion {
 		if text, err := r.String(); err == nil {
-			s.handleChatText(sess, text, true)
+			s.handleChatText(sess, text, true, nil)
 		}
 		return
 	}
@@ -177,7 +177,7 @@ func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 		return
 	}
-	s.handleChatText(sess, text, true)
+	s.handleChatText(sess, text, true, nil)
 }
 
 // routePlayerAction runs the survival action extras first (drop/swap)
@@ -208,7 +208,7 @@ func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Signed Chat Command"))
 		return
 	}
-	if !ack.validWithoutSignatures() {
+	if _, ok := sess.chatDelivery.acknowledge(ack); !ok {
 		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 		return
 	}
