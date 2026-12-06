@@ -21515,3 +21515,9 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 - **Measured** the archived native replay reaching `/data get` before receiving a picked stack. The revised capture observed the destination inventory slot and its new stack before querying the selected item.
 - **Implemented** a Play readiness gate, a decoded inventory update before each query, and exact chat markers for the command receipts.
 - **Pinned** all three original pick cases in `TestPickBlockInventoryParity` against both servers in 18 seconds. Creative creation, survival transfer of the 17-stack and selection past a named stack retained their expected counts and hotbar slots.
+
+## Slice — 26.2 player melee velocity delivery (2026-12-06)
+
+- **Measured** the victim receiving the expected velocity and then a zero-velocity frame on mc-go. The official 26.2 server sent one immediate melee velocity frame to the victim and cleared the pending hurt mark. Its attacker stream separately showed ordinary vertical tracking motion and no horizontal melee impulse. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the direct victim receipt for protocol 776 and cleared the tracker mark after composing velocity. The replay now confirms each teleport before reporting grounded movement and counts the victim's frames through the attack window.
+- **Pinned** the plain and sprint player and pig strikes in `TestKnockbackParity` against both servers. `TestDamageKnockbackParity`, `TestPlayerArmorKnockbackParity` and the focused Go tests for motion packets and canonical knockback resistance passed. Other motion sources remain partial.

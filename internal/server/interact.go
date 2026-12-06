@@ -1040,7 +1040,17 @@ func (s *Server) playerAttackKnockback(sess, target *Session, scale float32) {
 			s.endSprintKnockback(sess)
 		}
 	}
-	s.broadcastEntityMotion(target.dimName(), target.entityID.Load(), vx, vy, vz)
+	id := target.entityID.Load()
+	if target.ver.Protocol == ProtocolVersion {
+		// The victim receives the composed delta directly. Clear the
+		// pending tracker update so it cannot send the restored delta.
+		if entity, ok := s.entities.GetPtr(id); ok {
+			entity.HurtMarked = false
+		}
+		_ = target.write(target.ids().PlaySetEntityMotion, encodeEntityMotion(id, vx, vy, vz))
+		return
+	}
+	s.broadcastEntityMotion(target.dimName(), id, vx, vy, vz)
 }
 
 // endSprintKnockback performs vanilla's sprint-hit aftermath: the
@@ -1108,11 +1118,8 @@ func (s *Server) broadcastEntityMotion(dim string, eid int32, vx, vy, vz float64
 	s.broadcastEntityMotionExcept(dim, eid, nil, vx, vy, vz)
 }
 
-// broadcastEntityMotionExcept is broadcastEntityMotion skipping one
-// session — a player victim never receives its own hurt knockback:
-// vanilla's delta sync only reaches chunk trackers, and the victim's
-// client derives the lurch from the damage_event's source position
-// instead. Sending it anyway would double the shove on a real client.
+// broadcastEntityMotionExcept sends motion to the entity's trackers
+// and its own session, with an optional recipient exclusion.
 func (s *Server) broadcastEntityMotionExcept(dim string, eid int32, except *Session, vx, vy, vz float64) {
 	body := encodeEntityMotion(eid, vx, vy, vz)
 	s.sessions.Range(func(_, v any) bool {

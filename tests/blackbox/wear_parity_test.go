@@ -26,7 +26,9 @@ type wearObs struct {
 	// LpVec3) per entity; flags the last index-0 shared-flags
 	// metadata byte.
 	motions map[int32][3]float64
-	flags   map[int32]byte
+	// motionPackets is opt-in for tests that compare the complete sequence.
+	motionPackets map[int32][][3]float64
+	flags         map[int32]byte
 }
 
 // drainWear reads server traffic for d, keeping the session alive and
@@ -87,6 +89,9 @@ func drainWear(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Write
 				obs.motions = map[int32][3]float64{}
 			}
 			obs.motions[eid] = [3]float64{x, y, z}
+			if obs.motionPackets != nil {
+				obs.motionPackets[eid] = append(obs.motionPackets[eid], obs.motions[eid])
+			}
 		case server.IDPlayEntityMetadata:
 			r := protocol.NewPacketReader(p.Data)
 			eid, err := r.VarInt()

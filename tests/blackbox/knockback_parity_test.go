@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -12,10 +13,12 @@ import (
 // victim player's own set_entity_motion, the mob's as trackers see
 // it, and the attacker's shared-flags byte as the victim sees it.
 type kbPhase struct {
-	victimMotion [3]float64
-	mobMotion    [3]float64
-	attackerFlag byte
-	flagSeen     bool
+	victimMotion               [3]float64
+	victimMotionCount          int
+	attackerSawVictimKnockback bool
+	mobMotion                  [3]float64
+	attackerFlag               byte
+	flagSeen                   bool
 }
 
 // runKnockbackScenario scripts melee knockback on one target: a
@@ -54,8 +57,18 @@ func runKnockbackScenario(t *testing.T, addr, victim, attacker string) []kbPhase
 		}
 	}
 
-	sendCommand(t, pwv, "tp @s 6 -60 2 0 0")
-	sendCommand(t, pwa, "tp @s 4 -60 2 -90 0")
+	sendCommand(t, pwv, "tp @s 6.5 -60 2.5 0 0")
+	sendCommand(t, pwa, "tp @s 4.5 -60 2.5 -90 0")
+	spV2 := map[int32]int32{}
+	deadline := time.Now().Add(10 * time.Second)
+	wantA, wantV := [3]float64{4.5, -60, 2.5}, [3]float64{6.5, -60, 2.5}
+	for (posA != wantA || posV != wantV) && time.Now().Before(deadline) {
+		drainWear(t, cv, prv, pwv, &posV, 150*time.Millisecond, &obsV, spV2)
+		drainWear(t, ca, pra, pwa, &posA, 150*time.Millisecond, &obsA, nil)
+	}
+	if posA != wantA || posV != wantV {
+		t.Fatalf("%s: missing destination teleports: attacker %v, victim %v", addr, posA, posV)
+	}
 	// A real client acknowledges the teleport with a position packet;
 	// without one the server still thinks the player is airborne and
 	// knockback takes the airborne branch (halving y instead of the
@@ -72,7 +85,11 @@ func runKnockbackScenario(t *testing.T, addr, victim, attacker string) []kbPhase
 	}
 	movePos(pwv, 6.5, -60, 2.5)
 	movePos(pwa, 4.5, -60, 2.5)
-	spV2 := map[int32]int32{}
+	for _, pw := range []*protocol.Writer{pwv, pwa} {
+		if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	drainWear(t, cv, prv, pwv, &posV, 600*time.Millisecond, &obsV, spV2)
 	if eid := spV2[server.EntityTypePlayer]; eid != 0 {
 		attackerEID = eid
@@ -109,10 +126,18 @@ func runKnockbackScenario(t *testing.T, addr, victim, attacker string) []kbPhase
 			time.Sleep(150 * time.Millisecond)
 		}
 		attack(target)
-		poV, poA := wearObs{}, wearObs{}
+		poV := wearObs{motionPackets: make(map[int32][][3]float64)}
+		poA := wearObs{motionPackets: make(map[int32][][3]float64)}
 		drainWear(t, cv, prv, pwv, &posV, 800*time.Millisecond, &poV, nil)
 		drainWear(t, ca, pra, pwa, &posA, 400*time.Millisecond, &poA, nil)
-		ph := kbPhase{victimMotion: poV.motions[victimEID]}
+		attackerSawVictimKnockback := slices.ContainsFunc(poA.motionPackets[victimEID], func(motion [3]float64) bool {
+			return motion[0] != 0 || motion[2] != 0
+		})
+		ph := kbPhase{
+			victimMotion:               poV.motions[victimEID],
+			victimMotionCount:          len(poV.motionPackets[victimEID]),
+			attackerSawVictimKnockback: attackerSawVictimKnockback,
+		}
 		for eid, v := range poV.flags {
 			if attackerEIDs[eid] {
 				ph.attackerFlag, ph.flagSeen = v, true
@@ -162,9 +187,18 @@ func TestKnockbackParity(t *testing.T) {
 		t.Fatalf("phase count: vanilla %d mc-go %d", len(want), len(got))
 	}
 	names := []string{"plain-hit-player", "sprint-hit-player", "plain-hit-pig", "sprint-hit-pig"}
+	var noMotion [3]float64
 	for i := range want {
 		w, g := want[i], got[i]
 		if i < 2 {
+			if w.victimMotionCount != 1 || g.victimMotionCount != 1 || w.attackerSawVictimKnockback || g.attackerSawVictimKnockback {
+				t.Errorf("phase %s knockback recipients: vanilla victim=%d attacker=%v, mc-go victim=%d attacker=%v",
+					names[i], w.victimMotionCount, w.attackerSawVictimKnockback, g.victimMotionCount, g.attackerSawVictimKnockback)
+			}
+			if w.victimMotion == noMotion || g.victimMotion == noMotion {
+				t.Errorf("phase %s missing victim motion: vanilla %v mc-go %v", names[i], w.victimMotion, g.victimMotion)
+				continue
+			}
 			// Vanilla's victim keeps a small residual fall delta
 			// (~0.08) that mc-go's sessions never accumulate, so y is
 			// looser than xz: vanilla y lands near 0.36 where mc-go's
@@ -180,6 +214,10 @@ func TestKnockbackParity(t *testing.T) {
 				}
 			}
 		} else {
+			if w.mobMotion == noMotion || g.mobMotion == noMotion {
+				t.Errorf("phase %s missing mob motion: vanilla %v mc-go %v", names[i], w.mobMotion, g.mobMotion)
+				continue
+			}
 			// Mob deltas can drift a hair if the pig wandered before
 			// the swing landed; the sprint bonus is a ~0.3 step, so
 			// 0.05 tolerates drift without hiding the bonus.
