@@ -28,8 +28,8 @@ and remaining work are tracked in [GOAL.md](GOAL.md); a checked scenario does
 not establish complete vanilla behavior for its entire subsystem.
 
 The protocol 776 Commands packet carries all 90 stock command trees. Wire
-tests compare their argument graphs, redirects and visibility at each of the
-five operator levels with the official server. The
+tests compare their argument graphs, redirects and visibility at permission
+levels 0 through 4 with the official server. The
 [protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv)
 links conformance evidence for all 256 packet entries and records which
 payload cases each comparison exercises.

@@ -40,10 +40,9 @@ Use the official 26.2 server as the wire-level reference.
       Matching 26.2 core pack replies omit built-in registry NBT while custom
       entries and overrides remain inline. The official-server replay and the
       unmodified client also completed server-initiated reconfiguration.
-- [~] Play join burst: the unmodified client completes the initial terrain
-      exchange and subsequent movement, commands and menu actions. Individual
-      Play packet assertions and conditional exchanges are tracked in the wire
-      inventory.
+- [x] Play join and representative exchanges: the unmodified client completes
+      the initial terrain exchange, movement, commands, menu actions and a
+      Nether transfer. The wire inventory tracks conditional Play exchanges.
 - [~] Packet IDs and payload coverage: all 256 inventory rows match the
       official report and link wire evidence. The inventory records 150
       checked entries and 106 with partial coverage, all in Play. The admitted
@@ -22484,3 +22483,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 ## Verification — standalone 776 conformance on both servers (2026-12-06)
 
 - A standalone `mc-conformance` build from the `928bef3` archive passed all eight scenarios against both the corresponding mc-go executable and the official 26.2 server. The endpoints used compression threshold zero. The checks covered Status, Ping, offline identity, Configuration through Play, the initial chunk window and three rejection or recovery scenarios.
+
+## Verification — final protocol 776 goal checks (2026-12-06)
+
+- The final default Go suite verified 62 packages and ran all 17 test binaries successfully. The logs show an explicit pass for all 12 inventory references in the default suite. Vet and the blackbox-tagged build also passed. The archive of `928bef3` included the exact elder guardian fixture committed in `4cf7cf3`.
+- The unmodified 26.2 client repeated the stock-client scenario on the `4cf7cf3` archive. It joined after receiving 29 registry packets, rendered command and dialog replies, opened and closed chest windows 1 and 2 at content state 1, and entered the Nether. The trace recorded 98 chunk columns, 28 chunk-batch acknowledgments, 14 matching keepalive exchanges and two Player Loaded reports. No packet decode or handling errors appeared before the planned client stop.
