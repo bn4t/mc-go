@@ -22066,3 +22066,14 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server sending character profile feedback at close range when a creative operator requested include-data on another player. The profile matched the direct Fetch Profile output byte for byte and left the inventory alone. The ordinary pick and a survival operator received no profile.
 - **Implemented** the within-range creative operator path using the shared profile component.
 - **Pinned** the permission controls, untouched inventory and exact profile component in `TestPickAvatarProfileWireParity`. The entity pick and small Play-control framing comparisons passed alongside it.
+
+## Verification — stock client and packaged endpoint (2026-12-06)
+
+- **Verified** the unmodified 26.2 client on `11e22ee` at compression threshold zero. It answered the unknown Login Query with `00 00`, finished Configuration, loaded 49 columns, sent Player Loaded, opened and cleared an inline dialog, displayed List and Say, and answered three keep-alives. The captured client log had no packet decode errors.
+- **Verified** all eight portable protocol 776 scenarios against the packaged server from the same archive at compression threshold zero.
+
+## Slice — recipe highlights across reconnect (2026-12-06)
+
+- **Measured** the official server preserving a recipe's highlight on reconnect after an unknown display ID. Marking the known display seen cleared the highlight in the next full recipe book without sending an immediate delta.
+- **Implemented** persisted highlights for unseen recipes and associated Seen state with the recipe-book membership lock.
+- **Pinned** the exact Recipe Book Add bodies in `TestRecipeBookSeenWireParity`. Recipe Book Settings, the initial recipe burst, Entity Tag Query and the targeted Go recipe and persistence tests passed.

@@ -2370,6 +2370,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	// emits: every unlocked name, then the not-yet-shown subset.
 	recipes := nbt.List{Elem: nbt.TagString}
 	toShow := nbt.List{Elem: nbt.TagString}
+	sess.recipesMu.Lock()
 	names := make([]string, 0, len(sess.unlockedRecipes))
 	for idx := range sess.unlockedRecipes {
 		if idx >= 0 && idx < len(data.Recipes) {
@@ -2384,6 +2385,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 			toShow.Items = append(toShow.Items, full)
 		}
 	}
+	sess.recipesMu.Unlock()
 	m["recipeBook"] = map[string]any{
 		"recipes":       recipes,
 		"toBeDisplayed": toShow,

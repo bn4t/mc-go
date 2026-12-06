@@ -874,9 +874,8 @@ func (s *Server) sendRecipeBookSettingsFor(sess *Session) error {
 	return sess.write(sess.ids().PlayRecipeBookSet, b.Bytes())
 }
 
-// handleRecipeBookSeenRecipe marks a recipe as seen or unseen. The
-// client tracks the badge itself; the server only remembers the set so
-// a reconnect can replay it.
+// handleRecipeBookSeenRecipe dismisses the new-recipe highlight for the
+// display's parent recipe. The next book snapshot carries the new state.
 func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
@@ -898,7 +897,11 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 			seen = flag
 		}
 	}
-	sess.bookMu.Lock()
+	sess.recipesMu.Lock()
+	defer sess.recipesMu.Unlock()
+	if sess.ver.Protocol == ProtocolVersion && !sess.unlockedRecipes[index] {
+		return
+	}
 	if sess.seenRecipes == nil {
 		sess.seenRecipes = map[int32]bool{}
 	}
@@ -907,7 +910,6 @@ func (s *Server) handleRecipeBookSeenRecipe(sess *Session, p protocol.Packet) {
 	} else {
 		delete(sess.seenRecipes, id)
 	}
-	sess.bookMu.Unlock()
 }
 
 // handleRenameItem applies an anvil rename: the name becomes the open

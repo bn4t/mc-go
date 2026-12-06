@@ -211,22 +211,29 @@ func (s *Server) sendRecipeBookSettings(sess *Session) error {
 	return s.sendRecipeBookSettingsFor(sess)
 }
 
-// sendRecipeBookAdd syncs known recipes: empty with replace for a
-// fresh player, which is what the real server sends at this point in
-// the burst, or the returning player's persisted book — each entry
-// with flags 0 (known recipes carry no toast and no new badge).
+// sendRecipeBookAdd replaces the client book with the known recipes.
+// Returning players retain highlights for unseen recipes without replaying
+// their toasts.
 func (s *Server) sendRecipeBookAdd(sess *Session) error {
+	type bookEntry struct {
+		index int
+		flags byte
+	}
 	sess.recipesMu.Lock()
-	idxs := make([]int, 0, len(sess.unlockedRecipes))
+	book := make([]bookEntry, 0, len(sess.unlockedRecipes))
 	for idx := range sess.unlockedRecipes {
-		idxs = append(idxs, idx)
+		entry := bookEntry{index: idx}
+		if sess.ver.Protocol == ProtocolVersion && !sess.seenRecipes[int32(idx)] {
+			entry.flags = 2
+		}
+		book = append(book, entry)
 	}
 	sess.recipesMu.Unlock()
-	sort.Ints(idxs)
+	sort.Slice(book, func(i, j int) bool { return book[i].index < book[j].index })
 	var b, entries protocol.Buffer
 	n := 0
-	for _, idx := range idxs {
-		n += recipeEntryForSession(sess, &entries, idx, 0)
+	for _, entry := range book {
+		n += recipeEntryForSession(sess, &entries, entry.index, entry.flags)
 	}
 	b.VarInt(int32(n))
 	b.Raw(entries.Bytes())

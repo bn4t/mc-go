@@ -204,11 +204,11 @@ func snapshotPlayer(sess *Session) playerPersist {
 	for idx := range sess.unlockedRecipes {
 		p.UnlockedRecipes = append(p.UnlockedRecipes, data.Recipes[idx].ID)
 	}
-	sess.recipesMu.Unlock()
-	sess.bookMu.Lock()
 	for id := range sess.seenRecipes {
 		p.SeenRecipes = append(p.SeenRecipes, id)
 	}
+	sess.recipesMu.Unlock()
+	sess.bookMu.Lock()
 	p.BookOpen, p.BookFilter = sess.bookOpen, sess.bookFilter
 	sess.bookMu.Unlock()
 	sess.advMu.Lock()
@@ -496,14 +496,16 @@ func (s *Server) applySavedPlayer(sess *Session) {
 				sess.unlockedRecipes[idx] = true
 			}
 		}
-		sess.recipesMu.Unlock()
-		sess.bookMu.Lock()
 		if sess.seenRecipes == nil {
 			sess.seenRecipes = map[int32]bool{}
 		}
 		for _, id := range p.SeenRecipes {
-			sess.seenRecipes[id] = true
+			if sess.ver.Protocol != ProtocolVersion || sess.unlockedRecipes[int(id)] {
+				sess.seenRecipes[id] = true
+			}
 		}
+		sess.recipesMu.Unlock()
+		sess.bookMu.Lock()
 		sess.bookOpen, sess.bookFilter = p.BookOpen, p.BookFilter
 		sess.bookMu.Unlock()
 	}

@@ -104,6 +104,89 @@ func TestRecipeBookSettingsWireParity(t *testing.T) {
 	}
 }
 
+func TestRecipeBookSeenWireParity(t *testing.T) {
+	const name, observer = "RecipeSeenWire", "RecipeSeenWatch"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
+		dir := t.TempDir()
+		s.DataPath = filepath.Join(dir, "players.json")
+		s.WorldPath = filepath.Join(dir, "world.json")
+	})
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			watcher := openChatTestPeer(t, target.addr, observer)
+			peer := openChatTestPeer(t, target.addr, name)
+			readBook := func(client *conformance.PlayClient, replace bool) []byte {
+				t.Helper()
+				matches := func(p conformance.Packet) bool {
+					if p.ID != server.IDPlayRecipeBookAdd || len(p.Data) < 6 || !bytes.HasPrefix(p.Data, []byte{1, 0xbe, 2}) {
+						return false
+					}
+					return (p.Data[len(p.Data)-1] == 1) == replace
+				}
+				for _, p := range client.InitialPackets() {
+					if matches(p) {
+						return bytes.Clone(p.Data)
+					}
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				p, err := client.WaitPacket(ctx, matches)
+				if err != nil {
+					t.Fatalf("waiting for crafting table recipe with replace=%v: %v", replace, err)
+				}
+				return bytes.Clone(p.Data)
+			}
+			initial := readBook(peer, false)
+			if initial[len(initial)-2] != 2 {
+				t.Fatalf("fresh recipe flags %02x, want highlight flag 02", initial[len(initial)-2])
+			}
+			want := bytes.Clone(initial)
+			want[len(want)-1] = 1
+			var disconnected protocol.Buffer
+			disconnected.VarInt(1)
+			disconnected.UUID(server.OfflineUUID(name))
+			for _, step := range []struct {
+				display int32
+				flags   byte
+			}{
+				{1_000_000, 2},
+				{318, 0},
+			} {
+				var seen protocol.Buffer
+				seen.VarInt(step.display)
+				sendChatWirePacket(t, peer, server.IDPlayRecipeBookSeenRecipeSB, seen.Bytes())
+				var saved bool
+				for _, p := range capturePlayCommand(t, peer, "save-all flush", server.IDPlayRecipeBookAdd, server.IDPlayRecipeBookRemove) {
+					if p.ID == server.IDPlayRecipeBookAdd || p.ID == server.IDPlayRecipeBookRemove {
+						t.Fatalf("seen display %d sent recipe delta %#x with body %x", step.display, p.ID, p.Data)
+					}
+					saved = saved || p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.save.success"
+				}
+				if !saved {
+					t.Fatal("server did not confirm the player-data save")
+				}
+				if err := peer.Close(); err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				_, waitErr := watcher.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayPlayerInfoRemove && bytes.Equal(p.Data, disconnected.Bytes())
+				})
+				cancel()
+				if waitErr != nil {
+					t.Fatalf("waiting for closed player's removal: %v", waitErr)
+				}
+				peer = openChatTestPeer(t, target.addr, name)
+				want[len(want)-2] = step.flags
+				if got := readBook(peer, true); !bytes.Equal(got, want) {
+					t.Fatalf("recipe book after display %d: %x, want %x", step.display, got, want)
+				}
+			}
+		})
+	}
+}
+
 func initialBookSettings(t *testing.T, peer *conformance.PlayClient) []byte {
 	t.Helper()
 	for _, p := range peer.InitialPackets() {

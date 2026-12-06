@@ -83,10 +83,11 @@ type Session struct {
 	// Player position (play stage). Guarded by posMu; the read loop
 	// writes, tick/broadcast paths read.
 	teleportAck atomic.Int32 // last confirmed teleport id, -1 none
-	// unlockedRecipes holds the recipe-book keys the session has been
-	// given, keyed by data.Recipes index; guarded by recipesMu.
+	// Known and seen recipe-book keys are indexed by data.Recipes and
+	// guarded by recipesMu.
 	recipesMu       sync.Mutex
 	unlockedRecipes map[int]bool
+	seenRecipes     map[int32]bool
 	// trackedEnts is the session's seenBy set — entity ids currently
 	// paired, guarded by trackMu. lastTrackSect is the session's own
 	// last-evaluated 16-block section (vanilla's movedPlayers branch).
@@ -472,12 +473,10 @@ type Session struct {
 	// before the last change, or -1 until the first switch.
 	prevGameMode int32
 	// Recipe book UI toggles per vanilla RecipeBookType (crafting,
-	// furnace, blast furnace, smoker: open then filtering) and the set
-	// of recipes the player has seen, from the recipe book packets.
-	bookMu      sync.Mutex
-	bookOpen    [4]bool
-	bookFilter  [4]bool
-	seenRecipes map[int32]bool
+	// furnace, blast furnace, smoker: open then filtering).
+	bookMu     sync.Mutex
+	bookOpen   [4]bool
+	bookFilter [4]bool
 	// Pages and title written into book-and-quill stacks, keyed by
 	// inventory slot. The item model carries no components yet, so the
 	// book's contents live here until components land.
