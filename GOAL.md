@@ -21926,3 +21926,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the broad replay capturing the observer's setup chat marker in the first Team command group.
 - **Pinned** Play readiness for both participants, then required one shared readiness message and exact per-command chat markers. `TestTeamCommandParity` and `TestSignedTeamMessageAndAnnouncementParity` passed on both servers.
+
+## Slice — 26.2 dialog, experience, recipe and utility command trees (2026-12-06)
+
+- **Measured** the native Dialog, Experience, Recipe, Seed, Spectate, Stop Sound, Swing and Transfer subtrees. The `xp` node redirects to Experience. The Seed root is executable and has a restriction flag without child nodes.
+- **Implemented** the eight subtrees and alias with measured selectors, holder parser types, recipe registry key, numeric bounds and sound suggestion metadata.
+- **Pinned** these branches in `TestOperatorCommandTreesWireParity`. The complete nonoperator comparison, player vitals wire comparison and inventory validation also passed.

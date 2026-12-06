@@ -113,7 +113,7 @@ func (s *Server) sendCommands(sess *Session) error {
 		subtrees = make(map[string]commandRootEncoding)
 		for _, name := range names {
 			flags, branches := knownCommandBranches(name)
-			if len(branches) == 0 {
+			if flags == 0 {
 				continue
 			}
 			children, nodes, err := encodeCommandBranches(profile, nodeCount, branches)
@@ -142,6 +142,8 @@ func (s *Server) sendCommands(sess *Session) error {
 			redirect = roots["teammsg"]
 		case "tp":
 			redirect = roots["teleport"]
+		case "xp":
+			redirect = roots["experience"]
 		}
 		subtree, hasSubtree := subtrees[name]
 		switch {
@@ -158,7 +160,7 @@ func (s *Server) sendCommands(sess *Session) error {
 			b.VarInt(arguments[name])
 		case redirect != 0:
 			flags := byte(cmdNodeLiteral | cmdNodeRedirect)
-			if name == "tp" {
+			if name == "tp" || name == "xp" {
 				flags |= cmdNodeRestricted
 			}
 			b.Byte(flags)

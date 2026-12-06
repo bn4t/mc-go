@@ -28,6 +28,18 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 				}},
 			}},
 		}
+	case "dialog":
+		return restricted, []commandBranch{
+			{flags: cmdNodeLiteral, name: "show", children: []commandBranch{
+				{flags: cmdNodeArgument, name: "targets", parser: "minecraft:entity", properties: []byte{2},
+					children: []commandBranch{{flags: arg, name: "dialog", parser: "minecraft:dialog"}}},
+			}},
+			{flags: cmdNodeLiteral, name: "clear", children: []commandBranch{
+				{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{2}},
+			}},
+		}
+	case "experience":
+		return restricted, experienceCommandBranches()
 	case "give":
 		return restricted, []commandBranch{
 			{flags: cmdNodeArgument, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{
@@ -40,6 +52,29 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted | cmdNodeExecutable, []commandBranch{
 			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{0}},
 		}
+	case "recipe":
+		var registry protocol.Buffer
+		registry.String("minecraft:recipe")
+		targets := []commandBranch{
+			{flags: cmdNodeArgument, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{
+				{flags: arg, name: "recipe", parser: "minecraft:resource_key", properties: registry.Bytes()},
+				{flags: literal, name: "*"},
+			}},
+		}
+		return restricted, []commandBranch{
+			{flags: cmdNodeLiteral, name: "give", children: targets},
+			{flags: cmdNodeLiteral, name: "take", children: targets},
+		}
+	case "seed":
+		return restricted | cmdNodeExecutable, nil
+	case "spectate":
+		return restricted | cmdNodeExecutable, []commandBranch{
+			{flags: arg, name: "target", parser: "minecraft:entity", properties: []byte{1}, children: []commandBranch{
+				{flags: arg, name: "player", parser: "minecraft:entity", properties: []byte{3}},
+			}},
+		}
+	case "stopsound":
+		return restricted, stopSoundCommandBranches()
 	case "summon":
 		var registry protocol.Buffer
 		registry.String("minecraft:entity_type")
@@ -53,8 +88,62 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		}
 	case "teleport":
 		return restricted, teleportCommandBranches()
+	case "swing":
+		return restricted | cmdNodeExecutable, []commandBranch{
+			{flags: arg, name: "targets", parser: "minecraft:entity", properties: []byte{0}, children: []commandBranch{
+				{flags: literal, name: "mainhand"}, {flags: literal, name: "offhand"},
+			}},
+		}
+	case "transfer":
+		var ports protocol.Buffer
+		ports.Byte(3)
+		ports.Int(1)
+		ports.Int(65535)
+		return restricted, []commandBranch{
+			{flags: arg, name: "hostname", parser: "brigadier:string", properties: []byte{1}, children: []commandBranch{
+				{flags: arg, name: "port", parser: "brigadier:integer", properties: ports.Bytes(), children: []commandBranch{
+					{flags: arg, name: "players", parser: "minecraft:entity", properties: []byte{2}},
+				}},
+			}},
+		}
 	}
 	return worldCommandBranches(name)
+}
+
+func experienceCommandBranches() []commandBranch {
+	units := []commandBranch{
+		{flags: cmdNodeLiteral | cmdNodeExecutable, name: "points"},
+		{flags: cmdNodeLiteral | cmdNodeExecutable, name: "levels"},
+	}
+	add := commandBranch{flags: cmdNodeArgument | cmdNodeExecutable, name: "amount",
+		parser: "brigadier:integer", properties: []byte{0}, children: units}
+	set := integerArgumentWithMinimum("amount", 0)
+	set.children = units
+	return []commandBranch{
+		{flags: cmdNodeLiteral, name: "add", children: []commandBranch{
+			{flags: cmdNodeArgument, name: "target", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{add}},
+		}},
+		{flags: cmdNodeLiteral, name: "set", children: []commandBranch{
+			{flags: cmdNodeArgument, name: "target", parser: "minecraft:entity", properties: []byte{2}, children: []commandBranch{set}},
+		}},
+		{flags: cmdNodeLiteral, name: "query", children: []commandBranch{
+			{flags: cmdNodeArgument, name: "target", parser: "minecraft:entity", properties: []byte{3}, children: units},
+		}},
+	}
+}
+
+func stopSoundCommandBranches() []commandBranch {
+	sound := []commandBranch{
+		{flags: cmdNodeArgument | cmdNodeExecutable | cmdNodeSuggestions, name: "sound",
+			parser: "minecraft:resource_location", suggestion: "minecraft:available_sounds"},
+	}
+	sources := []commandBranch{{flags: cmdNodeLiteral, name: "*", children: sound}}
+	for _, name := range []string{"master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice", "ui"} {
+		sources = append(sources, commandBranch{flags: cmdNodeLiteral | cmdNodeExecutable, name: name, children: sound})
+	}
+	return []commandBranch{
+		{flags: cmdNodeArgument | cmdNodeExecutable, name: "targets", parser: "minecraft:entity", properties: []byte{2}, children: sources},
+	}
 }
 
 func integerArgumentWithMinimum(name string, minimum int32) commandBranch {
