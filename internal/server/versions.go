@@ -12,6 +12,7 @@ type ProtoIDs struct {
 	LoginDisconnect     int32
 	LoginSuccess        int32
 	LoginSetCompression int32
+	LoginCookieRequest  int32
 
 	ConfigClientInfo      int32
 	ConfigPluginMessageCB int32
@@ -31,6 +32,7 @@ type ProtoIDs struct {
 	ConfigResourcePackPop  int32
 	ConfigResourcePackPush int32
 	ConfigStoreCookie      int32
+	ConfigCookieRequest    int32
 
 	ConfigAcceptCodeOfConduct int32
 	ConfigCodeOfConduct       int32
@@ -229,6 +231,7 @@ var supportedVersions = []Version{
 		IDs: ProtoIDs{
 			LoginDisconnect:       IDLoginDisconnect,
 			LoginSuccess:          IDLoginSuccess,
+			LoginCookieRequest:    IDLoginCookieRequest,
 			LoginSetCompression:   IDLoginSetCompression,
 			ConfigClientInfo:      IDConfigClientInformation,
 			ConfigPluginMessageCB: IDConfigPluginMessageCB,
@@ -248,6 +251,7 @@ var supportedVersions = []Version{
 			ConfigResourcePackPop:  IDConfigResourcePackPop,
 			ConfigResourcePackPush: IDConfigResourcePackPush,
 			ConfigStoreCookie:      IDConfigStoreCookie,
+			ConfigCookieRequest:    IDConfigCookieRequest,
 
 			ConfigAcceptCodeOfConduct: IDConfigAcceptCodeOfConduct,
 			ConfigCodeOfConduct:       IDConfigCodeOfConduct,

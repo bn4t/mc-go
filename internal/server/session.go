@@ -39,6 +39,8 @@ type Session struct {
 	// the outbound queue cannot carry a configuration broadcast after Finish.
 	configBroadcastMu   sync.Mutex
 	configBroadcastOpen bool
+	cookieMu            sync.Mutex
+	cookieRequests      map[string]chan cookieRequestResult
 	// profileProps is the session-server GameProfile properties
 	// attached to Login Success in online mode; empty offline.
 	profileProps []profileProperty

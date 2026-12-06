@@ -92,7 +92,8 @@ type Server struct {
 	// X.509 public key, 4-byte challenge, shouldAuthenticate), the
 	// AES/CFB8 stream, and the session-server hasJoined lookup whose
 	// verified profile replaces the offline UUID.
-	OnlineMode bool
+	OnlineMode  bool
+	loginCookie atomic.Pointer[loginCookieRequest]
 
 	// PreventProxyConnections includes the peer's IP in the online session lookup.
 	PreventProxyConnections bool

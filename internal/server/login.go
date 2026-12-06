@@ -96,6 +96,11 @@ func (s *Server) handleLogin(sess *Session) {
 			`{"translate":"multiplayer.disconnect.not_whitelisted"}`)
 		return
 	}
+	if ver.Protocol == ProtocolVersion {
+		if request := s.loginCookie.Load(); request != nil && !s.requestLoginCookie(sess, name, request) {
+			return
+		}
+	}
 	if s.secureProfilesConfigured(ver.Protocol) {
 		s.profileCertificateKeys()
 	}

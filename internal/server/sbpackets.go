@@ -706,9 +706,8 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 	s.broadcastContainerProp(c, int16(slot), val)
 }
 
-// mc-go does not initiate cookie queries, so every response is unsolicited.
 func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion {
+	if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
 		s.disconnectWithComponent(sess, unsolicitedCookieReason(p.Data))
 	}
 }

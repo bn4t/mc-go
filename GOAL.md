@@ -21640,3 +21640,13 @@ The immutable `b5d9df6` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server delivering the signed 32-bit token `81abf012` under `0x05` in Configuration and `0x3d` in Play. Both connections accepted the echoed Pong and continued in their respective phases. The loopback debugger invoked the official packet send path. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** a host Ping operation that selects the packet ID for the client's current phase and uses the existing Finish Configuration gate.
 - **Pinned** both exact bodies, Pong receipt and continued admission or command processing in `TestClientPingWireParity` against both servers. Existing Pong and Store Cookie comparisons passed in the same run. The 256-packet inventory now has 86 checked, 156 partial and 14 open rows.
+
+## Slice — 26.2 Cookie Request exchanges (2026-12-06)
+
+- **Measured** the official server serializing Cookie Request as Login `0x05`, Configuration `0x00`, and Play `0x15`. All three bodies for `example:resume` were `0e6578616d706c653a726573756d65`. The loopback debugger invoked the native packet send path and held the Login connection at Encryption Request while its outbound serializer was still in Login. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the opt-in Login query before Login Success and a targeted host request in initial Configuration and Play. The matching response resolves one pending request by key. A canceled caller leaves its key reserved through the late reply or the end of the phase. Configuration permits replies to earlier queries until Finish is acknowledged.
+- **Pinned** the exact outbound payloads in `TestLoginCookieRequestWireParity` and `TestClientCookieRequestWireParity`. Scripted mc-go peers cover present and absent values, invalid replies, phase transitions, and cancellation. The native send fixture covers outbound serialization. Unsolicited-reply and reconfiguration regressions passed separately. The 256-packet inventory now has 89 checked, 156 partial and 11 open rows.
+
+## Verification — post-storage default Go suite (2026-12-06)
+
+The immutable `93c9881` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.

@@ -277,7 +277,12 @@ func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAli
 					return false
 				}
 			}
-		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
+		case IDConfigCookieResponse:
+			if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
+				sess.closeQueue()
+				return false
+			}
+		case sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
 				// Vanilla closes directly for invalid task replies once Finish
 				// Configuration is sent.
@@ -285,6 +290,7 @@ func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAli
 				return false
 			}
 		case sess.ids().ConfigFinishAck:
+			sess.endCookieRequests()
 			return len(p.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
 		default:
 			if sess.unregisteredConfigurationPacket(p.ID) {
@@ -354,7 +360,7 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 	case sess.ids().ConfigKeepAliveSB:
 		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)
 	case IDConfigCookieResponse:
-		if sess.ver.Protocol == ProtocolVersion {
+		if sess.ver.Protocol == ProtocolVersion && !sess.acceptCookieResponse(p.Data) {
 			s.disconnectConfiguration(sess, unsolicitedCookieReason(p.Data))
 			return false
 		}

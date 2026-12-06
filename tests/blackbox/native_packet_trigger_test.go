@@ -100,6 +100,7 @@ class InvokePacket {
                                 case "clear-dialog" -> clearDialog(vm, server, m.thread(), args[2]);
                                 case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
+                                case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
                             }
                             return;
@@ -156,6 +157,17 @@ class InvokePacket {
         ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundPingPacket").getFirst();
         Method constructor = packetType.concreteMethodByName("<init>", "(I)V");
         ObjectReference packet = packetType.newInstance(thread, constructor, List.of(vm.mirrorOf(token)), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void requestCookie(VirtualMachine vm, ObjectReference server, ThreadReference thread, String key) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType identifiers = (ClassType) vm.classesByName("net.minecraft.resources.Identifier").getFirst();
+        Method parse = identifiers.concreteMethodByName("parse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;");
+        Value id = identifiers.invokeMethod(thread, parse, List.of(vm.mirrorOf(key)), flags);
+        ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket").getFirst();
+        Method constructor = packetType.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;)V");
+        ObjectReference packet = packetType.newInstance(thread, constructor, List.of(id), flags);
         broadcastCommonPacket(vm, server, thread, packet);
     }
 

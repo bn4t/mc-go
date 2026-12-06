@@ -44,6 +44,7 @@ const (
 	IDLoginDisconnect     = 0x00
 	IDLoginEncryptionReq  = 0x01
 	IDLoginSuccess        = 0x02
+	IDLoginCookieRequest  = 0x05
 	IDLoginSetCompression = 0x03
 	// Compression threshold, matching the vanilla default
 	// (network-compression-threshold=256).
@@ -64,6 +65,7 @@ const (
 	IDConfigUpdateTags      = 0x0D
 	IDConfigKnownPacksCB    = 0x0E
 
+	IDConfigCookieRequest    = 0x00
 	IDConfigPing             = 0x05
 	IDConfigResourcePackSB   = 0x06
 	IDConfigResourcePackPop  = 0x08

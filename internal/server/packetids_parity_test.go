@@ -78,6 +78,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"login", "clientbound", "login_disconnect", IDLoginDisconnect},
 		{"login", "clientbound", "login_finished", IDLoginSuccess},
 		{"login", "clientbound", "login_compression", IDLoginSetCompression},
+		{"login", "clientbound", "cookie_request", IDLoginCookieRequest},
 
 		{"configuration", "serverbound", "client_information", IDConfigClientInformation},
 		{"configuration", "serverbound", "finish_configuration", IDConfigFinishAck},
@@ -92,6 +93,7 @@ func TestPacketIDConstantsMatchOfficialReport(t *testing.T) {
 		{"configuration", "clientbound", "resource_pack_push", IDConfigResourcePackPush},
 		{"configuration", "clientbound", "resource_pack_pop", IDConfigResourcePackPop},
 		{"configuration", "clientbound", "store_cookie", IDConfigStoreCookie},
+		{"configuration", "clientbound", "cookie_request", IDConfigCookieRequest},
 		{"configuration", "clientbound", "code_of_conduct", IDConfigCodeOfConduct},
 		{"configuration", "clientbound", "server_links", IDConfigServerLinks},
 		{"configuration", "clientbound", "clear_dialog", IDConfigClearDialog},

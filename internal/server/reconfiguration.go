@@ -38,6 +38,7 @@ func (s *Server) beginReconfigurationOwned(sess *Session) bool {
 
 	req := &playReconfiguration{acknowledged: make(chan struct{}), entity: entity}
 	sess.reconfiguration = req
+	sess.endCookieRequests()
 	sess.state.Store(StateConfiguration)
 	s.retirePlayerOwned(&sess.playerRecord, "Reconfiguring")
 	s.saveDepartingPlayerOwned(sess)
