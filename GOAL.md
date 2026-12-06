@@ -22233,3 +22233,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The enchantment fixture now checks the source slot and the cursor after each pickup and the input slot and cursor after each insertion. The preview assertion starts once those items reach the anvil.
 - **Verified** all twelve cases in `TestAnvilEnchantmentParity` and the separate default hover-name comparison against the official server.
+
+## Verification — stock client crossing four chunk columns (2026-12-06)
+
+- **Verified** the unmodified Java Edition 26.2 client against the runtime in `7cf7ba6` at compression threshold zero. It received 29 registries and 49 initial columns, sent Player Loaded, answered nine keep-alives, opened and cleared the inline dialog, and displayed the List, Say and Spectator Mode replies.
+- In seven seconds of keyboard movement, the client sent 141 position packets and received four center updates and 28 Forget Level Chunk packets. The complete session carried 77 columns and 50 batch acknowledgements. The client reported no protocol decode or packet handling errors before the test ended the process.
