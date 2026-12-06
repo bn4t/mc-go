@@ -21412,3 +21412,11 @@ The 256-packet inventory now has 81 checked, 141 partial and 34 open rows.
 - **Pinned** `TestVehicleCargoParity` on both servers against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The first separate anvil replay reached its four-minute harness deadline, and a rerun has an eight-minute budget.
 
 The 256-packet inventory now has 81 checked, 142 partial and 33 open rows. An archived run of the 193 TCP tests referenced by the preceding inventory is in progress from `d8b7dba`; it includes the combat, Level Event and Projectile Power pins. Vehicle cargo was verified separately.
+
+The immutable `d8b7dba` default Go suite passed. The extended anvil rerun passed in 268 seconds and the same test passed on the archived oracle run.
+
+## Slice — 26.2 wind charge explosion (2026-12-06)
+
+- **Measured** a radius of 1.2, particle ID 34, sound holder 1773, and an empty weighted block-particle list for both the victim and observer. The nearby victim received inline knockback. The breeze trigger replay observed its radius-3 variant and matching target block changes.
+- **Implemented** exact assertions for the shared fields and required the motion comparison to use the victim ID from Play Login. The earlier observer comparison could miss the ID when the initial chunk drain consumed the spawn.
+- **Pinned** `TestWindChargeExplodeParity` and `TestWindChargeTriggerBlocksParity` on both servers with official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other explosion sources and nonempty weighted lists remain open.
