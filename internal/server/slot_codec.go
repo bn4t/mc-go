@@ -331,7 +331,8 @@ func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (I
 }
 
 func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool) {
-	present, err := slotBool(r)
+	native := p.version.Protocol == ProtocolVersion
+	present, err := readPlayBool(r, p.version.Protocol)
 	if err != nil {
 		return ItemStack{}, false
 	}
@@ -350,15 +351,18 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 	if canonical < 0 {
 		return ItemStack{}, false
 	}
-	count, err := slotWireCount(r, 127)
-	if err != nil || count == 0 {
+	count, err := r.VarInt()
+	if err != nil || (!native && (count < 1 || count > 127)) {
 		return ItemStack{}, false
 	}
 	added, err := slotWireCount(r, 256)
 	if err != nil {
 		return ItemStack{}, false
 	}
-	seen := map[int32]bool{}
+	var seen map[int32]bool
+	if !native {
+		seen = make(map[int32]bool)
+	}
 	for i := int32(0); i < added; i++ {
 		typ, e := r.VarInt()
 		if e != nil || typ < 0 || int64(typ) >= int64(len(source.builtin[slotComponentDomain].to776)) {
@@ -368,7 +372,9 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 		if component < 0 || seen[component] {
 			return ItemStack{}, false
 		}
-		seen[component] = true
+		if seen != nil {
+			seen[component] = true
+		}
 		if _, e = r.Int(); e != nil {
 			return ItemStack{}, false
 		}
@@ -386,7 +392,9 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 		if component < 0 || seen[component] {
 			return ItemStack{}, false
 		}
-		seen[component] = true
+		if seen != nil {
+			seen[component] = true
+		}
 	}
 	return ItemStack{ID: canonical, Count: count}, true
 }

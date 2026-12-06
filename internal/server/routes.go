@@ -255,7 +255,56 @@ func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
 // routeClickContainer handles a container click; any equipment slots
 // it moved are picked up by the tick-time detectEquipmentUpdates.
 func (s *Server) routeClickContainer(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion {
+		var ok bool
+		p, ok = s.decodeContainerClickBody(sess, p)
+		if !ok {
+			return
+		}
+	}
 	s.handleClickContainer(sess, p)
+}
+
+func (s *Server) decodeContainerClickBody(sess *Session, p protocol.Packet) (protocol.Packet, bool) {
+	const packetType = "ServerboundContainerClickPacket"
+	r := protocol.NewPacketReader(p.Data)
+	for range 2 { // container and state IDs
+		if _, err := r.VarInt(); err != nil {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return p, false
+		}
+	}
+	if _, err := r.Read(3); err != nil { // slot short and button byte
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	modeStart := len(p.Data) - r.Remaining()
+	mode, err := r.VarInt()
+	if err != nil {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	modeEnd := len(p.Data) - r.Remaining()
+	if _, ok := sess.readChangedSlots(r); !ok {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	if _, ok := sess.readHashedSlot(r); !ok {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return p, false
+	}
+	if !s.checkDecodedPlayBody(sess, p, packetType, nil, r.Remaining()) {
+		return p, false
+	}
+	if mode < 0 || mode > 6 {
+		// The 26.2 enumeration maps unrecognized ordinals to PICKUP.
+		var normalized protocol.Buffer
+		normalized.Raw(p.Data[:modeStart])
+		normalized.VarInt(0)
+		normalized.Raw(p.Data[modeEnd:])
+		p.Data = normalized.Bytes()
+	}
+	return p, true
 }
 
 // routeChatCommandSigned is the signed Chat Command (0x08).

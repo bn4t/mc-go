@@ -21166,3 +21166,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** repeatable early closure with the previous fixture. It disconnected the first client before reading the Play burst, and the second connection timed out waiting for the expected modifier packet.
 - **Implemented** a fully admitted first Play connection and an observed departure before reconnecting. The rejoin capture acknowledges transport traffic and matches both attribute packets to the joining player.
 - **Pinned** the three-entry reset and modifier follow-up with the revised `TestRejoinAttributesParity` on vanilla and mc-go. `TestRecipeBookSettingsWireParity` passed with the same departure check.
+
+## Slice — 26.2 container-click body validation (2026-12-06)
+
+- **Measured** a VarInt container and state, short slot, byte button, input ordinal, bounded predicted-slot map and hashed carried stack. The official server accepted unknown input ordinals, repeated component IDs and hashed carried counts outside ordinary slot limits. It disconnected for truncated fields, a map above 128 entries and trailing bytes.
+- **Implemented** validation before inventory or menu handlers run, including decode-failure disconnects and the pickup fallback for unknown input ordinals. Hashed prediction stacks use the 26.2 boolean and count encoding.
+- **Pinned** body acceptance and rejection independently of menu contents with `TestContainerClickFramingParity`. State-ID reconciliation remains open. An archived baseline at `d413aa7` reproduced the repair and patterned-shield crafting snapshot differences.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
