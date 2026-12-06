@@ -21781,3 +21781,9 @@ The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWirePar
 ## Verification — default Go suite after Player Info profile and hat (2026-12-06)
 
 The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.
+
+## Slice — 26.2 inventory map marker updates (2026-12-06)
+
+- **Measured** the official server sending decoration-only updates for an unselected map. Moving the player changes the signed coordinates and rotation, crossing the map edge selects the off-map marker, and leaving the tracking range sends a present empty decoration list. Returning restores the player marker.
+- **Implemented** per-session decoration state and paced updates for freshly created unselected maps, preserving the existing full blank initial color patch.
+- **Pinned** `TestInventoryMapMarkerWireParity`, `TestInitialMapDataWireParity` and `TestCartographyParity` against both servers. Held-map color updates remain partial.

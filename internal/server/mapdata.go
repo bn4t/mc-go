@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"slices"
 	"sync"
 
 	"mc-go/internal/protocol"
@@ -34,6 +35,23 @@ type mapData struct {
 type initialMapSnapshot struct {
 	owner            int64
 	centerX, centerZ float64
+}
+
+type mapInventoryKey struct {
+	dimension *dimension
+	id        int32
+}
+
+type mapInventoryMarker struct {
+	kind           string
+	x, z, rotation byte
+}
+
+type mapInventoryView struct {
+	origin    *initialMapSnapshot
+	marker    mapInventoryMarker
+	dirty     bool
+	dirtyTick uint8
 }
 
 // mapStore is a dimension's MapIdDataStorage: a free-id counter and
@@ -138,69 +156,118 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 	}
 }
 
-// syncInitialMapSnapshots emits the fresh-map payload on the inventory tick.
-// A map in either hand needs terrain sampling before its first snapshot.
-func (s *Server) syncInitialMapSnapshots(sess *Session, inv *[slotCount]ItemStack) {
+// syncInventoryMaps emits fresh unselected map snapshots and subsequent
+// decoration-only updates. Selected maps need a terrain color update.
+func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
 	d := sess.dimension()
 	mainHandID := inv[invSlotForHotbar(sess.held.Load())].MapID
 	offHandID := inv[slotOffhand].MapID
+	var ids [slotCount]int32
+	var count int
 	for slot := slotMainStart; slot <= slotOffhand; slot++ {
 		it := &inv[slot]
 		if it.Empty() || it.MapID == 0 {
 			continue
 		}
 		id := it.MapID - 1
+		if slices.Contains(ids[:count], id) {
+			continue
+		}
+		ids[count] = id
+		count++
+		key := mapInventoryKey{d, id}
 		first := d.maps.takeInitialSnapshot(id, sess.id)
-		if first != nil && it.MapID != mainHandID && it.MapID != offHandID {
-			s.sendInitialMapSnapshot(sess, d, id, first)
+		if it.MapID == mainHandID || it.MapID == offHandID {
+			continue
+		}
+		if first != nil {
+			marker := s.inventoryMapMarker(sess, d, first)
+			s.sendInventoryMap(sess, id, marker, true)
+			if sess.ver.Protocol == ProtocolVersion {
+				if sess.inventoryMaps == nil {
+					sess.inventoryMaps = make(map[mapInventoryKey]mapInventoryView)
+				}
+				sess.inventoryMaps[key] = mapInventoryView{origin: first, marker: marker, dirtyTick: 1}
+			}
+			continue
+		}
+		if view, ok := sess.inventoryMaps[key]; ok {
+			marker := s.inventoryMapMarker(sess, d, view.origin)
+			if marker != view.marker {
+				view.marker, view.dirty = marker, true
+			}
+			if view.dirty {
+				if view.dirtyTick == 0 {
+					s.sendInventoryMap(sess, id, marker, false)
+					view.dirty = false
+				}
+				view.dirtyTick = (view.dirtyTick + 1) % 5
+				sess.inventoryMaps[key] = view
+			}
+		}
+	}
+	for key := range sess.inventoryMaps {
+		if key.dimension != d || !slices.Contains(ids[:count], key.id) {
+			delete(sess.inventoryMaps, key)
 		}
 	}
 }
 
-func (s *Server) sendInitialMapSnapshot(sess *Session, d *dimension, id int32, first *initialMapSnapshot) {
+func (s *Server) inventoryMapMarker(sess *Session, d *dimension, first *initialMapSnapshot) mapInventoryMarker {
+	x, _, z, yaw, _, _ := sess.Pos()
+	dx, dz := float32(x-first.centerX), float32(z-first.centerZ)
+	if abs(float64(dx)) >= 320 || abs(float64(dz)) >= 320 {
+		return mapInventoryMarker{}
+	}
+	kind := "minecraft:player"
+	var rotation byte
+	if dx < -63 || dx > 63 || dz < -63 || dz > 63 {
+		kind = "minecraft:player_off_map"
+	} else if d.name == dimNether {
+		time := int32(s.gameTime() / 10)
+		rotation = byte((time*time*34187121 + time*121) >> 15 & 15)
+	} else {
+		rotation = byte(int((float64(yaw)+math.Copysign(8, float64(yaw)))*16/360) & 15)
+	}
+	return mapInventoryMarker{kind, mapMarkerCoordinate(dx), mapMarkerCoordinate(dz), rotation}
+}
+
+func (s *Server) sendInventoryMap(sess *Session, id int32, marker mapInventoryMarker, initial bool) {
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return
 	}
-	x, _, z, yaw, _, _ := sess.Pos()
-	dx, dz := float32(x-first.centerX), float32(z-first.centerZ)
 	var body protocol.Buffer
 	body.VarInt(id)
 	body.Byte(0)     // fresh map scale
 	body.Bool(false) // unlocked
 	body.Bool(true)  // decoration list is present, even when empty
-	if abs(float64(dx)) >= 320 || abs(float64(dz)) >= 320 {
+	if marker.kind == "" {
 		body.VarInt(0)
 	} else {
-		kind := "minecraft:player"
-		rotation := byte(0)
-		if dx < -63 || dx > 63 || dz < -63 || dz > 63 {
-			kind = "minecraft:player_off_map"
-		} else if d.name == dimNether {
-			time := int32(s.gameTime() / 10)
-			rotation = byte((time*time*34187121 + time*121) >> 15 & 15)
-		} else {
-			rotation = byte(int((float64(yaw)+math.Copysign(8, float64(yaw)))*16/360) & 15)
-		}
-		kindID, err := profile.builtinRegistryID("minecraft:map_decoration_type", kind)
+		kindID, err := profile.builtinRegistryID("minecraft:map_decoration_type", marker.kind)
 		if err != nil {
 			return
 		}
 		body.VarInt(1)
 		body.VarInt(kindID)
-		body.Byte(mapMarkerCoordinate(dx))
-		body.Byte(mapMarkerCoordinate(dz))
-		body.Byte(rotation)
+		body.Byte(marker.x)
+		body.Byte(marker.z)
+		body.Byte(marker.rotation)
 		body.Bool(false) // no marker label
 	}
-	const width = 128
-	var blank [width * width]byte
-	body.Byte(width)
-	body.Byte(width)
-	body.Byte(0) // starting column
-	body.Byte(0) // starting row
-	body.VarInt(int32(len(blank)))
-	body.Raw(blank[:])
+	if initial {
+		const width = 128
+		var blank [width * width]byte
+		body.Byte(width)
+		body.Byte(width)
+		body.Byte(0) // starting column
+		body.Byte(0) // starting row
+		body.VarInt(int32(len(blank)))
+		body.Raw(blank[:])
+	} else {
+		body.Byte(0) // no color patch
+	}
 	_ = sess.write(sess.ids().PlayMapItemData, body.Bytes())
 }
 

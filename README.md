@@ -567,8 +567,9 @@ sends built-in registry entry names in wire order and the client supplies
 their data from its local core pack. Server-authored registry overrides
 still carry their data in the packet. Other valid replies receive full registry data.
 When a player creates a map that lands in their unselected inventory, the
-server sends the initial blank color patch and player marker. Held-map
-terrain updates and subsequent marker changes remain open.
+server sends the initial blank color patch and player marker. The unselected
+map receives marker-only updates as the player moves out of range and back.
+Held-map terrain updates remain open.
 The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.
 The hive debug subscription reports occupant count, honey level and smoke
