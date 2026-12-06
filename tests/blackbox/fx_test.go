@@ -86,9 +86,7 @@ func TestFxParity(t *testing.T) {
 		defer c.Close()
 		awaitPlayReadyBlackbox(t, name, c, pr, pw)
 		sink := newChatSinkResolvedTP(pr, pw)
-		sink.mu.Lock()
 		sink.setCaptureLimit(1 << 20)
-		sink.mu.Unlock()
 		var out [][]string
 		for i, cmd := range cmds {
 			t.Logf("send %d %q", i, cmd)
