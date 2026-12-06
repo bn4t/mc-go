@@ -22302,3 +22302,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server returning item components for the contents of a filled chest and the contents and plain custom name of a colored shulker. Empty-barrel and ordinary picks emitted empty patches. The contents list ended at the highest occupied slot.
 - **Implemented** the contents and name snapshot for those creative picks, retained literal names when restoring generic container data, and encoded the component's sparse tail.
 - **Pinned** the exact held-slot and item patch bytes in `TestPickBlockContainerDataWireParity`. The sign and Creative Slot comparisons, nested-container save and restart and custom-name codec tests passed. The separate block-entity-copy replay passed on mc-go and missed the reference server's named chest drop during its first leg.
+
+## Slice — datapack, function, scheduling and effect command trees (2026-12-06)
+
+- **Measured** the official Datapack, Function, Particle, Reload, Rotate and Schedule trees, including quoted names, function input sources, particle bounds and the scheduler's duration arguments.
+- **Implemented** those Brigadier nodes with the measured parser types, suggestion providers, flags and branch order.
+- **Pinned** all six roots in the operator comparison. The full ordinary graph, schedule grammar and Play tag reload comparisons also passed. The operator checks now cover 62 roots or redirects.

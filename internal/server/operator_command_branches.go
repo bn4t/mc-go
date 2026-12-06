@@ -9,6 +9,10 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 	switch name {
 	case "clone", "fill", "fillbiome", "forceload":
 		return restricted, blockRegionCommandBranches(name)
+	case "datapack", "function", "particle", "rotate", "schedule":
+		return restricted, functionAndEffectCommandBranches(name)
+	case "reload":
+		return restricted | cmdNodeExecutable, nil
 	case "advancement":
 		return restricted, advancementCommandBranches()
 	case "attribute":
