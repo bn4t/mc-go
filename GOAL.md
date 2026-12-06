@@ -21194,3 +21194,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** an older timer-based replay assigning a delayed block of command feedback to a later command. The viewer packet comparison passed when it waited for each command's receipt.
 - **Implemented** Play admission and an exact List reply as the per-command capture boundary.
 - **Pinned** the observed viewer add and remove packets, bar data and command feedback with `TestBossbarParity` against vanilla and mc-go. Packet comparison still masks each server's generated bar UUID.
+
+## Slice — 26.2 book opening packet (2026-12-06)
+
+- **Measured** one hand VarInt for both main-hand and offhand use with written-book content. A bare written book acknowledged the use without opening the screen.
+- **Implemented** an item-assignment receipt and a matching use sequence acknowledgement before closing the capture window.
+- **Pinned** exact hand bytes and the bare-book case with the revised `TestOpenBookParity` against vanilla and mc-go.

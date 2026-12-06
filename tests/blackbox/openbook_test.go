@@ -1,113 +1,90 @@
 package blackbox
 
-// TestOpenBookParity uses a book item against both servers and diffs
-// the open_book clientbound packet: vanilla's WritableBookItem and
-// WrittenBookItem use() both land on Player.openItemGui, which sends
-// ClientboundOpenBookPacket{hand} unconditionally. The payload is a
-// single varint — the hand that was used — so the compare is exact.
+// TestOpenBookParity checks the hand field in the open_book packet
+// when the used item's written-book content opens the screen.
 
 import (
+	"bytes"
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
-func useItem(t *testing.T, pw *protocol.Writer, hand int32) {
-	t.Helper()
-	var ub protocol.Buffer
-	ub.VarInt(hand)
-	ub.VarInt(0) // sequence
-	ub.Float(0)  // yaw
-	ub.Float(0)  // pitch
-	if err := pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestOpenBookParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("BkP"),
-	}, nil)
+	const name = "BkP"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
 
-	openBooks := func(c interface {
-		SetReadDeadline(time.Time) error
-	}, pr *protocol.Reader, d time.Duration) [][]byte {
-		var got [][]byte
-		deadline := time.Now().Add(d)
-		for time.Now().Before(deadline) {
-			_ = c.SetReadDeadline(time.Now().Add(80 * time.Millisecond))
-			for {
-				p, err := pr.ReadPacket()
-				if err != nil {
-					break
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			for i, tc := range []struct {
+				item string
+				hand int32
+				open bool
+			}{
+				{`weapon.mainhand with minecraft:written_book[written_book_content={title:{raw:"T"},author:"dev",generation:0,pages:[{raw:"p1"}]}]`, 0, true},
+				{`weapon.offhand with minecraft:writable_book[written_book_content={title:{raw:"T"},author:"dev"}]`, 1, true},
+				{"weapon.mainhand with minecraft:written_book", 0, false},
+			} {
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if err := peer.Command("item replace entity @s " + tc.item); err != nil {
+					t.Fatal(err)
 				}
-				if p.ID == server.IDPlayOpenBook {
-					got = append(got, append([]byte(nil), p.Data...))
+				assigned, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayDisconnect ||
+						p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.item.entity.set.success.single"
+				})
+				if err != nil || assigned.ID != server.IDPlaySystemChatCB {
+					t.Fatalf("assigning %s yielded packet %#x, error %v", tc.item, assigned.ID, err)
 				}
+
+				seq := int32(i + 1)
+				var use protocol.Buffer
+				use.VarInt(tc.hand)
+				use.VarInt(seq)
+				use.Float(0)
+				use.Float(0)
+				sendChatWirePacket(t, peer, server.IDPlayUseItemSB, use.Bytes())
+				opened := 0
+				for {
+					p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+						return p.ID == server.IDPlayOpenBook || p.ID == server.IDPlayBlockChangedAck || p.ID == server.IDPlayDisconnect ||
+							p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.list.players"
+					})
+					if err != nil || p.ID == server.IDPlayDisconnect {
+						t.Fatalf("using %s yielded packet %#x, error %v", tc.item, p.ID, err)
+					}
+					if p.ID == server.IDPlayOpenBook {
+						opened++
+						if !tc.open || !bytes.Equal(p.Data, []byte{byte(tc.hand)}) {
+							t.Fatalf("using %s produced unexpected open_book body %x", tc.item, p.Data)
+						}
+					}
+					if p.ID == server.IDPlayBlockChangedAck {
+						r := protocol.NewPacketReader(p.Data)
+						if ack, err := r.VarInt(); err != nil || ack != seq || r.Remaining() != 0 {
+							t.Fatalf("using %s: ack %x, want sequence %d", tc.item, p.Data, seq)
+						}
+						if err := peer.Command("list"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if p.ID == server.IDPlaySystemChatCB {
+						break
+					}
+				}
+				if tc.open && opened != 1 {
+					t.Fatalf("using %s generated %d open_book packets, want 1", tc.item, opened)
+				}
+				cancel()
 			}
-		}
-		return got
-	}
-
-	run := func(addr string) (mainHand, offHand, bare [][]byte) {
-		c, pr, pw := joinPlayBlackbox(t, addr, "BkP")
-		defer c.Close()
-		sendCommand(t, pw, `item replace entity @s weapon.mainhand with minecraft:written_book[written_book_content={title:{raw:"T"},author:"dev",generation:0,pages:[{raw:"p1"}]}]`)
-		sendCommand(t, pw, `item replace entity @s weapon.offhand with minecraft:writable_book[written_book_content={title:{raw:"T"},author:"dev"}]`)
-		time.Sleep(600 * time.Millisecond)
-		// drain whatever the gives produced
-		deadline := time.Now().Add(150 * time.Millisecond)
-		for time.Now().Before(deadline) {
-			_ = c.SetReadDeadline(time.Now().Add(60 * time.Millisecond))
-			for {
-				if _, err := pr.ReadPacket(); err != nil {
-					break
-				}
-			}
-		}
-		useItem(t, pw, 0)
-		mainHand = openBooks(c, pr, 1400*time.Millisecond)
-		_ = mainHand
-		useItem(t, pw, 1)
-		offHand = openBooks(c, pr, 1400*time.Millisecond)
-		// A bare book carries no written_book_content — openItemGui
-		// skips the packet entirely on vanilla.
-		sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:written_book")
-		time.Sleep(400 * time.Millisecond)
-		useItem(t, pw, 0)
-		bare = openBooks(c, pr, 1000*time.Millisecond)
-		return
-	}
-
-	vMain, vOff, vBare := run(targets.vanilla)
-	mMain, mOff, mBare := run(targets.mcgo)
-
-	if len(vMain) != 1 {
-		t.Fatalf("vanilla main-hand written_book: %d open_book, want 1", len(vMain))
-	}
-	if len(mMain) != 1 {
-		t.Fatalf("mc-go main-hand written_book: %d open_book, want 1", len(mMain))
-	}
-	if len(vOff) != 1 {
-		t.Fatalf("vanilla off-hand writable_book: %d open_book, want 1", len(vOff))
-	}
-	if len(mOff) != 1 {
-		t.Fatalf("mc-go off-hand writable_book: %d open_book, want 1", len(mOff))
-	}
-	if string(vMain[0]) != string(mMain[0]) {
-		t.Fatalf("main-hand open_book payload differs: vanilla %x vs mc-go %x", vMain[0], mMain[0])
-	}
-	if string(vOff[0]) != string(mOff[0]) {
-		t.Fatalf("off-hand open_book payload differs: vanilla %x vs mc-go %x", vOff[0], mOff[0])
-	}
-	if len(vBare) != 0 {
-		t.Fatalf("vanilla bare written_book: %d open_book, want 0", len(vBare))
-	}
-	if len(mBare) != 0 {
-		t.Fatalf("mc-go bare written_book: %d open_book, want 0", len(mBare))
+		})
 	}
 }
 
