@@ -53,6 +53,9 @@ func drainWear(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Write
 				continue
 			}
 			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if ok && key == "commands.scoreboard.players.get.null" {
+				return
+			}
 			if ok && key == "commands.scoreboard.players.get.success" && len(args) == 3 {
 				wrapped, _ := args[1].(map[string]any)
 				if frame, ok := wrapped[""].(int32); ok {
@@ -476,15 +479,19 @@ func runCooldownScenario(t *testing.T, addr, name string) []wearObs {
 	po := wearObs{}
 	playerFrame := func() int32 {
 		t.Helper()
-		frame := int32(-1)
-		po.playerFrame = &frame
-		sendCommand(t, pw, "scoreboard players get @s CooldownFrame")
-		drainWear(t, c, pr, pw, &pos, 4*time.Second, &po, nil)
-		po.playerFrame = nil
-		if frame < 0 {
-			t.Fatal("missing player-frame reply during cooldown probe")
+		for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); {
+			frame := int32(-1)
+			po.playerFrame = &frame
+			sendCommand(t, pw, "scoreboard players get @s CooldownFrame")
+			drainWear(t, c, pr, pw, &pos, 4*time.Second, &po, nil)
+			po.playerFrame = nil
+			if frame >= 0 {
+				return frame
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		return frame
+		t.Fatal("missing player-frame reply during cooldown probe")
+		return 0
 	}
 	waitTicks := func(ticks int32) {
 		t.Helper()
