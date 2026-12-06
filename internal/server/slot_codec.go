@@ -307,6 +307,28 @@ func (p *javaProfile) readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func (p *javaProfile) readUntrustedSlot(r *protocol.PacketReader) (ItemStack, error) {
 	return p.readSlotInput(r, true)
 }
+
+// projectCreativeStack reads the 26.2 creative packet's optional stack into
+// the canonical wire form before applying inventory representation limits.
+func (p *javaProfile) projectCreativeStack(r *protocol.PacketReader) (protocol.Buffer, error) {
+	var projected protocol.Buffer
+	count, err := r.VarInt()
+	if err != nil {
+		return projected, err
+	}
+	projected.VarInt(max(0, count))
+	if count <= 0 {
+		return projected, nil
+	}
+	dialect, err := slotDialectFor(p)
+	if err != nil {
+		return projected, err
+	}
+	projector := slotProjector{source: dialect, target: dialect, nodes: 1}
+	err = projector.stackTail(r, &projected, count, 0, true, false)
+	return projected, err
+}
+
 func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (ItemStack, error) {
 	source, err := slotDialectFor(p)
 	if err != nil {

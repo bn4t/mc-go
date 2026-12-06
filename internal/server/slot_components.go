@@ -1,10 +1,13 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 
 	"mc-go/internal/protocol"
 )
+
+var errUnmodeledSlotComponent = errors.New("slot: unmodeled component")
 
 func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, typ int32, depth int) error {
 	integer := func() error {
@@ -46,7 +49,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		if holder {
 			if id == 0 {
-				return fmt.Errorf("slot: inline registry holder unsupported")
+				return fmt.Errorf("%w: inline registry holder", errUnmodeledSlotComponent)
 			}
 			id--
 		}
@@ -67,7 +70,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		if holder {
 			if id == 0 {
-				return fmt.Errorf("slot: inline registry holder unsupported")
+				return fmt.Errorf("%w: inline registry holder", errUnmodeledSlotComponent)
 			}
 			id--
 		}
@@ -261,7 +264,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		}
 		return list(256, func() error { return t.firework(r, b) })
 	default:
-		return errUnknownComponent(typ, -1)
+		return fmt.Errorf("%w: %w", errUnmodeledSlotComponent, errUnknownComponent(typ, -1))
 	}
 }
 func (t *slotProjector) effectDetails(r *protocol.PacketReader, b *protocol.Buffer, depth int) error {

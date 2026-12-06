@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -146,25 +147,46 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 	sess.held.Store(int32(slot))
 }
 
-// handleCreativeSlot accepts only fully decoded, representable creative stacks.
-// Measured775 ServerGamePacketListenerImpl permission/slot/count gates: creative
-// materials, menu slots1..45, and count no larger than the item's max stack.
-// Negative creative-drop slots remain outside this inventory-mutation path.
+// handleCreativeSlot accepts fully decoded, representable creative stacks for
+// inventory slots 1 through 45. A stack cannot exceed its item stack limit.
 func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
-	if sess.mode() != GameModeCreative {
+	native := sess.ver.Protocol == ProtocolVersion
+	if !native && sess.mode() != GameModeCreative {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.Short()
-	if err != nil || slot < 1 || slot >= slotCount {
+	validSlot := slot >= 1 && slot < slotCount
+	if !native && (err != nil || !validSlot) {
 		return
 	}
-	profile, err := sess.javaProfile()
+	profile, profileErr := sess.javaProfile()
+	if profileErr != nil {
+		return
+	}
+	var stack ItemStack
+	if native {
+		var projected protocol.Buffer
+		if err == nil {
+			projected, err = profile.projectCreativeStack(r)
+		}
+		if errors.Is(err, errUnmodeledSlotComponent) ||
+			!s.checkDecodedPlayBody(sess, p, "ServerboundSetCreativeModeSlotPacket", err, r.Remaining()) ||
+			!validSlot || sess.mode() != GameModeCreative {
+			return
+		}
+		canonical := protocol.NewPacketReader(projected.Bytes())
+		stack, err = readCanonicalSlot(canonical, 0)
+		if canonical.Remaining() != 0 {
+			return
+		}
+	} else {
+		stack, err = profile.readUntrustedSlot(r)
+		if r.Remaining() != 0 {
+			return
+		}
+	}
 	if err != nil {
-		return
-	}
-	stack, err := profile.readUntrustedSlot(r)
-	if err != nil || r.Remaining() != 0 {
 		return
 	}
 	if stack.Empty() {

@@ -21312,3 +21312,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** vanilla and mc-go sending a count of one followed by the departing player's exact UUID when the second admitted player disconnected.
 - **Implemented** a packet comparison that observes the departing player's tab-list admission before closing the connection.
 - **Pinned** the entire removal body and the surviving viewer's command round trip with `TestPlayerInfoRemovalWireParity`. The full default Go suite also passed from archived commit `0ed6526`, including the shutdown fix.
+
+## Slice — 26.2 creative inventory request framing (2026-12-06)
+
+- **Measured** the signed slot and optional stack. Negative counts decode as empty. Vanilla kept the connection open for a stack of 65 stone and for a valid custom stack limit. Missing count, trailing data and unknown item IDs produced decoder disconnects even when the signed slot was negative.
+- **Implemented** exact decoding ahead of the creative permission and inventory slot checks. Valid delimited components outside mc-go's item representation leave the connection usable. Custom stack-limit persistence and item drops requested through negative slots remain open.
+- **Pinned** framing and connection outcomes with `TestCreativeSlotFramingWireParity` and representative component preservation with `TestNativeZeroDyedColorParity`. The shared slot ingress regressions also passed.
+
+The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every serverbound Play packet has at least partial evidence. Remaining gaps include clientbound packets and additional cases for the partially covered packets.
