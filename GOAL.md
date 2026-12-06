@@ -22122,3 +22122,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** removing an open chest sending one Container Close with the open window's VarInt and no trailing bytes.
 - **Pinned** the exact close body and absence of duplicates in `TestForcedContainerCloseWireParity`. The client-close silence and advancement-driven pickup, closure and cursor ordering replays passed alongside it.
+
+## Slice — administration and lifecycle command trees (2026-12-06)
+
+- **Measured** sixteen additional operator roots, including profile arguments, typed reasons, whitelist operations, idle timeout and save commands.
+- **Implemented** those Brigadier branches for protocol 776. The measured operator comparison now covers 47 roots or redirects.
+- **Pinned** the typed graph and reran nonoperator, admin and kick comparisons. The admin fixture waits for the target's actual join announcement before checking command replies.
+- **Verified** the full default Go tests, vet and the tagged blackbox build on the immutable source in `bbc600c`.

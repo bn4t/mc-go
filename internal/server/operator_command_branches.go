@@ -11,6 +11,9 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted, advancementCommandBranches()
 	case "attribute":
 		return restricted, attributeCommandBranches()
+	case "ban", "ban-ip", "banlist", "deop", "jfr", "kick", "op", "pardon", "pardon-ip", "perf",
+		"save-all", "save-off", "save-on", "setidletimeout", "stop", "whitelist":
+		return administrationCommandBranches(name)
 	case "bossbar":
 		return restricted, bossbarCommandBranches()
 	case "gamemode":
