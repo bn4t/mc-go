@@ -500,13 +500,9 @@ const initialChunkBatch = 9
 // batches of 64.
 const maxChunkBatch = 64
 
-// burstBatches is how many batches one acknowledgement buys. Measured on
-// 26.2: a client that acknowledges once and then goes quiet receives
-// exactly ten batches at the rate it asked for - ten chunks after asking
-// for one a tick, twenty after two, thirty after three, ten after a
-// quarter - and then nothing at all, however long it waits. A client that
-// acknowledges every batch never runs the burst out, because each
-// acknowledgement buys ten more.
+// burstBatches is the post-opening limit of batches in flight. The first
+// acknowledgement raises the limit from one to ten, and each subsequent
+// 26.2 acknowledgement releases one occupied slot.
 const burstBatches = 10
 
 // zeroRateInterval is the tick spacing at the 26.2 minimum requested rate
@@ -554,9 +550,8 @@ func chunkInterval(rate float32) int {
 
 // pumpChunks sends one chunk batch if the pacing allows it: the opening
 // batch of initialChunkBatch columns while the client has not
-// acknowledged a batch yet, and afterwards one of the ten batches the
-// last acknowledgement bought, at the size and spacing that
-// acknowledgement asked for.
+// acknowledged a batch yet, and afterwards one available batch at the
+// size and spacing requested by the latest acknowledgement.
 //
 // All of it is measured on 26.2. A client that never acknowledges gets
 // the nine-column opening batch and then nothing, for as long as it

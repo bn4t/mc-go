@@ -22054,3 +22054,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** the displayed stack on summoned frames, its pairing metadata and the inventory pick path that preserves a stack's components.
 - **Pinned** the exact frame item and hotbar packet bytes in `TestPickEntityWireParity`. Hanging support, entity-item placement and Pick Block inventory replays also passed. Placing an item into a frame through live interaction and avatar profile picks remain pending.
 - **Verified** the full Go package suite, vet and the tagged blackbox build on the immutable source in `a99bb5a`.
+
+## Slice — chunk batch acknowledgement credit (2026-12-06)
+
+- **Measured** the official server opening a ten-batch in-flight limit on the first acknowledgement. Two later acknowledgements allowed twelve batches total, and one more acknowledgement from the blocked state released exactly one batch.
+- **Implemented** single-slot replenishment for subsequent 26.2 acknowledgements.
+- **Pinned** credit and the exact paired batch bodies in `TestChunkBatchRepeatedAcknowledgementsWireParity`. The pacing, teleport blockage and frozen-connection comparisons passed on the serialized rerun, and the targeted chunk package tests passed. Fractional quota updates on rate changes remain partial.

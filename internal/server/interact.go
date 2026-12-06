@@ -865,9 +865,13 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 		return
 	}
 	sess.sentMu.Lock()
+	if sess.ver.Protocol == ProtocolVersion && sess.rate > 0 {
+		sess.burst = min(sess.burst+1, burstBatches)
+	} else {
+		sess.burst = burstBatches
+	}
 	sess.rate = chunkRate(rate)
 	sess.interval = chunkInterval(rate)
-	sess.burst = burstBatches
 	sess.cool = 0
 	sess.sentMu.Unlock()
 	_ = s.pumpChunks(sess)
