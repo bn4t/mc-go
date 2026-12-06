@@ -22458,3 +22458,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the five-byte Win Game event when a fresh player enters an End exit portal. After the client's Perform Respawn request, the official server returned the player to the Overworld with the data-kept byte set to 1. mc-go had sent 3 for this return.
 - **Implemented** the protocol 776 credits-specific data-kept flag on the existing return path.
 - **Pinned** the entry to the End, exact credits event and subsequent Respawn in `TestEndCreditsGameEventWireParity`.
+
+## Verification — expanded native sweep and cargo close receipts (2026-12-06)
+
+- The 257-case sweep at `bbc600c` recorded 252 first-pass successes. The initial failures in command-minecart editing, entity tracking, terrain admission and reconfiguration passed the focused replays recorded in `950da2c`, `1d30f1c`, `cb2501c` and `8d37aec`.
+- The remaining vehicle-cargo replay now waits for each teleport, proves the menu stays usable on the nearby side of the boundary, and waits for the actual Close Container packet on the far side. The official server can suppress an empty cursor update when the client's prediction already matches, so the restoration check uses the cargo slot receipt.
+- All 11 cases in `TestVehicleCargoParity` passed on both servers with the corrected fixture. All 257 original scenarios have passing evidence across the initial run and the five focused replays.

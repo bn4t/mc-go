@@ -35,6 +35,7 @@ func TestVehicleCargoParity(t *testing.T) {
 		var closed bool
 		var title any
 		var stacks []string
+		var teleportX, teleportZ float64
 		pump := func() []string {
 			lines := sink.take()
 			for _, line := range lines {
@@ -47,6 +48,14 @@ func TestVehicleCargoParity(t *testing.T) {
 				}
 				r := protocol.NewPacketReader([]byte(body))
 				switch prefix {
+				case fmt.Sprintf("%#x", server.IDPlaySyncPos):
+					_, idErr := r.VarInt()
+					x, xErr := r.Double()
+					_, yErr := r.Double()
+					z, zErr := r.Double()
+					if idErr == nil && xErr == nil && yErr == nil && zErr == nil {
+						teleportX, teleportZ = x, z
+					}
 				case fmt.Sprintf("%#x", server.IDPlaySpawnEntity):
 					id, e := r.VarInt()
 					if e != nil {
@@ -390,19 +399,19 @@ func TestVehicleCargoParity(t *testing.T) {
 			if index == 0 {
 				sendCommand(t, pw, "gamemode survival @s")
 				sendCommand(t, pw, "tp @s 6.5 -60 -1.90")
-				barrier()
+				until("near teleport", func() bool { return teleportX == 6.5 && teleportZ == -1.90 })
 				step()
-				pump()
 				if closed {
 					t.Errorf("%s cargo menu closed inside measured distance", leg.name)
 				}
+				click(4, 0)
+				until("near cargo pickup", func() bool { return cells[4] == "-" && carried == diamondKey(1) })
+				click(4, 0)
+				until("near cargo restoration", func() bool { return cells[4] == diamondKey(1) })
 				sendCommand(t, pw, "tp @s 6.5 -60 -1.96")
-				barrier()
+				until("far teleport", func() bool { return teleportX == 6.5 && teleportZ == -1.96 })
 				step()
-				pump()
-				if !closed {
-					t.Errorf("%s cargo menu stayed open outside measured distance", leg.name)
-				}
+				until("cargo close outside measured distance", func() bool { return closed })
 			}
 		}
 		c.Close()
