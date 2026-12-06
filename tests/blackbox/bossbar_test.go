@@ -1,11 +1,12 @@
 package blackbox
 
 import (
-	"strconv"
-	"strings"
+	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -64,36 +65,40 @@ func TestBossbarParity(t *testing.T) {
 		`bossbar list`,
 	}
 
+	const bossEvent = 0x09
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if tree, ok := componentTree(line, true); ok {
-					evs = append(evs, "chat "+maskUUID(tree))
-					continue
-				}
-				i := strings.Index(line, ":")
-				if i < 0 {
-					continue
-				}
-				id, err := strconv.ParseInt(line[:i], 0, 32)
-				if err != nil || id != 0x09 {
-					continue
-				}
-				evs = append(evs, "pkt 0x9:"+maskBarUUID(line[i+1:]))
+			if err := peer.Command(cmd); err != nil {
+				t.Fatal(err)
 			}
-			out = append(out, evs)
+			if err := peer.Command("list"); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			var events []string
+			for {
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlaySystemChatCB || p.ID == bossEvent || p.ID == server.IDPlayDisconnect
+				})
+				if err != nil || p.ID == server.IDPlayDisconnect {
+					cancel()
+					t.Fatalf("%q lost its command receipt: packet %#x, error %v", cmd, p.ID, err)
+				}
+				if p.ID == bossEvent {
+					events = append(events, "pkt 0x9:"+maskBarUUID(string(p.Data)))
+					continue
+				}
+				if chatKey(p.Data) == "commands.list.players" {
+					break
+				}
+				if tree, ok := componentTree(fmt.Sprintf("%#x:%s", p.ID, p.Data), true); ok {
+					events = append(events, "chat "+maskUUID(tree))
+				}
+			}
+			cancel()
+			out = append(out, events)
 		}
 		return out
 	}

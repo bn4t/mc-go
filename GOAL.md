@@ -21188,3 +21188,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the event stream for normal and trapped double chests and the join server-data packet containing the MOTD and absent-favicon flag.
 - **Implemented** scoped inventory entries for those clientbound packets and linked the block-pick inventory comparison to its existing ingress entry.
 - **Pinned** paired chest positions, opener counts and retired events with `TestChestBlockEventParity`, the join server-data body with `TestSpawnStateParity`, and representative block-pick outcomes with `TestPickBlockInventoryParity`. All three ran against vanilla and mc-go.
+
+## Slice — 26.2 boss-event command receipts (2026-12-06)
+
+- **Measured** an older timer-based replay assigning a delayed block of command feedback to a later command. The viewer packet comparison passed when it waited for each command's receipt.
+- **Implemented** Play admission and an exact List reply as the per-command capture boundary.
+- **Pinned** the observed viewer add and remove packets, bar data and command feedback with `TestBossbarParity` against vanilla and mc-go. Packet comparison still masks each server's generated bar UUID.
