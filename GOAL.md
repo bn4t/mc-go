@@ -21470,3 +21470,9 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 - **Measured** the official 26.2 server preserving an occupied cursor on Clone and accepting Clone with button zero when the cursor is empty. Chest and player-inventory packets both gave these outcomes. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** that cursor gate across the existing 776 creative clone handlers and used the Clone action type independently of the supplied button.
 - **Pinned** cursor, source slot and untouched inventory state in `TestContainerCloneCursorWireParity` on both servers and updated `TestClickCreativeClone`. The larger chest replay still reproduces an intermittent missing native cursor receipt after reopening. Other click delta and state counter cases remain partial.
+
+## Slice — entity query after a dimension transition (2026-12-06)
+
+- **Measured** the archived native replay losing its final chat marker after a cross-dimension teleport. The earlier native queries and permission rejections had already completed.
+- **Implemented** a decoded Nether Respawn receipt before the cross-dimension query. The fixture still sends the stale old-dimension entity query and checks the following player response with its exact transaction and dimension.
+- **Pinned** both legs of `TestEntityTagQueryParity` against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The targeted replay passed in 22 seconds with its original payload and permission assertions.
