@@ -19,6 +19,9 @@ func TestChunkBatchRepeatedAcknowledgementsWireParity(t *testing.T) {
 		t.Run(target.name, func(t *testing.T) {
 			conn, reader, writer := joinPlayQuiet(t, target.addr, account)
 			defer conn.Close()
+			if err := conn.SetWriteDeadline(time.Now().Add(45 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
 			sendClientInfo(t, writer, 3)
 			peer := playSession{conn: conn, pr: reader, pw: writer}
 			acknowledge := func(rate float32) {
