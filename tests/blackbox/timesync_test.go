@@ -64,6 +64,65 @@ func TestPeriodicTimeParity(t *testing.T) {
 	}
 }
 
+func TestPeriodicTimeAcrossRatesParity(t *testing.T) {
+	const name = "TimeCadence"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			for _, step := range []struct {
+				command string
+				delta   int64
+				rate    float32
+				frozen  bool
+			}{
+				{"tick rate 10", 20, 10, false},
+				{"tick rate 40", 20, 40, false},
+				{"tick freeze", 0, 40, true},
+			} {
+				t.Run(step.command, func(t *testing.T) {
+					var applied bool
+					for _, p := range capturePlayCommand(t, peer, step.command, server.IDPlayTickingState) {
+						if p.ID == server.IDPlayTickingState {
+							r := protocol.NewPacketReader(p.Data)
+							rate, rateErr := r.Float()
+							frozen, freezeErr := r.Bool()
+							applied = applied || (rateErr == nil && freezeErr == nil && rate == step.rate && frozen == step.frozen)
+						}
+					}
+					if !applied {
+						t.Fatalf("missing tick setting after %s", step.command)
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+					defer cancel()
+					ages := make([]int64, 0, 4)
+					for range 4 {
+						p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+							return p.ID == server.IDPlayUpdateTime && len(p.Data) == 9
+						})
+						if err != nil {
+							t.Fatalf("waiting for ages after %s: %v", step.command, err)
+						}
+						r := protocol.NewPacketReader(p.Data)
+						age, ageErr := r.Long()
+						n, nErr := r.VarInt()
+						if ageErr != nil || nErr != nil || n != 0 || r.Remaining() != 0 {
+							t.Fatalf("invalid periodic time body %x: %v / %v", p.Data, ageErr, nErr)
+						}
+						ages = append(ages, age)
+					}
+					for i := 1; i < len(ages); i++ {
+						if delta := ages[i] - ages[i-1]; delta != step.delta {
+							t.Fatalf("ages %v advance by %d ticks, want %d", ages, delta, step.delta)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 // TestTimeSetBroadcastParity runs /time set on both servers and
 // requires the broadcast to carry the single day clock at the new
 // time.

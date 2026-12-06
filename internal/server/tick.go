@@ -520,6 +520,7 @@ func (s *Server) gameTickOwned() {
 	// one-tick deadlines become due in the same ensuing world tick.
 	s.functionTagsStep()
 	s.activateSavedTicksOwned(false)
+	s.tickDefaultTimeSyncOwned()
 	// ServerLevel.tickTime advances world age before block/fluid deadlines
 	// and the rest of the simulation. Callbacks that schedule another tick
 	// must read this same current age when computing their new deadlines.
@@ -795,6 +796,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						workStart := time.Now()
 						// The frozen 5ms command poll is not an entity tick.
 						if playerTickDue {
+							s.tickDefaultTimeSyncOwned()
 							s.playerFluidTickStep()
 							s.playerLatencyTickOwned()
 						}

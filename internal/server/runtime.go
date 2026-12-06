@@ -111,6 +111,7 @@ func (s *Server) attach(ln net.Listener, serve func(context.Context) error) erro
 func (s *Server) startRuntimeTimeSync() func() {
 	stop, done := make(chan struct{}), make(chan struct{})
 	every := s.TimeSyncEvery
+	legacyOnly := every == 0
 	if every == 0 {
 		every = time.Second
 	}
@@ -126,7 +127,13 @@ func (s *Server) startRuntimeTimeSync() func() {
 			case <-stop:
 				return
 			case <-ticker.C:
-				s.simulationAction(func() { s.broadcastUpdateTime() })
+				s.simulationAction(func() {
+					if legacyOnly {
+						s.sendPeriodicAgeToProfile(false)
+					} else {
+						s.broadcastUpdateTime()
+					}
+				})
 			}
 		}
 	}()

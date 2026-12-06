@@ -311,6 +311,28 @@ func (s *Server) broadcastUpdateTime() {
 	s.broadcastUpdateTimeBody(s.updateTimeTickBody())
 }
 
+func (s *Server) tickDefaultTimeSyncOwned() {
+	if s.TimeSyncEvery != 0 || !s.ticking.Load() {
+		return
+	}
+	s.defaultTimeSyncTicks++
+	if s.defaultTimeSyncTicks == 20 {
+		s.defaultTimeSyncTicks = 0
+		s.sendPeriodicAgeToProfile(true)
+	}
+}
+
+func (s *Server) sendPeriodicAgeToProfile(latest bool) {
+	body := s.updateTimeTickBody()
+	s.sessions.Range(func(_, value any) bool {
+		sess := value.(*Session)
+		if sess.state.Load() == StatePlay && (sess.ver.Protocol == ProtocolVersion) == latest {
+			_ = sess.write(sess.ids().PlayUpdateTime, body)
+		}
+		return true
+	})
+}
+
 // broadcastTimeSet pushes a /time set/add day change to every
 // play-stage session.
 func (s *Server) broadcastTimeSet(day int64) {

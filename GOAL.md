@@ -21824,5 +21824,11 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 ## Slice — tracked entity spawn after column receipt (2026-12-06)
 
-- **Measured** a cold corpus replay in which `TestEntityTrackingParity` reached the summon before mc-go had streamed the armor stand's column.
+- **Measured** a cold corpus replay in which `TestEntityTrackingParity` saw no armor stand spawn within its original observation window.
 - **Pinned** Play readiness and the exact home column before the summon. The focused replay passed on both servers for the first spawn, same-column movement, tracking exit and fresh pairing on return.
+
+## Slice — 26.2 periodic world-age sync cadence (2026-12-06)
+
+- **Measured** the official server advancing the clockless Set Time packet by exactly 20 world ticks at both 10 and 40 ticks per second. The previous mc-go scheduler ran every wall second and emitted different ages at both rates.
+- **Implemented** default 26.2 world-age sync on server ticks, including frozen ticks, and preserved the explicit embedding interval.
+- **Pinned** exact age deltas and constant frozen age in `TestPeriodicTimeAcrossRatesParity` on both servers. The default-rate periodic and explicit time-set packet tests also passed.

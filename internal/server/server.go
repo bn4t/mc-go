@@ -196,9 +196,9 @@ type Server struct {
 	// WorldPath with an explicit DataPath still persists data.
 	DataPath string
 
-	// TimeSyncEvery controls the world-age broadcast cadence; vanilla
-	// syncs once per second. Non-positive selects the 1s default, and
-	// negative disables periodic sync entirely.
+	// TimeSyncEvery overrides the world-age broadcast cadence. Zero
+	// uses twenty server ticks for 26.2 and one second for older
+	// clients. Negative disables periodic sync entirely.
 	TimeSyncEvery time.Duration
 
 	// ViewDistance is the server's chunk view distance in columns.
@@ -385,8 +385,9 @@ type Server struct {
 	started  time.Time     // server boot, for world age sync
 
 	// clock is the game clock: 20 TPS, freezable and steppable.
-	clock              tickClock
-	playerLatencyTicks int // simulation-owned Player Info broadcast counter
+	clock                tickClock
+	playerLatencyTicks   int // simulation-owned Player Info broadcast counter
+	defaultTimeSyncTicks int // simulation-owned 26.2 world-age sync counter
 	// ticks is the scheduled block/fluid tick queue; see scheduler.go
 	// and fluid.go.
 	ticks *tickScheduler
