@@ -27,6 +27,12 @@ The server is under active parity development. The detailed supported cases
 and remaining work are tracked in [GOAL.md](GOAL.md); a checked scenario does
 not establish complete vanilla behavior for its entire subsystem.
 
+The protocol 776 Commands packet carries the complete nonoperator command graph.
+It also carries the measured operator branches for clear, defaultgamemode,
+difficulty, gamemode, give, kill, summon, teleport and time, including the
+`tp` redirect. Per-packet evidence is tracked in the
+[protocol 776 wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Wolf checks distinguish initial loaded health, the wild maximum

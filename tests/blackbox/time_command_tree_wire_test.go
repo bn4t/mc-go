@@ -89,6 +89,44 @@ func TestOrdinaryCommandTreeWireParity(t *testing.T) {
 	}
 }
 
+func TestOperatorCommandTreesWireParity(t *testing.T) {
+	const name = "OperatorTree"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
+		s.OpsRequired = true
+		s.SetOpLevel(name, 4)
+	})
+	defer targets.cleanup()
+	read := func(addr string) string {
+		t.Helper()
+		peer := openChatTestPeer(t, addr, name)
+		for _, p := range peer.InitialPackets() {
+			if p.ID != server.IDPlayCommands {
+				continue
+			}
+			nodes, root := readBrigadierWireTree(t, p.Data)
+			indexes := make(map[string]int32)
+			for _, child := range nodes[root].children {
+				indexes[nodes[child].name] = child
+			}
+			var roots []int32
+			for _, name := range []string{"clear", "defaultgamemode", "difficulty", "gamemode", "give", "kill", "summon", "teleport", "tp"} {
+				i, ok := indexes[name]
+				if !ok {
+					t.Fatalf("%s missed operator command %s", addr, name)
+				}
+				roots = append(roots, i)
+			}
+			return commandTreeSignature(t, nodes, roots)
+		}
+		t.Fatalf("%s missed Commands in the initial Play packets", addr)
+		return ""
+	}
+	want, got := read(targets.vanilla), read(targets.mcgo)
+	if got != want {
+		t.Fatalf("operator command branches differ\nvanilla:\n%s\nmc-go:\n%s", want, got)
+	}
+}
+
 func readBrigadierWireTree(t *testing.T, body []byte) ([]brigadierWireNode, int32) {
 	t.Helper()
 	r := protocol.NewPacketReader(body)

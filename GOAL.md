@@ -21877,3 +21877,15 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the earlier comparison missing the first sign block entity update on mc-go. The fixture recorded its comparison watermark after sending SetBlock.
 - **Pinned** the actor and observer's Play readiness and sign chunk columns before the first command, then took the watermark before SetBlock and waited for the block entity packet. `TestSignInteractionParity` and `TestInteractionGateParity` passed against both servers.
+
+## Slice — stock 26.2 command exchange and lifecycle replay (2026-12-06)
+
+- **Verified** the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) through Login, Configuration and compressed Play against an executable built from `0b1f58c`, with compression threshold zero. The wire trace captured Commands, Player Loaded and a Keep Alive response.
+- **Pinned** the client's rendered `/list` and `/time query gametime` results and player chat from `/say time tree smoke`. The client reported no packet decode or handling errors.
+- **Verified** `TestLoginCookieRequestWireParity`, `TestClientCookieRequestWireParity` and `TestServerReconfigurationRoundTripParity` on the same server source against the official reference.
+
+## Slice — 26.2 operator inventory and teleport command trees (2026-12-06)
+
+- **Measured** the official operator branches for Clear, Default Gamemode, Difficulty, Gamemode, Give, Kill, Summon and Teleport. The `tp` node redirects to the Teleport root.
+- **Implemented** those branches with their typed arguments, numeric bounds, restriction flags, summon registry metadata and the redirect.
+- **Pinned** the normalized subtrees in `TestOperatorCommandTreesWireParity` against the official server and mc-go. The nonoperator graph, Time subtree and signed emote cases also passed on the same source snapshot.

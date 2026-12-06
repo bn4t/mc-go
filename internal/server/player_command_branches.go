@@ -33,5 +33,5 @@ func knownCommandBranches(name string) (byte, []commandBranch) {
 				}},
 		}
 	}
-	return 0, nil
+	return operatorCommandBranches(name)
 }

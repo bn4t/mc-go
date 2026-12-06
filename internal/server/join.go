@@ -140,6 +140,8 @@ func (s *Server) sendCommands(sess *Session) error {
 			redirect = roots["msg"]
 		case "tm":
 			redirect = roots["teammsg"]
+		case "tp":
+			redirect = roots["teleport"]
 		}
 		subtree, hasSubtree := subtrees[name]
 		switch {
@@ -155,7 +157,11 @@ func (s *Server) sendCommands(sess *Session) error {
 			b.VarInt(1)
 			b.VarInt(arguments[name])
 		case redirect != 0:
-			b.Byte(cmdNodeLiteral | cmdNodeRedirect)
+			flags := byte(cmdNodeLiteral | cmdNodeRedirect)
+			if name == "tp" {
+				flags |= cmdNodeRestricted
+			}
+			b.Byte(flags)
 			b.VarInt(0)
 			b.VarInt(redirect)
 		default:

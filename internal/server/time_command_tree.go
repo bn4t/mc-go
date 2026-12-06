@@ -11,6 +11,7 @@ type commandBranch struct {
 	name       string
 	parser     string
 	properties []byte
+	suggestion string
 	children   []commandBranch
 }
 
@@ -86,7 +87,11 @@ func encodeCommandBranches(profile *javaProfile, first int32, branches []command
 				b.Raw(branch.properties)
 			}
 			if branch.flags&cmdNodeSuggestions != 0 {
-				b.String("minecraft:ask_server")
+				suggestion := branch.suggestion
+				if suggestion == "" {
+					suggestion = "minecraft:ask_server"
+				}
+				b.String(suggestion)
 			}
 			nodes[index] = b.Bytes()
 		}
