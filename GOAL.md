@@ -21574,4 +21574,14 @@ The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes an
 
 ## Measurement — 26.2 raid chunk debug snapshots (2026-12-06)
 
-The official server sends Debug Chunk Value `0x1b` for tracked chunks immediately after raid subscription `11`, even when the chunk has no active raid. A flat-world probe observed complete bodies `00000001000000010b0100`, `ffffffff000000000b0100`, `fffffffeffffffff0b0100`, `00000002fffffffd0b0100`, `00000000000000010b0100` and `fffffffffffffffe0b0100`. The payload carries signed X and Z chunk coordinates as two 32-bit integers, a VarInt subscription ID, a present flag and a zero-length raid center list. The next fixture needs an active raid and its removal to exercise nonempty and cleared lists.
+The official server sends Debug Chunk Value `0x1b` for tracked chunks immediately after raid subscription `11`, even when the chunk has no active raid. A flat-world probe observed complete bodies `00000001000000010b0100`, `ffffffff000000000b0100`, `fffffffeffffffff0b0100`, `00000002fffffffd0b0100`, `00000000000000010b0100` and `fffffffffffffffe0b0100`. The payload carries the packed chunk position with signed Z in the high 32 bits and signed X in the low 32 bits, a VarInt subscription ID, a present flag and a zero-length raid center list.
+
+## Slice — 26.2 raid chunk debug values (2026-12-06)
+
+- **Measured** the official server sending an empty list for tracked chunk `(-1, 0)`, a list with the raid center at `(-6, -60, 5)` after Raid Omen expired, and an empty list after changing difficulty to peaceful. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** initial raid snapshots and changes for authorized subscribers tracking streamed chunks. Each snapshot carries the packed chunk position and the current packed block positions of the raid centers.
+- **Pinned** all three complete packet bodies in `TestDebugRaidChunkWireParity` against both servers. The bee and hive debug comparisons passed with the shared chunk tracking predicate. Structure debug sources remain open. The 256-packet inventory now has 81 checked, 152 partial and 23 open rows.
+
+## Verification — post-debug default Go suite (2026-12-06)
+
+The immutable `4eaa585` run of `go test -p 1 -count=1 -timeout 30m ./...` passed, including the default `tests/blackbox` package in 182 seconds. The `56c8bf1` run is in progress.

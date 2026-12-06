@@ -492,6 +492,7 @@ type Session struct {
 	debugSubs       atomic.Pointer[map[int32]struct{}]
 	debugHiveValues debugHiveValues
 	debugBeeValues  map[int32]debugBeeValue // simulation owner
+	debugRaidValues debugRaidValues
 	// Player statistics counters and the last-sent baseline.
 	statMu sync.Mutex
 	stats  *statStore

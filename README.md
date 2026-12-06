@@ -536,6 +536,8 @@ The hive debug subscription reports occupant count, honey level and smoke
 state for hives in streamed chunks.
 The bee debug subscription reports hive and flower positions for tracked
 bees with AI disabled.
+The raid debug subscription reports raid centers by streamed chunk and
+updates the list when a raid starts or ends.
 Server embeddings can update the live chunk and simulation distances with
 `SetViewDistance` and `SetSimulationDistance`. Connected 26.2 clients receive
 distance updates, and joining clients receive the current values in Join Game.
