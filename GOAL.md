@@ -21244,3 +21244,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the optional entity VarInt and the separate 16-byte teleport UUID. Vanilla accepted a signed negative optional-entity encoding with no target and disconnected for truncated or trailing packet bodies.
 - **Implemented** the 26.2 decode and length checks. The 775 raw entity ID continues to use its own decoder.
 - **Pinned** malformed and valid body handling with `TestSmallPlayControlFramingParity`, spectator teleport behavior with `TestSpectatorTeleportEntityParity`, and exact initial camera packets with the existing two-version conformance capture.
+
+## Slice — 26.2 player rotation and look-at bytes (2026-12-06)
+
+- **Measured** absolute and mixed relative rotation bodies, including a rotated command source whose angles differ from the target. Position and entity Look At packets carried their source anchor, and the entity form carried its requested target anchor and resolved fallback position.
+- **Implemented** relative angle deltas against the target's previous orientation and preserved the executor's anchor in look packets. Eye positions reuse the command eye-height model. The server stores the resulting orientation for a later relative rotation.
+- **Pinned** exact packet bodies with `TestPlayerLookPacketsWireParity` against vanilla and mc-go.

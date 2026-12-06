@@ -185,9 +185,9 @@ play	clientbound	minecraft:player_combat_enter	0x43	open
 play	clientbound	minecraft:player_combat_kill	0x44	open		
 play	clientbound	minecraft:player_info_remove	0x45	open		
 play	clientbound	minecraft:player_info_update	0x46	partial	tests/blackbox/trusted_chat_session_wire_test.go#TestTrustedChatSessionParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveLatencySmoothingParity	Initialize Chat, player info membership and latency action, other action bodies pending
-play	clientbound	minecraft:player_look_at	0x47	open		
+play	clientbound	minecraft:player_look_at	0x47	checked	tests/blackbox/player_look_packets_wire_test.go#TestPlayerLookPacketsWireParity	Exact position and entity forms, with feet and eyes anchors and entity fallback coordinates
 play	clientbound	minecraft:player_position	0x48	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Representative position and teleport exchanges
-play	clientbound	minecraft:player_rotation	0x49	open		
+play	clientbound	minecraft:player_rotation	0x49	checked	tests/blackbox/player_look_packets_wire_test.go#TestPlayerLookPacketsWireParity	Exact absolute and relative angle bytes with independent yaw and pitch flags
 play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book body
 play	clientbound	minecraft:recipe_book_remove	0x4b	open		
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity,tests/blackbox/recipe_book_settings_wire_test.go#TestRecipeBookSettingsWireParity	Eight booleans at join, including toggles persisted between connections

@@ -97,41 +97,64 @@ func (s *Server) runRotate(player string, args []string) reply {
 		return *rep
 	}
 	if args[1] == "facing" {
-		return s.runRotateFacing(sender, target, args[2:])
+		return s.runRotateFacing(sender, s.commandFrame(player), target, args[2:])
 	}
-	yaw, pitch, rr := s.parseRotation(sender, args[1:], 2)
+	var baseYaw, basePitch float32
+	if frame := s.commandFrame(player); frame != nil {
+		baseYaw, basePitch = frame.rotation[0], frame.rotation[1]
+	} else if sender != nil {
+		_, _, _, baseYaw, basePitch, _ = sender.Pos()
+	}
+	yaw, pitch, rr := parseRotationFrom(args[1:], 2, baseYaw, basePitch)
 	if rr != nil {
 		return *rr
 	}
-	s.rotateTo(target, yaw, pitch)
+	s.rotateTo(target, yaw, pitch, strings.HasPrefix(args[1], "~"), strings.HasPrefix(args[2], "~"))
 	return opsEchoReply(translatable("commands.rotate.success", target.nameComp()))
 }
 
-// rotateTo applies an absolute look direction: a player gets the
-// player_rotation packet and the stored angles; a mob turns via the
-// next sync pass.
-func (s *Server) rotateTo(target *dataEntity, yaw, pitch float32) {
-	if target.sess != nil {
-		x, y, z, _, _, onG := target.sess.Pos()
-		target.sess.setPos(x, y, z, yaw, pitch, onG)
-		var p protocol.Buffer
-		p.Float(yaw)
-		p.Byte(0)
-		p.Float(pitch)
-		p.Byte(0)
-		_ = target.sess.write(target.sess.ids().PlayPlayerRotation, p.Bytes())
+// rotateTo applies the requested rotation and emits the relative components
+// against the target's prior angles when the command used relative syntax.
+func (s *Server) rotateTo(target *dataEntity, yaw, pitch float32, relativeYaw, relativePitch bool) {
+	_, _, _, oldPitch, oldYaw := target.posRot()
+	wireYaw, wirePitch := yaw, pitch
+	if relativeYaw {
+		wireYaw -= float32(oldYaw)
+		yaw = float32(oldYaw) + wireYaw
+	}
+	if relativePitch {
+		wirePitch -= float32(oldPitch)
+		pitch = float32(oldPitch) + wirePitch
+	}
+	s.storeRotation(target, yaw, max(-90, min(90, pitch)))
+	if target.sess == nil {
 		return
 	}
-	target.mob.Yaw, target.mob.Pitch = yaw, pitch
+	var p protocol.Buffer
+	p.Float(wireYaw)
+	p.Bool(relativeYaw)
+	p.Float(wirePitch)
+	p.Bool(relativePitch)
+	_ = target.sess.write(target.sess.ids().PlayPlayerRotation, p.Bytes())
+}
+
+func (s *Server) storeRotation(target *dataEntity, yaw, pitch float32) {
+	if target.sess != nil {
+		x, y, z, _, _, onGround := target.sess.Pos()
+		target.sess.setPos(x, y, z, yaw, pitch, onGround)
+		return
+	}
+	target.mob.Yaw, target.mob.Pitch, target.mob.HeadYaw = yaw, pitch, yaw
 	target.mob.teleportDelay = 401
 }
 
 // runRotateFacing handles "facing <x> <y> <z>" and
 // "facing entity <e> [eyes|feet]".
-func (s *Server) runRotateFacing(sender *Session, target *dataEntity, args []string) reply {
+func (s *Server) runRotateFacing(sender *Session, source *commandSourceFrame, target *dataEntity, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 3)
 	}
+	originEyes := source != nil && source.anchorEyes
 	if args[0] == "entity" {
 		if len(args) < 2 {
 			return errTokenEnd("command.unknown.command", 4)
@@ -153,27 +176,27 @@ func (s *Server) runRotateFacing(sender *Session, target *dataEntity, args []str
 		if rep != nil {
 			return *rep
 		}
-		x, y, z, _, _ := src.posRot()
+		point := src.position()
 		if anchor == 1 {
-			y += eyeHeightOf(src)
+			point[1] += s.commandSourceEyeHeight(src)
 		}
-		s.sendLookAtEntity(target, x, y, z, entityIDOf(src), anchor)
+		s.lookAt(target, originEyes, point, entityIDOf(src), int32(anchor))
 		return opsEchoReply(translatable("commands.rotate.success", target.nameComp()))
 	}
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 6)
 	}
-	bx, by, bz := float64(0), float64(0), float64(0)
-	if sender != nil {
-		bx, by, bz, _, _, _ = sender.Pos()
+	var base, coords [3]float64
+	if source != nil {
+		base = source.pos
+	} else if sender != nil {
+		base[0], base[1], base[2], _, _, _ = sender.Pos()
 	}
-	coords := [3]float64{}
 	// The vector reads greedily: a token that will not parse fails
 	// parsing.double.expected, while running out mid-vector fails
 	// pos3d.incomplete at the vector's first token.
 	for i := 0; i < len(args); i++ {
-		base := []float64{bx, by, bz}[i]
-		v, err := parseDouble(args[i], base, i != 1)
+		v, err := parseDouble(args[i], base[i], i != 1)
 		if err != nil {
 			return errToken("parsing.double.expected", 3+i)
 		}
@@ -182,50 +205,34 @@ func (s *Server) runRotateFacing(sender *Session, target *dataEntity, args []str
 	if len(args) < 3 {
 		return errToken("argument.pos3d.incomplete", 3)
 	}
-	s.sendLookAt(target, coords[0], coords[1], coords[2])
+	s.lookAt(target, originEyes, coords, 0, 0)
 	return opsEchoReply(translatable("commands.rotate.success", target.nameComp()))
 }
 
-// eyeHeightOf approximates the eyes anchor: vanilla multiplies each
-// entity's height by its per-type eye scale; 0.85 of a typical body
-// height is close enough for the look_at packet.
-func eyeHeightOf(d *dataEntity) float64 {
-	if d.sess != nil {
-		return 1.62
+// lookAt updates the target's rotation and writes the position fallback and
+// optional entity reference used by the Java client.
+func (s *Server) lookAt(target *dataEntity, originEyes bool, point [3]float64, entityID, entityAnchor int32) {
+	origin := target.position()
+	var originAnchor int32
+	if originEyes {
+		originAnchor = 1
+		origin[1] += s.commandSourceEyeHeight(target)
 	}
-	return 0.85 * 0.9
-}
-
-// sendLookAt emits player_look_at aiming at a position — packet shape
-// [aim byte][x y z doubles]; a player target is the only one the
-// packet exists for.
-func (s *Server) sendLookAt(target *dataEntity, x, y, z float64) {
+	rotation := commandFacingRotation(origin, point)
+	s.storeRotation(target, rotation[0], rotation[1])
 	if target.sess == nil {
 		return
 	}
 	var p protocol.Buffer
-	p.Byte(0)
-	p.Double(x)
-	p.Double(y)
-	p.Double(z)
-	p.Byte(0) // no entity follows
-	_ = target.sess.write(target.sess.ids().PlayPlayerLookAt, p.Bytes())
-}
-
-// sendLookAtEntity is sendLookAt's entity form: the position doubles
-// precede an entity marker, the entity id, and the anchor the aim used.
-func (s *Server) sendLookAtEntity(target *dataEntity, x, y, z float64, id int32, anchor byte) {
-	if target.sess == nil {
-		return
+	p.VarInt(originAnchor)
+	p.Double(point[0])
+	p.Double(point[1])
+	p.Double(point[2])
+	p.Bool(entityID != 0)
+	if entityID != 0 {
+		p.VarInt(entityID)
+		p.VarInt(entityAnchor)
 	}
-	var p protocol.Buffer
-	p.Byte(0)
-	p.Double(x)
-	p.Double(y)
-	p.Double(z)
-	p.Byte(1)
-	p.VarInt(id)
-	p.VarInt(int32(anchor))
 	_ = target.sess.write(target.sess.ids().PlayPlayerLookAt, p.Bytes())
 }
 
