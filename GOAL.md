@@ -22423,3 +22423,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the presence or absence of all 90 stock command roots in the Commands packet for permission levels 0 through 4. The official server exposed 10, 10, 71, 84 and 90 roots respectively. mc-go matched each stock root's visibility without a runtime change.
 - `TestCommandRootPermissionsWireParity` pins the five permission levels. The scoped subtree comparisons separately verify argument bodies and redirects.
+
+## Verification — stock client on the updated Play transitions (2026-12-06)
+
+- **Verified** the unmodified 26.2 client against a loopback probe built from `9a80cbc`, at compression threshold zero. It completed Login and Configuration with 29 registry packets, rendered command and dialog replies, and opened and closed chest windows 1 and 2 with content state ID 1.
+- The client entered the Nether through the typed Execute command. The relay recorded Respawn, the renewed border and default-spawn snapshots, and Game Event 13 with its zero value. The client sent a second Player Loaded. The full trace contained 98 chunk columns, 85 chunk-batch acknowledgements and ten matching keepalive exchanges.
+- **Verified** the official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. The isolated run ended at its planned time limit without client packet decode or handling errors.
