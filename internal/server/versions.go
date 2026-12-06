@@ -27,6 +27,7 @@ type ProtoIDs struct {
 	ConfigKeepAliveSB     int32
 
 	ConfigResourcePackSB   int32
+	ConfigResourcePackPop  int32
 	ConfigResourcePackPush int32
 
 	ConfigAcceptCodeOfConduct int32
@@ -238,6 +239,7 @@ var supportedVersions = []Version{
 			ConfigKeepAliveSB:     IDConfigKeepAliveSB,
 
 			ConfigResourcePackSB:   IDConfigResourcePackSB,
+			ConfigResourcePackPop:  IDConfigResourcePackPop,
 			ConfigResourcePackPush: IDConfigResourcePackPush,
 
 			ConfigAcceptCodeOfConduct: IDConfigAcceptCodeOfConduct,

@@ -21584,4 +21584,10 @@ The official server sends Debug Chunk Value `0x1b` for tracked chunks immediatel
 
 ## Verification — post-debug default Go suite (2026-12-06)
 
-The immutable `4eaa585` run of `go test -p 1 -count=1 -timeout 30m ./...` passed, including the default `tests/blackbox` package in 182 seconds. The `56c8bf1` run is in progress.
+The immutable `4eaa585` and `56c8bf1` runs of `go test -p 1 -count=1 -timeout 30m ./...` both passed, including their default `tests/blackbox` package runs in 182 and 143 seconds respectively.
+
+## Slice — 26.2 resource pack removal in Configuration and Play (2026-12-06)
+
+- **Measured** the official server's development command sending `010123456789abcdef8123456789abcdef` to a Configuration connection with packet ID `0x08` and to a Play connection with ID `0x50`. The official codec also accepts an absent UUID. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a host pack-removal operation for one UUID or all packs. Configuration delivery shares a queue gate with Finish Configuration so the removal cannot enter the outbound queue after Finish.
+- **Pinned** the selected UUID and both phase IDs in `TestResourcePackPopWireParity` against both servers. The mc-go leg also verifies clear-all and delivery around Finish. Existing resource-pack and reconfiguration comparisons passed. The 256-packet inventory now has 81 checked, 154 partial and 21 open rows.

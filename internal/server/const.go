@@ -65,6 +65,7 @@ const (
 	IDConfigKnownPacksCB    = 0x0E
 
 	IDConfigResourcePackSB   = 0x06
+	IDConfigResourcePackPop  = 0x08
 	IDConfigResourcePackPush = 0x09
 
 	IDConfigCodeOfConduct = 0x13

@@ -21,6 +21,36 @@ const (
 
 const requiredResourcePackDisconnect = "multiplayer.requiredTexturePrompt.disconnect"
 
+// PopResourcePack asks connected 26.2 clients to remove the pack with id.
+// A nil id removes every server resource pack from each recipient.
+func (s *Server) PopResourcePack(id *[16]byte) {
+	var body protocol.Buffer
+	body.Bool(id != nil)
+	if id != nil {
+		body.UUID(*id)
+	}
+	s.simulationAction(func() {
+		s.sessions.Range(func(_, value any) bool {
+			sess := value.(*Session)
+			stage := sess.state.Load()
+			if (stage != StatePlay && stage != StateConfiguration) || sess.ver.Protocol != ProtocolVersion {
+				return true
+			}
+			switch stage {
+			case StatePlay:
+				_ = sess.write(sess.ids().PlayResourcePackPop, body.Bytes())
+			case StateConfiguration:
+				sess.configBroadcastMu.Lock()
+				if sess.configBroadcastOpen {
+					_ = sess.write(sess.ids().ConfigResourcePackPop, body.Bytes())
+				}
+				sess.configBroadcastMu.Unlock()
+			}
+			return true
+		})
+	})
+}
+
 func (settings resourcePackSettings) requiresPack() bool {
 	return settings.required && len(settings.pushBody()) != 0
 }

@@ -181,7 +181,11 @@ func (s *Server) prepareConfiguration(sess *Session) (pending *keepAliveProbe, r
 
 func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAliveProbe) bool {
 	delivered := make(chan struct{})
-	if err := sess.writePacket(sendPkt{id: sess.ids().ConfigFinish, delivered: delivered}); err != nil {
+	sess.configBroadcastMu.Lock()
+	sess.configBroadcastOpen = false
+	err := sess.writePacket(sendPkt{id: sess.ids().ConfigFinish, delivered: delivered})
+	sess.configBroadcastMu.Unlock()
+	if err != nil {
 		return false
 	}
 	// Time the acknowledgment from delivery, excluding any registry

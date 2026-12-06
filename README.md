@@ -371,6 +371,8 @@ Set `resource-pack` to a pack URL to offer it during configuration.
 `resource-pack-id`, `resource-pack-sha1`, and `resource-pack-prompt`
 can supply the pack UUID, hash, and JSON prompt. With
 `require-resource-pack=true`, declining the offer disconnects the client.
+Server embeddings can call `PopResourcePack` to remove one pack by UUID or
+pass nil to clear all server resource packs on connected 26.2 clients.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,

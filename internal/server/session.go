@@ -35,6 +35,10 @@ type Session struct {
 	pw                *protocol.Writer
 	wmu               sync.Mutex
 	state             atomic.Int32
+	// Configuration broadcasts and Finish Configuration share this gate so
+	// the outbound queue cannot carry a configuration broadcast after Finish.
+	configBroadcastMu   sync.Mutex
+	configBroadcastOpen bool
 	// profileProps is the session-server GameProfile properties
 	// attached to Login Success in online mode; empty offline.
 	profileProps []profileProperty

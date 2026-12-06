@@ -149,7 +149,10 @@ func (s *Server) handleLogin(sess *Session) {
 	if err != nil || ack.ID != IDLoginAcknowledged || len(ack.Data) != 0 {
 		return
 	}
+	sess.configBroadcastMu.Lock()
+	sess.configBroadcastOpen = true
 	sess.state.Store(StateConfiguration)
+	sess.configBroadcastMu.Unlock()
 	s.handleConfig(sess)
 }
 
