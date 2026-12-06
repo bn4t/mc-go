@@ -21481,3 +21481,7 @@ The 256-packet inventory now has 81 checked, 145 partial and 30 open rows.
 
 - **Unmodified client** SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` joined the archive build in offline mode with compression threshold zero. The trace recorded Login Success, both Configuration finish packets, Play Login, chunk-batch acknowledgement, Player Loaded, movement and input, inventory close, chat commands and four Play keepalive round trips. The client displayed both `/list` and `/say` replies. The launcher time limit ended the session after 66 seconds in Play and the relay recorded the resulting TCP reset.
 - **Portable conformance** passed all eight scenarios on the same archive binary, including status, offline identity, Configuration and Play admission, chunk streaming, and malformed frame rejection. The native differential sweep continues separately.
+
+### Map Data measurement
+
+The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero map that remained unselected in the player's inventory. The packet carried map ID 0, the unlocked flag, one player marker at map coordinates `(1, 1)` with rotation 0 and no label, and a `128 × 128` zero-filled color patch starting at `(0, 0)`. The 16,401-byte body had SHA-256 `b3f6e9a44f04b6596397a7d5a3869aa89d9cbf6d089580b263a896e886054d27`. Selecting the same map produced two terrain patches with the decoration list absent. Map Data remains open in the protocol inventory.
