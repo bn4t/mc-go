@@ -20846,3 +20846,9 @@ Forward measurement for Client Information. During Configuration the official 26
 - **Pinned:** `TestConfigurationClientInformationParity` and `TestClientInformationPhaseRejectionParity` passed against the official server. Status sampling and chat visibility regressions also passed.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`). The unchanged 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) sent Client Information, finished Configuration, reported that Play terrain had loaded, displayed `/list` and `/say` replies, and answered keepalives at compression threshold zero.
+
+## Slice — encrypted Configuration and Play regression (2026-12-06)
+
+- **Measured:** The existing online-mode wire regression verifies both signed forms of the session hash, the RSA challenge, AES/CFB8, the authenticated profile fields, and compression inside the encrypted stream.
+- **Implemented:** Extend the scripted client to complete encrypted Known Packs and Finish Configuration, receive Play Login, report that terrain loaded, and issue an encrypted `/list`.
+- **Pinned:** Both `TestOnlineModeLogin` cases passed and decoded a player-list response containing the name returned by the local session-service fixture. Live account verification with the unmodified client remains open.

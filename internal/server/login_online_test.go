@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -18,8 +19,8 @@ import (
 // TestOnlineModeLogin drives the whole encrypted login stage: the
 // hello's shape (empty server id, X.509 key, 4-byte challenge,
 // shouldAuthenticate), the key exchange, the AES/CFB8 stream, and a
-// stubbed hasJoined whose profile UUID + properties land in Login
-// Success — the same end-to-end path vanilla runs against Mojang.
+// stubbed hasJoined whose profile UUID and properties land in Login
+// Success. It then stays encrypted through Configuration and Play.
 func TestOnlineModeLogin(t *testing.T) {
 	t.Run("positive session hash", func(t *testing.T) { testOnlineModeLogin(t, false) })
 	t.Run("negative session hash", func(t *testing.T) { testOnlineModeLogin(t, true) })
@@ -203,6 +204,51 @@ func testOnlineModeLogin(t *testing.T, negative bool) {
 		}
 	default:
 		t.Fatal("no hasJoined request received")
+	}
+
+	if err := pw.WritePacket(IDLoginAcknowledged, nil); err != nil {
+		t.Fatal(err)
+	}
+	var packs protocol.Buffer
+	writeKnownPacks(&packs, knownPacksSelection)
+	if err := pw.WritePacket(IDConfigKnownPacks, packs.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if packet := waitForEncryptedPacket(t, pr, IDConfigFinish); len(packet.Data) != 0 {
+		t.Fatalf("encrypted Finish Configuration body has %d bytes", len(packet.Data))
+	}
+	if err := pw.WritePacket(IDConfigFinishAck, nil); err != nil {
+		t.Fatal(err)
+	}
+	join, err := pr.ReadPacket()
+	if err != nil || join.ID != IDPlayJoinGame {
+		t.Fatalf("want encrypted Play Login, got %#x, %v", join.ID, err)
+	}
+	if err := pw.WritePacket(IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+	var list protocol.Buffer
+	list.String("list")
+	if err := pw.WritePacket(IDPlayChatCommandSB, list.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	message := waitForEncryptedPacket(t, pr, IDPlaySystemChatCB)
+	if !bytes.Contains(message.Data, []byte("commands.list.players")) ||
+		!bytes.Contains(message.Data, []byte("AuthPlayer")) {
+		t.Fatalf("encrypted command reply missing the player list: %x", message.Data)
+	}
+}
+
+func waitForEncryptedPacket(t *testing.T, reader *protocol.Reader, id int32) protocol.Packet {
+	t.Helper()
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for encrypted packet %#x: %v", id, err)
+		}
+		if packet.ID == id {
+			return packet
+		}
 	}
 }
 
