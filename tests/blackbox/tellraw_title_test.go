@@ -1,38 +1,23 @@
 package blackbox
 
 import (
-	"strconv"
-	"strings"
+	"fmt"
 	"testing"
-	"time"
 
-	"mc-go/internal/server"
+	"mc-go/conformance"
 )
 
-// tellrawTitleEvents keeps the lines tellraw/title exercises: system
-// chat (command replies and tellraw payloads) plus the title packets.
-// Everything else in the stream — entity spawns, scoreboard update
-// packets, the periodic set_time — is timing noise both servers emit
-// with different ordering and ids.
-func tellrawTitleEvents(lines []string) []string {
-	keep := map[int64]bool{0xe: true, 0x57: true, 0x70: true, 0x72: true, 0x73: true, 0x79: true}
-	var evs []string
-	for _, line := range lines {
+func commandWireEvents(packets []conformance.Packet) []string {
+	var events []string
+	for _, packet := range packets {
+		line := fmt.Sprintf("%#x:%s", packet.ID, packet.Data)
 		if tree, ok := componentTree(line, true); ok {
-			evs = append(evs, "chat "+maskUUID(tree))
-			continue
+			events = append(events, "chat "+maskUUID(tree))
+		} else {
+			events = append(events, "pkt "+maskUUID(line))
 		}
-		i := strings.Index(line, ":")
-		if i < 0 {
-			continue
-		}
-		id, err := strconv.ParseInt(line[:i], 0, 32)
-		if err != nil || !keep[id] {
-			continue
-		}
-		evs = append(evs, "pkt "+maskUUID(line))
 	}
-	return evs
+	return events
 }
 
 // TestTellrawTitleParity pins /tellraw and /title against the real
@@ -84,19 +69,11 @@ func TestTellrawTitleParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			out = append(out, tellrawTitleEvents(sink.take()))
+			packets := capturePlayCommand(t, peer, cmd, 0x0e, 0x57, 0x70, 0x72, 0x73)
+			out = append(out, commandWireEvents(packets))
 		}
 		return out
 	}

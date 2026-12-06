@@ -21200,3 +21200,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** one hand VarInt for both main-hand and offhand use with written-book content. A bare written book acknowledged the use without opening the screen.
 - **Implemented** an item-assignment receipt and a matching use sequence acknowledgement before closing the capture window.
 - **Pinned** exact hand bytes and the bare-book case with the revised `TestOpenBookParity` against vanilla and mc-go.
+
+## Slice — 26.2 title and settled world-border command captures (2026-12-06)
+
+- **Measured** the archived 92-test wire sweep with 88 initial passes and four retries needed. The generated block-entity capture passed with a longer deadline. The resumed attribute, title and settled border comparisons passed with their revised fixtures.
+- **Implemented** a shared Play capture through the exact List reply after each command. The border comparison observes its intermediate target width before adding to the settled border.
+- **Pinned** `TestTellrawTitleParity`, `TestBossbarParity` and `TestWorldBorderParity` against vanilla and mc-go. The full default Go suite also passed from archived commit `7474646`. The public conformance and command-line conformance tests passed on the later working tree.
+
+An addition during an active five-tick border transition remains open. In the rapid replay, vanilla used width 1 and sent width 101 after adding 100. mc-go used the target width 40 and sent width 140. An expanded chest replay also had an intermittent creative-clone result in the vanilla leg. The separate stale-click snapshot regression passed on both servers.

@@ -1,13 +1,8 @@
 package blackbox
 
 import (
-	"context"
 	"fmt"
 	"testing"
-	"time"
-
-	"mc-go/conformance"
-	"mc-go/internal/server"
 )
 
 // TestBossbarParity pins /bossbar against the real server: create/
@@ -70,34 +65,14 @@ func TestBossbarParity(t *testing.T) {
 		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			if err := peer.Command(cmd); err != nil {
-				t.Fatal(err)
-			}
-			if err := peer.Command("list"); err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			var events []string
-			for {
-				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
-					return p.ID == server.IDPlaySystemChatCB || p.ID == bossEvent || p.ID == server.IDPlayDisconnect
-				})
-				if err != nil || p.ID == server.IDPlayDisconnect {
-					cancel()
-					t.Fatalf("%q lost its command receipt: packet %#x, error %v", cmd, p.ID, err)
-				}
+			for _, p := range capturePlayCommand(t, peer, cmd, bossEvent) {
 				if p.ID == bossEvent {
 					events = append(events, "pkt 0x9:"+maskBarUUID(string(p.Data)))
-					continue
-				}
-				if chatKey(p.Data) == "commands.list.players" {
-					break
-				}
-				if tree, ok := componentTree(fmt.Sprintf("%#x:%s", p.ID, p.Data), true); ok {
+				} else if tree, ok := componentTree(fmt.Sprintf("%#x:%s", p.ID, p.Data), true); ok {
 					events = append(events, "chat "+maskUUID(tree))
 				}
 			}
-			cancel()
 			out = append(out, events)
 		}
 		return out

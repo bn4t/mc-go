@@ -23,18 +23,21 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -113,6 +116,33 @@ func waitForNoOnlinePlayers(t *testing.T, addr string) {
 			t.Fatal("source session did not close")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// capturePlayCommand reads through the following List reply so each call
+// includes the command's preceding feedback and matching Play packets.
+func capturePlayCommand(t *testing.T, peer *conformance.PlayClient, command string, ids ...int32) []conformance.Packet {
+	t.Helper()
+	if err := peer.Command(command); err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Command("list"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var packets []conformance.Packet
+	for {
+		p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+			return p.ID == server.IDPlaySystemChatCB || p.ID == server.IDPlayDisconnect || slices.Contains(ids, p.ID)
+		})
+		if err != nil || p.ID == server.IDPlayDisconnect {
+			t.Fatalf("%q lost its command receipt: packet %#x, error %v", command, p.ID, err)
+		}
+		if p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.list.players" {
+			return packets
+		}
+		packets = append(packets, p)
 	}
 }
 

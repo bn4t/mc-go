@@ -1,8 +1,6 @@
 package blackbox
 
 import (
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -59,38 +57,30 @@ func TestWorldBorderParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if tree, ok := componentTree(line, true); ok {
-					evs = append(evs, "chat "+maskUUID(tree))
-					continue
+			packets := capturePlayCommand(t, peer, cmd, 0x58, 0x59, 0x5a, 0x5b, 0x5c)
+			out = append(out, commandWireEvents(packets))
+			if cmd == "worldborder set 40 5" {
+				// The next command adds to the settled border width.
+				deadline := time.Now().Add(10 * time.Second)
+				settled := false
+				for !settled && time.Now().Before(deadline) {
+					for _, p := range capturePlayCommand(t, peer, "worldborder get") {
+						if p.ID == server.IDPlaySystemChatCB && chatTextBlackbox(t, p.Data) == "commands.worldborder.get40" {
+							settled = true
+							break
+						}
+					}
+					if !settled {
+						time.Sleep(25 * time.Millisecond)
+					}
 				}
-				i := strings.Index(line, ":")
-				if i < 0 {
-					continue
-				}
-				id, err := strconv.ParseInt(line[:i], 0, 32)
-				if err != nil {
-					continue
-				}
-				// Border packets only: center, size, lerp, warnings.
-				if id == 0x58 || id == 0x59 || id == 0x5a || id == 0x5b || id == 0x5c {
-					evs = append(evs, "pkt "+maskUUID(line))
+				if !settled {
+					t.Fatal("border did not settle at 40 blocks")
 				}
 			}
-			out = append(out, evs)
 		}
 		return out
 	}
