@@ -21618,3 +21618,9 @@ The official server advertised `minecraft:minecart_improvements` alongside `mine
 - **Measured** the official server's warning method sending an empty Play `0x32` packet to a level-3 operator. A level-2 operator and a guest received no warning before their command receipts. The fixture invoked the warning on the official server via a loopback debugger. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** the empty packet and operator-level filter. Native saves on Linux and macOS check the world's available filesystem space after writing and publish the warning below the official 64 MiB threshold.
 - **Pinned** the wire body and recipients in `TestLowDiskWarningWireParity` against both servers, notification once per completed save in `TestNativeSaveReportsLowDiskSpaceOnce`, and native save/restart regressions. The filesystem trigger was checked through the saved result without exhausting disk space. The 256-packet inventory now has 81 checked, 156 partial and 19 open rows.
+
+## Slice — 26.2 Configuration dialog dismissal (2026-12-06)
+
+- **Measured** the official server sending an empty `0x11` packet to a Configuration connection after displaying a notice. A loopback debugger invoked the official send path using its Clear Dialog packet instance. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a targeted Configuration dialog dismissal operation that shares the queue gate with Finish Configuration.
+- **Pinned** the empty body and ordering after Show Dialog in `TestConfigurationDialogWireParity` against both servers. The mc-go leg rejects dismissal after Finish and still enters Play. The existing Play dialog and low-disk warning replays passed. The 256-packet inventory now has 82 checked, 156 partial and 18 open rows.

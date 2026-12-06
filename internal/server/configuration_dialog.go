@@ -26,13 +26,23 @@ func (s *Server) ShowConfigurationDialog(name string, dialog []byte) (bool, erro
 	if r.Len() != 0 {
 		return false, errors.New("trailing bytes after configuration dialog")
 	}
+	return s.sendConfigurationDialog(name, IDConfigShowDialog, body), nil
+}
+
+// ClearConfigurationDialog closes the named client's dialog during initial
+// Configuration. The result reports whether the packet was queued.
+func (s *Server) ClearConfigurationDialog(name string) bool {
+	return s.sendConfigurationDialog(name, IDConfigClearDialog, nil)
+}
+
+func (s *Server) sendConfigurationDialog(name string, id int32, body []byte) bool {
 	var sent bool
 	s.simulationAction(func() {
 		sess := s.findSessionByName(name)
 		if sess == nil || sess.state.Load() != StateConfiguration || sess.ver.Protocol != ProtocolVersion {
 			return
 		}
-		sent = sess.writeConfigurationBroadcast(sess.ids().ConfigShowDialog, body)
+		sent = sess.writeConfigurationBroadcast(id, body)
 	})
-	return sent, nil
+	return sent
 }

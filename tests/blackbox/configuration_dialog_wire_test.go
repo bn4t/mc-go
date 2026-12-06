@@ -2,8 +2,6 @@ package blackbox
 
 import (
 	"bytes"
-	"fmt"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -13,14 +11,12 @@ import (
 )
 
 func TestConfigurationDialogWireParity(t *testing.T) {
-	t.Setenv("JAVA_TOOL_OPTIONS", os.Getenv("JAVA_TOOL_OPTIONS")+" -DMC_DEBUG_ENABLED=true -DMC_DEBUG_DEV_COMMANDS=true")
 	const operator = "DialogOperator"
 	const viewer = "DialogConfig"
 	var host *server.Server
-	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(operator)}, func(s *server.Server) { host = s })
+	targets, debugPort := requireNativePacketTargets(t, map[string]string{"ops.json": opsJSONFor(operator)}, func(s *server.Server) { host = s })
 	defer targets.cleanup()
-	id := server.OfflineUUID(viewer)
-	uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+	uuid := server.DashUUID(server.OfflineUUID(viewer))
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
 			peer := openChatTestPeer(t, target.addr, operator)
@@ -31,7 +27,7 @@ func TestConfigurationDialogWireParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			scanConfigForKnownPacks(t, target.name, reader)
-			if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+			if err := conn.SetDeadline(time.Now().Add(28 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			if target.name == "mc-go" {
@@ -68,11 +64,22 @@ func TestConfigurationDialogWireParity(t *testing.T) {
 					t.Fatalf("Configuration dialog %#v, want %#v, trailing bytes %d: %v", got, want, r.Len(), err)
 				}
 			}
+			if target.name == "vanilla" {
+				invokeNativePacket(t, debugPort, "clear-dialog", uuid)
+			} else if !host.ClearConfigurationDialog(viewer) {
+				t.Fatal("clear dialog was not queued")
+			}
+			if p := waitForWirePacket(t, reader, server.IDConfigClearDialog); len(p.Data) != 0 {
+				t.Fatalf("Configuration clear dialog body %x, want empty", p.Data)
+			}
 			sendKnownPacks(t, writer, "26.2")
 			receiveFinishConfiguration(t, reader)
 			if target.name == "mc-go" {
 				if sent, err := host.ShowConfigurationDialog(viewer, payload.Bytes()); err != nil || sent {
 					t.Fatalf("show after Finish: queued=%v error=%v", sent, err)
+				}
+				if host.ClearConfigurationDialog(viewer) {
+					t.Fatal("queued dialog clear after Finish Configuration")
 				}
 			}
 			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {

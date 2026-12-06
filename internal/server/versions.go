@@ -33,6 +33,7 @@ type ProtoIDs struct {
 	ConfigAcceptCodeOfConduct int32
 	ConfigCodeOfConduct       int32
 	ConfigServerLinks         int32
+	ConfigClearDialog         int32
 	ConfigShowDialog          int32
 
 	PlayJoinGame          int32
@@ -246,6 +247,7 @@ var supportedVersions = []Version{
 			ConfigAcceptCodeOfConduct: IDConfigAcceptCodeOfConduct,
 			ConfigCodeOfConduct:       IDConfigCodeOfConduct,
 			ConfigServerLinks:         IDConfigServerLinks,
+			ConfigClearDialog:         IDConfigClearDialog,
 			ConfigShowDialog:          IDConfigShowDialog,
 
 			PlayJoinGame:          IDPlayJoinGame,
