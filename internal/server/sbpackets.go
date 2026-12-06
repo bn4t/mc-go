@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
 	"math"
 	"sort"
 	"strings"
@@ -25,11 +27,8 @@ const (
 	DifficultyHard     = 3
 )
 
-// chatSessionKey is the signed-chat session a client publishes in the
-// Player Session packet. mc-go does not verify signatures (chat
-// reporting is out of scope) but tracks the key so a later signed-chat
-// milestone has the data, and so /debug-style introspection can report
-// whether a client is "secure".
+// chatSessionKey is the key material a client offers in Chat Session
+// Update. Signature trust requires separate verification.
 type chatSessionKey struct {
 	UUID      [16]byte
 	ExpiresAt int64
@@ -364,26 +363,57 @@ func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 
 // handleChatSessionUpdate stores the client's signed-chat session key.
 func (s *Server) handleChatSessionUpdate(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
+	latest := sess.ver.Protocol == ProtocolVersion
+	key, ok := decodeChatSession(p.Data, latest)
+	if !ok {
+		if latest {
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Session Update"))
+		}
+		return
+	}
+	sess.chatSession = &key
+}
+
+func decodeChatSession(data []byte, latest bool) (chatSessionKey, bool) {
+	r := protocol.NewPacketReader(data)
 	id, err := r.UUID()
 	if err != nil {
-		return
+		return chatSessionKey{}, false
 	}
 	expires, err := r.Long()
 	if err != nil {
-		return
+		return chatSessionKey{}, false
 	}
-	pub, err := r.ByteArray()
-	if err != nil {
-		return
+	keyLimit, signatureLimit := int32(r.Remaining()), int32(r.Remaining())
+	if latest {
+		keyLimit, signatureLimit = 512, 4096
 	}
-	sig, err := r.ByteArray()
-	if err != nil {
-		return
+	pub, ok := readChatSessionBytes(r, keyLimit)
+	if !ok {
+		return chatSessionKey{}, false
 	}
-	sess.chatSession = &chatSessionKey{
+	sig, ok := readChatSessionBytes(r, signatureLimit)
+	if !ok {
+		return chatSessionKey{}, false
+	}
+	if latest {
+		parsed, err := x509.ParsePKIXPublicKey(pub)
+		if _, ok := parsed.(*rsa.PublicKey); err != nil || !ok || r.Remaining() != 0 {
+			return chatSessionKey{}, false
+		}
+	}
+	return chatSessionKey{
 		UUID: id, ExpiresAt: expires, PublicKey: pub, Signature: sig,
+	}, true
+}
+
+func readChatSessionBytes(r *protocol.PacketReader, limit int32) ([]byte, bool) {
+	size, err := r.VarInt()
+	if err != nil || size < 0 || size > limit || int(size) > r.Remaining() {
+		return nil, false
 	}
+	value, err := r.Read(int(size))
+	return value, err == nil
 }
 
 // handleCustomPayload consumes a serverbound plugin message. Vanilla

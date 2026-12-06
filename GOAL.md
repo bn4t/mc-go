@@ -20852,3 +20852,11 @@ Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a9419
 - **Measured:** The existing online-mode wire regression verifies both signed forms of the session hash, the RSA challenge, AES/CFB8, the authenticated profile fields, and compression inside the encrypted stream.
 - **Implemented:** Extend the scripted client to complete encrypted Known Packs and Finish Configuration, receive Play Login, report that terrain loaded, and issue an encrypted `/list`.
 - **Pinned:** Both `TestOnlineModeLogin` cases passed and decoded a player-list response containing the name returned by the local session-service fixture. Live account verification with the unmodified client remains open.
+
+## Slice — 26.2 Chat Session Update framing (2026-12-06)
+
+- **Measured:** The official server accepts up to 512 bytes for the PKIX RSA public key and 4,096 bytes for its signature. It disconnects with the generic reason for an invalid DER key, an oversized field, an incomplete packet, or trailing bytes. A well-formed packet carrying a 4,096-byte test signature reached the session handler and a subsequent `/list` succeeded with the oracle's service verifier unavailable.
+- **Implemented:** Bound both length-prefixed fields, decode the RSA key, and require the complete body before recording the session update. Malformed proposals produce a typed Play Disconnect. Service signature validation and signed-message delivery remain open.
+- **Pinned:** `TestChatSessionUpdateFramingParity` checks the maximum signature size and the malformed cases. When a service verifier is available, the differential test accepts the official server's separate rejection of the locally generated signature.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `FriendlyByteBuf.readPublicKey` and `ProfilePublicKey.Data` codecs.
