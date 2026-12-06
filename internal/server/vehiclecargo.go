@@ -150,7 +150,7 @@ func (s *Server) openVehicleCargo(sess *Session, e *Entity) bool {
 	}
 	s.unpackVehicleCargo(e, c, sess)
 	sess.quickCraft = quickCraft{}
-	id := s.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	w := &openWindow{id: id, dim: s.dimensionByName(e.Dim), container: c, vehicle: e, kind: c.spec.menu}
 	sess.windowMu.Lock()
 	sess.window = w

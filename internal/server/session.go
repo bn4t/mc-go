@@ -411,10 +411,11 @@ type Session struct {
 	// sets it to 4*(amplifier+1) when the Absorption effect lands and
 	// clears it on removal; damage soaks it before touching health.
 	absorb float32
-	// Open container window (chest) and its state id.
-	windowMu    sync.Mutex
-	window      *openWindow
-	windowState int32
+	// Open container and the window and state counters sent to the client.
+	windowMu      sync.Mutex
+	window        *openWindow
+	windowState   int32
+	windowCounter int32
 	// Stale container clicks publish a full menu snapshot after applying
 	// the click. Suppress intermediate slot and cursor updates to the actor.
 	suppressContainerUpdates atomic.Bool
@@ -615,6 +616,18 @@ func (sess *Session) interactionsOpen(now int64) bool {
 		return true
 	}
 	return now-sess.terrainLoadTick.Load() >= loadedGraceTicks
+}
+
+func (sess *Session) nextContainerID() int32 {
+	if sess.ver.Protocol != ProtocolVersion {
+		return sess.server.nextWindow.Add(1)
+	}
+	sess.windowMu.Lock()
+	// Zero is the player's inventory. Menu IDs repeat after 100 opens.
+	sess.windowCounter = sess.windowCounter%100 + 1
+	id := sess.windowCounter
+	sess.windowMu.Unlock()
+	return id
 }
 
 // Pos returns the last known player position.

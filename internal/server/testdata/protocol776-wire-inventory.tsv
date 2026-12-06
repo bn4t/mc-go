@@ -173,7 +173,7 @@ play	clientbound	minecraft:move_minecart_along_track	0x37	checked	tests/blackbox
 play	clientbound	minecraft:move_entity_rot	0x38	partial	tests/blackbox/player_head_tracking_test.go#TestPlayerObserverHeadParity	Observed yaw, pitch and ground values for a body rotation
 play	clientbound	minecraft:move_vehicle	0x39	partial	tests/blackbox/vehicle_test.go#TestVehicleMoveParity	Delivery of the correction packet to a vehicle driver
 play	clientbound	minecraft:open_book	0x3a	checked	tests/blackbox/openbook_test.go#TestOpenBookParity	Exact main- and offhand VarInts with written-book content and silence for a bare book
-play	clientbound	minecraft:open_screen	0x3b	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity	Menu type and encoded title on successful use
+play	clientbound	minecraft:open_screen	0x3b	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity,tests/blackbox/container_window_ids_wire_test.go#TestContainerWindowIDsWireParity	Menu type and encoded title, two independent window counters and wrap from 100 to 1
 play	clientbound	minecraft:open_sign_editor	0x3c	partial	tests/blackbox/signlock_test.go#TestSignEditorLockParity,tests/blackbox/survival_packets_test.go#TestSignEditorPackets	Sign position and opening or locking behavior
 play	clientbound	minecraft:ping	0x3d	checked	tests/blackbox/client_ping_wire_test.go#TestClientPingWireParity	Signed 32-bit token, echoed Pong and subsequent command receipt
 play	clientbound	minecraft:pong_response	0x3e	checked	tests/blackbox/serverbound_test.go#TestPlayPingParity	Echo of the Play ping payload

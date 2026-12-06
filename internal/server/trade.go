@@ -134,7 +134,7 @@ func (s *Server) tradeVillager(sess *Session, eid int32, hand int32) {
 		s.merchantClose(sess, prev)
 	}
 	m := &merchantState{entID: eid, sel: merchantOffNone}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	w := &openWindow{id: id, dim: sess.dimension(), merchant: m, kind: menuMerchant}
 	sess.windowMu.Lock()
 	sess.window = w

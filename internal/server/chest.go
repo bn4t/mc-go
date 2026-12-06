@@ -184,7 +184,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 			s.unpackBlockContainerLoot(d, origin, storage.slots[:], &storage.lootTable, &storage.lootSeed, sess)
 		}
 	}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	kind := int32(menuGeneric9x3)
 	title := "container.chest"
 	if combined {
@@ -469,7 +469,7 @@ func (s *Server) sendMountMenu(sess *Session, eid int32) {
 		copy(next, e.MountInv)
 		e.MountInv = next
 	}
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	sess.windowMu.Lock()
 	sess.window = &openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}
 	// Vanilla's first container_set_content after openMenu carries

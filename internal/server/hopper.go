@@ -85,7 +85,7 @@ func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 
 // openHopper shows the hopper window and its five slots.
 func (s *Server) openHopper(sess *Session, pos world.Pos) {
-	id := sess.server.nextWindow.Add(1)
+	id := sess.nextContainerID()
 	sess.windowMu.Lock()
 	sess.window = &openWindow{id: id, pos: pos, dim: sess.dimension(), hopper: s.hopperAt(sess.dimension(), pos), kind: menuHopper}
 	sess.windowState = 0

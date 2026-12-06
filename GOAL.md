@@ -22273,3 +22273,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The expanded comparison missed the armor stand's fresh Add Entity on the official server. The replay now waits for the distant column to be ready before moving the entity there, then waits for the actual pairing packet on return. Both servers passed the complete tracking replay with the same entity ID.
 - The wider anvil script once read an input insertion before the inventory update arrived. It now waits for the changed slot and the cursor on ordinary moves involving an empty slot. The full script passed against the official server, including all per-step inventory, name, cost, experience and sound comparisons.
+
+## Slice — per-player container window IDs (2026-12-06)
+
+- **Measured** each official-server client starting at window 1, with subsequent successful opens counting independently and wrapping after 100. The previous mc-go counter was shared across clients and kept increasing.
+- **Implemented** the protocol 776 counter per session and used it for the block, merchant, mount and vehicle menu openings.
+- **Pinned** 102 chest openings on one client, an interleaved first and second opening on another, and the matching content and close IDs in `TestContainerWindowIDsWireParity`. Container click, forced closure, and the ten-menu property comparison also passed.
