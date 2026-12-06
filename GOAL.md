@@ -20860,3 +20860,7 @@ Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a9419
 - **Pinned:** `TestChatSessionUpdateFramingParity` checks the maximum signature size and the malformed cases. When a service verifier is available, the differential test accepts the official server's separate rejection of the locally generated signature.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `FriendlyByteBuf.readPublicKey` and `ProfilePublicKey.Data` codecs.
+
+The full `go test -timeout 12m ./...` run passed with the Client Information changes. It started before the encrypted Play test extension and Chat Session parser changes. Both later changes passed their targeted suites, and the final code passed build, vet, and the portable conformance package tests.
+
+Forward measurement for Custom Payload and Pong. During Configuration the official server accepted an unknown channel with 32,767 data bytes and rejected 32,768 bytes. Missing and invalid channel identifiers produced a generic Configuration Disconnect. The registered `minecraft:brand` channel accepted a valid string and rejected a missing string or extra bytes. An unsolicited Pong allowed a subsequent Known Packs exchange when its body contained exactly four bytes and produced a generic Configuration Disconnect for empty and five-byte bodies. During Play a 32,767-byte unknown payload and a four-byte Pong both allowed a subsequent `/list`. A 32,768-byte unknown payload, trailing brand data, and a five-byte Pong each caused a generic Play Disconnect.
