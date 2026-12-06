@@ -250,8 +250,7 @@ func (s *Server) openFurnace(sess *Session, pos world.Pos) {
 	f := s.furnaceAt(sess.dimension(), pos)
 	id := sess.nextContainerID()
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, pos: pos, dim: sess.dimension(), furnace: f, kind: f.kind}
-	sess.windowState = 0
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: sess.dimension(), furnace: f, kind: f.kind}, 0)
 	// Furnaces emit no container_open — no ContainerOpenersCounter.
 	sess.windowMu.Unlock()
 

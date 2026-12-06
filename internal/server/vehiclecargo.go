@@ -153,8 +153,7 @@ func (s *Server) openVehicleCargo(sess *Session, e *Entity) bool {
 	id := sess.nextContainerID()
 	w := &openWindow{id: id, dim: s.dimensionByName(e.Dim), container: c, vehicle: e, kind: c.spec.menu}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	sess.windowMu.Unlock()
 	var packet protocol.Buffer
 	packet.VarInt(id)

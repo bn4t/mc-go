@@ -34,8 +34,7 @@ func (s *Server) openCraftingTable(sess *Session, pos world.Pos) {
 	id := sess.nextContainerID()
 	table := &craftTable{}
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}
-	sess.windowState = 0
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}, 0)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer

@@ -630,6 +630,16 @@ func (sess *Session) nextContainerID() int32 {
 	return id
 }
 
+// initializeWindowLocked publishes a menu while windowMu is held. The
+// protocol 776 initial content snapshot consumes the first state ID.
+func (sess *Session) initializeWindowLocked(window *openWindow, legacyState int32) {
+	sess.window = window
+	sess.windowState = legacyState
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.windowState = 1
+	}
+}
+
 // Pos returns the last known player position.
 func (sess *Session) Pos() (x, y, z float64, yaw, pitch float32, onGround bool) {
 	sess.posMu.RLock()

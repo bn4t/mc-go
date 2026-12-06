@@ -25,8 +25,7 @@ func isEnderChestBlock(b world.Block) bool {
 func (s *Server) openEnderChest(sess *Session, pos world.Pos) {
 	id := sess.nextContainerID()
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, pos: pos, dim: sess.dimension(), ender: &sess.ender, kind: menuGeneric9x3}
-	sess.windowState = 0
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: sess.dimension(), ender: &sess.ender, kind: menuGeneric9x3}, 0)
 	s.emitContainerOpen(sess, pos)
 	sess.windowMu.Unlock()
 

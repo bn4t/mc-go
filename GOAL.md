@@ -22285,3 +22285,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** an early sprint action after Respawn leaving shared metadata unchanged until Player Loaded. After admission, start and stop each changed the sprint flag once. Repeated actions were silent, and the packet's entity ID and jump boost did not affect sprinting.
 - **Implemented** the protocol 776 terrain gate after decoding Player Command and suppressed repeated sprint flags.
 - **Pinned** the post-respawn exchange in `TestPlayerCommandSprintAfterRespawnWireParity`. The Player Input, Elytra and bunk-bed comparisons also passed. The Elytra fixture now waits for Play readiness and the first equipment command receipt before deploying.
+
+## Slice — initial container state IDs (2026-12-06)
+
+- **Measured** the initial Container Set Content packet using state ID 1 when opening a chest, ender chest, crafting table, furnace, hopper, anvil, stonecutter or crafter. The previous mc-go openings used state 0 for those menus.
+- **Implemented** the initial protocol 776 state when publishing each open window. Mount menus already started at state 1.
+- **Pinned** the state and its corresponding window ID for all eight menus in `TestContainerInitialStateWireParity`. The targeted Go chest, furnace, hopper and protocol-inventory tests passed.

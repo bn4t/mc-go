@@ -194,8 +194,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	blockName, _ := world.StateOwner(d.w.GetBlock(pos))
 	w := &openWindow{chestBlockName: blockName, id: id, pos: pos, dim: d, chest: ch, chestOther: other, chestFirstPos: first, chestOtherPos: second, kind: kind}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	sess.windowMu.Unlock()
 	s.chestViewOpen(sess, w)
 	var b protocol.Buffer
@@ -471,10 +470,7 @@ func (s *Server) sendMountMenu(sess *Session, eid int32) {
 	}
 	id := sess.nextContainerID()
 	sess.windowMu.Lock()
-	sess.window = &openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}
-	// Vanilla's first container_set_content after openMenu carries
-	// stateId 1 — initializeMenu increments the container's counter.
-	sess.windowState = 1
+	sess.initializeWindowLocked(&openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}, 1)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer

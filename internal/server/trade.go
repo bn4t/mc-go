@@ -137,8 +137,7 @@ func (s *Server) tradeVillager(sess *Session, eid int32, hand int32) {
 	id := sess.nextContainerID()
 	w := &openWindow{id: id, dim: sess.dimension(), merchant: m, kind: menuMerchant}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer

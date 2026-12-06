@@ -581,8 +581,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	id := sess.nextContainerID()
 	w := &openWindow{id: id, pos: pos, dim: sess.dimension(), container: c, kind: c.spec.menu}
 	sess.windowMu.Lock()
-	sess.window = w
-	sess.windowState = 0
+	sess.initializeWindowLocked(w, 0)
 	// ContainerOpenersCounter tracks openers only on barrels and
 	// shulker boxes among the generic-spec menus — the rest emit no
 	// container_open on 26.2.
