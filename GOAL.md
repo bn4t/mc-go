@@ -31101,3 +31101,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The final default Go suite verified 62 packages and ran all 17 test binaries successfully. The logs show an explicit pass for all 12 inventory references in the default suite. Vet and the blackbox-tagged build also passed. The archive of `928bef3` included the exact elder guardian fixture committed in `4cf7cf3`.
 - The unmodified 26.2 client repeated the stock-client scenario on the `4cf7cf3` archive. It joined after receiving 29 registry packets, rendered command and dialog replies, opened and closed chest windows 1 and 2 at content state 1, and entered the Nether. The trace recorded 98 chunk columns, 28 chunk-batch acknowledgments, 14 matching keepalive exchanges and two Player Loaded reports. No packet decode or handling errors appeared before the planned client stop.
+
+## Verification — reconcile protocol 776 with master (2026-12-06)
+
+- The merge preserves the histories of `57de65ab` and `f8765a0`. It combines the protocol inventory and wire codecs with master's player admission, saved world state and chunk preparation. Configuration controls keep a separate connection lookup so gameplay commands still address admitted players.
+- The stock 26.2 client joined the `71eb9684` archive, rendered commands and dialogs, opened and closed chest windows 1 and 2 at revision 1, and transferred to the Nether. The trace recorded 29 registry packets, 98 chunk columns, two Player Loaded reports and ten keepalive round trips. No client packet decode or handling errors appeared before the planned stop.
+- The `53f95182` standalone runner passed all eight protocol 776 cases against both the merged mc-go executable and the official 26.2 server at compression threshold zero.
