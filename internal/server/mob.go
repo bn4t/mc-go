@@ -10620,7 +10620,7 @@ func (s *Server) broadcastGuardianBeam(e *Entity, targetID int32) {
 // weaker instance or one ending within 1199 ticks — a fresh amp-2
 // cast isn't re-pushed.
 func (s *Server) elderCurseStep(e *Entity) {
-	if (e.SyncCount+int64(e.ID))%1200 != 0 {
+	if (e.TickCount+e.ID)%1200 != 0 {
 		return
 	}
 	id, ok := MobEffectID("mining_fatigue")
