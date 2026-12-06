@@ -107,20 +107,27 @@ func (s *Server) commandBlockMarkCondition(d *dimension, pos world.Pos, g *gener
 // is false. The creative/gamemaster gate precedes the target lookup.
 func (s *Server) handleSetCommandBlock(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
+	const packetType = "ServerboundSetCommandBlockPacket"
 	x, y, z, err := r.Position()
-	if err != nil {
-		return
+	var command string
+	var mode int32
+	var flags byte
+	if err == nil {
+		command, err = readPlayString(r, sess.ver.Protocol)
 	}
-	command, err := r.String()
-	if err != nil {
-		return
+	if err == nil {
+		mode, err = r.VarInt()
+		if err == nil && (mode < 0 || mode > 2) {
+			if sess.ver.Protocol == ProtocolVersion {
+				s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			}
+			return
+		}
 	}
-	mode, err := r.VarInt()
-	if err != nil || mode < 0 || mode > 2 {
-		return
+	if err == nil {
+		flags, err = r.Byte()
 	}
-	flags, err := r.Byte()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
 		return
 	}
 	if sess.mode() != GameModeCreative || sess.opLevel() < 2 {

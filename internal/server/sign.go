@@ -432,25 +432,29 @@ func (s *Server) useSignInHand(sess *Session, d *dimension, pos world.Pos, b wor
 // packet: nothing is stored, and nothing is sent - whether or not
 // another player was editing the sign at the time.
 func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
+	const maxLineLength = 384
 	r := protocol.NewPacketReader(p.Data)
 	x, y, z, err := r.Position()
-	if err != nil {
-		return
-	}
-	front, err := r.Bool()
-	if err != nil {
-		return
+	var front bool
+	if err == nil {
+		front, err = readPlayBool(r, sess.ver.Protocol)
 	}
 	var lines [4]string
 	for i := range lines {
-		s, err := r.String()
 		if err != nil {
-			return
+			break
 		}
-		if len(s) > 384 {
-			s = s[:384]
+		if sess.ver.Protocol == ProtocolVersion {
+			lines[i], err = readJavaString(r, maxLineLength)
+		} else {
+			lines[i], err = r.String()
+			if len(lines[i]) > maxLineLength {
+				lines[i] = lines[i][:maxLineLength]
+			}
 		}
-		lines[i] = s
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSignUpdatePacket", err, r.Remaining()) {
+		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
 	d := sess.dimension()

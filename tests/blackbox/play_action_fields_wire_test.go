@@ -22,6 +22,7 @@ func TestPlayActionFieldRejectionParity(t *testing.T) {
 				id           int32
 				body         []byte
 			}{
+				{"unknown_block_action", "player_action", server.IDPlayPlayerActionSB, append([]byte{8}, make([]byte, 10)...)},
 				{"unknown_player_action", "player_command", server.IDPlayPlayerCommandSB, []byte{0, 8, 0}},
 				{"unknown_tab_action", "seen_advancements", server.IDPlaySeenAdvancementsSB, []byte{2}},
 				{"invalid_tab_identifier", "seen_advancements", server.IDPlaySeenAdvancementsSB, []byte{0, 1, 'X'}},
@@ -29,6 +30,9 @@ func TestPlayActionFieldRejectionParity(t *testing.T) {
 				{"too_many_book_pages", "edit_book", server.IDPlayEditBookSB, append([]byte{0, 101}, make([]byte, 102)...)},
 				{"oversize_book_page", "edit_book", server.IDPlayEditBookSB, append(append([]byte{0, 1, 0x81, 0x08}, bytes.Repeat([]byte{'p'}, 1025)...), 0)},
 				{"oversize_book_title", "edit_book", server.IDPlayEditBookSB, append([]byte{0, 0, 1, 33}, bytes.Repeat([]byte{'t'}, 33)...)},
+				{"unknown_command_block_mode", "set_command_block", server.IDPlaySetCommandBlockSB, append(make([]byte, 9), 3, 0)},
+				{"invalid_jigsaw_identifier", "set_jigsaw_block", server.IDPlaySetJigsawBlockSB, append(make([]byte, 8), 1, 'X', 1, 'b', 1, 'c', 0, 0, 0, 0)},
+				{"oversize_sign_line", "sign_update", server.IDPlayUpdateSignSB, signFramingBody(193)},
 				{"unknown_beacon_effect", "set_beacon", server.IDPlaySetBeaconSB, []byte{1, 127, 0}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -66,6 +70,32 @@ func TestAdvancementTabIdentifierWireParity(t *testing.T) {
 				if err != nil || p.ID != selectTab || !bytes.Equal(p.Data, want.Bytes()) {
 					t.Fatalf("tab %q yielded packet %#x, body %x, error %v, want body %x", step.input, p.ID, p.Data, err, want.Bytes())
 				}
+			}
+		})
+	}
+}
+
+func TestPlayerActionDirectionWireParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, "DigDirection")
+			assertPlayControlOutcome(t, peer, "")
+			var body, want protocol.Buffer
+			body.VarInt(0)
+			body.Position(0, 0, 0)
+			body.Byte(0xff)
+			body.VarInt(257)
+			want.VarInt(257)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerActionSB, body.Bytes())
+			ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+			defer cancel()
+			p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+				return p.ID == server.IDPlayBlockChangedAck || p.ID == server.IDPlayDisconnect
+			})
+			if err != nil || p.ID != server.IDPlayBlockChangedAck || !bytes.Equal(p.Data, want.Bytes()) {
+				t.Fatalf("dig yielded packet %#x, body %x, error %v, want acknowledgement %x", p.ID, p.Data, err, want.Bytes())
 			}
 		})
 	}

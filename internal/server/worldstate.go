@@ -260,22 +260,27 @@ func (s *Server) sendCommandReply(sess *Session, input string, r reply) {
 // arrive as their own Attack packet (0x01). The LpVec3 starts with a
 // byte that is 0 for Vec3.ZERO, otherwise three packed fields over six
 // bytes (plus a trailing VarInt when bit 2 of the first byte is set).
-// mc-go ignores the click position; vanilla uses it only for range.
+// The click height also selects an armor stand equipment slot.
 func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
-	if err != nil {
-		return
-	}
-	hand, err := r.VarInt()
-	if err != nil {
-		return
+	var hand int32
+	if err == nil {
+		hand, err = r.VarInt()
 	}
 	var clickY float64
-	_, clickY, _, _ = r.ReadLpVec3()
-	sneaking, err := r.Bool()
-	if err != nil {
+	if err == nil {
+		_, clickY, _, err = r.ReadLpVec3()
+	}
+	var sneaking bool
+	if err == nil {
+		sneaking, err = readPlayBool(r, sess.ver.Protocol)
+	}
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundInteractPacket", err, r.Remaining()) {
 		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && (hand < 0 || hand > 1) {
+		hand = 0
 	}
 	// Vanilla drops the interact entirely when the eye-to-entity-box
 	// distance exceeds entity_interaction_range (base 3.0) + 3.0.

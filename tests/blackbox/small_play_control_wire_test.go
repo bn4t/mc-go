@@ -2,8 +2,10 @@ package blackbox
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -29,6 +31,7 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlayContainerSlotStateChangedSB, "container_slot_state_changed", "ServerboundContainerSlotStateChangedPacket", []byte{0, 0}, []byte{0, 0, 0xff}},
 				{server.IDPlayCloseContainerSB, "container_close", "ServerboundContainerClosePacket", []byte{0x80}, []byte{0x80, 1}},
 				{server.IDPlayEditBookSB, "edit_book", "ServerboundEditBookPacket", []byte{0, 0}, []byte{0, 0, 0xff, 0}},
+				{server.IDPlayInteractSB, "interact", "ServerboundInteractPacket", []byte{0, 0, 1, 0}, []byte{0, 127, 0, 0xff}},
 				{server.IDPlayJigsawGenerateSB, "jigsaw_generate", "ServerboundJigsawGeneratePacket", make([]byte, 9), append(make([]byte, 9), 0xff)},
 				{server.IDPlayLockDifficultySB, "lock_difficulty", "ServerboundLockDifficultyPacket", nil, []byte{0xff}},
 				{server.IDPlayMoveVehicleSB, "move_vehicle", "ServerboundMoveVehiclePacket", make([]byte, 32), append(make([]byte, 32), 0xff)},
@@ -36,6 +39,7 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlayPickItemFromEntitySB, "pick_item_from_entity", "ServerboundPickItemFromEntityPacket", []byte{0}, []byte{0, 0xff}},
 				{server.IDPlayPlaceRecipeSB, "place_recipe", "ServerboundPlaceRecipePacket", []byte{0, 0}, []byte{0, 0, 0xff}},
 				{server.IDPlayPlayerAbilitiesSB, "player_abilities", "ServerboundPlayerAbilitiesPacket", nil, []byte{0xff}},
+				{server.IDPlayPlayerActionSB, "player_action", "ServerboundPlayerActionPacket", make([]byte, 10), []byte{4, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0}},
 				{server.IDPlayPlayerCommandSB, "player_command", "ServerboundPlayerCommandPacket", []byte{0, 0}, []byte{0, 0, 0}},
 				{server.IDPlayPlayerInputSB, "player_input", "ServerboundPlayerInputPacket", nil, []byte{0xff}},
 				{server.IDPlayPaddleBoatSB, "paddle_boat", "ServerboundPaddleBoatPacket", []byte{0}, []byte{0xff, 2}},
@@ -47,6 +51,11 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlaySelectTradeSB, "select_trade", "ServerboundSelectTradePacket", []byte{0x80}, []byte{0x80, 1}},
 				{server.IDPlaySpectatorActionSB, "spectator_action", "ServerboundSpectatorActionPacket", []byte{0x80}, []byte{0xff, 0xff, 0xff, 0xff, 0x0f}},
 				{server.IDPlayTeleportToEntitySB, "teleport_to_entity", "ServerboundTeleportToEntityPacket", make([]byte, 15), make([]byte, 16)},
+				{server.IDPlaySetCommandBlockSB, "set_command_block", "ServerboundSetCommandBlockPacket", make([]byte, 10), append(make([]byte, 10), 0xff)},
+				{server.IDPlaySetCommandMinecartSB, "set_command_minecart", "ServerboundSetCommandMinecartPacket", []byte{0, 0}, []byte{0, 0, 0xff}},
+				{server.IDPlaySetJigsawBlockSB, "set_jigsaw_block", "ServerboundSetJigsawBlockPacket", make([]byte, 11), append(make([]byte, 8), 1, 'a', 1, 'b', 1, 'c', 0, 0, 0, 0)},
+				{server.IDPlaySetTestBlockSB, "set_test_block", "ServerboundSetTestBlockPacket", make([]byte, 9), append(make([]byte, 8), 127, 0)},
+				{server.IDPlayUpdateSignSB, "sign_update", "ServerboundSignUpdatePacket", make([]byte, 12), signFramingBody(192)},
 				{server.IDPlaySetBeaconSB, "set_beacon", "ServerboundSetBeaconPacket", []byte{0}, []byte{0xff, 0, 0}},
 				{server.IDPlayHeldChangeSB, "set_carried_item", "ServerboundSetCarriedItemPacket", []byte{0}, []byte{0, 8}},
 			} {
@@ -75,4 +84,15 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func signFramingBody(emojiCount int) []byte {
+	var body protocol.Buffer
+	body.Position(0, 0, 0)
+	body.Byte(0xff)
+	body.String(strings.Repeat("😀", emojiCount))
+	body.String("")
+	body.String("")
+	body.String("")
+	return body.Bytes()
 }

@@ -202,6 +202,13 @@ func (s *Server) checkFixedPlayBody(sess *Session, p protocol.Packet, packetType
 	return true
 }
 
+func readPlayString(r *protocol.PacketReader, version int32) (string, error) {
+	if version == ProtocolVersion {
+		return readJavaString(r, protocol.MaxStringLen)
+	}
+	return r.String()
+}
+
 func readPlayBool(r *protocol.PacketReader, version int32) (bool, error) {
 	if version != ProtocolVersion {
 		return r.Bool()
@@ -247,6 +254,25 @@ func (s *Server) routeChatCommand(sess *Session, p protocol.Packet) {
 // routePlayerAction runs the survival action extras first (drop/swap)
 // and falls back to the digging state machine.
 func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion {
+		const packetType = "ServerboundPlayerActionPacket"
+		r := protocol.NewPacketReader(p.Data)
+		action, err := r.VarInt()
+		if err == nil && (action < 0 || action > 7) {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return
+		}
+		if err == nil {
+			// Packed position and one unsigned direction byte.
+			_, err = r.Read(9)
+		}
+		if err == nil {
+			_, err = r.VarInt()
+		}
+		if !s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
+			return
+		}
+	}
 	if !s.handlePlayerActionExtras(sess, p) {
 		s.handleDig(sess, p)
 	}

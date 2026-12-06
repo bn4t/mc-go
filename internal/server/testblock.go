@@ -63,28 +63,27 @@ type testBlockEdit struct {
 	mode, message string
 }
 
-func readTestBlockEdit(data []byte) (edit testBlockEdit, ok bool) {
-	r := protocol.NewPacketReader(data)
+func readTestBlockEdit(r *protocol.PacketReader, version int32) (testBlockEdit, error) {
 	x, y, z, err := r.Position()
 	if err != nil {
-		return
+		return testBlockEdit{}, err
 	}
 	mode, err := r.VarInt()
 	if err != nil {
-		return
+		return testBlockEdit{}, err
 	}
 	if mode < 0 || mode >= int32(len(testBlockModes)) {
 		mode = 0
 	}
-	message, err := r.String()
-	if err != nil {
-		return
-	}
-	return testBlockEdit{pos: world.Pos{X: int(x), Y: int(y), Z: int(z)}, mode: testBlockModes[mode], message: message}, true
+	message, err := readPlayString(r, version)
+	return testBlockEdit{pos: world.Pos{X: int(x), Y: int(y), Z: int(z)}, mode: testBlockModes[mode], message: message}, err
 }
+
 func (s *Server) handleSetTestBlock(sess *Session, p protocol.Packet) {
-	edit, ok := readTestBlockEdit(p.Data)
-	if !ok || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
+	r := protocol.NewPacketReader(p.Data)
+	edit, err := readTestBlockEdit(r, sess.ver.Protocol)
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetTestBlockPacket", err, r.Remaining()) ||
+		sess.mode() != GameModeCreative || sess.opLevel() < 2 {
 		return
 	}
 	d := sess.dimension()

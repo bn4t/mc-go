@@ -464,11 +464,14 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	// Best-effort tail: face then sequence. Face values 0-5 decode
-	// identically as Byte or VarInt, so one VarInt read skips either
-	// framing; the last VarInt present is the prediction sequence.
+	// Skip the face before reading the block prediction sequence.
+	if sess.ver.Protocol == ProtocolVersion {
+		_, err = r.Byte()
+	} else {
+		_, err = r.VarInt()
+	}
 	seq := int32(-1)
-	if _, err := r.VarInt(); err == nil {
+	if err == nil {
 		if v, err := r.VarInt(); err == nil {
 			seq = v
 		}

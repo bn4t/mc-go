@@ -21268,3 +21268,23 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** permissive presence and keep-jigsaw booleans, exact length handling, the book page and title bounds, and rejection of an unknown beacon effect registry ID.
 - **Implemented** whole-body validation before editing a book, committing beacon effects or generating a jigsaw structure. The 26.2 book decoder uses the Java string limits for pages and titles.
 - **Pinned** framing and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`. The book edit, beacon effects and jigsaw generation comparisons all passed against vanilla and mc-go.
+
+## Slice — 26.2 command, jigsaw and test block editor requests (2026-12-06)
+
+- **Measured** exact body lengths, the command block mode ordinal and flags, the permissive minecart tracking boolean, jigsaw identifier syntax and the test-block mode fallback to Start.
+- **Implemented** complete request decoding before permission checks or world edits. The 26.2 decoders apply Java string limits. Jigsaw edits also retain the existing resource path guard.
+- **Pinned** malformed and valid bodies with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`. `TestCommandBlockEditParity`, `TestCommandMinecartEditParity`, `TestJigsawEditorParity` and `TestTestBlockEditorParity` passed against both servers. Each packet has scoped evidence in `internal/server/testdata/protocol776-wire-inventory.tsv`.
+
+## Slice — 26.2 entity interaction and player action requests (2026-12-06)
+
+- **Measured** the interaction hand fallback, compact hit vector and permissive secondary-action flag. Player Action used one direction byte and a following VarInt sequence, with typed rejection for ordinal 8.
+- **Implemented** whole-body validation before dispatch, the interaction hand fallback and the one-byte direction read on the mining path.
+- **Pinned** exact valid and malformed requests plus acknowledgement of sequence 257 after direction `0xff`. `TestAnimalInteractParity`, `TestInteractionGateParity` and the local mining packet regression also passed. The two serverbound rows link the wire evidence in `internal/server/testdata/protocol776-wire-inventory.tsv`.
+
+## Slice — 26.2 sign editor request framing (2026-12-06)
+
+- **Measured** a packed position, a permissive side byte and four strings bounded at 384 UTF-16 code units per line. A line of 192 supplementary characters was accepted. A line of 193 was rejected.
+- **Implemented** the 26.2 string limit and exact body validation before checking the sign editor and applying any text.
+- **Pinned** the string boundary, truncated and trailing bodies, and sign ownership with `TestSmallPlayControlFramingParity`, `TestPlayActionFieldRejectionParity` and `TestSignEditorLockParity` on both servers. The local `TestSignEditorPackets` also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

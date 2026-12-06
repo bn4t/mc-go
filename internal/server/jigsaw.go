@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"math"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -110,45 +111,46 @@ type jigsawEdit struct {
 	selection, placement                  int32
 }
 
-func readJigsawEdit(data []byte) (edit jigsawEdit, ok bool) {
-	r := protocol.NewPacketReader(data)
+func readJigsawEdit(r *protocol.PacketReader, version int32) (jigsawEdit, error) {
+	var edit jigsawEdit
 	x, y, z, err := r.Position()
 	if err != nil {
-		return
+		return edit, err
 	}
 	edit.pos = world.Pos{X: int(x), Y: int(y), Z: int(z)}
 	for _, field := range []*string{&edit.name, &edit.target, &edit.pool} {
-		raw, e := r.String()
-		if e != nil {
-			return
+		raw, err := readPlayString(r, version)
+		if err != nil {
+			return edit, err
 		}
 		value, valid := jigsawIdentifier(raw)
-		if !valid {
-			return
+		if !valid && (version != ProtocolVersion || !validJavaIdentifier(raw)) {
+			return edit, fmt.Errorf("invalid jigsaw identifier %q", raw)
 		}
 		*field = value
 	}
-	if edit.finalState, err = r.String(); err != nil {
-		return
+	if edit.finalState, err = readPlayString(r, version); err != nil {
+		return edit, err
 	}
-	if edit.joint, err = r.String(); err != nil {
-		return
+	if edit.joint, err = readPlayString(r, version); err != nil {
+		return edit, err
 	}
 	if edit.joint != "aligned" && edit.joint != "rollable" {
 		edit.joint = "aligned"
 	}
 	if edit.selection, err = r.VarInt(); err != nil {
-		return
+		return edit, err
 	}
-	if edit.placement, err = r.VarInt(); err != nil {
-		return
-	}
-	return edit, true
+	edit.placement, err = r.VarInt()
+	return edit, err
 }
 
 func (s *Server) handleSetJigsawBlock(sess *Session, p protocol.Packet) {
-	edit, ok := readJigsawEdit(p.Data)
-	if !ok || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
+	r := protocol.NewPacketReader(p.Data)
+	edit, err := readJigsawEdit(r, sess.ver.Protocol)
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetJigsawBlockPacket", err, r.Remaining()) ||
+		sess.mode() != GameModeCreative || sess.opLevel() < 2 ||
+		edit.name == "" || edit.target == "" || edit.pool == "" {
 		return
 	}
 	d := sess.dimension()
