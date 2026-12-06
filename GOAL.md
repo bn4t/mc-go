@@ -20884,3 +20884,11 @@ The unmodified 26.2 client sent its brand during Configuration, joined Play, dis
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
 
 Forward measurement for Custom Click Action. During Configuration the official server accepted TAG_End, an empty compound, and an empty list inside the length-prefixed payload. It tolerated unread bytes inside that length. It rejected an empty slice, an invalid tag or identifier, and bytes outside the declared length. A 65,536-byte slice containing TAG_End and padding was accepted, while a 65,537-byte slice was rejected. The unnamed byte-array root accepted 32,744 entries and rejected 32,745. Compound nesting accepted depth 16 and rejected depth 17. The official packet codec specifies a 32,768-byte NBT accounting budget and a maximum depth of 16.
+
+## Slice — 26.2 Custom Click Action framing (2026-12-06)
+
+- **Measured:** In Play the official server accepted an absent tag with padding inside the declared slice and an empty list with an unknown element type. An invalid root tag or negative list length produced a generic Play Disconnect. The official server closed directly on malformed actions in the Finish Configuration acknowledgement window.
+- **Implemented:** Validate the identifier and declared payload length, then check the optional unnamed tag against the Java NBT accounting and depth limits. The packet can carry padding inside the length prefix. Apply phase-specific disconnect behavior in protocol 776.
+- **Pinned:** `TestCustomClickActionParity` passed all 108 comparisons across Configuration, the Finish acknowledgement window, and Play. It covers the outer length, byte-array and supplementary string accounting, and the nesting boundary. Custom Payload and Pong passed their 66 existing comparisons with the shared test harness.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its `ServerboundCustomClickActionPacket` and NBT codecs.

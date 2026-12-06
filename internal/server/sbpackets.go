@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rsa"
 	"crypto/x509"
 	"math"
@@ -1130,17 +1131,24 @@ func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	s.selectBundleItem(sess, slot, index)
 }
 
-// handleCustomClickAction consumes a dialog click action. mc-go shows no
-// dialogs, so there is no action to run; vanilla also drops an action
-// for a dialog that is not open.
 func (s *Server) handleCustomClickAction(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.String(); err != nil {
-		return
+	if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Click Action"))
 	}
-	if _, err := r.ByteArray(); err != nil {
-		return
+}
+
+func validCustomClickAction(data []byte) bool {
+	r := protocol.NewPacketReader(data)
+	id, err := readJavaString(r, protocol.MaxStringLen)
+	if err != nil || !validJavaIdentifier(id) {
+		return false
 	}
+	size, err := r.VarInt()
+	if err != nil || size <= 0 || size > 65536 || int(size) != r.Remaining() {
+		return false
+	}
+	payload, err := r.Read(int(size))
+	return err == nil && nbt.ValidateOptionalUnnamed(bytes.NewReader(payload), 32768, 16) == nil
 }
 
 // handleEditBook edits or signs the canonical writable-book component.

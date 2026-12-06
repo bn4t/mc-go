@@ -13,9 +13,14 @@ import (
 	"mc-go/internal/server"
 )
 
+type commonPacketCase struct {
+	name             string
+	configID, playID int32
+	data             []byte
+	accept           bool
+}
+
 func TestCustomPayloadAndPongParity(t *testing.T) {
-	targets := requireBlackbox(t)
-	defer targets.cleanup()
 
 	payload := func(channel string, data []byte) []byte {
 		var body protocol.Buffer
@@ -23,24 +28,27 @@ func TestCustomPayloadAndPongParity(t *testing.T) {
 		body.Raw(data)
 		return body.Bytes()
 	}
-	cases := []struct {
-		name   string
-		pong   bool
-		data   []byte
-		accept bool
-	}{
-		{"missing channel", false, nil, false},
-		{"invalid channel", false, payload("example:Uppercase", nil), false},
-		{"unknown payload at limit", false, payload("example:channel", make([]byte, 32767)), true},
-		{"unknown payload past limit", false, payload("example:channel", make([]byte, 32768)), false},
-		{"missing brand", false, payload("minecraft:brand", nil), false},
-		{"trailing brand data", false, payload("minecraft:brand", []byte{1, 'a', 0}), false},
-		{"default namespace brand", false, payload("brand", []byte{1, 'a'}), true},
-		{"explicit namespace brand", false, payload("minecraft:brand", []byte{1, 'a'}), true},
-		{"empty pong", true, nil, false},
-		{"four-byte pong", true, []byte{0, 0, 0, 1}, true},
-		{"trailing pong data", true, []byte{0, 0, 0, 1, 0}, false},
+	cases := []commonPacketCase{
+		{"missing channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, nil, false},
+		{"invalid channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:Uppercase", nil), false},
+		{"unknown payload at limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32767)), true},
+		{"unknown payload past limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32768)), false},
+		{"missing brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", nil), false},
+		{"trailing brand data", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a', 0}), false},
+		{"default namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("brand", []byte{1, 'a'}), true},
+		{"explicit namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a'}), true},
+		{"empty pong", server.IDConfigPongSB, server.IDPlayPongSB, nil, false},
+		{"four-byte pong", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1}, true},
+		{"trailing pong data", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1, 0}, false},
 	}
+	testCommonPackets(t, cases)
+}
+
+func testCommonPackets(t *testing.T, cases []commonPacketCase) {
+	t.Helper()
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		for _, phase := range []string{"configuration", "after_finish", "play"} {
 			for _, tc := range cases {
@@ -48,13 +56,10 @@ func TestCustomPayloadAndPongParity(t *testing.T) {
 					var conn net.Conn
 					var reader *protocol.Reader
 					var writer *protocol.Writer
-					id, disconnect := int32(server.IDConfigCustomPayload), int32(server.IDConfigDisconnect)
+					id, disconnect := tc.configID, int32(server.IDConfigDisconnect)
 					if phase == "play" {
 						conn, reader, writer = joinPlayBlackboxView(t, target.addr, "CommonWireProbe", 2)
-						id, disconnect = server.IDPlayCustomPayloadSB, server.IDPlayDisconnect
-						if tc.pong {
-							id = server.IDPlayPongSB
-						}
+						id, disconnect = tc.playID, server.IDPlayDisconnect
 					} else {
 						conn, reader, writer = loginStart(t, target.addr, "CommonWireProbe")
 						readLoginSuccess(t, reader, writer, target.name)
@@ -65,9 +70,6 @@ func TestCustomPayloadAndPongParity(t *testing.T) {
 						if phase == "after_finish" {
 							sendKnownPacks(t, writer, "26.2")
 							receiveFinishConfiguration(t, reader)
-						}
-						if tc.pong {
-							id = server.IDConfigPongSB
 						}
 					}
 					defer conn.Close()

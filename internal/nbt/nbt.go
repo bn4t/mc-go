@@ -88,6 +88,19 @@ func ReadUnnamed(r io.Reader) (any, error) {
 	return readPayload(r, tag)
 }
 
+// ValidateOptionalUnnamed checks an unnamed NBT value against the Java
+// tag accounting and nesting limits. TAG_End represents an absent value.
+// The caller chooses whether the enclosing packet allows trailing bytes.
+func ValidateOptionalUnnamed(r io.Reader, byteBudget uint64, maxDepth int) error {
+	tag, err := readByte(r)
+	if err != nil || tag == TagEnd {
+		return err
+	}
+	budget := readBudget{remaining: byteBudget, maxDepth: maxDepth}
+	_, err = decodePayload(r, tag, &budget, 0)
+	return err
+}
+
 // ReadNamed reads a named root tag.
 func ReadNamed(r io.Reader) (string, any, error) {
 	tag, err := readByte(r)

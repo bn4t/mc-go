@@ -211,6 +211,10 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 			if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
 				return false
 			}
+		case IDConfigCustomClickAction:
+			if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
+				return false
+			}
 		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
 				// Vanilla closes directly for invalid task replies once Finish
@@ -266,6 +270,11 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 	case IDConfigPongSB:
 		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
 			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Pong"))
+			return false
+		}
+	case IDConfigCustomClickAction:
+		if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Custom Click Action"))
 			return false
 		}
 	case sess.ids().ConfigKeepAliveSB:
