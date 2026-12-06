@@ -1317,8 +1317,9 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.VarInt()
+	var includeData bool
 	if err == nil {
-		_, err = readPlayBool(r, sess.ver.Protocol) // include data
+		includeData, err = readPlayBool(r, sess.ver.Protocol)
 	}
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundPickItemFromEntityPacket", err, r.Remaining()) {
 		return
@@ -1333,6 +1334,11 @@ func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	}
 	if itemID, ok := pickItemForEntity(e.Type, sess.ver.Protocol); ok {
 		sess.pickItem(itemID)
+	}
+	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative && sess.opLevel() >= 2 {
+		if avatar := s.sessionByEntityID(id); avatar != nil {
+			s.sendSystemChatComponent(sess, playerProfileComponent(avatar))
+		}
 	}
 }
 

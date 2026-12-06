@@ -22060,3 +22060,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server opening a ten-batch in-flight limit on the first acknowledgement. Two later acknowledgements allowed twelve batches total, and one more acknowledgement from the blocked state released exactly one batch.
 - **Implemented** single-slot replenishment for subsequent 26.2 acknowledgements.
 - **Pinned** credit and the exact paired batch bodies in `TestChunkBatchRepeatedAcknowledgementsWireParity`. The pacing, teleport blockage and frozen-connection comparisons passed on the serialized rerun, and the targeted chunk package tests passed. Fractional quota updates on rate changes remain partial.
+
+## Slice — avatar profile feedback on entity pick (2026-12-06)
+
+- **Measured** the official server sending character profile feedback at close range when a creative operator requested include-data on another player. The profile matched the direct Fetch Profile output byte for byte and left the inventory alone. The ordinary pick and a survival operator received no profile.
+- **Implemented** the within-range creative operator path using the shared profile component.
+- **Pinned** the permission controls, untouched inventory and exact profile component in `TestPickAvatarProfileWireParity`. The entity pick and small Play-control framing comparisons passed alongside it.
