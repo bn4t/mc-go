@@ -22047,3 +22047,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server delivering both Update Mob Effect forms and Remove Mob Effect to the affected player alone in an ordinary tracking pair. The observer had already received the player's Add Entity packet.
 - **Implemented** the protocol 776 recipient rule for player effects. A direct rider is eligible for the rider form, which clears the owner's blend flag.
 - **Pinned** the exact owner bytes and observer silence in `TestPlayerEffectRecipientWireParity`. The effect-removal, observer metadata, weaker mob effect and frozen effect comparisons and the mixed-profile package test passed. A live mount-and-dismount replay remains pending.
+
+## Slice — picking a filled item frame (2026-12-06)
+
+- **Measured** the official server presenting one copy of the frame stack in entity metadata and selecting that item on a pick, even when the summon supplied a larger count.
+- **Implemented** the displayed stack on summoned frames, its pairing metadata and the inventory pick path that preserves a stack's components.
+- **Pinned** the exact frame item and hotbar packet bytes in `TestPickEntityWireParity`. Hanging support, entity-item placement and Pick Block inventory replays also passed. Placing an item into a frame through live interaction and avatar profile picks remain pending.
+- **Verified** the full Go package suite, vet and the tagged blackbox build on the immutable source in `a99bb5a`.

@@ -36,6 +36,8 @@ type Entity struct {
 	HangDir         int32
 	HangPos         world.Pos
 	PaintingVariant string
+	FrameItem       ItemStack
+	FrameFixed      bool
 	// hangResend is the dirty latch setDirection/setVariant leave on a
 	// freshly hung entity: its first sendChanges re-packs them.
 	hangResend bool
@@ -1986,6 +1988,13 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 		gravityPacked = true
 	case e.HangSet:
 		meta = encodeHangingMeta(e)
+	case !e.FrameItem.Empty():
+		var b protocol.Buffer
+		b.Byte(9)
+		b.Byte(7)
+		writeSlot(&b, e.FrameItem)
+		b.Byte(0xff)
+		meta = b.Bytes()
 	default:
 		if name, ok := EntityTypeName(e.Type); ok && isBoatEntityName(name) {
 			meta = encodeBoatMeta(e)

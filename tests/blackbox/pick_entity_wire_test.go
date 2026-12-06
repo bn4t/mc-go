@@ -67,6 +67,7 @@ func TestPickEntityWireParity(t *testing.T) {
 				{"armor_stand", "{NoGravity:1b,ShowArms:1b}", []byte{1, 0x84, 0x0a, 0, 0}},
 				{"item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe6, 9, 0, 0}},
 				{"glow_item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe7, 9, 0, 0}},
+				{"item_frame", `{Fixed:1b,Facing:1b,Item:{id:"minecraft:diamond",count:4}}`, []byte{1, 0x9e, 7, 0, 0}},
 			} {
 				if err := peer.Command("summon " + sample.kind + " 1.5 70 0.5 " + sample.nbt); err != nil {
 					t.Fatal(err)
@@ -89,6 +90,36 @@ func TestPickEntityWireParity(t *testing.T) {
 				})
 				if i == 0 {
 					pig = entity
+				}
+				if sample.kind == "item_frame" && i == 4 {
+					wait(func(p conformance.Packet) bool {
+						if p.ID != server.IDPlayEntityMetadata {
+							return false
+						}
+						r := protocol.NewPacketReader(p.Data)
+						id, err := r.VarInt()
+						if err != nil || id != entity {
+							return false
+						}
+						index, err := r.Byte()
+						if err == nil && index == 8 {
+							serializer, _ := r.VarInt()
+							if serializer != 12 {
+								t.Fatalf("frame direction serializer %d, want 12", serializer)
+							}
+							_, _ = r.VarInt()
+							index, err = r.Byte()
+						}
+						if err != nil || index != 9 {
+							return false
+						}
+						serializer, err := r.VarInt()
+						stack, readErr := r.Read(len(sample.stack))
+						if err != nil || serializer != 7 || readErr != nil || !bytes.Equal(stack, sample.stack) {
+							t.Fatalf("displayed frame item metadata %x, want serializer 7 and stack %x", p.Data, sample.stack)
+						}
+						return true
+					})
 				}
 				pick(entity, 0, byte(i))
 				packet := wait(func(p conformance.Packet) bool { return p.ID == server.IDPlayContainerSlot })

@@ -1327,6 +1327,10 @@ func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 	if !ok || e.Dim != sess.dimName() || !s.withinInteractRange(sess, id) {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && !e.FrameItem.Empty() {
+		sess.pickStack(e.FrameItem)
+		return
+	}
 	if itemID, ok := pickItemForEntity(e.Type, sess.ver.Protocol); ok {
 		sess.pickItem(itemID)
 	}
