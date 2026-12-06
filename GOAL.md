@@ -21741,4 +21741,9 @@ The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 ## Slice — 26.2 title packet bodies (2026-12-06)
 
 - **Measured** the official clear and reset booleans, the three big-endian animation times, and unnamed NBT components for title, subtitle and action bar text.
-- **Pinned** complete bodies in `TestTitlePacketShapesWireParity` on both servers. The fixture exercised ordinary and supplemental Unicode text, styled components, and animation times spanning several integer widths. The existing tellraw and title command comparison passed. The inventory now has 111 checked and 145 partial rows.
+- **Pinned** complete bodies in `TestTitlePacketShapesWireParity` on both servers. The fixture exercised supplementary Unicode text, styled components, and animation times spanning several integer widths. The existing tellraw and title command comparison passed. The inventory now has 111 checked and 145 partial rows.
+
+## Slice — 26.2 scoreboard format bodies (2026-12-06)
+
+- **Measured and pinned** complete Set Objective and Set Score packets carrying absent, blank, fixed, and styled number formats in `TestScoreboardFormatsWireParity` against both servers. Set Score coverage includes negative values and adding and clearing its optional display name.
+- **Verified** late-join scoreboard snapshots in the same run. The inventory now has 113 checked and 143 partial rows.
