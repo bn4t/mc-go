@@ -21008,3 +21008,11 @@ Forward measurement for encrypted login authentication. The official server acce
 - **Pinned:** `TestOnlineProfileLoginOutcomesParity` checks both IP policies, the authenticated profile name and UUID, and the encrypted disconnects against vanilla. The preceding secure-profile build passed the complete default Go suite.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the bundled session-service client. The sessions used a loopback service fixture.
+
+## Slice — 26.2 malformed login hello and key packets (2026-12-06)
+
+- **Measured:** The official server rejected an overlong username, missing login UUID, or truncated key body with the decoder-specific Login Disconnect. Non-ASCII characters and spaces yielded an invalid-username protocol error. Empty and printable punctuation usernames reached the online Encryption Request. Trailing bytes reported the packet and byte count. A wrong challenge or a non-16-byte shared key yielded the protocol-error reason before encryption.
+- **Implemented:** Decode the 776 Login Start name with the Java string limit and validate its character range. Send the measured disconnect details for malformed or oversized Login Start and Encryption Response bodies. Close after delivering the disconnect. The existing identity admission checks run after authentication.
+- **Pinned:** `TestMalformedEncryptedLoginParity` checks both sides of the username boundary, exact Login Disconnect components, and connection closure for the two packet shapes.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

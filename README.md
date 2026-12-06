@@ -501,7 +501,9 @@ Packet frame lengths use at most three VarInt bytes, for a maximum encoded
 body of 2,097,151 bytes. A compressed packet can inflate to 8,388,608 bytes.
 mc-go accepts one status request per connection. It closes the connection on
 duplicate status requests or trailing bytes in a status request or ping.
-Trailing bytes in Login Start produce a Login Disconnect before compression.
+Malformed Login Start and Encryption Response packets produce a Login
+Disconnect before compression. Protocol 776 checks username length in
+UTF-16 code units and accepts printable non-space ASCII characters.
 When `prevent-proxy-connections` is enabled, online login includes the
 client IP in the session-server lookup. A rejected session and an
 unavailable session service send their respective encrypted disconnects.

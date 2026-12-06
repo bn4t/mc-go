@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,16 +32,33 @@ func (s *Server) handleLogin(sess *Session) {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
-	name, err := r.String()
-	if err != nil || name == "" || len(name) > 16 {
-		return
+	strict := sess.clientProto.Load() == ProtocolVersion
+	var name string
+	if strict {
+		name, err = readJavaString(r, 16)
+	} else {
+		name, err = r.String()
+		if name == "" || len(name) > 16 {
+			return
+		}
 	}
-	if _, err := r.UUID(); err != nil {
+	if _, uuidErr := r.UUID(); err != nil || uuidErr != nil {
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "hello", "ServerboundHelloPacket", 0)
+		}
 		return
 	}
 	if extra := r.Remaining(); extra != 0 {
-		s.sendLoginDisconnect(sess, fmt.Sprintf(
-			`{"translate":"disconnect.genericReason","with":["Login Start has %d trailing byte(s)"]}`, extra))
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "hello", "ServerboundHelloPacket", extra)
+		} else {
+			s.sendLoginDisconnect(sess, fmt.Sprintf(
+				`{"translate":"disconnect.genericReason","with":["Login Start has %d trailing byte(s)"]}`, extra))
+		}
+		return
+	}
+	if strict && strings.ContainsFunc(name, func(ch rune) bool { return ch <= ' ' || ch >= 127 }) {
+		s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: Invalid characters in username")
 		return
 	}
 	// The handshake protocol selects the packet-ID table. Unknown
@@ -162,6 +180,25 @@ func (s *Server) sendLoginDisconnect(sess *Session, reason string) {
 	sess.flush(2 * time.Second)
 }
 
+func (s *Server) sendLoginProtocolError(sess *Session, detail string) {
+	reason, _ := json.Marshal(struct {
+		Translate string   `json:"translate"`
+		With      []string `json:"with"`
+	}{Translate: "disconnect.genericReason", With: []string{"Internal Exception: " + detail}})
+	s.sendLoginDisconnect(sess, string(reason))
+}
+
+func (s *Server) sendLoginPacketDecodeError(sess *Session, name, packetType string, extra int) {
+	const decoder = "io.netty.handler.codec.DecoderException: "
+	packet := "serverbound/minecraft:" + name
+	detail := decoder + "Failed to decode packet '" + packet + "'"
+	if extra > 0 {
+		detail = fmt.Sprintf("%sjava.io.IOException: Packet login/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s",
+			decoder, packet, packetType, extra, packet)
+	}
+	s.sendLoginProtocolError(sess, detail)
+}
+
 // profileProperty is one GameProfile properties entry — the Mojang
 // texture blob is the live user.
 type profileProperty struct {
@@ -226,25 +263,36 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 		return [16]byte{}, nil, false
 	}
 	r := protocol.NewPacketReader(p.Data)
-	secretEnc, err := r.ByteArray()
-	if err != nil {
+	strict := sess.ver.Protocol == ProtocolVersion
+	secretEnc, secretErr := r.ByteArray()
+	challengeEnc, challengeErr := r.ByteArray()
+	if secretErr != nil || challengeErr != nil {
+		if strict {
+			s.sendLoginPacketDecodeError(sess, "key", "ServerboundKeyPacket", 0)
+		}
 		return [16]byte{}, nil, false
 	}
-	challengeEnc, err := r.ByteArray()
-	if err != nil {
+	if extra := r.Remaining(); strict && extra != 0 {
+		s.sendLoginPacketDecodeError(sess, "key", "ServerboundKeyPacket", extra)
+		return [16]byte{}, nil, false
+	}
+	invalidKey := func() ([16]byte, []profileProperty, bool) {
+		if strict {
+			s.sendLoginProtocolError(sess, "java.lang.IllegalStateException: Protocol error")
+		} else {
+			s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
+		}
 		return [16]byte{}, nil, false
 	}
 	// ServerboundKeyPacket.isChallengeValid: RSA-decrypt the echo and
 	// compare; a mismatch is vanilla's "Protocol error" disconnect.
 	gotChallenge, err := rsa.DecryptPKCS1v15(rand.Reader, priv, challengeEnc)
 	if err != nil || string(gotChallenge) != string(challenge[:]) {
-		s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
-		return [16]byte{}, nil, false
+		return invalidKey()
 	}
 	secret, err := rsa.DecryptPKCS1v15(rand.Reader, priv, secretEnc)
 	if err != nil || len(secret) != 16 {
-		s.sendLoginDisconnect(sess, `{"text":"Protocol error"}`)
-		return [16]byte{}, nil, false
+		return invalidKey()
 	}
 	// Java renders the SHA-1 of the empty server ID, secret key and
 	// public key as a signed, two's-complement integer in hexadecimal.
