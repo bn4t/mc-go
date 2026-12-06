@@ -116,7 +116,7 @@ func (s *Server) sendCommands(sess *Session) error {
 			if flags == 0 {
 				continue
 			}
-			children, nodes, err := encodeCommandBranches(profile, nodeCount, branches)
+			children, nodes, err := encodeCommandBranches(profile, nodeCount, roots, branches)
 			if err != nil {
 				return err
 			}

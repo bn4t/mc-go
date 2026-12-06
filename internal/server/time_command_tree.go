@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"math"
 
 	"mc-go/internal/protocol"
@@ -12,6 +13,7 @@ type commandBranch struct {
 	parser     string
 	properties []byte
 	suggestion string
+	redirect   string
 	children   []commandBranch
 }
 
@@ -61,7 +63,7 @@ func timeCommandBranches(defaultClock bool) []commandBranch {
 	return branches
 }
 
-func encodeCommandBranches(profile *javaProfile, first int32, branches []commandBranch) ([]int32, [][]byte, error) {
+func encodeCommandBranches(profile *javaProfile, first int32, roots map[string]int32, branches []commandBranch) ([]int32, [][]byte, error) {
 	var nodes [][]byte
 	var encode func([]commandBranch) ([]int32, error)
 	encode = func(branches []commandBranch) ([]int32, error) {
@@ -78,7 +80,16 @@ func encodeCommandBranches(profile *javaProfile, first int32, branches []command
 			b.Byte(branch.flags)
 			writeCommandChildren(&b, children)
 			if branch.flags&cmdNodeRedirect != 0 {
-				b.VarInt(0) // Nested command input starts at the graph root.
+				// An unnamed destination is the graph root.
+				var target int32
+				if branch.redirect != "" {
+					var ok bool
+					target, ok = roots[branch.redirect]
+					if !ok {
+						return nil, fmt.Errorf("command branch %q redirects to missing root %q", branch.name, branch.redirect)
+					}
+				}
+				b.VarInt(target)
 			}
 			b.String(branch.name)
 			if branch.parser != "" {

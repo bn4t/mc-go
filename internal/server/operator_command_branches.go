@@ -13,6 +13,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 		return restricted, utilityCommandBranches(name)
 	case "data":
 		return restricted, dataCommandBranches()
+	case "execute":
+		return restricted, executeCommandBranches()
 	case "item":
 		return restricted, itemCommandBranches()
 	case "loot":
