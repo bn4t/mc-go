@@ -370,8 +370,9 @@ func TestChatParity(t *testing.T) {
 				}
 				if bytes.Contains(p.Data, []byte(marker)) {
 					if p.ID != server.IDPlayPlayerChatCB {
-						t.Errorf("%s chat delivered as %#x, want player chat %#x", tc.tag, p.ID, server.IDPlayPlayerChatCB)
+						t.Fatalf("%s chat delivered as %#x, want player chat %#x", tc.tag, p.ID, server.IDPlayPlayerChatCB)
 					}
+					assertUnsignedPlayerChat(t, p.Data, "Chatter", marker)
 					t.Logf("%s chat delivered as %#x (%d bytes)", tc.tag, p.ID, len(p.Data))
 					return
 				}

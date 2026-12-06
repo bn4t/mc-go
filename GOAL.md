@@ -20731,3 +20731,11 @@ Evidence: TCP observations and numeric limits from `Varint21FrameDecoder`, `Vari
 - **Pinned:** `TestChatMessageWireParity` checks the decoded chat text, typed disconnects, and connection closure against the official server. `TestChatParity` verifies delivery to another client as Player Chat. Signature trust and the semantics of the last-seen acknowledgement remain open.
 
 Evidence: the checksum-verified unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined in offline mode with compression threshold zero, sent Chat Message, and displayed the returned unsigned Player Chat message. The wire differential used the official 26.2 server bundle, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — 26.2 unsigned Player Chat payload (2026-12-06)
+
+- **Measured:** The first unsigned Player Chat packet from a fresh teamless sender carried the text in its message body, with no optional replacement component. The sender name was an NBT component with name insertion, a `/tell` suggestion, and a player hover containing the sender's UUID. Before the change mc-go added the optional replacement component and sent the sender name as a literal.
+- **Implemented:** Send the existing decorated player display name in the 776 Player Chat packet and omit the redundant optional text component. Use one timestamp for all recipients of the message.
+- **Pinned:** `TestChatParity` decodes the full first unsigned Chat Message response and compares the indices, UUID, text, signature and override presence, salt, previous-message count, filter, registered chat type, display name component, and absent target against the official server. Both packets were 267 bytes in the teamless fixture. The unmodified client displayed the message after the change and continued exchanging keepalives.
+
+Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, official client jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Online secure chat and subsequent acknowledgement semantics still need protocol tests.

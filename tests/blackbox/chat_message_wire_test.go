@@ -3,8 +3,10 @@ package blackbox
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
@@ -118,5 +120,74 @@ func TestChatMessageWireParity(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func assertUnsignedPlayerChat(t *testing.T, body []byte, sender, text string) {
+	t.Helper()
+	packet := bytes.NewReader(body)
+	wantUUID := server.OfflineUUID(sender)
+	global, err := protocol.ReadVarInt(packet)
+	if err != nil || global != 0 {
+		t.Fatalf("first client message index = %d, error %v", global, err)
+	}
+	if uuid, err := protocol.ReadUUID(packet); err != nil || uuid != wantUUID {
+		t.Fatalf("sender UUID = %x, want %x, error %v", uuid, wantUUID, err)
+	}
+	if index, err := protocol.ReadVarInt(packet); err != nil || index != 0 {
+		t.Fatalf("first sender message index = %d, error %v", index, err)
+	}
+	if signature, err := protocol.ReadBool(packet); err != nil || signature {
+		t.Fatalf("signature present = %t, error %v", signature, err)
+	}
+	if content, err := protocol.ReadString(packet); err != nil || content != text {
+		t.Fatalf("message text = %q, want %q, error %v", content, text, err)
+	}
+	if stamp, err := protocol.ReadLong(packet); err != nil || stamp <= 0 {
+		t.Fatalf("message timestamp = %d, error %v", stamp, err)
+	}
+	if salt, err := protocol.ReadLong(packet); err != nil || salt != 0 {
+		t.Fatalf("unsigned salt = %d, error %v", salt, err)
+	}
+	if previous, err := protocol.ReadVarInt(packet); err != nil || previous != 0 {
+		t.Fatalf("previous message count = %d, error %v", previous, err)
+	}
+	if unsigned, err := protocol.ReadBool(packet); err != nil || unsigned {
+		t.Fatalf("unsigned text override present = %t, error %v", unsigned, err)
+	}
+	if filter, err := protocol.ReadVarInt(packet); err != nil || filter != 0 {
+		t.Fatalf("filter type = %d, error %v", filter, err)
+	}
+	if chatType, err := protocol.ReadVarInt(packet); err != nil || chatType != 1 {
+		t.Fatalf("chat type holder = %d, want minecraft:chat (1), error %v", chatType, err)
+	}
+	name, err := nbt.ReadUnnamed(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantName := map[string]any{
+		"text":      sender,
+		"insertion": sender,
+		"click_event": map[string]any{
+			"action":  "suggest_command",
+			"command": "/tell " + sender + " ",
+		},
+		"hover_event": map[string]any{
+			"action": "show_entity",
+			"id":     "minecraft:player",
+			"name":   sender,
+			"uuid": []int32{
+				int32(binary.BigEndian.Uint32(wantUUID[0:4])),
+				int32(binary.BigEndian.Uint32(wantUUID[4:8])),
+				int32(binary.BigEndian.Uint32(wantUUID[8:12])),
+				int32(binary.BigEndian.Uint32(wantUUID[12:16])),
+			},
+		},
+	}
+	if !reflect.DeepEqual(name, wantName) {
+		t.Fatalf("sender component = %#v, want %#v", name, wantName)
+	}
+	if target, err := protocol.ReadBool(packet); err != nil || target || packet.Len() != 0 {
+		t.Fatalf("target name present = %t with %d trailing bytes, error %v", target, packet.Len(), err)
 	}
 }

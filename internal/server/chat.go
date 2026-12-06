@@ -106,7 +106,7 @@ func (s *Server) handleChatText(sess *Session, text string, command bool) {
 }
 
 // broadcastPlayerChat relays one player's chat message with the vanilla
-// Player Chat Message packet: unsigned content, no signature, the chat
+// Player Chat Message packet: text without a signature, the chat
 // type from the synced registry, and per-sender/global ordering
 // indices. Fallback is System Chat when the chat_type registry is not
 // available.
@@ -117,6 +117,8 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 		return
 	}
 	index := sender.chatIndex.Add(1) - 1
+	stamp := time.Now().UnixMilli()
+	senderName := s.teamFormattedName(sender).content()
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay {
@@ -138,14 +140,21 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string) {
 		b.VarInt(index)
 		b.Bool(false) // no message signature
 		b.String(text)
-		b.Long(time.Now().UnixMilli())
-		b.Long(0)    // salt
-		b.VarInt(0)  // previous messages
-		b.Bool(true) // unsigned content present
-		b.Raw(textComponentContent(text))
+		b.Long(stamp)
+		b.Long(0)   // salt
+		b.VarInt(0) // previous messages
+		legacyChat := sess.ver.Protocol != ProtocolVersion
+		b.Bool(legacyChat)
+		if legacyChat {
+			b.Raw(textComponentContent(text))
+		}
 		b.VarInt(0) // filter type: pass through
 		b.VarInt(wireChatType + 1)
-		b.Raw(textComponentContent(sender.getName()))
+		if legacyChat {
+			b.Raw(textComponentContent(sender.getName()))
+		} else {
+			b.Raw(senderName)
+		}
 		b.Bool(false) // no target name
 		_ = sess.write(sess.ids().PlayPlayerChat, b.Bytes())
 		return true
