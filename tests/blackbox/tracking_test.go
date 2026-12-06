@@ -13,6 +13,7 @@ package blackbox
 
 import (
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -105,45 +106,49 @@ func TestEntityTrackingParity(t *testing.T) {
 	run := func(tag, addr string) [][]trackEvent {
 		c, pr, pw := joinPlayBlackbox(t, addr, "Trk")
 		defer c.Close()
-		// Stream the chunk window so the entity's home column is
-		// delivered before the spawn traffic starts.
-		drainChunkWindow(t, tag, c, pr, pw, 300*time.Millisecond)
-		// Let the last chunk batch flush so isChunkTracked can't race
-		// the first legs (vanilla pendingChunks clears on write).
-		time.Sleep(600 * time.Millisecond)
-
-		sendCommand(t, pw, "summon minecraft:armor_stand 8.5 -60 8.5 {Marker:1b,NoGravity:1b}")
-		time.Sleep(400 * time.Millisecond)
-		// The add_entity carrying the new entity's id: the first
-		// spawn packet whose id isn't a player we know.
-		var entID int32 = -1
-		deadline := time.Now().Add(1500 * time.Millisecond)
-		for time.Now().Before(deadline) && entID < 0 {
-			_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-			for {
-				p, err := pr.ReadPacket()
-				if err != nil {
-					break
-				}
-				if p.ID == server.IDPlaySpawnEntity {
-					r := protocol.NewPacketReader(p.Data)
-					id, _ := r.VarInt()
-					if _, err := r.UUID(); err != nil {
-						break
-					}
-					ty, _ := r.VarInt()
-					if name, ok := server.EntityTypeName(ty); ok && name == "armor_stand" {
-						entID = id
-					}
-				}
-				if p.ID == server.IDPlayChunkBatchDone {
-					_ = ackChunkBatch(pw)
-				}
+		if err := c.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		waitForWirePacket(t, pr, server.IDPlayJoinGame)
+		initial := awaitPlayReadyBlackbox(t, tag, c, pr, pw)
+		home := func(p protocol.Packet) bool {
+			if p.ID != server.IDPlayChunkData {
+				return false
 			}
+			r := protocol.NewPacketReader(p.Data)
+			x, xErr := r.Int()
+			z, zErr := r.Int()
+			return xErr == nil && zErr == nil && x == 0 && z == 0
 		}
-		if entID < 0 {
-			t.Fatalf("%s: no armor_stand add_entity after summon", tag)
+		if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+			t.Fatal(err)
 		}
+		peer := playSession{conn: c, pr: pr, pw: pw}
+		// The armor stand is in column 0,0. Wait for the actual column
+		// before summoning so a cold stream cannot hide the spawn.
+		if !slices.ContainsFunc(initial, home) {
+			readUntil(t, tag, peer, home)
+		}
+		sendCommand(t, pw, "summon minecraft:armor_stand 8.5 -60 8.5 {Marker:1b,NoGravity:1b}")
+		if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		var entID int32
+		readUntil(t, tag, peer, func(p protocol.Packet) bool {
+			if p.ID != server.IDPlaySpawnEntity {
+				return false
+			}
+			r := protocol.NewPacketReader(p.Data)
+			id, idErr := r.VarInt()
+			_, uuidErr := r.UUID()
+			ty, tyErr := r.VarInt()
+			name, known := server.EntityTypeName(ty)
+			if idErr != nil || uuidErr != nil || tyErr != nil || !known || name != "armor_stand" {
+				return false
+			}
+			entID = id
+			return true
+		})
 		// Drain leftover burst so each leg starts quiet.
 		trackRead(t, tag, c, pr, pw, entID, 300*time.Millisecond)
 

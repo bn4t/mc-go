@@ -21821,3 +21821,8 @@ The standalone `mc-conformance` binary passed all eight scenarios against a sepa
 ## Verification — default Go suite after map marker and swing timing changes (2026-12-06)
 
 The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, `go vet ./...` and the tagged blackbox test build.
+
+## Slice — tracked entity spawn after column receipt (2026-12-06)
+
+- **Measured** a cold corpus replay in which `TestEntityTrackingParity` reached the summon before mc-go had streamed the armor stand's column.
+- **Pinned** Play readiness and the exact home column before the summon. The focused replay passed on both servers for the first spawn, same-column movement, tracking exit and fresh pairing on return.
