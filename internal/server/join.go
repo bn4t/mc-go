@@ -57,11 +57,12 @@ func (s *Server) sendEntityEvent(sess *Session, eid int32, status byte) error {
 // 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions,
 // 0x20 restricted.
 const (
-	cmdNodeLiteral    = 0x01
-	cmdNodeArgument   = 0x02
-	cmdNodeExecutable = 0x04
-	cmdNodeRedirect   = 0x08
-	cmdNodeRestricted = 0x20
+	cmdNodeLiteral     = 0x01
+	cmdNodeArgument    = 0x02
+	cmdNodeExecutable  = 0x04
+	cmdNodeRedirect    = 0x08
+	cmdNodeSuggestions = 0x10
+	cmdNodeRestricted  = 0x20
 )
 
 // sendCommands advertises registered literals and signable message arguments.
@@ -81,6 +82,8 @@ func (s *Server) sendCommands(sess *Session) error {
 
 	nodeCount := int32(len(names) + 1)
 	var messageParser, entityParser int32
+	var timeChildren []int32
+	var timeNodes [][]byte
 	arguments := make(map[string]int32)
 	roots := make(map[string]int32)
 	if sess.ver.Protocol == ProtocolVersion {
@@ -107,6 +110,13 @@ func (s *Server) sendCommands(sess *Session) error {
 			}
 			roots[name] = int32(i + 1)
 		}
+		if roots["time"] != 0 {
+			timeChildren, timeNodes, err = encodeTimeCommandTree(profile, nodeCount)
+			if err != nil {
+				return err
+			}
+			nodeCount += int32(len(timeNodes))
+		}
 	}
 	var b protocol.Buffer
 	b.VarInt(nodeCount)
@@ -125,6 +135,9 @@ func (s *Server) sendCommands(sess *Session) error {
 			redirect = roots["teammsg"]
 		}
 		switch {
+		case name == "time" && len(timeChildren) != 0:
+			b.Byte(cmdNodeLiteral | cmdNodeRestricted)
+			writeCommandChildren(&b, timeChildren)
 		case arguments[name] != 0:
 			flags := byte(cmdNodeLiteral)
 			if name == "say" {
@@ -161,6 +174,9 @@ func (s *Server) sendCommands(sess *Session) error {
 			b.Byte(0x02) // players only, multiple targets allowed
 		}
 		writeMessageCommandArgument(&b, argumentName, messageParser)
+	}
+	for _, body := range timeNodes {
+		b.Raw(body)
 	}
 	b.VarInt(0) // root index
 	return sess.write(sess.ids().PlayCommands, b.Bytes())

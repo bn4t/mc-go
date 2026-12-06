@@ -257,11 +257,21 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 	}
 	seen := map[string]int32{}
 	var privateRoot, teamRoot int32
+	firstArgument := children + 1
 	for i := int32(0); i < children; i++ {
 		f, _ := r.Byte()
 		n, _ := r.VarInt()
 		var child int32
-		if n == 1 || f&cmdNodeRedirect != 0 {
+		for childIndex := int32(0); childIndex < n; childIndex++ {
+			index, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if childIndex == 0 {
+				child = index
+			}
+		}
+		if f&cmdNodeRedirect != 0 {
 			child, err = r.VarInt()
 			if err != nil {
 				t.Fatal(err)
@@ -274,15 +284,17 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		wantFlags, wantChildren, wantChild := byte(cmdNodeLiteral|cmdNodeExecutable), int32(0), int32(0)
 		switch name {
 		case "me":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-5
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument
 		case "msg":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-4
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument+1
 			privateRoot = i + 1
 		case "say":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 1, nodes-2
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 1, firstArgument+3
 		case "teammsg":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-1
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, firstArgument+4
 			teamRoot = i + 1
+		case "time":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 7, firstArgument+5
 		case "tell", "w":
 			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, privateRoot
 		case "tm":
@@ -297,13 +309,13 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 	argChildren, _ := r.VarInt()
 	argument, _ := r.String()
 	parser, _ := r.VarInt()
-	if nodes != children+6 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
+	if nodes <= children+6 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
 		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d", argFlags, argChildren, argument, parser)
 	}
 	var messageNodes protocol.Buffer
 	messageNodes.Byte(cmdNodeArgument)
 	messageNodes.VarInt(1)
-	messageNodes.VarInt(nodes - 3)
+	messageNodes.VarInt(firstArgument + 2)
 	messageNodes.String("targets")
 	messageNodes.VarInt(6)
 	messageNodes.Byte(0x02)
@@ -313,8 +325,7 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		messageNodes.String("message")
 		messageNodes.VarInt(20)
 	}
-	messageNodes.VarInt(0) // root
-	tail, err := r.Read(r.Remaining())
+	tail, err := r.Read(messageNodes.Len())
 	if err != nil || !bytes.Equal(tail, messageNodes.Bytes()) {
 		t.Fatalf("message command nodes = %x, want %x, error %v", tail, messageNodes.Bytes(), err)
 	}

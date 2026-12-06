@@ -21860,3 +21860,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the official server sending Container Close for the reopened chest before the scripted stale click arrived. The original assertion only inferred the resync from a change in the menu state ID.
 - **Pinned** the actor's standing position before each reopen and required an actual complete 63-slot chest snapshot after the stale click. `TestContainerClickParity` passed on both servers with the clone, occupied-slot ordering and full-inventory close assertions intact.
+
+## Slice — 26.2 world-clock command tree (2026-12-06)
+
+- **Measured** the official Commands graph at all five permission levels. The operator's `time` subtree carries relative child relationships, a signed minimum for Add, bounded Float rates, world-clock and timeline registry arguments, and suggestion provider identifiers. The subtree is absent at permission levels 0 and 1.
+- **Implemented** the full `time` subtree in the protocol 776 Commands packet.
+- **Pinned** the native subtree and nonoperator omission in `TestTimeCommandTreeWireParity`. The signed emote and time permission regressions also passed. Other administrative subtrees remain partial.
