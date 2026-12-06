@@ -21650,3 +21650,13 @@ The immutable `b5d9df6` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 ## Verification — post-storage default Go suite (2026-12-06)
 
 The immutable `93c9881` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.
+
+## Verification — post-cookie portable 26.2 conformance (2026-12-06)
+
+The immutable `4df849f` archive passed all eight declared protocol 776 portable scenarios against mc-go and the official server, comprising the seven status, login, configuration and framing checks and the 49-chunk Play window. The Cookie Request, unsolicited Cookie Response, and reconfiguration round-trip regressions passed in the same archive.
+
+## Slice — 26.2 Custom Report Details (2026-12-06)
+
+- **Measured** the official server serializing `Region=north` and `Shard=é🌎` as `0206526567696f6e056e6f72746805536861726406c3a9f09f8c8e` in Configuration `0x0f` and Play `0x88`. The fixture used the official packet serializer through its loopback debugger. The official codec bounds the map at 32 entries, keys at 128 UTF-16 units, and values at 4,096 UTF-16 units.
+- **Implemented** `SendClientReportDetails` with the measured bounds, deterministic entry order, empty-map clearing, and the existing Configuration Finish gate.
+- **Pinned** both exact bodies in `TestClientReportDetailsWireParity` against the official server and mc-go. The mc-go leg also checks invalid keys, values and counts, clearing and refusal after Finish. Configuration Server Links and Ping passed in the same run. The 256-packet inventory now has 91 checked, 156 partial and 9 open rows.

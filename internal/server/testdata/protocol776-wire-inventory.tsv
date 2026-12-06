@@ -40,7 +40,7 @@ configuration	clientbound	minecraft:transfer	0x0b	open		Outbound Configuration t
 configuration	clientbound	minecraft:update_enabled_features	0x0c	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/configuration_server_links_test.go#TestConfigurationServerLinksParity	Default enabled flags and order before Known Packs
 configuration	clientbound	minecraft:update_tags	0x0d	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity	Default tag registry names, tag identifiers and ordered numeric members in both known-pack paths
 configuration	clientbound	minecraft:select_known_packs	0x0e	checked	tests/blackbox/knownpacks_test.go#TestKnownPacksParity,tests/blackbox/registry_known_packs_test.go#TestKnownPacksStringLimitParity	Advertised pack names, versions and client selection
-configuration	clientbound	minecraft:custom_report_details	0x0f	open		Outbound report details need a Configuration fixture
+configuration	clientbound	minecraft:custom_report_details	0x0f	checked	tests/blackbox/report_details_wire_test.go#TestClientReportDetailsWireParity	Exact UTF-8 map body, bounds and delivery before Finish
 configuration	clientbound	minecraft:server_links	0x10	checked	tests/blackbox/configuration_server_links_test.go#TestConfigurationServerLinksParity	Built-in and custom link labels, URLs and join ordering
 configuration	clientbound	minecraft:clear_dialog	0x11	checked	tests/blackbox/configuration_dialog_wire_test.go#TestConfigurationDialogWireParity	Empty body after a dialog, targeted Configuration connection, and Finish boundary on mc-go
 configuration	clientbound	minecraft:show_dialog	0x12	partial	tests/blackbox/configuration_dialog_wire_test.go#TestConfigurationDialogWireParity	Direct unnamed NBT notices with plain or styled titles, full body consumption and Finish boundary
@@ -250,7 +250,7 @@ play	clientbound	minecraft:update_mob_effect	0x84	partial	tests/blackbox/effectf
 play	clientbound	minecraft:update_recipes	0x85	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe body with normalized unordered sets
 play	clientbound	minecraft:update_tags	0x86	partial	tests/blackbox/play_reload_tags_wire_test.go#TestPlayReloadTagsWireParity	Default registry tags on reload with Login and Configuration isolation
 play	clientbound	minecraft:projectile_power	0x87	partial	tests/blackbox/projpower_test.go#TestProjectilePowerParity	Entity VarInt, Double acceleration, motion bundle ordering and runtime acceleration changes for wind charges and wither skulls
-play	clientbound	minecraft:custom_report_details	0x88	open		
+play	clientbound	minecraft:custom_report_details	0x88	checked	tests/blackbox/report_details_wire_test.go#TestClientReportDetailsWireParity	Exact UTF-8 map body and Play delivery
 play	clientbound	minecraft:server_links	0x89	open		
 play	clientbound	minecraft:waypoint	0x8a	partial	tests/blackbox/waypoint_test.go#TestWaypointParity	Track, update and untrack, coordinate and azimuth variants, style and team color, join, leave and entity removal
 play	clientbound	minecraft:clear_dialog	0x8b	checked	tests/blackbox/dialog_test.go#TestDialogPacketsParity	Empty body before command feedback, invalid targets emit no dialog packet

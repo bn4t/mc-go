@@ -73,6 +73,7 @@ const (
 	IDConfigStoreCookie      = 0x0A
 
 	IDConfigCodeOfConduct = 0x13
+	IDConfigReportDetails = 0x0F
 	IDConfigServerLinks   = 0x10
 	IDConfigClearDialog   = 0x11
 	IDConfigShowDialog    = 0x12

@@ -99,6 +99,7 @@ class InvokePacket {
                                 case "disk-warning" -> sendDiskWarning(server, m.thread());
                                 case "clear-dialog" -> clearDialog(vm, server, m.thread(), args[2]);
                                 case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
+                                case "report-details" -> reportDetails(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -168,6 +169,20 @@ class InvokePacket {
         ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket").getFirst();
         Method constructor = packetType.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;)V");
         ObjectReference packet = packetType.newInstance(thread, constructor, List.of(id), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void reportDetails(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType mapType = (ClassType) vm.classesByName("java.util.LinkedHashMap").getFirst();
+        Method mapConstructor = mapType.concreteMethodByName("<init>", "()V");
+        ObjectReference map = mapType.newInstance(thread, mapConstructor, List.of(), flags);
+        Method put = mapType.concreteMethodByName("put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+        map.invokeMethod(thread, put, List.of(vm.mirrorOf("Region"), vm.mirrorOf("north")), flags);
+        map.invokeMethod(thread, put, List.of(vm.mirrorOf("Shard"), vm.mirrorOf("é🌎")), flags);
+        ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacket").getFirst();
+        Method constructor = packetType.concreteMethodByName("<init>", "(Ljava/util/Map;)V");
+        ObjectReference packet = packetType.newInstance(thread, constructor, List.of(map), flags);
         broadcastCommonPacket(vm, server, thread, packet);
     }
 

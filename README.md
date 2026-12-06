@@ -383,6 +383,8 @@ the client has a value. Embeddings can use `SetLoginCookieRequest` to register
 an optional cookie exchange before Login Success.
 `SendClientPing` queues a signed 32-bit Ping token in either phase for the
 client to echo in Pong.
+`SendClientReportDetails` sets the client's custom crash-report details in
+initial Configuration or Play. Pass an empty map to clear the details.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,
