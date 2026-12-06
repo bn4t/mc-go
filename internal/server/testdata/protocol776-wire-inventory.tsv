@@ -189,7 +189,7 @@ play	clientbound	minecraft:player_look_at	0x47	checked	tests/blackbox/player_loo
 play	clientbound	minecraft:player_position	0x48	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Representative position and teleport exchanges
 play	clientbound	minecraft:player_rotation	0x49	checked	tests/blackbox/player_look_packets_wire_test.go#TestPlayerLookPacketsWireParity	Exact absolute and relative angle bytes with independent yaw and pitch flags
 play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book body
-play	clientbound	minecraft:recipe_book_remove	0x4b	open		
+play	clientbound	minecraft:recipe_book_remove	0x4b	partial	tests/blackbox/recipe_parity_test.go#TestRecipeCommandParity	Exact representative single and bulk recipe removal bodies and duplicate command suppression
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity,tests/blackbox/recipe_book_settings_wire_test.go#TestRecipeBookSettingsWireParity	Eight booleans at join, including toggles persisted between connections
 play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity,tests/blackbox/take_item_entity_wire_test.go#TestTakeItemEntityWireParity	Entity ID removal on tracking exit and after an item pickup
 play	clientbound	minecraft:remove_mob_effect	0x4e	partial	tests/blackbox/remove_mob_effect_wire_test.go#TestRemoveMobEffectWireParity	Exact player entity and effect VarInts, selective clear, no repeat for an absent effect and clear-all of the remaining effect
@@ -253,5 +253,5 @@ play	clientbound	minecraft:projectile_power	0x87	open
 play	clientbound	minecraft:custom_report_details	0x88	open		
 play	clientbound	minecraft:server_links	0x89	open		
 play	clientbound	minecraft:waypoint	0x8a	open		
-play	clientbound	minecraft:clear_dialog	0x8b	open		
-play	clientbound	minecraft:show_dialog	0x8c	open		
+play	clientbound	minecraft:clear_dialog	0x8b	checked	tests/blackbox/dialog_test.go#TestDialogPacketsParity	Empty body before command feedback, invalid targets emit no dialog packet
+play	clientbound	minecraft:show_dialog	0x8c	partial	tests/blackbox/dialog_test.go#TestDialogPacketsParity	Exact registry holder IDs and packet-before-reply order for three built-in dialogs

@@ -10,11 +10,7 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
-	"time"
-
-	"mc-go/internal/server"
 )
 
 func TestDialogPacketsParity(t *testing.T) {
@@ -33,31 +29,27 @@ func TestDialogPacketsParity(t *testing.T) {
 		"dialog clear @e",
 	}
 
+	const show, clear = 0x8c, 0x8b
+	wanted := []int32{show, show, show, 0, 0, clear, 0}
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.cap = 1 << 20
-		time.Sleep(400 * time.Millisecond)
-		sink.take()
+		peer := openChatTestPeer(t, addr, "P")
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+		for i, cmd := range cmds {
 			var evs []string
-			for _, line := range sink.take() {
-				// show_dialog / clear_dialog bodies carry no volatile
-				// fields — the holder VarInt compares verbatim.
-				if strings.HasPrefix(line, "0x8c:") || strings.HasPrefix(line, "0x8b:") {
-					evs = append(evs, "pkt "+line[:4]+" "+fmt.Sprintf("%q", line[5:]))
-					continue
-				}
-				if tree, ok := componentTree(line, true); ok {
+			var packetID int32
+			for _, p := range capturePlayCommand(t, peer, cmd, show, clear) {
+				if p.ID == show || p.ID == clear {
+					if packetID != 0 || len(evs) != 0 {
+						t.Fatalf("%q sent a repeated or late dialog packet", cmd)
+					}
+					packetID = p.ID
+					evs = append(evs, fmt.Sprintf("pkt %#x %q", p.ID, p.Data))
+				} else if tree, ok := componentTree(fmt.Sprintf("%#x:%s", p.ID, p.Data), true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				}
+			}
+			if packetID != wanted[i] || len(evs) == 0 {
+				t.Fatalf("%q returned packet %#x and events %v", cmd, packetID, evs)
 			}
 			out = append(out, evs)
 		}

@@ -21358,3 +21358,9 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Pinned** the anchored shear sounds with `TestDispenserShearParity` and the horn sound, audience, cooldown and suppression with the revised `TestGoatHornParity`. Both passed against vanilla and mc-go.
 
 The inventory now records 80 checked, 130 partial and 46 open packets. The biome wire fixture carries the blackbox build tag for its terrain parsing helpers, and the default and tagged blackbox test builds pass.
+
+## Slice — 26.2 Play dialogs and recipe removals (2026-12-06)
+
+- **Measured** three built-in dialog holder bodies, the empty Clear Dialog packet, and three exact recipe removal bodies in the existing command replay. The timer-based dialog capture initially assigned delayed packets to later commands under load.
+- **Implemented** a List receipt for each dialog command and explicit checks for whether that command emits a dialog packet. The wire inventory now links the Play dialog and recipe removal evidence.
+- **Pinned** exact Play dialog bodies, feedback order and error cases with `TestDialogPacketsParity`, and recipe removal bodies with `TestRecipeCommandParity`. Both comparisons passed against vanilla and mc-go.
