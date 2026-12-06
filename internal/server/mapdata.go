@@ -101,10 +101,12 @@ func (ms *mapStore) takeInitialSnapshot(id int32, owner int64) *initialMapSnapsh
 	return first
 }
 
-func (ms *mapStore) create(dimension string, x, z int32) int32 {
+func (ms *mapStore) create(dimension string, x, z int32, owner int64) int32 {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
-	return ms.putLocked(freshMapData(dimension, x, z, 0, true, false))
+	data := freshMapData(dimension, x, z, 0, true, false)
+	data.first = &initialMapSnapshot{owner: owner, centerX: float64(data.centerX), centerZ: float64(data.centerZ)}
+	return ms.putLocked(data)
 }
 
 func (ms *mapStore) get(id int32) (mapData, bool) {
@@ -140,7 +142,7 @@ func (ms *mapStore) derive(src, post int32) int32 {
 func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 	d := sess.dimension()
 	x, _, z, _, _, _ := sess.Pos()
-	id := s.maps.create(d.name, int32(math.Floor(x)), int32(math.Floor(z)))
+	id := s.maps.create(d.name, int32(math.Floor(x)), int32(math.Floor(z)), sess.id)
 	if id < 0 {
 		return
 	}
