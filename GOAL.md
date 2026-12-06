@@ -21182,3 +21182,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** the actual pickup, next state ID, snapshot and absence of preceding deltas with `TestStaleContainerClickWireParity` against vanilla and mc-go.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 chest block event and server-data audit (2026-12-06)
+
+- **Measured** the event stream for normal and trapped double chests and the join server-data packet containing the MOTD and absent-favicon flag.
+- **Implemented** scoped inventory entries for those clientbound packets and linked the block-pick inventory comparison to its existing ingress entry.
+- **Pinned** paired chest positions, opener counts and retired events with `TestChestBlockEventParity`, the join server-data body with `TestSpawnStateParity`, and representative block-pick outcomes with `TestPickBlockInventoryParity`. All three ran against vanilla and mc-go.
