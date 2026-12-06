@@ -49,9 +49,9 @@ func secureProfileServices(t *testing.T, available bool) (*httptest.Server, *rsa
 	return fixture, issuer
 }
 
-func openSecureProfilePlay(t *testing.T, addr string, online bool) (net.Conn, *protocol.Reader, *protocol.Writer, protocol.Packet) {
+func openProfileLogin(t *testing.T, addr, username string, online bool) (net.Conn, *protocol.Reader, *protocol.Writer, protocol.Packet) {
 	t.Helper()
-	conn, reader, writer := loginStart(t, addr, secureProfileProbeName)
+	conn, reader, writer := loginStart(t, addr, username)
 	t.Cleanup(func() { _ = conn.Close() })
 	mustWrite := func(id int32, body []byte) {
 		t.Helper()
@@ -112,6 +112,27 @@ func openSecureProfilePlay(t *testing.T, addr string, online bool) (net.Conn, *p
 		writer.SetThreshold(level)
 		p = mustRead()
 	}
+	return conn, reader, writer, p
+}
+
+func openSecureProfilePlay(t *testing.T, addr string, online bool) (net.Conn, *protocol.Reader, *protocol.Writer, protocol.Packet) {
+	t.Helper()
+	conn, reader, writer, p := openProfileLogin(t, addr, secureProfileProbeName, online)
+	mustWrite := func(id int32, body []byte) {
+		t.Helper()
+		if err := writer.WritePacket(id, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustRead := func() protocol.Packet {
+		t.Helper()
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return packet
+	}
+
 	if p.ID != server.IDLoginSuccess {
 		t.Fatalf("want Login Success, got %#x %x", p.ID, p.Data)
 	}

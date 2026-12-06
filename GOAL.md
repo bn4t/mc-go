@@ -21000,3 +21000,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The client completed an encrypted login with a loopback authentication and certificate fixture, then sent and displayed signed `/me` and ordinary chat while enforcement was active.
 
 Forward measurement for encrypted login authentication. The official server accepted the UUID from the loopback `hasJoined` response and kept the case of the requested username when the response used different capitalization. An HTTP 204 response produced `multiplayer.disconnect.unverified_username`. An HTTP 503 response with an error body produced `multiplayer.disconnect.authservers_down`. A response with an invalid UUID produced no Login result during the probe's ten-second read deadline. This window did not establish the eventual disconnect reason.
+
+## Slice — 26.2 encrypted login authentication outcomes (2026-12-06)
+
+- **Measured:** The official server sent the connection's address as `ip` to `hasJoined` when `prevent-proxy-connections` was enabled. The disabled setting omitted the field. HTTP 204, HTTP 429, and a credentials rejection in the error body yielded the unverified-username disconnect. A service outage or closed upstream connection yielded the authentication-servers-down disconnect. The replies traveled under encryption before any compression packet.
+- **Implemented:** Honor the proxy-check setting and encode the session lookup query. Preserve existing endpoint parameters and use the authenticated UUID and requested username. Distinguish service failures from rejected sessions and validate UUID hex strictly.
+- **Pinned:** `TestOnlineProfileLoginOutcomesParity` checks both IP policies, the authenticated profile name and UUID, and the encrypted disconnects against vanilla. The preceding secure-profile build passed the complete default Go suite.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the bundled session-service client. The sessions used a loopback service fixture.

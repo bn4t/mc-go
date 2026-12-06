@@ -5,13 +5,16 @@ import (
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -20,9 +23,8 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// handleLogin runs the offline-mode login stage (no encryption, no
-// compression yet): Login Start -> Login Success -> Login Acknowledged.
-// On success it advances the session into Configuration.
+// handleLogin processes Login Start, optional online authentication and
+// compression, then enters Configuration after Login Acknowledged.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
 	if err != nil || s.rejectInvalidLoginPacket(sess, p) || p.ID != IDLoginStart {
@@ -276,42 +278,74 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 }
 
 // verifyProfile performs the session-server hasJoined lookup and maps
-// the returned profile onto the session's identity. A failed lookup
-// disconnects like vanilla's unverified_username kick.
+// the returned profile onto the session's identity.
 func (s *Server) verifyProfile(sess *Session, name, serverID string) ([16]byte, []profileProperty, bool) {
+	const rejected = `{"translate":"multiplayer.disconnect.unverified_username"}`
+	const unavailable = `{"translate":"multiplayer.disconnect.authservers_down"}`
+	disconnect := func(reason string) ([16]byte, []profileProperty, bool) {
+		s.sendLoginDisconnect(sess, reason)
+		return [16]byte{}, nil, false
+	}
 	base := s.HasJoinedURL
 	if base == "" {
 		base = mojangHasJoined
 	}
-	url := fmt.Sprintf("%s?username=%s&serverId=%s", base, name, serverID)
+	endpoint, err := url.Parse(base)
+	if err != nil {
+		return disconnect(unavailable)
+	}
+	query := endpoint.Query()
+	query.Set("username", name)
+	query.Set("serverId", serverID)
+	query.Del("ip")
+	if peer, ok := sess.conn.RemoteAddr().(*net.TCPAddr); s.PreventProxyConnections && ok && peer.IP != nil {
+		query.Set("ip", peer.IP.String())
+	}
+	endpoint.RawQuery = query.Encode()
+	request, err := http.NewRequestWithContext(s.runtimeCtx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return disconnect(unavailable)
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		if resp != nil {
-			resp.Body.Close()
-		}
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+	resp, err := client.Do(request)
+	if err != nil {
+		return disconnect(unavailable)
 	}
 	defer resp.Body.Close()
+	const maxProfileBody = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProfileBody+1))
+	if err != nil {
+		return disconnect(unavailable)
+	}
+	if resp.StatusCode >= http.StatusInternalServerError {
+		var failure struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &failure) == nil {
+			switch failure.Error {
+			case "ForbiddenOperationException", "multiplayer.access.banned", "FORCED_USERNAME_CHANGE", "InsufficientPrivilegesException":
+				return disconnect(rejected)
+			}
+		}
+		return disconnect(unavailable)
+	}
+	if resp.StatusCode >= http.StatusBadRequest || len(body) > maxProfileBody {
+		return disconnect(rejected)
+	}
 	var prof struct {
 		ID         string `json:"id"`
-		Name       string `json:"name"`
 		Properties []struct {
 			Name      string `json:"name"`
 			Value     string `json:"value"`
 			Signature string `json:"signature"`
 		} `json:"properties"`
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || json.Unmarshal(body, &prof) != nil || prof.ID == "" {
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+	if json.Unmarshal(body, &prof) != nil {
+		return disconnect(rejected)
 	}
 	u, err := parseProfileUUID(prof.ID)
 	if err != nil {
-		s.sendLoginDisconnect(sess, `{"translate":"multiplayer.disconnect.unverified_username"}`)
-		return [16]byte{}, nil, false
+		return disconnect(rejected)
 	}
 	props := make([]profileProperty, 0, len(prof.Properties))
 	for _, pp := range prof.Properties {
@@ -327,12 +361,6 @@ func parseProfileUUID(id string) ([16]byte, error) {
 	if len(id) != 32 {
 		return u, fmt.Errorf("profile id %q", id)
 	}
-	for i := 0; i < 16; i++ {
-		var v uint64
-		if _, err := fmt.Sscanf(id[i*2:i*2+2], "%02x", &v); err != nil {
-			return u, err
-		}
-		u[i] = byte(v)
-	}
-	return u, nil
+	_, err := hex.Decode(u[:], []byte(id))
+	return u, err
 }

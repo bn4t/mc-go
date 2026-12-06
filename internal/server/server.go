@@ -94,6 +94,9 @@ type Server struct {
 	// verified profile replaces the offline UUID.
 	OnlineMode bool
 
+	// PreventProxyConnections includes the peer's IP in the online session lookup.
+	PreventProxyConnections bool
+
 	// EnforceSecureProfile requires a verified chat key for 776 messages
 	// when online mode is enabled and player certificate keys are available.
 	EnforceSecureProfile bool

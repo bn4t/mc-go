@@ -355,7 +355,8 @@ on first start. A saved world’s valid generator seed, including zero, takes
 precedence over later `-seed` and `level-seed` settings. The public `server.New`
 default is seed 1; assigning `WorldSeed = 0` explicitly uses zero. This changes
 the in-process normal generator’s former implicit seed 0 to 1. `server-port`,
-`motd`, `max-players`, `online-mode`, `enforce-secure-profile`, `accepts-transfers`,
+`motd`, `max-players`, `online-mode`, `enforce-secure-profile`,
+`prevent-proxy-connections`, `accepts-transfers`,
 `gamemode`, `difficulty`, the view/simulation distances, RCON and query
 come from the file. Command-line flags still win over it.
 
@@ -501,6 +502,9 @@ body of 2,097,151 bytes. A compressed packet can inflate to 8,388,608 bytes.
 mc-go accepts one status request per connection. It closes the connection on
 duplicate status requests or trailing bytes in a status request or ping.
 Trailing bytes in Login Start produce a Login Disconnect before compression.
+When `prevent-proxy-connections` is enabled, online login includes the
+client IP in the session-server lookup. A rejected session and an
+unavailable session service send their respective encrypted disconnects.
 The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An unsolicited Configuration Acknowledged packet or an unregistered Play
