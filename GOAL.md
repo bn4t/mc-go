@@ -21497,3 +21497,9 @@ The official 26.2 server emitted packet `0x33` after creating a fresh scale-zero
 - **Measured** the intermittent native clone failure in the reopened-chest sequence. The successful wire probe observed the stale-click content snapshot advance the reopened window from state 1 to 2 before the native cursor response.
 - **Implemented** a state-change and empty-cursor receipt before cloning in both reopened-chest cases. The original positive cursor and inventory return checks remain active.
 - **Pinned** `TestContainerClickParity` without packet tracing against the official 26.2 server and mc-go in 95 seconds. The immutable `41df3b1` default Go suite also passed.
+
+## Slice — 26.2 initial Map Data snapshot (2026-12-06)
+
+- **Measured** the complete initial payload for two fresh maps kept outside the selected hand and offhand. The official server used successive IDs, a player marker with signed coordinates and a four-bit rotation, and a complete zero-filled color patch. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** the creator's initial inventory-tick emission using the map's center and the player's current position and heading. Active maps need the terrain path, which remains open along with later patches, markers and viewer tracking.
+- **Pinned** both full packet bodies in `TestInitialMapDataWireParity`. The existing `TestCartographyParity` and `TestMapExtendingParity` passed against both servers in the same run. The 256-packet inventory now has 81 checked, 146 partial and 29 open rows.

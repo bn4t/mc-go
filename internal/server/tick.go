@@ -703,6 +703,7 @@ func (s *Server) playerTickOwned() {
 		sess.invMu.RLock()
 		inv := sess.inv
 		sess.invMu.RUnlock()
+		s.syncInitialMapSnapshots(sess, &inv)
 		if !sess.invSnapOK || inv != sess.invSnap {
 			sess.invSnap = inv
 			sess.invSnapOK = true

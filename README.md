@@ -527,6 +527,9 @@ When a 26.2 client echoes the advertised core pack exactly, the server
 sends built-in registry entry names in wire order and the client supplies
 their data from its local core pack. Server-authored registry overrides
 still carry their data in the packet. Other valid replies receive full registry data.
+When a player creates a map that lands in their unselected inventory, the
+server sends the initial blank color patch and player marker. Held-map
+terrain updates and subsequent marker changes remain open.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up
