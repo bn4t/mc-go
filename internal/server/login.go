@@ -25,7 +25,7 @@ import (
 // On success it advances the session into Configuration.
 func (s *Server) handleLogin(sess *Session) {
 	p, err := sess.pr.ReadPacket()
-	if err != nil || p.ID != IDLoginStart {
+	if err != nil || s.rejectLoginCookieResponse(sess, p) || p.ID != IDLoginStart {
 		return
 	}
 	r := protocol.NewPacketReader(p.Data)
@@ -202,7 +202,7 @@ func (s *Server) loginEncrypted(sess *Session, name string) ([16]byte, []profile
 	}
 
 	p, err := sess.pr.ReadPacket()
-	if err != nil || p.ID != IDLoginKey {
+	if err != nil || s.rejectLoginCookieResponse(sess, p) || p.ID != IDLoginKey {
 		return [16]byte{}, nil, false
 	}
 	r := protocol.NewPacketReader(p.Data)

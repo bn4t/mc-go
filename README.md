@@ -505,6 +505,9 @@ The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An invalid Known Packs reply triggers a Configuration Disconnect before
 registry data is sent.
+Unsolicited Cookie Responses trigger a disconnect in Login, Configuration,
+and Play. While awaiting an acknowledgement of Login Success or Finish
+Configuration, the server closes the connection without a Disconnect packet.
 When a 26.2 client echoes the advertised core pack exactly, the server
 sends built-in registry entry names in wire order and the client supplies
 their data from its local core pack. Server-authored registry overrides

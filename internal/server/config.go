@@ -196,6 +196,12 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 		switch p.ID {
 		case sess.ids().ConfigClientInfo:
 			sess.applyClientInfo(p.Data)
+		case IDConfigCookieResponse:
+			if sess.ver.Protocol == ProtocolVersion {
+				// Vanilla closes directly once Finish Configuration is sent.
+				sess.closeQueue()
+				return false
+			}
 		case sess.ids().ConfigFinishAck:
 			return len(p.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
 		}
@@ -230,6 +236,11 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 		sess.applyClientInfo(p.Data)
 	case sess.ids().ConfigKeepAliveSB:
 		return s.handleKeepAliveReply(sess, p.Data, StateConfiguration)
+	case IDConfigCookieResponse:
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectConfiguration(sess, unsolicitedCookieReason(p.Data))
+			return false
+		}
 	}
 	return true
 }

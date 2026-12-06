@@ -20772,3 +20772,11 @@ Evidence: official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943
 - **Pinned:** `TestSignedChatCommandWireParity` compares the normal `list` reply and both rejection categories with the official server. `TestUnsignedChatCommandWireParity` and `TestChatAcknowledgementParity` also passed after the parser change.
 
 Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`) joined at compression threshold zero, sent unsigned `/list` and `/say`, displayed both replies, and continued exchanging keepalives. All eight portable 776 scenarios passed.
+
+## Slice — 26.2 unsolicited Cookie Response handling (2026-12-06)
+
+- **Measured:** A well-formed Cookie Response without a preceding request produced the unexpected-query disconnect before Login Success, in Configuration, and in Play. The official server accepted a structurally present 5,120-byte payload before rejecting it as unsolicited. A 5,121-byte payload, an invalid identifier, and trailing bytes caused the generic decode disconnect. While waiting for the acknowledgement of Login Success or Finish Configuration, the official server closed the TCP connection without a Disconnect packet.
+- **Implemented:** Validate the identifier, optional payload and length limit, then reject unsolicited responses in the current protocol state. Use the Login JSON or Configuration and Play NBT reason as appropriate, and close directly in the transition acknowledgement windows.
+- **Pinned:** `TestUnsolicitedCookieResponseParity` compares both disconnect modes with the official server. It tests absent and present payloads, the size boundary, and malformed responses.
+
+Evidence: official bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. `ClientboundStoreCookiePacket.PAYLOAD_STREAM_CODEC` is shared by the response and has a 5,120-byte limit.

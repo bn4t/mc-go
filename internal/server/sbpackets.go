@@ -588,16 +588,10 @@ func (s *Server) handleContainerSlotStateChanged(sess *Session, p protocol.Packe
 	s.broadcastContainerProp(c, int16(slot), val)
 }
 
-// handleCookieResponse consumes a response to a Cookie Request. mc-go
-// never sends cookie requests, so there is nothing to correlate; the
-// shape is still parsed so a client that volunteers one is not an error.
+// mc-go does not initiate cookie queries, so every response is unsolicited.
 func (s *Server) handleCookieResponse(sess *Session, p protocol.Packet) {
-	r := protocol.NewPacketReader(p.Data)
-	if _, err := r.String(); err != nil {
-		return
-	}
-	if _, err := r.ByteArray(); err != nil {
-		return
+	if sess.ver.Protocol == ProtocolVersion {
+		s.disconnectWithComponent(sess, unsolicitedCookieReason(p.Data))
 	}
 }
 
