@@ -7,6 +7,8 @@ func operatorCommandBranches(name string) (byte, []commandBranch) {
 	literal := byte(cmdNodeLiteral | cmdNodeExecutable)
 	arg := byte(cmdNodeArgument | cmdNodeExecutable)
 	switch name {
+	case "clone", "fill", "fillbiome", "forceload":
+		return restricted, blockRegionCommandBranches(name)
 	case "advancement":
 		return restricted, advancementCommandBranches()
 	case "attribute":
