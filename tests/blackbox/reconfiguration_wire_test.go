@@ -62,18 +62,22 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 					t.Fatalf("Start Configuration body = %x", start.Data)
 				}
 			}
+			waitForListDeparture := func() {
+				t.Helper()
+				if err := operator.Command("list"); err != nil {
+					t.Fatal(err)
+				}
+				if p := waitReconfigurationReply(t, ctx, operator, "commands.list.players"); bytes.Contains(p.Data, []byte(targetName)) {
+					t.Fatalf("temporarily configuring target is still in /list: %x", p.Data)
+				}
+			}
 			startConfiguration()
 			if !endpoint.native && host.ReconfigurePlayer(targetName) {
 				t.Fatal("host accepted a second transition")
 			}
 			// Withhold the target's acknowledgement until a different player
 			// has completed a command and seen the target leave the list.
-			if err := operator.Command("list"); err != nil {
-				t.Fatal(err)
-			}
-			if p := waitReconfigurationReply(t, ctx, operator, "commands.list.players"); bytes.Contains(p.Data, []byte(targetName)) {
-				t.Fatalf("temporarily configuring target is still in /list: %x", p.Data)
-			}
+			waitForListDeparture()
 			if err := target.SendPacket(server.IDPlayConfigurationAcknowledgedSB, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -112,6 +116,10 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 			}
 			waitReconfigurationPosition(t, ctx, target, wantPosition, 41, -17)
 			waitReconfigurationPacket(t, ctx, target, server.IDPlayChunkData)
+			waitReconfigurationPacket(t, ctx, target, server.IDPlayChunkBatchDone)
+			if err := target.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+				t.Fatal(err)
+			}
 
 			if err := operator.Command("data get entity " + targetName + " Inventory"); err != nil {
 				t.Fatal(err)
@@ -128,6 +136,7 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 			}
 
 			startConfiguration()
+			waitForListDeparture()
 			if err := target.SendPacket(server.IDPlayConfigurationAcknowledgedSB, []byte{0}); err != nil {
 				t.Fatal(err)
 			}

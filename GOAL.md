@@ -22407,3 +22407,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official Execute command graph, including conditional and stored results, spatial and entity context changes, typed summon arguments and redirects back to Execute or to the graph root.
 - **Implemented** the typed branches and named redirects in the 776 Commands encoder. This lets the client parse further modifiers, conditions and nested commands after each continuation.
 - **Pinned** the complete Execute subtree in `TestExecuteCommandTreeWireParity`. The item and placement, operator and utility graph comparisons and the nested signed-command boundary passed. The operator checks now cover 72 roots or redirects.
+
+## Verification — repeated Configuration transition receipts (2026-12-06)
+
+- The expanded sweep's official-server leg closed the connection before the expected disconnect packet on a malformed second Configuration Acknowledged. The first round trip and the mc-go leg passed.
+- The replay now completes the returned Play session's opening chunk batch, sends Player Loaded, and checks the operator's player list after each Start Configuration. Three consecutive runs passed on both servers, including the typed Configuration Disconnect and subsequent socket closure.
