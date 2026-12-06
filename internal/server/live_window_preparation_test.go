@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -173,14 +174,21 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 		}
 	})
 	packets := readPumpQueue(t, sess)
-	lastDone, forget, chunks, edited := -1, -1, 0, false
+	firstStart, lastDone, forget, chunks, edited := -1, -1, -1, 0, false
 	for i, packet := range packets {
 		switch packet.ID {
+		case sess.ids().PlayChunkBatchStart:
+			if firstStart < 0 {
+				firstStart = i
+			}
 		case sess.ids().PlayChunkData:
 			chunks++
 			r := protocol.NewPacketReader(packet.Data)
 			x, _ := r.Int()
 			z, _ := r.Int()
+			if [2]int{int(x), int(z)} == oldPending {
+				t.Fatalf("retired pending column was sent: %v", oldPending)
+			}
 			if x == 20 && z == 20 {
 				mapping, _ := world.BlockMapping(776)
 				wireStone, _ := mapping.Lookup(world.Stone)
@@ -189,11 +197,14 @@ func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) 
 		case sess.ids().PlayChunkBatchDone:
 			lastDone = i
 		case sess.ids().PlayForgetChunk:
+			if forget >= 0 || !bytes.Equal(packet.Data, encodeForget(old[0], old[1])) {
+				t.Fatalf("unexpected forget packet: %x", packet.Data)
+			}
 			forget = i
 		}
 	}
-	if chunks != 50 || !edited || lastDone < 0 || forget <= lastDone {
-		t.Fatalf("published window/FIFO chunks=%d edited=%v done=%d forget=%d", chunks, edited, lastDone, forget)
+	if chunks != 49 || !edited || forget < 0 || firstStart <= forget || lastDone <= firstStart {
+		t.Fatalf("published window/FIFO chunks=%d edited=%v forget=%d start=%d done=%d", chunks, edited, forget, firstStart, lastDone)
 	}
 }
 

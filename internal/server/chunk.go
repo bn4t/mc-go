@@ -843,16 +843,13 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 	}
 	sess.pending = append(sess.pending, fresh...)
 	sess.sentMu.Unlock()
-	// Preserve the existing Go ordering: admit this batch before forgetting
-	// columns outside the window. This is compatibility with the prior Go
-	// path, not a claim of vanilla batch-versus-forget ordering.
-	if err := s.pumpChunks(sess); err != nil {
-		return err
-	}
-
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
 	prune := radius
-	if sess.ver.Protocol != ProtocolVersion {
+	if !currentProtocol {
 		prune += pruneBorder
+		if err := s.pumpChunks(sess); err != nil {
+			return err
+		}
 	}
 	var forgot [][2]int
 	sess.sentMu.Lock()
@@ -877,6 +874,9 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 		if err := sess.write(sess.ids().PlayForgetChunk, encodeForget(k[0], k[1])); err != nil {
 			return err
 		}
+	}
+	if currentProtocol {
+		return s.pumpChunks(sess)
 	}
 	return nil
 }

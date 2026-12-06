@@ -81,9 +81,10 @@ Use the official 26.2 server as the wire-level reference.
       which opens ten in-flight batch slots. Each later acknowledgement
       restores one slot. Connection ticks spend fractional request quota
       clamped to [0.01, 64]. See `TestChunkThrottleParity` and
-      `TestChunkThrottleStaysBlocked`. Protocol 776 retires columns outside
-      the new window after each move. The live-window comparison still shows
-      a difference in the order of column retirement and new batches.
+      `TestChunkThrottleStaysBlocked`. Protocol 776 publishes the new
+      center, retires the columns outside its window, then starts the
+      destination batch. Live batch partitioning follows generation and
+      network scheduling and varies across runs.
 - [~] Vanilla terrain generation (seed, noise, biomes, structures):
       noise stage (density functions, cell interpolation, aquifers, ore
       veins) matches the real server block for block -
@@ -22238,3 +22239,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Verified** the unmodified Java Edition 26.2 client against the runtime in `7cf7ba6` at compression threshold zero. It received 29 registries and 49 initial columns, sent Player Loaded, answered nine keep-alives, opened and cleared the inline dialog, and displayed the List, Say and Spectator Mode replies.
 - In seven seconds of keyboard movement, the client sent 141 position packets and received four center updates and 28 Forget Level Chunk packets. The complete session carried 77 columns and 50 batch acknowledgements. The client reported no protocol decode or packet handling errors before the test ended the process.
+
+## Slice — retire old columns before the destination batch (2026-12-06)
+
+- **Measured** all Forget Level Chunk packets arriving after the new center and before the first destination batch for the cold teleport, one-column move and far negative teleport. The prior mc-go order started the batch before retirement.
+- **Implemented** protocol 776 retirement and pending-queue pruning before opening the new batch. An out-of-window column that was queued but never sent is dropped without receiving a Forget Level Chunk packet.
+- **Pinned** the exact packed position framing, complete retired sets and batch order in the live movement comparisons. The Go frozen handoff verifies that the stale pending column is never sent. Frozen batch pacing, repeated acknowledgements, cross-dimension retargeting, the far-forget replay and the live observer progress and light check passed.

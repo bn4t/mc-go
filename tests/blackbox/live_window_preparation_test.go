@@ -21,6 +21,7 @@ type liveWindowTrace struct {
 	open                     bool
 	count                    int
 	chunks, forgets, batches int
+	forgetsAtFirstBatch      int
 	events                   []string
 }
 
@@ -99,6 +100,9 @@ func (w *liveWindowTrace) apply(c *conformance.PlayClient, shape conformance.Chu
 		}
 		w.open = true
 		w.count = 0
+		if !slices.Contains(w.events, "start") {
+			w.forgetsAtFirstBatch = w.forgets
+		}
 		w.events = append(w.events, "start")
 	case 0x2d:
 		if !w.open {
@@ -187,8 +191,8 @@ func liveWindowFence(t *testing.T, ctx context.Context, c *conformance.PlayClien
 // The same scripted movement and teleport contract runs against both official
 // profiles and Go: complete, independently decoded destination windows, matching
 // centers, exact batch counts and eventual removal of a distant prior window.
-// Protocol 776 also retires the exact columns leaving a near window. The
-// trace records the observed center/forget/batch order and segmentation.
+// Protocol 776 also retires the exact columns leaving a near window,
+// after publishing the center and before starting the next batch.
 func TestLiveWindowMovementTeleportWire(t *testing.T) {
 	for _, number := range []int32{775, 776} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) { runLiveWindowMovement(t, requireMcGoOnly(t), number) })
@@ -256,6 +260,7 @@ func runLiveWindowMovement(t *testing.T, addr string, number int32) {
 	for _, stage := range stages {
 		beforeChunks, beforeForgets := w.chunks, w.forgets
 		w.events = nil
+		w.forgetsAtFirstBatch = -1
 		if stage.move {
 			err = c.Move(336.5, 71, 328.5, 0, 0, false)
 		} else {
@@ -273,6 +278,14 @@ func runLiveWindowMovement(t *testing.T, addr string, number int32) {
 		}
 		if number == 776 && w.forgets-beforeForgets != stage.newColumns {
 			t.Fatalf("%s: %d forgotten columns, want %d", stage.name, w.forgets-beforeForgets, stage.newColumns)
+		}
+		if number == 776 {
+			center := slices.Index(w.events, fmt.Sprintf("center(%d,%d)", stage.center[0], stage.center[1]))
+			firstForget := slices.Index(w.events, "first-forget")
+			if center < 0 || firstForget <= center || w.forgetsAtFirstBatch-beforeForgets != stage.newColumns {
+				t.Fatalf("%s: %d forgets before first batch, want %d after center update; events=%v",
+					stage.name, w.forgetsAtFirstBatch-beforeForgets, stage.newColumns, w.events)
+			}
 		}
 		if (number == 776 || !stage.move) && len(w.loaded) != 49 {
 			t.Fatalf("%s retained %d columns after far prune", stage.name, len(w.loaded))
