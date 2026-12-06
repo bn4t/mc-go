@@ -21404,3 +21404,11 @@ All eight portable protocol 776 scenarios passed against the dedicated mc-go bui
 - **Pinned** `TestBlockBreakLevelEventWireParity` and `TestProjectilePowerParity` on both servers, using Go 1.27.3 and the official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The Level Event result covers the block-break case. The projectile replay covers wind charges and wither skulls.
 
 The 256-packet inventory now has 81 checked, 141 partial and 34 open rows.
+
+## Slice — 26.2 returned cursor inventory packet (2026-12-06)
+
+- **Measured** a Set Player Inventory packet for hotbar slot zero and a two-diamond stack after the client closed its cargo menu. The wire receipt preceded an independent inventory query.
+- **Implemented** an inventory reference to the demonstrated cargo close path.
+- **Pinned** `TestVehicleCargoParity` on both servers against the official 26.2 bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The first separate anvil replay reached its four-minute harness deadline, and a rerun has an eight-minute budget.
+
+The 256-packet inventory now has 81 checked, 142 partial and 33 open rows. An archived run of the 193 TCP tests referenced by the preceding inventory is in progress from `d8b7dba`; it includes the combat, Level Event and Projectile Power pins. Vehicle cargo was verified separately.
