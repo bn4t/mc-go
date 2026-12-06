@@ -21,6 +21,7 @@ package blackbox
 
 import (
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -153,10 +154,6 @@ func TestPlayerEquipDeltaParity(t *testing.T) {
 		sendCommand(t, v.pwa, "fill 2 -61 6 12 -61 12 minecraft:stone")
 		sendCommand(t, v.pwa, "tp BOATA 4.5 -60 8 0 0")
 		sendCommand(t, v.pwa, "tp BOATB 8.5 -60 8 0 0")
-		// Two distinct held stacks; offhand stays empty for now.
-		sendCommand(t, v.pwa, "item replace entity BOATA hotbar.0 with minecraft:cobblestone")
-		sendCommand(t, v.pwa, "item replace entity BOATA hotbar.1 with minecraft:dirt")
-
 		// Find A's entity id on B's conn via its add_entity uuid.
 		uuidA := server.OfflineUUID("BOATA")
 		var aEID int32
@@ -168,6 +165,19 @@ func TestPlayerEquipDeltaParity(t *testing.T) {
 			t.Fatalf("never saw BOATA's add_entity on BOATB's conn")
 		}
 		sendHeldSwitch(v.pwa, 0)
+		sendCommand(t, v.pwa, "item replace entity BOATA hotbar.1 with minecraft:dirt")
+		sendCommand(t, v.pwa, "item replace entity BOATA hotbar.0 with minecraft:cobblestone")
+		setupSeen := false
+		for deadline := time.Now().Add(8 * time.Second); !setupSeen && time.Now().Before(deadline); {
+			for _, entries := range equipWatch(t, v, 200*time.Millisecond).equips[aEID] {
+				if slices.Contains(entries, equipEntry{slot: 0, name: "cobblestone"}) {
+					setupSeen = true
+				}
+			}
+		}
+		if !setupSeen {
+			t.Fatal("observer never received the setup main-hand equipment")
+		}
 
 		// Probe 1: held 0 -> 1 swaps cobblestone for dirt in the
 		// mainhand. Vanilla emits exactly one set_equipment carrying

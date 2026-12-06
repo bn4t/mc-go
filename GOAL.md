@@ -21088,3 +21088,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** the body checks with `TestSmallPlayControlFramingParity`, the game-event reply with `TestChangeGameModeParity`, and the mismatched window close, cursor return, and absence of a close echo with `TestContainerCloseWindowIDParity`.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 held-item equipment observation (2026-12-06)
+
+- **Measured** that the earlier capture included the delayed cobblestone setup packet in the next held-slot step. The watcher saw the intended dirt delta after that setup packet.
+- **Implemented** a setup barrier that waits for the observed main-hand cobblestone update before issuing and checking the held-slot switch. The existing single-packet and no-packet assertions remain in the fixture.
+- **Pinned** held-item, armor, and swap behavior by rerunning `TestPlayerEquipDeltaParity` against both servers. The latest vehicle and menu revision also passed build, vet, its archived packet-inventory tests, and the portable endpoint contract.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

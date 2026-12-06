@@ -216,7 +216,7 @@ play	clientbound	minecraft:set_display_objective	0x62	open
 play	clientbound	minecraft:set_entity_data	0x63	open		
 play	clientbound	minecraft:set_entity_link	0x64	open		
 play	clientbound	minecraft:set_entity_motion	0x65	open		
-play	clientbound	minecraft:set_equipment	0x66	partial	tests/blackbox/equipbody_test.go#TestEquipBodyParity	Entity ID, body equipment slot and item/count at spawn
+play	clientbound	minecraft:set_equipment	0x66	partial	tests/blackbox/equipbody_test.go#TestEquipBodyParity,tests/blackbox/equipdelta_test.go#TestPlayerEquipDeltaParity	Spawn body slot and item/count, held-slot and armor deltas, and silent equipment after hand swap
 play	clientbound	minecraft:set_experience	0x67	partial	tests/blackbox/furnace_take_test.go#TestFurnaceOutputAwardsParity	Total experience field after furnace output pickup
 play	clientbound	minecraft:set_health	0x68	partial	tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Zero-health float on death and restored health after respawn
 play	clientbound	minecraft:set_held_slot	0x69	open		
