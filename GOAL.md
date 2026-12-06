@@ -22200,3 +22200,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server requiring both rotations on Use Item and both hit-result booleans plus one prediction sequence on Use Item On. Both decoders rejected truncation and extra bytes, and Use Item On rejected an invalid direction ordinal. Nonzero booleans were accepted.
 - **Implemented** exact protocol 776 decoding before terrain admission and added the border boolean to older test fixtures that omitted it.
 - **Pinned** all seven framing cases in `TestItemUseFramingWireParity`. Invalid hands, prediction acknowledgements, respawn admission, hand priority, Go placement and shulker placement tests, and the direct wire placement test passed. The wider entity placement replay showed two arrival-order differences, and a rerun waits for the interaction area to stream before comparing spawn and sound packets.
+
+## Slice — anvil preview for an unchanged default hover name (2026-12-06)
+
+- **Measured** the official anvil keeping its output empty and level cost zero when a plain iron pickaxe received its existing display name. A distinct name produced a one-level offer. Returning to the default cleared the result again.
+- **Implemented** the comparison for standard item display names. Content-derived names remain partial.
+- **Pinned** the three preview states in `TestAnvilDefaultHoverNameWireParity`. The targeted Go anvil and rename tests passed. The broader enchantment replay exposed timing around inventory receipts and is being rerun with explicit slot and cursor checks.

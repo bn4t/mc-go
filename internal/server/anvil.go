@@ -74,8 +74,7 @@ import (
 //     close itself is never echoed (no Container Close).
 //
 // Enchantment merging uses the measured crafting enchantments and datapack
-// supported/exclusive sets; see anvil_enchant.go. The default hover-name
-// rename refusal remains open.
+// supported/exclusive sets; see anvil_enchant.go.
 
 // anvilMaxCost is the highest level cost Survival/Adventure will pay;
 // past it no output is produced at all. Creative ignores the cap and
@@ -113,6 +112,19 @@ func anvilCompute(target, sacrifice ItemStack, pending string, creative bool) (o
 		pending = ""
 	}
 	renamed := pending != target.Name
+	if renamed && pending != "" && target.Name == "" && target.BookWritten == "" && !target.Ominous {
+		item, _ := itemNameOf(target.ID)
+		// Potion items derive their visible names from their contents.
+		switch item {
+		case "potion", "splash_potion", "lingering_potion", "tipped_arrow":
+		default:
+			name := itemDisplayName[item]
+			if name == "" {
+				name = blockDisplayName[item]
+			}
+			renamed = pending != name
+		}
+	}
 	maxDmg := MaxDamageOfID(target.ID)
 
 	var work int32
