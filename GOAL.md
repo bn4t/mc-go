@@ -21344,3 +21344,9 @@ The 256-packet inventory now has 79 checked, 123 partial and 54 open rows. Every
 - **Measured** all four Stop Sound flag combinations. Vanilla sends an identifier with no category for `stopsound @s * <sound>` and emits no Stop Sound packet for an incomplete wildcard. The existing effect command comparison also captured positional sound and particle bodies.
 - **Implemented** the wildcard argument and its sound-only packet and command feedback. Added scoped inventory evidence for positional Sound and Level Particles.
 - **Pinned** exact Stop Sound bytes and feedback order with `TestStopSoundWireParity`. `TestFxParity` and `TestEntitySoundChannelParity` passed alongside it. The positional sound command comparison masks vanilla's random seed.
+
+## Slice — 26.2 item pickup notification (2026-12-06)
+
+- **Measured** a three-item pickup producing a Take Item Entity body containing the item entity ID, collector entity ID and count as VarInts. The item removal followed the notification.
+- **Implemented** a wire capture that waits for the item spawn, then checks the pickup and removal bodies against the observed entity IDs.
+- **Pinned** the exact payloads and their order with `TestTakeItemEntityWireParity` against vanilla and mc-go. The survival break, drop and pickup regression also passed.

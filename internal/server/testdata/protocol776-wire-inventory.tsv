@@ -191,7 +191,7 @@ play	clientbound	minecraft:player_rotation	0x49	checked	tests/blackbox/player_lo
 play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book body
 play	clientbound	minecraft:recipe_book_remove	0x4b	open		
 play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity,tests/blackbox/recipe_book_settings_wire_test.go#TestRecipeBookSettingsWireParity	Eight booleans at join, including toggles persisted between connections
-play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity	Entity ID removal when leaving tracking range and absence inside the same chunk
+play	clientbound	minecraft:remove_entities	0x4d	partial	tests/blackbox/tracking_test.go#TestEntityTrackingParity,tests/blackbox/take_item_entity_wire_test.go#TestTakeItemEntityWireParity	Entity ID removal on tracking exit and after an item pickup
 play	clientbound	minecraft:remove_mob_effect	0x4e	partial	tests/blackbox/remove_mob_effect_wire_test.go#TestRemoveMobEffectWireParity	Exact player entity and effect VarInts, selective clear, no repeat for an absent effect and clear-all of the remaining effect
 play	clientbound	minecraft:reset_score	0x4f	partial	tests/blackbox/scoreboard_tracking_test.go#TestScoreboardTrackingParity	Whole-holder and objective-specific reset shapes, including hidden objectives
 play	clientbound	minecraft:resource_pack_pop	0x50	open		
@@ -238,7 +238,7 @@ play	clientbound	minecraft:store_cookie	0x78	open
 play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity,tests/blackbox/stop_wire_test.go#TestStopReplyWireParity	Error components, overlay framing, command replies and shutdown ordering
 play	clientbound	minecraft:tab_list	0x7a	open		
 play	clientbound	minecraft:tag_query	0x7b	partial	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Transaction, null result and selected entity NBT, block query pending
-play	clientbound	minecraft:take_item_entity	0x7c	open		
+play	clientbound	minecraft:take_item_entity	0x7c	partial	tests/blackbox/take_item_entity_wire_test.go#TestTakeItemEntityWireParity,tests/blackbox/survival_packets_test.go#TestSurvivalBreakDropPickupPackets	Exact item entity, collector and count VarInts for a complete pickup, followed by removal of the item entity
 play	clientbound	minecraft:teleport_entity	0x7d	partial	tests/blackbox/mounttp_test.go#TestMountTeleportParity	Rider-stack teleport position, velocity, rotation, relative flags and ground state
 play	clientbound	minecraft:test_instance_block_status	0x7e	checked	tests/blackbox/testinstance_edit_test.go#TestTestInstanceEditorParity,tests/blackbox/testinstance_runtime_test.go#TestTestInstanceRegisteredParity	Description component with test present or absent, optional size flag and exact three VarInt dimensions, response counts and no trailing bytes
 play	clientbound	minecraft:ticking_state	0x7f	partial	tests/blackbox/tickstate_test.go#TestTickingStateParity	Exact body width, tick rate and freeze flag during tick commands and join
