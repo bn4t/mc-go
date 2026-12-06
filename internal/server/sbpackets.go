@@ -100,6 +100,9 @@ func (s *Server) setGameMode(sess *Session, mode byte) {
 	sess.flying = mode == GameModeSpectator
 	_ = s.sendAbilities(sess)
 	s.broadcastGameEvent(3, float32(mode))
+	if mode != GameModeSpectator {
+		s.resetSpectatorCameraOwned(sess)
+	}
 }
 
 // broadcastGameEvent sends a Game Event packet to every session.

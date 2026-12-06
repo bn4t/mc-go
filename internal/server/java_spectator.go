@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"math"
 
 	"mc-go/internal/protocol"
 )
@@ -36,9 +37,7 @@ func (p *javaProfile) decodeSpectatorSelection(r *protocol.PacketReader) (javaSp
 }
 
 // startSpectatingOwned is shared by the command and both Java packet codecs.
-// The measured initial response moves the spectator to the selected entity,
-// then changes the camera. Continuous camera-follow remains a separate core
-// parity gap; an absent selection does not synthesize an unobserved reset.
+// The position correction precedes the camera packet on the wire.
 func (s *Server) startSpectatingOwned(sender *Session, target *dataEntity) bool {
 	if sender == nil || target == nil || sender.mode() != GameModeSpectator {
 		return false
@@ -60,23 +59,93 @@ func (s *Server) startSpectatingOwned(sender *Session, target *dataEntity) bool 
 		return false
 	}
 	x, y, z, pitch, yaw := target.posRot()
+	if sender.ver.Protocol == ProtocolVersion {
+		if sender.cameraTarget == targetID {
+			return true
+		}
+		_, _, _, currentYaw, currentPitch, _ := sender.Pos()
+		yaw, pitch = float64(currentYaw), float64(currentPitch)
+	}
 	if !s.teleportPlayerRot(sender.getName(), x, y, z, float32(yaw), float32(pitch)) {
 		return false
 	}
+	if !sendSpectatorCamera(sender, targetID) {
+		return false
+	}
+	if sender.ver.Protocol == ProtocolVersion {
+		sender.cameraTarget = targetID
+	}
+	return true
+}
+
+func sendSpectatorCamera(sess *Session, entityID int32) bool {
 	var camera protocol.Buffer
-	camera.VarInt(targetID)
-	return sender.write(sender.ids().PlaySetCamera, camera.Bytes()) == nil
+	camera.VarInt(entityID)
+	return sess.write(sess.ids().PlaySetCamera, camera.Bytes()) == nil
+}
+
+func (s *Server) resetSpectatorCameraOwned(sess *Session) {
+	if sess.cameraTarget == 0 {
+		return
+	}
+	sess.cameraTarget = 0
+	x, y, z, yaw, pitch, _ := sess.Pos()
+	if s.teleportPlayerRot(sess.getName(), x, y, z, yaw, pitch) {
+		sendSpectatorCamera(sess, sess.entityID.Load())
+	}
 }
 
 func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpectatorSelection) {
 	if !selection.present || sess.mode() != GameModeSpectator {
 		return
 	}
-	if player := s.sessionByEntityID(selection.entityID); player != nil {
-		s.startSpectatingOwned(sess, &dataEntity{sess: player})
+	s.startSpectatingOwned(sess, s.spectatorTarget(selection.entityID))
+}
+
+func (s *Server) spectatorTarget(id int32) *dataEntity {
+	if player := s.sessionByEntityID(id); player != nil {
+		return &dataEntity{sess: player}
+	}
+	if entity, ok := s.entities.GetPtr(id); ok {
+		return &dataEntity{mob: entity}
+	}
+	return nil
+}
+
+func (s *Server) followSpectatorCameraOwned(sess *Session) {
+	if sess.cameraTarget == 0 {
 		return
 	}
-	if entity, ok := s.entities.GetPtr(selection.entityID); ok {
-		s.startSpectatingOwned(sess, &dataEntity{mob: entity})
+	target := s.spectatorTarget(sess.cameraTarget)
+	if !spectatorTargetAlive(target, sess.dimName()) {
+		s.resetSpectatorCameraOwned(sess)
+		return
 	}
+	x, y, z, pitch, yaw := target.posRot()
+	pose := sess.playerRecord.position()
+	if x != pose.X || y != pose.Y || z != pose.Z || float32(yaw) != pose.Yaw || float32(pitch) != pose.Pitch {
+		oldX, oldZ := int(math.Floor(pose.X))>>4, int(math.Floor(pose.Z))>>4
+		newX, newZ := int(math.Floor(x))>>4, int(math.Floor(z))>>4
+		pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch = x, y, z, float32(yaw), float32(pitch)
+		s.commitPlayerPoseOwned(&sess.playerRecord, pose)
+		if oldX != newX || oldZ != newZ {
+			_ = s.sendWindow(sess, newX, newZ)
+			s.sendCenterChunk(sess, newX, newZ)
+		}
+	}
+	if sess.sneaking {
+		s.resetSpectatorCameraOwned(sess)
+	}
+}
+
+func spectatorTargetAlive(target *dataEntity, dimension string) bool {
+	if target == nil {
+		return false
+	}
+	if p := target.sess; p != nil {
+		return p.state.Load() == StatePlay && !p.dead && !p.gone() && p.dimName() == dimension
+	}
+	e := target.mob
+	return !e.Dormant && !e.Dying && e.Type != mustEntityType("player") &&
+		(e.Dim == dimension || e.Dim == "" && dimension == dimOverworld)
 }

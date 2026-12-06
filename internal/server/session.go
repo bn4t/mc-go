@@ -488,6 +488,7 @@ type Session struct {
 	// packet lands. terrainLoadTick starts the grace at join or respawn.
 	loaded          atomic.Bool
 	terrainLoadTick atomic.Int64
+	cameraTarget    int32 // active protocol 776 camera target, owned by simulation
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.

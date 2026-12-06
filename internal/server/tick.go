@@ -658,6 +658,7 @@ func (s *Server) playerTickOwned() {
 		if !sess.gameplayTickReady() {
 			return true
 		}
+		s.followSpectatorCameraOwned(sess)
 		s.playerHeadTrackingTick(sess)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

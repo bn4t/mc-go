@@ -55,6 +55,7 @@ func (s *Server) beginReconfigurationOwned(sess *Session, resetChat bool) bool {
 	s.saveDepartingPlayerOwned(sess)
 	sess.spawned.Store(false)
 	sess.loaded.Store(false)
+	sess.cameraTarget = 0
 	sess.equipInit = false
 	sess.setEntityID(0)
 	sess.resetChunks()

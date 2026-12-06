@@ -1165,6 +1165,7 @@ func (s *Server) dropInventory(sess *Session) {
 // point, which lives in the overworld, so dying elsewhere also crosses
 // dimensions.
 func (s *Server) respawnPlayer(sess *Session) {
+	sess.cameraTarget = 0
 	if sess.ver.Protocol == ProtocolVersion {
 		sess.beginTerrainLoad(s.TickCount())
 	}

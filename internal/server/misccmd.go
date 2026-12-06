@@ -418,6 +418,10 @@ func (s *Server) runSpectate(player string, args []string) reply {
 		return componentReply(commandError("commands.spectate.not_spectator", name))
 	}
 	if len(args) == 0 {
+		if sender != nil && sender.ver.Protocol == ProtocolVersion && sender.mode() == GameModeSpectator {
+			s.resetSpectatorCameraOwned(sender)
+			return componentReply(translatable("commands.spectate.success.stopped"))
+		}
 		return notSpectator()
 	}
 	if len(args) > 1 {
