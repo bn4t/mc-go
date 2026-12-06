@@ -22418,3 +22418,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official Respawn data-kept byte as 0 after death in either dimension and 3 on ordinary dimension transfer. mc-go had sent 3 when a player died in the Nether and respawned in the Overworld.
 - **Implemented** distinct arrival reasons for the dimension change path and emit the death flags when a protocol 776 player is recreated after dying.
 - **Pinned** all three flag values and the surrounding level settings in `TestTerrainStartGameEventWireParity`. The portal transfer and survival death packet tests also passed.
+
+## Verification — Commands visibility at every permission level (2026-12-06)
+
+- **Verified** the presence or absence of all 90 stock command roots in the Commands packet for permission levels 0 through 4. The official server exposed 10, 10, 71, 84 and 90 roots respectively. mc-go matched each stock root's visibility without a runtime change.
+- `TestCommandRootPermissionsWireParity` pins the five permission levels. The scoped subtree comparisons separately verify argument bodies and redirects.
