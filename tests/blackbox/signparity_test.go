@@ -320,18 +320,47 @@ func signEditorSide(events []string) (string, bool) {
 // step, which is what the two servers are compared on.
 func signSteps(t *testing.T, tag, addr, name string) (steps []string, observer []string) {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, name)
-	defer c.Close()
-	sink := newSignSink(pr, pw)
-	_ = c.SetDeadline(time.Time{})
+	join := func(username string) (*signSink, *protocol.Writer, func()) {
+		conn, reader, writer := joinPlayBlackboxView(t, addr, username, 3)
+		if err := conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		waitForWirePacket(t, reader, server.IDPlayJoinGame)
+		initial := awaitPlayReadyBlackbox(t, tag, conn, reader, writer)
+		pending := map[[2]int32]bool{}
+		for _, tc := range signCases {
+			pending[[2]int32{int32(tc.pos[0] >> 4), int32(tc.pos[2] >> 4)}] = true
+		}
+		receiveColumn := func(p protocol.Packet) bool {
+			if p.ID == server.IDPlayChunkData {
+				r := protocol.NewPacketReader(p.Data)
+				x, xErr := r.Int()
+				z, zErr := r.Int()
+				if xErr == nil && zErr == nil {
+					delete(pending, [2]int32{x, z})
+				}
+			}
+			return len(pending) == 0
+		}
+		for _, p := range initial {
+			receiveColumn(p)
+		}
+		if len(pending) > 0 {
+			if err := conn.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			readUntil(t, tag, playSession{conn: conn, pr: reader, pw: writer}, receiveColumn)
+		}
+		_ = conn.SetDeadline(time.Time{})
+		return newSignSink(reader, writer), writer, func() { conn.Close() }
+	}
+	sink, pw, closeActor := join(name)
+	defer closeActor()
 
 	// A second player, who never touches the sign, records what everyone
 	// tracking the chunk is told.
-	oc, opr, opw := joinPlayBlackbox(t, addr, name+"Watch")
-	defer oc.Close()
-	watch := newSignSink(opr, opw)
-	_ = oc.SetDeadline(time.Time{})
-	time.Sleep(1200 * time.Millisecond)
+	watch, _, closeObserver := join(name + "Watch")
+	defer closeObserver()
 
 	// One step is marked, acted, and read back: a use waits long enough
 	// for the reply to arrive, and one that has nothing to send reports
@@ -352,9 +381,16 @@ func signSteps(t *testing.T, tag, addr, name string) (steps []string, observer [
 		// The bare and rotated signs stand in the air, where setblock
 		// puts them without complaint; the wall sign hangs off nothing,
 		// which the real server allows too.
-		sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d %s", tc.pos[0], tc.pos[1], tc.pos[2], tc.block))
 		mark := sink.mark()
-		time.Sleep(300 * time.Millisecond)
+		sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d %s", tc.pos[0], tc.pos[1], tc.pos[2], tc.block))
+		prefix := fmt.Sprintf("be(%d,%d,%d)", tc.pos[0], tc.pos[1], tc.pos[2])
+		deadline := time.Now().Add(8 * time.Second)
+		for !sawPrefix(sink.since(mark), prefix) && time.Now().Before(deadline) {
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !sawPrefix(sink.since(mark), prefix) {
+			t.Fatalf("%s/%s: missing sign block entity update after setblock", tag, tc.name)
+		}
 		observe(mark, tc.name+": setblock")
 
 		// The real server ignores everything a player sends until the

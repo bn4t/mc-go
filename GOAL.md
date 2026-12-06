@@ -21872,3 +21872,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official Commands graph at permission level zero, including all 26 nodes and their child relationships. Help, List, Random and Trigger carry different executable and argument nodes.
 - **Implemented** the nonoperator branches with exact parser and suggestion metadata.
 - **Pinned** the entire 26-node nonoperator graph in `TestOrdinaryCommandTreeWireParity` on both servers, normalizing root order. The time subtree, signed emote and time permission comparisons also passed on the same source snapshot.
+
+## Slice — sign replay chunk and block entity receipts (2026-12-06)
+
+- **Measured** the earlier comparison missing the first sign block entity update on mc-go. The fixture recorded its comparison watermark after sending SetBlock.
+- **Pinned** the actor and observer's Play readiness and sign chunk columns before the first command, then took the watermark before SetBlock and waited for the block entity packet. `TestSignInteractionParity` and `TestInteractionGateParity` passed against both servers.
