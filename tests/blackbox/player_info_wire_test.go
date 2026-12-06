@@ -220,6 +220,18 @@ func TestClientAppearanceWireParity(t *testing.T) {
 				paired = paired || matchesPairing(p)
 			}
 			if !paired {
+				// Leave the actor's tracking range before returning. A
+				// teleport within the same window cannot create a new pairing.
+				capturePlayCommand(t, peer, "tp AppearanceLate 256.5 -60 0.5")
+				wait(late, func(p conformance.Packet) bool {
+					if p.ID != server.IDPlayChunkData {
+						return false
+					}
+					r := protocol.NewPacketReader(p.Data)
+					x, errX := r.Int()
+					z, errZ := r.Int()
+					return errX == nil && errZ == nil && x == 16 && z == 0
+				})
 				capturePlayCommand(t, peer, "tp AppearanceLate 2.5 -60 0.5")
 				wait(late, matchesPairing)
 			}
