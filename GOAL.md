@@ -22024,3 +22024,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server returning a single VarInt `300` when item use and block actions submitted sequences `27`, `300` and `12` together. The unrelated drop's sequence had no effect. A later lower valid sequence received a fresh acknowledgement, and a negative sequence did not suppress the next valid reply.
 - **Implemented** one pending maximum per connection tick for protocol 776 and cleared it on entry to Configuration.
 - **Pinned** the exact bodies and absence of extra replies in `TestBlockPredictionAckWireParity`. The dig, terrain gate, and invalid-hand differentials and mc-go's internal digging and placement tests passed.
+
+## Slice — recipe-book settings across reconnect and reload (2026-12-06)
+
+- **Measured** four ordered open and filtering pairs, eight false flags for a new player, and no immediate echo when the client changes them. Rejoining restored the saved flags. A Play reload sent the latest flags after Update Recipes.
+- **Pinned** both full settings bodies and the reload order in `TestRecipeBookSettingsWireParity`, using a successful save and an observer's Player Info Remove packet before reconnect. The Play tag reload and recipe-burst comparisons passed alongside it.
