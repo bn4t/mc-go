@@ -235,6 +235,17 @@ func TestBlockDropParity(t *testing.T) {
 				}
 				ackBatches(c, pr, pw)
 			}
+			if p.under != "" {
+				sendCommand(t, pw, "setblock 40 -61 "+z+" minecraft:"+p.under)
+			}
+			// Solid ground under the player keeps the dig on the grounded clock.
+			sendCommand(t, pw, "setblock 41 -61 "+z+" minecraft:dirt")
+			sendCommand(t, pw, "setblock 40 -60 "+z+" minecraft:"+p.block)
+			sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:"+p.tool)
+			ackBatches(c, pr, pw)
+			if err := sendMovePosRot(pw, 41.5, -60, float64(pos.Z)+.5); err != nil {
+				t.Fatal(err)
+			}
 			sendDig(t, pw, 0, int32(pos.X), int32(pos.Y), int32(pos.Z), 1)
 			got := dig(c, pr, pw, pos, p.waitMs)
 			t.Logf("%s -> %v", p.name, got)
