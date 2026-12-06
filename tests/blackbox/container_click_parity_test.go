@@ -119,8 +119,10 @@ type clickDriver struct {
 	state    int32
 	p0state  int32
 	snap     clickSnap
-	opened   []usePkt
-	debug    bool
+	// Count complete chest snapshots for this driver, including stale-click receipts.
+	chestSnapshots int
+	opened         []usePkt
+	debug          bool
 	// cost is the last Container Property 0 seen on the open window
 	// (the anvil's level cost), with costSeen false until the first
 	// one arrives. xpLevel is the last Set Experience level, likewise
@@ -387,18 +389,22 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 			} else {
 				continue
 			}
-			for i := int32(0); i < n; i++ {
+			var decoded int32
+			for ; decoded < n; decoded++ {
 				it, err := readSlotBB(r)
 				if err != nil {
 					break
 				}
-				m[i] = stackKey(it)
+				m[decoded] = stackKey(it)
 			}
 			// The content ends with the cursor stack.
 			if wid == d.win {
 				if it, err := readSlotBB(r); err == nil {
 					d.snap.carried = stackKey(it)
 					sawCarried = true
+					if n == 63 && decoded == n && r.Remaining() == 0 {
+						d.chestSnapshots++
+					}
 				}
 			}
 		case server.IDPlayContainerSlot:
@@ -768,12 +774,22 @@ func TestContainerClickParity(t *testing.T) {
 		opN := 0
 		snaps := make([]clickSnap, 0, len(steps))
 		for _, s := range steps {
-			priorState := d.state
+			priorSnapshots := d.chestSnapshots
 			switch {
 			case s.expectSetup:
 			case s.closeFirst:
 				d.close()
 			case s.reopen:
+				// Establish the player's standing position again before
+				// reopening after the inventory command sequence.
+				x := d.stationX - 2
+				sendCommand(t, d.pw, fmt.Sprintf("tp @s %d -60 2 0 0", x))
+				if !digSentinel(t, d.pw, d.sink, "CLICK_REOPEN_"+s.tag, 10*time.Second) {
+					t.Fatalf("%s: %s missed the position receipt", name, s.tag)
+				}
+				if err := sendMovePosRot(d.pw, float64(x), -60, 2); err != nil {
+					t.Fatal(err)
+				}
 				d.reopen(d.stationX, -61, 0, seq, s.tag)
 				d.requireChestContent(s.tag, seq)
 				seq++
@@ -791,7 +807,9 @@ func TestContainerClickParity(t *testing.T) {
 			}
 			switch s.tag {
 			case "ord-heal", "full-heal":
-				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return d.state != priorState && snap.carried == "-" })
+				d.awaitSnapshot(s.tag, func(snap clickSnap) bool {
+					return d.chestSnapshots > priorSnapshots && snap.carried == "-"
+				})
 			case "ord-clone", "full-clone":
 				d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return snap.carried == clonedCobble })
 			case "ord-close":

@@ -21855,3 +21855,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** a corpus replay where the fixed wall-clock wait had not established the terrain grace result on mc-go. The inventory replay ended without either Give reply or the expected advancement packets.
 - **Pinned** the terrain grace against the age reported by Set Time, then waited for the sign editor after one use. The inventory fixture now completes Play readiness and waits for both Give replies and the two advancement criteria before comparing the captured definitions and progress.
 - **Verified** `TestInteractionGateParity` and `TestInventoryAdvancementParity` against the official server and mc-go.
+
+## Slice — chest reopen and stale click receipts (2026-12-06)
+
+- **Measured** the official server sending Container Close for the reopened chest before the scripted stale click arrived. The original assertion only inferred the resync from a change in the menu state ID.
+- **Pinned** the actor's standing position before each reopen and required an actual complete 63-slot chest snapshot after the stale click. `TestContainerClickParity` passed on both servers with the clone, occupied-slot ordering and full-inventory close assertions intact.
