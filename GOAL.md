@@ -21798,3 +21798,12 @@ The immutable `88f754c` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the same opening sizes and ten acknowledgement-funded batches in both endpoints. Concurrent replays also observed a cold opening past two seconds and scheduling delays accumulating across the slow stream.
 - **Pinned** the opening receipt before starting the no-acknowledgement observation, exact batch sizes and counts, and spacing and mean pace within the acknowledgement-funded batches. Both `TestChunkThrottleParity` and `TestChunkThrottleStaysBlocked` passed in an isolated official-server replay.
+
+## Slice — crafter phase receipts (2026-12-06)
+
+- **Measured** a corpus replay in which the full insert's block update reached the next capture phase on mc-go. The affected test used elapsed quiet time as the boundary between craft and redstone release.
+- **Pinned** the chest's actual crafter item, the completed crafting state and the release of the trigger before the next rising edge. `TestCrafterWireParity` then passed on both servers, with the existing block updates, the silent insertion and the failed-craft event still checked. `TestMapExtendingParity` also passed on the `d1976e4` map checkpoint.
+
+## Verification — stock 26.2 Player Info presentation (2026-12-06)
+
+The unmodified client bundle SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` completed compressed Login and Configuration and loaded terrain on `994a2f3`. A test-only launcher invoked the new presentation method and captured two `0x68` updates for change and restore. The client displayed the `/list` and `/say` replies and answered two Keep Alives. The TCP relay recorded a connection reset when the launcher time limit ended the client process.
