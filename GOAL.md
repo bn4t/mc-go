@@ -20974,3 +20974,11 @@ Forward measurement for signed team messages and announcements. The native serve
 - **Pinned:** `TestSignedTeamMessageAndAnnouncementParity` checks both team roots, the three recipients' indices and packet decorations, the missing-team response, and the rejected announcement. `TestCommandTreeListsBuiltins` checks the argument and redirect IDs and the restricted flag. The preceding private-message commit passed the full default Go suite.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified 26.2 client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). The encrypted client session used a generated loopback profile and certificate. The server verified `/tm`, `/say`, and a subsequent ordinary chat message, and the client displayed all three.
+
+## Slice — 26.2 unsigned arguments in signed-command packets (2026-12-06)
+
+- **Measured:** In an offline session, the official server returned unsigned Player Chat for `/me` in a signed-command envelope. It used the player's UUID, sender index zero, a fresh timestamp, and zero salt. An ordinary Chat Command request produced Disguised Chat. Command argument discovery stopped on a redirect to the root. An empty envelope for `/execute as ... run me` produced Disguised Chat and left the signature chain at index zero. A supplied nested signature yielded red `chat.disabled.invalid_command_signature` and broke the chain.
+- **Implemented:** Deliver valid direct signed-command envelopes as unsigned Player Chat when the session has no trusted key, with the current timestamp and empty signature and acknowledgement fields. Reject signature entries on commands whose root context has no signable argument, including a redirect back to the command root.
+- **Pinned:** `TestUnsignedSignableCommandEnvelopeParity` checks both empty and untrusted signature lists on offline sessions and the distinct ordinary Chat Command response. `TestNestedCommandSignatureBoundaryParity` checks ordinary execution through an empty signed envelope, chain continuity, and rejected signatures on nested commands.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and its command argument traversal.

@@ -199,7 +199,11 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 			text = ""
 		}
 	default:
-		return false
+		if len(command.arguments) == 0 {
+			return false
+		}
+		s.rejectSignedCommandArguments(sess)
+		return true
 	}
 	name := sess.getName()
 	level := s.permissionLevel(name)
@@ -208,18 +212,19 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 		text = ""
 	}
 	if len(command.arguments) == 0 {
-		if text != "" && sess.chatSession != nil {
+		if text == "" {
+			return false
+		}
+		if sess.chatSession != nil {
 			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.missingProfileKey", color: "red"})
 			return true
 		}
-		return false
 	}
 	var msg signedPlayerMessage
 	for i := range command.arguments {
 		arg := &command.arguments[i]
 		if arg.name != argument || text == "" {
-			sess.signedChat.broken = true
-			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.invalid_command_signature", color: "red"})
+			s.rejectSignedCommandArguments(sess)
 			return true
 		}
 		if sess.chatSession != nil {
@@ -229,9 +234,6 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 				return true
 			}
 		}
-	}
-	if msg.signature == nil {
-		return false
 	}
 	if root == "teammsg" || root == "tm" {
 		s.sendCommandReply(sess, command.text, s.runTeamMessage(name, text, &msg))
@@ -257,6 +259,11 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 	}
 	s.relayPrivateChat(sess, targets, text, &msg, &content)
 	return true
+}
+
+func (s *Server) rejectSignedCommandArguments(sess *Session) {
+	sess.signedChat.broken = true
+	s.sendSystemChatComponent(sess, component{translate: "chat.disabled.invalid_command_signature", color: "red"})
 }
 
 func (s *Server) relayPrivateChat(sess *Session, targets []*Session, text string, msg *signedPlayerMessage, content *component) {
@@ -366,14 +373,14 @@ func (s *Server) sendPlayerChat(sess *Session, delivery *playerChatDelivery, cha
 	b.VarInt(global)
 	b.UUID(delivery.sender.getUUID())
 	signed := delivery.signed
+	useSignature := signed != nil && signed.signature != nil && !legacyChat
 	if legacyChat {
 		b.VarInt(delivery.legacyIndex)
-	} else if signed != nil {
+	} else if useSignature {
 		b.VarInt(signed.index)
 	} else {
 		b.VarInt(0) // unsigned messages have no advancing signature link
 	}
-	useSignature := signed != nil && !legacyChat
 	b.Bool(useSignature)
 	if useSignature {
 		b.Raw(signed.signature[:])

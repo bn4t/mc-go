@@ -532,7 +532,9 @@ and salt. The server tracks each recipient's acknowledgements and
 signature cache. Direct signed `/me`, `/say`, `/msg`, `/tell`, `/w`,
 `/teammsg`, and `/tm` arguments use the same chain as ordinary chat.
 Private and team messages use separate wire decorations for the sender
-and addressed players. Signed arguments in nested commands remain pending.
+and addressed players. An offline client can use the signed-command
+envelope without a key and receive unsigned Player Chat. Signatures are
+rejected for commands reached through a redirect to the command root.
 Client Information controls player chat visibility. Full mode receives player
 chat. System-only mode can send it. Hidden mode returns a chat-disabled
 message when the player tries to send chat.
