@@ -70,10 +70,36 @@ func (s *Server) applyWireGameRule(key, input string) (string, bool) {
 		s.gameRules[key] = value
 	}
 	s.rulesMu.Unlock()
-	if valid && key == "minecraft:advance_time" {
-		s.worldClockRuleChanged()
+	if valid {
+		s.sendGameRuleNotifications(key, value)
 	}
 	return value, valid
+}
+
+func (s *Server) sendGameRuleNotifications(key, value string) {
+	var event byte
+	switch key {
+	case "minecraft:advance_time":
+		s.worldClockRuleChanged()
+		return
+	case "minecraft:immediate_respawn":
+		event = 11
+	case "minecraft:limited_crafting":
+		event = 12
+	default:
+		return
+	}
+	var param float32
+	if value == "true" {
+		param = 1
+	}
+	s.sessions.Range(func(_, v any) bool {
+		sess := v.(*Session)
+		if sess.ver.Protocol == ProtocolVersion && sess.state.Load() == StatePlay {
+			_ = s.sendGameEvent(sess, event, param)
+		}
+		return true
+	})
 }
 
 func parseWireGameRule(key, current, input string) (string, bool) {

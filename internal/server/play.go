@@ -818,6 +818,10 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		SeaLevel: d.seaLevel, OnlineMode: s.OnlineMode,
 		SecureChat: s.secureProfilesRequired(sess.ver.Protocol),
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		join.RespawnScreen = !s.gameRuleBool("minecraft:immediate_respawn")
+		join.LimitedCrafting = s.gameRuleBool("minecraft:limited_crafting")
+	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }
 

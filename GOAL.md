@@ -22379,3 +22379,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the exact five border update bodies on the official server. A command issued from the Overworld through `execute in` changed the Nether border and sent its update to Nether clients. A positioned command source also set the reference point for relative centers.
 - **Implemented** the effective command source's dimension and coordinates for world-border changes, retaining each dimension's existing recipient filter.
 - **Pinned** the payloads, signed coordinates, multibyte durations and warnings, and both positive and negative recipient controls in `TestWorldBorderUpdatesWireParity`. The moving-border replacement comparison passed in the same run.
+
+## Slice — live client game-rule events and join flags (2026-12-06)
+
+- **Measured** Game Event 11 for immediate respawn and 12 for limited crafting. Both operator and ordinary clients received each five-byte update, including a repeated immediate-respawn value and an ordered two-rule packet batch. New clients received the current settings in the Join Game flags.
+- **Implemented** a shared notification path for command and packet updates and populated the corresponding 776 Join Game booleans from the stored rules.
+- **Pinned** the exact event bodies, order, recipients and fresh versus late join flags in `TestGameRuleClientEventsWireParity`. The batch and integer-bound comparisons also passed.
