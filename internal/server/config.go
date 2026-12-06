@@ -197,9 +197,10 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 		switch p.ID {
 		case sess.ids().ConfigClientInfo:
 			sess.applyClientInfo(p.Data)
-		case IDConfigCookieResponse:
+		case IDConfigCookieResponse, sess.ids().ConfigKnownPacks, sess.ids().ConfigAcceptCodeOfConduct:
 			if sess.ver.Protocol == ProtocolVersion {
-				// Vanilla closes directly once Finish Configuration is sent.
+				// Vanilla closes directly for invalid task replies once Finish
+				// Configuration is sent.
 				sess.closeQueue()
 				return false
 			}

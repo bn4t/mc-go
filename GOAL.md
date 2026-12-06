@@ -20816,3 +20816,7 @@ All eight portable 776 scenarios passed against the updated dedicated server at 
 - **Pinned:** `TestConfigurationTaskRejectionParity` compares the disconnect using the official server. `TestConfigurationCodeOfConductParity` passed for localized and fallback rules, valid acceptance, and malformed acceptance.
 
 Evidence from TCP probes against the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+After sending Finish Configuration, the official server closed the socket directly if it received another Known Packs reply, a malformed Known Packs reply, an unsolicited Code of Conduct acceptance, or a malformed Finish Configuration acknowledgement. mc-go now closes in this window for both task replies. `TestConfigurationTaskRejectionParity` covers all four late cases.
+
+A separate probe sent a well-formed Finish Configuration acknowledgement before Known Packs. The official server stopped replying for the two-second observation window, even after receiving Known Packs. mc-go proceeded with registry sync and sent Finish Configuration. The official server's eventual teardown remains to be measured.
