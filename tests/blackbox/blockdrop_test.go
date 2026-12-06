@@ -188,7 +188,9 @@ func TestBlockDropParity(t *testing.T) {
 		c, pr, pw := joinPlayQuiet(t, addr, "P")
 		defer c.Close()
 		drainToJoinBlackbox(t, addr, pr)
-		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		for _, packet := range awaitPlayReadyBlackbox(t, addr, c, pr, pw) {
+			noteChunk(packet)
+		}
 		sendClientInformation(t, pw)
 		sendCommand(t, pw, "gamemode survival @s")
 		ackBatches(c, pr, pw)
@@ -204,6 +206,7 @@ func TestBlockDropParity(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s waiting for probe teleport at %v: %v", addr, pos, err)
 				}
+				noteChunk(packet)
 				switch packet.ID {
 				case server.IDPlayKeepAliveCB:
 					_ = pw.WritePacket(server.IDPlayKeepAliveSB, packet.Data)
@@ -231,7 +234,7 @@ func TestBlockDropParity(t *testing.T) {
 			col := [2]int{pos.X >> 4, pos.Z >> 4}
 			for end := time.Now().Add(30 * time.Second); !chunks[col]; {
 				if time.Now().After(end) {
-					t.Fatalf("%s: chunk %v never arrived before the dig", p.name, col)
+					t.Fatalf("%s %s: chunk %v never arrived before the dig", addr, p.name, col)
 				}
 				ackBatches(c, pr, pw)
 			}
