@@ -21565,3 +21565,9 @@ The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes an
 - **Measured** the official server's live view and simulation distance updates using its loopback management socket. Two connected clients received one VarInt each for both changes to each setting. A later join received the new values in Join Game. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - **Implemented** live setters for server embeddings. The setters update the values used for chunk and simulation scheduling and synchronize connected 26.2 clients. The view setter requests a new chunk window when the player's effective radius changes.
 - **Pinned** packet IDs, entire payloads, both recipients, and the initial and late join values in `TestLiveDistanceWireParity` against both servers. Runtime chunk-window contents after a server-initiated distance change remain to be measured. The 256-packet inventory now has 81 checked, 151 partial and 24 open rows.
+
+## Slice — chunk window delivery receipt (2026-12-06)
+
+- **Measured** a concurrent replay sampling the view-distance-eight client after six seconds, while mc-go had only delivered its initial 49 columns. An isolated receipt-based replay collected all 329 columns on both servers.
+- **Implemented** bounded waits for the expected streamed columns followed by an observation interval for extra columns. The fixture now counts every distance update packet, including a frame with a zero or malformed body.
+- **Pinned** the existing exact coordinate sets and the absence of separate server distance updates after Client Information in `TestChunkWindowParity` against both servers.
