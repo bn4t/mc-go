@@ -63,6 +63,13 @@ func (sess *Session) closeQueueLocked() {
 // progress. Once admission fails the connection closes, since continuing after
 // an omitted game-state packet would leave the client's state inconsistent.
 func (sess *Session) write(id int32, data []byte) error {
+	if sess.suppressContainerUpdates.Load() {
+		ids := sess.ids()
+		switch id {
+		case ids.PlayContainerContent, ids.PlayContainerSlot, ids.PlaySetCarriedItem, ids.PlaySetCursorItem:
+			return nil
+		}
+	}
 	return sess.writePacket(sendPkt{id: id, data: data})
 }
 

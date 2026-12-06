@@ -1298,8 +1298,8 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if err != nil {
 		return false
 	}
-	// Vanilla answers a stale click with a full resync of window 0,
-	// ignoring the click instead of applying it.
+	// Protocol 776's dispatcher reconciles a stale inventory ID
+	// before the click reaches this handler.
 	if st != sess.invState.Load() {
 		_ = s.sendContainerContent(sess)
 		return false

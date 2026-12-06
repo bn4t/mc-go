@@ -261,8 +261,57 @@ func (s *Server) routeClickContainer(sess *Session, p protocol.Packet) {
 		if !ok {
 			return
 		}
+		s.handleContainerClick776(sess, p)
+		return
 	}
 	s.handleClickContainer(sess, p)
+}
+
+func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
+	r := protocol.NewPacketReader(p.Data)
+	windowID, _ := r.VarInt()
+	clientState, _ := r.VarInt()
+
+	sess.windowMu.Lock()
+	window, current := sess.window, sess.windowState
+	sess.windowMu.Unlock()
+	if window == nil {
+		current = sess.invState.Load()
+	}
+	sameWindow := (window == nil && windowID == 0) || (window != nil && window.id == windowID)
+	if !sameWindow || clientState == current {
+		s.handleClickContainer(sess, p)
+		return
+	}
+
+	// Apply the click against the current menu, then send its authoritative
+	// snapshot in place of the deltas that a matching state normally gets.
+	var normalized protocol.Buffer
+	normalized.VarInt(windowID)
+	normalized.VarInt(current)
+	normalized.Raw(p.Data[len(p.Data)-r.Remaining():])
+	p.Data = normalized.Bytes()
+
+	sess.suppressContainerUpdates.Store(true)
+	s.handleClickContainer(sess, p)
+	sess.suppressContainerUpdates.Store(false)
+
+	next := (current + 1) & 32767
+	sess.windowMu.Lock()
+	if sess.window != window {
+		sess.windowMu.Unlock()
+		return
+	}
+	if window != nil {
+		sess.windowState = next
+	}
+	sess.windowMu.Unlock()
+	if window == nil {
+		sess.invState.Store(next)
+		_ = s.sendContainerContent(sess)
+	} else {
+		s.sendClickWindowContent(sess, window)
+	}
 }
 
 func (s *Server) decodeContainerClickBody(sess *Session, p protocol.Packet) (protocol.Packet, bool) {

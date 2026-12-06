@@ -385,6 +385,9 @@ type Session struct {
 	windowMu    sync.Mutex
 	window      *openWindow
 	windowState int32
+	// Stale container clicks publish a full menu snapshot after applying
+	// the click. Suppress intermediate slot and cursor updates to the actor.
+	suppressContainerUpdates atomic.Bool
 	// dim is the player's current dimension; set on play entry and by
 	// dimension changes. nil means the overworld.
 	// dimSwapPrev is the dimension the session really stands in while

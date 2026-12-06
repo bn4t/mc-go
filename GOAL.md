@@ -21174,3 +21174,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned** body acceptance and rejection independently of menu contents with `TestContainerClickFramingParity`. State-ID reconciliation remains open. An archived baseline at `d413aa7` reproduced the repair and patterned-shield crafting snapshot differences.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 stale container-click state (2026-12-06)
+
+- **Measured** a left click on an occupied chest-menu hotbar slot with an intentionally stale state ID. Vanilla applied the pickup and sent a full menu snapshot at the next state ID, with the source slot empty and the item on the cursor. No slot or cursor delta preceded that snapshot.
+- **Implemented** reconciliation for a stale state ID on the active menu before applying the click. mc-go publishes the resulting snapshot after the mutation.
+- **Pinned** the actual pickup, next state ID, snapshot and absence of preceding deltas with `TestStaleContainerClickWireParity` against vanilla and mc-go.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

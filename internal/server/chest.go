@@ -506,8 +506,8 @@ func (s *Server) sendChestContent(sess *Session) {
 }
 
 // checkClickState validates a Click Container state id against the
-// window's current state. Vanilla ignores a stale click and resyncs the
-// whole window instead of applying it, so a desynced client recovers.
+// window's current state. Protocol 776's dispatcher reconciles stale
+// state before menu handling. Other callers receive a full window sync.
 func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	sess.windowMu.Lock()
 	cur := sess.windowState
@@ -515,6 +515,11 @@ func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	if st == cur {
 		return true
 	}
+	s.sendClickWindowContent(sess, w)
+	return false
+}
+
+func (s *Server) sendClickWindowContent(sess *Session, w *openWindow) {
 	switch {
 	case w.merchant != nil:
 		s.sendMerchantContent(sess, w)
@@ -529,7 +534,6 @@ func (s *Server) checkClickState(sess *Session, w *openWindow, st int32) bool {
 	default:
 		s.sendChestContent(sess)
 	}
-	return false
 }
 
 // menuStack reads one chest-menu slot: 0-26 chest, 27-53 player main,
