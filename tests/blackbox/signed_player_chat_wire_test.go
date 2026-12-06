@@ -23,15 +23,16 @@ type signedChatTestSender struct {
 	session [16]byte
 }
 
-func (sender signedChatTestSender) send(t *testing.T, index int32, when time.Time, text string, offset int32, bits byte, seen [][]byte, tamper bool) []byte {
+const testChatSalt = int64(45)
+
+func (sender signedChatTestSender) sign(t *testing.T, index int32, when time.Time, text string, seen [][]byte) ([]byte, byte) {
 	t.Helper()
-	const salt = int64(45)
 	var content protocol.Buffer
 	content.Int(1)
 	content.UUID(sender.uuid)
 	content.UUID(sender.session)
 	content.Int(index)
-	content.Long(salt)
+	content.Long(testChatSalt)
 	content.Long(when.Unix())
 	content.Int(int32(len(text)))
 	content.Raw([]byte(text))
@@ -50,45 +51,53 @@ func (sender signedChatTestSender) send(t *testing.T, index int32, when time.Tim
 	if err != nil {
 		t.Fatal(err)
 	}
+	if byte(checksum) == 0 {
+		checksum = 1
+	}
+	return signature, byte(checksum)
+}
+
+func (sender signedChatTestSender) send(t *testing.T, index int32, when time.Time, text string, offset int32, bits byte, seen [][]byte, tamper bool) []byte {
+	t.Helper()
+	signature, checksum := sender.sign(t, index, when, text, seen)
 	if tamper {
 		signature[0] ^= 1
 	}
 	var body protocol.Buffer
 	body.String(text)
 	body.Long(when.UnixMilli())
-	body.Long(salt)
+	body.Long(testChatSalt)
 	body.Bool(true)
 	body.Raw(signature)
 	body.VarInt(offset)
-	if byte(checksum) == 0 {
-		checksum = 1
-	}
-	body.Raw([]byte{0, 0, bits, byte(checksum)})
+	body.Raw([]byte{0, 0, bits, checksum})
 	sendChatWirePacket(t, sender.peer, server.IDPlayChatMessageSB, body.Bytes())
 	return signature
+}
+
+func openSignedChatTestSender(t *testing.T, addr, name string, signer *rsa.PrivateKey, session [16]byte) signedChatTestSender {
+	t.Helper()
+	key, der := generateChatTestKey(t)
+	peer := openChatTestPeer(t, addr, name)
+	uuid := server.OfflineUUID(name)
+	certificate := certifyChatTestKey(t, signer, der, session, uuid, time.Now().Add(time.Hour).UnixMilli())
+	sendChatWirePacket(t, peer, server.IDPlayChatSessionUpdateSB, certificate)
+	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+	defer cancel()
+	if _, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		return p.ID == server.IDPlayPlayerInfoUpdate && bytes.Contains(p.Data, certificate)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return signedChatTestSender{peer: peer, key: key, uuid: uuid, session: session}
 }
 
 func TestSignedPlayerChatRelayParity(t *testing.T) {
 	targets, signer := requireChatCertificateService(t)
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
-			open := func(name string, session [16]byte) signedChatTestSender {
-				key, der := generateChatTestKey(t)
-				peer := openChatTestPeer(t, target.addr, name)
-				uuid := server.OfflineUUID(name)
-				certificate := certifyChatTestKey(t, signer, der, session, uuid, time.Now().Add(time.Hour).UnixMilli())
-				sendChatWirePacket(t, peer, server.IDPlayChatSessionUpdateSB, certificate)
-				ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
-				defer cancel()
-				if _, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
-					return p.ID == server.IDPlayPlayerInfoUpdate && bytes.Contains(p.Data, certificate)
-				}); err != nil {
-					t.Fatal(err)
-				}
-				return signedChatTestSender{peer: peer, key: key, uuid: uuid, session: session}
-			}
-			alice := open("SignedAlice", [16]byte{1})
-			bob := open("SignedBob", [16]byte{2})
+			alice := openSignedChatTestSender(t, target.addr, "SignedAlice", signer, [16]byte{1})
+			bob := openSignedChatTestSender(t, target.addr, "SignedBob", signer, [16]byte{2})
 			assertRelay := func(global, index int32, sender signedChatTestSender, text string, when time.Time, sig []byte, references ...int32) {
 				t.Helper()
 				var expected protocol.Buffer
@@ -99,7 +108,7 @@ func TestSignedPlayerChatRelayParity(t *testing.T) {
 				expected.Raw(sig)
 				expected.String(text)
 				expected.Long(when.UnixMilli())
-				expected.Long(45)
+				expected.Long(testChatSalt)
 				expected.VarInt(int32(len(references)))
 				for _, ref := range references {
 					expected.VarInt(ref)

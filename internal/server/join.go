@@ -57,13 +57,12 @@ func (s *Server) sendEntityEvent(sess *Session, eid int32, status byte) error {
 // 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions.
 const (
 	cmdNodeLiteral    = 0x01
+	cmdNodeArgument   = 0x02
 	cmdNodeExecutable = 0x04
 )
 
-// sendCommands sends the Brigadier command tree: a root with one
-// executable literal per registered command. Argument parsers arrive
-// with the full command milestone; literals let the client suggest and
-// complete exact command names today.
+// sendCommands advertises registered literals and the signed /me action
+// parser. The client uses the argument node to choose signed command framing.
 func (s *Server) sendCommands(sess *Session) error {
 	// The tree carries only the commands the player's level may run —
 	// vanilla builds the client the same filtered view.
@@ -77,8 +76,22 @@ func (s *Server) sendCommands(sess *Session) error {
 	}
 	sort.Strings(names)
 
+	nodeCount := int32(len(names) + 1)
+	var emoteArgument, messageParser int32
+	if i := sort.SearchStrings(names, "me"); sess.ver.Protocol == ProtocolVersion && i < len(names) && names[i] == "me" {
+		profile, err := sess.javaProfile()
+		if err != nil {
+			return err
+		}
+		messageParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:message")
+		if err != nil {
+			return err
+		}
+		emoteArgument = nodeCount
+		nodeCount++
+	}
 	var b protocol.Buffer
-	b.VarInt(int32(len(names) + 1)) // node count: root + one per command
+	b.VarInt(nodeCount)
 	// Root node.
 	b.Byte(0)
 	b.VarInt(int32(len(names)))
@@ -87,9 +100,21 @@ func (s *Server) sendCommands(sess *Session) error {
 	}
 	// Literal nodes, in the same order.
 	for _, name := range names {
-		b.Byte(cmdNodeLiteral | cmdNodeExecutable)
-		b.VarInt(0) // children count
+		if name == "me" && emoteArgument != 0 {
+			b.Byte(cmdNodeLiteral)
+			b.VarInt(1)
+			b.VarInt(emoteArgument)
+		} else {
+			b.Byte(cmdNodeLiteral | cmdNodeExecutable)
+			b.VarInt(0)
+		}
 		b.String(name)
+	}
+	if emoteArgument != 0 {
+		b.Byte(cmdNodeArgument | cmdNodeExecutable)
+		b.VarInt(0)
+		b.String("action")
+		b.VarInt(messageParser)
 	}
 	b.VarInt(0) // root index
 	return sess.write(sess.ids().PlayCommands, b.Bytes())

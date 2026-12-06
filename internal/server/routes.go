@@ -203,18 +203,22 @@ func (s *Server) routeChatCommandSigned(sess *Session, p protocol.Packet) {
 		}
 		return
 	}
-	text, ack, err := readSignedChatCommand(r)
+	command, ack, err := readSignedChatCommand(r)
 	if err != nil {
 		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Signed Chat Command"))
 		return
 	}
-	if _, ok := sess.chatDelivery.acknowledge(ack); !ok {
+	seen, ok := sess.chatDelivery.acknowledge(ack)
+	if !ok {
 		s.disconnectWithComponent(sess, translatable(chatValidationFailed))
 		return
 	}
-	if illegalChatText(text) {
+	if illegalChatText(command.text) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 		return
 	}
-	s.dispatchCommandText(sess, text)
+	if s.handleSignedEmote(sess, command, seen) {
+		return
+	}
+	s.dispatchCommandText(sess, command.text)
 }

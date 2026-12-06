@@ -529,8 +529,9 @@ The server verifies 26.2 chat session certificates with Mojang's public
 player-certificate keys. It announces verified sessions in Player Info
 Update. Signed Player Chat preserves the original signature, timestamp,
 and salt. The server tracks each recipient's acknowledgements and
-signature cache. Verification and relay of signed command arguments
-remain pending.
+signature cache. A signed `/me` action uses the same chain as ordinary
+chat and is delivered with the emote chat type. Other signed command
+arguments remain pending.
 Client Information controls player chat visibility. Full mode receives player
 chat. System-only mode can send it. Hidden mode returns a chat-disabled
 message when the player tries to send chat.

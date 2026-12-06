@@ -131,33 +131,93 @@ func readChatAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, err
 	}, nil
 }
 
-// readSignedChatCommand checks the wire shape before dispatch. The signature
-// bytes carry no trust until authenticated command signing is implemented.
-func readSignedChatCommand(r *protocol.PacketReader) (string, chatAcknowledgement, error) {
-	text, err := readJavaString(r, protocol.MaxStringLen)
+type commandArgumentSignature struct {
+	name      string
+	signature chatSignature
+}
+
+type signedChatCommand struct {
+	text      string
+	stamp     int64
+	salt      int64
+	arguments []commandArgumentSignature
+}
+
+func readSignedChatCommand(r *protocol.PacketReader) (signedChatCommand, chatAcknowledgement, error) {
+	var command signedChatCommand
+	var err error
+	command.text, err = readJavaString(r, protocol.MaxStringLen)
 	if err != nil {
-		return "", chatAcknowledgement{}, err
+		return command, chatAcknowledgement{}, err
 	}
-	if _, err := r.Read(16); err != nil { // timestamp and salt
-		return "", chatAcknowledgement{}, err
+	if command.stamp, err = r.Long(); err != nil {
+		return command, chatAcknowledgement{}, err
+	}
+	if command.salt, err = r.Long(); err != nil {
+		return command, chatAcknowledgement{}, err
 	}
 	count, err := r.VarInt()
 	if err != nil {
-		return "", chatAcknowledgement{}, err
+		return command, chatAcknowledgement{}, err
 	}
 	if count < 0 || count > 8 {
-		return "", chatAcknowledgement{}, errors.New("invalid command argument signature count")
+		return command, chatAcknowledgement{}, errors.New("invalid command argument signature count")
 	}
 	for range count {
-		if _, err := readJavaString(r, 16); err != nil {
-			return "", chatAcknowledgement{}, err
+		name, err := readJavaString(r, 16)
+		if err != nil {
+			return command, chatAcknowledgement{}, err
 		}
-		if _, err := r.Read(256); err != nil {
-			return "", chatAcknowledgement{}, err
+		raw, err := r.Read(len(chatSignature{}))
+		if err != nil {
+			return command, chatAcknowledgement{}, err
 		}
+		command.arguments = append(command.arguments, commandArgumentSignature{name: name, signature: chatSignature(raw)})
 	}
 	ack, err := readChatAcknowledgement(r)
-	return text, ack, err
+	return command, ack, err
+}
+
+// handleSignedEmote handles the directly parsed /me action. The signature
+// covers the argument's original bytes, including spaces Brigadier retains.
+func (s *Server) handleSignedEmote(sess *Session, command signedChatCommand, seen []*chatSignature) bool {
+	root, text, _ := strings.Cut(command.text, " ")
+	if root != "me" {
+		return false
+	}
+	if len(command.arguments) == 0 {
+		if text != "" && sess.chatSession != nil {
+			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.missingProfileKey", color: "red"})
+			return true
+		}
+		return false
+	}
+	var msg signedPlayerMessage
+	for i := range command.arguments {
+		arg := &command.arguments[i]
+		if arg.name != "action" || text == "" {
+			sess.signedChat.broken = true
+			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.invalid_command_signature", color: "red"})
+			return true
+		}
+		if sess.chatSession != nil {
+			msg = signedPlayerMessage{stamp: command.stamp, salt: command.salt, signature: &arg.signature, lastSeen: seen}
+			if reason := sess.signedChat.verify(sess.getUUID(), sess.chatSession, text, &msg); reason != "" {
+				s.sendSystemChatComponent(sess, component{translate: reason, color: "red"})
+				return true
+			}
+		}
+	}
+	if msg.signature == nil {
+		return false
+	}
+	name := sess.getName()
+	content := literal(text)
+	if s.permissionLevel(name) >= 2 {
+		content = s.messageText(name, text)
+	}
+	s.broadcastDecoratedPlayerChat(sess, text, &msg, "emote_command", &content)
+	return true
 }
 
 func (s *Server) handleChatText(sess *Session, text string, command bool, signed *signedPlayerMessage) {
@@ -196,18 +256,31 @@ func (s *Server) handleChatText(sess *Session, text string, command bool, signed
 
 // broadcastPlayerChat relays chat with recipient-specific signature references.
 func (s *Server) broadcastPlayerChat(sender *Session, text string, signed *signedPlayerMessage) {
-	chatType := registryEntryID("minecraft:chat_type", "minecraft:chat")
+	s.broadcastDecoratedPlayerChat(sender, text, signed, "chat", nil)
+}
+
+func (s *Server) broadcastDecoratedPlayerChat(sender *Session, text string, signed *signedPlayerMessage, msgType string, commandContent *component) {
+	chatType := registryEntryID("minecraft:chat_type", "minecraft:"+msgType)
 	if chatType < 0 {
 		s.broadcastSystemChat("<" + sender.getName() + "> " + text)
 		return
 	}
 	legacyIndex := sender.chatIndex.Add(1) - 1
 	unsignedStamp := time.Now().UnixMilli()
-	senderName := s.teamFormattedName(sender).content()
+	displayName := s.teamFormattedName(sender)
+	senderName := displayName.content()
+	var unsignedContent []byte
+	if commandContent != nil && (commandContent.text != text || len(commandContent.extra) != 0) {
+		unsignedContent = commandContent.content()
+	}
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		legacyChat := sess.ver.Protocol != ProtocolVersion
 		if sess.state.Load() != StatePlay || (!legacyChat && sess.chatMode() != chatFull) {
+			return true
+		}
+		if legacyChat && commandContent != nil {
+			sendDisguisedChat(sess, chatType, displayName, *commandContent, nil)
 			return true
 		}
 		profile, err := sess.javaProfile()
@@ -245,9 +318,11 @@ func (s *Server) broadcastPlayerChat(sender *Session, text string, signed *signe
 			b.Long(0)
 			b.VarInt(0)
 		}
-		b.Bool(legacyChat)
+		b.Bool(legacyChat || unsignedContent != nil)
 		if legacyChat {
 			b.Raw(textComponentContent(text))
+		} else if unsignedContent != nil {
+			b.Raw(unsignedContent)
 		}
 		b.VarInt(0) // filter type: pass through
 		b.VarInt(wireChatType + 1)

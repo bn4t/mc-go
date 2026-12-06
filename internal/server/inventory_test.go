@@ -255,17 +255,34 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 	seen := map[string]bool{}
 	for i := int32(0); i < children; i++ {
 		f, _ := r.Byte()
-		if f != cmdNodeLiteral|cmdNodeExecutable {
-			t.Fatalf("literal flags = %#x", f)
-		}
-		if n, _ := r.VarInt(); n != 0 {
-			t.Fatalf("literal children = %d", n)
+		n, _ := r.VarInt()
+		var child int32
+		if n == 1 {
+			child, err = r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		name, err := r.String()
 		if err != nil {
 			t.Fatal(err)
 		}
+		if name == "me" {
+			if f != cmdNodeLiteral || n != 1 || child != nodes-1 {
+				t.Fatalf("emote literal flags=%#x, children=%d, child=%d", f, n, child)
+			}
+		} else if f != cmdNodeLiteral|cmdNodeExecutable || n != 0 {
+			t.Fatalf("literal %q flags=%#x, children=%d", name, f, n)
+		}
 		seen[name] = true
+	}
+	argFlags, _ := r.Byte()
+	argChildren, _ := r.VarInt()
+	argument, _ := r.String()
+	parser, _ := r.VarInt()
+	root, rootErr := r.VarInt()
+	if nodes != children+2 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 || rootErr != nil || root != 0 || r.Remaining() != 0 {
+		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d, root=%d, remaining=%d", argFlags, argChildren, argument, parser, root, r.Remaining())
 	}
 	for _, name := range names {
 		if !seen[name] {
