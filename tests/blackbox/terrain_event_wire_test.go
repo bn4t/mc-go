@@ -22,11 +22,13 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 	type respawnTrace struct {
 		events    int
 		levelInfo []string
+		dataKept  byte
 	}
 	type trace struct {
-		initial int
-		same    respawnTrace
-		cross   respawnTrace
+		initial    int
+		same       respawnTrace
+		cross      respawnTrace
+		crossDeath respawnTrace
 	}
 	read := func(t *testing.T, addr string) trace {
 		t.Helper()
@@ -62,7 +64,8 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 		}
 		observeRespawn := func(dimension string) respawnTrace {
 			t.Helper()
-			r := protocol.NewPacketReader(wait(server.IDPlayRespawn).Data)
+			body := wait(server.IDPlayRespawn).Data
+			r := protocol.NewPacketReader(body)
 			_, typeErr := r.VarInt()
 			gotDim, dimErr := r.String()
 			if typeErr != nil || dimErr != nil || gotDim != dimension {
@@ -70,7 +73,7 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
-			var out respawnTrace
+			out := respawnTrace{dataKept: body[len(body)-1]}
 			var clockUpdates int
 			var synced bool
 			for clockUpdates < 2 {
@@ -113,23 +116,30 @@ func TestTerrainStartGameEventWireParity(t *testing.T) {
 		capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
 		capturePlayCommand(t, peer, "setworldspawn 3 -60 2 17 0")
 		capturePlayCommand(t, peer, "worldborder center 9.5 -8.5")
-		if err := peer.Command("kill @s"); err != nil {
-			t.Fatal(err)
+		deathRespawn := func() respawnTrace {
+			t.Helper()
+			if err := peer.Command("kill @s"); err != nil {
+				t.Fatal(err)
+			}
+			wait(server.IDPlayCombatDeath)
+			sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
+			return observeRespawn("minecraft:overworld")
 		}
-		wait(server.IDPlayCombatDeath)
-		sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
-		same := observeRespawn("minecraft:overworld")
+		same := deathRespawn()
 		if err := peer.Command("execute in minecraft:the_nether run tp @s 0.5 100 0.5"); err != nil {
 			t.Fatal(err)
 		}
 		cross := observeRespawn("minecraft:the_nether")
-		return trace{initial, same, cross}
+		return trace{initial, same, cross, deathRespawn()}
 	}
 	var want, got trace
 	t.Run("vanilla", func(t *testing.T) { want = read(t, targets.vanilla) })
 	t.Run("mc-go", func(t *testing.T) { got = read(t, targets.mcgo) })
-	if counts := []int{want.initial, want.same.events, want.cross.events}; !slices.Equal(counts, []int{1, 1, 1}) {
-		t.Errorf("official terrain-start counts on join, death respawn and dimension transfer %v, want one each", counts)
+	if counts := []int{want.initial, want.same.events, want.cross.events, want.crossDeath.events}; !slices.Equal(counts, []int{1, 1, 1, 1}) {
+		t.Errorf("official terrain-start counts on join, death respawn, dimension transfer and cross-dimension respawn %v, want one each", counts)
+	}
+	if kept := []byte{want.same.dataKept, want.cross.dataKept, want.crossDeath.dataKept}; !slices.Equal(kept, []byte{0, 3, 0}) {
+		t.Errorf("official data-kept flags for same-dimension death, transfer and cross-dimension death %x, want 000300", kept)
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Errorf("level setup and terrain-start events differ\nvanilla: %+v\nmc-go: %+v", want, got)

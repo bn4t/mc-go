@@ -1217,7 +1217,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	if sess.dimension() != dest {
 		// Cross-dimension respawn: entity tracking, chunks, and
 		// dimension bookkeeping all run through changeDimension.
-		s.changeDimensionSync(sess, dest, x, y, z, 0, 0, 0, 0, 0, 0, true)
+		s.changeDimensionSync(sess, dest, x, y, z, 0, 0, 0, 0, 0, 0, dimensionDeathRespawn)
 		_ = s.sendAbilities(sess)
 		// changeDimension zeroes the view rotation; restore the spawn
 		// point's angles on the session side for selectors/tracking.

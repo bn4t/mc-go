@@ -22412,3 +22412,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - The expanded sweep's official-server leg closed the connection before the expected disconnect packet on a malformed second Configuration Acknowledged. The first round trip and the mc-go leg passed.
 - The replay now completes the returned Play session's opening chunk batch, sends Player Loaded, and checks the operator's player list after each Start Configuration. Three consecutive runs passed on both servers, including the typed Configuration Disconnect and subsequent socket closure.
+
+## Slice — Respawn data-kept flags across dimensions (2026-12-06)
+
+- **Measured** the official Respawn data-kept byte as 0 after death in either dimension and 3 on ordinary dimension transfer. mc-go had sent 3 when a player died in the Nether and respawned in the Overworld.
+- **Implemented** distinct arrival reasons for the dimension change path and emit the death flags when a protocol 776 player is recreated after dying.
+- **Pinned** all three flag values and the surrounding level settings in `TestTerrainStartGameEventWireParity`. The portal transfer and survival death packet tests also passed.

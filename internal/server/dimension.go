@@ -350,14 +350,22 @@ func (s *Server) changeDimensionFacing(sess *Session, dst *dimension, x, y, z fl
 	if relative {
 		flags = syncRelRotDelta
 	}
-	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, portalCooldown, false)
+	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, portalCooldown, dimensionTransfer)
 }
+
+type dimensionArrival byte
+
+const (
+	dimensionTransfer dimensionArrival = iota
+	dimensionDeathRespawn
+	dimensionCreditsRespawn
+)
 
 // changeDimensionSync is the dimension change with the arrival sync's
 // Relative flags spelled out: syncYaw/syncPitch are what the packet
 // carries (deltas for the relative axes), yaw/pitch the server-side
 // result.
-func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, portalCooldown int32, replacePlayer bool) {
+func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, portalCooldown int32, arrival dimensionArrival) {
 	old := sess.dimension()
 	if old == dst {
 		s.teleportWithin(sess, x, y, z)
@@ -383,13 +391,17 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	if portalCooldown < 0 {
 		portalCooldown = 10
 	}
-	_ = s.sendRespawn(sess, dst, portalCooldown, 3)
+	dataKept := byte(3)
+	if sess.ver.Protocol == ProtocolVersion && arrival == dimensionDeathRespawn {
+		dataKept = 0
+	}
+	_ = s.sendRespawn(sess, dst, portalCooldown, dataKept)
 	if flags != 0 {
 		_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
 	} else {
 		_ = s.sendSyncPos(sess, x, y, z)
 	}
-	_ = s.sendRespawnLevelInfo(sess, replacePlayer)
+	_ = s.sendRespawnLevelInfo(sess, arrival != dimensionTransfer)
 	_ = s.sendHealth(sess)
 
 	// Restream: drop the old window, center and fill the new one.
