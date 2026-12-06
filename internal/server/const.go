@@ -68,6 +68,7 @@ const (
 
 	IDConfigCookieRequest    = 0x00
 	IDConfigPing             = 0x05
+	IDConfigResetChat        = 0x06
 	IDConfigResourcePackSB   = 0x06
 	IDConfigResourcePackPop  = 0x08
 	IDConfigResourcePackPush = 0x09

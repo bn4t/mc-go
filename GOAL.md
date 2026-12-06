@@ -21693,3 +21693,9 @@ The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** Login `0x04` for transaction `300` and channel `example:probe` as `ac020d6578616d706c653a70726f6265` on the official server. The native request codec appends an opaque payload, and the native response decoder consumes up to 1 MiB of bytes after the transaction ID.
 - **Implemented** opt-in ordered plugin transactions before Login Success. Each reply must match the live transaction ID and delivers its exact opaque bytes. Earlier unsolicited-response rejection uses the same transaction ID and payload bound validation.
 - **Pinned** the native request and scripted transaction sequence in `TestLoginCustomQueryWireParity`. The mc-go leg covers empty and nonempty responses, wrong and truncated transaction IDs, threshold-zero compression and Configuration entry. Login Cookie Request and the full known-Login-packet state comparison passed. The 256-packet inventory now has 96 checked, 156 partial and 4 open rows.
+
+## Slice — 26.2 client chat and plugin messages (2026-12-06)
+
+- **Measured** the official server sending empty Reset Chat in Configuration `0x06`, brand and opaque-channel Custom Payload in Play `0x18`, and Delete Chat in Play `0x1f`. Delete Chat used a zero byte followed by the complete 256-byte signature or a one-based cache reference. The native cache-slot-three fixture emitted `04`.
+- **Implemented** Reset Chat before Finish in initial Configuration or an explicit reconfiguration, Custom Payload for both phases, and Delete Chat using the recipient's existing signature cache.
+- **Pinned** the native packets and mc-go exchanges in `TestClientChatAndPayloadWireParity`, including binary plugin bytes, the reconfiguration reset before Finish and continued Play admission. The reconfiguration round-trip and signed chat relay regressions passed. The 256-packet inventory now has 99 checked, 156 partial and 1 open row.

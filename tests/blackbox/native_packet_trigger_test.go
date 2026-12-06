@@ -104,6 +104,7 @@ class InvokePacket {
                                 case "play-chat-ui" -> sendChatUI(vm, server, m.thread());
                                 case "play-links" -> sendPlayLinks(vm, server, m.thread());
                                 case "login-query" -> sendLoginQuery(vm, server, m.thread(), Integer.parseInt(args[2]), args[3]);
+                                case "chat-and-payload" -> sendChatAndPayload(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -272,7 +273,58 @@ class InvokePacket {
         broadcastCommonPacket(vm, server, thread, packet);
     }
 
+    private static ClassType loadWireClass(VirtualMachine vm, ObjectReference server, ThreadReference thread, String name) throws Exception {
+        ClassType classType = (ClassType) vm.classesByName("java.lang.Class").getFirst();
+        Method load = classType.concreteMethodByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+        ClassObjectReference type = (ClassObjectReference) classType.invokeMethod(thread, load, List.of(vm.mirrorOf(name), vm.mirrorOf(true), server.referenceType().classLoader()), ObjectReference.INVOKE_SINGLE_THREADED);
+        return (ClassType) type.reflectedType();
+    }
+
+    private static void sendChatAndPayload(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        String play = "net.minecraft.server.network.ServerGamePacketListenerImpl";
+        String config = "net.minecraft.server.network.ServerConfigurationPacketListenerImpl";
+        ClassType reset = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.configuration.ClientboundResetChatPacket");
+        broadcastPacketToListener(vm, server, thread, (ObjectReference) reset.getValue(reset.fieldByName("INSTANCE")), config);
+
+        ClassType brandType = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.common.custom.BrandPayload");
+        Value brand = brandType.newInstance(thread, brandType.concreteMethodByName("<init>", "(Ljava/lang/String;)V"), List.of(vm.mirrorOf("interop")), flags);
+        ClassType payloadType = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket");
+        Method createPayload = payloadType.concreteMethodByName("<init>", "(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V");
+        ObjectReference payload = payloadType.newInstance(thread, createPayload, List.of(brand), flags);
+        broadcastPacketToListener(vm, server, thread, payload, play);
+
+        ClassType identifiers = loadWireClass(vm, server, thread, "net.minecraft.resources.Identifier");
+        Method parse = identifiers.concreteMethodByName("parse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;");
+        Value channel = identifiers.invokeMethod(thread, parse, List.of(vm.mirrorOf("example:opaque")), flags);
+        ClassType discarded = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.common.custom.DiscardedPayload");
+        Value unknown = discarded.newInstance(thread, discarded.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;)V"), List.of(channel), flags);
+        ObjectReference opaque = payloadType.newInstance(thread, createPayload, List.of(unknown), flags);
+        broadcastPacketToListener(vm, server, thread, opaque, play);
+
+        ClassType signatureType = loadWireClass(vm, server, thread, "net.minecraft.network.chat.MessageSignature");
+        ArrayType bytesType = (ArrayType) vm.classesByName("byte[]").getFirst();
+        ArrayReference signatureBytes = bytesType.newInstance(256);
+        List<Value> input = new java.util.ArrayList<>(256);
+        for (int i = 0; i < 256; i++) input.add(vm.mirrorOf((byte)i));
+        signatureBytes.setValues(input);
+        Value signature = signatureType.newInstance(thread, signatureType.concreteMethodByName("<init>", "([B)V"), List.of(signatureBytes), flags);
+        ClassType packedType = loadWireClass(vm, server, thread, "net.minecraft.network.chat.MessageSignature$Packed");
+        Value full = packedType.newInstance(thread, packedType.concreteMethodByName("<init>", "(Lnet/minecraft/network/chat/MessageSignature;)V"), List.of(signature), flags);
+        Value cached = packedType.newInstance(thread, packedType.concreteMethodByName("<init>", "(I)V"), List.of(vm.mirrorOf(3)), flags);
+        ClassType delete = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.game.ClientboundDeleteChatPacket");
+        Method createDelete = delete.concreteMethodByName("<init>", "(Lnet/minecraft/network/chat/MessageSignature$Packed;)V");
+        for (Value packed : List.of(full, cached)) {
+            ObjectReference packet = delete.newInstance(thread, createDelete, List.of(packed), flags);
+            broadcastPacketToListener(vm, server, thread, packet, play);
+        }
+    }
+
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {
+        broadcastPacketToListener(vm, server, thread, packet, "");
+    }
+
+    private static void broadcastPacketToListener(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet, String packetListener) throws Exception {
         int flags = ObjectReference.INVOKE_SINGLE_THREADED;
         Method connections = ((ClassType) server.referenceType()).concreteMethodByName("getConnection", "()Lnet/minecraft/server/network/ServerConnectionListener;");
         ObjectReference listener = (ObjectReference) server.invokeMethod(thread, connections, List.of(), flags);
@@ -284,6 +336,11 @@ class InvokePacket {
         int count = ((IntegerValue) list.invokeMethod(thread, size, List.of(), flags)).value();
         for (int i = 0; i < count; i++) {
             ObjectReference connection = (ObjectReference) list.invokeMethod(thread, get, List.of(vm.mirrorOf(i)), flags);
+            if (!packetListener.isEmpty()) {
+                Method getListener = ((ClassType) connection.referenceType()).concreteMethodByName("getPacketListener", "()Lnet/minecraft/network/PacketListener;");
+                ObjectReference current = (ObjectReference) connection.invokeMethod(thread, getListener, List.of(), flags);
+                if (current == null || !current.referenceType().name().equals(packetListener)) continue;
+            }
             Method send = ((ClassType) connection.referenceType()).concreteMethodByName("send", "(Lnet/minecraft/network/protocol/Packet;)V");
             connection.invokeMethod(thread, send, List.of(packet), flags);
         }

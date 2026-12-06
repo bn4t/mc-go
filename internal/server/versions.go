@@ -28,6 +28,7 @@ type ProtoIDs struct {
 	ConfigKeepAliveCB     int32
 	ConfigKeepAliveSB     int32
 	ConfigPing            int32
+	ConfigResetChat       int32
 
 	ConfigResourcePackSB   int32
 	ConfigResourcePackPop  int32
@@ -250,6 +251,7 @@ var supportedVersions = []Version{
 			ConfigKeepAliveCB:     IDConfigKeepAliveCB,
 			ConfigKeepAliveSB:     IDConfigKeepAliveSB,
 			ConfigPing:            IDConfigPing,
+			ConfigResetChat:       IDConfigResetChat,
 
 			ConfigResourcePackSB:   IDConfigResourcePackSB,
 			ConfigResourcePackPop:  IDConfigResourcePackPop,

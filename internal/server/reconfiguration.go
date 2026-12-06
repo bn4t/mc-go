@@ -5,23 +5,34 @@ import "time"
 type playReconfiguration struct {
 	acknowledged chan struct{}
 	entity       Entity
+	resetChat    bool
 }
 
 // ReconfigurePlayer starts a configuration round trip for a live Java 26.2
 // player. The client keeps its registry data and returns to Play on the same
 // connection. The result reports whether Start Configuration was queued.
 func (s *Server) ReconfigurePlayer(name string) bool {
+	return s.reconfigurePlayer(name, false)
+}
+
+// ReconfigurePlayerWithChatReset also clears the client's retained chat
+// history before it returns to Play.
+func (s *Server) ReconfigurePlayerWithChatReset(name string) bool {
+	return s.reconfigurePlayer(name, true)
+}
+
+func (s *Server) reconfigurePlayer(name string, resetChat bool) bool {
 	var started bool
 	s.simulationAction(func() {
 		player := s.findPlayerByNameOwned(name)
 		if player != nil && player.java != nil {
-			started = s.beginReconfigurationOwned(player.java)
+			started = s.beginReconfigurationOwned(player.java, resetChat)
 		}
 	})
 	return started
 }
 
-func (s *Server) beginReconfigurationOwned(sess *Session) bool {
+func (s *Server) beginReconfigurationOwned(sess *Session, resetChat bool) bool {
 	if s.ShuttingDown() || sess.gone() || sess.ver.Protocol != ProtocolVersion ||
 		sess.state.Load() != StatePlay || !sess.spawned.Load() {
 		return false
@@ -36,7 +47,7 @@ func (s *Server) beginReconfigurationOwned(sess *Session) bool {
 		return false
 	}
 
-	req := &playReconfiguration{acknowledged: make(chan struct{}), entity: entity}
+	req := &playReconfiguration{acknowledged: make(chan struct{}), entity: entity, resetChat: resetChat}
 	sess.reconfiguration = req
 	sess.endCookieRequests()
 	sess.state.Store(StateConfiguration)
@@ -92,6 +103,11 @@ func (sess *Session) stopPlayKeepAliveOwned() {
 }
 
 func (s *Server) resumeReconfiguration(sess *Session) bool {
+	if pending := sess.reconfiguration; pending != nil && pending.resetChat {
+		if err := sess.write(sess.ids().ConfigResetChat, nil); err != nil {
+			return false
+		}
+	}
 	if !sess.finishConfiguration(finishConfigurationTimeout, nil) {
 		return false
 	}

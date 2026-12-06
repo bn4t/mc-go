@@ -130,13 +130,17 @@ func (state *chatDeliveryState) acknowledge(ack chatAcknowledgement) ([]*chatSig
 func (state *chatDeliveryState) writeLastSeen(body *protocol.Buffer, seen []*chatSignature) {
 	body.VarInt(int32(len(seen)))
 	for _, signature := range seen {
-		index := slices.IndexFunc(state.cache, func(cached *chatSignature) bool {
-			return cached == signature || *cached == *signature
-		})
-		body.VarInt(int32(index + 1))
-		if index < 0 {
-			body.Raw(signature[:])
-		}
+		state.writePackedSignature(body, signature)
+	}
+}
+
+func (state *chatDeliveryState) writePackedSignature(body *protocol.Buffer, signature *chatSignature) {
+	index := slices.IndexFunc(state.cache, func(cached *chatSignature) bool {
+		return cached == signature || *cached == *signature
+	})
+	body.VarInt(int32(index + 1))
+	if index < 0 {
+		body.Raw(signature[:])
 	}
 }
 
