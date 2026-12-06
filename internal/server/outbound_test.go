@@ -79,7 +79,7 @@ func TestFinishConfigurationDeadlineStartsAfterWriteAndClearsOnAck(t *testing.T)
 
 	const timeout = 100 * time.Millisecond
 	result := make(chan bool, 1)
-	go func() { result <- sess.finishConfiguration(timeout) }()
+	go func() { result <- sess.finishConfiguration(timeout, nil) }()
 	select {
 	case <-result:
 		t.Fatal("configuration finished before its packet was delivered")

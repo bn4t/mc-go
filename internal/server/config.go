@@ -142,43 +142,44 @@ func (s *Server) sendKnownPacks(sess *Session) error {
 //
 // Client Information can arrive at any point before the ack.
 func (s *Server) handleConfig(sess *Session) {
-	if s.prepareConfiguration(sess) && sess.finishConfiguration(finishConfigurationTimeout) {
+	pending, ready := s.prepareConfiguration(sess)
+	if ready && sess.finishConfiguration(finishConfigurationTimeout, pending) {
 		s.handlePlay(sess)
 	}
 }
 
-func (s *Server) prepareConfiguration(sess *Session) bool {
+func (s *Server) prepareConfiguration(sess *Session) (pending *keepAliveProbe, ready bool) {
 	if err := s.sendConfigBrand(sess); err != nil {
-		return false
+		return nil, false
 	}
 	if err := s.sendConfigServerLinks(sess); err != nil {
-		return false
+		return nil, false
 	}
 	if err := s.sendFeatureFlags(sess); err != nil {
-		return false
+		return nil, false
 	}
 	if err := s.sendKnownPacks(sess); err != nil {
-		return false
+		return nil, false
 	}
-	stop := sess.startKeepAlive(StateConfiguration)
-	defer stop()
+	stop := sess.runKeepAlive(StateConfiguration)
+	defer func() { pending = stop() }()
 	packs, ok := s.awaitKnownPacks(sess)
 	if !ok {
-		return false
+		return nil, false
 	}
 	if err := s.sendRegistries(sess, packs); err != nil {
-		return false
+		return nil, false
 	}
 	if err := s.sendUpdateTags(sess); err != nil {
-		return false
+		return nil, false
 	}
 	if !s.configureCodeOfConduct(sess) {
-		return false
+		return nil, false
 	}
-	return s.configureResourcePack(sess)
+	return nil, s.configureResourcePack(sess)
 }
 
-func (sess *Session) finishConfiguration(timeout time.Duration) bool {
+func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAliveProbe) bool {
 	delivered := make(chan struct{})
 	if err := sess.writePacket(sendPkt{id: sess.ids().ConfigFinish, delivered: delivered}); err != nil {
 		return false
@@ -190,6 +191,13 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 		return false
 	case <-delivered:
 	}
+	if pending != nil {
+		select {
+		case <-pending.delivered:
+		default:
+			pending = nil
+		}
+	}
 	if err := sess.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return false
 	}
@@ -199,6 +207,16 @@ func (sess *Session) finishConfiguration(timeout time.Duration) bool {
 			return false
 		}
 		switch p.ID {
+		case sess.ids().ConfigKeepAliveSB:
+			if sess.ver.Protocol == ProtocolVersion {
+				reply := protocol.NewPacketReader(p.Data)
+				id, err := reply.Long()
+				if pending == nil || err != nil || reply.Remaining() != 0 || pending.id != id {
+					return false
+				}
+				sess.recordKeepAliveRoundTrip(time.Since(pending.queued))
+				pending = nil
+			}
 		case sess.ids().ConfigClientInfo:
 			if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
 				return false

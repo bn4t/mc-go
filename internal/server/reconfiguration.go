@@ -91,7 +91,7 @@ func (sess *Session) stopPlayKeepAliveOwned() {
 }
 
 func (s *Server) resumeReconfiguration(sess *Session) bool {
-	if !sess.finishConfiguration(finishConfigurationTimeout) {
+	if !sess.finishConfiguration(finishConfigurationTimeout, nil) {
 		return false
 	}
 	var reserved bool

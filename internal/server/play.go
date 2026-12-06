@@ -629,6 +629,13 @@ const defaultKeepAliveInterval = 15 * time.Second
 // startKeepAlive allows one outstanding challenge per connection.
 // The returned function stops it before the next protocol phase.
 func (sess *Session) startKeepAlive(phase int32) func() {
+	stop := sess.runKeepAlive(phase)
+	return func() { stop() }
+}
+
+// runKeepAlive also returns the last unacknowledged probe when stopped.
+// Its delivery signal distinguishes probes sent on the wire from skipped work.
+func (sess *Session) runKeepAlive(phase int32) func() *keepAliveProbe {
 	every := sess.server.KeepAliveEvery
 	if every <= 0 {
 		every = defaultKeepAliveInterval
@@ -643,6 +650,7 @@ func (sess *Session) startKeepAlive(phase int32) func() {
 	if phase == StateConfiguration {
 		packetID = sess.ids().ConfigKeepAliveCB
 	}
+	var pending *keepAliveProbe
 	go func() {
 		defer close(stopped)
 		timer := time.NewTimer(every)
@@ -656,15 +664,24 @@ func (sess *Session) startKeepAlive(phase int32) func() {
 			case <-timer.C:
 				probe := sess.queueKeepAlive(packetID)
 				if probe == nil || !sess.waitForKeepAlive(probe, phase, timeout, stop) {
+					pending = probe
 					return
 				}
 				timer.Reset(max(0, every-time.Since(probe.queued)))
 			}
 		}
 	}()
-	return func() {
+	return func() *keepAliveProbe {
 		close(stop)
 		<-stopped
+		if pending != nil {
+			select {
+			case <-pending.answered:
+				return nil
+			default:
+			}
+		}
+		return pending
 	}
 }
 

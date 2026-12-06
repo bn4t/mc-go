@@ -20906,3 +20906,11 @@ The full `go test -timeout 12m ./...` run passed with bounded NBT and Custom Cli
 Forward measurement for trusted chat sessions. The official server used a loopback Authlib service configured through `minecraft.api.session.host`, `minecraft.api.services.host`, and `minecraft.api.profiles.host`. The service's `/publickeys` response supplied a test RSA key in `playerCertificateKeys`. A certificate signed with RSA PKCS#1 v1.5 and SHA-1 over the 16-byte player UUID, eight-byte big-endian expiry in Unix milliseconds, and PKIX DER player key produced a Player Info Update carrying the initialized chat session. Signing the same payload for another UUID produced `multiplayer.disconnect.invalid_public_key_signature`. The player's own chat signature algorithm is SHA256withRSA, as recorded by `ProfilePublicKey.createSignatureValidator`.
 
 Forward measurement for Configuration Keep Alive during Finish. An unsolicited eight-byte reply produced a typed `disconnect.timeout` before Finish and direct closure afterward. A malformed reply after Finish also closed the socket directly. With no Finish acknowledgement, the official server closed after about 15 seconds. A matching reply to a probe sent while waiting for Known Packs remained valid after Finish and allowed the normal Play Login.
+
+## Slice — 26.2 Keep Alive during Finish Configuration (2026-12-06)
+
+- **Measured:** The official server accepted one matching reply after Finish Configuration. It closed directly for an unsolicited, malformed, or replayed reply in the acknowledgement window.
+- **Implemented:** Stop the Configuration heartbeat before sending Finish and carry the outstanding probe into the acknowledgement window. Its delivery signal prevents a canceled queued probe from being accepted. A matching reply consumes the probe and records latency.
+- **Pinned:** `TestFinishConfigurationKeepAliveParity` passed for both servers, and the server-initiated reconfiguration and internal keepalive regressions passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
