@@ -28,7 +28,7 @@ func (s *Server) SendClientCustomPayload(name, channel string, payload []byte) (
 	ids := LatestVersion().IDs
 	var sent bool
 	s.simulationAction(func() {
-		if sess := s.findSessionByName(name); sess != nil {
+		if sess := s.findCommonSessionByName(name); sess != nil {
 			sent = sess.writeCommon776(ids.ConfigPluginMessageCB, ids.PlayCustomPayloadCB, body.Bytes())
 		}
 	})
@@ -40,7 +40,7 @@ func (s *Server) SendClientCustomPayload(name, channel string, payload []byte) (
 func (s *Server) ResetConfigurationChat(name string) bool {
 	var sent bool
 	s.simulationAction(func() {
-		sess := s.findSessionByName(name)
+		sess := s.findCommonSessionByName(name)
 		if sess != nil && sess.state.Load() == StateConfiguration && sess.ver.Protocol == ProtocolVersion {
 			sent = sess.writeConfigurationBroadcast(sess.ids().ConfigResetChat, nil)
 		}

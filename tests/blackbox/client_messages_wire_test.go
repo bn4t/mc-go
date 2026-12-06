@@ -38,6 +38,9 @@ func TestClientChatAndPayloadWireParity(t *testing.T) {
 				if !host.ResetConfigurationChat(configName) {
 					t.Fatal("could not queue Reset Chat")
 				}
+				if sent, err := host.SendClientCustomPayload(configName, "example:config", []byte{0, 0xff}); err != nil || !sent {
+					t.Fatalf("queue configuration payload: queued=%t, err=%v", sent, err)
+				}
 				if sent, err := host.SendClientCustomPayload(playName, "minecraft:brand", []byte("\x07interop")); err != nil || !sent {
 					t.Fatalf("queue brand payload: queued=%t, err=%v", sent, err)
 				}
@@ -50,6 +53,12 @@ func TestClientChatAndPayloadWireParity(t *testing.T) {
 			}
 			if p := waitForWirePacket(t, reader, ids.ConfigResetChat); len(p.Data) != 0 {
 				t.Fatalf("Reset Chat body %x", p.Data)
+			}
+			if target.name == "mc-go" {
+				want := []byte("\x0eexample:config\x00\xff")
+				if p := waitForWirePacket(t, reader, ids.ConfigPluginMessageCB); !bytes.Equal(p.Data, want) {
+					t.Fatalf("configuration payload %x, want %x", p.Data, want)
+				}
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 			defer cancel()
