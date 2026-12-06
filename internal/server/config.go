@@ -247,6 +247,16 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 			s.disconnectConfiguration(sess, unsolicitedCookieReason(p.Data))
 			return false
 		}
+	case sess.ids().ConfigFinishAck:
+		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Finish Configuration acknowledgment"))
+			return false
+		}
+	case sess.ids().ConfigAcceptCodeOfConduct:
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Unexpected Code of Conduct acknowledgment"))
+			return false
+		}
 	default:
 		if sess.unregisteredConfigurationPacket(p.ID) {
 			s.disconnectConfiguration(sess, translatable("disconnect.genericReason",

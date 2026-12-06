@@ -20807,4 +20807,12 @@ Forward measurement for server-initiated reconfiguration. With `-DMC_DEBUG_ENABL
 - **Pinned:** `TestServerReconfigurationRoundTripParity` compares the transition packets, player visibility, restored position and inventory, and the malformed acknowledgement against the official server. The unregistered-packet phase regression also passed.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the unmodified client (SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`). At compression threshold zero the client completed both Play joins on one TCP connection, displayed the replies to `/list` and `/say` after returning to Play, and answered subsequent keepalives.
-All eight portable 776 scenarios passed against the updated dedicated server at compression threshold zero.
+All eight portable 776 scenarios passed against the updated dedicated server at compression threshold zero. The broader `go test -timeout 12m ./...` run passed. It started before the final pose and effect restoration adjustments, which were included in the targeted differential run.
+
+## Slice — 26.2 Configuration task rejection (2026-12-06)
+
+- **Measured:** While waiting for Known Packs, the official server sent a Configuration Disconnect with the generic reason and closed the socket after either a Finish Configuration acknowledgement with trailing data or an unsolicited Code of Conduct acceptance.
+- **Implemented:** Validate both packets during the active Configuration tasks and send the phase-appropriate disconnect. The dedicated Code of Conduct task still accepts the expected empty acknowledgement.
+- **Pinned:** `TestConfigurationTaskRejectionParity` compares the disconnect using the official server. `TestConfigurationCodeOfConductParity` passed for localized and fallback rules, valid acceptance, and malformed acceptance.
+
+Evidence from TCP probes against the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
