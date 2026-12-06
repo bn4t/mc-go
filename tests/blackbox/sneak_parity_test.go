@@ -1,9 +1,11 @@
 package blackbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -53,19 +55,15 @@ func readMetaValue(r *protocol.PacketReader, typ int) (int32, bool) {
 	}
 }
 
-// waitPose reads until a Set Entity Data packet for eid carries the
-// pose entry, returning its value.
-func waitPose(t *testing.T, c interface{ SetReadDeadline(time.Time) error }, pr *protocol.Reader, eid int32, timeout time.Duration) int32 {
+// waitPose reads through entity tracking snapshots and requires the new pose.
+func waitPose(t *testing.T, peer *conformance.PlayClient, eid, previous, expected int32) {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		_ = c.SetReadDeadline(deadline)
-		p, err := pr.ReadPacket()
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	for {
+		p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == server.IDPlayEntityMetadata })
 		if err != nil {
-			t.Fatalf("waiting pose: %v", err)
-		}
-		if p.ID != server.IDPlayEntityMetadata {
-			continue
+			t.Fatalf("%s waiting for entity %d pose %d: %v", peer.Username(), eid, expected, err)
 		}
 		r := protocol.NewPacketReader(p.Data)
 		got, err := r.VarInt()
@@ -92,12 +90,17 @@ func waitPose(t *testing.T, c interface{ SetReadDeadline(time.Time) error }, pr 
 				if index != 6 {
 					t.Fatalf("pose metadata index = %d, want 6 (base Entity pose)", index)
 				}
-				return val
+				switch val {
+				case expected:
+					return
+				case previous:
+					t.Logf("%s saw another snapshot of pose %d before %d", peer.Username(), previous, expected)
+				default:
+					t.Fatalf("%s saw pose %d, want transition from %d to %d", peer.Username(), val, previous, expected)
+				}
 			}
 		}
 	}
-	t.Fatalf("no pose metadata within timeout")
-	return -1
 }
 
 // TestSneakPosePackets proves the sneak pose metadata at the packet
@@ -106,55 +109,38 @@ func waitPose(t *testing.T, c interface{ SetReadDeadline(time.Time) error }, pr 
 // type 20, SNEAKING=5), and clearing the bit restores STANDING=0.
 func TestSneakPosePackets(t *testing.T) {
 	addr := requireMcGoOnly(t)
-	ca, pra, pwa := joinPlayBlackbox(t, addr, "SneakAlice")
-	defer ca.Close()
-	drainToJoinBlackbox(t, "alice", pra)
-	drainToQuietBlackbox(t, ca, pra, 400*time.Millisecond)
-
-	cb, prb, _ := joinPlayBlackbox(t, addr, "SneakBob")
-	defer cb.Close()
-
-	// Bob's burst carries Alice's spawn: capture her entity id.
+	alice := openChatTestPeer(t, addr, "SneakAlice")
+	bob := openChatTestPeer(t, addr, "SneakBob")
 	wantUUID := offlineUUIDBlackbox("SneakAlice")
-	var aliceEID int32
-	_ = cb.SetDeadline(time.Now().Add(10 * time.Second))
-	for {
-		p, err := prb.ReadPacket()
-		if err != nil {
-			t.Fatalf("waiting alice spawn: %v", err)
-		}
+	tracksAlice := func(p conformance.Packet) bool {
 		if p.ID != server.IDPlaySpawnEntity {
-			continue
+			return false
 		}
 		r := protocol.NewPacketReader(p.Data)
-		eid, _ := r.VarInt()
-		u, _ := r.UUID()
-		if u == wantUUID {
-			aliceEID = eid
+		id, idErr := r.VarInt()
+		uuid, uuidErr := r.UUID()
+		return idErr == nil && uuidErr == nil && id == alice.EntityID && uuid == wantUUID
+	}
+	found := false
+	for _, p := range bob.InitialPackets() {
+		if tracksAlice(p) {
+			found = true
 			break
 		}
 	}
-
-	// Sneak on.
-	var in protocol.Buffer
-	in.Byte(0x20)
-	if err := pwa.WritePacket(server.IDPlayPlayerInputSB, in.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	if pose := waitPose(t, cb, prb, aliceEID, 5*time.Second); pose != 5 {
-		t.Fatalf("observer pose = %d, want 5 (sneaking)", pose)
-	}
-	if pose := waitPose(t, ca, pra, aliceEID, 5*time.Second); pose != 5 {
-		t.Fatalf("subject pose = %d, want 5 (sneaking)", pose)
+	if !found {
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		defer cancel()
+		if _, err := bob.WaitPacket(ctx, tracksAlice); err != nil {
+			t.Fatalf("waiting for Alice to enter Bob's tracker: %v", err)
+		}
 	}
 
-	// Sneak off.
-	in.Reset()
-	in.Byte(0x00)
-	if err := pwa.WritePacket(server.IDPlayPlayerInputSB, in.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-	if pose := waitPose(t, cb, prb, aliceEID, 5*time.Second); pose != 0 {
-		t.Fatalf("observer pose = %d, want 0 (standing)", pose)
-	}
+	sendChatWirePacket(t, alice, server.IDPlayPlayerInputSB, []byte{0x20})
+	waitPose(t, bob, alice.EntityID, 0, 5)
+	waitPose(t, alice, alice.EntityID, 0, 5)
+
+	sendChatWirePacket(t, alice, server.IDPlayPlayerInputSB, []byte{0})
+	waitPose(t, bob, alice.EntityID, 5, 0)
+	waitPose(t, alice, alice.EntityID, 5, 0)
 }

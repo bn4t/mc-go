@@ -21901,3 +21901,8 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server suggesting trigger objectives enabled for the requesting player. The objective argument accepts any parsed name for the following Add and Set literal suggestions, including names with locked scores.
 - **Implemented** objective and action completions from scoreboard eligibility and the current argument, with the measured replacement ranges and empty response.
 - **Pinned** the exact response bytes in `TestTriggerSuggestionWireParity`, including exclusion of another player's objective and removal after the trigger is used. The representative command suggestion framing suite also passed on both servers.
+
+## Slice — sneaking transition receipts (2026-12-06)
+
+- **Measured** a default-suite run where the observer read the sneaking pose again while the test was waiting for standing.
+- **Pinned** both clients' Play readiness and the observer's tracked player before sending input. The test now requires each new pose on the subject and observer and accepts a repeat of the preceding pose while waiting. Eight consecutive runs of `TestSneakPosePackets` passed.
