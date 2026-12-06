@@ -392,6 +392,8 @@ with an unnamed NBT dialog definition for a connecting 26.2 client or call
 `ClearConfigurationDialog` to dismiss the current dialog.
 In Play, `ShowPlayDialog` sends an inline unnamed NBT dialog definition to
 a named 26.2 client, and `ClearPlayDialog` dismisses it.
+Embeddings can call `SendClientMapUpdate` in Play to send a rectangular map
+color patch, replace decorations, or send both in one packet.
 `StoreClientCookie` sends a namespaced cookie of up to 5,120 bytes to a named
 26.2 client in initial Configuration or Play.
 `RequestClientCookie` retrieves a cookie in either phase and reports whether

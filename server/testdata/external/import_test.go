@@ -81,4 +81,14 @@ func TestPublicJavaClientPacketOptions(t *testing.T) {
 	}); err != nil || sent {
 		t.Fatalf("links for an offline client: queued=%v error=%v", sent, err)
 	}
+	if sent, err := runtime.SendClientMapUpdate("offline", server.ClientMapUpdate{
+		ID:          1,
+		Decorations: []server.ClientMapDecoration{},
+		Patch:       &server.ClientMapPatch{Width: 1, Height: 1, Colors: []byte{5}},
+	}); err != nil || sent {
+		t.Fatalf("map for an offline client: queued=%v error=%v", sent, err)
+	}
+	if sent, err := runtime.UpdateClientChatCompletions("offline", server.ChatCompletionsSet, []string{"probe"}); err != nil || sent {
+		t.Fatalf("chat completions for an offline client: queued=%v error=%v", sent, err)
+	}
 }

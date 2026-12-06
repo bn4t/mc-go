@@ -107,6 +107,7 @@ class InvokePacket {
                                 case "chat-and-payload" -> sendChatAndPayload(vm, server, m.thread());
                                 case "pack-lifecycle" -> sendPackLifecycle(vm, server, m.thread());
                                 case "player-presentation" -> sendPlayerPresentation(vm, server, m.thread(), args[2]);
+                                case "map-patches" -> sendMapPatches(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
                                 default -> throw new IllegalArgumentException(args[1]);
@@ -373,6 +374,54 @@ class InvokePacket {
             entries.invokeMethod(thread, add, List.of(entry), flags);
             broadcastCommonPacket(vm, server, thread, packet);
         }
+    }
+
+
+    private static void sendMapPatches(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        String maps = "net.minecraft.world.level.saveddata.maps.";
+        String play = "net.minecraft.server.network.ServerGamePacketListenerImpl";
+        ClassType mapType = loadWireClass(vm, server, thread, maps + "MapId");
+        Value map = mapType.newInstance(thread, mapType.concreteMethodByName("<init>", "(I)V"), List.of(vm.mirrorOf(300)), flags);
+        ClassType patchType = loadWireClass(vm, server, thread, maps + "MapItemSavedData$MapPatch");
+        ArrayType byteType = (ArrayType) vm.classesByName("byte[]").getFirst();
+        ArrayReference pixels = byteType.newInstance(4);
+        pixels.setValues(List.of(vm.mirrorOf((byte) 0), vm.mirrorOf((byte) 0x29), vm.mirrorOf((byte) 0x80), vm.mirrorOf((byte) 0xff)));
+        Method patchConstructor = patchType.concreteMethodByName("<init>", "(IIII[B)V");
+        Value patch = patchType.newInstance(thread, patchConstructor,
+            List.of(vm.mirrorOf(126), vm.mirrorOf(2), vm.mirrorOf(2), vm.mirrorOf(2), pixels), flags);
+        ClassType packetType = loadWireClass(vm, server, thread, "net.minecraft.network.protocol.game.ClientboundMapItemDataPacket");
+        Method packetConstructor = packetType.concreteMethodByName("<init>",
+            "(Lnet/minecraft/world/level/saveddata/maps/MapId;BZLjava/util/Collection;Lnet/minecraft/world/level/saveddata/maps/MapItemSavedData$MapPatch;)V");
+        ObjectReference packet = packetType.newInstance(thread, packetConstructor,
+            java.util.Arrays.asList(map, vm.mirrorOf((byte) 3), vm.mirrorOf(true), null, patch), flags);
+        broadcastPacketToListener(vm, server, thread, packet, play);
+
+        ClassType listType = loadWireClass(vm, server, thread, "java.util.ArrayList");
+        ObjectReference decorations = listType.newInstance(thread, listType.concreteMethodByName("<init>", "()V"), List.of(), flags);
+        packet = packetType.newInstance(thread, packetConstructor,
+            java.util.Arrays.asList(map, vm.mirrorOf((byte) 3), vm.mirrorOf(true), decorations, null), flags);
+        broadcastPacketToListener(vm, server, thread, packet, play);
+
+        ClassType types = loadWireClass(vm, server, thread, maps + "MapDecorationTypes");
+        ClassType decorationType = loadWireClass(vm, server, thread, maps + "MapDecoration");
+        ClassType optional = loadWireClass(vm, server, thread, "java.util.Optional");
+        InterfaceType components = (InterfaceType) vm.classesByName("net.minecraft.network.chat.Component").getFirst();
+        Method literal = components.methodsByName("literal", "(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;").getFirst();
+        Value text = components.invokeMethod(thread, literal, List.of(vm.mirrorOf("Harbor 🌎")), flags);
+        Value label = optional.invokeMethod(thread, optional.concreteMethodByName("of", "(Ljava/lang/Object;)Ljava/util/Optional;"), List.of(text), flags);
+        Value empty = optional.invokeMethod(thread, optional.concreteMethodByName("empty", "()Ljava/util/Optional;"), List.of(), flags);
+        Method decorationConstructor = decorationType.concreteMethodByName("<init>", "(Lnet/minecraft/core/Holder;BBBLjava/util/Optional;)V");
+        Method add = listType.concreteMethodByName("add", "(Ljava/lang/Object;)Z");
+        Value red = decorationType.newInstance(thread, decorationConstructor,
+            List.of(types.getValue(types.fieldByName("RED_MARKER")), vm.mirrorOf((byte) -128), vm.mirrorOf((byte) 127), vm.mirrorOf((byte) 7), label), flags);
+        Value offMap = decorationType.newInstance(thread, decorationConstructor,
+            List.of(types.getValue(types.fieldByName("PLAYER_OFF_MAP")), vm.mirrorOf((byte) -1), vm.mirrorOf((byte) 0), vm.mirrorOf((byte) 0), empty), flags);
+        decorations.invokeMethod(thread, add, List.of(red), flags);
+        decorations.invokeMethod(thread, add, List.of(offMap), flags);
+        packet = packetType.newInstance(thread, packetConstructor,
+            List.of(map, vm.mirrorOf((byte) 3), vm.mirrorOf(true), decorations, patch), flags);
+        broadcastPacketToListener(vm, server, thread, packet, play);
     }
 
     private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"sync"
 
-	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -237,39 +236,22 @@ func (s *Server) sendInventoryMap(sess *Session, id int32, marker mapInventoryMa
 	if err != nil {
 		return
 	}
-	var body protocol.Buffer
-	body.VarInt(id)
-	body.Byte(0)     // fresh map scale
-	body.Bool(false) // unlocked
-	body.Bool(true)  // decoration list is present, even when empty
-	if marker.kind == "" {
-		body.VarInt(0)
-	} else {
-		kindID, err := profile.builtinRegistryID("minecraft:map_decoration_type", marker.kind)
-		if err != nil {
-			return
-		}
-		body.VarInt(1)
-		body.VarInt(kindID)
-		body.Byte(marker.x)
-		body.Byte(marker.z)
-		body.Byte(marker.rotation)
-		body.Bool(false) // no marker label
+	update := ClientMapUpdate{ID: id, Decorations: []ClientMapDecoration{}}
+	if marker.kind != "" {
+		update.Decorations = []ClientMapDecoration{{
+			Type: marker.kind, X: int8(marker.x), Y: int8(marker.z), Rotation: marker.rotation,
+		}}
 	}
 	if initial {
-		const width = 128
-		var blank [width * width]byte
-		body.Byte(width)
-		body.Byte(width)
-		body.Byte(0) // starting column
-		body.Byte(0) // starting row
-		body.VarInt(int32(len(blank)))
-		body.Raw(blank[:])
-	} else {
-		body.Byte(0) // no color patch
+		update.Patch = &ClientMapPatch{Width: mapSide, Height: mapSide, Colors: blankMapColors[:]}
 	}
-	_ = sess.write(sess.ids().PlayMapItemData, body.Bytes())
+	body, err := encodeClientMapUpdate(profile, update)
+	if err == nil {
+		_ = sess.write(sess.ids().PlayMapItemData, body)
+	}
 }
+
+var blankMapColors [mapSide * mapSide]byte
 
 func mapMarkerCoordinate(delta float32) byte {
 	if delta <= -63 {

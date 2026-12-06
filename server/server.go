@@ -26,6 +26,20 @@ type ClientResourcePack = core.ClientResourcePack
 // ClientServerLink describes a link shown in the client's server links list.
 type ClientServerLink = core.ClientServerLink
 
+// ClientMapUpdate, ClientMapDecoration and ClientMapPatch describe a map packet.
+type ClientMapUpdate = core.ClientMapUpdate
+type ClientMapDecoration = core.ClientMapDecoration
+type ClientMapPatch = core.ClientMapPatch
+
+// ChatCompletionAction selects how a packet updates the client's suggestions.
+type ChatCompletionAction = core.ChatCompletionAction
+
+const (
+	ChatCompletionsAdd    = core.ChatCompletionsAdd
+	ChatCompletionsRemove = core.ChatCompletionsRemove
+	ChatCompletionsSet    = core.ChatCompletionsSet
+)
+
 // ServerLinkType identifies a built-in link label or a custom component.
 type ServerLinkType = core.ServerLinkType
 

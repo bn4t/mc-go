@@ -21965,3 +21965,14 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the integrated replay matching every batch count and size while two short, high-rate sequences differed in elapsed time. The earlier fixture measured after receiving the last chunk in each batch.
 - **Pinned** cadence at Chunk Batch Start, exact batch sizes at completion, and the individual interval bound for every funded sequence. Sustained sequences also retain the tighter mean interval bound.
 - **Verified** `TestChunkThrottleParity`, `TestChunkThrottleStaysBlocked` and `TestChunkThrottleWhileFrozenParity` against both servers. The integrated replay passed its seven other cases, and the crafter correction passed separately.
+
+## Slice — rectangular map patches and named decorations (2026-12-06)
+
+- **Measured** the official server's patch-only and decoration-clear forms, plus a mixed update with signed decoration coordinates, an unnamed marker and a modified UTF-8 text label.
+- **Implemented** a shared Map Item Data encoder for inventory updates and `SendClientMapUpdate`. An absent decoration field preserves the client list and an empty list clears it. The public Go embedding test exercises the map and custom chat completion options.
+- **Pinned** the exact Map Item Data bytes in `TestMapPatchWireParity`. Initial maps, player marker movement, cartography and map extending also passed on both servers. Built-in held-map terrain sampling remains partial.
+
+## Verification — packaged endpoint and package suite (2026-12-06)
+
+- **Verified** all eight portable protocol 776 scenarios against the immutable map-slice build at compression threshold zero. The Play window contained 49 chunk columns.
+- **Verified** the full default Go test suite, vet and blackbox-tagged build on the source in `fb7de2a`.
