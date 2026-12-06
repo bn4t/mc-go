@@ -1,11 +1,13 @@
 package blackbox
 
 import (
+	"context"
 	"math"
 	"net"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -19,6 +21,58 @@ type statEntry struct {
 // wire order.
 type statsPhase struct {
 	rows []statEntry
+}
+
+func TestAwardStatisticsWireParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			const awardStats = 0x03
+			peer := openChatTestPeer(t, target.addr, "StatisticsWire")
+			ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+			defer cancel()
+			var count int32
+			for request := 0; request < 2; {
+				sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{1})
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == awardStats || p.ID == server.IDPlayDisconnect
+				})
+				if err != nil || p.ID != awardStats {
+					t.Fatalf("statistics request yielded packet %#x, error %v", p.ID, err)
+				}
+				r := protocol.NewPacketReader(p.Data)
+				n, err := r.VarInt()
+				if err != nil || (n != 0 && n != 4) {
+					t.Fatalf("statistics row count = %d, error %v, body %x", n, err, p.Data)
+				}
+				if n == 4 {
+					var current int32
+					for i, id := range []int32{4, 1, 3, 2} {
+						cat, e1 := r.VarInt()
+						wireID, e2 := r.VarInt()
+						value, e3 := r.VarInt()
+						if e1 != nil || e2 != nil || e3 != nil || cat != 8 || wireID != id || value <= count || (i > 0 && value != current) {
+							t.Fatalf("statistics row %d = (%d, %d, %d), prior count %d, body %x", i, cat, wireID, value, count, p.Data)
+						}
+						current = value
+					}
+					count = current
+					request++
+				}
+				if r.Remaining() != 0 {
+					t.Fatalf("trailing statistics data in %x", p.Data)
+				}
+				if request < 2 {
+					select {
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					case <-time.After(50 * time.Millisecond):
+					}
+				}
+			}
+		})
+	}
 }
 
 // drainStats reads until the Award Statistics packet arrives, keeping

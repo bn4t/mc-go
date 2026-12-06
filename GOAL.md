@@ -21066,3 +21066,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestSmallPlayControlFramingParity` covers the receipt bodies and disconnect details. `TestChunkBatchMinimumPacing` covers the low-rate interval. `TestFlightToggleWireParity` checks both authoritative flying values and the absence of an echo. The chunk throttling and client tick-end movement regressions, build, and vet also passed.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`) and the native chunk sender's rate bounds.
+
+## Slice — 26.2 statistics response body (2026-12-06)
+
+- **Measured:** A fully joined, stationary client received four time counters after requesting statistics. Both servers sent the same category and counter order. The values were equal within each packet and increased across successive reports.
+- **Implemented:** Record narrow statistics evidence in the packet inventory. Retain the open event-driven discrepancies from the older drop, mine, and walk scenario.
+- **Pinned:** `TestAwardStatisticsWireParity` compares two complete responses on each live endpoint, including the VarInt row count, the triples, the absence of trailing bytes, and the loaded client's updated counter values. The previous terrain and flight revision passed the full default Go suite and all eight portable checks.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
