@@ -15,6 +15,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -325,8 +326,11 @@ func TestTickingStateParity(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 		drainA(sa.take())
 		drainB(sb.take())
-		res.keysA, res.admA = keySeq(allA), adminSeq(allA)
-		res.keysB, res.admB = keySeq(allB), adminSeq(allB)
+		unrelated := func(key string) bool {
+			return key == "multiplayer.player.joined"
+		}
+		res.keysA, res.admA = slices.DeleteFunc(keySeq(allA), unrelated), adminSeq(allA)
+		res.keysB, res.admB = slices.DeleteFunc(keySeq(allB), unrelated), adminSeq(allB)
 		return res
 	}
 

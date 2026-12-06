@@ -21549,3 +21549,13 @@ The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing 
 - **Measured** the resumed native sweep missing the author assertion after using the structure block item. The original fixture queued a teleport immediately before placement and checked the NBT before observing a block update.
 - **Implemented** an early confirmed teleport, an explicit clear target, a selected-item assertion and a Block Update receipt for the new structure block before querying its author.
 - **Pinned** the revised placement and existing editor assertions in `TestStructureBlockEditorParity` against both servers.
+
+## Slice — tick command reply capture (2026-12-06)
+
+- **Measured** identical tick packet sequences and tick-command replies in the resumed sweep. One join announcement reached a different peer during setup and entered the command reply comparison.
+- **Implemented** exclusion of the player-join component from the two reply sequences. Tick-state, tick-step, direct command responses and operator echoes retain their ordered comparisons.
+- **Pinned** the revised `TestTickingStateParity` against both servers. Both stops interrupted the 4,000-tick request.
+
+## Verification — resumed native protocol sweep outcomes (2026-12-06)
+
+The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes and two failures, `TestStructureBlockEditorParity` and `TestTickingStateParity`. Both passed in the focused replays above after the fixture changes. All 193 tests selected for the original sweep now have a passing result across the archived runs and focused replays. The latest full default `go test -p 1 -count=1 -timeout 30m ./...` result was green for `3c9e0d4`. A full default run of `4eaa585` is in progress.
