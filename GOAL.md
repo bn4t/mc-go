@@ -22172,3 +22172,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 
 - **Measured** both servers retiring a killed mounted mob with Remove Entities. Neither the rider nor the observer received a separate Remove Mob Effect during death and retirement.
 - **Pinned** rider and observer receipt of the source removal and the absence of a separate effect removal in `TestMountedEffectWireParity`. The same replay covers expiry, explicit removal and live dismount.
+
+## Slice — held slot changes cancel main-hand use (2026-12-06)
+
+- **Measured** the official server canceling a bow draw on valid slot change. Returning to the bow and releasing produced no projectile. Negative, out-of-range and unchanged selections preserved the active draw.
+- **Implemented** cancellation of active protocol 776 main-hand actions when the held slot changes, preserving offhand activity and the existing slot checks.
+- **Pinned** projectile silence and a successful release after ignored selections in `TestHeldSlotCancelsMainHandUseWireParity`. Equipment deltas, crossbow, hand routing and spear use regressions passed.

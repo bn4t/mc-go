@@ -138,11 +138,16 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 	if err != nil || slot < 0 || slot > 8 {
 		return
 	}
-	if sess.bundleUseHand == 1 && sess.held.Load() != int32(slot) {
-		s.stopBundleUse(sess)
-	}
-	if sess.eyeUseHand == 1 && sess.held.Load() != int32(slot) {
-		s.stopEnderEyeUse(sess)
+	if sess.held.Load() != int32(slot) {
+		if sess.bundleUseHand == 1 {
+			s.stopBundleUse(sess)
+		}
+		if sess.eyeUseHand == 1 {
+			s.stopEnderEyeUse(sess)
+		}
+		if sess.ver.Protocol == ProtocolVersion {
+			s.cancelMainHandUse(sess)
+		}
 	}
 	sess.held.Store(int32(slot))
 }

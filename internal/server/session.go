@@ -293,7 +293,9 @@ type Session struct {
 	// usingItemID is the item id currently in continuous use
 	// (spyglass scope); 0 when nothing is in use. Vanilla fires
 	// using_item every tick while set.
-	usingItemID int32
+	usingItemID      int32
+	usingItemOffhand bool
+	shieldOffhand    bool
 	// Bundle continuous-use countdown, hand (1 main / 2 off), and identity.
 	bundleUseRemaining int32
 	bundleUseHand      uint8
