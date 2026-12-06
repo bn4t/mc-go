@@ -22167,3 +22167,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server using the current block interaction range attribute for Pick Item from Block. A click denied by the default reach succeeded after raising the attribute. Lowering it also denied a normally reachable block without a held slot or inventory update.
 - **Implemented** the protocol 776 range check through the shared player eye position and effective block interaction attribute, with the one-block packet allowance.
 - **Pinned** the silent denials and exact selected slot and item on admission in `TestPickBlockInteractionRangeWireParity`. Existing picks, chest block events and the targeted Go range and inventory tests passed.
+
+## Slice — mounted effect retirement on source death (2026-12-06)
+
+- **Measured** both servers retiring a killed mounted mob with Remove Entities. Neither the rider nor the observer received a separate Remove Mob Effect during death and retirement.
+- **Pinned** rider and observer receipt of the source removal and the absence of a separate effect removal in `TestMountedEffectWireParity`. The same replay covers expiry, explicit removal and live dismount.

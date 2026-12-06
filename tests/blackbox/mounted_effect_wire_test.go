@@ -116,6 +116,33 @@ func TestMountedEffectWireParity(t *testing.T) {
 			passengers(false)
 			assertSilent(peer, "effect clear "+selectCow+" speed")
 			assertSilent(watcher, "version")
+			assertSilent(peer, "effect give "+selectCow+" speed infinite")
+			check("ride @s mount "+selectCow, update, 0, -1)
+			passengers(true)
+			if err := peer.Command("kill " + selectCow); err != nil {
+				t.Fatal(err)
+			}
+			for _, client := range []*conformance.PlayClient{peer, watcher} {
+				wait(client, func(p conformance.Packet) bool {
+					if isEffect(p) {
+						t.Fatalf("%s received effect packet during mount removal %#x, body %x", client.Username(), p.ID, p.Data)
+					}
+					if p.ID != server.IDPlayRemoveEntity {
+						return false
+					}
+					r := protocol.NewPacketReader(p.Data)
+					n, err := r.VarInt()
+					for i := int32(0); err == nil && i < n; i++ {
+						var id int32
+						id, err = r.VarInt()
+						if err == nil && id == cow {
+							return true
+						}
+					}
+					return false
+				})
+				assertSilent(client, "version")
+			}
 		})
 	}
 }
