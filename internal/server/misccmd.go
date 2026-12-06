@@ -21,7 +21,9 @@ import (
 	_ "embed"
 	"fmt"
 	"math/rand"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -327,6 +329,37 @@ func (s *Server) runTrigger(player string, args []string) reply {
 	}
 	return opsEchoReply(translatable(key, s.objectiveChatComponent(obj),
 		nestedCompound{key: "", value: value}))
+}
+
+func (s *Server) suggestTriggerArguments(player string, prior []string, word string, start int) (int, int, []string) {
+	var candidates []string
+	switch len(prior) {
+	case 0:
+		s.board.mu.Lock()
+		for name, score := range s.board.scores[player] {
+			if objective := s.board.objectives[name]; objective != nil && objective.criteria == "trigger" && !score.locked {
+				candidates = append(candidates, name)
+			}
+		}
+		s.board.mu.Unlock()
+	case 1:
+		candidates = []string{"add", "set"}
+	}
+	prefix := strings.ToLower(word)
+	matches := candidates[:0]
+	for _, name := range candidates {
+		if name != word && strings.HasPrefix(strings.ToLower(name), prefix) {
+			matches = append(matches, name)
+		}
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		x, y := strings.ToLower(matches[i]), strings.ToLower(matches[j])
+		if x != y {
+			return x < y
+		}
+		return matches[i] < matches[j]
+	})
+	return start, len(word), matches
 }
 
 func (s *Server) runRandom(player string, args []string) reply {

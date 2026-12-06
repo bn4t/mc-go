@@ -21895,3 +21895,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official Set World Spawn, Spawnpoint, Tick, Title, Weather and World Border branches. The graph carries nested rotation and position arguments, tick suggestion providers, time-duration bounds and numeric ranges.
 - **Implemented** those six protocol 776 branches using the measured types, modifiers and executable nodes.
 - **Pinned** the six branches alongside the prior operator trees in `TestOperatorCommandTreesWireParity`. The full nonoperator graph comparison passed on the same source snapshot.
+
+## Slice — 26.2 trigger command suggestions (2026-12-06)
+
+- **Measured** the official server suggesting trigger objectives enabled for the requesting player. The objective argument accepts any parsed name for the following Add and Set literal suggestions, including names with locked scores.
+- **Implemented** objective and action completions from scoreboard eligibility and the current argument, with the measured replacement ranges and empty response.
+- **Pinned** the exact response bytes in `TestTriggerSuggestionWireParity`, including exclusion of another player's objective and removal after the trigger is used. The representative command suggestion framing suite also passed on both servers.

@@ -95,3 +95,66 @@ func TestCommandSuggestionWireParity(t *testing.T) {
 		})
 	}
 }
+
+func TestTriggerSuggestionWireParity(t *testing.T) {
+	const operator, player = "TriggerAdmin", "TriggerViewer"
+	targets := requireBlackboxFiles(t, map[string]string{"difficulty": "peaceful"}, map[string]string{"ops.json": opsJSONFor(operator)}, func(s *server.Server) {
+		s.OpsRequired = true
+		s.SetOpLevel(operator, 4)
+	})
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			admin := openChatTestPeer(t, target.addr, operator)
+			peer := openChatTestPeer(t, target.addr, player)
+			for _, command := range []string{
+				"scoreboard objectives add available trigger",
+				"scoreboard objectives add another trigger",
+				"scoreboard objectives add locked trigger",
+				"scoreboard objectives add dummy dummy",
+				"scoreboard players enable TriggerViewer available",
+				"scoreboard players enable TriggerViewer another",
+				"scoreboard players enable TriggerAdmin locked",
+				"scoreboard players set TriggerViewer dummy 1",
+			} {
+				capturePlayCommand(t, admin, command)
+			}
+			assertSuggestion := func(tx int32, query string, start, length int32, matches ...string) {
+				t.Helper()
+				var request, want protocol.Buffer
+				request.VarInt(tx)
+				request.String(query)
+				want.VarInt(tx)
+				want.VarInt(start)
+				want.VarInt(length)
+				want.VarInt(int32(len(matches)))
+				for _, match := range matches {
+					want.String(match)
+					want.Bool(false)
+				}
+				sendChatWirePacket(t, peer, server.IDPlayCommandSuggestionSB, request.Bytes())
+				ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+				defer cancel()
+				p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+					return p.ID == server.IDPlayCommandSuggestionsCB
+				})
+				if err != nil || !bytes.Equal(p.Data, want.Bytes()) {
+					t.Fatalf("%q suggestions %x, want %x: %v", query, p.Data, want.Bytes(), err)
+				}
+			}
+			assertSuggestion(0, "/trigger ", 9, 0, "another", "available")
+			assertSuggestion(1, "/trigger a", 9, 1, "another", "available")
+			assertSuggestion(2, "/trigger av", 9, 2, "available")
+			assertSuggestion(3, "/trigger available", 0, 0)
+			assertSuggestion(4, "/trigger available ", 19, 0, "add", "set")
+			assertSuggestion(5, "/trigger available a", 19, 1, "add")
+			assertSuggestion(6, "/trigger available add ", 0, 0)
+			assertSuggestion(7, "/trigger locked ", 16, 0, "add", "set")
+			assertSuggestion(8, "/trigger dummy ", 15, 0, "add", "set")
+			assertSuggestion(9, "/trigger AVAILABLE ", 19, 0, "add", "set")
+			assertSuggestion(10, "/trigger available set 2", 0, 0)
+			capturePlayCommand(t, peer, "trigger available")
+			assertSuggestion(11, "/trigger ", 9, 0, "another")
+		})
+	}
+}
