@@ -21306,3 +21306,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** fallback action and status ordinals, wrapped rotation, signed dimensions, and nonzero encodings of the optional and ignore-entities flags. An invalid test identifier or error component produced the typed disconnect. Bytes after a complete error component produced the trailing-body disconnect.
 - **Implemented** exact action decoding before applying a test instance edit. The optional component decoder consumes one unnamed NBT value. An identifier that parses on the wire remains subject to the resource path guard.
 - **Pinned** body and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`, and the status component, response count and optional dimensions with `TestTestInstanceEditorParity` and `TestTestInstanceRegisteredParity`. All four passed on both servers.
+
+## Slice — 26.2 player roster removal (2026-12-06)
+
+- **Measured** vanilla and mc-go sending a count of one followed by the departing player's exact UUID when the second admitted player disconnected.
+- **Implemented** a packet comparison that observes the departing player's tab-list admission before closing the connection.
+- **Pinned** the entire removal body and the surviving viewer's command round trip with `TestPlayerInfoRemovalWireParity`. The full default Go suite also passed from archived commit `0ed6526`, including the shutdown fix.
