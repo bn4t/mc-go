@@ -928,14 +928,14 @@ func (sess *Session) chatMode() int32 {
 // where the default window is 49), and asking for a smaller distance
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
-	before := sess.viewRadius(s.ViewDistance)
+	before := sess.viewRadius(s.currentViewDistance())
 	if !sess.applyClientInfo(p.Data) {
 		if sess.ver.Protocol == ProtocolVersion {
 			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
 		}
 		return
 	}
-	if sess.state.Load() != StatePlay || sess.viewRadius(s.ViewDistance) == before {
+	if sess.state.Load() != StatePlay || sess.viewRadius(s.currentViewDistance()) == before {
 		return
 	}
 	x, _, z, _, _, _ := sess.Pos()

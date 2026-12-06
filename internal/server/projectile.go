@@ -292,7 +292,7 @@ func (s *Server) chunkTicketed(dim string, x, z float64) bool {
 		}
 		sawEligible = true
 		px, _, pz, _, _, _ := p.Pos()
-		radius := p.viewRadius(s.ViewDistance) + 1
+		radius := p.viewRadius(s.currentViewDistance()) + 1
 		dx := math.Abs(float64(ecx - int(math.Floor(px/16))))
 		dz := math.Abs(float64(ecz - int(math.Floor(pz/16))))
 		if int(math.Max(dx, dz)) <= radius {

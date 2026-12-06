@@ -37,7 +37,7 @@ func scheduledContains(areas []scheduledArea, chunk scheduledChunk) bool {
 // a FULL-only or block-ticking readiness test either.
 func (s *Server) scheduledAdmissionsOwned() scheduledAdmissions {
 	var out scheduledAdmissions
-	view, sim := s.ViewDistance, s.SimulationDistance
+	view, sim := s.currentViewDistance(), s.currentSimulationDistance()
 	if view <= 0 {
 		view = 10
 	}

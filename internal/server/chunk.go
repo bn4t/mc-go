@@ -758,7 +758,7 @@ func (s *Server) chunkTickStep() {
 // What goes out on the wire is up to pumpChunks: the opening batch, or
 // whatever the client's last acknowledgement allows.
 func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
-	radius := sess.viewRadius(s.ViewDistance)
+	radius := sess.viewRadius(s.currentViewDistance())
 	if sess.spawned.Load() {
 		return s.stageLiveWindowOwned(sess, ccx, ccz, radius)
 	}

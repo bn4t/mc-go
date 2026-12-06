@@ -21559,3 +21559,9 @@ The immutable `d8b7dba` sweep reached its 90-minute time limit with 126 passing 
 ## Verification — resumed native protocol sweep outcomes (2026-12-06)
 
 The four `7b2ecac` batches ran all 59 assigned tests. They recorded 57 passes and two failures, `TestStructureBlockEditorParity` and `TestTickingStateParity`. Both passed in the focused replays above after the fixture changes. All 193 tests selected for the original sweep now have a passing result across the archived runs and focused replays. The latest full default `go test -p 1 -count=1 -timeout 30m ./...` result was green for `3c9e0d4`. A full default run of `4eaa585` is in progress.
+
+## Slice — 26.2 live view and simulation distances (2026-12-06)
+
+- **Measured** the official server's live view and simulation distance updates using its loopback management socket. Two connected clients received one VarInt each for both changes to each setting. A later join received the new values in Join Game. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** live setters for server embeddings. The setters update the values used for chunk and simulation scheduling and synchronize connected 26.2 clients. The view setter requests a new chunk window when the player's effective radius changes.
+- **Pinned** packet IDs, entire payloads, both recipients, and the initial and late join values in `TestLiveDistanceWireParity` against both servers. Runtime chunk-window contents after a server-initiated distance change remain to be measured. The 256-packet inventory now has 81 checked, 151 partial and 24 open rows.

@@ -197,11 +197,13 @@ type Server struct {
 	// The effective radius also honors the client's requested view
 	// distance; scripted clients that never send Client Information
 	// keep the minimal window. Zero selects the vanilla default (10).
-	ViewDistance int
+	ViewDistance     int
+	liveViewDistance atomic.Int32
 
-	// SimulationDistance is advertised in Join Game; entity ticking
-	// will use it once entity simulation lands. Zero selects 10.
-	SimulationDistance int
+	// SimulationDistance controls the initial simulation radius in columns.
+	// Zero selects the vanilla default (10).
+	SimulationDistance     int
+	liveSimulationDistance atomic.Int32
 
 	// GameMode is the default game mode for joining players. The
 	// zero value is creative to keep library embeddings predictable;

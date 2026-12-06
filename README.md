@@ -536,6 +536,9 @@ The hive debug subscription reports occupant count, honey level and smoke
 state for hives in streamed chunks.
 The bee debug subscription reports hive and flower positions for tracked
 bees with AI disabled.
+Server embeddings can update the live chunk and simulation distances with
+`SetViewDistance` and `SetSimulationDistance`. Connected 26.2 clients receive
+distance updates, and joining clients receive the current values in Join Game.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up

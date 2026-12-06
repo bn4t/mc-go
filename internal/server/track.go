@@ -272,8 +272,8 @@ func (sess *Session) viewBlocks() float64 {
 	sess.infoMu.Lock()
 	v := int(sess.info.ViewDistance)
 	sess.infoMu.Unlock()
-	if v == 0 || v > sess.server.ViewDistance {
-		v = sess.server.ViewDistance
+	if serverView := sess.server.currentViewDistance(); v == 0 || v > serverView {
+		v = serverView
 	}
 	return float64(v * 16)
 }
@@ -302,7 +302,7 @@ func (sess *Session) chunkSeen(cx, cz int) bool {
 	if dz < 0 {
 		dz = 0
 	}
-	dist := sess.viewRadius(sess.server.ViewDistance)
+	dist := sess.viewRadius(sess.server.currentViewDistance())
 	if dx*dx+dz*dz >= dist*dist {
 		return false
 	}

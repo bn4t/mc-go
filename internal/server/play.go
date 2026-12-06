@@ -800,7 +800,7 @@ func (s *Server) sendJoinGame(sess *Session) error {
 	join := javaJoinGame{
 		EntityID:   sess.entityID.Load(),
 		Dimensions: []string{dimOverworld, dimEnd, dimNether},
-		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.ViewDistance), SimulationDistance: int32(s.SimulationDistance),
+		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.currentViewDistance()), SimulationDistance: int32(s.currentSimulationDistance()),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: sess.mode(), PreviousGameMode: 255, Flat: d.flat,
 		SeaLevel: d.seaLevel, OnlineMode: s.OnlineMode,

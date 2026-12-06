@@ -5849,7 +5849,7 @@ func (s *Server) mobTickStep() {
 // any in-play, non-spectator player's simulation distance — the
 // Chebyshev chunk window that carries entity-ticking tickets.
 func (s *Server) mobInSimulationRange(e *Entity) bool {
-	limit := s.SimulationDistance
+	limit := s.currentSimulationDistance()
 	if limit == 0 {
 		limit = 10
 	}
