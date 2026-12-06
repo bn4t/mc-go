@@ -64,6 +64,7 @@ const (
 	IDConfigUpdateTags      = 0x0D
 	IDConfigKnownPacksCB    = 0x0E
 
+	IDConfigPing             = 0x05
 	IDConfigResourcePackSB   = 0x06
 	IDConfigResourcePackPop  = 0x08
 	IDConfigResourcePackPush = 0x09
@@ -233,6 +234,7 @@ const (
 	// Play clientbound packets the router above never sends yet but
 	// which handlers reference by name.
 	IDPlayTagQueryCB           = 0x7B
+	IDPlayPingCB               = 0x3D
 	IDPlayPongResponseCB       = 0x3E
 	IDPlayCommandSuggestionsCB = 0x0F
 	IDPlayGameRuleValuesCB     = 0x27

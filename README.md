@@ -378,6 +378,8 @@ with an unnamed NBT dialog definition for a connecting 26.2 client or call
 `ClearConfigurationDialog` to dismiss the current dialog.
 `StoreClientCookie` sends a namespaced cookie of up to 5,120 bytes to a named
 26.2 client in initial Configuration or Play.
+`SendClientPing` queues a signed 32-bit Ping token in either phase for the
+client to echo in Pong.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,

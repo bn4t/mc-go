@@ -99,6 +99,7 @@ class InvokePacket {
                                 case "disk-warning" -> sendDiskWarning(server, m.thread());
                                 case "clear-dialog" -> clearDialog(vm, server, m.thread(), args[2]);
                                 case "store-cookie" -> storeCookie(vm, server, m.thread(), args[2], args[3]);
+                                case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 default -> throw new IllegalArgumentException(args[1]);
                             }
                             return;
@@ -147,6 +148,19 @@ class InvokePacket {
         ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundStoreCookiePacket").getFirst();
         Method constructor = packetType.concreteMethodByName("<init>", "(Lnet/minecraft/resources/Identifier;[B)V");
         ObjectReference packet = packetType.newInstance(thread, constructor, List.of(id, bytes), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void sendPing(VirtualMachine vm, ObjectReference server, ThreadReference thread, int token) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType packetType = (ClassType) vm.classesByName("net.minecraft.network.protocol.common.ClientboundPingPacket").getFirst();
+        Method constructor = packetType.concreteMethodByName("<init>", "(I)V");
+        ObjectReference packet = packetType.newInstance(thread, constructor, List.of(vm.mirrorOf(token)), flags);
+        broadcastCommonPacket(vm, server, thread, packet);
+    }
+
+    private static void broadcastCommonPacket(VirtualMachine vm, ObjectReference server, ThreadReference thread, ObjectReference packet) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
         Method connections = ((ClassType) server.referenceType()).concreteMethodByName("getConnection", "()Lnet/minecraft/server/network/ServerConnectionListener;");
         ObjectReference listener = (ObjectReference) server.invokeMethod(thread, connections, List.of(), flags);
         Method clients = ((ClassType) listener.referenceType()).concreteMethodByName("getConnections", "()Ljava/util/List;");

@@ -30,7 +30,7 @@ configuration	clientbound	minecraft:custom_payload	0x01	checked	tests/blackbox/k
 configuration	clientbound	minecraft:disconnect	0x02	checked	tests/blackbox/knownpacks_test.go#TestConfigurationPacketShapesParity,tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	NBT reason and closure in negotiation failures
 configuration	clientbound	minecraft:finish_configuration	0x03	checked	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Finish Configuration and initial or repeated Play transition
 configuration	clientbound	minecraft:keep_alive	0x04	checked	tests/blackbox/keepalive_wire_test.go#TestConfigurationKeepAliveParity,tests/blackbox/configuration_keepalive_wire_test.go#TestFinishConfigurationKeepAliveParity	Eight-byte challenge and echo before and after Finish
-configuration	clientbound	minecraft:ping	0x05	open		Outbound Configuration ping needs a server fixture
+configuration	clientbound	minecraft:ping	0x05	checked	tests/blackbox/client_ping_wire_test.go#TestClientPingWireParity	Signed 32-bit token, echoed Pong and Finish boundary
 configuration	clientbound	minecraft:reset_chat	0x06	open		Outbound reset and active chat session transition need a fixture
 configuration	clientbound	minecraft:registry_data	0x07	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/registry_known_packs_test.go#TestRegistryKnownPackCustomEntryParity	Default catalog order, every inline entry NBT and matching core omissions, plus selected custom entries
 configuration	clientbound	minecraft:resource_pack_pop	0x08	partial	tests/blackbox/resource_pack_pop_wire_test.go#TestResourcePackPopWireParity	Native UUID-present body before Finish, clear-all and Finish boundary on mc-go
@@ -175,7 +175,7 @@ play	clientbound	minecraft:move_vehicle	0x39	partial	tests/blackbox/vehicle_test
 play	clientbound	minecraft:open_book	0x3a	checked	tests/blackbox/openbook_test.go#TestOpenBookParity	Exact main- and offhand VarInts with written-book content and silence for a bare book
 play	clientbound	minecraft:open_screen	0x3b	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity	Menu type and encoded title on successful use
 play	clientbound	minecraft:open_sign_editor	0x3c	partial	tests/blackbox/signlock_test.go#TestSignEditorLockParity,tests/blackbox/survival_packets_test.go#TestSignEditorPackets	Sign position and opening or locking behavior
-play	clientbound	minecraft:ping	0x3d	open		
+play	clientbound	minecraft:ping	0x3d	checked	tests/blackbox/client_ping_wire_test.go#TestClientPingWireParity	Signed 32-bit token, echoed Pong and subsequent command receipt
 play	clientbound	minecraft:pong_response	0x3e	checked	tests/blackbox/serverbound_test.go#TestPlayPingParity	Echo of the Play ping payload
 play	clientbound	minecraft:place_ghost_recipe	0x3f	partial	tests/blackbox/ghost_recipe_wire_test.go#TestGhostRecipeWireParity	Inventory window VarInt and exact shaped display for a known, uncraftable recipe; locked and wrong-window controls
 play	clientbound	minecraft:player_abilities	0x40	partial	tests/blackbox/flight_toggle_wire_test.go#TestFlightToggleWireParity,tests/blackbox/gamemode_parity_test.go#TestGamemodeParity	Game-mode ability flags and absence of a flight-toggle echo. Speed fields pending

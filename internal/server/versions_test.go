@@ -25,6 +25,7 @@ func TestVersionTableMatchesConstants(t *testing.T) {
 		"ConfigUpdateTags": IDConfigUpdateTags, "ConfigFinish": IDConfigFinish,
 		"ConfigFinishAck":   IDConfigFinishAck,
 		"ConfigKeepAliveCB": IDConfigKeepAliveCB, "ConfigKeepAliveSB": IDConfigKeepAliveSB,
+		"ConfigPing": IDConfigPing, "PlayPing": IDPlayPingCB,
 		"ConfigResourcePackSB": IDConfigResourcePackSB, "ConfigResourcePackPush": IDConfigResourcePackPush,
 		"ConfigResourcePackPop":     IDConfigResourcePackPop,
 		"ConfigStoreCookie":         IDConfigStoreCookie,

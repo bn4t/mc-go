@@ -197,6 +197,21 @@ func (sess *Session) writeCommon776(configurationID, playID int32, body []byte) 
 	return sess.write(playID, body) == nil
 }
 
+// SendClientPing queues a common Ping token for a named 26.2 connection
+// during initial Configuration or Play.
+func (s *Server) SendClientPing(name string, token int32) bool {
+	var body protocol.Buffer
+	body.Int(token)
+	ids := LatestVersion().IDs
+	var sent bool
+	s.simulationAction(func() {
+		if sess := s.findSessionByName(name); sess != nil {
+			sent = sess.writeCommon776(ids.ConfigPing, ids.PlayPing, body.Bytes())
+		}
+	})
+	return sent
+}
+
 func (sess *Session) finishConfiguration(timeout time.Duration, pending *keepAliveProbe) bool {
 	delivered := make(chan struct{})
 	sess.configBroadcastMu.Lock()

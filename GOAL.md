@@ -21634,3 +21634,9 @@ The official server advertised `minecraft:minecart_improvements` alongside `mine
 ## Verification — post-warning default Go suite (2026-12-06)
 
 The immutable `b5d9df6` archive passed `go test -p 1 -count=1 -timeout 30m ./...`, including the default `tests/blackbox` package.
+
+## Slice — 26.2 outbound Ping in Configuration and Play (2026-12-06)
+
+- **Measured** the official server delivering the signed 32-bit token `81abf012` under `0x05` in Configuration and `0x3d` in Play. Both connections accepted the echoed Pong and continued in their respective phases. The loopback debugger invoked the official packet send path. The official bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- **Implemented** a host Ping operation that selects the packet ID for the client's current phase and uses the existing Finish Configuration gate.
+- **Pinned** both exact bodies, Pong receipt and continued admission or command processing in `TestClientPingWireParity` against both servers. Existing Pong and Store Cookie comparisons passed in the same run. The 256-packet inventory now has 86 checked, 156 partial and 14 open rows.

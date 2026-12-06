@@ -25,6 +25,7 @@ type ProtoIDs struct {
 	ConfigFinishAck       int32
 	ConfigKeepAliveCB     int32
 	ConfigKeepAliveSB     int32
+	ConfigPing            int32
 
 	ConfigResourcePackSB   int32
 	ConfigResourcePackPop  int32
@@ -54,6 +55,7 @@ type ProtoIDs struct {
 	PlayEntityTeleportCB  int32
 	PlayKeepAliveCB       int32
 	PlayKeepAliveSB       int32
+	PlayPing              int32
 	PlayTeleportConfirm   int32
 	PlayChatMessageSB     int32
 	PlayChatCommandSB     int32
@@ -240,6 +242,7 @@ var supportedVersions = []Version{
 			ConfigFinishAck:       IDConfigFinishAck,
 			ConfigKeepAliveCB:     IDConfigKeepAliveCB,
 			ConfigKeepAliveSB:     IDConfigKeepAliveSB,
+			ConfigPing:            IDConfigPing,
 
 			ConfigResourcePackSB:   IDConfigResourcePackSB,
 			ConfigResourcePackPop:  IDConfigResourcePackPop,
@@ -269,6 +272,7 @@ var supportedVersions = []Version{
 			PlayEntityTeleportCB:  IDPlayEntityTeleportCB,
 			PlayKeepAliveCB:       IDPlayKeepAliveCB,
 			PlayKeepAliveSB:       IDPlayKeepAliveSB,
+			PlayPing:              IDPlayPingCB,
 			PlayTeleportConfirm:   IDPlayTeleportConfirmSB,
 			PlayChatMessageSB:     IDPlayChatMessageSB,
 			PlayChatCommandSB:     IDPlayChatCommandSB,
