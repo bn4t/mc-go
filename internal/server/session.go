@@ -448,19 +448,21 @@ type Session struct {
 	// client acknowledges a batch (see pumpChunks).
 	// Live preparation targets/generations are owner-only. The pointer is also
 	// read under sentMu by the chunk pump, which pauses the old pending queue.
-	livePreparation *joinPreparationJob
-	liveGeneration  uint64
-	liveTarget      joinPreparationTarget
-	liveTargetSet   bool
-	sentMu          sync.Mutex
-	queued          map[[2]int]bool
-	sent            map[[2]int]bool
-	pending         [][2]int
-	rate            int
-	opened          bool
-	burst           int
-	interval        int
-	cool            int
+	livePreparation  *joinPreparationJob
+	liveGeneration   uint64
+	liveTarget       joinPreparationTarget
+	liveTargetSet    bool
+	sentMu           sync.Mutex
+	queued           map[[2]int]bool
+	sent             map[[2]int]bool
+	pending          [][2]int
+	rate             int
+	opened           bool
+	burst            int
+	interval         int
+	cool             int
+	desiredChunkRate float32
+	chunkQuota       float32
 	// chunkPumpMu serializes whole batches: a window change on the
 	// connection goroutine and the tick loop can pump at the same time.
 	chunkPumpMu sync.Mutex

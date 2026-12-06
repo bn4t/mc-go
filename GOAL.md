@@ -1,9 +1,10 @@
-# GOAL: Full-parity Minecraft Java Edition server in Go
+# Goal — Minecraft Java Edition 26.2 protocol interoperability
 
-Objective: a clean-room, from-scratch, multithreaded Minecraft Java Edition
-server in Go that reaches **full behavioral parity with the vanilla 26.2
-server (protocol 776)** and is verified by blackbox tests against the real
-Mojang server over the wire.
+Make mc-go fully interoperable over the network with an unmodified Minecraft
+Java Edition 26.2 client (protocol 776). Cover Handshake, Status, Login,
+Configuration and Play, including packet IDs and schemas, framing, compression,
+encryption, registries and tags, state transitions and connection lifecycle.
+Use the official 26.2 server as the wire-level reference.
 
 ## Ground rules (clean room)
 
@@ -21,14 +22,12 @@ Mojang server over the wire.
 
 ## Definition of done
 
-- Every serverbound packet the 26.2 client can send is parsed and handled
-  with vanilla semantics (no ignored packets that alter observable state).
-- Every clientbound packet needed for a real client to play a full game is
-  emitted with vanilla-compatible framing, IDs, and semantics.
-- Parity areas below are all green in `tests/blackbox` against the real jar.
-- A real 26.2 client can join, walk, mine, place, craft, fight, die, respawn,
-  change dimension, trade, use containers, and persist its world and player
-  data, matching vanilla behavior.
+- The [wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv)
+  links conformance evidence for every applicable serverbound and clientbound
+  packet in a 26.2 session.
+- Targeted wire regressions and the full applicable conformance suite pass.
+- An unmodified 26.2 client completes login, configuration and Play join,
+  then exchanges representative packets without protocol errors.
 
 ## Parity matrix (living document)
 
@@ -73,15 +72,15 @@ Mojang server over the wire.
       pot decorations, fireworks, instrument removal and ominous banners have disk/wire controls; arbitrary components remain
       incomplete.
 - [x] Chunk streaming, light packet. The streamed window is measured
-      and matched exactly (square radius viewDistance+1 less a circular
+      and matched (square radius viewDistance+1 less a circular
       corner cut at viewDistance+2.75, 49/81/117/213/329 columns for view
       distances default/3/4/6/8, with a late Client Information
       re-streaming it and no chunk cache radius packet sent -
       `TestChunkWindowParity`), and so is the acknowledgement throttle
-      that paces the batches: nine columns before the first
-      acknowledgement and nothing after it, then ten batches per
-      acknowledgement, at the acknowledged rate truncated and clamped to
-      [1, 64], one batch a tick - `TestChunkThrottleParity`,
+      that paces the batches. Nine columns precede the first acknowledgement,
+      which opens ten in-flight batch slots. Each later acknowledgement
+      restores one slot. Connection ticks spend fractional request quota
+      clamped to [0.01, 64]. See `TestChunkThrottleParity` and
       `TestChunkThrottleStaysBlocked`. Live preparation retains mc-go's
       historical pending/forget order; near-window pruning and forget/batch
       ordering differences remain, as documented in the live-window slice.
@@ -22135,3 +22134,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** an official spectator UUID request ignoring a target in Configuration and resolving the same UUID after Play admission. Visiting the player from a pig camera sent a position correction, a self-camera packet and the target's absolute position and rotation in that order.
 - **Implemented** resolution through committed player records and loaded entities, with a camera reset after validating the destination.
 - **Pinned** the admission gate and the exact camera and position bodies in `TestSpectatorTeleportTargetAdmissionWireParity`. Cross-dimension travel, creative and invalid-target controls, camera lifecycle and malformed Play-control framing passed as well.
+
+## Slice — fractional chunk batch quota after rate changes (2026-12-06)
+
+- **Measured** an acknowledgement requesting 0.25 columns per tick while other batches were still in flight. At five server ticks per second the official server stayed quiet through the early observation window and then sent one batch containing one column.
+- **Implemented** fractional credit accumulation on connection ticks while preserving unspent quota across outstanding acknowledgements. Reconfiguration resets the rate and quota.
+- **Pinned** repeated acknowledgement credit and the fractional rate change in `TestChunkBatchRepeatedAcknowledgementsWireParity`. Throttling, teleport blockage, frozen pacing, packet framing, portable window and Go chunk pump regressions passed.

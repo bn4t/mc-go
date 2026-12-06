@@ -847,15 +847,8 @@ func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
 	}
 }
 
-// handleChunkBatchReceived applies the client's chunk-batch
-// acknowledgement: the chunks-per-tick rate it asks for, which the
-// streaming throttle spends on ten batches from the next tick on. The
-// real server rejects malformed acknowledgements. The batch scheduler
-// combines a bounded chunk count with spacing for rates below one.
-//
-// The first of the ten batches goes out at once rather than on a tick, as
-// it does in the real server, so a client that acknowledges every batch
-// keeps its window streaming without waiting for a tick boundary.
+// handleChunkBatchReceived releases batch credit and applies the client's
+// requested rate. The 26.2 sender spends fractional quota on its tick.
 func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 	if !s.checkFixedPlayBody(sess, p, "ServerboundChunkBatchReceivedPacket", 4) {
 		return
@@ -865,11 +858,22 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 		return
 	}
 	sess.sentMu.Lock()
-	if sess.ver.Protocol == ProtocolVersion && sess.rate > 0 {
-		sess.burst = min(sess.burst+1, burstBatches)
-	} else {
-		sess.burst = burstBatches
+	if sess.ver.Protocol == ProtocolVersion {
+		if sess.desiredChunkRate == 0 {
+			sess.burst = burstBatches
+		} else {
+			sess.burst = min(sess.burst+1, burstBatches)
+		}
+		sess.desiredChunkRate = clampChunkBatchRate(rate)
+		if sess.burst == burstBatches {
+			sess.chunkQuota = 1
+		}
+		// The next connection tick accrues the new rate before sending.
+		sess.cool = 1
+		sess.sentMu.Unlock()
+		return
 	}
+	sess.burst = burstBatches
 	sess.rate = chunkRate(rate)
 	sess.interval = chunkInterval(rate)
 	sess.cool = 0

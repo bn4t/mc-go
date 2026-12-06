@@ -63,6 +63,7 @@ func (s *Server) beginReconfigurationOwned(sess *Session, resetChat bool) bool {
 	sess.resetChunks()
 	sess.sentMu.Lock()
 	sess.rate, sess.burst, sess.interval, sess.cool = 0, 0, 0, 0
+	sess.desiredChunkRate, sess.chunkQuota = 0, 0
 	sess.opened, sess.centerSet = false, false
 	sess.sentMu.Unlock()
 	sess.trackMu.Lock()
