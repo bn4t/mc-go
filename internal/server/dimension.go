@@ -389,6 +389,9 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	} else {
 		_ = s.sendSyncPos(sess, x, y, z)
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		_ = s.sendGameEvent(sess, 13, 0)
+	}
 	_ = s.sendHealth(sess)
 
 	// Restream: drop the old window, center and fill the new one.

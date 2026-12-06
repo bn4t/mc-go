@@ -1234,6 +1234,9 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.trackedEnts = nil
 	sess.trackMu.Unlock()
 	_ = s.sendSyncPos(sess, x, y, z)
+	if sess.ver.Protocol == ProtocolVersion {
+		_ = s.sendGameEvent(sess, 13, 0)
+	}
 	_ = s.sendHealth(sess)
 	_ = s.sendContainerContent(sess)
 	sess.resetChunks()

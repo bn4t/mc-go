@@ -22367,3 +22367,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the five typed command trees on the official server, including the damage-type registry, single-entity flags, float bounds, Return's redirect to the root, and stopwatch suggestions. mc-go had advertised each as an executable bare literal.
 - **Implemented** the measured Brigadier branches and their flags. Return's `run` child now points to the graph root so the client can continue parsing a nested command.
 - **Pinned** all five roots in `TestUtilityCommandTreesWireParity`. The earlier ordinary and operator graph comparisons also passed. Across the operator checks, 67 roots or redirects now have measured evidence.
+
+## Slice — terrain-start event on Play transitions (2026-12-06)
+
+- **Measured** one Game Event 13 with a float value of zero during fresh login, same-dimension death respawn and a transfer to the Nether. In both respawn variants the official server sent it after position sync. mc-go previously sent it only during fresh login.
+- **Implemented** the event after the position sync on the protocol 776 respawn and dimension-change paths.
+- **Pinned** the exact five-byte event and transition counts in `TestTerrainStartGameEventWireParity`. The Player Loaded admission and Player Input after respawn comparisons also passed.
