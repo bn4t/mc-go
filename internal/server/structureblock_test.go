@@ -53,15 +53,15 @@ func TestStructureBlockPacketClampsAndUTF16Limit(t *testing.T) {
 		b.Byte(15)
 		return b.Bytes()
 	}
-	e, ok := readStructureBlockEdit(encode("metadata"))
-	if !ok || e.offset != [3]int32{48, -48, 48} || e.size != [3]int32{48, 0, 48} || e.seed != -123456789012345 || e.integrity != 1 || e.flags != 15 {
-		t.Fatalf("packet%+v valid%v", e, ok)
+	e, err := readStructureBlockEdit(protocol.NewPacketReader(encode("metadata")), ProtocolVersion)
+	if err != nil || e.offset != [3]int32{48, -48, 48} || e.size != [3]int32{48, 0, 48} || e.seed != -123456789012345 || e.integrity != 1 || e.flags != 15 {
+		t.Fatalf("packet %+v, error %v", e, err)
 	}
 	text := ""
 	for range 65 {
 		text += "😀"
 	}
-	if _, ok := readStructureBlockEdit(encode(text)); ok {
-		t.Fatal("metadata exceeding128 UTF16 units accepted")
+	if _, err := readStructureBlockEdit(protocol.NewPacketReader(encode(text)), ProtocolVersion); err == nil {
+		t.Fatal("metadata exceeding 128 UTF-16 units accepted")
 	}
 }

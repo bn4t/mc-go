@@ -21294,3 +21294,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** vanilla sending `commands.stop.stopping`, then the Play Disconnect with `multiplayer.disconnect.server_shutdown`, then EOF. `TestOpsFlowOverWire` was the sole failure in the default Go suite archived at `f03fbe1`. The shutdown goroutine could queue the terminal packet before the command reply.
 - **Implemented** a shutdown request that waits for the command action to release the simulation owner after queuing feedback. The `/stop` command sends the measured translatable disconnect reason.
 - **Pinned** the reply order, exact disconnect body and socket closure with `TestStopReplyWireParity` against vanilla and mc-go. `TestOpsFlowOverWire` passed 25 consecutive runs and `TestMcGoOnlyOpsCommands` passed over loopback.
+
+## Slice — 26.2 structure block editor request (2026-12-06)
+
+- **Measured** the signed offset and size bytes, metadata bound of 128 UTF-16 code units, seed VarLong and the final flags byte. Vanilla rejected unknown action, mode, mirror and rotation ordinals, truncation, trailing data and a 130-unit metadata string.
+- **Implemented** whole-body validation before applying structure block edits. The editor retains its existing offset, size and integrity limits.
+- **Pinned** all four ordinal errors, both sides of the metadata boundary and exact lengths with `TestStructureBlockEditFramingWireParity`. The editor, save/load and seeded placement comparisons also passed against both servers.
