@@ -22041,3 +22041,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server using a stable UUID through add, remove, progress, title and style. Hidden edits and membership changes sent no packets. Showing the bar sent its current full state. A value change at the progress cap was silent.
 - **Implemented** visibility gating and change detection for command-driven Boss Event packets.
 - **Pinned** action bodies, UUID continuity and silence in `TestBossBarVisibilityWireParity`. The existing Bossbar command differential also passed. The properties-only action remains partial.
+
+## Slice — player effect packet recipients (2026-12-06)
+
+- **Measured** the official server delivering both Update Mob Effect forms and Remove Mob Effect to the affected player alone in an ordinary tracking pair. The observer had already received the player's Add Entity packet.
+- **Implemented** the protocol 776 recipient rule for player effects. A direct rider is eligible for the rider form, which clears the owner's blend flag.
+- **Pinned** the exact owner bytes and observer silence in `TestPlayerEffectRecipientWireParity`. The effect-removal, observer metadata, weaker mob effect and frozen effect comparisons and the mixed-profile package test passed. A live mount-and-dismount replay remains pending.

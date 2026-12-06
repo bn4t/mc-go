@@ -845,15 +845,26 @@ func (s *Server) sendMobEffectUpdateFlags(sess *Session, id, amplifier, duration
 	s.broadcastMobEffect776(sess.dimName(), sess, body, false)
 }
 
-// Each observer receives its own profile's effect identifier and packet ID.
+// A 776 client receives another player's effect packets only while riding
+// that player. Its updates do not carry the owner's blend flag.
 func (s *Server) broadcastMobEffect776(dim string, except *Session, body []byte, remove bool) {
 	cache := javaEntityBodyCache{}
+	riderBody := body
+	if !remove {
+		riderBody = append([]byte(nil), body...)
+		riderBody[len(riderBody)-1] &^= 0x08
+	}
+	vehicle := except.entityID.Load()
 	s.sessions.Range(func(_, value any) bool {
 		other := value.(*Session)
 		if other == except || other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != dim {
 			return true
 		}
-		_ = cache.writeMobEffect(other, body, remove)
+		if other.ver.Protocol != ProtocolVersion {
+			_ = cache.writeMobEffect(other, body, remove)
+		} else if vehicle != 0 && other.riding.Load() == vehicle {
+			_ = cache.writeMobEffect(other, riderBody, remove)
+		}
 		return true
 	})
 }

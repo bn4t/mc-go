@@ -591,7 +591,7 @@ func TestJavaEntityEffectFanoutUsesViewerProfiles(t *testing.T) {
 	old := entityViewer(t, s, 775, "OldEffect")
 	current := entityViewer(t, s, 776, "NewEffect")
 	// Establish an active effect: an update packet alone has no state to remove.
-	s.simulationAction(func() { s.applyMobEffectWire(old, effectSpeed, 2, 200, false, 14) })
+	s.simulationAction(func() { s.applyMobEffectWire(current, effectSpeed, 2, 200, false, 14) })
 	for _, viewer := range []*Session{old, current} {
 		body := entityPacketOf(t, entityPackets(t, viewer), viewer.ids().PlayUpdateMobEffect)
 		r := protocol.NewPacketReader(body)
@@ -601,11 +601,11 @@ func TestJavaEntityEffectFanoutUsesViewerProfiles(t *testing.T) {
 		duration, _ := r.VarInt()
 		flags, _ := r.Byte()
 		want, _ := entityProfile(t, viewer.ver.Protocol).builtinRegistryID("minecraft:mob_effect", "minecraft:speed")
-		if eid != old.entityID.Load() || effect != want || amp != 2 || duration != 200 || flags != 14 || r.Remaining() != 0 {
+		if eid != current.entityID.Load() || effect != want || amp != 2 || duration != 200 || flags != 14 || r.Remaining() != 0 {
 			t.Fatal("effect fanout changed source parameters or target identity")
 		}
 	}
-	s.simulationAction(func() { s.removeMobEffect(old, effectSpeed) })
+	s.simulationAction(func() { s.removeMobEffect(current, effectSpeed) })
 	for _, viewer := range []*Session{old, current} {
 		_ = entityPacketOf(t, entityPackets(t, viewer), viewer.ids().PlayRemoveMobEffect)
 		if viewer.gone() {
