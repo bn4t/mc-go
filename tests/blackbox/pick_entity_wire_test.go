@@ -62,12 +62,17 @@ func TestPickEntityWireParity(t *testing.T) {
 			for i, sample := range []struct {
 				kind, nbt string
 				stack     []byte
+				displayed bool
 			}{
-				{"pig", "{NoAI:1b,NoGravity:1b}", []byte{1, 0x89, 9, 0, 0}},
-				{"armor_stand", "{NoGravity:1b,ShowArms:1b}", []byte{1, 0x84, 0x0a, 0, 0}},
-				{"item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe6, 9, 0, 0}},
-				{"glow_item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe7, 9, 0, 0}},
-				{"item_frame", `{Fixed:1b,Facing:1b,Item:{id:"minecraft:diamond",count:4}}`, []byte{1, 0x9e, 7, 0, 0}},
+				{"pig", "{NoAI:1b,NoGravity:1b}", []byte{1, 0x89, 9, 0, 0}, false},
+				{"armor_stand", "{NoGravity:1b,ShowArms:1b}", []byte{1, 0x84, 0x0a, 0, 0}, false},
+				{"item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe6, 9, 0, 0}, false},
+				{"glow_item_frame", "{Fixed:1b,Facing:1b}", []byte{1, 0xe7, 9, 0, 0}, false},
+				{"item_frame", `{Fixed:1b,Facing:1b,Item:{id:"minecraft:diamond",count:4}}`, []byte{1, 0x9e, 7, 0, 0}, true},
+				{"oak_boat", "{NoGravity:1b}", []byte{1, 0xfb, 6, 0, 0}, false},
+				{"bamboo_chest_raft", "{NoGravity:1b}", []byte{1, 0x8e, 7, 0, 0}, false},
+				{"spawner_minecart", "{NoGravity:1b}", []byte{1, 0xf2, 6, 0, 0}, false},
+				{"end_crystal", "{ShowBottom:0b}", []byte{1, 0xa0, 0x0a, 0, 0}, false},
 			} {
 				if err := peer.Command("summon " + sample.kind + " 1.5 70 0.5 " + sample.nbt); err != nil {
 					t.Fatal(err)
@@ -91,7 +96,7 @@ func TestPickEntityWireParity(t *testing.T) {
 				if i == 0 {
 					pig = entity
 				}
-				if sample.kind == "item_frame" && i == 4 {
+				if sample.displayed {
 					wait(func(p conformance.Packet) bool {
 						if p.ID != server.IDPlayEntityMetadata {
 							return false

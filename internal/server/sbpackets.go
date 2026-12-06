@@ -1377,7 +1377,14 @@ func pickItemForEntity(entityType, protocolVersion int32) (int32, bool) {
 	}
 	if protocolVersion == ProtocolVersion {
 		switch name {
-		case "armor_stand", "item_frame", "glow_item_frame":
+		case "armor_stand", "item_frame", "glow_item_frame", "painting", "end_crystal":
+			return world.ItemID(name)
+		case "leash_knot":
+			return world.ItemID("lead")
+		case "spawner_minecart":
+			return world.ItemID("minecart")
+		}
+		if isBoatEntityName(name) || isMinecartName(name) {
 			return world.ItemID(name)
 		}
 	}

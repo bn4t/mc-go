@@ -22077,3 +22077,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official server preserving a recipe's highlight on reconnect after an unknown display ID. Marking the known display seen cleared the highlight in the next full recipe book without sending an immediate delta.
 - **Implemented** persisted highlights for unseen recipes and associated Seen state with the recipe-book membership lock.
 - **Pinned** the exact Recipe Book Add bodies in `TestRecipeBookSeenWireParity`. Recipe Book Settings, the initial recipe burst, Entity Tag Query and the targeted Go recipe and persistence tests passed.
+
+## Slice — nonliving entity pick item forms (2026-12-06)
+
+- **Measured** the official server selecting the matching oak boat, bamboo chest raft and End crystal items. A spawner minecart produced an ordinary minecart item. The official type methods also identify the painting and leash-knot item forms.
+- **Implemented** those object and vehicle item mappings for protocol 776.
+- **Pinned** the exact held slot, inventory state and stack bodies for four additional entities in `TestPickEntityWireParity`. The avatar profile, Pick Block and leash detachment comparisons also passed.
