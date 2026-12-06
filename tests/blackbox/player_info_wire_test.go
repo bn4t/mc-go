@@ -194,11 +194,15 @@ func TestClientAppearanceWireParity(t *testing.T) {
 					t.Fatalf("%q did not complete: %v", text, replies)
 				}
 			}
-			// Start the late observer outside the actor's window so its
-			// first pairing is created after both appearance changes.
+			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
+			check(presenceClientInformation(0, 1), 16, 0, 0xff)
+			check(presenceClientInformation(5, 0), left...)
+			// A new observer first watches its spawn column. The actor
+			// enters that column with its existing appearance state.
 			capturePlayCommand(t, peer, "gamerule minecraft:respawn_radius 0")
 			command("setworldspawn 256 -60 0", "commands.setworldspawn.success")
 			late := openChatTestPeer(t, target.addr, "AppearanceLate")
+			sendChatWirePacket(t, late, server.IDPlayClientInfoSB, presenceClientInformation(0, 1))
 			var metadata [][]byte
 			t.Cleanup(func() {
 				if t.Failed() {
@@ -237,26 +241,11 @@ func TestClientAppearanceWireParity(t *testing.T) {
 				}
 				return false
 			}
-			command("tp AppearanceLate 2.5 -60 0.5 0 0", "commands.teleport.success.location.single")
-			var paired bool
-			wait(late, func(p conformance.Packet) bool {
-				paired = paired || matchesPairing(p)
-				if p.ID != server.IDPlaySyncPos {
-					return false
-				}
-				r := protocol.NewPacketReader(p.Data)
-				_, idErr := r.VarInt()
-				x, posErr := r.Double()
-				return idErr == nil && posErr == nil && x == 2.5
-			})
-			if err := late.Move(2.5, -60, 0.5, 0, 0, true); err != nil {
+			command("tp @s 257.5 -60 0.5 0 0", "commands.teleport.success.location.single")
+			if err := peer.Move(257.5, -60, 0.5, 0, 0, true); err != nil {
 				t.Fatal(err)
 			}
-			if !paired {
-				wait(late, matchesPairing)
-			}
-			check(presenceClientInformation(5, 1), 15, 42, 1, 0xff)
-			check(presenceClientInformation(0, 1), 16, 0, 0, 0xff)
+			wait(late, matchesPairing)
 		})
 	}
 }
