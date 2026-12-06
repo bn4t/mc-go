@@ -33,7 +33,7 @@ func generateChatTestKey(t *testing.T) (*rsa.PrivateKey, []byte) {
 	return key, der
 }
 
-func requireChatCertificateService(t *testing.T) (targets, *rsa.PrivateKey) {
+func requireChatCertificateService(t *testing.T, operators ...string) (targets, *rsa.PrivateKey) {
 	t.Helper()
 	signer, rootDER := generateChatTestKey(t)
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,9 +50,12 @@ func requireChatCertificateService(t *testing.T) (targets, *rsa.PrivateKey) {
 	t.Cleanup(service.Close)
 	t.Setenv("JAVA_TOOL_OPTIONS", "-Dminecraft.api.session.host="+service.URL+
 		" -Dminecraft.api.services.host="+service.URL+" -Dminecraft.api.profiles.host="+service.URL)
-	targets := requireBlackboxCfg(t, nil, func(s *server.Server) {
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(operators...)}, func(s *server.Server) {
 		s.ProfileKeySetURL = service.URL + "/publickeys"
 		s.OpsRequired = true
+		for _, name := range operators {
+			s.SetOpLevel(name, 4)
+		}
 	})
 	t.Cleanup(targets.cleanup)
 	return targets, signer

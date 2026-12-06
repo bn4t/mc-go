@@ -676,27 +676,46 @@ func (s *Server) runTeamMsg(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
+	return s.runTeamMessage(player, strings.Join(args, " "), nil)
+}
+
+func (s *Server) runTeamMessage(player, text string, signed *signedPlayerMessage) reply {
 	t := s.teamOf(player)
 	if t == nil {
 		return componentReply(commandError("commands.teammsg.failed.noteam"))
 	}
 	sender := s.findSessionByName(player)
-	content := s.messageText(player, strings.Join(args, " "))
+	content := literal(text)
+	if signed == nil || s.permissionLevel(player) >= 2 {
+		content = s.messageText(player, text)
+	}
 	incoming := registryEntryID("minecraft:chat_type", "minecraft:team_msg_command_incoming")
 	outgoing := registryEntryID("minecraft:chat_type", "minecraft:team_msg_command_outgoing")
-	name := s.teamFormattedName(sender)
 	teamName := t.chatName()
-	if sender != nil && outgoing >= 0 {
-		sendDisguisedChat(sender, outgoing, name, content, &teamName)
+	name := literal(player)
+	if sender != nil {
+		name = s.teamFormattedName(sender)
+	}
+	send := func(recipient *Session, chatType int32) {
+		if chatType >= 0 {
+			sendDisguisedChat(recipient, chatType, name, content, &teamName)
+		}
+	}
+	if signed != nil && sender != nil {
+		delivery := s.newPlayerChatDelivery(sender, text, signed, &content)
+		send = func(recipient *Session, chatType int32) {
+			s.sendPlayerChat(recipient, &delivery, chatType, &teamName)
+		}
+	}
+	if sender != nil {
+		send(sender, outgoing)
 	}
 	for _, member := range t.order {
 		target := s.findSessionByName(member)
 		if target == nil || target == sender {
 			continue
 		}
-		if incoming >= 0 {
-			sendDisguisedChat(target, incoming, name, content, &teamName)
-		}
+		send(target, incoming)
 	}
 	return reply{}
 }

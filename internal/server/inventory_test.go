@@ -254,7 +254,7 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		}
 	}
 	seen := map[string]int32{}
-	var privateRoot int32
+	var privateRoot, teamRoot int32
 	for i := int32(0); i < children; i++ {
 		f, _ := r.Byte()
 		n, _ := r.VarInt()
@@ -272,12 +272,19 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		wantFlags, wantChildren, wantChild := byte(cmdNodeLiteral|cmdNodeExecutable), int32(0), int32(0)
 		switch name {
 		case "me":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-3
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-5
 		case "msg":
-			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-2
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-4
 			privateRoot = i + 1
+		case "say":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral|cmdNodeRestricted, 1, nodes-2
+		case "teammsg":
+			wantFlags, wantChildren, wantChild = cmdNodeLiteral, 1, nodes-1
+			teamRoot = i + 1
 		case "tell", "w":
 			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, privateRoot
+		case "tm":
+			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect, teamRoot
 		}
 		if f != wantFlags || n != wantChildren || child != wantChild {
 			t.Fatalf("literal %q flags=%#x, children=%d, child or redirect=%d", name, f, n, child)
@@ -288,24 +295,26 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 	argChildren, _ := r.VarInt()
 	argument, _ := r.String()
 	parser, _ := r.VarInt()
-	if nodes != children+4 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
+	if nodes != children+6 || argFlags != cmdNodeArgument|cmdNodeExecutable || argChildren != 0 || argument != "action" || parser != 20 {
 		t.Fatalf("emote argument flags=%#x, children=%d, name=%q, parser=%d", argFlags, argChildren, argument, parser)
 	}
-	var privateNodes protocol.Buffer
-	privateNodes.Byte(cmdNodeArgument)
-	privateNodes.VarInt(1)
-	privateNodes.VarInt(nodes - 1)
-	privateNodes.String("targets")
-	privateNodes.VarInt(6)
-	privateNodes.Byte(0x02)
-	privateNodes.Byte(cmdNodeArgument | cmdNodeExecutable)
-	privateNodes.VarInt(0)
-	privateNodes.String("message")
-	privateNodes.VarInt(20)
-	privateNodes.VarInt(0) // root
+	var messageNodes protocol.Buffer
+	messageNodes.Byte(cmdNodeArgument)
+	messageNodes.VarInt(1)
+	messageNodes.VarInt(nodes - 3)
+	messageNodes.String("targets")
+	messageNodes.VarInt(6)
+	messageNodes.Byte(0x02)
+	for range 3 { // /msg, /say, /teammsg
+		messageNodes.Byte(cmdNodeArgument | cmdNodeExecutable)
+		messageNodes.VarInt(0)
+		messageNodes.String("message")
+		messageNodes.VarInt(20)
+	}
+	messageNodes.VarInt(0) // root
 	tail, err := r.Read(r.Remaining())
-	if err != nil || !bytes.Equal(tail, privateNodes.Bytes()) {
-		t.Fatalf("private command nodes = %x, want %x, error %v", tail, privateNodes.Bytes(), err)
+	if err != nil || !bytes.Equal(tail, messageNodes.Bytes()) {
+		t.Fatalf("message command nodes = %x, want %x, error %v", tail, messageNodes.Bytes(), err)
 	}
 	for _, name := range names {
 		if seen[name] == 0 {

@@ -54,12 +54,14 @@ func (s *Server) sendEntityEvent(sess *Session, eid int32, status byte) error {
 }
 
 // Command-node flags: type in the low two bits (0 root, 1 literal,
-// 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions.
+// 2 argument), 0x04 executable, 0x08 redirect, 0x10 suggestions,
+// 0x20 restricted.
 const (
 	cmdNodeLiteral    = 0x01
 	cmdNodeArgument   = 0x02
 	cmdNodeExecutable = 0x04
 	cmdNodeRedirect   = 0x08
+	cmdNodeRestricted = 0x20
 )
 
 // sendCommands advertises registered literals and signable message arguments.
@@ -78,7 +80,9 @@ func (s *Server) sendCommands(sess *Session) error {
 	sort.Strings(names)
 
 	nodeCount := int32(len(names) + 1)
-	var emoteArgument, privateTargets, privateRoot, messageParser, entityParser int32
+	var messageParser, entityParser int32
+	arguments := make(map[string]int32)
+	roots := make(map[string]int32)
 	if sess.ver.Protocol == ProtocolVersion {
 		profile, err := sess.javaProfile()
 		if err != nil {
@@ -88,18 +92,20 @@ func (s *Server) sendCommands(sess *Session) error {
 		if err != nil {
 			return err
 		}
-		if i := sort.SearchStrings(names, "me"); i < len(names) && names[i] == "me" {
-			emoteArgument = nodeCount
-			nodeCount++
-		}
-		if i := sort.SearchStrings(names, "msg"); i < len(names) && names[i] == "msg" {
-			entityParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:entity")
-			if err != nil {
-				return err
+		for i, name := range names {
+			switch name {
+			case "me", "say", "teammsg":
+				arguments[name] = nodeCount
+				nodeCount++
+			case "msg":
+				entityParser, err = profile.builtinRegistryID("minecraft:command_argument_type", "minecraft:entity")
+				if err != nil {
+					return err
+				}
+				arguments[name] = nodeCount
+				nodeCount += 2
 			}
-			privateRoot = int32(i + 1)
-			privateTargets = nodeCount
-			nodeCount += 2
+			roots[name] = int32(i + 1)
 		}
 	}
 	var b protocol.Buffer
@@ -110,47 +116,61 @@ func (s *Server) sendCommands(sess *Session) error {
 	for i := range names {
 		b.VarInt(int32(i + 1))
 	}
-	// Literal nodes, in the same order.
 	for _, name := range names {
+		var redirect int32
+		switch name {
+		case "tell", "w":
+			redirect = roots["msg"]
+		case "tm":
+			redirect = roots["teammsg"]
+		}
 		switch {
-		case name == "me" && emoteArgument != 0:
-			b.Byte(cmdNodeLiteral)
+		case arguments[name] != 0:
+			flags := byte(cmdNodeLiteral)
+			if name == "say" {
+				flags |= cmdNodeRestricted
+			}
+			b.Byte(flags)
 			b.VarInt(1)
-			b.VarInt(emoteArgument)
-		case name == "msg" && privateTargets != 0:
-			b.Byte(cmdNodeLiteral)
-			b.VarInt(1)
-			b.VarInt(privateTargets)
-		case (name == "tell" || name == "w") && privateRoot != 0:
+			b.VarInt(arguments[name])
+		case redirect != 0:
 			b.Byte(cmdNodeLiteral | cmdNodeRedirect)
 			b.VarInt(0)
-			b.VarInt(privateRoot)
+			b.VarInt(redirect)
 		default:
 			b.Byte(cmdNodeLiteral | cmdNodeExecutable)
 			b.VarInt(0)
 		}
 		b.String(name)
 	}
-	if emoteArgument != 0 {
-		b.Byte(cmdNodeArgument | cmdNodeExecutable)
-		b.VarInt(0)
-		b.String("action")
-		b.VarInt(messageParser)
-	}
-	if privateTargets != 0 {
-		b.Byte(cmdNodeArgument)
-		b.VarInt(1)
-		b.VarInt(privateTargets + 1)
-		b.String("targets")
-		b.VarInt(entityParser)
-		b.Byte(0x02) // players only, multiple targets allowed
-		b.Byte(cmdNodeArgument | cmdNodeExecutable)
-		b.VarInt(0)
-		b.String("message")
-		b.VarInt(messageParser)
+	for _, name := range names {
+		node := arguments[name]
+		if node == 0 {
+			continue
+		}
+		argumentName := "message"
+		switch name {
+		case "me":
+			argumentName = "action"
+		case "msg":
+			b.Byte(cmdNodeArgument)
+			b.VarInt(1)
+			b.VarInt(node + 1)
+			b.String("targets")
+			b.VarInt(entityParser)
+			b.Byte(0x02) // players only, multiple targets allowed
+		}
+		writeMessageCommandArgument(&b, argumentName, messageParser)
 	}
 	b.VarInt(0) // root index
 	return sess.write(sess.ids().PlayCommands, b.Bytes())
+}
+
+func writeMessageCommandArgument(b *protocol.Buffer, name string, parser int32) {
+	b.Byte(cmdNodeArgument | cmdNodeExecutable)
+	b.VarInt(0)
+	b.String(name)
+	b.VarInt(parser)
 }
 
 // sendRecipeBookSettings syncs the recipe book UI toggles — the

@@ -186,6 +186,8 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 	switch root {
 	case "me":
 		argument = "action"
+	case "say", "teammsg", "tm":
+		argument = "message"
 	case "msg", "tell", "w":
 		argument = "message"
 		if fields := splitCommandArgs(text); len(fields) != 0 {
@@ -201,8 +203,8 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 	}
 	name := sess.getName()
 	level := s.permissionLevel(name)
-	if strings.HasPrefix(target, "@") && level < 2 {
-		// A forbidden selector fails to parse before the message argument.
+	if level < commandLevel(root) || (strings.HasPrefix(target, "@") && level < 2) {
+		// A gated command or selector fails to parse before its message argument.
 		text = ""
 	}
 	if len(command.arguments) == 0 {
@@ -231,12 +233,20 @@ func (s *Server) handleSignedChatCommandArgument(sess *Session, command signedCh
 	if msg.signature == nil {
 		return false
 	}
+	if root == "teammsg" || root == "tm" {
+		s.sendCommandReply(sess, command.text, s.runTeamMessage(name, text, &msg))
+		return true
+	}
 	content := literal(text)
 	if level >= 2 {
 		content = s.messageText(name, text)
 	}
-	if target == "" {
+	switch root {
+	case "me":
 		s.broadcastDecoratedPlayerChat(sess, text, &msg, "emote_command", &content)
+		return true
+	case "say":
+		s.broadcastDecoratedPlayerChat(sess, text, &msg, "say_command", &content)
 		return true
 	}
 
