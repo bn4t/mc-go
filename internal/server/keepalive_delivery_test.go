@@ -243,10 +243,8 @@ func TestKeepAliveEchoBeforeWriteCompletion(t *testing.T) {
 	sess.wg.Add(1)
 	go sess.writeLoop()
 	peer := readKeepAlivePeer(s, sess, client, "echo")
-	sess.kaNext.Store(1)
-	sess.kaTime.Store(time.Now().UnixNano())
-	if err := sess.write(id, body.Bytes()); err != nil {
-		t.Fatal(err)
+	if sess.queueKeepAlive(id) == nil {
+		t.Fatal("could not queue the heartbeat")
 	}
 	select {
 	case <-peer.replySeen:

@@ -153,9 +153,6 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 	id, ok := s.readPlayVarIntBody(sess, p, "ServerboundAcceptTeleportationPacket", 0)
 	if !ok {
 		return
-		if sess.changingDimension && !teleportPending(sess) {
-			sess.changingDimension = false
-		}
 	}
 	if sess.ver.Protocol == ProtocolVersion {
 		if id != sess.teleportNext.Load()-1 {
@@ -167,6 +164,9 @@ func (s *Server) routeTeleportConfirm(sess *Session, p protocol.Packet) {
 		}
 	}
 	sess.teleportAck.Store(id)
+	if sess.changingDimension && !teleportPending(sess) {
+		sess.changingDimension = false
+	}
 }
 
 // readPlayVarIntBody handles packets whose complete 776 body is a VarInt.

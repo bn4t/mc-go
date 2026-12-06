@@ -314,6 +314,7 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 		t.Fatal("the jump forgets nothing")
 	}
 	readMovementForgets(t, next, want)
+	tickMovementChunks(t, s, "Walker")
 	readMovementChunkBatchStart(t, next)
 	for i := 0; i < len(fresh); i++ {
 		ch, err := next()

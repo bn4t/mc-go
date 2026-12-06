@@ -1461,7 +1461,7 @@ func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	makeAll, err := r.Bool()
+	makeAll, err := readPlayBool(r, sess.ver.Protocol)
 	if err != nil {
 		return
 	}
@@ -1475,6 +1475,14 @@ func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	canonical, ok := profile.recipeCanonicalIndex(recipeID)
 	if !ok {
 		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.recipesMu.Lock()
+		known := sess.unlockedRecipes[int(canonical)]
+		sess.recipesMu.Unlock()
+		if !known || sess.mode() == GameModeSpectator {
+			return
+		}
 	}
 	s.placeRecipe(sess, windowID, int32(canonical), makeAll)
 }

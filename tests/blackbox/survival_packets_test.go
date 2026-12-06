@@ -839,15 +839,16 @@ func TestDeathDropsInventoryPackets(t *testing.T) {
 	drainToQuietBlackbox(t, c, pr, 400*time.Millisecond)
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "give dirt 5")
+	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "item replace entity @s hotbar.0 with minecraft:dirt 5")
 	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "kill")
 
 	itemType, _ := server.EntityTypeID("item")
-	sawDeath, sawDrop, sawMetadata := false, false, false
-	for !(sawDeath && sawDrop && sawMetadata) {
+	sawDeath, sawMetadata := false, false
+	dropIDs := make(map[int32]bool)
+	for !(sawDeath && sawMetadata) {
 		p, err := pr.ReadPacket()
 		if err != nil {
-			t.Fatalf("waiting death (death=%v drop=%v meta=%v): %v", sawDeath, sawDrop, sawMetadata, err)
+			t.Fatalf("waiting death (death=%v drop spawns=%d meta=%v): %v", sawDeath, len(dropIDs), sawMetadata, err)
 		}
 		switch p.ID {
 		case server.IDPlaySetHealth:
@@ -857,19 +858,24 @@ func TestDeathDropsInventoryPackets(t *testing.T) {
 			}
 		case server.IDPlaySpawnEntity:
 			r := protocol.NewPacketReader(p.Data)
-			if _, err := r.VarInt(); err != nil {
+			eid, err := r.VarInt()
+			if err != nil {
 				t.Fatalf("drop eid: %v", err)
 			}
 			if _, err := r.UUID(); err != nil {
 				t.Fatalf("drop uuid: %v", err)
 			}
 			if typ, err := r.VarInt(); err == nil && typ == itemType {
-				sawDrop = true
+				dropIDs[eid] = true
 			}
 		case server.IDPlayEntityMetadata:
 			r := protocol.NewPacketReader(p.Data)
-			if _, err := r.VarInt(); err != nil {
+			eid, err := r.VarInt()
+			if err != nil {
 				t.Fatal(err)
+			}
+			if !dropIDs[eid] {
+				continue
 			}
 			index, _ := r.Byte()
 			typ, _ := r.VarInt()
@@ -878,7 +884,10 @@ func TestDeathDropsInventoryPackets(t *testing.T) {
 			}
 			count, _ := r.VarInt()
 			id, _ := r.VarInt()
-			if id != world.ItemIDs["dirt"] || count != 5 {
+			if id != world.ItemIDs["dirt"] {
+				continue
+			}
+			if count != 5 {
 				t.Fatalf("drop = %d x%d, want dirt x5", id, count)
 			}
 			sawMetadata = true

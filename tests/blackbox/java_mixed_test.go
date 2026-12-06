@@ -428,31 +428,48 @@ func TestMixedJavaProtocolSharedWorld(t *testing.T) {
 		b = mixedVI(b, display)
 		b = append(b, 0)
 		mixedSend(t, actor, 0x27, b)
+		var grid [5]bool
 		mixedWait(t, actor, func(p conformance.Packet) bool {
-			if p.ID != 0x12 {
+			if p.ID != server.IDPlayContainerContent && p.ID != server.IDPlayContainerSlot {
 				return false
 			}
 			r := bytes.NewReader(p.Data)
-			window, _ := mixedReadVI(r)
-			if window != 0 {
+			window, err := mixedReadVI(r)
+			if err != nil || window != 0 {
 				return false
 			}
-			_, _ = mixedReadVI(r)
-			n, e := mixedReadVI(r)
-			if e != nil || n < 5 {
-				return false
+			if _, err := mixedReadVI(r); err != nil {
+				t.Fatal(err)
 			}
-			correct := 0
-			for j := int32(0); j < n; j++ {
-				id, count, e := mixedSlot(r)
-				if e != nil {
-					t.Fatal(e)
+			check := func(slot int) {
+				id, count, err := mixedSlot(r)
+				if err != nil {
+					t.Fatal(err)
 				}
-				if j >= 1 && j <= 4 && id == af.Items["oak_planks"] && count == 1 {
-					correct++
+				if slot >= 0 && slot < len(grid) {
+					want := af.Items["oak_planks"]
+					if slot == 0 {
+						want = af.Items["crafting_table"]
+					}
+					grid[slot] = id == want && count == 1
 				}
 			}
-			return correct == 4
+			if p.ID == server.IDPlayContainerSlot {
+				var slot int16
+				if err := binary.Read(r, binary.BigEndian, &slot); err != nil {
+					t.Fatal(err)
+				}
+				check(int(slot))
+			} else {
+				n, err := mixedReadVI(r)
+				if err != nil || n < int32(len(grid)) {
+					return false
+				}
+				for slot := range n {
+					check(int(slot))
+				}
+			}
+			return grid == [5]bool{true, true, true, true, true}
 		})
 		mixedBarrier(t, actor, "list") // both sessions remain live beyond full initial replication.
 	}

@@ -75,30 +75,30 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 		// Any packet proves liveness; keep-alive echoes feed the
 		// timeout watchdog explicitly.
 		sess.markAlive()
-		// Every serverbound play packet the 776 client can send has a
-		// route (see playServerbound); an id outside the table is not
-		// a 776 packet and is dropped, which is vanilla's behavior for
-		// an unknown id.
 		profile, profileErr := sess.javaProfile()
 		if profileErr != nil {
 			return nil
 		}
-		if h, ok := profile.playHandler(p.ID); ok {
-			sess.busy.Add(1)
-			s.simulationAction(func() {
-				if sess.state.Load() == StatePlay {
-					h(s, sess, p)
-				}
-			})
-			sess.busy.Add(-1)
-			// A handler can take a while — /tick step runs its ticks
-			// inline, the way vanilla blocks its server thread — and by
-			// the time it returns the client's keep-alive is already
-			// sitting in the socket. That silence is ours, not the
-			// client's, so refresh liveness rather than let the
-			// watchdog read it as a dead peer.
-			sess.markAlive()
+		h, registered := profile.playHandler(p.ID)
+		if !registered {
+			if sess.ver.Protocol == ProtocolVersion {
+				s.disconnectWithComponent(sess, translatable("disconnect.genericReason", fmt.Sprintf("Unregistered Play packet ID %#x", p.ID)))
+				sess.flush(2 * time.Second)
+				return nil
+			}
+			continue
 		}
+		sess.busy.Add(1)
+		if p.ID == IDPlayChatSessionUpdateSB && sess.ver.Protocol == ProtocolVersion && sess.state.Load() == StatePlay {
+			h = s.prepareChatSessionUpdate(p)
+		}
+		s.simulationAction(func() {
+			if sess.state.Load() == StatePlay {
+				h(s, sess, p)
+			}
+		})
+		sess.busy.Add(-1)
+		sess.markAlive()
 	}
 }
 

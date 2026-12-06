@@ -100,6 +100,10 @@ func TestChunkPumpHonorsAcknowledgementCadence(t *testing.T) {
 			s.simulationAction(func() {
 				s.handleChunkBatchReceived(sess, protocol.Packet{ID: IDPlayChunkBatchRecvSB, Data: ack.Bytes()})
 			})
+			if len(sess.sendCh) != 0 {
+				t.Fatal("acknowledgment bypassed the connection tick")
+			}
+			s.simulationAction(s.chunkTickStep)
 			assertPumpBatch(t, readPumpQueue(t, sess), 1)
 
 			for tick := 1; tick <= burstBatches*tc.interval; tick++ {

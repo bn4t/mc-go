@@ -1992,48 +1992,39 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 
 // encodePlayerAttachMeta packs health and nondefault fields for an
 // observer that starts tracking this player.
-func encodePlayerAttachMeta(health float32, pose int32, useFlags byte, info clientInfo, score int32) []byte {
+func encodePlayerAttachMeta(health float32, pose int32, flags, useFlags byte, info clientInfo, score int32) []byte {
 	var b protocol.Buffer
-	b.Byte(9) // index: DATA_HEALTH_ID
-	b.Byte(3) // type: float
+	if flags != 0 {
+		b.Byte(0)
+		b.VarInt(0)
+		b.Byte(flags)
+	}
+	if pose != 0 {
+		b.Byte(6)
+		b.VarInt(20)
+		b.VarInt(pose)
+	}
+	if useFlags != 0 {
+		b.Byte(8)
+		b.VarInt(0)
+		b.Byte(useFlags)
+	}
+	b.Byte(9)
+	b.VarInt(3)
 	b.Float(health)
 	info.appendAppearance(&b, info.appearanceChanges(defaultClientAppearance))
 	if score != 0 {
 		appendPlayerScoreMeta(&b, score)
 	}
-	b.Byte(0xFF)
-	return b.Bytes()
-}
-
-func writePlayerAppearance(b *protocol.Buffer, info clientInfo, handChanged, skinChanged bool) {
-	if handChanged {
-		b.Byte(15)
-		b.VarInt(42) // HumanoidArm
-		b.VarInt(info.MainHand)
-	}
-	if skinChanged {
-		b.Byte(16)
-		b.VarInt(0) // Byte
-		b.Byte(info.SkinParts)
-	}
-}
-
-func (s *Server) flushClientAppearance(sess *Session) {
-	if !sess.mainHandDirty && !sess.skinPartsDirty {
-		return
-	}
-	var b protocol.Buffer
-	writePlayerAppearance(&b, sess.clientSettings(), sess.mainHandDirty, sess.skinPartsDirty)
 	b.Byte(0xff)
-	sess.mainHandDirty, sess.skinPartsDirty = false, false
-	s.broadcastEntityMetadata(sess.entityID.Load(), b.Bytes())
+	return b.Bytes()
 }
 
 func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	if owner := s.sessionByEntityID(e.ID); owner != nil {
-		return encodePlayerAttachMeta(owner.health, e.Pose, enderEyeUseFlags(owner), owner.clientInfoSnapshot(), owner.personalScore)
+		return encodePlayerAttachMeta(owner.health, e.Pose, byte(owner.sharedFlags.Load()), enderEyeUseFlags(owner), owner.clientInfoSnapshot(), owner.personalScore)
 	}
-	return encodePlayerAttachMeta(20, e.Pose, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
+	return encodePlayerAttachMeta(20, e.Pose, 0, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
 }
 
 // encodeBoatMeta packs the non-default AbstractBoat entries for the

@@ -200,8 +200,6 @@ type Session struct {
 	info   clientInfo
 	// appearanceDirty belongs to the simulation owner.
 	appearanceDirty byte
-	// Appearance changes accumulate until the player connection tick.
-	mainHandDirty, skinPartsDirty bool
 	// The pending prediction acknowledgement is flushed on the Play tick.
 	blockAckSequence int32
 	blockAckPending  bool
@@ -521,11 +519,10 @@ type Session struct {
 	bookTitle map[int16]string
 	// Player Loaded opens the interaction gate immediately. Otherwise the
 	// grace expires after the admitted player frames counted by the owner.
-	loaded               atomic.Bool
-	terrainGraceFrames   int
-	terrainLoadTick      atomic.Int64
-	terrainLoadRemaining int
-	cameraTarget         int32
+	loaded             atomic.Bool
+	terrainGraceFrames int
+	terrainLoadTick    atomic.Int64
+	cameraTarget       int32
 	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
 	// click inside the sleep window; GameTick increments sleepTicks and
 	// skips the night once everyone has been under 100 ticks.
@@ -631,7 +628,7 @@ const loadedGraceFrames = 60
 
 func (sess *Session) beginTerrainLoad(now int64) {
 	sess.terrainLoadTick.Store(now)
-	sess.terrainLoadRemaining = loadedGraceFrames
+	sess.terrainGraceFrames = 0
 	sess.loaded.Store(false)
 }
 
@@ -641,7 +638,7 @@ func (sess *Session) beginTerrainLoad(now int64) {
 // no damage, no acknowledgement.
 func (sess *Session) interactionsOpen(now int64) bool {
 	if sess.ver.Protocol == ProtocolVersion {
-		return !sess.dead && (sess.loaded.Load() || sess.terrainLoadRemaining == 0)
+		return !sess.dead && sess.clientTerrainReady()
 	}
 	if sess.loaded.Load() {
 		return true

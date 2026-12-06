@@ -8,7 +8,7 @@ import (
 	"mc-go/internal/server"
 )
 
-func TestConfigurationLateClientInfoFaviconParity(t *testing.T) {
+func TestLateConfigurationClientDistanceWireParity(t *testing.T) {
 	targets := requireBlackbox(t)
 	defer targets.cleanup()
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {

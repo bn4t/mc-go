@@ -170,10 +170,9 @@ func (sess *Session) writeLoop() {
 	defer sess.wg.Done()
 	var halfClosed bool
 	defer func() {
-		if halfClosed {
-			return
+		if !halfClosed {
+			sess.closeQueue()
 		}
-		sess.closeQueue()
 		for {
 			select {
 			case pkt := <-sess.sendCh:
@@ -197,7 +196,10 @@ func (sess *Session) writeLoop() {
 			if !sess.applyOne(pkt) {
 				return
 			}
-			if pkt.closeAfter {
+			if pkt.closeAfter || pkt.terminal || pkt.id == sess.ids().PlayDisconnect {
+				sess.outMu.Lock()
+				sess.outTerminal = true
+				sess.outMu.Unlock()
 				halfClosed = sess.finishTerminalWrite()
 				return
 			}
@@ -259,10 +261,6 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 	}
 	if pkt.writtenAt != nil {
 		pkt.writtenAt <- time.Now()
-	}
-	if pkt.terminal || pkt.id == sess.ids().PlayDisconnect {
-		// Disconnect ends the stream even with later queued output.
-		return false
 	}
 	if pkt.delivered != nil {
 		close(pkt.delivered)

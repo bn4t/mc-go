@@ -698,15 +698,9 @@ func (s *Server) playerTickOwned() {
 		if sess.terrainGraceFrames < loadedGraceFrames {
 			sess.terrainGraceFrames++
 		}
-		if sess.creativeDropThrottle > 0 {
-			sess.creativeDropThrottle--
-		}
+
 		flushBlockAck(sess)
-		s.flushClientAppearance(sess)
 		s.followSpectatorCameraOwned(sess)
-		if sess.terrainLoadRemaining > 0 {
-			sess.terrainLoadRemaining--
-		}
 		s.playerHeadTrackingTick(sess)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

@@ -82,6 +82,7 @@ func (s *Server) beginJavaReconfiguration(name string, automatic, resetChat bool
 		sess.sentMu.Lock()
 		sess.centerSet, sess.opened = false, false
 		sess.rate, sess.burst, sess.interval, sess.cool = 0, 0, 0, 0
+		sess.desiredChunkRate, sess.chunkQuota = 0, 0
 		sess.sentMu.Unlock()
 		sess.trackMu.Lock()
 		sess.trackedEnts = nil

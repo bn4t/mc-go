@@ -79,10 +79,6 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 			s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.illegal_characters"))
 			return
 		}
-		if sess.chatMode() == chatHidden {
-			s.sendSystemChatComponent(sess, component{translate: "chat.disabled.options", color: "red"})
-			return
-		}
 		if sess.chatSession != nil {
 			msg.lastSeen = seen
 			if reason := sess.signedChat.verify(sess.getUUID(), sess.chatSession, text, &msg); reason != "" {
