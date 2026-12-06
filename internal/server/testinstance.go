@@ -35,8 +35,10 @@ func (s *Server) testInstanceFeedback(sess *Session, key string, pos world.Pos) 
 }
 
 func (s *Server) handleTestInstanceBlockAction(sess *Session, p protocol.Packet) {
-	edit, ok := readTestInstanceEdit(p.Data)
-	if !ok || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
+	r := protocol.NewPacketReader(p.Data)
+	edit, err := readTestInstanceEdit(r, sess.ver.Protocol)
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundTestInstanceBlockActionPacket", err, r.Remaining()) ||
+		edit.unusableTest || sess.mode() != GameModeCreative || sess.opLevel() < 2 {
 		return
 	}
 	d := sess.dimension()

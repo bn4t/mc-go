@@ -33,6 +33,8 @@ func TestPlayActionFieldRejectionParity(t *testing.T) {
 				{"unknown_command_block_mode", "set_command_block", server.IDPlaySetCommandBlockSB, append(make([]byte, 9), 3, 0)},
 				{"invalid_jigsaw_identifier", "set_jigsaw_block", server.IDPlaySetJigsawBlockSB, append(make([]byte, 8), 1, 'X', 1, 'b', 1, 'c', 0, 0, 0, 0)},
 				{"oversize_sign_line", "sign_update", server.IDPlayUpdateSignSB, signFramingBody(193)},
+				{"invalid_test_instance_identifier", "test_instance_block_action", server.IDPlayTestInstanceBlockActionSB, testInstanceFramingBody("X", []byte{8, 0, 1, 'x'})},
+				{"invalid_test_instance_component", "test_instance_block_action", server.IDPlayTestInstanceBlockActionSB, testInstanceFramingBody("probe", []byte{3, 0, 0, 0, 0})},
 				{"unknown_beacon_effect", "set_beacon", server.IDPlaySetBeaconSB, []byte{1, 127, 0}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {

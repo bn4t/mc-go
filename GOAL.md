@@ -21300,3 +21300,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Measured** the signed offset and size bytes, metadata bound of 128 UTF-16 code units, seed VarLong and the final flags byte. Vanilla rejected unknown action, mode, mirror and rotation ordinals, truncation, trailing data and a 130-unit metadata string.
 - **Implemented** whole-body validation before applying structure block edits. The editor retains its existing offset, size and integrity limits.
 - **Pinned** all four ordinal errors, both sides of the metadata boundary and exact lengths with `TestStructureBlockEditFramingWireParity`. The editor, save/load and seeded placement comparisons also passed against both servers.
+
+## Slice — 26.2 test instance action and status packets (2026-12-06)
+
+- **Measured** fallback action and status ordinals, wrapped rotation, signed dimensions, and nonzero encodings of the optional and ignore-entities flags. An invalid test identifier or error component produced the typed disconnect. Bytes after a complete error component produced the trailing-body disconnect.
+- **Implemented** exact action decoding before applying a test instance edit. The optional component decoder consumes one unnamed NBT value. An identifier that parses on the wire remains subject to the resource path guard.
+- **Pinned** body and field rejection with `TestSmallPlayControlFramingParity` and `TestPlayActionFieldRejectionParity`, and the status component, response count and optional dimensions with `TestTestInstanceEditorParity` and `TestTestInstanceRegisteredParity`. All four passed on both servers.

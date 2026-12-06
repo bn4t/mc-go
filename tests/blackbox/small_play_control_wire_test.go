@@ -56,6 +56,7 @@ func TestSmallPlayControlFramingParity(t *testing.T) {
 				{server.IDPlaySetJigsawBlockSB, "set_jigsaw_block", "ServerboundSetJigsawBlockPacket", make([]byte, 11), append(make([]byte, 8), 1, 'a', 1, 'b', 1, 'c', 0, 0, 0, 0)},
 				{server.IDPlaySetTestBlockSB, "set_test_block", "ServerboundSetTestBlockPacket", make([]byte, 9), append(make([]byte, 8), 127, 0)},
 				{server.IDPlayUpdateSignSB, "sign_update", "ServerboundSignUpdatePacket", make([]byte, 12), signFramingBody(192)},
+				{server.IDPlayTestInstanceBlockActionSB, "test_instance_block_action", "ServerboundTestInstanceBlockActionPacket", make([]byte, 16), testInstanceFramingBody("probe", []byte{8, 0, 1, 'x'})},
 				{server.IDPlaySetBeaconSB, "set_beacon", "ServerboundSetBeaconPacket", []byte{0}, []byte{0xff, 0, 0}},
 				{server.IDPlayHeldChangeSB, "set_carried_item", "ServerboundSetCarriedItemPacket", []byte{0}, []byte{0, 8}},
 			} {
@@ -94,5 +95,22 @@ func signFramingBody(emojiCount int) []byte {
 	body.String("")
 	body.String("")
 	body.String("")
+	return body.Bytes()
+}
+
+func testInstanceFramingBody(name string, message []byte) []byte {
+	var body protocol.Buffer
+	body.Position(0, 0, 0)
+	body.VarInt(127)
+	body.Byte(0xff)
+	body.String(name)
+	body.VarInt(1)
+	body.VarInt(-2)
+	body.VarInt(3)
+	body.VarInt(-1)
+	body.Byte(0xff)
+	body.VarInt(127)
+	body.Byte(0xff)
+	body.Raw(message)
 	return body.Bytes()
 }

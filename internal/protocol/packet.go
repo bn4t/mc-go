@@ -349,6 +349,11 @@ func (r *PacketReader) NamedTag() (string, any, error) {
 	return nbt.ReadNamed(r.buf)
 }
 
+// UnnamedTag reads one network NBT value and leaves any following bytes unread.
+func (r *PacketReader) UnnamedTag() (any, error) {
+	return nbt.ReadUnnamed(r.buf)
+}
+
 func (r *PacketReader) Read(n int) ([]byte, error) {
 	buf := make([]byte, n)
 	_, err := io.ReadFull(r.buf, buf)

@@ -1,8 +1,9 @@
 package server
 
 import (
-	"bytes"
+	"fmt"
 	"math"
+
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -248,75 +249,73 @@ func testInstanceSavedFields(in map[string]any, current *genericBlockEntity) map
 }
 
 type testInstanceEdit struct {
-	pos    world.Pos
-	action int32
-	data   testInstanceData
+	pos          world.Pos
+	action       int32
+	data         testInstanceData
+	unusableTest bool
 }
 
-func readTestInstanceEdit(raw []byte) (out testInstanceEdit, ok bool) {
-	r := protocol.NewPacketReader(raw)
+func readTestInstanceEdit(r *protocol.PacketReader, version int32) (testInstanceEdit, error) {
+	var out testInstanceEdit
 	x, y, z, err := r.Position()
 	if err != nil {
-		return
+		return out, err
 	}
 	out.pos = world.Pos{X: int(x), Y: int(y), Z: int(z)}
 	if out.action, err = r.VarInt(); err != nil {
-		return
+		return out, err
 	}
 	if out.action < 0 || out.action > 6 {
 		out.action = 0
 	}
-	hasTest, err := r.Bool()
+	hasTest, err := readPlayBool(r, version)
 	if err != nil {
-		return
+		return out, err
 	}
 	if hasTest {
-		name, e := r.String()
-		if e != nil {
-			return
+		name, err := readPlayString(r, version)
+		if err != nil {
+			return out, err
 		}
 		var valid bool
 		out.data.test, valid = jigsawIdentifier(name)
-		if !valid {
-			return
+		if !valid && (version != ProtocolVersion || !validJavaIdentifier(name)) {
+			return out, fmt.Errorf("invalid game test identifier %q", name)
 		}
+		out.unusableTest = !valid
 	}
 	for i := range out.data.size {
 		if out.data.size[i], err = r.VarInt(); err != nil {
-			return
+			return out, err
 		}
 	}
 	if out.data.rotation, err = r.VarInt(); err != nil {
-		return
+		return out, err
 	}
 	out.data.rotation = (out.data.rotation%4 + 4) % 4
-	if out.data.ignoreEntities, err = r.Bool(); err != nil {
-		return
+	if out.data.ignoreEntities, err = readPlayBool(r, version); err != nil {
+		return out, err
 	}
 	if out.data.status, err = r.VarInt(); err != nil {
-		return
+		return out, err
 	}
 	if out.data.status < 0 || out.data.status >= 3 {
 		out.data.status = 0
 	}
-	hasError, err := r.Bool()
+	hasError, err := readPlayBool(r, version)
 	if err != nil {
-		return
+		return out, err
 	}
 	if hasError {
-		remaining, e := r.Read(r.Remaining())
-		if e != nil {
-			return
-		}
-		value, e := nbt.ReadUnnamed(bytes.NewReader(remaining))
-		if e != nil {
-			return
+		value, err := r.UnnamedTag()
+		if err != nil {
+			return out, err
 		}
 		var valid bool
 		out.data.errorMessage, valid = testInstanceComponent(value)
 		if !valid {
-			return
+			return out, fmt.Errorf("invalid game test error component of type %T", value)
 		}
 	}
-	return out, true
+	return out, nil
 }

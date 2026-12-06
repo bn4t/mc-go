@@ -28,12 +28,12 @@ func testInstancePacketForUnit(action, rotation, status int32) []byte {
 }
 func TestTestInstancePacketCodecBoundaries(t *testing.T) {
 	raw := testInstancePacketForUnit(-1, -1, 99)
-	edit, ok := readTestInstanceEdit(raw)
-	if !ok || edit.action != 0 || edit.data.rotation != 3 || edit.data.status != 0 || edit.data.test != "test:saved" || edit.data.size != ([3]int32{3, -2, math.MaxInt32}) || edit.data.errorMessage != " λ error " {
-		t.Fatal("packet", edit, ok)
+	edit, err := readTestInstanceEdit(protocol.NewPacketReader(raw), ProtocolVersion)
+	if err != nil || edit.action != 0 || edit.data.rotation != 3 || edit.data.status != 0 || edit.data.test != "test:saved" || edit.data.size != ([3]int32{3, -2, math.MaxInt32}) || edit.data.errorMessage != " λ error " {
+		t.Fatal("packet", edit, err)
 	}
 	for i := 0; i < len(raw); i++ {
-		if _, ok := readTestInstanceEdit(raw[:i]); ok {
+		if _, err := readTestInstanceEdit(protocol.NewPacketReader(raw[:i]), ProtocolVersion); err == nil {
 			t.Fatal("truncated packet", i)
 		}
 	}
