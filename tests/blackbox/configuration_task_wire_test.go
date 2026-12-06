@@ -61,3 +61,48 @@ func TestConfigurationTaskRejectionParity(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigurationEarlyFinishParity(t *testing.T) {
+	targets := requireBlackbox(t)
+	t.Cleanup(targets.cleanup)
+
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			t.Parallel()
+			conn, reader, writer := loginStart(t, target.addr, "EarlyFinishProbe")
+			defer conn.Close()
+			readLoginSuccess(t, reader, writer, target.name)
+			if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+				t.Fatal(err)
+			}
+			scanConfigForKnownPacks(t, target.name, reader)
+			if err := conn.SetDeadline(time.Now().Add(40 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+				t.Fatal(err)
+			}
+			sendKnownPacks(t, writer, "26.2")
+
+			probe, err := reader.ReadPacket()
+			if err != nil || probe.ID != server.IDConfigKeepAliveCB || len(probe.Data) != 8 {
+				t.Fatalf("want Configuration Keep Alive, got packet %#x/%d, %v", probe.ID, len(probe.Data), err)
+			}
+			probeAt := time.Now()
+			if err := writer.WritePacket(server.IDConfigKeepAliveSB, probe.Data); err != nil {
+				t.Fatal(err)
+			}
+			reply, err := reader.ReadPacket()
+			if elapsed := time.Since(probeAt); elapsed < 12*time.Second {
+				t.Fatalf("connection ended %v after Keep Alive; want about 15 seconds", elapsed)
+			}
+			if err == nil && reply.ID == server.IDConfigDisconnect {
+				assertWireDisconnect(t, reader, reply.Data, false, "disconnect.timeout")
+				return
+			}
+			if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+				t.Fatalf("want connection close after Configuration Keep Alive, got packet %#x/%d, %v", reply.ID, len(reply.Data), err)
+			}
+		})
+	}
+}

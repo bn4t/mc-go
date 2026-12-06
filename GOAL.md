@@ -20820,3 +20820,11 @@ Evidence from TCP probes against the official 26.2 bundle (SHA-1 `823e2250d24b3d
 After sending Finish Configuration, the official server closed the socket directly if it received another Known Packs reply, a malformed Known Packs reply, an unsolicited Code of Conduct acceptance, or a malformed Finish Configuration acknowledgement. mc-go now closes in this window for both task replies. `TestConfigurationTaskRejectionParity` covers all four late cases.
 
 A separate probe sent a well-formed Finish Configuration acknowledgement before Known Packs. The official server stopped replying for the two-second observation window, even after receiving Known Packs. mc-go proceeded with registry sync and sent Finish Configuration. The official server's eventual teardown remains to be measured.
+
+## Slice — 26.2 premature Finish Configuration acknowledgement (2026-12-06)
+
+- **Measured:** After an empty Finish Configuration acknowledgement arrived before Known Packs, the official server ignored Known Packs, sent one Configuration Keep Alive at about 15 seconds, and closed at about 30 seconds. Probes observed both direct closure and a Configuration timeout disconnect before closure. The official packet decoder marks a well-formed Finish Configuration acknowledgement as terminal, and the network listener uses a 30-second read timeout.
+- **Implemented:** Stop dispatching inbound Configuration packets after an early empty acknowledgement. Preserve the outbound heartbeat and bound the wait for either timeout.
+- **Pinned:** `TestConfigurationEarlyFinishParity` sends Known Packs and echoes the keepalive after the early acknowledgement. It checks that the only intermediate packet is a keepalive and that the connection subsequently closes with one of the measured timeout outcomes.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).

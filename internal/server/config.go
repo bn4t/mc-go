@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"time"
@@ -13,7 +14,10 @@ import (
 
 var errBadPacks = errors.New("bad known packs")
 
-const finishConfigurationTimeout = 15 * time.Second
+const (
+	finishConfigurationTimeout = 15 * time.Second
+	configurationReadTimeout  = 30 * time.Second
+)
 
 // packEntry is one Known Packs entry: namespace + id + version.
 // Wire shape, clean-room from the public protocol docs:
@@ -249,8 +253,16 @@ func (s *Server) handleConfigurationPacket(sess *Session, p protocol.Packet) boo
 			return false
 		}
 	case sess.ids().ConfigFinishAck:
-		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
-			s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Finish Configuration acknowledgment"))
+		if sess.ver.Protocol == ProtocolVersion {
+			if len(p.Data) != 0 {
+				s.disconnectConfiguration(sess, translatable("disconnect.genericReason", "Invalid Finish Configuration acknowledgment"))
+				return false
+			}
+			// An early terminal reply stops packet dispatch. Either the
+			// socket's read timeout or the outgoing heartbeat can close it.
+			if sess.conn.SetReadDeadline(time.Now().Add(configurationReadTimeout)) == nil {
+				_, _ = io.Copy(io.Discard, sess.conn)
+			}
 			return false
 		}
 	case sess.ids().ConfigAcceptCodeOfConduct:
