@@ -775,6 +775,9 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 		}
 	}
 	sess.jumping = jump
+	if sess.ver.Protocol == ProtocolVersion && !sess.interactionsOpen(s.TickCount()) {
+		return
+	}
 	if sneak && sess.riding.Load() != 0 {
 		// Player.tick: wantsToStopRiding (shift key down) -> stopRiding.
 		s.dismount(sess)

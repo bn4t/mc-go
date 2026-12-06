@@ -22140,3 +22140,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** an acknowledgement requesting 0.25 columns per tick while other batches were still in flight. At five server ticks per second the official server stayed quiet through the early observation window and then sent one batch containing one column.
 - **Implemented** fractional credit accumulation on connection ticks while preserving unspent quota across outstanding acknowledgements. Reconfiguration resets the rate and quota.
 - **Pinned** repeated acknowledgement credit and the fractional rate change in `TestChunkBatchRepeatedAcknowledgementsWireParity`. Throttling, teleport blockage, frozen pacing, packet framing, portable window and Go chunk pump regressions passed.
+
+## Slice — Player Input terrain admission after respawn (2026-12-06)
+
+- **Measured** the official server ignoring a sneak press for metadata updates after Respawn while waiting for the new Player Loaded. Another press after Player Loaded changed the pose to sneaking, and release restored standing.
+- **Implemented** the existing terrain gate for the protocol 776 shift action while recording input axes and jump state on packet receipt.
+- **Pinned** the absence of early pose and shared-flag updates and the two admitted transitions in `TestPlayerInputAfterRespawnWireParity`. Respawn interaction gating, frozen grace, riding, spectator camera, sneak metadata and jump-statistics replays passed.

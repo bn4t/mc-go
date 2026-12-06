@@ -18,6 +18,67 @@ func TestPlayerLoadFrozenGraceWireParity(t *testing.T) {
 	testPlayerLoadAfterRespawn(t, true)
 }
 
+func TestPlayerInputAfterRespawnWireParity(t *testing.T) {
+	const name = "LoadedInput"
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "simulation-distance": "3"},
+		map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			if err := peer.Command("kill @s"); err != nil {
+				t.Fatal(err)
+			}
+			wait := func(id int32) {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if _, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == id }); err != nil {
+					t.Fatalf("wait for packet %#x: %v", id, err)
+				}
+			}
+			wait(server.IDPlayCombatDeath)
+			sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
+			wait(server.IDPlayRespawn)
+			wait(server.IDPlaySyncPos)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0x20})
+			// The watcher fires after the packet handler, on the player tick.
+			// Leave several ticks before the command receipt while still inside
+			// the 60-tick terrain loading grace period.
+			time.Sleep(250 * time.Millisecond)
+			for _, p := range capturePlayCommand(t, peer, "version", server.IDPlayEntityMetadata) {
+				if p.ID != server.IDPlayEntityMetadata {
+					continue
+				}
+				r := protocol.NewPacketReader(p.Data)
+				if id, err := r.VarInt(); err != nil || id != peer.EntityID {
+					continue
+				}
+				for {
+					index, err := r.Byte()
+					if err != nil || index > 6 {
+						break
+					}
+					typ, err := r.VarInt()
+					value, ok := readMetaValue(r, int(typ))
+					if err != nil || !ok {
+						t.Fatalf("invalid player metadata %x", p.Data)
+					}
+					if (index == 6 && typ == 20 && value == 5) || (index == 0 && typ == 0 && value&2 != 0) {
+						t.Fatalf("shift changed player metadata before Player Loaded: %x", p.Data)
+					}
+				}
+			}
+			sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0x20})
+			waitPose(t, peer, peer.EntityID, 0, 5)
+			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0})
+			waitPose(t, peer, peer.EntityID, 5, 0)
+		})
+	}
+}
+
 func testPlayerLoadAfterRespawn(t *testing.T, frozen bool) {
 	t.Helper()
 	const name = "LoadedRespawn"
