@@ -339,3 +339,11 @@ func TestChunkPumpDefaultLimitsAdmitMaximumVanillaBatch(t *testing.T) {
 		t.Fatalf("completed batch retains %d packets/%d output bytes", packets, bytes)
 	}
 }
+
+func TestChunkBatchMinimumPacing(t *testing.T) {
+	for _, rate := range []float32{0, 0.005, 0.01} {
+		if got := chunkInterval(rate); got != zeroRateInterval {
+			t.Errorf("chunk interval for rate %g = %d, want %d", rate, got, zeroRateInterval)
+		}
+	}
+}

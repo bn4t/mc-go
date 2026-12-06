@@ -509,18 +509,16 @@ const maxChunkBatch = 64
 // acknowledgement buys ten more.
 const burstBatches = 10
 
-// zeroRateInterval is the tick spacing the real server uses after an
-// acknowledgement that asks for a rate of zero. Measured on 26.2: one
-// chunk at the acknowledgement and then one every 5050 ms, which is 101
-// ticks - what a rate of one per `1/rate` ticks comes to when the
-// division by zero is clamped rather than special-cased.
+// zeroRateInterval is the tick spacing at the 26.2 minimum requested rate
+// of 0.01. A zero-rate wire probe received one chunk immediately and the
+// next 101 ticks later.
 const zeroRateInterval = 101
 
 // chunkRate turns a requested chunks-per-tick rate into the whole number
 // of chunks a batch holds: truncated, and clamped to at least one chunk
 // and at most maxChunkBatch. Measured on 26.2: 25 gives batches of 25,
-// 2.5 gives 2, 0.1 gives 1, 1000 gives 64. A NaN reads as zero, which is
-// what the real server's cast produces, and so becomes 1.
+// 2.5 gives 2, 0.1 gives 1, 1000 gives 64. A NaN uses the minimum rate
+// and therefore also gets a one-chunk batch.
 func chunkRate(rate float32) int {
 	switch {
 	case rate != rate:
@@ -541,7 +539,7 @@ func chunkRate(rate float32) int {
 // for 0.5 and 0.9, 4 for 0.25 and 10 for 0.1.
 func chunkInterval(rate float32) int {
 	switch {
-	case rate != rate, rate <= 0:
+	case rate != rate, rate <= 0.01:
 		return zeroRateInterval
 	case rate >= 1:
 		return 1

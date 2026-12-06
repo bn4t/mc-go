@@ -21058,3 +21058,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestDifficultyControlWireParity` compares exact update bodies across two streams. `TestSmallPlayControlFramingParity` matches valid input and exact disconnect details across all five packet types. The single-VarInt control regression also passed.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 terrain receipts and flight transitions (2026-12-06)
+
+- **Measured:** The official server rejected extra bytes after the empty Client Tick End and Player Loaded bodies, and required a complete four-byte float for Chunk Batch Received. Zero, NaN, and positive infinity were admitted as float values. The native chunk sender uses a 0.01 rate floor. A creative client could take off and land with its flags byte, and state queries confirmed both changes without an Abilities echo.
+- **Implemented:** Match the three packet body widths and error components, apply the minimum chunk pacing interval, and suppress the extra Play Abilities packet on accepted 776 flight toggles.
+- **Pinned:** `TestSmallPlayControlFramingParity` covers the receipt bodies and disconnect details. `TestChunkBatchMinimumPacing` covers the low-rate interval. `TestFlightToggleWireParity` checks both authoritative flying values and the absence of an echo. The chunk throttling and client tick-end movement regressions, build, and vet also passed.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941fcd6a`) and the native chunk sender's rate bounds.

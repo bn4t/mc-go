@@ -699,8 +699,7 @@ func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 // or loadedGraceTicks go by without it, the real server drops the
 // player's uses and digs, and mc-go does the same.
 func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Player Loaded"))
+	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerLoadedPacket", 0) {
 		return
 	}
 	sess.loaded.Store(true)

@@ -13,8 +13,7 @@ func (sess *Session) setKnownMovement(delta [3]float64) {
 // A frame containing movement retains its final vector. The next frame with
 // no movement clears it; this feeds sweep attacks and kinetic spear speed.
 func (s *Server) handleClientTickEnd(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Tick End"))
+	if !s.checkFixedPlayBody(sess, p, "ServerboundClientTickEndPacket", 0) {
 		return
 	}
 	if !sess.receivedMovementThisTick {

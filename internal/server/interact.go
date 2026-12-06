@@ -793,9 +793,8 @@ func (s *Server) broadcastPose(sess *Session, pose int32) {
 	})
 }
 
-// handlePlayerAbilities applies the client's ability flag update
-// (flight toggle) and echoes the server-authoritative flags, exactly
-// like vanilla. Modes without flight cannot start flying.
+// handlePlayerAbilities applies the client's flight toggle. Modes without
+// flight cannot start flying, and protocol 776 sends no acknowledgement.
 func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
 	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerAbilitiesPacket", 1) {
 		return
@@ -813,19 +812,24 @@ func (s *Server) handlePlayerAbilities(sess *Session, p protocol.Packet) {
 		return
 	}
 	sess.flying = flying
-	_ = s.sendAbilities(sess)
+	if sess.ver.Protocol != ProtocolVersion {
+		_ = s.sendAbilities(sess)
+	}
 }
 
 // handleChunkBatchReceived applies the client's chunk-batch
 // acknowledgement: the chunks-per-tick rate it asks for, which the
 // streaming throttle spends on ten batches from the next tick on. The
-// real server floors the request to a whole number of chunks and clamps
-// it to [1, 64], and ignores acknowledgements that do not parse.
+// real server rejects malformed acknowledgements. The batch scheduler
+// combines a bounded chunk count with spacing for rates below one.
 //
 // The first of the ten batches goes out at once rather than on a tick, as
 // it does in the real server, so a client that acknowledges every batch
 // keeps its window streaming without waiting for a tick boundary.
 func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
+	if !s.checkFixedPlayBody(sess, p, "ServerboundChunkBatchReceivedPacket", 4) {
+		return
+	}
 	rate, err := protocol.NewPacketReader(p.Data).Float()
 	if err != nil {
 		return
