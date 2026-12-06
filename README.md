@@ -394,6 +394,9 @@ In Play, `SetClientTabList` sets the tab-list header and footer, and
 `SendClientCustomPayload` queues a plugin message in either phase.
 `DeleteClientChat` removes a signed message during Play. Embeddings can clear
 retained chat with `ResetConfigurationChat` or `ReconfigurePlayerWithChatReset`.
+Set `initial-enabled-packs=vanilla,minecart_improvements` to advertise the
+experimental minecart feature to 26.2 clients and send the cart simulation's
+movement as interpolated track steps.
 Set `enable-code-of-conduct=true` and put UTF-8 locale files such as
 `codeofconduct/en_us.txt` in the server directory to require acceptance
 during configuration. The server uses the client's locale, then `en_us`,

@@ -442,6 +442,20 @@ func mobByteDiff(a, b byte) int {
 // entity_position_sync. The head's packed yaw rides rotate_head on its
 // own slot. Runs only on sendChanges-eligible ticks.
 func (s *Server) mobMoveSync(e *Entity) {
+	typeName, _ := EntityTypeName(e.Type)
+	experimentalMinecart := s.MinecartImprovements && isMinecartName(typeName)
+	forcedTeleport := e.teleportDelay == 401
+	move := func(body []byte, id func(idSet) int32) {
+		if experimentalMinecart {
+			s.forEachEntityTracker(e, func(sess *Session) {
+				if sess.ver.Protocol != ProtocolVersion {
+					_ = sess.write(id(sess.ids()), body)
+				}
+			})
+		} else {
+			s.broadcastToTrackers(e, body, id)
+		}
+	}
 	// TrackedDeltaMovement (ServerEntity.sendChanges): the motion
 	// branch itself is gated — it runs when needsSync is flagged, when
 	// the entity's type is NOT one of EntityType.trackDeltas' ten
@@ -459,6 +473,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 			motionGate = !trackDeltaTypes[tn]
 		}
 	}
+	var motionChanged bool
 	if !e.SentMotionSet {
 		e.SentMotionSet = true
 		e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ
@@ -467,11 +482,14 @@ func (s *Server) mobMoveSync(e *Entity) {
 		drift := dx*dx + dy*dy + dz*dz
 		curLen := e.MotionX*e.MotionX + e.MotionY*e.MotionY + e.MotionZ*e.MotionZ
 		if drift > 1e-7 || (drift > 0 && curLen == 0) {
+			motionChanged = true
 			e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ
 			// ServerEntity wraps the motion emit in a bundle with
 			// projectile_power for AbstractHurtingProjectile; every
 			// other type ships the bare set_entity_motion.
-			if name, ok := EntityTypeName(e.Type); ok && hurtingProjectileTypes[name] {
+			if experimentalMinecart {
+				move(encodeEntityMotion(e.ID, e.MotionX, e.MotionY, e.MotionZ), func(ids idSet) int32 { return ids.PlaySetEntityMotion })
+			} else if hurtingProjectileTypes[typeName] {
 				s.broadcastHurtingMotion(e)
 			} else {
 				s.broadcastEntityMotion(e.Dim, e.ID, e.MotionX, e.MotionY, e.MotionZ)
@@ -493,19 +511,28 @@ func (s *Server) mobMoveSync(e *Entity) {
 	// position branch even when the delta is zero — the pairing burst
 	// answers with a zero-delta move_entity_pos.
 	pos := posChanged || e.PosDirty || (e.SyncCount+1)%60 == 0
+	if experimentalMinecart && forcedTeleport {
+		e.minecartTrackSteps = e.minecartTrackSteps[:0]
+		s.sendMinecartTrack(e, true)
+	} else if experimentalMinecart && e.SyncCount%s.entitySyncInterval(e) == 0 {
+		s.sendMinecartTrack(e, pos || rotChanged || motionChanged || e.SyncCount%60 == 0)
+	}
 	deltaTooBig := dx < -32768 || dx > 32767 || dy < -32768 || dy > 32767 || dz < -32768 || dz > 32767
 	// AbstractArrow (arrow, spectral_arrow, trident) always emits
 	// PosRot on a gate-open tick — vanilla's instanceof check skips
 	// the Pos/Rot selection entirely, so even a zero-delta gate ships
 	// a PosRot. For other types PosRot needs pos && rot, Pos needs
 	// pos, Rot needs rot.
-	typeName, _ := EntityTypeName(e.Type)
 	isArrow := typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident"
 	var sentPos, sentRot bool
 	switch {
 	case deltaTooBig || e.teleportDelay > 400 || e.wasOnGround != e.Grounded:
 		e.teleportDelay = 0
-		s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded)
+		if experimentalMinecart {
+			move(encodeEntityTeleport(e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded), func(ids idSet) int32 { return ids.PlayEntityTeleportCB })
+		} else {
+			s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded)
+		}
 		sentPos, sentRot = true, true
 	case (pos && rotChanged) || isArrow:
 		var b protocol.Buffer
@@ -516,7 +543,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Byte(yRotB)
 		b.Byte(xRotB)
 		b.Bool(e.Grounded)
-		s.broadcastToTrackers(e, b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPosRot })
+		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPosRot })
 		sentPos, sentRot = true, true
 	case pos:
 		var b protocol.Buffer
@@ -525,7 +552,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Short(int16(dy))
 		b.Short(int16(dz))
 		b.Bool(e.Grounded)
-		s.broadcastToTrackers(e, b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPos })
+		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPos })
 		sentPos = true
 	case rotChanged:
 		var b protocol.Buffer
@@ -533,7 +560,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Byte(yRotB)
 		b.Byte(xRotB)
 		b.Bool(e.Grounded)
-		s.broadcastToTrackers(e, b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityRot })
+		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityRot })
 		sentRot = true
 	}
 	if sentPos {
@@ -553,7 +580,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		var b protocol.Buffer
 		b.VarInt(e.ID)
 		b.Byte(yHeadB)
-		s.broadcastToTrackers(e, b.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
+		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
 	}
 }
 
@@ -563,6 +590,12 @@ type idSet = ProtoIDs
 // broadcastToTrackers writes a mob-tracking packet to every spawned
 // play-stage session in the entity's dimension.
 func (s *Server) broadcastToTrackers(e *Entity, body []byte, id func(idSet) int32) {
+	s.forEachEntityTracker(e, func(sess *Session) {
+		_ = sess.write(id(sess.ids()), body)
+	})
+}
+
+func (s *Server) forEachEntityTracker(e *Entity, send func(*Session)) {
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != e.Dim {
@@ -575,7 +608,7 @@ func (s *Server) broadcastToTrackers(e *Entity, body []byte, id func(idSet) int3
 		// section-change eval — mob positions are live on e, so a live
 		// pairable check approximates vanilla's post-eval seenBy.
 		if s.isPlayerEntity(e.ID) || s.pairable(other, e) {
-			_ = other.write(id(other.ids()), body)
+			send(other)
 		}
 		return true
 	})

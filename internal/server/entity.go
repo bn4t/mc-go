@@ -26,6 +26,7 @@ type Entity struct {
 	Yaw, Pitch, HeadYaw float32
 	Data                int32
 	VX, VY, VZ          int16
+	minecartTrackSteps  []minecartTrackStep
 	// HangSet marks a HangingEntity placed through its item
 	// (HangingEntityItem.useOn): HangPos is the attachment block the
 	// add_entity packet ships as its position, HangDir the clicked

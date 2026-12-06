@@ -40,6 +40,10 @@ type Server struct {
 	// while an ops list exists (0 disables).
 	SpawnProtection int
 
+	// MinecartImprovements advertises the 26.2 minecart_improvements
+	// feature and publishes track steps from the current cart simulation.
+	MinecartImprovements bool
+
 	// CompressionThreshold is the minimum packet size for Java login
 	// compression. Negative values disable compression, and zero applies
 	// it to every packet after negotiation.

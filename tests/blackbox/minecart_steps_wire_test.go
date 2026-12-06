@@ -11,33 +11,84 @@ import (
 	"mc-go/internal/server"
 )
 
-func TestNativeExperimentalMinecartSteps(t *testing.T) {
+func TestExperimentalMinecartStepsWireParity(t *testing.T) {
 	const op = "MinecartProbe"
-	jar := blackboxJar(t)
-	port, ok := freePort()
-	if !ok {
-		t.Skip("loopback binds blocked in this environment")
-	}
-	addr, stop := startVanillaCfgFiles(t, jar, port, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{
 		"initial-enabled-packs": "vanilla,minecart_improvements",
 		"view-distance":         "2",
 		"simulation-distance":   "2",
-	}, map[string]string{"ops.json": opsJSONFor(op)})
-	defer stop()
-	peer := openChatTestPeer(t, addr, op)
+	}, map[string]string{"ops.json": opsJSONFor(op)}, func(s *server.Server) {
+		s.MinecartImprovements = true
+		s.ViewDistance = 2
+		s.SimulationDistance = 2
+		s.SetOpLevel(op, 4)
+	})
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, op)
+			if target.name == "vanilla" {
+				assertExperimentalMinecartSteps(t, peer)
+				return
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+			defer cancel()
+			legacy, err := conformance.OpenPlay(ctx, conformance.Config{
+				Endpoint: target.addr, Protocol: 775, Version: "26.1", Username: "LegacyCart", Timeout: 25 * time.Second,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer legacy.Close()
+			assertMinecartFeatures(t, legacy, false)
+			capturePlayCommand(t, peer, "tp LegacyCart 3.5 -60 5.5")
+			v, _ := server.NegotiateVersion(775)
+			if _, err := legacy.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == v.IDs.PlaySyncPos }); err != nil {
+				t.Fatalf("waiting for 775 viewer teleport: %v", err)
+			}
+			cartID := assertExperimentalMinecartSteps(t, peer)
+			_, err = legacy.WaitPacket(ctx, func(p conformance.Packet) bool {
+				switch p.ID {
+				case v.IDs.PlayMoveEntityPos, v.IDs.PlayMoveEntityPosRot, v.IDs.PlayEntityTeleportCB:
+					id, err := protocol.NewPacketReader(p.Data).VarInt()
+					return err == nil && id == cartID
+				default:
+					return false
+				}
+			})
+			if err != nil {
+				t.Fatalf("775 viewer did not receive ordinary movement for minecart %d: %v", cartID, err)
+			}
+		})
+	}
+}
+
+func assertMinecartFeatures(t *testing.T, peer *conformance.PlayClient, experimental bool) {
+	t.Helper()
 	var features protocol.Buffer
-	features.VarInt(2)
+	if experimental {
+		features.VarInt(2)
+	} else {
+		features.VarInt(1)
+	}
 	features.String("minecraft:vanilla")
-	features.String("minecraft:minecart_improvements")
-	var negotiated bool
+	if experimental {
+		features.String("minecraft:minecart_improvements")
+	}
 	for _, p := range peer.ConfigurationPackets() {
 		if p.ID == server.IDConfigFeatureFlags {
-			negotiated = bytes.Equal(p.Data, features.Bytes())
+			if !bytes.Equal(p.Data, features.Bytes()) {
+				t.Fatalf("feature flags %x, want %x", p.Data, features.Bytes())
+			}
+			return
 		}
 	}
-	if !negotiated {
-		t.Fatal("missing experimental minecart feature flags")
-	}
+	t.Fatal("missing Configuration Feature Flags")
+}
+
+func assertExperimentalMinecartSteps(t *testing.T, peer *conformance.PlayClient) int32 {
+	t.Helper()
+	assertMinecartFeatures(t, peer, true)
 	capturePlayCommand(t, peer, "tp @s 3.5 -60 5.5", server.IDPlaySyncPos)
 	capturePlayCommand(t, peer, "fill 2 -61 2 13 -61 2 redstone_block")
 	capturePlayCommand(t, peer, "fill 2 -60 2 13 -60 2 powered_rail[shape=east_west,powered=true]")
@@ -74,7 +125,7 @@ func TestNativeExperimentalMinecartSteps(t *testing.T) {
 			if last.Position[0] <= first.Position[0] || first.Position[2] != 2.5 || last.Position[2] != 2.5 || last.Weight <= 0 {
 				t.Fatalf("unexpected steps on the east-west rail: %+v", move.Steps)
 			}
-			return
+			return move.EntityID
 		}
 	}
 }

@@ -21699,3 +21699,9 @@ The immutable `4df849f` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server sending empty Reset Chat in Configuration `0x06`, brand and opaque-channel Custom Payload in Play `0x18`, and Delete Chat in Play `0x1f`. Delete Chat used a zero byte followed by the complete 256-byte signature or a one-based cache reference. The native cache-slot-three fixture emitted `04`.
 - **Implemented** Reset Chat before Finish in initial Configuration or an explicit reconfiguration, Custom Payload for both phases, and Delete Chat using the recipient's existing signature cache.
 - **Pinned** the native packets and mc-go exchanges in `TestClientChatAndPayloadWireParity`, including binary plugin bytes, the reconfiguration reset before Finish and continued Play admission. The reconfiguration round-trip and signed chat relay regressions passed. The 256-packet inventory now has 99 checked, 156 partial and 1 open row.
+
+## Slice — 26.2 experimental minecart track movement (2026-12-06)
+
+- **Measured** the official server advertising `minecraft:minecart_improvements` and sending Play `0x37` with the entity ID and ordered weighted steps. Each step carries absolute position and velocity as six doubles, packed yaw and pitch, and a float weight.
+- **Implemented** feature negotiation and batched track packets built from the cart simulation. The tracking interval groups moving samples for 26.2 clients. A 26.1 viewer receives the ordinary position and motion packets for the same cart.
+- **Pinned** the negotiated flags, complete step bodies and moving track sequence in `TestExperimentalMinecartStepsWireParity` on both servers, including the 26.1 viewer on mc-go. The default minecart roll and rail comparisons passed. All 256 packet rows now have direct or partial wire evidence, with 100 checked and 156 partial.

@@ -1150,6 +1150,10 @@ func (s *Server) minecartTickStep() {
 		}
 		w := s.dimWorld(e.Dim)
 		ox, oz := ep.X, ep.Z
+		var before minecartTrackStep
+		if s.MinecartImprovements {
+			before = minecartTrackState(ep)
+		}
 		if !ep.NoGravity {
 			ep.MotionY -= 0.08
 		} // Entity.applyGravity
@@ -1208,6 +1212,9 @@ func (s *Server) minecartTickStep() {
 				rp.NeedsSync = true
 				s.mobSyncFlush(rp)
 			}
+		}
+		if s.MinecartImprovements {
+			ep.recordMinecartTrackStep(before)
 		}
 		s.mobSyncFlush(ep)
 	}

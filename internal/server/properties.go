@@ -384,6 +384,16 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"enable-status", func(v string) error { s.DisableStatus = v == "false"; return nil }},
 		{"hide-online-players", func(v string) error { s.HideOnlinePlayers = v == "true"; return nil }},
 		{"bug-report-link", func(v string) error { s.bugReportLink = parseServerLink(v); return nil }},
+		{"initial-enabled-packs", func(v string) error {
+			s.MinecartImprovements = false
+			for _, pack := range strings.Split(v, ",") {
+				if strings.TrimSpace(pack) == "minecart_improvements" {
+					s.MinecartImprovements = true
+					break
+				}
+			}
+			return nil
+		}},
 		{"resource-pack", func(v string) error { s.resourcePack.url = v; return nil }},
 		{"resource-pack-id", func(v string) error { s.resourcePack.id = v; return nil }},
 		{"resource-pack-sha1", func(v string) error { s.resourcePack.sha1 = v; return nil }},

@@ -115,9 +115,17 @@ func (s *Server) sendFeatureFlags(sess *Session) error {
 	if err != nil {
 		return err
 	}
-	b.VarInt(int32(len(profile.config.featureFlags)))
+	minecarts := s.MinecartImprovements && sess.ver.Protocol == ProtocolVersion
+	count := len(profile.config.featureFlags)
+	if minecarts {
+		count++
+	}
+	b.VarInt(int32(count))
 	for _, flag := range profile.config.featureFlags {
 		b.String(flag)
+	}
+	if minecarts {
+		b.String("minecraft:minecart_improvements")
 	}
 	return sess.write(sess.ids().ConfigFeatureFlags, b.Bytes())
 }
