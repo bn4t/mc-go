@@ -21024,3 +21024,11 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestKnownLoginPacketStateParity` checks the early and post-success states, payload bounds, disconnect reasons, and closure on an encrypted online connection. The Encryption Request and malformed login regressions also passed.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 wire evidence inventory and Configuration catalog (2026-12-06)
+
+- **Measured:** Reviewed the 256 official packet IDs and linked the scoped assertions from existing wire tests. A fresh comparison of stock Configuration sessions found matching default enabled features, ordered registry values, and tag membership between the official server and mc-go. The comparison covered both an empty Known Packs reply and selection of the advertised core pack.
+- **Implemented:** Record a payload evidence row for every packet. The initial review found 55 rows with direct checks, 45 with partial evidence, and 156 open rows. Add a differential catalog fixture that parses entire registry entries and tag lists, checks the inline-NBT condition, and validates the ordering through Finish Configuration.
+- **Pinned:** `TestProtocol776WireInventory` checks each row against the official inventory and checks the referenced test declarations. `TestConfigurationCatalogWireParity` compares feature flags, every entry and inline NBT, and every tag identifier and numeric member in the stock fixture. The preceding login changes also passed the full default Go suite.
+
+Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`) and the checked-in packet report and [wire inventory](internal/server/testdata/protocol776-wire-inventory.tsv).

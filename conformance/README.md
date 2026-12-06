@@ -16,6 +16,13 @@ the official protocol 776 report. The admitted profile has a route for each of
 the 69 serverbound Play packets. The scenarios below describe which wire
 payloads and exchanges the portable runner exercises.
 
+The [776 wire inventory](../internal/server/testdata/protocol776-wire-inventory.tsv)
+lists every packet with its payload evidence and the scope of the assertion.
+`checked` records a direct check of the listed body or exchange. `partial`
+records narrower evidence, such as an unsolicited-packet rejection.
+`open` tracks packets awaiting an evidence review or fixture. The inventory
+test checks the official packet list and the referenced test declarations.
+
 ```sh
 go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565
 go run ./cmd/mc-conformance -config conformance/endpoint.example.json -output report.json

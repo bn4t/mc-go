@@ -1,0 +1,257 @@
+state	direction	packet	id	coverage	evidence	scope
+handshake	serverbound	minecraft:intention	0x00	checked	tests/blackbox/robustness_test.go#TestHandshakeBodyParity,tests/blackbox/status_login_test.go#TestTransferHandshakeParity	Login, status and transfer intentions, malformed state and body
+status	serverbound	minecraft:status_request	0x00	checked	tests/blackbox/status_login_test.go#TestStatusRequestSequenceParity	Empty request and repeat or wrong-length closure
+status	serverbound	minecraft:ping_request	0x01	checked	tests/blackbox/status_login_test.go#TestPingEchoParity,tests/blackbox/status_login_test.go#TestStatusRequestSequenceParity	Eight-byte echo input and status sequencing
+status	clientbound	minecraft:status_response	0x00	checked	tests/blackbox/status_login_test.go#TestStatusParity,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity	Status JSON schema, version and secure-chat field
+status	clientbound	minecraft:pong_response	0x01	checked	tests/blackbox/status_login_test.go#TestPingEchoParity	Eight-byte echo on the status connection
+login	serverbound	minecraft:hello	0x00	checked	tests/blackbox/login_malformed_wire_test.go#TestMalformedEncryptedLoginParity,tests/blackbox/status_login_test.go#TestLoginSuccessUUIDParity	Name and UUID body, printable-name gate and decode failures
+login	serverbound	minecraft:key	0x01	checked	internal/server/login_online_test.go#TestOnlineModeLogin,tests/blackbox/login_malformed_wire_test.go#TestMalformedEncryptedLoginParity	Encrypted secret and challenge with stream transition and malformed-body controls
+login	serverbound	minecraft:custom_query_answer	0x02	partial	tests/blackbox/login_packet_state_wire_test.go#TestKnownLoginPacketStateParity	Unsolicited transaction and payload bound, initiated exchange pending
+login	serverbound	minecraft:login_acknowledged	0x03	checked	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/status_login_test.go#TestLoginAcknowledgedBodyParity,tests/blackbox/login_packet_state_wire_test.go#TestKnownLoginPacketStateParity	Empty acknowledgement enters Configuration, wrong state or body closes
+login	serverbound	minecraft:cookie_response	0x04	partial	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity	Unsolicited response and rejection, initiated exchange pending
+login	clientbound	minecraft:login_disconnect	0x00	checked	tests/blackbox/online_profile_login_wire_test.go#TestOnlineProfileLoginOutcomesParity,tests/blackbox/login_malformed_wire_test.go#TestMalformedEncryptedLoginParity	Plain and encrypted reason components, ordering and closure
+login	clientbound	minecraft:hello	0x01	checked	tests/blackbox/encryption_test.go#TestEncryptionHelloParity,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity	Server ID, public key, challenge and authentication flag
+login	clientbound	minecraft:login_finished	0x02	checked	tests/blackbox/status_login_test.go#TestLoginSuccessUUIDParity,internal/server/login_online_test.go#TestOnlineModeLogin,conformance/conformance_test.go#TestCapturedVanillaProfileBodies	Offline and authenticated profile properties and the 776 tail
+login	clientbound	minecraft:login_compression	0x03	checked	internal/server/login_online_test.go#TestOnlineModeLogin,conformance/conformance_test.go#TestTCPProfileAndTranscripts	Threshold negotiation and encrypted compressed login
+login	clientbound	minecraft:custom_query	0x04	open		Server-initiated plugin transaction needs a fixture
+login	clientbound	minecraft:cookie_request	0x05	open		Server-initiated login cookie request needs a fixture
+configuration	serverbound	minecraft:client_information	0x00	checked	tests/blackbox/client_information_wire_test.go#TestConfigurationClientInformationParity,tests/blackbox/status_login_test.go#TestLateConfigurationClientInformationParity	Payload fields, bounds and late settings
+configuration	serverbound	minecraft:cookie_response	0x01	partial	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity	Unsolicited and post-Finish rejection, initiated exchange pending
+configuration	serverbound	minecraft:custom_payload	0x02	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Brand and unknown-channel layouts, size limits and state sequencing
+configuration	serverbound	minecraft:finish_configuration	0x03	checked	tests/blackbox/robustness_test.go#TestFinishConfigurationAcknowledgedBodyParity,tests/blackbox/configuration_task_wire_test.go#TestConfigurationEarlyFinishParity	Empty acknowledgement, early and malformed acknowledgement behavior
+configuration	serverbound	minecraft:keep_alive	0x04	checked	tests/blackbox/keepalive_wire_test.go#TestConfigurationKeepAliveParity,tests/blackbox/configuration_keepalive_wire_test.go#TestFinishConfigurationKeepAliveParity	Long echo, incorrect or replayed challenges and post-Finish ordering
+configuration	serverbound	minecraft:pong	0x05	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Four-byte reply, invalid body length and post-Finish handling
+configuration	serverbound	minecraft:resource_pack	0x06	checked	tests/blackbox/configuration_resource_pack_test.go#TestConfigurationResourcePackParity,tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack UUID, status replies and required-pack transition
+configuration	serverbound	minecraft:select_known_packs	0x07	checked	tests/blackbox/knownpacks_test.go#TestKnownPacksParity,tests/blackbox/registry_known_packs_test.go#TestKnownPacksStringLimitParity	Known-pack entries, Java string bounds and selection exchange
+configuration	serverbound	minecraft:custom_click_action	0x08	checked	tests/blackbox/custom_click_wire_test.go#TestCustomClickActionParity	Identifier, length-prefixed optional NBT and size or depth limits
+configuration	serverbound	minecraft:accept_code_of_conduct	0x09	checked	tests/blackbox/configuration_conduct_test.go#TestConfigurationCodeOfConductParity,tests/blackbox/configuration_task_wire_test.go#TestConfigurationTaskRejectionParity	Empty acknowledgement in the conduct task and rejection outside the task
+configuration	clientbound	minecraft:cookie_request	0x00	open		Server-initiated Configuration cookie request needs a fixture
+configuration	clientbound	minecraft:custom_payload	0x01	checked	tests/blackbox/knownpacks_test.go#TestConfigurationPacketShapesParity	Brand channel and brand string with no trailing body
+configuration	clientbound	minecraft:disconnect	0x02	checked	tests/blackbox/knownpacks_test.go#TestConfigurationPacketShapesParity,tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	NBT reason and closure in negotiation failures
+configuration	clientbound	minecraft:finish_configuration	0x03	checked	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Finish Configuration and initial or repeated Play transition
+configuration	clientbound	minecraft:keep_alive	0x04	checked	tests/blackbox/keepalive_wire_test.go#TestConfigurationKeepAliveParity,tests/blackbox/configuration_keepalive_wire_test.go#TestFinishConfigurationKeepAliveParity	Eight-byte challenge and echo before and after Finish
+configuration	clientbound	minecraft:ping	0x05	open		Outbound Configuration ping needs a server fixture
+configuration	clientbound	minecraft:reset_chat	0x06	open		Outbound reset and active chat session transition need a fixture
+configuration	clientbound	minecraft:registry_data	0x07	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/registry_known_packs_test.go#TestRegistryKnownPackCustomEntryParity	Default catalog order, every inline entry NBT and matching core omissions, plus selected custom entries
+configuration	clientbound	minecraft:resource_pack_pop	0x08	open		Pack removal during Configuration needs a fixture
+configuration	clientbound	minecraft:resource_pack_push	0x09	checked	tests/blackbox/configuration_resource_pack_test.go#TestConfigurationResourcePackParity	Pack ID, URL, hash, required flag, prompt and response
+configuration	clientbound	minecraft:store_cookie	0x0a	open		Outbound cookie storage needs a Configuration fixture
+configuration	clientbound	minecraft:transfer	0x0b	open		Outbound Configuration transfer needs a fixture
+configuration	clientbound	minecraft:update_enabled_features	0x0c	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity,tests/blackbox/configuration_server_links_test.go#TestConfigurationServerLinksParity	Default enabled flags and order before Known Packs
+configuration	clientbound	minecraft:update_tags	0x0d	checked	tests/blackbox/configuration_catalog_wire_test.go#TestConfigurationCatalogWireParity	Default tag registry names, tag identifiers and ordered numeric members in both known-pack paths
+configuration	clientbound	minecraft:select_known_packs	0x0e	checked	tests/blackbox/knownpacks_test.go#TestKnownPacksParity,tests/blackbox/registry_known_packs_test.go#TestKnownPacksStringLimitParity	Advertised pack names, versions and client selection
+configuration	clientbound	minecraft:custom_report_details	0x0f	open		Outbound report details need a Configuration fixture
+configuration	clientbound	minecraft:server_links	0x10	checked	tests/blackbox/configuration_server_links_test.go#TestConfigurationServerLinksParity	Built-in and custom link labels, URLs and join ordering
+configuration	clientbound	minecraft:clear_dialog	0x11	open		Outbound dialog clearing needs a Configuration fixture
+configuration	clientbound	minecraft:show_dialog	0x12	open		Outbound prompt needs a Configuration fixture
+configuration	clientbound	minecraft:code_of_conduct	0x13	checked	tests/blackbox/configuration_conduct_test.go#TestConfigurationCodeOfConductParity	Language-dependent text and acceptance gate
+play	serverbound	minecraft:accept_teleportation	0x00	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Teleport acknowledgement in movement flows, malformed acknowledgement pending
+play	serverbound	minecraft:attack	0x01	open		
+play	serverbound	minecraft:block_entity_tag_query	0x02	open		
+play	serverbound	minecraft:bundle_item_selected	0x03	open		
+play	serverbound	minecraft:change_difficulty	0x04	open		
+play	serverbound	minecraft:change_game_mode	0x05	open		
+play	serverbound	minecraft:chat_ack	0x06	checked	tests/blackbox/chat_message_wire_test.go#TestChatAcknowledgementParity,tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity	Offsets, checksum and signature windows
+play	serverbound	minecraft:chat_command	0x07	checked	tests/blackbox/chat_command_wire_test.go#TestUnsignedChatCommandWireParity,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity	Java string body, signed-argument gating and invalid payloads
+play	serverbound	minecraft:chat_command_signed	0x08	checked	tests/blackbox/signed_chat_command_wire_test.go#TestSignedChatCommandWireParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/signed_team_chat_wire_test.go#TestSignedTeamMessageAndAnnouncementParity,tests/blackbox/unsigned_signable_command_wire_test.go#TestNestedCommandSignatureBoundaryParity	Signature lists and acknowledgements, representative direct arguments and nested boundary
+play	serverbound	minecraft:chat	0x09	checked	tests/blackbox/chat_message_wire_test.go#TestChatMessageWireParity,tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity	Bounded text, signature body, acknowledgement and relay
+play	serverbound	minecraft:chat_session_update	0x0a	checked	tests/blackbox/chat_session_wire_test.go#TestChatSessionUpdateFramingParity,tests/blackbox/trusted_chat_session_wire_test.go#TestTrustedChatSessionParity	Profile certificate body, trust and renewal errors
+play	serverbound	minecraft:chunk_batch_received	0x0b	partial	tests/blackbox/chunkthrottle_test.go#TestChunkThrottleParity,tests/blackbox/chunkthrottle_test.go#TestChunkThrottleStaysBlocked	Batch feedback and throttle, broader input cases pending
+play	serverbound	minecraft:client_command	0x0c	partial	tests/blackbox/serverbound_test.go#TestGameRulesParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Game-rule table request and respawn, other actions pending
+play	serverbound	minecraft:client_tick_end	0x0d	partial	tests/blackbox/client_tick_end_test.go#TestClientTickEndMovementParity,tests/blackbox/client_tick_end_vehicle_test.go#TestClientTickEndVehicleSpearParity	Client movement and vehicle timing controlled by tick-end frames
+play	serverbound	minecraft:client_information	0x0e	partial	tests/blackbox/client_information_wire_test.go#TestClientInformationPhaseRejectionParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Malformed Play settings and visibility changes
+play	serverbound	minecraft:command_suggestion	0x0f	partial	tests/blackbox/serverbound_test.go#TestCommandSuggestionsShape	Transaction and basic command completion exchange
+play	serverbound	minecraft:configuration_acknowledged	0x10	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Reconfiguration transition acknowledgement and malformed variant
+play	serverbound	minecraft:container_button_click	0x11	open		
+play	serverbound	minecraft:container_click	0x12	open		
+play	serverbound	minecraft:container_close	0x13	open		
+play	serverbound	minecraft:container_slot_state_changed	0x14	open		
+play	serverbound	minecraft:cookie_response	0x15	partial	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity	Unsolicited responses and body validation, initiated exchange pending
+play	serverbound	minecraft:custom_payload	0x16	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Brand and unknown-channel layouts and bounds
+play	serverbound	minecraft:debug_subscription_request	0x17	open		
+play	serverbound	minecraft:edit_book	0x18	open		
+play	serverbound	minecraft:entity_tag_query	0x19	checked	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Entity ID, transaction, permission and selected returned entity state
+play	serverbound	minecraft:interact	0x1a	open		
+play	serverbound	minecraft:jigsaw_generate	0x1b	open		
+play	serverbound	minecraft:keep_alive	0x1c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveReplyBodyParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Eight-byte echo, malformed and mismatched challenges
+play	serverbound	minecraft:lock_difficulty	0x1d	open		
+play	serverbound	minecraft:move_player_pos	0x1e	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Representative position updates and admitted movement
+play	serverbound	minecraft:move_player_pos_rot	0x1f	partial	tests/blackbox/robustness_test.go#TestMovementParity	Legal position and rotation frame accepted by both servers
+play	serverbound	minecraft:move_player_rot	0x20	open		
+play	serverbound	minecraft:move_player_status_only	0x21	open		
+play	serverbound	minecraft:move_vehicle	0x22	partial	tests/blackbox/vehicle_numeric_test.go#TestMoveVehicleNumericParity	Representative vehicle movement, coordinates and numeric rejection
+play	serverbound	minecraft:paddle_boat	0x23	open		
+play	serverbound	minecraft:pick_item_from_block	0x24	open		
+play	serverbound	minecraft:pick_item_from_entity	0x25	open		
+play	serverbound	minecraft:ping_request	0x26	checked	tests/blackbox/serverbound_test.go#TestPlayPingRequestBodyParity	Ping body and length rejection
+play	serverbound	minecraft:place_recipe	0x27	open		
+play	serverbound	minecraft:player_abilities	0x28	open		
+play	serverbound	minecraft:player_action	0x29	open		
+play	serverbound	minecraft:player_command	0x2a	open		
+play	serverbound	minecraft:player_input	0x2b	open		
+play	serverbound	minecraft:player_loaded	0x2c	open		
+play	serverbound	minecraft:pong	0x2d	checked	tests/blackbox/common_packet_wire_test.go#TestCustomPayloadAndPongParity	Four-byte response and invalid lengths
+play	serverbound	minecraft:recipe_book_change_settings	0x2e	open		
+play	serverbound	minecraft:recipe_book_seen_recipe	0x2f	open		
+play	serverbound	minecraft:rename_item	0x30	open		
+play	serverbound	minecraft:resource_pack	0x31	partial	tests/blackbox/configuration_resource_pack_test.go#TestUnsolicitedResourcePackResponseParity,tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Unsolicited and after-transition responses
+play	serverbound	minecraft:seen_advancements	0x32	open		
+play	serverbound	minecraft:select_trade	0x33	open		
+play	serverbound	minecraft:set_beacon	0x34	open		
+play	serverbound	minecraft:set_carried_item	0x35	open		
+play	serverbound	minecraft:set_command_block	0x36	open		
+play	serverbound	minecraft:set_command_minecart	0x37	open		
+play	serverbound	minecraft:set_creative_mode_slot	0x38	open		
+play	serverbound	minecraft:set_game_rule	0x39	open		
+play	serverbound	minecraft:set_jigsaw_block	0x3a	open		
+play	serverbound	minecraft:set_structure_block	0x3b	open		
+play	serverbound	minecraft:set_test_block	0x3c	open		
+play	serverbound	minecraft:sign_update	0x3d	partial	tests/blackbox/survival_packets_test.go#TestSignEditorPackets,tests/blackbox/signlock_test.go#TestSignEditorLockParity	Sign editor update and edit ownership
+play	serverbound	minecraft:spectator_action	0x3e	open		
+play	serverbound	minecraft:swing	0x3f	open		
+play	serverbound	minecraft:teleport_to_entity	0x40	partial	tests/blackbox/spectator_teleport_test.go#TestSpectatorTeleportEntityParity	Spectator teleport and target restrictions
+play	serverbound	minecraft:test_instance_block_action	0x41	open		
+play	serverbound	minecraft:use_item_on	0x42	open		
+play	serverbound	minecraft:use_item	0x43	open		
+play	serverbound	minecraft:custom_click_action	0x44	checked	tests/blackbox/custom_click_wire_test.go#TestCustomClickActionParity	Identifier, length-prefixed optional NBT and size or depth limits
+play	clientbound	minecraft:bundle_delimiter	0x00	checked	tests/blackbox/bundle_test.go#TestPairingBundleParity	Entity pairing bundle boundaries and enclosed packet sequence
+play	clientbound	minecraft:add_entity	0x01	partial	tests/blackbox/bundle_test.go#TestPairingBundleParity,tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Pairing sequence and representative spawn identities
+play	clientbound	minecraft:animate	0x02	open		
+play	clientbound	minecraft:award_stats	0x03	open		
+play	clientbound	minecraft:block_changed_ack	0x04	open		
+play	clientbound	minecraft:block_destruction	0x05	open		
+play	clientbound	minecraft:block_entity_data	0x06	partial	tests/blackbox/generated_be_test.go#TestGeneratedBlockEntityWireParity,tests/blackbox/structureblock_refresh_test.go#TestStructureTemplateBlockEntityRefreshParity	Selected block-entity update payloads
+play	clientbound	minecraft:block_event	0x07	open		
+play	clientbound	minecraft:block_update	0x08	open		
+play	clientbound	minecraft:boss_event	0x09	open		
+play	clientbound	minecraft:change_difficulty	0x0a	open		
+play	clientbound	minecraft:chunk_batch_finished	0x0b	checked	tests/blackbox/chunkorder_test.go#TestChunkOpeningBatchParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Chunk counts and opening batch
+play	clientbound	minecraft:chunk_batch_start	0x0c	partial	tests/blackbox/chunkorder_test.go#TestChunkOpeningBatchParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Opening batch and portable chunk sequencing
+play	clientbound	minecraft:chunks_biomes	0x0d	open		
+play	clientbound	minecraft:clear_titles	0x0e	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
+play	clientbound	minecraft:command_suggestions	0x0f	open		
+play	clientbound	minecraft:commands	0x10	partial	tests/blackbox/signed_chat_command_wire_test.go#TestSignedEmoteRelayParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/signed_team_chat_wire_test.go#TestSignedTeamMessageAndAnnouncementParity	Signed chat command nodes and permission visibility, full Brigadier tree pending
+play	clientbound	minecraft:container_close	0x11	open		
+play	clientbound	minecraft:container_set_content	0x12	open		
+play	clientbound	minecraft:container_set_data	0x13	open		
+play	clientbound	minecraft:container_set_slot	0x14	open		
+play	clientbound	minecraft:cookie_request	0x15	open		
+play	clientbound	minecraft:cooldown	0x16	open		
+play	clientbound	minecraft:custom_chat_completions	0x17	open		
+play	clientbound	minecraft:custom_payload	0x18	open		
+play	clientbound	minecraft:damage_event	0x19	partial	tests/blackbox/survival_packets_test.go#TestDamageEventPackets,tests/blackbox/survival_packets_test.go#TestVoidDamagePackets	Selected attack and void payloads
+play	clientbound	minecraft:debug/block_value	0x1a	open		
+play	clientbound	minecraft:debug/chunk_value	0x1b	open		
+play	clientbound	minecraft:debug/entity_value	0x1c	open		
+play	clientbound	minecraft:debug/event	0x1d	open		
+play	clientbound	minecraft:debug_sample	0x1e	open		
+play	clientbound	minecraft:delete_chat	0x1f	open		
+play	clientbound	minecraft:disconnect	0x20	checked	tests/blackbox/cookie_response_test.go#TestUnsolicitedCookieResponseParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	NBT reason and closure
+play	clientbound	minecraft:disguised_chat	0x21	checked	tests/blackbox/chatcommand_test.go#TestMsgCommandParity,tests/blackbox/unsigned_signable_command_wire_test.go#TestNestedCommandSignatureBoundaryParity	Chat types, names and ordinary command decoration
+play	clientbound	minecraft:entity_event	0x22	open		
+play	clientbound	minecraft:entity_position_sync	0x23	open		
+play	clientbound	minecraft:explode	0x24	open		
+play	clientbound	minecraft:forget_level_chunk	0x25	partial	tests/blackbox/chunkwindow_test.go#TestChunkWindowParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyForgetChunkOnFarMove	Movement window deltas and unloaded columns
+play	clientbound	minecraft:game_event	0x26	open		
+play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbound_test.go#TestGameRulesParity	Default rule name and value table over the operator packet
+play	clientbound	minecraft:game_test_highlight_pos	0x28	open		
+play	clientbound	minecraft:mount_screen_open	0x29	open		
+play	clientbound	minecraft:hurt_animation	0x2a	open		
+play	clientbound	minecraft:initialize_border	0x2b	open		
+play	clientbound	minecraft:keep_alive	0x2c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAlivePendingTimeoutParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Challenge framing, deadline and connection outcome
+play	clientbound	minecraft:level_chunk_with_light	0x2d	partial	tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla,tests/blackbox/chunkbe_test.go#TestChunkPacketBlockEntityParity,conformance/chunk_test.go#TestDecodeOfficialChunksAndNegativeControls	Window, packed palettes, light masks and selected block-entity payloads
+play	clientbound	minecraft:level_event	0x2e	open		
+play	clientbound	minecraft:level_particles	0x2f	open		
+play	clientbound	minecraft:light_update	0x30	partial	tests/blackbox/light_test.go#TestBlockChangeSendsLightUpdate,tests/blackbox/live_window_preparation_test.go#TestLiveWindowObserverProgressAndCanonicalLight	Representative updated chunk light masks and live observer delivery
+play	clientbound	minecraft:login	0x31	checked	tests/blackbox/joinburst_test.go#TestJoinGameFields,tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,conformance/conformance_test.go#TestCapturedVanillaProfileBodies	Dimension and mode fields, secure and online flags, complete body decoder
+play	clientbound	minecraft:low_disk_space_warning	0x32	open		
+play	clientbound	minecraft:map_item_data	0x33	open		
+play	clientbound	minecraft:merchant_offers	0x34	open		
+play	clientbound	minecraft:move_entity_pos	0x35	open		
+play	clientbound	minecraft:move_entity_pos_rot	0x36	open		
+play	clientbound	minecraft:move_minecart_along_track	0x37	open		
+play	clientbound	minecraft:move_entity_rot	0x38	open		
+play	clientbound	minecraft:move_vehicle	0x39	open		
+play	clientbound	minecraft:open_book	0x3a	open		
+play	clientbound	minecraft:open_screen	0x3b	open		
+play	clientbound	minecraft:open_sign_editor	0x3c	partial	tests/blackbox/signlock_test.go#TestSignEditorLockParity,tests/blackbox/survival_packets_test.go#TestSignEditorPackets	Sign position and opening or locking behavior
+play	clientbound	minecraft:ping	0x3d	open		
+play	clientbound	minecraft:pong_response	0x3e	checked	tests/blackbox/serverbound_test.go#TestPlayPingParity	Echo of the Play ping payload
+play	clientbound	minecraft:place_ghost_recipe	0x3f	open		
+play	clientbound	minecraft:player_abilities	0x40	open		
+play	clientbound	minecraft:player_chat	0x41	checked	tests/blackbox/signed_player_chat_wire_test.go#TestSignedPlayerChatRelayParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Signed and unsigned relay, chat decorations, cache references and recipient visibility
+play	clientbound	minecraft:player_combat_end	0x42	open		
+play	clientbound	minecraft:player_combat_enter	0x43	open		
+play	clientbound	minecraft:player_combat_kill	0x44	open		
+play	clientbound	minecraft:player_info_remove	0x45	open		
+play	clientbound	minecraft:player_info_update	0x46	partial	tests/blackbox/trusted_chat_session_wire_test.go#TestTrustedChatSessionParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveLatencySmoothingParity	Initialize Chat, player info membership and latency action, other action bodies pending
+play	clientbound	minecraft:player_look_at	0x47	open		
+play	clientbound	minecraft:player_position	0x48	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla	Representative position and teleport exchanges
+play	clientbound	minecraft:player_rotation	0x49	open		
+play	clientbound	minecraft:recipe_book_add	0x4a	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book body
+play	clientbound	minecraft:recipe_book_remove	0x4b	open		
+play	clientbound	minecraft:recipe_book_settings	0x4c	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe book settings body
+play	clientbound	minecraft:remove_entities	0x4d	open		
+play	clientbound	minecraft:remove_mob_effect	0x4e	open		
+play	clientbound	minecraft:reset_score	0x4f	open		
+play	clientbound	minecraft:resource_pack_pop	0x50	open		
+play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/configuration_resource_pack_test.go#TestRequiredResourcePackDeclinePhaseParity	Pack offered at the Configuration to Play boundary
+play	clientbound	minecraft:respawn	0x52	partial	tests/blackbox/dimension_test.go#TestDimensionRespawnParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Dimension change and death respawn variants
+play	clientbound	minecraft:rotate_head	0x53	open		
+play	clientbound	minecraft:section_blocks_update	0x54	open		
+play	clientbound	minecraft:select_advancements_tab	0x55	open		
+play	clientbound	minecraft:server_data	0x56	open		
+play	clientbound	minecraft:set_action_bar_text	0x57	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
+play	clientbound	minecraft:set_border_center	0x58	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_border_lerp_size	0x59	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_border_size	0x5a	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_border_warning_delay	0x5b	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_border_warning_distance	0x5c	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
+play	clientbound	minecraft:set_camera	0x5d	open		
+play	clientbound	minecraft:set_chunk_cache_center	0x5e	open		
+play	clientbound	minecraft:set_chunk_cache_radius	0x5f	open		
+play	clientbound	minecraft:set_cursor_item	0x60	open		
+play	clientbound	minecraft:set_default_spawn_position	0x61	open		
+play	clientbound	minecraft:set_display_objective	0x62	open		
+play	clientbound	minecraft:set_entity_data	0x63	open		
+play	clientbound	minecraft:set_entity_link	0x64	open		
+play	clientbound	minecraft:set_entity_motion	0x65	open		
+play	clientbound	minecraft:set_equipment	0x66	open		
+play	clientbound	minecraft:set_experience	0x67	open		
+play	clientbound	minecraft:set_health	0x68	open		
+play	clientbound	minecraft:set_held_slot	0x69	open		
+play	clientbound	minecraft:set_objective	0x6a	open		
+play	clientbound	minecraft:set_passengers	0x6b	open		
+play	clientbound	minecraft:set_player_inventory	0x6c	open		
+play	clientbound	minecraft:set_player_team	0x6d	checked	tests/blackbox/team_command_test.go#TestTeamCommandParity	Team create, update, remove and member bodies
+play	clientbound	minecraft:set_score	0x6e	open		
+play	clientbound	minecraft:set_simulation_distance	0x6f	open		
+play	clientbound	minecraft:set_subtitle_text	0x70	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
+play	clientbound	minecraft:set_time	0x71	open		
+play	clientbound	minecraft:set_title_text	0x72	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
+play	clientbound	minecraft:set_titles_animation	0x73	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
+play	clientbound	minecraft:sound_entity	0x74	open		
+play	clientbound	minecraft:sound	0x75	open		
+play	clientbound	minecraft:start_configuration	0x76	checked	tests/blackbox/reconfiguration_wire_test.go#TestServerReconfigurationRoundTripParity	Empty transition packet and same-connection round trip
+play	clientbound	minecraft:stop_sound	0x77	open		
+play	clientbound	minecraft:store_cookie	0x78	open		
+play	clientbound	minecraft:system_chat	0x79	partial	tests/blackbox/secure_profile_wire_test.go#TestSecureProfileWireParity,tests/blackbox/chat_visibility_test.go#TestPlayerChatVisibilityParity	Error components and overlay framing, representative command replies
+play	clientbound	minecraft:tab_list	0x7a	open		
+play	clientbound	minecraft:tag_query	0x7b	partial	tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Transaction, null result and selected entity NBT, block query pending
+play	clientbound	minecraft:take_item_entity	0x7c	open		
+play	clientbound	minecraft:teleport_entity	0x7d	open		
+play	clientbound	minecraft:test_instance_block_status	0x7e	open		
+play	clientbound	minecraft:ticking_state	0x7f	open		
+play	clientbound	minecraft:ticking_step	0x80	open		
+play	clientbound	minecraft:transfer	0x81	open		
+play	clientbound	minecraft:update_advancements	0x82	open		
+play	clientbound	minecraft:update_attributes	0x83	partial	tests/blackbox/spawnstate_test.go#TestRejoinAttributesParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Join attribute shape and rejoin modifiers
+play	clientbound	minecraft:update_mob_effect	0x84	open		
+play	clientbound	minecraft:update_recipes	0x85	partial	tests/blackbox/recipeburst_test.go#TestRecipeBurstParity	Fresh join recipe body with normalized unordered sets
+play	clientbound	minecraft:update_tags	0x86	open		
+play	clientbound	minecraft:projectile_power	0x87	open		
+play	clientbound	minecraft:custom_report_details	0x88	open		
+play	clientbound	minecraft:server_links	0x89	open		
+play	clientbound	minecraft:waypoint	0x8a	open		
+play	clientbound	minecraft:clear_dialog	0x8b	open		
+play	clientbound	minecraft:show_dialog	0x8c	open		
