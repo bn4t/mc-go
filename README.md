@@ -582,6 +582,9 @@ updates the list when a raid starts or ends.
 Server embeddings can update the live chunk and simulation distances with
 `SetViewDistance` and `SetSimulationDistance`. Connected 26.2 clients receive
 distance updates, and joining clients receive the current values in Join Game.
+During `/tick freeze`, chunk streaming continues within the client's
+acknowledgement credits. Periodic world-age sync follows server ticks and
+reports a constant world age while frozen.
 On protocol 776, mc-go validates Play Chat Message framing and limits
 the message to 256 UTF-16 code units. Slash-prefixed Chat Message text is
 relayed as chat. The unsigned Chat Command packet carries one string of up

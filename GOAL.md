@@ -21832,3 +21832,9 @@ The immutable `d1976e4` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 - **Measured** the official server advancing the clockless Set Time packet by exactly 20 world ticks at both 10 and 40 ticks per second. The previous mc-go scheduler ran every wall second and emitted different ages at both rates.
 - **Implemented** default 26.2 world-age sync on server ticks, including frozen ticks, and preserved the explicit embedding interval.
 - **Pinned** exact age deltas and constant frozen age in `TestPeriodicTimeAcrossRatesParity` on both servers. The default-rate periodic and explicit time-set packet tests also passed.
+
+## Slice — 26.2 chunk credits during a frozen game (2026-12-06)
+
+- **Measured** a single frozen-world acknowledgement producing ten one-column batches on the official 26.2 server. The previous mc-go scheduler sent the first batch and kept the other nine pending until the game tick resumed.
+- **Implemented** spending outstanding 26.2 chunk credits on connection ticks during a freeze.
+- **Pinned** exact opening and funded batch bodies and silence after the ten credits in `TestChunkThrottleWhileFrozenParity`. Both servers passed, along with `TestChunkThrottleStaysBlocked` for a client that never acknowledges.

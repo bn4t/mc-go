@@ -733,9 +733,13 @@ func (s *Server) evalChunkPairs(sess *Session, keys [][2]int) {
 // acknowledges once and goes quiet gets that acknowledgement's ten
 // batches and no more.
 func (s *Server) chunkTickStep() {
+	s.tickChunkConnections(false)
+}
+
+func (s *Server) tickChunkConnections(frozen bool) {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		if sess.state.Load() != StatePlay || (frozen && sess.ver.Protocol != ProtocolVersion) {
 			return true
 		}
 		sess.sentMu.Lock()

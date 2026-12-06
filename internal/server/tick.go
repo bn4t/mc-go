@@ -806,6 +806,9 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						// broadcast every wall tick of a freeze.
 						s.lightChangesFlushStep()
 						s.blockChangesFlushStep()
+						if playerTickDue {
+							s.tickChunkConnections(true)
+						}
 						sampleWork += time.Since(workStart)
 					}
 				})
