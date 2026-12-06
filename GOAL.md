@@ -21074,3 +21074,9 @@ Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92
 - **Pinned:** `TestAwardStatisticsWireParity` compares two complete responses on each live endpoint, including the VarInt row count, the triples, the absence of trailing bytes, and the loaded client's updated counter values. The previous terrain and flight revision passed the full default Go suite and all eight portable checks.
 
 Evidence from the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+## Slice — 26.2 clientbound Play evidence review (2026-12-06)
+
+- **Measured** the scope of existing packet assertions for menus, block updates, movement, time, player status, equipment, and selected presentation packets.
+- **Implemented** links for 18 previously open clientbound rows. Record packet occurrence and ordering where the fixture checks delivery, and the specific decoded fields where the fixture checks a body.
+- **Pinned** the added evidence references and the 256-row official packet list with `TestProtocol776WireInventory`.

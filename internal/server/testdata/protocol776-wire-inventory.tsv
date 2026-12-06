@@ -118,23 +118,23 @@ play	clientbound	minecraft:bundle_delimiter	0x00	checked	tests/blackbox/bundle_t
 play	clientbound	minecraft:add_entity	0x01	partial	tests/blackbox/bundle_test.go#TestPairingBundleParity,tests/blackbox/entity_tag_query_test.go#TestEntityTagQueryParity	Pairing sequence and representative spawn identities
 play	clientbound	minecraft:animate	0x02	partial	tests/blackbox/play_control_framing_wire_test.go#TestSwingAnimationWireParity	Exact entity ID and animation byte for isolated main-hand and offhand swings
 play	clientbound	minecraft:award_stats	0x03	partial	tests/blackbox/stats_parity_test.go#TestAwardStatisticsWireParity	Complete VarInt triples, time counter order and successive updates. Event-driven rows under review
-play	clientbound	minecraft:block_changed_ack	0x04	open		
+play	clientbound	minecraft:block_changed_ack	0x04	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity,tests/blackbox/item_use_invalid_hand_test.go#TestItemUseInvalidHandParity	Use sequence acknowledgements and absence after an invalid hand
 play	clientbound	minecraft:block_destruction	0x05	open		
 play	clientbound	minecraft:block_entity_data	0x06	partial	tests/blackbox/generated_be_test.go#TestGeneratedBlockEntityWireParity,tests/blackbox/structureblock_refresh_test.go#TestStructureTemplateBlockEntityRefreshParity	Selected block-entity update payloads
 play	clientbound	minecraft:block_event	0x07	open		
-play	clientbound	minecraft:block_update	0x08	open		
+play	clientbound	minecraft:block_update	0x08	partial	tests/blackbox/blockdrop_test.go#TestBlockDropParity	Packed block position and air state after a block breaks
 play	clientbound	minecraft:boss_event	0x09	open		
 play	clientbound	minecraft:change_difficulty	0x0a	checked	tests/blackbox/difficulty_control_wire_test.go#TestDifficultyControlWireParity	Exact difficulty and lock values sent to requester and observer
 play	clientbound	minecraft:chunk_batch_finished	0x0b	checked	tests/blackbox/chunkorder_test.go#TestChunkOpeningBatchParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Chunk counts and opening batch
 play	clientbound	minecraft:chunk_batch_start	0x0c	partial	tests/blackbox/chunkorder_test.go#TestChunkOpeningBatchParity,tests/blackbox/play_chunk_window_test.go#TestPortablePlayChunkWindowVanilla	Opening batch and portable chunk sequencing
 play	clientbound	minecraft:chunks_biomes	0x0d	open		
 play	clientbound	minecraft:clear_titles	0x0e	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
-play	clientbound	minecraft:command_suggestions	0x0f	open		
+play	clientbound	minecraft:command_suggestions	0x0f	partial	tests/blackbox/serverbound_test.go#TestCommandSuggestionsShape	Suggestion range and result strings for command completion
 play	clientbound	minecraft:commands	0x10	partial	tests/blackbox/signed_chat_command_wire_test.go#TestSignedEmoteRelayParity,tests/blackbox/signed_private_chat_wire_test.go#TestSignedPrivateMessageParity,tests/blackbox/signed_team_chat_wire_test.go#TestSignedTeamMessageAndAnnouncementParity	Signed chat command nodes and permission visibility, full Brigadier tree pending
-play	clientbound	minecraft:container_close	0x11	open		
-play	clientbound	minecraft:container_set_content	0x12	open		
-play	clientbound	minecraft:container_set_data	0x13	open		
-play	clientbound	minecraft:container_set_slot	0x14	open		
+play	clientbound	minecraft:container_close	0x11	partial	tests/blackbox/advancement_pickup_menu_test.go#TestAdvancementPickupClosesMenuBeforeTickScoreParity	Forced menu closure in pickup reward packet ordering
+play	clientbound	minecraft:container_set_content	0x12	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity,tests/blackbox/mountscreen_test.go#TestMountScreenParity	Container ID, state ID, slot-list contents and mount player slot count
+play	clientbound	minecraft:container_set_data	0x13	partial	tests/blackbox/anvil_parity_test.go#TestAnvilParity	Menu property ID and value for anvil level cost
+play	clientbound	minecraft:container_set_slot	0x14	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Container ID, state ID, signed slot and stack changes in menu interactions
 play	clientbound	minecraft:cookie_request	0x15	open		
 play	clientbound	minecraft:cooldown	0x16	open		
 play	clientbound	minecraft:custom_chat_completions	0x17	open		
@@ -152,10 +152,10 @@ play	clientbound	minecraft:entity_event	0x22	open
 play	clientbound	minecraft:entity_position_sync	0x23	open		
 play	clientbound	minecraft:explode	0x24	open		
 play	clientbound	minecraft:forget_level_chunk	0x25	partial	tests/blackbox/chunkwindow_test.go#TestChunkWindowParity,tests/blackbox/mcgo_only_test.go#TestMcGoOnlyForgetChunkOnFarMove	Movement window deltas and unloaded columns
-play	clientbound	minecraft:game_event	0x26	open		
+play	clientbound	minecraft:game_event	0x26	partial	tests/blackbox/serverbound_test.go#TestChangeGameModeParity,tests/blackbox/gamemode_parity_test.go#TestGamemodeParity	Change-game-mode event code and value
 play	clientbound	minecraft:game_rule_values	0x27	checked	tests/blackbox/serverbound_test.go#TestGameRulesParity	Default rule name and value table over the operator packet
 play	clientbound	minecraft:game_test_highlight_pos	0x28	open		
-play	clientbound	minecraft:mount_screen_open	0x29	open		
+play	clientbound	minecraft:mount_screen_open	0x29	partial	tests/blackbox/mountscreen_test.go#TestMountScreenParity	Mount container ID, inventory columns and linked entity ID
 play	clientbound	minecraft:hurt_animation	0x2a	open		
 play	clientbound	minecraft:initialize_border	0x2b	open		
 play	clientbound	minecraft:keep_alive	0x2c	checked	tests/blackbox/keepalive_wire_test.go#TestPlayKeepAlivePendingTimeoutParity,tests/blackbox/keepalive_wire_test.go#TestPlayKeepAliveWrongChallengeParity	Challenge framing, deadline and connection outcome
@@ -171,9 +171,9 @@ play	clientbound	minecraft:move_entity_pos	0x35	open
 play	clientbound	minecraft:move_entity_pos_rot	0x36	open		
 play	clientbound	minecraft:move_minecart_along_track	0x37	open		
 play	clientbound	minecraft:move_entity_rot	0x38	open		
-play	clientbound	minecraft:move_vehicle	0x39	open		
+play	clientbound	minecraft:move_vehicle	0x39	partial	tests/blackbox/vehicle_test.go#TestVehicleMoveParity	Delivery of the correction packet to a vehicle driver
 play	clientbound	minecraft:open_book	0x3a	open		
-play	clientbound	minecraft:open_screen	0x3b	open		
+play	clientbound	minecraft:open_screen	0x3b	partial	tests/blackbox/container_use_parity_test.go#TestUseGateParity	Menu type and encoded title on successful use
 play	clientbound	minecraft:open_sign_editor	0x3c	partial	tests/blackbox/signlock_test.go#TestSignEditorLockParity,tests/blackbox/survival_packets_test.go#TestSignEditorPackets	Sign position and opening or locking behavior
 play	clientbound	minecraft:ping	0x3d	open		
 play	clientbound	minecraft:pong_response	0x3e	checked	tests/blackbox/serverbound_test.go#TestPlayPingParity	Echo of the Play ping payload
@@ -199,7 +199,7 @@ play	clientbound	minecraft:resource_pack_push	0x51	partial	tests/blackbox/config
 play	clientbound	minecraft:respawn	0x52	partial	tests/blackbox/dimension_test.go#TestDimensionRespawnParity,tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Dimension change and death respawn variants
 play	clientbound	minecraft:rotate_head	0x53	open		
 play	clientbound	minecraft:section_blocks_update	0x54	open		
-play	clientbound	minecraft:select_advancements_tab	0x55	open		
+play	clientbound	minecraft:select_advancements_tab	0x55	partial	tests/blackbox/advtab_test.go#TestSelectAdvancementsTabParity	Nullable identifier and selected-tab change suppression
 play	clientbound	minecraft:server_data	0x56	open		
 play	clientbound	minecraft:set_action_bar_text	0x57	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_border_center	0x58	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
@@ -208,17 +208,17 @@ play	clientbound	minecraft:set_border_size	0x5a	partial	tests/blackbox/worldbord
 play	clientbound	minecraft:set_border_warning_delay	0x5b	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
 play	clientbound	minecraft:set_border_warning_distance	0x5c	partial	tests/blackbox/worldborder_test.go#TestWorldBorderParity	World border command updates and captured packet bodies
 play	clientbound	minecraft:set_camera	0x5d	open		
-play	clientbound	minecraft:set_chunk_cache_center	0x5e	open		
+play	clientbound	minecraft:set_chunk_cache_center	0x5e	partial	tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportVanilla,tests/blackbox/live_window_preparation_test.go#TestLiveWindowMovementTeleportWire	Exact center coordinates during movement and both teleport directions
 play	clientbound	minecraft:set_chunk_cache_radius	0x5f	open		
-play	clientbound	minecraft:set_cursor_item	0x60	open		
+play	clientbound	minecraft:set_cursor_item	0x60	partial	tests/blackbox/container_click_parity_test.go#TestContainerClickParity	Cursor stack contents during container clicks
 play	clientbound	minecraft:set_default_spawn_position	0x61	open		
 play	clientbound	minecraft:set_display_objective	0x62	open		
 play	clientbound	minecraft:set_entity_data	0x63	open		
 play	clientbound	minecraft:set_entity_link	0x64	open		
 play	clientbound	minecraft:set_entity_motion	0x65	open		
-play	clientbound	minecraft:set_equipment	0x66	open		
-play	clientbound	minecraft:set_experience	0x67	open		
-play	clientbound	minecraft:set_health	0x68	open		
+play	clientbound	minecraft:set_equipment	0x66	partial	tests/blackbox/equipbody_test.go#TestEquipBodyParity	Entity ID, body equipment slot and item/count at spawn
+play	clientbound	minecraft:set_experience	0x67	partial	tests/blackbox/furnace_take_test.go#TestFurnaceOutputAwardsParity	Total experience field after furnace output pickup
+play	clientbound	minecraft:set_health	0x68	partial	tests/blackbox/survival_packets_test.go#TestSurvivalDeathRespawnPackets	Zero-health float on death and restored health after respawn
 play	clientbound	minecraft:set_held_slot	0x69	open		
 play	clientbound	minecraft:set_objective	0x6a	open		
 play	clientbound	minecraft:set_passengers	0x6b	open		
@@ -227,7 +227,7 @@ play	clientbound	minecraft:set_player_team	0x6d	checked	tests/blackbox/team_comm
 play	clientbound	minecraft:set_score	0x6e	open		
 play	clientbound	minecraft:set_simulation_distance	0x6f	open		
 play	clientbound	minecraft:set_subtitle_text	0x70	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
-play	clientbound	minecraft:set_time	0x71	open		
+play	clientbound	minecraft:set_time	0x71	partial	tests/blackbox/timesync_test.go#TestPeriodicTimeParity,tests/blackbox/timesync_test.go#TestTimeSetBroadcastParity	Periodic clockless frames and the explicit day-clock broadcast
 play	clientbound	minecraft:set_title_text	0x72	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:set_titles_animation	0x73	partial	tests/blackbox/tellraw_title_test.go#TestTellrawTitleParity	Representative title commands and their emitted packet bodies
 play	clientbound	minecraft:sound_entity	0x74	open		
