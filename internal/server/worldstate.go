@@ -412,17 +412,17 @@ func (s *Server) withinInteractRange(sess *Session, eid int32) bool {
 	return dx*dx+dy*dy+dz*dz < 36
 }
 
-// handlePlayerCommand processes Player Command (0x2A): sneak, sprint,
-// leave bed, mount, and elytra transitions. Protocol 776 validates the
-// action ordinal before dispatch.
+// handlePlayerCommand processes sprint, leave-bed, mount, and elytra
+// actions after the client's terrain is ready.
 func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
+	currentProtocol := sess.ver.Protocol == ProtocolVersion
 	r := protocol.NewPacketReader(p.Data)
 	_, err := r.VarInt() // entity id
 	var action, data int32
 	if err == nil {
 		action, err = r.VarInt()
 	}
-	if err == nil && sess.ver.Protocol == ProtocolVersion && (action < 0 || action > 6) {
+	if err == nil && currentProtocol && (action < 0 || action > 6) {
 		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundPlayerCommandPacket", 0)
 		return
 	}
@@ -432,17 +432,20 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlayerCommandPacket", err, r.Remaining()) {
 		return
 	}
+	if currentProtocol && !sess.interactionsOpen(s.TickCount()) {
+		return
+	}
 	// Vanilla 26.2's PlayerCommand actions; sneaking left the enum for
 	// the player_input packet.
 	switch action {
 	case 0: // stop sleeping
 		s.stopSleeping(sess)
-	case 1: // start sprinting
-		sess.sprinting = true
-		s.broadcastSharedFlags(sess)
-	case 2: // stop sprinting
-		sess.sprinting = false
-		s.broadcastSharedFlags(sess)
+	case 1, 2: // start or stop sprinting
+		sprinting := action == 1
+		if !currentProtocol || sess.sprinting != sprinting {
+			sess.sprinting = sprinting
+			s.broadcastSharedFlags(sess)
+		}
 	case 3: // start riding jump
 		s.vehicleStartJump(sess, data)
 	case 4: // stop riding jump — vehicle.handleStopJump is empty on

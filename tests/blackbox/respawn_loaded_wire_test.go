@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -75,6 +76,79 @@ func TestPlayerInputAfterRespawnWireParity(t *testing.T) {
 			waitPose(t, peer, peer.EntityID, 0, 5)
 			sendChatWirePacket(t, peer, server.IDPlayPlayerInputSB, []byte{0})
 			waitPose(t, peer, peer.EntityID, 5, 0)
+		})
+	}
+}
+
+func TestPlayerCommandSprintAfterRespawnWireParity(t *testing.T) {
+	const name = "LoadedSprint"
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "simulation-distance": "3"},
+		map[string]string{"ops.json": opsJSONFor(name)}, nil)
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			if err := peer.Command("kill @s"); err != nil {
+				t.Fatal(err)
+			}
+			wait := func(id int32) {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				if _, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == id }); err != nil {
+					t.Fatalf("wait for packet %#x: %v", id, err)
+				}
+			}
+			wait(server.IDPlayCombatDeath)
+			sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
+			wait(server.IDPlayRespawn)
+			wait(server.IDPlaySyncPos)
+			sprint := func(action int32) []byte {
+				var b protocol.Buffer
+				b.VarInt(peer.EntityID + 10)
+				b.VarInt(action)
+				b.VarInt(-1)
+				sendChatWirePacket(t, peer, server.IDPlayPlayerCommandSB, b.Bytes())
+				time.Sleep(250 * time.Millisecond)
+				var flags []byte
+				for _, p := range capturePlayCommand(t, peer, "version", server.IDPlayEntityMetadata) {
+					if p.ID != server.IDPlayEntityMetadata {
+						continue
+					}
+					r := protocol.NewPacketReader(p.Data)
+					id, err := r.VarInt()
+					index, indexErr := r.Byte()
+					if err != nil || indexErr != nil || id != peer.EntityID || index != 0 {
+						continue
+					}
+					serializer, serErr := r.VarInt()
+					flag, flagErr := r.Byte()
+					if serErr != nil || flagErr != nil || serializer != 0 {
+						t.Fatalf("invalid shared flags in %x", p.Data)
+					}
+					flags = append(flags, flag)
+				}
+				return flags
+			}
+			for _, b := range sprint(1) {
+				if b&0x08 != 0 {
+					t.Errorf("sprint before Player Loaded produced flags %#x", b)
+				}
+			}
+			sendChatWirePacket(t, peer, server.IDPlayPlayerLoadedSB, nil)
+			for _, tc := range []struct {
+				name   string
+				action int32
+				want   []byte
+			}{
+				{"start", 1, []byte{0x08}}, {"start replay", 1, nil},
+				{"stop", 2, []byte{0}}, {"stop replay", 2, nil},
+			} {
+				if got := sprint(tc.action); !slices.Equal(got, tc.want) {
+					t.Errorf("%s shared flags %x, want %x", tc.name, got, tc.want)
+				}
+			}
 		})
 	}
 }

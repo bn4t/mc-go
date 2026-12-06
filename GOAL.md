@@ -22279,3 +22279,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** each official-server client starting at window 1, with subsequent successful opens counting independently and wrapping after 100. The previous mc-go counter was shared across clients and kept increasing.
 - **Implemented** the protocol 776 counter per session and used it for the block, merchant, mount and vehicle menu openings.
 - **Pinned** 102 chest openings on one client, an interleaved first and second opening on another, and the matching content and close IDs in `TestContainerWindowIDsWireParity`. Container click, forced closure, and the ten-menu property comparison also passed.
+
+## Slice — Player Command admission and repeated sprint actions (2026-12-06)
+
+- **Measured** an early sprint action after Respawn leaving shared metadata unchanged until Player Loaded. After admission, start and stop each changed the sprint flag once. Repeated actions were silent, and the packet's entity ID and jump boost did not affect sprinting.
+- **Implemented** the protocol 776 terrain gate after decoding Player Command and suppressed repeated sprint flags.
+- **Pinned** the post-respawn exchange in `TestPlayerCommandSprintAfterRespawnWireParity`. The Player Input, Elytra and bunk-bed comparisons also passed. The Elytra fixture now waits for Play readiness and the first equipment command receipt before deploying.

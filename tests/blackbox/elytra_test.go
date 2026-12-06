@@ -75,6 +75,7 @@ func TestElytraParity(t *testing.T) {
 		var res []string
 		cP, prP, pwP := joinPlayBlackbox(t, addr, "P")
 		defer cP.Close()
+		awaitPlayReadyBlackbox(t, name+" elytra wearer", cP, prP, pwP)
 		sinkP := newChatSinkTP(prP, pwP)
 		defer func() {
 			if t.Failed() {
@@ -93,6 +94,7 @@ func TestElytraParity(t *testing.T) {
 		}()
 		cQ, prQ, pwQ := joinPlayBlackbox(t, addr, "Q")
 		defer cQ.Close()
+		awaitPlayReadyBlackbox(t, name+" elytra observer", cQ, prQ, pwQ)
 		sinkQ := newChatSinkTP(prQ, pwQ)
 		defer func() {
 			if t.Failed() {
@@ -168,6 +170,18 @@ func TestElytraParity(t *testing.T) {
 
 		// Equip + deploy: flag goes on.
 		sendCommand(t, pwP, "item replace entity P armor.chest with minecraft:elytra")
+		const equipped = "ELYTRA_EQUIPPED"
+		sendCommand(t, pwP, "say "+equipped)
+		ready := false
+		for deadline := time.Now().Add(10 * time.Second); !ready && time.Now().Before(deadline); {
+			ready = sawMarker(sinkP.take(), equipped)
+			if !ready {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		if !ready {
+			t.Fatalf("%s missed first elytra equipment receipt", name)
+		}
 		move(8.5, -56, 8.5, false)
 		action6()
 		if set, _ := flags(700 * time.Millisecond); set > 0 {
