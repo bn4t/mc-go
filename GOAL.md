@@ -21752,3 +21752,7 @@ The immutable `8ea6192` archive passed `go test -p 1 -count=1 -timeout 30m ./...
 
 - **Measured** the first `cd9e5df` corpus batch receiving the shearing sound on both connections while the later wool state query missed on mc-go.
 - **Pinned** the spawned item entity and its exact red-wool slot in `TestAnimalInteractParity`. The focused replay passed against the official server and mc-go, with the sound and wool captured together before either client could collect the drop.
+
+## Verification — 26.2 combat lifecycle packet bodies (2026-12-06)
+
+The official 26.2 and `cd9e5df` corpus replay passed `TestCombatLifecycleWireParity` and `TestCombatDeathWireParity`. The captures prove the empty victim-only Combat Enter body, the elapsed-tick Combat End VarInt on timeout and death, and the Combat Kill entity ID and NBT component with death messages enabled and disabled. They also prove the ordering of the three packets on a lethal hit. The inventory now marks the three combat lifecycle packets as checked.
