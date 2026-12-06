@@ -660,13 +660,11 @@ func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 // which is what lifts the interaction gate: until this packet arrives,
 // or loadedGraceTicks go by without it, the real server drops the
 // player's uses and digs, and mc-go does the same.
-//
-// The packet carries no body at all, which 26.2 enforces: a scripted
-// client that sends a byte with it is disconnected with "Packet
-// play/serverbound/minecraft:player_loaded (ServerboundPlayerLoadedPacket)
-// was larger than I expected". mc-go reads nothing from it, so both the
-// real client's empty packet and anything else are accepted.
 func (s *Server) handlePlayerLoaded(sess *Session, p protocol.Packet) {
+	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
+		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Player Loaded"))
+		return
+	}
 	sess.loaded.Store(true)
 }
 

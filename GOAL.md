@@ -20872,3 +20872,13 @@ Forward measurement for Custom Payload and Pong. During Configuration the offici
 - **Pinned:** `TestCustomPayloadAndPongParity` passed all 66 cases against the official server, covering both accepted replies and the phase-specific disconnects. Cookie Response and Play Ping regressions also passed.
 
 Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
+
+The unmodified 26.2 client sent its brand during Configuration, joined Play, displayed the replies to `/list` and `/say`, and answered keepalives. The client and portable conformance runs used compression threshold zero.
+
+## Slice — 26.2 Player Loaded and Client Tick End framing (2026-12-06)
+
+- **Measured:** The official server accepted the empty body for both packets and processed a subsequent `/list`. Adding one byte to either body caused a generic Play Disconnect.
+- **Implemented:** Require empty bodies before applying the terrain-loaded flag or the client tick boundary in protocol 776.
+- **Pinned:** `TestPlayMarkerFramingParity` passed against the official server for both outcomes on each packet. The interaction gate regression and all eight portable 776 conformance scenarios also passed.
+
+Evidence from the official 26.2 bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`).
