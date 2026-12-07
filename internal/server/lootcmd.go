@@ -323,9 +323,9 @@ func (s *Server) runLoot(player string, args []string) reply {
 		if !s.blockPosLoaded(srcDim, sender, fishPos[0], fishPos[1], fishPos[2]) {
 			return componentReply(commandError("argument.pos.unloaded"))
 		}
-		drops = append(drops, rollLootTable(table, rand.Int63())...)
+		drops = s.rollCommandLootTable(table)
 	default:
-		drops = append(drops, rollLootTable(table, rand.Int63())...)
+		drops = s.rollCommandLootTable(table)
 	}
 
 	// Target application.
@@ -443,6 +443,22 @@ func (s *Server) runLoot(player string, args []string) reply {
 	}
 	return opsEchoReply(translatable("commands.drop.success.multiple",
 		int32(len(list))))
+}
+
+// Direct loot and fish table requests carry no explicit seed. Named tables
+// can share their stream with /random when the exact evaluator supports them.
+func (s *Server) rollCommandLootTable(table string) []ItemStack {
+	lt := data.LootTables()[table]
+	if id, ok := lt["random_sequence"].(string); ok {
+		// The approximate fallback must not publish a partial exact draw.
+		trial := *s.randomSequence(id)
+		ctx := lootFillCtx{r: &trial}
+		if items, exact := ctx.roll(lt, ""); exact {
+			s.randomSequences.set(id, &trial)
+			return items
+		}
+	}
+	return rollLootTable(table, rand.Int63())
 }
 
 // lootEntities resolves an entity argument for /loot: a bare name is

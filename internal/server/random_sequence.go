@@ -25,7 +25,7 @@ func (seed randomSequenceSeed) stream(worldSeed int64, id string) *worldgen.Xoro
 	return worldgen.NewXoroshiroSequence(worldSeed^int64(seed.salt), id)
 }
 
-// Named command streams and their defaults belong to the simulation owner.
+// Named streams and their defaults belong to the simulation owner.
 type randomSequenceState struct {
 	defaults    randomSequenceSeed
 	streams     map[string]*worldgen.Xoroshiro
@@ -40,13 +40,16 @@ func (state *randomSequenceState) set(id string, rng *worldgen.Xoroshiro) {
 	state.savePresent = true
 }
 
-func (s *Server) drawRandomSequence(id string, bound int32) int32 {
-	state := &s.randomSequences
-	rng := state.streams[id]
-	if rng == nil {
-		rng = state.defaults.stream(s.WorldSeed, id)
-		state.set(id, rng)
+func (s *Server) randomSequence(id string) *worldgen.Xoroshiro {
+	if rng := s.randomSequences.streams[id]; rng != nil {
+		return rng
 	}
+	return s.randomSequences.defaults.stream(s.WorldSeed, id)
+}
+
+func (s *Server) drawRandomSequence(id string, bound int32) int32 {
+	rng := s.randomSequence(id)
+	s.randomSequences.set(id, rng)
 	return rng.NextIntN(bound)
 }
 

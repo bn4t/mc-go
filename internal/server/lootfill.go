@@ -46,7 +46,7 @@ import (
 // types report false and the caller falls back to the approximate roll.
 
 type lootFillCtx struct {
-	r *worldgen.Legacy
+	r worldgen.Random
 }
 
 // lootFillExact fills a container of size slots (occupied reports the
@@ -68,6 +68,34 @@ func lootFillExactInBiome(table string, seed int64, size int, occupied func(int)
 		return nil, false
 	}
 	ctx := &lootFillCtx{r: worldgen.NewLegacy(seed)}
+	items, ok := ctx.roll(lt, biome)
+	if !ok {
+		return nil, false
+	}
+
+	// getAvailableSlots: the empty slots, shuffled.
+	var slots []int
+	for i := 0; i < size; i++ {
+		if !occupied(i) {
+			slots = append(slots, i)
+		}
+	}
+	shuffleInts(slots, ctx.r)
+	items = ctx.shuffleAndSplit(items, len(slots))
+	out := map[int]ItemStack{}
+	for _, st := range items {
+		if len(slots) == 0 {
+			break // "Tried to over-fill a container"
+		}
+		slot := slots[len(slots)-1]
+		slots = slots[:len(slots)-1]
+		out[slot] = st
+	}
+	return out, true
+}
+
+// roll evaluates the table before any container-specific slot shuffling.
+func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool) {
 	tableFns, _ := lt["functions"].([]any)
 	var items []ItemStack
 	emit := func(st ItemStack) {
@@ -173,26 +201,7 @@ func lootFillExactInBiome(table string, seed int64, size int, occupied func(int)
 			emit(st)
 		}
 	}
-
-	// getAvailableSlots: the empty slots, shuffled.
-	var slots []int
-	for i := 0; i < size; i++ {
-		if !occupied(i) {
-			slots = append(slots, i)
-		}
-	}
-	shuffleInts(slots, ctx.r)
-	items = ctx.shuffleAndSplit(items, len(slots))
-	out := map[int]ItemStack{}
-	for _, st := range items {
-		if len(slots) == 0 {
-			break // "Tried to over-fill a container"
-		}
-		slot := slots[len(slots)-1]
-		slots = slots[:len(slots)-1]
-		out[slot] = st
-	}
-	return out, true
+	return items, true
 }
 
 // Datapack location_check with a single biome id needs no random draw.
@@ -227,14 +236,14 @@ func asList(v any) []any {
 }
 
 // shuffleInts / shuffleStacks are Util.shuffle.
-func shuffleInts(l []int, r *worldgen.Legacy) {
+func shuffleInts(l []int, r worldgen.Random) {
 	for i := len(l); i > 1; i-- {
 		j := r.NextIntN(int32(i))
 		l[i-1], l[j] = l[j], l[i-1]
 	}
 }
 
-func shuffleStacks(l []ItemStack, r *worldgen.Legacy) {
+func shuffleStacks(l []ItemStack, r worldgen.Random) {
 	for i := len(l); i > 1; i-- {
 		j := r.NextIntN(int32(i))
 		l[i-1], l[j] = l[j], l[i-1]
@@ -242,7 +251,7 @@ func shuffleStacks(l []ItemStack, r *worldgen.Legacy) {
 }
 
 // mthNextInt is Mth.nextInt(random, min, max).
-func mthNextInt(r *worldgen.Legacy, lo, hi int32) int32 {
+func mthNextInt(r worldgen.Random, lo, hi int32) int32 {
 	if lo >= hi {
 		return lo
 	}
