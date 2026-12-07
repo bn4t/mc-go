@@ -429,15 +429,24 @@ func (s *Server) runRandom(player string, args []string) reply {
 	if !roll {
 		return randomCommandResult(translatable("commands.random.sample.success", n), int(n))
 	}
-	sender := s.findSessionByName(player)
-	name := s.commandDisplayName(player)
-	if sender != nil {
-		name = playerChatComponent(sender)
-	}
-	return randomCommandResult(translatable("commands.random.roll", name,
+	s.broadcastSystemChatComponent(translatable("commands.random.roll", s.randomRollName(player),
 		nestedCompound{key: "", value: n},
 		nestedCompound{key: "", value: int32(lo)},
-		nestedCompound{key: "", value: int32(hi)}), int(n))
+		nestedCompound{key: "", value: int32(hi)}))
+	return reply{outcome: commandSucceeded, result: int(n), hasResult: true}
+}
+
+func (s *Server) randomRollName(actor string) component {
+	if source := s.commandFrame(actor); source != nil {
+		if target := source.executor; target != nil && target.sess != nil {
+			return s.teamFormattedName(target.sess)
+		}
+		return source.display
+	}
+	if sess := s.findSessionByName(actor); sess != nil {
+		return s.teamFormattedName(sess)
+	}
+	return literal(actor)
 }
 
 func parseRandomCommandRange(raw string) (lo, hi int64, ok bool) {

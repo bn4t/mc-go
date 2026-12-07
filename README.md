@@ -55,6 +55,8 @@ bossbars retain their settings and assigned players across native restarts.
 Named `/random` command sequences retain their generator state and reset
 defaults across native restarts. The 26.2 command tree includes named draws and
 resets for operators. Sequence suggestions reflect the currently registered names.
+A roll sends System Chat using the executing entity's display name and
+respects each recipient's chat visibility. Value draws reply to the source.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading

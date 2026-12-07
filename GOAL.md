@@ -590,6 +590,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and the whole modifier grammar is pinned case for case
   (`TestItemSNBTParity`). `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
+  `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
+  recipient visibility, source names and the numeric stored result.
   `TestTeamComponentCommandParity` checks styled names
   and affixes, unchanged names, and rejected syntax. Fill/clone share typed block filters; clone preserves
   measured native block-entity data, strict writes and post-hydration neighbor
@@ -31221,3 +31223,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the complete advertised Random subtrees for the two roles and 25 exact suggestion packets per endpoint in `TestRandomCommandWireParity`. The probes cover wildcard and boolean choices, prefixes, reversed and malformed ranges, double separators, and cleared names. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestRandomCommandWireParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar.
 - Native save handoffs, general and scoped suggestion tests, build, vet, login, and the wire inventory check passed. The portable 776 scenarios and dedicated 49-chunk window passed on both endpoints.
 - Ordinary and operator command-tree regressions and stock root permissions across levels 0 through 4 passed.
+
+## Slice — random roll broadcasts and source display names (2026-12-07)
+
+- **Measured** the official 26.2 System Chat body for a named roll with a gold team color and italic prefix, and for a rebound executor. The official server broadcasts the draw through System Chat even with command feedback disabled. The unchanged Go server replied only to the issuer and omitted the team styling.
+- **Implemented** public rolls through the existing System Chat broadcast with the executing source's display name. The result remains available to execute stores. Value draws use the existing private command feedback path.
+- **Pinned** the typed packet, team prefix, executing player, visibility modes and private draw control in `TestRandomRollBroadcastWireParity`. The test confirms settings with the same packet's applied skin update and observes each stream through a later tick-rate update. The rebound roll remains public while command feedback is disabled and stores the exact draw in a scoreboard. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestRandomRollBroadcastWireParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar. The named sequence save handoff and command tree and suggestion regressions passed.
+- Build, vet, command-source results, login, the protocol inventory, the miscellaneous command replay, both chat-visibility comparisons and the portable 776 scenarios passed. Named loot sequence consumers remain open.
