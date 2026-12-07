@@ -289,7 +289,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       on the wire (`TestTorchLightParity`, `TestNetherTorchLightParity`,
       `TestLightEmissionParity`, `TestSkyPropParity`); nether ambient
       light (lava-sea seeding) remains unmodeled so arrays only match
-      inside sealed regions
+      inside sealed regions.
+      `TestLeafDistanceLightParity` checks the warm leaf-distance state
+      update and a positive target-column light control on both endpoints.
+      The generated leaf-tick regression checks the same distance write
+      before the cold column's lighting is initialized.
 - [~] Fluids: water and lava flow with vanilla's levels, drop-off,
       falling columns, equal-supply ring decay, min-slope-distance
       spread gating, source-formation gamerules and wash-away loot.
@@ -31552,3 +31556,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The server build, vet, focused Go tests, wire inventory and all eight portable 776 protocol scenarios passed. The inventory still reports 150 checked and 106 partial entries.
 - `TestChunkOpeningBatchParity`, `TestChunkThrottleParity` and `TestNormalColdJoinNativeSaveHandoff` passed against the official 26.2 server. The native handoff preserved the saved position and both terrain edits through Go → official Java → Go.
 - The full `go test -timeout 12m ./...` suite passed across 63 packages on the same source snapshot. The reproduction directory contains the suite log and evidence checksums.
+
+## Slice — preserve lighting during distance-only leaf ticks (2026-12-07)
+
+- **Measured** the opening-batch gap on an instrumented `5fa3971c` archive with the stock default-view fixture. The client acknowledged the first batch before the prepared prefix was available. During the 13.66-second profile, `terrainSource.terrain` accounted for 8.31 sampled CPU seconds, including terrain worker goroutines. On the owner, scheduled ticks accounted for 2.93 sampled CPU seconds and leaf distance ticks for 2.42. A leaf write could enter world and light generation even when the distance property left all lighting properties unchanged.
+- **Implemented** leaving a generated column's lighting for its regular initialization when a built-in leaf changes only distance and the old and new states have the same skylight occlusion, opacity and emission. The ordinary block write, update packet, neighbor notifications and random-tick invalidation still run. The generated leaf tick fixture verifies that the typed distance update leaves a cold lighting cache uninitialized.
+- The profile source, raw profile and call summaries are under `/workspace/mcgo-merge-master.2sgGgR/chunk-gap-profile.U3rUD8`. The earlier wider experiment is under `/workspace/mcgo-merge-master.2sgGgR/leaf-distance-light.xism0L`. Both servers sent a target-column light packet during the warm stepped fixture, so the exact timing of that packet remains open. The selected cold-only candidate and its tested source snapshot are under `/workspace/mcgo-merge-master.2sgGgR/cold-leaf-light-final.dDNZrt`.
+- **Pinned** `TestLeafDistanceLightParity` with a positive sea-lantern light receipt on the tracked border, an exact stepped world tick, a typed distance-1 leaf witness and the expected leaf state packet on both endpoints. The capture recorded one target-column light packet on each endpoint during the stepped phase. The unit test separately checks the cold generated path.
+- The final cold-only snapshot passed the stock Java 26.2 replay and delivered the same 473 relative columns as the official server. It also passed build, vet, the focused leaf and column facts checks, the wire inventory, all eight portable protocol 776 checks, the warm leaf/scaffolding differential, the opaque-block light control, and both exact generated-world movement digests. A dedicated timing comparison remains open.
+- `TestNormalColdJoinNativeSaveHandoff` passed its isolated rerun with the player position and two terrain edits preserved across Go → official Java → Go. The earlier attempt decoded the expected official readback states and lost its connection at the subsequent command fence. Both receipts are retained.
+- The full `go test -p 2 -timeout 12m ./...` suite passed across 63 packages on the final snapshot. The reproduction directory contains the suite log and evidence checksums.

@@ -11,6 +11,9 @@ func TestGeneratedLeafTickOwnerAdmissionAndStateGuard(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
 	d := s.dims[dimOverworld]
+	d.w.Stop()
+	d.w = world.NewProvided(s.bus, 1, &scheduledPolicyProvider{})
+	s.world = d.w
 	pos := world.Pos{X: 1, Y: -60, Z: 1}
 	near := world.Pos{X: 1, Y: -60, Z: 2}
 	leaf, _ := world.BlockStateOf("oak_leaves", map[string]string{"distance": "2"})
@@ -26,6 +29,9 @@ func TestGeneratedLeafTickOwnerAdmissionAndStateGuard(t *testing.T) {
 	s.GameTick()
 	if got, _ := world.StateProperty(d.w.GetBlock(pos), "distance"); got != "1" {
 		t.Fatalf("leaf distance after activated tick: %s", got)
+	}
+	if len(d.skyGen) != 0 || len(d.genLit) != 0 {
+		t.Fatal("distance-only leaf tick initialized lighting in a cold column")
 	}
 	// A typed pending leaf tick cannot act on a replacement block.
 	d.w.SetBlock(pos, leaf)

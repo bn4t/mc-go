@@ -46,6 +46,27 @@ func leafDistanceOf(b world.Block) int {
 	return 7
 }
 
+// coldLeafDistanceKeepsLight reports whether a distance-only leaf write can
+// leave a generated column for its ordinary light initialization.
+func coldLeafDistanceKeepsLight(d *dimension, pos world.Pos, old, next world.Block) bool {
+	if !d.w.Provided() || old == next || !worldgen.IsLeaves(old) {
+		return false
+	}
+	distance, ok := world.StateProperty(next, "distance")
+	if !ok {
+		return false
+	}
+	leaf, ok := world.WithProperty(old, "distance", distance)
+	if !ok || leaf != next || blocksSky(old) != blocksSky(next) ||
+		lightOpacity(old) != lightOpacity(next) || lightEmit(old) != lightEmit(next) {
+		return false
+	}
+	key := [2]int{pos.X >> 4, pos.Z >> 4}
+	d.lightMu.Lock()
+	defer d.lightMu.Unlock()
+	return !d.skyGen[key] && !d.genLit[key]
+}
+
 // isLeafBlock reports the LeavesBlock family by name.
 func isLeafBlock(name string) bool { return strings.HasSuffix(name, "_leaves") }
 

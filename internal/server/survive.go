@@ -617,13 +617,14 @@ func (s *Server) setSilentBlockWithEntityPolicy(d *dimension, pos world.Pos, blk
 	// onPlace may have rewritten the cell (TNT primed on a signal
 	// self-removes) — everything downstream reads the final state.
 	blk = d.w.GetBlock(pos)
+	unchangedLeafLighting := coldLeafDistanceKeepsLight(d, pos, old, blk)
 	// The second scan is skippable in the common cases: anything below
 	// the top never moves it, a solid write above it sets the top to
 	// pos.Y outright, and an air write above the top writes a cell that
 	// was already air. Only removing the top cell rescans down.
 	var newTop int32
 	switch {
-	case int32(pos.Y) < oldTop || (blocksSky(blk) && int32(pos.Y) == oldTop):
+	case unchangedLeafLighting || int32(pos.Y) < oldTop || (blocksSky(blk) && int32(pos.Y) == oldTop):
 		newTop = oldTop
 	case int32(pos.Y) > oldTop:
 		if blocksSky(blk) {
@@ -640,8 +641,10 @@ func (s *Server) setSilentBlockWithEntityPolicy(d *dimension, pos world.Pos, blk
 	preserveEntity = preserveEntity && compatibleBlockEntityTypes(old, blk)
 	s.syncBlockEntitiesWithEntityPolicy(d, pos, blk, skipSideEffects, preserveEntity)
 	s.invalidateRandomTickSection(d, pos)
-	s.blockLightChanged(d, pos, old, blk)
-	s.skyLightChanged(d, pos, old, blk, oldTop, newTop)
+	if !unchangedLeafLighting {
+		s.blockLightChanged(d, pos, old, blk)
+		s.skyLightChanged(d, pos, old, blk, oldTop, newTop)
+	}
 	s.emitLightUpdate(d, pos)
 }
 
