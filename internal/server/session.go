@@ -450,6 +450,7 @@ type Session struct {
 	// the post-travel re-entry cooldown.
 	portalTicks         int
 	portalCooldownTicks int
+	wardenWarning       wardenWarningTracker
 	// changingDimension holds the cooldown until the transfer is confirmed.
 	// Owned by the simulation alongside the portal cooldown.
 	changingDimension bool

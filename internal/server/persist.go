@@ -71,6 +71,9 @@ type playerPersist struct {
 	// PrevGameMode is vanilla's previousPlayerGameType: the mode held
 	// before the last switch, or -1 when the player never switched.
 	PrevGameMode int32 `json:"prev_game_mode"`
+
+	WardenWarning wardenWarningTracker `json:"warden_warning,omitzero"`
+
 	// Stats carries the player's counters, keyed "category:id". The
 	// StatsOrder list preserves the stat table's insertion history —
 	// it is what a vanilla stats file's key order reproduces, and the
@@ -185,6 +188,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Absorb = sess.absorb
 	p.FallDistance = sess.fallDistance
 	p.PortalCooldown = int32(sess.portalCooldownTicks)
+	p.WardenWarning = sess.wardenWarning
 	p.SeenCredits = sess.seenCredits
 	p.SleepTimer = sess.sleepTicks.Load()
 	p.SleepingPos = sess.sleepingPositionNBT()
@@ -500,6 +504,7 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 	sess.absorb = p.Absorb
 	sess.fallDistance = p.FallDistance
 	sess.portalCooldownTicks = int(p.PortalCooldown)
+	sess.wardenWarning = p.WardenWarning
 	sess.flying = p.Flying
 	sess.fallFlying = p.FallFlying
 	if p.Held >= 0 && p.Held <= 8 {

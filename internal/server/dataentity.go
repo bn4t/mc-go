@@ -2401,11 +2401,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	}
 	m["current_impulse_context_reset_grace_time"] = int32(0)
 	m["abilities"] = playerAbilitiesNBT(mode, sess.flying, sess.playerFlyingSpeed(), sess.playerWalkingSpeed())
-	m["warden_spawn_tracker"] = map[string]any{
-		"warning_level":            int32(0),
-		"ticks_since_last_warning": int32(0),
-		"cooldown_ticks":           int32(0),
-	}
+	m["warden_spawn_tracker"] = sess.wardenWarning.saveNBT()
 	// The recipe book's two lists, same shape the persist writer
 	// emits: every unlocked name, then the not-yet-shown subset.
 	recipes := nbt.List{Elem: nbt.TagString}

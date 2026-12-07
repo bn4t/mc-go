@@ -125,16 +125,12 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"spawn_extra_particles_on_fall": int8(0),
 		"fall_distance":                 p.FallDistance,
 		"current_impulse_context_reset_grace_time": int64(0),
-		"foodLevel":           p.Food,
-		"foodSaturationLevel": p.Saturation,
-		"foodExhaustionLevel": p.Exhaustion,
-		"foodTickTimer":       p.FoodTick,
-		"warden_spawn_tracker": map[string]any{
-			"cooldown_ticks":           int32(0),
-			"ticks_since_last_warning": int32(0),
-			"warning_level":            int32(0),
-		},
-		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{p.Motion[0], p.Motion[1], p.Motion[2]}},
+		"foodLevel":            p.Food,
+		"foodSaturationLevel":  p.Saturation,
+		"foodExhaustionLevel":  p.Exhaustion,
+		"foodTickTimer":        p.FoodTick,
+		"warden_spawn_tracker": p.WardenWarning.saveNBT(),
+		"Motion":               nbt.List{Elem: nbt.TagDouble, Items: []any{p.Motion[0], p.Motion[1], p.Motion[2]}},
 	}
 	if p.PrevGameMode >= 0 {
 		m["previousPlayerGameType"] = p.PrevGameMode
@@ -273,6 +269,7 @@ func playerFromDat(root map[string]any) playerPersist {
 		p.SleepingPos = pos
 	}
 	p.PortalCooldown = int32(nbtNumberOr(root["PortalCooldown"], 0))
+	p.WardenWarning = wardenWarningFromNBT(root["warden_spawn_tracker"])
 	if distance, ok := nbtDouble(root["fall_distance"]); ok && !badFloat(distance) {
 		p.FallDistance = distance
 	}
