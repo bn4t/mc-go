@@ -476,6 +476,8 @@ type Server struct {
 	// ids nobody wrote. storageMu guards it.
 	storageMu sync.Mutex
 	storage   map[string]map[string]any
+	// Written namespaces still have a native file after their last entry is removed.
+	storageNamespaces map[string]struct{}
 }
 
 // New builds a server with its world, bus, and command registry.

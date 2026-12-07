@@ -1,6 +1,9 @@
 package server
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // /data storage — get, merge, remove, modify — against the global
 // CommandStorage map. Vanilla resolves a missing id to an empty
@@ -13,7 +16,10 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 	if len(args) < 3 {
 		return componentReply(commandError("command.unknown.command"))
 	}
-	id := args[2]
+	id, valid := commandStorageID(args[2])
+	if !valid {
+		return errToken("argument.id.invalid", 3)
+	}
 	modified := func() reply {
 		return opsEchoReply(translatable("commands.data.storage.modified", id))
 	}
@@ -46,7 +52,9 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		if perr != nil || tg == nil || tg.kind != snbtCompound {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		nbtMergeInto(s.storageWrite(id), snbtToValue(tg))
+		m := s.storageRead(id)
+		nbtMergeInto(m, snbtToValue(tg))
+		s.storageSet(id, m)
 		return modified()
 
 	case "remove":
@@ -57,9 +65,11 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		if !nbtRemove(s.storageRead(id), steps) {
+		m := s.storageRead(id)
+		if !nbtRemove(m, steps) {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
+		s.storageSet(id, m)
 		return modified()
 
 	case "modify":
@@ -92,9 +102,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		if !nbtModify(m, steps, op, insertIdx, val) {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
-		s.storageMu.Lock()
-		s.storage[id] = m
-		s.storageMu.Unlock()
+		s.storageSet(id, m)
 		return modified()
 	}
 	return componentReply(commandError("command.unknown.command"))
@@ -103,6 +111,10 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 // storageRead returns the id's compound or an empty fresh map — vanilla
 // resolves a missing id to {} without creating the entry.
 func (s *Server) storageRead(id string) map[string]any {
+	id, valid := commandStorageID(id)
+	if !valid {
+		return map[string]any{}
+	}
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
 	if m := s.storage[id]; m != nil {
@@ -114,6 +126,10 @@ func (s *Server) storageRead(id string) map[string]any {
 // storageExists reports whether the id was written — `execute if data
 // storage <id>` reads true only for storage that exists.
 func (s *Server) storageExists(id string) bool {
+	id, valid := commandStorageID(id)
+	if !valid {
+		return false
+	}
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
 	_, ok := s.storage[id]
@@ -122,14 +138,39 @@ func (s *Server) storageExists(id string) bool {
 
 // storageWrite returns the id's live compound, creating the entry.
 func (s *Server) storageWrite(id string) map[string]any {
+	id, valid := commandStorageID(id)
+	if !valid {
+		return map[string]any{}
+	}
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
 	m := s.storage[id]
 	if m == nil {
 		m = map[string]any{}
 		s.storage[id] = m
+		s.rememberStorageNamespaceLocked(id)
 	}
 	return m
+}
+
+// storageSet commits an update and drops entries that became empty.
+func (s *Server) storageSet(id string, value map[string]any) {
+	s.storageMu.Lock()
+	defer s.storageMu.Unlock()
+	if len(value) == 0 {
+		delete(s.storage, id)
+	} else {
+		s.storage[id] = value
+		s.rememberStorageNamespaceLocked(id)
+	}
+}
+
+func (s *Server) rememberStorageNamespaceLocked(id string) {
+	if s.storageNamespaces == nil {
+		s.storageNamespaces = map[string]struct{}{}
+	}
+	namespace, _, _ := strings.Cut(id, ":")
+	s.storageNamespaces[namespace] = struct{}{}
 }
 
 // storageCompound resolves a `from storage`/`string storage` source:
