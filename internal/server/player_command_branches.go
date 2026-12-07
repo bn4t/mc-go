@@ -5,7 +5,7 @@ type commandRootEncoding struct {
 	children []int32
 }
 
-func knownCommandBranches(name string) (byte, []commandBranch) {
+func knownCommandBranches(name string, level int) (byte, []commandBranch) {
 	literal := byte(cmdNodeLiteral | cmdNodeExecutable)
 	arg := byte(cmdNodeArgument | cmdNodeExecutable)
 	switch name {
@@ -18,11 +18,7 @@ func knownCommandBranches(name string) (byte, []commandBranch) {
 	case "list":
 		return literal, []commandBranch{{flags: literal, name: "uuids"}}
 	case "random":
-		rangeArgument := []commandBranch{{flags: arg, name: "range", parser: "minecraft:int_range"}}
-		return cmdNodeLiteral, []commandBranch{
-			{flags: cmdNodeLiteral, name: "value", children: rangeArgument},
-			{flags: cmdNodeLiteral, name: "roll", children: rangeArgument},
-		}
+		return cmdNodeLiteral, randomCommandBranches(level)
 	case "trigger":
 		value := []commandBranch{{flags: arg, name: "value", parser: "brigadier:integer", properties: []byte{0}}}
 		return cmdNodeLiteral, []commandBranch{

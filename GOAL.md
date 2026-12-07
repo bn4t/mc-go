@@ -588,7 +588,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   bare set_damage compounds apply, damage truncating (1-f)*max in
   float32) match the real server reply for reply (`TestItemCommandParity`),
   and the whole modifier grammar is pinned case for case
-  (`TestItemSNBTParity`). `TestTeamComponentCommandParity` checks styled names
+  (`TestItemSNBTParity`). `TestRandomCommandWireParity` checks the operator
+  and regular-player trees and the server's sequence suggestion replies.
+  `TestTeamComponentCommandParity` checks styled names
   and affixes, unchanged names, and rejected syntax. Fill/clone share typed block filters; clone preserves
   measured native block-entity data, strict writes and post-hydration neighbor
   notifications. Clone also copies queued and collected block ticks across the
@@ -31211,3 +31213,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** named draws, individual and wildcard resets, and native snapshots at `world/data/minecraft/random_sequences.dat`. New streams use the restored defaults, while existing streams continue from the two persisted state words. Client command tree and suggestions, named loot stream consumers, and broader command grammar and roll fan-out remain open.
 - **Pinned** seven warm draws, the exact typed save for three streams, and the next five draws after cold handoff in both directions in `TestRandomSequenceNativeSaveParity`. A Nether command advances the same stream, and a wildcard clear leaves the restored defaults in effect for a new stream. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestRandomSequenceNativeSaveParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar. The portable protocol 776 scenarios and the dedicated 49-chunk window passed. The miscellaneous command replay passed on retry after its first run saw a vanilla `debug stop` timing value of NaN.
 - Build, vet, the Go world generation suite, login, and the protocol inventory check passed. The inventory still records 150 checked and 106 partial entries.
+
+## Slice — random command trees and sequence suggestions (2026-12-07)
+
+- **Measured** the official 26.2 command tree with operator and regular-player sessions. The restricted reset literal and named draw arguments appear in the operator tree. Raw server suggestion requests expose the reset literal and offer existing names on a valid draw range to both sessions. Only the operator receives reset-argument suggestions. The unchanged Go tree omitted the operator branches and returned empty Random suggestions.
+- **Implemented** typed draw and reset branches with the measured permission flags and suggestion providers. The request handler completes the current named streams, wildcard resets, and the reset booleans, using the observed argument boundaries. Roll fan-out, loot stream consumers, and the remaining command grammar stay open.
+- **Pinned** the complete advertised Random subtrees for the two roles and 25 exact suggestion packets per endpoint in `TestRandomCommandWireParity`. The probes cover wildcard and boolean choices, prefixes, reversed and malformed ranges, double separators, and cleared names. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestRandomCommandWireParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar.
+- Native save handoffs, general and scoped suggestion tests, build, vet, login, and the wire inventory check passed. The portable 776 scenarios and dedicated 49-chunk window passed on both endpoints.
+- Ordinary and operator command-tree regressions and stock root permissions across levels 0 through 4 passed.

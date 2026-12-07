@@ -112,7 +112,7 @@ func (s *Server) sendCommands(sess *Session) error {
 		}
 		subtrees = make(map[string]commandRootEncoding)
 		for _, name := range names {
-			flags, branches := knownCommandBranches(name)
+			flags, branches := knownCommandBranches(name, level)
 			if flags == 0 {
 				continue
 			}

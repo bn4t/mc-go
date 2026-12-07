@@ -302,7 +302,7 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		case "xp":
 			wantFlags, wantChild = cmdNodeLiteral|cmdNodeRedirect|cmdNodeRestricted, seen["experience"]
 		}
-		if flags, branches := knownCommandBranches(name); flags != 0 {
+		if flags, branches := knownCommandBranches(name, sess.opLevel()); flags != 0 {
 			wantFlags, wantChildren = flags, int32(len(branches))
 			if len(branches) != 0 {
 				if child < firstArgument+5 || child >= nodes {

@@ -395,14 +395,8 @@ func (s *Server) runRandom(player string, args []string) reply {
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
-	lo, hi, ok := parseIntRange(args[1])
-	if lo == math.MinInt64 && strings.HasPrefix(args[1], "..") {
-		lo = math.MinInt32
-	}
-	if hi == math.MaxInt64 && strings.HasSuffix(args[1], "..") {
-		hi = math.MaxInt32
-	}
-	if !ok || args[1] == ".." || lo < math.MinInt32 || lo > math.MaxInt32 || hi < math.MinInt32 || hi > math.MaxInt32 {
+	lo, hi, ok := parseRandomCommandRange(args[1])
+	if !ok {
 		return errToken("parsing.int.expected", 2)
 	}
 	if lo > hi {
@@ -444,6 +438,18 @@ func (s *Server) runRandom(player string, args []string) reply {
 		nestedCompound{key: "", value: n},
 		nestedCompound{key: "", value: int32(lo)},
 		nestedCompound{key: "", value: int32(hi)}), int(n))
+}
+
+func parseRandomCommandRange(raw string) (lo, hi int64, ok bool) {
+	lo, hi, ok = parseIntRange(raw)
+	if lo == math.MinInt64 && strings.HasPrefix(raw, "..") {
+		lo = math.MinInt32
+	}
+	if hi == math.MaxInt64 && strings.HasSuffix(raw, "..") {
+		hi = math.MaxInt32
+	}
+	return lo, hi, ok && raw != ".." && lo >= math.MinInt32 && lo <= math.MaxInt32 &&
+		hi >= math.MinInt32 && hi <= math.MaxInt32
 }
 
 func (s *Server) runSpectate(player string, args []string) reply {

@@ -647,6 +647,10 @@ func (s *Server) suggestCompletions(sess *Session, text string) (start, length i
 			return start, length, s.suggestTagRemove(sess, splitCommandArgs(body[:wordStart])[1:], word), nil
 		case "bossbar":
 			return start, length, s.suggestBossbarIDs(sess, prior[1:], word), nil
+		case "random":
+			// Brigadier consumes exactly one argument separator.
+			args := strings.Split(body[:wordStart-1], " ")
+			return start, length, s.suggestRandomArguments(sess.opLevel(), args[1:], word), nil
 		}
 	}
 	provider := commandArgSuggesters[prior[0]]
