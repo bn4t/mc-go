@@ -16,34 +16,42 @@ import (
 )
 
 func TestCrafterCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "crafter", 7, 46)
+	testOutsideCursorDropParity(t, "crafter", 7, 46, false)
 }
 
 func TestPlayerInventoryCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "", 0, 46)
+	testOutsideCursorDropParity(t, "", 0, 46, false)
 }
 
 func TestBarrelCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "barrel", 2, 63)
+	testOutsideCursorDropParity(t, "barrel", 2, 63, false)
 }
 
 func TestChestCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "chest", 2, 63)
+	testOutsideCursorDropParity(t, "chest", 2, 63, false)
 }
 
 func TestFurnaceCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "furnace", 14, 39)
+	testOutsideCursorDropParity(t, "furnace", 14, 39, false)
 }
 
 func TestHopperCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "hopper", 16, 41)
+	testOutsideCursorDropParity(t, "hopper", 16, 41, false)
 }
 
 func TestCraftingTableCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, "crafting_table", 12, 46)
+	testOutsideCursorDropParity(t, "crafting_table", 12, 46, false)
 }
 
-func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
+func TestCrafterStaleNamedCursorDropParity(t *testing.T) {
+	testOutsideCursorDropParity(t, "crafter", 7, 46, true)
+}
+
+func TestPlayerInventoryStaleNamedCursorDropParity(t *testing.T) {
+	testOutsideCursorDropParity(t, "", 0, 46, true)
+}
+
+func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32, staleNamed bool) {
 	t.Helper()
 	const actor = "OutsideDrop"
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
@@ -69,7 +77,13 @@ func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
 			default:
 				command("setblock 8 -60 8 minecraft:"+block, "commands.setblock.success")
 			}
-			command("item replace entity @s hotbar.0 with minecraft:quartz 4", "commands.item.entity.set.success.single")
+			quartzItem := "minecraft:quartz"
+			quartzName := ""
+			if staleNamed {
+				quartzName = "Drop sample"
+				quartzItem += `[custom_name="Drop sample"]`
+			}
+			command("item replace entity @s hotbar.0 with "+quartzItem+" 4", "commands.item.entity.set.success.single")
 			command("item replace entity @s hotbar.1 with minecraft:emerald 2", "commands.item.entity.set.success.single")
 			command("scoreboard objectives add CursorDrops minecraft.custom:minecraft.drop", "commands.scoreboard.objectives.add.success")
 			command("scoreboard objectives add QuartzDropped minecraft.dropped:minecraft.quartz", "commands.scoreboard.objectives.add.success")
@@ -86,17 +100,26 @@ func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
 			}
 			command("tick freeze", "commands.tick.status.frozen")
 			empty := server.ItemStack{}
-			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 4}
-			remainder := server.ItemStack{ID: quartz.ID, Count: 3}
+			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 4, Name: quartzName}
+			remainder := quartz
+			remainder.Count = 3
 			emerald := server.ItemStack{ID: world.ItemIDs["emerald"], Count: 2}
 			v := &crafterMenuViewer{peer: peer}
+			staleSlots := map[int32]server.ItemStack{37: emerald}
 			hotbar := int16(size - 9)
 			switch block {
 			case "crafter":
 				v = openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
 					0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 36: {"quartz", 4}, 37: {"emerald", 2}, 45: {"stick", 4},
 				})
-				v.sendCursorPrediction(t, 36, 0, 0, quartz, false, nil, crafterCursorEvent{36, empty})
+				var cursorUpdate []crafterCursorEvent
+				if staleNamed {
+					cursorUpdate = []crafterCursorEvent{{-1, quartz}}
+					planks := server.ItemStack{ID: world.ItemIDs["oak_planks"], Count: 2}
+					staleSlots[0], staleSlots[3] = planks, planks
+					staleSlots[45] = server.ItemStack{ID: world.ItemIDs["stick"], Count: 4}
+				}
+				v.sendCursorPrediction(t, 36, 0, 0, quartz, false, cursorUpdate, crafterCursorEvent{36, empty})
 			case "":
 				v.stalePlayerPickup(t, 36, quartz, map[int32]server.ItemStack{37: emerald})
 			default:
@@ -119,14 +142,25 @@ func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
 					t.Fatalf("unexpected drop after slot %d button %d: %v", slot, button, wire.spawns)
 				}
 			}
-			checkNoDrop(-998, 1)
-			checkNoDrop(-999, 2)
+			if !staleNamed {
+				checkNoDrop(-998, 1)
+				checkNoDrop(-999, 2)
+			}
 
 			drop := func(button byte, predicted server.ItemStack, cursorUpdate []server.ItemStack, item string, count int32, tx int32) {
 				t.Helper()
-				v.sendPredictedClick(t, v.state, -999, button, 0, predicted, false, nil)
+				state := v.state
+				stale := staleNamed && item == "quartz"
+				wantName := ""
+				if stale {
+					state = (state - 1) & 32767
+					wantName = quartzName
+				}
+				v.sendPredictedClick(t, state, -999, button, 0, predicted, false, nil)
 				wire := newAllayPickupWire(t)
 				var cursorPackets []server.ItemStack
+				full := false
+				properties := int16(0)
 				observe := func(p conformance.Packet) {
 					t.Helper()
 					wire.observe(p)
@@ -138,9 +172,27 @@ func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
 							t.Fatalf("invalid drop cursor packet: %x (%v)", p.Data, err)
 						}
 						cursorPackets = append(cursorPackets, stack)
-					case server.IDPlayContainerSlot, server.IDPlayContainerContent:
+					case server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlayContainerProperty:
 						r := protocol.NewPacketReader(p.Data)
-						if id, err := r.VarInt(); err == nil && id == v.window {
+						id, err := r.VarInt()
+						if err != nil || id != v.window {
+							return
+						}
+						switch p.ID {
+						case server.IDPlayContainerContent:
+							if !stale || full {
+								t.Fatalf("unexpected outside-drop snapshot: %x", p.Data)
+							}
+							v.readDropMenuSnapshot(t, r, size, cursorUpdate[0], staleSlots)
+							full = true
+						case server.IDPlayContainerProperty:
+							index, a := r.Short()
+							value, b := r.Short()
+							if !full || block != "crafter" || a != nil || b != nil || index != properties || value != 0 || r.Remaining() != 0 {
+								t.Fatalf("unexpected outside-drop property: %x", p.Data)
+							}
+							properties++
+						default:
 							t.Fatalf("outside drop sent a menu update: %x", p.Data)
 						}
 					}
@@ -160,13 +212,26 @@ func testOutsideCursorDropParity(t *testing.T, block string, kind, size int32) {
 				}
 				tag := queryAllayPickupEntity(t, ctx, peer, spawn.id, spawn.uuid, tx, observe)
 				thrower, _ := tag["Thrower"].([]int32)
-				if !heldNoteHeadStackIs(allayPickupGroundStack(tag), "minecraft:"+item, count) ||
+				stack := allayPickupGroundStack(tag)
+				components, _ := stack["components"].(map[string]any)
+				if !heldNoteHeadStackIs(stack, "minecraft:"+item, count) ||
+					playerRotationTextBB(components["minecraft:custom_name"]) != wantName ||
 					tag["PickupDelay"] != int16(40) || !slices.Equal(thrower, owner) {
 					t.Fatalf("typed drop %s x%d with 40-tick grace and player thrower: %v", item, count, tag)
 				}
 				for _, p := range capturePlayCommand(t, peer, "version", server.IDPlaySpawnEntity, server.IDPlaySetCursorItem,
-					server.IDPlayContainerSlot, server.IDPlayContainerContent) {
+					server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlayContainerProperty) {
 					observe(p)
+				}
+				if stale {
+					wantProperties := int16(0)
+					if block == "crafter" {
+						wantProperties = 10
+					}
+					if !full || properties != wantProperties {
+						t.Fatalf("stale outside drop gave snapshot=%t with %d properties, want one snapshot and %d properties", full, properties, wantProperties)
+					}
+					cursorUpdate = nil
 				}
 				if len(wire.spawns) != 1 || !slices.Equal(cursorPackets, cursorUpdate) {
 					t.Fatalf("drop spawned %d items with cursor packets %v, want one spawn and cursor %v", len(wire.spawns), cursorPackets, cursorUpdate)
@@ -209,26 +274,33 @@ func (v *crafterMenuViewer) stalePlayerPickup(t *testing.T, slot int16, carried 
 			return false
 		}
 		r := protocol.NewPacketReader(p.Data)
-		id, a := r.VarInt()
-		state, b := r.VarInt()
-		size, c := r.VarInt()
-		if a != nil || b != nil || c != nil || id != 0 || state < 0 || state > 32767 || size != 46 {
-			t.Fatalf("invalid player inventory snapshot: %x", p.Data)
+		if id, err := r.VarInt(); err != nil || id != 0 {
+			t.Fatalf("invalid player inventory snapshot ID: %x", p.Data)
 		}
-		for i := int32(0); i < size; i++ {
-			got, err := readSlotBB(r)
-			if err != nil || got != slots[i] {
-				t.Fatalf("player inventory slot %d is %v, want %v: %v", i, got, slots[i], err)
-			}
-		}
-		got, err := readSlotBB(r)
-		if err != nil || got != carried || r.Remaining() != 0 {
-			t.Fatalf("player inventory cursor is %v, want %v: %v", got, carried, err)
-		}
-		if v.state != 0 && state != (v.state+1)&32767 {
-			t.Fatalf("player state after recovery is %d, want %d", state, (v.state+1)&32767)
-		}
-		v.state = state
+		v.readDropMenuSnapshot(t, r, 46, carried, slots)
 		return true
 	})
+}
+
+func (v *crafterMenuViewer) readDropMenuSnapshot(t *testing.T, r *protocol.PacketReader, wantSize int32, carried server.ItemStack, slots map[int32]server.ItemStack) {
+	t.Helper()
+	state, a := r.VarInt()
+	size, b := r.VarInt()
+	if a != nil || b != nil || state < 0 || state > 32767 || size != wantSize {
+		t.Fatalf("invalid menu snapshot: state %d, size %d, errors %v/%v", state, size, a, b)
+	}
+	for i := int32(0); i < size; i++ {
+		got, err := readSlotBB(r)
+		if err != nil || got != slots[i] {
+			t.Fatalf("menu slot %d is %v, want %v: %v", i, got, slots[i], err)
+		}
+	}
+	got, err := readSlotBB(r)
+	if err != nil || got != carried || r.Remaining() != 0 {
+		t.Fatalf("menu cursor is %v, want %v: %v", got, carried, err)
+	}
+	if v.state != 0 && state != (v.state+1)&32767 {
+		t.Fatalf("menu state after recovery is %d, want %d", state, (v.state+1)&32767)
+	}
+	v.state = state
 }
