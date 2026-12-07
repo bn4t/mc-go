@@ -1685,14 +1685,7 @@ func (s *Server) fillDestroyCell(d *dimension, pos world.Pos, broken world.Block
 	}
 	table := "blocks/" + bname
 	loot, hasLoot := data.LootTables()[table]
-	// Command destruction opens these resource streams even when item
-	// drops are disabled. Their built-in tables have a single eligible
-	// entry and take no random draw in the command context.
-	if bname == "chest" || bname == "barrel" {
-		if id, _ := loot["random_sequence"].(string); id != "" && s.randomSequences.streams[id] == nil {
-			s.randomSequences.set(id, s.randomSequence(id))
-		}
-	}
+	s.openContainerBlockResourceStream(bname, loot)
 	// The container removal path creates the component-bearing shulker
 	// item itself; the generic loot item would duplicate that box.
 	blockDrops := s.gameRuleBool("minecraft:block_drops")

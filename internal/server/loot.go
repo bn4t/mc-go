@@ -48,6 +48,18 @@ func rollLootTable(table string, seed int64) []ItemStack {
 	return rollLootDepth(ctx, table, 0)
 }
 
+// The built-in chest and barrel resource tables have a single eligible
+// entry outside explosions. A resource evaluation opens the named stream
+// even when block_drops later suppresses the block item.
+func (s *Server) openContainerBlockResourceStream(block string, table map[string]any) {
+	if block != "chest" && block != "barrel" {
+		return
+	}
+	if id, _ := table["random_sequence"].(string); id != "" && s.randomSequences.streams[id] == nil {
+		s.randomSequences.set(id, s.randomSequence(id))
+	}
+}
+
 // rollBlockLoot draws drops for breaking block bname at pos: the
 // mined block's identity and state feed block_state_property and
 // location_check conditions, and the held tool feeds match_tool,

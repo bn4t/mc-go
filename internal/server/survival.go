@@ -485,8 +485,14 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 	if blockRequiresTool[bname] && !toolCorrectForDrops(sess.heldStack(), bname) {
 		return
 	}
-	if _, ok := data.LootTables()["blocks/"+bname]; ok {
-		for _, st := range rollBlockLoot("blocks/"+bname, sess, pos, bname, broken, nestBees, beName) {
+	table := "blocks/" + bname
+	loot, hasLoot := data.LootTables()[table]
+	s.openContainerBlockResourceStream(bname, loot)
+	if !s.gameRuleBool("minecraft:block_drops") {
+		return
+	}
+	if hasLoot {
+		for _, st := range rollBlockLoot(table, sess, pos, bname, broken, nestBees, beName) {
 			s.spawnItemDrop(sess.dimName(), pos, st)
 		}
 		return
