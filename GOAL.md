@@ -634,6 +634,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   with generation-fenced IO and full-save/disconnect/shutdown completion controls.
   General unload/ticket lifecycles and native sub-tick ordering remain partial.
   Attribute getters and mutations supply measured typed execute-store results.
+  Terminal entity conditions have typed feedback and scoreboard result pins
+  for zero, one and two matches on both execution paths in
+  `TestExecuteEntityConditionFeedbackParity`.
   Player-only @s arguments use bound executors, including neutral sources;
   implicit targets and broader selector grammar remain partial. Forceload uses
   bound source position/dimension; execute-in scales X/Z in primitive and batch
@@ -31689,3 +31692,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the three typed position packets in sequence, destination Respawn and column batch, occupied boat pairing, source Remove Entities, positive source absence and exact live destination positions and boat UUID in `TestMountedVehicleCrossDimensionCommandParity`.
 - The fixture verifies the absence predicate through a successful child `data get` receipt. The separate feedback difference for a terminal `execute unless entity` remains open. Other mounts, multiple or nested passengers, supported source dismount surfaces, rotating transfers and stock-client rendering remain open for this slice. The reference traces and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-mounted-vehicle.ljg2JI`.
 - The final comparison passed twice on both endpoints. Five neighboring vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — match feedback and results for terminal entity conditions (2026-12-07)
+
+- **Measured** terminal `execute if entity` and `execute unless entity` for zero, one and two matches on Java 26.2. Empty `unless` returned plain success and stored result and success of one. A nonempty `unless` reported its match count in failure feedback and stored two zeroes. Mc-go at `5a177f42` failed the three `unless` feedback cases on each of its two execution paths.
+- **Implemented** producing terminal condition replies in one shared function. The match count is attached to nonempty entity-condition feedback, and a successful empty condition returns one. The same reply drives the result and success stores.
+- **Pinned** the translation keys, typed count arguments, and independently queried result and success scoreboards in `TestExecuteEntityConditionFeedbackParity`. The fixture exercises the plain form and the `facing` form. This covers the terminal feedback gap recorded in the occupied-boat slice.
+- Reproduction instructions, the measured baseline and the tested patch are under `/workspace/mcgo-merge-master.2sgGgR/entity-condition-feedback.1tGkZj`.
+- All 12 controls passed twice on both endpoints. The five related vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

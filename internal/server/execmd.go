@@ -36,13 +36,10 @@ type executeContext struct {
 	// (as/at/positioned-as/facing-entity/rotated-as): its leaf's
 	// runtime failures are swallowed — only parse errors escape.
 	forked bool
-	// hasCond marks that an if/unless ran; when the chain ends on one
-	// it is itself the leaf, answering conditional.pass/fail on the
-	// wire. entityCount is the last `if entity`'s match count — the
-	// count conditional.pass_count prints and `store` reads back.
-	hasCond      bool
-	entityCount  int
-	entityCountd bool
+	// The terminal condition uses the last selector count in its reply.
+	hasCond       bool
+	entityCount   int
+	entityCounted bool
 	// condErr is a condition failure that only reports when the chain
 	// ends on it — mid-chain and `run` swallow it silently.
 	condErr *reply
@@ -124,7 +121,7 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 				return *err
 			}
 			ctx.hasCond = true
-			ctx.entityCount, ctx.entityCountd = count, counted
+			ctx.entityCount, ctx.entityCounted = count, counted
 			// unless runs the chain when the condition reads false —
 			// the negation folds into the AND, not after it.
 			if ctx.condErr != nil {
@@ -200,32 +197,35 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			return errToken("command.unknown.argument", argTokBase+i)
 		}
 	}
-	// Ending on a condition rather than `run` makes the condition the
-	// leaf: pass or fail, pass_count when `if entity` counted more
-	// than one match, and the result `store` writes back.
 	if ctx.hasCond {
-		if !ctx.alive {
-			if ctx.condErr != nil {
-				return *ctx.condErr
-			}
-			r := componentReply(commandError("commands.execute.conditional.fail"))
-			r.result, r.hasResult = 0, true
-			return r
+		return executeConditionalReply(ctx)
+	}
+	return textReply("Usage: /execute <subcommand> ... run <command>")
+}
+
+func executeConditionalReply(ctx *executeContext) reply {
+	matched := ctx.entityCounted && ctx.entityCount > 0
+	if !ctx.alive {
+		if ctx.condErr != nil {
+			return *ctx.condErr
 		}
-		var r reply
-		switch {
-		case ctx.entityCountd:
-			// `if entity` answers with its match count — even one.
-			r = componentReply(translatable("commands.execute.conditional.pass_count", int32(ctx.entityCount)))
-			r.result = ctx.entityCount
-		default:
-			r = componentReply(translatable("commands.execute.conditional.pass"))
-			r.result = 1
+		message := commandError("commands.execute.conditional.fail")
+		if matched {
+			message = commandError("commands.execute.conditional.fail_count", int32(ctx.entityCount))
 		}
+		r := componentReply(message)
 		r.hasResult = true
 		return r
 	}
-	return textReply("Usage: /execute <subcommand> ... run <command>")
+	message := translatable("commands.execute.conditional.pass")
+	result := 1
+	if matched {
+		message = translatable("commands.execute.conditional.pass_count", int32(ctx.entityCount))
+		result = ctx.entityCount
+	}
+	r := componentReply(message)
+	r.result, r.hasResult = result, true
+	return r
 }
 
 // executeCondition evaluates one condition and reports how many of the

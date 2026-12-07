@@ -100,7 +100,7 @@ func (s *Server) runExecutePlan(player string, plan *executePlan) reply {
 						if err != nil {
 							return *err
 						}
-						r := executePlanConditionalReply(&next.context)
+						r := executeConditionalReply(&next.context)
 						before := frame.results.completions
 						return s.finishSourceCommand(frame, "conditional", before, r)
 					})
@@ -212,32 +212,12 @@ func (s *Server) applyExecutePlanCondition(player string, input executePlanConte
 		pass = !pass
 	}
 	ctx.hasCond = true
-	ctx.entityCount, ctx.entityCountd = count, counted
+	ctx.entityCount, ctx.entityCounted = count, counted
 	ctx.alive = pass
 	if modifier {
 		ctx.forked = true
 	}
 	return input, nil
-}
-func executePlanConditionalReply(ctx *executeContext) reply {
-	if !ctx.alive {
-		if ctx.condErr != nil {
-			return *ctx.condErr
-		}
-		r := componentReply(commandError("commands.execute.conditional.fail"))
-		r.result, r.hasResult = 0, true
-		return r
-	}
-	var r reply
-	if ctx.entityCountd {
-		r = componentReply(translatable("commands.execute.conditional.pass_count", int32(ctx.entityCount)))
-		r.result = ctx.entityCount
-	} else {
-		r = componentReply(translatable("commands.execute.conditional.pass"))
-		r.result = 1
-	}
-	r.hasResult = true
-	return r
 }
 func (s *Server) applyExecutePlanStores(last *executePlanStore, r reply) {
 	if last == nil || r.fail != nil {
