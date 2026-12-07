@@ -127,6 +127,21 @@ func NewXoroshiro(seed int64) *Xoroshiro {
 	return NewXoroshiro128(lo, hi)
 }
 
+// NewXoroshiroSequence mixes the optional sequence identifier into the seed
+// before the normal 128-bit seed mixer. An empty identifier skips the hash.
+func NewXoroshiroSequence(seed int64, id string) *Xoroshiro {
+	if id == "" {
+		return NewXoroshiro(seed)
+	}
+	hashLo, hashHi := seedFromHashOf(id)
+	lo := seed ^ silverRatio64
+	hi := lo + goldenRatio64
+	return NewXoroshiro128(mixStafford13(lo^hashLo), mixStafford13(hi^hashHi))
+}
+
+// State returns the two words that determine subsequent draws.
+func (r *Xoroshiro) State() (int64, int64) { return r.lo, r.hi }
+
 // NewXoroshiro128 seeds the raw 128-bit state; an all-zero state is
 // replaced by the golden/silver ratio pair, as vanilla does.
 func NewXoroshiro128(lo, hi int64) *Xoroshiro {

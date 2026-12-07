@@ -1,0 +1,172 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"mc-go/internal/worldgen"
+)
+
+type randomSequenceSeed struct {
+	salt                  int32
+	omitWorldSeed, omitID bool
+}
+
+func (seed randomSequenceSeed) stream(worldSeed int64, id string) *worldgen.Xoroshiro {
+	if seed.omitWorldSeed {
+		worldSeed = 0
+	}
+	if seed.omitID {
+		id = ""
+	}
+	return worldgen.NewXoroshiroSequence(worldSeed^int64(seed.salt), id)
+}
+
+// Named command streams and their defaults belong to the simulation owner.
+type randomSequenceState struct {
+	defaults    randomSequenceSeed
+	streams     map[string]*worldgen.Xoroshiro
+	savePresent bool
+}
+
+func (state *randomSequenceState) set(id string, rng *worldgen.Xoroshiro) {
+	if state.streams == nil {
+		state.streams = make(map[string]*worldgen.Xoroshiro)
+	}
+	state.streams[id] = rng
+	state.savePresent = true
+}
+
+func (s *Server) drawRandomSequence(id string, bound int32) int32 {
+	state := &s.randomSequences
+	rng := state.streams[id]
+	if rng == nil {
+		rng = state.defaults.stream(s.WorldSeed, id)
+		state.set(id, rng)
+	}
+	return rng.NextIntN(bound)
+}
+
+func (s *Server) runRandomReset(player string, args []string) reply {
+	if s.permissionLevel(player) < 2 {
+		return errToken("command.unknown.argument", 1)
+	}
+	if len(args) < 2 {
+		return errTokenEnd("command.unknown.command", len(args)+1)
+	}
+	id, valid := reslocID(args[1])
+	all := args[1] == "*"
+	if !all && !valid {
+		return errToken("argument.id.invalid", 2)
+	}
+	if len(args) > 5 {
+		return errToken("command.unknown.argument", 6)
+	}
+	state := &s.randomSequences
+	seed := state.defaults
+	if len(args) > 2 {
+		salt, err := strconv.ParseInt(args[2], 10, 32)
+		if err != nil {
+			return errToken("parsing.int.expected", 3)
+		}
+		seed = randomSequenceSeed{salt: int32(salt)}
+		for i, omit := range []*bool{&seed.omitWorldSeed, &seed.omitID} {
+			if index := i + 3; index < len(args) {
+				switch args[index] {
+				case "true":
+				case "false":
+					*omit = true
+				default:
+					return errToken("parsing.bool.invalid", index+1, args[index])
+				}
+			}
+		}
+	}
+	if all {
+		count := len(state.streams)
+		clear(state.streams)
+		state.defaults = seed
+		state.savePresent = true
+		return randomCommandResult(translatable("commands.random.reset.all.success", int32(count)), count)
+	}
+	state.set(id, seed.stream(s.WorldSeed, id))
+	return randomCommandResult(translatable("commands.random.reset.success", id), 1)
+}
+
+func randomCommandResult(message component, result int) reply {
+	r := componentReply(message)
+	r.result, r.hasResult = result, true
+	return r
+}
+
+func nativeRandomSequencesPath(worldDir string) string {
+	return filepath.Join(worldDir, "data", "minecraft", "random_sequences.dat")
+}
+
+func (state *randomSequenceState) capture() map[string]any {
+	if !state.savePresent {
+		return nil
+	}
+	streams := make(map[string]any, len(state.streams))
+	for id, rng := range state.streams {
+		lo, hi := rng.State()
+		streams[id] = map[string]any{"source": []int64{lo, hi}}
+	}
+	data := map[string]any{"salt": state.defaults.salt, "sequences": streams}
+	if state.defaults.omitWorldSeed {
+		data["include_world_seed"] = int8(0)
+	}
+	if state.defaults.omitID {
+		data["include_sequence_id"] = int8(0)
+	}
+	return data
+}
+
+func (s *Server) loadNativeRandomSequences() error {
+	path := nativeRandomSequencesPath(s.WorldDir)
+	data, err := readNativeSavedDataPayload(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("load random sequences %s: %w", path, err)
+	}
+	salt, validSalt := nbtInt32(data["salt"])
+	streams, validStreams := data["sequences"].(map[string]any)
+	if !validSalt || !validStreams {
+		return fmt.Errorf("load random sequences %s: invalid settings or sequence map", path)
+	}
+	state := randomSequenceState{
+		defaults: randomSequenceSeed{
+			salt:          salt,
+			omitWorldSeed: nbtNumberOr(data["include_world_seed"], 1) == 0,
+			omitID:        nbtNumberOr(data["include_sequence_id"], 1) == 0,
+		},
+		savePresent: true,
+	}
+	for id, raw := range streams {
+		row, _ := raw.(map[string]any)
+		words, ok := row["source"].([]int64)
+		id, valid := reslocID(id)
+		if !valid || !ok || len(words) != 2 {
+			return fmt.Errorf("load random sequences %s: invalid stream %q", path, id)
+		}
+		state.set(id, worldgen.NewXoroshiro128(words[0], words[1]))
+	}
+	s.randomSequences = state
+	return nil
+}
+
+func writeNativeRandomSequences(worldDir string, data map[string]any) error {
+	if data == nil {
+		return nil
+	}
+	path := nativeRandomSequencesPath(worldDir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return writeNativeSavedDataPayload(path, data)
+}

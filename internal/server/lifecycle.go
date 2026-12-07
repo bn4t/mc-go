@@ -254,6 +254,9 @@ func (s *Server) loadWorldDir() error {
 		return err
 	}
 	s.loadPlayerMetaFiles()
+	if err := s.loadNativeRandomSequences(); err != nil {
+		return err
+	}
 	if err := s.loadNativeBossbars(); err != nil {
 		return err
 	}

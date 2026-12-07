@@ -13,13 +13,15 @@ package server
 //	debug|perf start|stop     started/stopped-with-timing replies
 //	jfr start|stop            started / stopped-with-file-link
 //	trigger <obj> ...         objective.notFound (none exist)
-//	random value|roll <range> [<seed>]
+//	random value|roll <range> [<sequence>]
+//	random reset <sequence|*> [<salt> [<includeWorldSeed> [<includeSequenceId>]]]
 //	spectate [<target>]       spectator checks + set_camera packet
 //	transfer <host> [<port> [<players>]]  transfer packet + reply
 
 import (
 	_ "embed"
 	"fmt"
+	"math"
 	"math/rand"
 	"sort"
 	"strconv"
@@ -385,6 +387,8 @@ func (s *Server) runRandom(player string, args []string) reply {
 	case "value":
 	case "roll":
 		roll = true
+	case "reset":
+		return s.runRandomReset(player, args)
 	default:
 		return errToken("command.unknown.argument", 1)
 	}
@@ -392,7 +396,13 @@ func (s *Server) runRandom(player string, args []string) reply {
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
 	lo, hi, ok := parseIntRange(args[1])
-	if !ok {
+	if lo == math.MinInt64 && strings.HasPrefix(args[1], "..") {
+		lo = math.MinInt32
+	}
+	if hi == math.MaxInt64 && strings.HasSuffix(args[1], "..") {
+		hi = math.MaxInt32
+	}
+	if !ok || args[1] == ".." || lo < math.MinInt32 || lo > math.MaxInt32 || hi < math.MinInt32 || hi > math.MaxInt32 {
 		return errToken("parsing.int.expected", 2)
 	}
 	if lo > hi {
@@ -401,25 +411,39 @@ func (s *Server) runRandom(player string, args []string) reply {
 	if lo >= hi {
 		return componentReply(commandError("commands.random.error.range_too_small"))
 	}
-	if hi-lo+1 > 2147483646 {
+	if hi-lo >= math.MaxInt32 {
 		return componentReply(commandError("commands.random.error.range_too_large"))
 	}
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 4)
 	}
-	n := int32(lo + rand.Int63n(hi-lo+1))
+	width := int32(hi - lo + 1)
+	var draw int32
+	if len(args) == 3 {
+		if s.permissionLevel(player) < 2 {
+			return errToken("command.unknown.argument", 3)
+		}
+		id, valid := reslocID(args[2])
+		if !valid {
+			return errToken("argument.id.invalid", 3)
+		}
+		draw = s.drawRandomSequence(id, width)
+	} else {
+		draw = rand.Int31n(width)
+	}
+	n := int32(lo) + draw
 	if !roll {
-		return componentReply(translatable("commands.random.sample.success", n))
+		return randomCommandResult(translatable("commands.random.sample.success", n), int(n))
 	}
 	sender := s.findSessionByName(player)
 	name := s.commandDisplayName(player)
 	if sender != nil {
 		name = playerChatComponent(sender)
 	}
-	return componentReply(translatable("commands.random.roll", name,
+	return randomCommandResult(translatable("commands.random.roll", name,
 		nestedCompound{key: "", value: n},
 		nestedCompound{key: "", value: int32(lo)},
-		nestedCompound{key: "", value: int32(hi)}))
+		nestedCompound{key: "", value: int32(hi)}), int(n))
 }
 
 func (s *Server) runSpectate(player string, args []string) reply {

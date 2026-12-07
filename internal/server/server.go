@@ -378,6 +378,7 @@ type Server struct {
 	functionExecution      *functionExecution
 	functionTags           map[string][]string
 	functionTagLoadPending bool
+	randomSequences        randomSequenceState
 	functionSchedule       []scheduledFunction
 	functionScheduleSerial uint64
 	advancementPack        *advancementRegistry
