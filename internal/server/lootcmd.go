@@ -449,12 +449,10 @@ func (s *Server) runLoot(player string, args []string) reply {
 // can share their stream with /random when the exact evaluator supports them.
 func (s *Server) rollCommandLootTable(table string) []ItemStack {
 	lt := data.LootTables()[table]
-	if id, ok := lt["random_sequence"].(string); ok {
-		// The approximate fallback must not publish a partial exact draw.
-		trial := *s.randomSequence(id)
-		ctx := lootFillCtx{r: &trial}
+	if id, rng := s.namedLootTrial(lt); rng != nil {
+		ctx := lootFillCtx{r: rng}
 		if items, exact := ctx.roll(lt, ""); exact {
-			s.randomSequences.set(id, &trial)
+			s.randomSequences.set(id, rng)
 			return items
 		}
 	}

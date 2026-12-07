@@ -105,7 +105,12 @@ type namedLootStack struct {
 
 func checkNamedLootInventory(t *testing.T, world, actor string, stacks map[int8]namedLootStack) {
 	t.Helper()
-	inventory, ok := readPlayerSaveNBT(t, world, actor)["Inventory"].(nbt.List)
+	checkSavedLootSlots(t, readPlayerSaveNBT(t, world, actor)["Inventory"], stacks)
+}
+
+func checkSavedLootSlots(t *testing.T, data any, stacks map[int8]namedLootStack) {
+	t.Helper()
+	inventory, ok := data.(nbt.List)
 	if !ok || inventory.Elem != nbt.TagCompound || len(inventory.Items) != len(stacks) {
 		t.Fatalf("saved loot inventory = %#v, want %d typed slots", inventory, len(stacks))
 	}

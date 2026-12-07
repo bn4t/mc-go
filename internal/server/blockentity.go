@@ -143,16 +143,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 			if name := d.beNames[pos]; name != "" {
 				extra["CustomName"] = name
 			}
-			// trySaveLootTable: an unrolled loot table (a dungeon
-			// chest) is saved instead of the items.
-			if lt != "" {
-				extra["LootTable"] = lt
-				if seed != 0 {
-					extra["LootTableSeed"] = seed
-				}
-				return
-			}
-			extra["Items"] = itemsNBT(slots)
+			blockEntityContainerContents(extra, slots, lt, seed)
 		}))
 	}
 	d.chests.mu.Unlock()
@@ -213,8 +204,9 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		copy(slots, c.slots[:])
 		brew, fuel, disabled := c.brewTime, c.fuel, c.disabled
 		trg, ctr := c.triggered, c.craftingTicks
+		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			extra["Items"] = itemsNBT(slots)
+			blockEntityContainerContents(extra, slots, lt, seed)
 			if spec.name == "minecraft:brewing_stand" {
 				extra["BrewTime"] = int16(brew)
 				extra["Fuel"] = int8(fuel)
@@ -343,16 +335,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			copy(slots, c.slots[:])
 			lt, seed := c.lootTable, c.lootSeed
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
-				// trySaveLootTable: an armed table replaces Items in
-				// the saved tag.
-				if lt == "" {
-					extra["Items"] = itemsNBT(slots)
-				} else {
-					extra["LootTable"] = lt
-					if seed != 0 {
-						extra["LootTableSeed"] = seed
-					}
-				}
+				blockEntityContainerContents(extra, slots, lt, seed)
 				if n := d.beNames[pos]; n != "" {
 					extra["CustomName"] = n
 				}
@@ -446,14 +429,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			if spec.name == "minecraft:crafter" {
 				crafterNBTExtra(extra, disabled, trg, ctr)
 			}
-			if lt != "" {
-				extra["LootTable"] = lt
-				if seed != 0 {
-					extra["LootTableSeed"] = seed
-				}
-			} else {
-				extra["Items"] = itemsNBT(slots)
-			}
+			blockEntityContainerContents(extra, slots, lt, seed)
 			if n := d.beNames[pos]; n != "" {
 				extra["CustomName"] = n
 			}
@@ -610,6 +586,19 @@ func signTextNBT(lines [4]string, color string, glowing bool) map[string]any {
 		"messages":         msgs,
 		"color":            signColor(color),
 		"has_glowing_text": boolByte(glowing),
+	}
+}
+
+// blockEntityContainerContents encodes either an armed loot table or the
+// materialized slot list in the native block-entity record.
+func blockEntityContainerContents(extra map[string]any, slots []ItemStack, table string, seed int64) {
+	if table == "" {
+		extra["Items"] = itemsNBT(slots)
+		return
+	}
+	extra["LootTable"] = table
+	if seed != 0 {
+		extra["LootTableSeed"] = seed
 	}
 }
 
@@ -1000,6 +989,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		if ct, ok := nbtNumber(be["crafting_ticks_remaining"]); ok {
 			c.craftingTicks = int32(ct)
 		}
+		c.lootTable, c.lootSeed = "", 0
 		if lt, ok := be["LootTable"].(string); ok && lt != "" {
 			c.lootTable = lt
 			if seed, ok := be["LootTableSeed"].(int64); ok {

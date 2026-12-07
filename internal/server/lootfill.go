@@ -14,9 +14,9 @@ import (
 // generated chest is opened (RandomizableContainer.unpackLootTable).
 // Measured from the 26.2 bytecode (javap):
 //
-//   - the context's random is RandomSource.create(seed): a
-//     LegacyRandomSource on the saved LootTableSeed (seed 0 means the
-//     level's own random instead, which is not reproducible);
+//   - a nonzero LootTableSeed selects a LegacyRandomSource. With no
+//     explicit seed, a named table uses its persistent random stream.
+//     Without a named stream, the level supplies its own random source;
 //   - every pool rolls rolls.getInt + floor(bonus_rolls.getFloat * luck)
 //     times (bonus_rolls is evaluated even at luck 0); each roll gathers
 //     the entries whose weight is positive and, when more than one is
@@ -68,6 +68,10 @@ func lootFillExactInBiome(table string, seed int64, size int, occupied func(int)
 		return nil, false
 	}
 	ctx := &lootFillCtx{r: worldgen.NewLegacy(seed)}
+	return ctx.fill(lt, size, occupied, biome)
+}
+
+func (ctx *lootFillCtx) fill(lt map[string]any, size int, occupied func(int) bool, biome string) (map[int]ItemStack, bool) {
 	items, ok := ctx.roll(lt, biome)
 	if !ok {
 		return nil, false
@@ -453,10 +457,37 @@ func containsString(l []string, s string) bool {
 	return false
 }
 
-// unpackLootInto fills slots from an armed loot table: vanilla's exact
-// seeded fill when lootFillExact models the table, else the approximate
-// roll scattered into random empty slots (a seed of 0 - the level's own
-// random in vanilla - rolls a fresh one).
+// namedLootTrial detaches an optional named stream. Callers publish the
+// advanced generator only when they can finish the exact evaluation.
+func (s *Server) namedLootTrial(lt map[string]any) (string, *worldgen.Xoroshiro) {
+	id, ok := lt["random_sequence"].(string)
+	if !ok {
+		return "", nil
+	}
+	trial := *s.randomSequence(id)
+	return id, &trial
+}
+
+func (s *Server) fillNamedContainerLoot(slots []ItemStack, table, biome string) bool {
+	lt := data.LootTables()[strings.TrimPrefix(table, "minecraft:")]
+	id, rng := s.namedLootTrial(lt)
+	if rng == nil {
+		return false
+	}
+	ctx := &lootFillCtx{r: rng}
+	fill, ok := ctx.fill(lt, len(slots), func(i int) bool { return !slots[i].Empty() }, biome)
+	if !ok {
+		return false
+	}
+	for slot, stack := range fill {
+		slots[slot] = stack
+	}
+	s.randomSequences.set(id, rng)
+	return true
+}
+
+// unpackLootInto fills armed slots with the exact explicit-seed roll when
+// supported. The approximate fallback scatters items into random empty slots.
 func unpackLootInto(slots []ItemStack, table string, seed int64) {
 	unpackLootIntoInBiome(slots, table, seed, "")
 }

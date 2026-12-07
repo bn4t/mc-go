@@ -26,7 +26,8 @@ type chestData struct {
 	// lootTable is an ungenerated container loot table (vanilla's
 	// ChestBlockEntity LootTable NBT); the first open rolls it, clears
 	// it, and fires player_generates_container_loot. lootSeed is the
-	// table's deterministic seed (vanilla LootSeed), 0 = random.
+	// table's explicit seed (vanilla LootTableSeed). Zero uses the table's
+	// named stream when the evaluator supports one.
 	lootTable string
 	lootSeed  int64
 }
