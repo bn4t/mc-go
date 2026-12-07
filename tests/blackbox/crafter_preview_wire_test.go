@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +22,17 @@ import (
 
 func TestCrafterPreviewWireParity(t *testing.T) {
 	const actor = "CrafterPreview"
+	goWorld := filepath.Join(t.TempDir(), "world")
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
-		map[string]string{"ops.json": opsJSONFor(actor)}, nil)
+		map[string]string{"ops.json": opsJSONFor(actor)}, func(s *server.Server) {
+			s.WorldDir = goWorld
+			s.SetOpLevel(actor, 4)
+		})
 	defer targets.cleanup()
 
-	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+	for _, target := range []struct{ name, addr, dir string }{
+		{"vanilla", targets.vanilla, filepath.Join(vanillaDirForDebug, "world")}, {"mc-go", targets.mcgo, goWorld},
+	} {
 		t.Run(target.name, func(t *testing.T) {
 			peer := openChatTestPeer(t, target.addr, actor)
 			defer peer.Close()
@@ -172,9 +180,65 @@ func TestCrafterPreviewWireParity(t *testing.T) {
 			var close protocol.Buffer
 			close.VarInt(window)
 			sendChatWirePacket(t, peer, server.IDPlayCloseContainerSB, close.Bytes())
-			open(2)
+			window, state, valid = open(2)
+			if valid {
+				checkCrafterHotbarSwap(t, &crafterMenuViewer{peer: peer, window: window, state: state}, target.dir)
+			}
 		})
 	}
+}
+
+func checkCrafterHotbarSwap(t *testing.T, v *crafterMenuViewer, dir string) {
+	t.Helper()
+	setEnabled := func(enabled bool) {
+		t.Helper()
+		var change protocol.Buffer
+		change.VarInt(2)
+		change.VarInt(v.window)
+		change.Bool(enabled)
+		sendChatWirePacket(t, v.peer, server.IDPlayContainerSlotStateChangedSB, change.Bytes())
+		v.expectSlotState(t, 2, enabled)
+	}
+	swap := func(want []crafterSlotDelta) {
+		t.Helper()
+		var click protocol.Buffer
+		click.VarInt(v.window)
+		click.VarInt(v.state)
+		click.Short(2)
+		click.Byte(8)
+		click.VarInt(2)
+		click.VarInt(0)
+		click.Bool(false)
+		sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
+		v.expectDeltas(t, want)
+	}
+	checkStorage := func(disabled, inserted bool) {
+		t.Helper()
+		movingBorderReply(t, capturePlayCommand(t, v.peer, "save-all flush"), "commands.save.success")
+		block := zeroLootBlockEntities(t, dir)[[3]int{8, -60, 8}]
+		slots, ok := block["disabled_slots"].([]int32)
+		if block["id"] != "minecraft:crafter" || (disabled && (!ok || !slices.Equal(slots, []int32{2}))) || (!disabled && len(slots) != 0) {
+			t.Fatalf("crafter save with disabled=%t: %#v", disabled, block)
+		}
+		grid := map[int8]namedLootStack{0: {"oak_planks", 2}, 3: {"oak_planks", 3}}
+		inventory := map[int8]namedLootStack{9: {"emerald", 2}}
+		if inserted {
+			grid[2] = namedLootStack{"quartz", 3}
+		} else {
+			inventory[8] = namedLootStack{"quartz", 3}
+		}
+		checkSavedLootSlots(t, block["Items"], grid)
+		checkNamedLootInventory(t, dir, v.peer.Username(), inventory)
+	}
+	setEnabled(false)
+	checkStorage(true, false)
+	swap(nil)
+	checkStorage(true, false)
+	setEnabled(true)
+	swap([]crafterSlotDelta{{2, namedLootStack{"quartz", 3}}, {44, namedLootStack{}}, {45, namedLootStack{}}})
+	checkStorage(false, true)
+	swap([]crafterSlotDelta{{2, namedLootStack{}}, {44, namedLootStack{"quartz", 3}}, {45, namedLootStack{"stick", 4}}})
+	checkStorage(false, false)
 }
 
 func readCrafterWireStack(t *testing.T, r *protocol.PacketReader) namedLootStack {

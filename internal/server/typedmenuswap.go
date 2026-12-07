@@ -23,7 +23,7 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 	if incoming.Empty() && old.Empty() {
 		return nil
 	}
-	if !incoming.Empty() && !menuAccepts(c.spec, slot, incoming) {
+	if !incoming.Empty() && !c.menuMayPlace(slot, incoming) {
 		return nil
 	}
 	touched := []int{slot}

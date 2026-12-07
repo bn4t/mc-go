@@ -1010,6 +1010,13 @@ func menuAccepts(spec *containerSpec, slot int, it ItemStack) bool {
 	return spec.accepts(slot, it)
 }
 
+func (c *containerData) menuMayPlace(slot int, it ItemStack) bool {
+	if c.spec.crafter && slot < c.spec.slots && c.disabled&(1<<uint(slot)) != 0 {
+		return false
+	}
+	return menuAccepts(c.spec, slot, it)
+}
+
 // pickupContainerSlot applies pickup/place to a non-result slot. Its
 // caller handles any derived result and chooses the menu publication.
 func (s *Server) pickupContainerSlot(sess *Session, spec *containerSpec, slot int, button byte, cur ItemStack) {

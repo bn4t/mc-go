@@ -61,11 +61,7 @@ func gestureSlotMayPlace(sess *Session, w *openWindow, slot int, it ItemStack) b
 		return slot != furnaceOutput && (slot != furnaceFuel || isFuelItem(it.ID) || name == "bucket")
 	}
 	if w.container != nil {
-		c := w.container
-		if c.spec.crafter && slot < c.spec.slots && c.disabled&(1<<uint(slot)) != 0 {
-			return false
-		}
-		return menuAccepts(c.spec, slot, it)
+		return w.container.menuMayPlace(slot, it)
 	}
 	return true
 }

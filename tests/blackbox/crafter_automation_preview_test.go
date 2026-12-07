@@ -48,7 +48,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			command(`setblock 8 -60 8 minecraft:crafter[orientation=north_up]{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`,
 				"commands.setblock.success")
 
-			var viewers []*crafterAutomationViewer
+			var viewers []*crafterMenuViewer
 			for i, name := range viewerNames {
 				peer := openChatTestPeer(t, target.addr, name)
 				defer peer.Close()
@@ -109,11 +109,11 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 					viewer.expectDeltas(t, nil)
 				}
 				d.step(start+3, 1)
-				want := []crafterAutomationDelta{
+				want := []crafterSlotDelta{
 					{0, namedLootStack{"oak_planks", 2 - pulse}}, {3, namedLootStack{"oak_planks", 2 - pulse}},
 				}
 				if pulse == 2 {
-					want = []crafterAutomationDelta{{0, namedLootStack{}}, {3, namedLootStack{}}, {45, namedLootStack{}}}
+					want = []crafterSlotDelta{{0, namedLootStack{}}, {3, namedLootStack{}}, {45, namedLootStack{}}}
 				}
 				for _, viewer := range viewers {
 					viewer.expectDeltas(t, want)
@@ -137,7 +137,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			setSlotEnabled(0, false)
 			command("item replace block 8 -60 8 container.4 with minecraft:oak_planks", "commands.item.block.set.success")
 			for _, viewer := range viewers {
-				viewer.expectDeltas(t, []crafterAutomationDelta{
+				viewer.expectDeltas(t, []crafterSlotDelta{
 					{4, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{"oak_button", 1}},
 				})
 			}
@@ -160,7 +160,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			}
 			d.step(d.age(), 1)
 			for _, viewer := range viewers {
-				viewer.expectDeltas(t, []crafterAutomationDelta{
+				viewer.expectDeltas(t, []crafterSlotDelta{
 					{1, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{"stick", 4}},
 				})
 			}
@@ -173,7 +173,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			command("setblock 8 -59 8 minecraft:air", "commands.setblock.success")
 			command("item replace block 8 -60 8 container.1 with minecraft:air", "commands.item.block.set.success")
 			for _, viewer := range viewers {
-				viewer.expectDeltas(t, []crafterAutomationDelta{{1, namedLootStack{}}, {45, namedLootStack{"oak_button", 1}}})
+				viewer.expectDeltas(t, []crafterSlotDelta{{1, namedLootStack{}}, {45, namedLootStack{"oak_button", 1}}})
 			}
 			command(`setblock 7 -60 8 minecraft:dropper[facing=east]{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2}]}`,
 				"commands.setblock.success")
@@ -210,7 +210,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			}
 			d.step(start+3, 1)
 			for _, viewer := range viewers {
-				viewer.expectDeltas(t, []crafterAutomationDelta{{1, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{"stick", 4}}})
+				viewer.expectDeltas(t, []crafterSlotDelta{{1, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{"stick", 4}}})
 			}
 			checkDropper(map[int8]namedLootStack{1: {"oak_planks", 1}, 4: {"oak_planks", 1}}, 1)
 			releaseDropper()
@@ -222,7 +222,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			for _, slot := range []int16{1, 4} {
 				command(fmt.Sprintf("item replace block 8 -60 8 container.%d with minecraft:oak_planks 64", slot), "commands.item.block.set.success")
 				for _, viewer := range viewers {
-					viewer.expectDeltas(t, []crafterAutomationDelta{{slot, full[int8(slot)]}})
+					viewer.expectDeltas(t, []crafterSlotDelta{{slot, full[int8(slot)]}})
 				}
 			}
 			checkDropper(full, 1)
@@ -235,7 +235,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			setSlotEnabled(2, true)
 			d.step(armDropper(), 4)
 			for _, viewer := range viewers {
-				viewer.expectDeltas(t, []crafterAutomationDelta{{2, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{}}})
+				viewer.expectDeltas(t, []crafterSlotDelta{{2, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{}}})
 			}
 			full[2] = namedLootStack{"oak_planks", 1}
 			checkDropper(full, 0)
@@ -243,17 +243,17 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 	}
 }
 
-type crafterAutomationViewer struct {
+type crafterMenuViewer struct {
 	peer          *conformance.PlayClient
 	window, state int32
 }
 
-type crafterAutomationDelta struct {
+type crafterSlotDelta struct {
 	slot  int16
 	stack namedLootStack
 }
 
-func (v *crafterAutomationViewer) expectSlotState(t *testing.T, slot int16, enabled bool) {
+func (v *crafterMenuViewer) expectSlotState(t *testing.T, slot int16, enabled bool) {
 	t.Helper()
 	want := int16(1)
 	if enabled {
@@ -275,9 +275,9 @@ func (v *crafterAutomationViewer) expectSlotState(t *testing.T, slot int16, enab
 	}
 }
 
-func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *crafterAutomationViewer {
+func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *crafterMenuViewer {
 	t.Helper()
-	v := &crafterAutomationViewer{peer: peer}
+	v := &crafterMenuViewer{peer: peer}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	observe := func(p conformance.Packet) {
@@ -325,10 +325,17 @@ func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *cr
 	return v
 }
 
-func (v *crafterAutomationViewer) expectDeltas(t *testing.T, want []crafterAutomationDelta) {
+func (v *crafterMenuViewer) expectDeltas(t *testing.T, want []crafterSlotDelta) {
 	t.Helper()
-	var got []crafterAutomationDelta
+	var got []crafterSlotDelta
 	observe := func(p conformance.Packet) {
+		if p.ID == server.IDPlaySetCursorItem {
+			r := protocol.NewPacketReader(p.Data)
+			if stack := readCrafterWireStack(t, r); stack.count != 0 || r.Remaining() != 0 {
+				t.Fatalf("%s unexpected cursor update in crafter: %x", v.peer.Username(), p.Data)
+			}
+			return
+		}
 		if p.ID != server.IDPlayContainerSlot && p.ID != server.IDPlayContainerContent {
 			return
 		}
@@ -347,7 +354,7 @@ func (v *crafterAutomationViewer) expectDeltas(t *testing.T, want []crafterAutom
 			t.Fatalf("%s invalid crafter delta after state %d: %x", v.peer.Username(), v.state, p.Data)
 		}
 		v.state = state
-		got = append(got, crafterAutomationDelta{index, stack})
+		got = append(got, crafterSlotDelta{index, stack})
 	}
 	if len(want) > 0 {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -359,7 +366,7 @@ func (v *crafterAutomationViewer) expectDeltas(t *testing.T, want []crafterAutom
 			t.Fatalf("%s crafter deltas %v, want %v: %v", v.peer.Username(), got, want, err)
 		}
 	}
-	for _, p := range capturePlayCommand(t, v.peer, "version", server.IDPlayContainerSlot, server.IDPlayContainerContent) {
+	for _, p := range capturePlayCommand(t, v.peer, "version", server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetCursorItem) {
 		observe(p)
 	}
 	if !slices.Equal(got, want) {
