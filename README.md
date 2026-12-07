@@ -38,6 +38,10 @@ levels 0 through 4 with the official server. The
 links conformance evidence for all 256 packet entries and records which
 payload cases each comparison exercises.
 
+Night skipping uses the `minecraft:players_sleeping_percentage` gamerule.
+The two-player differential test verifies that one fully rested sleeper can
+advance to morning at 50% and remains in bed at 51%.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus

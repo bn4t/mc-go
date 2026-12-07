@@ -646,11 +646,8 @@ func (s *Server) broadcastSleepMeta(sess *Session, head world.Pos, asleep bool) 
 	})
 }
 
-// sleepTickStep runs once per game tick. When every play-state session
-// in a dimension is asleep the skip starts: each player sees the
-// "skipping night" action bar (announced once at the edge), and after
-// the vanilla 100-tick sleep duration the world jumps to the next
-// morning and everyone wakes.
+// sleepTickStep advances the player sleep timers and skips the night
+// when the configured share of eligible players has slept for 100 ticks.
 func (s *Server) sleepTickStep() {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
@@ -669,80 +666,47 @@ func (s *Server) sleepTickStep() {
 		}
 		return true
 	})
-	// Group sleeping players by dimension — the skip is per-level.
-	type dimCount struct{ sleep, awake int }
-	counts := map[string]*dimCount{}
+	// The threshold uses each dimension's roster and excludes spectators.
+	type sleepCount struct{ eligible, rested int64 }
+	counts := map[string]*sleepCount{}
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		if sess.state.Load() != StatePlay || sess.mode() == GameModeSpectator {
 			return true
 		}
-		// Vanilla's sleep status counts only players who can sleep —
-		// spectators count as neither asleep nor awake, so a watching
-		// spectator never blocks the skip.
-		if sess.mode() == GameModeSpectator {
-			return true
-		}
-		d := sess.dimension()
-		c := counts[d.name]
+		dim := sess.dimName()
+		c := counts[dim]
 		if c == nil {
-			c = &dimCount{}
-			counts[d.name] = c
+			c = &sleepCount{}
+			counts[dim] = c
 		}
-		if sess.sleeping.Load() {
-			if sess.sleepTicks.Load() >= 100 {
-				c.sleep++
-			}
-		} else {
-			c.awake++
+		c.eligible++
+		if sess.sleeping.Load() && sess.sleepTicks.Load() >= 100 {
+			c.rested++
 		}
 		return true
 	})
-	for dim, c := range counts {
-		allAsleep := c.awake == 0 && s.anySleepingIn(dim)
-		if !allAsleep {
-			delete(s.sleepSkipNotified, dim)
+
+	percentage := int64(s.gameRuleInt("minecraft:players_sleeping_percentage"))
+	for dim, count := range counts {
+		required := max(1, (count.eligible*percentage+99)/100)
+		if count.rested < required {
 			continue
 		}
-		if !s.sleepSkipNotified[dim] {
-			s.sleepSkipNotified[dim] = true
-			s.sessions.Range(func(_, v any) bool {
-				sess := v.(*Session)
-				if sess.state.Load() != StatePlay || sess.dimension().name != dim {
-					return true
-				}
+		s.sessions.Range(func(_, v any) bool {
+			sess := v.(*Session)
+			if sess.state.Load() == StatePlay && sess.dimName() == dim {
 				s.sendActionBar(sess, component{translate: "sleep.skipping_night"})
-				return true
-			})
-		}
-		if c.sleep == 0 {
-			continue
-		}
+			}
+			return true
+		})
 		s.setDayTime((s.dayTime()/24000 + 1) * 24000)
 		s.sessions.Range(func(_, v any) bool {
 			sess := v.(*Session)
-			if sess.state.Load() != StatePlay || sess.dimension().name != dim {
-				return true
+			if sess.state.Load() == StatePlay && sess.dimName() == dim {
+				s.stopSleeping(sess)
 			}
-			s.stopSleeping(sess)
 			return true
 		})
-		delete(s.sleepSkipNotified, dim)
 	}
-}
-
-// anySleepingIn reports whether at least one play-stage session in the
-// dimension currently sleeps — the skip needs the whole dimension in
-// bed, never an empty one.
-func (s *Server) anySleepingIn(dim string) bool {
-	found := false
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() == StatePlay && sess.dimension().name == dim && sess.sleeping.Load() {
-			found = true
-			return false
-		}
-		return true
-	})
-	return found
 }

@@ -522,7 +522,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       including measured two/four-cell overlap, and extinguish on contact.
       Inactive Fire settles to the native -20 baseline after contact. Early
       fire-block warmup, large-budget wire-frame injection and swept-path
-      freezing remain separate gaps.
+      freezing remain separate gaps. `TestSleepPercentageParity` checks a
+      live change from 51% to 50% with one of two players fully asleep.
 - [~] Crafting, recipes, recipe book (full data.Recipes table wired,
   shaped/shapeless/mirror/repairitem/transmute parity vs 26.2 measured;
   /recipe give|take + RecipeBookAdd/Remove wire-parity including the
@@ -31129,3 +31130,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official 26.2 player file after each game-mode change and a confirmed `save-all flush`. Creative and spectator save invulnerability and permission to fly. Adventure and spectator clear build permission. The spectator snapshot has active flight. The verified `53ab30fe` baseline differed in five field values across creative, spectator and adventure.
 - **Implemented** a shared NBT encoder for the abilities compound used by the player file and the live player data view. Permission fields follow the saved mode. Flight and both speeds come from the player snapshot.
 - **Pinned** the exact typed byte for each of the five flags in `TestPlayerAbilityFlagsNativeSaveParity`. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestPlayerAbilityFlagsNativeSaveParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar. The same test failed on the unchanged baseline and passed on both endpoints after the fix.
+
+
+## Slice — configured threshold for sleeping through the night (2026-12-07)
+
+- **Measured** one of two eligible players sleeping through 105 world ticks at 51%, with the bed still occupied and the day clock still at night. Lowering the rule to 50% advanced the official clock to morning, removed the sleeper's live sleeping position and freed the bed. The Go baseline reproduced the 51% control and stayed at night at 50%.
+- **Implemented** the rounded-up threshold from the configured percentage and the eligible roster in each dimension, with at least one rested sleeper required. The existing skip transition sends the action bar, advances the clock and wakes the sleepers.
+- **Pinned** the night-to-morning transition and the two-player rounding boundary in `TestSleepPercentageParity`. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestSleepPercentageParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar. The check passed on both endpoints after the change. Sleep notifications at other thresholds and cold sleep state remain open.
