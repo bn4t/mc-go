@@ -202,20 +202,59 @@ func TestCrafterStalePickupWireParity(t *testing.T) {
 				t.Logf("%s using stale state %d after state %d", step.name, previous, v.state)
 				sendStaleCollectClick(t, peer, v.window, previous, step.slot, 0)
 				previous = v.state
-				v.expectStalePickupSnapshot(t, slots, namedLootStack{"quartz", 3})
+				v.expectStaleCrafterSnapshot(t, slots, namedLootStack{"quartz", 3}, 0)
 			}
 
 			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 3}
 			v.sendCursorPrediction(t, 37, 0, 0, server.ItemStack{}, false, nil, crafterCursorEvent{37, quartz})
 			v.sendCursorPrediction(t, 37, 0, 0, quartz, false, []crafterCursorEvent{{37, server.ItemStack{}}})
+
+			command("tick freeze", "commands.tick.status.frozen")
+			if err := peer.Command("setblock 8 -61 8 minecraft:redstone_block"); err != nil {
+				t.Fatal(err)
+			}
+			v.expectCrafterProperty(t, 9, 1)
+			command("execute if block 8 -60 8 minecraft:crafter[triggered=true]", "commands.execute.conditional.pass")
+
+			stale := func(slot int16, button byte, mode int32, count int32, trigger int16) {
+				t.Helper()
+				t.Logf("stale gesture mode %d button %d slot %d from state %d at state %d", mode, button, slot, previous, v.state)
+				v.sendPredictedClick(t, previous, slot, button, mode, server.ItemStack{}, false, nil)
+				previous = v.state
+				carried := namedLootStack{}
+				if count > 0 {
+					carried = namedLootStack{"quartz", count}
+				}
+				v.expectStaleCrafterSnapshot(t, slots, carried, trigger)
+			}
+			stale(-999, 0, 5, 3, 1)
+			for _, slot := range []int16{1, 2, 6} {
+				stale(slot, 1, 5, 3, 1)
+			}
+			slots[2], slots[6] = namedLootStack{"quartz", 1}, namedLootStack{"quartz", 1}
+			delete(slots, 45)
+			stale(-999, 2, 5, 1, 1)
+			delete(slots, 2)
+			delete(slots, 6)
+			slots[45] = sticks
+			stale(37, 0, 6, 3, 1)
+
+			v.sendCursorPrediction(t, 37, 0, 0, server.ItemStack{}, false, nil, crafterCursorEvent{37, quartz})
+			slots[37] = namedLootStack{"quartz", 3}
+			if err := peer.Command("setblock 8 -61 8 minecraft:air"); err != nil {
+				t.Fatal(err)
+			}
+			v.expectCrafterProperty(t, 9, 0)
+			command("execute if block 8 -60 8 minecraft:crafter[triggered=false]", "commands.execute.conditional.pass")
+			stale(37, 0, 6, 0, 0)
 		})
 	}
 }
 
-func (v *crafterMenuViewer) expectStalePickupSnapshot(t *testing.T, slots map[int32]namedLootStack, cursor namedLootStack) {
+func (v *crafterMenuViewer) expectStaleCrafterSnapshot(t *testing.T, slots map[int32]namedLootStack, cursor namedLootStack, trigger int16) {
 	t.Helper()
 	gotFull := false
-	props := []int16{0, 1, 0, 0, 0, 0, 0, 0, 0, 0}
+	props := []int16{0, 1, 0, 0, 0, 0, 0, 0, 0, trigger}
 	var gotProps []int16
 	observe := func(p conformance.Packet) {
 		if p.ID == server.IDPlaySetCursorItem {
@@ -272,9 +311,15 @@ func (v *crafterMenuViewer) expectStalePickupSnapshot(t *testing.T, slots map[in
 
 func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, want []crafterCursorEvent, predictions ...crafterCursorEvent) {
 	t.Helper()
+	v.sendPredictedClick(t, v.state, slot, button, mode, prediction, hasPatch, predictions)
+	v.expectCursorEvents(t, want)
+}
+
+func (v *crafterMenuViewer) sendPredictedClick(t *testing.T, state int32, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, predictions []crafterCursorEvent) {
+	t.Helper()
 	var click protocol.Buffer
 	click.VarInt(v.window)
-	click.VarInt(v.state)
+	click.VarInt(state)
 	click.Short(slot)
 	click.Byte(button)
 	click.VarInt(mode)
@@ -285,7 +330,6 @@ func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, butto
 	}
 	writeCrafterHashedSlot(&click, prediction, hasPatch)
 	sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
-	v.expectCursorEvents(t, want)
 }
 
 func writeCrafterHashedSlot(click *protocol.Buffer, prediction server.ItemStack, hasPatch bool) {

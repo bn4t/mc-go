@@ -262,6 +262,11 @@ func (v *crafterMenuViewer) expectSlotState(t *testing.T, slot int16, enabled bo
 	if enabled {
 		want = 0
 	}
+	v.expectCrafterProperty(t, slot, want)
+}
+
+func (v *crafterMenuViewer) expectCrafterProperty(t *testing.T, property, want int16) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := v.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
@@ -272,9 +277,9 @@ func (v *crafterMenuViewer) expectSlotState(t *testing.T, slot int16, enabled bo
 		id, a := r.VarInt()
 		prop, b := r.Short()
 		value, c := r.Short()
-		return a == nil && b == nil && c == nil && r.Remaining() == 0 && id == v.window && prop == slot && value == want
+		return a == nil && b == nil && c == nil && r.Remaining() == 0 && id == v.window && prop == property && value == want
 	}); err != nil {
-		t.Fatalf("%s did not observe crafter slot %d enabled=%t: %v", v.peer.Username(), slot, enabled, err)
+		t.Fatalf("%s did not observe crafter property %d=%d: %v", v.peer.Username(), property, want, err)
 	}
 }
 
