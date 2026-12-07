@@ -57,7 +57,11 @@ func TestCrafterCursorPredictionWireParity(t *testing.T) {
 				hasPatch   bool
 				want       []crafterCursorEvent
 			}{
+				{"correct empty cursor on preview", 45, empty, false, nil},
+				{"incorrect pickup from preview", 45, sticks, false, []crafterCursorEvent{{cursor, empty}}},
 				{"correct pickup prediction", 36, quartz, false, []crafterCursorEvent{{36, empty}}},
+				{"correct carried cursor on preview", 45, quartz, false, nil},
+				{"incorrect placement on preview", 45, empty, false, []crafterCursorEvent{{cursor, quartz}}},
 				{"correct blocked prediction", 1, quartz, false, nil},
 				{"wrong item count", 1, server.ItemStack{ID: quartz.ID, Count: 2}, false, []crafterCursorEvent{{cursor, quartz}}},
 				{"unexpected component hash", 1, quartz, true, []crafterCursorEvent{{cursor, quartz}}},

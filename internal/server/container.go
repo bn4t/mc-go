@@ -740,6 +740,9 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		return
 	}
 	if w.crafterPreview != nil && slot == crafterPreviewSlot {
+		if prediction != nil {
+			s.reconcileContainerCursor(sess, prediction)
+		}
 		return
 	}
 	containerSide := int(slot) < c.spec.slots
@@ -970,10 +973,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		touched = append(touched, s.refreshCrafterPreview(w)...)
 	}
 	s.sendContainerMenuSlots(sess, w, touched)
-	cursor := sess.carriedBuffer()
-	if prediction == nil || !prediction.matchesPlain(cursor) {
-		_ = s.sendCarriedItem(sess, cursor)
-	}
+	s.reconcileContainerCursor(sess, prediction)
 	if c.spec.brew {
 		for i := brewPotionFirst; i <= brewPotionLast; i++ {
 			old := brewTaken[i]
@@ -1300,6 +1300,13 @@ func (s *Server) dropFromMenu(sess *Session, it ItemStack) {
 func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
 	s.sendContainerMenuSlots(sess, w, touched)
 	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
+}
+
+func (s *Server) reconcileContainerCursor(sess *Session, prediction *hashedSlotPrediction) {
+	cursor := sess.carriedBuffer()
+	if prediction == nil || !prediction.matchesPlain(cursor) {
+		_ = s.sendCarriedItem(sess, cursor)
+	}
 }
 
 func (s *Server) sendContainerMenuSlots(sess *Session, w *openWindow, touched []int) {
