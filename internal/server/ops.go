@@ -394,7 +394,11 @@ func (s *Server) tpToEntity(player, victimsTok, destTok string) reply {
 	if r != nil {
 		return *r
 	}
-	dx, dy, dz, _, _ := dest.posRot()
+	dx, dy, dz, pitch, yaw := dest.posRot()
+	// Capture the target's facing before moving any victim, just like its
+	// coordinates. Entity-target commands use absolute rotation fields.
+	facing := [2]float32{float32(yaw), float32(pitch)}
+	rotation := func(_, _ float32) ([2]float32, [2]float32) { return facing, [2]float32{} }
 	// A tp-to-entity crosses dimensions when the destination entity
 	// stands in another one — vanilla resolves targetLevel off the
 	// destination, not the source.
@@ -405,7 +409,7 @@ func (s *Server) tpToEntity(player, victimsTok, destTok string) reply {
 		tdim = dest.mob.Dim
 	}
 	for _, v := range victims {
-		s.tpMove(v, dx, dy, dz, nil, tdim, 0)
+		s.tpMove(v, dx, dy, dz, rotation, tdim, 0)
 	}
 	if len(victims) == 1 {
 		return s.tpReply(player, translatable("commands.teleport.success.entity.single",

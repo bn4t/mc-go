@@ -408,7 +408,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       copies target position/orientation and crosses dimensions (wire-pinned).
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
-      `TestPlayerRelativeTeleportWireParity`.
+      `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
+      commands copy the destination's facing in `TestEntityTargetTeleportParity`.
       Observer head tracking pins a single yaw update and pitch-only silence
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
@@ -31611,3 +31612,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The unmodified Java 26.2 client used the confirmed relative offset `(1, 0, -6)` from `(163.5, 70, 170.5)` to the tracked destination `(164.5, 70, 164.5)`. The client held the exact destination through all 17 position reports, placed the gold block in Survival and closed its inventory. Independent server queries confirmed the final position, block and remaining stack.
 - Build, vet, the full default Go suite across 63 packages, all eight portable protocol checks, the wire inventory and the teleport acknowledgement, source rotation and airborne motion comparisons passed. The initial parallel run lost the stock client and `internal/server` compiler under memory pressure. The serial verification ran on the final source snapshot. The wire inventory has 150 checked and 106 partial entries.
 - Reproduction instructions, the tested patch and the baseline and candidate captures are under `/workspace/mcgo-merge-master.2sgGgR/player-relative-teleport.1DSjpa`.
+
+## Slice — copy entity target facing in teleport commands (2026-12-07)
+
+- **Measured** official Java 26.2 and mc-go at `3177065f` with two players and stationary armor stands in one dimension. The official server copied the destination's yaw and pitch. Mc-go moved to the same coordinates while keeping the teleported entity's prior facing. The mismatch appeared in both player position-sync packets and the authoritative rotation queries.
+- **Implemented** capturing the destination's coordinates, yaw and pitch before moving any victim and passing the absolute facing through the existing player and entity teleport paths.
+- **Pinned** implicit player teleport to an armor stand, explicit player teleport to another player under a differently rotated execute source and armor-stand teleport to an armor stand in `TestEntityTargetTeleportParity`. The player probes compare the position-sync fields, including the zero relative flags. Positive server queries independently check the resulting exact positions and rotations.
+- Cross-dimension packet sequences, moving destinations and rider-stack orientation specifically under entity-target commands remain open. The test inputs, baseline and candidate receipts, and source patch are under `/workspace/mcgo-merge-master.2sgGgR/entity-target-teleport.ycbD3h`.
+- Build, vet, the full default Go suite across 63 packages, the wire inventory and all eight portable 776 scenarios passed. The candidate also passed the official-server comparisons for relative player teleports, spectator teleports and mounted teleport packets. The inventory remains at 150 checked and 106 partial entries.
