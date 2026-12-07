@@ -79,12 +79,23 @@ func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, sta
 	return rollLootDepth(ctx, table, 0)
 }
 
-// rollExplosionLoot draws drops for a block destroyed by an explosion:
-// vanilla builds the params with TOOL=empty and EXPLOSION_RADIUS set,
-// which is what the survives_explosion condition reads.
-func rollExplosionLoot(table string, state world.Block, pos world.Pos, d *dimension, radius float32) []ItemStack {
+// rollExplosionLoot supplies the decay context for a destroyed resource.
+// TNT uses the named chest and barrel streams to decide survival before
+// their remaining deterministic loot functions are evaluated.
+func (s *Server) rollExplosionLoot(src *Entity, table string, state world.Block, pos world.Pos, d *dimension, radius float32) []ItemStack {
+	block := strings.TrimPrefix(table, "blocks/")
+	if src.Type == mustEntityType("tnt") && (block == "chest" || block == "barrel") {
+		loot := data.LootTables()[table]
+		if id, _ := loot["random_sequence"].(string); id != "" {
+			s.openContainerBlockResourceStream(block, loot)
+			if radius > 0 && s.gameRuleBool("minecraft:tnt_explosion_drop_decay") && s.randomSequence(id).NextFloat() > 1/radius {
+				return nil
+			}
+			radius = 0
+		}
+	}
 	ctx := &lootCtx{
-		block:           table[len("blocks/"):],
+		block:           block,
 		state:           state,
 		pos:             pos,
 		dim:             d,

@@ -412,7 +412,7 @@ func (s *Server) explodeDestroyBlocks(src *Entity, positions []world.Pos, radius
 		// and chains instead of rolling its loot table.
 		isTnt := name == "tnt"
 		if !isTnt {
-			for _, st := range rollExplosionLoot("blocks/"+name, cur, pos, d, radius) {
+			for _, st := range s.rollExplosionLoot(src, "blocks/"+name, cur, pos, d, radius) {
 				// addOrAppendStack: the incoming stack pours into the
 				// first collectors that still merge (each capped at
 				// 16 via ItemEntity.merge); only overflow founds a new
@@ -456,8 +456,10 @@ func (s *Server) explodeDestroyBlocks(src *Entity, positions []world.Pos, radius
 	}
 	// popResource per collected stack — item entities spawn after their
 	// block's air write, matching the StackCollector tail.
-	for _, dr := range drops {
-		s.spawnItemDrop(d.name, dr.pos, dr.stack)
+	if s.gameRuleBool("minecraft:block_drops") {
+		for _, dr := range drops {
+			s.spawnItemDrop(d.name, dr.pos, dr.stack)
+		}
 	}
 	for _, pos := range chains {
 		s.primeTntBlock(d, pos, tntShortFuse(tntFuseTicks))
