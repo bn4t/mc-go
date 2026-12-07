@@ -563,6 +563,10 @@ func (s *Server) hopperInsert(d *dimension, target, from world.Pos, one ItemStac
 		defer d.containers.mu.Unlock()
 		s.unpackBlockContainerLoot(d, target, c.slots, &c.lootTable, &c.lootSeed, nil)
 		moving := one
+		if c.spec.crafter {
+			crafterContainerInsert(c, &moving)
+			return moving.Empty()
+		}
 		return slotsInsert(c.slots, &moving)
 	}
 }
