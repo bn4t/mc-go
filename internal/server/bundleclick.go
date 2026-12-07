@@ -1,6 +1,10 @@
 package server
 
-import "mc-go/internal/protocol"
+import (
+	"math/rand/v2"
+
+	"mc-go/internal/protocol"
+)
 
 func bundleMenuGet(sess *Session, w *openWindow, slot int) ItemStack {
 	if w == nil {
@@ -163,7 +167,8 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 			if sound == "insert_fail" {
 				volume, pitch = 1, 1
 			}
-			s.playSoundSrc(sess.dimName(), x, y, z, id, 7, volume, pitch, sess)
+			body := registeredSoundBody(id, srcPlayers, x, y, z, volume, pitch, int64(rand.Uint64()))
+			s.broadcastPositionedSound(sess.dimName(), x, y, z, volume, body, sess)
 		}
 	}
 	return true

@@ -155,6 +155,7 @@ type clickDriver struct {
 	// soundIDs decodes every named-sound packet's registry id, so a
 	// test can tell a book_put from a block break.
 	soundIDs map[int32]int
+	observe  func(usePkt)
 	// grindSounds counts the 1042 level event (grindstone use);
 	// orbSpawns/orbXP fold XP-orb spawns and their value metadata.
 	grindSounds int
@@ -335,6 +336,9 @@ func (d *clickDriver) awaitSnapshot(tag string, matches func(clickSnap) bool) {
 // player-inventory update is not evidence that a click emptied it.
 func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 	for _, p := range pkts {
+		if d.observe != nil {
+			d.observe(p)
+		}
 		if d.debug {
 			d.t.Logf("%s recv id=%#x %x", d.name, p.id, p.data)
 		}
