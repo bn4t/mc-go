@@ -73,31 +73,66 @@ func TestCrafterCursorPredictionWireParity(t *testing.T) {
 				{"return component-bearing stack", 37, empty, false, []crafterCursorEvent{{37, marked}}},
 			} {
 				t.Log(step.name)
-				var click protocol.Buffer
-				click.VarInt(v.window)
-				click.VarInt(v.state)
-				click.Short(step.slot)
-				click.Byte(0)
-				click.VarInt(0)
-				click.VarInt(0)
-				click.Bool(!step.prediction.Empty())
-				if !step.prediction.Empty() {
-					click.VarInt(step.prediction.ID)
-					click.VarInt(step.prediction.Count)
-					if step.hasPatch {
-						click.VarInt(1)
-						click.VarInt(3) // minecraft:damage
-						click.Int(0)
-					} else {
-						click.VarInt(0)
-					}
-					click.VarInt(0)
-				}
-				sendChatWirePacket(t, peer, server.IDPlayClickContainerSB, click.Bytes())
-				v.expectCursorEvents(t, step.want)
+				v.sendCursorPrediction(t, step.slot, 0, 0, step.prediction, step.hasPatch, step.want)
+			}
+
+			oneQuartz := server.ItemStack{ID: quartz.ID, Count: 1}
+			distributed := []crafterCursorEvent{{2, oneQuartz}, {6, oneQuartz}, {45, empty}}
+			collected := []crafterCursorEvent{{2, empty}, {6, empty}, {45, sticks}}
+			for _, step := range []struct {
+				name       string
+				slot       int16
+				button     byte
+				mode       int32
+				prediction server.ItemStack
+				want       []crafterCursorEvent
+			}{
+				{"pick up quartz for drag", 36, 0, 0, quartz, []crafterCursorEvent{{36, empty}}},
+				{"wrong drag start prediction", -999, 0, 5, empty, []crafterCursorEvent{{cursor, quartz}}},
+				{"correct drag over disabled slot", 1, 1, 5, quartz, nil},
+				{"wrong drag input prediction", 2, 1, 5, oneQuartz, []crafterCursorEvent{{cursor, quartz}}},
+				{"correct drag input prediction", 6, 1, 5, quartz, nil},
+				{"correct drag end prediction", -999, 2, 5, oneQuartz, distributed},
+				{"correct collect prediction", 36, 0, 6, quartz, collected},
+				{"correct drag start prediction", -999, 0, 5, quartz, nil},
+				{"correct first drag input prediction", 2, 1, 5, quartz, nil},
+				{"correct second drag input prediction", 6, 1, 5, quartz, nil},
+				{"wrong drag end prediction", -999, 2, 5, quartz, append(slices.Clone(distributed), crafterCursorEvent{cursor, oneQuartz})},
+				{"wrong collect prediction", 36, 0, 6, oneQuartz, append(slices.Clone(collected), crafterCursorEvent{cursor, quartz})},
+				{"wrong collect with no changes", 36, 0, 6, empty, []crafterCursorEvent{{cursor, quartz}}},
+				{"return quartz after gestures", 36, 0, 0, empty, []crafterCursorEvent{{36, quartz}}},
+			} {
+				t.Log(step.name)
+				v.sendCursorPrediction(t, step.slot, step.button, step.mode, step.prediction, false, step.want)
 			}
 		})
 	}
+}
+
+func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, want []crafterCursorEvent) {
+	t.Helper()
+	var click protocol.Buffer
+	click.VarInt(v.window)
+	click.VarInt(v.state)
+	click.Short(slot)
+	click.Byte(button)
+	click.VarInt(mode)
+	click.VarInt(0)
+	click.Bool(!prediction.Empty())
+	if !prediction.Empty() {
+		click.VarInt(prediction.ID)
+		click.VarInt(prediction.Count)
+		if hasPatch {
+			click.VarInt(1)
+			click.VarInt(3) // minecraft:damage
+			click.Int(0)
+		} else {
+			click.VarInt(0)
+		}
+		click.VarInt(0)
+	}
+	sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
+	v.expectCursorEvents(t, want)
 }
 
 type crafterCursorEvent struct {

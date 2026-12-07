@@ -158,7 +158,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 		return false
 	}
 	s.setCarriedLocked(sess, cur)
-	s.gestureSync(sess, w, &changes)
+	s.gestureSync(sess, w, &changes, true)
 
 	if sound != "" {
 		if id, ok := SoundEventID("item.bundle." + sound); ok {

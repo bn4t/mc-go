@@ -47,7 +47,8 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	if _, ok := sess.readChangedSlots(r); !ok {
 		return true
 	}
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readHashedSlot(r)
+	if !ok || r.Remaining() != 0 {
 		return true
 	}
 	size := slotCount
@@ -71,6 +72,10 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	}
 	if !validSlot {
 		return true
+	}
+	reconcileCursor := sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil
+	if reconcileCursor {
+		defer s.reconcileContainerCursor(sess, &prediction)
 	}
 	if staleChest {
 		if !chestMenuStillValid(sess, w) {
@@ -110,7 +115,7 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	}
 	s.setCarriedLocked(sess, cur)
 	if !staleChest {
-		s.gestureSync(sess, w, &changes)
+		s.gestureSync(sess, w, &changes, !reconcileCursor)
 	}
 	return true
 }
