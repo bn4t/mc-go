@@ -68,7 +68,7 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 				`summon minecraft:oak_chest_boat 6.5 -60 5.5 {Tags:["named_loot_boat"],NoGravity:1b,LootTable:"minecraft:chests/igloo_chest"}`,
 				server.IDPlaySpawnEntity)
 			movingBorderReply(t, spawn, "commands.summon.success")
-			id, uuid := trackedNamedLootBoat(t, peer, spawn)
+			id, uuid := trackedNamedLootVehicle(t, peer, "oak_chest_boat", spawn)
 			interactNamedLootBoat(t, peer, id)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
@@ -118,7 +118,7 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 		s.SetOpLevel(actor, 4)
 		peer := openChatTestPeer(t, addr, actor)
 		defer peer.Close()
-		id, uuid := trackedNamedLootBoat(t, peer, peer.InitialPackets())
+		id, uuid := trackedNamedLootVehicle(t, peer, "oak_chest_boat", peer.InitialPackets())
 		if uuid != savedIDs["vanilla"] {
 			t.Fatalf("restarted boat UUID = %v, want %v", uuid, savedIDs["vanilla"])
 		}
@@ -139,7 +139,7 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 		if err := peer.Move(6.75, -60, 3.5, 0, 0, true); err != nil {
 			t.Fatal(err)
 		}
-		id, uuid := trackedNamedLootBoat(t, peer, peer.InitialPackets())
+		id, uuid := trackedNamedLootVehicle(t, peer, "oak_chest_boat", peer.InitialPackets())
 		if uuid != savedIDs["mc-go"] {
 			t.Fatalf("restarted boat UUID = %v, want %v", uuid, savedIDs["mc-go"])
 		}
@@ -151,11 +151,11 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 	})
 }
 
-func trackedNamedLootBoat(t *testing.T, peer *conformance.PlayClient, initial []conformance.Packet) (int32, [4]int32) {
+func trackedNamedLootVehicle(t *testing.T, peer *conformance.PlayClient, vehicle string, initial []conformance.Packet) (int32, [4]int32) {
 	t.Helper()
-	boatType, ok := server.EntityTypeID("oak_chest_boat")
+	vehicleType, ok := server.EntityTypeID(vehicle)
 	if !ok {
-		t.Fatal("missing chest boat registry entry")
+		t.Fatalf("missing vehicle registry entry for %s", vehicle)
 	}
 	var id int32
 	var uuid [4]int32
@@ -167,7 +167,7 @@ func trackedNamedLootBoat(t *testing.T, peer *conformance.PlayClient, initial []
 		candidate, idErr := r.VarInt()
 		raw, uuidErr := r.UUID()
 		kind, kindErr := r.VarInt()
-		if idErr != nil || uuidErr != nil || kindErr != nil || kind != boatType {
+		if idErr != nil || uuidErr != nil || kindErr != nil || kind != vehicleType {
 			return false
 		}
 		id = candidate
@@ -184,7 +184,7 @@ func trackedNamedLootBoat(t *testing.T, peer *conformance.PlayClient, initial []
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	if _, err := peer.WaitPacket(ctx, match); err != nil {
-		t.Fatalf("named loot boat was not tracked: %v", err)
+		t.Fatalf("named loot vehicle %s was not tracked: %v", vehicle, err)
 	}
 	return id, uuid
 }

@@ -3,13 +3,19 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"mc-go/conformance"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
@@ -52,17 +58,24 @@ func TestNamedVehicleLootSpillParity(t *testing.T) {
 			movingBorderReply(t, capturePlayCommand(t, peer, "tp @s 6.5 -60 3.5"), "commands.teleport.success.location.single")
 			movingBorderReply(t, capturePlayCommand(t, peer, "tick freeze"), "commands.tick.status.frozen")
 			movingBorderReply(t, capturePlayCommand(t, peer, "gamerule minecraft:entity_drops false"), "commands.gamerule.set")
+			playerMode := "creative"
 			for i, fixture := range []struct {
 				name, vehicle string
 				seed          int64
 				drops         map[namedLootStack]int
 				state         [2]int64
 				next          int32
+				attackMode    string
+				entityDrops   bool
 			}{
-				{"chest-boat", "oak_chest_boat", 0, cargo, unpacked, 68},
-				{"chest-minecart", "chest_minecart", 0, cargo, unpacked, 68},
-				{"hopper-minecart", "hopper_minecart", 0, hopperCargo, [2]int64{576085736165070502, -5607659677326133088}, 65},
-				{"explicit-seed", "oak_chest_boat", 159357, seededCargo, armed, 53},
+				{"chest-boat", "oak_chest_boat", 0, cargo, unpacked, 68, "", false},
+				{"chest-minecart", "chest_minecart", 0, cargo, unpacked, 68, "", false},
+				{"hopper-minecart", "hopper_minecart", 0, hopperCargo, [2]int64{576085736165070502, -5607659677326133088}, 65, "", false},
+				{"explicit-seed", "oak_chest_boat", 159357, seededCargo, armed, 53, "", false},
+				{"attack-creative-chest-boat", "oak_chest_boat", 0, cargo, unpacked, 68, "creative", true},
+				{"attack-survival-chest-minecart", "chest_minecart", 0, cargo, unpacked, 68, "survival", true},
+				{"attack-survival-hopper-minecart", "hopper_minecart", 0, hopperCargo, [2]int64{576085736165070502, -5607659677326133088}, 65, "survival", false},
+				{"attack-survival-explicit-seed", "oak_chest_boat", 159357, seededCargo, armed, 53, "survival", true},
 			} {
 				t.Run(fixture.name, func(t *testing.T) {
 					if i != 0 {
@@ -74,9 +87,19 @@ func TestNamedVehicleLootSpillParity(t *testing.T) {
 					}
 					checkRandomSequenceCommand(t, peer, "random reset * -17 false false", "commands.random.reset.all.success", removed)
 					checkRandomDraw(t, peer, table, -39)
+					if fixture.attackMode != "" {
+						if fixture.attackMode != playerMode {
+							movingBorderReply(t, capturePlayCommand(t, peer, "gamemode "+fixture.attackMode+" @s"), "commands.gamemode.success.self")
+							playerMode = fixture.attackMode
+						}
+						movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:entity_drops %t", fixture.entityDrops)), "commands.gamerule.set")
+						movingBorderReply(t, capturePlayCommand(t, peer, "item replace entity @s weapon.mainhand with minecraft:netherite_sword"), "commands.item.entity.set.success.single")
+					}
 					command := fmt.Sprintf(`summon minecraft:%s 6.5 -60 5.5 {Tags:["named_loot_spill"],NoGravity:1b,LootTable:"%s",LootTableSeed:%dL}`, fixture.vehicle, table, fixture.seed)
-					movingBorderReply(t, capturePlayCommand(t, peer, command), "commands.summon.success")
-					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
+					pairing := capturePlayCommand(t, peer, command, server.IDPlaySpawnEntity)
+					movingBorderReply(t, pairing, "commands.summon.success")
+					flush := capturePlayCommand(t, peer, "save-all flush", server.IDPlaySpawnEntity)
+					movingBorderReply(t, flush, "commands.save.success")
 					roots, drops := savedNamedVehicleSpill(t, leg.dir)
 					if len(roots) != 1 || len(drops) != 0 {
 						t.Fatalf("before kill saved roots = %d, drops = %v", len(roots), drops)
@@ -89,14 +112,28 @@ func TestNamedVehicleLootSpillParity(t *testing.T) {
 						checkArmedZeroLoot(t, roots[0], "minecraft:"+fixture.vehicle, table)
 					}
 					checkStream(t, leg.dir, armed)
-					movingBorderReply(t, capturePlayCommand(t, peer, "kill @e[tag=named_loot_spill]"), "commands.kill.success.single")
+					wantDrops := fixture.drops
+					if fixture.attackMode == "" {
+						movingBorderReply(t, capturePlayCommand(t, peer, "kill @e[tag=named_loot_spill]"), "commands.kill.success.single")
+					} else {
+						checkNamedLootInventory(t, leg.dir, actor, map[int8]namedLootStack{0: {"netherite_sword", 1}})
+						id, uuid := trackedNamedLootVehicle(t, peer, fixture.vehicle, append(pairing, flush...))
+						if saved := lootVehicleUUID(t, roots[0]); uuid != saved {
+							t.Fatalf("attack target UUID = %v, want %v", uuid, saved)
+						}
+						attackNamedLootVehicle(t, peer, id)
+						if fixture.attackMode == "survival" && fixture.entityDrops {
+							wantDrops = maps.Clone(wantDrops)
+							wantDrops[namedLootStack{fixture.vehicle, 1}]++
+						}
+					}
 					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
 					roots, drops = savedNamedVehicleSpill(t, leg.dir)
 					if len(roots) != 0 {
-						t.Fatalf("killed vehicle is still present in native save: %#v", roots)
+						t.Fatalf("destroyed vehicle is still present in native save: %#v", roots)
 					}
-					if !reflect.DeepEqual(drops, fixture.drops) {
-						t.Fatalf("persisted drops = %v, want %v", drops, fixture.drops)
+					if !reflect.DeepEqual(drops, wantDrops) {
+						t.Fatalf("persisted drops = %v, want %v", drops, wantDrops)
 					}
 					checkStream(t, leg.dir, fixture.state)
 					checkRandomDraw(t, peer, table, fixture.next)
@@ -137,4 +174,38 @@ func savedNamedVehicleSpill(t *testing.T, dir string) ([]map[string]any, map[nam
 		drops[namedLootStack{strings.TrimPrefix(id, "minecraft:"), count}]++
 	}
 	return roots, drops
+}
+
+// Pin removal of the same tracked entity before flushing the resulting items.
+func attackNamedLootVehicle(t *testing.T, peer *conformance.PlayClient, id int32) {
+	t.Helper()
+	var packet protocol.Buffer
+	packet.VarInt(id)
+	for range 5 {
+		sendChatWirePacket(t, peer, server.IDPlayAttackSB, packet.Bytes())
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	_, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		if p.ID != server.IDPlayRemoveEntity {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		count, err := r.VarInt()
+		if err != nil || count < 0 || int(count) > r.Remaining() {
+			t.Fatalf("invalid Remove Entities packet %x", p.Data)
+		}
+		found := false
+		for range count {
+			removed, err := r.VarInt()
+			if err != nil {
+				t.Fatalf("invalid Remove Entities entry in %x", p.Data)
+			}
+			found = found || removed == id
+		}
+		return found
+	})
+	if err != nil {
+		t.Fatalf("attacked vehicle %d was not removed: %v", id, err)
+	}
 }
