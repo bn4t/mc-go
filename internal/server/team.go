@@ -6,6 +6,7 @@ package server
 // TestTeamCommandParity.
 
 import (
+	"reflect"
 	"strings"
 
 	"mc-go/internal/protocol"
@@ -68,12 +69,16 @@ func (s *Server) runTeam(player string, args []string) (result reply) {
 			return textReply("Usage: /team add <team> [displayName]")
 		}
 		name := args[1]
+		display := any(name)
+		if len(args) > 2 {
+			value, failure := parseTeamComponent(args, 2)
+			if failure != nil {
+				return *failure
+			}
+			display = value
+		}
 		if s.board.teamByName(name) != nil {
 			return componentReply(commandError("commands.team.add.duplicate"))
-		}
-		display := name
-		if len(args) > 2 {
-			display = unquote(strings.Join(args[2:], " "))
 		}
 		t := &team{name: name, display: display, prefix: "", suffix: "", color: -1, flags: 0x03,
 			members: map[string]bool{}}
@@ -268,17 +273,26 @@ func (s *Server) runTeam(player string, args []string) (result reply) {
 		if len(args) < 4 {
 			return errTokenEnd("command.unknown.command", len(args))
 		}
-		t := s.board.teamByName(args[1])
-		if t == nil {
-			return componentReply(commandError("team.notFound", args[1]))
-		}
-		return s.teamModify(sender, t, args)
+		return s.teamModify(args)
 	}
 	return textReply("Unknown team subcommand: " + args[0])
 }
 
-// unquote strips one level of surrounding quotes — display names and
-// affixes arrive quoted when they carry spaces.
+func parseTeamComponent(args []string, index int) (any, *reply) {
+	joined := strings.Join(args[index:], " ")
+	value, end, perr := parseComponentArg(joined)
+	if perr != nil {
+		failure := errAbsCmd(perr.key, compAbsOff(len("team "), args, index, perr.pos), perr.with...)
+		return nil, &failure
+	}
+	if strings.TrimSpace(joined[end:]) != "" {
+		failure := errToken("command.unknown.argument", index+1+componentTokAfter(args, joined, end))
+		return nil, &failure
+	}
+	return value, nil
+}
+
+// unquote strips one level of matching surrounding quotes.
 func unquote(s string) string {
 	if len(s) >= 2 {
 		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
@@ -302,25 +316,38 @@ func sortTeams(ts []*team) {
 // suffix are the only writes that skip the other-operator echo.
 // Token indices mark where vanilla's parser would point: the property
 // is input token 3, the value token 4.
-func (s *Server) teamModify(sender *Session, t *team, args []string) reply {
+func (s *Server) teamModify(args []string) reply {
 	prop := args[2]
+	var text any
+	switch prop {
+	case "displayName", "prefix", "suffix":
+		value, failure := parseTeamComponent(args, 3)
+		if failure != nil {
+			return *failure
+		}
+		text = value
+	}
+	t := s.board.teamByName(args[1])
+	if t == nil {
+		return componentReply(commandError("team.notFound", args[1]))
+	}
+
 	value := strings.Join(args[3:], " ")
 	var msg component
 	echo := true
 	switch prop {
 	case "displayName":
-		v := unquote(value)
-		if v == t.display {
+		if reflect.DeepEqual(t.display, text) {
 			return componentReply(commandError("commands.team.option.name.unchanged"))
 		}
-		t.display = v
+		t.display = text
 		msg = translatable("commands.team.option.name.success", t.brackets())
 	case "prefix":
-		t.prefix = unquote(value)
+		t.prefix = text
 		msg = translatable("commands.team.option.prefix.success", t.prefix)
 		echo = false
 	case "suffix":
-		t.suffix = unquote(value)
+		t.suffix = text
 		msg = translatable("commands.team.option.suffix.success", t.suffix)
 		echo = false
 	case "color":

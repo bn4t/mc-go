@@ -588,7 +588,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   bare set_damage compounds apply, damage truncating (1-f)*max in
   float32) match the real server reply for reply (`TestItemCommandParity`),
   and the whole modifier grammar is pinned case for case
-  (`TestItemSNBTParity`). Fill/clone share typed block filters; clone preserves
+  (`TestItemSNBTParity`). `TestTeamComponentCommandParity` checks styled names
+  and affixes, unchanged names, and rejected syntax. Fill/clone share typed block filters; clone preserves
   measured native block-entity data, strict writes and post-hydration neighbor
   notifications. Clone also copies queued and collected block ticks across the
   entire source box, including empty filtered selections. Exact placement grouping
@@ -31181,3 +31182,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** the official 26.2 team-only scoreboard file, including display components, color, permissions, visibility, collision rule and named members. The first team creation packet after a cold join included the restored settings and both the online and offline member. The unchanged Go server accepted the same commands and wrote no scoreboard file for the team-only world.
 - **Implemented** native team capture and restoration through the scoreboard SavedData path. The joining session receives the restored team before the objective snapshot. Native component values travel through the snapshot and subsequent saves as typed NBT.
 - **Pinned** exact saved settings and the opening team packet in `TestTeamNativeSaveParity`. Both cold save directions passed. The Vanilla-to-Go case preserves a styled prefix through the cold join and a new flush. Both cases move an offline member out, reset the color, and delete the last team without leaving a stale record. Run `MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run '^TestTeamNativeSaveParity$' ./tests/blackbox` with JDK 25 and the official 26.2 jar. The team-command, signed team-chat, scoreboard save and late-join replays passed, along with build, vet and the protocol inventory check. Structured component input to the live team commands remains open.
+
+## Slice — structured team names and affixes (2026-12-07)
+
+- **Measured** structured display names, prefixes and suffixes in the official 26.2 commands, team updates and native file. A list component and its equivalent display with an `extra` sibling produced the same name. Vanilla rejected trailing input and unfinished compounds before sending a team update. The unchanged Go server treated the examples as literal text.
+- **Implemented** component parsing for team creation and the three text options through the shared SNBT parser. Display name comparisons use the normalized component tree. Team updates, replies and snapshots use the parsed values.
+- **Pinned** exact typed update fields, reply arguments, equivalent-name rejection, malformed-input rejection and the resulting native record in `TestTeamComponentCommandParity`. `TestTeamNativeSaveParity` also reopened newly entered styled prefixes in both save directions. Both endpoints passed. The cold test compares component fields independent of NBT key order and keeps the packet's settings and members byte-exact. Build, vet, team-command and signed team-chat regressions, and the portable protocol 776 checks passed.

@@ -49,10 +49,10 @@ func TestTeamNativeSaveParity(t *testing.T) {
 				movingBorderReply(t, d.command(step.command), step.receipt)
 			}
 			checkTeamSave(t, target.world, false, false)
+			movingBorderReply(t, d.command(`team modify Explorers prefix {text:"[Exp] ",bold:true}`), "commands.team.option.prefix.success")
+			movingBorderReply(t, d.command("save-all flush"), "commands.save.success")
+			checkTeamSave(t, target.world, true, false)
 			if target.name == "vanilla" {
-				movingBorderReply(t, d.command(`team modify Explorers prefix {text:"[Exp] ",bold:true}`), "commands.team.option.prefix.success")
-				movingBorderReply(t, d.command("save-all flush"), "commands.save.success")
-				checkTeamSave(t, target.world, true, false)
 				cpWorld(t, target.world, toGo)
 			} else {
 				cpWorld(t, target.world, filepath.Join(toVanilla, "world"))
@@ -67,7 +67,7 @@ func TestTeamNativeSaveParity(t *testing.T) {
 		s, addr, stop := nativeSavePublicServer(t, toGo)
 		defer stop()
 		s.SetOpLevel(player, 4)
-		checkColdTeam(t, addr, toGo, player, true)
+		checkColdTeam(t, addr, toGo, player)
 	})
 	t.Run("go-to-vanilla", func(t *testing.T) {
 		port, ok := freePort()
@@ -76,7 +76,7 @@ func TestTeamNativeSaveParity(t *testing.T) {
 		}
 		addr, stop := startVanillaInDir(t, blackboxJar(t), port, props, ops, toVanilla)
 		defer stop()
-		checkColdTeam(t, addr, filepath.Join(toVanilla, "world"), player, false)
+		checkColdTeam(t, addr, filepath.Join(toVanilla, "world"), player)
 	})
 }
 
@@ -109,35 +109,41 @@ func fixtureTeamPrefix(styled bool) any {
 	return "[Exp] "
 }
 
-func checkColdTeam(t *testing.T, addr, world, player string, styled bool) {
+func checkColdTeam(t *testing.T, addr, world, player string) {
 	t.Helper()
 	peer := openChatTestPeer(t, addr, player)
-	var body protocol.Buffer
-	body.String("Explorers")
-	body.Byte(0)
-	for _, component := range []any{"Field Team", fixtureTeamPrefix(styled), " *"} {
-		var raw bytes.Buffer
-		if err := nbt.WriteUnnamed(&raw, component); err != nil {
-			t.Fatal(err)
-		}
-		body.Raw(raw.Bytes())
-	}
-	body.VarInt(3) // Hide nametags from own team.
-	body.VarInt(2) // Push other teams.
-	body.Bool(true)
-	body.VarInt(6) // Gold.
-	body.Byte(0)   // Friendly-fire and invisible teammate flags clear.
-	body.VarInt(2)
-	body.String("OfflineMate")
-	body.String(player)
+	wantComponents := []any{"Field Team", fixtureTeamPrefix(true), " *"}
+	var tail protocol.Buffer
+	tail.VarInt(3) // Hide nametags from own team.
+	tail.VarInt(2) // Push other teams.
+	tail.Bool(true)
+	tail.VarInt(6) // Gold.
+	tail.Byte(0)   // Friendly-fire and invisible teammate flags clear.
+	tail.VarInt(2)
+	tail.String("OfflineMate")
+	tail.String(player)
 	var seen int
 	for _, p := range peer.InitialPackets() {
 		if p.ID != 0x6d { // Protocol 776 Set Player Team.
 			continue
 		}
 		seen++
-		if !bytes.Equal(p.Data, body.Bytes()) {
-			t.Fatalf("opening team = %x, want %x", p.Data, body.Bytes())
+		r := protocol.NewPacketReader(p.Data)
+		name, nameErr := r.String()
+		method, methodErr := r.Byte()
+		if nameErr != nil || methodErr != nil || name != "Explorers" || method != 0 {
+			t.Fatalf("opening team name=%q method=%d, errors %v/%v", name, method, nameErr, methodErr)
+		}
+		// Native serializers may write compound keys in different orders.
+		for i, want := range wantComponents {
+			got, err := r.UnnamedTag()
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("opening team component %d = %#v/%v, want %#v", i, got, err, want)
+			}
+		}
+		gotTail, err := r.Read(r.Remaining())
+		if err != nil || !bytes.Equal(gotTail, tail.Bytes()) {
+			t.Fatalf("opening team settings and members = %x/%v, want %x", gotTail, err, tail.Bytes())
 		}
 	}
 	if seen != 1 {
@@ -148,7 +154,7 @@ func checkColdTeam(t *testing.T, addr, world, player string, styled bool) {
 	movingBorderReply(t, d.command("team leave OfflineMate"), "commands.team.leave.success.single")
 	movingBorderReply(t, d.command("team modify Explorers color reset"), "commands.team.option.color.clear.success")
 	movingBorderReply(t, d.command("save-all flush"), "commands.save.success")
-	checkTeamSave(t, world, styled, true)
+	checkTeamSave(t, world, true, true)
 	movingBorderReply(t, d.command("team remove Explorers"), "commands.team.remove.success")
 	movingBorderReply(t, d.command("save-all flush"), "commands.save.success")
 	if data := readScoreboardSave(t, world); len(data) != 0 {

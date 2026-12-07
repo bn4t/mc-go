@@ -49,6 +49,7 @@ updates both halves' occupied state.
 Native world saves carry scoreboard objectives, display assignments and
 player scores, including the lock state of trigger scores. They also restore
 team settings and membership and send the team state to joining clients.
+The team display name, prefix and suffix accept styled chat components.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
