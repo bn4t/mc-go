@@ -215,18 +215,15 @@ func (s *Server) sendVehicleActiveEffects(sess *Session, veh *Entity) {
 	}
 }
 
-// dismount is Entity.stopRiding for a player: drop the rider off the
-// vehicle's passenger list, place them at the dismount position, and
-// tell trackers. Vanilla runs it from Player.tick when
-// wantsToStopRiding (shift held) is true.
-func (s *Server) dismount(sess *Session) {
+// detachPlayerVehicle releases the seat and updates its trackers.
+func (s *Server) detachPlayerVehicle(sess *Session) *Entity {
 	vid := sess.riding.Swap(0)
 	if vid == 0 {
-		return
+		return nil
 	}
 	p, ok := s.entities.GetPtr(vid)
 	if !ok {
-		return
+		return nil
 	}
 	rider := sess.entityID.Load()
 	out := p.Passengers[:0]
@@ -238,6 +235,17 @@ func (s *Server) dismount(sess *Session) {
 	p.Passengers = out
 	s.clearRiddenMobEffects(sess, p)
 	s.broadcastSetPassengers(p)
+	return p
+}
+
+// dismount releases the seat and moves the player to the dismount position.
+// Vanilla runs it from Player.tick when wantsToStopRiding is true.
+func (s *Server) dismount(sess *Session) {
+	p := s.detachPlayerVehicle(sess)
+	if p == nil {
+		return
+	}
+	rider := sess.entityID.Load()
 	// removeVehicle pushes the rider to the vehicle's dismount
 	// location and syncs it — the rider gets a position packet and
 	// trackers see an entity teleport (probe: 0x23 with absolute

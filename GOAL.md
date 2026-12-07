@@ -412,7 +412,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       commands copy the destination's facing in `TestEntityTargetTeleportParity`.
       `TestCrossDimensionTeleportCommandParity` pins Respawn, destination
       column delivery and the absolute or relative sync used by command
-      transfers between the Overworld and Nether.
+      transfers between the Overworld and Nether. It also pins detachment
+      from a Nether boat when the player is teleported to the Overworld.
       `TestLiveAirTeleportMotionParity` pins grounded arrival and the
       resumed fall after same-dimension teleports and an Overworld-to-Nether
       command transfer from established air travel.
@@ -31651,3 +31652,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** destination Respawn followed by the exact absolute position sync, typed owner ground and motion at arrival, the elapsed-frame recurrence and a final destination-dimension query in `TestLiveAirTeleportMotionParity`. The actor acknowledges position sync and chunk packets and sends Player Loaded. It supplies no new movement report after the transfer.
 - Falling arrivals in the reverse direction or the End, gliding and mounted command transfers, and observer updates during a stock-client flight remain open. Reproduction instructions, the baseline and candidate logs and the source patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-air-teleport.i2l85d`.
 - Build, vet, the Go suite across 63 packages, five related vanilla comparisons, the wire inventory and all eight portable protocol 776 scenarios passed. The suite retained the completed core packages and reran the outstanding packages with the vanilla opt-in unset. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — detach a boat rider during a cross-dimension command teleport (2026-12-07)
+
+- **Measured** a player teleporting from a Nether oak boat to the Overworld while a second client watched the boat. Official Java 26.2 sent the destination Respawn and position sync, left the rider at the requested destination, and told the Nether observer that the boat now had zero passengers. Mc-go at `cc7590f3` sent the same arrival packets but failed the live destination-pose query while the source boat still held the rider.
+- **Implemented** detaching the player from the source vehicle through the passenger-removal path before transferring dimension ownership. The dimension-arrival sync supplies the player's new pose directly.
+- **Pinned** the source boat's occupied and empty Set Passengers arrays, the rider's exact Overworld arrival and live pose, the explicit not-riding response, and the original boat's live location in `TestCrossDimensionTeleportCommandParity`. The fixture accepts an identical repeat of the preceding passenger list while waiting for the empty array.
+- This pin covers a player commanded out of a boat. Teleporting the vehicle itself with a mounted player across dimensions, transfers involving other mount types, and stock-client transition behavior remain open. Reproduction instructions and receipts are under `/workspace/mcgo-merge-master.2sgGgR/mounted-dimension-command.Q2OtRV`.
+- The revised fixture passed twice against both endpoints. The first run exposed a duplicate mounted-state packet on vanilla, while the five neighboring respawn, passenger, mount and air-motion comparisons passed. Build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

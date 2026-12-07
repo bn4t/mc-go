@@ -619,6 +619,7 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 				if v.sess.ver.Protocol != ProtocolVersion {
 					flags = 0
 				}
+				s.detachPlayerVehicle(v.sess)
 				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch, groundedArrival)
 				return
 			}

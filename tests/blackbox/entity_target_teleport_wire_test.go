@@ -5,6 +5,7 @@ package blackbox
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,9 @@ func TestEntityTargetTeleportParity(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 			defer cancel()
 			actor := compactSaveOpen(t, ctx, endpoint.addr, 776, actorName)
+			defer actor.Close()
 			anchor := compactSaveOpen(t, ctx, endpoint.addr, 776, anchorName)
+			defer anchor.Close()
 			command := func(text, reply string) []any {
 				t.Helper()
 				return movingBorderReply(t, capturePlayCommand(t, actor, text), reply)
@@ -208,6 +211,104 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 				t.Errorf("relative command Respawn %+v, official Nether receipt %+v", respawn, reference[0])
 			}
 			check(actor, nether)
+
+			source := arrival{"minecraft:the_nether", endCreditsPose{pos: [3]float64{56.5, 140, -40.5}}, nether.column}
+			travel(anchor, "execute in minecraft:the_nether run tp @s 56.5 140 -40.5 0 0",
+				"commands.teleport.success.location.single", source, source.pose)
+			check(anchor, source)
+			movingBorderReply(t, capturePlayCommand(t, actor, "tp @s 56.5 140 -40.5 0 0"), "commands.teleport.success.location.single")
+			check(actor, source)
+			vehicle := summonCrossDimensionTeleportBoat(t, ctx, anchor)
+			movingBorderReply(t, capturePlayCommand(t, actor, "ride @s mount @e[tag=CrossTPBoat,limit=1]"), "commands.ride.mount.success")
+			mounted := []int32{actor.EntityID}
+			waitCrossDimensionPassengers(t, ctx, anchor, vehicle, mounted, nil)
+
+			respawn = travel(actor, "execute in minecraft:overworld run tp @s -37.5 -56 43.5 -128.75 31.5",
+				"commands.teleport.success.location.single", overworld, overworld.pose)
+			if len(reference) > 1 && respawn != reference[1] {
+				t.Errorf("mounted command Respawn %+v, official Overworld receipt %+v", respawn, reference[1])
+			}
+			check(actor, overworld)
+			movingBorderReply(t, capturePlayCommand(t, actor, "ride @s dismount"), "commands.ride.not_riding")
+			waitCrossDimensionPassengers(t, ctx, anchor, vehicle, nil, mounted)
+			movingBorderReply(t, capturePlayCommand(t, anchor,
+				"execute if entity @e[type=minecraft:oak_boat,tag=CrossTPBoat,x=57.5,y=140,z=-40.5,distance=..0.000001]"),
+				"commands.execute.conditional.pass_count")
 		})
+	}
+}
+
+func summonCrossDimensionTeleportBoat(t *testing.T, ctx context.Context, watcher *conformance.PlayClient) int32 {
+	t.Helper()
+	var vehicle int32
+	found := false
+	boatType := mustEType(t, "oak_boat")
+	inspect := func(packet conformance.Packet) bool {
+		if packet.ID != server.IDPlaySpawnEntity {
+			return false
+		}
+		r := protocol.NewPacketReader(packet.Data)
+		id, idErr := r.VarInt()
+		_, uuidErr := r.UUID()
+		kind, kindErr := r.VarInt()
+		if idErr != nil || uuidErr != nil || kindErr != nil {
+			t.Fatal("malformed entity spawn")
+		}
+		if kind == boatType {
+			vehicle, found = id, true
+		}
+		return found
+	}
+	packets := capturePlayCommand(t, watcher, `summon minecraft:oak_boat 57.5 140 -40.5 {Tags:["CrossTPBoat"],NoGravity:1b}`, server.IDPlaySpawnEntity)
+	movingBorderReply(t, packets, "commands.summon.success")
+	for _, packet := range packets {
+		inspect(packet)
+	}
+	if !found {
+		if _, err := watcher.WaitPacket(ctx, inspect); err != nil {
+			t.Fatalf("mount spawn: %v", err)
+		}
+	}
+	return vehicle
+}
+
+func waitCrossDimensionPassengers(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, vehicle int32, want, previous []int32) {
+	t.Helper()
+	watchCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if _, err := watcher.WaitPacket(watchCtx, func(packet conformance.Packet) bool {
+		if packet.ID != server.LatestVersion().IDs.PlaySetPassengers {
+			return false
+		}
+		r := protocol.NewPacketReader(packet.Data)
+		id, err := r.VarInt()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id != vehicle {
+			return false
+		}
+		n, err := r.VarInt()
+		if err != nil || n < 0 || n > 1 {
+			t.Fatalf("vehicle %d unexpected passenger count %d (decode error %v)", id, n, err)
+		}
+		passengers := make([]int32, n)
+		for i := range passengers {
+			passengers[i], err = r.VarInt()
+			if err != nil {
+				t.Fatalf("vehicle %d passenger decode: %v", id, err)
+			}
+		}
+		if slices.Equal(passengers, want) {
+			t.Logf("vehicle %d passengers %v", id, passengers)
+			return true
+		}
+		// A queued duplicate can repeat the previous pairing before the update.
+		if !slices.Equal(passengers, previous) {
+			t.Fatalf("vehicle %d passengers %v, want %v", id, passengers, want)
+		}
+		return false
+	}); err != nil {
+		t.Fatalf("vehicle %d passengers %v: %v", vehicle, want, err)
 	}
 }
