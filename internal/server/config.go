@@ -171,6 +171,9 @@ func (s *Server) handleConfig(sess *Session) {
 	if !s.configureInitialJavaCookie(sess, &keepAlive) {
 		return
 	}
+	if !s.prepareConfigurationJoin(sess, &keepAlive) {
+		return
+	}
 	if err := keepAlive.finish(sess); err != nil {
 		return
 	}
@@ -188,17 +191,8 @@ func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration
 			sess.state.Load() != StateConfiguration || sess.reconfiguration.Load() != reentry {
 			return
 		}
-		beforeWhitelist, afterWhitelist := s.configurationBanReasons(sess)
-		if beforeWhitelist.hasTranslation() {
-			disconnectReason = beforeWhitelist
-			return
-		}
-		if !s.whitelistAllows(&sess.playerRecord, true) {
-			disconnectReason = translatable(notWhitelistedTranslation)
-			return
-		}
-		if afterWhitelist.hasTranslation() {
-			disconnectReason = afterWhitelist
+		disconnectReason = s.configurationAdmissionRefusal(sess)
+		if disconnectReason.hasTranslation() {
 			return
 		}
 		reservationErr = s.reservePlayerSlotOwned(&sess.playerRecord)
@@ -217,24 +211,53 @@ func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration
 	return reservationErr == nil
 }
 
+func (s *Server) configurationAdmissionRefusal(sess *Session) component {
+	beforeWhitelist, afterWhitelist := s.configurationBanReasons(sess)
+	if beforeWhitelist.hasTranslation() {
+		return beforeWhitelist
+	}
+	if !s.whitelistAllows(&sess.playerRecord, true) {
+		return translatable(notWhitelistedTranslation)
+	}
+	return afterWhitelist
+}
+
 func (sess *Session) readConfigurationUntil(want int32, keepAlive *configurationKeepAlive) (protocol.Packet, error) {
 	return sess.readConfigurationUntilDeadline(want, keepAlive, time.Time{})
 }
 
 func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *configurationKeepAlive, limit time.Time) (protocol.Packet, error) {
+	return sess.readConfigurationUntilReady(want, keepAlive, limit, nil)
+}
+
+// A preparation receipt can end the read without consuming a task response.
+// The framed reader retains any partial packet across these read deadlines.
+func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configurationKeepAlive, limit time.Time, ready <-chan struct{}) (protocol.Packet, error) {
 	earlyFinish := false
 	for {
 		now := time.Now()
 		if !limit.IsZero() && !now.Before(limit) {
 			return protocol.Packet{}, context.DeadlineExceeded
 		}
-		if err := keepAlive.prepareReadUntil(sess, now, limit); err != nil {
+		readLimit := limit
+		if ready != nil && !earlyFinish {
+			select {
+			case <-ready:
+				return protocol.Packet{}, nil
+			default:
+			}
+			poll := now.Add(250 * time.Millisecond)
+			if readLimit.IsZero() || poll.Before(readLimit) {
+				readLimit = poll
+			}
+		}
+		if err := keepAlive.prepareReadUntil(sess, now, readLimit); err != nil {
 			return protocol.Packet{}, err
 		}
 		p, err := sess.pr.ReadPacket()
 		if err != nil {
 			var timeout net.Error
-			if (!keepAlive.nextPing.IsZero() || !limit.IsZero()) && errors.As(err, &timeout) && timeout.Timeout() {
+			if (!keepAlive.nextPing.IsZero() || !readLimit.IsZero()) && errors.As(err, &timeout) && timeout.Timeout() {
 				continue
 			}
 			return protocol.Packet{}, err
@@ -259,7 +282,7 @@ func (sess *Session) readConfigurationUntilDeadline(want int32, keepAlive *confi
 				return protocol.Packet{}, sess.invalidConfigurationBody("Unexpected Configuration task response")
 			}
 		}
-		if p.ID == want {
+		if ready == nil && p.ID == want {
 			return p, nil
 		}
 		if err := sess.handleConfigurationPacket(p, keepAlive); err != nil {

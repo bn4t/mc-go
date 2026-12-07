@@ -140,6 +140,40 @@ func TestJoinPreparationOpeningBatch(t *testing.T) {
 	}
 }
 
+func TestConfigurationJoinPreparesWithoutTakingPlaySlot(t *testing.T) {
+	s := joinPrepTestServer(t, func(world.Pos) world.Block { return world.Air })
+	sess, _ := outboundPipe(t, s, false)
+	sess.pr = protocol.NewReader(sess.conn)
+	sess.playerRecord.java, sess.playerRecord.core = sess, s
+	sess.setIdentity("ColdConfigure", offlineUUID("ColdConfigure"))
+	sess.state.Store(StateLogin)
+	d := s.dims[dimOverworld]
+	s.simulationAction(func() {
+		d.terrain = &terrainSource{}
+		if err := s.reservePlayerOwned(t.Context(), &sess.playerRecord); err != nil {
+			t.Fatal(err)
+		}
+		sess.state.Store(StateConfiguration)
+	})
+	t.Cleanup(func() {
+		s.simulationAction(func() { d.terrain = nil })
+	})
+
+	keepAlive := newConfigurationKeepAlive(s, time.Now())
+	if !s.prepareConfigurationJoin(sess, &keepAlive) {
+		t.Fatal("cold Configuration preparation failed")
+	}
+	s.simulationAction(func() {
+		if !d.skyGen[[2]int{0, 0}] {
+			t.Fatal("opening column was not prepared during Configuration")
+		}
+		if sess.hasSlot || s.javaAdmissionCount(ProtocolVersion) != 0 ||
+			sess.state.Load() != StateConfiguration || len(s.statusPlayers) != 0 {
+			t.Fatal("preparation admitted the session to Play")
+		}
+	})
+}
+
 func TestJoinPreparationTargetUsesFinalRestoreRulesWithoutPublishing(t *testing.T) {
 	s := joinPrepTestServer(t, func(world.Pos) world.Block { return world.Air })
 	sess := joinPrepTestSession(t, s, "PrepTarget")

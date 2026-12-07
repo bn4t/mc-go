@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"mc-go/api/player"
 )
@@ -364,7 +365,8 @@ func (s *Server) stepJoinPreparationOwned(job *joinPreparationJob) (joinPreparat
 
 func (s *Server) joinPreparationCurrentOwned(job *joinPreparationJob) bool {
 	sess, target := job.session, job.plan.target
-	return !job.canceled.Load() && !s.ShuttingDown() && !sess.gone() && !sess.left && sess.counted &&
+	return !job.canceled.Load() && !s.ShuttingDown() && !sess.gone() && !sess.left &&
+		sess.counted && !sess.persistenceSuperseded &&
 		sess.state.Load() == StateConfiguration && sess.ID() == target.incarnation &&
 		target.dimension != nil && s.dims[target.dimension.name] == target.dimension
 }
@@ -415,6 +417,54 @@ func (s *Server) joinPreparationTurnOwned(job *joinPreparationJob, detachTerrain
 		return joinPreparationNone, true, nil, nil
 	}
 	return joinPreparationNone, false, nil, nil
+}
+
+// prepareConfigurationJoin lets a cold generating Overworld send its existing
+// Configuration keepalives while the destination warms. Admission and target
+// revalidation still happen after the client's Finish Configuration response.
+func (s *Server) prepareConfigurationJoin(sess *Session, keepAlive *configurationKeepAlive) bool {
+	if sess.ver.Protocol != ProtocolVersion {
+		return true
+	}
+	destination := func() (target joinPreparationTarget, ok bool) {
+		s.simulationAction(func() {
+			if sess.hasSlot || sess.persistenceSuperseded {
+				return
+			}
+			target, ok = s.joinPreparationTargetOwned(sess)
+			ok = ok && target.openingLightOnly && !s.configurationAdmissionRefusal(sess).hasTranslation() &&
+				s.checkPlayerCapacityOwned(&sess.playerRecord) == nil
+		})
+		return target, ok
+	}
+	target, ok := destination()
+	for replan := 0; ok && replan <= maxJoinPreparationReplans; replan++ {
+		p := s.joinPreparationScheduler()
+		if p == nil {
+			return false
+		}
+		job, reserved := p.reserve(sess)
+		if !reserved {
+			return true
+		}
+		if !p.submit(job, buildJoinPreparationPlan(target)) {
+			job.cancel()
+			return false
+		}
+		if _, err := sess.readConfigurationUntilReady(-1, keepAlive, time.Time{}, job.done); err != nil {
+			job.cancel()
+			return false
+		}
+		if job.err != nil {
+			return false
+		}
+		current, valid := destination()
+		if current == target {
+			return true
+		}
+		target, ok = current, valid
+	}
+	return true
 }
 
 // Initial joins wait outside ownership while their destination caches warm.

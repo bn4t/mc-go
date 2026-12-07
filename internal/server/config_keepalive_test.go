@@ -4,7 +4,64 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"mc-go/internal/protocol"
 )
+
+func TestConfigurationPreparationServesKeepAlivesBeforeFinish(t *testing.T) {
+	s := &Server{KeepAliveEvery: 20 * time.Millisecond, KeepAliveTimeout: time.Second}
+	sess, client := outboundPipe(t, s, true)
+	sess.state.Store(StateConfiguration)
+	sess.pr = protocol.NewReader(sess.conn)
+	if err := client.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan struct{})
+	finished := make(chan bool, 1)
+	go func() {
+		keepAlive := newConfigurationKeepAlive(s, time.Now())
+		_, err := sess.readConfigurationUntilReady(-1, &keepAlive, time.Time{}, ready)
+		finished <- err == nil && keepAlive.finish(sess) == nil && sess.finishConfiguration(time.Second, &keepAlive)
+	}()
+
+	reader, writer := protocol.NewReader(client), protocol.NewWriter(client)
+	for range 2 {
+		packet, err := reader.ReadPacket()
+		if err != nil || packet.ID != IDConfigKeepAliveCB || len(packet.Data) != 8 {
+			t.Fatalf("during preparation, want Configuration Keep Alive, got %#x (%x), %v", packet.ID, packet.Data, err)
+		}
+		if err := writer.WritePacket(IDConfigKeepAliveSB, packet.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(ready)
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if packet.ID == sess.ids().ConfigFinish {
+			break
+		}
+		if packet.ID != IDConfigKeepAliveCB || len(packet.Data) != 8 {
+			t.Fatalf("before Finish, got unexpected Configuration packet %#x (%x)", packet.ID, packet.Data)
+		}
+		if err := writer.WritePacket(IDConfigKeepAliveSB, packet.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.WritePacket(sess.ids().ConfigFinishAck, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ok := <-finished:
+		if !ok {
+			t.Fatal("the Configuration acknowledgment did not finish admission setup")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Configuration did not finish")
+	}
+}
 
 func TestConfigurationKeepAliveWaitsForWriteReceipt(t *testing.T) {
 	conn, peer := net.Pipe()
