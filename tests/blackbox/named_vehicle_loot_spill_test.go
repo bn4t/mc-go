@@ -57,6 +57,7 @@ func TestNamedVehicleLootSpillParity(t *testing.T) {
 			defer peer.Close()
 			movingBorderReply(t, capturePlayCommand(t, peer, "tp @s 6.5 -60 3.5"), "commands.teleport.success.location.single")
 			movingBorderReply(t, capturePlayCommand(t, peer, "tick freeze"), "commands.tick.status.frozen")
+			movingBorderReply(t, capturePlayCommand(t, peer, "scoreboard objectives add CargoAttackTicks minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 			movingBorderReply(t, capturePlayCommand(t, peer, "gamerule minecraft:entity_drops false"), "commands.gamerule.set")
 			playerMode := "creative"
 			for i, fixture := range []struct {
@@ -94,6 +95,7 @@ func TestNamedVehicleLootSpillParity(t *testing.T) {
 						}
 						movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:entity_drops %t", fixture.entityDrops)), "commands.gamerule.set")
 						movingBorderReply(t, capturePlayCommand(t, peer, "item replace entity @s weapon.mainhand with minecraft:netherite_sword"), "commands.item.entity.set.success.single")
+						waitNamedLootAttackCharge(t, peer)
 					}
 					command := fmt.Sprintf(`summon minecraft:%s 6.5 -60 5.5 {Tags:["named_loot_spill"],NoGravity:1b,LootTable:"%s",LootTableSeed:%dL}`, fixture.vehicle, table, fixture.seed)
 					pairing := capturePlayCommand(t, peer, command, server.IDPlaySpawnEntity)
@@ -162,18 +164,45 @@ func savedNamedVehicleSpill(t *testing.T, dir string) ([]map[string]any, map[nam
 				break
 			}
 		}
-		if row["id"] != "minecraft:item" {
-			continue
+		if stack, ok := savedNamedLootItem(t, row); ok {
+			drops[stack]++
 		}
-		item, _ := row["Item"].(map[string]any)
-		id, _ := item["id"].(string)
-		count, _ := item["count"].(int32)
-		if !strings.HasPrefix(id, "minecraft:") || count <= 0 {
-			t.Fatalf("invalid persisted spill item %#v", row)
-		}
-		drops[namedLootStack{strings.TrimPrefix(id, "minecraft:"), count}]++
 	}
 	return roots, drops
+}
+
+func savedNamedLootItem(t *testing.T, row map[string]any) (namedLootStack, bool) {
+	t.Helper()
+	if row["id"] != "minecraft:item" {
+		return namedLootStack{}, false
+	}
+	item, _ := row["Item"].(map[string]any)
+	id, _ := item["id"].(string)
+	count, _ := item["count"].(int32)
+	if !strings.HasPrefix(id, "minecraft:") || count <= 0 {
+		t.Fatalf("invalid persisted spill item %#v", row)
+	}
+	return namedLootStack{strings.TrimPrefix(id, "minecraft:"), count}, true
+}
+
+// The attack ticker runs on admitted player frames while the world is frozen.
+func waitNamedLootAttackCharge(t *testing.T, peer *conformance.PlayClient) {
+	t.Helper()
+	d := &movingBorderDriver{t: t, ctx: t.Context(), client: peer}
+	age := d.age()
+	readFrame := func() int32 {
+		return readEndReturnInteger(t, d, "scoreboard players get @s CargoAttackTicks", "commands.scoreboard.players.get.success")
+	}
+	target := readFrame() + 20
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if readFrame() >= target {
+			d.expectAge(age)
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("attack recharge did not reach player frame %d", target)
 }
 
 // Pin removal of the same tracked entity before flushing the resulting items.
@@ -181,9 +210,7 @@ func attackNamedLootVehicle(t *testing.T, peer *conformance.PlayClient, id int32
 	t.Helper()
 	var packet protocol.Buffer
 	packet.VarInt(id)
-	for range 5 {
-		sendChatWirePacket(t, peer, server.IDPlayAttackSB, packet.Bytes())
-	}
+	sendChatWirePacket(t, peer, server.IDPlayAttackSB, packet.Bytes())
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	_, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {

@@ -520,6 +520,7 @@ func (s *Server) removeContainer(d *dimension, pos world.Pos) {
 		s.dropShulkerBox(d, pos, c)
 		return
 	}
+	s.unpackBlockContainerLoot(d, pos, c.slots, &c.lootTable, &c.lootSeed, nil)
 	for i := range c.slots {
 		if c.slots[i].Empty() {
 			continue

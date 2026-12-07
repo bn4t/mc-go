@@ -76,6 +76,7 @@ func (s *Server) removeChest(d *dimension, pos world.Pos) {
 	if !ok {
 		return
 	}
+	s.unpackBlockContainerLoot(d, pos, data.slots[:], &data.lootTable, &data.lootSeed, nil)
 	var stacks []ItemStack
 	for i := 0; i < chestSlots; i++ {
 		if !data.slots[i].Empty() {

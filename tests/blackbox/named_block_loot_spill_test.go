@@ -1,0 +1,142 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"mc-go/internal/server"
+	"mc-go/internal/world"
+)
+
+func TestNamedBlockLootSpillParity(t *testing.T) {
+	const actor, table = "BlockSpill", "minecraft:chests/igloo_chest"
+	pos := [3]int{8, -60, 8}
+	armed := [2]int64{-7272307812414862617, -4125032291549151173}
+	unpacked := [2]int64{710913451339265906, -3607530864580689713}
+	seededSlots, namedSlots := iglooLoot27SlotFixtures()
+	dropsFromSlots := func(slots map[int8]namedLootStack) map[namedLootStack]int {
+		out := make(map[namedLootStack]int)
+		for _, stack := range slots {
+			out[stack]++
+		}
+		return out
+	}
+	named, seeded := dropsFromSlots(namedSlots), dropsFromSlots(seededSlots)
+	namedWithBarrel := maps.Clone(named)
+	namedWithBarrel[namedLootStack{"barrel", 1}]++
+	fixtures := []struct {
+		name, block, operation, receipt string
+		seed                            int64
+		blockDrops                      bool
+		drops                           map[namedLootStack]int
+		state                           [2]int64
+		next                            int32
+	}{
+		{"chest-destroy", "chest", "setblock 8 -60 8 air destroy", "commands.setblock.success", 0, false, named, unpacked, 68},
+		{"barrel-fill-destroy", "barrel", "fill 8 -60 8 8 -60 8 air destroy", "commands.fill.success", 0, true, namedWithBarrel, unpacked, 68},
+		{"chest-replace", "chest", "setblock 8 -60 8 air replace", "commands.setblock.success", 0, true, map[namedLootStack]int{}, armed, 53},
+		{"barrel-explicit-seed", "barrel", "setblock 8 -60 8 air destroy", "commands.setblock.success", 159357, false, seeded, armed, 53},
+	}
+	checkStream := func(t *testing.T, dir string, state [2]int64) {
+		t.Helper()
+		f, err := os.Open(filepath.Join(dir, "data", "minecraft", "random_sequences.dat"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		root, err := readGzipNBTBlackbox(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		compound, _ := root.(map[string]any)
+		data, _ := compound["data"].(map[string]any)
+		streams, _ := data["sequences"].(map[string]any)
+		stream, _ := streams[table].(map[string]any)
+		words, _ := stream["source"].([]int64)
+		if !slices.Equal(words, state[:]) {
+			t.Fatalf("saved cargo stream for %s = %v, want %v", table, words, state)
+		}
+		t.Logf("native sequence records: %v", streams)
+	}
+	goWorld := filepath.Join(t.TempDir(), "world")
+	targets := requireBlackboxFiles(t,
+		map[string]string{"view-distance": "2", "simulation-distance": "2"},
+		map[string]string{"ops.json": opsJSONFor(actor)},
+		func(s *server.Server) {
+			s.WorldDir = goWorld
+			s.SetOpLevel(actor, 4)
+		})
+	defer targets.cleanup()
+	for _, leg := range []struct{ name, addr, dir string }{
+		{"vanilla", targets.vanilla, filepath.Join(vanillaDirForDebug, "world")},
+		{"mc-go", targets.mcgo, goWorld},
+	} {
+		t.Run(leg.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, leg.addr, actor)
+			defer peer.Close()
+			movingBorderReply(t, capturePlayCommand(t, peer, "tp @s 6.5 -59 3.5"), "commands.teleport.success.location.single")
+			movingBorderReply(t, capturePlayCommand(t, peer, "gamemode spectator @s"), "commands.gamemode.success.self")
+			movingBorderReply(t, capturePlayCommand(t, peer, "tick freeze"), "commands.tick.status.frozen")
+			checkRandomSequenceCommand(t, peer, "random reset * -17 false false", "commands.random.reset.all.success", int32(0))
+			for _, fixture := range fixtures {
+				ok := t.Run(fixture.name, func(t *testing.T) {
+					// Clearing previous drops is optional on the replacement control.
+					capturePlayCommand(t, peer, "kill @e[type=item]")
+					checkRandomSequenceCommand(t, peer, "random reset "+table, "commands.random.reset.success", table)
+					checkRandomDraw(t, peer, table, -39)
+					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:block_drops %t", fixture.blockDrops)), "commands.gamerule.set")
+					place := fmt.Sprintf(`setblock 8 -60 8 minecraft:%s{LootTable:"%s",LootTableSeed:%dL}`, fixture.block, table, fixture.seed)
+					movingBorderReply(t, capturePlayCommand(t, peer, place), "commands.setblock.success")
+					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
+					be := zeroLootBlockEntities(t, leg.dir)[pos]
+					if fixture.seed == 0 {
+						checkArmedZeroLoot(t, be, "minecraft:"+fixture.block, table)
+					} else if be["id"] != "minecraft:"+fixture.block || be["LootTable"] != table ||
+						be["LootTableSeed"] != fixture.seed || be["Items"] != nil {
+						t.Fatalf("expected armed explicit seed, got %#v", be)
+					}
+					before := savedNamedBlockLootDrops(t, leg.dir)
+					if len(before) != 0 {
+						t.Fatalf("pre-removal drops: %v", before)
+					}
+					checkStream(t, leg.dir, armed)
+					movingBorderReply(t, capturePlayCommand(t, peer, fixture.operation), fixture.receipt)
+					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
+					if be := zeroLootBlockEntities(t, leg.dir)[pos]; be != nil {
+						t.Fatalf("removed block entity still saved: %#v", be)
+					}
+					drops := savedNamedBlockLootDrops(t, leg.dir)
+					if !maps.Equal(drops, fixture.drops) {
+						t.Errorf("saved drops = %v, want %v", drops, fixture.drops)
+					}
+					checkStream(t, leg.dir, fixture.state)
+					checkRandomDraw(t, peer, table, fixture.next)
+				})
+				if !ok {
+					return
+				}
+			}
+		})
+	}
+}
+
+func savedNamedBlockLootDrops(t *testing.T, dir string) map[namedLootStack]int {
+	t.Helper()
+	rows, err := world.LoadEntityRegions(world.DimensionDir(dir, "minecraft:overworld"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drops := make(map[namedLootStack]int)
+	for _, row := range rows {
+		if stack, ok := savedNamedLootItem(t, row); ok {
+			drops[stack]++
+		}
+	}
+	return drops
+}
