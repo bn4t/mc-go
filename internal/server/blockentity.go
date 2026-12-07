@@ -206,6 +206,9 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		trg, ctr := c.triggered, c.craftingTicks
 		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
+			if name := d.beNames[pos]; name != "" {
+				extra["CustomName"] = name
+			}
 			blockEntityContainerContents(extra, slots, lt, seed)
 			if spec.name == "minecraft:brewing_stand" {
 				extra["BrewTime"] = int16(brew)

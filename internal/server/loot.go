@@ -99,6 +99,7 @@ func (s *Server) rollExplosionLoot(src *Entity, table string, state world.Block,
 		state:           state,
 		pos:             pos,
 		dim:             d,
+		beName:          d.beNames[pos],
 		rng:             rand.New(rand.NewSource(rand.Int63())),
 		explosionRadius: float64(radius),
 	}

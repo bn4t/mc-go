@@ -12,6 +12,7 @@ import (
 
 	"mc-go/conformance"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 func TestNamedBlockLootTNTParity(t *testing.T) {
@@ -77,10 +78,15 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 					}
 					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:tnt_explosion_drop_decay %t", fixture.decay)), "commands.gamerule.set")
 					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:block_drops %t", fixture.blockDrops)), "commands.gamerule.set")
-					place := fmt.Sprintf(`setblock 8 120 8 minecraft:%s{LootTable:"%s"}`, fixture.block, table)
+					name := "Survey " + fixture.name
+					place := fmt.Sprintf(`setblock 8 120 8 minecraft:%s{CustomName:%q,LootTable:"%s"}`, fixture.block, name, table)
 					movingBorderReply(t, capturePlayCommand(t, peer, place), "commands.setblock.success")
 					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
-					checkArmedZeroLoot(t, zeroLootBlockEntities(t, leg.dir)[pos], "minecraft:"+fixture.block, table)
+					container := zeroLootBlockEntities(t, leg.dir)[pos]
+					checkArmedZeroLoot(t, container, "minecraft:"+fixture.block, table)
+					if container["CustomName"] != name {
+						t.Fatalf("armed container name = %#v, want %q", container["CustomName"], name)
+					}
 					if actual := savedNamedBlockLootDrops(t, leg.dir); len(actual) != 0 {
 						t.Fatalf("pre-explosion drops = %v", actual)
 					}
@@ -96,8 +102,13 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 					if be := zeroLootBlockEntities(t, leg.dir)[pos]; be != nil {
 						t.Fatalf("exploded container still saved: %#v", be)
 					}
-					if actual := savedNamedBlockLootDrops(t, leg.dir); !maps.Equal(actual, fixture.drops) {
-						t.Errorf("saved drops = %v, want %v", actual, fixture.drops)
+					checkNamedBlastDrops(t, leg.dir, fixture.block, name, fixture.drops)
+					if fixture.drops[namedLootStack{fixture.block, 1}] != 0 {
+						command := fmt.Sprintf(`execute if entity @e[type=item,nbt={Item:{id:"minecraft:%s",components:{"minecraft:custom_name":%q}}}]`, fixture.block, name)
+						args := movingBorderReply(t, capturePlayCommand(t, peer, command), "commands.execute.conditional.pass_count")
+						if len(args) != 1 || args[0] != int32(1) {
+							t.Fatalf("live item name matched %#v entities, want one", args)
+						}
 					}
 					checkRandomSequenceSave(t, leg.dir, map[string]any{
 						table:    map[string]any{"source": cargoAfter},
@@ -110,6 +121,34 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func checkNamedBlastDrops(t *testing.T, dir, block, name string, want map[namedLootStack]int) {
+	t.Helper()
+	rows, err := world.LoadEntityRegions(world.DimensionDir(dir, "minecraft:overworld"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := make(map[namedLootStack]int)
+	for _, row := range rows {
+		stack, ok := savedNamedLootItem(t, row)
+		if !ok {
+			continue
+		}
+		item := row["Item"].(map[string]any)
+		components, _ := item["components"].(map[string]any)
+		if stack.item == block {
+			if len(components) != 1 || components["minecraft:custom_name"] != name {
+				t.Errorf("saved %s drop components = %#v, want custom name %q", block, components, name)
+			}
+		} else if len(components) != 0 {
+			t.Errorf("saved cargo %s has unexpected components %#v", stack.item, components)
+		}
+		actual[stack]++
+	}
+	if !maps.Equal(actual, want) {
+		t.Errorf("saved drops = %v, want %v", actual, want)
 	}
 }
 
