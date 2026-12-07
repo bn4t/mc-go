@@ -202,6 +202,11 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendScoreboardSnapshot(sess); err != nil {
 		return false
 	}
+	if reentry == nil {
+		if err := s.sendBossbarSnapshot(sess); err != nil {
+			return false
+		}
+	}
 	if err := s.sendLevelInfo(sess); err != nil {
 		return false
 	}

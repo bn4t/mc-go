@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"crypto/rand"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,7 +13,7 @@ import (
 )
 
 // bossBar is one /bossbar bar: id, display component, fill and
-// visibility state, and the sessions currently viewing it.
+// visibility state, and the UUIDs assigned to it.
 type bossBar struct {
 	id      string
 	name    any
@@ -22,7 +23,8 @@ type bossBar struct {
 	max     int32
 	visible bool
 	uuid    [16]byte
-	players map[*Session]bool
+	players map[[16]byte]bool
+	flags   byte
 }
 
 // bossBarColors is vanilla's BossBarColor order — the packet index and
@@ -249,16 +251,22 @@ func (s *Server) runBossbarAdd(sender *Session, args []string) reply {
 		style:   "progress",
 		max:     100,
 		visible: true,
-		players: map[*Session]bool{},
+		players: map[[16]byte]bool{},
+		uuid:    newBossbarUUID(),
 	}
-	_, _ = rand.Read(b.uuid[:])
-	b.uuid[6] = (b.uuid[6] & 0x0f) | 0x40
-	b.uuid[8] = (b.uuid[8] & 0x3f) | 0x80
 	s.bossbars[id] = b
 	s.bossbarOrder = append(s.bossbarOrder, id)
 	s.bossbarMu.Unlock()
 	return opsEchoReply(translatable("commands.bossbar.create.success",
 		s.bossBarComp(b)))
+}
+
+func newBossbarUUID() [16]byte {
+	var uuid [16]byte
+	_, _ = rand.Read(uuid[:])
+	uuid[6] = (uuid[6] & 0x0f) | 0x40
+	uuid[8] = (uuid[8] & 0x3f) | 0x80
+	return uuid
 }
 
 func (s *Server) runBossbarRemove(args []string) reply {
@@ -328,12 +336,13 @@ func (s *Server) runBossbarGet(args []string) reply {
 		return componentReply(translatable("commands.bossbar.get.value",
 			bc, nestedCompound{key: "", value: b.value}))
 	case "players":
-		if len(b.players) == 0 {
+		players := s.bossbarOnlinePlayers(b)
+		if len(players) == 0 {
 			return componentReply(translatable("commands.bossbar.get.players.none", bc))
 		}
 		return componentReply(translatable("commands.bossbar.get.players.some",
-			bc, nestedCompound{key: "", value: int32(len(b.players))},
-			bossbarPlayerNames(b)))
+			bc, nestedCompound{key: "", value: int32(len(players))},
+			bossbarPlayerNames(players)))
 	case "visible":
 		key := "commands.bossbar.get.visible.visible"
 		if !b.visible {
@@ -433,7 +442,7 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 		if len(args) > 4 {
 			return errToken("command.unknown.argument", 5)
 		}
-		want := map[*Session]bool{}
+		want := map[[16]byte]bool{}
 		if len(args) == 4 {
 			if args[3][0] == '@' {
 				targets, rep := s.selectDataEntities(sender, args[3], 4, false, nil)
@@ -442,14 +451,14 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 				}
 				for _, d := range targets {
 					if d.sess != nil {
-						want[d.sess] = true
+						want[d.sess.getUUID()] = true
 					}
 				}
 			} else if sess := s.findSessionByName(args[3]); sess != nil {
-				want[sess] = true
+				want[sess.getUUID()] = true
 			}
 		}
-		if samePlayerSet(b.players, want) {
+		if maps.Equal(b.players, want) {
 			return componentReply(commandError("commands.bossbar.set.players.unchanged"))
 		}
 		s.bossbarSetPlayers(b, want)
@@ -458,7 +467,7 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 		}
 		return opsEchoReply(translatable("commands.bossbar.set.players.success.some",
 			bc(), nestedCompound{key: "", value: int32(len(b.players))},
-			bossbarPlayerNames(b)))
+			bossbarPlayerNames(s.bossbarOnlinePlayers(b))))
 	default:
 		return errToken("command.unknown.argument", 3)
 	}
@@ -466,13 +475,7 @@ func (s *Server) runBossbarSet(sender *Session, args []string) reply {
 
 // bossbarPlayerNames renders the member list as a join of decorated
 // player names with ", " separators.
-func bossbarPlayerNames(b *bossBar) component {
-	sess := make([]*Session, 0, len(b.players))
-	for p := range b.players {
-		sess = append(sess, p)
-	}
-	// insertion order is not tracked; single-member bars dominate, so
-	// sort by name for determinism.
+func bossbarPlayerNames(sess []*Session) component {
 	sort.Slice(sess, func(i, j int) bool { return sess[i].getName() < sess[j].getName() })
 	if len(sess) == 1 {
 		return playerChatComponent(sess[0])
@@ -487,46 +490,54 @@ func bossbarPlayerNames(b *bossBar) component {
 	return join
 }
 
-func samePlayerSet(a, b map[*Session]bool) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for p := range a {
-		if !b[p] {
-			return false
+func (s *Server) bossbarOnlinePlayers(b *bossBar) []*Session {
+	var sessions []*Session
+	for _, player := range s.activePlayersOwned() {
+		sess := player.java
+		if sess != nil && sess.state.Load() == StatePlay && b.players[sess.getUUID()] {
+			sessions = append(sessions, sess)
 		}
 	}
-	return true
+	return sessions
 }
 
-// bossbarSetPlayers swaps the member set: removed players get REMOVE,
-// added players get the full ADD.
-func (s *Server) bossbarSetPlayers(b *bossBar, want map[*Session]bool) {
-	if !b.visible {
-		b.players = want
-		return
-	}
-	for p := range b.players {
-		if !want[p] {
-			_ = p.write(p.ids().PlayBossEvent, bossbarEvent(b, 1, nil))
-		}
-	}
-	for p := range want {
-		if !b.players[p] && p.state.Load() == StatePlay {
-			_ = p.write(p.ids().PlayBossEvent, bossbarEvent(b, 0, s.bossbarAddPayload(b)))
+// bossbarSetPlayers swaps the saved UUID set and updates current viewers.
+func (s *Server) bossbarSetPlayers(b *bossBar, want map[[16]byte]bool) {
+	if b.visible {
+		for _, player := range s.activePlayersOwned() {
+			sess := player.java
+			if sess == nil || sess.state.Load() != StatePlay {
+				continue
+			}
+			uuid := sess.getUUID()
+			switch {
+			case b.players[uuid] && !want[uuid]:
+				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 1, nil))
+			case !b.players[uuid] && want[uuid]:
+				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 0, s.bossbarAddPayload(b)))
+			}
 		}
 	}
 	b.players = want
 }
 
-// bossbarSend emits a boss_event with the given op to every member.
+// bossbarSend emits a boss_event with the given op to each online member.
 func (s *Server) bossbarSend(b *bossBar, op int32, payload []byte) {
-	for p := range b.players {
-		if p.state.Load() != StatePlay {
-			continue
-		}
-		_ = p.write(p.ids().PlayBossEvent, bossbarEvent(b, op, payload))
+	for _, sess := range s.bossbarOnlinePlayers(b) {
+		_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, op, payload))
 	}
+}
+
+func (s *Server) sendBossbarSnapshot(sess *Session) error {
+	for _, id := range s.bossbarOrder {
+		b := s.bossbars[id]
+		if b.visible && b.players[sess.getUUID()] {
+			if err := sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 0, s.bossbarAddPayload(b))); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // bossbarEvent writes [uuid][op][payload].
@@ -546,7 +557,7 @@ func (s *Server) bossbarAddPayload(b *bossBar) []byte {
 	p.Float(b.progress())
 	p.VarInt(bossBarColors[b.color].idx)
 	p.VarInt(bossBarStyles[b.style])
-	p.Byte(0)
+	p.Byte(b.flags)
 	return p.Bytes()
 }
 

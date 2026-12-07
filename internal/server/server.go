@@ -393,10 +393,11 @@ type Server struct {
 	stopwatches map[string]time.Time
 
 	// bossbars holds the /bossbar bars in creation order.
-	bossbarMu    sync.Mutex
-	bossbars     map[string]*bossBar
-	bossbarOrder []string
-	OpsRequired  bool
+	bossbarMu          sync.Mutex
+	bossbars           map[string]*bossBar
+	bossbarOrder       []string
+	bossbarSavePresent bool
+	OpsRequired        bool
 	// savedPlayers holds login-time snapshots restored from DataPath.
 	// untrack writes it from each connection goroutine and join reads
 	// it, so every access runs under savedPlayersMu.

@@ -38,6 +38,7 @@ type nativeWorldSaveSnapshot struct {
 	scheduledEvents map[string]any
 	scoreboard      map[string]any
 	commandStorage  map[string]map[string]any
+	bossbars        map[string]any
 	maps            nativeMapSnapshot
 	weather         nativeWeatherSnapshot
 	level           world.LevelData
@@ -84,6 +85,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 		}
 	}
 	if err := writeNativeCommandStorage(snapshot.level.Dir, snapshot.commandStorage); err != nil {
+		return err
+	}
+	if err := writeNativeBossbars(snapshot.level.Dir, snapshot.bossbars); err != nil {
 		return err
 	}
 	if err := writeNativeScoreboard(snapshot.level.Dir, snapshot.scoreboard); err != nil {
@@ -200,6 +204,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	snapshot.compression = s.RegionCompression
 	snapshot.maps = s.maps.captureNativeSave()
 	snapshot.scoreboard = s.captureNativeScoreboard()
+	snapshot.bossbars = s.captureNativeBossbars()
 	snapshot.commandStorage = s.captureNativeCommandStorage()
 	snapshot.weather = nativeWeatherSnapshot{
 		timers: s.weatherTimers, raining: s.weatherRaining.Load(), thundering: s.weatherThunder.Load(),
