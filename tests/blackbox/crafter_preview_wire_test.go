@@ -305,7 +305,7 @@ func (v *crafterMenuViewer) click(t *testing.T, slot int16, button byte, mode in
 	// Predict the previous cursor so the server reports any change.
 	click.Bool(v.cursor.count > 0)
 	if v.cursor.count > 0 {
-		click.VarInt(world.ItemIDs["minecraft:"+v.cursor.item])
+		click.VarInt(world.ItemIDs[v.cursor.item])
 		click.VarInt(v.cursor.count)
 		click.VarInt(0)
 		click.VarInt(0)

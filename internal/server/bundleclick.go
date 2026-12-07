@@ -2,9 +2,6 @@ package server
 
 import "mc-go/internal/protocol"
 
-func bundleMenuSupported(w *openWindow) bool {
-	return (w == nil || w.crafterPreview == nil) && gestureMenuSupported(w)
-}
 func bundleMenuGet(sess *Session, w *openWindow, slot int) ItemStack {
 	if w == nil {
 		return sess.stackAt(int16(slot))
@@ -33,7 +30,7 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if !bundleMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
+	if !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
 		return
 	}
 	it := bundleMenuGet(sess, w, int(slot))
@@ -73,7 +70,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 	if w != nil {
 		current = w.id
 	}
-	if win != current || !bundleMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
+	if win != current || !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
 		return false
 	}
 	cur := sess.carriedBuffer()
