@@ -115,7 +115,12 @@ func (s *Server) runStopCmd(player string, args []string) reply {
 	if source := s.commandFrame(player); source != nil && source.console != nil {
 		source.console.stop = true
 	} else {
-		go s.Shutdown("Server closed")
+		go func() {
+			// Let the command queue its reply before enqueueing disconnects.
+			s.simulation.mu.Lock()
+			s.simulation.mu.Unlock()
+			s.shutdown(translatable("multiplayer.disconnect.server_shutdown"))
+		}()
 	}
 	return opsEchoReply(translatable("commands.stop.stopping"))
 }
