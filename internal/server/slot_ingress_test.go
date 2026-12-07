@@ -169,7 +169,7 @@ func TestHashedCursorProfilesInverseMapAndBoundedCounts(t *testing.T) {
 		body.VarInt(0)
 		r := protocol.NewPacketReader(body.Bytes())
 		stack, ok := p.readHashedSlot(r)
-		if !ok || stack.ID != world.ItemIDs["diamond"] || stack.Count != 3 || r.Remaining() != 0 {
+		if !ok || !stack.present || !stack.hasPatch || stack.id != world.ItemIDs["diamond"] || stack.count != 3 || r.Remaining() != 0 {
 			t.Fatalf("protocol%d cursor shape/inverse failed", number)
 		}
 		bad := protocol.Buffer{}

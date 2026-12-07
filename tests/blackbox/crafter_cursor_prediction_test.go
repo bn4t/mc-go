@@ -1,0 +1,157 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+	"mc-go/internal/world"
+)
+
+func TestCrafterCursorPredictionWireParity(t *testing.T) {
+	const actor = "CrafterCursor"
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
+		map[string]string{"ops.json": opsJSONFor(actor)}, nil)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, actor)
+			defer peer.Close()
+			command := func(cmd, key string) {
+				t.Helper()
+				movingBorderReply(t, capturePlayCommand(t, peer, cmd), key)
+			}
+			command("tp @s 8.5 -60 10.5", "commands.teleport.success.location.single")
+			if err := peer.Move(8.5, -60, 10.5, 180, 15, true); err != nil {
+				t.Fatal(err)
+			}
+			command(`setblock 8 -60 8 minecraft:crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`, "commands.setblock.success")
+			command("item replace entity @s hotbar.0 with minecraft:quartz 3", "commands.item.entity.set.success.single")
+			command(`item replace entity @s hotbar.1 with minecraft:quartz[custom_name="Marked quartz"] 4`, "commands.item.entity.set.success.single")
+			v := openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
+				0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 36: {"quartz", 3}, 37: {"quartz", 4}, 45: {"stick", 4},
+			})
+			var disable protocol.Buffer
+			disable.VarInt(1)
+			disable.VarInt(v.window)
+			disable.Bool(false)
+			sendChatWirePacket(t, peer, server.IDPlayContainerSlotStateChangedSB, disable.Bytes())
+			v.expectSlotState(t, 1, false)
+
+			empty := server.ItemStack{}
+			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 3}
+			marked := server.ItemStack{ID: quartz.ID, Count: 4, Name: "Marked quartz"}
+			sticks := server.ItemStack{ID: world.ItemIDs["stick"], Count: 4}
+			const cursor = -1
+			for _, step := range []struct {
+				name       string
+				slot       int16
+				prediction server.ItemStack
+				hasPatch   bool
+				want       []crafterCursorEvent
+			}{
+				{"correct pickup prediction", 36, quartz, false, []crafterCursorEvent{{36, empty}}},
+				{"correct blocked prediction", 1, quartz, false, nil},
+				{"wrong item count", 1, server.ItemStack{ID: quartz.ID, Count: 2}, false, []crafterCursorEvent{{cursor, quartz}}},
+				{"unexpected component hash", 1, quartz, true, []crafterCursorEvent{{cursor, quartz}}},
+				{"unexpected empty cursor", 1, empty, false, []crafterCursorEvent{{cursor, quartz}}},
+				{"unexpected nonempty cursor", 2, quartz, false, []crafterCursorEvent{{2, quartz}, {45, empty}, {cursor, empty}}},
+				{"correct grid pickup prediction", 2, quartz, false, []crafterCursorEvent{{2, empty}, {45, sticks}}},
+				{"correct empty cursor", 36, empty, false, []crafterCursorEvent{{36, quartz}}},
+				{"missing component hash", 37, server.ItemStack{ID: quartz.ID, Count: 4}, false, []crafterCursorEvent{{37, empty}, {cursor, marked}}},
+				{"return component-bearing stack", 37, empty, false, []crafterCursorEvent{{37, marked}}},
+			} {
+				t.Log(step.name)
+				var click protocol.Buffer
+				click.VarInt(v.window)
+				click.VarInt(v.state)
+				click.Short(step.slot)
+				click.Byte(0)
+				click.VarInt(0)
+				click.VarInt(0)
+				click.Bool(!step.prediction.Empty())
+				if !step.prediction.Empty() {
+					click.VarInt(step.prediction.ID)
+					click.VarInt(step.prediction.Count)
+					if step.hasPatch {
+						click.VarInt(1)
+						click.VarInt(3) // minecraft:damage
+						click.Int(0)
+					} else {
+						click.VarInt(0)
+					}
+					click.VarInt(0)
+				}
+				sendChatWirePacket(t, peer, server.IDPlayClickContainerSB, click.Bytes())
+				v.expectCursorEvents(t, step.want)
+			}
+		})
+	}
+}
+
+type crafterCursorEvent struct {
+	slot  int16
+	stack server.ItemStack
+}
+
+func (v *crafterMenuViewer) expectCursorEvents(t *testing.T, want []crafterCursorEvent) {
+	t.Helper()
+	var got []crafterCursorEvent
+	observe := func(p conformance.Packet) {
+		r := protocol.NewPacketReader(p.Data)
+		slot := int16(-1)
+		switch p.ID {
+		case server.IDPlayContainerContent:
+			if id, err := r.VarInt(); err == nil && id == v.window {
+				t.Fatalf("unexpected full window update: %x", p.Data)
+			}
+			return
+		case server.IDPlayContainerSlot:
+			id, err := r.VarInt()
+			if err != nil || id != v.window {
+				return
+			}
+			state, a := r.VarInt()
+			index, b := r.Short()
+			if a != nil || b != nil || state != v.state+1 {
+				t.Fatalf("slot update after state %d: %x", v.state, p.Data)
+			}
+			v.state, slot = state, index
+		case server.IDPlaySetCursorItem:
+		default:
+			return
+		}
+		stack, err := readSlotBB(r)
+		if err != nil || r.Remaining() != 0 {
+			t.Fatalf("invalid slot or cursor update %x: %v", p.Data, err)
+		}
+		got = append(got, crafterCursorEvent{slot, stack})
+	}
+	ids := []int32{server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetCursorItem}
+	for _, p := range capturePlayCommand(t, v.peer, "version", ids...) {
+		observe(p)
+	}
+	if len(got) < len(want) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if _, err := v.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+			observe(p)
+			return len(got) >= len(want)
+		}); err != nil {
+			t.Fatalf("cursor synchronization produced %v, want %v: %v", got, want, err)
+		}
+		for _, p := range capturePlayCommand(t, v.peer, "version", ids...) {
+			observe(p)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("cursor synchronization produced %v, want %v", got, want)
+	}
+}

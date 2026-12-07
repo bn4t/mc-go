@@ -353,34 +353,49 @@ func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (I
 	return value, err
 }
 
-func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool) {
+type hashedSlotPrediction struct {
+	id, count int32
+	present   bool
+	hasPatch  bool
+}
+
+// matchesPlain confirms empty or component-free predictions. Component hashes
+// require a separate comparison before a correction can safely be suppressed.
+func (p hashedSlotPrediction) matchesPlain(actual ItemStack) bool {
+	if !p.present {
+		return actual.Empty()
+	}
+	return !p.hasPatch && !actual.Empty() && actual == (ItemStack{ID: p.id, Count: p.count})
+}
+
+func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (hashedSlotPrediction, bool) {
 	native := p.version.Protocol == ProtocolVersion
 	present, err := readPlayBool(r, p.version.Protocol)
 	if err != nil {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	if !present {
-		return ItemStack{}, true
+		return hashedSlotPrediction{}, true
 	}
 	source, err := slotDialectFor(p)
 	if err != nil {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	id, err := r.VarInt()
 	if err != nil || id < 0 || int64(id) >= int64(len(source.builtin[slotItemDomain].to776)) {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	canonical := source.builtin[slotItemDomain].to776[id]
 	if canonical < 0 {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	count, err := r.VarInt()
 	if err != nil || (!native && (count < 1 || count > 127)) {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	added, err := slotWireCount(r, 256)
 	if err != nil {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	var seen map[int32]bool
 	if !native {
@@ -389,42 +404,42 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool)
 	for i := int32(0); i < added; i++ {
 		typ, e := r.VarInt()
 		if e != nil || typ < 0 || int64(typ) >= int64(len(source.builtin[slotComponentDomain].to776)) {
-			return ItemStack{}, false
+			return hashedSlotPrediction{}, false
 		}
 		component := source.builtin[slotComponentDomain].to776[typ]
 		if component < 0 || seen[component] {
-			return ItemStack{}, false
+			return hashedSlotPrediction{}, false
 		}
 		if seen != nil {
 			seen[component] = true
 		}
 		if _, e = r.Int(); e != nil {
-			return ItemStack{}, false
+			return hashedSlotPrediction{}, false
 		}
 	}
 	removed, err := slotWireCount(r, 256)
 	if err != nil {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	for i := int32(0); i < removed; i++ {
 		typ, e := r.VarInt()
 		if e != nil || typ < 0 || int64(typ) >= int64(len(source.builtin[slotComponentDomain].to776)) {
-			return ItemStack{}, false
+			return hashedSlotPrediction{}, false
 		}
 		component := source.builtin[slotComponentDomain].to776[typ]
 		if component < 0 || seen[component] {
-			return ItemStack{}, false
+			return hashedSlotPrediction{}, false
 		}
 		if seen != nil {
 			seen[component] = true
 		}
 	}
-	return ItemStack{ID: canonical, Count: count}, true
+	return hashedSlotPrediction{id: canonical, count: count, present: true, hasPatch: added != 0 || removed != 0}, true
 }
-func (sess *Session) readHashedSlot(r *protocol.PacketReader) (ItemStack, bool) {
+func (sess *Session) readHashedSlot(r *protocol.PacketReader) (hashedSlotPrediction, bool) {
 	p, err := sess.javaProfile()
 	if err != nil {
-		return ItemStack{}, false
+		return hashedSlotPrediction{}, false
 	}
 	return p.readHashedSlot(r)
 }
