@@ -63,6 +63,9 @@ and a cold reconnect to the same native world at `896d3ae`. The graphical
 verification entry below records the restored block and inventory witnesses.
 The `ec0c6da` run also witnessed the first Diamonds toast and its absence
 after reconnect, with the saved advancement still present.
+A generated seed-1 Overworld replay also verified Survival placement and a
+cold reconnect at a controlled save position against both servers. Normal-world
+placement pose and wider stock-client coverage remain open.
 
 ## Runtime verification
 
@@ -31566,3 +31569,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The final cold-only snapshot passed the stock Java 26.2 replay and delivered the same 473 relative columns as the official server. It also passed build, vet, the focused leaf and column facts checks, the wire inventory, all eight portable protocol 776 checks, the warm leaf/scaffolding differential, the opaque-block light control, and both exact generated-world movement digests. A dedicated timing comparison remains open.
 - `TestNormalColdJoinNativeSaveHandoff` passed its isolated rerun with the player position and two terrain edits preserved across Go → official Java → Go. The earlier attempt decoded the expected official readback states and lost its connection at the subsequent command fence. Both receipts are retained.
 - The full `go test -p 2 -timeout 12m ./...` suite passed across 63 packages on the final snapshot. The reproduction directory contains the suite log and evidence checksums.
+
+## Slice — stock client Survival placement and cold restart on generated terrain (2026-12-07)
+
+- **Measured** the unmodified Java 26.2 client on mc-go at `cd770d6d` and the official 26.2 server. Both used fresh normal seed-1 worlds, offline peaceful Survival, structures enabled, view distance four, simulation distance two and compression threshold 256. Both delivered the interaction column to the client, and independent queries confirmed generated bedrock beneath the site and air at the placement cell before the click.
+- **Pinned** a real Survival mouse click targeting stone at `(166, 71, 164)`. Both servers acknowledged the action, added gold at `(165, 71, 164)` and consumed one gold block. The official client emitted a second use targeting the newly placed gold during the button hold. The resulting gold block and inventory counts matched.
+- After placement the script moved the player to `(163.5, 70, 165.5)`. The independent reader recovered this exact position, the gold block, one retained gold block and seven diamonds from both native saves after shutdown. New stock client and server processes rejoined each saved world and verified all four values before gameplay setup. Both clients opened and closed their inventory. The native records matched again after the second shutdown.
+- The earlier uncontrolled pose comparison found mc-go at `(164.69999998807907, 70, 164.30000001192093)` after placement while the official endpoint retained `(164.5, 70, 164.5)`. The later shared save position isolates the restart test from that open movement difference. The first mc-go reconnect read back the block and inventory, then timed out on its position query. The cold retry used the same world with a longer query deadline and verified the full restored state. The gameplay replay stopped after the inventory check while outer columns were still pending on mc-go.
+- **Reproduced** with `replay.py` and `verify-replay.py` under `/workspace/mcgo-merge-master.2sgGgR/stock-normal-restart.R25Y4y`. The directory has the fixture, both endpoint traces, matched native readbacks, failure receipts, screenshots, reproduction instructions and checksums. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Official server SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+- The server executable came from the prior verified snapshot. No server code changed in this slice. Build, vet, the Go suite and the portable protocol checks are recorded with that snapshot.
