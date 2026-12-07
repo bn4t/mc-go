@@ -409,7 +409,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
-      commands copy the destination's facing in `TestEntityTargetTeleportParity`.
+      commands copy the destination's facing and detach a boat rider in
+      `TestEntityTargetTeleportParity`.
       `TestCrossDimensionTeleportCommandParity` pins Respawn, destination
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
@@ -31660,3 +31661,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the source boat's occupied and empty Set Passengers arrays, the rider's exact Overworld arrival and live pose, the explicit not-riding response, and the original boat's live location in `TestCrossDimensionTeleportCommandParity`. The fixture accepts an identical repeat of the preceding passenger list while waiting for the empty array.
 - This pin covers a player commanded out of a boat. Teleporting the vehicle itself with a mounted player across dimensions, transfers involving other mount types, and stock-client transition behavior remain open. Reproduction instructions and receipts are under `/workspace/mcgo-merge-master.2sgGgR/mounted-dimension-command.Q2OtRV`.
 - The revised fixture passed twice against both endpoints. The first run exposed a duplicate mounted-state packet on vanilla, while the five neighboring respawn, passenger, mount and air-motion comparisons passed. Build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — detach a boat rider during a same-dimension entity-target teleport (2026-12-07)
+
+- **Measured** a player teleporting from a stationary oak boat to an armor stand in the Overworld. Official Java 26.2 and mc-go at `da821ac6` sent the same absolute arrival packet. Official Java 26.2 detached the player and sent the source observer an empty passenger array. Mc-go retained the attachment and failed the rider's not-riding command receipt.
+- **Implemented** releasing the player's vehicle attachment before both same-dimension and cross-dimension command transfers. The shared detach updates the session, entity and vehicle records and sends the vehicle's passenger update.
+- **Pinned** the exact position sync and live destination pose, the explicit not-riding receipt, the same boat's occupied and empty passenger arrays and its original live position in `TestEntityTargetTeleportParity`. This pin covers a player commanded out of an oak boat to an entity destination. Mounted positional commands and other mount types remain open.
+- The live origin master remained at `53ab30fe`. Reproduction instructions, the baseline and candidate captures and the tested patch are under `/workspace/mcgo-merge-master.2sgGgR/same-dimension-rider-command.vGSs29`.
+- The revised comparison passed twice on both endpoints. All six neighboring vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

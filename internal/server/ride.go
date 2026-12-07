@@ -221,11 +221,14 @@ func (s *Server) detachPlayerVehicle(sess *Session) *Entity {
 	if vid == 0 {
 		return nil
 	}
+	rider := sess.entityID.Load()
+	if entity, ok := s.entities.GetPtr(rider); ok && entity.Riding == vid {
+		entity.Riding = 0
+	}
 	p, ok := s.entities.GetPtr(vid)
 	if !ok {
 		return nil
 	}
-	rider := sess.entityID.Load()
 	out := p.Passengers[:0]
 	for _, pid := range p.Passengers {
 		if pid != rider {

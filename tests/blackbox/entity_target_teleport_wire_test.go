@@ -90,6 +90,17 @@ func TestEntityTargetTeleportParity(t *testing.T) {
 			checkPose(mover, endCreditsPose{pos: [3]float64{4.5, -58, 4.5}, yaw: 120, pitch: -25})
 			command("tp "+mover+" "+target, "commands.teleport.success.entity.single")
 			checkPose(mover, entityDestination)
+
+			boatPosition := [3]float64{10.5, -56, 11.5}
+			vehicle := summonTeleportBoat(t, ctx, anchor, boatPosition)
+			command("ride @s mount @e[tag=TeleportBoat,limit=1]", "commands.ride.mount.success")
+			mounted := []int32{actor.EntityID}
+			waitTeleportPassengers(t, ctx, anchor, vehicle, mounted, nil)
+			syncPose(actor, "tp @s "+target, "commands.teleport.success.entity.single", entityDestination)
+			checkPose("@a[name=TpEntityActor,limit=1]", entityDestination)
+			command("ride @s dismount", "commands.ride.not_riding")
+			waitTeleportPassengers(t, ctx, anchor, vehicle, nil, mounted)
+			checkPose("@e[tag=TeleportBoat,limit=1]", endCreditsPose{pos: boatPosition})
 		})
 	}
 }
@@ -218,10 +229,10 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 			check(anchor, source)
 			movingBorderReply(t, capturePlayCommand(t, actor, "tp @s 56.5 140 -40.5 0 0"), "commands.teleport.success.location.single")
 			check(actor, source)
-			vehicle := summonCrossDimensionTeleportBoat(t, ctx, anchor)
-			movingBorderReply(t, capturePlayCommand(t, actor, "ride @s mount @e[tag=CrossTPBoat,limit=1]"), "commands.ride.mount.success")
+			vehicle := summonTeleportBoat(t, ctx, anchor, [3]float64{57.5, 140, -40.5})
+			movingBorderReply(t, capturePlayCommand(t, actor, "ride @s mount @e[tag=TeleportBoat,limit=1]"), "commands.ride.mount.success")
 			mounted := []int32{actor.EntityID}
-			waitCrossDimensionPassengers(t, ctx, anchor, vehicle, mounted, nil)
+			waitTeleportPassengers(t, ctx, anchor, vehicle, mounted, nil)
 
 			respawn = travel(actor, "execute in minecraft:overworld run tp @s -37.5 -56 43.5 -128.75 31.5",
 				"commands.teleport.success.location.single", overworld, overworld.pose)
@@ -230,15 +241,15 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 			}
 			check(actor, overworld)
 			movingBorderReply(t, capturePlayCommand(t, actor, "ride @s dismount"), "commands.ride.not_riding")
-			waitCrossDimensionPassengers(t, ctx, anchor, vehicle, nil, mounted)
+			waitTeleportPassengers(t, ctx, anchor, vehicle, nil, mounted)
 			movingBorderReply(t, capturePlayCommand(t, anchor,
-				"execute if entity @e[type=minecraft:oak_boat,tag=CrossTPBoat,x=57.5,y=140,z=-40.5,distance=..0.000001]"),
+				"execute if entity @e[type=minecraft:oak_boat,tag=TeleportBoat,x=57.5,y=140,z=-40.5,distance=..0.000001]"),
 				"commands.execute.conditional.pass_count")
 		})
 	}
 }
 
-func summonCrossDimensionTeleportBoat(t *testing.T, ctx context.Context, watcher *conformance.PlayClient) int32 {
+func summonTeleportBoat(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, pos [3]float64) int32 {
 	t.Helper()
 	var vehicle int32
 	found := false
@@ -259,7 +270,8 @@ func summonCrossDimensionTeleportBoat(t *testing.T, ctx context.Context, watcher
 		}
 		return found
 	}
-	packets := capturePlayCommand(t, watcher, `summon minecraft:oak_boat 57.5 140 -40.5 {Tags:["CrossTPBoat"],NoGravity:1b}`, server.IDPlaySpawnEntity)
+	command := fmt.Sprintf(`summon minecraft:oak_boat %g %g %g {Tags:["TeleportBoat"],NoGravity:1b}`, pos[0], pos[1], pos[2])
+	packets := capturePlayCommand(t, watcher, command, server.IDPlaySpawnEntity)
 	movingBorderReply(t, packets, "commands.summon.success")
 	for _, packet := range packets {
 		inspect(packet)
@@ -272,7 +284,7 @@ func summonCrossDimensionTeleportBoat(t *testing.T, ctx context.Context, watcher
 	return vehicle
 }
 
-func waitCrossDimensionPassengers(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, vehicle int32, want, previous []int32) {
+func waitTeleportPassengers(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, vehicle int32, want, previous []int32) {
 	t.Helper()
 	watchCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()

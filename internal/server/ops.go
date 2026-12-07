@@ -611,6 +611,7 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		}
 		// Ordinary command travel starts grounded, even in unsupported air.
 		groundedArrival := v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
+		s.detachPlayerVehicle(v.sess)
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
 				// The command's cross-dimension mask keeps rotation and
@@ -619,7 +620,6 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 				if v.sess.ver.Protocol != ProtocolVersion {
 					flags = 0
 				}
-				s.detachPlayerVehicle(v.sess)
 				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch, groundedArrival)
 				return
 			}
