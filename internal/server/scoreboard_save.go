@@ -20,10 +20,10 @@ func (s *Server) captureNativeScoreboard() map[string]any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.nativeOther == nil {
-		if len(b.objectives) == 0 {
+		if len(b.objectives) == 0 && len(b.teams) == 0 {
 			return nil
 		}
-		// Remember that a later save must also write objective removals.
+		// Remember that a later save must also write removals.
 		b.nativeOther = map[string]any{}
 	}
 	payload := cloneNativeNBT(b.nativeOther).(map[string]any)
@@ -51,6 +51,13 @@ func (s *Server) captureNativeScoreboard() map[string]any {
 	}
 	if len(slots) != 0 {
 		payload["DisplaySlots"] = slots
+	}
+	if len(b.teams) != 0 {
+		teams := nbt.List{Elem: nbt.TagCompound}
+		for _, name := range b.orderedTeamsLocked() {
+			teams.Items = append(teams.Items, b.teams[name].saveNBT())
+		}
+		payload["Teams"] = teams
 	}
 	return payload
 }
@@ -158,6 +165,10 @@ func (s *Server) loadNativeScoreboard() error {
 	if err != nil {
 		return fmt.Errorf("load scoreboard %s: %w", path, err)
 	}
+	teams, err := nativeScoreboardRows(data, "Teams")
+	if err != nil {
+		return fmt.Errorf("load scoreboard %s: %w", path, err)
+	}
 	slots, ok := data["DisplaySlots"].(map[string]any)
 	if data["DisplaySlots"] != nil && !ok {
 		return fmt.Errorf("load scoreboard %s: invalid DisplaySlots", path)
@@ -208,8 +219,16 @@ func (s *Server) loadNativeScoreboard() error {
 			b.displaySlots[slot] = objective
 		}
 	}
-	// Keep loaded SavedData fields outside the modeled board, including Teams.
+	b.teams = map[string]*team{}
+	for _, row := range teams {
+		t := teamFromNBT(row)
+		if t.name != "" {
+			b.teams[t.name] = t
+		}
+	}
+	// Keep loaded SavedData fields outside the modeled board.
 	b.nativeOther = data
+	delete(b.nativeOther, "Teams")
 	delete(b.nativeOther, "Objectives")
 	delete(b.nativeOther, "PlayerScores")
 	delete(b.nativeOther, "DisplaySlots")

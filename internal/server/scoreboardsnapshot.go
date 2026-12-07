@@ -1,8 +1,9 @@
 package server
 
 import (
-	"mc-go/internal/protocol"
 	"sort"
+
+	"mc-go/internal/protocol"
 )
 
 // Snapshot only objectives visible in a display slot. A repeated objective
@@ -20,6 +21,14 @@ func (s *Server) sendScoreboardSnapshot(sess *Session) error {
 	javaHashOrder(holders, func(holder string) string { return holder })
 	seen := map[string]bool{}
 	var packets []protocol.Packet
+	for _, name := range s.board.orderedTeamsLocked() {
+		t := s.board.teams[name]
+		var body protocol.Buffer
+		body.String(name)
+		body.Byte(0)
+		body.Raw(teamCreateTail(t, t.savedMemberOrder()))
+		packets = append(packets, protocol.Packet{ID: sess.ids().PlaySetPlayerTeam, Data: body.Bytes()})
+	}
 	for _, slot := range slots {
 		name := s.board.displaySlots[slot]
 		if seen[name] {

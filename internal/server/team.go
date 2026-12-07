@@ -13,16 +13,16 @@ import (
 
 // team is one scoreboard team: a name, a display name shown for it in
 // replies, member styling (color, prefix, suffix), behaviour flags and
-// the entity names that joined it. mc-go tracks players only.
+// the member names that joined it.
 type team struct {
 	name     string
-	display  string // literal display text; defaults to name
-	prefix   string
-	suffix   string
+	display  any // Native chat component; defaults to the team name.
+	prefix   any
+	suffix   any
 	color    int32 // ChatFormatting id; -1 = unset
-	vis      int32 // name-tag visibility enum ordinal; always=0
+	vis      int32 // name-tag visibility enum ordinal
 	deathVis int32 // death-message visibility; state only, not on the wire
-	coll     int32 // collision rule enum ordinal; always=0
+	coll     int32 // collision rule enum ordinal
 	flags    byte  // bit1 friendlyFire | bit2 seeFriendlyInvisibles
 	members  map[string]bool
 	order    []string // member names in join order
@@ -75,7 +75,7 @@ func (s *Server) runTeam(player string, args []string) (result reply) {
 		if len(args) > 2 {
 			display = unquote(strings.Join(args[2:], " "))
 		}
-		t := &team{name: name, display: display, color: -1, flags: 0x03,
+		t := &team{name: name, display: display, prefix: "", suffix: "", color: -1, flags: 0x03,
 			members: map[string]bool{}}
 		s.board.mu.Lock()
 		if s.board.teams == nil {
@@ -517,17 +517,10 @@ func (s *Server) teamDrop(t *team, name string) {
 // vanilla's team replies carry — chat.square_brackets wrapping the
 // display text with the team's name as hover/insertion.
 func (t *team) brackets() component {
-	c := component{
-		translate: "chat.square_brackets",
-		with: []any{component{
-			text:      t.display,
-			insertion: t.name,
-			hover: map[string]any{
-				"action": "show_text",
-				"value":  t.name,
-			},
-		}},
-	}
+	display := componentFromAny(t.display)
+	display.insertion = t.name
+	display.hover = map[string]any{"action": "show_text", "value": t.name}
+	c := component{translate: "chat.square_brackets", with: []any{display}}
 	if t.color >= 0 {
 		c.color = chatFormattingID[t.color]
 	}
@@ -563,7 +556,7 @@ func (t *team) chatName() component {
 
 // teamFormattedName is a player's display name with their team's
 // styling folded in — vanilla's Entity.getDisplayName. A teamed player
-// wraps prefix/name/suffix literals in extra under the decorated name;
+// wraps prefix/name/suffix components in extra under the decorated name;
 // a teamless player is the plain decorated name.
 func (s *Server) teamFormattedName(sess *Session) component {
 	name := sess.getName()
@@ -573,7 +566,7 @@ func (s *Server) teamFormattedName(sess *Session) component {
 	}
 	c := s.entityTargetComponent(sess)
 	c.text = ""
-	c.extra = []component{literal(t.prefix), literal(name), literal(t.suffix)}
+	c.extra = []component{componentFromAny(t.prefix), literal(name), componentFromAny(t.suffix)}
 	if t.color >= 0 {
 		c.color = chatFormattingID[t.color]
 	}
@@ -591,7 +584,7 @@ func (s *Server) teamMemberName(sess *Session) component {
 		return c
 	}
 	c.text = ""
-	c.extra = []component{literal(t.prefix), literal(name), literal(t.suffix)}
+	c.extra = []component{componentFromAny(t.prefix), literal(name), componentFromAny(t.suffix)}
 	if t.color >= 0 {
 		c.color = chatFormattingID[t.color]
 	}
@@ -634,9 +627,9 @@ func (s *Server) broadcastTeamPacket(name string, method byte, tail []byte) {
 // collision and optional color varints and the flags byte.
 func teamInfoBody(t *team) []byte {
 	var b protocol.Buffer
-	b.Raw(literal(t.display).content())
-	b.Raw(literal(t.prefix).content())
-	b.Raw(literal(t.suffix).content())
+	b.Raw(componentAnyContent(t.display))
+	b.Raw(componentAnyContent(t.prefix))
+	b.Raw(componentAnyContent(t.suffix))
 	b.VarInt(t.vis)
 	b.VarInt(t.coll)
 	if t.color >= 0 {
@@ -653,15 +646,16 @@ func teamInfoBody(t *team) []byte {
 // list. The display field here is the bare team name — vanilla creates
 // the team unnamed and sets its display in the update that follows.
 func (s *Server) broadcastTeamCreate(t *team) {
-	var tail protocol.Buffer
 	copy := *t
 	copy.display = t.name
-	tail.Raw(teamInfoBody(&copy))
-	tail.VarInt(int32(len(t.order)))
-	for _, n := range t.order {
-		tail.String(n)
-	}
-	s.broadcastTeamPacket(t.name, 0, tail.Bytes())
+	s.broadcastTeamPacket(t.name, 0, teamCreateTail(&copy, t.order))
+}
+
+func teamCreateTail(t *team, members []string) []byte {
+	var tail protocol.Buffer
+	tail.Raw(teamInfoBody(t))
+	tail.Raw(playerListBody(members))
+	return tail.Bytes()
 }
 
 // broadcastTeamUpdate emits method 2: the info fields again.
