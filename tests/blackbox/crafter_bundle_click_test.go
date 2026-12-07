@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -32,14 +33,19 @@ func TestCrafterBundleClickParity(t *testing.T) {
 			const bundle = `minecraft:bundle[bundle_contents=[{id:"minecraft:quartz",count:3}]]`
 			d := newClickDriverOn(t, target.addr, actor, crafter, 7, [][2]string{{"hotbar.0", bundle}}, nil)
 			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 3}
+			emeralds := server.ItemStack{ID: world.ItemIDs["emerald"], Count: 2}
 			sticks := server.ItemStack{ID: world.ItemIDs["stick"], Count: 4}
 			plainBundle := server.ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
-			raw, err := json.Marshal([]server.ItemStack{quartz})
-			if err != nil {
-				t.Fatal(err)
+			bundleKey := func(items ...server.ItemStack) string {
+				t.Helper()
+				raw, err := json.Marshal(items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				stack := plainBundle
+				stack.Bundle = string(raw)
+				return stackKey(stack)
 			}
-			fullBundle := plainBundle
-			fullBundle.Bundle = string(raw)
 
 			check := func(tag string, cursor, hotbar, input, preview string) {
 				t.Helper()
@@ -49,7 +55,7 @@ func TestCrafterBundleClickParity(t *testing.T) {
 				})
 			}
 			empty, quartzKey, preview := "-", stackKey(quartz), stackKey(sticks)
-			full, plain := stackKey(fullBundle), stackKey(plainBundle)
+			full, plain := bundleKey(quartz), stackKey(plainBundle)
 			check("initial", empty, full, empty, preview)
 			var disable protocol.Buffer
 			disable.VarInt(1)
@@ -79,6 +85,40 @@ func TestCrafterBundleClickParity(t *testing.T) {
 			d.click("return bundle to hotbar", 2, 0, 2, false, false)
 			check("bundle restored to hotbar", empty, full, empty, preview)
 
+			const twoEntries = `minecraft:bundle[bundle_contents=[{id:"minecraft:quartz",count:3},{id:"minecraft:emerald",count:2}]]`
+			sendCommand(t, d.pw, fmt.Sprintf("item replace block %d -61 0 container.2 with %s", d.stationX, twoEntries))
+			check("two-entry bundle in input", empty, full, bundleKey(quartz, emeralds), empty)
+			selectEntry := func(index int32) {
+				t.Helper()
+				var selectItem protocol.Buffer
+				selectItem.VarInt(2)
+				selectItem.VarInt(index)
+				if err := d.pw.WritePacket(server.IDPlayBundleItemSelectedSB, selectItem.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			emeraldKey := stackKey(emeralds)
+			refilled := bundleKey(emeralds, quartz)
+			extractEmeralds := func(tag string) {
+				t.Helper()
+				d.click(tag, 2, 1, 0, false, false)
+				check(tag, emeraldKey, full, bundleKey(quartz), empty)
+				d.click("put emeralds back", 2, 0, 0, false, false)
+				check("emeralds first after refill", empty, full, refilled, empty)
+			}
+			selectEntry(1)
+			extractEmeralds("extract selected second entry")
+			selectEntry(1)
+			selectEntry(1)
+			extractEmeralds("repeat selection restores default entry")
+			selectEntry(1)
+			selectEntry(99)
+			extractEmeralds("invalid selection restores default entry")
+			selectEntry(1)
+			d.click("return selected bundle to second hotbar slot", 2, 1, 2, false, false)
+			check("grid cleared after selection controls", empty, full, empty, preview)
+			d.awaitSnapshot("second bundle restored", func(s clickSnap) bool { return s.menu[37] == refilled })
+
 			sendCommand(t, d.pw, "save-all flush")
 			if !digSentinel(t, d.pw, d.sink, "CRAFTER_BUNDLE_SAVED", 15*time.Second) {
 				t.Fatal("missing save barrier")
@@ -91,12 +131,17 @@ func TestCrafterBundleClickParity(t *testing.T) {
 				t.Fatalf("saved crafter with input 1 disabled: %#v", record)
 			}
 			checkSavedLootSlots(t, record["Items"], map[int8]namedLootStack{0: {"oak_planks", 2}, 3: {"oak_planks", 2}})
-			wantInventory := nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{
-				"Slot": int8(0), "id": "minecraft:bundle", "count": int32(1),
-				"components": map[string]any{"minecraft:bundle_contents": nbt.List{Elem: nbt.TagCompound, Items: []any{
-					map[string]any{"id": "minecraft:quartz", "count": int32(3)},
-				}}},
-			}}}
+			wantInventory := nbt.List{Elem: nbt.TagCompound, Items: []any{
+				map[string]any{"Slot": int8(0), "id": "minecraft:bundle", "count": int32(1),
+					"components": map[string]any{"minecraft:bundle_contents": nbt.List{Elem: nbt.TagCompound, Items: []any{
+						map[string]any{"id": "minecraft:quartz", "count": int32(3)},
+					}}}},
+				map[string]any{"Slot": int8(1), "id": "minecraft:bundle", "count": int32(1),
+					"components": map[string]any{"minecraft:bundle_contents": nbt.List{Elem: nbt.TagCompound, Items: []any{
+						map[string]any{"id": "minecraft:emerald", "count": int32(2)},
+						map[string]any{"id": "minecraft:quartz", "count": int32(3)},
+					}}}},
+			}}
 			if got := readPlayerSaveNBT(t, target.dir, actor)["Inventory"]; !reflect.DeepEqual(got, wantInventory) {
 				t.Fatalf("saved player inventory = %#v, want %#v", got, wantInventory)
 			}
