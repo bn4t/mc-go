@@ -444,16 +444,25 @@ func (sess *Session) readHashedSlot(r *protocol.PacketReader) (hashedSlotPredict
 	return p.readHashedSlot(r)
 }
 func (sess *Session) readChangedSlots(r *protocol.PacketReader) (int, bool) {
+	return sess.readChangedSlotPredictions(r, nil)
+}
+
+func (sess *Session) readChangedSlotPredictions(r *protocol.PacketReader, predictions map[int]hashedSlotPrediction) (int, bool) {
 	n, err := slotWireCount(r, 128)
 	if err != nil {
 		return 0, false
 	}
 	for i := int32(0); i < n; i++ {
-		if _, err = r.Short(); err != nil {
+		slot, err := r.Short()
+		if err != nil {
 			return 0, false
 		}
-		if _, ok := sess.readHashedSlot(r); !ok {
+		prediction, ok := sess.readHashedSlot(r)
+		if !ok {
 			return 0, false
+		}
+		if predictions != nil {
+			predictions[int(slot)] = prediction
 		}
 	}
 	return int(n), true

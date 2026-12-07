@@ -731,17 +731,22 @@ func (s *Server) sendContainerProperty(sess *Session, window int32, prop int16, 
 	_ = sess.write(sess.ids().PlayContainerProperty, b.Bytes())
 }
 
+type containerClickPrediction struct {
+	slots  map[int]hashedSlotPrediction
+	cursor hashedSlotPrediction
+}
+
 // handleContainerClick implements click modes 0 (pickup/place), 1
 // (quick move), 2 (hotbar swap), and 4 (throw) for a generic container
 // menu. Result slots are take-only; a click on one runs the menu's
 // specialized action, and everything else behaves like storage.
-func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, prediction *hashedSlotPrediction) {
+func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, prediction *containerClickPrediction) {
 	if slot < 0 || int(slot) >= w.menuSize() {
 		return
 	}
 	if w.crafterPreview != nil && slot == crafterPreviewSlot {
 		if prediction != nil {
-			s.reconcileContainerCursor(sess, prediction)
+			s.reconcileContainerClick(sess, w, nil, prediction)
 		}
 		return
 	}
@@ -809,8 +814,10 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		if c.spec.crafter && !cur.Empty() && !c.menuMayPlace(int(slot), cur) {
 			break
 		}
-		s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
-		touched = append(touched, int(slot))
+		changed := s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
+		if changed || w.crafterPreview == nil || prediction == nil {
+			touched = append(touched, int(slot))
+		}
 	case 1:
 		if w.kind == menuLectern {
 			return
@@ -972,8 +979,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 	if w.crafterPreview != nil {
 		touched = append(touched, s.refreshCrafterPreview(w)...)
 	}
-	s.sendContainerMenuSlots(sess, w, touched)
-	s.reconcileContainerCursor(sess, prediction)
+	s.reconcileContainerClick(sess, w, touched, prediction)
 	if c.spec.brew {
 		for i := brewPotionFirst; i <= brewPotionLast; i++ {
 			old := brewTaken[i]
@@ -1027,8 +1033,9 @@ func (c *containerData) menuMayPlace(slot int, it ItemStack) bool {
 
 // pickupContainerSlot applies pickup/place to a non-result slot. Its
 // caller handles any derived result and chooses the menu publication.
-func (s *Server) pickupContainerSlot(sess *Session, spec *containerSpec, slot int, button byte, cur ItemStack) {
+func (s *Server) pickupContainerSlot(sess *Session, spec *containerSpec, slot int, button byte, cur ItemStack) bool {
 	target := sess.menuStack(slot)
+	previous := target
 	if button == 0 {
 		cur, target = clickLeft(cur, target, spec, slot)
 	} else {
@@ -1036,6 +1043,7 @@ func (s *Server) pickupContainerSlot(sess *Session, spec *containerSpec, slot in
 	}
 	sess.setMenuStack(slot, target)
 	s.setCarriedLocked(sess, cur)
+	return !menuRemoteStackEqual(previous, target)
 }
 
 // clickLeft applies a left click to a menu slot: pick the whole stack
@@ -1302,6 +1310,27 @@ func (s *Server) syncContainerMenuSlots(sess *Session, w *openWindow, touched []
 	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
 }
 
+func (s *Server) reconcileContainerClick(sess *Session, w *openWindow, touched []int, prediction *containerClickPrediction) {
+	if prediction == nil {
+		s.syncContainerMenuSlots(sess, w, touched)
+		return
+	}
+	if len(prediction.slots) > 0 {
+		touched = slices.DeleteFunc(touched, func(slot int) bool {
+			_, predicted := prediction.slots[slot]
+			return predicted
+		})
+		// Correct inaccurate predictions even when the click did not touch the slot.
+		for slot, expected := range prediction.slots {
+			if slot >= 0 && slot < w.menuSize() && !expected.matchesPlain(sess.menuStack(slot)) {
+				touched = append(touched, slot)
+			}
+		}
+	}
+	s.sendContainerMenuSlots(sess, w, touched)
+	s.reconcileContainerCursor(sess, &prediction.cursor)
+}
+
 func (s *Server) reconcileContainerCursor(sess *Session, prediction *hashedSlotPrediction) {
 	cursor := sess.carriedBuffer()
 	if prediction == nil || !prediction.matchesPlain(cursor) {
@@ -1381,7 +1410,11 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
+	var predictedSlots map[int]hashedSlotPrediction
+	if sess.ver.Protocol == ProtocolVersion && w.crafterPreview != nil {
+		predictedSlots = make(map[int]hashedSlotPrediction)
+	}
+	if _, ok := sess.readChangedSlotPredictions(r, predictedSlots); !ok {
 		return
 	}
 	carried, ok := sess.readHashedSlot(r)
@@ -1403,9 +1436,9 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		s.handleAnvilClick(sess, w, w.container, slot, button, mode)
 		return
 	}
-	var prediction *hashedSlotPrediction
-	if sess.ver.Protocol == ProtocolVersion && (w.crafterPreview != nil || w.vehicle != nil && mode == 0 && !carried.present) {
-		prediction = &carried
+	var prediction *containerClickPrediction
+	if predictedSlots != nil || sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && !carried.present {
+		prediction = &containerClickPrediction{slots: predictedSlots, cursor: carried}
 	}
 	s.handleContainerClick(sess, w, w.container, slot, button, mode, prediction)
 }

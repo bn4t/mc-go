@@ -105,11 +105,34 @@ func TestCrafterCursorPredictionWireParity(t *testing.T) {
 				t.Log(step.name)
 				v.sendCursorPrediction(t, step.slot, step.button, step.mode, step.prediction, false, step.want)
 			}
+			planks := server.ItemStack{ID: world.ItemIDs["oak_planks"], Count: 2}
+			twoQuartz := server.ItemStack{ID: quartz.ID, Count: 2}
+			for _, step := range []struct {
+				name        string
+				slot        int16
+				carried     server.ItemStack
+				predictions []crafterCursorEvent
+				want        []crafterCursorEvent
+			}{
+				{"fully predicted hotbar pickup", 36, quartz, []crafterCursorEvent{{36, empty}}, nil},
+				{"false changes on untouched and disabled slots", 1, quartz, []crafterCursorEvent{{1, quartz}, {0, empty}}, []crafterCursorEvent{{0, planks}, {1, empty}}},
+				{"wrong input and cursor with correct preview", 2, quartz, []crafterCursorEvent{{45, empty}, {2, twoQuartz}}, []crafterCursorEvent{{2, quartz}, {cursor, empty}}},
+				{"fully predicted grid pickup", 2, quartz, []crafterCursorEvent{{45, sticks}, {2, empty}}, nil},
+				{"false change to read-only preview", 45, quartz, []crafterCursorEvent{{45, empty}}, []crafterCursorEvent{{45, sticks}}},
+				{"fully predicted hotbar placement", 36, empty, []crafterCursorEvent{{36, quartz}}, nil},
+				{"empty click without changes", 6, empty, nil, nil},
+				{"out-of-range predictions", 6, empty, []crafterCursorEvent{{-1, quartz}, {46, quartz}}, nil},
+				{"correct pickup slot with missing cursor hash", 37, server.ItemStack{ID: quartz.ID, Count: 4}, []crafterCursorEvent{{37, empty}}, []crafterCursorEvent{{cursor, marked}}},
+				{"component-bearing slot with missing hash", 37, empty, []crafterCursorEvent{{37, server.ItemStack{ID: quartz.ID, Count: 4}}}, []crafterCursorEvent{{37, marked}}},
+			} {
+				t.Log(step.name)
+				v.sendCursorPrediction(t, step.slot, 0, 0, step.carried, false, step.want, step.predictions...)
+			}
 		})
 	}
 }
 
-func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, want []crafterCursorEvent) {
+func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, want []crafterCursorEvent, predictions ...crafterCursorEvent) {
 	t.Helper()
 	var click protocol.Buffer
 	click.VarInt(v.window)
@@ -117,7 +140,17 @@ func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, butto
 	click.Short(slot)
 	click.Byte(button)
 	click.VarInt(mode)
-	click.VarInt(0)
+	click.VarInt(int32(len(predictions)))
+	for _, predicted := range predictions {
+		click.Short(predicted.slot)
+		writeCrafterHashedSlot(&click, predicted.stack, false)
+	}
+	writeCrafterHashedSlot(&click, prediction, hasPatch)
+	sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
+	v.expectCursorEvents(t, want)
+}
+
+func writeCrafterHashedSlot(click *protocol.Buffer, prediction server.ItemStack, hasPatch bool) {
 	click.Bool(!prediction.Empty())
 	if !prediction.Empty() {
 		click.VarInt(prediction.ID)
@@ -131,8 +164,6 @@ func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, butto
 		}
 		click.VarInt(0)
 	}
-	sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
-	v.expectCursorEvents(t, want)
 }
 
 type crafterCursorEvent struct {
