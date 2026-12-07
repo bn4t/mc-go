@@ -5,9 +5,7 @@ package blackbox
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"mc-go/internal/server"
@@ -30,6 +28,8 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 	named, seeded := dropsFromSlots(namedSlots), dropsFromSlots(seededSlots)
 	namedWithBarrel := maps.Clone(named)
 	namedWithBarrel[namedLootStack{"barrel", 1}]++
+	namedWithChest := maps.Clone(named)
+	namedWithChest[namedLootStack{"chest", 1}]++
 	fixtures := []struct {
 		name, block, operation, receipt string
 		seed                            int64
@@ -37,32 +37,13 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 		drops                           map[namedLootStack]int
 		state                           [2]int64
 		next                            int32
+		resourceStream                  string
 	}{
-		{"chest-destroy", "chest", "setblock 8 -60 8 air destroy", "commands.setblock.success", 0, false, named, unpacked, 68},
-		{"barrel-fill-destroy", "barrel", "fill 8 -60 8 8 -60 8 air destroy", "commands.fill.success", 0, true, namedWithBarrel, unpacked, 68},
-		{"chest-replace", "chest", "setblock 8 -60 8 air replace", "commands.setblock.success", 0, true, map[namedLootStack]int{}, armed, 53},
-		{"barrel-explicit-seed", "barrel", "setblock 8 -60 8 air destroy", "commands.setblock.success", 159357, false, seeded, armed, 53},
-	}
-	checkStream := func(t *testing.T, dir string, state [2]int64) {
-		t.Helper()
-		f, err := os.Open(filepath.Join(dir, "data", "minecraft", "random_sequences.dat"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		root, err := readGzipNBTBlackbox(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		compound, _ := root.(map[string]any)
-		data, _ := compound["data"].(map[string]any)
-		streams, _ := data["sequences"].(map[string]any)
-		stream, _ := streams[table].(map[string]any)
-		words, _ := stream["source"].([]int64)
-		if !slices.Equal(words, state[:]) {
-			t.Fatalf("saved cargo stream for %s = %v, want %v", table, words, state)
-		}
-		t.Logf("native sequence records: %v", streams)
+		{"chest-replace", "chest", "setblock 8 -60 8 air replace", "commands.setblock.success", 0, true, map[namedLootStack]int{}, armed, 53, ""},
+		{"chest-destroy", "chest", "setblock 8 -60 8 air destroy", "commands.setblock.success", 0, false, named, unpacked, 68, "minecraft:blocks/chest"},
+		{"barrel-fill-destroy", "barrel", "fill 8 -60 8 8 -60 8 air destroy", "commands.fill.success", 0, true, namedWithBarrel, unpacked, 68, "minecraft:blocks/barrel"},
+		{"barrel-explicit-seed", "barrel", "setblock 8 -60 8 air destroy", "commands.setblock.success", 159357, false, seeded, armed, 53, "minecraft:blocks/barrel"},
+		{"chest-repeated-destroy", "chest", "setblock 8 -60 8 air destroy", "commands.setblock.success", 0, true, namedWithChest, unpacked, 68, "minecraft:blocks/chest"},
 	}
 	goWorld := filepath.Join(t.TempDir(), "world")
 	targets := requireBlackboxFiles(t,
@@ -84,6 +65,13 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 			movingBorderReply(t, capturePlayCommand(t, peer, "gamemode spectator @s"), "commands.gamemode.success.self")
 			movingBorderReply(t, capturePlayCommand(t, peer, "tick freeze"), "commands.tick.status.frozen")
 			checkRandomSequenceCommand(t, peer, "random reset * -17 false false", "commands.random.reset.all.success", int32(0))
+			resourceStates := make(map[string]any)
+			checkStream := func(t *testing.T, cargo [2]int64) {
+				t.Helper()
+				want := maps.Clone(resourceStates)
+				want[table] = map[string]any{"source": cargo[:]}
+				checkRandomSequenceSave(t, leg.dir, want)
+			}
 			for _, fixture := range fixtures {
 				ok := t.Run(fixture.name, func(t *testing.T) {
 					// Clearing previous drops is optional on the replacement control.
@@ -105,7 +93,7 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 					if len(before) != 0 {
 						t.Fatalf("pre-removal drops: %v", before)
 					}
-					checkStream(t, leg.dir, armed)
+					checkStream(t, armed)
 					movingBorderReply(t, capturePlayCommand(t, peer, fixture.operation), fixture.receipt)
 					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
 					if be := zeroLootBlockEntities(t, leg.dir)[pos]; be != nil {
@@ -115,8 +103,25 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 					if !maps.Equal(drops, fixture.drops) {
 						t.Errorf("saved drops = %v, want %v", drops, fixture.drops)
 					}
-					checkStream(t, leg.dir, fixture.state)
+					_, existed := resourceStates[fixture.resourceStream]
+					if fixture.resourceStream != "" && !existed {
+						resourceStates[fixture.resourceStream] = map[string]any{
+							"source": []int64{605555672021487579, 8885424015030566940},
+						}
+					}
+					checkStream(t, fixture.state)
 					checkRandomDraw(t, peer, table, fixture.next)
+					if fixture.resourceStream != "" {
+						if existed {
+							checkRandomDraw(t, peer, fixture.resourceStream, 53)
+							resourceStates[fixture.resourceStream] = map[string]any{
+								"source": []int64{-8793484151058459215, -754277424444918234},
+							}
+						} else {
+							checkRandomDraw(t, peer, fixture.resourceStream, -39)
+							resourceStates[fixture.resourceStream] = map[string]any{"source": armed[:]}
+						}
+					}
 				})
 				if !ok {
 					return
