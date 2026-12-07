@@ -140,7 +140,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		copy(slots, c.slots[:])
 		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			if name := d.beNames[pos]; name != "" {
+			if name := d.beNames[pos]; name != nil {
 				extra["CustomName"] = name
 			}
 			blockEntityContainerContents(extra, slots, lt, seed)
@@ -206,7 +206,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		trg, ctr := c.triggered, c.craftingTicks
 		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			if name := d.beNames[pos]; name != "" {
+			if name := d.beNames[pos]; name != nil {
 				extra["CustomName"] = name
 			}
 			blockEntityContainerContents(extra, slots, lt, seed)
@@ -339,7 +339,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			lt, seed := c.lootTable, c.lootSeed
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
 				blockEntityContainerContents(extra, slots, lt, seed)
-				if n := d.beNames[pos]; n != "" {
+				if n := d.beNames[pos]; n != nil {
 					extra["CustomName"] = n
 				}
 			}), true
@@ -364,7 +364,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
 				extra["Items"] = itemsNBT(slots)
 				extra["TransferCooldown"] = cooldown
-				if n := d.beNames[pos]; n != "" {
+				if n := d.beNames[pos]; n != nil {
 					extra["CustomName"] = n
 				}
 			}), true
@@ -388,7 +388,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 				extra["cooking_time_spent"] = int16(cook)
 				extra["cooking_total_time"] = int16(cookTotal)
 				extra["RecipesUsed"] = used
-				if n := d.beNames[pos]; n != "" {
+				if n := d.beNames[pos]; n != nil {
 					extra["CustomName"] = n
 				}
 			}), true
@@ -420,7 +420,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 					}
 				}
 				extra["Levels"] = levels
-				if n := d.beNames[pos]; n != "" {
+				if n := d.beNames[pos]; n != nil {
 					extra["CustomName"] = n
 				}
 				return
@@ -433,7 +433,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 				crafterNBTExtra(extra, disabled, trg, ctr)
 			}
 			blockEntityContainerContents(extra, slots, lt, seed)
-			if n := d.beNames[pos]; n != "" {
+			if n := d.beNames[pos]; n != nil {
 				extra["CustomName"] = n
 			}
 		}), true
@@ -1008,15 +1008,15 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 }
 
 func restoreContainerName(d *dimension, pos world.Pos, value any) {
-	name, _ := value.(string)
-	if name == "" {
+	var name ItemStack
+	if value == nil || value == "" || !setItemCustomName(&name, value) {
 		delete(d.beNames, pos)
 		return
 	}
 	if d.beNames == nil {
-		d.beNames = make(map[world.Pos]string)
+		d.beNames = make(map[world.Pos]any)
 	}
-	d.beNames[pos] = name
+	d.beNames[pos] = componentNBTValue(name.Name, name.NameComp)
 }
 
 // itemsInto reads a saved slot list into the storage a block entity

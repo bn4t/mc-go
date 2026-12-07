@@ -572,12 +572,9 @@ func (s *Server) dropShulkerBox(d *dimension, pos world.Pos, c *containerData) {
 	if !any {
 		stored = nil
 	}
-	s.spawnItemDrop(d.name, pos, ItemStack{
-		ID:       c.item,
-		Count:    1,
-		Contents: stored,
-		Name:     d.beNames[pos],
-	})
+	stack := ItemStack{ID: c.item, Count: 1, Contents: stored}
+	setItemCustomName(&stack, d.beNames[pos])
+	s.spawnItemDrop(d.name, pos, stack)
 }
 
 // openContainer shows one generic container's menu and contents.

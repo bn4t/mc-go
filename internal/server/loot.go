@@ -22,10 +22,8 @@ type lootCtx struct {
 	// bees is the block entity's occupant count captured before the
 	// world write removed it — copy_components[bees] reads it.
 	bees int32
-	// beName is the block entity's CustomName captured the same way —
-	// copy_components[custom_name] reads it. The raw serialized text
-	// component, not a parsed tree.
-	beName string
+	// beName is the block entity's typed CustomName for copy_components.
+	beName any
 	rng    *rand.Rand
 	player *Session // "this" entity for entity_properties
 	// explosionRadius > 0 means the roll is inside an explosion and
@@ -64,7 +62,7 @@ func (s *Server) openContainerBlockResourceStream(block string, table map[string
 // mined block's identity and state feed block_state_property and
 // location_check conditions, and the held tool feeds match_tool,
 // table_bonus, and apply_bonus.
-func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, state world.Block, bees int32, beName string) []ItemStack {
+func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, state world.Block, bees int32, beName any) []ItemStack {
 	ctx := &lootCtx{
 		tool:   sess.heldStack(),
 		block:  bname,
@@ -524,7 +522,7 @@ func lootCopyComponents(fm map[string]any, st ItemStack, ctx *lootCtx) ItemStack
 		case "bees":
 			st.Bees = ctx.bees
 		case "custom_name":
-			st.Name, st.NameComp = ctx.beName, false
+			setItemCustomName(&st, ctx.beName)
 		}
 	}
 	return st

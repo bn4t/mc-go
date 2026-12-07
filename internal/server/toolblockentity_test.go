@@ -20,7 +20,7 @@ func TestToolBlockEntityLiveIdentity(t *testing.T) {
 		t.Fatal("transform replaced or altered live chest storage")
 	}
 	s.runSetblock("P", []string{"1", "0", "1", "exposed_copper_chest"})
-	if live := s.peekChest(d, pos); live == nil || live == original || !live.slots[0].Empty() || d.beNames[pos] != "" {
+	if live := s.peekChest(d, pos); live == nil || live == original || !live.slots[0].Empty() || d.beNames[pos] != nil {
 		t.Fatal("command replacement inherited tool preservation")
 	}
 	s.runSetblock("P", []string{"1", "0", "1", `copper_golem_statue{components:{"minecraft:custom_name":"Statue"}}`})

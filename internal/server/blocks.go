@@ -287,13 +287,8 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		s.testInstanceAt(d, pos)
 	}
 	if tag != nil {
-		// BlockEntity.loadAdditional: any block entity tag may carry
-		// CustomName (Nameable.setCustomName) — the raw component JSON.
-		if cn, ok := tag.vals["CustomName"]; ok && cn.kind == snbtString {
-			if d.beNames == nil {
-				d.beNames = map[world.Pos]string{}
-			}
-			d.beNames[pos] = cn.str
+		if name, ok := tag.vals["CustomName"]; ok {
+			restoreContainerName(d, pos, snbtToValue(name))
 		}
 		// The same tag feeds the generic container store's loot fields
 		// (the isChestBlock branch above covered the chest store).

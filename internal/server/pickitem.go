@@ -33,7 +33,7 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Blo
 	default:
 		return
 	}
-	stack.Name = d.beNames[pos]
+	setItemCustomName(stack, d.beNames[pos])
 	for _, item := range contents {
 		if !item.Empty() {
 			stack.Contents = &contents

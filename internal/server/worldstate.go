@@ -155,9 +155,9 @@ func (s *Server) peekHopper(d *dimension, pos world.Pos) *hopperData {
 
 // containerNBT builds a container block entity's NBT: the vanilla
 // "Items" list of {Slot, id, count} compounds plus the identifying id,
-// with the block entity's CustomName (raw component JSON) and
+// with the block entity's typed CustomName and
 // LootTable/LootTableSeed fields when present.
-func containerNBT(id string, slots []ItemStack, customName string, lootTable string, lootSeed int64) []byte {
+func containerNBT(id string, slots []ItemStack, customName any, lootTable string, lootSeed int64) []byte {
 	items := nbt.List{Elem: nbt.TagCompound}
 	for i, it := range slots {
 		if it.Empty() {
@@ -185,7 +185,7 @@ func containerNBT(id string, slots []ItemStack, customName string, lootTable str
 	} else {
 		m["Items"] = items
 	}
-	if customName != "" {
+	if customName != nil {
 		m["CustomName"] = customName
 	}
 	var buf bytes.Buffer
@@ -209,7 +209,7 @@ func beaconNBT(id string, d *dimension, pos world.Pos) []byte {
 		}
 	}
 	m["Levels"] = levels
-	if n := d.beNames[pos]; n != "" {
+	if n := d.beNames[pos]; n != nil {
 		m["CustomName"] = n
 	}
 	var buf bytes.Buffer

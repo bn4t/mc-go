@@ -737,10 +737,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	// BlockItem.place → Nameable.setCustomName: a stack with
 	// minecraft:custom_name names the block entity it creates.
 	if held, _ := sess.stackForHand(hand); held.Name != "" {
-		if d.beNames == nil {
-			d.beNames = map[world.Pos]string{}
-		}
-		d.beNames[target] = held.Name
+		restoreContainerName(d, target, componentNBTValue(held.Name, held.NameComp))
 	}
 	// A shulker box placed out of a stack that came with contents (it
 	// was broken with items inside) restores them, so the box keeps its

@@ -105,13 +105,16 @@ func (s *Server) structureUpdateShapes(d *dimension, placed []world.Pos) {
 // Shared shape/liquid writers retire typed names during bookkeeping. Native
 // template updates to an existing block entity preserve those component fields.
 func structureKeepNames(d *dimension, positions []world.Pos) func() {
-	type savedName struct{ name, id string }
+	type savedName struct {
+		name any
+		id   string
+	}
 	saved := map[world.Pos]savedName{}
 	offsets := []world.Pos{{}, {X: -1}, {X: 1}, {Z: -1}, {Z: 1}, {Y: -1}, {Y: 1}}
 	for _, p := range positions {
 		for _, off := range offsets {
 			q := world.Pos{X: p.X + off.X, Y: p.Y + off.Y, Z: p.Z + off.Z}
-			if name := d.beNames[q]; name != "" {
+			if name := d.beNames[q]; name != nil {
 				if spec, ok := blockEntityOf(d.w.GetBlock(q)); ok {
 					saved[q] = savedName{name, spec.name}
 				}
@@ -120,7 +123,7 @@ func structureKeepNames(d *dimension, positions []world.Pos) func() {
 	}
 	return func() {
 		for p, value := range saved {
-			if d.beNames[p] == "" {
+			if d.beNames[p] == nil {
 				if spec, ok := blockEntityOf(d.w.GetBlock(p)); ok && spec.name == value.id {
 					d.beNames[p] = value.name
 				}
@@ -135,7 +138,7 @@ func (s *Server) structurePlaceLiquid(d *dimension, p world.Pos, state world.Blo
 }
 
 func (s *Server) structureLoadName(d *dimension, p world.Pos, state world.Block, tag map[string]any) {
-	name, ok := tag["CustomName"].(string)
+	name, ok := tag["CustomName"]
 	if !ok {
 		return
 	}
@@ -143,8 +146,5 @@ func (s *Server) structureLoadName(d *dimension, p world.Pos, state world.Block,
 	if !container && !isChestBlock(state) && !isFurnaceBlock(state) && !isHopperBlock(state) && bstate(state) != "beacon" {
 		return
 	}
-	if d.beNames == nil {
-		d.beNames = map[world.Pos]string{}
-	}
-	d.beNames[p] = name
+	restoreContainerName(d, p, name)
 }

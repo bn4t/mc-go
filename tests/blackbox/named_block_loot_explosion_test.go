@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
@@ -40,6 +42,7 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 		next              int32
 	}{
 		{"chest-no-decay", "chest", false, true, false, nil, seeded, withChest, -39},
+		{"chest-styled-no-decay", "chest", false, true, false, nil, seeded, withChest, -39},
 		{"chest-decayed", "chest", true, true, false, nil, armed, cargo, 53},
 		{"barrel-survives-decay", "barrel", true, true, true, afterThree, afterFour, withBarrel, 56},
 		{"barrel-block-drops-off", "barrel", false, false, false, nil, seeded, cargo, -39},
@@ -78,14 +81,23 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 					}
 					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:tnt_explosion_drop_decay %t", fixture.decay)), "commands.gamerule.set")
 					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:block_drops %t", fixture.blockDrops)), "commands.gamerule.set")
-					name := "Survey " + fixture.name
-					place := fmt.Sprintf(`setblock 8 120 8 minecraft:%s{CustomName:%q,LootTable:"%s"}`, fixture.block, name, table)
+					label := "Survey " + fixture.name
+					var name any = label
+					nameTag := fmt.Sprintf("%q", label)
+					if fixture.name == "chest-styled-no-decay" || fixture.name == "barrel-survives-decay" {
+						nameTag = fmt.Sprintf(`{text:%q,color:"gold",bold:1b,extra:[{text:" stores",italic:1b}]}`, label)
+						name = map[string]any{
+							"text": label, "color": "gold", "bold": int8(1),
+							"extra": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"text": " stores", "italic": int8(1)}}},
+						}
+					}
+					place := fmt.Sprintf(`setblock 8 120 8 minecraft:%s{CustomName:%s,LootTable:"%s"}`, fixture.block, nameTag, table)
 					movingBorderReply(t, capturePlayCommand(t, peer, place), "commands.setblock.success")
 					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
 					container := zeroLootBlockEntities(t, leg.dir)[pos]
 					checkArmedZeroLoot(t, container, "minecraft:"+fixture.block, table)
-					if container["CustomName"] != name {
-						t.Fatalf("armed container name = %#v, want %q", container["CustomName"], name)
+					if !reflect.DeepEqual(container["CustomName"], name) {
+						t.Fatalf("armed container name = %#v, want %#v", container["CustomName"], name)
 					}
 					if actual := savedNamedBlockLootDrops(t, leg.dir); len(actual) != 0 {
 						t.Fatalf("pre-explosion drops = %v", actual)
@@ -104,7 +116,7 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 					}
 					checkNamedBlastDrops(t, leg.dir, fixture.block, name, fixture.drops)
 					if fixture.drops[namedLootStack{fixture.block, 1}] != 0 {
-						command := fmt.Sprintf(`execute if entity @e[type=item,nbt={Item:{id:"minecraft:%s",components:{"minecraft:custom_name":%q}}}]`, fixture.block, name)
+						command := fmt.Sprintf(`execute if entity @e[type=item,nbt={Item:{id:"minecraft:%s",components:{"minecraft:custom_name":%s}}}]`, fixture.block, nameTag)
 						args := movingBorderReply(t, capturePlayCommand(t, peer, command), "commands.execute.conditional.pass_count")
 						if len(args) != 1 || args[0] != int32(1) {
 							t.Fatalf("live item name matched %#v entities, want one", args)
@@ -124,7 +136,7 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 	}
 }
 
-func checkNamedBlastDrops(t *testing.T, dir, block, name string, want map[namedLootStack]int) {
+func checkNamedBlastDrops(t *testing.T, dir, block string, name any, want map[namedLootStack]int) {
 	t.Helper()
 	rows, err := world.LoadEntityRegions(world.DimensionDir(dir, "minecraft:overworld"))
 	if err != nil {
@@ -139,8 +151,8 @@ func checkNamedBlastDrops(t *testing.T, dir, block, name string, want map[namedL
 		item := row["Item"].(map[string]any)
 		components, _ := item["components"].(map[string]any)
 		if stack.item == block {
-			if len(components) != 1 || components["minecraft:custom_name"] != name {
-				t.Errorf("saved %s drop components = %#v, want custom name %q", block, components, name)
+			if len(components) != 1 || !reflect.DeepEqual(components["minecraft:custom_name"], name) {
+				t.Errorf("saved %s drop components = %#v, want custom name %#v", block, components, name)
 			}
 		} else if len(components) != 0 {
 			t.Errorf("saved cargo %s has unexpected components %#v", stack.item, components)

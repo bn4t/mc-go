@@ -101,12 +101,9 @@ type dimension struct {
 	// record plus the JukeboxSongPlayer's ticking state. Entries are
 	// created on disc insert and die on eject/break/overwrite.
 	jukeboxes map[world.Pos]*jukeboxEnt
-	// beNames is every block entity's CustomName — the raw serialized
-	// text component ("{\"text\":\"Bob\"}") a setblock tag or a named
-	// placed item left behind (Nameable.setCustomName). Loot
-	// copy_components[custom_name] and /data get block read it; the
-	// entry dies with the block write.
-	beNames map[world.Pos]string
+	// beNames stores native text components for named block entities.
+	// Loot and /data share this value until the block entity retires.
+	beNames map[world.Pos]any
 	// claimedPOIs is the PoiManager's occupied set — village POI
 	// positions (beds, bells) a villager claimed, keyed to the
 	// claimant's entity id. Raids require occupied POIs nearby.
