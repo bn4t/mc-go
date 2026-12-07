@@ -486,13 +486,12 @@ func (s *Server) fillNamedContainerLoot(slots []ItemStack, table, biome string) 
 	return true
 }
 
-// unpackLootInto fills armed slots with the exact explicit-seed roll when
-// supported. The approximate fallback scatters items into random empty slots.
-func unpackLootInto(slots []ItemStack, table string, seed int64) {
-	unpackLootIntoInBiome(slots, table, seed, "")
-}
-
-func unpackLootIntoInBiome(slots []ItemStack, table string, seed int64, biome string) {
+// unpackLootIntoInBiome fills armed slots using an explicit seed or a named
+// stream. The approximate fallback scatters items into random empty slots.
+func (s *Server) unpackLootIntoInBiome(slots []ItemStack, table string, seed int64, biome string) {
+	if seed == 0 && s.fillNamedContainerLoot(slots, table, biome) {
+		return
+	}
 	if fill, ok := lootFillExactInBiome(table, seed, len(slots), func(i int) bool { return !slots[i].Empty() }, biome); ok {
 		for i, st := range fill {
 			slots[i] = st

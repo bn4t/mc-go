@@ -16,17 +16,7 @@ func TestZeroSeedContainerLootParity(t *testing.T) {
 	chest := [3]int{8, -60, 8}
 	seeded := [3]int{10, -60, 10}
 	barrel := [3]int{12, -60, 12}
-	seededItems := map[int8]namedLootStack{
-		0: {"wheat", 1}, 2: {"wheat", 1}, 4: {"wheat", 1}, 5: {"apple", 1},
-		8: {"apple", 1}, 9: {"rotten_flesh", 1}, 10: {"gold_nugget", 1}, 12: {"gold_nugget", 1},
-		15: {"gold_nugget", 1}, 18: {"wheat", 1}, 21: {"coal", 1}, 22: {"apple", 1},
-		23: {"gold_nugget", 2}, 24: {"coal", 1}, 26: {"golden_apple", 1},
-	}
-	chestItems := map[int8]namedLootStack{
-		3: {"wheat", 2}, 4: {"golden_apple", 1}, 7: {"wheat", 1}, 8: {"rotten_flesh", 1},
-		13: {"wheat", 1}, 16: {"wheat", 1}, 17: {"wheat", 2}, 19: {"rotten_flesh", 1},
-		21: {"wheat", 1}, 23: {"rotten_flesh", 1}, 25: {"coal", 1}, 26: {"coal", 1},
-	}
+	seededItems, chestItems := iglooLoot27SlotFixtures()
 	barrelItems := map[int8]namedLootStack{
 		6: {"rotten_flesh", 1}, 14: {"golden_apple", 1}, 19: {"emerald", 1},
 		20: {"gold_nugget", 1}, 26: {"gold_nugget", 1},
@@ -122,6 +112,22 @@ func TestZeroSeedContainerLootParity(t *testing.T) {
 		defer stop()
 		checkCold(t, addr, filepath.Join(toVanilla, "world"))
 	})
+}
+
+// Both 27-slot consumers use the same igloo table and starting stream state.
+func iglooLoot27SlotFixtures() (seeded, zero map[int8]namedLootStack) {
+	seededItems := map[int8]namedLootStack{
+		0: {"wheat", 1}, 2: {"wheat", 1}, 4: {"wheat", 1}, 5: {"apple", 1},
+		8: {"apple", 1}, 9: {"rotten_flesh", 1}, 10: {"gold_nugget", 1}, 12: {"gold_nugget", 1},
+		15: {"gold_nugget", 1}, 18: {"wheat", 1}, 21: {"coal", 1}, 22: {"apple", 1},
+		23: {"gold_nugget", 2}, 24: {"coal", 1}, 26: {"golden_apple", 1},
+	}
+	chestItems := map[int8]namedLootStack{
+		3: {"wheat", 2}, 4: {"golden_apple", 1}, 7: {"wheat", 1}, 8: {"rotten_flesh", 1},
+		13: {"wheat", 1}, 16: {"wheat", 1}, 17: {"wheat", 2}, 19: {"rotten_flesh", 1},
+		21: {"wheat", 1}, 23: {"rotten_flesh", 1}, 25: {"coal", 1}, 26: {"coal", 1},
+	}
+	return seededItems, chestItems
 }
 
 func readZeroLootSlot(t *testing.T, peer *conformance.PlayClient, to, from string) {

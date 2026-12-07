@@ -100,7 +100,7 @@ func (s *Server) unpackVehicleCargo(e *Entity, c *containerData, player *Session
 	if d := s.dims[e.Dim]; d != nil {
 		biome = s.spawnBiomeAt(d, world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))})
 	}
-	unpackLootIntoInBiome(c.slots, table, seed, biome)
+	s.unpackLootIntoInBiome(c.slots, table, seed, biome)
 	for slot, previous := range old {
 		if !menuRemoteStackEqual(previous, c.slots[slot]) {
 			s.queueVehicleCargoSlot(e, slot, previous, nil)

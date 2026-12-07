@@ -16,9 +16,7 @@ func (s *Server) unpackBlockContainerLoot(d *dimension, pos world.Pos, slots []I
 	if d != nil {
 		biome = s.spawnBiomeAt(d, pos)
 	}
-	if savedSeed != 0 || !s.fillNamedContainerLoot(slots, name, biome) {
-		unpackLootIntoInBiome(slots, name, savedSeed, biome)
-	}
+	s.unpackLootIntoInBiome(slots, name, savedSeed, biome)
 	for slot, previous := range old {
 		if !menuRemoteStackEqual(previous, slots[slot]) {
 			s.queueMenuCommandSlot(d, pos, slot, previous, 0)
