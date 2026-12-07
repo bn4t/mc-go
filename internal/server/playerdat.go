@@ -148,16 +148,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if loc := p.LastDeath.saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
-	creative := p.GameMode == GameModeCreative
-	m["abilities"] = map[string]any{
-		"flySpeed":     p.savedFlyingSpeed(),
-		"flying":       nbtBool(p.Flying),
-		"instabuild":   nbtBool(creative),
-		"invulnerable": int8(0),
-		"mayBuild":     int8(1),
-		"mayfly":       nbtBool(creative),
-		"walkSpeed":    p.savedWalkingSpeed(),
-	}
+	m["abilities"] = playerAbilitiesNBT(p.GameMode, p.Flying, p.savedFlyingSpeed(), p.savedWalkingSpeed())
 	m["attributes"] = playerAttributeSaveList(p.Attributes)
 	if len(p.Effects) > 0 {
 		m["active_effects"] = playerEffectsSaveList(p.Effects)
@@ -232,6 +223,21 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"toBeDisplayed": toShow,
 	}
 	return m
+}
+
+// playerAbilitiesNBT encodes the abilities shared by the player file and /data.
+func playerAbilitiesNBT(mode int32, flying bool, flySpeed, walkSpeed float32) map[string]any {
+	creative := mode == GameModeCreative
+	canFly := creative || mode == GameModeSpectator
+	return map[string]any{
+		"flySpeed":     flySpeed,
+		"flying":       nbtBool(flying),
+		"instabuild":   nbtBool(creative),
+		"invulnerable": nbtBool(canFly),
+		"mayBuild":     nbtBool(mode == GameModeSurvival || creative),
+		"mayfly":       nbtBool(canFly),
+		"walkSpeed":    walkSpeed,
+	}
 }
 
 func playerDatFloat(value any, fallback float32) float32 {

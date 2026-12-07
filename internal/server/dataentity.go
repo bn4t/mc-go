@@ -2396,25 +2396,13 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		}
 	}
 	m["seenCredits"] = boolByte(sess.seenCredits)
-	m["playerGameType"] = int32(sess.gameMode)
+	mode := int32(sess.mode())
+	m["playerGameType"] = mode
 	if sess.prevGameMode >= 0 {
 		m["previousPlayerGameType"] = sess.prevGameMode
 	}
 	m["current_impulse_context_reset_grace_time"] = int32(0)
-	// Abilities.save: the four flags follow the mode, the two speeds
-	// include the loaded walking speed; flying is live state.
-	sess.modeMu.RLock()
-	gm := sess.gameMode
-	sess.modeMu.RUnlock()
-	m["abilities"] = map[string]any{
-		"invulnerable": nbtBool(gm == 1 || gm == 3),
-		"mayfly":       nbtBool(gm == 1 || gm == 3),
-		"instabuild":   nbtBool(gm == 1),
-		"walkSpeed":    sess.playerWalkingSpeed(),
-		"mayBuild":     nbtBool(gm <= 1),
-		"flying":       nbtBool(sess.flying),
-		"flySpeed":     sess.playerFlyingSpeed(),
-	}
+	m["abilities"] = playerAbilitiesNBT(mode, sess.flying, sess.playerFlyingSpeed(), sess.playerWalkingSpeed())
 	m["warden_spawn_tracker"] = map[string]any{
 		"warning_level":            int32(0),
 		"ticks_since_last_warning": int32(0),
