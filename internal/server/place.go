@@ -226,9 +226,6 @@ func (s *Server) dropCreativeStack(sess *Session, stack ItemStack) {
 		return
 	}
 	item := s.newPlayerThrownItem(sess, stack)
-	item.VX = int16(item.MotionX * 8000)
-	item.VY = int16(item.MotionY * 8000)
-	item.VZ = int16(item.MotionZ * 8000)
 	s.entities.Spawn(item)
 	s.broadcastEntitySpawn(nil, *item)
 	sess.recordStackDrop(stack)

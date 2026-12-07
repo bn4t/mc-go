@@ -64,7 +64,7 @@ func (s *Server) bundleUseTick(sess *Session) {
 			sess.setStack(slot, st)
 			sess.bundleUseItem = st
 			_ = s.sendContainerSlot(sess, slot, st)
-			s.bundleDropStack(sess, dropped)
+			s.throwPlayerStack(sess, dropped)
 			sess.addItemStat(statUsed, st.ID, 1)
 			x, y, z, _, _, _ := sess.Pos()
 			pitch := float32(0.8) + float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4
@@ -81,11 +81,4 @@ func (s *Server) bundleUseTick(sess *Session) {
 	if sess.bundleUseRemaining <= 0 {
 		s.stopBundleUse(sess)
 	}
-}
-
-func (s *Server) bundleDropStack(sess *Session, it ItemStack) {
-	e := s.entities.Spawn(s.newPlayerThrownItem(sess, it))
-	s.broadcastEntitySpawn(nil, *e)
-	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(it))
-	sess.recordStackDrop(it)
 }

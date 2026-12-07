@@ -2059,6 +2059,13 @@ func (sess *Session) recordStackDrop(it ItemStack) {
 	sess.addItemStat(statDropped, it.ID, it.Count)
 }
 
+func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
+	e := s.entities.Spawn(s.newPlayerThrownItem(sess, it))
+	s.broadcastEntitySpawn(nil, *e)
+	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(it))
+	sess.recordStackDrop(it)
+}
+
 // newPlayerThrownItem creates a forward throw from the player's
 // pose, with the standard pickup delay and native thrower identity.
 func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
@@ -2086,6 +2093,9 @@ func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
 		MotionX:        vx,
 		MotionY:        vy,
 		MotionZ:        vz,
+		VX:             int16(vx * 8000),
+		VY:             int16(vy * 8000),
+		VZ:             int16(vz * 8000),
 		Item:           it,
 		PickupDelay:    40,
 		Thrower:        thrower,

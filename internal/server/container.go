@@ -732,6 +732,8 @@ type containerClickPrediction struct {
 	cursor hashedSlotPrediction
 }
 
+const menuOutsideSlot = -999
+
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
 	var prediction containerClickPrediction
 	if sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil {
@@ -750,6 +752,22 @@ func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *o
 // menu. Result slots are take-only; a click on one runs the menu's
 // specialized action, and everything else behaves like storage.
 func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, prediction *containerClickPrediction) {
+	if w.crafterPreview != nil && prediction != nil && slot == menuOutsideSlot && mode == 0 {
+		cursor := sess.carriedBuffer()
+		if !cursor.Empty() && button <= 1 {
+			drop, remainder := cursor, ItemStack{}
+			if button == 1 {
+				drop = cursor.withCount(1)
+				if cursor.Count > 1 {
+					remainder = cursor.withCount(cursor.Count - 1)
+				}
+			}
+			s.setCarriedLocked(sess, remainder)
+			s.throwPlayerStack(sess, drop)
+		}
+		s.reconcileContainerClick(sess, w, nil, prediction)
+		return
+	}
 	if slot < 0 || int(slot) >= w.menuSize() {
 		return
 	}
