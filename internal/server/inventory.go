@@ -1549,8 +1549,13 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if !ok {
 		return false
 	}
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 { // exact source-profile hashed carried item
-		// Tolerate a truncated tail only for empty carried items.
+	carriedPrediction, ok := sess.readHashedSlot(r)
+	if !ok || r.Remaining() != 0 {
+		return false
+	}
+	if sess.ver.Protocol == ProtocolVersion && slot == menuOutsideSlot && mode == 0 {
+		s.dropCarriedStack(sess, button)
+		s.reconcileContainerCursor(sess, &carriedPrediction)
 		return false
 	}
 
@@ -2064,6 +2069,22 @@ func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(it))
 	sess.recordStackDrop(it)
+}
+
+func (s *Server) dropCarriedStack(sess *Session, button byte) {
+	cursor := sess.carriedBuffer()
+	if cursor.Empty() || button > 1 {
+		return
+	}
+	drop, remainder := cursor, ItemStack{}
+	if button == 1 {
+		drop = cursor.withCount(1)
+		if cursor.Count > 1 {
+			remainder = cursor.withCount(cursor.Count - 1)
+		}
+	}
+	s.setCarriedLocked(sess, remainder)
+	s.throwPlayerStack(sess, drop)
 }
 
 // newPlayerThrownItem creates a forward throw from the player's

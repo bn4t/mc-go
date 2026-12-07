@@ -753,18 +753,7 @@ func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *o
 // specialized action, and everything else behaves like storage.
 func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, prediction *containerClickPrediction) {
 	if w.crafterPreview != nil && prediction != nil && slot == menuOutsideSlot && mode == 0 {
-		cursor := sess.carriedBuffer()
-		if !cursor.Empty() && button <= 1 {
-			drop, remainder := cursor, ItemStack{}
-			if button == 1 {
-				drop = cursor.withCount(1)
-				if cursor.Count > 1 {
-					remainder = cursor.withCount(cursor.Count - 1)
-				}
-			}
-			s.setCarriedLocked(sess, remainder)
-			s.throwPlayerStack(sess, drop)
-		}
+		s.dropCarriedStack(sess, button)
 		s.reconcileContainerClick(sess, w, nil, prediction)
 		return
 	}

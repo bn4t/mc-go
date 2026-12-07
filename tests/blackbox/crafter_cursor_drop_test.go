@@ -16,7 +16,16 @@ import (
 )
 
 func TestCrafterCursorDropParity(t *testing.T) {
-	const actor = "CrafterDrop"
+	testOutsideCursorDropParity(t, true)
+}
+
+func TestPlayerInventoryCursorDropParity(t *testing.T) {
+	testOutsideCursorDropParity(t, false)
+}
+
+func testOutsideCursorDropParity(t *testing.T, crafter bool) {
+	t.Helper()
+	const actor = "OutsideDrop"
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
 		map[string]string{"ops.json": opsJSONFor(actor)}, nil)
 	defer targets.cleanup()
@@ -33,7 +42,9 @@ func TestCrafterCursorDropParity(t *testing.T) {
 			if err := peer.Move(8.5, -60, 10.5, 180, 15, true); err != nil {
 				t.Fatal(err)
 			}
-			command(`setblock 8 -60 8 minecraft:crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`, "commands.setblock.success")
+			if crafter {
+				command(`setblock 8 -60 8 minecraft:crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`, "commands.setblock.success")
+			}
 			command("item replace entity @s hotbar.0 with minecraft:quartz 4", "commands.item.entity.set.success.single")
 			command("item replace entity @s hotbar.1 with minecraft:emerald 2", "commands.item.entity.set.success.single")
 			command("scoreboard objectives add CursorDrops minecraft.custom:minecraft.drop", "commands.scoreboard.objectives.add.success")
@@ -50,15 +61,19 @@ func TestCrafterCursorDropParity(t *testing.T) {
 				t.Fatalf("player UUID is not a four-entry TAG_Int_Array: %v", ownerTag["UUID"])
 			}
 			command("tick freeze", "commands.tick.status.frozen")
-			v := openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
-				0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 36: {"quartz", 4}, 37: {"emerald", 2}, 45: {"stick", 4},
-			})
-
 			empty := server.ItemStack{}
 			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 4}
 			remainder := server.ItemStack{ID: quartz.ID, Count: 3}
 			emerald := server.ItemStack{ID: world.ItemIDs["emerald"], Count: 2}
-			v.sendCursorPrediction(t, 36, 0, 0, quartz, false, nil, crafterCursorEvent{36, empty})
+			v := &crafterMenuViewer{peer: peer}
+			if crafter {
+				v = openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
+					0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 36: {"quartz", 4}, 37: {"emerald", 2}, 45: {"stick", 4},
+				})
+				v.sendCursorPrediction(t, 36, 0, 0, quartz, false, nil, crafterCursorEvent{36, empty})
+			} else {
+				v.stalePlayerPickup(t, 36, quartz, map[int32]server.ItemStack{37: emerald})
+			}
 			checkNoDrop := func(slot int16, button byte) {
 				t.Helper()
 				v.sendPredictedClick(t, v.state, slot, button, 0, quartz, false, nil)
@@ -129,7 +144,11 @@ func TestCrafterCursorDropParity(t *testing.T) {
 			drop(1, quartz, []server.ItemStack{remainder}, "quartz", 1, 711)
 			drop(0, remainder, []server.ItemStack{empty}, "quartz", 3, 712)
 			v.sendCursorPrediction(t, -999, 0, 0, quartz, false, []crafterCursorEvent{{-1, empty}})
-			v.sendCursorPrediction(t, 37, 0, 0, emerald, false, nil, crafterCursorEvent{37, empty})
+			if crafter {
+				v.sendCursorPrediction(t, 37, 0, 0, emerald, false, nil, crafterCursorEvent{37, empty})
+			} else {
+				v.stalePlayerPickup(t, 37, emerald, nil)
+			}
 			drop(0, empty, nil, "emerald", 2, 713)
 			for _, score := range []struct {
 				objective string
@@ -142,4 +161,40 @@ func TestCrafterCursorDropParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (v *crafterMenuViewer) stalePlayerPickup(t *testing.T, slot int16, carried server.ItemStack, slots map[int32]server.ItemStack) {
+	t.Helper()
+	// The full snapshot after a stale pickup establishes the authoritative state
+	// to echo in subsequent outside clicks.
+	v.sendPredictedClick(t, -1, slot, 0, 0, server.ItemStack{}, false, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	waitNoteUsePacket(t, ctx, v.peer, "player pickup snapshot", func(p conformance.Packet) bool {
+		if p.ID != server.IDPlayContainerContent {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		id, a := r.VarInt()
+		state, b := r.VarInt()
+		size, c := r.VarInt()
+		if a != nil || b != nil || c != nil || id != 0 || state < 0 || state > 32767 || size != 46 {
+			t.Fatalf("invalid player inventory snapshot: %x", p.Data)
+		}
+		for i := int32(0); i < size; i++ {
+			got, err := readSlotBB(r)
+			if err != nil || got != slots[i] {
+				t.Fatalf("player inventory slot %d is %v, want %v: %v", i, got, slots[i], err)
+			}
+		}
+		got, err := readSlotBB(r)
+		if err != nil || got != carried || r.Remaining() != 0 {
+			t.Fatalf("player inventory cursor is %v, want %v: %v", got, carried, err)
+		}
+		if v.state != 0 && state != (v.state+1)&32767 {
+			t.Fatalf("player state after recovery is %d, want %d", state, (v.state+1)&32767)
+		}
+		v.state = state
+		return true
+	})
 }
