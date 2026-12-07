@@ -263,6 +263,175 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 	}
 }
 
+func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
+	const riderName, watcherName = "BoatTPRider", "BoatTPWatcher"
+	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
+	const nether = "minecraft:the_nether"
+	targets := requireBlackboxFiles(t,
+		map[string]string{"view-distance": "2", "simulation-distance": "2", "level-seed": "1"},
+		map[string]string{"ops.json": opsJSONFor(riderName, watcherName)}, func(s *server.Server) {
+			s.ViewDistance, s.SimulationDistance, s.WorldSeed = 2, 2, 1
+		})
+	defer targets.cleanup()
+
+	for _, endpoint := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+			defer cancel()
+			watcher := compactSaveOpen(t, ctx, endpoint.addr, 776, watcherName)
+			defer watcher.Close()
+			rider := compactSaveOpen(t, ctx, endpoint.addr, 776, riderName)
+			defer rider.Close()
+
+			movingBorderReply(t, capturePlayCommand(t, watcher, "tick freeze"), "commands.tick.status.frozen")
+			movingBorderReply(t, capturePlayCommand(t, watcher, "tp @s 4.5 -54 4.5 0 0"), "commands.teleport.success.location.single")
+			movingBorderReply(t, capturePlayCommand(t, rider, "tp @s 6.5 -54 4.5 0 0"), "commands.teleport.success.location.single")
+			sourceID := summonTeleportBoat(t, ctx, watcher, [3]float64{6.5, -54, 7.5})
+			originalUUID := boatCommandUUID(t, watcher, boat)
+			movingBorderReply(t, capturePlayCommand(t, rider, "ride @s mount "+boat), "commands.ride.mount.success")
+			mounted := []int32{rider.EntityID}
+			waitTeleportPassengers(t, ctx, watcher, sourceID, mounted, nil)
+
+			command := "execute as " + boat + " in " + nether + " run tp @s 20.5 140 36.5 0 0"
+			sourcePackets := capturePlayCommand(t, watcher, command, server.IDPlayRemoveEntity)
+			movingBorderReply(t, sourcePackets, "commands.teleport.success.location.single")
+
+			boatType := mustEType(t, "oak_boat")
+			var respawn, loadedColumn, loadedBatch bool
+			var destinationID int32
+			var paired []int32
+			wantSyncs := []endCreditsPose{
+				{pos: [3]float64{6.5, -53.4375, 7.5}, flags: 504},
+				{pos: [3]float64{20.5, 140.5625, 36.5}},
+				{pos: [3]float64{20.5, 139.5875, 36.5}, flags: 24},
+			}
+			syncs := 0
+			arrivalCtx, arrivalCancel := context.WithTimeout(ctx, 20*time.Second)
+			defer arrivalCancel()
+			if _, err := rider.WaitPacket(arrivalCtx, func(p conformance.Packet) bool {
+				switch p.ID {
+				case server.IDPlayRespawn:
+					got := decodeRespawnBlackbox(t, "mounted boat rider", p.Data)
+					if syncs != 1 || respawn || got.dim != nether || got.dataKept != 3 {
+						t.Fatalf("mounted rider unexpected Respawn: %+v", got)
+					}
+					respawn = true
+				case server.IDPlaySyncPos:
+					got := decodeEndCreditsPose(t, p.Data)
+					t.Logf("mounted rider sync after Respawn=%t: %+v", respawn, got)
+					if syncs >= len(wantSyncs) || got != wantSyncs[syncs] || respawn != (syncs > 0) {
+						t.Fatalf("mounted rider unexpected sync %d: %+v", syncs+1, got)
+					}
+					syncs++
+				case server.IDPlayChunkData:
+					if respawn {
+						r := protocol.NewPacketReader(p.Data)
+						x, xErr := r.Int()
+						z, zErr := r.Int()
+						if xErr != nil || zErr != nil {
+							t.Fatal("malformed mounted arrival column")
+						}
+						loadedColumn = loadedColumn || x == 1 && z == 2
+					}
+				case server.IDPlayChunkBatchDone:
+					if loadedColumn && !loadedBatch {
+						loadedBatch = true
+						if err := rider.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+							t.Fatal(err)
+						}
+					}
+				case server.IDPlaySpawnEntity:
+					if respawn {
+						r := protocol.NewPacketReader(p.Data)
+						id, idErr := r.VarInt()
+						_, uuidErr := r.UUID()
+						kind, kindErr := r.VarInt()
+						if idErr != nil || uuidErr != nil || kindErr != nil {
+							t.Fatal("malformed destination entity spawn")
+						}
+						if kind == boatType {
+							destinationID = id
+						}
+					}
+				case server.LatestVersion().IDs.PlaySetPassengers:
+					if destinationID != 0 {
+						if riders, ok := teleportPassengerList(t, p, destinationID); ok {
+							paired = riders
+						}
+					}
+				}
+				return respawn && syncs == len(wantSyncs) && loadedBatch && destinationID != 0
+			}); err != nil {
+				t.Fatalf("mounted rider arrival Respawn=%t syncs=%d batch=%t boat=%d: %v", respawn, syncs, loadedBatch, destinationID, err)
+			}
+			if !slices.Equal(paired, mounted) {
+				waitTeleportPassengers(t, ctx, rider, destinationID, mounted, nil)
+			}
+			waitSourceBoatRemoval(t, ctx, watcher, sourceID, sourcePackets)
+			movingBorderReply(t, capturePlayCommand(t, watcher,
+				"execute unless entity @e[type=minecraft:oak_boat,tag=TeleportBoat,x=6.5,y=-54,z=7.5,distance=..1] run data get entity @s Pos"),
+				"commands.data.entity.query")
+			if args := movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s Pos"), "commands.data.entity.query"); len(args) == 2 {
+				t.Logf("mounted rider destination Pos %s", playerRotationTextBB(args[1]))
+			}
+			movingBorderReply(t, capturePlayCommand(t, rider,
+				"execute if dimension "+nether+" if entity @s[x=20.5,y=139.5875,z=36.5,distance=..0.000001]"),
+				"commands.execute.conditional.pass_count")
+			movingBorderReply(t, capturePlayCommand(t, rider,
+				"execute if entity @e[type=minecraft:oak_boat,tag=TeleportBoat,x=20.5,y=140,z=36.5,distance=..0.000001]"),
+				"commands.execute.conditional.pass_count")
+			if got := boatCommandUUID(t, rider, boat); got != originalUUID {
+				t.Fatalf("boat UUID %s at destination, want original %s", got, originalUUID)
+			}
+		})
+	}
+}
+
+func waitSourceBoatRemoval(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, boatID int32, packets []conformance.Packet) {
+	t.Helper()
+	removed := func(packet conformance.Packet) bool {
+		if packet.ID != server.IDPlayRemoveEntity {
+			return false
+		}
+		r := protocol.NewPacketReader(packet.Data)
+		count, err := r.VarInt()
+		if err != nil || count < 0 || count > int32(len(packet.Data)) {
+			t.Fatalf("invalid source Remove Entities count %d: %v", count, err)
+		}
+		for range count {
+			id, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id == boatID {
+				return true
+			}
+		}
+		return false
+	}
+	if !slices.ContainsFunc(packets, removed) {
+		removeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		if _, err := watcher.WaitPacket(removeCtx, removed); err != nil {
+			t.Fatalf("source boat %d removal: %v", boatID, err)
+		}
+	}
+	t.Logf("source boat %d removed", boatID)
+}
+
+func boatCommandUUID(t *testing.T, client *conformance.PlayClient, boat string) string {
+	t.Helper()
+	args := movingBorderReply(t, capturePlayCommand(t, client, "data get entity "+boat+" UUID"), "commands.data.entity.query")
+	if len(args) != 2 {
+		t.Fatalf("unexpected boat UUID receipt %+v", args)
+	}
+	uuid := playerRotationTextBB(args[1])
+	if !strings.HasPrefix(uuid, "[I;") {
+		t.Fatalf("unexpected boat UUID %q", uuid)
+	}
+	return uuid
+}
+
 func summonTeleportBoat(t *testing.T, ctx context.Context, watcher *conformance.PlayClient, pos [3]float64) int32 {
 	t.Helper()
 	var vehicle int32
@@ -303,38 +472,47 @@ func waitTeleportPassengers(t *testing.T, ctx context.Context, watcher *conforma
 	watchCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	if _, err := watcher.WaitPacket(watchCtx, func(packet conformance.Packet) bool {
-		if packet.ID != server.LatestVersion().IDs.PlaySetPassengers {
+		passengers, ok := teleportPassengerList(t, packet, vehicle)
+		if !ok {
 			return false
-		}
-		r := protocol.NewPacketReader(packet.Data)
-		id, err := r.VarInt()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if id != vehicle {
-			return false
-		}
-		n, err := r.VarInt()
-		if err != nil || n < 0 || n > 1 {
-			t.Fatalf("vehicle %d unexpected passenger count %d (decode error %v)", id, n, err)
-		}
-		passengers := make([]int32, n)
-		for i := range passengers {
-			passengers[i], err = r.VarInt()
-			if err != nil {
-				t.Fatalf("vehicle %d passenger decode: %v", id, err)
-			}
 		}
 		if slices.Equal(passengers, want) {
-			t.Logf("vehicle %d passengers %v", id, passengers)
+			t.Logf("vehicle %d passengers %v", vehicle, passengers)
 			return true
 		}
 		// A queued duplicate can repeat the previous pairing before the update.
 		if !slices.Equal(passengers, previous) {
-			t.Fatalf("vehicle %d passengers %v, want %v", id, passengers, want)
+			t.Fatalf("vehicle %d passengers %v, want %v", vehicle, passengers, want)
 		}
 		return false
 	}); err != nil {
 		t.Fatalf("vehicle %d passengers %v: %v", vehicle, want, err)
 	}
+}
+
+func teleportPassengerList(t *testing.T, packet conformance.Packet, vehicle int32) ([]int32, bool) {
+	t.Helper()
+	if packet.ID != server.LatestVersion().IDs.PlaySetPassengers {
+		return nil, false
+	}
+	r := protocol.NewPacketReader(packet.Data)
+	id, err := r.VarInt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != vehicle {
+		return nil, false
+	}
+	n, err := r.VarInt()
+	if err != nil || n < 0 || n > 1 {
+		t.Fatalf("vehicle %d unexpected passenger count %d (decode error %v)", id, n, err)
+	}
+	passengers := make([]int32, n)
+	for i := range passengers {
+		passengers[i], err = r.VarInt()
+		if err != nil {
+			t.Fatalf("vehicle %d passenger decode: %v", id, err)
+		}
+	}
+	return passengers, true
 }

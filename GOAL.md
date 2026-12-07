@@ -417,6 +417,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
       from a Nether boat when the player is teleported to the Overworld.
+      `TestMountedVehicleCrossDimensionCommandParity` pins the rider
+      transition and boat pairing when the command moves the occupied boat
+      from the Overworld to the Nether.
       `TestLiveAirTeleportMotionParity` pins grounded arrival and the
       resumed fall after same-dimension teleports and an Overworld-to-Nether
       command transfer from established air travel.
@@ -31678,3 +31681,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the seated X query, the whole sync pose and live destination, the explicit not-riding reply, the occupied and empty passenger arrays and the original boat's position in the expanded `TestEntityTargetTeleportParity`.
 - Relative coordinates on other mounted axes, moving boats and other vehicles remain open. Reproduction instructions, the fixture and receipts are under `/workspace/mcgo-merge-master.2sgGgR/mounted-relative-command.OGU9J2`.
 - The comparison passed twice against both endpoints. Three related vanilla regressions, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — transfer an occupied boat across dimensions by command (2026-12-07)
+
+- **Measured** an oak boat with one direct player passenger moving from an unsupported Overworld position to the Nether. Official Java 26.2 sent the rider a source dismount sync with flags `504`, then a Nether Respawn and absolute arrival at `(20.5, 140.5625, 36.5)`, then a seated sync at `(20.5, 139.5875, 36.5)` with flags `24`. The same boat UUID appeared with the rider paired aboard. Mc-go at `39f03fca` moved the boat without sending the rider a Respawn.
+- **Implemented** moving the boat and direct player rider through the existing command entity and player dimension transfers. The rider receives the source and destination dismount positions before settling into the destination seat, and the boat's passenger attachment survives the transfer.
+- **Pinned** the three typed position packets in sequence, destination Respawn and column batch, occupied boat pairing, source Remove Entities, positive source absence and exact live destination positions and boat UUID in `TestMountedVehicleCrossDimensionCommandParity`.
+- The fixture verifies the absence predicate through a successful child `data get` receipt. The separate feedback difference for a terminal `execute unless entity` remains open. Other mounts, multiple or nested passengers, supported source dismount surfaces, rotating transfers and stock-client rendering remain open for this slice. The reference traces and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-mounted-vehicle.ljg2JI`.
+- The final comparison passed twice on both endpoints. Five neighboring vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

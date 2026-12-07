@@ -881,27 +881,56 @@ func (s *Server) sessionForEntityID(eid int32) *Session {
 	return found
 }
 
-// tpCrossDimension is Entity.teleportCrossDimension: the entity leaves
-// its level for the target dimension — passengers eject, the entity
-// despawns for the old dimension's trackers and respawns for the new
-// one's. When the destination holds no players the entity parks
-// dormant the way vanilla's addDuringTeleport parks it inside an
-// unticketed chunk: it exists, it persists, but no selector reaches it
-// until a player tickets the chunk (measured: a pig tp'd into an empty
-// nether is gone from @e in every dimension).
+// tpCrossDimension transfers a boat together with its direct player
+// rider. Other mounts keep the existing passenger cleanup path.
 func (s *Server) tpCrossDimension(e *Entity, tdim string, x, y, z float64, yaw, pitch float32) {
-	oldDim := e.Dim
-	// ejectPassengers + each passenger's own calculatePassenger
-	// Transition: riders hop too on vanilla, but the measurement
-	// surface only pins the unmounted base case — eject at the seat.
+	if name, _ := EntityTypeName(e.Type); isBoatEntityName(name) && len(e.Passengers) == 1 {
+		rider := s.sessionForEntityID(e.Passengers[0])
+		if dst := s.dimensionByName(tdim); dst != nil && rider != nil && rider.ver.Protocol == ProtocolVersion &&
+			rider.state.Load() == StatePlay && rider.riding.Load() == e.ID && rider.dimName() == e.Dim {
+			s.tpBoatWithPlayerAcrossDimensions(e, rider, dst, x, y, z, yaw, pitch)
+			return
+		}
+	}
 	s.mobRemovedPassengerCleanup(e)
+	s.moveCommandEntityAcrossDimensions(e, tdim, x, y, z, yaw, pitch)
+	if !e.Dormant {
+		s.broadcastEntitySpawnIn(tdim, nil, *e)
+	}
+}
+
+func (s *Server) tpBoatWithPlayerAcrossDimensions(boat *Entity, rider *Session, dst *dimension, x, y, z float64, yaw, pitch float32) {
+	s.tpDismountVehicle(boat)
+	_, _, _, riderYaw, riderPitch, _ := rider.Pos()
+	dx, dy, dz := s.dismountPos(rider, boat, riderYaw)
+	if !s.playerHasFootSupportAt(rider, dx, dy, dz) {
+		dx, dy, dz = boat.X, boat.Y+entityBBDims(boat)[1], boat.Z
+	}
+	_ = s.sendSyncPosRelative(rider, dx, dy, dz, 0, 0)
+
+	// The dimension sync carries the dismount offset, then the mounting
+	// sync returns the player to the boat's seat.
+	arrivalX, arrivalY, arrivalZ := x+(dx-boat.X), y+(dy-boat.Y), z+(dz-boat.Z)
+	arrivalYaw, arrivalPitch := riderYaw+yaw-boat.Yaw, riderPitch+pitch-boat.Pitch
+	s.moveCommandEntityAcrossDimensions(boat, dst.name, x, y, z, yaw, pitch)
+	boat.VehAnchor = [3]float64{x, y, z}
+	s.changeDimensionSync(rider, dst, arrivalX, arrivalY, arrivalZ, arrivalYaw, arrivalPitch, 0, 0, 0, false)
+	riderID := rider.entityID.Load()
+	sx, sy, sz := playerSeatPos(boat, riderID, rider.collisionScale)
+	rider.setPos(sx, sy, sz, arrivalYaw, arrivalPitch, false)
+	s.entities.Update(riderID, sx, sy, sz, arrivalYaw, arrivalPitch, false)
+	s.sendStartRidingAnswer(rider, boat, sx, sy, sz)
+	s.broadcastEntitySpawnIn(dst.name, nil, *boat)
+}
+
+// moveCommandEntityAcrossDimensions drops the source pairing. A
+// destination without a player parks it until a traveler's window wakes it.
+func (s *Server) moveCommandEntityAcrossDimensions(e *Entity, tdim string, x, y, z float64, yaw, pitch float32) {
+	oldDim := e.Dim
 	e.Dim = tdim
 	e.X, e.Y, e.Z, e.Yaw, e.Pitch = x, y, z, yaw, pitch
 	e.Dormant = s.shouldPark(tdim)
 	s.broadcastEntityRemoveIn(oldDim, nil, []int32{e.ID})
-	if !e.Dormant {
-		s.broadcastEntitySpawnIn(tdim, nil, *e)
-	}
 }
 
 func tpWrapDeg(f float32) float32 {
