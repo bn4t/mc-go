@@ -16,14 +16,22 @@ import (
 )
 
 func TestCrafterCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, true)
+	testOutsideCursorDropParity(t, "crafter")
 }
 
 func TestPlayerInventoryCursorDropParity(t *testing.T) {
-	testOutsideCursorDropParity(t, false)
+	testOutsideCursorDropParity(t, "")
 }
 
-func testOutsideCursorDropParity(t *testing.T, crafter bool) {
+func TestBarrelCursorDropParity(t *testing.T) {
+	testOutsideCursorDropParity(t, "barrel")
+}
+
+func TestChestCursorDropParity(t *testing.T) {
+	testOutsideCursorDropParity(t, "chest")
+}
+
+func testOutsideCursorDropParity(t *testing.T, block string) {
 	t.Helper()
 	const actor = "OutsideDrop"
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
@@ -42,8 +50,11 @@ func testOutsideCursorDropParity(t *testing.T, crafter bool) {
 			if err := peer.Move(8.5, -60, 10.5, 180, 15, true); err != nil {
 				t.Fatal(err)
 			}
-			if crafter {
+			switch block {
+			case "crafter":
 				command(`setblock 8 -60 8 minecraft:crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`, "commands.setblock.success")
+			case "barrel", "chest":
+				command("setblock 8 -60 8 minecraft:"+block, "commands.setblock.success")
 			}
 			command("item replace entity @s hotbar.0 with minecraft:quartz 4", "commands.item.entity.set.success.single")
 			command("item replace entity @s hotbar.1 with minecraft:emerald 2", "commands.item.entity.set.success.single")
@@ -66,12 +77,16 @@ func testOutsideCursorDropParity(t *testing.T, crafter bool) {
 			remainder := server.ItemStack{ID: quartz.ID, Count: 3}
 			emerald := server.ItemStack{ID: world.ItemIDs["emerald"], Count: 2}
 			v := &crafterMenuViewer{peer: peer}
-			if crafter {
+			switch block {
+			case "crafter":
 				v = openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
 					0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 36: {"quartz", 4}, 37: {"emerald", 2}, 45: {"stick", 4},
 				})
 				v.sendCursorPrediction(t, 36, 0, 0, quartz, false, nil, crafterCursorEvent{36, empty})
-			} else {
+			case "barrel", "chest":
+				v = openBlockMenuViewer(t, peer, 2, 63, map[int32]namedLootStack{54: {"quartz", 4}, 55: {"emerald", 2}})
+				v.sendCursorPrediction(t, 54, 0, 0, empty, false, []crafterCursorEvent{{54, empty}, {-1, quartz}})
+			default:
 				v.stalePlayerPickup(t, 36, quartz, map[int32]server.ItemStack{37: emerald})
 			}
 			checkNoDrop := func(slot int16, button byte) {
@@ -144,9 +159,12 @@ func testOutsideCursorDropParity(t *testing.T, crafter bool) {
 			drop(1, quartz, []server.ItemStack{remainder}, "quartz", 1, 711)
 			drop(0, remainder, []server.ItemStack{empty}, "quartz", 3, 712)
 			v.sendCursorPrediction(t, -999, 0, 0, quartz, false, []crafterCursorEvent{{-1, empty}})
-			if crafter {
+			switch block {
+			case "crafter":
 				v.sendCursorPrediction(t, 37, 0, 0, emerald, false, nil, crafterCursorEvent{37, empty})
-			} else {
+			case "barrel", "chest":
+				v.sendCursorPrediction(t, 55, 0, 0, empty, false, []crafterCursorEvent{{55, empty}, {-1, emerald}})
+			default:
 				v.stalePlayerPickup(t, 37, emerald, nil)
 			}
 			drop(0, empty, nil, "emerald", 2, 713)

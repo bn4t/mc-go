@@ -1433,6 +1433,9 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
 		return
 	}
+	if w.container != nil && w.container.block == "barrel" && s.handleOutsidePickup(sess, slot, button, mode, &prediction.cursor) {
+		return
+	}
 	if w.merchant != nil {
 		s.handleMerchantClick(sess, w, slot, button, mode)
 		return

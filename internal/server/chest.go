@@ -984,11 +984,16 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
-	cursorOffset := len(p.Data) - r.Remaining()
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readHashedSlot(r)
+	if !ok || r.Remaining() != 0 {
 		return
-	} // server keeps its own cursor
-	emptyPrediction := changed == 0 && p.Data[cursorOffset] == 0
+	}
+	if sess.ver.Protocol == ProtocolVersion && w.chest != nil && w.chestOther == nil && w.chestBlockName == "chest" {
+		if s.handleOutsidePickup(sess, slot, button, mode, &prediction) || slot < 0 || int(slot) >= w.menuSize() {
+			return
+		}
+	}
+	emptyPrediction := changed == 0 && !prediction.present
 	s.handleChestClick(sess, w, slot, button, mode, emptyPrediction)
 }
 

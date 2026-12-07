@@ -285,6 +285,11 @@ func (v *crafterMenuViewer) expectCrafterProperty(t *testing.T, property, want i
 
 func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[int32]namedLootStack) *crafterMenuViewer {
 	t.Helper()
+	return openBlockMenuViewer(t, peer, 7, 46, want)
+}
+
+func openBlockMenuViewer(t *testing.T, peer *conformance.PlayClient, menuKind, menuSize int32, want map[int32]namedLootStack) *crafterMenuViewer {
+	t.Helper()
 	v := &crafterMenuViewer{peer: peer}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -294,8 +299,8 @@ func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[
 		case server.IDPlayOpenScreen:
 			id, a := r.VarInt()
 			kind, b := r.VarInt()
-			if a != nil || b != nil || id <= 0 || kind != 7 {
-				t.Fatalf("%s invalid crafter opening: %x", peer.Username(), p.Data)
+			if a != nil || b != nil || id <= 0 || kind != menuKind {
+				t.Fatalf("%s invalid opening for menu %d: %x", peer.Username(), menuKind, p.Data)
 			}
 			v.window = id
 		case server.IDPlayContainerContent:
@@ -305,8 +310,8 @@ func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[
 			}
 			state, a := r.VarInt()
 			size, b := r.VarInt()
-			if a != nil || b != nil || state != 1 || size != 46 {
-				t.Fatalf("%s invalid crafter content state %d size %d", peer.Username(), state, size)
+			if a != nil || b != nil || state != 1 || size != menuSize {
+				t.Fatalf("%s invalid menu content state %d size %d, want size %d", peer.Username(), state, size, menuSize)
 			}
 			got := make(map[int32]namedLootStack)
 			for i := int32(0); i < size; i++ {
@@ -315,7 +320,7 @@ func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[
 				}
 			}
 			if readCrafterWireStack(t, r).count != 0 || r.Remaining() != 0 || !maps.Equal(got, want) {
-				t.Fatalf("%s initial crafter slots %v, want %v with no cursor", peer.Username(), got, want)
+				t.Fatalf("%s initial menu slots %v, want %v with no cursor", peer.Username(), got, want)
 			}
 			v.state = state
 		}
@@ -326,7 +331,7 @@ func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[
 			observe(p)
 			return v.state != 0
 		}); err != nil {
-			t.Fatalf("%s missing initial crafter menu: %v", peer.Username(), err)
+			t.Fatalf("%s missing initial menu %d: %v", peer.Username(), menuKind, err)
 		}
 	}
 	return v

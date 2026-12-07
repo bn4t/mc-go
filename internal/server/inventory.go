@@ -1553,9 +1553,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if !ok || r.Remaining() != 0 {
 		return false
 	}
-	if sess.ver.Protocol == ProtocolVersion && slot == menuOutsideSlot && mode == 0 {
-		s.dropCarriedStack(sess, button)
-		s.reconcileContainerCursor(sess, &carriedPrediction)
+	if s.handleOutsidePickup(sess, slot, button, mode, &carriedPrediction) {
 		return false
 	}
 
@@ -2069,6 +2067,15 @@ func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(it))
 	sess.recordStackDrop(it)
+}
+
+func (s *Server) handleOutsidePickup(sess *Session, slot int16, button byte, mode int32, prediction *hashedSlotPrediction) bool {
+	if sess.ver.Protocol != ProtocolVersion || slot != menuOutsideSlot || mode != 0 {
+		return false
+	}
+	s.dropCarriedStack(sess, button)
+	s.reconcileContainerCursor(sess, prediction)
+	return true
 }
 
 func (s *Server) dropCarriedStack(sess *Session, button byte) {
