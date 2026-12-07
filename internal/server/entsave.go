@@ -53,6 +53,9 @@ func (s *Server) captureNativeEntitySelectionOwned(d *dimension) nativeEntitySel
 		if !ok || !nativeEntityRootSaveable(&e) {
 			continue
 		}
+		if s.nativeBoatRider(&e) != nil {
+			continue
+		}
 		if e.Riding != 0 && nativePassengerTreeEntity(&e) {
 			if parent, ok := s.entities.GetPtr(e.Riding); ok && parent.Dim == d.name && nativeEntityRootPresentForSave(parent) && nativePassengerTreeEntity(parent) && nativePassengerListed(parent, e.ID) {
 				continue

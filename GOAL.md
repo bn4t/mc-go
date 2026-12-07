@@ -398,8 +398,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
       clicks, validity, item-command slots and kill/attack cargo drops have measured
-      pins. Player remount, spawner carts, other damage causes and complete vehicle
-      runtime behavior remain open.
+      pins. `TestNativeBoatRiderColdJoinParity` checks an oak boat with one
+      player rider across an online vanilla save, mc-go cold join and
+      SaveWorld, then a vanilla cold join. Mounted logout, other rider trees,
+      spawner carts, other damage causes and complete vehicle runtime
+      behavior remain open.
 
 ### Player
 - [~] Movement tracking, keep-alive, chat, tab list; raw player/vehicle numeric
@@ -31700,3 +31703,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the translation keys, typed count arguments, and independently queried result and success scoreboards in `TestExecuteEntityConditionFeedbackParity`. The fixture exercises the plain form and the `facing` form. This covers the terminal feedback gap recorded in the occupied-boat slice.
 - Reproduction instructions, the measured baseline and the tested patch are under `/workspace/mcgo-merge-master.2sgGgR/entity-condition-feedback.1tGkZj`.
 - All 12 controls passed twice on both endpoints. The five related vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — round-trip a mounted player's native boat save (2026-12-07)
+
+- **Measured** an official Java 26.2 `save-all flush` while a player rode an oak boat. The player file stored `RootVehicle.Attach` and the boat compound with the same UUID, and the world had no separate region record for the occupied boat. A cold Java join restored the rider with regular and seated position syncs at `(6.5, -54.4125, 7.5)`. Mc-go at `c8a7c4ec` loaded the player's position but returned a missing `RootVehicle` path and never sent the seated sync.
+- **Implemented** restoring a saved boat with one direct player rider on native cold admission. Completed native world saves keep the occupied boat in the active rider's `RootVehicle`, and the native world snapshot captures the compound independently of subsequent gameplay.
+- **Pinned** vanilla-to-mc-go-to-vanilla handoff in `TestNativeBoatRiderColdJoinParity`. Both completed saves have a matching player-file Attach and entity UUID, exact boat coordinates and no second region root. Each cold join checks the rider's two position syncs and live attachment. An independent viewer confirms the boat UUID and occupied passenger array.
+- Mounted logout and shutdown, multiple or nested passengers, other mount families, and unmodified-client rendering remain open. The baseline diagnostics, fixture and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/native-root-vehicle.Mvx9Dx`.
+- The complete native round trip, four related comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

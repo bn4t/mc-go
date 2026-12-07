@@ -216,6 +216,9 @@ func (clone *dataSaveCloner) player(p playerPersist) playerPersist {
 	}
 	p.StatsOrder = cloneDataSaveSlice(p.StatsOrder)
 	p.SleepingPos = cloneDataSaveSlice(p.SleepingPos)
+	if p.RootVehicle != nil {
+		p.RootVehicle = cloneNativeNBT(p.RootVehicle).(map[string]any)
+	}
 	if from := p.Advancements; from != nil {
 		p.Advancements = make(map[string]savedAdv, len(from))
 		for key, adv := range from {

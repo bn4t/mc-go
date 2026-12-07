@@ -277,6 +277,9 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// Preserve the older incarnation until every required initial packet
 	// has successfully entered this connection's bounded FIFO.
 	s.replacePlayersOwned(&sess.playerRecord)
+	if reentry == nil && restoredPosition {
+		s.restoreSavedNativeBoatOwned(sess, player)
+	}
 	sess.reconfiguration.Store(nil)
 	s.commitPlayerAdmissionOwned(&sess.playerRecord)
 	s.broadcastSystemChatComponentExcept(sess, component{
@@ -289,7 +292,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawn(sess, e)
 	}
-	if restoredPosition && s.startPlayerTravelMotionOwned(sess, player, true) {
+	if restoredPosition && sess.riding.Load() == 0 && s.startPlayerTravelMotionOwned(sess, player, true) {
 		s.latchSyncBaseline(player)
 	}
 	// The burst is complete: leave fan-out may now reference us.

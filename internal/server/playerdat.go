@@ -141,6 +141,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if respawn := p.Respawn.saveNBT(); respawn != nil {
 		m["respawn"] = respawn
 	}
+	if p.RootVehicle != nil {
+		m["RootVehicle"] = p.RootVehicle
+	}
 	if loc := p.LastDeath.saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
@@ -252,6 +255,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Attributes = playerAttributesFromSave(root["attributes"])
 	p.Effects = playerEffectsFromSave(root["active_effects"])
 	p.Respawn = playerRespawnFromNBT(root["respawn"])
+	p.RootVehicle, _ = root["RootVehicle"].(map[string]any)
 	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = playerDatFloat(root["Health"], 20)
