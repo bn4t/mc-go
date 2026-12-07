@@ -31107,3 +31107,8 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The merge preserves the histories of `57de65ab` and `f8765a0`. It combines the protocol inventory and wire codecs with master's player admission, saved world state and chunk preparation. Configuration controls keep a separate connection lookup so gameplay commands still address admitted players.
 - The stock 26.2 client joined the `71eb9684` archive, rendered commands and dialogs, opened and closed chest windows 1 and 2 at revision 1, and transferred to the Nether. The trace recorded 29 registry packets, 98 chunk columns, two Player Loaded reports and ten keepalive round trips. No client packet decode or handling errors appeared before the planned stop.
 - The `53f95182` standalone runner passed all eight protocol 776 cases against both the merged mc-go executable and the official 26.2 server at compression threshold zero.
+
+## Verification — reconciled protocol coverage (2026-12-07)
+
+- All 292 inventory-linked blackbox comparisons and 22 additional comparisons passed across the archived sweep and targeted replays. The last replay at `08fd21a5` verified world-border updates, transitions, and the silence of an unchanged warning distance.
+- The default suite passed across all 63 Go packages from the `cdb74295` archive, including the 12 inventory-linked default tests. Build, vet, and tagged compilation passed at `08fd21a5`. Targeted wire replays verified the subsequent Place Recipe framing, shutdown reply, and world-border changes.
