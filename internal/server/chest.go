@@ -124,6 +124,7 @@ type openWindow struct {
 	smithingError     int32
 	smithingErrorSent bool
 	commandUpdates    *menuCommandUpdates
+	crafterPreview    *crafterMenuPreview
 	// ench is the enchantment menu's offer state for this open window,
 	// nil until the menu is an enchanting table.
 	ench *enchantMenuState
@@ -166,6 +167,9 @@ func (w *openWindow) containerSize() int {
 func (w *openWindow) menuSize() int {
 	if w.kind == menuLectern {
 		return w.containerSize()
+	}
+	if w.crafterPreview != nil {
+		return crafterPreviewSlot + 1
 	}
 	return w.containerSize() + 36
 }
@@ -547,6 +551,9 @@ func (sess *Session) menuStack(slot int) ItemStack {
 	if w == nil || slot < 0 || slot >= w.menuSize() {
 		return ItemStack{}
 	}
+	if w.crafterPreview != nil && slot == crafterPreviewSlot {
+		return w.crafterPreview.result
+	}
 	container := w.containerSize()
 	switch {
 	case slot < container:
@@ -591,6 +598,9 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 	w := sess.window
 	sess.windowMu.Unlock()
 	if w == nil || slot < 0 || slot >= w.menuSize() {
+		return
+	}
+	if w.crafterPreview != nil && slot == crafterPreviewSlot {
 		return
 	}
 	container := w.containerSize()

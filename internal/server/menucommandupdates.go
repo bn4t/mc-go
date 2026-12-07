@@ -29,7 +29,7 @@ func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old I
 		}
 		sess.windowMu.Lock()
 		w := sess.window
-		if w != nil && w.dim == d && w.ender == nil {
+		if w != nil && w.dim == d && w.ender == nil && w.crafterPreview == nil {
 			mapped, matches := w.blockMenuSlot(pos, slot)
 			if !matches || mapped >= w.containerSize() {
 				sess.windowMu.Unlock()
@@ -56,6 +56,11 @@ func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old I
 func (s *Server) flushMenuCommandUpdates(sess *Session) {
 	sess.windowMu.Lock()
 	w := sess.window
+	if w != nil && w.crafterPreview != nil {
+		sess.windowMu.Unlock()
+		s.sendContainerMenuSlots(sess, w, s.refreshCrafterPreview(w))
+		return
+	}
 	if w == nil || w.commandUpdates == nil {
 		sess.windowMu.Unlock()
 		return

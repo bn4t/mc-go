@@ -8,6 +8,41 @@ import (
 	"mc-go/internal/world"
 )
 
+const crafterPreviewSlot = craftTableGrid + 36
+
+// The crafter preview belongs to one menu, after the player slots.
+// Keeping the last grid lets the player tick publish changes from every
+// writer, including redstone and hopper transfers.
+type crafterMenuPreview struct {
+	grid   craftGrid
+	result ItemStack
+}
+
+func (s *Server) refreshCrafterPreview(w *openWindow) []int {
+	var grid craftGrid
+	w.dim.containers.mu.Lock()
+	copy(grid[:], w.container.slots)
+	w.dim.containers.mu.Unlock()
+
+	preview := w.crafterPreview
+	var changed []int
+	for i := range grid {
+		if !menuRemoteStackEqual(grid[i], preview.grid[i]) {
+			changed = append(changed, i)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	preview.grid = grid
+	result, _, _ := craftResult(grid, &s.maps)
+	if !menuRemoteStackEqual(result, preview.result) {
+		preview.result = result
+		changed = append(changed, crafterPreviewSlot)
+	}
+	return changed
+}
+
 // crafterNeighborChanged is CrafterBlock.neighborChanged: on a rising
 // edge (signal && !triggered) the craft schedules 4 ticks out and
 // TRIGGERED latches through a flag-2 write; on a falling edge

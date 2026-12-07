@@ -588,6 +588,9 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	s.unpackBlockContainerLoot(sess.dimension(), pos, c.slots, &c.lootTable, &c.lootSeed, sess)
 	id := sess.nextContainerID()
 	w := &openWindow{id: id, pos: pos, dim: sess.dimension(), container: c, kind: c.spec.menu}
+	if c.spec.crafter {
+		w.crafterPreview = &crafterMenuPreview{}
+	}
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(w, 0)
 	if w.kind == menuLectern {
@@ -610,7 +613,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	b.VarInt(c.spec.menu)
 	var customName any
 	switch c.spec.menu {
-	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand:
+	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuCrafter3x3:
 		customName = w.dim.beNames[pos]
 	}
 	b.Raw(namedMenuTitle(c.spec.title, customName))
@@ -688,6 +691,9 @@ func (s *Server) sendContainerMenuContent(sess *Session) {
 	if w == nil || w.container == nil {
 		return
 	}
+	if w.crafterPreview != nil {
+		s.refreshCrafterPreview(w)
+	}
 	var b protocol.Buffer
 	b.VarInt(w.id)
 	b.VarInt(state)
@@ -731,6 +737,9 @@ func (s *Server) sendContainerProperty(sess *Session, window int32, prop int16, 
 // specialized action, and everything else behaves like storage.
 func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *containerData, slot int16, button byte, mode int32, predictsEmptyCursor bool) {
 	if slot < 0 || int(slot) >= w.menuSize() {
+		return
+	}
+	if w.crafterPreview != nil && slot == crafterPreviewSlot {
 		return
 	}
 	containerSide := int(slot) < c.spec.slots
@@ -948,6 +957,9 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		if fire {
 			s.cartographySync(sess, w, &touched)
 		}
+	}
+	if w.crafterPreview != nil {
+		touched = append(touched, s.refreshCrafterPreview(w)...)
 	}
 	s.sendContainerMenuSlots(sess, w, touched)
 	cursor := sess.carriedBuffer()

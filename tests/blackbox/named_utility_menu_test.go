@@ -33,6 +33,7 @@ func TestStyledGenericMenuTitleParity(t *testing.T) {
 		{"dropper", "emerald", "", 10, 8, 6, 45, 0, 3},
 		{"shulker_box", "diamond", "", 8, 10, 20, 63, 0, 4},
 		{"brewing_stand", "nether_wart", "", 10, 10, 11, 41, 3, 5},
+		{"crafter", "stick", "", 12, 10, 7, 46, 0, 6},
 		{"dropper", "quartz", "container.dropper", 12, 12, 6, 45, 0, 7},
 	})
 }
