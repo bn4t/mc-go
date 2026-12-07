@@ -1691,12 +1691,13 @@ func (s *Server) fillDestroyCell(d *dimension, pos world.Pos, broken world.Block
 	blockDrops := s.gameRuleBool("minecraft:block_drops")
 	if hasLoot && !isShulkerBoxBlock(broken) && blockDrops {
 		ctx := &lootCtx{
-			tool:  ItemStack{},
-			block: bname,
-			state: broken,
-			pos:   pos,
-			dim:   d,
-			rng:   rand.New(rand.NewSource(rand.Int63())),
+			tool:   ItemStack{},
+			block:  bname,
+			state:  broken,
+			pos:    pos,
+			dim:    d,
+			beName: d.beNames[pos],
+			rng:    rand.New(rand.NewSource(rand.Int63())),
 		}
 		for _, st := range rollLootDepth(ctx, table, 0) {
 			s.spawnItemDrop(d.name, pos, st)

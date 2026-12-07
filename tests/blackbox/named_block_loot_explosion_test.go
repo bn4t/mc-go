@@ -114,7 +114,7 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 					if be := zeroLootBlockEntities(t, leg.dir)[pos]; be != nil {
 						t.Fatalf("exploded container still saved: %#v", be)
 					}
-					checkNamedBlastDrops(t, leg.dir, fixture.block, name, fixture.drops)
+					checkNamedContainerDrops(t, leg.dir, fixture.block, name, fixture.drops)
 					if fixture.drops[namedLootStack{fixture.block, 1}] != 0 {
 						command := fmt.Sprintf(`execute if entity @e[type=item,nbt={Item:{id:"minecraft:%s",components:{"minecraft:custom_name":%s}}}]`, fixture.block, nameTag)
 						args := movingBorderReply(t, capturePlayCommand(t, peer, command), "commands.execute.conditional.pass_count")
@@ -136,7 +136,7 @@ func TestNamedBlockLootTNTParity(t *testing.T) {
 	}
 }
 
-func checkNamedBlastDrops(t *testing.T, dir, block string, name any, want map[namedLootStack]int) {
+func checkNamedContainerDrops(t *testing.T, dir, block string, name any, want map[namedLootStack]int) {
 	t.Helper()
 	rows, err := world.LoadEntityRegions(world.DimensionDir(dir, "minecraft:overworld"))
 	if err != nil {

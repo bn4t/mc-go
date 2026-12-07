@@ -608,7 +608,11 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.VarInt(c.spec.menu)
-	b.Raw(menuTitle(c.spec.title))
+	var customName any
+	if c.block == "barrel" {
+		customName = w.dim.beNames[pos]
+	}
+	b.Raw(namedMenuTitle(c.spec.title, customName))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
 	s.sendContainerMenuContent(sess)
 	if c.spec.brew {

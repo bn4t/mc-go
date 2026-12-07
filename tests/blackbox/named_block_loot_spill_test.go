@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"mc-go/internal/server"
@@ -79,10 +80,14 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 					checkRandomSequenceCommand(t, peer, "random reset "+table, "commands.random.reset.success", table)
 					checkRandomDraw(t, peer, table, -39)
 					movingBorderReply(t, capturePlayCommand(t, peer, fmt.Sprintf("gamerule minecraft:block_drops %t", fixture.blockDrops)), "commands.gamerule.set")
-					place := fmt.Sprintf(`setblock 8 -60 8 minecraft:%s{LootTable:"%s",LootTableSeed:%dL}`, fixture.block, table, fixture.seed)
+					nameTag, name := styledContainerFixtureName("Command " + fixture.name)
+					place := fmt.Sprintf(`setblock 8 -60 8 minecraft:%s{CustomName:%s,LootTable:"%s",LootTableSeed:%dL}`, fixture.block, nameTag, table, fixture.seed)
 					movingBorderReply(t, capturePlayCommand(t, peer, place), "commands.setblock.success")
 					movingBorderReply(t, capturePlayCommand(t, peer, "save-all flush"), "commands.save.success")
 					be := zeroLootBlockEntities(t, leg.dir)[pos]
+					if !reflect.DeepEqual(be["CustomName"], name) {
+						t.Fatalf("source title = %#v, want %#v", be["CustomName"], name)
+					}
 					if fixture.seed == 0 {
 						checkArmedZeroLoot(t, be, "minecraft:"+fixture.block, table)
 					} else if be["id"] != "minecraft:"+fixture.block || be["LootTable"] != table ||
@@ -99,10 +104,7 @@ func TestNamedBlockLootSpillParity(t *testing.T) {
 					if be := zeroLootBlockEntities(t, leg.dir)[pos]; be != nil {
 						t.Fatalf("removed block entity still saved: %#v", be)
 					}
-					drops := savedNamedBlockLootDrops(t, leg.dir)
-					if !maps.Equal(drops, fixture.drops) {
-						t.Errorf("saved drops = %v, want %v", drops, fixture.drops)
-					}
+					checkNamedContainerDrops(t, leg.dir, fixture.block, name, fixture.drops)
 					_, existed := resourceStates[fixture.resourceStream]
 					if fixture.resourceStream != "" && !existed {
 						resourceStates[fixture.resourceStream] = map[string]any{

@@ -429,6 +429,16 @@ func menuTitle(key string) []byte {
 	return translatable(key).content()
 }
 
+func namedMenuTitle(key string, name any) []byte {
+	if name != nil {
+		var encoded bytes.Buffer
+		if err := nbt.WriteUnnamed(&encoded, name); err == nil {
+			return encoded.Bytes()
+		}
+	}
+	return menuTitle(key)
+}
+
 // content encodes the component as the payload of a System Chat packet.
 // A plain literal stays a TAG_String root, the compact form vanilla
 // also uses for unstyled text.

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync"
 
-	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
@@ -208,11 +207,11 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.VarInt(kind)
-	if name := d.beNames[first]; !combined && name != nil {
-		_ = nbt.WriteUnnamed(&b, name)
-	} else {
-		b.Raw(menuTitle(title))
+	var customName any
+	if !combined {
+		customName = d.beNames[first]
 	}
+	b.Raw(namedMenuTitle(title, customName))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
 	s.sendChestContent(sess)
 	if sess.mode() != GameModeSpectator {
