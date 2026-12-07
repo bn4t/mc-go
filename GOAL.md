@@ -65,7 +65,9 @@ The `ec0c6da` run also witnessed the first Diamonds toast and its absence
 after reconnect, with the saved advancement still present.
 A generated seed-1 Overworld replay also verified Survival placement and a
 cold reconnect at a controlled save position against both servers. Normal-world
-placement pose and wider stock-client coverage remain open.
+placement pose and wider stock-client coverage remain open. The stock
+same-tick destination-clear control reproduces movement from a stale client
+collision cell before item use.
 
 ## Runtime verification
 
@@ -31578,3 +31580,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The earlier uncontrolled pose comparison found mc-go at `(164.69999998807907, 70, 164.30000001192093)` after placement while the official endpoint retained `(164.5, 70, 164.5)`. The later shared save position isolates the restart test from that open movement difference. The first mc-go reconnect read back the block and inventory, then timed out on its position query. The cold retry used the same world with a longer query deadline and verified the full restored state. The gameplay replay stopped after the inventory check while outer columns were still pending on mc-go.
 - **Reproduced** with `replay.py` and `verify-replay.py` under `/workspace/mcgo-merge-master.2sgGgR/stock-normal-restart.R25Y4y`. The directory has the fixture, both endpoint traces, matched native readbacks, failure receipts, screenshots, reproduction instructions and checksums. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Official server SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 - The server executable came from the prior verified snapshot. No server code changed in this slice. Build, vet, the Go suite and the portable protocol checks are recorded with that snapshot.
+
+## Slice — trace stock client pose after same-tick destination clearing (2026-12-07)
+
+- **Measured** the original separate-command setup again with typed stock client wire receipts and three independent server position queries. Both mc-go at `cd770d6d` and official Java 26.2 held `(164.5, 70, 164.5)` before the click, just after placement and two seconds later. Both acknowledged the placement and consumed one gold block.
+- **Pinned a reproducer** with a known stone block at the destination feet. The stock client first received that stone state. One fixture function cleared the destination, set up the placement site and teleported the player. Both servers sent the position sync before the clearing block update. On mc-go the stock client emitted its first movement away from the target 57 ms after the position sync, while the destination cell was still stone on the wire. The clearing packet arrived 2.495 s after the sync. The official server sent the clearing packet 5 ms after the sync and the client held the target position.
+- The mc-go coordinates settled at `(164.69999998807907, 70, 164.30000001192093)` before the first placement request and remained there after placement. This matches the earlier saved displacement. The earlier capture lacked typed movement and clearing receipts. The same-tick capture ties the reproduced movement to stale collision data and leaves the server scheduling gap open.
+- The unchanged executable, four stock runs, fixture inputs, exact frame decoder and assertions are documented in `/workspace/mcgo-merge-master.2sgGgR/stock-placement-pose.ThkSMH/REPRODUCE.md`. The path includes evidence checksums and both endpoints' timing summaries. The source change for this slice is limited to the matrix and receipts.
