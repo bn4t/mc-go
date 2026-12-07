@@ -101,6 +101,20 @@ func TestEntityTargetTeleportParity(t *testing.T) {
 			command("ride @s dismount", "commands.ride.not_riding")
 			waitTeleportPassengers(t, ctx, anchor, vehicle, nil, mounted)
 			checkPose("@e[tag=TeleportBoat,limit=1]", endCreditsPose{pos: boatPosition})
+
+			command("ride @s mount @e[tag=TeleportBoat,limit=1]", "commands.ride.mount.success")
+			waitTeleportPassengers(t, ctx, anchor, vehicle, mounted, nil)
+			seatX := command("data get entity @s Pos[0]", "commands.data.entity.query")
+			if len(seatX) != 2 || playerRotationTextBB(seatX[1]) != "10.5d" {
+				t.Fatalf("mounted X query %+v, want 10.5d", seatX)
+			}
+			syncPose(actor, "execute positioned 12.5 -55 9.5 run tp @s ~1.25 -54 7.5 -35 13",
+				"commands.teleport.success.location.single",
+				endCreditsPose{pos: [3]float64{3.25, -54, 7.5}, yaw: -35, pitch: 13, flags: 33})
+			checkPose("@a[name=TpEntityActor,limit=1]", endCreditsPose{pos: [3]float64{13.75, -54, 7.5}, yaw: -35, pitch: 13})
+			command("ride @s dismount", "commands.ride.not_riding")
+			waitTeleportPassengers(t, ctx, anchor, vehicle, nil, mounted)
+			checkPose("@e[tag=TeleportBoat,limit=1]", endCreditsPose{pos: boatPosition})
 		})
 	}
 }

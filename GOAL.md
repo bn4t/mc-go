@@ -411,6 +411,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
       commands copy the destination's facing and detach a boat rider in
       `TestEntityTargetTeleportParity`.
+      That fixture also pins a mounted relative-X command under
+      `execute positioned`, from the seated packet origin through detachment.
       `TestCrossDimensionTeleportCommandParity` pins Respawn, destination
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
@@ -31669,3 +31671,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the exact position sync and live destination pose, the explicit not-riding receipt, the same boat's occupied and empty passenger arrays and its original live position in `TestEntityTargetTeleportParity`. This pin covers a player commanded out of an oak boat to an entity destination. Mounted positional commands and other mount types remain open.
 - The live origin master remained at `53ab30fe`. Reproduction instructions, the baseline and candidate captures and the tested patch are under `/workspace/mcgo-merge-master.2sgGgR/same-dimension-rider-command.vGSs29`.
 - The revised comparison passed twice on both endpoints. All six neighboring vanilla comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — verify mounted relative-X teleport packet origin (2026-12-07)
+
+- **Measured** a stationary oak-boat rider at X `10.5` running a relative-X teleport under an explicit command origin at X `12.5`. Official Java 26.2 and mc-go at `b51f3b29` both sent relative X `3.25`, flags `33` and the expected absolute Y, Z and facing. Both placed the rider at X `13.75` and detached them from the boat.
+- **Pinned** the seated X query, the whole sync pose and live destination, the explicit not-riding reply, the occupied and empty passenger arrays and the original boat's position in the expanded `TestEntityTargetTeleportParity`.
+- Relative coordinates on other mounted axes, moving boats and other vehicles remain open. Reproduction instructions, the fixture and receipts are under `/workspace/mcgo-merge-master.2sgGgR/mounted-relative-command.OGU9J2`.
+- The comparison passed twice against both endpoints. Three related vanilla regressions, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
