@@ -58,6 +58,7 @@ type playerPersist struct {
 	Fire           int32    `json:"fire"`
 	Air            int32    `json:"air,omitempty"`
 	SleepTimer     int32    `json:"sleep_timer,omitempty"`
+	SleepingPos    []int32  `json:"sleeping_pos,omitempty"`
 	PortalCooldown int32    `json:"portal_cooldown,omitempty"`
 	FallDistance   float64  `json:"fall_distance,omitempty"`
 	SeenCredits    bool     `json:"seen_credits,omitempty"`
@@ -185,6 +186,8 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.FallDistance = sess.fallDistance
 	p.PortalCooldown = int32(sess.portalCooldownTicks)
 	p.SeenCredits = sess.seenCredits
+	p.SleepTimer = sess.sleepTicks.Load()
+	p.SleepingPos = sess.sleepingPositionNBT()
 	p.Flying = sess.flying
 	p.FallFlying = sess.fallFlying
 	p.UUID = sess.getUUID()

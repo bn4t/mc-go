@@ -2390,10 +2390,8 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	m["FallFlying"] = int8(0)
 	m["Score"] = sess.personalScore
 	m["SleepTimer"] = int16(sess.sleepTicks.Load())
-	if sess.sleeping.Load() {
-		if h, ok := sess.sleepingPos.Load().(world.Pos); ok {
-			m["sleeping_pos"] = []int32{int32(h.X), int32(h.Y), int32(h.Z)}
-		}
+	if pos := sess.sleepingPositionNBT(); pos != nil {
+		m["sleeping_pos"] = pos
 	}
 	m["seenCredits"] = boolByte(sess.seenCredits)
 	mode := int32(sess.mode())

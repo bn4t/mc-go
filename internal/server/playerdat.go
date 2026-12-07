@@ -148,6 +148,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if loc := p.LastDeath.saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
+	if len(p.SleepingPos) == 3 {
+		m["sleeping_pos"] = p.SleepingPos
+	}
 	m["abilities"] = playerAbilitiesNBT(p.GameMode, p.Flying, p.savedFlyingSpeed(), p.savedWalkingSpeed())
 	m["attributes"] = playerAttributeSaveList(p.Attributes)
 	if len(p.Effects) > 0 {
@@ -266,6 +269,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.FoodTick = int32(nbtNumberOr(root["foodTickTimer"], 0))
 	p.Fire = int32(nbtNumberOr(root["Fire"], -20))
 	p.SleepTimer = int32(nbtNumberOr(root["SleepTimer"], 0))
+	if pos, ok := root["sleeping_pos"].([]int32); ok && len(pos) == 3 {
+		p.SleepingPos = pos
+	}
 	p.PortalCooldown = int32(nbtNumberOr(root["PortalCooldown"], 0))
 	if distance, ok := nbtDouble(root["fall_distance"]); ok && !badFloat(distance) {
 		p.FallDistance = distance

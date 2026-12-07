@@ -646,6 +646,15 @@ func (s *Server) broadcastSleepMeta(sess *Session, head world.Pos, asleep bool) 
 	})
 }
 
+func (sess *Session) sleepingPositionNBT() []int32 {
+	if sess.sleeping.Load() {
+		if head, ok := sess.sleepingPos.Load().(world.Pos); ok {
+			return []int32{int32(head.X), int32(head.Y), int32(head.Z)}
+		}
+	}
+	return nil
+}
+
 // sleepTickStep advances the player sleep timers and skips the night
 // when the configured share of eligible players has slept for 100 ticks.
 func (s *Server) sleepTickStep() {
