@@ -603,9 +603,21 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		pose := syncPose
 		// The player arrival setter reduces full turns without changing sign.
 		pose.Yaw = float32(math.Mod(float64(yaw), 360))
+		if relMask&relYRot != 0 {
+			syncPose.Yaw = anglesRelative[0]
+		}
+		if relMask&relXRot != 0 {
+			syncPose.Pitch = anglesRelative[1]
+		}
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
-				s.changeDimensionFacing(v.sess, destination, x, y, z, pose.Yaw, pitch, false, 0)
+				// The command's cross-dimension mask keeps rotation and
+				// velocity flags while sending absolute coordinates.
+				flags := relMask
+				if v.sess.ver.Protocol != ProtocolVersion {
+					flags = 0
+				}
+				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch)
 				return
 			}
 		}
@@ -620,12 +632,6 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		}
 		if relMask&relPosZ != 0 {
 			syncPose.Z -= before.Z
-		}
-		if relMask&relYRot != 0 {
-			syncPose.Yaw = anglesRelative[0]
-		}
-		if relMask&relXRot != 0 {
-			syncPose.Pitch = anglesRelative[1]
 		}
 		s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask)
 		return

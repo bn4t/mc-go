@@ -410,6 +410,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
       commands copy the destination's facing in `TestEntityTargetTeleportParity`.
+      `TestCrossDimensionTeleportCommandParity` pins Respawn, destination
+      column delivery and the absolute or relative sync used by command
+      transfers between the Overworld and Nether.
       Observer head tracking pins a single yaw update and pitch-only silence
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
@@ -31620,3 +31623,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** implicit player teleport to an armor stand, explicit player teleport to another player under a differently rotated execute source and armor-stand teleport to an armor stand in `TestEntityTargetTeleportParity`. The player probes compare the position-sync fields, including the zero relative flags. Positive server queries independently check the resulting exact positions and rotations.
 - Cross-dimension packet sequences, moving destinations and rider-stack orientation specifically under entity-target commands remain open. The test inputs, baseline and candidate receipts, and source patch are under `/workspace/mcgo-merge-master.2sgGgR/entity-target-teleport.ycbD3h`.
 - Build, vet, the full default Go suite across 63 packages, the wire inventory and all eight portable 776 scenarios passed. The candidate also passed the official-server comparisons for relative player teleports, spectator teleports and mounted teleport packets. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — preserve relative fields on cross-dimension teleport commands (2026-12-07)
+
+- **Measured** player-to-player entity-target teleports in both directions between the Overworld and Nether. Official Java 26.2 and mc-go at `5de62a89` agreed on Respawn, the absolute position and facing, destination column delivery and the live destination state.
+- A command with relative coordinates and angles moved to the same live pose on both servers. The official server sent absolute coordinates, relative rotation deltas and relative velocity flags. Its position sync carried yaw `41.5`, pitch `-21.25` and flags `248`. Mc-go sent the absolute rotation `53.5`, `-27.25` with flags zero.
+- **Implemented** passing the protocol 776 command's relative mask and rotation offsets into the existing dimension transfer. Cross-dimension command coordinates use the resolved absolute destination.
+- **Pinned** both entity-target directions and the relative Nether transfer in `TestCrossDimensionTeleportCommandParity`. The fixture compares Respawn fields, requires the position sync before the destination column and its completed batch, and independently queries the resulting dimension, position and facing.
+- Moving and mounted travelers, transfers to the End and stock-client rendering during these relative command transfers remain open. The fixture, baseline receipts and patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-entity-teleport.LXJ1rN`.
+- Build, vet, the full default Go suite across 63 packages, the wire inventory and all eight portable protocol 776 scenarios passed. The official-server regressions for portal Respawn, spectator travel, same-dimension entity destinations and relative commands also passed. The wire inventory remains at 150 checked and 106 partial entries.

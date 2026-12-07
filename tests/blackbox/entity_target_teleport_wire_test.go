@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -86,6 +87,127 @@ func TestEntityTargetTeleportParity(t *testing.T) {
 			checkPose(mover, endCreditsPose{pos: [3]float64{4.5, -58, 4.5}, yaw: 120, pitch: -25})
 			command("tp "+mover+" "+target, "commands.teleport.success.entity.single")
 			checkPose(mover, entityDestination)
+		})
+	}
+}
+
+func TestCrossDimensionTeleportCommandParity(t *testing.T) {
+	const actorName, anchorName = "CrossTPActor", "CrossTPAnchor"
+	targets := requireBlackboxFiles(t,
+		map[string]string{"view-distance": "2", "simulation-distance": "2", "level-seed": "1"},
+		map[string]string{"ops.json": opsJSONFor(actorName, anchorName)}, func(s *server.Server) {
+			s.ViewDistance, s.SimulationDistance, s.WorldSeed = 2, 2, 1
+		})
+	defer targets.cleanup()
+
+	type arrival struct {
+		dimension string
+		pose      endCreditsPose
+		column    [2]int32
+	}
+	var reference []respawnFields
+	for _, endpoint := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+			defer cancel()
+			actor := compactSaveOpen(t, ctx, endpoint.addr, 776, actorName)
+			anchor := compactSaveOpen(t, ctx, endpoint.addr, 776, anchorName)
+			travel := func(client *conformance.PlayClient, command, reply string, want arrival, wirePose endCreditsPose) respawnFields {
+				t.Helper()
+				var respawn respawnFields
+				seenRespawn, seenSync, seenColumn, seenBatch := false, false, false, false
+				inspect := func(packet conformance.Packet) bool {
+					switch packet.ID {
+					case server.IDPlayRespawn:
+						if seenRespawn {
+							t.Fatal("duplicate Respawn during", command)
+						}
+						seenRespawn = true
+						respawn = decodeRespawnBlackbox(t, command, packet.Data)
+						if respawn.dim != want.dimension || respawn.dataKept != 3 {
+							t.Fatalf("%s Respawn %+v, want dimension %s and kept mask 3", command, respawn, want.dimension)
+						}
+					case server.IDPlaySyncPos:
+						got := decodeEndCreditsPose(t, packet.Data)
+						if !seenRespawn || seenSync {
+							t.Fatalf("%s unexpected position sync %+v", command, got)
+						}
+						if got != wirePose {
+							t.Errorf("%s position sync %+v, want %+v", command, got, wirePose)
+						}
+						t.Logf("%s position sync: %+v", command, got)
+						seenSync = true
+					case server.IDPlayChunkData:
+						if !seenSync {
+							break
+						}
+						r := protocol.NewPacketReader(packet.Data)
+						x, xErr := r.Int()
+						z, zErr := r.Int()
+						if xErr != nil || zErr != nil {
+							t.Fatal("malformed destination chunk header")
+						}
+						seenColumn = seenColumn || [2]int32{x, z} == want.column
+					case server.IDPlayChunkBatchDone:
+						seenBatch = seenBatch || seenColumn
+					}
+					return seenBatch
+				}
+				packets := capturePlayCommand(t, client, command, server.IDPlayRespawn, server.IDPlaySyncPos, server.IDPlayChunkData, server.IDPlayChunkBatchDone)
+				movingBorderReply(t, packets, reply)
+				for _, p := range packets {
+					inspect(p)
+				}
+				if !seenBatch {
+					if _, err := client.WaitPacket(ctx, inspect); err != nil {
+						t.Fatalf("%s destination column %v: %v", command, want.column, err)
+					}
+				}
+				if err := client.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("%s => respawn=%+v destination column=%v", command, respawn, want.column)
+				return respawn
+			}
+			check := func(client *conformance.PlayClient, want arrival) {
+				t.Helper()
+				x, y, z := want.pose.pos[0], want.pose.pos[1], want.pose.pos[2]
+				command := fmt.Sprintf("execute if dimension %s if entity @s[x=%g,y=%g,z=%g,distance=..0.000001]", want.dimension, x, y, z)
+				movingBorderReply(t, capturePlayCommand(t, client, command), "commands.execute.conditional.pass_count")
+				args := movingBorderReply(t, capturePlayCommand(t, client, "data get entity @s Rotation"), "commands.data.entity.query")
+				if len(args) != 2 || playerRotationPairBB(playerRotationTextBB(args[1])) != ([2]float32{want.pose.yaw, want.pose.pitch}) {
+					t.Fatalf("%s live rotation %+v, want (%v,%v)", want.dimension, args, want.pose.yaw, want.pose.pitch)
+				}
+			}
+
+			movingBorderReply(t, capturePlayCommand(t, actor, "tick freeze"), "commands.tick.status.frozen")
+			nether := arrival{"minecraft:the_nether", endCreditsPose{pos: [3]float64{56.5, 70, -40.5}, yaw: 53.5, pitch: -27.25}, [2]int32{3, -3}}
+			overworld := arrival{"minecraft:overworld", endCreditsPose{pos: [3]float64{-37.5, -56, 43.5}, yaw: -128.75, pitch: 31.5}, [2]int32{-3, 2}}
+			for i, dest := range []arrival{nether, overworld} {
+				x, y, z := dest.pose.pos[0], dest.pose.pos[1], dest.pose.pos[2]
+				command := fmt.Sprintf("execute in %s run tp @s %g %g %g %g %g", dest.dimension, x, y, z, dest.pose.yaw, dest.pose.pitch)
+				travel(anchor, command, "commands.teleport.success.location.single", dest, dest.pose)
+				check(anchor, dest)
+				respawn := travel(actor, "tp @s "+anchorName, "commands.teleport.success.entity.single", dest, dest.pose)
+				if endpoint.name == "vanilla" {
+					reference = append(reference, respawn)
+				} else if i >= len(reference) || respawn != reference[i] {
+					t.Errorf("%s Respawn %+v, official receipts %+v", dest.dimension, respawn, reference)
+				}
+				check(actor, dest)
+			}
+			movingBorderReply(t, capturePlayCommand(t, actor, "tp @s -37.5 -56 43.5 12 -6"), "commands.teleport.success.location.single")
+			before := overworld
+			before.pose.yaw, before.pose.pitch = 12, -6
+			check(actor, before)
+			wire := nether.pose
+			wire.yaw, wire.pitch, wire.flags = 41.5, -21.25, 248
+			respawn := travel(actor, "execute in minecraft:the_nether positioned 54.5 70 -39.5 rotated 45 -25 run tp @s ~2 ~ ~-1 ~8.5 ~-2.25",
+				"commands.teleport.success.location.single", nether, wire)
+			if len(reference) > 0 && respawn != reference[0] {
+				t.Errorf("relative command Respawn %+v, official Nether receipt %+v", respawn, reference[0])
+			}
+			check(actor, nether)
 		})
 	}
 }
