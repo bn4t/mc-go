@@ -159,6 +159,117 @@ func TestCrafterCursorPredictionWireParity(t *testing.T) {
 	}
 }
 
+func TestCrafterStalePickupWireParity(t *testing.T) {
+	const actor = "CrafterStale"
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"},
+		map[string]string{"ops.json": opsJSONFor(actor)}, nil)
+	defer targets.cleanup()
+
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, actor)
+			defer peer.Close()
+			command := func(cmd, key string) {
+				t.Helper()
+				movingBorderReply(t, capturePlayCommand(t, peer, cmd), key)
+			}
+			command("tp @s 8.5 -60 10.5", "commands.teleport.success.location.single")
+			if err := peer.Move(8.5, -60, 10.5, 180, 15, true); err != nil {
+				t.Fatal(err)
+			}
+			command(`setblock 8 -60 8 minecraft:crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:oak_planks",count:2}]}`, "commands.setblock.success")
+			command("item replace entity @s hotbar.0 with minecraft:emerald 2", "commands.item.entity.set.success.single")
+			planks, sticks := namedLootStack{"oak_planks", 2}, namedLootStack{"stick", 4}
+			slots := map[int32]namedLootStack{0: planks, 3: planks, 36: {"emerald", 2}, 45: sticks}
+			v := openCrafterMenuViewer(t, peer, slots)
+			var disable protocol.Buffer
+			disable.VarInt(1)
+			disable.VarInt(v.window)
+			disable.Bool(false)
+			sendChatWirePacket(t, peer, server.IDPlayContainerSlotStateChangedSB, disable.Bytes())
+			v.expectSlotState(t, 1, false)
+
+			previous := v.state
+			if err := peer.Command("item replace block 8 -60 8 container.2 with minecraft:quartz 3"); err != nil {
+				t.Fatal(err)
+			}
+			v.expectDeltas(t, []crafterSlotDelta{{2, namedLootStack{"quartz", 3}}, {45, namedLootStack{}}})
+
+			for _, step := range []struct {
+				name string
+				slot int16
+			}{{"live input pickup", 2}, {"blocked preview placement", 45}, {"blocked disabled placement", 1}} {
+				t.Logf("%s using stale state %d after state %d", step.name, previous, v.state)
+				sendStaleCollectClick(t, peer, v.window, previous, step.slot, 0)
+				previous = v.state
+				v.expectStalePickupSnapshot(t, slots, namedLootStack{"quartz", 3})
+			}
+
+			quartz := server.ItemStack{ID: world.ItemIDs["quartz"], Count: 3}
+			v.sendCursorPrediction(t, 37, 0, 0, server.ItemStack{}, false, nil, crafterCursorEvent{37, quartz})
+			v.sendCursorPrediction(t, 37, 0, 0, quartz, false, []crafterCursorEvent{{37, server.ItemStack{}}})
+		})
+	}
+}
+
+func (v *crafterMenuViewer) expectStalePickupSnapshot(t *testing.T, slots map[int32]namedLootStack, cursor namedLootStack) {
+	t.Helper()
+	gotFull := false
+	props := []int16{0, 1, 0, 0, 0, 0, 0, 0, 0, 0}
+	var gotProps []int16
+	observe := func(p conformance.Packet) {
+		if p.ID == server.IDPlaySetCursorItem {
+			t.Fatalf("unexpected standalone cursor packet: %x", p.Data)
+		}
+		r := protocol.NewPacketReader(p.Data)
+		if window, err := r.VarInt(); err != nil || window != v.window {
+			return
+		}
+		switch p.ID {
+		case server.IDPlayContainerContent:
+			state, a := r.VarInt()
+			size, b := r.VarInt()
+			t.Logf("received full state %d after %d", state, v.state)
+			if a != nil || b != nil || gotFull || state != (v.state+1)&32767 || size != 46 {
+				t.Fatalf("unexpected full menu state %d after %d, size %d", state, v.state, size)
+			}
+			for i := int32(0); i < size; i++ {
+				if got := readCrafterWireStack(t, r); got != slots[i] {
+					t.Fatalf("full menu slot %d is %v, want %v", i, got, slots[i])
+				}
+			}
+			if got := readCrafterWireStack(t, r); got != cursor || r.Remaining() != 0 {
+				t.Fatalf("full menu cursor is %v, want %v", got, cursor)
+			}
+			v.state, gotFull = state, true
+		case server.IDPlayContainerSlot:
+			t.Fatalf("unexpected standalone slot packet: %x", p.Data)
+		case server.IDPlayContainerProperty:
+			index, a := r.Short()
+			value, b := r.Short()
+			if a != nil || b != nil || !gotFull || int(index) != len(gotProps) || r.Remaining() != 0 {
+				t.Fatalf("unexpected crafter property %d=%d after %v", index, value, gotProps)
+			}
+			gotProps = append(gotProps, value)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := v.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		observe(p)
+		return gotFull
+	}); err != nil {
+		t.Fatalf("missing full crafter snapshot: %v", err)
+	}
+	for _, p := range capturePlayCommand(t, v.peer, "version", server.IDPlayContainerContent,
+		server.IDPlayContainerSlot, server.IDPlaySetCursorItem, server.IDPlayContainerProperty) {
+		observe(p)
+	}
+	if !gotFull || !slices.Equal(gotProps, props) {
+		t.Fatalf("full menu present=%t with properties %v, want one full menu and %v", gotFull, gotProps, props)
+	}
+}
+
 func (v *crafterMenuViewer) sendCursorPrediction(t *testing.T, slot int16, button byte, mode int32, prediction server.ItemStack, hasPatch bool, want []crafterCursorEvent, predictions ...crafterCursorEvent) {
 	t.Helper()
 	var click protocol.Buffer

@@ -337,6 +337,9 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 		_ = s.sendContainerContent(sess)
 	} else {
 		s.sendClickWindowContent(sess, window)
+		if window.crafterPreview != nil {
+			s.sendCrafterProperties(sess, window)
+		}
 	}
 }
 

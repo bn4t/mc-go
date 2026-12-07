@@ -659,27 +659,23 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 		s.sendContainerProperty(sess, id, 0, 0)
 	}
 	if c.spec.crafter {
-		// sendAllDataToRemote on open: properties 0-8 are the slot
-		// enables (1=SLOT_ENABLED, 0=SLOT_DISABLED), 9 is the
-		// TRIGGERED latch (CrafterBlockEntity.DATA_TRIGGERED).
-		w.dim.containers.mu.Lock()
-		dis := c.disabled
-		trg := c.triggered
-		w.dim.containers.mu.Unlock()
-		for i := 0; i < 9; i++ {
-			// SLOT_DISABLED=1, SLOT_ENABLED=0 — measured on the wire.
-			v := int32(0)
-			if dis&(1<<uint(i)) != 0 {
-				v = 1
-			}
-			s.sendContainerProperty(sess, id, int16(i), v)
-		}
-		tv := int32(0)
-		if trg {
-			tv = 1
-		}
-		s.sendContainerProperty(sess, id, 9, tv)
+		s.sendCrafterProperties(sess, w)
 	}
+}
+
+func (s *Server) sendCrafterProperties(sess *Session, w *openWindow) {
+	w.dim.containers.mu.Lock()
+	disabled, triggered := w.container.disabled, w.container.triggered
+	w.dim.containers.mu.Unlock()
+	// Properties 0–8 carry the disabled flags and property 9 carries the trigger latch.
+	for i := 0; i < 9; i++ {
+		s.sendContainerProperty(sess, w.id, int16(i), int32((disabled>>uint(i))&1))
+	}
+	value := int32(0)
+	if triggered {
+		value = 1
+	}
+	s.sendContainerProperty(sess, w.id, 9, value)
 }
 
 // sendContainerMenuContent syncs a whole generic container menu.
