@@ -20,6 +20,9 @@ func (sess *Session) invalidateLivePreparationOwned() {
 	sess.liveGeneration++
 	sess.liveTargetSet = false
 	if job := sess.livePreparation; job != nil {
+		sess.sentMu.Lock()
+		job.streamJoin = false
+		sess.sentMu.Unlock()
 		job.desired = livePreparationTarget{}
 	}
 }
@@ -37,8 +40,9 @@ func (sess *Session) cancelLivePreparationOwned() {
 
 // stageLiveWindowOwned never releases ownership inside a movement, teleport or
 // respawn transaction. Only its latest scalar target is retained while an old
-// plan runs; no staged column enters queued/pending/sent until final publication.
-func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int) error {
+// plan runs. An opening window can publish a prepared prefix while its target
+// stays current.
+func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int, streamJoin bool) error {
 	d := sess.dimension()
 	if s.ShuttingDown() || sess.gone() || sess.left || d == nil || radius < 1 || radius > maxJoinPreparationRadius {
 		sess.closeQueue()
@@ -57,6 +61,11 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int) error {
 	}
 	desired := livePreparationTarget{joinPreparationTarget: target, generation: sess.liveGeneration}
 	if job := sess.livePreparation; job != nil {
+		if job.desired != desired {
+			sess.sentMu.Lock()
+			job.streamJoin = false
+			sess.sentMu.Unlock()
+		}
 		job.desired = desired
 		return nil
 	}
@@ -72,7 +81,7 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int) error {
 		sess.closeQueue()
 		return fmt.Errorf("chunk preparation resource limit")
 	}
-	job.live, job.desired = true, desired
+	job.live, job.desired, job.streamJoin = true, desired, streamJoin
 	sess.sentMu.Lock()
 	sess.livePreparation = job
 	sess.sentMu.Unlock()
@@ -86,7 +95,7 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int) error {
 	return nil
 }
 
-func buildLivePreparationPlan(sess *Session, target joinPreparationTarget) joinPreparationPlan {
+func buildLivePreparationPlan(sess *Session, target joinPreparationTarget, streamJoin bool) joinPreparationPlan {
 	plan := joinPreparationPlan{target: target}
 	limit := target.radius + 1
 	width := limit*2 + 1
@@ -109,6 +118,9 @@ func buildLivePreparationPlan(sess *Session, target joinPreparationTarget) joinP
 	lightWidth := lightLimit*2 + 1
 	seen := make([]bool, lightWidth*lightWidth)
 	plan.light = make([][2]int, 0, len(seen))
+	if streamJoin {
+		plan.lightEnds = make([]int, 0, len(plan.facts))
+	}
 	for _, key := range plan.facts {
 		for dx := -2; dx <= 2; dx++ {
 			for dz := -2; dz <= 2; dz++ {
@@ -119,6 +131,9 @@ func buildLivePreparationPlan(sess *Session, target joinPreparationTarget) joinP
 					plan.light = append(plan.light, column)
 				}
 			}
+		}
+		if streamJoin {
+			plan.lightEnds = append(plan.lightEnds, len(plan.light))
 		}
 	}
 	return plan
@@ -154,9 +169,9 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 		// Release obsolete arrays before allocating their replacement. The job
 		// keeps its existing global reservation across arbitrarily many moves.
 		job.plan = joinPreparationPlan{}
-		job.plan = buildLivePreparationPlan(sess, job.desired.joinPreparationTarget)
+		job.plan = buildLivePreparationPlan(sess, job.desired.joinPreparationTarget, job.streamJoin)
 		job.planGeneration = job.desired.generation
-		job.factIndex, job.lightIndex = 0, 0
+		job.factIndex, job.lightIndex, job.published = 0, 0, 0
 	}
 	d := job.desired.dimension
 	for range maxJoinPreparationSkips {
@@ -168,6 +183,20 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 			}
 			s.warmSectionFlags(d, key[0], key[1])
 			return joinPreparationFacts, false, nil
+		}
+		// Keep the original terrain and lighting order. An opening column can
+		// enter the normal paced queue once its entire lighting halo is ready.
+		if job.published < len(job.plan.lightEnds) && job.lightIndex >= job.plan.lightEnds[job.published] {
+			key := job.plan.facts[job.published]
+			if !s.joinColumnFactsWarmOwned(d, key) {
+				s.warmSectionFlags(d, key[0], key[1])
+				return joinPreparationFacts, false, nil
+			}
+			sess.sentMu.Lock()
+			sess.queuePreparedColumnsLocked(job.plan.facts[job.published : job.published+1])
+			sess.sentMu.Unlock()
+			job.published++
+			continue
 		}
 		if job.lightIndex < len(job.plan.light) {
 			key := job.plan.light[job.lightIndex]
@@ -185,7 +214,8 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 		}
 		// Under the same owner turn as publication, catch any section flags
 		// invalidated by edits while the plan yielded on other columns.
-		for _, key := range job.plan.facts {
+		pending := job.plan.facts[job.published:]
+		for _, key := range pending {
 			if !s.joinColumnFactsWarmOwned(d, key) {
 				s.warmSectionFlags(d, key[0], key[1])
 				return joinPreparationFacts, false, nil
@@ -195,7 +225,7 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 		sess.sentMu.Lock()
 		sess.livePreparation = nil
 		sess.sentMu.Unlock()
-		err := s.finishWindowOwned(sess, target.cx, target.cz, target.radius, job.plan.facts)
+		err := s.finishWindowOwned(sess, target.cx, target.cz, target.radius, pending)
 		if err != nil {
 			sess.closeQueue()
 		}

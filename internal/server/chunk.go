@@ -566,7 +566,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 	sess.chunkPumpMu.Lock()
 	defer sess.chunkPumpMu.Unlock()
 	sess.sentMu.Lock()
-	if sess.livePreparation != nil {
+	if sess.livePreparation != nil && !sess.livePreparation.streamJoin {
 		sess.sentMu.Unlock()
 		return nil
 	}
@@ -779,7 +779,7 @@ func (s *Server) sendJoinWindow(sess *Session, ccx, ccz int) error {
 	if err := s.finishWindowOwned(sess, ccx, ccz, radius, opening); err != nil {
 		return err
 	}
-	return s.stageLiveWindowOwned(sess, ccx, ccz, radius)
+	return s.stageLiveWindowOwned(sess, ccx, ccz, radius, true)
 }
 
 // sendWindow takes on every column in the effective view window around
@@ -793,7 +793,7 @@ func (s *Server) sendJoinWindow(sess *Session, ccx, ccz int) error {
 func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 	radius := sess.viewRadius(s.currentViewDistance())
 	if sess.spawned.Load() {
-		return s.stageLiveWindowOwned(sess, ccx, ccz, radius)
+		return s.stageLiveWindowOwned(sess, ccx, ccz, radius, false)
 	}
 	var fresh [][2]int
 	sess.sentMu.Lock()
@@ -859,13 +859,7 @@ func (s *Server) prepareWindowColumnsOwned(d *dimension, columns, lightColumns [
 func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh [][2]int) error {
 	var forgot [][2]int
 	sess.sentMu.Lock()
-	if sess.queued == nil {
-		sess.queued = make(map[[2]int]bool)
-	}
-	for _, key := range fresh {
-		sess.queued[key] = true
-	}
-	sess.pending = append(sess.pending, fresh...)
+	sess.queuePreparedColumnsLocked(fresh)
 	for k := range sess.queued {
 		dx, dz := k[0]-ccx, k[1]-ccz
 		if chunkInWindow(radius, dx, dz) {
@@ -889,6 +883,16 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 		}
 	}
 	return s.pumpChunks(sess)
+}
+
+func (sess *Session) queuePreparedColumnsLocked(fresh [][2]int) {
+	if sess.queued == nil {
+		sess.queued = make(map[[2]int]bool)
+	}
+	for _, key := range fresh {
+		sess.queued[key] = true
+	}
+	sess.pending = append(sess.pending, fresh...)
 }
 
 // unpairChunk drops pairings for entities standing in a column that

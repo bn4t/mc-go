@@ -32,6 +32,7 @@ type joinPreparationTarget struct {
 type joinPreparationPlan struct {
 	target       joinPreparationTarget
 	facts, light [][2]int
+	lightEnds    []int
 }
 
 func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarget, bool) {
@@ -125,8 +126,10 @@ type joinPreparationJob struct {
 	session                      *Session
 	plan                         joinPreparationPlan
 	live                         bool
+	streamJoin                   bool                  // changes under sentMu on the simulation owner
 	desired                      livePreparationTarget // simulation owner
 	planGeneration               uint64                // simulation owner
+	published                    int                   // simulation owner, indexes plan.facts
 	factIndex, lightIndex        int                   // one scheduler, or direct owned test steps
 	canceled                     atomic.Bool
 	done                         chan struct{}

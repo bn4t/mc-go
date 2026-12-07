@@ -71,6 +71,58 @@ func livePrepRequest(t *testing.T, s *Server, sess *Session, cx, cz int) *joinPr
 	return job
 }
 
+func TestOpeningWindowStreamsPreparedPrefix(t *testing.T) {
+	s := joinPrepTestServer(t, func(world.Pos) world.Block { return world.Air })
+	sess := livePrepSession(t, s, "OpeningPrefix")
+	center := [2]int{20, 20}
+	s.simulationAction(func() {
+		d := sess.dimension()
+		target := joinPreparationTarget{dimension: d, cx: center[0], cz: center[1], radius: 2,
+			skylight: true, incarnation: sess.ID()}
+		sess.liveGeneration, sess.liveTarget, sess.liveTargetSet = 1, target, true
+		job := &joinPreparationJob{session: sess, streamJoin: true,
+			desired: livePreparationTarget{joinPreparationTarget: target, generation: 1}}
+		sess.sentMu.Lock()
+		sess.livePreparation = job
+		sess.sentMu.Unlock()
+		for attempt := 0; len(sess.pending) == 0 && attempt < 200; attempt++ {
+			if _, done, err := s.stepLivePreparationOwned(job); done || err != nil {
+				t.Fatalf("preparation completed before a prefix was available: %v", err)
+			}
+		}
+		if len(sess.pending) != 1 || sess.pending[0] != center || job.lightIndex >= len(job.plan.light) {
+			t.Fatalf("pending=%v lighting cursor=%d/%d, want only the nearest column ready",
+				sess.pending, job.lightIndex, len(job.plan.light))
+		}
+		for dx := -2; dx <= 2; dx++ {
+			for dz := -2; dz <= 2; dz++ {
+				if !d.skyGen[[2]int{center[0] + dx, center[1] + dz}] {
+					t.Fatalf("published column still has a cold lighting neighbor at (%d,%d)", dx, dz)
+				}
+			}
+		}
+		s.chunkTickStep()
+		if len(sess.sent) != 0 || len(sess.sendCh) != 0 {
+			t.Fatal("prepared prefix spent unacknowledged chunk credit")
+		}
+		var ack protocol.Buffer
+		ack.Float(1)
+		s.handleChunkBatchReceived(sess, protocol.Packet{Data: ack.Bytes()})
+		s.chunkTickStep()
+		if !sess.sent[center] || sess.livePreparation != job || len(sess.pending) != 0 {
+			t.Fatal("funded prefix did not stream with the remainder still preparing")
+		}
+		if err := s.sendWindow(sess, 25, 20); err != nil {
+			t.Fatal(err)
+		}
+		if job.streamJoin || sess.livePreparation != job {
+			t.Fatal("retarget did not retain the job and close its opening stream")
+		}
+		sess.cancelLivePreparationOwned()
+	})
+	assertPumpBatch(t, readPumpQueue(t, sess), 1)
+}
+
 func TestLiveWindowPreparationFrozenHandoffPreservesEditAndPacing(t *testing.T) {
 	g := newLivePrepGate(t)
 	s := joinPrepTestServer(t, g.block)
