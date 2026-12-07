@@ -149,23 +149,40 @@ func bedFacingOpposite(facing string) string {
 	return facing
 }
 
-// setBedOccupied flips the occupied property on the HEAD half only —
-// vanilla's LivingEntity.startSleeping / the stopSleeping lambda each
-// do a single setBlock at the sleeping position (the head); the foot
-// half keeps its flag untouched. The change rides the tick-end
-// section-blocks-update flush like every other block write.
-func (s *Server) setBedOccupied(d *dimension, head world.Pos, occupied bool) {
+// setBedOccupied updates one bed half and queues its block update.
+func (s *Server) setBedOccupied(d *dimension, pos world.Pos, occupied bool) {
 	val := "false"
 	if occupied {
 		val = "true"
 	}
-	b := d.w.GetBlock(head)
+	b := d.w.GetBlock(pos)
 	nb, ok := world.WithProperty(b, "occupied", val)
 	if !ok || nb == b {
 		return
 	}
-	d.w.SetBlock(head, nb)
-	s.broadcastBlockState(d, head, nb)
+	d.w.SetBlock(pos, nb)
+	s.broadcastBlockState(d, pos, nb)
+}
+
+// releaseSavedBed clears the occupied bed for a player joining awake from a
+// sleeping save. The saved pose is the arrival pose, so there is no stand-up.
+func (s *Server) releaseSavedBed(d *dimension, head world.Pos) {
+	block := d.w.GetBlock(head)
+	part, _ := world.StateProperty(block, "part")
+	if !isBedBlock(block) || part != "head" {
+		return
+	}
+	s.setBedOccupied(d, head, false)
+	facing, _ := world.StateProperty(block, "facing")
+	foot := bedFacingRel(head, bedFacingOpposite(facing))
+	other := d.w.GetBlock(foot)
+	name, _ := world.StateOwner(block)
+	otherName, _ := world.StateOwner(other)
+	otherPart, _ := world.StateProperty(other, "part")
+	otherFacing, _ := world.StateProperty(other, "facing")
+	if otherName == name && otherPart == "foot" && otherFacing == facing {
+		s.setBedOccupied(d, foot, false)
+	}
 }
 
 // stopSleeping wakes one session. Vanilla's LivingEntity.stopSleeping
