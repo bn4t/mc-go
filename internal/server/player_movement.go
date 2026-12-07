@@ -251,6 +251,17 @@ func (s *Server) startPlayerTravelMotionOwned(sess *Session, e *Entity, includeS
 	return true
 }
 
+func (sess *Session) scheduleTeleportTravelMotion(x, y, z float64) {
+	if sess.gone() || sess.ver.Protocol != ProtocolVersion || sess.riding.Load() != 0 {
+		return
+	}
+	sess.supportMotionPending = supportMotionAfterTeleport
+	sess.teleportTravelPending = playerTeleportTravel{
+		position: [3]float64{x, y, z},
+		syncNext: sess.teleportNext.Load(),
+	}
+}
+
 func (s *Server) startTeleportTravelMotionWhenReadyOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, onGround := sess.Pos()
 	// Privileged teleports can exceed ordinary movement bounds.

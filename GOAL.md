@@ -414,7 +414,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether.
       `TestLiveAirTeleportMotionParity` pins grounded arrival and the
-      resumed fall after same-dimension teleports from established air travel.
+      resumed fall after same-dimension teleports and an Overworld-to-Nether
+      command transfer from established air travel.
       Observer head tracking pins a single yaw update and pitch-only silence
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
@@ -31642,3 +31643,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the typed `OnGround` and `Motion` owner receipts and exact position-sync payloads in the expanded `TestLiveAirTeleportMotionParity`. The fixture also verifies that the vertical gravity recurrence resumes after the relative-Y case. It compares owner state while the scripted client acknowledges packets without sending a movement report after the teleport.
 - Gliding, mounted arrivals, observer movement while the stock client carries velocity, and the ground flag on dimension changes remain open. The reference receipts and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/relative-teleport-motion.JLrkdH`.
 - Build, vet, the full default Go suite across 63 packages, the protocol wire inventory and all eight portable 776 scenarios passed. The official-server airborne-frame, entity-target, cross-dimension and teleport-acknowledgement regressions also passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — resume a fall after an Overworld-to-Nether command teleport (2026-12-07)
+
+- **Measured** an ordinary Survival player falling before an absolute command teleport to air in a loaded Nether column. Official Java 26.2 set the player grounded with zero vertical motion at arrival. Two player frames later, the player was airborne with vertical motion `-0.1552320045166016`. Mc-go at `d2b86ef0` left the player airborne with zero vertical motion at both samples.
+- **Implemented** applying the command's grounded arrival during the dimension transfer and scheduling the existing teleport air-motion startup after preparing the destination window.
+- **Pinned** destination Respawn followed by the exact absolute position sync, typed owner ground and motion at arrival, the elapsed-frame recurrence and a final destination-dimension query in `TestLiveAirTeleportMotionParity`. The actor acknowledges position sync and chunk packets and sends Player Loaded. It supplies no new movement report after the transfer.
+- Falling arrivals in the reverse direction or the End, gliding and mounted command transfers, and observer updates during a stock-client flight remain open. Reproduction instructions, the baseline and candidate logs and the source patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-air-teleport.i2l85d`.
+- Build, vet, the Go suite across 63 packages, five related vanilla comparisons, the wire inventory and all eight portable protocol 776 scenarios passed. The suite retained the completed core packages and reran the outstanding packages with the vanilla opt-in unset. The inventory remains at 150 checked and 106 partial entries.

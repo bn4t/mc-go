@@ -14,17 +14,18 @@ import (
 )
 
 // TestLiveAirTeleportMotionParity verifies that the player frames start
-// ordinary air travel after a same-dimension teleport into a clear column.
+// ordinary air travel after command teleports into clear columns.
 func TestLiveAirTeleportMotionParity(t *testing.T) {
-	const operator = "AirTeleportSetup"
+	const operator, loaderName = "AirTeleportSetup", "AirNetherLoader"
 	targets := requireBlackboxFiles(t,
 		map[string]string{"view-distance": "2", "simulation-distance": "2", "gamemode": "survival", "command-spam-threshold-seconds": "0"},
-		map[string]string{"ops.json": opsJSONFor(operator, stationaryPlayer)},
+		map[string]string{"ops.json": opsJSONFor(operator, stationaryPlayer, loaderName)},
 		func(s *server.Server) {
 			s.ViewDistance, s.SimulationDistance = 2, 2
 			s.GameMode, s.OpsRequired = server.GameModeSurvival, true
 			s.SetOpLevel(operator, 4)
 			s.SetOpLevel(stationaryPlayer, 4)
+			s.SetOpLevel(loaderName, 4)
 		})
 	defer targets.cleanup()
 
@@ -49,6 +50,9 @@ func TestLiveAirTeleportMotionParity(t *testing.T) {
 			movingBorderReply(t, d.command("execute if block 4 161 4 minecraft:stone"), "commands.execute.conditional.pass")
 			movingBorderReply(t, d.command("scoreboard objectives add "+stationaryTime+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+stationaryTime), "commands.scoreboard.objectives.display.set")
+			loader := compactSaveOpen(t, ctx, endpoint.addr, 776, loaderName)
+			defer loader.Close()
+			prepareAirTeleportNether(t, ctx, loader)
 			movingBorderReply(t, d.command("tick freeze"), "commands.tick.status.frozen")
 			age := d.age()
 
@@ -123,10 +127,88 @@ func TestLiveAirTeleportMotionParity(t *testing.T) {
 			}
 			movingBorderReply(t, d.command("tick rate 1"), "commands.tick.rate.success")
 			checkAirborneCommandTeleportReset(&owner, arrival)
+			checkCrossDimensionAirTeleportMotion(&owner, &d)
 			d.expectAge(age)
 			t.Logf("world age %d, last confirm-only sample=%+v, last sample after one airborne report=%+v", age, quiet, reported)
 		})
 	}
+}
+
+func prepareAirTeleportNether(t *testing.T, ctx context.Context, loader *conformance.PlayClient) {
+	t.Helper()
+	if err := loader.Command("execute in minecraft:the_nether run tp @s 4.5 168 4.5 0 0"); err != nil {
+		t.Fatal(err)
+	}
+	sawRespawn, sawCenter := false, false
+	readyCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	if _, err := loader.WaitPacket(readyCtx, func(packet conformance.Packet) bool {
+		switch packet.ID {
+		case server.IDPlayRespawn:
+			sawRespawn = decodeRespawnBlackbox(t, "Nether loader", packet.Data).dim == "minecraft:the_nether"
+		case server.IDPlayChunkData:
+			if sawRespawn {
+				r := protocol.NewPacketReader(packet.Data)
+				x, xErr := r.Int()
+				z, zErr := r.Int()
+				if xErr != nil || zErr != nil {
+					t.Fatal("malformed Nether loader column")
+				}
+				sawCenter = sawCenter || x == 0 && z == 0
+			}
+		case server.IDPlayChunkBatchDone:
+			return sawCenter
+		}
+		return false
+	}); err != nil {
+		t.Fatalf("Nether loader opening column: %v", err)
+	}
+	if err := loader.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkCrossDimensionAirTeleportMotion(owner *airborneFrameObserver, admin *movingBorderDriver) {
+	t := owner.t
+	t.Helper()
+	const nether = "minecraft:the_nether"
+	command := "execute in " + nether + " if block 4 167 4 minecraft:air if block 4 168 4 minecraft:air"
+	movingBorderReply(t, admin.command(command), "commands.execute.conditional.pass")
+	owner.waitFrame(owner.tracked.frame + 3)
+	before := owner.query("before cross-dimension teleport")
+	if before.ground || before.motion[1] >= 0 {
+		t.Fatalf("cross-dimension control needs falling motion: %+v", before)
+	}
+	if err := owner.client.Command("execute in " + nether + " run tp @s 4.5 168 4.5 0 0"); err != nil {
+		t.Fatal(err)
+	}
+	arrival := [3]float64{4.5, 168, 4.5}
+	sawRespawn := false
+	owner.wait("Nether Respawn and arrival sync", func(packet conformance.Packet) bool {
+		switch packet.ID {
+		case server.IDPlayRespawn:
+			respawn := decodeRespawnBlackbox(t, "airborne command Nether arrival", packet.Data)
+			if sawRespawn || respawn.dim != nether {
+				t.Fatalf("unexpected cross-dimension Respawn %+v", respawn)
+			}
+			sawRespawn = true
+		case server.IDPlaySyncPos:
+			if got := decodeEndCreditsPose(t, packet.Data); !sawRespawn || got != (endCreditsPose{pos: arrival}) {
+				t.Fatalf("cross-dimension sync %+v after Respawn=%t, want absolute %v", got, sawRespawn, arrival)
+			}
+			return true
+		}
+		return false
+	})
+	after := checkTeleportMotionReset(owner, "cross-dimension arrival", arrival)
+	if err := owner.client.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+	owner.waitFrame(after.frame + 2)
+	next := owner.query("cross-dimension arrival after player frames")
+	checkLiveAirTeleportOwner(t, "cross-dimension arrival after player frames", next, arrival)
+	checkAirborneFrameRecurrence(t, after, next)
+	owner.command("execute if dimension "+nether, "commands.execute.conditional.pass")
 }
 
 func checkAirborneCommandTeleportReset(owner *airborneFrameObserver, from [3]float64) {

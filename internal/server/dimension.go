@@ -351,14 +351,14 @@ func (s *Server) changeDimensionFacing(sess *Session, dst *dimension, x, y, z fl
 	if relative {
 		flags = syncRelRotDelta
 	}
-	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0)
+	s.changeDimensionSync(sess, dst, x, y, z, yaw, pitch, flags, turn, 0, false)
 }
 
 // changeDimensionSync is the dimension change with the arrival sync's
 // Relative flags spelled out: syncYaw/syncPitch are what the packet
 // carries (deltas for the relative axes), yaw/pitch the server-side
 // result.
-func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32) {
+func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, flags int32, syncYaw, syncPitch float32, groundedArrival bool) {
 	old := sess.dimension()
 	if old == dst {
 		s.teleportWithin(sess, x, y, z)
@@ -367,7 +367,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	// Travel keeps attributes, metadata and the active player cooldown.
 	// Portal callers set that cooldown before starting the transfer.
 	sess.changingDimension = true
-	s.moveToDimension(sess, dst, x, y, z, yaw, pitch, false, func() {
+	windowErr := s.moveToDimension(sess, dst, x, y, z, yaw, pitch, groundedArrival, false, func() {
 		s.fireChangedDimension(sess, old.name, dst.name)
 		_ = s.sendRespawn(sess, dst, int32(sess.portalCooldownTicks), 3)
 		if flags != 0 {
@@ -380,17 +380,20 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		}
 		_ = s.sendHealth(sess)
 	})
+	if windowErr == nil && groundedArrival {
+		sess.scheduleTeleportTravelMotion(x, y, z)
+	}
 }
 
 // moveToDimension updates ownership and tracking, synchronizes arrival, then
 // streams the destination window. Death returns can introduce the new body
 // to destination trackers immediately while pairing its view on movement.
-func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, deferDestinationPairs bool, sendArrival func()) {
+func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, groundedArrival, deferDestinationPairs bool, sendArrival func()) error {
 	old := sess.dimension()
 	eid := sess.entityID.Load()
 	from := old.name
 	sess.setDimension(dst)
-	sess.setPos(x, y, z, yaw, pitch, false)
+	sess.setPos(x, y, z, yaw, pitch, groundedArrival)
 	s.entities.Update(eid, x, y, z, yaw, pitch, false)
 	s.entities.SetDimension(eid, dst.name)
 	// Old-dimension residents drop the traveler; the client's own
@@ -413,7 +416,7 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	sess.sentMu.Unlock()
 	scx, scz := int(math.Floor(x))>>4, int(math.Floor(z))>>4
 	s.sendCenterChunk(sess, scx, scz)
-	_ = s.sendWindow(sess, scx, scz)
+	windowErr := s.sendWindow(sess, scx, scz)
 
 	// Entities parked here wake: a traveler's presence tickets the
 	// dimension's chunks, activating anything addDuringTeleport or a
@@ -430,6 +433,7 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawnIn(dst.name, sess, e)
 	}
+	return windowErr
 }
 
 // dimHasLiveSession reports whether any non-spectator play session

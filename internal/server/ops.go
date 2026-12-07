@@ -609,6 +609,8 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		if relMask&relXRot != 0 {
 			syncPose.Pitch = anglesRelative[1]
 		}
+		// Ordinary command travel starts grounded, even in unsupported air.
+		groundedArrival := v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
 				// The command's cross-dimension mask keeps rotation and
@@ -617,16 +619,14 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 				if v.sess.ver.Protocol != ProtocolVersion {
 					flags = 0
 				}
-				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch)
+				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch, groundedArrival)
 				return
 			}
 		}
 		// Packet offsets use the recipient's pre-teleport pose. The command
 		// source may have different coordinates or angles under execute.
 		before := v.sess.position()
-		// A same-dimension command starts ordinary travel grounded, even
-		// when the destination has no support.
-		pose.OnGround = before.OnGround || v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
+		pose.OnGround = before.OnGround || groundedArrival
 		if relMask&relPosX != 0 {
 			syncPose.X -= before.X
 		}

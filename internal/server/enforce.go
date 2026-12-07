@@ -126,12 +126,8 @@ func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPo
 		cx, cz := chunkCenterAt(pose.X, pose.Z)
 		windowErr := s.sendWindow(sess, cx, cz)
 		s.sendCenterChunk(sess, cx, cz)
-		if windowErr == nil && !sess.gone() && sess.ver.Protocol == ProtocolVersion && sess.riding.Load() == 0 {
-			sess.supportMotionPending = supportMotionAfterTeleport
-			sess.teleportTravelPending = playerTeleportTravel{
-				position: [3]float64{pose.X, pose.Y, pose.Z},
-				syncNext: sess.teleportNext.Load(),
-			}
+		if windowErr == nil {
+			sess.scheduleTeleportTravelMotion(pose.X, pose.Y, pose.Z)
 		}
 	}
 	if s.bus != nil {
