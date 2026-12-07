@@ -1,11 +1,13 @@
 package server
 
 import (
+	"math"
 	"time"
 
 	"mc-go/api/player"
 	"mc-go/internal/event"
 	"mc-go/internal/plugin"
+	"mc-go/internal/world"
 )
 
 // PlayerTeleport is published on TopicPlayerTeleport for plugins (e.g.
@@ -115,6 +117,7 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 	// not leave the client floating over unloaded columns until its
 	// next movement packet arrives.
 	if sess := p.java; sess != nil {
+		s.flushTeleportDestinationChanges(sess, pose)
 		cx, cz := chunkCenterAt(pose.X, pose.Z)
 		windowErr := s.sendWindow(sess, cx, cz)
 		s.sendCenterChunk(sess, cx, cz)
@@ -130,6 +133,47 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 		s.bus.Publish(event.TopicPlayerTeleport, PlayerTeleport{ID: p.ID(), Name: p.profile().Name, X: pose.X, Y: pose.Y, Z: pose.Z})
 	}
 	return true
+}
+
+// The stock client can move out of an old solid cell between a position sync
+// and a delayed chunk-holder broadcast. Publish the pending destination batch
+// directly after the sync when it covers the player's arrival box or support.
+func (s *Server) flushTeleportDestinationChanges(sess *Session, pose player.Pose) {
+	if !s.ticking.Load() || sess.ver.Protocol != ProtocolVersion || sess.gone() ||
+		math.Abs(pose.X) > 30_000_000 || math.Abs(pose.Z) > 30_000_000 {
+		return
+	}
+	d := sess.dimension()
+	half, height := s.playerCollisionDims(&sess.playerRecord)
+	const epsilon = 1e-7
+	minY := max(d.minY, floor(pose.Y-epsilon))
+	maxY := min(d.minY+d.height-1, floor(pose.Y+height-epsilon))
+	var columns map[[2]int]bool
+	s.dirtyMu.Lock()
+	for x := floor(pose.X - half + epsilon); x <= floor(pose.X+half-epsilon); x++ {
+		for z := floor(pose.Z - half + epsilon); z <= floor(pose.Z+half-epsilon); z++ {
+			for y := minY; y <= maxY; y++ {
+				section, local := blockChangeSlot(d, world.Pos{X: x, Y: y, Z: z})
+				if s.dirtyBlocks[section][local] {
+					if columns == nil {
+						columns = make(map[[2]int]bool)
+					}
+					columns[[2]int{section.x, section.z}] = true
+					break
+				}
+			}
+		}
+	}
+	s.dirtyMu.Unlock()
+	for column := range columns {
+		if !sess.chunkSeen(column[0], column[1]) {
+			delete(columns, column)
+		}
+	}
+	if len(columns) != 0 {
+		s.emitLightUpdateFor(d, columns)
+		s.flushBlockChanges(d, columns)
+	}
 }
 
 // PlayerStateOf snapshots a live player's observable state for

@@ -1257,42 +1257,53 @@ func (s *Server) emitLightUpdate(d *dimension, pos world.Pos) {
 // the block updates, so this flushes just before blockChangesFlushStep.
 func (s *Server) lightChangesFlushStep() {
 	for _, d := range s.dims {
-		s.emitLightUpdateFor(d)
+		s.emitLightUpdateFor(d, nil)
 	}
 }
 
-// emitLightUpdateFor drains one dimension's marks into packets.
-func (s *Server) emitLightUpdateFor(d *dimension) {
+// emitLightUpdateFor drains the selected columns' marks into packets.
+// A nil selection drains the whole dimension.
+func (s *Server) emitLightUpdateFor(d *dimension, columns map[[2]int]bool) {
 	d.lightMu.Lock()
 	defer d.lightMu.Unlock()
 	if len(d.lightDirty) == 0 && len(d.skyDirty) == 0 {
 		return
 	}
-	dirty := d.lightDirty
-	d.lightDirty = nil
-	sdirty := d.skyDirty
-	d.skyDirty = nil
-	keys := map[[2]int]bool{}
-	for ck := range dirty {
-		keys[ck] = true
+	if columns == nil {
+		columns = map[[2]int]bool{}
+		for ck := range d.lightDirty {
+			columns[ck] = true
+		}
+		for ck := range d.skyDirty {
+			columns[ck] = true
+		}
 	}
-	for ck := range sdirty {
-		keys[ck] = true
-	}
-	for ck := range keys {
+	for ck := range columns {
+		skyDirty, blockDirty := d.skyDirty[ck], d.lightDirty[ck]
+		if len(skyDirty) == 0 && len(blockDirty) == 0 {
+			continue
+		}
+		delete(d.skyDirty, ck)
+		delete(d.lightDirty, ck)
 		sky := []int(nil)
 		if d.skylight {
-			for sec := range sdirty[ck] {
+			for sec := range skyDirty {
 				sky = append(sky, sec)
 			}
 			sort.Ints(sky)
 		}
-		blk := make([]int, 0, len(dirty[ck]))
-		for sec := range dirty[ck] {
+		blk := make([]int, 0, len(blockDirty))
+		for sec := range blockDirty {
 			blk = append(blk, sec)
 		}
 		sort.Ints(blk)
 		s.sendLightUpdate(d, ck[0], ck[1], sky, blk)
+	}
+	if len(d.skyDirty) == 0 {
+		d.skyDirty = nil
+	}
+	if len(d.lightDirty) == 0 {
+		d.lightDirty = nil
 	}
 }
 

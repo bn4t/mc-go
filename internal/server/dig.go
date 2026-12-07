@@ -100,10 +100,26 @@ func (s *Server) flushBlockStateAt(d *dimension, pos world.Pos) {
 // is read at flush, so multiple writes to one block within a tick
 // collapse to the final state — same as vanilla's ShortSet dedup.
 func (s *Server) blockChangesFlushStep() {
+	s.flushBlockChanges(nil, nil)
+}
+
+// flushBlockChanges publishes the selected chunk-holder batches. A nil
+// dimension drains all columns at the normal tick boundary.
+func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
 	changed := map[dirtyBEKey]bool{}
 	s.dirtyMu.Lock()
 	dirty := s.dirtyBlocks
-	s.dirtyBlocks = map[blockSectionKey]map[uint16]bool{}
+	if dim == nil {
+		s.dirtyBlocks = map[blockSectionKey]map[uint16]bool{}
+	} else {
+		dirty = map[blockSectionKey]map[uint16]bool{}
+		for key, set := range s.dirtyBlocks {
+			if key.dim == dim.name && columns[[2]int{key.x, key.z}] {
+				dirty[key] = set
+				delete(s.dirtyBlocks, key)
+			}
+		}
+	}
 	s.dirtyMu.Unlock()
 	for key, set := range dirty {
 		d := s.dims[key.dim]
@@ -145,8 +161,23 @@ func (s *Server) blockChangesFlushStep() {
 	// the command's chat reply, which already went out.
 	s.dirtyMu.Lock()
 	dirtyBEs, order := s.dirtyBEs, s.dirtyBEOrder
-	s.dirtyBEs = map[dirtyBEKey]bool{}
-	s.dirtyBEOrder = nil
+	if dim == nil {
+		s.dirtyBEs = map[dirtyBEKey]bool{}
+		s.dirtyBEOrder = nil
+	} else {
+		dirtyBEs, order = map[dirtyBEKey]bool{}, nil
+		keep := s.dirtyBEOrder[:0]
+		for _, key := range s.dirtyBEOrder {
+			if key.dim == dim.name && columns[[2]int{key.pos.X >> 4, key.pos.Z >> 4}] {
+				dirtyBEs[key] = s.dirtyBEs[key]
+				order = append(order, key)
+				delete(s.dirtyBEs, key)
+			} else {
+				keep = append(keep, key)
+			}
+		}
+		s.dirtyBEOrder = keep
+	}
 	s.dirtyMu.Unlock()
 	for _, key := range order {
 		if !dirtyBEs[key] || changed[key] {

@@ -64,10 +64,11 @@ verification entry below records the restored block and inventory witnesses.
 The `ec0c6da` run also witnessed the first Diamonds toast and its absence
 after reconnect, with the saved advancement still present.
 A generated seed-1 Overworld replay also verified Survival placement and a
-cold reconnect at a controlled save position against both servers. Normal-world
-placement pose and wider stock-client coverage remain open. The stock
-same-tick destination-clear control reproduces movement from a stale client
-collision cell before item use.
+cold reconnect at a controlled save position against both servers. Wider
+normal-world stock-client coverage remains open. The stock same-tick
+destination-clear control now preserves the pose on both endpoints when
+the client already tracks the destination. Cross-dimension teleports and
+other destination update schedules need their own stock-client evidence.
 
 ## Runtime verification
 
@@ -31587,3 +31588,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned a reproducer** with a known stone block at the destination feet. The stock client first received that stone state. One fixture function cleared the destination, set up the placement site and teleported the player. Both servers sent the position sync before the clearing block update. On mc-go the stock client emitted its first movement away from the target 57 ms after the position sync, while the destination cell was still stone on the wire. The clearing packet arrived 2.495 s after the sync. The official server sent the clearing packet 5 ms after the sync and the client held the target position.
 - The mc-go coordinates settled at `(164.69999998807907, 70, 164.30000001192093)` before the first placement request and remained there after placement. This matches the earlier saved displacement. The earlier capture lacked typed movement and clearing receipts. The same-tick capture ties the reproduced movement to stale collision data and leaves the server scheduling gap open.
 - The unchanged executable, four stock runs, fixture inputs, exact frame decoder and assertions are documented in `/workspace/mcgo-merge-master.2sgGgR/stock-placement-pose.ThkSMH/REPRODUCE.md`. The path includes evidence checksums and both endpoints' timing summaries. The source change for this slice is limited to the matrix and receipts.
+
+## Slice — deliver a tracked destination's changes with its teleport (2026-12-07)
+
+- **Measured** on the same normal seed-1 Survival fixture that the stock client moved from the commanded position when mc-go delayed the destination clearing update 2.495 seconds after the sync. The official server sent the clearing update 5 ms after the sync and held the commanded position.
+- **Implemented** flushing pending light, section and block-entity batches for already sent destination columns when a dirty block touches the arriving Java 26.2 player's collision box or its support. The position sync precedes those updates. Other columns continue on the normal tick schedule.
+- **Pinned** that order, the two exact states in the destination section batch and normal flushing of a separate dirty column in `TestTeleportFlushesSeenDestinationChanges`. In the stock replay the clearing update followed the sync by about 0.1 ms. The client issued no movement away from the destination, placed one gold block and held `(164.5, 70, 164.5)` before the click and through the final position query.
+- A new stock client and server process rejoined the saved world without further setup. The Play position sync and server query both showed `(164.5, 70, 164.5)`. Independent native readback before and after reconnect matched the placed block, one gold block, seven diamonds and the exact saved position.
+- The fixture, exact wire and position checks, original mismatch and official control, tested source snapshot and reproduction details are under `/workspace/mcgo-merge-master.2sgGgR/stock-teleport-flush.brqAhC`. The result covers this tracked same-dimension destination and leaves other teleport and terrain scheduling cases open.
+- Build, vet, the focused tests and the protocol inventory passed. The candidate passed all eight portable protocol 776 scenarios, the opaque-block light control, both endpoints' teleport acknowledgement, rotation and airborne cases, and the Go → official Java → Go generated-world native save handoff. The inventory still reports 150 checked and 106 partial entries.
+- The full default Go suite passed across 63 packages with JDK 25 and scratch storage on the memory-backed mount. The initial suite lacked the Java compiler required by the tree fixture, and an earlier opt-in run hit temporary-storage limits. The successful suite and differential logs are in the evidence directory.

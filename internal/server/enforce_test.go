@@ -7,6 +7,8 @@ import (
 
 	"mc-go/internal/event"
 	"mc-go/internal/plugin"
+	"mc-go/internal/protocol"
+	"mc-go/internal/world"
 )
 
 // enforceSession tracks a fake play-stage session without a network
@@ -97,6 +99,70 @@ func TestTeleportPlayer(t *testing.T) {
 	if s.TeleportPlayer("Nobody", 0, 65, 0) {
 		t.Fatal("teleport of unknown player succeeded")
 	}
+}
+
+func TestTeleportFlushesSeenDestinationChanges(t *testing.T) {
+	s := simulationTestServer(t)
+	sess, _ := enforceSession(t, s, "Warden")
+	d := sess.dimension()
+	sess.spawned.Store(true)
+	sess.queued = map[[2]int]bool{{0, 0}: true, {1, 0}: true}
+	sess.sent = map[[2]int]bool{{0, 0}: true, {1, 0}: true}
+	sess.liveTarget = joinPreparationTarget{dimension: d, radius: 1, incarnation: sess.ID()}
+	sess.liveTargetSet = true
+	s.ticking.Store(true)
+	defer s.ticking.Store(false)
+	s.simulationAction(func() {
+		feet := world.Pos{X: 2, Y: 70, Z: 2}
+		nearby := world.Pos{X: 3, Y: 70, Z: 2}
+		outer := world.Pos{X: 17, Y: 70, Z: 2}
+		d.w.SetBlock(feet, world.Air)
+		d.w.SetBlock(nearby, world.Stone)
+		d.w.SetBlock(outer, world.Dirt)
+		s.broadcastBlockState(d, feet, world.Air)
+		s.broadcastBlockState(d, nearby, world.Stone)
+		s.broadcastBlockState(d, outer, world.Dirt)
+		sec := (feet.Y - d.minY) >> 4
+		d.lightDirty = map[[2]int]map[int]bool{{0, 0}: {sec: true}, {1, 0}: {sec: true}}
+
+		if !s.teleportPlayerOwned("Warden", 2.5, 70, 2.5) {
+			t.Fatal("teleport failed")
+		}
+		ids := sess.ids()
+		packets := entityPackets(t, sess)
+		if len(packets) < 3 || packets[0].id != ids.PlaySyncPos ||
+			packets[1].id != ids.PlayUpdateLight || packets[2].id != ids.PlaySectionBlocksUpdate {
+			t.Fatalf("arrival packets = %+v", packets)
+		}
+		r := protocol.NewPacketReader(packets[2].data)
+		_, _ = r.Long()
+		count, err := r.VarInt()
+		if err != nil || count != 2 {
+			t.Fatalf("destination section count = %d, %v", count, err)
+		}
+		for _, change := range []struct {
+			pos   world.Pos
+			state world.Block
+		}{{feet, world.Air}, {nearby, world.Stone}} {
+			_, local := blockChangeSlot(d, change.pos)
+			value, err := r.VarLong()
+			if want := int64(change.state)<<12 | int64(local); err != nil || value != want {
+				t.Fatalf("section change %v = %d, %v, want %d", change.pos, value, err, want)
+			}
+		}
+
+		s.lightChangesFlushStep()
+		s.blockChangesFlushStep()
+		packets = entityPackets(t, sess)
+		if len(packets) != 2 || packets[0].id != ids.PlayUpdateLight || packets[1].id != ids.PlayBlockUpdateCB {
+			t.Fatalf("ordinary flush packets = %+v", packets)
+		}
+		r = protocol.NewPacketReader(packets[1].data)
+		x, y, z, err := r.Position()
+		if err != nil || (world.Pos{X: int(x), Y: int(y), Z: int(z)}) != outer {
+			t.Fatalf("ordinary flush position = (%d,%d,%d), %v", x, y, z, err)
+		}
+	})
 }
 
 func TestKickPlayer(t *testing.T) {
