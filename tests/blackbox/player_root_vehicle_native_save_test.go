@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,102 @@ import (
 )
 
 const nativeBoatRiderObserver = "BoatSaveWatcher"
+
+func TestNativeBoatRiderLogoutParity(t *testing.T) {
+	const name = "BoatLogoutRider"
+	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
+	jar := blackboxJar(t)
+	props := map[string]string{"gamemode": "survival", "view-distance": "2", "simulation-distance": "2", "generate-structures": "false"}
+	ops := map[string]string{"ops.json": opsJSONFor(name, nativeBoatRiderObserver)}
+	for _, endpoint := range []struct {
+		name string
+		boot func(*testing.T, string) (string, func())
+	}{
+		{"vanilla", func(t *testing.T, dir string) (string, func()) {
+			port, ok := freePort()
+			if !ok {
+				t.Skip("loopback unavailable")
+			}
+			addr, say, wait := vanillaConsole(t, jar, port, props, ops, dir)
+			var once sync.Once
+			return addr, func() {
+				once.Do(func() {
+					say("stop")
+					if code := wait(); code != 0 {
+						t.Fatalf("official server exited %d:\n%s", code, vanillaLogTailText(dir))
+					}
+				})
+			}
+		}},
+		{"mc-go", func(t *testing.T, dir string) (string, func()) {
+			_, addr, stop := nativeSavePublicServer(t, filepath.Join(dir, "world"))
+			return addr, stop
+		}},
+	} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 105*time.Second)
+			defer cancel()
+			dir := t.TempDir()
+			worldDir := filepath.Join(dir, "world")
+			addr, stop := endpoint.boot(t, dir)
+			defer stop()
+			watcher := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
+			defer watcher.Close()
+			rider := compactSaveOpen(t, ctx, addr, 776, name)
+			defer rider.Close()
+			movingBorderReply(t, capturePlayCommand(t, watcher, "tick freeze"), "commands.tick.status.frozen")
+			movingBorderReply(t, capturePlayCommand(t, watcher, "tp @s 4.5 -54 4.5 0 0"), "commands.teleport.success.location.single")
+			movingBorderReply(t, capturePlayCommand(t, rider, "tp @s 6.5 -54 4.5 0 0"), "commands.teleport.success.location.single")
+			boatPos := [3]float64{6.5, -54, 7.5}
+			boatID := summonTeleportBoat(t, ctx, watcher, boatPos)
+			boatUUID := boatCommandUUID(t, watcher, boat)
+			movingBorderReply(t, capturePlayCommand(t, watcher, "save-all flush"), "commands.save.success")
+			movingBorderReply(t, capturePlayCommand(t, rider, "ride @s mount "+boat), "commands.ride.mount.success")
+			waitTeleportPassengers(t, ctx, watcher, boatID, []int32{rider.EntityID}, nil)
+			if err := rider.Close(); err != nil {
+				t.Fatal(err)
+			}
+			leftCtx, leftCancel := context.WithTimeout(ctx, 8*time.Second)
+			defer leftCancel()
+			var removals []conformance.Packet
+			if _, err := watcher.WaitPacket(leftCtx, func(p conformance.Packet) bool {
+				if p.ID == server.IDPlayRemoveEntity {
+					removals = append(removals, p)
+				}
+				return p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "multiplayer.player.left"
+			}); err != nil {
+				t.Fatalf("rider departure: %v", err)
+			}
+			barrier := capturePlayCommand(t, watcher, "execute if dimension minecraft:overworld", server.IDPlayRemoveEntity)
+			movingBorderReply(t, barrier, "commands.execute.conditional.pass")
+			removals = append(removals, barrier...)
+			if _, ok := readPlayerSaveNBT(t, worldDir, name)["RootVehicle"].(map[string]any); !ok {
+				t.Fatal("disconnect did not write a RootVehicle compound")
+			}
+			packets := capturePlayCommand(t, watcher, "save-all flush", server.IDPlayRemoveEntity)
+			movingBorderReply(t, packets, "commands.save.success")
+			uuid := assertBoatRootVehicleSave(t, worldDir, name, "mounted logout", boatPos)
+			waitSourceBoatRemoval(t, ctx, watcher, boatID, append(removals, packets...))
+			movingBorderReply(t, capturePlayCommand(t, watcher, "execute unless entity "+boat),
+				"commands.execute.conditional.pass")
+			_ = watcher.Close()
+			stop()
+
+			addr, stopRestart := endpoint.boot(t, dir)
+			defer stopRestart()
+			rejoined := compactSaveOpen(t, ctx, addr, 776, name)
+			defer rejoined.Close()
+			checkColdBoatRiderState(t, rejoined, boatUUID)
+			if got := boatCommandUUID(t, rejoined, boat); got != boatUUID {
+				t.Fatalf("rejoined boat UUID %s, want %s", got, boatUUID)
+			}
+			stopRestart()
+			if got := assertBoatRootVehicleSave(t, worldDir, name, "mounted shutdown", boatPos); got != uuid {
+				t.Fatalf("shutdown changed boat UUID from %x to %x", uuid, got)
+			}
+		})
+	}
+}
 
 func TestNativeBoatRiderColdJoinParity(t *testing.T) {
 	const name = "NativeBoatRider"
@@ -128,6 +225,13 @@ func assertBoatRootVehicleSave(t *testing.T, dir, name, label string, pos [3]flo
 		position.Elem != nbt.TagDouble || !slices.Equal(position.Items, []any{pos[0], pos[1], pos[2]}) {
 		t.Fatalf("%s RootVehicle %+v", label, root)
 	}
+	if _, ok := entity["Passengers"]; ok {
+		t.Fatalf("%s wrote a passenger list inside the attached boat: %+v", label, entity["Passengers"])
+	}
+	riderPosition, _ := data["Pos"].(nbt.List)
+	if riderPosition.Elem != nbt.TagDouble || !slices.Equal(riderPosition.Items, []any{pos[0], pos[1] - 0.4125, pos[2]}) {
+		t.Fatalf("%s rider is not saved at the boat seat: %+v", label, riderPosition)
+	}
 	chunks, err := world.LoadEntityRegionChunks(world.DimensionDir(dir, "minecraft:overworld"))
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +252,14 @@ func assertBoatRootVehicleSave(t *testing.T, dir, name, label string, pos [3]flo
 }
 
 func checkColdBoatRider(t *testing.T, ctx context.Context, addr string, rider *conformance.PlayClient, uuid [16]byte, uuidText string) {
+	t.Helper()
+	checkColdBoatRiderState(t, rider, uuidText)
+	viewer := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
+	defer viewer.Close()
+	checkColdBoatPair(t, ctx, viewer, rider.EntityID, uuid)
+}
+
+func checkColdBoatRiderState(t *testing.T, rider *conformance.PlayClient, uuidText string) {
 	t.Helper()
 	var syncs []endCreditsPose
 	observe := func(p conformance.Packet) {
@@ -175,9 +287,6 @@ func checkColdBoatRider(t *testing.T, ctx context.Context, addr string, rider *c
 		"execute if dimension minecraft:overworld if entity @s[x=6.5,y=-54.4125,z=7.5,distance=..0.000001]"),
 		"commands.execute.conditional.pass_count")
 
-	viewer := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
-	defer viewer.Close()
-	checkColdBoatPair(t, ctx, viewer, rider.EntityID, uuid)
 }
 
 func checkColdBoatPair(t *testing.T, ctx context.Context, viewer *conformance.PlayClient, riderID int32, uuid [16]byte) {

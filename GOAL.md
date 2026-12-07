@@ -400,9 +400,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       clicks, validity, item-command slots and kill/attack cargo drops have measured
       pins. `TestNativeBoatRiderColdJoinParity` checks an oak boat with one
       player rider across an online vanilla save, mc-go cold join and
-      SaveWorld, then a vanilla cold join. Mounted logout, other rider trees,
-      spawner carts, other damage causes and complete vehicle runtime
-      behavior remain open.
+      SaveWorld, then a vanilla cold join. `TestNativeBoatRiderLogoutParity`
+      checks a single oak-boat rider through disconnect, world flush, cold
+      remount and mounted shutdown. Other rider trees, spawner carts, other
+      damage causes and complete vehicle runtime behavior remain open.
 
 ### Player
 - [~] Movement tracking, keep-alive, chat, tab list; raw player/vehicle numeric
@@ -31711,3 +31712,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** vanilla-to-mc-go-to-vanilla handoff in `TestNativeBoatRiderColdJoinParity`. Both completed saves have a matching player-file Attach and entity UUID, exact boat coordinates and no second region root. Each cold join checks the rider's two position syncs and live attachment. An independent viewer confirms the boat UUID and occupied passenger array.
 - Mounted logout and shutdown, multiple or nested passengers, other mount families, and unmodified-client rendering remain open. The baseline diagnostics, fixture and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/native-root-vehicle.Mvx9Dx`.
 - The complete native round trip, four related comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — preserve a native boat rider through logout and shutdown (2026-12-07)
+
+- **Measured** a player disconnecting while riding a stationary oak boat. Official Java 26.2 stored the mounted seat and `RootVehicle` in the player file and sent the observer a boat removal packet. A cold join restored both the boat and the attachment. Mc-go at `b3345ffd` dismounted the rider before saving and omitted the root.
+- **Implemented** capturing the admitted player's native mount before retiring a disconnected rider and removing the serialized boat from the live world. The native compound uses `Attach` for the player-to-boat relationship. Its nested boat has no player entry under `Passengers`.
+- **Pinned** the frame-level source removal and live boat absence, the logout player file before a full save, the seat and original boat identity after flush, and a cold remount followed by shutdown while still mounted in `TestNativeBoatRiderLogoutParity`. The online-save round trip remains covered by `TestNativeBoatRiderColdJoinParity`.
+- The restart scenario follows a completed world flush that retires any earlier unoccupied boat record. Shutdown without that flush, older Go snapshots with a player inside the boat compound, other mount shapes and unmodified-client rendering remain open. Baseline, candidate and reproduction artifacts are under `/workspace/mcgo-merge-master.2sgGgR/native-boat-logout.NsCd2z`.
+- The final logout and shutdown comparison passed both endpoints, along with five related save, teleport and reconfiguration regressions. Build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.

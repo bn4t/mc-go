@@ -706,7 +706,7 @@ func (s *Server) untrack(sess *Session) {
 	}
 	s.sessions.Delete(sess.id)
 	if sess.disconnectSnapshot == nil && sess.reconfiguration.Load() == nil {
-		s.releasePlayerWorldLinksOwned(sess)
+		s.releaseDisconnectWorldLinksOwned(sess)
 	}
 	name := sess.getName()
 	s.retirePlayerOwned(&sess.playerRecord, "Disconnected")
@@ -724,12 +724,26 @@ func (s *Server) releasePlayerWorldLinksOwned(sess *Session) {
 	s.wpDropAll(sess)
 	// Retire crafting, cursor, and open-menu inputs exactly once.
 	s.removePlayerMenus(sess)
-	// A disconnecting rider dismounts: remaining viewers get the
-	// vehicle's emptied passenger list (PlayerList.remove -> stopRiding).
-	s.dismount(sess)
 	// A player who leaves is no longer editing anything: measured on 26.2,
 	// the sign its editor was open on is free for the next player at once.
 	s.releaseSignEdits(sess)
+}
+
+func (s *Server) releaseDisconnectWorldLinksOwned(sess *Session) {
+	s.releasePlayerWorldLinksOwned(sess)
+	if boat := s.playerNativeBoat(sess); boat != nil && !sess.replacement && !sess.persistenceSuperseded {
+		// Save the seat and its root together before the logout removes the boat.
+		p := s.snapshotDisconnectedPlayerOwned(sess, sess.getName())
+		sess.disconnectSnapshot = &p
+		sess.riding.Store(0)
+		if player, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+			player.Riding = 0
+		}
+		s.entities.Remove(boat.ID)
+		s.broadcastEntityRemoveIn(boat.Dim, sess, []int32{boat.ID})
+		return
+	}
+	s.dismount(sess)
 }
 
 // snapshotDisconnectedPlayerOwned remembers the disconnected player's state

@@ -9,32 +9,49 @@ import (
 
 // nativeBoatRider identifies boats stored in the admitted rider's native file.
 func (s *Server) nativeBoatRider(boat *Entity) *Session {
-	if s.WorldDir == "" || boat.Dying || boat.Riding != 0 || len(boat.Passengers) != 1 {
-		return nil
-	}
-	kind, _ := EntityTypeName(boat.Type)
-	if !isBoatEntityName(kind) {
+	if len(boat.Passengers) != 1 {
 		return nil
 	}
 	rider := s.sessionForEntityID(boat.Passengers[0])
-	if rider == nil || !rider.admitted || !rider.active.Load() || rider.state.Load() != StatePlay ||
-		rider.riding.Load() != boat.ID || rider.dimName() != boat.Dim {
+	if !s.playerOwnsNativeBoat(rider, boat) {
 		return nil
 	}
 	return rider
 }
 
-func (s *Server) snapshotPlayerNativeBoat(sess *Session) map[string]any {
+func (s *Server) playerOwnsNativeBoat(rider *Session, boat *Entity) bool {
+	if rider == nil || s.WorldDir == "" || boat.Dying || boat.Riding != 0 ||
+		len(boat.Passengers) != 1 || boat.Passengers[0] != rider.entityID.Load() {
+		return false
+	}
+	kind, _ := EntityTypeName(boat.Type)
+	return isBoatEntityName(kind) && rider.admitted && rider.active.Load() && rider.state.Load() == StatePlay &&
+		rider.riding.Load() == boat.ID && rider.dimName() == boat.Dim
+}
+
+func (s *Server) playerNativeBoat(sess *Session) *Entity {
 	id := sess.riding.Load()
 	if id == 0 {
 		return nil
 	}
 	boat, ok := s.entities.GetPtr(id)
-	if !ok || s.nativeBoatRider(boat) != sess {
+	if !ok || !s.playerOwnsNativeBoat(sess, boat) {
+		return nil
+	}
+	return boat
+}
+
+func (s *Server) snapshotPlayerNativeBoat(sess *Session) map[string]any {
+	boat := s.playerNativeBoat(sess)
+	if boat == nil {
 		return nil
 	}
 	kind, _ := EntityTypeName(boat.Type)
-	entity := entitySaveMap(boat, s.clock.count, s.entities).m
+	root := *boat
+	// The player file's Attach identifies the rider relationship.
+	root.Passengers = nil
+	entity := entitySaveMap(&root, s.clock.count, s.entities).m
+	delete(entity, "Passengers")
 	entity["id"] = "minecraft:" + kind
 	return map[string]any{"Attach": uuidIntArray(boat.UUID), "Entity": entity}
 }

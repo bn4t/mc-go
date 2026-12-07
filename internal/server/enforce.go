@@ -19,11 +19,11 @@ type PlayerTeleport = event.PlayerTeleport
 func (s *Server) disconnectPlayOwned(sess *Session, reason component, retirementReason string) {
 	sess.disconnectPlayAfterWrite(reason)
 	admitted := sess.playerRecord.admitted
-	if admitted && sess.reconfiguration.Load() == nil {
-		s.releasePlayerWorldLinksOwned(sess)
+	if admitted && sess.disconnectSnapshot == nil && sess.reconfiguration.Load() == nil {
+		s.releaseDisconnectWorldLinksOwned(sess)
 	}
 	s.retirePlayerOwned(&sess.playerRecord, retirementReason)
-	if admitted {
+	if admitted && sess.disconnectSnapshot == nil {
 		snapshot := s.snapshotDisconnectedPlayerOwned(sess, sess.getName())
 		sess.disconnectSnapshot = &snapshot
 	}
