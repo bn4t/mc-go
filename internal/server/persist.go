@@ -551,7 +551,7 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 		sess.setDimension(d)
 		sess.setPos(p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround)
 		if pos := p.SleepingPos; len(pos) == 3 {
-			s.releaseSavedBed(d, world.Pos{X: int(pos[0]), Y: int(pos[1]), Z: int(pos[2])})
+			s.setBedOccupied(d, world.Pos{X: int(pos[0]), Y: int(pos[1]), Z: int(pos[2])}, false)
 		}
 		return true
 	}

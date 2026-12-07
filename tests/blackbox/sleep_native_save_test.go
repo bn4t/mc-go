@@ -23,6 +23,39 @@ func TestSleepingPlayerNativeSaveParity(t *testing.T) {
 		peer := compactSaveOpen(t, ctx, addr, 776, effectiveDriverName)
 		d := movingBorderDriver{t: t, ctx: ctx, client: peer}
 		captureSleepingPlayerSave(&d, world, save)
+		const occupiedBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=true]"
+		requireSleepingPlayerCondition(&d, occupiedBed, "live-rested-bed-occupied")
+
+		var wake protocol.Buffer
+		wake.VarInt(peer.EntityID)
+		wake.VarInt(0) // Leave bed.
+		wake.VarInt(0)
+		mixedSend(t, peer, server.IDPlayPlayerCommandSB, wake.Bytes())
+		const awakeBed = "unless data entity @s sleeping_pos if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=false] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=false]"
+		const awakeMarker = "live-player-left-bed"
+		start := d.age()
+		for {
+			for _, p := range d.command(`execute ` + awakeBed + ` run tellraw @s "` + awakeMarker + `"`) {
+				if compactSaveLiteralToken(p, awakeMarker) {
+					return
+				}
+			}
+			if d.age() >= start+20 {
+				for _, cmd := range []string{
+					"data get entity @s sleeping_pos",
+					`execute if block 10 -60 11 minecraft:red_bed[occupied=true] run tellraw @s "head-occupied"`,
+					`execute if block 10 -60 10 minecraft:red_bed[occupied=true] run tellraw @s "foot-occupied"`,
+				} {
+					for _, p := range d.command(cmd) {
+						if p.ID == server.IDPlaySystemChatCB {
+							t.Logf("%s: %s %q", cmd, chatKey(p.Data), p.Data)
+						}
+					}
+				}
+				t.Fatal("player did not leave a free bed")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 	})
 }
 
@@ -125,8 +158,7 @@ func TestColdSleepingPlayerNativeSaveParity(t *testing.T) {
 				s.SetOpLevel(effectiveSpyName, 4)
 				addr = endpoint
 			}
-			const occupiedBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=true]"
-			verifyColdSleepingPlayer(t, addr, world, occupiedBed)
+			verifyColdSleepingPlayer(t, addr, world)
 		})
 	}
 
@@ -147,17 +179,17 @@ func TestColdSleepingPlayerNativeSaveParity(t *testing.T) {
 		}()
 		addr, stop := startVanilla(t, dir)
 		defer stop()
-		const occupiedBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south]"
-		verifyColdSleepingPlayer(t, addr, world, occupiedBed)
+		verifyColdSleepingPlayer(t, addr, world)
 	})
 }
 
-func verifyColdSleepingPlayer(t *testing.T, addr, world, occupiedBed string) {
+func verifyColdSleepingPlayer(t *testing.T, addr, world string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	observer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveSpyName)
 	watch := movingBorderDriver{t: t, ctx: ctx, client: observer}
+	const occupiedBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=true]"
 	requireSleepingPlayerCondition(&watch, occupiedBed, "bed-occupied-before-cold-login")
 
 	peer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveDriverName)

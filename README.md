@@ -43,7 +43,8 @@ The two-player differential test verifies that one fully rested sleeper can
 advance to morning at 50% and remains in bed at 51%.
 A native save made during sleep includes the current sleep timer and the
 coordinates of the bed's head. A player joining from that save wakes at the
-saved pose and releases the intact bed.
+saved pose and releases the intact bed. Entering and leaving an intact bed
+updates both halves' occupied state.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading

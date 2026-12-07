@@ -35,13 +35,9 @@ func bedFacingRel(pos world.Pos, facing string) world.Pos {
 // BedBlock.useWithoutItem: a foot click redirects to the head and a
 // missing head consumes silently; an occupied head shows the
 // "bed.occupied" action bar. A usable Overworld bed records the spawn
-// before checking the sleep window. A successful sleep also triggers
-// the arm-swing animation
-// broadcast, entity metadata (pose SLEEPING + sleeping_pos head
-// position), the HEAD half's occupied flag flipped (a single setBlock,
-// riding the section-blocks-update flush), the sleeper's position
-// snapped onto the bed (LivingEntity.setPosToBed: center + 0.6875),
-// and slept_in_bed fires.
+// before checking the sleep window. On success the server broadcasts the
+// arm swing and sleeping pose, marks both bed halves occupied, snaps the
+// player to the head of the bed, and awards the sleep criterion.
 func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	d := sess.dimension()
 	cur := d.w.GetBlock(clicked)
@@ -149,30 +145,19 @@ func bedFacingOpposite(facing string) string {
 	return facing
 }
 
-// setBedOccupied updates one bed half and queues its block update.
-func (s *Server) setBedOccupied(d *dimension, pos world.Pos, occupied bool) {
-	val := "false"
-	if occupied {
-		val = "true"
-	}
-	b := d.w.GetBlock(pos)
-	nb, ok := world.WithProperty(b, "occupied", val)
-	if !ok || nb == b {
-		return
-	}
-	d.w.SetBlock(pos, nb)
-	s.broadcastBlockState(d, pos, nb)
-}
-
-// releaseSavedBed clears the occupied bed for a player joining awake from a
-// sleeping save. The saved pose is the arrival pose, so there is no stand-up.
-func (s *Server) releaseSavedBed(d *dimension, head world.Pos) {
+// setBedOccupied changes the head and its matching foot. The foot
+// sees the same occupancy as the head on a complete bed.
+func (s *Server) setBedOccupied(d *dimension, head world.Pos, occupied bool) {
 	block := d.w.GetBlock(head)
 	part, _ := world.StateProperty(block, "part")
 	if !isBedBlock(block) || part != "head" {
 		return
 	}
-	s.setBedOccupied(d, head, false)
+	value := "false"
+	if occupied {
+		value = "true"
+	}
+	s.setBedHalfOccupied(d, head, block, value)
 	facing, _ := world.StateProperty(block, "facing")
 	foot := bedFacingRel(head, bedFacingOpposite(facing))
 	other := d.w.GetBlock(foot)
@@ -181,13 +166,22 @@ func (s *Server) releaseSavedBed(d *dimension, head world.Pos) {
 	otherPart, _ := world.StateProperty(other, "part")
 	otherFacing, _ := world.StateProperty(other, "facing")
 	if otherName == name && otherPart == "foot" && otherFacing == facing {
-		s.setBedOccupied(d, foot, false)
+		s.setBedHalfOccupied(d, foot, other, value)
 	}
+}
+
+func (s *Server) setBedHalfOccupied(d *dimension, pos world.Pos, block world.Block, value string) {
+	next, ok := world.WithProperty(block, "occupied", value)
+	if !ok || next == block {
+		return
+	}
+	d.w.SetBlock(pos, next)
+	s.broadcastBlockState(d, pos, next)
 }
 
 // stopSleeping wakes one session. Vanilla's LivingEntity.stopSleeping
 // first runs the bed lambda — only when the head half is still a bed:
-// the head's occupied flag clears, findStandUpPosition picks a spot,
+// both halves become free, findStandUpPosition picks a spot,
 // and the sleeper's position snaps there with the yaw swung to face
 // the bed (xRot zeroed). Then pose returns to standing and
 // sleeping_pos clears — the meta broadcast carries both.
