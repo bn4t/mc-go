@@ -803,6 +803,9 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			}
 			break
 		}
+		if c.spec.crafter && !cur.Empty() && !c.menuMayPlace(int(slot), cur) {
+			break
+		}
 		s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
 		touched = append(touched, int(slot))
 	case 1:

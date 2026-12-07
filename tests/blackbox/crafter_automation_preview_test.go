@@ -246,6 +246,7 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 type crafterMenuViewer struct {
 	peer          *conformance.PlayClient
 	window, state int32
+	cursor        namedLootStack
 }
 
 type crafterSlotDelta struct {
@@ -327,13 +328,20 @@ func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *cr
 
 func (v *crafterMenuViewer) expectDeltas(t *testing.T, want []crafterSlotDelta) {
 	t.Helper()
+	v.expectState(t, want, namedLootStack{})
+}
+
+func (v *crafterMenuViewer) expectState(t *testing.T, want []crafterSlotDelta, cursor namedLootStack) {
+	t.Helper()
 	var got []crafterSlotDelta
 	observe := func(p conformance.Packet) {
 		if p.ID == server.IDPlaySetCursorItem {
 			r := protocol.NewPacketReader(p.Data)
-			if stack := readCrafterWireStack(t, r); stack.count != 0 || r.Remaining() != 0 {
-				t.Fatalf("%s unexpected cursor update in crafter: %x", v.peer.Username(), p.Data)
+			stack := readCrafterWireStack(t, r)
+			if stack != cursor || r.Remaining() != 0 {
+				t.Fatalf("%s crafter cursor update = %v, want %v: %x", v.peer.Username(), stack, cursor, p.Data)
 			}
+			v.cursor = stack
 			return
 		}
 		if p.ID != server.IDPlayContainerSlot && p.ID != server.IDPlayContainerContent {
@@ -356,12 +364,12 @@ func (v *crafterMenuViewer) expectDeltas(t *testing.T, want []crafterSlotDelta) 
 		v.state = state
 		got = append(got, crafterSlotDelta{index, stack})
 	}
-	if len(want) > 0 {
+	if len(want) > 0 || v.cursor != cursor {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		if _, err := v.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
 			observe(p)
-			return len(got) >= len(want)
+			return len(got) >= len(want) && v.cursor == cursor
 		}); err != nil {
 			t.Fatalf("%s crafter deltas %v, want %v: %v", v.peer.Username(), got, want, err)
 		}
@@ -369,7 +377,7 @@ func (v *crafterMenuViewer) expectDeltas(t *testing.T, want []crafterSlotDelta) 
 	for _, p := range capturePlayCommand(t, v.peer, "version", server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetCursorItem) {
 		observe(p)
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("%s crafter deltas %v, want %v", v.peer.Username(), got, want)
+	if !slices.Equal(got, want) || v.cursor != cursor {
+		t.Fatalf("%s crafter deltas %v and cursor %v, want %v and %v", v.peer.Username(), got, v.cursor, want, cursor)
 	}
 }
