@@ -1009,7 +1009,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 
 func restoreContainerName(d *dimension, pos world.Pos, value any) {
 	var name ItemStack
-	if value == nil || value == "" || !setItemCustomName(&name, value) {
+	if value == nil || !setItemCustomName(&name, value) {
 		delete(d.beNames, pos)
 		return
 	}

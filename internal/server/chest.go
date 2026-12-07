@@ -207,9 +207,9 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.VarInt(kind)
-	var customName any
-	if !combined {
-		customName = d.beNames[first]
+	customName := d.beNames[first]
+	if combined && customName == nil {
+		customName = d.beNames[second]
 	}
 	b.Raw(namedMenuTitle(title, customName))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
