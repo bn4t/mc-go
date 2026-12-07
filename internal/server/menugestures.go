@@ -250,7 +250,7 @@ func (s *Server) gestureRefresh(sess *Session, w *openWindow, changes *menuGestu
 	}
 }
 
-func (s *Server) gestureSync(sess *Session, w *openWindow, changes *menuGestureChanges, syncCursor bool) {
+func (s *Server) gestureSync(sess *Session, w *openWindow, changes *menuGestureChanges, prediction *containerClickPrediction) {
 	if w == nil {
 		s.refreshCraftResult(sess)
 		sess.invState.Add(1)
@@ -274,11 +274,7 @@ func (s *Server) gestureSync(sess *Session, w *openWindow, changes *menuGestureC
 	if w.crafterPreview != nil {
 		changes.slots = append(changes.slots, s.refreshCrafterPreview(w)...)
 	}
-	if syncCursor {
-		s.syncContainerMenuSlots(sess, w, changes.slots)
-	} else {
-		s.sendContainerMenuSlots(sess, w, changes.slots)
-	}
+	s.reconcileContainerClick(sess, w, changes.slots, prediction)
 	if w.container != nil {
 		switch {
 		case w.container.spec.brew:

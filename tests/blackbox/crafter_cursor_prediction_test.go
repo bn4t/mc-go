@@ -128,6 +128,33 @@ func TestCrafterCursorPredictionWireParity(t *testing.T) {
 				t.Log(step.name)
 				v.sendCursorPrediction(t, step.slot, 0, 0, step.carried, false, step.want, step.predictions...)
 			}
+			for _, step := range []struct {
+				name        string
+				slot        int16
+				button      byte
+				mode        int32
+				carried     server.ItemStack
+				predictions []crafterCursorEvent
+				want        []crafterCursorEvent
+			}{
+				{"pickup before slot-predicted drag", 36, 0, 0, quartz, []crafterCursorEvent{{36, empty}}, nil},
+				{"wrong drag-start slot and cursor", -999, 0, 5, empty, []crafterCursorEvent{{2, oneQuartz}}, []crafterCursorEvent{{2, empty}, {cursor, quartz}}},
+				{"wrong drag selection on disabled slot", 1, 1, 5, quartz, []crafterCursorEvent{{1, oneQuartz}}, []crafterCursorEvent{{1, empty}}},
+				{"correct slot prediction during drag selection", 2, 1, 5, quartz, []crafterCursorEvent{{2, empty}}, nil},
+				{"select second input", 6, 1, 5, quartz, nil, nil},
+				{"fully predicted drag completion", -999, 2, 5, oneQuartz, distributed, nil},
+				{"partial collect prediction with untouched slot", 36, 0, 6, oneQuartz, []crafterCursorEvent{{45, sticks}, {6, oneQuartz}, {2, empty}, {0, empty}}, []crafterCursorEvent{{0, planks}, {6, empty}, {cursor, quartz}}},
+				{"start second slot-predicted drag", -999, 0, 5, quartz, nil, nil},
+				{"select first input again", 2, 1, 5, quartz, nil, nil},
+				{"select second input again", 6, 1, 5, quartz, nil, nil},
+				{"partially predicted drag completion", -999, 2, 5, oneQuartz, []crafterCursorEvent{{45, sticks}, {6, oneQuartz}}, []crafterCursorEvent{{2, oneQuartz}, {45, empty}}},
+				{"fully predicted collect", 36, 0, 6, quartz, collected, nil},
+				{"false player-slot prediction on no-op collect", 36, 0, 6, quartz, []crafterCursorEvent{{37, empty}}, []crafterCursorEvent{{37, marked}}},
+				{"stow quartz after slot-predicted gestures", 36, 0, 0, empty, []crafterCursorEvent{{36, quartz}}, nil},
+			} {
+				t.Log(step.name)
+				v.sendCursorPrediction(t, step.slot, step.button, step.mode, step.carried, false, step.want, step.predictions...)
+			}
 		})
 	}
 }

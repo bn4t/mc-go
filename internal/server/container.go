@@ -736,6 +736,19 @@ type containerClickPrediction struct {
 	cursor hashedSlotPrediction
 }
 
+func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
+	var prediction containerClickPrediction
+	if sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil {
+		prediction.slots = make(map[int]hashedSlotPrediction)
+	}
+	if _, ok := sess.readChangedSlotPredictions(r, prediction.slots); !ok {
+		return containerClickPrediction{}, false
+	}
+	cursor, ok := sess.readHashedSlot(r)
+	prediction.cursor = cursor
+	return prediction, ok && r.Remaining() == 0
+}
+
 // handleContainerClick implements click modes 0 (pickup/place), 1
 // (quick move), 2 (hotbar swap), and 4 (throw) for a generic container
 // menu. Result slots are take-only; a click on one runs the menu's
@@ -1410,15 +1423,8 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	var predictedSlots map[int]hashedSlotPrediction
-	if sess.ver.Protocol == ProtocolVersion && w.crafterPreview != nil {
-		predictedSlots = make(map[int]hashedSlotPrediction)
-	}
-	if _, ok := sess.readChangedSlotPredictions(r, predictedSlots); !ok {
-		return
-	}
-	carried, ok := sess.readHashedSlot(r)
-	if !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readContainerClickPrediction(r, w)
+	if !ok {
 		return
 	}
 	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
@@ -1436,11 +1442,11 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		s.handleAnvilClick(sess, w, w.container, slot, button, mode)
 		return
 	}
-	var prediction *containerClickPrediction
-	if predictedSlots != nil || sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && !carried.present {
-		prediction = &containerClickPrediction{slots: predictedSlots, cursor: carried}
+	var applyPrediction *containerClickPrediction
+	if prediction.slots != nil || sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && !prediction.cursor.present {
+		applyPrediction = &prediction
 	}
-	s.handleContainerClick(sess, w, w.container, slot, button, mode, prediction)
+	s.handleContainerClick(sess, w, w.container, slot, button, mode, applyPrediction)
 }
 
 // openBlockMenu opens the menu a clicked block owns, reporting whether

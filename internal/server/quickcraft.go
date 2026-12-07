@@ -58,11 +58,8 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 	if win != current {
 		return true
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
-		return true
-	}
-	prediction, ok := sess.readHashedSlot(r)
-	if !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readContainerClickPrediction(r, w)
+	if !ok {
 		return true
 	}
 	if win == 0 {
@@ -79,10 +76,10 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 		*q = quickCraft{}
 		return true
 	}
-	reconcileCursor := sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil
-	if reconcileCursor {
-		// Each drag packet can predict the cursor, even when it only selects a slot.
-		defer s.reconcileContainerCursor(sess, &prediction)
+	var changes menuGestureChanges
+	if prediction.slots != nil {
+		// Drag start and slot selection can predict changes too.
+		defer s.gestureSync(sess, w, &changes, &prediction)
 	}
 	cur := sess.carriedBuffer()
 	if cur.Empty() {
@@ -106,7 +103,6 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 	if !q.active {
 		return true
 	}
-	var changes menuGestureChanges
 	get := func(sl int) ItemStack { return gestureSlotStack(sess, w, sl) }
 	put := func(sl int, it ItemStack) { s.gestureSetSlot(sess, w, sl, it, &changes) }
 	accepts := func(sl int) bool { return gestureSlotMayPlace(sess, w, sl, cur) }
@@ -178,6 +174,8 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 		cur.Count = remaining
 	}
 	s.setCarriedLocked(sess, cur)
-	s.gestureSync(sess, w, &changes, !reconcileCursor)
+	if prediction.slots == nil {
+		s.gestureSync(sess, w, &changes, nil)
+	}
 	return true
 }

@@ -44,11 +44,8 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	if !gestureMenuSupported(w) {
 		return false
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
-		return true
-	}
-	prediction, ok := sess.readHashedSlot(r)
-	if !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readContainerClickPrediction(r, w)
+	if !ok {
 		return true
 	}
 	size := slotCount
@@ -73,9 +70,9 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 	if !validSlot {
 		return true
 	}
-	reconcileCursor := sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil
-	if reconcileCursor {
-		defer s.reconcileContainerCursor(sess, &prediction)
+	var changes menuGestureChanges
+	if prediction.slots != nil {
+		defer s.gestureSync(sess, w, &changes, &prediction)
 	}
 	if staleChest {
 		if !chestMenuStillValid(sess, w) {
@@ -87,7 +84,6 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 		defer s.resyncChestCollect(sess, w)
 	}
 	get := func(sl int) ItemStack { return gestureSlotStack(sess, w, sl) }
-	var changes menuGestureChanges
 	cur := sess.carriedBuffer()
 	if cur.Empty() || !get(int(slot)).Empty() && gestureSlotMayPickup(sess, w, int(slot)) {
 		return true
@@ -114,8 +110,8 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet) bool {
 		return true
 	}
 	s.setCarriedLocked(sess, cur)
-	if !staleChest {
-		s.gestureSync(sess, w, &changes, !reconcileCursor)
+	if !staleChest && prediction.slots == nil {
+		s.gestureSync(sess, w, &changes, nil)
 	}
 	return true
 }
