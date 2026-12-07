@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,6 +23,23 @@ func TestSleepPercentageParity(t *testing.T) {
 		t.Run(target.name, func(t *testing.T) {
 			watcher := openChatTestPeer(t, target.addr, observer)
 			actor := openChatTestPeer(t, target.addr, sleeper)
+
+			// A setup command can see the bed before the clicking client
+			// has acknowledged its column.
+			var bedColumn bool
+			chunkReady := func(p conformance.Packet) bool {
+				if p.ID == server.IDPlayChunkData {
+					r := protocol.NewPacketReader(p.Data)
+					x, xErr := r.Int()
+					z, zErr := r.Int()
+					bedColumn = bedColumn || xErr == nil && zErr == nil && x == 0 && z == 0
+				}
+				return p.ID == server.IDPlayChunkBatchDone && bedColumn
+			}
+			if !slices.ContainsFunc(actor.InitialPackets(), chunkReady) {
+				mixedWait(t, actor, chunkReady)
+			}
+
 			command := func(cmd, receipt string) []any {
 				t.Helper()
 				return movingBorderReply(t, capturePlayCommand(t, watcher, cmd), receipt)
@@ -68,6 +86,9 @@ func TestSleepPercentageParity(t *testing.T) {
 			command("time set 13000", "commands.time.set.absolute")
 			movingBorderReply(t, capturePlayCommand(t, actor, "tp @s 10.5 -60 9.5"), "commands.teleport.success.location.single")
 			requireCondition("if entity @a[name="+sleeper+",x=10.5,y=-60,z=9.5,distance=..0.01,gamemode=!spectator] if entity @s[gamemode=!spectator] if block 10 -60 11 minecraft:red_bed[occupied=false]", "sleep-percentage-ready")
+			// Fence the movement on the sleeper's connection after its
+			// Play client has answered the position synchronization.
+			movingBorderReply(t, capturePlayCommand(t, actor, "data get entity @s Pos"), "commands.data.entity.query")
 
 			const seq = 72
 			var use protocol.Buffer
@@ -81,7 +102,11 @@ func TestSleepPercentageParity(t *testing.T) {
 			use.Bool(false)
 			use.VarInt(seq)
 			mixedSend(t, actor, server.IDPlayUseItemOnSB, use.Bytes())
+			var feedback []string
 			mixedWait(t, actor, func(p conformance.Packet) bool {
+				if p.ID == server.IDPlaySystemChatCB {
+					feedback = append(feedback, chatKey(p.Data))
+				}
 				if p.ID != server.IDPlayBlockChangedAck {
 					return false
 				}
@@ -89,6 +114,14 @@ func TestSleepPercentageParity(t *testing.T) {
 				got, err := r.VarInt()
 				return err == nil && got == seq && r.Remaining() == 0
 			})
+			for _, p := range capturePlayCommand(t, actor, "data get entity @s sleeping_pos") {
+				if p.ID == server.IDPlaySystemChatCB {
+					feedback = append(feedback, chatKey(p.Data))
+				}
+			}
+			if !slices.Contains(feedback, "commands.data.entity.query") {
+				t.Fatalf("sleeper did not enter the bed: %v", feedback)
+			}
 			requireCondition("if data entity "+sleeper+" sleeping_pos if block 10 -60 11 minecraft:red_bed[occupied=true]", "sleep-percentage-in-bed")
 
 			// One of two players must stay asleep through a full sleep window
