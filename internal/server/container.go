@@ -816,6 +816,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		if moving.Empty() {
 			break
 		}
+		originalCount := moving.Count
 		if isResult && c.spec.menu == menuCartographyTable && moving.MapPost > 0 {
 			// onTake resolves post-processing on the moved stack;
 			// apply it before the merge so the wire shows the
@@ -827,6 +828,10 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			quickMoveIntoPlayer(sess, c, &moving, &touched)
 		} else {
 			quickMoveIntoContainer(sess, c, &moving, &touched, int(slot))
+		}
+		if c.spec.crafter && moving.Count == originalCount {
+			touched = nil
+			break
 		}
 		sess.setMenuStack(int(slot), moving)
 		if isResult && moving.Empty() && c.spec.menu == menuSmithing {
@@ -1177,7 +1182,7 @@ func quickMoveIntoContainer(sess *Session, c *containerData, moving *ItemStack, 
 		if moving.Empty() {
 			break
 		}
-		if !c.spec.accepts(i, *moving) {
+		if !c.menuMayPlace(i, *moving) {
 			continue
 		}
 		other := sess.menuStack(i)
@@ -1198,7 +1203,7 @@ func quickMoveIntoContainer(sess *Session, c *containerData, moving *ItemStack, 
 		if moving.Empty() {
 			break
 		}
-		if !c.spec.accepts(i, *moving) || !sess.menuStack(i).Empty() {
+		if !c.menuMayPlace(i, *moving) || !sess.menuStack(i).Empty() {
 			continue
 		}
 		placeCapped(sess, c.spec, i, moving)

@@ -190,14 +190,14 @@ func TestCrafterPreviewWireParity(t *testing.T) {
 
 func checkCrafterInputGestures(t *testing.T, v *crafterMenuViewer, dir string) {
 	t.Helper()
-	setEnabled := func(enabled bool) {
+	setEnabled := func(slot int16, enabled bool) {
 		t.Helper()
 		var change protocol.Buffer
-		change.VarInt(2)
+		change.VarInt(int32(slot))
 		change.VarInt(v.window)
 		change.Bool(enabled)
 		sendChatWirePacket(t, v.peer, server.IDPlayContainerSlotStateChangedSB, change.Bytes())
-		v.expectSlotState(t, 2, enabled)
+		v.expectSlotState(t, slot, enabled)
 	}
 	clickSlot := func(slot int16, button byte, mode int32, want []crafterSlotDelta, cursor namedLootStack) {
 		t.Helper()
@@ -220,14 +220,19 @@ func checkCrafterInputGestures(t *testing.T, v *crafterMenuViewer, dir string) {
 		sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
 		v.expectState(t, want, cursor)
 	}
-	checkStorage := func(disabled bool, inputCount, hotbarCount int32) {
+	checkStorage := func(grid, inventory map[int8]namedLootStack, disabled ...int32) {
 		t.Helper()
 		movingBorderReply(t, capturePlayCommand(t, v.peer, "save-all flush"), "commands.save.success")
 		block := zeroLootBlockEntities(t, dir)[[3]int{8, -60, 8}]
 		slots, ok := block["disabled_slots"].([]int32)
-		if block["id"] != "minecraft:crafter" || (disabled && (!ok || !slices.Equal(slots, []int32{2}))) || (!disabled && len(slots) != 0) {
-			t.Fatalf("crafter save with disabled=%t: %#v", disabled, block)
+		if block["id"] != "minecraft:crafter" || (len(disabled) > 0 && !ok) || !slices.Equal(slots, disabled) {
+			t.Fatalf("crafter save with disabled slots %v, want %v: %#v", slots, disabled, block)
 		}
+		checkSavedLootSlots(t, block["Items"], grid)
+		checkNamedLootInventory(t, dir, v.peer.Username(), inventory)
+	}
+	checkPickupStorage := func(disabled bool, inputCount, hotbarCount int32) {
+		t.Helper()
 		grid := map[int8]namedLootStack{0: {"oak_planks", 2}, 3: {"oak_planks", 3}}
 		inventory := map[int8]namedLootStack{9: {"emerald", 2}}
 		if inputCount > 0 {
@@ -236,37 +241,72 @@ func checkCrafterInputGestures(t *testing.T, v *crafterMenuViewer, dir string) {
 		if hotbarCount > 0 {
 			inventory[8] = namedLootStack{"quartz", hotbarCount}
 		}
-		checkSavedLootSlots(t, block["Items"], grid)
-		checkNamedLootInventory(t, dir, v.peer.Username(), inventory)
+		if disabled {
+			checkStorage(grid, inventory, 2)
+		} else {
+			checkStorage(grid, inventory)
+		}
 	}
 	empty := namedLootStack{}
 	quartz := namedLootStack{"quartz", 3}
 	sticks := namedLootStack{"stick", 4}
-	setEnabled(false)
-	checkStorage(true, 0, 3)
+	setEnabled(2, false)
+	checkPickupStorage(true, 0, 3)
 	clickSlot(2, 8, 2, nil, empty)
-	checkStorage(true, 0, 3)
-	setEnabled(true)
+	checkPickupStorage(true, 0, 3)
+	setEnabled(2, true)
 	clickSlot(2, 8, 2, []crafterSlotDelta{{2, quartz}, {44, empty}, {45, empty}}, empty)
-	checkStorage(false, 3, 0)
+	checkPickupStorage(false, 3, 0)
 	clickSlot(2, 8, 2, []crafterSlotDelta{{2, empty}, {44, quartz}, {45, sticks}}, empty)
-	checkStorage(false, 0, 3)
+	checkPickupStorage(false, 0, 3)
 
 	clickSlot(44, 0, 0, []crafterSlotDelta{{44, empty}}, quartz)
-	setEnabled(false)
-	checkStorage(true, 0, 0)
+	setEnabled(2, false)
+	checkPickupStorage(true, 0, 0)
 	clickSlot(2, 0, 0, nil, quartz)
-	checkStorage(true, 0, 0)
+	checkPickupStorage(true, 0, 0)
 	clickSlot(2, 1, 0, nil, quartz)
-	checkStorage(true, 0, 0)
-	setEnabled(true)
+	checkPickupStorage(true, 0, 0)
+	setEnabled(2, true)
 	clickSlot(2, 1, 0, []crafterSlotDelta{{2, namedLootStack{"quartz", 1}}, {45, empty}}, namedLootStack{"quartz", 2})
-	checkStorage(false, 1, 0)
+	checkPickupStorage(false, 1, 0)
 	clickSlot(2, 0, 0, []crafterSlotDelta{{2, quartz}}, empty)
-	checkStorage(false, 3, 0)
+	checkPickupStorage(false, 3, 0)
 	clickSlot(2, 0, 0, []crafterSlotDelta{{2, empty}, {45, sticks}}, quartz)
 	clickSlot(44, 0, 0, []crafterSlotDelta{{44, quartz}}, empty)
-	checkStorage(false, 0, 3)
+	checkPickupStorage(false, 0, 3)
+
+	emerald := namedLootStack{"emerald", 2}
+	grid := map[int8]namedLootStack{0: {"oak_planks", 2}, 3: {"oak_planks", 3}}
+	inventory := map[int8]namedLootStack{8: quartz, 9: emerald}
+	setEnabled(1, false)
+	checkStorage(grid, inventory, 1)
+	clickSlot(44, 0, 1, []crafterSlotDelta{{2, quartz}, {44, empty}, {45, empty}}, empty)
+	grid[2] = quartz
+	delete(inventory, 8)
+	checkStorage(grid, inventory, 1)
+	clickSlot(2, 0, 1, []crafterSlotDelta{{2, empty}, {44, quartz}, {45, sticks}}, empty)
+	delete(grid, 2)
+	inventory[8] = quartz
+	checkStorage(grid, inventory, 1)
+
+	for _, slot := range []int16{2, 4, 5, 6, 7, 8} {
+		setEnabled(slot, false)
+	}
+	checkStorage(grid, inventory, 1, 2, 4, 5, 6, 7, 8)
+	clickSlot(44, 0, 1, nil, empty)
+	clickSlot(9, 0, 1, nil, empty)
+	checkStorage(grid, inventory, 1, 2, 4, 5, 6, 7, 8)
+
+	setEnabled(6, true)
+	clickSlot(9, 0, 1, []crafterSlotDelta{{6, emerald}, {9, empty}, {45, empty}}, empty)
+	grid[6] = emerald
+	delete(inventory, 9)
+	checkStorage(grid, inventory, 1, 2, 4, 5, 7, 8)
+	clickSlot(6, 0, 1, []crafterSlotDelta{{6, empty}, {43, emerald}, {45, sticks}}, empty)
+	delete(grid, 6)
+	inventory[7] = emerald
+	checkStorage(grid, inventory, 1, 2, 4, 5, 7, 8)
 }
 
 func readCrafterWireStack(t *testing.T, r *protocol.PacketReader) namedLootStack {
