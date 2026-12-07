@@ -201,24 +201,7 @@ func checkCrafterInputGestures(t *testing.T, v *crafterMenuViewer, dir string) {
 	}
 	clickSlot := func(slot int16, button byte, mode int32, want []crafterSlotDelta, cursor namedLootStack) {
 		t.Helper()
-		t.Logf("crafter click mode %d slot %d button %d", mode, slot, button)
-		var click protocol.Buffer
-		click.VarInt(v.window)
-		click.VarInt(v.state)
-		click.Short(slot)
-		click.Byte(button)
-		click.VarInt(mode)
-		click.VarInt(0)
-		// Predict the previous cursor so the server reports any change.
-		click.Bool(v.cursor.count > 0)
-		if v.cursor.count > 0 {
-			click.VarInt(world.ItemIDs["minecraft:"+v.cursor.item])
-			click.VarInt(v.cursor.count)
-			click.VarInt(0)
-			click.VarInt(0)
-		}
-		sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
-		v.expectState(t, want, cursor)
+		v.click(t, slot, button, mode, want, cursor)
 	}
 	checkStorage := func(grid, inventory map[int8]namedLootStack, disabled ...int32) {
 		t.Helper()
@@ -307,6 +290,28 @@ func checkCrafterInputGestures(t *testing.T, v *crafterMenuViewer, dir string) {
 	delete(grid, 6)
 	inventory[7] = emerald
 	checkStorage(grid, inventory, 1, 2, 4, 5, 7, 8)
+}
+
+func (v *crafterMenuViewer) click(t *testing.T, slot int16, button byte, mode int32, want []crafterSlotDelta, cursor namedLootStack) {
+	t.Helper()
+	t.Logf("crafter click mode %d slot %d button %d", mode, slot, button)
+	var click protocol.Buffer
+	click.VarInt(v.window)
+	click.VarInt(v.state)
+	click.Short(slot)
+	click.Byte(button)
+	click.VarInt(mode)
+	click.VarInt(0)
+	// Predict the previous cursor so the server reports any change.
+	click.Bool(v.cursor.count > 0)
+	if v.cursor.count > 0 {
+		click.VarInt(world.ItemIDs["minecraft:"+v.cursor.item])
+		click.VarInt(v.cursor.count)
+		click.VarInt(0)
+		click.VarInt(0)
+	}
+	sendChatWirePacket(t, v.peer, server.IDPlayClickContainerSB, click.Bytes())
+	v.expectState(t, want, cursor)
 }
 
 func readCrafterWireStack(t *testing.T, r *protocol.PacketReader) namedLootStack {

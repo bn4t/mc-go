@@ -17,7 +17,9 @@ func gestureMenuSupported(w *openWindow) bool {
 		return false
 	}
 	switch w.container.spec.menu {
-	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuAnvil, menuSmithing, menuGrindstone, menuStonecutter, menuLoom, menuCartographyTable, menuEnchantment, menuBeacon:
+	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand,
+		menuAnvil, menuSmithing, menuGrindstone, menuStonecutter, menuLoom,
+		menuCartographyTable, menuEnchantment, menuBeacon, menuCrafter3x3:
 		return true
 	}
 	return false
@@ -50,7 +52,7 @@ func gestureSlotMayPlace(sess *Session, w *openWindow, slot int, it ItemStack) b
 		}
 		return true
 	}
-	if slot < 0 || slot >= w.menuSize() {
+	if slot < 0 || slot >= w.menuSize() || w.crafterPreview != nil && slot == crafterPreviewSlot {
 		return false
 	}
 	if w.craft != nil {
@@ -87,6 +89,9 @@ func gestureSlotMayPickup(sess *Session, w *openWindow, slot int) bool {
 		size = w.menuSize()
 	}
 	if slot < 0 || slot >= size {
+		return false
+	}
+	if w != nil && w.crafterPreview != nil && slot == crafterPreviewSlot {
 		return false
 	}
 	if sess.mode() == GameModeSpectator {
@@ -265,6 +270,9 @@ func (s *Server) gestureSync(sess *Session, w *openWindow, changes *menuGestureC
 		}
 		s.syncCraftTableSlots(sess, w, w.craft, changes.slots)
 		return
+	}
+	if w.crafterPreview != nil {
+		changes.slots = append(changes.slots, s.refreshCrafterPreview(w)...)
 	}
 	s.syncContainerMenuSlots(sess, w, changes.slots)
 	if w.container != nil {

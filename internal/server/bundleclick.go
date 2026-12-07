@@ -2,7 +2,9 @@ package server
 
 import "mc-go/internal/protocol"
 
-func bundleMenuSupported(w *openWindow) bool { return gestureMenuSupported(w) }
+func bundleMenuSupported(w *openWindow) bool {
+	return (w == nil || w.crafterPreview == nil) && gestureMenuSupported(w)
+}
 func bundleMenuGet(sess *Session, w *openWindow, slot int) ItemStack {
 	if w == nil {
 		return sess.stackAt(int16(slot))

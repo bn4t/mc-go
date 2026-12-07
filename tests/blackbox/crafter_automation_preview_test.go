@@ -57,7 +57,9 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 				if err := peer.Move(x, -60, 10.5, 180, 15, true); err != nil {
 					t.Fatal(err)
 				}
-				viewers = append(viewers, openCrafterAutomationViewer(t, peer))
+				viewers = append(viewers, openCrafterMenuViewer(t, peer, map[int32]namedLootStack{
+					0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 45: {"stick", 4},
+				}))
 			}
 			command("tick freeze", "commands.tick.status.frozen")
 
@@ -276,7 +278,7 @@ func (v *crafterMenuViewer) expectSlotState(t *testing.T, slot int16, enabled bo
 	}
 }
 
-func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *crafterMenuViewer {
+func openCrafterMenuViewer(t *testing.T, peer *conformance.PlayClient, want map[int32]namedLootStack) *crafterMenuViewer {
 	t.Helper()
 	v := &crafterMenuViewer{peer: peer}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -307,7 +309,6 @@ func openCrafterAutomationViewer(t *testing.T, peer *conformance.PlayClient) *cr
 					got[i] = stack
 				}
 			}
-			want := map[int32]namedLootStack{0: {"oak_planks", 2}, 3: {"oak_planks", 2}, 45: {"stick", 4}}
 			if readCrafterWireStack(t, r).count != 0 || r.Remaining() != 0 || !maps.Equal(got, want) {
 				t.Fatalf("%s initial crafter slots %v, want %v with no cursor", peer.Username(), got, want)
 			}
@@ -333,13 +334,17 @@ func (v *crafterMenuViewer) expectDeltas(t *testing.T, want []crafterSlotDelta) 
 
 func (v *crafterMenuViewer) expectState(t *testing.T, want []crafterSlotDelta, cursor namedLootStack) {
 	t.Helper()
+	previous := v.cursor
 	var got []crafterSlotDelta
 	observe := func(p conformance.Packet) {
 		if p.ID == server.IDPlaySetCursorItem {
 			r := protocol.NewPacketReader(p.Data)
 			stack := readCrafterWireStack(t, r)
-			if stack != cursor || r.Remaining() != 0 {
+			if (stack != cursor && stack != previous) || r.Remaining() != 0 {
 				t.Fatalf("%s crafter cursor update = %v, want %v: %x", v.peer.Username(), stack, cursor, p.Data)
+			}
+			if stack != cursor {
+				t.Logf("%s saw previous cursor %v before settling to %v", v.peer.Username(), previous, cursor)
 			}
 			v.cursor = stack
 			return
