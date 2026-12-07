@@ -321,6 +321,9 @@ func (s *Server) runWorldBorderWarning(b *border, dim string, args []string) rep
 	if n < 0 {
 		return errToken("argument.integer.low", 3, int32(0), int32(n))
 	}
+	if int32(n) == b.warnBlocks {
+		return componentReply(commandError("commands.worldborder.warning.distance.failed"))
+	}
 	b.warnBlocks = int32(n)
 	var pkt protocol.Buffer
 	pkt.VarInt(int32(n))
