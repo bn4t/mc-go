@@ -121,27 +121,84 @@ func TestLiveAirTeleportMotionParity(t *testing.T) {
 				}
 				reported = next
 			}
+			movingBorderReply(t, d.command("tick rate 1"), "commands.tick.rate.success")
+			checkAirborneCommandTeleportReset(&owner, arrival)
 			d.expectAge(age)
 			t.Logf("world age %d, last confirm-only sample=%+v, last sample after one airborne report=%+v", age, quiet, reported)
 		})
 	}
 }
 
+func checkAirborneCommandTeleportReset(owner *airborneFrameObserver, from [3]float64) {
+	t := owner.t
+	t.Helper()
+	owner.waitFrame(owner.tracked.frame + 1)
+	before := owner.query("before relative-Y teleport")
+	checkLiveAirTeleportOwner(t, "before relative-Y teleport", before, from)
+	if before.ground || before.motion[1] >= -.3 {
+		t.Fatalf("relative-Y control needs established falling motion: %+v", before)
+	}
+	confirmAirTeleportSync(owner, "relative-Y", "tp @s 7.5 ~2 4.5 0 0",
+		endCreditsPose{pos: [3]float64{7.5, 2, 4.5}, flags: 66})
+	arrival := [3]float64{7.5, from[1] + 2, 4.5}
+	after := checkTeleportMotionReset(owner, "relative-Y arrival", arrival)
+	owner.waitFrame(after.frame + 1)
+	next := owner.query("relative-Y arrival next frame")
+	checkLiveAirTeleportOwner(t, "relative-Y arrival next frame", next, arrival)
+	checkAirborneFrameRecurrence(t, after, next)
+
+	owner.waitFrame(next.frame + 2)
+	beforeAbsolute := owner.query("before absolute-Y teleport")
+	if beforeAbsolute.ground || beforeAbsolute.motion[1] >= 0 {
+		t.Fatalf("absolute-Y control needs falling motion: %+v", beforeAbsolute)
+	}
+	absolute := [3]float64{6.5, 170, 4.5}
+	confirmLiveAirTeleport(owner, "absolute-Y control after relative travel", absolute)
+	checkTeleportMotionReset(owner, "absolute-Y arrival", absolute)
+
+	owner.command(`summon minecraft:armor_stand 8.5 169 4.5 {Tags:["air_teleport_destination"],Marker:1b,NoGravity:1b}`, "commands.summon.success")
+	owner.waitFrame(owner.tracked.frame + 3)
+	beforeEntity := owner.query("before entity-target teleport")
+	if beforeEntity.ground || beforeEntity.motion[1] >= 0 {
+		t.Fatalf("entity-target control needs falling motion: %+v", beforeEntity)
+	}
+	entity := [3]float64{8.5, 169, 4.5}
+	confirmAirTeleportSync(owner, "entity-target", "tp @s @e[tag=air_teleport_destination,limit=1]", endCreditsPose{pos: entity})
+	checkTeleportMotionReset(owner, "entity-target arrival", entity)
+}
+
+func checkTeleportMotionReset(owner *airborneFrameObserver, label string, position [3]float64) airborneFrameSample {
+	t := owner.t
+	t.Helper()
+	reset := airborneFrameSample{frame: owner.tracked.frame}
+	got := owner.query(label + " owner receipt")
+	checkLiveAirTeleportOwner(t, label, got, position)
+	if got.frame > reset.frame+1 || !got.ground {
+		t.Errorf("%s frame %d grounded=%v, want grounded within one frame of sync at %d", label, got.frame, got.ground, reset.frame)
+	}
+	checkAirborneFrameRecurrence(t, reset, got)
+	return got
+}
+
 func confirmLiveAirTeleport(owner *airborneFrameObserver, phase string, destination [3]float64) {
 	owner.t.Helper()
-	if err := owner.client.Command(fmt.Sprintf("tp @s %g %g %g 0 0", destination[0], destination[1], destination[2])); err != nil {
+	command := fmt.Sprintf("tp @s %g %g %g 0 0", destination[0], destination[1], destination[2])
+	confirmAirTeleportSync(owner, phase, command, endCreditsPose{pos: destination})
+}
+
+func confirmAirTeleportSync(owner *airborneFrameObserver, phase, command string, want endCreditsPose) {
+	owner.t.Helper()
+	if err := owner.client.Command(command); err != nil {
 		owner.t.Fatal(err)
 	}
-	owner.wait(phase+" absolute position packet", func(packet conformance.Packet) bool {
+	owner.wait(phase+" position packet", func(packet conformance.Packet) bool {
 		if packet.ID != server.IDPlaySyncPos {
 			return false
 		}
 		pose := decodeEndCreditsPose(owner.t, packet.Data)
 		id, err := protocol.NewPacketReader(packet.Data).VarInt()
-		if err != nil || id < 0 || pose.flags != 0 || pose.pos != destination || pose.yaw != 0 || pose.pitch != 0 ||
-			pose.velocity != ([3]float64{}) {
-			owner.t.Fatalf("%s position packet id=%d pose=%+v, want absolute %v with zero velocity and rotation: %v",
-				phase, id, pose, destination, err)
+		if err != nil || id < 0 || pose != want {
+			owner.t.Fatalf("%s position packet id=%d pose=%+v, want %+v: %v", phase, id, pose, want, err)
 		}
 		owner.t.Logf("%s serialized position id=%d observed after player frame %d: %+v body=%x",
 			phase, id, owner.tracked.frame, pose, packet.Data)

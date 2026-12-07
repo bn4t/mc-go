@@ -624,6 +624,9 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		// Packet offsets use the recipient's pre-teleport pose. The command
 		// source may have different coordinates or angles under execute.
 		before := v.sess.position()
+		// A same-dimension command starts ordinary travel grounded, even
+		// when the destination has no support.
+		pose.OnGround = before.OnGround || v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
 		if relMask&relPosX != 0 {
 			syncPose.X -= before.X
 		}

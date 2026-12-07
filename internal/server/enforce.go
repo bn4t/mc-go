@@ -112,9 +112,6 @@ func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPo
 	if s.ShuttingDown() || p == nil || !p.active.Load() || badFloat(pose.X) || badFloat(pose.Y) || badFloat(pose.Z) || badFloat(float64(pose.Yaw)) || badFloat(float64(pose.Pitch)) {
 		return false
 	}
-	// An absolute teleport preserves the initial ground flag until
-	// subsequent player travel resolves contact at the destination.
-	pose.OnGround = p.position().OnGround
 	s.commitPlayerPoseOwned(p, pose)
 	if flags != 0 && p.java != nil && p.java.ver.Protocol == ProtocolVersion {
 		_ = s.sendSyncPosFlags(p.java, syncPose.X, syncPose.Y, syncPose.Z, syncPose.Yaw, syncPose.Pitch, flags)

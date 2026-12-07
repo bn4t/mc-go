@@ -413,6 +413,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCrossDimensionTeleportCommandParity` pins Respawn, destination
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether.
+      `TestLiveAirTeleportMotionParity` pins grounded arrival and the
+      resumed fall after same-dimension teleports from established air travel.
       Observer head tracking pins a single yaw update and pitch-only silence
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
@@ -31632,3 +31634,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** both entity-target directions and the relative Nether transfer in `TestCrossDimensionTeleportCommandParity`. The fixture compares Respawn fields, requires the position sync before the destination column and its completed batch, and independently queries the resulting dimension, position and facing.
 - Moving and mounted travelers, transfers to the End and stock-client rendering during these relative command transfers remain open. The fixture, baseline receipts and patch are under `/workspace/mcgo-merge-master.2sgGgR/cross-dimension-entity-teleport.LXJ1rN`.
 - Build, vet, the full default Go suite across 63 packages, the wire inventory and all eight portable protocol 776 scenarios passed. The official-server regressions for portal Respawn, spectator travel, same-dimension entity destinations and relative commands also passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — ground a falling player at same-dimension command arrival (2026-12-07)
+
+- **Measured** explicit relative-Y, absolute-Y and entity-target teleports from established falling motion. The official Java 26.2 server set the player grounded at arrival and cleared vertical motion for all three commands. Mc-go at `9e710998` cleared the same motion and sent the same position sync while its live ground flag remained false.
+- **Implemented** setting the grounded arrival for ordinary protocol 776 players on the same-dimension command path. The shared teleport commit uses the caller's pose, so privileged relocations and the command path each supply their own ground state.
+- **Pinned** the typed `OnGround` and `Motion` owner receipts and exact position-sync payloads in the expanded `TestLiveAirTeleportMotionParity`. The fixture also verifies that the vertical gravity recurrence resumes after the relative-Y case. It compares owner state while the scripted client acknowledges packets without sending a movement report after the teleport.
+- Gliding, mounted arrivals, observer movement while the stock client carries velocity, and the ground flag on dimension changes remain open. The reference receipts and tested patch are under `/workspace/mcgo-merge-master.2sgGgR/relative-teleport-motion.JLrkdH`.
+- Build, vet, the full default Go suite across 63 packages, the protocol wire inventory and all eight portable 776 scenarios passed. The official-server airborne-frame, entity-target, cross-dimension and teleport-acknowledgement regressions also passed. The inventory remains at 150 checked and 106 partial entries.
