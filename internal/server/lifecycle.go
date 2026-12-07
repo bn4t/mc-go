@@ -254,6 +254,9 @@ func (s *Server) loadWorldDir() error {
 		return err
 	}
 	s.loadPlayerMetaFiles()
+	if err := s.loadNativeScoreboard(); err != nil {
+		return err
+	}
 	s.loadFunctions()
 	s.loadFunctionTags()
 	s.loadFunctionSchedule()

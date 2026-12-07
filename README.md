@@ -46,6 +46,10 @@ coordinates of the bed's head. A player joining from that save wakes at the
 saved pose and releases the intact bed. Entering and leaving an intact bed
 updates both halves' occupied state.
 
+Native world saves carry scoreboard objectives, display assignments and
+player scores, including the lock state of trigger scores. Native team
+persistence remains open.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus

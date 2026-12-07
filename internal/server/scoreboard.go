@@ -27,6 +27,7 @@ type scoreboard struct {
 	sidebar      string
 	displaySlots map[int]string // slot id -> objective name
 	teams        map[string]*team
+	nativeOther  map[string]any
 }
 
 // sbObjective is a scoreboard objective: the criteria name is stored
@@ -300,12 +301,7 @@ func (s *Server) setScoreLocked(holder, objective string, value int32) {
 	}
 	e := s.board.scores[holder][objective]
 	if e == nil {
-		e = &sbScore{}
-		// Trigger-criteria scores start locked until
-		// scoreboard players enable releases them.
-		if o := s.board.objectives[objective]; o != nil && o.criteria == "trigger" {
-			e.locked = true
-		}
+		e = &sbScore{locked: true}
 		s.board.scores[holder][objective] = e
 		s.board.scoreOrder[holder] = append(s.board.scoreOrder[holder], objective)
 	}

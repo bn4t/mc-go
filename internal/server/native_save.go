@@ -36,6 +36,7 @@ type nativeDimensionSave struct {
 // time and bytes; one unfinished job bounds concurrency, not heap usage.
 type nativeWorldSaveSnapshot struct {
 	scheduledEvents map[string]any
+	scoreboard      map[string]any
 	maps            nativeMapSnapshot
 	weather         nativeWeatherSnapshot
 	level           world.LevelData
@@ -80,6 +81,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 				return err
 			}
 		}
+	}
+	if err := writeNativeScoreboard(snapshot.level.Dir, snapshot.scoreboard); err != nil {
+		return err
 	}
 	if err := snapshot.maps.write(snapshot.level.Dir); err != nil {
 		return err
@@ -191,6 +195,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
 	snapshot.compression = s.RegionCompression
 	snapshot.maps = s.maps.captureNativeSave()
+	snapshot.scoreboard = s.captureNativeScoreboard()
 	snapshot.weather = nativeWeatherSnapshot{
 		timers: s.weatherTimers, raining: s.weatherRaining.Load(), thundering: s.weatherThunder.Load(),
 	}
