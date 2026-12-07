@@ -760,6 +760,28 @@ func chunkCenterAt(x, z float64) (int, int) {
 	return floor(x) >> 4, floor(z) >> 4
 }
 
+func (sess *Session) stagesOpeningJoin(d *dimension) bool {
+	return sess.ver.Protocol == ProtocolVersion && sess.reconfiguration.Load() == nil &&
+		d != nil && d.name == dimOverworld && d.terrain != nil
+}
+
+// sendJoinWindow publishes the normal Overworld's opening batch before staging
+// the rest of the window for preparation after Play admission.
+func (s *Server) sendJoinWindow(sess *Session, ccx, ccz int) error {
+	d := sess.dimension()
+	if !sess.stagesOpeningJoin(d) {
+		return s.sendWindow(sess, ccx, ccz)
+	}
+	radius := sess.viewRadius(s.currentViewDistance())
+	plan := buildJoinPreparationPlan(joinPreparationTarget{cx: ccx, cz: ccz, radius: radius})
+	opening := plan.facts[:min(len(plan.facts), initialChunkBatch)]
+	s.prepareWindowColumnsOwned(d, plan.facts, opening)
+	if err := s.finishWindowOwned(sess, ccx, ccz, radius, opening); err != nil {
+		return err
+	}
+	return s.stageLiveWindowOwned(sess, ccx, ccz, radius)
+}
+
 // sendWindow takes on every column in the effective view window around
 // (ccx, ccz) that the session is not already tracking, and forgets the
 // ones outside it. Unstreamed columns are dropped from the queue. For
@@ -800,27 +822,7 @@ func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 	// their existing paths; skyless dimensions prepare flags only. This
 	// preparation and the light materialization below still delay the owner.
 	if d := sess.dimension(); d != nil {
-		for _, k := range fresh {
-			s.warmSectionFlags(d, k[0], k[1])
-		}
-		// Vanilla light-initializes every streamed chunk up front
-		// (the INITIALIZE_LIGHT pipeline), so its initializeSection
-		// marks all land while the column is still streaming. Doing
-		// the same eagerly keeps light floods from lazily generating
-		// a column mid-tick and emitting its init marks long after
-		// they should have gone out. The margin covers the writes a
-		// flood can reach plus the extra chunk an init mark crosses.
-		if d.skylight {
-			d.lightMu.Lock()
-			for _, k := range fresh {
-				for dx := -2; dx <= 2; dx++ {
-					for dz := -2; dz <= 2; dz++ {
-						ensureSkyChunk(d, k[0]+dx, k[1]+dz)
-					}
-				}
-			}
-			d.lightMu.Unlock()
-		}
+		s.prepareWindowColumnsOwned(d, fresh, fresh)
 	}
 	if err := s.finishWindowOwned(sess, ccx, ccz, radius, fresh); err != nil {
 		return err
@@ -832,6 +834,25 @@ func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 		sess.liveTargetSet = true
 	}
 	return nil
+}
+
+func (s *Server) prepareWindowColumnsOwned(d *dimension, columns, lightColumns [][2]int) {
+	for _, k := range columns {
+		s.warmSectionFlags(d, k[0], k[1])
+	}
+	// The margin covers the writes a light flood can reach and the extra
+	// column an initialization mark crosses.
+	if d.skylight {
+		d.lightMu.Lock()
+		for _, k := range lightColumns {
+			for dx := -2; dx <= 2; dx++ {
+				for dz := -2; dz <= 2; dz++ {
+					ensureSkyChunk(d, k[0]+dx, k[1]+dz)
+				}
+			}
+		}
+		d.lightMu.Unlock()
+	}
 }
 
 // finishWindowOwned publishes an already prepared window under ownership.

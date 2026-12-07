@@ -250,7 +250,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	}
 	// Spawn columns around the player so a real client has ground
 	// underneath it; further columns stream in as it moves.
-	if err := s.sendWindow(sess, scx, scz); err != nil {
+	if err := s.sendJoinWindow(sess, scx, scz); err != nil {
 		return false
 	}
 	if syncAbsorptionCap {

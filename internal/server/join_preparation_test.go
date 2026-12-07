@@ -113,6 +113,33 @@ func TestJoinPreparationPlanGeometryAndOrder(t *testing.T) {
 	}
 }
 
+func TestJoinPreparationOpeningBatch(t *testing.T) {
+	target := joinPreparationTarget{cx: -7, cz: 4, radius: 4, skylight: true}
+	full := buildJoinPreparationPlan(target)
+	target.openingLightOnly = true
+	opening := buildJoinPreparationPlan(target)
+	if !reflect.DeepEqual(opening.facts, full.facts) {
+		t.Fatal("opening light preparation changed the terrain preparation order")
+	}
+	wantLight := make(map[[2]int]bool)
+	for _, column := range opening.facts[:9] {
+		for dx := -2; dx <= 2; dx++ {
+			for dz := -2; dz <= 2; dz++ {
+				wantLight[[2]int{column[0] + dx, column[1] + dz}] = true
+			}
+		}
+	}
+	for _, column := range opening.light {
+		if !wantLight[column] {
+			t.Fatalf("unexpected or repeated opening light column %v", column)
+		}
+		delete(wantLight, column)
+	}
+	if len(wantLight) != 0 {
+		t.Fatalf("missing opening light columns %v", wantLight)
+	}
+}
+
 func TestJoinPreparationTargetUsesFinalRestoreRulesWithoutPublishing(t *testing.T) {
 	s := joinPrepTestServer(t, func(world.Pos) world.Block { return world.Air })
 	sess := joinPrepTestSession(t, s, "PrepTarget")

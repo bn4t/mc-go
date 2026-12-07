@@ -20,11 +20,12 @@ const (
 // dimension pointer identifies the owner of caches; only owned steps dereference
 // it. Resolving a target neither restores session state nor creates an entity.
 type joinPreparationTarget struct {
-	dimension   *dimension
-	cx, cz      int
-	radius      int
-	skylight    bool
-	incarnation player.ID
+	dimension        *dimension
+	cx, cz           int
+	radius           int
+	skylight         bool
+	openingLightOnly bool
+	incarnation      player.ID
 }
 
 type joinPreparationPlan struct {
@@ -59,7 +60,7 @@ func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarge
 	}
 	cx, cz := chunkCenterAt(x, z)
 	return joinPreparationTarget{dimension: d, cx: cx, cz: cz,
-		radius: radius, skylight: d.skylight, incarnation: sess.ID()}, true
+		radius: radius, skylight: d.skylight, openingLightOnly: sess.stagesOpeningJoin(d), incarnation: sess.ID()}, true
 }
 
 // buildJoinPreparationPlan is pure. It preserves sendWindow's ordered fresh
@@ -91,7 +92,11 @@ func buildJoinPreparationPlan(target joinPreparationTarget) joinPreparationPlan 
 	lightWidth := lightLimit*2 + 1
 	seen := make([]bool, lightWidth*lightWidth)
 	plan.light = make([][2]int, 0, len(seen))
-	for _, key := range plan.facts {
+	lightColumns := plan.facts
+	if target.openingLightOnly {
+		lightColumns = lightColumns[:min(len(lightColumns), initialChunkBatch)]
+	}
+	for _, key := range lightColumns {
 		for dx := -2; dx <= 2; dx++ {
 			for dz := -2; dz <= 2; dz++ {
 				column := [2]int{key[0] + dx, key[1] + dz}
