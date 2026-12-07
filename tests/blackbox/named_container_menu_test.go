@@ -66,7 +66,7 @@ func TestStyledContainerMenuTitleParity(t *testing.T) {
 					place := fmt.Sprintf(`setblock 8 -60 8 minecraft:%s{%sItems:[{Slot:0b,id:"minecraft:%s",count:%d}]}`,
 						fixture.block, nameField, fixture.item, fixture.itemCount)
 					movingBorderReply(t, capturePlayCommand(t, peer, place), "commands.setblock.success")
-					openStyledContainer(t, peer, pos, int32(i+1), 2, title, map[int32]namedLootStack{0: {fixture.item, fixture.itemCount}})
+					openStyledContainer(t, peer, pos, int32(i+1), 2, 63, title, map[int32]namedLootStack{0: {fixture.item, fixture.itemCount}})
 					movingBorderReply(t, capturePlayCommand(t, peer, "setblock 8 -60 8 air"), "commands.setblock.success")
 				}) {
 					return
@@ -134,7 +134,7 @@ func TestStyledDoubleChestTitleParity(t *testing.T) {
 					for _, half := range halves {
 						t.Run("open-"+half.side, func(t *testing.T) {
 							sequence++
-							openStyledContainer(t, peer, [3]int32{half.x, -60, 8}, sequence, 5, fixture.title, cargo)
+							openStyledContainer(t, peer, [3]int32{half.x, -60, 8}, sequence, 5, 90, fixture.title, cargo)
 						})
 					}
 					movingBorderReply(t, capturePlayCommand(t, peer, "fill 8 -60 8 9 -60 8 air"), "commands.fill.success")
@@ -144,16 +144,12 @@ func TestStyledDoubleChestTitleParity(t *testing.T) {
 	}
 }
 
-func openStyledContainer(t *testing.T, peer *conformance.PlayClient, pos [3]int32, sequence, kind int32, title any, cargo map[int32]namedLootStack) {
+func openStyledContainer(t *testing.T, peer *conformance.PlayClient, pos [3]int32, sequence, kind, wantSize int32, title any, cargo map[int32]namedLootStack) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	var window int32
 	var content bool
-	wantSize := int32(63)
-	if kind == 5 {
-		wantSize = 90
-	}
 	observe := func(p conformance.Packet) {
 		switch p.ID {
 		case server.IDPlayOpenScreen:

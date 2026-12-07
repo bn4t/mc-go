@@ -160,6 +160,9 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
 			extra["Items"] = itemsNBT(slots)
 			extra["TransferCooldown"] = cooldown
+			if name := d.beNames[pos]; name != nil {
+				extra["CustomName"] = name
+			}
 		}))
 	}
 	d.hoppers.mu.Unlock()
@@ -190,6 +193,9 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 			// smoker's beef is counted under cooked_beef_from_smoking
 			// while a furnace's is counted under cooked_beef.
 			extra["RecipesUsed"] = used
+			if name := d.beNames[pos]; name != nil {
+				extra["CustomName"] = name
+			}
 		}))
 	}
 	d.furnaces.mu.Unlock()
@@ -895,6 +901,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		}
 		d.signs.mu.Unlock()
 	case "minecraft:hopper":
+		restoreContainerName(d, pos, be["CustomName"])
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
 		clear(h.slots[:])
@@ -906,6 +913,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	case "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker":
 		// The block decides the menu and the cook time, so the store
 		// is created from the world rather than from the saved id.
+		restoreContainerName(d, pos, be["CustomName"])
 		f := s.furnaceAt(d, pos)
 		d.furnaces.mu.Lock()
 		clear(f.slots[:])
