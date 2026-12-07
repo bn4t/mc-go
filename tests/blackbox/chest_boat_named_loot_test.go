@@ -125,7 +125,7 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 		openNamedLootBoat(t, peer, id, uuid, cargo)
 		checkColdSave(t, peer, toGo, "vanilla")
 	})
-	t.Run("go-to-vanilla-cargo", func(t *testing.T) {
+	t.Run("go-to-vanilla-menu", func(t *testing.T) {
 		port, ok := freePort()
 		if !ok {
 			t.Fatal("no loopback port for official readback")
@@ -134,6 +134,16 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 		defer stop()
 		peer := openChatTestPeer(t, addr, actor)
 		defer peer.Close()
+		// Advance the rejoined client near the boat and keep reading the
+		// pairing stream before any command consumes unrelated packets.
+		if err := peer.Move(6.75, -60, 3.5, 0, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		id, uuid := trackedNamedLootBoat(t, peer, peer.InitialPackets())
+		if uuid != savedIDs["mc-go"] {
+			t.Fatalf("restarted boat UUID = %v, want %v", uuid, savedIDs["mc-go"])
+		}
+		openNamedLootBoat(t, peer, id, uuid, cargo)
 		readVehicleLootSlot(t, peer, "hotbar.0", "named_loot_boat", "container.4")
 		dir := filepath.Join(toVanilla, "world")
 		checkColdSave(t, peer, dir, "mc-go")
