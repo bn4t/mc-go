@@ -23,7 +23,7 @@ func TestTeleportSourceRotationComposition(t *testing.T) {
 		{[2]float32{}, [2]float32{}, [2]string{"0", "270"}, [2]float32{0, -90}},
 	}
 	for i, tc := range cases {
-		if got := teleportSourceRotation(tc.source, tc.current, tc.tokens[:]); got != tc.want {
+		if got, _ := teleportSourceRotation(tc.source, tc.current, tc.tokens[:]); got != tc.want {
 			t.Fatalf("case%d got%v want%v", i, got, tc.want)
 		}
 	}

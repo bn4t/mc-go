@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/api/player"
 	"mc-go/internal/world"
 )
 
@@ -435,8 +436,8 @@ func (s *Server) tpToPos(player, victimsTok string, coords, rot []string) reply 
 		return *r
 	}
 	// Coordinates resolve against the command source's position.
-	bx, by, bz := s.baseExactPos(player)
 	source := s.functionSource(player)
+	bx, by, bz := source.pos[0], source.pos[1], source.pos[2]
 	rotation := source.rotation
 	if source.anchorEyes && strings.HasPrefix(coords[0], "^") {
 		by += s.commandSourceEyeHeight(source.executor)
@@ -445,13 +446,12 @@ func (s *Server) tpToPos(player, victimsTok string, coords, rot []string) reply 
 	if !tpSpawnable(x, y, z) {
 		return componentReply(commandError("commands.teleport.invalidPosition"))
 	}
-	var rotFn func(vyaw, vpitch float32) (float32, float32)
+	var rotFn func(vyaw, vpitch float32) ([2]float32, [2]float32)
 	if rot != nil {
 		// Relative arguments resolve once against the source snapshot. Each
 		// victim then composes the wrapped angular delta with its own history.
-		rotFn = func(vyaw, vpitch float32) (float32, float32) {
-			result := teleportSourceRotation(rotation, [2]float32{vyaw, vpitch}, rot)
-			return result[0], result[1]
+		rotFn = func(vyaw, vpitch float32) ([2]float32, [2]float32) {
+			return teleportSourceRotation(rotation, [2]float32{vyaw, vpitch}, rot)
 		}
 	}
 	// teleportTo resolves its target level off the command source —
@@ -579,7 +579,7 @@ func tpRelMask(coords, rot []string, sameDim bool) int32 {
 // through the player teleport path, mobs move and broadcast. tdim is
 // the teleport's target level — the execute context's dimension.
 func (s *Server) tpMove(v *dataEntity, x, y, z float64,
-	rotFn func(vyaw, vpitch float32) (float32, float32), tdim string,
+	rotFn func(vyaw, vpitch float32) ([2]float32, [2]float32), tdim string,
 	relMask int32,
 ) {
 	var yaw, pitch float32
@@ -588,19 +588,42 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 	} else {
 		yaw, pitch = v.mob.Yaw, v.mob.Pitch
 	}
+	var anglesRelative [2]float32
 	if rotFn != nil {
-		yaw, pitch = rotFn(yaw, pitch)
+		resolved, relative := rotFn(yaw, pitch)
+		yaw, pitch = resolved[0], resolved[1]
+		anglesRelative = relative
 	}
 	if v.sess != nil {
+		syncPose := player.Pose{X: x, Y: y, Z: z, Yaw: yaw, Pitch: pitch}
+		pose := syncPose
 		// The player arrival setter reduces full turns without changing sign.
-		yaw = float32(math.Mod(float64(yaw), 360))
+		pose.Yaw = float32(math.Mod(float64(yaw), 360))
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
-				s.changeDimensionFacing(v.sess, destination, x, y, z, yaw, pitch, false, 0)
+				s.changeDimensionFacing(v.sess, destination, x, y, z, pose.Yaw, pitch, false, 0)
 				return
 			}
 		}
-		s.teleportPlayerRot(v.sess.getName(), x, y, z, yaw, pitch)
+		// Packet offsets use the recipient's pre-teleport pose. The command
+		// source may have different coordinates or angles under execute.
+		before := v.sess.position()
+		if relMask&relPosX != 0 {
+			syncPose.X -= before.X
+		}
+		if relMask&relPosY != 0 {
+			syncPose.Y -= before.Y
+		}
+		if relMask&relPosZ != 0 {
+			syncPose.Z -= before.Z
+		}
+		if relMask&relYRot != 0 {
+			syncPose.Yaw = anglesRelative[0]
+		}
+		if relMask&relXRot != 0 {
+			syncPose.Pitch = anglesRelative[1]
+		}
+		s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask)
 		return
 	}
 	e := v.mob

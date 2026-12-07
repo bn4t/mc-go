@@ -406,6 +406,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       rejection is wire-pinned before authority gates. Player pose and movement use
       positioned collision shapes, measured fit tolerances and effective scale; spectator UUID teleport
       copies target position/orientation and crosses dimensions (wire-pinned).
+      Same-dimension positional commands pin relative position, velocity flags
+      and rotation delta encoding against the official server in
+      `TestPlayerRelativeTeleportWireParity`.
       Observer head tracking pins a single yaw update and pitch-only silence
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
@@ -31598,3 +31601,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The fixture, exact wire and position checks, original mismatch and official control, tested source snapshot and reproduction details are under `/workspace/mcgo-merge-master.2sgGgR/stock-teleport-flush.brqAhC`. The result covers this tracked same-dimension destination and leaves other teleport and terrain scheduling cases open.
 - Build, vet, the focused tests and the protocol inventory passed. The candidate passed all eight portable protocol 776 scenarios, the opaque-block light control, both endpoints' teleport acknowledgement, rotation and airborne cases, and the Go → official Java → Go generated-world native save handoff. The inventory still reports 150 checked and 106 partial entries.
 - The full default Go suite passed across 63 packages with JDK 25 and scratch storage on the memory-backed mount. The initial suite lacked the Java compiler required by the tree fixture, and an earlier opt-in run hit temporary-storage limits. The successful suite and differential logs are in the evidence directory.
+
+## Slice — encode relative player teleport fields in Java 26.2 (2026-12-07)
+
+- **Measured** five same-dimension positional command forms on official Java 26.2 and mc-go at `ed2431e0`. Both stored the expected destinations. Official packets used relative coordinates and velocity flags for `~` and `^` axes, relative rotation for omitted or relative angle operands, and offsets based on the recipient's starting pose even when `execute` supplied a different command source. Mc-go sent absolute positions and angles in every case.
+- **Implemented** emitting those flags and offsets for protocol 776 player commands through the existing teleport transaction. The packet uses rotation deltas computed before pitch clamping and yaw normalization. For example, the official and candidate packets both sent a pitch delta of 140 degrees when the resulting server pitch reached its vertical limit.
+- The stock replay exposed a separate origin error when a console function forked to the player. The server used world spawn for `~` even though the command's `execute positioned` frame supplied another origin. The implementation resolves world and local offsets from the same frozen source frame.
+- **Pinned** the absolute control, five positional forms, wrapped yaw, wide pitch deltas and a separate console connection in `TestPlayerRelativeTeleportWireParity`. Each positional form checks the full sync payload apart from its allocated ID and separately queries the live destination. Cross-dimension and vehicle transitions, and moving-player velocity behavior across the relative axes, remain open for this slice.
+- The unmodified Java 26.2 client used the confirmed relative offset `(1, 0, -6)` from `(163.5, 70, 170.5)` to the tracked destination `(164.5, 70, 164.5)`. The client held the exact destination through all 17 position reports, placed the gold block in Survival and closed its inventory. Independent server queries confirmed the final position, block and remaining stack.
+- Build, vet, the full default Go suite across 63 packages, all eight portable protocol checks, the wire inventory and the teleport acknowledgement, source rotation and airborne motion comparisons passed. The initial parallel run lost the stock client and `internal/server` compiler under memory pressure. The serial verification ran on the final source snapshot. The wire inventory has 150 checked and 106 partial entries.
+- Reproduction instructions, the tested patch and the baseline and candidate captures are under `/workspace/mcgo-merge-master.2sgGgR/player-relative-teleport.1DSjpa`.

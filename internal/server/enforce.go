@@ -105,6 +105,10 @@ func (s *Server) teleportPlayerRot(name string, x, y, z float64, yaw, pitch floa
 }
 
 func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bool {
+	return s.teleportPlayerRecordWithSyncOwned(p, pose, pose, 0)
+}
+
+func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPose player.Pose, flags int32) bool {
 	if s.ShuttingDown() || p == nil || !p.active.Load() || badFloat(pose.X) || badFloat(pose.Y) || badFloat(pose.Z) || badFloat(float64(pose.Yaw)) || badFloat(float64(pose.Pitch)) {
 		return false
 	}
@@ -112,7 +116,11 @@ func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bo
 	// subsequent player travel resolves contact at the destination.
 	pose.OnGround = p.position().OnGround
 	s.commitPlayerPoseOwned(p, pose)
-	s.correctPlayerOwned(p, pose)
+	if flags != 0 && p.java != nil && p.java.ver.Protocol == ProtocolVersion {
+		_ = s.sendSyncPosFlags(p.java, syncPose.X, syncPose.Y, syncPose.Z, syncPose.Yaw, syncPose.Pitch, flags)
+	} else {
+		s.correctPlayerOwned(p, pose)
+	}
 	// Stream the destination like a move does, so a far teleport does
 	// not leave the client floating over unloaded columns until its
 	// next movement packet arrives.
