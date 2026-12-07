@@ -123,14 +123,18 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 				command("execute if block 8 -60 8 minecraft:crafter[triggered=false]", "commands.execute.conditional.pass")
 			}
 
-			var disable protocol.Buffer
-			disable.VarInt(0)
-			disable.VarInt(viewers[0].window)
-			disable.Bool(false)
-			sendChatWirePacket(t, viewers[0].peer, server.IDPlayContainerSlotStateChangedSB, disable.Bytes())
-			for _, viewer := range viewers {
-				viewer.expectDisabledSlot(t, 0)
+			setSlotEnabled := func(slot int16, enabled bool) {
+				t.Helper()
+				var change protocol.Buffer
+				change.VarInt(int32(slot))
+				change.VarInt(viewers[0].window)
+				change.Bool(enabled)
+				sendChatWirePacket(t, viewers[0].peer, server.IDPlayContainerSlotStateChangedSB, change.Bytes())
+				for _, viewer := range viewers {
+					viewer.expectSlotState(t, slot, enabled)
+				}
 			}
+			setSlotEnabled(0, false)
 			command("item replace block 8 -60 8 container.4 with minecraft:oak_planks", "commands.item.block.set.success")
 			for _, viewer := range viewers {
 				viewer.expectDeltas(t, []crafterAutomationDelta{
@@ -165,6 +169,76 @@ func TestCrafterAutomatedPreviewWireParity(t *testing.T) {
 			if after["id"] != "minecraft:hopper" || !ok || len(items.Items) != 0 {
 				t.Fatalf("hopper after transfer = %#v, want an empty hopper", after)
 			}
+
+			command("setblock 8 -59 8 minecraft:air", "commands.setblock.success")
+			command("item replace block 8 -60 8 container.1 with minecraft:air", "commands.item.block.set.success")
+			for _, viewer := range viewers {
+				viewer.expectDeltas(t, []crafterAutomationDelta{{1, namedLootStack{}}, {45, namedLootStack{"oak_button", 1}}})
+			}
+			command(`setblock 7 -60 8 minecraft:dropper[facing=east]{Items:[{Slot:0b,id:"minecraft:oak_planks",count:2}]}`,
+				"commands.setblock.success")
+			command("execute if block 7 -60 8 minecraft:dropper[facing=east,triggered=false]", "commands.execute.conditional.pass")
+			dropperPos := [3]int{7, -60, 8}
+			checkDropper := func(grid map[int8]namedLootStack, count int32) {
+				t.Helper()
+				saved := checkStorage(grid, 8)[dropperPos]
+				if saved["id"] != "minecraft:dropper" {
+					t.Fatalf("dropper save = %#v", saved)
+				}
+				if count > 0 {
+					checkSavedLootSlots(t, saved["Items"], map[int8]namedLootStack{0: {"oak_planks", count}})
+				} else if items, ok := saved["Items"].(nbt.List); !ok || len(items.Items) != 0 {
+					t.Fatalf("dropper should be empty: %#v", saved["Items"])
+				}
+			}
+			armDropper := func() int64 {
+				t.Helper()
+				command("setblock 7 -61 8 minecraft:redstone_block", "commands.setblock.success")
+				command("execute if block 7 -60 8 minecraft:dropper[triggered=true]", "commands.execute.conditional.pass")
+				return d.age()
+			}
+			releaseDropper := func() {
+				t.Helper()
+				command("setblock 7 -61 8 minecraft:air", "commands.setblock.success")
+				command("execute if block 7 -60 8 minecraft:dropper[triggered=false]", "commands.execute.conditional.pass")
+			}
+			start := armDropper()
+			d.step(start, 3)
+			checkDropper(map[int8]namedLootStack{4: {"oak_planks", 1}}, 2)
+			for _, viewer := range viewers {
+				viewer.expectDeltas(t, nil)
+			}
+			d.step(start+3, 1)
+			for _, viewer := range viewers {
+				viewer.expectDeltas(t, []crafterAutomationDelta{{1, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{"stick", 4}}})
+			}
+			checkDropper(map[int8]namedLootStack{1: {"oak_planks", 1}, 4: {"oak_planks", 1}}, 1)
+			releaseDropper()
+
+			for _, slot := range []int16{2, 3, 5, 6, 7, 8} {
+				setSlotEnabled(slot, false)
+			}
+			full := map[int8]namedLootStack{1: {"oak_planks", 64}, 4: {"oak_planks", 64}}
+			for _, slot := range []int16{1, 4} {
+				command(fmt.Sprintf("item replace block 8 -60 8 container.%d with minecraft:oak_planks 64", slot), "commands.item.block.set.success")
+				for _, viewer := range viewers {
+					viewer.expectDeltas(t, []crafterAutomationDelta{{slot, full[int8(slot)]}})
+				}
+			}
+			checkDropper(full, 1)
+			d.step(armDropper(), 4)
+			checkDropper(full, 1)
+			for _, viewer := range viewers {
+				viewer.expectDeltas(t, nil)
+			}
+			releaseDropper()
+			setSlotEnabled(2, true)
+			d.step(armDropper(), 4)
+			for _, viewer := range viewers {
+				viewer.expectDeltas(t, []crafterAutomationDelta{{2, namedLootStack{"oak_planks", 1}}, {45, namedLootStack{}}})
+			}
+			full[2] = namedLootStack{"oak_planks", 1}
+			checkDropper(full, 0)
 		})
 	}
 }
@@ -179,8 +253,12 @@ type crafterAutomationDelta struct {
 	stack namedLootStack
 }
 
-func (v *crafterAutomationViewer) expectDisabledSlot(t *testing.T, slot int16) {
+func (v *crafterAutomationViewer) expectSlotState(t *testing.T, slot int16, enabled bool) {
 	t.Helper()
+	want := int16(1)
+	if enabled {
+		want = 0
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := v.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
@@ -191,9 +269,9 @@ func (v *crafterAutomationViewer) expectDisabledSlot(t *testing.T, slot int16) {
 		id, a := r.VarInt()
 		prop, b := r.Short()
 		value, c := r.Short()
-		return a == nil && b == nil && c == nil && r.Remaining() == 0 && id == v.window && prop == slot && value == 1
+		return a == nil && b == nil && c == nil && r.Remaining() == 0 && id == v.window && prop == slot && value == want
 	}); err != nil {
-		t.Fatalf("%s did not observe disabled crafter slot %d: %v", v.peer.Username(), slot, err)
+		t.Fatalf("%s did not observe crafter slot %d enabled=%t: %v", v.peer.Username(), slot, enabled, err)
 	}
 }
 
