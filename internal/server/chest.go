@@ -988,7 +988,9 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	if !ok || r.Remaining() != 0 {
 		return
 	}
-	if sess.ver.Protocol == ProtocolVersion && w.chest != nil && w.chestOther == nil && w.chestBlockName == "chest" {
+	singleChest := w.chest != nil && w.chestOther == nil && w.chestBlockName == "chest"
+	furnace := w.furnace != nil && w.kind == menuFurnace
+	if sess.ver.Protocol == ProtocolVersion && (singleChest || furnace) {
 		if s.handleOutsidePickup(sess, slot, button, mode, &prediction) || slot < 0 || int(slot) >= w.menuSize() {
 			return
 		}

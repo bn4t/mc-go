@@ -310,7 +310,11 @@ func (s *Server) handleHopperClickPacket(sess *Session, p protocol.Packet) {
 	if _, ok := sess.readChangedSlots(r); !ok {
 		return
 	}
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readHashedSlot(r)
+	if !ok || r.Remaining() != 0 {
+		return
+	}
+	if s.handleOutsidePickup(sess, slot, button, mode, &prediction) {
 		return
 	}
 	s.handleHopperClick(sess, w, w.hopper, slot, button, mode)

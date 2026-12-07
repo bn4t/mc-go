@@ -451,10 +451,14 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 	if _, ok := sess.readChangedSlots(r); !ok {
 		return
 	}
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readHashedSlot(r)
+	if !ok || r.Remaining() != 0 {
 		return
 	}
 	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
+		return
+	}
+	if s.handleOutsidePickup(sess, slot, button, mode, &prediction) {
 		return
 	}
 	s.handleCraftTableClick(sess, w, w.craft, slot, button, mode)
