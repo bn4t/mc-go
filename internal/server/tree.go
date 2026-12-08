@@ -2568,31 +2568,26 @@ func (s *Server) attachedPropagules(d *dimension, leaves []world.Pos) {
 	}
 }
 
-// beehiveDecor — BeehiveDecorator(probability): with leaves, the
-// nest row is max(leaves.get(0).Y−1, logs.get(0).Y+1); without,
-// logs.get(0).Y+1+U{0..2} capped at the last log. The decorator sees
-// the placement sets through java.util.HashSet order — endpoints are
-// bucket-ordered, so leaves.get(0) is an arbitrary canopy cell, not
-// the first row written (javaSetOrder). Candidates are the
-// horizontal neighbors of every log at that height; the first
-// shuffled air cell takes the nest's default state.
+// beehiveDecor places a nest in the chosen row beside the trunk.
+// Java's decorator context orders logs and leaves by height.
 func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float64) {
 	if s.rng.nextDouble() >= p || len(logs) == 0 {
 		return
 	}
-	leaf0, _ := javaSetOrder(leaves)
-	log0, logLast := javaSetOrder(logs)
-	var y int
-	if len(leaves) > 0 {
-		y = leaf0.Y - 1
-		if log0.Y+1 > y {
-			y = log0.Y + 1
-		}
+	lowestLog, highestLog := logs[0].Y, logs[0].Y
+	for _, log := range logs[1:] {
+		lowestLog = min(lowestLog, log.Y)
+		highestLog = max(highestLog, log.Y)
+	}
+	y := lowestLog + 1
+	if len(leaves) == 0 {
+		y = min(y+s.rng.intn(3), highestLog)
 	} else {
-		y = log0.Y + 1 + s.rng.intn(3)
-		if y > logLast.Y {
-			y = logLast.Y
+		lowestLeaf := leaves[0].Y
+		for _, leaf := range leaves[1:] {
+			lowestLeaf = min(lowestLeaf, leaf.Y)
 		}
+		y = max(y, lowestLeaf-1)
 	}
 	var candidates []world.Pos
 	for _, lp := range logs {
@@ -2616,39 +2611,6 @@ func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float64)
 		}
 		return
 	}
-}
-
-// javaSetOrder returns the first and last elements a
-// java.util.HashSet<BlockPos> would iterate in — the order
-// TreeDecorator.Context lists arrive in (it copies Sets.newHashSet()
-// into ObjectArrayLists). HashMap spreads h = h^(h>>>16) and iterates
-// buckets h&(cap-1) ascending, ties in insert order; capacity is the
-// smallest power of two holding n at load 0.75 (starts 16).
-// Vec3i.hashCode() = x + 31*y + 961*z.
-func javaSetOrder(pos []world.Pos) (world.Pos, world.Pos) {
-	if len(pos) == 0 {
-		return world.Pos{}, world.Pos{}
-	}
-	first, last := pos[0], pos[0]
-	cap := 16
-	for len(pos) > cap*3/4 {
-		cap <<= 1
-	}
-	fb, lb := uint32(math.MaxUint32), uint32(0)
-	for _, p := range pos {
-		h := uint32(int32(p.X) + int32(p.Y)*31 + int32(p.Z)*961)
-		h ^= h >> 16
-		b := h & uint32(cap-1)
-		if b < fb {
-			fb = b
-			first = p
-		}
-		if b >= lb {
-			lb = b
-			last = p
-		}
-	}
-	return first, last
 }
 
 // propaguleRule — MangrovePropaguleBlock.randomTick: a hanging

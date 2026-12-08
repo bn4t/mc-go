@@ -32046,3 +32046,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the supplied facing and honey level, both occupant predicates, their indexed ages and absence of a third occupant. The revised comparison passed twice on both endpoints. The fixture-only baseline failed both occupant predicates on mc-go.
 - Six opt-in comparisons, build, vet and the standard 63-package Go suite passed. The protocol 776 wire inventory reports 150 checked and 106 partial entries.
 - Released vanilla bees also carried individual fields in the raw probe. Runtime restoration on release and wider save and item handoff coverage remain open. The packet measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/bee-occupant-release.iNvFB7`.
+
+## Slice — use the bottom of the canopy to place generated bee nests (2026-12-08)
+
+- **Measured** the official endpoint producing seven and two nests in separate flowered birch runs while mc-go at `26c85eda` produced zero in both. Both endpoints grew trees and kept the plain control empty. JDK 25.0.5 inspection of the official inner server confirmed that the decorator receives logs and leaves sorted by Y.
+- **Implemented** using the lowest leaf and log for the nest row, with the highest log as the cap for a leafless tree. This replaces the previous lookup by hash bucket.
+- **Pinned** a layout in which the old row was Y −56 and the measured ordering gives Y −58. The exact test passed five times. The two live comparisons produced official and mc-go nest counts of 5 and 5, then 2 and 8. Both flowerless controls remained empty.
+- Build, vet and five focused tree tests passed on the combined loader and nest-height snapshot.
+- Generated nest facing, exit checks, occupant state and exact random sequence remain open. The factual measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/beehive-tree-observe.szerLw`. The broader comparison resumes at `TestBeeNestDestroyedParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-beehive-height.47wAMC`.

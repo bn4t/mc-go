@@ -118,3 +118,36 @@ func TestSpruceCanopyShape(t *testing.T) {
 		t.Fatal("spruceCanopy placed nothing")
 	}
 }
+
+func TestBeehiveDecoratorUsesLowestLeaf(t *testing.T) {
+	s := fluidSim(t)
+	d := s.dims[dimOverworld]
+	logBlock, _ := world.BlockStateOf("birch_log", nil)
+	var logs []world.Pos
+	for y := -54; y >= -60; y-- {
+		pos := world.Pos{Y: y}
+		logs = append(logs, pos)
+		s.set(d, pos, logBlock)
+	}
+	leafBlock, _ := world.BlockStateOf("birch_leaves", nil)
+	leaves := []world.Pos{{X: 3, Y: -55, Z: 1}, {X: 3, Y: -57, Z: 2}}
+	for _, pos := range leaves {
+		s.set(d, pos, leafBlock)
+	}
+
+	s.beehiveDecor(d, logs, leaves, 1)
+	var nestRows []int
+	for _, log := range logs {
+		for _, dir := range horizDirs {
+			pos := world.Pos{X: log.X + dir.X, Y: log.Y, Z: log.Z + dir.Z}
+			if ownerName(d, pos) == "bee_nest" {
+				nestRows = append(nestRows, pos.Y)
+			}
+		}
+	}
+	// The lowest leaf is at -57 and the lowest log is at -60.
+	// The nest belongs at max(-57-1, -60+1).
+	if len(nestRows) != 1 || nestRows[0] != -58 {
+		t.Fatalf("nest rows = %v, want [-58]", nestRows)
+	}
+}
