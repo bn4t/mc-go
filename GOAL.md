@@ -32081,3 +32081,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the raw-byte and UTF-16 limits, truncation through the signature and acknowledgement fields, both trailing lengths, invalid UTF-8 replacement and the two complete-body content rejection controls. All 40 comparisons passed twice. The fixture-only baseline reproduced 15 mc-go discrepancies.
 - Six related chat comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep passed 23 cases through pig boosts and stopped at the intermittent official warm-strider assertion. Its transcript is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-wolf-beg.3HhLZ3`. The chat packet observations and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/chat-message-framing.ROWhFz`.
+
+## Slice — send the native strider cold-speed modifier (2026-12-08)
+
+- **Measured** two frozen traces in which both endpoints sent the cold flag and removed it after lava placement. Java 26.2 used the `minecraft:suffocating` modifier ID and the float32 widening of −0.34 for the double packet value. Mc-go at `f1e33159` sent an unqualified ID and a double literal. Vanilla published the warm update on the second observed frame and mc-go published it on the first.
+- **Implemented** using the namespaced modifier ID and the measured numeric value, with the same key for removal.
+- **Pinned** verified lava placement, one cold and one warm metadata transition, the full cold modifier, the restored speed base, the tracked passenger and a single boost after equipping the warped fungus stick. The asserting baseline reproduced the modifier mismatch on mc-go. The full comparison passed twice on both endpoints.
+- Four related comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- Exact warm-transition publication remains open. The packet observations and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/strider-temperature.aDAs70`. The next opt-in selection begins at `TestBossbarNativeSaveParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-strider-modifier.yqnhpa`.

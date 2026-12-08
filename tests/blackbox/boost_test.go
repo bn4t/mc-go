@@ -17,6 +17,7 @@ package blackbox
 // a /give for the stick, then a use_item against open air.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -218,183 +219,173 @@ func TestPigBoostParity(t *testing.T) {
 	}
 }
 
-// TestStriderParity pins Strider's metadata + tick suffocating model,
-// measured from 26.2's Strider (javap):
-//
-//   - DATA_SUFFOCATING (idx19, boolean): set per tick under !isNoAi —
-//     warm = STRIDER_WARM_BLOCKS ({lava}) at the strider's own or
-//     on-block, lava fluid height > 0, or riding a non-suffocating
-//     strider; suffocating = !warm. A strider summoned on land flips
-//     to true on its first tick.
-//   - setSuffocating also flips the transient "suffocating"
-//     movement_speed modifier (-0.34 add_multiplied_base), which
-//     re-arms the update_attributes resend — the modifier id is
-//     literal in the packet bytes ("suffocating" = 737566666f636174696e67).
-//   - DATA_BOOST_TIME (idx18) carries ItemBasedSteering the same as
-//     the pig: warped_fungus_on_a_stick (vehicle strider, damage 1,
-//     durability 100) boosts without breaking.
+// TestStriderParity follows the tracked strider through cold ground, lava and a boost.
 func TestStriderParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("Boost"),
-	}, nil)
+	const name = "Boost"
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
 
-	suffocHex := "737566666f636174696e67" // "suffocating"
-
-	// metaBoolEmits counts idx:ser8 entries on eid's set_entity_data
-	// lines and returns the count + last bool value.
-	metaBoolEmits := func(lines []string, eid int32, idx int) (count int, last bool) {
-		for _, l := range lines {
-			i := strings.IndexByte(l, ':')
-			if i < 0 || l[:i] != "0x63" {
-				continue
-			}
-			r := protocol.NewPacketReader([]byte(l[i+1:]))
-			id, e := r.VarInt()
-			if e != nil || id != eid {
-				continue
-			}
-			for {
-				mi, err := r.Byte()
-				if err != nil || mi == 0xFF {
-					break
-				}
-				ser, err2 := r.Byte()
-				if err2 != nil {
-					break
-				}
-				if mi == byte(idx) && ser == 8 {
-					v, _ := r.Byte()
-					count++
-					last = v != 0
-					continue
-				}
-				if ser >= 21 {
-					if _, err := r.VarInt(); err != nil {
-						break
+	const disguisedChat = 0x21
+	const setPassengers = 0x6b
+	const speedID = 26
+	kind, _ := server.EntityTypeID("strider")
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, name)
+			var sid int32
+			var states []bool
+			var boosts []int32
+			var speed modeAttr
+			var haveSpeed, mounted bool
+			command := func(text string) ([]string, int64, bool) {
+				var lines []string
+				var age int64
+				var measured bool
+				for _, packet := range capturePlayCommand(t, peer, text, server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayUpdateAttributes, disguisedChat, setPassengers) {
+					r := protocol.NewPacketReader(packet.Data)
+					switch packet.ID {
+					case server.IDPlaySystemChatCB, disguisedChat:
+						line := fmt.Sprintf("%#x:%s", packet.ID, packet.Data)
+						lines = append(lines, line)
+						key, args, valid := componentArgs(line)
+						if valid && key == "commands.time.query.gametime" && len(args) == 1 {
+							age, measured = args[0].(int64)
+						}
+					case server.IDPlaySpawnEntity:
+						id, first := r.VarInt()
+						_, second := r.UUID()
+						entityType, third := r.VarInt()
+						if first == nil && second == nil && third == nil && entityType == kind {
+							sid = id
+						}
+					case server.IDPlayEntityMetadata, server.IDPlayUpdateAttributes:
+						id, err := r.VarInt()
+						if err != nil || sid == 0 || id != sid {
+							continue
+						}
+						if packet.ID == server.IDPlayUpdateAttributes {
+							for _, row := range parseModeAttrs(t, packet.Data) {
+								if row.id == speedID {
+									speed, haveSpeed = row, true
+								}
+							}
+							continue
+						}
+						body, err := r.Read(r.Remaining())
+						if err != nil {
+							t.Fatal(err)
+						}
+						fields := decodeMetaEntries(t, body)
+						if entry, ok := fields[19]; ok {
+							if entry.typ != 8 || len(entry.val) != 1 || entry.val[0] > 1 {
+								t.Fatalf("bad strider temperature metadata %+v", entry)
+							}
+							states = append(states, entry.val[0] == 1)
+						}
+						if entry, ok := fields[18]; ok {
+							value, err := protocol.NewPacketReader(entry.val).VarInt()
+							if err != nil || entry.typ != 1 {
+								t.Fatalf("bad strider boost metadata %+v", entry)
+							}
+							boosts = append(boosts, value)
+						}
+					case setPassengers:
+						vehicle, first := r.VarInt()
+						count, second := r.VarInt()
+						rider, third := r.VarInt()
+						if first == nil && second == nil && third == nil && vehicle == sid && count == 1 && rider == peer.EntityID && r.Remaining() == 0 {
+							mounted = true
+						}
 					}
-					continue
 				}
-				if !skipMetaVal(r, ser) {
-					break
-				}
+				return lines, age, measured
 			}
-		}
-		return
-	}
-
-	run := func(addr string) (suffocCount int, suffocLast bool, attrEmit bool, bEmits int) {
-		c, pr, pw := joinPlayBlackbox(t, addr, "Boost")
-		defer c.Close()
-		sink := newChatSink(pr, pw)
-		sendClientInformationVD(t, pw, 2)
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		time.Sleep(500 * time.Millisecond)
-		sendCommand(t, pw, "gamemode survival Boost")
-		sendCommand(t, pw, "tp @s 8.5 -60 8.5 0 0")
-		sendCommand(t, pw, `summon minecraft:strider 8.5 -60 10.5 {equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
-
-		// Capture the strider's entity id (type wire id 129).
-		var sid int32
-		end := time.Now().Add(8 * time.Second)
-		for time.Now().Before(end) && sid == 0 {
-			for _, l := range sink.take() {
-				i := strings.IndexByte(l, ':')
-				if i < 0 || l[:i] != "0x1" {
-					continue
+			age := func() int64 {
+				_, value, ok := command("time query gametime")
+				if !ok {
+					t.Fatal("no typed game-time reply")
 				}
-				r := protocol.NewPacketReader([]byte(l[i+1:]))
-				id, e1 := r.VarInt()
-				if e1 != nil {
-					continue
+				return value
+			}
+			step := func(ticks int64) {
+				t.Helper()
+				want := age() + ticks
+				command(fmt.Sprintf("tick step %d", ticks))
+				deadline := time.Now().Add(8 * time.Second)
+				for observed := age(); observed != want; observed = age() {
+					if observed > want || time.Now().After(deadline) {
+						t.Fatalf("game-time %d, want %d", observed, want)
+					}
+					time.Sleep(25 * time.Millisecond)
 				}
-				if _, e2 := r.Read(16); e2 != nil {
-					continue
-				}
-				typ, e3 := r.VarInt()
-				if e3 == nil && typ == 129 {
-					sid = id
+				command("data get entity @e[type=minecraft:strider,tag=TempProbe,limit=1] Pos")
+			}
+			witness := func(condition string) {
+				t.Helper()
+				const marker = "STRIDER_WITNESS"
+				lines, _, _ := command("execute " + condition + " run say " + marker)
+				if !structureSaidBB(lines, marker) {
+					t.Fatalf("missing command witness for %s", condition)
 				}
 			}
-			time.Sleep(100 * time.Millisecond)
-		}
-		if sid == 0 {
-			t.Fatalf("%s: no strider spawn packet", addr)
-		}
 
-		// Out of lava → suffocating flips true on the first tick.
-		lines := []string{}
-		end = time.Now().Add(5 * time.Second)
-		for time.Now().Before(end) {
-			lines = append(lines, sink.take()...)
-			if c, _ := metaBoolEmits(lines, sid, 19); c > 0 {
-				break
+			command("tick freeze")
+			command("gamemode survival @s")
+			command("tp @s 8.5 -60.0 8.5 0 0")
+			command(`summon minecraft:strider 8.5 -60.0 10.5 {Tags:["TempProbe"],equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
+			if sid == 0 {
+				t.Fatal("no tracked strider")
 			}
-			time.Sleep(80 * time.Millisecond)
-		}
-		suffocCount, suffocLast = metaBoolEmits(lines, sid, 19)
-		for _, l := range lines {
-			if strings.Contains(l, suffocHex) {
-				attrEmit = true
+			witness("if data entity @s {Pos:[8.5d,-60.0d,8.5d]}")
+			witness("at @e[type=minecraft:strider,tag=TempProbe,limit=1] unless block ~ ~-1 ~ minecraft:lava")
+			states, haveSpeed = nil, false
+			step(6)
+			const coldAmount = float64(float32(-0.34))
+			const baseSpeed = float64(float32(0.175))
+			if len(states) != 1 || !states[0] || !haveSpeed || speed.base != baseSpeed {
+				t.Fatalf("cold transition metadata=%v speed=%+v present=%t", states, speed, haveSpeed)
 			}
-		}
+			t.Run("cold_modifier", func(t *testing.T) {
+				if len(speed.mods) != 1 || speed.mods[0] != (modeMod{key: "minecraft:suffocating", amount: coldAmount, op: 1}) {
+					t.Fatalf("cold speed modifiers=%+v", speed.mods)
+				}
+			})
 
-		// Lava under the strider → warm → suffocating back to false.
-		sendCommand(t, pw, `execute at @e[type=minecraft:strider,limit=1] run setblock ~ ~-1 ~ minecraft:lava`)
-		end = time.Now().Add(5 * time.Second)
-		for time.Now().Before(end) {
-			lines = append(lines, sink.take()...)
-			if c, _ := metaBoolEmits(lines, sid, 19); c >= 2 {
-				break
+			command("execute at @e[type=minecraft:strider,tag=TempProbe,limit=1] run setblock ~ ~-1 ~ minecraft:lava")
+			witness("at @e[type=minecraft:strider,tag=TempProbe,limit=1] if block ~ ~-1 ~ minecraft:lava")
+			states, haveSpeed = nil, false
+			step(6)
+			if len(states) != 1 || states[0] || !haveSpeed || speed.base != baseSpeed || len(speed.mods) != 0 {
+				t.Fatalf("warm transition metadata=%v speed=%+v present=%t", states, speed, haveSpeed)
 			}
-			time.Sleep(80 * time.Millisecond)
-		}
-		suffocCount, suffocLast = metaBoolEmits(lines, sid, 19)
+			t.Logf("one cold and one warm transition, final base speed=%g with no modifiers", speed.base)
 
-		// Mount + fungus stick → the same single idx18 boost emit.
-		var ib protocol.Buffer
-		ib.VarInt(sid)
-		ib.VarInt(0)
-		ib.VarInt(0)
-		ib.Bool(false)
-		_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-		time.Sleep(600 * time.Millisecond)
-		sendCommand(t, pw, "give @s minecraft:warped_fungus_on_a_stick")
-		time.Sleep(600 * time.Millisecond)
-		sink.take()
-		var ub protocol.Buffer
-		ub.VarInt(0)
-		ub.VarInt(0)
-		ub.Float(0)
-		ub.Float(0)
-		_ = pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-		end = time.Now().Add(5 * time.Second)
-		for time.Now().Before(end) {
-			lines = append(lines, sink.take()...)
-			if c, _ := boostEmits(lines, sid); c > 0 {
-				break
+			var interact protocol.Buffer
+			interact.VarInt(sid)
+			interact.VarInt(0)
+			interact.VarInt(0)
+			interact.Bool(false)
+			sendChatWirePacket(t, peer, server.IDPlayInteractSB, interact.Bytes())
+			command("data get entity @s Pos")
+			if !mounted {
+				step(3)
 			}
-			time.Sleep(80 * time.Millisecond)
-		}
-		bEmits, _ = boostEmits(lines, sid)
-		return
-	}
-
-	vc, vl, va, vb := run(targets.vanilla)
-	mc, ml, ma, mb := run(targets.mcgo)
-	if vc < 2 || vl != false {
-		t.Fatalf("vanilla: suffocating emits=%d last=%v, want >=2 ending false", vc, vl)
-	}
-	if vb != 1 {
-		t.Fatalf("vanilla: boost emits=%d, want 1", vb)
-	}
-	if mc != vc || ml != vl {
-		t.Fatalf("mcgo: suffocating emits=%d last=%v, want %d ending %v", mc, ml, vc, vl)
-	}
-	if mb != vb {
-		t.Fatalf("mcgo: boost emits=%d, want %d", mb, vb)
-	}
-	if ma != va {
-		t.Fatalf("mcgo: suffocating attr emit=%v, want %v", ma, va)
+			if !mounted {
+				t.Fatal("missing passenger packet for the strider and player")
+			}
+			command("item replace entity @s weapon.mainhand with minecraft:warped_fungus_on_a_stick")
+			witness("if items entity @s weapon.mainhand minecraft:warped_fungus_on_a_stick")
+			boosts = nil
+			var use protocol.Buffer
+			use.VarInt(0)
+			use.VarInt(91)
+			use.Float(0)
+			use.Float(0)
+			sendChatWirePacket(t, peer, server.IDPlayUseItemSB, use.Bytes())
+			step(6)
+			if len(boosts) != 1 || boosts[0] < 140 || boosts[0] > 980 {
+				t.Fatalf("boost metadata=%v, want one duration in [140,980]", boosts)
+			}
+		})
 	}
 }

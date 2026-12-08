@@ -5931,6 +5931,7 @@ func (s *Server) mobInSimulationRange(e *Entity) bool {
 // transient "suffocating" movement_speed modifier and re-arms the
 // attribute resend.
 func (s *Server) mobStriderWarmStep(e *Entity, w *world.World, inLava bool) {
+	const modifier = "minecraft:suffocating"
 	px := int(math.Floor(e.X))
 	py := int(math.Floor(e.Y))
 	pz := int(math.Floor(e.Z))
@@ -5956,9 +5957,9 @@ func (s *Server) mobStriderWarmStep(e *Entity, w *world.World, inLava bool) {
 			if e.AttrMods["movement_speed"] == nil {
 				e.AttrMods["movement_speed"] = map[string]attrMod{}
 			}
-			e.AttrMods["movement_speed"]["suffocating"] = attrMod{value: -0.34, op: 1}
+			e.AttrMods["movement_speed"][modifier] = attrMod{value: float64(float32(-0.34)), op: 1}
 		} else {
-			delete(e.AttrMods["movement_speed"], "suffocating")
+			delete(e.AttrMods["movement_speed"], modifier)
 		}
 		e.markAttrDirty("movement_speed")
 	}
