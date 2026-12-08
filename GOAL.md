@@ -407,6 +407,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       dismounted victim and the horizontal push with and without netherite.
       `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
       and a fresh motion baseline after death and respawn.
+      `TestAttributeRegistryRangeParity` checks raw attribute updates on
+      the owning and observing connections and effective command results.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -31990,3 +31992,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** all eight status values, missing and partial UUIDs and ordinals, invalid ordinals, and one- and two-byte trailing bodies in `TestUnsolicitedResourcePackResponseParity`. The fixture checks the next phase or Play reply after an accepted response and the exact typed reason and closure after a rejection.
 - All 96 comparisons passed twice. The fixture-only baseline reproduced 16 mc-go diagnostic mismatches. Seven adjacent opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The raw traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/resource-pack-diagnostics.Wee4mw`.
+
+## Slice — send dirty player attributes to their owner (2026-12-08)
+
+- **Measured** the opt-in sweep stopping at `TestAttributeRegistryRangeParity` after three passing tests. In two wire traces, vanilla reported effective armor zero through the command and sent the raw base `-4096` to both the player and its observer. Mc-go at `8adc9fa8` returned the same command result and sent the raw row to the observer. The owning stream had no matching row.
+- **Implemented** including the current owner of the entity ID in the tracker broadcast for dirty syncable attributes. The broadcast uses the same raw bases and modifiers for each recipient.
+- **Pinned** raw bases and modifiers on both streams, the effective command results and silence for nonsyncable attributes in the existing `TestAttributeRegistryRangeParity`. The full comparison passed twice against both endpoints.
+- Ten related opt-in comparisons passed, including equipment changes, respawn, frozen mob tracking and the combined Resource Pack response fixture. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep continues at `TestAttrSavePackParity`. The archive and transcript are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-attribute-owner.glSW0X`.
+- The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The two recipient traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/attribute-owner-sync.yLNLSu`.

@@ -150,8 +150,9 @@ multipliers. Combat and noncombat query controls pin the operation passes.
 Player equipment detection materializes generated main-hand and slot-qualified
 armor modifiers in the canonical attribute map. Per-slot snapshots preserve
 explicit removals until that slot changes; a new life reapplies retained gear.
-Initialized attack, armor and toughness consumers use that map. Raw dirty
-attributes reach owner and tracked observers through the shared serializer.
+Initialized attack, armor and toughness consumers use that map. Equipment
+and tracker flushes send raw dirty attributes to the current player owner
+and tracked observers through the shared serializer.
 Equipment modifiers are nonpermanent, including zero toughness rows. Initialized
 player knockback also evaluates canonical resistance with generated bounds;
 only detached/uninitialized sessions retain inventory synthesis. The melee

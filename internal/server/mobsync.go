@@ -106,7 +106,8 @@ func (s *Server) broadcastMobAttrs(e *Entity) {
 		if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != e.Dim {
 			return true
 		}
-		if !other.tracksEntity(e.ID) {
+		// A player receives dirty attributes for its own entity, too.
+		if other.entityID.Load() != e.ID && !other.tracksEntity(e.ID) {
 			return true
 		}
 		_ = cache.writeAttributes(other, body)
