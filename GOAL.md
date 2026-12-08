@@ -32038,3 +32038,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** standing the breaker at the nest exit, checking Play readiness, exact command broadcasts, the breaker position, the held axe and the absence of bees from earlier cases.
 - **Pinned** both mining acknowledgements, two released entity IDs, the broken nest and the sting damage from one of its bees followed by 200 ticks of poison on the breaker. The full `TestBeeAngerParity` comparison passed twice on both endpoints.
 - The original sweep is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-be-copy.ZzCh1w`. The direct entity queries and fixture revisions are under `/workspace/mcgo-merge-master.2sgGgR/bee-campfire-break.U4Rlaz`. The next opt-in selection starts at `TestBeehiveTreeParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-bee-anger.xE62DS`.
+
+## Slice — preserve the occupant records supplied to a bee nest (2026-12-08)
+
+- **Measured** official Java 26.2 retaining two distinct records supplied through `/setblock`. The records carried different ages, entity tags, a literal name and a styled name, a silent nectar-bearing bee and a bee with gravity disabled. Mc-go at `2f293921` reported two default occupants in the live block data view.
+- **Implemented** using the existing native block-entity loader for the command-supplied list. The same block record supplies the existing occupant count.
+- **Pinned** the supplied facing and honey level, both occupant predicates, their indexed ages and absence of a third occupant. The revised comparison passed twice on both endpoints. The fixture-only baseline failed both occupant predicates on mc-go.
+- Six opt-in comparisons, build, vet and the standard 63-package Go suite passed. The protocol 776 wire inventory reports 150 checked and 106 partial entries.
+- Released vanilla bees also carried individual fields in the raw probe. Runtime restoration on release and wider save and item handoff coverage remain open. The packet measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/bee-occupant-release.iNvFB7`.
