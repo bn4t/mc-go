@@ -1,99 +1,143 @@
 package blackbox
 
-// TestWolfBegParity pins BegGoal on the wire: while a player within
-// the goal's 8.0 lookDistance holds bone or a wolf_food item in
-// either hand the wolf raises DATA_INTERESTED_ID (index 25 boolean)
-// and looks at them — the dirty-pack 0x63 carries just that entry.
-// Swapping the held item off the predicate drops the flag again, and
-// a NoAI wolf never begs because the goal selector is NoAI-gated.
-//
-// Both wolves stand in a two-deep pit so the random stroll can't
-// carry them out of the 8-block range and make the legs diverge.
-
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 func TestWolfBegParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("P"),
-	}, nil)
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("WolfBegProbe")}, nil)
 	defer targets.cleanup()
-
-	tag := fmt.Sprintf("bg%d", time.Now().UnixNano()%1_000_000)
-	sel := func(tags string) string {
-		return fmt.Sprintf("@e[type=minecraft:wolf,tag=%s,limit=1]", tags)
+	const disguisedChat = 0x21
+	type interestUpdate struct {
+		entity int32
+		frame  int
+		active bool
 	}
-	cmds := []string{
-		// A two-deep pit in the flat floor: walls too high for the
-		// wander-jump, so both wolves stay in the 8-block radius.
-		"fill 14 -62 14 16 -60 16 air",
-		// The player stands a block off the pit edge: even the far
-		// corner of the pit stays inside BegGoal's 8-block sphere
-		// (worst distance² ≈ 44 < 64), so the wolves' wander can't
-		// carry them out of range mid-window.
-		"tp @s 12.5 -59.5 12.5",
-		"item replace entity @s weapon.mainhand with minecraft:bone",
-		// AI wolf in the pit: the attach pack, then the beg flag's
-		// dirty 0x63 lands in this same window. The variants are
-		// pinned explicitly — a summon rolls both, and the legs'
-		// independent rolls would diverge the packet compare.
-		"summon minecraft:wolf 15.5 -59.5 15.5 {Tags:[\"" + tag + "a\"],variant:\"minecraft:pale\",sound_variant:\"minecraft:big\"}",
-		// A quiet probe command buys the flag a second window.
-		"data get entity " + sel(tag+"a") + " Invulnerable",
-		// Swapping off the item clears the flag (idx20 → 0).
-		"item replace entity @s weapon.mainhand with minecraft:stick",
-		// Re-arming the predicate re-begs (idx20 → 1).
-		"item replace entity @s weapon.mainhand with minecraft:bone",
-		// A NoAI wolf in the same pit never begs.
-		"summon minecraft:wolf 14.5 -59.5 14.5 {NoAI:1b,Tags:[\"" + tag + "b\"],variant:\"minecraft:pale\",sound_variant:\"minecraft:big\"}",
-		"data get entity " + sel(tag+"b") + " Invulnerable",
-	}
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, target.addr, "WolfBegProbe")
+			wolfType, _ := server.EntityTypeID("wolf")
+			var tracked []int32
+			var updates []interestUpdate
+			var frame int
 
-	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(1400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(800 * time.Millisecond)
-		sink.take()
-		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(550 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if strings.HasPrefix(line, "0x63:") || strings.HasPrefix(line, "0x83:") {
-					body := stripVarInt(line[5:])
-					evs = append(evs, "pkt "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", body)))
-					continue
+			command := func(text string) ([]string, int64, bool) {
+				var lines []string
+				var age int64
+				var haveAge bool
+				for _, packet := range capturePlayCommand(t, peer, text, disguisedChat, server.IDPlaySpawnEntity, server.IDPlayEntityMetadata) {
+					switch packet.ID {
+					case server.IDPlaySystemChatCB, disguisedChat:
+						line := fmt.Sprintf("%#x:%s", packet.ID, packet.Data)
+						lines = append(lines, line)
+						key, args, valid := componentArgs(line)
+						if valid && key == "commands.time.query.gametime" && len(args) == 1 {
+							age, haveAge = args[0].(int64)
+						}
+					case server.IDPlaySpawnEntity:
+						r := protocol.NewPacketReader(packet.Data)
+						id, first := r.VarInt()
+						_, second := r.UUID()
+						kind, third := r.VarInt()
+						if first == nil && second == nil && third == nil && kind == wolfType {
+							tracked = append(tracked, id)
+						}
+					case server.IDPlayEntityMetadata:
+						r := protocol.NewPacketReader(packet.Data)
+						id, err := r.VarInt()
+						if err != nil || len(tracked) == 0 || (id != tracked[0] && (len(tracked) < 2 || id != tracked[1])) {
+							continue
+						}
+						body, err := r.Read(r.Remaining())
+						if err != nil {
+							t.Fatal(err)
+						}
+						entry, present := decodeMetaEntries(t, body)[20]
+						if present {
+							if entry.typ != 8 || len(entry.val) != 1 || entry.val[0] > 1 {
+								t.Fatalf("bad wolf interest metadata %+v", entry)
+							}
+							updates = append(updates, interestUpdate{id, frame, entry.val[0] == 1})
+						}
+					}
 				}
-				if tree, ok := componentTree(line, true); ok {
-					evs = append(evs, "chat "+maskUUID(tree))
+				return lines, age, haveAge
+			}
+			age := func() int64 {
+				_, value, ok := command("time query gametime")
+				if !ok {
+					t.Fatal("no typed game-time reply")
+				}
+				return value
+			}
+			witness := func(condition string) {
+				t.Helper()
+				const marker = "WOLF_BEG_READY"
+				lines, _, _ := command("execute " + condition + " run say " + marker)
+				if !structureSaidBB(lines, marker) {
+					t.Fatalf("missing command witness for %s", condition)
 				}
 			}
-			out = append(out, evs)
-		}
-		return out
-	}
 
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
-	for i, cmd := range cmds {
-		if fmt.Sprintf("%v", want[i]) != fmt.Sprintf("%v", got[i]) {
-			t.Errorf("cmd %q:\n  vanilla %v\n  mc-go   %v", cmd, want[i], got[i])
-		}
+			command("tick freeze")
+			command("fill 14 -62 14 16 -60 16 air")
+			command("tp @s 12.5 -60.0 12.5 0 0")
+			witness("if data entity @s {Pos:[12.5d,-60.0d,12.5d]}")
+			command("item replace entity @s weapon.mainhand with minecraft:stick")
+			command(`summon minecraft:wolf 15.5 -59.5 15.5 {Tags:["BegProbe"],variant:"minecraft:pale",sound_variant:"minecraft:big"}`)
+			command(`summon minecraft:wolf 14.5 -59.5 14.5 {NoAI:1b,Tags:["BegNoAI"],variant:"minecraft:pale",sound_variant:"minecraft:big"}`)
+			if len(tracked) != 2 || tracked[0] == tracked[1] {
+				t.Fatalf("wanted one active and one NoAI wolf, tracked %v", tracked)
+			}
+			witness("if entity @e[type=minecraft:wolf,tag=BegProbe] if entity @e[type=minecraft:wolf,tag=BegNoAI,nbt={NoAI:1b}]")
+			startAge := age()
+			for i, phase := range []struct {
+				item  string
+				ticks int
+			}{{"stick", 13}, {"bone", 14}, {"stick", 13}, {"bone", 14}, {"stick", 6}} {
+				t.Run(fmt.Sprintf("%d_%s", i, phase.item), func(t *testing.T) {
+					frame = 0
+					updates = nil
+					command("item replace entity @s weapon.mainhand with minecraft:" + phase.item)
+					witness("if items entity @s weapon.mainhand minecraft:" + phase.item)
+					current := age()
+					decision := 1
+					if (current-startAge+int64(tracked[0])+1)%2 != 0 {
+						decision = 2
+					}
+					for frame = 1; frame <= phase.ticks; frame++ {
+						command("tick step 1")
+						deadline := time.Now().Add(4 * time.Second)
+						for observed := age(); observed != current+1; observed = age() {
+							if observed > current+1 || time.Now().After(deadline) {
+								t.Fatalf("game time %d, want %d", observed, current+1)
+							}
+							time.Sleep(25 * time.Millisecond)
+						}
+						current++
+						command("data get entity @e[type=minecraft:wolf,tag=BegProbe,limit=1] Pos")
+					}
+					if i == 0 {
+						if len(updates) != 0 {
+							t.Fatalf("unexpected interest with a stick: %+v", updates)
+						}
+						return
+					}
+					if len(updates) != 1 || updates[0].entity != tracked[0] ||
+						updates[0].active != (phase.item == "bone") ||
+						updates[0].frame < decision || updates[0].frame > decision+1 {
+						t.Fatalf("wolf interest updates %+v, want one %t update for entity %d in frames %d–%d",
+							updates, phase.item == "bone", tracked[0], decision, decision+1)
+					}
+					t.Logf("wolf interest=%t published on frame %d after selection was eligible on frame %d",
+						updates[0].active, updates[0].frame, decision)
+				})
+			}
+		})
 	}
 }

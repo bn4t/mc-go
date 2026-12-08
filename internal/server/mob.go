@@ -5036,6 +5036,11 @@ func (s *Server) mobTickStep() {
 		// patrolling), and the >32 idle 1-in-800 roll.
 		e.NoActionTime++
 		e.TickCount++
+		if interested := e.BegTarget != 0; interested != e.Interested {
+			// Publish the result of the previous frame's beg decision.
+			e.Interested = interested
+			e.MetaDirty = true
+		}
 		e.livingEffectTickSerial++
 		// Entity.tick's boardingCooldown countdown — a just-dismounted
 		// mob can't be scooped again until it reaches zero.
@@ -5727,15 +5732,9 @@ func (s *Server) mobTickStep() {
 				s.mobSyncLivingFrame(e)
 				continue
 			}
-			// BegGoal (priority 9, LOOK flag): the wolf raises
-			// DATA_INTERESTED_ID and tracks the food-holder's
-			// head-yaw without navigating. The spawn-tick canUse
-			// is skipped: vanilla's sendChanges runs before the
-			// living tick, so a freshly-paired wolf's beg lands
-			// its own pack a tracker tick after the non-default
-			// replay — mc-go's end-of-tick flush defers it the
-			// same way.
-			if ambName == "wolf" && !e.firstTick {
+			// BegGoal runs on full selector ticks. Its accessor is
+			// published on the next admitted frame.
+			if ambName == "wolf" && !e.firstTick && (e.TickCount+e.ID)%2 == 0 {
 				s.wolfBegStep(e)
 			}
 			// FollowParentGoal (priority 4-5): babies trail the
@@ -7679,12 +7678,10 @@ var wolfBegItems = func() map[int32]bool {
 // interest when the player dies, leaves range, or swaps off the
 // item — stop() clears the accessor.
 func (s *Server) wolfBegStep(e *Entity) {
-	if e.Interested {
+	if e.BegTarget != 0 {
 		p := s.sessionByEntityID(e.BegTarget)
 		if p == nil || e.BegLook <= 0 || !wolfHoldsBeg(p) || wolfBegDist2(e, p) > 64 {
-			e.Interested = false
 			e.BegTarget = 0
-			e.MetaDirty = true
 		} else {
 			e.BegLook--
 			px, _, pz, _, _, _ := p.Pos()
@@ -7712,10 +7709,10 @@ func (s *Server) wolfBegStep(e *Entity) {
 	if target == nil {
 		return
 	}
-	e.Interested = true
-	e.BegLook = 40 + rand.Int31n(40)
+	// The reduced delay uses full selector ticks and consumes the
+	// first countdown step on the starting frame.
+	e.BegLook = (41+rand.Int31n(40))/2 - 1
 	e.BegTarget = target.entityID.Load()
-	e.MetaDirty = true
 	px, _, pz, _, _, _ := target.Pos()
 	e.LookYaw = float32(math.Atan2(-(px-e.X), pz-e.Z) * 180 / math.Pi)
 }
