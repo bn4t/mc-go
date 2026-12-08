@@ -357,6 +357,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       server's own blocks (`TestFurnaceRecipeParity`). Native structure/jigsaw
       and test-block editor workflows and coalesced update packets now have
       scoped coverage; complete block-entity runtime behavior remains open.
+      Bee nest occupants need per-entity restoration on release. The official
+      server preserves an occupant's stored entity tag through a survival break.
 - [~] Dimensions: overworld/nether/end worlds, nether portal travel
   with 8x coordinate scaling and auto-built return portals, Respawn
   field parity (dimension type, sea level, obfuscated seed, flat flag,
@@ -32029,3 +32031,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** all eleven measured standalone bodies in `TestChatAcknowledgementParity`. Successful acknowledgements preserve unsigned relay sequencing. The same test covers complete invalid offsets, inline checksum and signature-window controls, and closure after a typed rejection.
 - All 34 comparisons passed twice. The fixture-only baseline reproduced six mc-go diagnostic mismatches. Five related opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The standard suite passed after compiling one package at a time to recover from a compiler process killed during the parallel run. The wire inventory reports 150 checked and 106 partial entries.
 - The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The packet traces and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/chat-ack-framing.09AfP3`.
+
+## Slice — verify the sting from a bee released during a campfire break (2026-12-08)
+
+- **Measured** official Java 26.2 releasing two bees and sometimes producing no sting from the original breaker position. The resumed opt-in sweep stopped there after beacon effects, beacon construction and bed respawn passed. In two direct traces, a released vanilla bee retained its occupant tag and reached `HasStung`. Mc-go sent sting damage and 200 ticks of poison in both traces, with its released bees missing the stored tag.
+- **Implemented** standing the breaker at the nest exit, checking Play readiness, exact command broadcasts, the breaker position, the held axe and the absence of bees from earlier cases.
+- **Pinned** both mining acknowledgements, two released entity IDs, the broken nest and the sting damage from one of its bees followed by 200 ticks of poison on the breaker. The full `TestBeeAngerParity` comparison passed twice on both endpoints.
+- The original sweep is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-be-copy.ZzCh1w`. The direct entity queries and fixture revisions are under `/workspace/mcgo-merge-master.2sgGgR/bee-campfire-break.U4Rlaz`. The next opt-in selection starts at `TestBeehiveTreeParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-bee-anger.xE62DS`.

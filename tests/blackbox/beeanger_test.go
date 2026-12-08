@@ -2,10 +2,10 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -51,10 +51,21 @@ func TestBeeAngerParity(t *testing.T) {
 		t.Run(tc.tag, func(t *testing.T) {
 			c, pr, pw := joinPlayBlackbox(t, tc.addr, "BeeAng")
 			defer c.Close()
-			drainToJoinBlackbox(t, tc.tag, pr)
-			if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
-				t.Fatal(err)
+			var playerID int32
+			for {
+				packet, err := pr.ReadPacket()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if packet.ID == server.IDPlayJoinGame {
+					playerID, err = protocol.NewPacketReader(packet.Data).Int()
+					if err != nil {
+						t.Fatal(err)
+					}
+					break
+				}
 			}
+			awaitPlayReadyBlackbox(t, tc.tag, c, pr, pw)
 
 			probe := func(spec string, i int) string {
 				sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZBA-ok-%d", spec, i))
@@ -62,13 +73,14 @@ func TestBeeAngerParity(t *testing.T) {
 				deadline := time.Now().Add(8 * time.Second)
 				for time.Now().Before(deadline) {
 					for _, e := range eggDrainFor(t, c, pr, pw, 400*time.Millisecond) {
-						if e.kind != "chat" {
+						if e.kind != "chat" || e.data != 0x21 {
 							continue
 						}
-						if strings.Contains(e.chat, fmt.Sprintf("ZBA-ok-%d", i)) {
+						line := []string{fmt.Sprintf("%#x:%s", e.data, e.chat)}
+						if structureSaidBB(line, fmt.Sprintf("ZBA-ok-%d", i)) {
 							return "hit"
 						}
-						if strings.Contains(e.chat, fmt.Sprintf("ZBA-miss-%d", i)) {
+						if structureSaidBB(line, fmt.Sprintf("ZBA-miss-%d", i)) {
 							return "miss"
 						}
 					}
@@ -154,7 +166,8 @@ func TestBeeAngerParity(t *testing.T) {
 			// releasees (stayOut=400) but playerDestroy then runs
 			// angerNearbyBees unconditionally: every targetless bee in
 			// the 8x6x8 box takes the breaker as target anyway.
-			sendCommand(t, pw, "tp @s 80.5 -59.5 60.5 -90 0")
+			// Stand on the exit side so a random chase path cannot hide the sting.
+			sendCommand(t, pw, "tp @s 82.5 -60.0 60.5 90 0")
 			sendCommand(t, pw, "setblock 81 -62 60 minecraft:campfire[lit=true]")
 			sendCommand(t, pw, fmt.Sprintf("setblock 81 -60 60 minecraft:bee_nest[facing=east,honey_level=5]%s", nestNBT))
 			sendCommand(t, pw, "item replace entity @s hotbar.0 with minecraft:iron_axe")
@@ -162,25 +175,59 @@ func TestBeeAngerParity(t *testing.T) {
 			if p := probe("block 81 -62 60 minecraft:campfire[lit=true]", 9); p != "hit" {
 				t.Fatalf("%s: campfire fixture probe = %s — setblock failed", tc.tag, p)
 			}
-			sendDig(t, pw, 0, 81, -60, 60, 10)
-			eggDrainFor(t, c, pr, pw, 1200*time.Millisecond)
-			sendDig(t, pw, 2, 81, -60, 60, 11)
-			eggDrainFor(t, c, pr, pw, 1000*time.Millisecond)
-			// Bees released AND angry at the breaker — poll for the
-			// sting.
-			if p := probe("entity @e[type=minecraft:bee]", 11); p != "hit" {
-				t.Fatalf("%s: campfire-break release probe = %s — want bees out", tc.tag, p)
+			if got := probe("data entity @s {Pos:[82.5d,-60.0d,60.5d]}", 40); got != "hit" {
+				t.Fatalf("%s: player did not reach the nest exit: %s", tc.tag, got)
 			}
-			gotSting3 := false
-			for i := 0; i < 40 && !gotSting3; i++ {
-				eggDrainFor(t, c, pr, pw, 500*time.Millisecond)
-				if p := probe("entity @e[type=minecraft:bee,nbt={HasStung:1b}]", 12); p == "hit" {
-					gotSting3 = true
+			if got := probe("entity @e[type=minecraft:bee]", 10); got != "miss" {
+				t.Fatalf("%s: earlier bees still present before break: %s", tc.tag, got)
+			}
+			if got := probe("items entity @s weapon.mainhand minecraft:iron_axe", 11); got != "hit" {
+				t.Fatalf("%s: iron axe was never equipped: %s", tc.tag, got)
+			}
+			beeType, _ := server.EntityTypeID("bee")
+			poisonType, _ := server.MobEffectID("poison")
+			const stingDamageType = 41 // minecraft:sting in the 776 damage-type registry.
+			released := map[int32]bool{}
+			acks := map[int32]bool{}
+			var stungBy int32
+			var poisonTicks int32
+			readBreak := func(duration time.Duration) {
+				for _, event := range eggDrainFor(t, c, pr, pw, duration) {
+					switch event.kind {
+					case "ack":
+						acks[event.b0] = true
+					case "spawn":
+						if event.etype == beeType {
+							released[event.eid] = true
+						}
+					case "dmg":
+						if event.eid == playerID && event.etype == stingDamageType && event.data == event.b0 {
+							stungBy = event.data - 1 // source entity IDs are offset by one.
+						}
+					case "effect":
+						if event.eid == playerID && event.data == poisonType && event.b0 == 0 && poisonTicks == 0 {
+							poisonTicks = event.oval
+						}
+					}
 				}
 			}
-			if !gotSting3 {
-				t.Fatalf("%s: campfire-break sting probe missed — campfire must not protect a breaker", tc.tag)
+			sendDig(t, pw, 0, 81, -60, 60, 10)
+			readBreak(1200 * time.Millisecond)
+			sendDig(t, pw, 2, 81, -60, 60, 11)
+			deadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(deadline) {
+				readBreak(400 * time.Millisecond)
+				if acks[10] && acks[11] && len(released) == 2 && released[stungBy] && poisonTicks > 0 {
+					break
+				}
 			}
+			if !acks[10] || !acks[11] || len(released) != 2 || !released[stungBy] || poisonTicks != 200 {
+				t.Fatalf("%s: campfire break acks=%v releases=%v sting source=%d poison ticks=%d", tc.tag, acks, released, stungBy, poisonTicks)
+			}
+			if got := probe("block 81 -60 60 minecraft:air", 12); got != "hit" {
+				t.Fatalf("%s: nest remained after break: %s", tc.tag, got)
+			}
+			t.Logf("%s: released bees %v, sting from %d and %d ticks of poison", tc.tag, released, stungBy, poisonTicks)
 			sendCommand(t, pw, "kill @e[type=minecraft:bee]")
 			sendCommand(t, pw, "effect clear @s minecraft:poison")
 			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
