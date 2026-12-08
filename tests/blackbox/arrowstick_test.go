@@ -16,6 +16,7 @@
 package blackbox
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -187,9 +188,6 @@ func TestArrowStickParity(t *testing.T) {
 	if !movedV || !movedM {
 		t.Fatalf("un-stick did not move the arrow: %v→%v / %v→%v", van.posB1, van.posB2, mine.posB1, mine.posB2)
 	}
-	if van.removedA != mine.removedA || van.removedB != mine.removedB {
-		t.Fatalf("despawn removals %v/%v vs %v/%v", van.removedA, van.removedB, mine.removedA, mine.removedB)
-	}
 	// Water lane: both legs sampled the arrow's Motion/Pos after the
 	// same step count — the 0.6-drag decay must match element-
 	// for-element within float epsilon.
@@ -197,20 +195,24 @@ func TestArrowStickParity(t *testing.T) {
 	eqEps("waterPos", van.waterPos, mine.waterPos)
 	t.Logf("pushMot van=%v mine=%v", van.pushMot, mine.pushMot)
 	t.Logf("pushPos van=%v mine=%v", van.pushPos, mine.pushPos)
-	eqEps("pushMot", van.pushMot, mine.pushMot)
-	eqEps("pushPos", van.pushPos, mine.pushPos)
+	for _, leg := range []struct {
+		name string
+		data *arrowLeg
+	}{{"vanilla", van}, {"mc-go", mine}} {
+		eqEps(leg.name+" pushMot", leg.data.pushMot, []float64{0, 0.1268277561, 0.0072612326})
+		eqEps(leg.name+" pushPos", leg.data.pushPos, []float64{46.5, 59.8286931542, 4.9602292194})
+	}
 	if van.takeAllowed != mine.takeAllowed || van.takeDisallowed != mine.takeDisallowed {
 		t.Fatalf("pickup gate %v/%v vs %v/%v", van.takeAllowed, van.takeDisallowed, mine.takeAllowed, mine.takeDisallowed)
 	}
 }
 
 func runArrowLeg(t *testing.T, addr string) *arrowLeg {
-	conn, pr, pw := joinPlayBlackbox(t, addr, "Arrow")
+	conn, pr, pw := joinPlayBlackboxView(t, addr, "Arrow", 4)
 	defer conn.Close()
 	sink := newChatSinkTP(pr, pw)
 	leg := &arrowLeg{}
 
-	sendClientInformationVD(t, pw, 24)
 	// z=-4 keeps the player inside the ~16-block range of the wall-
 	// stick sound; lane E teleports them back to -20 for the pickup
 	// probes.
@@ -238,9 +240,14 @@ func runArrowLeg(t *testing.T, addr string) *arrowLeg {
 	dataGetLine(t, sink, pw, "@s", "Pos")
 
 	var arrowEids []int32
+	var wallArrows [2]int32
+	var sprintReported bool
 	takeIds := map[int32]bool{}
 	harvest := func() {
 		for _, l := range sink.take() {
+			if copperSprintReport(l) {
+				sprintReported = true
+			}
 			pref, rest, ok := strings.Cut(l, ":")
 			if !ok {
 				continue
@@ -256,27 +263,33 @@ func runArrowLeg(t *testing.T, addr string) *arrowLeg {
 				}
 				if typ == arrowTid {
 					arrowEids = append(arrowEids, id)
+					x, err := r.Double()
+					if err != nil {
+						t.Fatalf("%s read arrow spawn x: %v", addr, err)
+					}
+					switch x {
+					case 0.5:
+						wallArrows[0] = id
+					case 20.5:
+						wallArrows[1] = id
+					}
 				}
 			case "0x65": // set_entity_motion: id + LpVec3 — unused
 				// (delta emit cadence is interval-latched; lane D probes
 				// NBT instead).
 			case "0x4d": // remove_entities: varint count + ids
 				r := protocol.NewPacketReader([]byte(rest))
-				for {
-					id, e1 := r.VarInt()
-					if e1 != nil {
-						break
+				count, err := r.VarInt()
+				if err != nil || count < 0 || int(count) > r.Remaining() {
+					t.Fatalf("%s invalid remove count %d: %v", addr, count, err)
+				}
+				for i := int32(0); i < count; i++ {
+					id, err := r.VarInt()
+					if err != nil {
+						t.Fatalf("%s read removed entity ID: %v", addr, err)
 					}
-					for i, aid := range arrowEids {
-						if id == aid {
-							if i == 0 {
-								leg.removedA = true
-							}
-							if i == 1 {
-								leg.removedB = true
-							}
-						}
-					}
+					leg.removedA = leg.removedA || wallArrows[0] != 0 && id == wallArrows[0]
+					leg.removedB = leg.removedB || wallArrows[1] != 0 && id == wallArrows[1]
 				}
 			case "0x75": // sound: wire id = registry id + 1
 				r := protocol.NewPacketReader([]byte(rest))
@@ -303,6 +316,14 @@ func runArrowLeg(t *testing.T, addr string) *arrowLeg {
 	sendCommand(t, pw, "summon minecraft:arrow 20 -59 4 {Motion:[0.0d,0.0d,0.6d]}")
 	time.Sleep(1500 * time.Millisecond)
 	harvest()
+	spawnDeadline := time.Now().Add(15 * time.Second)
+	for wallArrows[0] == 0 || wallArrows[1] == 0 || leg.stickSnd == 0 {
+		if time.Now().After(spawnDeadline) {
+			t.Fatalf("%s waiting for tracked wall arrows and hit sound: IDs %v, sounds %d (%s)", addr, wallArrows, leg.stickSnd, sink.health())
+		}
+		harvest()
+		time.Sleep(20 * time.Millisecond)
+	}
 
 	// Lane-A NBT probes — the AbstractArrow save tail.
 	selA := "@e[type=minecraft:arrow,x=-2,y=-62,z=6,dx=4,dy=5,dz=4,limit=1]"
@@ -331,11 +352,18 @@ func runArrowLeg(t *testing.T, addr string) *arrowLeg {
 	leg.posB2 = dataGetFloats(t, sink, pw, selB, "Pos")
 	_, leg.inGroundB2 = dataGetSel(t, sink, pw, selB, "inGround")
 
-	// Despawn: sprint past life=1200.
+	// Despawn: keep collecting the two tracked removals until the sprint
+	// that advances life past 1200 has completed.
 	sendCommand(t, pw, "tick sprint 1210")
-	sendCommand(t, pw, "say ZEND")
-	time.Sleep(4 * time.Second)
-	harvest()
+	deadline := time.Now().Add(45 * time.Second)
+	for !sprintReported || !leg.removedA || !leg.removedB {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s despawn during sprint: report=%t, IDs %v, removals %t/%t (%s)", addr, sprintReported, wallArrows, leg.removedA, leg.removedB, sink.health())
+		}
+		time.Sleep(20 * time.Millisecond)
+		harvest()
+	}
+	t.Logf("%s sprint completed with both wall arrow removals %v", addr, wallArrows)
 
 	// Lane D — water inertia: a large water box so the arrow rides
 	// deep-interior source cells (zero getFlow) — boundary cells push
@@ -355,27 +383,68 @@ func runArrowLeg(t *testing.T, addr string) *arrowLeg {
 	selD := "@e[type=minecraft:arrow,x=29,y=-62,z=-10,dx=6,dy=6,dz=12,limit=1]"
 	leg.waterMot = dataGetFloats(t, sink, pw, selD, "Motion")
 	leg.waterPos = dataGetFloats(t, sink, pw, selD, "Pos")
-	sendCommand(t, pw, "tick unfreeze")
 
 	// Lane D2 — the current push: a small source box whose edge cells
 	// flow outward, so the arrow grazes a flowing boundary cell and
-	// takes vanilla's normalized ~0.014/tick push on the delta.
+	// takes vanilla's normalized ~0.014/tick push on the delta. Keep
+	// the world frozen while placing the source so its first deadline
+	// is exactly five steps after placement.
 	sendCommand(t, pw, "fill 44 -61 -10 50 -55 0 minecraft:air")
 	sendCommand(t, pw, "fill 45 -61 -6 49 -56 -2 minecraft:water")
-	sendCommand(t, pw, "tick freeze")
 	sendCommand(t, pw, "kill @e[type=minecraft:arrow]")
 	sendCommand(t, pw, "summon minecraft:arrow 46 -59 -8 {Motion:[0.0d,0.0d,0.5d]}")
 	selD2 := "@e[type=minecraft:arrow,x=44,y=-62,z=-10,dx=6,dy=6,dz=10,limit=1]"
-	for i := 0; i < 4; i++ {
-		sendCommand(t, pw, "tick step 2")
-		time.Sleep(800 * time.Millisecond)
-		dataGetLine(t, sink, pw, "@s", "Pos") // drain step echo
+	gameTime := func() int64 {
+		sendCommand(t, pw, "time query gametime")
+		sendCommand(t, pw, "say ARROW_FLOW_AGE")
+		for _, line := range waitForExactSayBB(t, sink, "ARROW_FLOW_AGE", 5*time.Second) {
+			key, args, ok := componentArgs(line)
+			if ok && key == "commands.time.query.gametime" && len(args) == 1 {
+				if age, ok := args[0].(int64); ok {
+					return age
+				}
+			}
+		}
+		t.Fatal("missing arrow fixture game time")
+		return 0
+	}
+	assertBoundary := func(state string) {
+		sendCommand(t, pw, "execute if block 46 -60 -6 minecraft:water[level=0] if block 46 -60 -7 "+state+" run say ARROW_FLOW_BOUNDARY")
+		sendCommand(t, pw, "say ARROW_FLOW_BOUNDARY_END")
+		lines := waitForExactSayBB(t, sink, "ARROW_FLOW_BOUNDARY_END", 5*time.Second)
+		if !structureSaidBB(lines, "ARROW_FLOW_BOUNDARY") {
+			t.Fatalf("%s arrow boundary did not contain a source beside %s", addr, state)
+		}
+		t.Logf("%s arrow boundary source beside %s", addr, state)
+	}
+	assertBoundary("minecraft:air")
+	start := gameTime()
+	previous := int64(0)
+	for _, step := range []int64{2, 4, 5, 6, 8} {
+		sendCommand(t, pw, fmt.Sprintf("tick step %d", step-previous))
+		want := start + step
+		deadline := time.Now().Add(5 * time.Second)
+		for age := gameTime(); age != want; age = gameTime() {
+			if age > want || time.Now().After(deadline) {
+				t.Fatalf("%s arrow game time %d, want %d", addr, age, want)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		m := dataGetFloats(t, sink, pw, selD2, "Motion")
 		p := dataGetFloats(t, sink, pw, selD2, "Pos")
-		t.Logf("pushstep %d mot=%v pos=%v", (i+1)*2, m, p)
+		t.Logf("%s pushstep %d mot=%v pos=%v", addr, step, m, p)
+		if step == 4 {
+			assertBoundary("minecraft:air")
+		}
+		if step == 5 {
+			assertBoundary("minecraft:water[level=1]")
+			if math.Abs(m[2]-0.160653832) > 1e-6 {
+				t.Fatalf("%s first current at step five = %v, want Z motion 0.160653832", addr, m)
+			}
+		}
+		leg.pushMot, leg.pushPos = m, p
+		previous = step
 	}
-	leg.pushMot = dataGetFloats(t, sink, pw, selD2, "Motion")
-	leg.pushPos = dataGetFloats(t, sink, pw, selD2, "Pos")
 	sendCommand(t, pw, "tick unfreeze")
 	harvest()
 

@@ -555,6 +555,9 @@ func (s *Server) gameTickOwned() {
 	}
 	s.clock.mu.Unlock()
 	s.functionScheduleStep()
+	// ServerLevel runs scheduled block and fluid callbacks before the
+	// entity pass. Fluid changes are visible to projectile scans this tick.
+	s.scheduledTickStep()
 	s.compensateFrozenPlayerEffectStep()
 	// LivingEntity.baseTick's air pass plus the inside-block fluid
 	// cells run on the entity game tick: a sprint or step advances
@@ -595,7 +598,6 @@ func (s *Server) gameTickOwned() {
 	s.containerTickStep()
 	s.hopperTickStep()
 	s.spawnerTickStep()
-	s.scheduledTickStep()
 	s.postProcessStep()
 	// VibrationSystem$Ticker.tick: sculk sensors select and travel
 	// their queued vibrations once per level tick.

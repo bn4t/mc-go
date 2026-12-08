@@ -319,9 +319,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       Directional shared-face collision gates and source-only waterloggable
       containers are wire-pinned; animated shulker and moving-piston collision
       consumers now have scoped pins, with remaining physical consumers open.
-      Scheduled block/fluid deadlines and repeated
-      intervals are now wire-pinned. Random ticks now cover the crop family — wheat/carrots/
-      potatoes/beetroots, melon/pumpkin stems (attach + fruit on tagged
+      Scheduled block/fluid deadlines and repeated intervals are wire-pinned.
+      `TestArrowStickParity` checks that an arrow samples a fluid gradient on
+      the same tick that a scheduled callback creates it. Random ticks cover
+      wheat, carrots, potatoes, beetroots, melon and pumpkin stems (attach + fruit on tagged
       supports), nether wart, cocoa, sweet berry bush, pitcher crop's
       two-half growth, torchflower_crop's 1/3 pre-gate and morph into
       torchflower at maturity, farmland moisture/revert and rain hydration, turf spread
@@ -31970,3 +31971,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the typed reason, trailing byte count and transport closure in `TestCustomPayloadAndPongParity`. Its accepted cases also check progress through the same connection in each phase.
 - All 90 comparisons passed twice. The fixture-only baseline reproduced 14 mc-go mismatches in active Configuration and Play. Five adjacent opt-in regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The packet traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/custom-payload-diagnostics.1DsxtS`.
+
+## Slice — apply scheduled water spread before the arrow tick (2026-12-08)
+
+- **Measured** the opt-in sweep stopping at `TestArrowStickParity` after five passing tests. In the frozen control, the boundary remained dry through step four on both endpoints and became level-one water on step five. Vanilla reported forward arrow motion `0.1606538389` on that step, while mc-go at `5ad35b1d` reported `0.1746538200` and applied the new current on the next step.
+- **Implemented** dispatching due block and fluid callbacks after the world-age advance and before the entity pass. A JDK 25.0.5 inspection confirmed that phase order in the official inner server JAR with SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+- **Pinned** frozen source placement, typed game-time boundaries, the dry-to-flowing block transition, the first current impulse and the step-eight motion and position in `TestArrowStickParity`. The fixture establishes both tracked wall arrows and requires both removals through the sprint report. The complete comparison passed twice on both endpoints.
+- Eleven adjacent opt-in comparisons passed, including the full fluid comparison, scheduled block and fluid identity, command-block execution and the combined Custom Payload case. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep continues at `TestAttributeEffectiveRangeParity`. Its archive and transcript are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-arrow-stick.vwrG1b`.
+- Native sub-tick ordering within the scheduled queues and the complete opt-in sweep remain open. The packet and block-predicate traces, candidate revisions and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/arrow-water-entry.FWp1cu`.

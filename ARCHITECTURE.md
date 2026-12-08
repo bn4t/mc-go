@@ -1995,6 +1995,9 @@ original block identity, deadline and priority. Clone snapshots this record and
 queued work before inserting destination requests; overlapping copies cannot
 recursively copy their own additions. Area clearing also cancels collected work,
 so the dispatcher skips canceled local entries. Fluid work remains independent.
+The level advances its world age and dispatches due block and fluid callbacks
+before ordinary entity ticks. A projectile can therefore read a fluid gradient
+created by a scheduled spread on the same tick.
 Native global sub-tick ordering and chunk queue persistence are not implemented
 by this mechanism.
 
