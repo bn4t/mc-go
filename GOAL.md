@@ -328,6 +328,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       not complete random-growth or weather parity. Cave-vine offspring fruit
       independence is wire-pinned; bonemeal promotes two-block vegetation
       and regular moss patches with measured gates and consumption.
+      `TestAmethystParity` checks air and source-water growth through full
+      clusters, waterlogging across growth stages, facing and attach-side
+      survival.
 - [~] Block entities (chests, furnaces, signs, hoppers, barrels, ...):
       saved and loaded in the real server's own chunk format, compared
       block entity for block entity both ways
@@ -31912,3 +31915,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - All 30 comparisons passed twice. Seven related tagged regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The opt-in sweep of `5b771fcc` passed 41 top-level tests, including the earlier admin and advancement-command cases, before it stopped at `TestAmethystParity`. Vanilla grew the waterlogged face to a full cluster and mc-go missed that state in both queries. The failed sweep receipt is `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu/first-gap.log`.
 - Other common-packet diagnostic details and the complete opt-in sweep remain open. The packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/pong-framing.oQwmgj`.
+
+## Slice — advance waterlogged amethyst buds on their matching face (2026-12-08)
+
+- **Measured** the opt-in sweep stopping at `TestAmethystParity` after 41 passing top-level tests. A stage probe on the later unchanged baseline `1918fd56` showed official 26.2 retaining a full waterlogged cluster where mc-go retained only a small waterlogged bud, with the same east facing.
+- **Implemented** checking for a water block at level zero before choosing the new-bud branch. Water inside a neighboring block no longer selects that branch. An existing bud follows its facing and growth stage and carries its waterlogging through each upgrade.
+- **Pinned** the source-water and dry faces through full clusters, the retained wrong-facing wet bud and waterlogged slab, and the existing dry wrong-face and support removal controls in `TestAmethystParity`. Every expected match is independently required on both endpoints.
+- All 14 amethyst checks, three tagged fluid regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- Exact random-number interleaving and the remaining fluid and growth matrix stay open. The opt-in sweep, stage probe and test overlay are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu` and `/workspace/mcgo-merge-master.2sgGgR/amethyst-waterlogged-growth.oY39Fh`.

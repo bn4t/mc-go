@@ -57,6 +57,17 @@ func TestAmethystParity(t *testing.T) {
 		`setblock 65 -61 43 minecraft:stone`,
 		`setblock 65 -61 45 minecraft:stone`,
 		`setblock 66 -61 44 minecraft:medium_amethyst_bud[facing=west]`,
+		// A waterlogged bud that faces the wrong way still cannot grow.
+		`fill 69 -62 43 71 -61 45 minecraft:stone`,
+		`setblock 70 -61 44 minecraft:budding_amethyst`,
+		`setblock 70 -60 44 minecraft:stone`,
+		`setblock 72 -61 44 minecraft:stone`,
+		`setblock 71 -61 44 minecraft:medium_amethyst_bud[facing=west,waterlogged=true]`,
+		// The water carried by a slab is not an empty growth site.
+		`fill 73 -62 43 75 -61 45 minecraft:stone`,
+		`setblock 74 -61 44 minecraft:budding_amethyst`,
+		`setblock 74 -60 44 minecraft:stone`,
+		`setblock 75 -61 44 minecraft:stone_slab[type=bottom,waterlogged=true]`,
 		`tp @s 43.5 -59 44.5`,
 	}
 	breaks := []string{
@@ -66,11 +77,15 @@ func TestAmethystParity(t *testing.T) {
 		{"floating bud stays put", "60 -60 44 minecraft:small_amethyst_bud[facing=up]"},
 		{"wrong-facing bud stuck", "66 -61 44 minecraft:medium_amethyst_bud[facing=west]"},
 		{"pedestal bud alive", "56 -60 44 minecraft:small_amethyst_bud[facing=up]"},
+		{"wet wrong-facing bud placed", "71 -61 44 minecraft:medium_amethyst_bud[facing=west,waterlogged=true]"},
+		{"waterlogged slab placed", "75 -61 44 minecraft:stone_slab[type=bottom,waterlogged=true]"},
 	}
 	tickProbes := []struct{ name, spec string }{
 		{"open face reached cluster", "43 -60 44 minecraft:amethyst_cluster[facing=up]"},
 		{"water face cluster waterlogged", "52 -61 44 minecraft:amethyst_cluster[waterlogged=true,facing=east]"},
 		{"wrong-facing bud still medium", "66 -61 44 minecraft:medium_amethyst_bud[facing=west]"},
+		{"wet wrong-facing bud still medium", "71 -61 44 minecraft:medium_amethyst_bud[facing=west,waterlogged=true]"},
+		{"waterlogged slab retained", "75 -61 44 minecraft:stone_slab[type=bottom,waterlogged=true]"},
 	}
 	cutProbes := []struct{ name, spec string }{
 		{"popped pedestal bud is air", "56 -60 44 minecraft:air"},
@@ -143,11 +158,8 @@ func TestAmethystParity(t *testing.T) {
 	all := append(append(probes, tickProbes...), cutProbes...)
 	for i, p := range all {
 		t.Logf("%-32s vanilla=%s mcgo=%s", p.name, vanilla[i], mcgo[i])
-		if vanilla[i] == "hit" && mcgo[i] != "hit" {
-			t.Errorf("probe %q: vanilla hit, mc-go %s", p.name, mcgo[i])
-		}
-		if mcgo[i] == "hit" && vanilla[i] != "hit" {
-			t.Errorf("probe %q: mc-go hit, vanilla %s", p.name, vanilla[i])
+		if vanilla[i] != "hit" || mcgo[i] != "hit" {
+			t.Errorf("probe %q: vanilla %s, mc-go %s, want a hit on each server", p.name, vanilla[i], mcgo[i])
 		}
 	}
 }

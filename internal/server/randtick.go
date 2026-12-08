@@ -679,7 +679,7 @@ func amethystBudRule(s *Server, d *dimension, pos world.Pos, _ world.Block) {
 	facing := amethystFacings[di]
 	var next string
 	switch {
-	case isAirCell(nb) || isWaterSource(nb):
+	case isAirCell(nb) || isWaterSourceBlock(nb):
 		next = "small_amethyst_bud"
 	case name == "small_amethyst_bud" && face == facing:
 		next = "medium_amethyst_bud"
@@ -700,11 +700,15 @@ func amethystBudRule(s *Server, d *dimension, pos world.Pos, _ world.Block) {
 	s.setNaturalBlock(d, np, ns)
 }
 
-// isWaterSource is state.is(WATER) && FluidState.isFull: a water
-// block at level 0.
-func isWaterSource(b world.Block) bool {
-	k, lv, ok := fluidOf(b)
-	return ok && k == fluidWater && lv == 0
+// isWaterSourceBlock matches a water block with level zero. A waterlogged
+// block keeps its own growth and survival rules even though it holds a source.
+func isWaterSourceBlock(b world.Block) bool {
+	name, _ := world.StateOwner(b)
+	if name != "water" {
+		return false
+	}
+	level, _ := world.StateProperty(b, "level")
+	return level == "0"
 }
 
 // cellFluidIsWater is FluidState.is(WATER): any water block or a
