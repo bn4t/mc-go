@@ -52,7 +52,8 @@ func TestPlayKeepAliveReplyBodyParity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("waiting for Play Disconnect: %v", err)
 			}
-			assertPlayDecodeDisconnect(t, ctx, peer, disconnect)
+			reason := assertPlayDecodeDisconnect(t, ctx, peer, disconnect)
+			assertCommonPacketDecodeDetail(t, reason, "play", "keep_alive", "ServerboundKeepAlivePacket", 1)
 		})
 	}
 }

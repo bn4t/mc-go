@@ -514,6 +514,12 @@ Play Ping Request reads a signed eight-byte token, which Pong Response echoes.
 A short request receives the protocol 776 decoder diagnostic. A complete
 token followed by extra bytes receives the trailing-data diagnostic instead.
 
+Protocol 776 Keep Alive replies carry one signed eight-byte token. Before
+Finish Configuration and in Play, a rejected body receives the native
+decoder detail for that state. While Finish acknowledgement is pending,
+an invalid body closes the socket directly. A complete reply still goes
+through the phase's outstanding challenge check.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same

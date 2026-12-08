@@ -101,6 +101,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCustomPayloadAndPongParity` checks Pong's decoder details before
       Finish and in Play, and connection closure for rejected bodies after
       Finish.
+      `TestKeepAliveFramingParity` distinguishes short and trailing replies
+      before Finish and in Play, and checks direct closure after Finish.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -31935,3 +31937,13 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - All five rejection cases and the valid echo passed twice on both servers. Four adjacent tagged regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep of `926bccae` had eight passing top-level cases after the amethyst checkpoint and was still running `TestAnvilStructuredBucketNameParity`. Its live log is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-amethyst.xfVUja`.
 - Other Play packet diagnostics and the complete opt-in sweep remain open. The packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/play-ping-request-framing.3jTyjc`.
+
+## Slice — match the Java Keep Alive reply decoder details (2026-12-08)
+
+- **Measured** official Java 26.2 returning the typed decoder detail for short and trailing Keep Alive replies before Finish Configuration and in Play. While Finish acknowledgement was pending it closed the connection directly. Mc-go at `c2bd96e3` closed early without the Configuration detail and used a generic Play disconnect message.
+- **Implemented** strict protocol 776 Keep Alive body validation through the existing phase-specific diagnostic paths. Complete eight-byte bodies still use the current challenge and timeout checks.
+- **Pinned** empty and seven-byte replies, and one and two trailing bytes, in `TestKeepAliveFramingParity`. The Play challenge test also checks the typed rejection after a valid echo.
+- All 24 malformed-reply comparisons passed twice against the two endpoints. In the same fixture with production code at `c2bd96e3`, the eight mc-go comparisons before Finish and in Play failed, and the direct-closure cases passed on both endpoints.
+- Seven related opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep of `926bccae` passed ten top-level tests before `TestArmorAttrParity` found zero horizontal hurt knockback on mc-go where the official endpoint produced about 0.4. The full opt-in sweep remains open. The sweep is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-amethyst.xfVUja`.
+- Keep Alive packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/keepalive-framing.kZcbxz`.

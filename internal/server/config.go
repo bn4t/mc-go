@@ -306,6 +306,10 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *configurationKeepAlive) error {
 	switch p.ID {
 	case sess.ids().ConfigKeepAliveSB:
+		if extra := len(p.Data) - javaKeepAliveReplyBytes; sess.ver.Protocol == ProtocolVersion && extra != 0 {
+			detail := javaPacketDecodeDetail(PacketStateConfiguration, "keep_alive", "ServerboundKeepAlivePacket", extra)
+			return sess.invalidConfigurationBody("Internal Exception: " + detail)
+		}
 		return keepAlive.acceptEcho(sess, p.Data)
 	case sess.ids().ConfigCookieResponse:
 		if reentry := sess.reconfiguration.Load(); reentry == nil || !reentry.acceptCookieResponse(p.Data) {

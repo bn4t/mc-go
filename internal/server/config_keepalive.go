@@ -11,6 +11,8 @@ import (
 var errConfigurationKeepAlive = errors.New("Configuration keep alive expired or mismatched")
 var errConfigurationKeepAliveBody = errors.New("invalid Configuration keep alive body")
 
+const javaKeepAliveReplyBytes = 8
+
 // configurationKeepAlive belongs to the reader for one Configuration stage.
 // The FIFO writer only publishes completion to the current challenge's receipt.
 type configurationKeepAlive struct {
@@ -89,7 +91,7 @@ func (k *configurationKeepAlive) acceptEcho(sess *Session, data []byte) error {
 	if k.every == 0 {
 		return nil
 	}
-	if len(data) != 8 {
+	if len(data) != javaKeepAliveReplyBytes {
 		return errConfigurationKeepAliveBody
 	}
 	if k.writtenAt == nil || int64(binary.BigEndian.Uint64(data)) != k.token {

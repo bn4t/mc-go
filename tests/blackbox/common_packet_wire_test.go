@@ -48,6 +48,15 @@ func TestCustomPayloadAndPongParity(t *testing.T) {
 	testCommonPackets(t, cases)
 }
 
+func TestKeepAliveFramingParity(t *testing.T) {
+	testCommonPackets(t, []commonPacketCase{
+		{"empty keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, nil, false},
+		{"seven-byte keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 7), false},
+		{"one trailing keepalive byte", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 9), false},
+		{"two trailing keepalive bytes", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 10), false},
+	})
+}
+
 func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 	t.Helper()
 	targets := requireBlackbox(t)
@@ -90,14 +99,18 @@ func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 						if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
 							t.Fatalf("want connection close after Finish, got packet %#x, %v", packet.ID, err)
 						}
-						if tc.configID == server.IDConfigPongSB {
-							t.Logf("Pong rejected by connection closure after Finish: %v", err)
+						switch tc.configID {
+						case server.IDConfigPongSB, server.IDConfigKeepAliveSB:
+							t.Logf("Configuration packet %#x rejected by connection closure after Finish: %v", tc.configID, err)
 						}
 					} else {
 						packet := waitForWirePacket(t, reader, disconnect)
 						reason := assertWireDisconnect(t, reader, packet.Data, false, "disconnect.genericReason")
-						if tc.configID == server.IDConfigPongSB {
-							assertPongDisconnectDetail(t, reason, phase, len(tc.data)-4)
+						switch tc.configID {
+						case server.IDConfigPongSB:
+							assertCommonPacketDecodeDetail(t, reason, phase, "pong", "ServerboundPongPacket", len(tc.data)-4)
+						case server.IDConfigKeepAliveSB:
+							assertCommonPacketDecodeDetail(t, reason, phase, "keep_alive", "ServerboundKeepAlivePacket", len(tc.data)-8)
 						}
 					}
 				})
@@ -106,20 +119,20 @@ func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 	}
 }
 
-func assertPongDisconnectDetail(t *testing.T, reason map[string]any, phase string, extra int) {
+func assertCommonPacketDecodeDetail(t *testing.T, reason map[string]any, phase, name, class string, extra int) {
 	t.Helper()
 	const decoder = "Internal Exception: io.netty.handler.codec.DecoderException: "
-	const packet = "serverbound/minecraft:pong"
+	packet := "serverbound/minecraft:" + name
 	want := decoder + "Failed to decode packet '" + packet + "'"
 	if extra > 0 {
-		want = fmt.Sprintf(decoder+"java.io.IOException: Packet %s/"+packet+
-			" (ServerboundPongPacket) was larger than I expected, found %d bytes extra whilst reading packet "+packet, phase, extra)
+		want = fmt.Sprintf(decoder+"java.io.IOException: Packet %s/%s (%s) was larger than I expected, found %d bytes extra whilst reading packet %s",
+			phase, packet, class, extra, packet)
 	}
 	args, ok := reason["with"].(nbt.List)
 	if len(reason) != 2 || !ok || args.Elem != nbt.TagString || len(args.Items) != 1 || args.Items[0] != want {
-		t.Errorf("Pong Disconnect = %#v, want one decoder detail %q", reason, want)
+		t.Errorf("%s Disconnect = %#v, want one decoder detail %q", name, reason, want)
 	}
-	t.Logf("Pong Disconnect and closure: %#v", reason)
+	t.Logf("%s Disconnect and closure: %#v", name, reason)
 }
 
 func assertCommonPacketAccepted(t *testing.T, phase string, reader *protocol.Reader, writer *protocol.Writer) {

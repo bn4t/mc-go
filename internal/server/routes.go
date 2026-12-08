@@ -126,8 +126,12 @@ func (s *Server) routeKeepAlive(sess *Session, p protocol.Packet) {
 func (s *Server) handleKeepAliveReply(sess *Session, data []byte, phase int32) bool {
 	r := protocol.NewPacketReader(data)
 	id, err := r.Long()
-	if err != nil || r.Remaining() != 0 {
-		s.disconnectKeepAlive(sess, phase, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
+	if extra := r.Remaining(); err != nil || extra != 0 {
+		if sess.ver.Protocol == ProtocolVersion && phase == StatePlay {
+			s.disconnectPlayDecodeError(sess, IDPlayKeepAliveSB, "ServerboundKeepAlivePacket", extra)
+		} else {
+			s.disconnectKeepAlive(sess, phase, translatable("disconnect.genericReason", "Invalid Keep Alive reply"))
+		}
 		return false
 	}
 	probe := sess.keepAlive.Load()
