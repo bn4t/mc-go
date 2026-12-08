@@ -46,6 +46,8 @@ func TestCreativeSlotFramingWireParity(t *testing.T) {
 			}{
 				{"empty", makeBody(36, 0, 0), ""},
 				{"negative_count", makeBody(36, -1, 0), ""},
+				{"absent_slot_index", nil, invalid},
+				{"partial_slot_index", []byte{0}, invalid},
 				{"short", []byte{0, 36}, invalid},
 				{"trailing", append(makeBody(36, 0, 0), 0), trailing},
 				{"unknown_item", makeBody(36, 1, math.MaxInt32), invalid},

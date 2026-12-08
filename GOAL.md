@@ -32106,3 +32106,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The corrected fixture passed all 26 cases per endpoint twice. Four adjacent comparisons passed.
 - Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed on the combined source snapshot. The wire inventory reports 150 checked and 106 partial entries.
 - Other component types and creative packet fields remain open. The baseline, packet diagnostics and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/creative-bucket-closure.fIjhGg`.
+
+## Slice — decode the Creative Slot index before admitting the packet (2026-12-08)
+
+- **Measured** Java 26.2 sending the typed Play decoder detail for a missing slot index and for an index cut after one byte. Both shapes timed out on mc-go at `9e3667bb` on both runs. An intact index with no stack count already produced the typed detail on both endpoints.
+- **Implemented** routing a failed slot-index read through the existing Play body decoder. The whole-packet rejection can run before component validation and the Creative game mode gate.
+- **Pinned** the exact decoder detail and closed connection with the two short index cases. All 11 framing cases passed twice on each endpoint, including the complete-stack and trailing-byte controls.
+- The fixture-only baseline, candidate and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/creative-slot-index.443IxT`.

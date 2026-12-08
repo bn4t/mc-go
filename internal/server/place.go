@@ -166,9 +166,11 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	if !native && sess.mode() != GameModeCreative {
 		return
 	}
+	const packetType = "ServerboundSetCreativeModeSlotPacket"
 	r := protocol.NewPacketReader(p.Data)
 	slot, err := r.Short()
 	if err != nil {
+		s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining())
 		return
 	}
 	validSlot := slot >= 1 && slot < slotCount
@@ -182,7 +184,6 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 		if err == nil {
 			projected, err = profile.projectCreativeStack(r)
 		}
-		const packetType = "ServerboundSetCreativeModeSlotPacket"
 		if errors.Is(err, errUnmodeledSlotComponent) ||
 			!s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) ||
 			sess.mode() != GameModeCreative {
