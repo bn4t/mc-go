@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -44,6 +45,11 @@ func TestJavaActiveIPv4BanParity(t *testing.T) {
 
 func checkActiveIPv4Disconnect(t *testing.T, peer playSession) {
 	t.Helper()
+	readActiveIPv4Disconnect(t, peer, nil)
+}
+
+func readActiveIPv4Disconnect(t *testing.T, peer playSession, observe func(protocol.Packet)) {
+	t.Helper()
 	if err := peer.conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +59,9 @@ func checkActiveIPv4Disconnect(t *testing.T, peer playSession) {
 			t.Fatalf("active IPv4 ban read before disconnect: %v", err)
 		}
 		if p.ID != server.IDPlayDisconnect {
+			if observe != nil {
+				observe(p)
+			}
 			continue
 		}
 		r := bytes.NewReader(p.Data)

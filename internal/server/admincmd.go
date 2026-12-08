@@ -292,10 +292,7 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		s.sendReply(issuer, out)
 		out = reply{}
 	}
-	disconnect := translatable("multiplayer.disconnect.ip_banned")
-	for _, sess := range kicked {
-		s.disconnectPlayOwned(sess, disconnect, "Disconnected")
-	}
+	s.disconnectPlaySessionsOwned(kicked, translatable("multiplayer.disconnect.ip_banned"), "Disconnected")
 	return out
 }
 

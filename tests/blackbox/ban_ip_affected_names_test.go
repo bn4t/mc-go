@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"mc-go/internal/nbt"
@@ -81,16 +82,43 @@ func checkBanIPAffectedNames(t *testing.T, addr, dir string) {
 				command += " " + tc.reason
 				reasonArg = tc.reason
 			}
-			feedback := readBanIPAffectedFeedback(t, op, command, tc.host, reasonArg, len(tc.names))
+			var observerDepartures []string
+			observeOperator := func(p protocol.Packet) {
+				observerDepartures = appendBanIPDeparture(t, observerDepartures, p)
+			}
+			feedback := readBanIPAffectedFeedback(t, op, command, tc.host, reasonArg, len(tc.names), observeOperator)
 			wantFeedback := expectedBanIPAffectedFeedback(tc.names)
 			if !reflect.DeepEqual(feedback, wantFeedback) {
 				t.Errorf("affected-name feedback = %#v, want %#v", feedback, wantFeedback)
 			}
-			for _, peer := range peers {
-				checkActiveIPv4Disconnect(t, peer)
+			for i, peer := range peers {
+				var departures []string
+				readActiveIPv4Disconnect(t, peer, func(p protocol.Packet) {
+					departures = appendBanIPDeparture(t, departures, p)
+				})
+				t.Logf("closing %s received departures %v", tc.names[i], departures)
+				if len(departures) != 0 {
+					t.Errorf("closing %s received departures %v", tc.names[i], departures)
+				}
 			}
-			visibilityPing(t, op, 9745, nil)
 			checkReentryStatus(t, addr, "operator survives shared address ban", opRow)
+			var wantDepartures []string
+			for _, name := range tc.names {
+				wantDepartures = append(wantDepartures, "left "+name, "removed "+server.DashUUID(offlineUUIDBlackbox(name)))
+			}
+			if len(observerDepartures) < len(wantDepartures) {
+				appearanceReadUntil(t, op, func(p protocol.Packet) bool {
+					observeOperator(p)
+					return len(observerDepartures) >= len(wantDepartures)
+				})
+			}
+			visibilityPing(t, op, 9745, observeOperator)
+			t.Logf("remaining operator received departures %v", observerDepartures)
+			slices.Sort(observerDepartures)
+			slices.Sort(wantDepartures)
+			if !slices.Equal(observerDepartures, wantDepartures) {
+				t.Errorf("operator departures %v, want %v", observerDepartures, wantDepartures)
+			}
 			if status := fetchStatus(t, addr); status.Players.Online != 1 || status.Players.Max != 4 {
 				t.Fatalf("post-ban Status = %d/%d, want 1/4", status.Players.Online, status.Players.Max)
 			}
@@ -115,12 +143,48 @@ func checkBanIPAffectedNames(t *testing.T, addr, dir string) {
 	}
 }
 
-func readBanIPAffectedFeedback(t *testing.T, op playSession, command, host string, reason any, count int) map[string]any {
+func appendBanIPDeparture(t *testing.T, departures []string, p protocol.Packet) []string {
+	t.Helper()
+	switch p.ID {
+	case server.IDPlaySystemChatCB:
+		r := bytes.NewReader(p.Data)
+		body, err := nbt.ReadUnnamed(r)
+		root, _ := body.(map[string]any)
+		if err != nil || root["translate"] != "multiplayer.player.left" {
+			return departures
+		}
+		overlay, err := r.ReadByte()
+		if args := nbtArgs(root); len(args) == 1 && err == nil && overlay == 0 && r.Len() == 0 {
+			return append(departures, "left "+componentPlain(unwrapComponentArgument(args[0])))
+		}
+		t.Fatalf("invalid departure message %x", p.Data)
+	case server.IDPlayPlayerInfoRemove:
+		r := protocol.NewPacketReader(p.Data)
+		count, err := r.VarInt()
+		if err != nil || count < 1 || count > 4 {
+			t.Fatalf("invalid removal count in %x", p.Data)
+		}
+		for range count {
+			id, err := r.UUID()
+			if err != nil {
+				t.Fatalf("invalid removed UUID in %x", p.Data)
+			}
+			departures = append(departures, "removed "+server.DashUUID(id))
+		}
+		if r.Remaining() != 0 {
+			t.Fatalf("trailing player-info removal data in %x", p.Data)
+		}
+	}
+	return departures
+}
+
+func readBanIPAffectedFeedback(t *testing.T, op playSession, command, host string, reason any, count int, observe func(protocol.Packet)) map[string]any {
 	t.Helper()
 	sendCommand(t, op.pw, command)
 	var success bool
 	var feedback map[string]any
 	appearanceReadUntil(t, op, func(p protocol.Packet) bool {
+		observe(p)
 		if p.ID != server.IDPlaySystemChatCB {
 			return false
 		}

@@ -1825,10 +1825,13 @@ connection's terminal packet seals its outbound queue. The writer
 half-closes TCP output after the packet, and the read deadline bounds
 transport cleanup while pending input drains. Profile and IPv4 bans use the
 same disconnect path. Player-issued bans queue their feedback before
-the terminal packet, and roster retirement finishes in the command's
-simulation action. The owner releases world links and remembers the
-retired player's state in that action. TCP teardown later persists the
-capture under the same incarnation checks as an ordinary disconnect.
+the terminal packet. An address ban queues every affected session's
+terminal packet before retiring the first player, so departure chat and
+Player Info Remove packets reach only the remaining sessions. Roster
+retirement finishes in the command's simulation action. The owner releases
+world links and remembers the retired player's state in that action. TCP
+teardown later persists the capture under the same incarnation checks as an
+ordinary disconnect.
 The offline command profile cache indexes `usercache.json` by UUID and
 folded name. First Play admission records the profile and its refreshed expiry.
 The connection writes the cache off the simulation owner before processing

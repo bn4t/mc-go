@@ -752,6 +752,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
       and a changed hotbar slot, with a transport-only disconnect control.
+      `TestJavaBanIPAffectedNamesParity` checks departure chat and roster
+      removals when one command disconnects multiple sessions on the same
+      address. The remaining operator receives both departures. Each banned
+      connection receives its terminal reason and closes without either
+      departure.
 - [~] Performance targets under vanilla-like load — TestSustainedTickRateParity
       (4 movers, 20s): a race run after grounded tracking measured Go
       12.637 / 15.914 TPS at one / four cores against Java 20.038 / 19.987.
@@ -31875,3 +31880,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - Exact activation timing across region files, several owned copies already active together and additional passenger shapes remain open. The differential fixtures and raw traces are under `/workspace/mcgo-merge-master.2sgGgR/native-boat-multicolumn-activation.kdCpZB`.
 - All five layouts passed twice on both servers. Three related blackbox regressions, both protocol 776 chunk-window checks, build, vet, the standard 63-package Go suite and all eight portable scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The full opt-in Go sweep reached the package deadline during `TestAdvancementCommandParity`. That test passed in targeted reruns on the baseline and candidate. Both reruns reproduced an extra player-left message in the closing mc-go session after `ban-ip Q` in `TestAdminCmdParity`. Admin-command parity and the full opt-in sweep remain open.
+
+## Slice — seal all connections affected by the same address ban (2026-12-08)
+
+- **Measured** the packet streams for two Play sessions on the same IPv4 address while a separate operator banned it. Both vanilla sessions received the typed IP-ban Disconnect and closed. Mc-go at `d2f2a57a` also sent the first player's departure chat and roster removal to the second closing session.
+- **Implemented** queuing the terminal packet for each matching connection before retiring any affected player. The command's direct feedback queues first, and each retirement uses the shared save and world-link cleanup path.
+- **Pinned** both closing streams through Disconnect and EOF plus the surviving operator's exact departure names and removed UUIDs in `TestJavaBanIPAffectedNamesParity`. The fixture also checks the single-client control, typed command feedback, roster and persisted ban. `TestAdminCmdParity` compares order within each TCP stream. Its self-ban case allows the one exact optional terminal departure message measured on vanilla.
+- Exact self-ban departure timing, the complete opt-in sweep, other administrative disconnect families and the remaining IPv6 interoperability gaps stay open. Patches, raw packet receipts and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/ip-ban-closing-recipients.bv0otp`.
+- The focused comparison and the final admin comparison each passed twice. Seven additional ban, admission, command and roster regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
