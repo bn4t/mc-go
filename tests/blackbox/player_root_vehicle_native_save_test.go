@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestNativeBoatRiderShutdownStaleRegionParity(t *testing.T) {
 				"commands.summon.success")
 			neighborUUID := boatCommandUUID(t, watcher, neighbor)
 			movingBorderReply(t, capturePlayCommand(t, watcher, "save-all flush"), "commands.save.success")
-			assertBoatRegionRoots(t, worldDir, boatUUID, neighborUUID)
+			assertBoatRegionRoots(t, worldDir, [2]int32{1, 0}, boatUUID, neighborUUID)
 
 			movingBorderReply(t, capturePlayCommand(t, watcher, "tp "+boat+" 6.5 -54 7.5 0 0"),
 				"commands.teleport.success.location.single")
@@ -159,7 +160,7 @@ func TestNativeBoatRiderShutdownStaleRegionParity(t *testing.T) {
 			waitTeleportPassengers(t, ctx, watcher, boatID, []int32{rider.EntityID}, nil)
 			stop()
 			assertBoatRootVehicleSave(t, worldDir, name, "mounted shutdown after unmounted save", [3]float64{6.5, -54, 7.5})
-			assertBoatRegionRoots(t, worldDir, "", neighborUUID)
+			assertBoatRegionRoots(t, worldDir, [2]int32{1, 0}, neighborUUID)
 
 			addr, stopRestart := endpoint.boot(t, dir)
 			defer stopRestart()
@@ -173,14 +174,14 @@ func TestNativeBoatRiderShutdownStaleRegionParity(t *testing.T) {
 	}
 }
 
-func assertBoatRegionRoots(t *testing.T, worldDir, first, neighbor string) {
+func assertBoatRegionRoots(t *testing.T, worldDir string, chunk [2]int32, want ...string) {
 	t.Helper()
 	chunks, err := world.LoadEntityRegionChunks(world.DimensionDir(worldDir, "minecraft:overworld"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var roots []string
-	for _, row := range chunks[[2]int32{1, 0}] {
+	for _, row := range chunks[chunk] {
 		if row["id"] != "minecraft:oak_boat" {
 			continue
 		}
@@ -189,10 +190,6 @@ func assertBoatRegionRoots(t *testing.T, worldDir, first, neighbor string) {
 			t.Fatalf("invalid boat UUID in old entity region: %+v", row["UUID"])
 		}
 		roots = append(roots, fmt.Sprintf("[I; %d, %d, %d, %d]", uuid[0], uuid[1], uuid[2], uuid[3]))
-	}
-	want := []string{neighbor}
-	if first != "" {
-		want = append(want, first)
 	}
 	slices.Sort(roots)
 	slices.Sort(want)
@@ -213,7 +210,7 @@ func TestLegacyNativeBoatInlineRiderParity(t *testing.T) {
 			defer cancel()
 			dir := t.TempDir()
 			worldDir := filepath.Join(dir, "world")
-			writeLegacyBoatRider(t, worldDir, name, boatUUID)
+			writeNativeBoatRiderFixture(t, worldDir, name, boatUUID, true)
 			addr, stop := endpoint.boot(t, dir)
 			defer stop()
 			rider := compactSaveOpen(t, ctx, addr, 776, name)
@@ -230,11 +227,25 @@ func TestLegacyNativeBoatInlineRiderParity(t *testing.T) {
 	}
 }
 
-func writeLegacyBoatRider(t *testing.T, worldDir, name string, boatUUID []int32) {
+func writeNativeBoatRiderFixture(t *testing.T, worldDir, name string, boatUUID []int32, inline bool) {
 	t.Helper()
 	playerUUID := server.OfflineUUID(name)
 	player := coldMotionUUIDNBT(playerUUID)
 	rotation := nbt.List{Elem: nbt.TagFloat, Items: []any{float32(0), float32(0)}}
+	boat := map[string]any{
+		"id": "minecraft:oak_boat", "UUID": boatUUID, "NoGravity": int8(1),
+		"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{6.5, -54.0, 7.5}},
+		"Rotation": rotation,
+		"Tags":     nbt.List{Elem: nbt.TagString, Items: []any{"TeleportBoat"}},
+	}
+	if inline {
+		// The old writer included the player as a regular entity here.
+		boat["Passengers"] = nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{
+			"id": "minecraft:player", "UUID": player, "Health": float32(3),
+			"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{3.0, -55.0, 9.0}},
+			"Rotation": rotation,
+		}}}
+	}
 	root := map[string]any{
 		"DataVersion":    int32(world.DataVersion26_2),
 		"Dimension":      "minecraft:overworld",
@@ -245,18 +256,7 @@ func writeLegacyBoatRider(t *testing.T, worldDir, name string, boatUUID []int32)
 		"playerGameType": int32(server.GameModeSurvival),
 		"RootVehicle": map[string]any{
 			"Attach": boatUUID,
-			"Entity": map[string]any{
-				"id": "minecraft:oak_boat", "UUID": boatUUID, "NoGravity": int8(1),
-				"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{6.5, -54.0, 7.5}},
-				"Rotation": rotation,
-				"Tags":     nbt.List{Elem: nbt.TagString, Items: []any{"TeleportBoat"}},
-				// The old writer included the player as a regular entity here.
-				"Passengers": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{
-					"id": "minecraft:player", "UUID": player, "Health": float32(3),
-					"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{3.0, -55.0, 9.0}},
-					"Rotation": rotation,
-				}}},
-			},
+			"Entity": boat,
 		},
 	}
 	var data bytes.Buffer
@@ -273,6 +273,79 @@ func writeLegacyBoatRider(t *testing.T, worldDir, name string, boatUUID []int32)
 	}
 	if err := os.WriteFile(filepath.Join(playerDir, server.DashUUID(playerUUID)+".dat"), data.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNativeBoatDuplicateRegionColdJoinParity(t *testing.T) {
+	const name = "BoatRegionRider"
+	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
+	const stale = "@e[type=minecraft:oak_boat,tag=StaleBoat,limit=1]"
+	const neighbor = "@e[type=minecraft:oak_boat,tag=RetainedBoat,limit=1]"
+	boatUUID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	neighborUUID := []int32{731653592, -146097016, -1894509874, 394297887}
+	boatText := "[I; 1492129071, -1558905223, -1792541933, 50312170]"
+	neighborText := "[I; 731653592, -146097016, -1894509874, 394297887]"
+	oldChunk := [2]int32{6, 0}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		for _, resident := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/resident=%t", endpoint.name, resident), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 65*time.Second)
+				defer cancel()
+				dir := t.TempDir()
+				worldDir := filepath.Join(dir, "world")
+				writeNativeBoatRiderFixture(t, worldDir, name, boatUUID, false)
+				regionBoat := func(id []int32, x float64, tag string) map[string]any {
+					return map[string]any{
+						"id": "minecraft:oak_boat", "UUID": id, "NoGravity": int8(1),
+						"Pos":  nbt.List{Elem: nbt.TagDouble, Items: []any{x, -54.0, 7.5}},
+						"Tags": nbt.List{Elem: nbt.TagString, Items: []any{tag}},
+					}
+				}
+				if err := world.MergeEntityRegions(world.DimensionDir(worldDir, "minecraft:overworld"), world.RegionDeflate,
+					map[[2]int32][]map[string]any{oldChunk: {regionBoat(boatUUID, 96.5, "StaleBoat"), regionBoat(neighborUUID, 100.5, "RetainedBoat")}},
+				); err != nil {
+					t.Fatal(err)
+				}
+				assertBoatRegionRoots(t, worldDir, oldChunk, boatText, neighborText)
+				addr, stop := endpoint.boot(t, dir)
+				defer stop()
+				if resident {
+					watcher := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
+					defer watcher.Close()
+					movingBorderReply(t, capturePlayCommand(t, watcher, "forceload add 96 7"), "commands.forceload.added.single")
+					movingBorderReply(t, capturePlayCommand(t, watcher, "tp @s 95.5 -54 4.5 0 0"), "commands.teleport.success.location.single")
+					pollWireFeedback(t, ctx, watcher, "data get entity "+stale+" UUID", "commands.data.entity.query",
+						func(reply string) bool { return strings.Contains(reply, "1492129071") })
+				}
+				rider := compactSaveOpen(t, ctx, addr, 776, name)
+				defer rider.Close()
+				if resident {
+					movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s RootVehicle.Attach"),
+						"arguments.nbtpath.nothing_found")
+					if got := boatCommandUUID(t, rider, stale); got != boatText {
+						t.Fatalf("resident boat UUID %s, want %s", got, boatText)
+					}
+					args := movingBorderReply(t, capturePlayCommand(t, rider, "data get entity "+stale+" Pos"), "commands.data.entity.query")
+					if len(args) != 2 || playerRotationTextBB(args[1]) != "[96.5d, -54.0d, 7.5d]" {
+						t.Fatalf("resident boat position receipt %#v, want [96.5d, -54.0d, 7.5d]", args)
+					}
+					stop()
+					assertBoatRegionRoots(t, worldDir, oldChunk, boatText, neighborText)
+					return
+				}
+				checkColdBoatRiderState(t, rider, boatText)
+				if got := boatCommandUUID(t, rider, boat); got != boatText {
+					t.Fatalf("restored boat UUID %s, want %s", got, boatText)
+				}
+				movingBorderReply(t, capturePlayCommand(t, rider, "forceload add 96 7"), "commands.forceload.added.single")
+				pollWireFeedback(t, ctx, rider, "data get entity "+neighbor+" UUID", "commands.data.entity.query",
+					func(reply string) bool { return strings.Contains(reply, "731653592") })
+				movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+stale), "commands.execute.conditional.pass")
+				stop()
+				assertBoatRootVehicleSave(t, worldDir, name, "resolved duplicate", [3]float64{6.5, -54, 7.5})
+				assertBoatRegionRoots(t, worldDir, oldChunk, neighborText)
+			})
+		}
 	}
 }
 

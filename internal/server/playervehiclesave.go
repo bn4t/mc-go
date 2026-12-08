@@ -119,14 +119,23 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 		return
 	}
 	identity := uuidFromInts(uuid)
-	if identity == ([16]byte{}) || s.entityIDByUUID(identity) != 0 {
+	if identity == ([16]byte{}) {
+		return
+	}
+	dim := sess.dimension()
+	duplicate := s.entityIDByUUID(identity)
+	if duplicate != 0 && !s.canReplaceColdNativeBoat(dim, name, duplicate, identity) {
 		return
 	}
 	root := cloneNativeNBT(entity).(map[string]any)
 	delete(root, "Passengers")
-	boat := s.restoreVehicleNative(sess.dimension(), name, root, pos, identity)
+	boat := s.restoreVehicleNative(dim, name, root, pos, identity)
 	if boat == nil {
 		return
+	}
+	if duplicate != 0 {
+		s.entities.Remove(duplicate)
+		s.broadcastEntityRemoveIn(dim.name, nil, []int32{duplicate})
 	}
 	boat.Passengers = []int32{player.ID}
 	boat.VehAnchor = pos
@@ -138,6 +147,24 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	s.entities.Update(player.ID, x, y, z, yaw, pitch, ground)
 	s.sendStartRidingAnswer(sess, boat, x, y, z)
 	s.broadcastEntitySpawnIn(boat.Dim, nil, *boat)
+}
+
+// Native boot loads region entities eagerly. A player file can claim a boat
+// whose saved region slot would still be inactive on the reference server.
+func (s *Server) canReplaceColdNativeBoat(dim *dimension, name string, duplicate int32, uuid [16]byte) bool {
+	boat, exists := s.entities.Get(duplicate)
+	if !exists || boat.Dim != dim.name || boat.Dying || boat.Riding != 0 || len(boat.Passengers) != 0 {
+		return false
+	}
+	kind, _ := EntityTypeName(boat.Type)
+	state := s.nativeEntityRegions[dim.name]
+	if kind != name || state == nil || state.dir != s.WorldDir {
+		return false
+	}
+	positions := state.boatRoots[uuid]
+	cx, cz := chunkCenterAt(boat.X, boat.Z)
+	return len(positions) == 1 && positions[0] == ([2]int32{int32(cx), int32(cz)}) &&
+		!s.chunkLoaded(dim, cx, cz) && !s.forcedChunks[dim.name][chunkLong(cx, cz)]
 }
 
 // Older mc-go player files also embedded the same rider in the boat compound.
