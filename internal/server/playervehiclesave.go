@@ -179,7 +179,7 @@ func (s *Server) coldNativeBoatDuplicates(dim *dimension, name string, uuid [16]
 		cx, cz := chunkCenterAt(boat.X, boat.Z)
 		slot := [2]int32{int32(cx), int32(cz)}
 		count := remaining[slot]
-		if count == 0 || s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)] {
+		if count == 0 || s.nativeBoatColumnActive(dim, cx, cz) {
 			return nil, false
 		}
 		if count == 1 {

@@ -1450,6 +1450,11 @@ each slot until completion supplies the exact new counts. Mounted logout
 retires the displaced region records after writing the player's file. Active
 copies retain their claim.
 
+Before `/forceload add` changes the ticket set, it checks owned boat copies
+in the requested columns. A single already active boat keeps its UUID when
+the request reaches other owned copies of the same boat type. A subsequent
+world save writes the surviving roots in each affected slot.
+
 Public `SaveWorld` with `WorldDir` reserves one unfinished native job before
 capturing level metadata, all selected dimension columns, block-entity NBT,
 light layers, entity NBT and player data under simulation ownership. The worker

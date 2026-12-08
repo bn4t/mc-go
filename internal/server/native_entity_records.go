@@ -76,6 +76,63 @@ func (s *Server) nativeEntityRegionStateOwned(dim string) *nativeEntityRegionSta
 	return state
 }
 
+func (s *Server) nativeBoatColumnActive(dim *dimension, cx, cz int) bool {
+	return s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)]
+}
+
+// Native region roots are restored eagerly. When a command forces another
+// column, a boat already active in a different column keeps the UUID.
+func (s *Server) discardForcedNativeBoatCopiesOwned(dim *dimension, from, to [2]int) {
+	if dim == nil {
+		return
+	}
+	state := s.nativeEntityRegions[dim.name]
+	if state == nil || state.dir != s.WorldDir || len(state.boatRoots) == 0 {
+		return
+	}
+	groups := map[[16]byte][]*Entity{}
+	for _, boat := range s.entities.Live() {
+		if len(state.boatRoots[boat.UUID]) > 1 {
+			groups[boat.UUID] = append(groups[boat.UUID], boat)
+		}
+	}
+	var removed []int32
+	for uuid, boats := range groups {
+		if len(boats) < 2 {
+			continue
+		}
+		kind, _ := EntityTypeName(boats[0].Type)
+		if !isBoatEntityName(kind) {
+			continue
+		}
+		remaining := maps.Clone(state.boatRoots[uuid])
+		var incoming []int32
+		resident := 0
+		for _, boat := range boats {
+			cx, cz := chunkCenterAt(boat.X, boat.Z)
+			slot := [2]int32{int32(cx), int32(cz)}
+			if boat.Type != boats[0].Type || boat.Dim != dim.name || boat.Dying ||
+				boat.Riding != 0 || len(boat.Passengers) != 0 || remaining[slot] == 0 {
+				incoming = nil
+				break
+			}
+			remaining[slot]--
+			if s.nativeBoatColumnActive(dim, cx, cz) {
+				resident++
+			} else if cx >= from[0] && cx <= to[0] && cz >= from[1] && cz <= to[1] {
+				incoming = append(incoming, boat.ID)
+			}
+		}
+		if resident == 1 {
+			removed = append(removed, incoming...)
+		}
+	}
+	for _, id := range removed {
+		s.entities.Remove(id)
+	}
+	s.broadcastEntityRemoveIn(dim.name, nil, removed)
+}
+
 func nativeEntityRootSaveable(e *Entity) bool {
 	if e == nil {
 		return false

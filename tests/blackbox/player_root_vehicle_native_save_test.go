@@ -475,6 +475,85 @@ func TestNativeBoatSameColumnDuplicateRootsColdJoinParity(t *testing.T) {
 	}
 }
 
+func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
+	const name = "BoatMixedRegion"
+	const resident = "@e[type=minecraft:oak_boat,tag=ResidentDuplicate,limit=1]"
+	const cold = "@e[type=minecraft:oak_boat,tag=ColdDuplicate,limit=1]"
+	const farNeighbor = "@e[type=minecraft:oak_boat,tag=FarNeighbor,limit=1]"
+	const boatText = "[I; 1492129071, -1558905223, -1792541933, 50312170]"
+	const firstText = "[I; 731653592, -146097016, -1894509874, 394297887]"
+	const secondText = "[I; 122754743, 151674411, -113815776, -264071561]"
+	boatID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	near, far := [2]int32{6, 0}, [2]int32{33, 0}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		for _, retireResident := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/removed=%t", endpoint.name, retireResident), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 80*time.Second)
+				defer cancel()
+				dir := t.TempDir()
+				worldDir := filepath.Join(dir, "world")
+				writeNativeBoatRiderFixture(t, worldDir, name, boatID, 6.5, false)
+				rows := map[[2]int32][]map[string]any{
+					near: {nativeBoatRegionFixture(boatID, 96.5, "ResidentDuplicate"),
+						nativeBoatRegionFixture([]int32{731653592, -146097016, -1894509874, 394297887}, 100.5, "NearNeighbor")},
+					far: {nativeBoatRegionFixture(boatID, 528.5, "ColdDuplicate"),
+						nativeBoatRegionFixture([]int32{122754743, 151674411, -113815776, -264071561}, 532.5, "FarNeighbor")},
+				}
+				if err := world.MergeEntityRegions(world.DimensionDir(worldDir, "minecraft:overworld"), world.RegionDeflate, rows); err != nil {
+					t.Fatal(err)
+				}
+				assertBoatRegionRoots(t, worldDir, near, boatText, firstText)
+				assertBoatRegionRoots(t, worldDir, far, boatText, secondText)
+				addr, stop := endpoint.boot(t, dir)
+				defer stop()
+				watcher := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
+				defer watcher.Close()
+				movingBorderReply(t, capturePlayCommand(t, watcher, "forceload add 96 7"), "commands.forceload.added.single")
+				pollWireFeedback(t, ctx, watcher, "data get entity "+resident+" UUID", "commands.data.entity.query",
+					func(reply string) bool { return strings.Contains(reply, "1492129071") })
+				if got := boatCommandUUID(t, watcher, resident); got != boatText {
+					t.Fatalf("resident boat has UUID %s, want %s", got, boatText)
+				}
+				rider := compactSaveOpen(t, ctx, addr, 776, name)
+				defer rider.Close()
+				movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s RootVehicle.Attach"), "arguments.nbtpath.nothing_found")
+				if retireResident {
+					movingBorderReply(t, capturePlayCommand(t, watcher, "kill "+resident), "commands.kill.success.single")
+				}
+				movingBorderReply(t, capturePlayCommand(t, rider, "forceload add 528 7"), "commands.forceload.added.single")
+				pollWireFeedback(t, ctx, rider, "data get entity "+farNeighbor+" UUID", "commands.data.entity.query",
+					func(reply string) bool { return strings.Contains(reply, "122754743") })
+				if got := boatCommandUUID(t, rider, farNeighbor); got != secondText {
+					t.Fatalf("far neighbor has UUID %s, want %s", got, secondText)
+				}
+				if retireResident {
+					if got := boatCommandUUID(t, rider, cold); got != boatText {
+						t.Fatalf("activated cold copy has UUID %s, want %s", got, boatText)
+					}
+					movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+resident), "commands.execute.conditional.pass")
+				} else {
+					movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+cold), "commands.execute.conditional.pass")
+					if got := boatCommandUUID(t, rider, resident); got != boatText {
+						t.Fatalf("resident UUID after loading the far column is %s, want %s", got, boatText)
+					}
+				}
+				movingBorderReply(t, capturePlayCommand(t, rider, "save-all flush"), "commands.save.success")
+				stop()
+				if root, ok := readPlayerSaveNBT(t, worldDir, name)["RootVehicle"]; ok {
+					t.Fatalf("unmounted player saved a RootVehicle: %v", root)
+				}
+				if retireResident {
+					assertBoatRegionRoots(t, worldDir, near, firstText)
+					assertBoatRegionRoots(t, worldDir, far, boatText, secondText)
+				} else {
+					assertBoatRegionRoots(t, worldDir, near, boatText, firstText)
+					assertBoatRegionRoots(t, worldDir, far, secondText)
+				}
+			})
+		}
+	}
+}
+
 func TestNativeBoatRiderColdJoinParity(t *testing.T) {
 	const name = "NativeBoatRider"
 	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
