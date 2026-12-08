@@ -127,7 +127,7 @@ type eggEvent struct {
 	eid     int32  // entity id (spawn/event/remove/meta) or slot number
 	b0      int32  // seq (ack), status (event), count (slot), event id (level)
 	etype   int32  // spawn packet's entity-type registry id
-	data    int32  // spawn packet's data field (owner id) or level_event data
+	data    int32  // spawn owner ID, level event data or chat packet ID
 	oval    int32  // orb value decoded from an index-8 VarInt meta entry
 	hasOval bool
 	motion  [3]float64 // decoded spawn velocity
@@ -333,10 +333,8 @@ func eggDrainCollect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol
 			if e1 == nil && e2 == nil && e3 == nil {
 				out = append(out, eggEvent{kind: "xp", eid: int32(bar * 100), etype: lvl, data: tot})
 			}
-		case 0x79: // system_chat — command feedback (data get, test failed)
-			out = append(out, eggEvent{kind: "chat", chat: string(p.Data)})
-		case 0x21: // disguised_chat — `say` broadcasts ride here
-			out = append(out, eggEvent{kind: "chat", chat: string(p.Data)})
+		case 0x79, 0x21: // system_chat feedback and disguised_chat broadcasts
+			out = append(out, eggEvent{kind: "chat", chat: string(p.Data), data: p.ID})
 		case 0x2F: // level_particles: Bool overrideLimiter, Bool
 			// alwaysShow, 3xDouble pos, 3xFloat spread, Float speed,
 			// Int count, VarInt particle id, data…

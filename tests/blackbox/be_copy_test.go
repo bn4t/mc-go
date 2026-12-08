@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -38,35 +37,38 @@ func TestBECopyParity(t *testing.T) {
 			c, pr, pw := joinPlayBlackbox(t, tc.addr, "Cpy")
 			defer c.Close()
 			drainToJoinBlackbox(t, tc.tag, pr)
-			if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
-				t.Fatal(err)
-			}
+			awaitPlayReadyBlackbox(t, tc.tag, c, pr, pw)
 
-			probeHit := func(spec string, i int) string {
+			sawSay := func(events []eggEvent, marker string) bool {
+				for _, event := range events {
+					if event.kind == "chat" && event.data == 0x21 && structureSaidBB([]string{fmt.Sprintf("%#x:%s", event.data, event.chat)}, marker) {
+						return true
+					}
+				}
+				return false
+			}
+			probeCondition := func(condition string, i int) bool {
+				marker := fmt.Sprintf("ZCP-ok-%d", i)
 				deadline := time.Now().Add(9 * time.Second)
 				for time.Now().Before(deadline) {
-					sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZCP-ok-%d", spec, i))
-					for _, e := range eggDrainFor(t, c, pr, pw, 400*time.Millisecond) {
-						if e.kind != "chat" {
-							continue
-						}
-						if strings.Contains(e.chat, fmt.Sprintf("ZCP-ok-%d", i)) {
-							return "hit"
-						}
+					sendCommand(t, pw, "execute "+condition+" run say "+marker)
+					if sawSay(eggDrainFor(t, c, pr, pw, 400*time.Millisecond), marker) {
+						return true
 					}
+				}
+				return false
+			}
+			probeHit := func(spec string, i int) string {
+				if probeCondition("if "+spec, i) {
+					return "hit"
 				}
 				return "none"
 			}
-			// probeAbsent polls once per window: any hit means the
-			// component leaked onto the drop when it must not.
 			probeAbsent := func(spec string, i int) string {
-				sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZCP-bad-%d", spec, i))
-				for _, e := range eggDrainFor(t, c, pr, pw, 900*time.Millisecond) {
-					if e.kind == "chat" && strings.Contains(e.chat, fmt.Sprintf("ZCP-bad-%d", i)) {
-						return "hit"
-					}
+				if probeCondition("unless "+spec, i) {
+					return "absent"
 				}
-				return "absent"
+				return "unconfirmed"
 			}
 
 			dig := func(action int, pos [3]int32, seq int) {
@@ -79,23 +81,15 @@ func TestBECopyParity(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// digBreak retries START→STOP pairs until the block is gone —
-			// a single pair is flaky on vanilla when the first START lands
-			// before the held-item replace settles (the ~0.7 progress gate
-			// then never passes and the delayed destroy takes seconds).
+			// A typed block predicate confirms the break before the player moves away.
 			digBreak := func(pos [3]int32, seq int, bname string) {
 				for i := 0; i < 5; i++ {
 					dig(0, pos, seq+i*2)
 					eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
 					dig(2, pos, seq+i*2+1)
-					sendCommand(t, pw, fmt.Sprintf("execute unless block %d %d %d minecraft:%s run say ZCP-gone-%d", pos[0], pos[1], pos[2], bname, i))
-					gone := false
-					for _, e := range eggDrainFor(t, c, pr, pw, 400*time.Millisecond) {
-						if e.kind == "chat" && strings.Contains(e.chat, fmt.Sprintf("ZCP-gone-%d", i)) {
-							gone = true
-						}
-					}
-					if gone {
+					marker := fmt.Sprintf("ZCP-gone-%d", seq+i*2+1)
+					sendCommand(t, pw, fmt.Sprintf("execute unless block %d %d %d minecraft:%s run say %s", pos[0], pos[1], pos[2], bname, marker))
+					if sawSay(eggDrainFor(t, c, pr, pw, 400*time.Millisecond), marker) {
 						return
 					}
 				}
@@ -115,13 +109,38 @@ func TestBECopyParity(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			moveReceipt := 40
+			standAt := func(x, y, z float64) {
+				sendCommand(t, pw, fmt.Sprintf("tp @s %.2f %.2f %.2f 0 0", x, y, z))
+				deadline := time.Now().Add(12 * time.Second)
+				for time.Now().Before(deadline) {
+					for _, event := range eggDrainFor(t, c, pr, pw, 400*time.Millisecond) {
+						if event.kind != "syncpos" || event.etype != int32(x*100) || event.data != int32(y*100) || event.b0 != int32(z*100) {
+							continue
+						}
+						moveGround(x, y, z)
+						moveReceipt++
+						pose := fmt.Sprintf("data entity @s {Pos:[%gd,%gd,%gd],OnGround:1b}", x, y, z)
+						if probeHit(pose, moveReceipt) != "hit" {
+							t.Fatalf("%s: player did not reach grounded pose %v", tc.tag, [3]float64{x, y, z})
+						}
+						return
+					}
+				}
+				t.Fatalf("%s: no position packet for %v", tc.tag, [3]float64{x, y, z})
+			}
+			held := func(item string, receipt int) {
+				if probeHit("items entity @s weapon.mainhand minecraft:"+item, receipt) != "hit" {
+					t.Fatalf("%s: did not observe held %s", tc.tag, item)
+				}
+			}
 
 			sendCommand(t, pw, "gamemode survival @s")
-			sendCommand(t, pw, "tp @s 12.5 -60 12.5 0 0")
+			// The player can reach the chests here without picking up their drops.
+			standAt(12.5, -60, 11.5)
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "item replace entity @s hotbar.0 with diamond_axe 1")
-			moveGround(12.5, -60, 12.5)
-			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			held("diamond_axe", 30)
 
 			// === Leg 1: chest NBT in, name out on break.
 			sendCommand(t, pw, `setblock 12 -60 14 minecraft:chest{CustomName:"{\"text\":\"Bob\"}",Items:[{Slot:0b,id:"minecraft:dirt",count:3}]}`)
@@ -133,9 +152,7 @@ func TestBECopyParity(t *testing.T) {
 				t.Fatalf("%s: leg1 Items probe = %s — want the slot list", tc.tag, p)
 			}
 			digBreak([3]int32{12, -60, 14}, 0, "chest")
-			sendCommand(t, pw, "tp @s 40 -60 40 0 0")
-			moveGround(40, -60, 40)
-			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
+			standAt(40, -60, 40)
 			if p := probeHit(`entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:chest",components:{"minecraft:custom_name":"{\"text\":\"Bob\"}"}}}]`, 2); p != "hit" {
 				t.Fatalf("%s: leg1 dropped-name probe = %s — want custom_name on the drop", tc.tag, p)
 			}
@@ -143,15 +160,14 @@ func TestBECopyParity(t *testing.T) {
 				t.Fatalf("%s: leg1 spill probe = %s — want the contents spilled", tc.tag, p)
 			}
 			sendCommand(t, pw, "kill @e[type=minecraft:item]")
-			sendCommand(t, pw, "tp @s 12.5 -60 12.5 0 0")
-			moveGround(12.5, -60, 12.5)
-			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
+			standAt(12.5, -60, 11.5)
 
 			// === Leg 2: armed shulker box — breaking unpacks the loot
 			// table into the slots (vanilla's isEmpty → unpackLootTable
 			// inside playerWillDestroy), so the drop carries container +
 			// custom_name and container_loot is consumed.
 			sendCommand(t, pw, `item replace entity @s hotbar.0 with diamond_pickaxe 1`)
+			held("diamond_pickaxe", 31)
 			sendCommand(t, pw, `setblock 12 -60 15 minecraft:shulker_box{CustomName:"{\"text\":\"Shk\"}",LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:777,Items:[{Slot:2b,id:"minecraft:gold_ingot",count:7}]}`)
 			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
 			if p := probeHit(`data block 12 -60 15 {LootTable:"minecraft:chests/simple_dungeon"}`, 4); p != "hit" {
@@ -161,9 +177,7 @@ func TestBECopyParity(t *testing.T) {
 				t.Fatalf("%s: leg2 LootTableSeed probe = %s — want the long seed", tc.tag, p)
 			}
 			digBreak([3]int32{12, -60, 15}, 20, "shulker_box")
-			sendCommand(t, pw, "tp @s 40 -60 40 0 0")
-			moveGround(40, -60, 40)
-			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+			standAt(40, -60, 40)
 			if p := probeHit(`entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:shulker_box",components:{"minecraft:container":[{}]}}}]`, 6); p != "hit" {
 				t.Fatalf("%s: leg2 container probe = %s — want rolled loot inside the drop", tc.tag, p)
 			}
@@ -174,15 +188,13 @@ func TestBECopyParity(t *testing.T) {
 				t.Fatalf("%s: leg2 shulker-name probe = %s — want custom_name on the drop", tc.tag, p)
 			}
 			sendCommand(t, pw, "kill @e[type=minecraft:item]")
-			sendCommand(t, pw, "tp @s 12.5 -60 12.5 0 0")
-			moveGround(12.5, -60, 12.5)
-			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
+			standAt(12.5, -60, 13.5)
 
 			// === Leg 3: place round-trip — a shulker stack's
 			// container/container_loot/custom_name land back on the
 			// placed block entity.
 			sendCommand(t, pw, `item replace entity @s hotbar.0 with shulker_box[container_loot={loot_table:"minecraft:chests/simple_dungeon",seed:42L},custom_name="{\"text\":\"Plc\"}",container=[{item:{id:"minecraft:diamond",count:2},slot:0}]] 1`)
-			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			held("shulker_box", 32)
 			sendUseItemOn(t, pw, 12, -61, 16, 1, 10)
 			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
 			if p := probeHit(`data block 12 -60 16 {LootTable:"minecraft:chests/simple_dungeon"}`, 9); p != "hit" {
@@ -201,7 +213,7 @@ func TestBECopyParity(t *testing.T) {
 			// === Leg 4: named chest place — custom_name alone names
 			// the block entity too.
 			sendCommand(t, pw, `item replace entity @s hotbar.0 with chest[custom_name="{\"text\":\"PCh\"}"] 1`)
-			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			held("chest", 33)
 			sendUseItemOn(t, pw, 12, -61, 17, 1, 12)
 			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
 			if p := probeHit(`data block 12 -60 17 {CustomName:"{\"text\":\"PCh\"}"}`, 13); p != "hit" {
