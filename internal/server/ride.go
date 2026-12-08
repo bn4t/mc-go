@@ -1172,9 +1172,9 @@ func (s *Server) mobRiddenStep(e *Entity, w *world.World) bool {
 	// the 0.55/0.35 client-side speed factor and re-arms the
 	// attribute resend.
 	bounds := entityBBDims(e)
-	_, _, _, inLava := entityFluidTick(w, s.dims[e.Dim], e, bounds[0]/2, bounds[1])
-	if name == "strider" && !e.NoAI {
-		s.mobStriderWarmStep(e, w, inLava)
+	_, _, lavaDepth, _ := entityFluidTick(w, s.dims[e.Dim], e, bounds[0]/2, bounds[1])
+	if name == "strider" {
+		s.mobStriderWarmStep(e, w, lavaDepth > 0)
 	}
 	// ItemBasedSteering.tickBoost rides tickRidden: while a
 	// controlling rider is aboard, boostTime counts up to the

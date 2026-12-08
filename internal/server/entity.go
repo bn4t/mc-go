@@ -468,7 +468,8 @@ type Entity struct {
 	// (out-of-lava unless riding a warm strider) and never persisted;
 	// it also gates the transient "suffocating" movement_speed
 	// modifier (-0.34 add_multiplied_base).
-	Suffocating bool
+	Suffocating         bool
+	striderHadLavaDepth bool
 	// Tamed is AbstractHorse's tamed flag (NBT Tame → DATA_ID_FLAGS
 	// bit 0x02) — a tamed mount's sneak-interact opens the mount
 	// inventory screen.

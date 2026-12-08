@@ -5930,14 +5930,20 @@ func (s *Server) mobInSimulationRange(e *Entity) bool {
 // non-suffocating strider also stays warm. Every change flips the
 // transient "suffocating" movement_speed modifier and re-arms the
 // attribute resend.
-func (s *Server) mobStriderWarmStep(e *Entity, w *world.World, inLava bool) {
+func (s *Server) mobStriderWarmStep(e *Entity, w *world.World, hasLavaDepth bool) {
+	// Strider evaluates warmth before its base tick refreshes fluid depth.
+	hadLavaDepth := e.striderHadLavaDepth
+	e.striderHadLavaDepth = hasLavaDepth
+	if e.NoAI {
+		return
+	}
 	const modifier = "minecraft:suffocating"
 	px := int(math.Floor(e.X))
 	py := int(math.Floor(e.Y))
 	pz := int(math.Floor(e.Z))
 	warm := blockAt(w, world.Pos{X: px, Y: py, Z: pz}) == "lava" ||
 		blockAt(w, world.Pos{X: px, Y: py - 1, Z: pz}) == "lava" ||
-		inLava
+		hadLavaDepth
 	if !warm && e.Riding != 0 {
 		s.entities.mu.RLock()
 		parent, ok := s.entities.byID[e.Riding]
@@ -5982,8 +5988,8 @@ func (s *Server) mobMoveStep(e *Entity, w *world.World) {
 	// height; a strider riding a non-suffocating strider also stays
 	// warm. Every change also flips the transient "suffocating"
 	// movement_speed modifier and re-arms the attribute resend.
-	if name, _ := EntityTypeName(e.Type); name == "strider" && !e.NoAI {
-		s.mobStriderWarmStep(e, w, inLava)
+	if name, _ := EntityTypeName(e.Type); name == "strider" {
+		s.mobStriderWarmStep(e, w, lDepth > 0)
 	}
 	// FloatGoal.canUse: deep water (submersion past the eye-level
 	// jump threshold) or any lava activates the priority-0 goal —

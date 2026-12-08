@@ -32089,3 +32089,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** verified lava placement, one cold and one warm metadata transition, the full cold modifier, the restored speed base, the tracked passenger and a single boost after equipping the warped fungus stick. The asserting baseline reproduced the modifier mismatch on mc-go. The full comparison passed twice on both endpoints.
 - Four related comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - Exact warm-transition publication remains open. The packet observations and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/strider-temperature.aDAs70`. The next opt-in selection begins at `TestBossbarNativeSaveParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-strider-modifier.yqnhpa`.
+
+## Slice — retain the previous fluid sample for strider warmth (2026-12-08)
+
+- **Measured** a strider leaving lava for verified dry stone. Java 26.2 kept its effective speed at `0.17499999701976776` for the first dry tick and changed it to `0.11549999740719796` on the second. Mc-go applied the cold speed on the first dry tick. JDK 25 inspection confirmed that the native warmth check reads fluid depth before the base tick refreshes it.
+- **Implemented** saving the positive lava depth result from the previous fluid scan for the warmth decision. The mob's block and support checks still read the current world.
+- **Pinned** the cold and warm speeds, actual lava occupancy, the dry position and the exact effective speed on both dry ticks in `TestStriderLavaExitParity`. Both endpoints passed twice. The fixture-only baseline reproduced the premature speed change on mc-go.
+- Six related comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- Exact packet publication and other fluid transition cases remain open. The direct traces and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/strider-temperature.aDAs70`. The broader sweep passed nine cases from the bossbar save test through bucket color commands and then found the missing mc-go creative bucket disconnect.
