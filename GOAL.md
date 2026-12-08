@@ -413,6 +413,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       competing with one older region record for the same UUID. If the old
       column stays unloaded through admission, the join restores the player's
       boat and retires its old record while keeping the neighboring boat.
+      The official client verifies this unloaded-column case on both servers,
+      including the rendered seat, vehicle input and native saves after
+      the old column is force-loaded.
       A force-loaded original keeps its UUID and position
       and the player joins unmounted. An original in the player's opening
       column also wins, both near spawn and in a remote column with no other
@@ -31775,3 +31778,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the boat's UUID and the client's first vehicle position on each cold join against the preceding native `RootVehicle` record. The stock client sent forward input and successive vehicle poses after each join. Seven diamonds remained in hotbar slot 0. The final Shift input cleared the pairing and the official server saved the player without `RootVehicle`.
 - Reproduction scripts, client and server logs, native NBT dumps and an independent receipt verifier are under `/workspace/mcgo-merge-master.2sgGgR/stock-native-boat.pAyw3w`. Duplicate-record saves in the official client, other mount shapes and online authentication remain open for this scenario.
 - A second cross-server replay independently verified all three sessions. The stock client opened and closed its inventory and rendered the mounted rider in third person on both servers. An earlier all-vanilla control lacked the final forward-input receipt and remains partial for that assertion. The server code is unchanged from the revision whose build, vet, 63-package Go suite, wire inventory and eight portable scenarios passed.
+
+## Slice — verify a cold duplicate boat with the official client (2026-12-08)
+
+- **Measured** a native save with the same oak boat UUID in the player's `RootVehicle` and in distant Overworld column `(6, 0)`, next to a second boat with its own UUID. Java 26.2 and mc-go at `c1f21101` each opened a separate copy of the same input. The official 26.2 client rejoined at the exact saved seat, drove the restored boat and opened and closed the inventory with seven diamonds preserved in hotbar slot 0.
+- **Pinned** one entity spawn for the mounted UUID and the client's owner pairing, exact first vehicle pose and subsequent forward movement. After the console force-loaded the old column, both servers exposed its neighboring boat and kept the obsolete copy absent. On shutdown both wrote the moved boat under the player-file `RootVehicle` and left only the neighbor in the old column. The stock client rendered the seated rider in third person on both servers.
+- The fixture covers one stale native region record outside the opening chunk window. Stock-client checks for an original loaded before admission, multiple older copies, and online authentication remain open. The fixture, receipts, screenshots and independent verifier are under `/workspace/mcgo-merge-master.2sgGgR/stock-duplicate-boat.67edBH`.
