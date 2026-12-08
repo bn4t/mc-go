@@ -31,10 +31,11 @@ import (
 
 // attrObs folds set_health and the victim's entity_motion on one conn.
 type attrObs struct {
-	health    float32
-	sawHealth bool
-	motion    [3]float64
-	sawMotion bool
+	health        float32
+	sawHealth     bool
+	motion        [3]float64
+	sawMotion     bool
+	motionPackets int
 }
 
 // joinPlayEid is joinPlayBlackbox plus the entity id from the join
@@ -100,6 +101,7 @@ func pumpAttr(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer
 				continue
 			}
 			obs.motion, obs.sawMotion = [3]float64{x, y, z}, true
+			obs.motionPackets++
 		}
 	}
 }
@@ -299,10 +301,9 @@ func TestArmorAttrParity(t *testing.T) {
 		}
 	}
 
-	// kbLeg damages A by a zombie standing ~9 blocks away and returns
-	// the horizontal magnitude of A's motion packet as seen by the
-	// observer O (0 when none arrives — vanilla ships the victim's
-	// hurt delta to chunk trackers only, never to the victim).
+	// kbLeg damages A from a stationary source and reads the victim's
+	// own hurt delta. The next tracker pass must not replace that delta
+	// with a second, stale packet.
 	kbLeg := func(t *testing.T, addr string, armor []string, dtype string) float64 {
 		connA, prA, pwA, aID := joinPlayEid(t, addr, "A")
 		defer connA.Close()
@@ -325,13 +326,19 @@ func TestArmorAttrParity(t *testing.T) {
 		pumpAttr(t, connA, prA, pwA, 3600*time.Millisecond, aID, &obs)
 		for i := 0; i < 4; i++ {
 			obs.sawMotion = false
+			obs.motionPackets = 0
 			sendCommand(t, pwC, "damage A 4 "+dtype+" by @e[type=minecraft:armor_stand,limit=1]")
 			pumpAttr(t, connA, prA, pwA, 700*time.Millisecond, aID, &obs)
 			if obs.sawMotion {
+				if obs.motionPackets != 1 {
+					t.Fatalf("%s %s sent %d victim motion packets, want one", addr, dtype, obs.motionPackets)
+				}
+				t.Logf("%s %s victim motion %v", addr, dtype, obs.motion)
 				return math.Hypot(obs.motion[0], obs.motion[2])
 			}
 		}
 		t.Logf("%s: no motion for aID=%d; replies=%q", addr, aID, sinkC.take())
+		t.Fatalf("%s %s sent no victim motion", addr, dtype)
 		return 0
 	}
 
@@ -377,14 +384,18 @@ func TestArmorAttrParity(t *testing.T) {
 			// Early zombie hits land inside A's join invulnerability;
 			// melee retries every second, so give it headroom.
 			deadline := time.Now().Add(15 * time.Second)
+			var landed bool
 			for time.Now().Before(deadline) {
 				pumpAttr(t, connA, prA, pwA, 400*time.Millisecond, aID, &obs)
 				if obs.sawMotion && math.Hypot(obs.motion[0], obs.motion[2]) > 0.1 {
-					return
+					landed = true
+					break
 				}
 				obs.sawMotion = false
 			}
-			t.Fatalf("%s zombie melee produced no hurt-kb on A", s.label)
+			if !landed {
+				t.Fatalf("%s zombie melee produced no hurt-kb on A", s.label)
+			}
 		}
 	})
 }

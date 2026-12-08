@@ -1274,6 +1274,13 @@ func (s *Server) respawnPlayer(sess *Session) {
 	// its constructor bounding box on the next living tick.
 	sess.collisionScale = 1
 	newBodyHealth := s.resetPlayerBodyAttributes(sess)
+	// The replacement starts with fresh movement and no pending hurt sync.
+	if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+		s.entities.SetMotion(body.ID, 0, 0, 0)
+		body.SentMotionX, body.SentMotionY, body.SentMotionZ = 0, 0, 0
+		body.HurtMarked = false
+	}
+	sess.supportMotionPending = supportMotionNone
 	s.removePlayerMenus(sess)
 	// The replacement starts its own terrain-load grace period.
 	sess.loaded.Store(false)

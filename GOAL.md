@@ -398,6 +398,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion precision is pinned.
+      `TestArmorAttrParity` checks one normal hurt-motion packet to a
+      dismounted victim and the horizontal push with and without netherite.
+      `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
+      and a fresh motion baseline after death and respawn.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -31947,3 +31951,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - Seven related opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep of `926bccae` passed ten top-level tests before `TestArmorAttrParity` found zero horizontal hurt knockback on mc-go where the official endpoint produced about 0.4. The full opt-in sweep remains open. The sweep is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-amethyst.xfVUja`.
 - Keep Alive packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/keepalive-framing.kZcbxz`.
+
+## Slice — publish the current player hurt impulse (2026-12-08)
+
+- **Measured** the victim receiving one motion packet on Java 26.2, carrying about 0.4 horizontal knockback without armor and 0.24 with full netherite. Mc-go at `c2bd96e3` sent the appropriate horizontal impulse followed by a zero vector in both cases. The first tracker-based candidate also carried the old body's velocity into the next life, producing 0.56 in the standalone netherite-boots test where Java measured 0.36.
+- **Implemented** composing the normal hurt impulse into the dismounted player's entity motion. The tracker publishes the changed delta to observers, and the hurt tail includes the victim once. A replacement body starts with cleared motion and hurt state.
+- **Pinned** the victim packet count, armor resistance, generic no-knockback control and melee checks on both endpoints in `TestArmorAttrParity`. `TestPlayerArmorKnockbackParity` verifies seven resistance cases, including changed modifiers and the reset through death and respawn. Both comparisons passed twice against both endpoints. The seven resistance cases produced matching horizontal magnitudes in both runs.
+- Six adjacent comparisons passed, including the native Nether anchor save handoff. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep started at `TestArmorStandMarkerParity` using this source snapshot. Its transcript is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-armor.1qM8FX`.
+- Exact vertical motion, horizontal direction in the reused armor fixture, mounted hurt tracking and the complete opt-in sweep stay open. The packet traces, candidate revisions and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/armor-hurt-motion.Pd8cnF`.
