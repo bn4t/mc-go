@@ -427,6 +427,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       force-load when an older record is already active and when that boat
       is removed before the second column loads. The official client joins
       unmounted and sees the surviving boats when the resident copy stays.
+      The same test checks tag and literal UUID queries before loading,
+      after one copy becomes active and after the original is removed.
       A force-loaded original keeps its UUID and position
       and the player joins unmounted. An original in the player's opening
       column also wins, both near spawn and in a remote column with no other
@@ -31822,3 +31824,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned with the official client** an unmounted join with the resident copy alive, followed by visits to both columns. The stock client rendered the resident boat on both servers, received the unrelated boat in the second column, and kept seven diamonds in the rider's hotbar. The stopped worlds kept the same boat roots and positions.
 - Visibility before force-loading, activation by player movement, several duplicate columns activating together and already-active duplicates in one column remain open. The packet and save fixtures are under `/workspace/mcgo-merge-master.2sgGgR/native-mixed-boat.C8MSva`. The stock-client scripts, captures and verifier are under `/workspace/mcgo-merge-master.2sgGgR/stock-mixed-boat.ugPzXh`.
 - Both cases passed twice on both servers. Eight related regressions, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — hide cold duplicate boat records from entity commands (2026-12-08)
+
+- **Measured** two native region boats competing for one UUID before either column loads, while the first copy is active, and after removing the active copy before loading the other. On Java 26.2, tag selectors omitted inactive copies and a direct UUID lookup returned the active boat's exact position or the entity-not-found key. Mc-go at `d78c7a4c` exposed both inactive copies and treated UUID tokens as player names.
+- **Implemented** filtering inactive owned duplicates from command selectors and resolving canonical UUID tokens to a command-targetable player or a visible entity. Single-entity argument commands share this lookup.
+- **Pinned** absent tag selection and UUID lookup before activation, direct position and rotation on the active boat, player lookup by UUID, and the UUID becoming available again after switching the old column in `TestNativeBoatResidentAndColdRegionDuplicatesParity`. The comparison also checks both unrelated roots and the unmounted player file after flush.
+- Movement-driven activation, visibility of a lone region record competing only with a player file, cross-dimension UUID precedence, alternate UUID spellings and commands with separate target parsers remain open. Reproduction and traces are under `/workspace/mcgo-merge-master.2sgGgR/native-cold-boat-visibility.pYIL8F`.
+- Both activation cases passed twice on both endpoints. Eight related command and save comparisons, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.

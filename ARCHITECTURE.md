@@ -1455,6 +1455,12 @@ in the requested columns. A single already active boat keeps its UUID when
 the request reaches other owned copies of the same boat type. A subsequent
 world save writes the surviving roots in each affected slot.
 
+Entity commands consult the owned slots for a duplicate boat UUID before
+exposing a region copy. A copy in an inactive owned slot stays out of
+selectors and literal UUID lookups. The native admission and save paths
+retain access to the underlying record. Canonical UUID arguments can also
+resolve command-targetable players and ordinary visible entities.
+
 Public `SaveWorld` with `WorldDir` reserves one unfinished native job before
 capturing level metadata, all selected dimension columns, block-entity NBT,
 light layers, entity NBT and player data under simulation ownership. The worker

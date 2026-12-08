@@ -80,6 +80,30 @@ func (s *Server) nativeBoatColumnActive(dim *dimension, cx, cz int) bool {
 	return s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)]
 }
 
+// A native duplicate is available to commands once its own slot is active.
+// The eager entity record remains available to the native save and join paths.
+func (s *Server) nativeBoatCommandVisible(entity *Entity) bool {
+	state := s.nativeEntityRegions[entity.Dim]
+	if state == nil || state.dir != s.WorldDir {
+		return true
+	}
+	positions := state.boatRoots[entity.UUID]
+	if len(positions) == 0 {
+		return true
+	}
+	cx, cz := chunkCenterAt(entity.X, entity.Z)
+	count := positions[[2]int32{int32(cx), int32(cz)}]
+	if count == 0 || len(positions) == 1 && count == 1 {
+		return true
+	}
+	kind, _ := EntityTypeName(entity.Type)
+	if !isBoatEntityName(kind) {
+		return true
+	}
+	dim := s.dims[entity.Dim]
+	return dim != nil && s.nativeBoatColumnActive(dim, cx, cz)
+}
+
 // Native region roots are restored eagerly. When a command forces another
 // column, a boat already active in a different column keeps the UUID.
 func (s *Server) discardForcedNativeBoatCopiesOwned(dim *dimension, from, to [2]int) {

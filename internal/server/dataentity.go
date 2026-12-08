@@ -3097,6 +3097,13 @@ func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, sin
 		if sess := s.findSessionByName(tok); sess != nil {
 			return []*dataEntity{{sess: sess}}, nil
 		}
+		if uuid, ok := commandEntityUUID(tok); ok {
+			if target := s.commandEntityByUUID(sender, srcDim, uuid); target != nil {
+				return []*dataEntity{target}, nil
+			}
+			r := componentReply(commandError("argument.entity.notfound.entity"))
+			return nil, &r
+		}
 		r := componentReply(commandError("argument.entity.notfound.player"))
 		return nil, &r
 	}
@@ -3105,6 +3112,49 @@ func (s *Server) selectDataEntities(sender *Session, tok string, tokIdx int, sin
 		return nil, serr
 	}
 	return s.matchDataEntities(sender, spec, single, srcDim, false)
+}
+
+func commandEntityUUID(token string) ([16]byte, bool) {
+	if len(token) != 36 || token[8] != '-' || token[13] != '-' || token[18] != '-' || token[23] != '-' {
+		return [16]byte{}, false
+	}
+	uuid, err := parseProfileUUID(strings.ReplaceAll(token, "-", ""))
+	return uuid, err == nil
+}
+
+func (s *Server) commandEntityByUUID(sender *Session, srcDim *dimension, uuid [16]byte) *dataEntity {
+	if sess := s.sessionByUUID(uuid); sess != nil && sess.commandTargetable() {
+		return &dataEntity{sess: sess}
+	}
+	if srcDim == nil {
+		if sender != nil {
+			srcDim = s.dimOf(sender.getName())
+		} else if s.activeCommandSource != nil {
+			srcDim = s.activeCommandSource.dim
+		} else {
+			srcDim = s.dims[dimOverworld]
+		}
+	}
+	playerType := mustEntityType("player")
+	var first, local *Entity
+	for _, entity := range s.entities.Live() {
+		if entity.UUID != uuid || entity.Type == playerType || entity.Dormant || !s.nativeBoatCommandVisible(entity) {
+			continue
+		}
+		if first == nil || entity.ID < first.ID {
+			first = entity
+		}
+		if srcDim != nil && entity.Dim == srcDim.name && (local == nil || entity.ID < local.ID) {
+			local = entity
+		}
+	}
+	if local != nil {
+		return &dataEntity{mob: local}
+	}
+	if first != nil {
+		return &dataEntity{mob: first}
+	}
+	return nil
 }
 
 func (s *Server) matchDataEntities(sender *Session, spec selectorSpec, single bool, srcDim *dimension, admittedJava bool) ([]*dataEntity, *reply) {
@@ -3235,7 +3285,7 @@ func (s *Server) matchDataEntities(sender *Session, spec selectorSpec, single bo
 			// A dormant entity — teleported or summoned into a
 			// dimension holding no players — is parked with its chunk
 			// and invisible to every selector until it wakes.
-			if e.Dying || e.Dormant || (e.Living && e.Health <= 0) {
+			if e.Dying || e.Dormant || (e.Living && e.Health <= 0) || !s.nativeBoatCommandVisible(&e) {
 				continue
 			}
 			if spec.worldLimited && e.Dim != dim {

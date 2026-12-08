@@ -477,6 +477,7 @@ func TestNativeBoatSameColumnDuplicateRootsColdJoinParity(t *testing.T) {
 
 func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
 	const name = "BoatMixedRegion"
+	const uuidToken = "58f0152f-a314-fe79-9527-fb1302ffb3ea"
 	const resident = "@e[type=minecraft:oak_boat,tag=ResidentDuplicate,limit=1]"
 	const cold = "@e[type=minecraft:oak_boat,tag=ColdDuplicate,limit=1]"
 	const farNeighbor = "@e[type=minecraft:oak_boat,tag=FarNeighbor,limit=1]"
@@ -508,17 +509,28 @@ func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
 				defer stop()
 				watcher := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
 				defer watcher.Close()
+				expectNativeBoatLookup(t, watcher, "execute unless entity "+resident, "commands.execute.conditional.pass", "")
+				expectNativeBoatLookup(t, watcher, "data get entity "+uuidToken+" Pos", "argument.entity.notfound.entity", "")
 				movingBorderReply(t, capturePlayCommand(t, watcher, "forceload add 96 7"), "commands.forceload.added.single")
 				pollWireFeedback(t, ctx, watcher, "data get entity "+resident+" UUID", "commands.data.entity.query",
 					func(reply string) bool { return strings.Contains(reply, "1492129071") })
 				if got := boatCommandUUID(t, watcher, resident); got != boatText {
 					t.Fatalf("resident boat has UUID %s, want %s", got, boatText)
 				}
+				expectNativeBoatLookup(t, watcher, "execute unless entity "+cold, "commands.execute.conditional.pass", "")
+				expectNativeBoatLookup(t, watcher, "data get entity "+uuidToken+" Pos", "commands.data.entity.query", "[96.5d, -54.0d, 7.5d]")
+				expectNativeBoatLookup(t, watcher, "rotate "+uuidToken+" 0 0", "commands.rotate.success", "")
 				rider := compactSaveOpen(t, ctx, addr, 776, name)
 				defer rider.Close()
+				playerID := server.OfflineUUID(name)
+				words := coldMotionUUIDNBT(playerID)
+				expectNativeBoatLookup(t, watcher, "data get entity "+server.DashUUID(playerID)+" UUID",
+					"commands.data.entity.query", fmt.Sprintf("[I; %d, %d, %d, %d]", words[0], words[1], words[2], words[3]))
 				movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s RootVehicle.Attach"), "arguments.nbtpath.nothing_found")
 				if retireResident {
 					movingBorderReply(t, capturePlayCommand(t, watcher, "kill "+resident), "commands.kill.success.single")
+					expectNativeBoatLookup(t, rider, "execute unless entity "+cold, "commands.execute.conditional.pass", "")
+					expectNativeBoatLookup(t, rider, "data get entity "+uuidToken+" Pos", "argument.entity.notfound.entity", "")
 				}
 				movingBorderReply(t, capturePlayCommand(t, rider, "forceload add 528 7"), "commands.forceload.added.single")
 				pollWireFeedback(t, ctx, rider, "data get entity "+farNeighbor+" UUID", "commands.data.entity.query",
@@ -531,6 +543,7 @@ func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
 						t.Fatalf("activated cold copy has UUID %s, want %s", got, boatText)
 					}
 					movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+resident), "commands.execute.conditional.pass")
+					expectNativeBoatLookup(t, rider, "data get entity "+uuidToken+" Pos", "commands.data.entity.query", "[528.5d, -54.0d, 7.5d]")
 				} else {
 					movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+cold), "commands.execute.conditional.pass")
 					if got := boatCommandUUID(t, rider, resident); got != boatText {
@@ -552,6 +565,29 @@ func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
 			})
 		}
 	}
+}
+
+func expectNativeBoatLookup(t *testing.T, client *conformance.PlayClient, command, wantKey, wantText string) {
+	t.Helper()
+	var keys []string
+	for _, packet := range capturePlayCommand(t, client, command) {
+		if packet.ID != server.IDPlaySystemChatCB {
+			continue
+		}
+		key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", packet.ID, packet.Data))
+		if !ok {
+			continue
+		}
+		keys = append(keys, key)
+		if key != wantKey {
+			continue
+		}
+		if wantText != "" && (len(args) != 2 || playerRotationTextBB(args[1]) != wantText) {
+			t.Errorf("%q received %#v, want %s", command, args, wantText)
+		}
+		return
+	}
+	t.Errorf("%q received %v, want %s", command, keys, wantKey)
 }
 
 func TestNativeBoatRiderColdJoinParity(t *testing.T) {

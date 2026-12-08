@@ -51,12 +51,12 @@ func (s *Server) registerEntCommands() {
 // selector matching more than one fails entity.toomany with the cursor
 // back at the input start — vanilla underlines the whole command.
 func (s *Server) resolveSingleEntity(sender *Session, tok string, tokIdx int) (*dataEntity, *reply) {
-	if len(tok) == 0 || (tok[0] != '@' && s.findSessionByName(tok) == nil) {
-		r := componentReply(commandError("argument.entity.notfound.entity"))
-		return nil, &r
-	}
 	targets, rep := s.selectDataEntities(sender, tok, tokIdx, true, nil)
 	if rep != nil {
+		if len(tok) == 0 || tok[0] != '@' {
+			r := componentReply(commandError("argument.entity.notfound.entity"))
+			return nil, &r
+		}
 		return nil, rep
 	}
 	if len(targets) == 0 {
