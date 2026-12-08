@@ -2,6 +2,7 @@ package server
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	"mc-go/internal/nbt"
@@ -104,9 +105,17 @@ func (s *Server) nativeBoatCommandVisible(entity *Entity) bool {
 	return dim != nil && s.nativeBoatColumnActive(dim, cx, cz)
 }
 
-// Native region roots are restored eagerly. When a command forces another
-// column, a boat already active in a different column keeps the UUID.
-func (s *Server) discardForcedNativeBoatCopiesOwned(dim *dimension, from, to [2]int) {
+func (s *Server) discardNativeBoatWindowCopiesOwned(dim *dimension, columns [][2]int) {
+	if len(columns) != 0 {
+		s.discardNativeBoatCopiesOnActivationOwned(dim, func(cx, cz int) bool {
+			return slices.Contains(columns, [2]int{cx, cz})
+		})
+	}
+}
+
+// Native region roots are restored eagerly. When more columns become active,
+// a boat already active in a different column keeps the UUID.
+func (s *Server) discardNativeBoatCopiesOnActivationOwned(dim *dimension, activates func(cx, cz int) bool) {
 	if dim == nil {
 		return
 	}
@@ -115,9 +124,23 @@ func (s *Server) discardForcedNativeBoatCopiesOwned(dim *dimension, from, to [2]
 		return
 	}
 	groups := map[[16]byte][]*Entity{}
+	for uuid, slots := range state.boatRoots {
+		if len(slots) < 2 {
+			continue
+		}
+		for slot := range slots {
+			if activates(int(slot[0]), int(slot[1])) {
+				groups[uuid] = nil
+				break
+			}
+		}
+	}
+	if len(groups) == 0 {
+		return
+	}
 	for _, boat := range s.entities.Live() {
-		if len(state.boatRoots[boat.UUID]) > 1 {
-			groups[boat.UUID] = append(groups[boat.UUID], boat)
+		if copies, relevant := groups[boat.UUID]; relevant {
+			groups[boat.UUID] = append(copies, boat)
 		}
 	}
 	var removed []int32
@@ -143,7 +166,7 @@ func (s *Server) discardForcedNativeBoatCopiesOwned(dim *dimension, from, to [2]
 			remaining[slot]--
 			if s.nativeBoatColumnActive(dim, cx, cz) {
 				resident++
-			} else if cx >= from[0] && cx <= to[0] && cz >= from[1] && cz <= to[1] {
+			} else if activates(cx, cz) {
 				incoming = append(incoming, boat.ID)
 			}
 		}

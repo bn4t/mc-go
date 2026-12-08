@@ -154,7 +154,9 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 			return componentReply(commandError("commands.forceload.toobig", int32(256), total))
 		}
 		if add {
-			s.discardForcedNativeBoatCopiesOwned(s.dims[dim], [2]int{x0, z0}, [2]int{x1, z1})
+			s.discardNativeBoatCopiesOnActivationOwned(s.dims[dim], func(cx, cz int) bool {
+				return cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1
+			})
 		}
 		set := s.forceLoadSet(dim)
 		changed := 0

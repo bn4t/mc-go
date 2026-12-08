@@ -797,9 +797,6 @@ func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 	}
 	var fresh [][2]int
 	sess.sentMu.Lock()
-	if sess.queued == nil {
-		sess.queued = make(map[[2]int]bool)
-	}
 	for dx := -radius - 1; dx <= radius+1; dx++ {
 		for dz := -radius - 1; dz <= radius+1; dz++ {
 			if !chunkInWindow(radius, dx, dz) {
@@ -810,7 +807,6 @@ func (s *Server) sendWindow(sess *Session, ccx, ccz int) error {
 			if sess.queued[key] {
 				continue
 			}
-			sess.queued[key] = true
 			fresh = append(fresh, key)
 		}
 	}
@@ -858,6 +854,7 @@ func (s *Server) prepareWindowColumnsOwned(d *dimension, columns, lightColumns [
 // finishWindowOwned publishes an already prepared window under ownership.
 func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh [][2]int) error {
 	var forgot [][2]int
+	s.discardNativeBoatWindowCopiesOwned(sess.dimension(), fresh)
 	sess.sentMu.Lock()
 	sess.queuePreparedColumnsLocked(fresh)
 	for k := range sess.queued {

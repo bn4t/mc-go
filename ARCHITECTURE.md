@@ -1450,10 +1450,12 @@ each slot until completion supplies the exact new counts. Mounted logout
 retires the displaced region records after writing the player's file. Active
 copies retain their claim.
 
-Before `/forceload add` changes the ticket set, it checks owned boat copies
-in the requested columns. A single already active boat keeps its UUID when
-the request reaches other owned copies of the same boat type. A subsequent
-world save writes the surviving roots in each affected slot.
+Before `/forceload add` changes the ticket set or a prepared player window
+publishes its new columns, the server checks owned boat copies in those
+columns. A single already active boat keeps its UUID when new columns contain
+other owned copies of the same boat type. The check runs before pairing the
+new entities. A subsequent world save writes the surviving roots in each
+affected slot.
 
 Entity commands consult the owned slots for a duplicate boat UUID before
 exposing a region copy. A copy in an inactive owned slot stays out of
