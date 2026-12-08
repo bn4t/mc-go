@@ -420,6 +420,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       when two inactive entity columns have older copies of the same UUID.
       Each old column retains its unrelated neighbor after shutdown. The
       official client also renders and drives the restored boat in this case.
+      `TestNativeBoatSameColumnDuplicateRootsColdJoinParity` covers two
+      obsolete records in one inactive column and keeps the third boat.
+      The official client renders and drives the restored boat in this case.
       A force-loaded original keeps its UUID and position
       and the player joins unmounted. An original in the player's opening
       column also wins, both near spawn and in a remote column with no other
@@ -31797,3 +31800,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned with the official client** the exact same initial vehicle position, the restored UUID and owner pairing, a rendered seat, forward input and subsequent driving, seven diamonds in the hotbar, and each old column retaining only its neighbor. Both servers opened copies of the same stock-client save. Exact steering trajectories remain outside this test.
 - Multiple duplicates within a single owned slot and mixed active and inactive copies on the official endpoint remain open. The packet and disk fixture is under `/workspace/mcgo-merge-master.2sgGgR/native-multiple-boat.6ryYtJ`. The official-client scripts and captures are under `/workspace/mcgo-merge-master.2sgGgR/stock-multiple-boat.aY1KTL`.
 - The comparison passed twice on both servers. Five related save regressions, the focused Go guard, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — recover two stale boat records in one cold entity column (2026-12-08)
+
+- **Measured** two old oak-boat records with the rider's `RootVehicle` UUID in the same Overworld entity column `(6, 0)`. Java 26.2 remounted the rider at the saved seat before the column loaded. After force-loading and shutdown, only the boat with its own UUID remained in the region. Mc-go at `26e07ee9` left the rider unmounted.
+- **Implemented** counting owned copies by UUID and physical slot. Admission checks each live copy against one saved record and requires all the relevant columns to be inactive. The native writer keeps the larger per-slot count while a write may be partial and uses the exact new count after completion. Mounted logout reads and updates each old slot once.
+- **Pinned** both original duplicate records, the restored seat and attached UUID, absence of either obsolete live copy after force-loading, and the final player and region records in `TestNativeBoatSameColumnDuplicateRootsColdJoinParity`. Focused Go checks cover insufficient ownership, force-loaded copies, and repeated notifications for an unfinished region write.
+- **Pinned with the official client** the exact first vehicle position after reconnect, the owner pairing, the visible seat, vehicle movement after forward input, the inventory stack, and the final region retaining only the unrelated boat. The observed forward-input spans differed, so exact steering trajectories remain open.
+- Already-loaded duplicates, mixed active and inactive columns, and unsupported passenger trees remain open. The packet and save fixture is under `/workspace/mcgo-merge-master.2sgGgR/native-same-column-boat.1WEI6A`. The official-client scripts and captures are under `/workspace/mcgo-merge-master.2sgGgR/stock-same-column-boat.PSAaXq`.
+- Both endpoints passed the same-column comparison twice. Six related save comparisons, both focused ownership checks, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.

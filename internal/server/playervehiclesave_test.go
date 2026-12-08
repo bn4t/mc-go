@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -29,7 +30,37 @@ func TestNativeBoatDuplicateRecoveryRequiresAllCopiesCold(t *testing.T) {
 	s.forcedChunks = nil
 	second.X = 100.5
 	if ids, ok := s.coldNativeBoatDuplicates(dim, "oak_boat", uuid); ok || len(ids) != 0 {
-		t.Fatalf("two copies in one owned slot: ids %v, replaceable %t", ids, ok)
+		t.Fatalf("two live copies and one owned record in the slot: ids %v, replaceable %t", ids, ok)
+	}
+	delete(state.boatRoots[uuid], [2]int32{33, 0})
+	state.boatRoots.add(uuid, [2]int32{6, 0})
+	ids, ok = s.coldNativeBoatDuplicates(dim, "oak_boat", uuid)
+	slices.Sort(ids)
+	if !ok || !slices.Equal(ids, []int32{first.ID, second.ID}) {
+		t.Fatalf("two cold copies in one slot: ids %v, replaceable %t", ids, ok)
+	}
+}
+
+func TestNativeBoatRootCountsTrackRegionWriteVersions(t *testing.T) {
+	s := &Server{WorldDir: t.TempDir()}
+	state := s.newNativeEntityRegionStateOwned(dimOverworld)
+	uuid := offlineUUID("NativeBoatWriteVersions")
+	first, second, third := [2]int32{6, 0}, [2]int32{7, 0}, [2]int32{8, 0}
+	state.boatRoots[uuid] = map[[2]int32]int{first: 2, second: 1}
+	next := map[[2]int32]int{first: 1, third: 2}
+	receipts := map[string]nativeEntityOwnership{dimOverworld: {
+		generation: state.generation,
+		boatRoots:  nativeBoatRootPositions{uuid: maps.Clone(next)},
+	}}
+	s.beginNativeEntityWritesOwned(receipts)
+	s.beginNativeEntityWritesOwned(receipts)
+	want := map[[2]int32]int{first: 2, second: 1, third: 2}
+	if !maps.Equal(state.boatRoots[uuid], want) {
+		t.Fatalf("pending write counts %v, want %v", state.boatRoots[uuid], want)
+	}
+	s.completeNativeEntityWritesOwned(receipts)
+	if !maps.Equal(state.boatRoots[uuid], next) {
+		t.Fatalf("completed write counts %v, want %v", state.boatRoots[uuid], next)
 	}
 }
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -75,7 +76,7 @@ func (s *Server) retireSavedBoatRegionsOwned(saved playerPersist) error {
 		}
 		dir := world.DimensionDir(s.WorldDir, dim)
 		replacements := make(map[[2]int32][]map[string]any)
-		for _, chunk := range chunks {
+		for chunk := range chunks {
 			rows, err := world.LoadEntityRegionChunk(dir, chunk)
 			if err != nil {
 				return err
@@ -150,7 +151,7 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 }
 
 // Native boot loads region entities eagerly. A player file can claim the UUID
-// when each live copy belongs to a distinct inactive region slot.
+// when every live copy accounts for one owned root in an inactive region slot.
 func (s *Server) coldNativeBoatDuplicates(dim *dimension, name string, uuid [16]byte) ([]int32, bool) {
 	s.entities.mu.RLock()
 	var copies []*Entity
@@ -165,10 +166,10 @@ func (s *Server) coldNativeBoatDuplicates(dim *dimension, name string, uuid [16]
 		return nil, session == nil || session.entityID.Load() == 0
 	}
 	state := s.nativeEntityRegions[dim.name]
-	if state == nil || state.dir != s.WorldDir || len(state.boatRoots[uuid]) != len(copies) {
+	if state == nil || state.dir != s.WorldDir {
 		return nil, false
 	}
-	remaining := slices.Clone(state.boatRoots[uuid])
+	remaining := maps.Clone(state.boatRoots[uuid])
 	ids := make([]int32, 0, len(copies))
 	for _, boat := range copies {
 		kind, _ := EntityTypeName(boat.Type)
@@ -176,12 +177,20 @@ func (s *Server) coldNativeBoatDuplicates(dim *dimension, name string, uuid [16]
 			return nil, false
 		}
 		cx, cz := chunkCenterAt(boat.X, boat.Z)
-		slot := slices.Index(remaining, [2]int32{int32(cx), int32(cz)})
-		if slot < 0 || s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)] {
+		slot := [2]int32{int32(cx), int32(cz)}
+		count := remaining[slot]
+		if count == 0 || s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)] {
 			return nil, false
 		}
-		remaining = slices.Delete(remaining, slot, slot+1)
+		if count == 1 {
+			delete(remaining, slot)
+		} else {
+			remaining[slot] = count - 1
+		}
 		ids = append(ids, boat.ID)
+	}
+	if len(remaining) != 0 {
+		return nil, false
 	}
 	return ids, true
 }

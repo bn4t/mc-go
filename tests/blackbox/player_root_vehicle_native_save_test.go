@@ -427,6 +427,54 @@ func TestNativeBoatMultipleRegionDuplicatesColdJoinParity(t *testing.T) {
 	}
 }
 
+func TestNativeBoatSameColumnDuplicateRootsColdJoinParity(t *testing.T) {
+	const name = "BoatSameColumn"
+	const recovered = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
+	const stale = "@e[type=minecraft:oak_boat,tag=SameColumnStale]"
+	const neighbor = "@e[type=minecraft:oak_boat,tag=SameColumnNeighbor,limit=1]"
+	const boatText = "[I; 1492129071, -1558905223, -1792541933, 50312170]"
+	const neighborText = "[I; 731653592, -146097016, -1894509874, 394297887]"
+	boatID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	neighborID := []int32{731653592, -146097016, -1894509874, 394297887}
+	column := [2]int32{6, 0}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 65*time.Second)
+			defer cancel()
+			dir := t.TempDir()
+			worldDir := filepath.Join(dir, "world")
+			writeNativeBoatRiderFixture(t, worldDir, name, boatID, 6.5, false)
+			rows := map[[2]int32][]map[string]any{column: {
+				nativeBoatRegionFixture(boatID, 96.5, "SameColumnStale"),
+				nativeBoatRegionFixture(boatID, 100.5, "SameColumnStale"),
+				nativeBoatRegionFixture(neighborID, 104.5, "SameColumnNeighbor"),
+			}}
+			if err := world.MergeEntityRegions(world.DimensionDir(worldDir, "minecraft:overworld"), world.RegionDeflate, rows); err != nil {
+				t.Fatal(err)
+			}
+			assertBoatRegionRoots(t, worldDir, column, boatText, boatText, neighborText)
+			addr, stop := endpoint.boot(t, dir)
+			defer stop()
+			rider := compactSaveOpen(t, ctx, addr, 776, name)
+			defer rider.Close()
+			checkColdBoatRiderState(t, rider, boatText)
+			if got := boatCommandUUID(t, rider, recovered); got != boatText {
+				t.Fatalf("restored boat UUID %s, want %s", got, boatText)
+			}
+			movingBorderReply(t, capturePlayCommand(t, rider, "forceload add 96 7"), "commands.forceload.added.single")
+			pollWireFeedback(t, ctx, rider, "data get entity "+neighbor+" UUID", "commands.data.entity.query",
+				func(reply string) bool { return strings.Contains(reply, "731653592") })
+			if got := boatCommandUUID(t, rider, neighbor); got != neighborText {
+				t.Fatalf("neighbor UUID %s, want %s", got, neighborText)
+			}
+			movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+stale), "commands.execute.conditional.pass")
+			stop()
+			assertBoatRootVehicleSave(t, worldDir, name, "resolved same-column duplicates", [3]float64{6.5, -54, 7.5})
+			assertBoatRegionRoots(t, worldDir, column, neighborText)
+		})
+	}
+}
+
 func TestNativeBoatRiderColdJoinParity(t *testing.T) {
 	const name = "NativeBoatRider"
 	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"

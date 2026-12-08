@@ -1,20 +1,21 @@
 package server
 
 import (
-	"slices"
+	"maps"
 	"strings"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
-// Boat positions record the physical slots that could contain a native root.
-type nativeBoatRootPositions map[[16]byte][][2]int32
+// Boat positions count the owned roots for each UUID in each physical slot.
+type nativeBoatRootPositions map[[16]byte]map[[2]int32]int
 
 func (positions nativeBoatRootPositions) add(id [16]byte, chunk [2]int32) {
-	if !slices.Contains(positions[id], chunk) {
-		positions[id] = append(positions[id], chunk)
+	if positions[id] == nil {
+		positions[id] = map[[2]int32]int{}
 	}
+	positions[id][chunk]++
 }
 
 func (positions nativeBoatRootPositions) record(row map[string]any, chunk [2]int32) {
@@ -139,9 +140,15 @@ func (s *Server) beginNativeEntityWritesOwned(receipts map[string]nativeEntityOw
 		for chunk := range receipt.selected {
 			state.unsettled[chunk] = true
 		}
-		for id, positions := range receipt.boatRoots {
-			for _, chunk := range positions {
-				state.boatRoots.add(id, chunk)
+		for id, slots := range receipt.boatRoots {
+			known := state.boatRoots[id]
+			if known == nil {
+				state.boatRoots[id] = maps.Clone(slots)
+				continue
+			}
+			// A partially completed write can leave either version of a slot.
+			for chunk, count := range slots {
+				known[chunk] = max(known[chunk], count)
 			}
 		}
 	}

@@ -1443,10 +1443,12 @@ and loot generation.
 One direct player rider can save a boat under the player's native `RootVehicle`
 and remount it on admission. Native entity regions load eagerly. To match cold
 admission, the player file can claim a duplicate boat UUID when every live copy
-is an unoccupied boat of the same type in a distinct owned region slot and
-none of those columns are tracked or force-loaded. Mounted logout retires
-the displaced region records after writing the player's file. Active copies
-retain their claim.
+is an unoccupied boat of the same type accounted for by an owned root record,
+and none of those columns are tracked or force-loaded. Ownership counts each
+root within its slot. An unfinished region write retains the larger count for
+each slot until completion supplies the exact new counts. Mounted logout
+retires the displaced region records after writing the player's file. Active
+copies retain their claim.
 
 Public `SaveWorld` with `WorldDir` reserves one unfinished native job before
 capturing level metadata, all selected dimension columns, block-entity NBT,
