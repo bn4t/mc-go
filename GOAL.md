@@ -402,7 +402,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       player rider across an online vanilla save, mc-go cold join and
       SaveWorld, then a vanilla cold join. `TestNativeBoatRiderLogoutParity`
       checks a single oak-boat rider through disconnect, world flush, cold
-      remount and mounted shutdown. `TestNativeBoatRiderShutdownStaleRegionParity`
+      remount and mounted shutdown. An unmodified 26.2 client also drove a
+      single oak boat through a vanilla → mc-go → vanilla native save handoff.
+      Both cold joins preserved the saved boat UUID, exact initial position
+      and seven diamonds in the rider's hotbar. `TestNativeBoatRiderShutdownStaleRegionParity`
       covers shutdown without another world flush after the boat moves from
       its previously saved entity column. `TestLegacyNativeBoatInlineRiderParity`
       checks the earlier Go save shape with the same rider embedded in the boat.
@@ -31765,3 +31768,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the failed attachment query, original boat UUID and exact position, absence of the player-file boat from the live world, both original region UUIDs, and removal of the unused `RootVehicle` from the player file on shutdown. `TestNativeBoatDuplicateRegionColdJoinParity` keeps the distant cold and force-loaded controls. The measured cases required only a fixture change.
 - The opening-column fixtures cover the arrival column itself. Other columns in the opening window, multiple older region records, other rider trees and unmodified-client rendering remain open. The fixture, receipts and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/native-opening-boat.met1sW`.
 - Both opening-column cases and both distant controls passed twice on each server. Build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — drive a native saved boat after reconnect with the official client (2026-12-08)
+
+- **Measured** a flat-world fixture with a single oak boat and an unmodified Java 26.2 client. After a mounted save and shutdown on vanilla, the same client joined mc-go at `e40aa16b`, received the restored boat and rider pairing, and drove the boat. After a second mounted save and shutdown, the official server opened the mc-go save. The client drove the restored boat again and used Shift to dismount.
+- **Pinned** the boat's UUID and the client's first vehicle position on each cold join against the preceding native `RootVehicle` record. The stock client sent forward input and successive vehicle poses after each join. Seven diamonds remained in hotbar slot 0. The final Shift input cleared the pairing and the official server saved the player without `RootVehicle`.
+- Reproduction scripts, client and server logs, native NBT dumps and an independent receipt verifier are under `/workspace/mcgo-merge-master.2sgGgR/stock-native-boat.pAyw3w`. Duplicate-record saves in the official client, other mount shapes and online authentication remain open for this scenario.
+- A second cross-server replay independently verified all three sessions. The stock client opened and closed its inventory and rendered the mounted rider in third person on both servers. An earlier all-vanilla control lacked the final forward-input receipt and remains partial for that assertion. The server code is unchanged from the revision whose build, vet, 63-package Go suite, wire inventory and eight portable scenarios passed.
