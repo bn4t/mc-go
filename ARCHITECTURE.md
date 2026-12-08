@@ -529,6 +529,12 @@ receives the trailing-data detail. Both details use the active
 Configuration or Play disconnect, with direct closure in the Finish
 acknowledgement window.
 
+Protocol 776 Custom Click Action validates its identifier and the optional
+NBT tag within the declared slice. Padding inside the slice is accepted.
+An invalid tag receives the decoder failure detail. Extra bytes outside a
+valid slice receive the trailing-data detail in Configuration and Play.
+Malformed actions close the socket while Finish acknowledgement is pending.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same

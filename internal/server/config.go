@@ -347,8 +347,11 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 			return sess.invalidConfigurationBody("Internal Exception: " + detail)
 		}
 	case IDConfigCustomClickAction:
-		if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
-			return sess.invalidConfigurationBody("Invalid Custom Click Action")
+		if sess.ver.Protocol == ProtocolVersion {
+			if trailing, valid := readCustomClickAction(p.Data); !valid || trailing != 0 {
+				detail := javaPacketDecodeDetail(PacketStateConfiguration, "custom_click_action", customClickActionPacket, trailing)
+				return sess.invalidConfigurationBody("Internal Exception: " + detail)
+			}
 		}
 	default:
 		if sess.ver.Protocol == ProtocolVersion {

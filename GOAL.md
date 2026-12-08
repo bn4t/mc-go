@@ -107,6 +107,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and trailing brand data in Configuration and Play.
       `TestUnsolicitedResourcePackResponseParity` checks the eight status
       ordinals and phase-specific diagnostics for malformed replies.
+      `TestCustomClickActionParity` distinguishes decoder failures inside
+      the declared tag slice from trailing bytes after a valid slice.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -32001,3 +32003,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - Ten related opt-in comparisons passed, including equipment changes, respawn, frozen mob tracking and the combined Resource Pack response fixture. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep continues at `TestAttrSavePackParity`. The archive and transcript are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-attribute-owner.glSW0X`.
 - The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The two recipient traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/attribute-owner-sync.yLNLSu`.
+
+## Slice — match Java Custom Click Action decoder details (2026-12-08)
+
+- **Measured** official Java 26.2 reporting decoder failure for invalid identifiers, short declared slices, and malformed or over-budget tags. An invalid tag with bytes after the declared slice still returned the codec-failure detail. One or two bytes after a valid slice produced a trailing-data diagnostic in Configuration and Play. Mc-go at `53c46077` sent its generic Custom Click Action text in both phases.
+- **Implemented** validating the declared slice before reporting its external trailing-byte count. Configuration and Play use the shared decoder formatter. Configuration uses its existing disconnect gate for the Finish acknowledgement window.
+- **Pinned** both trailing lengths, the short slice, and the invalid tag with extra bytes in `TestCustomClickActionParity`, alongside the existing NBT depth and size boundaries. The fixture checks direct closure after Finish and typed disconnects before Finish and in Play.
+- All 126 comparisons passed twice. The fixture-only baseline reproduced 26 mc-go diagnostic mismatches in active Configuration and Play. Five adjacent opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The raw traces and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/custom-click-diagnostics.Ecsv6j`.

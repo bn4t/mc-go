@@ -1237,24 +1237,32 @@ func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	s.selectBundleItem(sess, slot, index)
 }
 
+const customClickActionPacket = "ServerboundCustomClickActionPacket"
+
 func (s *Server) handleCustomClickAction(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion && !validCustomClickAction(p.Data) {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Click Action"))
+	if sess.ver.Protocol != ProtocolVersion {
+		return
+	}
+	if trailing, valid := readCustomClickAction(p.Data); !valid || trailing != 0 {
+		s.disconnectPlayDecodeError(sess, IDPlayCustomClickActionSB, customClickActionPacket, trailing)
 	}
 }
 
-func validCustomClickAction(data []byte) bool {
+func readCustomClickAction(data []byte) (trailing int, valid bool) {
 	r := protocol.NewPacketReader(data)
 	id, err := readJavaString(r, protocol.MaxStringLen)
 	if err != nil || !validJavaIdentifier(id) {
-		return false
+		return 0, false
 	}
 	size, err := r.VarInt()
-	if err != nil || size <= 0 || size > 65536 || int(size) != r.Remaining() {
-		return false
+	if err != nil || size <= 0 || size > 65536 || int(size) > r.Remaining() {
+		return 0, false
 	}
 	payload, err := r.Read(int(size))
-	return err == nil && nbt.ValidateOptionalUnnamed(bytes.NewReader(payload), 32768, 16) == nil
+	if err != nil || nbt.ValidateOptionalUnnamed(bytes.NewReader(payload), 32768, 16) != nil {
+		return 0, false
+	}
+	return r.Remaining(), true
 }
 
 // handleEditBook edits or signs the canonical writable-book component.

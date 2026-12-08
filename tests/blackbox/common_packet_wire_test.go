@@ -103,7 +103,7 @@ func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 							t.Fatalf("want connection close after Finish, got packet %#x, %v", packet.ID, err)
 						}
 						switch tc.configID {
-						case server.IDConfigCustomPayload, server.IDConfigPongSB, server.IDConfigKeepAliveSB, server.IDConfigResourcePackSB:
+						case server.IDConfigCustomPayload, server.IDConfigPongSB, server.IDConfigKeepAliveSB, server.IDConfigResourcePackSB, server.IDConfigCustomClickAction:
 							t.Logf("Configuration packet %#x rejected by connection closure after Finish: %v", tc.configID, err)
 						}
 					} else {
@@ -118,6 +118,8 @@ func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 							assertCommonPacketDecodeDetail(t, reason, phase, "keep_alive", "ServerboundKeepAlivePacket", tc.trailing)
 						case server.IDConfigResourcePackSB:
 							assertCommonPacketDecodeDetail(t, reason, phase, "resource_pack", "ServerboundResourcePackPacket", tc.trailing)
+						case server.IDConfigCustomClickAction:
+							assertCommonPacketDecodeDetail(t, reason, phase, "custom_click_action", "ServerboundCustomClickActionPacket", tc.trailing)
 						}
 					}
 				})
