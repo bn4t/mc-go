@@ -22,14 +22,14 @@ func TestUnsolicitedResourcePackResponseParity(t *testing.T) {
 		return body.Bytes()
 	}
 	testCommonPackets(t, []commonPacketCase{
-		{"accepted", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(3), true},
-		{"downloaded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(4), true},
-		{"success", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(0), true},
-		{"declined", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(1), true},
-		{"discarded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(7), true},
-		{"unknown action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(8), false},
-		{"trailing data", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0), false},
-		{"missing body", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, nil, false},
+		{"accepted", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(3), true, 0},
+		{"downloaded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(4), true, 0},
+		{"success", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(0), true, 0},
+		{"declined", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(1), true, 0},
+		{"discarded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(7), true, 0},
+		{"unknown action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(8), false, 0},
+		{"trailing data", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0), false, 0},
+		{"missing body", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, nil, false, 0},
 	})
 }
 

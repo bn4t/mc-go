@@ -20,6 +20,7 @@ type commonPacketCase struct {
 	configID, playID int32
 	data             []byte
 	accept           bool
+	trailing         int
 }
 
 func TestCustomPayloadAndPongParity(t *testing.T) {
@@ -31,29 +32,31 @@ func TestCustomPayloadAndPongParity(t *testing.T) {
 		return body.Bytes()
 	}
 	cases := []commonPacketCase{
-		{"missing channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, nil, false},
-		{"invalid channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:Uppercase", nil), false},
-		{"unknown payload at limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32767)), true},
-		{"unknown payload past limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32768)), false},
-		{"missing brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", nil), false},
-		{"trailing brand data", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a', 0}), false},
-		{"default namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("brand", []byte{1, 'a'}), true},
-		{"explicit namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a'}), true},
-		{"empty pong", server.IDConfigPongSB, server.IDPlayPongSB, nil, false},
-		{"three-byte pong", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 1}, false},
-		{"four-byte pong", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1}, true},
-		{"trailing pong data", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1, 0}, false},
-		{"two trailing pong bytes", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1, 0, 0}, false},
+		{"missing channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, nil, false, 0},
+		{"invalid channel", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:Uppercase", nil), false, 0},
+		{"unknown payload at limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32767)), true, 0},
+		{"unknown payload past limit", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("example:channel", make([]byte, 32768)), false, 0},
+		{"missing brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", nil), false, 0},
+		{"trailing brand data", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a', 0}), false, 1},
+		{"two trailing brand bytes", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a', 0, 0}), false, 2},
+		{"short brand value", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("brand", []byte{2, 'a'}), false, 0},
+		{"default namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("brand", []byte{1, 'a'}), true, 0},
+		{"explicit namespace brand", server.IDConfigCustomPayload, server.IDPlayCustomPayloadSB, payload("minecraft:brand", []byte{1, 'a'}), true, 0},
+		{"empty pong", server.IDConfigPongSB, server.IDPlayPongSB, nil, false, 0},
+		{"three-byte pong", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 1}, false, 0},
+		{"four-byte pong", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1}, true, 0},
+		{"trailing pong data", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1, 0}, false, 1},
+		{"two trailing pong bytes", server.IDConfigPongSB, server.IDPlayPongSB, []byte{0, 0, 0, 1, 0, 0}, false, 2},
 	}
 	testCommonPackets(t, cases)
 }
 
 func TestKeepAliveFramingParity(t *testing.T) {
 	testCommonPackets(t, []commonPacketCase{
-		{"empty keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, nil, false},
-		{"seven-byte keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 7), false},
-		{"one trailing keepalive byte", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 9), false},
-		{"two trailing keepalive bytes", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 10), false},
+		{"empty keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, nil, false, 0},
+		{"seven-byte keepalive reply", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 7), false, 0},
+		{"one trailing keepalive byte", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 9), false, 1},
+		{"two trailing keepalive bytes", server.IDConfigKeepAliveSB, server.IDPlayKeepAliveSB, make([]byte, 10), false, 2},
 	})
 }
 
@@ -100,17 +103,19 @@ func testCommonPackets(t *testing.T, cases []commonPacketCase) {
 							t.Fatalf("want connection close after Finish, got packet %#x, %v", packet.ID, err)
 						}
 						switch tc.configID {
-						case server.IDConfigPongSB, server.IDConfigKeepAliveSB:
+						case server.IDConfigCustomPayload, server.IDConfigPongSB, server.IDConfigKeepAliveSB:
 							t.Logf("Configuration packet %#x rejected by connection closure after Finish: %v", tc.configID, err)
 						}
 					} else {
 						packet := waitForWirePacket(t, reader, disconnect)
 						reason := assertWireDisconnect(t, reader, packet.Data, false, "disconnect.genericReason")
 						switch tc.configID {
+						case server.IDConfigCustomPayload:
+							assertCommonPacketDecodeDetail(t, reason, phase, "custom_payload", "ServerboundCustomPayloadPacket", tc.trailing)
 						case server.IDConfigPongSB:
-							assertCommonPacketDecodeDetail(t, reason, phase, "pong", "ServerboundPongPacket", len(tc.data)-4)
+							assertCommonPacketDecodeDetail(t, reason, phase, "pong", "ServerboundPongPacket", tc.trailing)
 						case server.IDConfigKeepAliveSB:
-							assertCommonPacketDecodeDetail(t, reason, phase, "keep_alive", "ServerboundKeepAlivePacket", len(tc.data)-8)
+							assertCommonPacketDecodeDetail(t, reason, phase, "keep_alive", "ServerboundKeepAlivePacket", tc.trailing)
 						}
 					}
 				})

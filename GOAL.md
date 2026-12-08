@@ -103,6 +103,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Finish.
       `TestKeepAliveFramingParity` distinguishes short and trailing replies
       before Finish and in Play, and checks direct closure after Finish.
+      `TestCustomPayloadAndPongParity` also checks typed decoder failures
+      and trailing brand data in Configuration and Play.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -31960,3 +31962,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - Six adjacent comparisons passed, including the native Nether anchor save handoff. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep started at `TestArmorStandMarkerParity` using this source snapshot. Its transcript is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-armor.1qM8FX`.
 - Exact vertical motion, horizontal direction in the reused armor fixture, mounted hurt tracking and the complete opt-in sweep stay open. The packet traces, candidate revisions and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/armor-hurt-motion.Pd8cnF`.
+
+## Slice — report Java Custom Payload decoder details (2026-12-08)
+
+- **Measured** official Java 26.2 returning a typed decoder failure for a missing or invalid channel, an unknown-channel body beyond 32,767 bytes, and an unreadable brand. A complete brand with one or two extra bytes returned the corresponding trailing-data detail in Configuration and Play. Mc-go at `5ad35b1d` returned its generic Custom Payload message for those cases. Both servers closed directly for the rejected bodies while awaiting Finish acknowledgement.
+- **Implemented** carrying the number of unread bytes after a complete brand to the existing per-phase decoder diagnostics. The existing Configuration disconnect gate governs publication of those diagnostics. Accepted brand and opaque payloads still use the same decoders and bounds.
+- **Pinned** the typed reason, trailing byte count and transport closure in `TestCustomPayloadAndPongParity`. Its accepted cases also check progress through the same connection in each phase.
+- All 90 comparisons passed twice. The fixture-only baseline reproduced 14 mc-go mismatches in active Configuration and Play. Five adjacent opt-in regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The packet traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/custom-payload-diagnostics.1DsxtS`.

@@ -456,12 +456,12 @@ func readChatSessionBytes(r *protocol.PacketReader, limit int32) ([]byte, bool) 
 }
 
 func (s *Server) handleCustomPayload(sess *Session, p protocol.Packet) {
-	if !sess.applyCustomPayload(p.Data) && sess.ver.Protocol == ProtocolVersion {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Custom Payload"))
+	if accepted, extra := sess.applyCustomPayload(p.Data); !accepted && sess.ver.Protocol == ProtocolVersion {
+		s.disconnectPlayDecodeError(sess, IDPlayCustomPayloadSB, "ServerboundCustomPayloadPacket", extra)
 	}
 }
 
-func (sess *Session) applyCustomPayload(data []byte) bool {
+func (sess *Session) applyCustomPayload(data []byte) (accepted bool, extra int) {
 	r := protocol.NewPacketReader(data)
 	latest := sess.ver.Protocol == ProtocolVersion
 	readString := r.String
@@ -470,26 +470,29 @@ func (sess *Session) applyCustomPayload(data []byte) bool {
 	}
 	channel, err := readString()
 	if err != nil {
-		return false
+		return false, 0
 	}
 	if latest {
 		if !validJavaIdentifier(channel) {
-			return false
+			return false, 0
 		}
 		if channel != "minecraft:brand" && channel != "brand" && channel != ":brand" {
-			return r.Remaining() <= 32767
+			return r.Remaining() <= 32767, 0
 		}
 	} else if channel != "minecraft:brand" && channel != "MC|Brand" {
-		return true
+		return true, 0
 	}
 	brand, err := readString()
-	if err != nil || (latest && r.Remaining() != 0) {
-		return false
+	if err != nil {
+		return false, 0
+	}
+	if extra := r.Remaining(); latest && extra != 0 {
+		return false, extra
 	}
 	sess.brandMu.Lock()
 	sess.customBrand = brand
 	sess.brandMu.Unlock()
-	return true
+	return true, 0
 }
 
 // Brand reports the client brand this session announced, "" if none.

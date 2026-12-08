@@ -334,8 +334,11 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 			}
 		}
 	case IDConfigCustomPayload:
-		if sess.ver.Protocol == ProtocolVersion && !sess.applyCustomPayload(p.Data) {
-			return sess.invalidConfigurationBody("Invalid Custom Payload")
+		if sess.ver.Protocol == ProtocolVersion {
+			if accepted, extra := sess.applyCustomPayload(p.Data); !accepted {
+				detail := javaPacketDecodeDetail(PacketStateConfiguration, "custom_payload", "ServerboundCustomPayloadPacket", extra)
+				return sess.invalidConfigurationBody("Internal Exception: " + detail)
+			}
 		}
 	case IDConfigPongSB:
 		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != javaPongBodyBytes {

@@ -520,6 +520,14 @@ decoder detail for that state. While Finish acknowledgement is pending,
 an invalid body closes the socket directly. A complete reply still goes
 through the phase's outstanding challenge check.
 
+Protocol 776 Custom Payload validates the channel identifier and permits
+up to 32,767 opaque bytes on an unknown channel. The brand channel carries
+one Java string. Unreadable values and oversized unknown payloads receive
+the decoder failure detail, and a complete brand followed by extra bytes
+receives the trailing-data detail. Both details use the active
+Configuration or Play disconnect, with direct closure in the Finish
+acknowledgement window.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same
