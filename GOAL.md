@@ -179,6 +179,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayPingParity` checks the exact signed eight-byte echo, and
       `TestPlayPingRequestBodyParity` checks the typed Play rejection and
       closure for short requests and trailing bytes.
+      `TestChatAcknowledgementParity` checks standalone VarInt framing,
+      signed-offset validation and closure after typed rejections.
       `TestJavaAdminCompletionParity` checks operator name sources, replacement
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
@@ -32019,3 +32021,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the named chest break and cargo spill, armed shulker break and consumed loot table, shulker placement with an armed table and name, and named chest placement. All four cases in `TestBECopyParity` passed twice on both endpoints.
 - Six focused regressions passed, including typed command receipts, native component restore and the zero-seed loot test with both save handoffs. Tagged compilation and default vet passed.
 - The raw measurements, fixture revisions and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/be-copy-drop-name.s6G8d8`. The next opt-in selection starts at `TestBeaconEffectsParity` and is recorded under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-be-copy.ZzCh1w`.
+
+## Slice — match Java standalone chat acknowledgement decoder details (2026-12-08)
+
+- **Measured** official Java 26.2 accepting three VarInt encodings of zero and returning the chat-validation reason for complete positive and negative offsets on a receiver with no pending signed signatures. Empty, truncated and six-byte offsets received the codec-failure detail. Complete offsets followed by one or two bytes received the corresponding trailing-data detail, including a negative offset that would otherwise fail chat validation. Mc-go at `1a6c2751` returned its generic Chat Acknowledgement text in those six framing cases.
+- **Implemented** reporting malformed or trailing standalone acknowledgements through the common Play decoder path before applying the receiver's acknowledgement window.
+- **Pinned** all eleven measured standalone bodies in `TestChatAcknowledgementParity`. Successful acknowledgements preserve unsigned relay sequencing. The same test covers complete invalid offsets, inline checksum and signature-window controls, and closure after a typed rejection.
+- All 34 comparisons passed twice. The fixture-only baseline reproduced six mc-go diagnostic mismatches. Five related opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The standard suite passed after compiling one package at a time to recover from a compiler process killed during the parallel run. The wire inventory reports 150 checked and 106 partial entries.
+- The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The packet traces and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/chat-ack-framing.09AfP3`.

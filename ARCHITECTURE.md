@@ -616,6 +616,12 @@ system chat, and Hidden suppresses it. Action bars continue in all modes.
 An ordinary chat attempt in Hidden mode gets the red disabled-chat notice
 from the server.
 
+A standalone protocol 776 Chat Acknowledgement must decode to one VarInt
+before it can advance the receiver's chat window. An unreadable VarInt
+receives the Play codec-failure detail. A complete VarInt with extra bytes
+receives the trailing-data detail before the offset is validated against the
+window.
+
 The Java frontend still owns version-specific replication. Typed entity
 metadata helpers use measured accessor schemas; legacy sound, particle, damage,
 equipment and block-entity builders use a transitional presentation adapter

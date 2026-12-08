@@ -41,22 +41,35 @@ func TestChatAcknowledgementParity(t *testing.T) {
 
 	const failed = "multiplayer.disconnect.chat_validation_failed"
 	const after = "chat acknowledgement check"
+	const decoder = "Internal Exception: io.netty.handler.codec.DecoderException: "
+	const packet = "serverbound/minecraft:chat_ack"
+	const malformed = decoder + "Failed to decode packet '" + packet + "'"
+	const trailing = decoder + "java.io.IOException: Packet play/" + packet + " (ServerboundChatAckPacket) was larger than I expected, found "
+	const suffix = " bytes extra whilst reading packet " + packet
+	negative := protocol.AppendVarInt(nil, -1)
 	cases := []struct {
 		name, reason string
 		id           int32
 		body         []byte
+		detail       string
 	}{
-		{"standalone_zero", "", server.IDPlayChatAckSB, []byte{0}},
-		{"standalone_positive", failed, server.IDPlayChatAckSB, []byte{1}},
-		{"standalone_negative", failed, server.IDPlayChatAckSB, protocol.AppendVarInt(nil, -1)},
-		{"standalone_truncated", "disconnect.genericReason", server.IDPlayChatAckSB, []byte{0x80}},
-		{"standalone_trailing", "disconnect.genericReason", server.IDPlayChatAckSB, []byte{0, 0}},
-		{"checksum_empty", "", server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 1)},
-		{"checksum_wrong", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 2)},
-		{"offset_positive", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 1, [3]byte{}, 0)},
-		{"offset_negative", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, -1, [3]byte{}, 0)},
-		{"missing_signature", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{1}, 0)},
-		{"bit_outside_window", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{0, 0, 0x10}, 0)},
+		{"standalone_zero", "", server.IDPlayChatAckSB, []byte{0}, ""},
+		{"standalone_noncanonical_zero", "", server.IDPlayChatAckSB, []byte{0x80, 0}, ""},
+		{"standalone_zero_with_high_fifth_byte", "", server.IDPlayChatAckSB, []byte{0x80, 0x80, 0x80, 0x80, 0x10}, ""},
+		{"standalone_positive", failed, server.IDPlayChatAckSB, []byte{1}, ""},
+		{"standalone_negative", failed, server.IDPlayChatAckSB, negative, ""},
+		{"standalone_empty", "", server.IDPlayChatAckSB, nil, malformed},
+		{"standalone_truncated", "", server.IDPlayChatAckSB, []byte{0x80}, malformed},
+		{"standalone_six_byte_varint", "", server.IDPlayChatAckSB, []byte{0x80, 0x80, 0x80, 0x80, 0x80, 0}, malformed},
+		{"standalone_trailing", "", server.IDPlayChatAckSB, []byte{0, 0}, trailing + "1" + suffix},
+		{"standalone_two_trailing", "", server.IDPlayChatAckSB, []byte{0x80, 0, 0, 0}, trailing + "2" + suffix},
+		{"standalone_negative_trailing", "", server.IDPlayChatAckSB, append(negative, 0), trailing + "1" + suffix},
+		{"checksum_empty", "", server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 1), ""},
+		{"checksum_wrong", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{}, 2), ""},
+		{"offset_positive", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 1, [3]byte{}, 0), ""},
+		{"offset_negative", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, -1, [3]byte{}, 0), ""},
+		{"missing_signature", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{1}, 0), ""},
+		{"bit_outside_window", failed, server.IDPlayChatMessageSB, unsignedChatBodyWithAck(after, 0, [3]byte{0, 0, 0x10}, 0), ""},
 	}
 	for _, target := range []struct{ name, address string }{
 		{"vanilla", targets.vanilla},
@@ -80,6 +93,10 @@ func TestChatAcknowledgementParity(t *testing.T) {
 					assertUnsignedChatIndex(t, waitForChatAckProbe(t, ctx, peer, initial, ""), 0)
 
 					sendChatWirePacket(t, peer, tc.id, tc.body)
+					if tc.detail != "" {
+						assertPlayControlOutcome(t, peer, tc.detail)
+						return
+					}
 					if tc.id == server.IDPlayChatAckSB && tc.reason == "" {
 						sendChatWirePacket(t, peer, server.IDPlayChatMessageSB, unsignedChatBody(after))
 					}

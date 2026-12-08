@@ -386,8 +386,13 @@ func (s *Server) handleChatAck(sess *Session, p protocol.Packet) {
 		}
 		return
 	}
-	if err != nil || r.Remaining() != 0 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Acknowledgement"))
+	const packetType = "ServerboundChatAckPacket"
+	if err != nil {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return
+	}
+	if extra := r.Remaining(); extra != 0 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, extra)
 		return
 	}
 	if !sess.chatDelivery.advance(offset) {
