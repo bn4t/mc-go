@@ -354,8 +354,12 @@ func tagQueryBody(tx int32, tag []byte) []byte {
 func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	id, err := r.Long()
-	if err != nil || r.Remaining() != 0 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Ping Request"))
+	if extra := r.Remaining(); err != nil || extra != 0 {
+		if sess.ver.Protocol == ProtocolVersion {
+			s.disconnectPlayDecodeError(sess, p.ID, "ServerboundPingRequestPacket", extra)
+		} else {
+			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Ping Request"))
+		}
 		return
 	}
 	var b protocol.Buffer

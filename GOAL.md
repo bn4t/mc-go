@@ -168,6 +168,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
       signal-driven block tests and difficulty/weather environments have scoped pins.
+      `TestPlayPingParity` checks the exact signed eight-byte echo, and
+      `TestPlayPingRequestBodyParity` checks the typed Play rejection and
+      closure for short requests and trailing bytes.
       `TestJavaAdminCompletionParity` checks operator name sources, replacement
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
@@ -31923,3 +31926,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the source-water and dry faces through full clusters, the retained wrong-facing wet bud and waterlogged slab, and the existing dry wrong-face and support removal controls in `TestAmethystParity`. Every expected match is independently required on both endpoints.
 - All 14 amethyst checks, three tagged fluid regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - Exact random-number interleaving and the remaining fluid and growth matrix stay open. The opt-in sweep, stage probe and test overlay are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu` and `/workspace/mcgo-merge-master.2sgGgR/amethyst-waterlogged-growth.oY39Fh`.
+
+## Slice — match the Java Play Ping Request decoder details (2026-12-08)
+
+- **Measured** vanilla and mc-go echoing the same signed eight-byte request token. Java 26.2 reported a failed decode for a four-byte request and a trailing-data diagnostic for a nine-byte request. Mc-go at `926bccae` closed both with its generic Ping Request message.
+- **Implemented** routing protocol 776 Ping Request rejection through the shared Play decoder diagnostic path. The existing Long decoder supplies the remaining byte count, and successful requests still echo the complete token.
+- **Pinned** empty, four-byte and seven-byte bodies plus one and two trailing bytes in `TestPlayPingRequestBodyParity`. The test checks the exact typed Play Disconnect, absence of an echo and transport closure. `TestPlayPingParity` checks the valid signed token on both endpoints.
+- All five rejection cases and the valid echo passed twice on both servers. Four adjacent tagged regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep of `926bccae` had eight passing top-level cases after the amethyst checkpoint and was still running `TestAnvilStructuredBucketNameParity`. Its live log is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-amethyst.xfVUja`.
+- Other Play packet diagnostics and the complete opt-in sweep remain open. The packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/play-ping-request-framing.3jTyjc`.

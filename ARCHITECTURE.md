@@ -510,6 +510,10 @@ The detail distinguishes a short body from the number of trailing bytes.
 After Finish Configuration, an invalid Pong closes the connection before
 Play admission.
 
+Play Ping Request reads a signed eight-byte token, which Pong Response echoes.
+A short request receives the protocol 776 decoder diagnostic. A complete
+token followed by extra bytes receives the trailing-data diagnostic instead.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same

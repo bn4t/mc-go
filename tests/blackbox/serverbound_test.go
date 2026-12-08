@@ -3,10 +3,12 @@ package blackbox
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -229,6 +231,9 @@ func TestPlayPingParity(t *testing.T) {
 func TestPlayPingRequestBodyParity(t *testing.T) {
 	targets := requireBlackbox(t)
 	defer targets.cleanup()
+	const decoder = "Internal Exception: io.netty.handler.codec.DecoderException: "
+	const packetName = "serverbound/minecraft:ping_request"
+	const failedDecode = decoder + "Failed to decode packet '" + packetName + "'"
 
 	for _, target := range []struct{ name, address string }{
 		{"vanilla", targets.vanilla},
@@ -238,13 +243,19 @@ func TestPlayPingRequestBodyParity(t *testing.T) {
 			for _, scenario := range []struct {
 				name string
 				size int
+				want string
 			}{
-				{"four-byte request", 4},
-				{"trailing bytes", 9},
+				{"empty request", 0, failedDecode},
+				{"four-byte request", 4, failedDecode},
+				{"seven-byte request", 7, failedDecode},
+				{"one trailing byte", 9, decoder + "java.io.IOException: Packet play/" + packetName +
+					" (ServerboundPingRequestPacket) was larger than I expected, found 1 bytes extra whilst reading packet " + packetName},
+				{"two trailing bytes", 10, decoder + "java.io.IOException: Packet play/" + packetName +
+					" (ServerboundPingRequestPacket) was larger than I expected, found 2 bytes extra whilst reading packet " + packetName},
 			} {
 				t.Run(scenario.name, func(t *testing.T) {
 					peer, err := conformance.OpenPlay(t.Context(), conformance.Config{
-						Endpoint: target.address, Protocol: server.ProtocolVersion, Username: "PingBodyWire",
+						Endpoint: target.address, Protocol: server.ProtocolVersion, Username: fmt.Sprintf("PingBody%d", scenario.size),
 						Timeout: 20 * time.Second,
 					})
 					if err != nil {
@@ -262,7 +273,12 @@ func TestPlayPingRequestBodyParity(t *testing.T) {
 					if err != nil {
 						t.Fatalf("waiting for Play Ping Request result: %v", err)
 					}
-					assertPlayDecodeDisconnect(t, ctx, peer, response)
+					reason := assertPlayDecodeDisconnect(t, ctx, peer, response)
+					args, ok := reason["with"].(nbt.List)
+					if len(reason) != 2 || !ok || args.Elem != nbt.TagString || len(args.Items) != 1 || args.Items[0] != scenario.want {
+						t.Errorf("Play Disconnect reason = %#v, want one detail %q", reason, scenario.want)
+					}
+					t.Logf("Play Ping Request (%d bytes) Disconnect and closure: %#v", scenario.size, reason)
 				})
 			}
 		})

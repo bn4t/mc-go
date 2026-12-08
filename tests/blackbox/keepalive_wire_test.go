@@ -57,7 +57,7 @@ func TestPlayKeepAliveReplyBodyParity(t *testing.T) {
 	}
 }
 
-func assertPlayDecodeDisconnect(t *testing.T, ctx context.Context, peer *conformance.PlayClient, disconnect conformance.Packet) {
+func assertPlayDecodeDisconnect(t *testing.T, ctx context.Context, peer *conformance.PlayClient, disconnect conformance.Packet) map[string]any {
 	t.Helper()
 	if disconnect.ID != server.IDPlayDisconnect {
 		t.Fatalf("want Play Disconnect, got packet %#x", disconnect.ID)
@@ -71,6 +71,7 @@ func assertPlayDecodeDisconnect(t *testing.T, ctx context.Context, peer *conform
 	if packet, err := peer.ReadPacket(ctx); !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
 		t.Fatalf("want close after Play Disconnect, got packet %#x, %v", packet.ID, err)
 	}
+	return reason
 }
 
 func TestPlayKeepAliveWrongChallengeParity(t *testing.T) {
