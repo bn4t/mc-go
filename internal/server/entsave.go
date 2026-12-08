@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"sort"
 	"strings"
 
 	"mc-go/internal/world"
@@ -44,8 +45,12 @@ func (s *Server) captureNativeEntitySelectionOwned(d *dimension) nativeEntitySel
 	// base must not be subtracted from their saved remaining durations.
 	now := s.clock.count
 	groups := map[[2]int32][]map[string]any{}
-	for _, e := range s.entities.All() {
-		e := e
+	// IDs preserve record order within a restored slot. Keep that order when
+	// saving again, including when an inactive slot still holds duplicates.
+	entities := s.entities.Live()
+	sort.Slice(entities, func(i, j int) bool { return entities[i].ID < entities[j].ID })
+	for _, entity := range entities {
+		e := *entity
 		if e.Dim != d.name || !nativeEntityRootPresentForSave(&e) {
 			continue
 		}

@@ -476,6 +476,88 @@ func TestNativeBoatSameColumnDuplicateRootsColdJoinParity(t *testing.T) {
 	}
 }
 
+func TestNativeBoatSameColumnActivationOrderParity(t *testing.T) {
+	const name = "BoatSlotOrder"
+	const uuidToken = "58f0152f-a314-fe79-9527-fb1302ffb3ea"
+	const boatText = "[I; 1492129071, -1558905223, -1792541933, 50312170]"
+	const neighborText = "[I; 731653592, -146097016, -1894509874, 394297887]"
+	const neighbor = "@e[type=minecraft:oak_boat,tag=SlotNeighbor,limit=1]"
+	boatID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	neighborID := []int32{731653592, -146097016, -1894509874, 394297887}
+	column := [2]int32{6, 0}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		for _, reverse := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reversed=%t", endpoint.name, reverse), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+				defer cancel()
+				dir := t.TempDir()
+				worldDir := filepath.Join(dir, "world")
+				dimDir := world.DimensionDir(worldDir, "minecraft:overworld")
+				writeNativeBoatRiderFixture(t, worldDir, name, boatID, 6.5, false)
+				first := nativeBoatRegionFixture(boatID, 96.5, "SlotBoatA")
+				second := nativeBoatRegionFixture(boatID, 100.5, "SlotBoatB")
+				firstX, secondX, secondTag := 96.5, 100.5, "SlotBoatB"
+				if reverse {
+					first, second = second, first
+					firstX, secondX, secondTag = secondX, firstX, "SlotBoatA"
+				}
+				rows := map[[2]int32][]map[string]any{column: {first, second,
+					nativeBoatRegionFixture(neighborID, 104.5, "SlotNeighbor")}}
+				if err := world.MergeEntityRegions(dimDir, world.RegionDeflate, rows); err != nil {
+					t.Fatal(err)
+				}
+				assertBoatRegionRoots(t, worldDir, column, boatText, boatText, neighborText)
+				addr, stop := endpoint.boot(t, dir)
+				defer stop()
+				watcher := compactSaveOpen(t, ctx, addr, 776, nativeBoatRiderObserver)
+				defer watcher.Close()
+				expectNativeBoatLookup(t, watcher, "data get entity "+uuidToken+" Pos", "argument.entity.notfound.entity", "")
+				movingBorderReply(t, capturePlayCommand(t, watcher, "save-all flush"), "commands.save.success")
+				checkNativeBoatSlotPositions(t, dimDir, column, boatID, firstX, secondX)
+				movingBorderReply(t, capturePlayCommand(t, watcher, "forceload add 96 7"), "commands.forceload.added.single")
+				pollWireFeedback(t, ctx, watcher, "data get entity "+neighbor+" UUID", "commands.data.entity.query",
+					func(reply string) bool { return strings.Contains(reply, "731653592") })
+				expectNativeBoatLookup(t, watcher, "data get entity "+uuidToken+" Pos", "commands.data.entity.query",
+					fmt.Sprintf("[%.1fd, -54.0d, 7.5d]", firstX))
+				expectNativeBoatLookup(t, watcher, "execute unless entity @e[tag="+secondTag+"]", "commands.execute.conditional.pass", "")
+				rider := compactSaveOpen(t, ctx, addr, 776, name)
+				defer rider.Close()
+				movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s RootVehicle.Attach"), "arguments.nbtpath.nothing_found")
+				movingBorderReply(t, capturePlayCommand(t, rider, "save-all flush"), "commands.save.success")
+				stop()
+				if root, ok := readPlayerSaveNBT(t, worldDir, name)["RootVehicle"]; ok {
+					t.Fatalf("unmounted player saved a RootVehicle: %v", root)
+				}
+				assertBoatRegionRoots(t, worldDir, column, boatText, neighborText)
+				checkNativeBoatSlotPositions(t, dimDir, column, boatID, firstX)
+			})
+		}
+	}
+}
+
+func checkNativeBoatSlotPositions(t *testing.T, dimDir string, column [2]int32, boatID []int32, want ...float64) {
+	t.Helper()
+	rows, err := world.LoadEntityRegionChunk(dimDir, column)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var xs []float64
+	for _, row := range rows {
+		if uuid, _ := row["UUID"].([]int32); !slices.Equal(uuid, boatID) {
+			continue
+		}
+		pos, _ := row["Pos"].(nbt.List)
+		if pos.Elem != nbt.TagDouble || len(pos.Items) != 3 || pos.Items[1] != -54.0 || pos.Items[2] != 7.5 {
+			t.Fatalf("unexpected saved boat position %#v", pos)
+		}
+		xs = append(xs, pos.Items[0].(float64))
+	}
+	if !slices.Equal(xs, want) {
+		t.Fatalf("saved duplicate boat X positions %v, want %v", xs, want)
+	}
+	t.Logf("saved duplicate boat X positions %v", xs)
+}
+
 func TestNativeBoatResidentAndColdRegionDuplicatesParity(t *testing.T) {
 	const name = "BoatMixedRegion"
 	const uuidToken = "58f0152f-a314-fe79-9527-fb1302ffb3ea"

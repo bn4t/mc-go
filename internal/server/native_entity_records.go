@@ -114,7 +114,8 @@ func (s *Server) discardNativeBoatWindowCopiesOwned(dim *dimension, columns [][2
 }
 
 // Native region roots are restored eagerly. When more columns become active,
-// a boat already active in a different column keeps the UUID.
+// an active boat keeps the UUID. If every copy is in a single new slot, the
+// first record in that slot keeps it.
 func (s *Server) discardNativeBoatCopiesOnActivationOwned(dim *dimension, activates func(cx, cz int) bool) {
 	if dim == nil {
 		return
@@ -125,11 +126,8 @@ func (s *Server) discardNativeBoatCopiesOnActivationOwned(dim *dimension, activa
 	}
 	groups := map[[16]byte][]*Entity{}
 	for uuid, slots := range state.boatRoots {
-		if len(slots) < 2 {
-			continue
-		}
-		for slot := range slots {
-			if activates(int(slot[0]), int(slot[1])) {
+		for slot, count := range slots {
+			if (len(slots) > 1 || count > 1) && activates(int(slot[0]), int(slot[1])) {
 				groups[uuid] = nil
 				break
 			}
@@ -172,6 +170,14 @@ func (s *Server) discardNativeBoatCopiesOnActivationOwned(dim *dimension, activa
 		}
 		if resident == 1 {
 			removed = append(removed, incoming...)
+		} else if resident == 0 && len(incoming) > 1 && len(remaining) == 1 {
+			for _, count := range remaining {
+				if count == 0 {
+					// IDs were allocated in record order within the slot.
+					slices.Sort(incoming)
+					removed = append(removed, incoming[1:]...)
+				}
+			}
 		}
 	}
 	for _, id := range removed {

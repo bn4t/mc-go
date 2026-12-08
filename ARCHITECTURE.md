@@ -1453,9 +1453,11 @@ copies retain their claim.
 Before `/forceload add` changes the ticket set or a prepared player window
 publishes its new columns, the server checks owned boat copies in those
 columns. A single already active boat keeps its UUID when new columns contain
-other owned copies of the same boat type. The check runs before pairing the
-new entities. A subsequent world save writes the surviving roots in each
-affected slot.
+other owned copies of the same boat type. When all copies belong to one newly
+active slot, the first root in its native record order keeps the UUID. Native
+save snapshots preserve that order through a save before activation by
+capturing the roots in entity ID order. The check runs before entity pairing,
+and the next world save writes the surviving roots in each affected slot.
 
 Entity commands consult the owned slots for a duplicate boat UUID before
 exposing a region copy. A copy in an inactive owned slot stays out of
