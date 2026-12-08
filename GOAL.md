@@ -407,10 +407,14 @@ four moving players, and cold four-client joins with exact terrain readback.
       its previously saved entity column. `TestLegacyNativeBoatInlineRiderParity`
       checks the earlier Go save shape with the same rider embedded in the boat.
       `TestNativeBoatDuplicateRegionColdJoinParity` checks a player-file boat
-      competing with one older region record for the same UUID. A cold join
-      restores the player's boat and retires its old record while keeping the
-      neighboring boat. A force-loaded original keeps its UUID and position
-      and the player joins unmounted.
+      competing with one older region record for the same UUID. If the old
+      column stays unloaded through admission, the join restores the player's
+      boat and retires its old record while keeping the neighboring boat.
+      A force-loaded original keeps its UUID and position
+      and the player joins unmounted. An original in the player's opening
+      column also wins, both near spawn and in a remote column with no other
+      player online. Those joins retain both region boats and clear the
+      stale player-file `RootVehicle` on shutdown.
       Other rider trees, spawner carts, other damage causes and complete
       vehicle runtime behavior remain open.
 
@@ -31754,3 +31758,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** both cases in `TestNativeBoatDuplicateRegionColdJoinParity`. The cold path checks the seated position syncs, live attached UUID, absence of the old entity and the two ending native saves. The resident path checks the missing-root translation key, the original boat's UUID and exact position, and retention of both region records.
 - Multiple region copies, a duplicate in the joining player's opening column, other mount shapes and unmodified-client rendering remain open. Patches and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/native-duplicate-boat-input.CJMBy6`.
 - Both duplicate-record comparisons passed twice against both endpoints. Four related save comparisons, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — verify duplicate boat records in the opening column (2026-12-08)
+
+- **Measured** the same boat UUID in the first player's saved `RootVehicle` and in an entity region at the player's arrival column. Java 26.2 kept the region boat and admitted the player unmounted both near spawn in `(0, 0)` and in the remote column `(64, 0)`. Mc-go at `13e3dfce` had the same behavior in both fixtures.
+- **Pinned** the failed attachment query, original boat UUID and exact position, absence of the player-file boat from the live world, both original region UUIDs, and removal of the unused `RootVehicle` from the player file on shutdown. `TestNativeBoatDuplicateRegionColdJoinParity` keeps the distant cold and force-loaded controls. The measured cases required only a fixture change.
+- The opening-column fixtures cover the arrival column itself. Other columns in the opening window, multiple older region records, other rider trees and unmodified-client rendering remain open. The fixture, receipts and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/native-opening-boat.met1sW`.
+- Both opening-column cases and both distant controls passed twice on each server. Build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
