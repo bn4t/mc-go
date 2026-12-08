@@ -62,12 +62,23 @@ func illegalChatText(text string) bool {
 
 func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
-	text, err := r.String()
+	var text string
+	var err error
 	var signed *signedPlayerMessage
 	if sess.ver.Protocol == ProtocolVersion {
-		msg, ack, ackErr := readChatMessageBody(r)
-		if err != nil || len(text) > 3*256 || javaStringLength(text) > 256 || ackErr != nil {
-			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Chat Message"))
+		const packetType = "ServerboundChatPacket"
+		text, err = readJavaString(r, 256)
+		if err != nil {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return
+		}
+		msg, ack, err := readChatMessageBody(r)
+		if err != nil {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return
+		}
+		if extra := r.Remaining(); extra != 0 {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, extra)
 			return
 		}
 		seen, ok := sess.chatDelivery.acknowledge(ack)
@@ -91,6 +102,7 @@ func (s *Server) handleChatMessage(sess *Session, p protocol.Packet) {
 			return
 		}
 	} else {
+		text, err = r.String()
 		if err != nil {
 			return
 		}
@@ -148,9 +160,6 @@ func readChatAcknowledgement(r *protocol.PacketReader) (chatAcknowledgement, err
 	if err != nil {
 		return chatAcknowledgement{}, err
 	}
-	if r.Remaining() != 0 {
-		return chatAcknowledgement{}, errors.New("trailing chat acknowledgement data")
-	}
 	return chatAcknowledgement{
 		offset:   offset,
 		bits:     [3]byte(body[:3]),
@@ -202,6 +211,9 @@ func readSignedChatCommand(r *protocol.PacketReader) (signedChatCommand, chatAck
 		command.arguments = append(command.arguments, commandArgumentSignature{name: name, signature: chatSignature(raw)})
 	}
 	ack, err := readChatAcknowledgement(r)
+	if err == nil && r.Remaining() != 0 {
+		return command, chatAcknowledgement{}, errors.New("trailing chat acknowledgement data")
+	}
 	return command, ack, err
 }
 

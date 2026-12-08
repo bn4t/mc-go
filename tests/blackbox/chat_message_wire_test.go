@@ -171,21 +171,43 @@ func TestChatMessageWireParity(t *testing.T) {
 
 	maxText := strings.Repeat("é", 256)
 	supplementary := strings.Repeat("🟪", 129)
-	body := unsignedChatBody("chat wire probe")
+	const message = "chat wire probe"
+	body := unsignedChatBody(message)
+	const textEnd = 1 + len(message)
+	const saltEnd = textEnd + 16
+	signedPrefix := append(bytes.Clone(body[:saltEnd]), 1)
+	const decoder = "Internal Exception: io.netty.handler.codec.DecoderException: "
+	const packet = "serverbound/minecraft:chat"
+	const malformed = decoder + "Failed to decode packet '" + packet + "'"
+	const trailing = decoder + "java.io.IOException: Packet play/" + packet + " (ServerboundChatPacket) was larger than I expected, found "
+	const suffix = " bytes extra whilst reading packet " + packet
 	cases := []struct {
 		name   string
 		body   []byte
 		text   string
 		reason string
+		detail string
 	}{
-		{"unicode_limit", unsignedChatBody(maxText), maxText, ""},
-		{"beyond_utf16_limit", unsignedChatBody(supplementary), "", "disconnect.genericReason"},
-		{"truncated", body[:len(body)-1], "", "disconnect.genericReason"},
-		{"trailing", append(append([]byte(nil), body...), 0), "", "disconnect.genericReason"},
-		{"illegal_character", unsignedChatBody("line\nbreak"), "", "multiplayer.disconnect.illegal_characters"},
-		{"formatting_character", unsignedChatBody("§7test"), "", "multiplayer.disconnect.illegal_characters"},
-		{"literal_slash", unsignedChatBody("/wire_probe"), "/wire_probe", ""},
-		{"empty", unsignedChatBody(""), "", ""},
+		{"unicode_limit", unsignedChatBody(maxText), maxText, "", ""},
+		{"empty_body", nil, "", "", malformed},
+		{"truncated_text_length", []byte{0x80}, "", "", malformed},
+		{"truncated_text", []byte{8, 'A'}, "", "", malformed},
+		{"beyond_utf16_limit", unsignedChatBody(supplementary), "", "", malformed},
+		{"beyond_byte_limit", unsignedChatBody(strings.Repeat("界", 257)), "", "", malformed},
+		{"missing_timestamp", body[:textEnd], "", "", malformed},
+		{"missing_salt", body[:textEnd+8], "", "", malformed},
+		{"missing_signature_flag", body[:saltEnd], "", "", malformed},
+		{"truncated_signature", append(signedPrefix, bytes.Repeat([]byte{5}, 255)...), "", "", malformed},
+		{"truncated_checksum", body[:len(body)-1], "", "", malformed},
+		{"trailing", append(bytes.Clone(body), 0), "", "", trailing + "1" + suffix},
+		{"two_trailing", append(bytes.Clone(body), 0, 0), "", "", trailing + "2" + suffix},
+		{"illegal_with_trailing", append(unsignedChatBody("line\nbreak"), 0), "", "", trailing + "1" + suffix},
+		{"malformed_utf8_invalid_byte", unsignedChatBody("a\xffb"), "a�b", "", ""},
+		{"malformed_utf8_surrogate", unsignedChatBody("a\xed\xa0\x80b"), "a�b", "", ""},
+		{"illegal_character", unsignedChatBody("line\nbreak"), "", "multiplayer.disconnect.illegal_characters", ""},
+		{"formatting_character", unsignedChatBody("§7test"), "", "multiplayer.disconnect.illegal_characters", ""},
+		{"literal_slash", unsignedChatBody("/wire_probe"), "/wire_probe", "", ""},
+		{"empty", unsignedChatBody(""), "", "", ""},
 	}
 	for _, target := range []struct{ name, address string }{
 		{"vanilla", targets.vanilla},
@@ -212,6 +234,10 @@ func TestChatMessageWireParity(t *testing.T) {
 					})
 					if err != nil {
 						t.Fatalf("waiting for chat response: %v", err)
+					}
+					if tc.detail != "" {
+						assertPlayDecodeDetail(t, ctx, peer, response, tc.detail)
+						return
 					}
 					if tc.reason == "" {
 						if response.ID != server.IDPlayPlayerChatCB {

@@ -622,6 +622,11 @@ receives the Play codec-failure detail. A complete VarInt with extra bytes
 receives the trailing-data detail before the offset is validated against the
 window.
 
+Protocol 776 chat messages decode text with Java's UTF-8 replacement rules
+and enforce both the byte and UTF-16 length limits. The Play decoder supplies
+the exact reason for codec failures and trailing bytes after a complete
+acknowledgement. The framing check runs before content and signature validation.
+
 The Java frontend still owns version-specific replication. Typed entity
 metadata helpers use measured accessor schemas; legacy sound, particle, damage,
 equipment and block-entity builders use a transitional presentation adapter

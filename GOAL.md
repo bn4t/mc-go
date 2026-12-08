@@ -181,6 +181,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       closure for short requests and trailing bytes.
       `TestChatAcknowledgementParity` checks standalone VarInt framing,
       signed-offset validation and closure after typed rejections.
+      `TestChatMessageWireParity` checks Java UTF-8 replacement, the
+      message body limits, typed decoder reasons and content validation.
       `TestJavaAdminCompletionParity` checks operator name sources, replacement
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
@@ -32071,3 +32073,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the installed player item, the exact game-time steps, acquisition, both clears and reacquisition. A NoAI wolf shares the same capture and emits no interest updates. The fixture permits publication on the eligible frame or the following frame after one official capture reported the earlier boundary. The asserting baseline reproduced two premature updates on mc-go. All ten cases passed twice on the candidate.
 - Five related comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The first spawn frame, countdown expiration, offhand and food-tag coverage, and interactions with other goals remain open. The measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/wolf-beg-cadence.1eJu8f`. The next opt-in selection begins at `TestBlazeAttackParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-wolf-beg.3HhLZ3`.
+
+## Slice — match Java chat-message framing and UTF-8 decoding (2026-12-08)
+
+- **Measured** the official Java 26.2 endpoint reporting codec failure for truncated or oversized text, missing timestamp, salt or signature flag, a short signature and an incomplete acknowledgement. A complete body followed by one or two bytes received the corresponding trailing-data detail. The trailing-data diagnostic also took precedence for a complete message containing a newline. Two malformed UTF-8 forms were relayed with a replacement character. Mc-go at `70398915` returned its own generic detail for the malformed bodies and relayed both invalid UTF-8 sequences verbatim.
+- **Implemented** reading the message through the Java string decoder, parsing the complete body before counting trailing bytes, and sending the standard Play codec details. Signed commands continue to require an exact acknowledgement tail.
+- **Pinned** the raw-byte and UTF-16 limits, truncation through the signature and acknowledgement fields, both trailing lengths, invalid UTF-8 replacement and the two complete-body content rejection controls. All 40 comparisons passed twice. The fixture-only baseline reproduced 15 mc-go discrepancies.
+- Six related chat comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The resumed opt-in sweep passed 23 cases through pig boosts and stopped at the intermittent official warm-strider assertion. Its transcript is under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-wolf-beg.3HhLZ3`. The chat packet observations and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/chat-message-framing.ROWhFz`.
