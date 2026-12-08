@@ -112,11 +112,9 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	name := strings.TrimPrefix(id, "minecraft:")
 	attach, _ := saved.RootVehicle["Attach"].([]int32)
 	uuid, _ := entity["UUID"].([]int32)
-	rawPassengers, hasPassengers := entity["Passengers"]
-	passengers, typedPassengers := rawPassengers.(nbt.List)
 	pos, positioned := nbtVec3(entity["Pos"])
 	if !isBoatEntityName(name) || len(attach) != 4 || !slices.Equal(attach, uuid) ||
-		hasPassengers && (!typedPassengers || len(passengers.Items) != 0) ||
+		!nativeBoatPassengerListMatches(entity, player.UUID) ||
 		!positioned || !tpSpawnable(pos[0], pos[1], pos[2]) {
 		return
 	}
@@ -124,7 +122,9 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	if identity == ([16]byte{}) || s.entityIDByUUID(identity) != 0 {
 		return
 	}
-	boat := s.restoreVehicleNative(sess.dimension(), name, cloneNativeNBT(entity).(map[string]any), pos, identity)
+	root := cloneNativeNBT(entity).(map[string]any)
+	delete(root, "Passengers")
+	boat := s.restoreVehicleNative(sess.dimension(), name, root, pos, identity)
 	if boat == nil {
 		return
 	}
@@ -138,4 +138,27 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	s.entities.Update(player.ID, x, y, z, yaw, pitch, ground)
 	s.sendStartRidingAnswer(sess, boat, x, y, z)
 	s.broadcastEntitySpawnIn(boat.Dim, nil, *boat)
+}
+
+// Older mc-go player files also embedded the same rider in the boat compound.
+func nativeBoatPassengerListMatches(entity map[string]any, rider [16]byte) bool {
+	raw, exists := entity["Passengers"]
+	if !exists {
+		return true
+	}
+	passengers, ok := raw.(nbt.List)
+	if !ok {
+		return false
+	}
+	switch len(passengers.Items) {
+	case 0:
+		return true
+	case 1:
+		passenger, _ := passengers.Items[0].(map[string]any)
+		uuid, _ := passenger["UUID"].([]int32)
+		return passengers.Elem == nbt.TagCompound && passenger["id"] == "minecraft:player" &&
+			len(uuid) == 4 && uuidFromInts(uuid) == rider
+	default:
+		return false
+	}
 }

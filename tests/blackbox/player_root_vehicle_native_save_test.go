@@ -3,9 +3,12 @@
 package blackbox
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -197,6 +200,80 @@ func assertBoatRegionRoots(t *testing.T, worldDir, first, neighbor string) {
 		t.Fatalf("old entity column boat UUIDs %v, want %v", roots, want)
 	}
 	t.Logf("old entity column boat UUIDs %v", roots)
+}
+
+func TestLegacyNativeBoatInlineRiderParity(t *testing.T) {
+	const name = "LegacyBoatRider"
+	boatUUID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	uuidText := fmt.Sprintf("[I; %d, %d, %d, %d]", boatUUID[0], boatUUID[1], boatUUID[2], boatUUID[3])
+	boatPos := [3]float64{6.5, -54, 7.5}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+			defer cancel()
+			dir := t.TempDir()
+			worldDir := filepath.Join(dir, "world")
+			writeLegacyBoatRider(t, worldDir, name, boatUUID)
+			addr, stop := endpoint.boot(t, dir)
+			defer stop()
+			rider := compactSaveOpen(t, ctx, addr, 776, name)
+			defer rider.Close()
+			checkColdBoatRider(t, ctx, addr, rider, uuidText)
+			health := movingBorderReply(t, capturePlayCommand(t, rider, "data get entity @s Health"), "commands.data.entity.query")
+			if len(health) != 2 || playerRotationTextBB(health[1]) != "20.0f" {
+				t.Fatalf("cold rider health %+v, want 20.0f from the player file", health)
+			}
+			t.Logf("cold rider health %s", playerRotationTextBB(health[1]))
+			stop()
+			assertBoatRootVehicleSave(t, worldDir, name, "normalized mounted save", boatPos)
+		})
+	}
+}
+
+func writeLegacyBoatRider(t *testing.T, worldDir, name string, boatUUID []int32) {
+	t.Helper()
+	playerUUID := server.OfflineUUID(name)
+	player := coldMotionUUIDNBT(playerUUID)
+	rotation := nbt.List{Elem: nbt.TagFloat, Items: []any{float32(0), float32(0)}}
+	root := map[string]any{
+		"DataVersion":    int32(world.DataVersion26_2),
+		"Dimension":      "minecraft:overworld",
+		"UUID":           player,
+		"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{6.5, -54.4125, 7.5}},
+		"Rotation":       rotation,
+		"Health":         float32(20),
+		"playerGameType": int32(server.GameModeSurvival),
+		"RootVehicle": map[string]any{
+			"Attach": boatUUID,
+			"Entity": map[string]any{
+				"id": "minecraft:oak_boat", "UUID": boatUUID, "NoGravity": int8(1),
+				"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{6.5, -54.0, 7.5}},
+				"Rotation": rotation,
+				"Tags":     nbt.List{Elem: nbt.TagString, Items: []any{"TeleportBoat"}},
+				// The old writer included the player as a regular entity here.
+				"Passengers": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{
+					"id": "minecraft:player", "UUID": player, "Health": float32(3),
+					"Pos":      nbt.List{Elem: nbt.TagDouble, Items: []any{3.0, -55.0, 9.0}},
+					"Rotation": rotation,
+				}}},
+			},
+		},
+	}
+	var data bytes.Buffer
+	compressed := gzip.NewWriter(&data)
+	if err := nbt.WriteNamed(compressed, "", root); err != nil {
+		t.Fatal(err)
+	}
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	playerDir := filepath.Join(worldDir, "players", "data")
+	if err := os.MkdirAll(playerDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(playerDir, server.DashUUID(playerUUID)+".dat"), data.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestNativeBoatRiderColdJoinParity(t *testing.T) {

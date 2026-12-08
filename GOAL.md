@@ -404,8 +404,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       checks a single oak-boat rider through disconnect, world flush, cold
       remount and mounted shutdown. `TestNativeBoatRiderShutdownStaleRegionParity`
       covers shutdown without another world flush after the boat moves from
-      its previously saved entity column. Other rider trees, spawner carts,
-      other damage causes and complete vehicle runtime behavior remain open.
+      its previously saved entity column. `TestLegacyNativeBoatInlineRiderParity`
+      checks the earlier Go save shape with the same rider embedded in the boat.
+      Other rider trees, spawner carts, other damage causes and complete
+      vehicle runtime behavior remain open.
 
 ### Player
 - [~] Movement tracking, keep-alive, chat, tab list; raw player/vehicle numeric
@@ -31731,3 +31733,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The online-save round trip now uses separate clients to verify the restored attachment and boat identity. Vanilla did not reliably deliver the observer's mount pairing during this fixture, including after the attempted observer movement. Cold-join observer packet timing remains open.
 - Existing saves that already contain duplicate boat roots, older inline-rider compounds, nested mounts, and unmodified-client rendering remain open. Reproduction instructions and receipts are under `/workspace/mcgo-merge-master.2sgGgR/native-stale-boat-region.da7kwS`.
 - The final shutdown comparison, two native cold-join round trips, three related save comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.
+
+## Slice — load an earlier native boat save with an inline rider (2026-12-08)
+
+- **Measured** a fixture with the previously exported Go shape. The `RootVehicle` boat has an inline `minecraft:player` entry with the joining player's UUID. Java 26.2 restored the boat and seat and kept the top-level player's health of `20.0` despite a value of `3.0` in the inline entry. It rewrote the mounted save without the inline passenger. Mc-go at `de530550` left the rider unmounted.
+- **Implemented** recognizing the redundant single inline player entry when its UUID matches the joining player. The boat restore consumes the remaining entity compound and attaches the player using their own saved state.
+- **Pinned** the saved seat and both rider syncs, live attachment and boat UUID from another connection, top-level health and the normalized player file after shutdown in `TestLegacyNativeBoatInlineRiderParity`. Focused Go controls reject foreign UUIDs, mobs, multiple passengers and malformed lists.
+- Already duplicated region roots, unsupported rider trees and unmodified-client rendering remain open. Reproduction instructions, typed controls and receipts are under `/workspace/mcgo-merge-master.2sgGgR/native-inline-boat-rider.DABXk1`.
+- The legacy comparison passed twice against both endpoints. Three neighboring native-save comparisons, the loader eligibility controls, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
