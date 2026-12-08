@@ -95,6 +95,9 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [x] Login (offline), compression
 - [~] Configuration includes known packs, feature flags, registry data, tags,
       configured server links, code of conduct, resource packs and initial keepalives.
+      `TestKnownPacksReplyBoundsParity` checks the Known Packs list limit
+      through Join Game and the exact Configuration Disconnect details for
+      excess entries, overlong versions and trailing data.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -31888,3 +31891,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** both closing streams through Disconnect and EOF plus the surviving operator's exact departure names and removed UUIDs in `TestJavaBanIPAffectedNamesParity`. The fixture also checks the single-client control, typed command feedback, roster and persisted ban. `TestAdminCmdParity` compares order within each TCP stream. Its self-ban case allows the one exact optional terminal departure message measured on vanilla.
 - Exact self-ban departure timing, the complete opt-in sweep, other administrative disconnect families and the remaining IPv6 interoperability gaps stay open. Patches, raw packet receipts and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/ip-ban-closing-recipients.bv0otp`.
 - The focused comparison and the final admin comparison each passed twice. Seven additional ban, admission, command and roster regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+
+## Slice — return native decoder details for invalid Known Packs replies (2026-12-08)
+
+- **Measured** official Java 26.2 accepting 63 and 64 unrecognized Known Packs entries, sending 29 complete registries and admitting the client. A 65-entry reply or an overlong version returned the codec diagnostic. A complete reply with an extra byte returned the precise trailing-data diagnostic. Mc-go at `5b771fcc` sent its generic Known Packs text for each refusal.
+- **Implemented** distinguishing a decoded list followed by extra bytes from a list the decoder could not read. The initial protocol 776 Configuration path now uses the shared Java diagnostic formatter before queuing any registries.
+- **Pinned** the two list sizes through Join Game and the first typed Disconnect followed by connection closure in `TestKnownPacksReplyBoundsParity`. The fixture includes the overlong version and both one- and two-byte trailing cases.
+- All six cases passed twice on both servers. The six default-mode Configuration and Play regressions, both tagged Configuration regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The separate opt-in sweep of baseline `5b771fcc` had 22 passing top-level tests at the checkpoint, including `TestAdminCmdParity`. The sweep was still running `TestAdvancementRewardExperienceParity`. The tagged inventory and checkpoint are in the evidence directory.
+- Other Configuration message forms and the complete opt-in sweep remain open. Reproduction, baseline and candidate evidence are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu`.

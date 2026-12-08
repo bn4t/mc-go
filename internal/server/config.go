@@ -17,6 +17,12 @@ const finishConfigurationTimeout = 15 * time.Second
 
 var errBadPacks = errors.New("bad known packs")
 
+type knownPacksTrailingBytes int
+
+func (extra knownPacksTrailingBytes) Error() string {
+	return fmt.Sprintf("known packs reply has %d trailing bytes", extra)
+}
+
 // packEntry is one Known Packs entry: namespace + id + version.
 // Wire shape, clean-room from the public protocol docs:
 // VarInt count, then String namespace, String id, String version.
@@ -51,8 +57,8 @@ func parseKnownPacks(data []byte) ([]packEntry, error) {
 		}
 		out = append(out, packEntry{ns, id, ver})
 	}
-	if r.Remaining() != 0 {
-		return nil, errBadPacks
+	if extra := r.Remaining(); extra != 0 {
+		return nil, knownPacksTrailingBytes(extra)
 	}
 	return out, nil
 }
@@ -153,7 +159,13 @@ func (s *Server) handleConfig(sess *Session) {
 	}
 	selected, err := parseKnownPacks(p.Data)
 	if err != nil {
-		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", "Invalid Known Packs reply"))
+		reason := "Invalid Known Packs reply"
+		if sess.ver.Protocol == ProtocolVersion {
+			extra, _ := err.(knownPacksTrailingBytes)
+			reason = "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
+				"select_known_packs", "ServerboundSelectKnownPacks", int(extra))
+		}
+		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
 		return
 	}
 	if err := s.sendRegistries(sess, selected); err != nil {

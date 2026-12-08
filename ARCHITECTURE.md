@@ -496,6 +496,10 @@ the resulting payloads for session writers. Beacon slots use the resolved
 canonical item membership from the same load. The differential checks cover
 the complete default stream and selected item tags and beacon payments.
 
+The initial protocol 776 Known Packs reply accepts up to 64 entries. A codec
+failure or trailing bytes sends the corresponding translated Configuration
+Disconnect with the native decoder detail before Registry Data is queued.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same
