@@ -363,10 +363,12 @@ func (s *Server) handlePingRequest(sess *Session, p protocol.Packet) {
 	_ = sess.write(sess.ids().PlayPongResponseCB, b.Bytes())
 }
 
+const javaPongBodyBytes = 4
+
 // handlePong validates the four-byte reply to a server Ping.
 func (s *Server) handlePong(sess *Session, p protocol.Packet) {
-	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 4 {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Pong"))
+	if sess.ver.Protocol == ProtocolVersion && len(p.Data) != javaPongBodyBytes {
+		s.disconnectPlayDecodeError(sess, p.ID, "ServerboundPongPacket", len(p.Data)-javaPongBodyBytes)
 	}
 }
 

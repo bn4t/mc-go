@@ -98,6 +98,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestKnownPacksReplyBoundsParity` checks the Known Packs list limit
       through Join Game and the exact Configuration Disconnect details for
       excess entries, overlong versions and trailing data.
+      `TestCustomPayloadAndPongParity` checks Pong's decoder details before
+      Finish and in Play, and connection closure for rejected bodies after
+      Finish.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -31900,3 +31903,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - All six cases passed twice on both servers. The six default-mode Configuration and Play regressions, both tagged Configuration regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The separate opt-in sweep of baseline `5b771fcc` had 22 passing top-level tests at the checkpoint, including `TestAdminCmdParity`. The sweep was still running `TestAdvancementRewardExperienceParity`. The tagged inventory and checkpoint are in the evidence directory.
 - Other Configuration message forms and the complete opt-in sweep remain open. Reproduction, baseline and candidate evidence are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu`.
+
+## Slice — match the Java Pong framing diagnostics (2026-12-08)
+
+- **Measured** official Java 26.2 accepting four-byte Pong replies before Finish Configuration, after Finish and in Play. Before Finish and in Play it distinguished a short body from trailing bytes in the translated Disconnect detail. After Finish it closed before admitting the client. Mc-go at `1918fd56` rejected the same replies but exposed its generic Pong text in the phases that send the Disconnect packet.
+- **Implemented** using the shared Java packet diagnostic formatter in both Pong handlers. The Configuration disconnect gate still governs whether a packet can be sent after Finish.
+- **Pinned** empty, three-byte, four-byte, five-byte and six-byte Pong bodies in all three phases in `TestCustomPayloadAndPongParity`. Accepted cases verify the next registry, Join Game or a Play command reply. Rejected cases verify their exact typed reason and closure, or closure after Finish.
+- All 30 comparisons passed twice. Seven related tagged regressions, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The opt-in sweep of `5b771fcc` passed 41 top-level tests, including the earlier admin and advancement-command cases, before it stopped at `TestAmethystParity`. Vanilla grew the waterlogged face to a full cluster and mc-go missed that state in both queries. The failed sweep receipt is `/workspace/mcgo-merge-master.2sgGgR/opt-in-first-gap.zP6Jpu/first-gap.log`.
+- Other common-packet diagnostic details and the complete opt-in sweep remain open. The packet traces and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/pong-framing.oQwmgj`.

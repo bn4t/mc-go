@@ -500,6 +500,12 @@ The initial protocol 776 Known Packs reply accepts up to 64 entries. A codec
 failure or trailing bytes sends the corresponding translated Configuration
 Disconnect with the native decoder detail before Registry Data is queued.
 
+Protocol 776 Pong replies carry four bytes. Before Finish Configuration and
+in Play, an invalid body receives the native decoder detail for that state.
+The detail distinguishes a short body from the number of trailing bytes.
+After Finish Configuration, an invalid Pong closes the connection before
+Play admission.
+
 An enabled code of conduct loads localized files at startup and caches the
 encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same
