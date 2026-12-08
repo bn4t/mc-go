@@ -1,10 +1,37 @@
 package server
 
 import (
+	"slices"
 	"testing"
 
 	"mc-go/internal/nbt"
 )
+
+func TestNativeBoatDuplicateRecoveryRequiresAllCopiesCold(t *testing.T) {
+	s := &Server{WorldDir: t.TempDir(), entities: NewManager()}
+	dim := &dimension{name: dimOverworld}
+	state := s.newNativeEntityRegionStateOwned(dim.name)
+	uuid := offlineUUID("DuplicateNativeBoat")
+	kind := mustEntityType("oak_boat")
+	first := s.entities.Spawn(&Entity{Type: kind, Dim: dim.name, UUID: uuid, X: 96.5})
+	second := s.entities.Spawn(&Entity{Type: kind, Dim: dim.name, UUID: uuid, X: 528.5})
+	state.boatRoots.add(uuid, [2]int32{6, 0})
+	state.boatRoots.add(uuid, [2]int32{33, 0})
+	ids, ok := s.coldNativeBoatDuplicates(dim, "oak_boat", uuid)
+	slices.Sort(ids)
+	if !ok || !slices.Equal(ids, []int32{first.ID, second.ID}) {
+		t.Fatalf("both cold copies: ids %v, replaceable %t", ids, ok)
+	}
+	s.forcedChunks = forcedChunkSet{dim.name: {chunkLong(33, 0): true}}
+	if ids, ok := s.coldNativeBoatDuplicates(dim, "oak_boat", uuid); ok || len(ids) != 0 {
+		t.Fatalf("one force-loaded copy: ids %v, replaceable %t", ids, ok)
+	}
+	s.forcedChunks = nil
+	second.X = 100.5
+	if ids, ok := s.coldNativeBoatDuplicates(dim, "oak_boat", uuid); ok || len(ids) != 0 {
+		t.Fatalf("two copies in one owned slot: ids %v, replaceable %t", ids, ok)
+	}
+}
 
 func TestNativeBoatPassengerListMatches(t *testing.T) {
 	rider := offlineUUID("LegacyBoatRider")

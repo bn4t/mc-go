@@ -416,6 +416,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       The official client verifies this unloaded-column case on both servers,
       including the rendered seat, vehicle input and native saves after
       the old column is force-loaded.
+      `TestNativeBoatMultipleRegionDuplicatesColdJoinParity` checks recovery
+      when two inactive entity columns have older copies of the same UUID.
+      Each old column retains its unrelated neighbor after shutdown. The
+      official client also renders and drives the restored boat in this case.
       A force-loaded original keeps its UUID and position
       and the player joins unmounted. An original in the player's opening
       column also wins, both near spawn and in a remote column with no other
@@ -31784,3 +31788,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** a native save with the same oak boat UUID in the player's `RootVehicle` and in distant Overworld column `(6, 0)`, next to a second boat with its own UUID. Java 26.2 and mc-go at `c1f21101` each opened a separate copy of the same input. The official 26.2 client rejoined at the exact saved seat, drove the restored boat and opened and closed the inventory with seven diamonds preserved in hotbar slot 0.
 - **Pinned** one entity spawn for the mounted UUID and the client's owner pairing, exact first vehicle pose and subsequent forward movement. After the console force-loaded the old column, both servers exposed its neighboring boat and kept the obsolete copy absent. On shutdown both wrote the moved boat under the player-file `RootVehicle` and left only the neighbor in the old column. The stock client rendered the seated rider in third person on both servers.
 - The fixture covers one stale native region record outside the opening chunk window. Stock-client checks for an original loaded before admission, multiple older copies, and online authentication remain open. The fixture, receipts, screenshots and independent verifier are under `/workspace/mcgo-merge-master.2sgGgR/stock-duplicate-boat.67edBH`.
+
+## Slice — recover a mounted boat from two cold entity regions (2026-12-08)
+
+- **Measured** an oak boat UUID in a player's native `RootVehicle` and two older entity region slots in columns `(6, 0)` and `(33, 0)`. Official 26.2 remounted the player with the saved boat and left one unrelated neighbor in each old column after both columns loaded and shutdown completed. Mc-go at `f8e8e59c` left the rider unmounted.
+- **Implemented** validating all live copies against distinct owned region slots before restoring the player-file boat. The recovery requires matching, unoccupied boat types outside tracking and force-loading. The successful native player save retires both older records.
+- **Pinned** the rider's position syncs and attachment, the two neighbors' full UUIDs, absence of both obsolete live entities and the three ending native records in `TestNativeBoatMultipleRegionDuplicatesColdJoinParity`. A Go test covers refusal when one copy is force-loaded or two live entities share one owned slot.
+- **Pinned with the official client** the exact same initial vehicle position, the restored UUID and owner pairing, a rendered seat, forward input and subsequent driving, seven diamonds in the hotbar, and each old column retaining only its neighbor. Both servers opened copies of the same stock-client save. Exact steering trajectories remain outside this test.
+- Multiple duplicates within a single owned slot and mixed active and inactive copies on the official endpoint remain open. The packet and disk fixture is under `/workspace/mcgo-merge-master.2sgGgR/native-multiple-boat.6ryYtJ`. The official-client scripts and captures are under `/workspace/mcgo-merge-master.2sgGgR/stock-multiple-boat.aY1KTL`.
+- The comparison passed twice on both servers. Five related save regressions, the focused Go guard, build, vet, the 63-package Go suite, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.

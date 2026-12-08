@@ -1436,10 +1436,17 @@ supported passenger trees survive cross-implementation save handoff. Root
 suppression must match the loader's supported-type policy and actual passenger
 membership; unsupported parent types retain supported children as independent
 roots. Iterative tree restoration has no additional depth cutoff, and structural
-Passengers data is rebuilt from live children rather than retained as stale extra
-NBT. Player RootVehicle/remount, command-cart passenger trees and spawner carts
-remain outside this subset. Persistence support does not establish complete
-vehicle movement, cargo access or loot-generation behavior.
+Passengers data is rebuilt from live children. Command-cart passenger trees
+and spawner carts remain open, as do complete vehicle movement, cargo access
+and loot generation.
+
+One direct player rider can save a boat under the player's native `RootVehicle`
+and remount it on admission. Native entity regions load eagerly. To match cold
+admission, the player file can claim a duplicate boat UUID when every live copy
+is an unoccupied boat of the same type in a distinct owned region slot and
+none of those columns are tracked or force-loaded. Mounted logout retires
+the displaced region records after writing the player's file. Active copies
+retain their claim.
 
 Public `SaveWorld` with `WorldDir` reserves one unfinished native job before
 capturing level metadata, all selected dimension columns, block-entity NBT,

@@ -276,6 +276,14 @@ func writeNativeBoatRiderFixture(t *testing.T, worldDir, name string, boatUUID [
 	}
 }
 
+func nativeBoatRegionFixture(id []int32, x float64, tag string) map[string]any {
+	return map[string]any{
+		"id": "minecraft:oak_boat", "UUID": id, "NoGravity": int8(1),
+		"Pos":  nbt.List{Elem: nbt.TagDouble, Items: []any{x, -54.0, 7.5}},
+		"Tags": nbt.List{Elem: nbt.TagString, Items: []any{tag}},
+	}
+}
+
 func TestNativeBoatDuplicateRegionColdJoinParity(t *testing.T) {
 	const name = "BoatRegionRider"
 	const boat = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
@@ -304,15 +312,8 @@ func TestNativeBoatDuplicateRegionColdJoinParity(t *testing.T) {
 				dir := t.TempDir()
 				worldDir := filepath.Join(dir, "world")
 				writeNativeBoatRiderFixture(t, worldDir, name, boatUUID, tc.riderX, false)
-				regionBoat := func(id []int32, x float64, tag string) map[string]any {
-					return map[string]any{
-						"id": "minecraft:oak_boat", "UUID": id, "NoGravity": int8(1),
-						"Pos":  nbt.List{Elem: nbt.TagDouble, Items: []any{x, -54.0, 7.5}},
-						"Tags": nbt.List{Elem: nbt.TagString, Items: []any{tag}},
-					}
-				}
 				if err := world.MergeEntityRegions(world.DimensionDir(worldDir, "minecraft:overworld"), world.RegionDeflate,
-					map[[2]int32][]map[string]any{tc.column: {regionBoat(boatUUID, tc.oldX, "StaleBoat"), regionBoat(neighborUUID, tc.neighborX, "RetainedBoat")}},
+					map[[2]int32][]map[string]any{tc.column: {nativeBoatRegionFixture(boatUUID, tc.oldX, "StaleBoat"), nativeBoatRegionFixture(neighborUUID, tc.neighborX, "RetainedBoat")}},
 				); err != nil {
 					t.Fatal(err)
 				}
@@ -361,6 +362,68 @@ func TestNativeBoatDuplicateRegionColdJoinParity(t *testing.T) {
 				assertBoatRegionRoots(t, worldDir, tc.column, neighborText)
 			})
 		}
+	}
+}
+
+func TestNativeBoatMultipleRegionDuplicatesColdJoinParity(t *testing.T) {
+	const name = "BoatMultipleCold"
+	const stale = "@e[type=minecraft:oak_boat,tag=MultiStale]"
+	const recovered = "@e[type=minecraft:oak_boat,tag=TeleportBoat,limit=1]"
+	boatID := []int32{1492129071, -1558905223, -1792541933, 50312170}
+	boatText := "[I; 1492129071, -1558905223, -1792541933, 50312170]"
+	type column struct {
+		chunk        [2]int32
+		neighborTag  string
+		neighborID   []int32
+		neighborText string
+	}
+	columns := []column{
+		{[2]int32{6, 0}, "FirstNeighbor", []int32{731653592, -146097016, -1894509874, 394297887}, "[I; 731653592, -146097016, -1894509874, 394297887]"},
+		{[2]int32{33, 0}, "SecondNeighbor", []int32{122754743, 151674411, -113815776, -264071561}, "[I; 122754743, 151674411, -113815776, -264071561]"},
+	}
+	for _, endpoint := range nativeBoatSaveEndpoints(t, name) {
+		t.Run(endpoint.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 80*time.Second)
+			defer cancel()
+			dir := t.TempDir()
+			worldDir := filepath.Join(dir, "world")
+			writeNativeBoatRiderFixture(t, worldDir, name, boatID, 6.5, false)
+			rows := make(map[[2]int32][]map[string]any, len(columns))
+			for _, col := range columns {
+				x := float64(col.chunk[0] * 16)
+				rows[col.chunk] = []map[string]any{nativeBoatRegionFixture(boatID, x+.5, "MultiStale"),
+					nativeBoatRegionFixture(col.neighborID, x+4.5, col.neighborTag)}
+			}
+			if err := world.MergeEntityRegions(world.DimensionDir(worldDir, "minecraft:overworld"), world.RegionDeflate, rows); err != nil {
+				t.Fatal(err)
+			}
+			for _, col := range columns {
+				assertBoatRegionRoots(t, worldDir, col.chunk, boatText, col.neighborText)
+			}
+			addr, stop := endpoint.boot(t, dir)
+			defer stop()
+			rider := compactSaveOpen(t, ctx, addr, 776, name)
+			defer rider.Close()
+			checkColdBoatRiderState(t, rider, boatText)
+			if uuid := boatCommandUUID(t, rider, recovered); uuid != boatText {
+				t.Fatalf("restored boat UUID %s, want %s", uuid, boatText)
+			}
+			for _, col := range columns {
+				movingBorderReply(t, capturePlayCommand(t, rider, fmt.Sprintf("forceload add %d 7", col.chunk[0]*16)), "commands.forceload.added.single")
+				neighbor := "@e[type=minecraft:oak_boat,tag=" + col.neighborTag + ",limit=1]"
+				pollWireFeedback(t, ctx, rider, "data get entity "+neighbor+" UUID", "commands.data.entity.query",
+					func(reply string) bool { return strings.Contains(reply, fmt.Sprint(col.neighborID[0])) })
+				if got := boatCommandUUID(t, rider, neighbor); got != col.neighborText {
+					t.Fatalf("neighbor in column %v has UUID %s, want %s", col.chunk, got, col.neighborText)
+				}
+			}
+			movingBorderReply(t, capturePlayCommand(t, rider, "execute unless entity "+stale), "commands.execute.conditional.pass")
+			stop()
+			assertBoatRootVehicleSave(t, worldDir, name, "resolved duplicates", [3]float64{6.5, -54, 7.5})
+			for _, col := range columns {
+				assertBoatRegionRoots(t, worldDir, col.chunk, col.neighborText)
+			}
+		})
 	}
 }
 

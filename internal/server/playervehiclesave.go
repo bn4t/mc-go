@@ -123,8 +123,8 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 		return
 	}
 	dim := sess.dimension()
-	duplicate := s.entityIDByUUID(identity)
-	if duplicate != 0 && !s.canReplaceColdNativeBoat(dim, name, duplicate, identity) {
+	duplicates, replaceable := s.coldNativeBoatDuplicates(dim, name, identity)
+	if !replaceable {
 		return
 	}
 	root := cloneNativeNBT(entity).(map[string]any)
@@ -133,10 +133,10 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	if boat == nil {
 		return
 	}
-	if duplicate != 0 {
+	for _, duplicate := range duplicates {
 		s.entities.Remove(duplicate)
-		s.broadcastEntityRemoveIn(dim.name, nil, []int32{duplicate})
 	}
+	s.broadcastEntityRemoveIn(dim.name, nil, duplicates)
 	boat.Passengers = []int32{player.ID}
 	boat.VehAnchor = pos
 	player.Riding = boat.ID
@@ -149,22 +149,41 @@ func (s *Server) restoreSavedNativeBoatOwned(sess *Session, player *Entity) {
 	s.broadcastEntitySpawnIn(boat.Dim, nil, *boat)
 }
 
-// Native boot loads region entities eagerly. A player file can claim a boat
-// whose saved region slot would still be inactive on the reference server.
-func (s *Server) canReplaceColdNativeBoat(dim *dimension, name string, duplicate int32, uuid [16]byte) bool {
-	boat, exists := s.entities.Get(duplicate)
-	if !exists || boat.Dim != dim.name || boat.Dying || boat.Riding != 0 || len(boat.Passengers) != 0 {
-		return false
+// Native boot loads region entities eagerly. A player file can claim the UUID
+// when each live copy belongs to a distinct inactive region slot.
+func (s *Server) coldNativeBoatDuplicates(dim *dimension, name string, uuid [16]byte) ([]int32, bool) {
+	s.entities.mu.RLock()
+	var copies []*Entity
+	for _, entity := range s.entities.byID {
+		if entity.UUID == uuid {
+			copies = append(copies, entity)
+		}
 	}
-	kind, _ := EntityTypeName(boat.Type)
+	s.entities.mu.RUnlock()
+	if len(copies) == 0 {
+		session := s.sessionByUUID(uuid)
+		return nil, session == nil || session.entityID.Load() == 0
+	}
 	state := s.nativeEntityRegions[dim.name]
-	if kind != name || state == nil || state.dir != s.WorldDir {
-		return false
+	if state == nil || state.dir != s.WorldDir || len(state.boatRoots[uuid]) != len(copies) {
+		return nil, false
 	}
-	positions := state.boatRoots[uuid]
-	cx, cz := chunkCenterAt(boat.X, boat.Z)
-	return len(positions) == 1 && positions[0] == ([2]int32{int32(cx), int32(cz)}) &&
-		!s.chunkLoaded(dim, cx, cz) && !s.forcedChunks[dim.name][chunkLong(cx, cz)]
+	remaining := slices.Clone(state.boatRoots[uuid])
+	ids := make([]int32, 0, len(copies))
+	for _, boat := range copies {
+		kind, _ := EntityTypeName(boat.Type)
+		if kind != name || boat.Dim != dim.name || boat.Dying || boat.Riding != 0 || len(boat.Passengers) != 0 {
+			return nil, false
+		}
+		cx, cz := chunkCenterAt(boat.X, boat.Z)
+		slot := slices.Index(remaining, [2]int32{int32(cx), int32(cz)})
+		if slot < 0 || s.chunkLoaded(dim, cx, cz) || s.forcedChunks[dim.name][chunkLong(cx, cz)] {
+			return nil, false
+		}
+		remaining = slices.Delete(remaining, slot, slot+1)
+		ids = append(ids, boat.ID)
+	}
+	return ids, true
 }
 
 // Older mc-go player files also embedded the same rider in the boat compound.
