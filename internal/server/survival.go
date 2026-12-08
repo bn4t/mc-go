@@ -441,11 +441,13 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 	// EMERGENCY. The occupant count dies with the cell, so capture it
 	// before the write; the release itself lands after the drops.
 	nestBees := int32(0)
+	var nestRecords []any
 	if isBeeNestBlock(broken) {
 		// The write below deletes the occupant record — the silk
 		// drop's copy_components and the non-silk release both read
 		// the count captured here.
 		nestBees = sess.dimension().bees[pos]
+		nestRecords = beeOccupantRecords(sess.dimension(), pos)
 	}
 	// The same pre-write capture for the block entity's CustomName:
 	// a break drops the block-item via the loot table's
@@ -466,7 +468,7 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 		float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5,
 		sess, strings.TrimPrefix(oldName, "minecraft:"))
 	if nestBees > 0 && sess.heldStack().enchLevel("silk_touch") <= 0 {
-		defer s.beeNestDestroyed(sess.dimension(), pos, broken, nestBees, sess)
+		defer s.beeNestDestroyed(sess.dimension(), pos, broken, nestBees, nestRecords, sess)
 	}
 	// Vanilla's destroyBlock wears the held tool and counts the use
 	// (ItemStack.mineBlock) before the break statistics land

@@ -400,7 +400,7 @@ func (s *Server) syncBlockEntitiesWithEntityPolicy(d *dimension, pos world.Pos, 
 		// its 3x3x3 evacuates every occupant EMERGENCY. The player
 		// is null on this path: release only, nobody angers.
 		if !skipSideEffects && d.bees[pos] > 0 && beeFireNearby(d, pos) {
-			s.releaseBeeOccupants(d, pos, blk, d.bees[pos], beeReleaseEmergency)
+			s.releaseBeeOccupants(d, pos, blk, d.bees[pos], beeOccupantRecords(d, pos), beeReleaseEmergency)
 			delete(d.bees, pos)
 		}
 	} else {
@@ -420,7 +420,7 @@ func (s *Server) syncBlockEntitiesWithEntityPolicy(d *dimension, pos world.Pos, 
 					npos := world.Pos{X: pos.X + dx, Y: pos.Y + dy, Z: pos.Z + dz}
 					nblk := d.w.GetBlock(npos)
 					if isBeeNestBlock(nblk) && d.bees[npos] > 0 {
-						s.releaseBeeOccupants(d, npos, nblk, d.bees[npos], beeReleaseEmergency)
+						s.releaseBeeOccupants(d, npos, nblk, d.bees[npos], beeOccupantRecords(d, npos), beeReleaseEmergency)
 						delete(d.bees, npos)
 					}
 				}

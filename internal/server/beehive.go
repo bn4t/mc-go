@@ -4,6 +4,7 @@ import (
 	"math/rand"
 	"strconv"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
@@ -89,10 +90,18 @@ var beeFacingSteps = map[string][2]int{
 	"west": {-1, 0}, "east": {1, 0},
 }
 
+// beeOccupantRecords returns the stored records in their release order.
+func beeOccupantRecords(d *dimension, pos world.Pos) []any {
+	if hive := d.genericBE[pos]; hive != nil {
+		list, _ := hive.fields["bees"].(nbt.List)
+		return list.Items
+	}
+	return nil
+}
+
 // releaseBeeOccupants is BeehiveBlockEntity.releaseAllOccupants over a
-// count-only occupant list (mc-go stores the bees list's length, not
-// its entities). Returns the spawned bees and the count left inside.
-func (s *Server) releaseBeeOccupants(d *dimension, pos world.Pos, blk world.Block, count int32, status beeReleaseStatus) ([]*Entity, int32) {
+// nest's occupied slots. Returns the spawned bees and the count left inside.
+func (s *Server) releaseBeeOccupants(d *dimension, pos world.Pos, blk world.Block, count int32, records []any, status beeReleaseStatus) ([]*Entity, int32) {
 	if count <= 0 {
 		return nil, 0
 	}
@@ -131,6 +140,20 @@ func (s *Server) releaseBeeOccupants(d *dimension, pos world.Pos, blk world.Bloc
 		if !ok {
 			break
 		}
+		if int(i) < len(records) {
+			record, _ := records[i].(map[string]any)
+			data, _ := record["entity_data"].(map[string]any)
+			fields := make(map[string]any)
+			for _, key := range []string{"Tags", "CustomName", "Silent", "NoGravity"} {
+				if value, ok := data[key]; ok {
+					fields[key] = cloneNBTValue(value)
+				}
+			}
+			if len(fields) > 0 {
+				s.applyEntitySave(e, fields)
+			}
+			e.HasNectar = nbtTruth(data["HasNectar"])
+		}
 		s.broadcastFreshMob(e)
 		released = append(released, e)
 		// beehive_exit per released occupant, BLOCKS source, at the
@@ -138,6 +161,11 @@ func (s *Server) releaseBeeOccupants(d *dimension, pos world.Pos, blk world.Bloc
 		if snd, ok := soundEventIDs["block.beehive.exit"]; ok {
 			s.playSoundSrc(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, snd, 4, 1.0, 1.0, nil)
 		}
+	}
+	if hive := d.genericBE[pos]; hive != nil && len(released) > 0 {
+		list, _ := hive.fields["bees"].(nbt.List)
+		list.Items = list.Items[min(len(list.Items), len(released)):]
+		hive.fields["bees"] = list
 	}
 	return released, count - int32(len(released))
 }
@@ -232,7 +260,7 @@ func (s *Server) releaseBeesAndResetHoneyLevel(d *dimension, pos world.Pos, blk 
 	if count <= 0 {
 		return
 	}
-	released, left := s.releaseBeeOccupants(d, pos, blk, count, status)
+	released, left := s.releaseBeeOccupants(d, pos, blk, count, beeOccupantRecords(d, pos), status)
 	s.beeAngerSweep(d, released, sess, pos)
 	if left <= 0 {
 		delete(d.bees, pos)
@@ -312,8 +340,8 @@ func (s *Server) useBeehiveInHand(sess *Session, d *dimension, pos world.Pos, bl
 // the breaker — then angerNearbyBees unconditionally: a campfire
 // never protects the breaker. broken is the pre-write nest state;
 // count was captured before the cell turned to air.
-func (s *Server) beeNestDestroyed(d *dimension, pos world.Pos, broken world.Block, count int32, sess *Session) {
-	released, _ := s.releaseBeeOccupants(d, pos, broken, count, beeReleaseEmergency)
+func (s *Server) beeNestDestroyed(d *dimension, pos world.Pos, broken world.Block, count int32, records []any, sess *Session) {
+	released, _ := s.releaseBeeOccupants(d, pos, broken, count, records, beeReleaseEmergency)
 	s.beeAngerSweep(d, released, sess, pos)
 	s.angerNearbyBees(d, pos)
 }

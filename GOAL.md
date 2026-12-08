@@ -357,8 +357,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       server's own blocks (`TestFurnaceRecipeParity`). Native structure/jigsaw
       and test-block editor workflows and coalesced update packets now have
       scoped coverage; complete block-entity runtime behavior remains open.
-      Bee nest occupants need per-entity restoration on release. The official
-      server preserves an occupant's stored entity tag through a survival break.
+      The survival nest break comparison checks the released bees' stored
+      tags, names, silent and gravity flags, and nectar. Other occupant
+      fields, release routes and item and region handoffs need coverage.
 - [~] Dimensions: overworld/nether/end worlds, nether portal travel
   with 8x coordinate scaling and auto-built return portals, Respawn
   field parity (dimension type, sea level, obfuscated seed, flat flag,
@@ -32054,3 +32055,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** a layout in which the old row was Y −56 and the measured ordering gives Y −58. The exact test passed five times. The two live comparisons produced official and mc-go nest counts of 5 and 5, then 2 and 8. Both flowerless controls remained empty.
 - Build, vet and five focused tree tests passed on the combined loader and nest-height snapshot.
 - Generated nest facing, exit checks, occupant state and exact random sequence remain open. The factual measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/beehive-tree-observe.szerLw`. The broader comparison resumes at `TestBeeNestDestroyedParity` under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-beehive-height.47wAMC`.
+
+## Slice — restore stored entity fields when a bee leaves its nest (2026-12-08)
+
+- **Measured** both endpoints retaining the two occupant records after `/data merge`. After the survival break, official Java 26.2 exposed each bee under its stored tag. The bees had their distinct literal and styled names, and retained the measured silent, no-gravity and nectar values. Mc-go at `9361c29f` released bees with the default fields.
+- **Implemented** passing the captured occupant records to the release path before it pairs each new bee. The path applies the measured base entity fields with the existing entity loader and restores each bee's nectar flag.
+- **Pinned** both stored records before mining, the two action acknowledgements, the resulting air block and two independently tagged bees with their exact fields. The fixture-only baseline failed both live entity predicates on mc-go. Both cases passed twice on both endpoints with the fix.
+- Seven bee comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed on the combined source snapshot. The wire inventory reports 150 checked and 106 partial entries.
+- Additional occupant properties and field restoration through harvest, fire, item and save handoffs remain open. The packet measurements and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/bee-occupant-stored-release.E3Ys2n`.
