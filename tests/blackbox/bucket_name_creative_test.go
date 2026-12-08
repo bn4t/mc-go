@@ -101,10 +101,12 @@ func TestStructuredBucketCreativeEmptyListParity(t *testing.T) {
 					if err := pw.WritePacket(server.IDPlayCreativeSlotSB, body.Bytes()); err != nil {
 						t.Fatal(err)
 					}
-					var stats protocol.Buffer
-					stats.VarInt(1)
-					if err := pw.WritePacket(server.IDPlayClientStatusSB, stats.Bytes()); err != nil {
-						t.Fatal(err)
+					if !tc.disconnect {
+						var stats protocol.Buffer
+						stats.VarInt(1)
+						if err := pw.WritePacket(server.IDPlayClientStatusSB, stats.Bytes()); err != nil {
+							t.Fatal(err)
+						}
 					}
 					var lines []string
 					receipt, closed := false, false

@@ -182,14 +182,20 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 		if err == nil {
 			projected, err = profile.projectCreativeStack(r)
 		}
+		const packetType = "ServerboundSetCreativeModeSlotPacket"
 		if errors.Is(err, errUnmodeledSlotComponent) ||
-			!s.checkDecodedPlayBody(sess, p, "ServerboundSetCreativeModeSlotPacket", err, r.Remaining()) ||
-			(!validSlot && slot >= 0) || sess.mode() != GameModeCreative {
+			!s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) ||
+			sess.mode() != GameModeCreative {
 			return
 		}
 		canonical := protocol.NewPacketReader(projected.Bytes())
 		stack, err = readCanonicalSlot(canonical, 0)
-		if canonical.Remaining() != 0 {
+		var failure *componentFailure
+		if errors.As(err, &failure) {
+			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+			return
+		}
+		if canonical.Remaining() != 0 || (!validSlot && slot >= 0) {
 			return
 		}
 	} else {

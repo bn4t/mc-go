@@ -32097,3 +32097,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the cold and warm speeds, actual lava occupancy, the dry position and the exact effective speed on both dry ticks in `TestStriderLavaExitParity`. Both endpoints passed twice. The fixture-only baseline reproduced the premature speed change on mc-go.
 - Six related comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - Exact packet publication and other fluid transition cases remain open. The direct traces and replay commands are under `/workspace/mcgo-merge-master.2sgGgR/strider-temperature.aDAs70`. The broader sweep passed nine cases from the bossbar save test through bucket color commands and then found the missing mc-go creative bucket disconnect.
+
+## Slice — surface Creative Slot component validation failures (2026-12-08)
+
+- **Measured** Java 26.2 rejecting seven invalid structured names in Creative mode, including an empty sibling list sent for result slot 0. Each connection received the typed Play decoder reason and closed. Mc-go at `0927ade0` accepted the packet framing, kept the connection live and answered Statistics in all seven diagnostic cases. The corrected asserting baseline reproduced the seven missing disconnects.
+- **Implemented** using the existing Play decoder diagnostic for typed component failures from the canonical item reader. Creative permission remains ahead of that component check, and slot admission follows it.
+- **Pinned** exact disconnect diagnostics, session retirement and the stone sentinel after reconnect. The accepted cases continue to require a Statistics response and the expected inventory. The fixture reads rejection outcomes directly so an eager close cannot race a follow-up write.
+- The corrected fixture passed all 26 cases per endpoint twice. Four adjacent comparisons passed.
+- Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed on the combined source snapshot. The wire inventory reports 150 checked and 106 partial entries.
+- Other component types and creative packet fields remain open. The baseline, packet diagnostics and reproduction instructions are under `/workspace/mcgo-merge-master.2sgGgR/creative-bucket-closure.fIjhGg`.
