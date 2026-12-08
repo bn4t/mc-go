@@ -117,8 +117,3 @@ func resourcePackPushBody(id [16]byte, url, hash string, required bool, prompt [
 	body.Raw(prompt)
 	return body.Bytes()
 }
-
-func parseResourcePackResponse(data []byte) (int32, bool) {
-	action, trailing, valid := readResourcePackAction(data)
-	return action, valid && trailing == 0
-}

@@ -105,6 +105,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       before Finish and in Play, and checks direct closure after Finish.
       `TestCustomPayloadAndPongParity` also checks typed decoder failures
       and trailing brand data in Configuration and Play.
+      `TestUnsolicitedResourcePackResponseParity` checks the eight status
+      ordinals and phase-specific diagnostics for malformed replies.
       `TestInitialConfigurationCapacityParity` covers competing Java logins
       before Login Success and Finish Configuration acknowledgments.
       `TestPendingConfigurationNamedCommandParity` pins named inventory and
@@ -31980,3 +31982,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - Eleven adjacent opt-in comparisons passed, including the full fluid comparison, scheduled block and fluid identity, command-block execution and the combined Custom Payload case. Build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
 - The resumed opt-in sweep continues at `TestAttributeEffectiveRangeParity`. Its archive and transcript are under `/workspace/mcgo-merge-master.2sgGgR/opt-in-after-arrow-stick.vwrG1b`.
 - Native sub-tick ordering within the scheduled queues and the complete opt-in sweep remain open. The packet and block-predicate traces, candidate revisions and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/arrow-water-entry.FWp1cu`.
+
+## Slice — match Java Resource Pack response decoder details (2026-12-08)
+
+- **Measured** official Java 26.2 returning the codec-failure detail for an incomplete UUID or status and invalid status ordinals. A complete UUID and status followed by one or two bytes returned the corresponding trailing-data detail. The official endpoint sent the phase-specific disconnect detail before Finish Configuration and in Play, then closed directly while waiting for the Finish acknowledgement. For unsolicited responses, mc-go at `8adc9fa8` returned its generic Resource Pack text in the phases that send a packet.
+- **Implemented** using the existing response decoder and shared Java diagnostic formatter in Configuration and Play. The configured offer uses the same formatter during its active task.
+- **Pinned** all eight status values, missing and partial UUIDs and ordinals, invalid ordinals, and one- and two-byte trailing bodies in `TestUnsolicitedResourcePackResponseParity`. The fixture checks the next phase or Play reply after an accepted response and the exact typed reason and closure after a rejection.
+- All 96 comparisons passed twice. The fixture-only baseline reproduced 16 mc-go diagnostic mismatches. Seven adjacent opt-in comparisons, build, vet, the standard 63-package Go suite and all eight portable protocol 776 scenarios passed. The wire inventory reports 150 checked and 106 partial entries.
+- The wire observation uses JDK 25.0.5 and the official server bundle with SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. The raw traces and reproduction commands are under `/workspace/mcgo-merge-master.2sgGgR/resource-pack-diagnostics.Wee4mw`.

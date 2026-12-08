@@ -26,10 +26,18 @@ func TestUnsolicitedResourcePackResponseParity(t *testing.T) {
 		{"downloaded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(4), true, 0},
 		{"success", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(0), true, 0},
 		{"declined", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(1), true, 0},
+		{"failed download", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(2), true, 0},
+		{"invalid URL", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(5), true, 0},
+		{"failed reload", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(6), true, 0},
 		{"discarded", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(7), true, 0},
 		{"unknown action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(8), false, 0},
-		{"trailing data", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0), false, 0},
+		{"trailing data", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0), false, 1},
 		{"missing body", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, nil, false, 0},
+		{"short UUID", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, make([]byte, 15), false, 0},
+		{"missing action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, make([]byte, 16), false, 0},
+		{"incomplete action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(128)[:17], false, 0},
+		{"negative action", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, response(-1), false, 0},
+		{"two trailing bytes", server.IDConfigResourcePackSB, server.IDPlayResourcePackSB, append(response(0), 0, 0), false, 2},
 	})
 }
 

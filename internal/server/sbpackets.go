@@ -707,9 +707,9 @@ func (s *Server) handleResourcePackResponse(sess *Session, p protocol.Packet) {
 	if sess.ver.Protocol != ProtocolVersion {
 		return
 	}
-	action, ok := parseResourcePackResponse(p.Data)
-	if !ok {
-		s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Resource Pack response"))
+	action, trailing, valid := readResourcePackAction(p.Data)
+	if !valid || trailing != 0 {
+		s.disconnectPlayDecodeError(sess, IDPlayResourcePackSB, resourcePackResponsePacket, trailing)
 		return
 	}
 	if pack := s.resourcePack; action == resourcePackDeclined && pack != nil && pack.required {

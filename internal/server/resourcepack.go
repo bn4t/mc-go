@@ -5,7 +5,6 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"log"
 	"strings"
 
@@ -14,10 +13,11 @@ import (
 )
 
 const (
-	resourcePackDeclined   = 1
-	resourcePackAccepted   = 3
-	resourcePackDownloaded = 4
-	resourcePackDiscarded  = 7
+	resourcePackResponsePacket = "ServerboundResourcePackPacket"
+	resourcePackDeclined       = 1
+	resourcePackAccepted       = 3
+	resourcePackDownloaded     = 4
+	resourcePackDiscarded      = 7
 )
 
 type serverResourcePack struct {
@@ -114,14 +114,8 @@ func (pack *serverResourcePack) configure(sess *Session, keepAlive *configuratio
 		action, trailing, valid := readResourcePackAction(p.Data)
 		if !valid || trailing != 0 {
 			if sess.ver.Protocol == ProtocolVersion {
-				const prefix = "Internal Exception: io.netty.handler.codec.DecoderException: "
-				const packet = "serverbound/minecraft:resource_pack"
-				diagnostic := prefix + "Failed to decode packet '" + packet + "'"
-				if trailing != 0 {
-					diagnostic = fmt.Sprintf(prefix+"java.io.IOException: Packet configuration/"+packet+
-						" (ServerboundResourcePackPacket) was larger than I expected, found %d bytes extra whilst reading packet "+packet, trailing)
-				}
-				sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", diagnostic))
+				detail := javaPacketDecodeDetail(PacketStateConfiguration, "resource_pack", resourcePackResponsePacket, trailing)
+				sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", "Internal Exception: "+detail))
 			}
 			return false
 		}

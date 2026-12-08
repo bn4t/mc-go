@@ -542,10 +542,11 @@ for a terminal response while continuing to accept Client Information.
 Accepted and Downloaded report progress. A required decline flushes a
 Configuration Disconnect before teardown. A failed download or a discard
 following withdrawal completes the Configuration task with either required
-setting. A malformed 26.2 response
-to the configured offer sends a typed decoder diagnostic and closes
-the connection. After Finish Configuration has been sent, a malformed
-resource-pack response closes before Play admission.
+setting. A malformed 26.2 response receives the active phase's typed decoder
+diagnostic. An unreadable UUID or status has the codec-failure detail, and
+a complete response with bytes left over has the trailing-data detail.
+An invalid response while awaiting Finish acknowledgement closes the socket
+before Play admission.
 
 During initial Configuration, the connection reader owns one outstanding
 keepalive token and accepts the matching eight-byte echo. It schedules work

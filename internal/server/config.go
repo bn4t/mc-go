@@ -325,9 +325,10 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 		}
 	case sess.ids().ConfigResourcePack:
 		if sess.ver.Protocol == ProtocolVersion {
-			action, ok := parseResourcePackResponse(p.Data)
-			if !ok {
-				return sess.invalidConfigurationBody("Invalid Resource Pack response")
+			action, trailing, valid := readResourcePackAction(p.Data)
+			if !valid || trailing != 0 {
+				detail := javaPacketDecodeDetail(PacketStateConfiguration, "resource_pack", resourcePackResponsePacket, trailing)
+				return sess.invalidConfigurationBody("Internal Exception: " + detail)
 			}
 			if pack := sess.server.resourcePack; action == resourcePackDeclined && pack != nil && pack.required {
 				return sess.rejectConfigurationPacket(translatable(requiredResourcePackDisconnect))
