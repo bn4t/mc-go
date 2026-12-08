@@ -153,17 +153,17 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 		if total > 256 {
 			return componentReply(commandError("commands.forceload.toobig", int32(256), total))
 		}
-		if add {
-			s.discardNativeBoatCopiesOnActivationOwned(s.dims[dim], func(cx, cz int) bool {
-				return cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1
-			})
-		}
 		set := s.forceLoadSet(dim)
 		changed := 0
 		for x := x0; x <= x1; x++ {
 			for z := z0; z <= z1; z++ {
 				k := chunkLong(x, z)
 				if add && !set[k] {
+					// A column added earlier in the range is already active
+					// when the next column's native roots are admitted.
+					s.discardNativeBoatCopiesOnActivationOwned(s.dims[dim], func(cx, cz int) bool {
+						return cx == x && cz == z
+					})
 					set[k] = true
 					changed++
 				} else if !add && set[k] {
