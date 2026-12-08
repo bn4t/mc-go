@@ -90,6 +90,7 @@ func (s *Server) restoreEntities(d *dimension) error {
 			}
 			if nativeEntityRootSaveable(entity) {
 				state.owned[chunk] = true
+				state.boatRoots.record(save, chunk)
 			} else {
 				state.opaque[chunk] = append(state.opaque[chunk], original)
 			}

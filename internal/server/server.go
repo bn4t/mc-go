@@ -783,7 +783,11 @@ func (s *Server) saveDisconnectedPlayerOwned(sess *Session, name string) {
 	// Its authority survives retirement: late transport cleanup must not
 	// overwrite its inventory, statistics or advancements after it leaves.
 	if !sess.replacement && !sess.persistenceSuperseded {
-		if err := s.savePlayerFile(*p); err != nil && s.dataSaveErr == nil {
+		err := s.savePlayerFile(*p)
+		if err == nil {
+			err = s.retireSavedBoatRegionsOwned(*p)
+		}
+		if err != nil && s.dataSaveErr == nil {
 			s.dataSaveErr = err
 		}
 		if err := s.savePlayerMetaFile(*p); err != nil && s.dataSaveErr == nil {

@@ -402,8 +402,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       player rider across an online vanilla save, mc-go cold join and
       SaveWorld, then a vanilla cold join. `TestNativeBoatRiderLogoutParity`
       checks a single oak-boat rider through disconnect, world flush, cold
-      remount and mounted shutdown. Other rider trees, spawner carts, other
-      damage causes and complete vehicle runtime behavior remain open.
+      remount and mounted shutdown. `TestNativeBoatRiderShutdownStaleRegionParity`
+      covers shutdown without another world flush after the boat moves from
+      its previously saved entity column. Other rider trees, spawner carts,
+      other damage causes and complete vehicle runtime behavior remain open.
 
 ### Player
 - [~] Movement tracking, keep-alive, chat, tab list; raw player/vehicle numeric
@@ -31720,3 +31722,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** the frame-level source removal and live boat absence, the logout player file before a full save, the seat and original boat identity after flush, and a cold remount followed by shutdown while still mounted in `TestNativeBoatRiderLogoutParity`. The online-save round trip remains covered by `TestNativeBoatRiderColdJoinParity`.
 - The restart scenario follows a completed world flush that retires any earlier unoccupied boat record. Shutdown without that flush, older Go snapshots with a player inside the boat compound, other mount shapes and unmodified-client rendering remain open. Baseline, candidate and reproduction artifacts are under `/workspace/mcgo-merge-master.2sgGgR/native-boat-logout.NsCd2z`.
 - The final logout and shutdown comparison passed both endpoints, along with five related save, teleport and reconfiguration regressions. Build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The inventory remains at 150 checked and 106 partial entries.
+
+## Slice — retire a boat's old entity record on mounted shutdown (2026-12-08)
+
+- **Measured** a boat and its neighbor saved unoccupied in entity column `(1, 0)`, then moved the first boat to `(0, 0)`, mounted a player and stopped without a second world flush. Java 26.2 stored the moved boat under the player's `RootVehicle`, kept the neighboring boat in the old region, and cold-remounted the player. Mc-go at `51413052` left the moved boat in both the player file and its original entity column.
+- **Implemented** recording physical entity slots for owned boat roots across loads and world writes. After the native player file succeeds, logout checks those slots and removes the matching boat by type and UUID while retaining the other roots. The lookup uses the saved slot, so the boat can move before the rider disconnects.
+- **Pinned** both boat UUIDs in the old column before mount, the original neighbor alone after shutdown, the moved boat's native `RootVehicle` and the subsequent rider syncs and live remount in `TestNativeBoatRiderShutdownStaleRegionParity`.
+- The online-save round trip now uses separate clients to verify the restored attachment and boat identity. Vanilla did not reliably deliver the observer's mount pairing during this fixture, including after the attempted observer movement. Cold-join observer packet timing remains open.
+- Existing saves that already contain duplicate boat roots, older inline-rider compounds, nested mounts, and unmodified-client rendering remain open. Reproduction instructions and receipts are under `/workspace/mcgo-merge-master.2sgGgR/native-stale-boat-region.da7kwS`.
+- The final shutdown comparison, two native cold-join round trips, three related save comparisons, build, vet, all 63 Go packages, the wire inventory and all eight portable protocol 776 scenarios passed. The wire inventory remains at 150 checked and 106 partial entries.

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/world"
 )
 
 // nativeBoatRider identifies boats stored in the admitted rider's native file.
@@ -54,6 +55,47 @@ func (s *Server) snapshotPlayerNativeBoat(sess *Session) map[string]any {
 	delete(entity, "Passengers")
 	entity["id"] = "minecraft:" + kind
 	return map[string]any{"Attach": uuidIntArray(boat.UUID), "Entity": entity}
+}
+
+// retireSavedBoatRegionsOwned removes previous world records after the
+// player's RootVehicle write has succeeded and earlier world writes are joined.
+func (s *Server) retireSavedBoatRegionsOwned(saved playerPersist) error {
+	entity, _ := saved.RootVehicle["Entity"].(map[string]any)
+	rawID, _ := entity["id"].(string)
+	kind := strings.TrimPrefix(rawID, "minecraft:")
+	attach, _ := saved.RootVehicle["Attach"].([]int32)
+	if len(attach) != 4 || !isBoatEntityName(kind) {
+		return nil
+	}
+	id := uuidFromInts(attach)
+	for dim, state := range s.nativeEntityRegions {
+		chunks := state.boatRoots[id]
+		if state.dir != s.WorldDir || len(chunks) == 0 {
+			continue
+		}
+		dir := world.DimensionDir(s.WorldDir, dim)
+		replacements := make(map[[2]int32][]map[string]any)
+		for _, chunk := range chunks {
+			rows, err := world.LoadEntityRegionChunk(dir, chunk)
+			if err != nil {
+				return err
+			}
+			count := len(rows)
+			rows = slices.DeleteFunc(rows, func(row map[string]any) bool {
+				name, _ := row["id"].(string)
+				uuid, _ := row["UUID"].([]int32)
+				return strings.TrimPrefix(name, "minecraft:") == kind && slices.Equal(uuid, attach)
+			})
+			if len(rows) != count {
+				replacements[chunk] = rows
+			}
+		}
+		if err := world.MergeEntityRegions(dir, s.RegionCompression, replacements); err != nil {
+			return err
+		}
+		delete(state.boatRoots, id)
+	}
+	return nil
 }
 
 // restoreSavedNativeBoatOwned runs once the opening Play packets are queued.

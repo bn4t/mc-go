@@ -1,10 +1,29 @@
 package server
 
 import (
+	"slices"
+	"strings"
+
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
-	"strings"
 )
+
+// Boat positions record the physical slots that could contain a native root.
+type nativeBoatRootPositions map[[16]byte][][2]int32
+
+func (positions nativeBoatRootPositions) add(id [16]byte, chunk [2]int32) {
+	if !slices.Contains(positions[id], chunk) {
+		positions[id] = append(positions[id], chunk)
+	}
+}
+
+func (positions nativeBoatRootPositions) record(row map[string]any, chunk [2]int32) {
+	id, _ := row["id"].(string)
+	uuid, _ := row["UUID"].([]int32)
+	if len(uuid) == 4 && isBoatEntityName(strings.TrimPrefix(id, "minecraft:")) {
+		positions.add(uuidFromInts(uuid), chunk)
+	}
+}
 
 // Only roots actually restored by an existing serializer grant replacement
 // authority. All other compounds remain private opaque data at their source.
@@ -16,6 +35,7 @@ type nativeEntityRegionState struct {
 	owned      map[[2]int32]bool
 	unsettled  map[[2]int32]bool
 	opaque     map[[2]int32][]map[string]any
+	boatRoots  nativeBoatRootPositions
 }
 
 // These detached primitive receipts belong to a particular successful load
@@ -25,6 +45,7 @@ type nativeEntityOwnership struct {
 	generation uint64
 	owned      map[[2]int32]bool
 	selected   map[[2]int32]bool
+	boatRoots  nativeBoatRootPositions
 }
 
 type nativeEntitySelection struct {
@@ -38,7 +59,10 @@ func (s *Server) newNativeEntityRegionStateOwned(dim string) *nativeEntityRegion
 		s.nativeEntityRegions = map[string]*nativeEntityRegionState{}
 	}
 	s.nativeEntityGeneration++
-	state := &nativeEntityRegionState{dir: s.WorldDir, generation: s.nativeEntityGeneration, owned: map[[2]int32]bool{}, unsettled: map[[2]int32]bool{}, opaque: map[[2]int32][]map[string]any{}}
+	state := &nativeEntityRegionState{
+		dir: s.WorldDir, generation: s.nativeEntityGeneration, owned: map[[2]int32]bool{},
+		unsettled: map[[2]int32]bool{}, opaque: map[[2]int32][]map[string]any{}, boatRoots: nativeBoatRootPositions{},
+	}
 	s.nativeEntityRegions[dim] = state
 	return state
 }
@@ -60,10 +84,13 @@ func nativeEntityRootSaveable(e *Entity) bool {
 }
 
 func (s *Server) selectNativeEntityRecordsOwned(dim string, live map[[2]int32][]map[string]any) nativeEntitySelection {
-	ownership := nativeEntityOwnership{owned: map[[2]int32]bool{}, selected: map[[2]int32]bool{}}
-	for chunk := range live {
+	ownership := nativeEntityOwnership{owned: map[[2]int32]bool{}, selected: map[[2]int32]bool{}, boatRoots: nativeBoatRootPositions{}}
+	for chunk, rows := range live {
 		ownership.owned[chunk] = true
 		ownership.selected[chunk] = true
+		for _, row := range rows {
+			ownership.boatRoots.record(row, chunk)
+		}
 	}
 	if s.WorldDir == "" {
 		return nativeEntitySelection{rows: live, ownership: ownership}
@@ -112,6 +139,11 @@ func (s *Server) beginNativeEntityWritesOwned(receipts map[string]nativeEntityOw
 		for chunk := range receipt.selected {
 			state.unsettled[chunk] = true
 		}
+		for id, positions := range receipt.boatRoots {
+			for _, chunk := range positions {
+				state.boatRoots.add(id, chunk)
+			}
+		}
 	}
 }
 
@@ -128,6 +160,7 @@ func (s *Server) completeNativeEntityWritesOwned(receipts map[string]nativeEntit
 		for chunk := range receipt.selected {
 			delete(state.unsettled, chunk)
 		}
+		state.boatRoots = receipt.boatRoots
 	}
 }
 

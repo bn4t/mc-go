@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -51,21 +52,63 @@ func LoadEntityRegionChunks(dir string) (map[[2]int32][]map[string]any, error) {
 		}
 		for slot, root := range chunks {
 			key := [2]int32{int32(rx*regionChunks) + slot.X, int32(rz*regionChunks) + slot.Z}
-			list, ok := root["Entities"].(nbt.List)
-			if !ok || (len(list.Items) != 0 && list.Elem != nbt.TagCompound) {
-				return nil, fmt.Errorf("entity region %s: invalid Entities list", file)
+			rows, err := entityChunkRows(root)
+			if err != nil {
+				return nil, fmt.Errorf("entity region %s: %w", file, err)
 			}
-			out[key] = nil
-			for _, value := range list.Items {
-				if entity, ok := value.(map[string]any); ok {
-					out[key] = append(out[key], entity)
-				} else {
-					return nil, fmt.Errorf("entity region %s: invalid entity compound", file)
-				}
-			}
+			out[key] = rows
 		}
 	}
 	return out, nil
+}
+
+// LoadEntityRegionChunk decodes one physical entity slot.
+func LoadEntityRegionChunk(dir string, chunk [2]int32) ([]map[string]any, error) {
+	path := filepath.Join(dir, "entities", fmt.Sprintf("r.%d.%d.mca", chunk[0]>>5, chunk[1]>>5))
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && len(raw) == 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := scanStoredRegionRecords(raw, nil); err != nil {
+		return nil, fmt.Errorf("entity region %s: %w", path, err)
+	}
+	slot := (chunk[0] & 31) + (chunk[1]&31)*32
+	location := binary.BigEndian.Uint32(raw[slot*4:])
+	if location == 0 {
+		return nil, nil
+	}
+	start, sectors := int(location>>8)*regionSectors, int(location&255)
+	length := int(binary.BigEndian.Uint32(raw[start:]))
+	var decoder regionRecordDecoder
+	payload, ok := decoder.readPayload(path, raw, start, sectors, length, raw[start+4], int(chunk[0]), int(chunk[1]))
+	if !ok {
+		return nil, fmt.Errorf("entity region %s: unreadable chunk %v", path, chunk)
+	}
+	_, root, err := nbt.ReadNamed(bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("entity region %s: chunk %v: %w", path, chunk, err)
+	}
+	compound, _ := root.(map[string]any)
+	return entityChunkRows(compound)
+}
+
+func entityChunkRows(root map[string]any) ([]map[string]any, error) {
+	list, ok := root["Entities"].(nbt.List)
+	if !ok || len(list.Items) != 0 && list.Elem != nbt.TagCompound {
+		return nil, fmt.Errorf("invalid Entities list")
+	}
+	var rows []map[string]any
+	for _, value := range list.Items {
+		entity, ok := value.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("invalid entity compound")
+		}
+		rows = append(rows, entity)
+	}
+	return rows, nil
 }
 
 // MergeEntityRegions applies an explicit selection of entity chunks. Empty
