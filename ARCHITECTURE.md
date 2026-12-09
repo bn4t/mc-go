@@ -51,6 +51,10 @@ optional replacement filter against registry entries or merged tags. It
 resolves both endpoints from the active command source before selecting quart
 cells. The filter reads each cell's current biome, including prior edits. The
 command returns the number of cells it writes.
+`/loot` resolves container and harvest positions from the active command source.
+Spawned loot uses precise positions with centered absolute integer X and Z
+coordinates and the usual pickup delay. Explicit hand arguments require an
+executing entity.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world

@@ -271,7 +271,7 @@ func (s *Server) runFillBiome(player string, args []string) (out reply) {
 			r := errTokenEnd("command.unknown.command", tokBase)
 			return [3]int{}, &r
 		}
-		return s.parseSourceBlockPos(player, source, args[i:], tokBase)
+		return s.parseSourceBlockPos(source, args[i:], tokBase)
 	}
 	from, r := pos(args, 0, 1)
 	if r != nil {

@@ -41,7 +41,7 @@ func (s *Server) runClone(player string, args []string) (out reply) {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	begin, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
+	begin, r := s.parseSourceBlockPos(source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}
@@ -49,7 +49,7 @@ func (s *Server) runClone(player string, args []string) (out reply) {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	end, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
+	end, r := s.parseSourceBlockPos(source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}
@@ -70,7 +70,7 @@ func (s *Server) runClone(player string, args []string) (out reply) {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	dst, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
+	dst, r := s.parseSourceBlockPos(source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}

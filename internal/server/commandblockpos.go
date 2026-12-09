@@ -73,58 +73,76 @@ func (s *Server) commandLocalBlockPos(actor string, toks []string, tokBase int) 
 }
 
 // parseSourceBlockPos uses the current source for world and local coordinates.
-func (s *Server) parseSourceBlockPos(actor string, source *commandSourceFrame, args []string, tokBase int) ([3]int, *reply) {
-	if len(args) == 0 || !strings.HasPrefix(args[0], "^") {
-		return parseWorldBlockPos(args, tokBase, source.pos)
-	}
-	if len(args) < 3 {
-		return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-	}
-	pos, bad, _ := s.commandLocalBlockPos(actor, args, tokBase)
+func (s *Server) parseSourceBlockPos(source *commandSourceFrame, args []string, tokBase int) ([3]int, *reply) {
+	pos, bad := s.parseSourcePosition(source, args, tokBase, true)
 	if bad != nil {
 		return [3]int{}, bad
 	}
-	return [3]int{pos.X, pos.Y, pos.Z}, nil
+	return [3]int{floor(pos[0]), floor(pos[1]), floor(pos[2])}, nil
 }
 
-// parseWorldBlockPos reads a world-coordinate triple. Absolute positions are
-// integers. Relative positions use decimal offsets from the exact source.
-func parseWorldBlockPos(args []string, tokBase int, base [3]float64) ([3]int, *reply) {
-	var pos [3]int
+func (s *Server) parseSourcePosition(source *commandSourceFrame, args []string, tokBase int, blockPos bool) ([3]float64, *reply) {
+	if len(args) == 0 || !strings.HasPrefix(args[0], "^") {
+		return parseWorldPosition(args, tokBase, source.pos, blockPos)
+	}
+	if len(args) < 3 {
+		return [3]float64{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+	}
+	if bad := validateLocalTriple(args, tokBase); bad != nil {
+		return [3]float64{}, bad
+	}
+	ctx := executeContext{pos: source.pos, rotation: source.rotation, anchorEyes: source.anchorEyes, ent: source.executor}
+	x, y, z := s.resolveLocalTriple(&ctx, args)
+	return [3]float64{x, y, z}, nil
+}
+
+// parseWorldPosition reads a block position or a vector. Relative values
+// use decimal offsets. Vector arguments center integer X and Z coordinates.
+func parseWorldPosition(args []string, tokBase int, base [3]float64, blockPos bool) ([3]float64, *reply) {
+	var pos [3]float64
 	for axis := range pos {
 		if axis >= len(args) {
-			return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+			return [3]float64{}, errp(errToken("argument.pos3d.incomplete", tokBase))
 		}
 		token := args[axis]
 		tokIdx := tokBase + axis
 		end := 0
 		switch {
 		case strings.HasPrefix(token, "^"):
-			return [3]int{}, errp(errToken("argument.pos.mixed", tokIdx))
+			return [3]float64{}, errp(errToken("argument.pos.mixed", tokIdx))
 		case strings.HasPrefix(token, "~"):
 			offset, next, bad := readCommandDouble(token, tokIdx, 1)
 			if bad != nil {
-				return [3]int{}, bad
+				return [3]float64{}, bad
 			}
-			pos[axis] = floor(base[axis] + offset)
+			pos[axis] = base[axis] + offset
 			end = next
-		default:
+		case blockPos:
 			number := commandNumberPrefix(token)
 			if number == "" {
-				return [3]int{}, errp(errToken("parsing.int.expected", tokIdx))
+				return [3]float64{}, errp(errToken("parsing.int.expected", tokIdx))
 			}
 			value, err := strconv.ParseInt(number, 10, 32)
 			if err != nil {
-				return [3]int{}, errp(errToken("parsing.int.invalid", tokIdx, number))
+				return [3]float64{}, errp(errToken("parsing.int.invalid", tokIdx, number))
 			}
-			pos[axis] = int(value)
+			pos[axis] = float64(value)
 			end = len(number)
+		default:
+			value, next, bad := readCommandDouble(token, tokIdx, 0)
+			if bad != nil {
+				return [3]float64{}, bad
+			}
+			if axis != 1 && !strings.Contains(token[:next], ".") {
+				value += 0.5
+			}
+			pos[axis], end = value, next
 		}
 		if end != len(token) {
 			if axis < 2 {
-				return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+				return [3]float64{}, errp(errToken("argument.pos3d.incomplete", tokBase))
 			}
-			return [3]int{}, errp(errTokenOff("command.expected.separator", tokIdx, end))
+			return [3]float64{}, errp(errTokenOff("command.expected.separator", tokIdx, end))
 		}
 	}
 	return pos, nil

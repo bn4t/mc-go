@@ -128,7 +128,7 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 		}
 		args = args[1:]
 	}
-	spawn, bad := s.resolveSpawnLocation(player, source, args, 2)
+	spawn, bad := s.resolveSpawnLocation(source, args, 2)
 	if bad != nil {
 		return *bad
 	}
@@ -170,7 +170,7 @@ func (s *Server) spawnpointTargets(player, token string) ([]*Session, *reply) {
 	return nil, errp(componentReply(commandError("argument.entity.notfound.player")))
 }
 
-func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame, args []string, tokBase int) (defaultSpawnRecord, *reply) {
+func (s *Server) resolveSpawnLocation(source *commandSourceFrame, args []string, tokBase int) (defaultSpawnRecord, *reply) {
 	spawn := defaultSpawnRecord{dimension: dimOverworld, pos: [3]int{floor(source.pos[0]), floor(source.pos[1]), floor(source.pos[2])}}
 	if source.dim != nil {
 		spawn.dimension = source.dim.name
@@ -179,7 +179,7 @@ func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame,
 		return spawn, nil
 	}
 	var bad *reply
-	spawn.pos, bad = s.parseSourceBlockPos(player, source, args, tokBase)
+	spawn.pos, bad = s.parseSourceBlockPos(source, args, tokBase)
 	if bad != nil {
 		return defaultSpawnRecord{}, bad
 	}
@@ -203,7 +203,7 @@ func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame,
 // runSetWorldSpawn implements /setworldspawn [pos] [yaw pitch]: moves
 // the world spawn and fans Set Default Spawn Position out.
 func (s *Server) runSetWorldSpawn(player string, args []string) reply {
-	spawn, bad := s.resolveSpawnLocation(player, s.commandSourceSnapshot(player), args, 1)
+	spawn, bad := s.resolveSpawnLocation(s.commandSourceSnapshot(player), args, 1)
 	if bad != nil {
 		return *bad
 	}

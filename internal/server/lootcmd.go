@@ -20,14 +20,21 @@ import (
 // Entity arguments resolve at execute time here, so a miss answers a
 // bare component with no context echo; resource arguments (loot table,
 // slot, item) fail at parse and carry the end-of-token cursor.
-func (s *Server) runLoot(player string, args []string) reply {
+func (s *Server) runLoot(player string, args []string) (out reply) {
+	defer func() {
+		if out.fail == nil && out.outcome == commandFailed {
+			out.hasResult = true
+		}
+	}()
 	sender := s.findSessionByName(player)
-	srcDim := s.dimOf(player)
+	source := s.commandSourceSnapshot(player)
+	srcDim := source.dim
 
 	// Target half.
 	type lootTarget struct {
 		kind      int // 0 spawn, 1 give, 2 insert, 3 replaceEntity, 4 replaceBlock
 		pos       [3]int
+		spawnPos  [3]float64
 		entities  []*dataEntity
 		players   []*Session
 		entTok    string
@@ -63,18 +70,18 @@ func (s *Server) runLoot(player string, args []string) reply {
 		if i >= len(args) {
 			return errTokenEnd("command.unknown.command", i+1)
 		}
-		pos, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+		pos, r := s.parseSourcePosition(source, args[i:], i+1, false)
 		if r != nil {
 			return *r
 		}
 		i += 3
-		tgt.pos = pos
+		tgt.spawnPos = pos
 	case "insert":
 		i++
 		if i >= len(args) {
 			return errTokenEnd("command.unknown.command", i+1)
 		}
-		pos, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+		pos, r := s.parseSourceBlockPos(source, args[i:], i+1)
 		if r != nil {
 			return *r
 		}
@@ -105,7 +112,7 @@ func (s *Server) runLoot(player string, args []string) reply {
 			if i >= len(args) {
 				return errTokenEnd("command.unknown.command", i+1)
 			}
-			pos, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+			pos, r := s.parseSourceBlockPos(source, args[i:], i+1)
 			if r != nil {
 				return *r
 			}
@@ -153,6 +160,7 @@ func (s *Server) runLoot(player string, args []string) reply {
 	mineHand := -2 // -2: no tool arg → source's main hand; -1: item arg
 	var fishPos [3]int
 	var fishCheck bool
+	fishHand := int32(-1)
 	switch args[i] {
 	case "fish":
 		i++
@@ -161,7 +169,7 @@ func (s *Server) runLoot(player string, args []string) reply {
 		}
 		table, tableErrName = args[i], args[i]
 		i++
-		pos, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+		pos, r := s.parseSourceBlockPos(source, args[i:], i+1)
 		if r != nil {
 			return *r
 		}
@@ -170,6 +178,10 @@ func (s *Server) runLoot(player string, args []string) reply {
 		if i < len(args) {
 			// Tool literal or item stack.
 			if args[i] == "mainhand" || args[i] == "offhand" {
+				fishHand = 0
+				if args[i] == "offhand" {
+					fishHand = 1
+				}
 				i++
 			} else {
 				if _, r, ok := s.parseItemStack(args, i+1); !ok {
@@ -202,7 +214,7 @@ func (s *Server) runLoot(player string, args []string) reply {
 		if i >= len(args) {
 			return errTokenEnd("command.unknown.command", i+1)
 		}
-		pos, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+		pos, r := s.parseSourceBlockPos(source, args[i:], i+1)
 		if r != nil {
 			return *r
 		}
@@ -305,8 +317,12 @@ func (s *Server) runLoot(player string, args []string) reply {
 		// that lives in ServerPlayerGameMode.destroyBlock only.
 		tool := mineTool
 		if mineHand >= 0 {
-			tool, _ = sender.stackForHand(int32(mineHand))
-		} else if mineHand == -2 {
+			var bad *reply
+			tool, bad = lootSourceHand(source.executor, int32(mineHand))
+			if bad != nil {
+				return *bad
+			}
+		} else if mineHand == -2 && sender != nil {
 			tool = sender.heldStack()
 		}
 		ctx := &lootCtx{
@@ -322,6 +338,11 @@ func (s *Server) runLoot(player string, args []string) reply {
 	case fishCheck:
 		if !s.blockPosLoaded(srcDim, sender, fishPos[0], fishPos[1], fishPos[2]) {
 			return componentReply(commandError("argument.pos.unloaded"))
+		}
+		if fishHand >= 0 {
+			if _, bad := lootSourceHand(source.executor, fishHand); bad != nil {
+				return *bad
+			}
 		}
 		drops = s.rollCommandLootTable(table)
 	default:
@@ -346,7 +367,9 @@ func (s *Server) runLoot(player string, args []string) reply {
 		}
 	case 0: // spawn — drops appear at the position; no loaded check.
 		for _, st := range drops {
-			s.spawnItemDrop(srcDim.name, world.Pos{X: tgt.pos[0], Y: tgt.pos[1], Z: tgt.pos[2]}, st)
+			if item := s.spawnItemDropAt(srcDim.name, tgt.spawnPos[0], tgt.spawnPos[1], tgt.spawnPos[2], st); item != nil {
+				item.PickupDelay = 10
+			}
 		}
 	case 2: // insert
 		if !s.blockPosLoaded(srcDim, sender, tgt.pos[0], tgt.pos[1], tgt.pos[2]) {
@@ -429,20 +452,34 @@ func (s *Server) runLoot(player string, args []string) reply {
 	if tgt.kind == 3 || tgt.kind == 4 {
 		list = written
 	}
-	if killOk || mineCheck {
-		if len(list) == 1 {
-			return opsEchoReply(translatable("commands.drop.success.single_with_table",
-				int32(list[0].Count), itemBrackets(list[0]), tableComp))
-		}
-		return opsEchoReply(translatable("commands.drop.success.multiple_with_table",
-			int32(len(list)), tableComp))
+	var message component
+	switch {
+	case (killOk || mineCheck) && len(list) == 1:
+		message = translatable("commands.drop.success.single_with_table", int32(list[0].Count), itemBrackets(list[0]), tableComp)
+	case killOk || mineCheck:
+		message = translatable("commands.drop.success.multiple_with_table", int32(len(list)), tableComp)
+	case len(list) == 1:
+		message = translatable("commands.drop.success.single", int32(list[0].Count), itemBrackets(list[0]))
+	default:
+		message = translatable("commands.drop.success.multiple", int32(len(list)))
 	}
-	if len(list) == 1 {
-		return opsEchoReply(translatable("commands.drop.success.single",
-			int32(list[0].Count), itemBrackets(list[0])))
+	out = opsEchoReply(message)
+	out.result, out.hasResult = len(list), true
+	return out
+}
+
+func lootSourceHand(executor *dataEntity, hand int32) (ItemStack, *reply) {
+	if executor == nil {
+		return ItemStack{}, errp(componentReply(commandError("permissions.requires.entity")))
 	}
-	return opsEchoReply(translatable("commands.drop.success.multiple",
-		int32(len(list))))
+	if executor.sess != nil {
+		stack, _ := executor.sess.stackForHand(hand)
+		return stack, nil
+	}
+	if mob := executor.mob; mob != nil && mob.Living {
+		return mob.Equips[hand], nil
+	}
+	return ItemStack{}, errp(componentReply(commandError("commands.drop.no_held_items")))
 }
 
 // Direct loot and fish table requests carry no explicit seed. Named tables
