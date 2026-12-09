@@ -26,7 +26,7 @@ func TestDedicatedFillTerrainLifetimeParity(t *testing.T) {
 			writeForcedTerrainLevel(t, dir)
 			control, stop := startDedicatedWorldRCON(t, jar, dir, target, settings, nil)
 			checkRCONIPv4Reply(t, control, 81, "tick freeze", "The game is frozen")
-			forceDedicatedFillEndpoints(t, control)
+			forceDedicatedCommandEndpoints(t, control)
 			checkRCONIPv4Reply(t, control, 86, gap+"minecraft:air", unloaded)
 
 			checkRCONIPv4ReplyWithin(t, control, 87, dedicatedCrossChunkFill+" replace minecraft:gold_block", "No blocks were filled", 40*time.Second)
@@ -84,7 +84,7 @@ func TestDedicatedEmptyPausedFillTerrainParity(t *testing.T) {
 				}
 			}
 			checkRCONIPv4Reply(t, control, 81, "tick freeze", "The game is frozen")
-			forceDedicatedFillEndpoints(t, control)
+			forceDedicatedCommandEndpoints(t, control)
 			checkRCONIPv4Reply(t, control, 86, gap+"minecraft:air", "That position is not loaded")
 			checkRCONIPv4ReplyWithin(t, control, 87, dedicatedCrossChunkFill+" strict", "Successfully filled 33 block(s)", 40*time.Second)
 			checkRCONIPv4Reply(t, control, 88, gap+"minecraft:glass", "Test passed")
@@ -103,7 +103,7 @@ func TestDedicatedEmptyPausedFillTerrainParity(t *testing.T) {
 	}
 }
 
-func forceDedicatedFillEndpoints(t *testing.T, control net.Conn) {
+func forceDedicatedCommandEndpoints(t *testing.T, control net.Conn) {
 	t.Helper()
 	checkRCONIPv4ReplyWithin(t, control, 82, "forceload add 1032 1032",
 		"Marked chunk [64, 64] in minecraft:overworld to be force loaded", 40*time.Second)

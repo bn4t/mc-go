@@ -571,7 +571,7 @@ func (s *Server) gameTickOwned() {
 	// FULL retirement stays pending on the final tick of a frozen step.
 	if unloadTerrain {
 		s.retiringForcedTerrain = nil
-		s.fillTerrain = nil
+		s.commandTerrain = nil
 	}
 	s.functionScheduleStep()
 	// ServerLevel runs scheduled block and fluid callbacks before the

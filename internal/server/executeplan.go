@@ -212,7 +212,7 @@ func (s *Server) applyExecutePlanCondition(player string, input executePlanConte
 		pass = !pass
 	}
 	ctx.hasCond = true
-	ctx.entityCount, ctx.entityCounted = count, counted
+	ctx.conditionCount, ctx.conditionCounted = count, counted
 	ctx.alive = pass
 	if modifier {
 		ctx.forked = true

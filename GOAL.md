@@ -749,6 +749,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
   inactivity pause and retirement when simulation resumes.
+  `TestDedicatedBlockComparisonParity` checks comparison counts, explicit
+  position admission, bounded scans and block-entity data over RCON.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32556,4 +32558,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 accepted tick, second and game-day suffixes in step and sprint durations. A step of `0.075s` advanced two ticks and a step of `0.5t` advanced one. Suffix, decimal and minimum errors reported their own cursor positions before surplus argument errors. Unchanged `fc025653` rejected the units and accepted exponent notation.
 - **Implemented** Both commands use the existing single-precision time parser, preserve the default duration and reject invalid values before changing the simulation clock.
 - **Pinned** `TestDedicatedTickDurationParity` verifies exact RCON feedback and elapsed game time for valid and rejected durations. `TestTickCountParity` also checks elapsed game time for a sprint expressed in seconds.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — match vanilla block volume comparisons (2026-12-09)
+
+- **Measured** Java 26.2 checked its three explicit positions, then compared at most 32768 cells. It returned counts for matched volumes, including zero when masked air skipped every cell, and used the count as the stored result. It compared chest contents and stopped on the first mismatch. Scanning could make a cold interior column readable without admitting entity ticks. Unchanged `fc025653` required client-tracked columns and reported boolean results.
+- **Implemented** Comparisons validate explicit positions and volume before reading. They compare states and block-entity tags, visit source cells in coordinate order, and retain FULL access only for columns actually read. The terminal reply uses the comparison count, including zero.
+- **Pinned** `TestDedicatedBlockComparisonParity` checks terminal feedback, stored result and success, cold positions, bounds and volume limits, early exit, masked-air reads, one- and two-tick retirement and chest contents.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

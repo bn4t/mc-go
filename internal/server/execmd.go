@@ -36,10 +36,10 @@ type executeContext struct {
 	// (as/at/positioned-as/facing-entity/rotated-as): its leaf's
 	// runtime failures are swallowed — only parse errors escape.
 	forked bool
-	// The terminal condition uses the last selector count in its reply.
-	hasCond       bool
-	entityCount   int
-	entityCounted bool
+	// The terminal condition includes a count when its result supplies one.
+	hasCond          bool
+	conditionCount   int
+	conditionCounted bool
 	// condErr is a condition failure that only reports when the chain
 	// ends on it — mid-chain and `run` swallow it silently.
 	condErr *reply
@@ -121,7 +121,7 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 				return *err
 			}
 			ctx.hasCond = true
-			ctx.entityCount, ctx.entityCounted = count, counted
+			ctx.conditionCount, ctx.conditionCounted = count, counted
 			// unless runs the chain when the condition reads false —
 			// the negation folds into the AND, not after it.
 			if ctx.condErr != nil {
@@ -204,14 +204,13 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 }
 
 func executeConditionalReply(ctx *executeContext) reply {
-	matched := ctx.entityCounted && ctx.entityCount > 0
 	if !ctx.alive {
 		if ctx.condErr != nil {
 			return *ctx.condErr
 		}
 		message := commandError("commands.execute.conditional.fail")
-		if matched {
-			message = commandError("commands.execute.conditional.fail_count", int32(ctx.entityCount))
+		if ctx.conditionCounted {
+			message = commandError("commands.execute.conditional.fail_count", int32(ctx.conditionCount))
 		}
 		r := componentReply(message)
 		r.hasResult = true
@@ -219,9 +218,9 @@ func executeConditionalReply(ctx *executeContext) reply {
 	}
 	message := translatable("commands.execute.conditional.pass")
 	result := 1
-	if matched {
-		message = translatable("commands.execute.conditional.pass_count", int32(ctx.entityCount))
-		result = ctx.entityCount
+	if ctx.conditionCounted {
+		message = translatable("commands.execute.conditional.pass_count", int32(ctx.conditionCount))
+		result = ctx.conditionCount
 	}
 	r := componentReply(message)
 	r.result, r.hasResult = result, true
@@ -273,9 +272,9 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		// if blocks <from> <to> <dest> (all|masked) — three blockpos
 		// arguments, each resolved independently from the same source
 		// frame, then the mode keyword, which only accepts all/masked.
-		var c [9]int
-		for t := 0; t < 3; t++ {
-			start := 1 + 3*t
+		var positions [3]world.Pos
+		for i := range positions {
+			start := 1 + 3*i
 			var toks []string
 			if start <= len(args) {
 				toks = args[start:]
@@ -284,16 +283,16 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 			if cerr != nil {
 				return 0, false, 0, false, cerr
 			}
-			c[3*t], c[3*t+1], c[3*t+2] = pos.X, pos.Y, pos.Z
+			positions[i] = pos
 		}
 		if len(args) < 11 || (args[10] != "all" && args[10] != "masked") {
 			r := errToken("command.unknown.argument", tokBase+10)
 			return 0, false, 0, false, &r
 		}
 		if ctx.alive {
-			cond = s.blocksMatch(ctx.dim, c, args[10] == "masked")
+			count, cond = s.compareCommandBlocks(ctx, player, positions, args[10] == "masked")
 		}
-		return 11, cond, 0, false, nil
+		return 11, cond, count, cond, nil
 	case "entity":
 		// if entity <selector> — a selector matching nothing fails
 		// silently; a bare name matching no player is a parse error.
@@ -315,7 +314,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 					return 0, false, 0, false, serr
 				}
 				cond = len(cands) > 0
-				count, counted = len(cands), true
+				count, counted = len(cands), cond
 			}
 		}
 		return 2, cond, count, counted, nil
@@ -525,50 +524,6 @@ func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
 		return true
 	})
 	return found
-}
-
-// blocksMatch implements `if blocks`: every offset in the source box
-// [start,end] is compared against the destination box that starts at
-// dest. `masked` skips positions where the source holds air. An
-// untracked column on either side fails the condition outright.
-func (s *Server) blocksMatch(d *dimension, c [9]int, masked bool) bool {
-	if d == nil {
-		return false
-	}
-	sx0, sx1 := minmax(c[0], c[3])
-	sy0, sy1 := minmax(c[1], c[4])
-	sz0, sz1 := minmax(c[2], c[5])
-	dx, dy, dz := sx1-sx0, sy1-sy0, sz1-sz0
-	// Both regions must sit in tracked columns.
-	for x := sx0 >> 4; x <= sx1>>4; x++ {
-		for z := sz0 >> 4; z <= sz1>>4; z++ {
-			if !s.chunkLoaded(d, x, z) {
-				return false
-			}
-		}
-	}
-	for x := c[6] >> 4; x <= (c[6]+dx)>>4; x++ {
-		for z := c[8] >> 4; z <= (c[8]+dz)>>4; z++ {
-			if !s.chunkLoaded(d, x, z) {
-				return false
-			}
-		}
-	}
-	for ox := 0; ox <= dx; ox++ {
-		for oy := 0; oy <= dy; oy++ {
-			for oz := 0; oz <= dz; oz++ {
-				src := d.w.GetBlock(world.Pos{X: sx0 + ox, Y: sy0 + oy, Z: sz0 + oz})
-				if masked && src == world.Air {
-					continue
-				}
-				dst := d.w.GetBlock(world.Pos{X: c[6] + ox, Y: c[7] + oy, Z: c[8] + oz})
-				if src != dst {
-					return false
-				}
-			}
-		}
-	}
-	return true
 }
 
 // executeIfItems evaluates `if items block <x> <y> <z> <slots> <pred>`

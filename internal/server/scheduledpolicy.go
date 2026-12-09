@@ -184,7 +184,7 @@ func (s *Server) scheduledPositionAvailable(d *dimension, cx, cz int, entity boo
 		areas = admission.entity
 	}
 	chunk := scheduledChunk{dim: d.name, x: cx, z: cz}
-	covered := scheduledContains(areas, chunk) || !entity && (s.retiringForcedTerrain[chunk] || s.fillTerrain[chunk])
+	covered := scheduledContains(areas, chunk) || !entity && (s.retiringForcedTerrain[chunk] || s.commandTerrain[chunk])
 	if !admission.controllers && !covered {
 		return false, false
 	}
@@ -203,14 +203,17 @@ func (s *Server) retainFillTerrainOwned(d *dimension, minX, maxX, minZ, maxZ int
 	full := s.scheduledAdmissionsOwned().full
 	for x := minX >> 4; x <= maxX>>4; x++ {
 		for z := minZ >> 4; z <= maxZ>>4; z++ {
-			chunk := scheduledChunk{dim: d.name, x: x, z: z}
-			if scheduledContains(full, chunk) || !chunkLoaded(d, x, z) {
-				continue
-			}
-			if s.fillTerrain == nil {
-				s.fillTerrain = make(map[scheduledChunk]bool)
-			}
-			s.fillTerrain[chunk] = true
+			s.retainCommandTerrainOwned(d, scheduledChunk{dim: d.name, x: x, z: z}, full)
 		}
 	}
+}
+
+func (s *Server) retainCommandTerrainOwned(d *dimension, chunk scheduledChunk, full []scheduledArea) {
+	if scheduledContains(full, chunk) || !chunkLoaded(d, chunk.x, chunk.z) {
+		return
+	}
+	if s.commandTerrain == nil {
+		s.commandTerrain = make(map[scheduledChunk]bool)
+	}
+	s.commandTerrain[chunk] = true
 }

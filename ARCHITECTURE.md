@@ -123,6 +123,11 @@ A valid fill can make interior columns readable even when its filter matches
 no blocks. The read coverage survives freeze and inactivity pause and expires
 on a running or nonfinal stepped tick. Entity and block tick eligibility
 continues to come from simulation tickets.
+`execute if blocks` and `execute unless blocks` require FULL coverage at
+their three explicit positions. Comparison reads can make interior columns
+temporarily readable under the same retirement rules. A matching volume
+reports the number of compared cells, including zero when masked air fills
+the source. Comparisons use block state and block-entity data.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
