@@ -176,6 +176,7 @@ type nbtPathStep struct {
 	index      int
 	isIndex    bool
 	allIndices bool
+	match      map[string]any
 }
 
 // parseNBTPath reads a vanilla NBT path — `a.b`, `a[0]`, `a.b[0].c`,
@@ -185,21 +186,38 @@ func parseNBTPath(s string) ([]nbtPathStep, bool) {
 	return readNBTPath(s, false)
 }
 
-func readNBTPath(s string, allowWildcard bool) ([]nbtPathStep, bool) {
+func readNBTPath(s string, allowSelectors bool) ([]nbtPathStep, bool) {
 	if s == "{}" {
 		return nil, true
 	}
 	var steps []nbtPathStep
 	i := 0
 	for i < len(s) {
+		hasKey := false
 		switch {
+		case allowSelectors && i == 0 && s[i] == '{':
+			pattern, end, ok := nbtPathCompound(s, i)
+			if !ok {
+				return nil, false
+			}
+			steps = append(steps, nbtPathStep{match: pattern})
+			i = end
 		case s[i] == '[':
+			if allowSelectors && i+1 < len(s) && s[i+1] == '{' {
+				pattern, end, ok := nbtPathCompound(s, i+1)
+				if !ok || end == len(s) || s[end] != ']' {
+					return nil, false
+				}
+				steps = append(steps, nbtPathStep{isIndex: true, allIndices: true, match: pattern})
+				i = end + 1
+				break
+			}
 			j := strings.IndexByte(s[i:], ']')
 			if j < 0 {
 				return nil, false
 			}
 			index := s[i+1 : i+j]
-			if index == "" && allowWildcard {
+			if index == "" && allowSelectors {
 				steps = append(steps, nbtPathStep{isIndex: true, allIndices: true})
 			} else {
 				n, err := strconv.Atoi(index)
@@ -209,6 +227,14 @@ func readNBTPath(s string, allowWildcard bool) ([]nbtPathStep, bool) {
 				steps = append(steps, nbtPathStep{index: n, isIndex: true})
 			}
 			i += j + 1
+		case allowSelectors && (s[i] == '"' || s[i] == '\''):
+			key, end, ok := parseSNBTQuoted(s, i)
+			if !ok {
+				return nil, false
+			}
+			steps = append(steps, nbtPathStep{key: key})
+			i = end
+			hasKey = true
 		case s[i] == '"':
 			j := strings.IndexByte(s[i+1:], '"')
 			if j < 0 {
@@ -218,7 +244,7 @@ func readNBTPath(s string, allowWildcard bool) ([]nbtPathStep, bool) {
 			i += j + 2
 		default:
 			j := i
-			for j < len(s) && s[j] != '.' && s[j] != '[' {
+			for j < len(s) && s[j] != '.' && s[j] != '[' && (!allowSelectors || s[j] != '{') {
 				j++
 			}
 			if j == i {
@@ -226,15 +252,34 @@ func readNBTPath(s string, allowWildcard bool) ([]nbtPathStep, bool) {
 			}
 			steps = append(steps, nbtPathStep{key: s[i:j]})
 			i = j
+			hasKey = true
+		}
+		if allowSelectors && hasKey && i < len(s) && s[i] == '{' {
+			pattern, end, ok := nbtPathCompound(s, i)
+			if !ok {
+				return nil, false
+			}
+			steps = append(steps, nbtPathStep{match: pattern})
+			i = end
 		}
 		if i < len(s) && s[i] == '.' {
 			i++
 			if i >= len(s) {
 				return nil, false
 			}
+		} else if allowSelectors && i < len(s) && s[i] != '[' {
+			return nil, false
 		}
 	}
 	return steps, true
+}
+
+func nbtPathCompound(s string, start int) (map[string]any, int, bool) {
+	pattern, end, err := parseSNBTCompound(s, start)
+	if err != nil {
+		return nil, end, false
+	}
+	return snbtToValue(pattern).(map[string]any), end, true
 }
 
 // nbtGet follows steps into root: map[string]any compounds and
@@ -297,17 +342,23 @@ func nbtPathMatchCount(root any, steps []nbtPathStep) int {
 	step, rest := steps[0], steps[1:]
 	if step.allIndices {
 		length := nbtSequenceLength(root)
-		if len(rest) == 0 {
+		if len(rest) == 0 && step.match == nil {
 			return length
 		}
 		count := 0
 		for i := range length {
 			child, ok := nbtGet(root, []nbtPathStep{{isIndex: true, index: i}})
-			if ok {
+			if ok && (step.match == nil || nbtPathCompoundMatches(child, step.match)) {
 				count += nbtPathMatchCount(child, rest)
 			}
 		}
 		return count
+	}
+	if step.match != nil {
+		if nbtPathCompoundMatches(root, step.match) {
+			return nbtPathMatchCount(root, rest)
+		}
+		return 0
 	}
 	if step.isIndex && step.index < 0 {
 		step.index += nbtSequenceLength(root)
@@ -317,6 +368,11 @@ func nbtPathMatchCount(root any, steps []nbtPathStep) int {
 		return 0
 	}
 	return nbtPathMatchCount(child, rest)
+}
+
+func nbtPathCompoundMatches(value any, pattern map[string]any) bool {
+	tag, ok := value.(map[string]any)
+	return ok && nbtSubset(tag, pattern)
 }
 
 func nbtSequenceLength(value any) int {

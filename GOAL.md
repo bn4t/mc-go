@@ -849,6 +849,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
+      `TestDedicatedExecuteDataFiltersParity` checks compound filters on
+      root compounds, quoted keys and list entries, including stored counts.
       `TestDedicatedRCONBiomePredicateParity` checks biome IDs and datapack
       tags, parse error context, loaded positions and chained execution.
       `TestDedicatedLocateDatapackBiomeParity` checks lookups and typed
@@ -32772,3 +32774,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** In a loaded run of `TestExecuteIfParity`, the official server's failed-score and invalid-anchor replies arrived during the following probe's 450 ms capture windows. Both replies matched those produced by mc-go for the originating commands.
 - **Implemented** Each probe sends a unique `/say` marker after its command and compares the ordered command replies preceding the decoded marker. The fixture retains its setup receipt and exact ten-tick `Age` store control.
 - **Pinned** `TestExecuteIfParity` retains its existing expected-outcome comparisons, including conditional silence, syntax replies and subsequent reads of stored values.
+
+## Slice — filter compound values in execute data paths (2026-12-09)
+
+- **Measured** Java 26.2 applied SNBT subset filters to a root compound, a named compound or each list entry. Remaining path nodes operated on the filtered values. Both quote styles addressed keys containing periods, and compound filters selected nothing from primitive arrays. Unchanged `7cdb9d75` rejected list filters and could only match a root compound at the end of the path.
+- **Implemented** Execute data paths reuse the SNBT compound parser and partial compound matching. Matched roots, keys and list entries feed the existing path counter.
+- **Pinned** `TestDedicatedExecuteDataFiltersParity` checks matching and missing compounds, whitespace inside the filter, both styles of quoted keys, a primitive array, negation and a stored result. Malformed-filter diagnostics and missing block-entity errors remain open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
