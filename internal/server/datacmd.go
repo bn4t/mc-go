@@ -288,6 +288,9 @@ func nbtGet(root any, steps []nbtPathStep) (any, bool) {
 	cur := root
 	for _, st := range steps {
 		if st.isIndex {
+			if st.index < 0 {
+				st.index = nbtRelativeIndex(st.index, nbtSequenceLength(cur))
+			}
 			// CompoundTag path resolution indexes typed arrays the
 			// same as lists — [B;]/[I;]/[L;] elements get by index.
 			var items []any
@@ -365,9 +368,6 @@ func (step nbtPathStep) visit(root any, yield func(any) bool) bool {
 	if step.match != nil {
 		return !nbtPathCompoundMatches(root, step.match) || yield(root)
 	}
-	if step.isIndex && step.index < 0 {
-		step.index = nbtRelativeIndex(step.index, nbtSequenceLength(root))
-	}
 	child, ok := nbtGet(root, []nbtPathStep{step})
 	return !ok || yield(child)
 }
@@ -405,19 +405,25 @@ func nbtSet(root any, steps []nbtPathStep, val any) bool {
 	}
 	last := steps[len(steps)-1]
 	if last.isIndex {
-		var items []any
+		length := nbtSequenceLength(parent)
+		index := nbtRelativeIndex(last.index, length)
+		if index < 0 || index >= length {
+			return false
+		}
 		switch l := parent.(type) {
 		case nbt.List:
-			items = l.Items
+			l.Items[index] = val
 		case []any:
-			items = l
+			l[index] = val
+		case []byte:
+			return setNumericNBT(l, index, val)
+		case []int32:
+			return setNumericNBT(l, index, val)
+		case []int64:
+			return setNumericNBT(l, index, val)
 		default:
 			return false
 		}
-		if last.index < 0 || last.index >= len(items) {
-			return false
-		}
-		items[last.index] = val
 		return true
 	}
 	m, ok := parent.(map[string]any)
@@ -682,13 +688,26 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 }
 
 func insertNumericNBT[T byte | int32 | int64](list []T, index int, value any) ([]T, bool) {
-	var element T
-	_, wide := any(element).(int64)
-	number, ok := nbtArrayNumber(value, wide)
+	number, ok := numericNBTElement[T](value)
 	if !ok {
 		return list, false
 	}
-	return slices.Insert(list, index, T(number)), true
+	return slices.Insert(list, index, number), true
+}
+
+func setNumericNBT[T byte | int32 | int64](list []T, index int, value any) bool {
+	number, ok := numericNBTElement[T](value)
+	if ok {
+		list[index] = number
+	}
+	return ok
+}
+
+func numericNBTElement[T byte | int32 | int64](value any) (T, bool) {
+	var element T
+	_, wide := any(element).(int64)
+	number, ok := nbtArrayNumber(value, wide)
+	return T(number), ok
 }
 
 func nbtArrayNumber(value any, wide bool) (int64, bool) {
@@ -724,6 +743,7 @@ func nbtWriteRec(cur any, steps []nbtPathStep, fn func(any) (any, bool)) (any, b
 	}
 	st := steps[0]
 	if st.isIndex {
+		st.index = nbtRelativeIndex(st.index, nbtSequenceLength(cur))
 		switch l := cur.(type) {
 		case nbt.List:
 			if st.index < 0 || st.index >= len(l.Items) {

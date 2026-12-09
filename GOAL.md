@@ -873,6 +873,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       wildcards, negative indices and typed arrays on RCON.
       `TestDedicatedDataArrayInsertionParity` checks typed array inserts,
       numeric conversion, negative offsets and invalid-index feedback.
+      `TestDedicatedDataIndexedSetParity` checks relative writes, typed arrays,
+      original tag equality and indexed execute stores.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32956,4 +32958,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 accepted numeric values in byte, int and long array insertions. Fractional values floored before conversion, narrow arrays kept the low bits, and byte array queries displayed signed elements. Negative insertion indices were resolved relative to the end, including in the out-of-range error.
 - **Implemented** List insertion resolves an index once for validation and mutation. Typed arrays retain their tag type and apply the measured numeric conversion to the inserted value.
 - **Pinned** `TestDedicatedDataArrayInsertionParity` checks append, prepend, insertion offsets, all three array types and exact runtime replies on RCON. Indexed array set operations remain open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — set NBT array and relative list indices (2026-12-09)
+
+- **Measured** Java 26.2 accepted negative indices at both parent and terminal steps. Indexed array writes converted numeric values to the array type after comparing the input tag. Different input tags could return one while encoding the same value. Invalid indices and nonnumeric array replacements reported no change.
+- **Implemented** The indexed setter shares the native numeric coercion with array insertion and resolves relative indices during lookup and writes.
+- **Pinned** `TestDedicatedDataIndexedSetParity` checks all three array types, nested relative indices, repeated coercion, exact no-change errors and writes through `execute store`.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

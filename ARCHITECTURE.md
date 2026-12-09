@@ -73,6 +73,9 @@ shortened array.
 List insertions accept negative offsets and report the resolved out-of-range
 index. Typed arrays accept numeric values with the native floor and
 narrowing rules, and byte-array queries render signed values.
+Indexed writes use the same numeric conversion and resolve negative indices
+at each list in the path. The no-change check compares the input tag before
+array coercion.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
