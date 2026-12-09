@@ -135,31 +135,38 @@ func (s *Server) gamemodeTargets(sender *Session, token string) ([]*Session, *re
 	if len(token) == 0 || token[0] != '@' {
 		entities, failure = s.selectDataEntities(sender, token, 2, false, nil)
 	} else {
-		spec, parseFailure := parseSelector(token, 2)
-		if parseFailure != nil {
-			return nil, parseFailure
-		}
-		if spec.variable == 'e' || spec.variable == 'n' {
-			playersOnly := spec.level != nil || len(spec.modes) != 0 || len(spec.advs) != 0
-			for _, entityType := range spec.types {
-				playersOnly = playersOnly || !entityType.neg && !entityType.tag && entityType.val == "player"
-			}
-			if !playersOnly {
-				r := errToken("argument.player.entities", 0)
-				return nil, &r
-			}
-			// A players-only entity selector searches the player roster.
-			if spec.variable == 'e' {
-				spec.variable = 'a'
-			} else {
-				spec.variable = 'p'
-			}
-		}
-		entities, failure = s.matchDataEntities(sender, spec, false, nil, true)
+		entities, failure = s.selectPlayersBySelector(sender, token, 2)
 	}
 	if failure != nil {
 		return nil, failure
 	}
+	return playerArgumentSessions(entities)
+}
+
+func (s *Server) selectPlayersBySelector(sender *Session, token string, tokIdx int) ([]*dataEntity, *reply) {
+	spec, failure := parseSelector(token, tokIdx)
+	if failure != nil {
+		return nil, failure
+	}
+	if spec.variable == 'e' || spec.variable == 'n' {
+		playersOnly := spec.level != nil || len(spec.modes) != 0 || len(spec.advs) != 0
+		for _, entityType := range spec.types {
+			playersOnly = playersOnly || !entityType.neg && !entityType.tag && entityType.val == "player"
+		}
+		if !playersOnly {
+			return nil, errp(errToken("argument.player.entities", 0))
+		}
+		// A players-only entity selector searches the player roster.
+		if spec.variable == 'e' {
+			spec.variable = 'a'
+		} else {
+			spec.variable = 'p'
+		}
+	}
+	return s.matchDataEntities(sender, spec, false, nil, true)
+}
+
+func playerArgumentSessions(entities []*dataEntity) ([]*Session, *reply) {
 	players := make([]*Session, 0, len(entities))
 	for _, entity := range entities {
 		if entity.sess != nil {

@@ -28,7 +28,8 @@ wrap yaw and clamp pitch after resolving relative angles.
 Dedicated text feedback includes both angles and the dimension. World-spawn
 success returns one. Personal-spawn success returns the number of targets and
 stores the same forced respawn point on each. Omitting the target requires a
-player executor.
+player executor. `/spawnpoint` resolves names case-insensitively and accepts
+entity selectors whose filters constrain the selection to players.
 The initial source has no executing entity. `execute as` supplies the selected
 executor and retains the console's permissions.
 Framed RCON commands send operator feedback from each command source.

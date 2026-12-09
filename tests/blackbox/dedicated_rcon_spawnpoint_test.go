@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"mc-go/internal/server"
 )
 
 func TestDedicatedRCONSpawnpointParity(t *testing.T) {
@@ -16,6 +18,7 @@ func TestDedicatedRCONSpawnpointParity(t *testing.T) {
 			port, rconPort := rconIPv4FixturePorts(t)
 			dir := t.TempDir()
 			props := dedicatedConsoleProperties(rconPort, false)
+			props["gamemode"] = "survival"
 			props["pause-when-empty-seconds"] = "0"
 			var addr string
 			var wait func() int
@@ -43,6 +46,16 @@ func TestDedicatedRCONSpawnpointParity(t *testing.T) {
 			const one = " in minecraft:overworld for SpawnOne"
 			const both = " in minecraft:overworld for 2 players"
 			check("spawnpoint SpawnOne", set+"8, -60, 4 [0.0, 0.0]"+one)
+			check("spawnpoint spawnone 8 -60 4", set+"8, -60, 4 [0.0, 0.0]"+one)
+			check("spawnpoint @n[type=player,name=SpawnOne] 8 -60 4", set+"8, -60, 4 [0.0, 0.0]"+one)
+			for _, selector := range []string{"@e[type=minecraft:player]", "@e[gamemode=survival]", "@e[level=..9]", "@e[advancements={minecraft:story/mine_stone=false}]"} {
+				check("spawnpoint "+selector+" 8 -60 4", set+"8, -60, 4 [0.0, 0.0]"+both)
+			}
+			const playersOnly = "Only players may be affected by this command, but the provided selector includes entities"
+			for _, argument := range []string{"@e", "@n", "@e[advancements={}]", server.DashUUID(server.OfflineUUID("SpawnOne"))} {
+				line := "spawnpoint " + argument + " 8 -60 4"
+				check(line, playersOnly+line+"<--[HERE]")
+			}
 			check("spawnpoint SpawnOne ~2 ~ ~-3 ~ ~", set+"10, -60, 1 [0.0, 0.0]"+one)
 			check("execute in minecraft:the_nether positioned 12.75 135.75 1.25 rotated 35 -10 run spawnpoint SpawnOne ~-3 ~2 ~2 ~10 ~5",
 				set+"9, 137, 3 [45.0, -5.0] in minecraft:the_nether for SpawnOne")

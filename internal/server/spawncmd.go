@@ -141,7 +141,7 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 		targets = []*Session{source.executor.sess}
 	} else {
 		var bad *reply
-		targets, bad = s.playerTargets(player, args, 1)
+		targets, bad = s.spawnpointTargets(player, args[0])
 		if bad != nil {
 			bad.hasResult = bad.fail == nil
 			return *bad
@@ -165,6 +165,29 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 	r := spawnReply(key, spawn.pos, spawn.yaw, spawn.pitch, spawn.dimension, target)
 	r.result, r.hasResult = len(targets), true
 	return r
+}
+
+func (s *Server) spawnpointTargets(player, token string) ([]*Session, *reply) {
+	if strings.HasPrefix(token, "@") {
+		entities, bad := s.selectPlayersBySelector(s.findSessionByName(player), token, 1)
+		if bad != nil {
+			return nil, bad
+		}
+		return playerArgumentSessions(entities)
+	}
+	name := unquote(token)
+	if _, uuid := commandEntityUUID(name); uuid {
+		return nil, errp(errToken("argument.player.entities", 0))
+	}
+	if target := s.findSessionByName(name); target != nil {
+		return []*Session{target}, nil
+	}
+	for _, target := range s.statusPlayers {
+		if target.commandTargetable() && strings.EqualFold(target.getName(), name) {
+			return []*Session{target}, nil
+		}
+	}
+	return nil, errp(componentReply(commandError("argument.entity.notfound.player")))
 }
 
 func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame, args []string, tokBase int) (defaultSpawnRecord, *reply) {
