@@ -1,7 +1,7 @@
 package server
 
 // /effect — vanilla EffectCommands parity: give and clear over
-// player targets, with vanilla's reply lattice and the amplifier/
+// entity targets, with vanilla's replies and the amplifier/
 // duration rule that decides whether a re-application lands. Effects
 // applied and removed through here run the same store + wire path as
 // totem death effects, so effects_changed fires on every transition.
@@ -41,8 +41,7 @@ func (s *Server) runEffectGive(player string, args []string) reply {
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args))
 	}
-	sender := s.findSessionByName(player)
-	targets, rep := s.selectDataEntities(sender, args[0], 0, false, nil)
+	targets, rep := s.effectTargets(player, args[0])
 	if rep != nil {
 		return *rep
 	}
@@ -90,7 +89,7 @@ func (s *Server) runEffectGive(player string, args []string) reply {
 		hideParticles = args[4] == "true"
 	}
 	if len(targets) == 0 {
-		return errTokenEnd("command.unknown.argument", 0)
+		return componentReply(commandError("argument.entity.notfound.entity"))
 	}
 	// Vanilla's addEffect routes through MobEffectInstance.update:
 	// a stronger amplifier replaces outright, an equal amplifier only
@@ -129,21 +128,21 @@ func (s *Server) runEffectGive(player string, args []string) reply {
 }
 
 func (s *Server) runEffectClear(player string, args []string) reply {
+	implicitTarget := len(args) == 0
 	targetTok := "@s"
-	if len(args) > 0 {
+	if !implicitTarget {
 		targetTok = args[0]
 		args = args[1:]
-		if len(args) > 0 {
-			// clear <targets> <effect>
-		}
 	}
-	sender := s.findSessionByName(player)
-	targets, rep := s.selectDataEntities(sender, targetTok, 0, false, nil)
+	targets, rep := s.effectTargets(player, targetTok)
+	if implicitTarget && len(targets) == 0 {
+		return componentReply(commandError("permissions.requires.entity"))
+	}
 	if rep != nil {
 		return *rep
 	}
 	if len(targets) == 0 {
-		return errTokenEnd("command.unknown.argument", 0)
+		return componentReply(commandError("argument.entity.notfound.entity"))
 	}
 	targetComp := func(d *dataEntity) component {
 		if d.sess != nil {
@@ -210,6 +209,15 @@ func (s *Server) runEffectClear(player string, args []string) reply {
 	}
 	return opsEchoReply(translatable("commands.effect.clear.specific.success.multiple",
 		effectArg(name), nestedCompound{key: "", value: removed}))
+}
+
+func (s *Server) effectTargets(player, token string) ([]*dataEntity, *reply) {
+	targets, failure := s.selectDataEntities(s.findSessionByName(player), token, 0, false, nil)
+	if failure != nil && len(failure.comp.extra) == 1 && failure.comp.extra[0].translate == "argument.entity.notfound.player" {
+		// /effect uses an entity argument, even when the token is a name.
+		return nil, nil
+	}
+	return targets, failure
 }
 
 // sessEffect returns the live instance for id and whether it is

@@ -777,6 +777,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       player selectors, and the empty self selector with a player named `RCON`.
       `TestDedicatedRCONGamemodeParity` checks remote mode feedback and target
       Play events for named players, selectors and unchanged modes.
+      `TestDedicatedRCONEffectParity` checks the remote effect selector origin,
+      empty targets, and effect updates and removals for admitted players.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32291,3 +32293,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** `/gamemode` uses the remote console command frame. Explicit targets use the player roster and selector ordering. Each changed player gets the existing mode update, the remote reply retains each success component, and the command result counts changes.
 - **Pinned** `TestDedicatedRCONGamemodeParity` checks named, nearest and all-player targets, player-typed and advancement-filtered selectors, unrestricted entity rejection, no-target and self errors, and silent repetition. The fixture checks the changed players' Game Event packets as well as the RCON replies. `TestGamemodeParity` covers direct Play commands and their existing packet feedback.
 - The sources were official Java 26.2 RCON and Play observations and JDK inspection of `GameModeCommand` and the player-argument parser, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve effect targets from authenticated RCON (2026-12-09)
+
+- **Measured** Java 26.2 resolved a distance-limited `@p` from the configured spawn, returned an entity-required error for bare `effect clear`, and reported `No entity was found` for unmatched explicit targets. Unchanged `6bc1d975` missed the player near the configured spawn, cleared the effects of a player named `RCON` with bare `effect clear`, and returned a parse error for an empty selector.
+- **Implemented** RCON `/effect` uses the existing remote console command frame for the overworld origin and entity binding. The effect command uses entity lookup errors for empty explicit targets and requires a source entity for the implicit clear target.
+- **Pinned** `TestDedicatedRCONEffectParity` checks spawn-relative selection, named targets, implicit and explicit self targeting, missing targets, and multiple targets. It reads each targeted player's Update and Remove Mob Effect packets as well as the RCON replies.
+- The sources were official Java 26.2 RCON and Play observations and JDK inspection of `EffectCommands`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
