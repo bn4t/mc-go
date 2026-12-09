@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"net"
 	"path/filepath"
 	"testing"
 	"time"
@@ -60,7 +61,6 @@ func testDedicatedRCONBiomes(t *testing.T, cases []struct{ command, want string 
 	jar := blackboxJar(t)
 	for _, target := range []string{"vanilla", "mc-go"} {
 		t.Run(target, func(t *testing.T) {
-			port, rconPort := rconIPv4FixturePorts(t)
 			dir := t.TempDir()
 			preset := world.DefaultFlatPreset()
 			preset.Biome = "parity:dry_meadow"
@@ -75,40 +75,49 @@ func testDedicatedRCONBiomes(t *testing.T, cases []struct{ command, want string 
 				"data/parity/tags/worldgen/biome/empty.json":        `{"values":[]}`,
 				"data/minecraft/tags/worldgen/biome/is_forest.json": `{"replace":true,"values":["parity:dry_meadow"]}`,
 			})
-			writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
-			var wait func() int
-			if target == "vanilla" {
-				_, _, wait = vanillaConsoleExisting(t, jar, port, dir)
-			} else {
-				wait = startDedicatedConsole(t, dir, port).wait
-			}
-			control := dedicatedConsoleRCON(t, rconPort)
-			rconSend(t, control, 79, 2, "forceload add 8 8")
-			if id, kind, text := rconPkt(t, control); id != 79 || kind != 0 {
-				t.Fatalf("forceload reply id=%d type=%d text=%q", id, kind, text)
-			}
-			deadline := time.Now().Add(10 * time.Second)
-			for {
-				rconSend(t, control, 80, 2, "execute if loaded 8 -60 8")
-				id, kind, text := rconPkt(t, control)
-				if id != 80 || kind != 0 {
-					t.Fatalf("chunk readiness reply id=%d type=%d text=%q", id, kind, text)
-				}
-				if text == "Test passed" {
-					break
-				}
-				if text != "Test failed" || time.Now().After(deadline) {
-					t.Fatalf("forced biome column never became loaded, reply %q", text)
-				}
-				time.Sleep(100 * time.Millisecond)
-			}
+			control, stop := startDedicatedBiomeControl(t, jar, dir, target, files)
 			for i, tc := range cases {
 				checkRCONIPv4Reply(t, control, 90+int32(i), tc.command, tc.want)
 			}
-			checkRCONIPv4Reply(t, control, 200, "stop", "Stopping the server")
-			if code := wait(); code != 0 {
-				t.Fatalf("RCON stop exited with code %d", code)
-			}
+			stop()
 		})
+	}
+}
+
+func startDedicatedBiomeControl(t *testing.T, jar, dir, target string, files map[string]string) (net.Conn, func()) {
+	t.Helper()
+	port, rconPort := rconIPv4FixturePorts(t)
+	writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
+	var wait func() int
+	if target == "vanilla" {
+		_, _, wait = vanillaConsoleExisting(t, jar, port, dir)
+	} else {
+		wait = startDedicatedConsole(t, dir, port).wait
+	}
+	control := dedicatedConsoleRCON(t, rconPort)
+	rconSend(t, control, 79, 2, "forceload add 8 8")
+	if id, kind, text := rconPkt(t, control); id != 79 || kind != 0 {
+		t.Fatalf("forceload reply id=%d type=%d text=%q", id, kind, text)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		rconSend(t, control, 80, 2, "execute if loaded 8 -60 8")
+		id, kind, text := rconPkt(t, control)
+		if id != 80 || kind != 0 {
+			t.Fatalf("chunk readiness reply id=%d type=%d text=%q", id, kind, text)
+		}
+		if text == "Test passed" {
+			break
+		}
+		if text != "Test failed" || time.Now().After(deadline) {
+			t.Fatalf("forced biome column never became loaded, reply %q", text)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return control, func() {
+		checkRCONIPv4Reply(t, control, 200, "stop", "Stopping the server")
+		if code := wait(); code != 0 {
+			t.Fatalf("RCON stop exited with code %d", code)
+		}
 	}
 }

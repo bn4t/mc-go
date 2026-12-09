@@ -828,6 +828,7 @@ func (d *regionRecordDecoder) decompress(payload []byte, version byte) ([]byte, 
 func (w *World) LoadRegion(dir string, minY, height int) error {
 	w.blockEntities = nil
 	w.savedChunkTicks = nil
+	w.savedFlatBiomes = nil
 	regionDir := filepath.Join(dir, "region")
 	files, err := filepath.Glob(filepath.Join(regionDir, "r.*.*.mca"))
 	if err != nil {
@@ -852,6 +853,7 @@ func (w *World) LoadRegion(dir string, minY, height int) error {
 				w.installBaseChunk(compound, cx, cz, minY, height)
 				continue
 			}
+			w.loadFlatBiomeOverrides(compound, cx, cz, minY, height)
 			w.loadChunkOverrides(compound, cx, cz, minY)
 		}
 	}

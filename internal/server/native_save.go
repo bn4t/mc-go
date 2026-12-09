@@ -243,10 +243,12 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 			snapshot.captureErr = fmt.Errorf("entity regions %s: %w", name, selection.err)
 		}
 		snapshot.entityOwnership[name] = selection.ownership
-		chunks := d.w.CaptureDimensionSaveWithTicks(d.minY, d.height,
+		d.biomesMu.RLock()
+		chunks := d.w.CaptureDimensionSaveWithTicksAndBiomes(d.minY, d.height,
 			func(cx, cz int) []map[string]any { return s.chunkBlockEntities(d, cx, cz) },
 			func(cx, cz int) *world.ChunkLight { return d.savedLight(cx, cz) },
-			scheduledTicks[name])
+			scheduledTicks[name], d.biomes)
+		d.biomesMu.RUnlock()
 		chunks.SetRegionCompression(s.RegionCompression)
 		var fight map[string]any
 		if d.fight != nil {

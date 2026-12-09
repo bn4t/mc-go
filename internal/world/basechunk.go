@@ -240,28 +240,9 @@ func (w *World) installBaseChunk(compound map[string]any, cx, cz, minY, height i
 			}
 		}
 		if b, ok := sec["biomes"].(map[string]any); ok {
-			pal, _ := b["palette"].(nbt.List)
-			names := make([]string, len(pal.Items))
-			for i, p := range pal.Items {
-				names[i], _ = p.(string)
-			}
-			if len(names) == 1 {
-				for i := 0; i < 64; i++ {
-					c.Biomes[si*64+i] = names[0]
-				}
-			} else if data, ok := b["data"].([]int64); ok && len(names) > 1 {
-				bpe := 0
-				for 1<<uint(bpe) < len(names) {
-					bpe++
-				}
-				per := 64 / bpe
-				for i := 0; i < 64 && i/per < len(data); i++ {
-					v := int((data[i/per] >> (uint(i%per) * uint(bpe))) & (1<<uint(bpe) - 1))
-					if v < len(names) {
-						c.Biomes[si*64+i] = names[v]
-					}
-				}
-			}
+			palette, _ := b["palette"].(nbt.List)
+			data, _ := b["data"].([]int64)
+			decodeBiomeSection(c.Biomes[si*64:(si+1)*64], palette, data)
 		}
 	}
 	w.base.install(cx, cz, c)

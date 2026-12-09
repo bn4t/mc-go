@@ -44,6 +44,9 @@ type World struct {
 	// Native pending records stay separate from terrain until the server restores
 	// its queues. Duplicate entries and their list order are significant.
 	savedChunkTicks map[[2]int32]SavedChunkTicks
+	// Saved flat columns keep only the cells that differ from the generator.
+	// The server takes ownership when it restores the dimension.
+	savedFlatBiomes map[[3]int]string
 	// base, when set, supplies terrain chunk by chunk (NewProvided).
 	base *baseCache
 }

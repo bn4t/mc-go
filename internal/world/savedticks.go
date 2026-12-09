@@ -20,18 +20,31 @@ type SavedChunkTicks struct {
 // primitive tick records. Tick-only columns are included even without block
 // overrides; neither the input map nor its slices survive capture.
 func (w *World) CaptureDimensionSaveWithTicks(minY, height int, entities func(cx, cz int) []map[string]any, lights func(cx, cz int) *ChunkLight, ticks map[[2]int32]SavedChunkTicks) *DimensionSaveSnapshot {
-	keys := make([]chunkKey, 0, len(ticks))
+	return w.CaptureDimensionSaveWithTicksAndBiomes(minY, height, entities, lights, ticks, nil)
+}
+
+// CaptureDimensionSaveWithTicksAndBiomes also includes columns changed only
+// by biome edits. It overlays those edits on a detached copy of their cells.
+func (w *World) CaptureDimensionSaveWithTicksAndBiomes(minY, height int, entities func(cx, cz int) []map[string]any, lights func(cx, cz int) *ChunkLight, ticks map[[2]int32]SavedChunkTicks, biomes map[[3]int]string) *DimensionSaveSnapshot {
+	edits := columnBiomeEdits(biomes, minY, height)
+	keys := make([]chunkKey, 0, len(ticks)+len(edits))
 	for key := range ticks {
 		keys = append(keys, chunkKey{key[0], key[1]})
 	}
+	for key := range edits {
+		keys = append(keys, key)
+	}
 	s := w.captureDimensionSave(minY, height, entities, lights, keys)
-	if s.err != nil || ticks == nil {
+	if s.err != nil || len(ticks) == 0 && len(edits) == 0 {
 		return s
 	}
 	for key, chunk := range s.chunks {
 		records := ticks[[2]int32{key.X, key.Z}]
 		chunk.ticks.Blocks = append([]SavedTick(nil), records.Blocks...)
 		chunk.ticks.Fluids = append([]SavedTick(nil), records.Fluids...)
+		if cells := edits[key]; len(cells) != 0 {
+			chunk.biomes = overlayBiomeCells(chunk.biomes, cells, s.biome, height)
+		}
 		s.chunks[key] = chunk
 	}
 	return s

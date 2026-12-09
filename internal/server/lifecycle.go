@@ -280,9 +280,16 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 	if err := s.applyLevelType(); err != nil {
 		return err
 	}
+	profile, _ := s.javaProfileFor(ProtocolVersion)
 	for name, d := range s.dims {
 		if err := d.w.LoadDimension(s.WorldDir, name, d.minY, d.height); err != nil {
 			return err
+		}
+		d.biomes = d.w.TakeSavedFlatBiomes()
+		for cell, biome := range d.biomes {
+			if profile.registryEntryID(biomeRegistryKey, biome) < 0 {
+				d.biomes[cell] = "minecraft:plains"
+			}
 		}
 	}
 	// The chunks brought their block entities with them; without this a
