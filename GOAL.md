@@ -820,6 +820,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       tags, parse error context, loaded positions and chained execution.
       `TestDedicatedLocateDatapackBiomeParity` checks lookups and typed
       replies for custom biome IDs and merged tags from a Play source.
+      `TestDedicatedRCONFillBiomeParity` checks registry destinations,
+      tag filters, live cell changes and exact RCON feedback.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32475,3 +32477,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** `/locate biome` shares the world registry argument parser with execute predicates and searches from the effective command source. The uniform-biome and generated-world searches use the active tag members and the same result component.
 - **Pinned** `TestDedicatedLocateDatapackBiomeParity` checks typed replies, exact labels, a fixed `execute positioned` source, the clickable destination, zero distance, and the measured failure cases. `TestLocateParity` and `TestLocateStructureParity` cover existing default and generated worlds.
 - The sources were official Java 26.2 Play command observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve datapack biomes and replacement tags in fillbiome (2026-12-09)
+
+- **Measured** Java 26.2 used a registered custom biome as the fill destination and matched direct biome IDs and merged datapack tags as filters. An empty tag produced a zero count. An unknown tag or destination and a valid name with a malformed suffix produced distinct parse errors. Unchanged `6d202a68` rejected custom destinations and tag filters.
+- **Implemented** `/fillbiome` validates the destination and optional filter against the world's biome registry. It matches filters against the current quart cell, including earlier edits. The destination argument accepts biome IDs, and the filter accepts biome IDs and tags.
+- **Pinned** `TestDedicatedRCONFillBiomeParity` checks exact replies and live biome predicates after edits, including an unchanged neighboring cell. `TestChunkBiomeUpdateWireParity` covers the existing built-in biome packet path. Native save handoff for edited biome cells remains open.
+- The sources were official Java 26.2 RCON observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

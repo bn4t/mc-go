@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -261,12 +262,12 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 	if len(args) <= 6 {
 		return errTokenEnd("command.unknown.command", 7)
 	}
-	biome := strings.TrimPrefix(args[6], "minecraft:")
-	if !biomeNames[biome] {
-		return errTokenEnd("argument.resource.not_found", 7,
-			args[6], "minecraft:worldgen/biome")
+	profile, _ := s.javaProfileFor(ProtocolVersion)
+	biome, r := profile.parseBiomeArgument(args[6], 7, false)
+	if r != nil {
+		return *r
 	}
-	filter := ""
+	var filter biomePredicate
 	if len(args) > 7 {
 		if args[7] != "replace" {
 			return errToken("command.unknown.argument", 8)
@@ -274,12 +275,9 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 		if len(args) == 8 {
 			return errTokenEnd("command.unknown.command", 8)
 		}
-		if len(args) > 8 {
-			filter = strings.TrimPrefix(args[8], "minecraft:")
-			if !biomeNames[filter] {
-				return errTokenEnd("argument.resource.not_found", 9,
-					args[8], "minecraft:worldgen/biome")
-			}
+		filter, r = profile.parseBiomeArgument(args[8], 9, true)
+		if r != nil {
+			return *r
 		}
 	}
 	if len(args) > 9 {
@@ -318,16 +316,16 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 			for qy := lo[1] / 4; qy <= hi[1]/4; qy++ {
 				for qz := lo[2] / 4; qz <= hi[2]/4; qz++ {
 					key := [3]int{qx, qy, qz}
-					if filter != "" {
+					if filter.name != "" {
 						effective, edited := d.biomes[key]
 						if !edited {
 							effective = d.w.BiomeAt(qx*4, qy*4, qz*4)
 						}
-						if strings.TrimPrefix(effective, "minecraft:") != filter {
+						if !slices.Contains(filter.members, normalizeID(effective)) {
 							continue
 						}
 					}
-					d.biomes[key] = "minecraft:" + biome
+					d.biomes[key] = biome.name
 					n++
 				}
 			}

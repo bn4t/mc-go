@@ -793,7 +793,7 @@ func (s *Server) runLocate(player string, args []string) reply {
 			return errTokenEnd("command.unknown.command", 2)
 		}
 		profile, _ := s.javaProfileFor(ProtocolVersion)
-		predicate, err := profile.parseBiomePredicate(args[1], 2)
+		predicate, err := profile.parseBiomeArgument(args[1], 2, true)
 		if err != nil {
 			return *err
 		}

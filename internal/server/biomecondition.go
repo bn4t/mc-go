@@ -21,7 +21,7 @@ func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args 
 		return 0, false, &r
 	}
 	profile, _ := s.javaProfileFor(ProtocolVersion)
-	predicate, err := profile.parseBiomePredicate(args[4], tokBase+4)
+	predicate, err := profile.parseBiomeArgument(args[4], tokBase+4, true)
 	if err != nil {
 		return 0, false, err
 	}
@@ -35,8 +35,11 @@ func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args 
 	return 5, slices.Contains(predicate.members, s.spawnBiomeAt(ctx.dim, pos)), nil
 }
 
-func (p *javaProfile) parseBiomePredicate(token string, at int) (biomePredicate, *reply) {
-	raw, tag := strings.CutPrefix(token, "#")
+func (p *javaProfile) parseBiomeArgument(token string, at int, allowTag bool) (biomePredicate, *reply) {
+	raw, tag := token, false
+	if allowTag {
+		raw, tag = strings.CutPrefix(token, "#")
+	}
 	start := len(token) - len(raw)
 	n := reslocRead(raw)
 	name, valid := biomeResourceID(raw[:n])
