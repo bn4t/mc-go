@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -129,38 +130,63 @@ func TestColdSleepingPlayerNativeSaveParity(t *testing.T) {
 	}
 
 	source, snapshot := t.TempDir(), filepath.Join(t.TempDir(), "world")
+	damagedSnapshot := filepath.Join(t.TempDir(), "world")
 	func() {
 		addr, stop := startVanilla(t, source)
 		defer stop()
 		ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 		defer cancel()
 		peer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveDriverName)
+		defer peer.Close()
 		d := movingBorderDriver{t: t, ctx: ctx, client: peer}
 		world := filepath.Join(source, "world")
 		captureSleepingPlayerSave(&d, world, nil)
 		cpWorld(t, world, snapshot)
+
+		observer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveSpyName)
+		defer observer.Close()
+		watch := movingBorderDriver{t: t, ctx: ctx, client: observer}
+		movingBorderReply(t, watch.command("setblock 10 -60 10 minecraft:stone strict"), "commands.setblock.success")
+		requireSleepingPlayerCondition(&watch, "if block 10 -60 10 minecraft:stone if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true]", "damaged-bed-before-save")
+		movingBorderReply(t, watch.command("save-all flush"), "commands.save.success")
+		cpWorld(t, world, damagedSnapshot)
+
+		// Pair the earlier sleeping player file with the later damaged terrain.
+		playerFile := filepath.Join("players", "data", server.DashUUID(server.OfflineUUID(effectiveDriverName))+".dat")
+		sleeping, err := os.ReadFile(filepath.Join(snapshot, playerFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(damagedSnapshot, playerFile), sleeping, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}()
 
-	for _, target := range []string{"vanilla", "mc-go"} {
-		t.Run(target, func(t *testing.T) {
-			dir := t.TempDir()
-			world := filepath.Join(dir, "world")
-			cpWorld(t, snapshot, world)
-			var addr string
-			if target == "vanilla" {
-				var stop func()
-				addr, stop = startVanilla(t, dir)
-				defer stop()
-			} else {
-				s, endpoint, stop := nativeSavePublicServer(t, world)
-				defer stop()
-				s.SetOpLevel(effectiveDriverName, 4)
-				s.SetOpLevel(effectiveSpyName, 4)
-				addr = endpoint
-			}
-			verifyColdSleepingPlayer(t, addr, world)
-		})
+	checkNativeSnapshot := func(t *testing.T, snapshot string, footReplaced bool) {
+		t.Helper()
+		for _, target := range []string{"vanilla", "mc-go"} {
+			t.Run(target, func(t *testing.T) {
+				dir := t.TempDir()
+				world := filepath.Join(dir, "world")
+				cpWorld(t, snapshot, world)
+				if target == "vanilla" {
+					addr, stop := startVanilla(t, dir)
+					defer stop()
+					verifyColdSleepingPlayer(t, addr, world, footReplaced)
+				} else {
+					s, addr, stop := nativeSavePublicServer(t, world)
+					defer stop()
+					s.SetOpLevel(effectiveDriverName, 4)
+					s.SetOpLevel(effectiveSpyName, 4)
+					verifyColdSleepingPlayer(t, addr, world, footReplaced)
+				}
+			})
+		}
 	}
+	checkNativeSnapshot(t, snapshot, false)
+	t.Run("foot-replaced", func(t *testing.T) {
+		checkNativeSnapshot(t, damagedSnapshot, true)
+	})
 
 	t.Run("go-to-vanilla", func(t *testing.T) {
 		dir := t.TempDir()
@@ -179,20 +205,28 @@ func TestColdSleepingPlayerNativeSaveParity(t *testing.T) {
 		}()
 		addr, stop := startVanilla(t, dir)
 		defer stop()
-		verifyColdSleepingPlayer(t, addr, world)
+		verifyColdSleepingPlayer(t, addr, world, false)
 	})
 }
 
-func verifyColdSleepingPlayer(t *testing.T, addr, world string) {
+func verifyColdSleepingPlayer(t *testing.T, addr, world string, footReplaced bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	observer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveSpyName)
 	watch := movingBorderDriver{t: t, ctx: ctx, client: observer}
-	const occupiedBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=true] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=true]"
-	requireSleepingPlayerCondition(&watch, occupiedBed, "bed-occupied-before-cold-login")
+	defer observer.Close()
+	occupiedFoot := "minecraft:red_bed[part=foot,facing=south,occupied=true]"
+	clearFoot := "minecraft:red_bed[part=foot,facing=south,occupied=false]"
+	if footReplaced {
+		occupiedFoot, clearFoot = "minecraft:stone", "minecraft:stone"
+	}
+	const bed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied="
+	const foot = "] if block 10 -60 10 "
+	requireSleepingPlayerCondition(&watch, bed+"true"+foot+occupiedFoot, "bed-occupied-before-cold-login")
 
 	peer := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, effectiveDriverName)
+	defer peer.Close()
 	d := movingBorderDriver{t: t, ctx: ctx, client: peer}
 	var syncFound bool
 	for _, p := range peer.InitialPackets() {
@@ -206,8 +240,7 @@ func verifyColdSleepingPlayer(t *testing.T, addr, world string) {
 		t.Fatal("cold join did not send a position")
 	}
 	requireSleepingPlayerCondition(&d, "if data entity @s {Pos:[10.5d,-59.3125d,11.5d],Rotation:[0.0f,0.0f],SleepTimer:0s} unless data entity @s sleeping_pos", "cold-player-awake")
-	const freeBed = "if block 10 -60 11 minecraft:red_bed[part=head,facing=south,occupied=false] if block 10 -60 10 minecraft:red_bed[part=foot,facing=south,occupied=false]"
-	requireSleepingPlayerCondition(&watch, freeBed, "bed-free-after-cold-login")
+	requireSleepingPlayerCondition(&watch, bed+"false"+foot+clearFoot, "bed-free-after-cold-login")
 
 	movingBorderReply(t, d.command("save-all flush"), "commands.save.success")
 	saved := readPlayerSaveNBT(t, world, effectiveDriverName)
