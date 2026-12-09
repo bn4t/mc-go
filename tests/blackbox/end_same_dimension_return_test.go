@@ -189,6 +189,8 @@ func checkSameDimensionEndReturn(t *testing.T, addr, worldDir string) {
 	predicate(stagePredicate+forced+` if data entity @s {seenCredits:1b}`, "same-end-repeat-ready")
 	stepIntoExit()
 	readReturn("repeat-portal", false)
+	// The repeat exit sends no terrain reload. The next portal entry must
+	// accept movement on the existing connection without another Player Loaded.
 	checkSameDimensionEndCooldown(t, &d, worldDir, age)
 }
 
@@ -304,6 +306,10 @@ func checkSameDimensionEndCooldown(t *testing.T, d *movingBorderDriver, worldDir
 	movingBorderReply(t, guardedCommand("scoreboard objectives add EndReturnFrame minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 	// Place the second portal after staging away from its block.
 	stageSameEndReturn(t, c, "cooldown stage")
+	// The final arrival is in the outer column of this view. Wait for
+	// terrain admission before editing its support block.
+	movingBorderReply(t, guardedCommand("forceload add 128 0"), "commands.forceload.added.single")
+	guardedPosition([3]float64{101.5, 100, 0.5}, "if loaded 112 100 0 if loaded 128 99 0", "same-end-cooldown-terrain")
 	for _, cmd := range []string{
 		"setblock 112 100 0 minecraft:end_portal",
 		"setblock 113 99 0 minecraft:stone",

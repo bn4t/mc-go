@@ -1541,7 +1541,9 @@ Default Spawn. A later cross-dimension exit sends Respawn with mask 3 and
 cooldown 10, difficulty, absolute Sync Position, Abilities and the level
 information group. Both send health followed by the retained experience
 after level synchronization. A later exit to the current dimension uses
-the ordinary teleport path with the resolved angles. If the chunk center
+the ordinary teleport path with the resolved angles and keeps terrain
+readiness, so movement can resume after teleport acknowledgment alone.
+If the chunk center
 changes, the measured exit sends Sync Position followed by the new center.
 Physical End entry and later exits set the player portal cooldown. The player
 frame refreshes a positive cooldown during portal contact and decrements it

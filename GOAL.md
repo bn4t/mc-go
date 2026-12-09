@@ -32815,3 +32815,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Initial and repeated replies share registry encoding, tag encoding and decoder diagnostics. A repeated reply leaves the active task waiting.
 - **Pinned** `TestRepeatedKnownPacksReplyParity` exercises both tasks, exact replay shape, decoder errors, admission after valid repeats and closure after Finish.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — keep terrain readiness on same-dimension End exits (2026-12-09)
+
+- **Measured** Java 26.2 accepted movement and another portal entry after a repeat same-dimension exit. mc-go sent the expected position and chunk center but left the player at the staging pose when the client tried to enter the portal again. The timeout reproduced at the same point on `6f839a90`, `2b70cb34` and `4bbd2e34`.
+- **Implemented** A repeat exit within the current dimension uses ordinary teleport readiness. The first credits return and exits that send a Respawn packet still start terrain loading.
+- **Pinned** `TestSameDimensionEndReturnParity` checks another portal entry without a Player Loaded packet, held contact and cooldown expiration.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

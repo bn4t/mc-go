@@ -212,9 +212,6 @@ func (s *Server) showEndCredits(sess *Session) {
 func (s *Server) returnThroughEnd(sess *Session) {
 	fromCredits := sess.wonGame
 	sess.wonGame = false
-	if sess.ver.Protocol == ProtocolVersion {
-		sess.beginTerrainLoad(s.TickCount())
-	}
 	if fromCredits {
 		sess.portalCooldownTicks = 0
 	} else {
@@ -280,6 +277,9 @@ func (s *Server) returnThroughEnd(sess *Session) {
 	if !fromCredits && old == dest {
 		s.teleportWithinFacing(sess, x, y, z, yaw, pitch)
 		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.beginTerrainLoad(s.TickCount())
 	}
 	sess.changingDimension = old != dest && !fromCredits
 	s.moveToDimension(sess, dest, x, y, z, yaw, pitch, false, false, func() {
