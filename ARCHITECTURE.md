@@ -2044,6 +2044,8 @@ nested default translation. The persisted ban omits a default reason and
 retains any explicit literal. The distinction survives restart.
 Initial and held Configuration both require an empty Finish acknowledgment.
 A body on either acknowledgment closes the connection before Play admission.
+Before the server sends Finish, an early reply with a body receives the
+Finish Configuration decoder detail while the initial task is pending.
 During an operator-controlled hold, malformed Known Packs, conduct and
 premature Finish bodies receive typed Configuration decoder errors. A valid
 Known Packs reply leaves the hold pending. Empty conduct acceptance reports

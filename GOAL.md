@@ -102,6 +102,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       malformed replies and closure after Finish.
       `TestHeldConfigurationReplyFramingParity` checks task and decoder errors
       during a hold and the return to Play after a valid Known Packs reply.
+      `TestEarlyConfigurationFinishFramingParity` checks malformed Finish
+      replies before Known Packs, conduct and resource-pack tasks complete.
       `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
       decoding, unexpected task replies and direct closure after Finish.
       `TestCustomPayloadAndPongParity` checks Pong's decoder details before
@@ -32851,4 +32853,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** The official 26.2 player file omitted `equipment` for an unequipped player and wrote a compound with the chest stack for the equipped control. mc-go wrote an empty compound for the unequipped player.
 - **Implemented** The native player writer emits the equipment compound only when a slot has a stack.
 - **Pinned** `TestColdGlideNativeSaveParity` checks key omission for the unequipped player before and after vanilla readback alongside the equipped chest stack.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — report decoder errors for malformed early Finish replies (2026-12-09)
+
+- **Measured** A two-byte Finish reply during Known Packs, conduct or resource-pack setup produced the Configuration Finish decoder reason and socket closure in Java 26.2. mc-go sent a generic invalid-acknowledgment reason.
+- **Implemented** Early initial and held Finish validation share the native decoder detail.
+- **Pinned** `TestEarlyConfigurationFinishFramingParity` checks the translated Disconnect, exact byte count and actual closure in all three initial tasks. `TestConfigurationFinishBodyParity` covers closure once the server has sent Finish.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

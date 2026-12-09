@@ -203,6 +203,11 @@ func conductAcceptanceDecodeFailure(extra int) string {
 		"accept_code_of_conduct", "ServerboundAcceptCodeOfConductPacket", extra)
 }
 
+func configurationFinishDecodeFailure(extra int) string {
+	return "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
+		"finish_configuration", "ServerboundFinishConfigurationPacket", extra)
+}
+
 func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration) bool {
 	reservationErr := net.ErrClosed
 	var disconnectReason component
@@ -292,7 +297,7 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 			switch p.ID {
 			case sess.ids().ConfigFinishAck:
 				if len(p.Data) != 0 {
-					return protocol.Packet{}, sess.invalidConfigurationBody("Invalid Finish Configuration acknowledgment")
+					return protocol.Packet{}, sess.invalidConfigurationBody(configurationFinishDecodeFailure(len(p.Data)))
 				}
 				// An early empty acknowledgment stops task dispatch.
 				// The still-active heartbeat closes this phase on timeout.
@@ -352,9 +357,7 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 		}
 	case sess.ids().ConfigFinishAck:
 		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
-			detail := javaPacketDecodeDetail(PacketStateConfiguration, "finish_configuration",
-				"ServerboundFinishConfigurationPacket", len(p.Data))
-			return sess.invalidConfigurationBody("Internal Exception: " + detail)
+			return sess.invalidConfigurationBody(configurationFinishDecodeFailure(len(p.Data)))
 		}
 	case sess.ids().ConfigKeepAliveSB:
 		if extra := len(p.Data) - javaKeepAliveReplyBytes; sess.ver.Protocol == ProtocolVersion && extra != 0 {
