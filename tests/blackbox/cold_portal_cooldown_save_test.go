@@ -64,6 +64,7 @@ func TestColdPortalCooldownSaveParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkFallSavePose(t, d, "Go accepted move", moved, "if block ~ ~ ~ minecraft:air")
+		movingBorderReply(t, d.command("scoreboard objectives remove "+effectiveSpawnFrameObjective), "commands.scoreboard.objectives.remove.success")
 		if err := runtime.SaveWorld(); err != nil {
 			t.Fatal(err)
 		}

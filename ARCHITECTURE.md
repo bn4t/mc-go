@@ -1756,7 +1756,8 @@ chunk batch. These effect updates preserve ambient, particle and icon flags
 and apply immediately on the client with the blend bit clear. Saved absorption
 also sends the player's own absorption metadata before health and experience.
 A saved dirty max-absorption instance is sent with the other restored dirty
-attributes in that opening group.
+attributes in that opening group. Join then flushes those attributes to
+trackers before opening subsequent broadcasts to the joining player.
 
 The per-player `respawn` record carries a dimension, block position, yaw, pitch
 and forced flag independently of the player's current position. Native saves

@@ -252,7 +252,7 @@ func checkColdAbsorptionWire(t *testing.T, ctx context.Context, c *conformance.P
 		t.Errorf("cold first own attribute IDs %v, want [8 13 22 26]", firstAttrIDs)
 	}
 	if effectAt == 0 || effectAt >= poolAt || poolAt >= capAt || capAt != firstAttrsAt ||
-		capAt > loadedAt || loadedAt >= healthAt || healthAt >= xpAt || xpAt >= batchAt {
+		capAt >= healthAt || healthAt >= xpAt || xpAt >= batchAt || batchAt > loadedAt {
 		t.Errorf("cold order effect=%d metadata=%d cap=%d firstAttrs=%d LoadedAfter=%d health=%d xp=%d batch=%d",
 			effectAt, poolAt, capAt, firstAttrsAt, loadedAt, healthAt, xpAt, batchAt)
 	}

@@ -32643,3 +32643,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Player snapshots retain distinct scoreboard tags in native and compact saves. Cold admission restores the tag set before selector evaluation. Empty native sets omit the list.
 - **Pinned** `TestPlayerTagNativeSaveParity` checks the vanilla-written list, duplicate import, live membership, removal, empty saves, and readback in both directions. Tag enumeration order remains open.
 - The source was official Java 26.2 wire and native player data with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — consume restored attributes during cold join (2026-12-09)
+
+- **Measured** Java 26.2 sent the restored max-absorption modifier once. The opening effect, metadata and attribute update preceded health, experience and the first chunk batch. The scripted peer sent Player Loaded after that batch. Unchanged `44fb5f92` repeated the opening modifier during the first admitted frames.
+- **Implemented** Join consumes the dirty attribute set after sending it to the joining player and its existing trackers. Later changes still use the normal dirty update path.
+- **Pinned** `TestColdAbsorptionWireParity` preserves the one-packet assertion and uses the observed order through Player Loaded. The portal cooldown handoff removes its temporary frame-count objective before flushing so the receiving test can create its own.
+- The source was official Java 26.2 wire and native player data with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

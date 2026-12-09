@@ -299,6 +299,12 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawn(sess, e)
 	}
+	if syncAbsorptionCap {
+		// The owner has its opening update. Flush the same dirty attributes
+		// to trackers before marking the owner eligible for broadcasts.
+		s.broadcastMobAttrs(player)
+		player.AttrDirty = false
+	}
 	if restoredPosition && sess.riding.Load() == 0 && s.startPlayerTravelMotionOwned(sess, player, true) {
 		s.latchSyncBaseline(player)
 	}
