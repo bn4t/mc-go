@@ -782,6 +782,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedEmptyAdminListsParity` checks the empty admin file shape
       at boot and after the final IP pardon, plus vanilla startup using
       converted lists from an earlier mc-go installation.
+      `TestDedicatedBanSourceParity` checks the issuer in both ban files for
+      direct console and RCON commands, with `execute as` and `execute at` controls.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestHardcoreDeathRespawnParity` checks the Spectator transition
@@ -32188,3 +32190,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestDedicatedEmptyAdminListsParity` checks exact bytes for the four lists, a real console ban and pardon, and official-server Status after a clean handoff from a converted installation.
 - The `source` text on a console ban remains open. Java 26.2 wrote `Server`, while mc-go wrote its internal command source identifier.
 - The sources were official Java 26.2 console and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — persist the issuing name for dedicated bans (2026-12-09)
+
+- **Measured** Java 26.2 wrote `Server` for direct console bans and `Rcon` for direct RCON bans in both native lists. `execute as` wrote the selected player's name, and `execute at` retained `Server`. Unchanged `b85057e1` wrote the neutral actor identifier for both console paths and uppercase `RCON` for a profile ban. The RCON IP-ban field already matched. JDK 25 inspection identified the plain-text source name used in both commands.
+- **Implemented** Resolve the saved ban source through the active command frame and bound executor. Both ban commands share the same source selection and retain the ordinary player name for direct player commands.
+- **Pinned** `TestDedicatedBanSourceParity` checks the persisted source and reason immediately after acknowledged commands on the dedicated console and authenticated RCON, including player-bound and spatial-only execute controls.
+- The sources were official Java 26.2 stdout, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

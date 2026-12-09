@@ -149,6 +149,24 @@ type profileBanReason struct {
 	useDefault bool // a missing reason uses the translated default
 }
 
+func (s *Server) adminBanSource(actor string, issuer *Session) string {
+	if source := s.commandFrame(actor); source != nil {
+		if executor := source.executor; executor != nil {
+			if executor.sess != nil {
+				return executor.sess.getName()
+			}
+			return executor.nameComp().plain()
+		}
+		if actor != rconCommandActor {
+			return source.display.plain()
+		}
+	}
+	if issuer == nil && actor == rconCommandActor {
+		return rconSourceName
+	}
+	return actor
+}
+
 func (s *Server) runBan(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
@@ -178,13 +196,14 @@ func (s *Server) runBan(player string, args []string) reply {
 		persistedReason = &text
 		reasonArg = text
 	}
+	source := s.adminBanSource(player, issuer)
 	s.banMu.Lock()
 	_, dup := s.bannedNames[profile.Name]
 	if resolved {
 		_, dup = s.bannedUUIDs[profile.UUID]
 	}
 	if !dup {
-		s.banListAdd(profile, persistedReason, player)
+		s.banListAdd(profile, persistedReason, source)
 	}
 	s.banMu.Unlock()
 	if dup {
@@ -243,10 +262,7 @@ func (s *Server) runBanIP(player string, args []string) reply {
 		ip = sessionIP(sess)
 	}
 	issuer := s.findSessionByName(player)
-	source := player
-	if issuer == nil && player == rconCommandActor {
-		source = rconSourceName
-	}
+	source := s.adminBanSource(player, issuer)
 	s.banMu.Lock()
 	_, dup := s.bannedIPs[ip]
 	if !dup {
