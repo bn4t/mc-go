@@ -222,8 +222,8 @@ func (s *Server) rconRunOwned(line string) string {
 
 func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
 	switch name {
-	case "experience", "xp":
-		// Experience selectors use the remote console's overworld origin.
+	case "experience", "gamemode", "xp":
+		// These selectors use the remote console's overworld origin.
 		// Its source has no executing entity, even when RCON is a player name.
 		spawn := s.effectiveDefaultSpawnOwned()
 		source := &commandSourceFrame{

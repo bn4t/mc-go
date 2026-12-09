@@ -63,8 +63,9 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 // mode is silent; the mode argument is required, unknown names fail,
 // an unknown target fails, and a trailing argument is rejected.
 func (s *Server) runGamemode(player string, args []string) reply {
-	sess := s.findSessionByName(player)
-	if sess == nil && s.commandFrame(player) == nil || s.permissionLevel(player) < 2 {
+	sender := s.findSessionByName(player)
+	source := s.commandFrame(player)
+	if sender == nil && source == nil || s.permissionLevel(player) < 2 {
 		// Hidden command, exactly as an unknown one reads.
 		return reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
@@ -77,53 +78,97 @@ func (s *Server) runGamemode(player string, args []string) reply {
 		// cursor stops at the end of the token rather than its start.
 		return errTokenEnd("argument.gamemode.invalid", 1, args[0])
 	}
-	target := sess
-	if source := s.commandFrame(player); source != nil && source.executor != nil {
-		target = source.executor.sess
-		sess = target
-	}
-	if len(args) > 1 {
-		target = s.resolveTarget(player, args[1])
-		if target == nil {
-			return componentReply(commandError("argument.entity.notfound.player"))
-		}
-	}
 	if len(args) > 2 {
 		return errToken("command.unknown.argument", 3)
 	}
-	if target == nil {
-		return componentReply(commandError("permissions.requires.player"))
+	self := sender
+	if source != nil && source.executor != nil {
+		self = source.executor.sess
 	}
-	// Vanilla's setGameMode returns false on an unchanged mode and the
-	// command emits nothing at all — no chat, no packets.
-	old := target.mode()
-	if old == mode {
-		return reply{result: 0, hasResult: true, outcome: commandSucceeded}
-	}
-	target.setMode(mode)
-	target.applyGameModeFlight(old, mode)
-	_ = s.sendAbilities(target)
-	_ = s.sendGameEvent(target, 3, float32(mode))
-	modeName := translatable("gameMode." + args[0])
-	if target != sess {
-		s.sendSystemChatComponent(target, translatable("gameMode.changed", modeName))
-	}
-	var selfMsg component
-	if target == sess {
-		selfMsg = translatable("commands.gamemode.success.self", modeName)
+	var targets []*Session
+	if len(args) == 1 {
+		if self == nil {
+			return componentReply(commandError("permissions.requires.player"))
+		}
+		targets = []*Session{self}
 	} else {
-		selfMsg = translatable("commands.gamemode.success.other", s.entityTargetComponent(target), modeName)
+		var failure *reply
+		targets, failure = s.gamemodeTargets(sender, args[1])
+		if failure != nil {
+			return *failure
+		}
 	}
-	// The admin echo rides the reply's opsEcho flag out through
-	// sendReply — vanilla's sendSuccess(_, broadcastToOps) shape.
-	if old == GameModeCreative || mode == GameModeCreative {
-		// The reach resync goes to the changed player only: trackers
-		// get the tab-list update, not the attributes.
-		_ = target.writeAttributes776(updateAttributesMode(target.entityID.Load(), mode))
+
+	modeName := translatable("gameMode." + args[0])
+	messages := make([]component, 0, len(targets))
+	for _, target := range targets {
+		old := target.mode()
+		if old == mode {
+			continue
+		}
+		target.setMode(mode)
+		target.applyGameModeFlight(old, mode)
+		_ = s.sendAbilities(target)
+		_ = s.sendGameEvent(target, 3, float32(mode))
+		if target == self {
+			messages = append(messages, translatable("commands.gamemode.success.self", modeName))
+		} else {
+			s.sendSystemChatComponent(target, translatable("gameMode.changed", modeName))
+			messages = append(messages, translatable("commands.gamemode.success.other", s.entityTargetComponent(target), modeName))
+		}
+		if old == GameModeCreative || mode == GameModeCreative {
+			_ = target.writeAttributes776(updateAttributesMode(target.entityID.Load(), mode))
+		}
+		s.broadcastPlayerInfoGamemode(target)
 	}
-	s.broadcastPlayerInfoGamemode(target)
-	return opsEchoReply(selfMsg)
+	if len(messages) == 0 {
+		return reply{hasResult: true, outcome: commandSucceeded}
+	}
+	r := opsEchoReplyWith(messages[0], messages[1:]...)
+	r.result, r.hasResult = len(messages), true
+	return r
 }
 
-// (No broadcastAdmin: every admin echo rides a reply's opsEcho flag
-// out through sendReply → sendOpsEcho — same chat.type.admin wire.)
+func (s *Server) gamemodeTargets(sender *Session, token string) ([]*Session, *reply) {
+	var entities []*dataEntity
+	var failure *reply
+	if len(token) == 0 || token[0] != '@' {
+		entities, failure = s.selectDataEntities(sender, token, 2, false, nil)
+	} else {
+		spec, parseFailure := parseSelector(token, 2)
+		if parseFailure != nil {
+			return nil, parseFailure
+		}
+		if spec.variable == 'e' || spec.variable == 'n' {
+			playersOnly := spec.level != nil || len(spec.modes) != 0 || len(spec.advs) != 0
+			for _, entityType := range spec.types {
+				playersOnly = playersOnly || !entityType.neg && !entityType.tag && entityType.val == "player"
+			}
+			if !playersOnly {
+				r := errToken("argument.player.entities", 0)
+				return nil, &r
+			}
+			// A players-only entity selector searches the player roster.
+			if spec.variable == 'e' {
+				spec.variable = 'a'
+			} else {
+				spec.variable = 'p'
+			}
+		}
+		entities, failure = s.matchDataEntities(sender, spec, false, nil, true)
+	}
+	if failure != nil {
+		return nil, failure
+	}
+	players := make([]*Session, 0, len(entities))
+	for _, entity := range entities {
+		if entity.sess != nil {
+			players = append(players, entity.sess)
+		}
+	}
+	if len(players) == 0 {
+		r := componentReply(commandError("argument.entity.notfound.player"))
+		return nil, &r
+	}
+	return players, nil
+}

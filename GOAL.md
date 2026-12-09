@@ -775,6 +775,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       UTF-8 packet lengths and split-surrogate replacement.
       `TestDedicatedRCONExperienceParity` checks named players, nearest and all
       player selectors, and the empty self selector with a player named `RCON`.
+      `TestDedicatedRCONGamemodeParity` checks remote mode feedback and target
+      Play events for named players, selectors and unchanged modes.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32282,3 +32284,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** The dedicated property loader parses a signed 32-bit decimal value, clamps it to the permission levels zero through four, and writes the effective level. `/op` uses the configured level for the live role, saved role, and permission event.
 - **Pinned** `TestDedicatedOperatorGrantParity` checks property rewrite, grant and revocation replies, live permission and selected command roots, and `ops.json` after both commands. Its level-two case uses a plus sign and Arabic-Indic decimal digits.
 - The sources were official Java 26.2 Play wire, RCON and filesystem observations, plus JDK inspection of the permission loading and grant paths. The tools were Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve game-mode targets from authenticated RCON (2026-12-09)
+
+- **Measured** Java 26.2 set modes by name, `@p` and `@a`. A multi-player change produced a concatenated reply for each changed player in admission order, and a repeated mode produced an empty reply. A bare mode required a player source, and `@s` found no player even with a profile named `RCON` online. Unchanged `edbbdb7a` rejected the named command as unknown.
+- **Implemented** `/gamemode` uses the remote console command frame. Explicit targets use the player roster and selector ordering. Each changed player gets the existing mode update, the remote reply retains each success component, and the command result counts changes.
+- **Pinned** `TestDedicatedRCONGamemodeParity` checks named, nearest and all-player targets, player-typed and advancement-filtered selectors, unrestricted entity rejection, no-target and self errors, and silent repetition. The fixture checks the changed players' Game Event packets as well as the RCON replies. `TestGamemodeParity` covers direct Play commands and their existing packet feedback.
+- The sources were official Java 26.2 RCON and Play observations and JDK inspection of `GameModeCommand` and the player-argument parser, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
