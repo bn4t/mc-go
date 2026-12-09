@@ -504,10 +504,17 @@ func (s *Server) sendPlayerScoreMetadata(sess *Session) error {
 	return sess.writeMetadata776(mustEntityType("player"), b.Bytes())
 }
 
-// sendJoinPlayerMetadata opens the player's freezing, health, absorption and score.
+// sendJoinPlayerMetadata publishes the player's restored metadata before health sync.
 func (s *Server) sendJoinPlayerMetadata(sess *Session, player *Entity) error {
 	var b protocol.Buffer
 	b.VarInt(player.ID)
+	if sess.fallFlying {
+		flags := playerSharedFlags(sess)
+		sess.sharedFlags.Store(uint32(flags))
+		b.Byte(0) // index: shared flags
+		b.Byte(0) // serializer: Byte
+		b.Byte(flags)
+	}
 	if player.TicksFrozen > 0 {
 		appendPlayerFrozenTicksMeta(&b, player.TicksFrozen)
 		player.metaSent.frozen = player.TicksFrozen

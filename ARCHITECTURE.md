@@ -1798,6 +1798,9 @@ the new entity's counter before sending its opening metadata and health.
 Compact player records and Configuration reentry carry the same counter.
 When another player begins tracking a frozen player, the spawn bundle
 includes that player's positive freezing counter with the other metadata.
+Cold admission also sends the saved glide flag in the opening shared
+metadata. Live NBT reads and player saves use the active glide state as
+player ticks check the equipped glider.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.

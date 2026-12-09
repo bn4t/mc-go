@@ -2385,7 +2385,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	if loc := sess.lastDeathLocation().saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
-	m["FallFlying"] = int8(0)
+	m["FallFlying"] = nbtBool(sess.fallFlying)
 	m["Score"] = sess.personalScore
 	m["SleepTimer"] = int16(sess.sleepTicks.Load())
 	if pos := sess.sleepingPositionNBT(); pos != nil {
