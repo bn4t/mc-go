@@ -546,17 +546,28 @@ func readLevelGenerator(path string, out *LevelData) error {
 		}
 	}
 	kind, _ := generator["type"].(string)
-	switch strings.TrimPrefix(strings.TrimPrefix(kind, "minecraft:"), ":") {
-	case "noise":
+	var generatorErr error
+	switch kind {
+	case "minecraft:noise", "noise", ":noise":
 		out.Generator = "normal"
 		for gen, settings := range noiseLevelSettings {
 			if generator["settings"] == "minecraft:"+settings {
 				out.Generator = gen
 			}
 		}
-	case "flat":
+	case "minecraft:flat", "flat", ":flat":
 		out.Generator = "flat"
 		out.Flat, out.FlatOptions = readFlatGeneratorSettings(generator["settings"])
+		settings, _ := generator["settings"].(map[string]any)
+		if _, ok := settings["layers"].(nbt.List); !ok {
+			generatorErr = errors.New("missing or invalid flat generator layers")
+		}
+	case "minecraft:debug", "debug", ":debug":
+		// The native codec recognizes this generator.
+	case "":
+		generatorErr = errors.New("missing Overworld generator type")
+	default:
+		generatorErr = fmt.Errorf("unknown Overworld generator type %q", kind)
 	}
 	if gen, ok := payload["generate_structures"].(int8); ok {
 		out.GenerateStructures = gen != 0
@@ -565,10 +576,7 @@ func readLevelGenerator(path string, out *LevelData) error {
 		out.GenerateStructures = true
 		out.HasGenerateStructures = true
 	}
-	if kind == "" {
-		return errors.New("missing Overworld generator type")
-	}
-	return nil
+	return generatorErr
 }
 
 func packListNBT(ids []string) nbt.List {

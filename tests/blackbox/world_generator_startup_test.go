@@ -23,7 +23,9 @@ import (
 func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 	jar := blackboxJar(t)
 	for _, target := range []string{"vanilla", "mc-go"} {
-		for _, damage := range []string{"missing", "truncated", "missing-overworld", "backup-with-missing-settings"} {
+		for _, damage := range []string{
+			"missing", "truncated", "missing-overworld", "unknown-overworld-generator", "flat-without-layers", "backup-with-missing-settings",
+		} {
 			t.Run(target+"/"+damage, func(t *testing.T) {
 				port, ok := freePort()
 				if !ok {
@@ -52,9 +54,19 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 					if err := os.WriteFile(path, []byte{0x1f, 0x8b, 0x08}, 0644); err != nil {
 						t.Fatal(err)
 					}
-				case "missing-overworld":
+				case "missing-overworld", "unknown-overworld-generator", "flat-without-layers":
 					root, options := readWorldGenerationOptions(t, path)
-					delete(options["dimensions"].(map[string]any), "minecraft:overworld")
+					dimensions := options["dimensions"].(map[string]any)
+					overworld := dimensions["minecraft:overworld"].(map[string]any)
+					generator := overworld["generator"].(map[string]any)
+					switch damage {
+					case "missing-overworld":
+						delete(dimensions, "minecraft:overworld")
+					case "unknown-overworld-generator":
+						generator["type"] = "minecraft:nonexistent_generator"
+					case "flat-without-layers":
+						delete(generator["settings"].(map[string]any), "layers")
+					}
 					var compressed bytes.Buffer
 					writer := gzip.NewWriter(&compressed)
 					if err := nbt.WriteNamed(writer, "", root); err != nil {
