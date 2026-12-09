@@ -141,11 +141,17 @@ func writeColdGlidePlayer(t *testing.T, dir, actor string, equipped bool) {
 	if equipped {
 		player["equipment"] = map[string]any{"chest": map[string]any{"id": "minecraft:elytra", "count": int32(1)}}
 	}
+	writeColdNativePlayer(t, dir, actor, player)
+}
+
+func writeColdNativePlayer(t *testing.T, dir, actor string, player map[string]any) {
+	t.Helper()
 	playerDir := filepath.Join(dir, "players", "data")
 	if err := os.MkdirAll(playerDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	save, err := os.Create(filepath.Join(playerDir, server.DashUUID(uuid)+".dat"))
+	name := server.DashUUID(server.OfflineUUID(actor)) + ".dat"
+	save, err := os.Create(filepath.Join(playerDir, name))
 	if err != nil {
 		t.Fatal(err)
 	}

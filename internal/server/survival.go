@@ -1289,6 +1289,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.terrainGraceFrames = 0
 	sess.dead = false
 	sess.deathTicks = 0
+	sess.hurtTicks = 0
 	sess.deathTrackingRetired = false
 	sess.health = newBodyHealth
 	sess.food = defaultFood
@@ -1597,11 +1598,17 @@ func (s *Server) hungerTickStep() {
 func (s *Server) playerFluidTickStep() {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dead || !sess.spawned.Load() {
+		if sess.state.Load() != StatePlay || !sess.spawned.Load() {
 			return true
 		}
 		d := sess.dimension()
 		if d == nil {
+			return true
+		}
+		if sess.hurtTicks > 0 {
+			sess.hurtTicks--
+		}
+		if sess.dead {
 			return true
 		}
 		x, y, z, _, _, onGround := sess.Pos()

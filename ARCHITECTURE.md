@@ -1815,6 +1815,10 @@ metadata. Live NBT reads and player saves use the active glide state as
 player ticks check the equipped glider.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
+The native save and live player NBT share the signed-short `HurtTime`
+countdown. A fresh hit starts the countdown at ten player frames. Cold
+admission restores the saved value, positive counts decrement on the
+living tick, and respawn clears the previous body's count.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.

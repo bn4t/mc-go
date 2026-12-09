@@ -110,7 +110,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"FallFlying":                    nbtBool(p.FallFlying),
 		"Fire":                          int16(p.Fire),
 		"Health":                        p.Health,
-		"HurtTime":                      int16(0),
+		"HurtTime":                      p.HurtTime,
 		"Invulnerable":                  int8(0),
 		"OnGround":                      nbtBool(p.OnGround),
 		"PortalCooldown":                p.PortalCooldown,
@@ -289,6 +289,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Health = playerDatFloat(root["Health"], 20)
 	if age, ok := nbtInt32(root["DeathTime"]); ok {
 		p.DeathTime = int16(age)
+	}
+	if ticks, ok := nbtInt32(root["HurtTime"]); ok {
+		p.HurtTime = int16(ticks)
 	}
 	p.Absorb = playerDatFloat(root["AbsorptionAmount"], 0)
 	p.Food = int32(nbtNumberOr(root["foodLevel"], 20))

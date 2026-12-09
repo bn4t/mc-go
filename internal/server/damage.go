@@ -252,6 +252,7 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 	sess.addCustomStat("damage_taken", int32(amount*10))
 	eid := sess.entityID.Load()
 	if !graced {
+		sess.hurtTicks = 10
 		s.broadcastDamageEvent(eid, damageInfo{
 			typeName: src.typeName,
 			cause:    src.cause,
