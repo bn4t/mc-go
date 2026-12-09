@@ -95,8 +95,8 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return *serr
 		}
 		m := s.storageRead(id)
-		if !nbtModify(m, steps, op, insertIdx, val) {
-			return dataWriteUnchanged()
+		if bad := modifyDataPath(m, args[3], steps, op, insertIdx, val); bad != nil {
+			return *bad
 		}
 		s.storageSet(id, m)
 		return dataWriteSuccess(modified)

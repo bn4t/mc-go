@@ -134,8 +134,9 @@ func (s *Server) runData(player string, args []string) reply {
 		if serr != nil {
 			return *serr
 		}
-		if !nbtModify(be, steps, op, insertIdx, val) {
-			return dataWriteUnchanged()
+		be = nbtDeepCopy(be).(map[string]any)
+		if bad := modifyDataPath(be, args[5], steps, op, insertIdx, val); bad != nil {
+			return *bad
 		}
 		apply()
 		return dataWriteSuccess(modified)
@@ -390,8 +391,7 @@ func nbtSequenceLength(value any) int {
 	}
 }
 
-// nbtSet replaces the value steps point at, or writes the final key.
-// Vanilla's set fails when the path's parents do not resolve.
+// nbtSet writes the final key or index once the path's parents resolve.
 func nbtSet(root any, steps []nbtPathStep, val any) bool {
 	if len(steps) == 0 {
 		return false
@@ -423,6 +423,65 @@ func nbtSet(root any, steps []nbtPathStep, val any) bool {
 	}
 	m[last.key] = val
 	return true
+}
+
+func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, value any) *reply {
+	switch op {
+	case "set", "append", "prepend", "insert":
+	case "merge":
+		if _, ok := value.(map[string]any); !ok {
+			return errp(dataWriteUnchanged())
+		}
+	default:
+		return errp(dataWriteUnchanged())
+	}
+	if end := prepareDataModifyPath(root, steps, op, value); end != 0 {
+		return errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
+	}
+	if !nbtModify(root, steps, op, idx, value) {
+		return errp(dataWriteUnchanged())
+	}
+	return nil
+}
+
+func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, value any) int {
+	if len(steps) == 0 {
+		return 0
+	}
+	// Native path resolution materializes named parents before editing the
+	// terminal node. Existing command storage exposes those parents even
+	// if a later path step cannot resolve or produces no changed values.
+	var parent any = root
+	for i, step := range steps[:len(steps)-1] {
+		child, found := nbtGet(parent, []nbtPathStep{step})
+		if !found {
+			compound, ok := parent.(map[string]any)
+			if step.isIndex || !ok {
+				return step.end
+			}
+			child = map[string]any{}
+			if steps[i+1].isIndex {
+				child = nbt.List{}
+			}
+			compound[step.key] = child
+		}
+		parent = child
+	}
+	last := steps[len(steps)-1]
+	compound, ok := parent.(map[string]any)
+	if last.isIndex || !ok {
+		return 0
+	}
+	if _, exists := compound[last.key]; exists {
+		return 0
+	}
+	switch op {
+	case "merge":
+		compound[last.key] = map[string]any{}
+	case "append", "prepend", "insert":
+		compound[last.key] = nbt.List{Elem: snbtListTagOf(value)}
+	}
+	return 0
 }
 
 // nbtRemove drops the value steps point at; false when it never
@@ -522,6 +581,9 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 			switch l := target.(type) {
 			case nbt.List:
 				items, elem = l.Items, l.Elem
+				if len(items) == 0 {
+					elem = snbtListTagOf(val)
+				}
 			case []any:
 				items = l
 			default:

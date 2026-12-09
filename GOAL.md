@@ -867,6 +867,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       native position identity and command results on RCON.
       `TestDedicatedDataModifyResultsParity` checks equal values and stored
       results for the supported single-target modify operations.
+      `TestDedicatedDataModifyPathCreationParity` checks named parents,
+      created lists and the live storage left after an unresolved index.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32929,4 +32931,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 rejected equal-value sets and unchanged compound merges. It returned one for a changed set, a compound merge with several changed keys and each list insertion operation. Equal numeric values with different NBT types counted as a change.
 - **Implemented** Modify commands detect an unchanged set or merge before applying the target update. Supported single-target writes share the same native result and error replies as direct merges. Creation of intermediate compounds and multivalue write paths remain open.
 - **Pinned** `TestDedicatedDataModifyResultsParity` checks block, entity and storage writes, unchanged replies, type changes and exact scoreboard results. `TestDataCommandParity` compares a repeated block-data set on the Play wire.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — create named parents for data modify paths (2026-12-09)
+
+- **Measured** Java 26.2 created missing compounds and lists before editing command storage. An empty merge could report no change while leaving its new parents visible in existing storage. An unresolved child index reported the failing path prefix and kept the prepared empty list.
+- **Implemented** Modify prepares named compounds and lists before applying the final write. Block and entity paths resolve against detached save snapshots.
+- **Pinned** `TestDedicatedDataModifyPathCreationParity` checks nested compounds inside and outside lists, all three insertion actions, no-change feedback and partial path preparation in storage.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

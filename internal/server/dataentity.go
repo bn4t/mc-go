@@ -133,8 +133,11 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		if serr != nil {
 			return *serr
 		}
-		if !nbtModify(save.m, steps, op, insertIdx, val) {
-			return dataWriteUnchanged()
+		// Materializing path parents must stay in the save snapshot until
+		// the command applies it. Some entity extras hold nested live tags.
+		save.m = nbtDeepCopy(save.m).(map[string]any)
+		if bad := modifyDataPath(save.m, args[3], steps, op, insertIdx, val); bad != nil {
+			return *bad
 		}
 		s.applyDataEntity(tgt, save)
 		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))

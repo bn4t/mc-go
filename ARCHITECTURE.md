@@ -63,6 +63,10 @@ and returns zero to `execute store`.
 Single-target `/data modify` writes also report zero for equal values and
 one for a successful set, merge or list insertion. Comparisons preserve
 NBT tag types and list order.
+Modify creates missing named parents before resolving the final target.
+Existing command storage exposes those parents even when a later indexed
+step fails. Block and entity edits apply their save snapshots only on
+success.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
