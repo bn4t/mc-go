@@ -211,13 +211,6 @@ func (s *Server) travelNetherPortal(sess *Session, feet world.Pos) {
 	default:
 		return // portals bridge overworld and nether only
 	}
-	if cur.name == dimOverworld {
-		// Leaving for the nether latches the overworld entry point —
-		// nether_travel's distance is measured against it.
-		sess.portalEntryX = float64(feet.X)
-		sess.portalEntryZ = float64(feet.Z)
-		sess.portalEntrySet = true
-	}
 	x, y, z, yaw, pitch, _ := sess.Pos()
 	ax, ay, az, turn, ok := s.portalExit(cur, dst, feet, x, y, z, sess.sneaking)
 	if !ok {
@@ -228,12 +221,6 @@ func (s *Server) travelNetherPortal(sess *Session, feet world.Pos) {
 	// player passenger).
 	sess.portalCooldownTicks = playerPortalCooldown
 	s.changeDimensionFacing(sess, dst, ax, ay, az, yaw+turn, pitch, true, turn)
-	if cur.name == dimNether && sess.portalEntrySet {
-		dx := ax - sess.portalEntryX
-		dz := az - sess.portalEntryZ
-		s.fireNetherTravel(sess, dx*dx+dz*dz)
-		sess.portalEntrySet = false
-	}
 }
 
 // runExecuteTeleport implements "tp/teleport [@s|<player>] x y z"

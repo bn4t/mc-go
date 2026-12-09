@@ -364,6 +364,13 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		s.teleportWithin(sess, x, y, z)
 		return
 	}
+	entry := sess.netherEntry
+	if old.name == dimOverworld && dst.name == dimNether {
+		sx, sy, sz, _, _, _ := sess.Pos()
+		sess.netherEntry = &[3]float64{sx, sy, sz}
+	} else if dst.name != dimNether {
+		sess.netherEntry = nil
+	}
 	// Travel keeps attributes, metadata and the active player cooldown.
 	// Portal callers set that cooldown before starting the transfer.
 	sess.changingDimension = true
@@ -382,6 +389,10 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	})
 	if windowErr == nil && groundedArrival {
 		sess.scheduleTeleportTravelMotion(x, y, z)
+	}
+	if old.name == dimNether && dst.name == dimOverworld && entry != nil {
+		dx, dz := x-entry[0], z-entry[2]
+		s.fireNetherTravel(sess, dx*dx+dz*dz)
 	}
 }
 

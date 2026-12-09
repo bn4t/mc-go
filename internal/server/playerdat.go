@@ -156,6 +156,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if loc := p.LastDeath.saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
+	if p.NetherEntry != nil {
+		m["entered_nether_pos"] = playerNetherEntryNBT(*p.NetherEntry)
+	}
 	if len(p.SleepingPos) == 3 {
 		m["sleeping_pos"] = p.SleepingPos
 	}
@@ -238,6 +241,10 @@ func playerDatCompound(p playerPersist) map[string]any {
 	return m
 }
 
+func playerNetherEntryNBT(pos [3]float64) nbt.List {
+	return nbt.List{Elem: nbt.TagDouble, Items: []any{pos[0], pos[1], pos[2]}}
+}
+
 // playerAbilitiesNBT encodes the abilities shared by the player file and /data.
 func playerAbilitiesNBT(mode int32, flying bool, flySpeed, walkSpeed float32) map[string]any {
 	creative := mode == GameModeCreative
@@ -285,6 +292,11 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Respawn = playerRespawnFromNBT(root["respawn"])
 	p.RootVehicle, _ = root["RootVehicle"].(map[string]any)
 	p.LastDeath = playerDeathLocationFromNBT(root["LastDeathLocation"])
+	if list, ok := root["entered_nether_pos"].(nbt.List); ok && len(list.Items) == 3 {
+		if pos, ok := nbtVec3(list); ok && !badFloat(pos[0]) && !badFloat(pos[1]) && !badFloat(pos[2]) {
+			p.NetherEntry = &pos
+		}
+	}
 	p.Dim, _ = root["Dimension"].(string)
 	p.Health = playerDatFloat(root["Health"], 20)
 	if age, ok := nbtInt32(root["DeathTime"]); ok {

@@ -46,6 +46,7 @@ type playerPersist struct {
 	Respawn       playerRespawnPoint  `json:"respawn,omitzero"`
 	LastDeath     playerDeathLocation `json:"last_death_location,omitzero"`
 	Motion        [3]float64          `json:"motion,omitzero"`
+	NetherEntry   *[3]float64         `json:"nether_entry,omitempty"`
 	RootVehicle   map[string]any      `json:"-"`
 	// The fields below back the vanilla-format player file
 	// (players/data/<uuid>.dat); the JSON store carries them too.
@@ -196,6 +197,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Absorb = sess.absorb
 	p.FallDistance = sess.fallDistance
 	p.PortalCooldown = int32(sess.portalCooldownTicks)
+	p.NetherEntry = sess.netherEntry
 	p.WardenWarning = sess.wardenWarning
 	p.SeenCredits = sess.seenCredits
 	p.SleepTimer = sess.sleepTicks.Load()
@@ -527,6 +529,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.absorb = p.Absorb
 	sess.fallDistance = p.FallDistance
 	sess.portalCooldownTicks = int(p.PortalCooldown)
+	sess.netherEntry = p.NetherEntry
 	sess.wardenWarning = p.WardenWarning
 	sess.flying = p.Flying
 	sess.fallFlying = p.FallFlying

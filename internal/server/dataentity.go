@@ -2331,6 +2331,9 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	if loc := sess.lastDeathLocation().saveNBT(); loc != nil {
 		m["LastDeathLocation"] = loc
 	}
+	if sess.netherEntry != nil {
+		m["entered_nether_pos"] = playerNetherEntryNBT(*sess.netherEntry)
+	}
 	m["FallFlying"] = nbtBool(sess.fallFlying)
 	m["Score"] = sess.personalScore
 	m["SleepTimer"] = int16(sess.sleepTicks.Load())

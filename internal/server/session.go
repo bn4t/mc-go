@@ -326,11 +326,9 @@ type Session struct {
 	// on removal.
 	levitationStart     []float64
 	levitationStartTick int64
-	// portalEntryX/Z is where the player left the overworld for the
-	// nether; nether_travel measures the return against it.
-	portalEntryX   float64
-	portalEntryZ   float64
-	portalEntrySet bool
+	// netherEntry is the last Overworld position before entering the Nether.
+	// Each transition replaces the pointer so save snapshots can retain it.
+	netherEntry *[3]float64
 	// invulnTicks is the damage grace vanilla grants after a hit: twenty
 	// ticks counted down on the player tick, during which only damage
 	// exceeding lastHurt lands, and only for the excess.

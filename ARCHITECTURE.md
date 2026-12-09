@@ -1846,6 +1846,12 @@ and forced flag independently of the player's current position. Native saves
 and the live player save view share its NBT encoding, and compact JSON carries
 the same values. Unset records are omitted from both formats.
 
+The native `entered_nether_pos` field stores three doubles. Portal and command
+transfers from the Overworld to the Nether record the precise departure
+position. A Nether-to-Overworld transfer uses the saved horizontal distance for
+the Nether travel criterion, and leaving the Nether for another dimension
+clears the record. Same-dimension teleports retain it.
+
 The latest death location carries the dimension and containing block at the
 time of death. Native player files and the live save view use the optional
 `LastDeathLocation` compound. Compact JSON preserves the same record, and the

@@ -1231,8 +1231,8 @@ func parseTravelCond(cname string, conds any) travelCond {
 }
 
 // fireNetherTravel evaluates nether_travel criteria on the return leg:
-// distSq is the horizontal distance squared between the overworld
-// portal used to leave and the one the player reappeared at.
+// distSq is the horizontal distance squared between departure from and
+// arrival back in the Overworld.
 func (s *Server) fireNetherTravel(sess *Session, distSq float64) {
 	for _, meta := range s.gameAdvTable() {
 		for _, tc := range meta.travel {
