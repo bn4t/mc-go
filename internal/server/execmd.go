@@ -316,8 +316,8 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		}
 		return 2, cond, count, counted, nil
 	case "items":
-		c, cd, e := s.executeIfItems(ctx, player, args, tokBase)
-		return c, cd, 0, false, e
+		c, n, e := s.executeIfItems(ctx, player, args, tokBase)
+		return c, n > 0, n, n > 0, e
 	case "data":
 		c, cd, e := s.executeIfData(ctx, player, args, tokBase)
 		return c, cd, 0, false, e
@@ -477,14 +477,12 @@ func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
 }
 
 // executeIfItems evaluates `if items block <x> <y> <z> <slots> <pred>`
-// and `if items entity <sel> <slots> <pred>`. Vanilla counts the
-// matching (entity, slot) pairs over the whole slot range and reads the
-// condition true when the count is nonzero, so a wildcard slots spec
-// like weapon.* passes if either hand matches.
-func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, tokBase int) (consumed int, cond bool, err *reply) {
+// and `if items entity <sel> <slots> <pred>`. The result is the sum of
+// the matching stack sizes over the selected slots and entities.
+func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, tokBase int) (consumed, count int, err *reply) {
 	if len(args) < 2 {
 		r := textReply("Usage: /execute if items <block|entity> ...")
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	var stacks []ItemStack
 	var next int
@@ -493,16 +491,16 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 	case "block":
 		if len(args) < 7 {
 			r := textReply("Usage: /execute if items block <x> <y> <z> <slots> <item>")
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
-			return 0, false, cerr
+			return 0, 0, cerr
 		}
 		slots, ok := expandSlotRange(args[5])
 		if !ok {
 			r := errTokenEnd("slot.unknown", tokBase+5, args[5])
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		d := ctx.dim
 		if ctx.alive {
@@ -519,12 +517,12 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 	case "entity":
 		if len(args) < 5 {
 			r := textReply("Usage: /execute if items entity <sel> <slots> <item>")
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		slots, ok := expandSlotRange(args[3])
 		if !ok {
 			r := errTokenEnd("slot.unknown", tokBase+3, args[3])
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		if ctx.alive {
 			if len(args[2]) > 0 && args[2][0] != '@' {
@@ -541,7 +539,7 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 			} else {
 				cands, serr := s.selectDataEntities(sess, args[2], tokBase+2, false, ctx.dim)
 				if serr != nil {
-					return 0, false, serr
+					return 0, 0, serr
 				}
 				for _, c := range cands {
 					if c.sess == nil {
@@ -566,21 +564,20 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 		next = 4
 	default:
 		r := textReply("Usage: /execute if items <block|entity> ...")
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	pred, perr := parseItemPredicate(args[next], tokBase+next)
 	if perr != nil {
-		return 0, false, perr
+		return 0, 0, perr
 	}
 	if ctx.alive {
 		for _, st := range stacks {
 			if itemPredicateMatch(pred, st) {
-				cond = true
-				break
+				count += int(st.Count)
 			}
 		}
 	}
-	return next + 1, cond, nil
+	return next + 1, count, nil
 }
 
 // expandSlotRange turns a SlotsArgument token into global slot indices:

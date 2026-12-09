@@ -46,6 +46,9 @@ against the same registry and tag members sent during Configuration. The
 predicate reads the source dimension at the requested loaded position.
 Block-position conditions and `execute store ... block` use the exact source
 position and floor it after applying fractional relative offsets.
+`execute if items` sums matching stack sizes across selected slots and
+entities. Terminal conditions report the count and expose the result to
+`execute store`.
 `/locate biome` uses that same registry and tag membership for searches from
 the effective command source. Tag results include the biome found.
 `/fillbiome` resolves its destination in the world biome registry and its
