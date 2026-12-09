@@ -762,6 +762,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       region-file-compression)
       `TestRCONBroadcastToOpsPropertyParity` checks RCON replies, broadcast
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
+      `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
+      across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
       `TestDedicatedConsoleSpawnParity` checks the effective console origin,
@@ -32113,3 +32115,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** routing a failed slot-index read through the existing Play body decoder. The whole-packet rejection can run before component validation and the Creative game mode gate.
 - **Pinned** the exact decoder detail and closed connection with the two short index cases. All 11 framing cases passed twice on each endpoint, including the complete-stack and trailing-byte controls.
 - The fixture-only baseline, candidate and replay instructions are under `/workspace/mcgo-merge-master.2sgGgR/creative-slot-index.443IxT`.
+
+## Slice — cache UDP Full Query replies across clients (2026-12-09)
+
+- **Measured** Java 26.2 returned the same Full reply body to a second UDP client about three seconds after the first reply. The Basic count had already dropped to zero after the player left. Each reply carried the corresponding challenge identifier. A request about 5.5 seconds after the first reply returned the empty roster. The unchanged `d9549234` server returned the empty roster on the three-second request. Temurin 25.0.5 `javap` confirmed the 5,000 ms interval in `QueryThreadGs4.buildRuleResponse`.
+- **Implemented** The UDP listener caches the serialized Full reply for five seconds from its construction. It replaces the identifier for each challenge without extending the expiration. Basic replies read the current committed roster.
+- **Pinned** `TestQueryFullCacheParity` passed on both endpoints. It checks the initial named roster, retirement through a Basic reply, byte-for-byte cached body reuse on a different socket, exact challenge identifiers and refresh on the original deadline. The fixture-only baseline failed on mc-go at the cache hit.
+- The source was wire observation and constant inspection of the official Java 26.2 server. Go 1.27.3 ran the differential fixture. The extracted runtime SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.

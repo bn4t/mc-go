@@ -18,6 +18,8 @@ import (
 //     which vanilla caches and rewrites idents on for five seconds
 //   - anything else is silently dropped
 
+const queryFullStatTTL = 5 * time.Second
+
 type queryChallenge struct {
 	ident  [4]byte
 	token  int32
@@ -51,6 +53,10 @@ type queryListener struct {
 	conn       net.PacketConn
 	mu         sync.Mutex
 	challenges map[string]*queryChallenge
+
+	// The UDP receive loop owns the cached datagram, including its header.
+	fullStat      []byte
+	fullStatUntil time.Time
 }
 
 func (q *queryListener) serve() {
@@ -102,7 +108,13 @@ func (q *queryListener) handle(pkt []byte, addr net.Addr) {
 		}
 		var out []byte
 		if len(pkt) == 15 {
-			out = q.srv.queryFullStat(ch.ident[:])
+			now := time.Now()
+			if !now.Before(q.fullStatUntil) {
+				q.fullStat = q.srv.queryFullStat()
+				q.fullStatUntil = now.Add(queryFullStatTTL)
+			}
+			copy(q.fullStat[1:5], ch.ident[:])
+			out = q.fullStat
 		} else {
 			out = q.srv.queryBasicStat(ch.ident[:])
 		}
@@ -146,10 +158,9 @@ func (s *Server) queryBasicStat(ident []byte) []byte {
 	return qstr(b, s.queryHostIP())
 }
 
-func (s *Server) queryFullStat(ident []byte) []byte {
+func (s *Server) queryFullStat() []byte {
 	names := s.queryPlayerNames()
-	b := []byte{0}
-	b = append(b, ident...)
+	b := make([]byte, 5) // response type and per-challenge identifier
 	b = qstr(b, "splitnum")
 	b = append(b, 128, 0)
 	for _, kv := range [][2]string{

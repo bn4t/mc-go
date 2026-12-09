@@ -1916,7 +1916,9 @@ unexpected phase. Extra bytes report the packet decode failure.
 While a requested acknowledgment is pending, extra bytes use the same
 decode diagnostic in a Configuration Disconnect and close the connection.
 UDP Query reads an immutable list of committed Java players in
-admission order. Basic and Full count that list, and Full emits the names.
+admission order. Basic counts the current list. Full counts and emits
+the names from a reply cached for five seconds across query clients.
+Each Full reply carries the requesting client's challenge identifier.
 Basic encodes the TCP port as a little-endian short. Full uses a decimal
 string for the port.
 The sample takes a uniformly selected contiguous window of up to 12

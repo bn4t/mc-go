@@ -263,3 +263,94 @@ func TestQueryParity(t *testing.T) {
 		}
 	})
 }
+
+func TestQueryFullCacheParity(t *testing.T) {
+	vQPort, mQPort := freeQueryPort(t), freeQueryPort(t)
+	for mQPort == vQPort {
+		mQPort = freeQueryPort(t)
+	}
+	queryAddr := func(port int) string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) }
+	targets := requireBlackboxCfg(t, map[string]string{
+		"enable-query": "true", "query.port": strconv.Itoa(vQPort),
+		"view-distance": "2", "simulation-distance": "2", "max-players": "3",
+	}, func(s *server.Server) {
+		s.EnableQuery, s.QueryAddr = true, queryAddr(mQPort)
+		s.ViewDistance, s.SimulationDistance, s.MaxPlayers = 2, 2, 3
+	})
+	defer targets.cleanup()
+
+	for _, endpoint := range []struct {
+		name, play string
+		queryPort  int
+	}{
+		{"vanilla", targets.vanilla, vQPort},
+		{"mc-go", targets.mcgo, mQPort},
+	} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			const name = "QueryCachePlayer"
+			const firstID, secondID = 0x51434131, 0x51434132
+			peer := openStatusPlayer(t, endpoint.play, name)
+			port := queryTCPPort(t, endpoint.play)
+			first := openQuery(t, queryAddr(endpoint.queryPort))
+			defer first.Close()
+			second := openQuery(t, queryAddr(endpoint.queryPort))
+			defer second.Close()
+			firstToken, _ := requestQueryChallenge(t, first, firstID)
+			secondToken, _ := requestQueryChallenge(t, second, secondID)
+			basic := func() int {
+				p := queryReply(t, second, queryStatPkt(0x99, secondToken, false), 0, secondID)
+				stats := decodeBasicQuery(t, p[5:])
+				if stats.max != 3 || stats.port != port {
+					t.Fatalf("Basic Query fields %+v, want maximum 3 and TCP port %d", stats, port)
+				}
+				return stats.online
+			}
+			if got := basic(); got != 1 {
+				t.Fatalf("initial Basic Query count %d, want 1", got)
+			}
+			firstSent := time.Now()
+			initial := queryReply(t, first, queryStatPkt(0x99, firstToken, true), 0, firstID)
+			firstReceived := time.Now()
+			before := decodeFullQuery(t, initial[5:])
+			if before.online != 1 || before.max != 3 || before.port != port || len(before.names) != 1 || before.names[0] != name {
+				t.Fatalf("initial Full Query fields %+v, want one %s, maximum 3 and TCP port %d", before, name, port)
+			}
+			if err := peer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for count := basic(); count != 0; count = basic() {
+				if time.Since(firstSent) > 3*time.Second {
+					t.Fatalf("Basic Query still reports %d after player closed", count)
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+			t.Logf("Basic Query witnessed retirement after %s", time.Since(firstSent))
+
+			// Read well inside the window, close enough to its end to detect
+			// a cache that incorrectly extends the deadline on each hit.
+			time.Sleep(time.Until(firstReceived.Add(3 * time.Second)))
+			hitSent := time.Now()
+			cached := queryReply(t, second, queryStatPkt(0x99, secondToken, true), 0, secondID)
+			hitAge := time.Since(firstSent)
+			if hitAge >= 5*time.Second {
+				t.Fatalf("cached response missed the five-second fixture window at %s", hitAge)
+			}
+			cachedStats := decodeFullQuery(t, cached[5:])
+			t.Logf("Full Query at %s before refresh: %+v", hitAge, cachedStats)
+			if !bytes.Equal(initial[5:], cached[5:]) {
+				t.Errorf("Full Query changed the cached body after retirement: initial %+v, got %+v", before, cachedStats)
+			}
+
+			time.Sleep(time.Until(firstReceived.Add(5500 * time.Millisecond)))
+			refreshed := queryReply(t, first, queryStatPkt(0x99, firstToken, true), 0, firstID)
+			if time.Since(hitSent) >= 5*time.Second {
+				t.Fatal("refresh response arrived too late to rule out a sliding expiration")
+			}
+			after := decodeFullQuery(t, refreshed[5:])
+			t.Logf("Full Query at %s after refresh: %+v", time.Since(firstSent), after)
+			if after.online != 0 || after.max != 3 || after.port != port || len(after.names) != 0 {
+				t.Fatalf("Full Query did not refresh the empty roster: %+v", after)
+			}
+		})
+	}
+}
