@@ -153,24 +153,7 @@ func (s *Server) handleConfig(sess *Session) {
 		return
 	}
 	p, err := sess.readConfigurationUntil(sess.ids().ConfigKnownPacks, &keepAlive)
-	if err != nil {
-		return
-	}
-	selected, err := parseKnownPacks(p.Data)
-	if err != nil {
-		reason := "Invalid Known Packs reply"
-		if sess.ver.Protocol == ProtocolVersion {
-			extra, _ := err.(knownPacksTrailingBytes)
-			reason = "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
-				"select_known_packs", "ServerboundSelectKnownPacks", int(extra))
-		}
-		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
-		return
-	}
-	if err := s.sendRegistries(sess, selected); err != nil {
-		return
-	}
-	if err := s.sendUpdateTags(sess); err != nil {
+	if err != nil || sess.replyKnownPacks(p.Data) != nil {
 		return
 	}
 	if s.codeOfConduct != nil && !s.codeOfConduct.configure(sess, &keepAlive) {
@@ -192,6 +175,24 @@ func (s *Server) handleConfig(sess *Session) {
 		return
 	}
 	s.handlePlay(sess)
+}
+
+func (sess *Session) replyKnownPacks(payload []byte) error {
+	selected, err := parseKnownPacks(payload)
+	if err != nil {
+		reason := "Invalid Known Packs reply"
+		if sess.ver.Protocol == ProtocolVersion {
+			extra, _ := err.(knownPacksTrailingBytes)
+			reason = "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
+				"select_known_packs", "ServerboundSelectKnownPacks", int(extra))
+		}
+		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
+		return net.ErrClosed
+	}
+	if err := sess.server.sendRegistries(sess, selected); err != nil {
+		return err
+	}
+	return sess.server.sendUpdateTags(sess)
 }
 
 func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration) bool {
@@ -294,6 +295,13 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 			case sess.ids().ConfigAcceptCodeOfConduct, sess.ids().ConfigKnownPacks:
 				if want == sess.ids().ConfigFinishAck {
 					return protocol.Packet{}, net.ErrClosed
+				}
+				if p.ID == sess.ids().ConfigKnownPacks &&
+					(want == sess.ids().ConfigAcceptConduct || want == sess.ids().ConfigResourcePack) {
+					if err := sess.replyKnownPacks(p.Data); err != nil {
+						return protocol.Packet{}, err
+					}
+					continue
 				}
 				if p.ID == sess.ids().ConfigAcceptCodeOfConduct {
 					var task string

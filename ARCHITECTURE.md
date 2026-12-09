@@ -693,6 +693,10 @@ the complete default stream and selected item tags and beacon payments.
 The initial protocol 776 Known Packs reply accepts up to 64 entries. A codec
 failure or trailing bytes sends the corresponding translated Configuration
 Disconnect with the native decoder detail before Registry Data is queued.
+A valid repeat during the Code of Conduct or resource-pack task resends
+registries and tags while the active task stays pending. Malformed repeats
+receive the same decoder detail. Either form closes the connection directly
+after Finish.
 
 Protocol 776 Pong replies carry four bytes. Before Finish Configuration and
 in Play, an invalid body receives the native decoder detail for that state.

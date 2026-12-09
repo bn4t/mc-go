@@ -98,6 +98,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestKnownPacksReplyBoundsParity` checks the Known Packs list limit
       through Join Game and the exact Configuration Disconnect details for
       excess entries, overlong versions and trailing data.
+      `TestRepeatedKnownPacksReplyParity` checks registry replay, task progress,
+      malformed replies and closure after Finish.
       `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
       decoding, unexpected task replies and direct closure after Finish.
       `TestCustomPayloadAndPongParity` checks Pong's decoder details before
@@ -32805,4 +32807,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 fell back to the configured Overworld pose after the removal of a non-forced Nether anchor. The missing-spawn event arrived on both exits. First credits cleared the saved respawn record, while a repeat portal exit preserved it. The Nether region saved air at the anchor position. Unchanged `6f839a90` arrived at the old Nether coordinates in both cases.
 - **Implemented** A non-forced Nether point without its anchor uses the existing missing-spawn path on End return.
 - **Pinned** The removed-anchor variant of `TestNetherAnchorEndReturnParity` verifies packet order, pose, absence of anchor sounds, live and typed saved player records, and the persisted Nether block. Charged and depleted anchors remain controls.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — replay registries on repeated Known Packs replies (2026-12-09)
+
+- **Measured** Java 26.2 answered a repeated empty Known Packs list during the conduct or resource-pack task with 29 inline Registry Data packets and Update Tags. The current task still needed its ordinary reply before Finish and Join. Trailing bytes produced the usual decoder error, and either form closed the connection directly after Finish.
+- **Implemented** Initial and repeated replies share registry encoding, tag encoding and decoder diagnostics. A repeated reply leaves the active task waiting.
+- **Pinned** `TestRepeatedKnownPacksReplyParity` exercises both tasks, exact replay shape, decoder errors, admission after valid repeats and closure after Finish.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
