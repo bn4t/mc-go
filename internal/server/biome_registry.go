@@ -20,6 +20,9 @@ import (
 const biomeRegistryKey = "minecraft:worldgen/biome"
 const biomeTagPath = "tags/worldgen/biome/"
 
+// ErrUnboundBiomeTagEntries reports required biome entries missing from the registry.
+var ErrUnboundBiomeTagEntries = errors.New("unbound values in registry " + biomeRegistryKey)
+
 func (s *Server) loadBiomeRegistry() error {
 	s.biomeProfile = nil
 	resources := make(map[string][]byte)
@@ -50,6 +53,18 @@ func (s *Server) loadBiomeRegistry() error {
 		}
 		config.bindCanonical(base.config)
 	}
+	ids := config.entries[biomeRegistryKey]
+	missing := make(map[string]struct{})
+	for _, tag := range packTags {
+		for _, entry := range tag.entries {
+			if _, exists := ids[entry.id]; !exists && entry.required && !entry.tag {
+				missing[entry.id] = struct{}{}
+			}
+		}
+	}
+	if len(missing) != 0 {
+		return fmt.Errorf("%w: [%s]", ErrUnboundBiomeTagEntries, strings.Join(slices.Sorted(maps.Keys(missing)), ", "))
+	}
 	group, err := readCapturedRegistryTags(config.tags, biomeRegistryKey, base.config.names[biomeRegistryKey])
 	if err != nil {
 		return err
@@ -65,7 +80,7 @@ func (s *Server) loadBiomeRegistry() error {
 			}
 		}
 	}
-	config.tags, _ = overlayCapturedRegistryTags(config.tags, biomeRegistryKey, group, config.entries[biomeRegistryKey], packTags)
+	config.tags, _ = overlayCapturedRegistryTags(config.tags, biomeRegistryKey, group, ids, packTags)
 	profile.config = &config
 	s.biomeProfile = &profile
 	return nil

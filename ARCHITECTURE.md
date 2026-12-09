@@ -79,6 +79,10 @@ biome registry in resource-path order. Configuration sends custom payloads
 even with the core pack selected. Biome tags and chunk palettes use the IDs
 from that same registry. Datapack biome tags merge in pack order and resolve
 against the bundled tag definitions, including nested built-in references.
+Dedicated startup refuses a tag with an unbound required biome entry after
+pack merging. It reports the IDs and exits before opening listeners or saving
+the world. An optional entry can be absent, and replacement can remove an
+earlier requirement.
 Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.

@@ -788,6 +788,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Configuration registry data, layered biome tags and opening chunk
       palettes. `TestBiomeTagsWithoutBiomeDefinitionsParity` checks a pack
       that adds tags to the built-in registry alone.
+      `TestDedicatedRequiredBiomeTagStartupParity` checks startup refusal and
+      optional and replaced entries.
       `TestDedicatedFlatWorldOptionsSaveParity` checks feature and lake flags,
       and absent, empty, listed and tag-based flat structure overrides.
       `TestDedicatedSavedFolderPackSelectionParity` checks saved folder-pack
@@ -32448,3 +32450,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Enabled pack sources supply biome tag definitions during startup, including when they supply no biome definitions. The server resolves the merged definitions against the bundled dependency graph and encodes them with the same IDs as the Configuration biome registry. Startup behavior for missing required biome entries and 775 projection remain open.
 - **Pinned** `TestDedicatedCustomBiomeRegistryParity` compares the full biome tag group against vanilla with folder and ZIP packs in both priority orders. It checks additive and replacement definitions, reference handling, deduplication, and a built-in dependent tag. `TestBiomeTagsWithoutBiomeDefinitionsParity` checks that a tag-only ZIP is reflected in Configuration.
 - The sources were official Java 26.2 Configuration and startup observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — refuse unbound required biome tag entries at startup (2026-12-09)
+
+- **Measured** Java 26.2 refused to open the listener when a merged biome tag required an unknown biome. Its launcher returned zero and reported the unbound ID. It started and sent the remaining tag members when the missing entry was optional or a higher-priority ZIP replaced the tag. Unchanged `e3312be6` opened the listener and omitted the tag with the missing required biome.
+- **Implemented** Startup checks required biome entries against the completed registry after pack merging. The dedicated executable reports the unbound IDs and returns before opening listeners, matching the measured launcher exit behavior.
+- **Pinned** `TestDedicatedRequiredBiomeTagStartupParity` checks the absent listener, diagnostic, process exit status, and exact world files for the refusal. Its optional and replacement controls check Configuration tag members after successful startup.
+- The sources were official Java 26.2 startup, Configuration and filesystem observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

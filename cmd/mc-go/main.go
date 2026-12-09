@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"log"
 	"net"
@@ -108,6 +109,10 @@ func main() {
 		defer worldLock.Close()
 	}
 	if err := s.LoadDedicatedWorld(); err != nil {
+		if errors.Is(err, server.ErrUnboundBiomeTagEntries) {
+			log.Printf("Failed to load datapacks: %v", err)
+			return
+		}
 		log.Fatalf("load world %q: %v", *worldPath, err)
 	}
 	if err := s.LoadServerData(); err != nil {

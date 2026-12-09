@@ -89,28 +89,17 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 					}
 					writeWorldGenerationOptions(t, path, root)
 				}
-				before := generatorStartupWorldFiles(t, worldDir)
+				before := startupWorldFiles(t, worldDir)
 				if damage == "backup-with-missing-settings" {
 					backup := filepath.Join(worldDir, "level.dat_old")
 					before[filepath.Join(worldDir, "level.dat")] = before[backup]
 					delete(before, backup)
 				}
 				writeVanillaServerDir(t, dir, port, map[string]string{"server-ip": "127.0.0.1"}, nil)
-				command := []string{"java", "-jar", jar, "--nogui"}
-				if target == "mc-go" {
-					binary := os.Getenv("MCGO_DEDICATED_CONSOLE_BINARY")
-					if binary == "" {
-						t.Skip("set MCGO_DEDICATED_CONSOLE_BINARY to a built mc-go executable")
-					}
-					path, err := filepath.Abs(binary)
-					if err != nil {
-						t.Fatal(err)
-					}
-					command = []string{path, "-server-dir", dir, "-save-interval", "0"}
-				}
+				command := dedicatedStartupCommand(t, target, jar, dir)
 				addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-				checkGeneratorStartupRejection(t, dir, addr, command)
-				got := generatorStartupWorldFiles(t, worldDir)
+				checkStartupRejection(t, dir, addr, command, "Overworld settings missing")
+				got := startupWorldFiles(t, worldDir)
 				for path, data := range before {
 					if actual, ok := got[path]; !ok || !bytes.Equal(actual, data) {
 						t.Errorf("wrong file after startup rejection: %s", path)
@@ -126,7 +115,23 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 	}
 }
 
-func generatorStartupWorldFiles(t *testing.T, dir string) map[string][]byte {
+func dedicatedStartupCommand(t *testing.T, target, jar, dir string) []string {
+	t.Helper()
+	if target == "vanilla" {
+		return []string{"java", "-jar", jar, "--nogui"}
+	}
+	binary := os.Getenv("MCGO_DEDICATED_CONSOLE_BINARY")
+	if binary == "" {
+		t.Skip("set MCGO_DEDICATED_CONSOLE_BINARY to a built mc-go executable")
+	}
+	path, err := filepath.Abs(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{path, "-server-dir", dir, "-save-interval", "0"}
+}
+
+func startupWorldFiles(t *testing.T, dir string) map[string][]byte {
 	t.Helper()
 	files := map[string][]byte{}
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
@@ -145,7 +150,7 @@ func generatorStartupWorldFiles(t *testing.T, dir string) map[string][]byte {
 	return files
 }
 
-func checkGeneratorStartupRejection(t *testing.T, dir, addr string, command []string) {
+func checkStartupRejection(t *testing.T, dir, addr string, command []string, diagnostics ...string) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
@@ -166,15 +171,20 @@ func checkGeneratorStartupRejection(t *testing.T, dir, addr string, command []st
 	for {
 		select {
 		case <-done:
-			if ctx.Err() != nil || !strings.Contains(string(out), "Overworld settings missing") {
-				t.Fatalf("expected unavailable Overworld generator, process error %v:\n%s", err, tail(out, 4000))
+			if ctx.Err() != nil {
+				t.Fatalf("startup rejection timed out, process error %v:\n%s", err, tail(out, 4000))
 			}
-			t.Logf("startup exited with %v after reporting unavailable Overworld settings", err)
-			return
+			for _, want := range diagnostics {
+				if !strings.Contains(strings.ToLower(string(out)), strings.ToLower(want)) {
+					t.Fatalf("expected startup diagnostic %q, process error %v:\n%s", want, err, tail(out, 4000))
+				}
+			}
+			t.Logf("startup exited with %v after reporting %s", err, strings.Join(diagnostics, ", "))
+			return err
 		case <-ticker.C:
 			if probeStatus(addr) {
-				t.Error("server answered Status with unavailable saved Overworld settings")
-				return
+				t.Errorf("server answered Status with invalid startup data, expected %v", diagnostics)
+				return nil
 			}
 		}
 	}
