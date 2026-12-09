@@ -7,6 +7,24 @@ import (
 
 const forcedFullRadius = 2
 
+// retireForcedAreaOwned keeps the materialized FULL columns readable until
+// the unload pass. Inactivity-paused removal releases them immediately.
+func (s *Server) retireForcedAreaOwned(name string, packed int64) {
+	d := s.dims[name]
+	if d == nil || s.PausedWhenEmpty() {
+		return
+	}
+	for _, pos := range around(int32(packed), int32(packed>>32), forcedFullRadius) {
+		col := scheduledChunk{dim: name, x: int(pos[0]), z: int(pos[1])}
+		if chunkLoaded(d, col.x, col.z) {
+			if s.retiringForcedTerrain == nil {
+				s.retiringForcedTerrain = make(map[scheduledChunk]bool)
+			}
+			s.retiringForcedTerrain[col] = true
+		}
+	}
+}
+
 // capturePausedForcedEntitiesOwned retains the forced centers that were
 // ready when the running server entered inactivity pause.
 func (s *Server) capturePausedForcedEntitiesOwned() {

@@ -184,7 +184,7 @@ func (s *Server) scheduledPositionAvailable(d *dimension, cx, cz int, entity boo
 		areas = admission.entity
 	}
 	chunk := scheduledChunk{dim: d.name, x: cx, z: cz}
-	covered := scheduledContains(areas, chunk)
+	covered := scheduledContains(areas, chunk) || !entity && s.retiringForcedTerrain[chunk]
 	if !admission.controllers && !covered {
 		return false, false
 	}

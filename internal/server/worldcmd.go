@@ -125,10 +125,13 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 			if len(args) > 2 {
 				return errToken("command.unknown.argument", 3)
 			}
-			s.forceLoadSet(dim)
-			for k := range s.forcedChunks[dim] {
-				delete(s.forcedChunks[dim], k)
+			set := s.forceLoadSet(dim)
+			for k, forced := range set {
+				if forced {
+					s.retireForcedAreaOwned(dim, k)
+				}
 			}
+			clear(set)
 			s.rebuildForcedTerrainOwned()
 			return opsEchoReply(translatable("commands.forceload.removed.all", dim))
 		}
@@ -177,6 +180,7 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 					set[k] = true
 					changed++
 				} else if !add && set[k] {
+					s.retireForcedAreaOwned(dim, k)
 					delete(set, k)
 					changed++
 				}

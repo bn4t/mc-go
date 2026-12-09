@@ -561,12 +561,17 @@ func (s *Server) gameTickOwned() {
 		s.clock.stepRemain--
 		s.clock.pacedStep = s.clock.stepRemain > 0
 	}
+	retireForcedTerrain := !s.clock.frozen || s.clock.stepRemain > 0
 	s.clock.count++
 	if s.gameRuleBool("minecraft:advance_time") {
 		advanceWorldClock(&s.clock.day, &s.clock.dayState)
 		advanceWorldClock(&s.clock.end, &s.clock.endState)
 	}
 	s.clock.mu.Unlock()
+	// FULL retirement stays pending on the final tick of a frozen step.
+	if retireForcedTerrain {
+		s.retiringForcedTerrain = nil
+	}
 	s.functionScheduleStep()
 	// ServerLevel runs scheduled block and fluid callbacks before the
 	// entity pass. Fluid changes are visible to projectile scans this tick.

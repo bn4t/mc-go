@@ -741,6 +741,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and the FULL border with no players, including explicit freeze and restart.
   `TestDedicatedEmptyPausedForcedTerrainParity` checks FULL reads and entity
   readiness across inactivity pause and resumed simulation.
+  `TestDedicatedForcedTerrainRetirementParity` checks overlapping FULL and
+  entity coverage after removal, isolated steps, a two-tick step and unfreeze.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32517,3 +32519,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Forced-ticket changes and native startup queue the missing FULL columns, including overlapping areas once. Each wall pass prepares at most one cold column through the existing terrain provider. Removing tickets drops requests outside the remaining coverage. Inactivity pause preserves the entity-ready centers from its entry while allowing FULL preparation. RCON block conditions require the same admitted chunk coverage as biome conditions.
 - **Pinned** `TestDedicatedForcedTerrainActivationParity` checks zero players, a cold center, unchanged frozen game time, FULL and entity-loaded boundaries, and activation from a copied ticket without terrain. `TestDedicatedEmptyPausedForcedTerrainParity` checks the prior and new centers, a FULL corner block, unchanged game time and readiness after a sprint. Ticket retirement remains open.
 - The sources were official Java 26.2 RCON and native save observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — retire forced FULL coverage on the unload pass (2026-12-09)
+
+- **Measured** After forced-ticket removal in Java 26.2, the center lost entity readiness while the materialized FULL area could still serve block and biome predicates and a block edit. The FULL area survived freeze and repeated isolated one-tick steps. A two-tick step retired it. Unfreezing retired the uncovered area while an overlapping ticket retained coverage. Removal during inactivity pause released uncovered reads with no game-time advance. Unchanged `29554652` rejected the retained reads as soon as the ticket was removed.
+- **Implemented** Forced removal retains the materialized FULL columns until a normal or nonfinal stepped tick. Entering inactivity pause clears deferred coverage, and removals during that pause release it immediately. The shared admission check keeps entity readiness and overlapping live tickets independent.
+- **Pinned** `TestDedicatedForcedTerrainRetirementParity` exercises one-ticket and remove-all paths, a block edit and biome predicate, game time through one- and two-tick steps, overlapping coverage and post-unfreeze retirement. `TestDedicatedEmptyPausedForcedTerrainParity` also checks removal while inactivity-paused and preservation of an independently forced area. Physical cache eviction and broader ticket lifecycle cases remain open.
+- The sources were official Java 26.2 RCON observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

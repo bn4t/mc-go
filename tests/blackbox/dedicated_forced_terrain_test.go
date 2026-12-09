@@ -108,6 +108,14 @@ func TestDedicatedEmptyPausedForcedTerrainParity(t *testing.T) {
 			if got := gameTime(); got != paused {
 				t.Fatalf("game time after paused terrain preparation = %d, want %d", got, paused)
 			}
+			checkRCONIPv4Reply(t, control, 91, "forceload remove 1032 1032",
+				"Unmarked chunk [64, 64] in minecraft:overworld for force loading")
+			waitForcedTerrainReply(t, control, 92, existing, "Test failed")
+			waitForcedTerrainReply(t, control, 93, "execute if block 1064 300 1064 minecraft:air", "That position is not loaded")
+			checkRCONIPv4Reply(t, control, 94, corner, "Test passed")
+			if got := gameTime(); got != paused {
+				t.Fatalf("game time after paused terrain retirement = %d, want %d", got, paused)
+			}
 			checkRCONIPv4Reply(t, control, 88, "tick sprint 10", "The game is sprinting")
 			deadline = time.Now().Add(40 * time.Second)
 			for gameTime() <= paused || forcedTerrainRCON(t, control, 89, fresh) != "Test passed" {
@@ -116,9 +124,95 @@ func TestDedicatedEmptyPausedForcedTerrainParity(t *testing.T) {
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			checkRCONIPv4Reply(t, control, 90, existing, "Test passed")
+			checkRCONIPv4Reply(t, control, 90, existing, "Test failed")
 			stop()
 		})
+	}
+}
+
+func TestDedicatedForcedTerrainRetirementParity(t *testing.T) {
+	const left = "execute if loaded 1032 300 1032"
+	const right = "execute if loaded 1064 300 1032"
+	const flank = "execute if block 1000 300 1032 "
+	const overlap = "execute if block 1032 300 1032 minecraft:air"
+	const biome = "execute if biome 1000 300 1032 minecraft:ocean"
+	const unloaded = "That position is not loaded"
+	jar := blackboxJar(t)
+	settings := map[string]string{"pause-when-empty-seconds": "0"}
+	for _, target := range []string{"vanilla", "mc-go"} {
+		t.Run(target, func(t *testing.T) {
+			dir := t.TempDir()
+			writeForcedTerrainLevel(t, dir)
+			control, stop := startDedicatedWorldRCON(t, jar, dir, target, settings, nil)
+			checkRCONIPv4Reply(t, control, 81, "tick freeze", "The game is frozen")
+			gameTime := dedicatedPauseGameTime(t, control)
+			atFreeze := gameTime()
+			checkRCONIPv4Reply(t, control, 82, flank+"minecraft:air", unloaded)
+			checkRCONIPv4ReplyWithin(t, control, 83, "forceload add 1032 1032",
+				"Marked chunk [64, 64] in minecraft:overworld to be force loaded", 40*time.Second)
+			checkRCONIPv4ReplyWithin(t, control, 84, "forceload add 1064 1032",
+				"Marked chunk [66, 64] in minecraft:overworld to be force loaded", 40*time.Second)
+			waitForcedTerrainReply(t, control, 85, left, "Test passed")
+			waitForcedTerrainReply(t, control, 86, right, "Test passed")
+			waitForcedTerrainReply(t, control, 87, flank+"minecraft:air", "Test passed")
+			checkRCONIPv4Reply(t, control, 88, biome, "Test failed")
+			checkRCONIPv4Reply(t, control, 89, "forceload remove 1032 1032",
+				"Unmarked chunk [64, 64] in minecraft:overworld for force loading")
+			waitForcedTerrainReply(t, control, 90, left, "Test failed")
+			checkRCONIPv4Reply(t, control, 91, right, "Test passed")
+			checkRCONIPv4Reply(t, control, 92, flank+"minecraft:air", "Test passed")
+			checkRCONIPv4Reply(t, control, 93, biome, "Test failed")
+			checkRCONIPv4Reply(t, control, 94, "setblock 1000 300 1032 minecraft:glass", "Changed the block at 1000, 300, 1032")
+			if got := gameTime(); got != atFreeze {
+				t.Fatalf("game time after frozen removal = %d, want %d", got, atFreeze)
+			}
+			checkRCONIPv4Reply(t, control, 95, "tick step 1", "Stepping 1 tick(s)")
+			waitForcedTerrainAge(t, gameTime, atFreeze+1)
+			checkRCONIPv4Reply(t, control, 96, flank+"minecraft:glass", "Test passed")
+			checkRCONIPv4Reply(t, control, 97, "tick step 2", "Stepping 2 tick(s)")
+			waitForcedTerrainAge(t, gameTime, atFreeze+3)
+			waitForcedTerrainReply(t, control, 98, flank+"minecraft:glass", unloaded)
+			checkRCONIPv4Reply(t, control, 99, overlap, "Test passed")
+			checkRCONIPv4Reply(t, control, 100, "forceload remove all", "Unmarked all force loaded chunks in minecraft:overworld")
+			waitForcedTerrainReply(t, control, 101, right, "Test failed")
+			checkRCONIPv4Reply(t, control, 102, overlap, "Test passed")
+			checkRCONIPv4Reply(t, control, 103, "tick unfreeze", "The game is running normally")
+			waitForcedTerrainReply(t, control, 104, overlap, unloaded)
+			if got := gameTime(); got <= atFreeze+3 {
+				t.Fatalf("game time after unfreezing = %d, want progress beyond %d", got, atFreeze+3)
+			}
+			stop()
+		})
+	}
+}
+
+func waitForcedTerrainAge(t *testing.T, gameTime func() int64, want int64) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		got := gameTime()
+		if got == want {
+			return
+		}
+		if got > want || time.Now().After(deadline) {
+			t.Fatalf("game time = %d, want %d", got, want)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func waitForcedTerrainReply(t *testing.T, control net.Conn, request int32, command, want string) {
+	t.Helper()
+	deadline := time.Now().Add(40 * time.Second)
+	for {
+		got := forcedTerrainRCON(t, control, request, command)
+		if got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("RCON %q reply = %q, want %q", command, got, want)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 

@@ -383,6 +383,8 @@ type Server struct {
 	forcedChunks forcedChunkSet
 	// forcedTerrain holds the forced columns awaiting generation.
 	forcedTerrain []scheduledChunk
+	// retiringForcedTerrain retains FULL reads until the ticket unload pass.
+	retiringForcedTerrain map[scheduledChunk]bool
 	// pausedForcedEntities holds the forced centers already entity-ready
 	// at the start of the current inactivity pause.
 	pausedForcedEntities map[scheduledChunk]bool

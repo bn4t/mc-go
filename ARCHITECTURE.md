@@ -108,6 +108,11 @@ applies to the center column. During inactivity pause, terrain preparation
 continues and the previously entity-ready forced centers retain that status.
 New forced centers become entity-ready when simulation resumes. Both live
 additions and restored tickets feed the preparation queue.
+Removing a force ticket releases its entity-ready center and queues FULL
+retirement for its materialized columns. The columns stay readable during
+freeze and through the final tick of a frozen step. A running or nonfinal
+stepped tick retires the temporary coverage. Inactivity pause releases it
+immediately. Overlapping live tickets continue to supply their own coverage.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
