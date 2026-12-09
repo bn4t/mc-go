@@ -14,7 +14,7 @@ func (w *World) TakeSavedFlatBiomes() map[[3]int]string {
 	return biomes
 }
 
-func (w *World) loadFlatBiomeOverrides(chunk map[string]any, cx, cz, minY, height int) {
+func (w *World) loadFlatBiomeOverrides(chunk map[string]any, cx, cz, minY, height int, resolveBiome func(string) string) {
 	if chunk["Status"] != "minecraft:full" {
 		return
 	}
@@ -33,7 +33,7 @@ func (w *World) loadFlatBiomeOverrides(chunk map[string]any, cx, cz, minY, heigh
 		}
 		data, _ := container["data"].([]int64)
 		var cells [64]string
-		decodeBiomeSection(cells[:], palette, data)
+		decodeBiomeSection(cells[:], palette, data, resolveBiome)
 		for i, name := range cells {
 			if name == "" || name == base {
 				continue
@@ -46,26 +46,35 @@ func (w *World) loadFlatBiomeOverrides(chunk map[string]any, cx, cz, minY, heigh
 	}
 }
 
-func decodeBiomeSection(cells []string, palette nbt.List, data []int64) {
+func decodeBiomeSection(cells []string, palette nbt.List, data []int64, resolveBiome func(string) string) {
+	resolve := func(value any) string {
+		name, ok := value.(string)
+		if ok && resolveBiome != nil {
+			return resolveBiome(name)
+		}
+		return name
+	}
 	switch len(palette.Items) {
 	case 0:
 		return
 	case 1:
-		if biome, ok := palette.Items[0].(string); ok {
+		if biome := resolve(palette.Items[0]); biome != "" {
 			for i := range cells {
 				cells[i] = biome
 			}
 		}
 	default:
-		width := bits.Len(uint(len(palette.Items) - 1))
+		names := make([]string, len(palette.Items))
+		for i, value := range palette.Items {
+			names[i] = resolve(value)
+		}
+		width := bits.Len(uint(len(names) - 1))
 		perWord := 64 / width
 		mask := uint64(1)<<width - 1
 		for i := range min(len(cells), len(data)*perWord) {
 			index := (uint64(data[i/perWord]) >> ((i % perWord) * width)) & mask
-			if index < uint64(len(palette.Items)) {
-				if biome, ok := palette.Items[index].(string); ok {
-					cells[i] = biome
-				}
+			if index < uint64(len(names)) && names[index] != "" {
+				cells[i] = names[index]
 			}
 		}
 	}

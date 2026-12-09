@@ -536,6 +536,12 @@ func (w *World) SaveDimension(worldDir, dimension string, minY, height int, enti
 // directory. A dimension that was never saved loads as nothing, which
 // is a fresh world rather than an error.
 func (w *World) LoadDimension(worldDir, dimension string, minY, height int) error {
+	return w.LoadDimensionWithBiomeResolver(worldDir, dimension, minY, height, nil)
+}
+
+// LoadDimensionWithBiomeResolver imports native palette names through the
+// active biome registry before publishing the chunks.
+func (w *World) LoadDimensionWithBiomeResolver(worldDir, dimension string, minY, height int, resolveBiome func(string) string) error {
 	dir := DimensionDir(worldDir, dimension)
 	if _, err := os.Stat(filepath.Join(dir, "region")); err != nil {
 		if os.IsNotExist(err) {
@@ -543,7 +549,7 @@ func (w *World) LoadDimension(worldDir, dimension string, minY, height int) erro
 		}
 		return err
 	}
-	return w.LoadRegion(dir, minY, height)
+	return w.loadRegion(dir, minY, height, resolveBiome)
 }
 
 // SaveRegion writes every chunk containing overrides into Anvil
@@ -826,6 +832,10 @@ func (d *regionRecordDecoder) decompress(payload []byte, version byte) ([]byte, 
 // dir/region/. Blocks matching the generator are not stored, keeping
 // the override set sparse. Missing directories mean a fresh world.
 func (w *World) LoadRegion(dir string, minY, height int) error {
+	return w.loadRegion(dir, minY, height, nil)
+}
+
+func (w *World) loadRegion(dir string, minY, height int, resolveBiome func(string) string) error {
 	w.blockEntities = nil
 	w.savedChunkTicks = nil
 	w.savedFlatBiomes = nil
@@ -850,10 +860,10 @@ func (w *World) LoadRegion(dir string, minY, height int) error {
 				w.savedChunkTicks[[2]int32{int32(cx), int32(cz)}] = DecodeSavedChunkTicks(compound, cx, cz)
 			}
 			if w.base != nil {
-				w.installBaseChunk(compound, cx, cz, minY, height)
+				w.installBaseChunk(compound, cx, cz, minY, height, resolveBiome)
 				continue
 			}
-			w.loadFlatBiomeOverrides(compound, cx, cz, minY, height)
+			w.loadFlatBiomeOverrides(compound, cx, cz, minY, height, resolveBiome)
 			w.loadChunkOverrides(compound, cx, cz, minY)
 		}
 	}

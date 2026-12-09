@@ -127,7 +127,7 @@ func compareResourcePaths(a, b string) int {
 	return strings.Compare(aSpace, bSpace)
 }
 
-func (s *Server) resolveFlatBiome(raw string) string {
+func (s *Server) resolveSavedBiome(raw string) string {
 	id, valid := biomeResourceID(raw)
 	profile, _ := s.javaProfileFor(ProtocolVersion)
 	if valid && profile.registryEntryID(biomeRegistryKey, id) >= 0 {

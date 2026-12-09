@@ -95,9 +95,9 @@ Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.
 Native saves include columns changed only by biome edits. They overlay the
-edited quart cells on detached section palettes. A flat-world load restores
-nondefault cells from full chunk sections and resolves a missing saved biome
-to `minecraft:plains`.
+edited quart cells on detached section palettes. The biome registry resolves
+the names in each full chunk palette at load, with missing names falling back
+to `minecraft:plains`. Flat-world loads restore nondefault cells as overrides.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled

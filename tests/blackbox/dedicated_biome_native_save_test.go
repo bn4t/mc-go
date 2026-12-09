@@ -84,6 +84,11 @@ func TestDedicatedBiomeNativeSaveParity(t *testing.T) {
 
 func assertNativeBiomeColumn(t *testing.T, root, base, edit string) {
 	t.Helper()
+	assertNativeBiomeSection(t, root, -4, []int64{224303794618368}, base, edit)
+}
+
+func assertNativeBiomeSection(t *testing.T, root string, height int8, data []int64, palette ...string) {
+	t.Helper()
 	path := filepath.Join(world.DimensionDir(root, "minecraft:overworld"), "region", "r.0.0.mca")
 	chunks, err := world.ReadRegionFile(path)
 	if err != nil {
@@ -92,18 +97,21 @@ func assertNativeBiomeColumn(t *testing.T, root, base, edit string) {
 	sections, _ := chunks[[2]int32{}]["sections"].(nbt.List)
 	for _, item := range sections.Items {
 		section, _ := item.(map[string]any)
-		if section["Y"] != int8(-4) {
+		if section["Y"] != height {
 			continue
 		}
-		const editedCells = int64(224303794618368)
+		items := make([]any, len(palette))
+		for i, name := range palette {
+			items[i] = name
+		}
 		want := map[string]any{
-			"palette": nbt.List{Elem: nbt.TagString, Items: []any{base, edit}},
-			"data":    []int64{editedCells},
+			"palette": nbt.List{Elem: nbt.TagString, Items: items},
+			"data":    data,
 		}
 		if got := section["biomes"]; !reflect.DeepEqual(got, want) {
 			t.Fatalf("saved section biomes = %#v, want %#v", got, want)
 		}
 		return
 	}
-	t.Fatalf("%s is missing column 0,0 section Y=-4", path)
+	t.Fatalf("%s is missing column 0,0 section Y=%d", path, height)
 }

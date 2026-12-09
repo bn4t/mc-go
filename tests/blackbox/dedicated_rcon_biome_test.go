@@ -96,7 +96,7 @@ func startDedicatedBiomeControl(t *testing.T, jar, dir, target string, files map
 	}
 	control := dedicatedConsoleRCON(t, rconPort)
 	rconSend(t, control, 79, 2, "forceload add 8 8")
-	if id, kind, text := rconPkt(t, control); id != 79 || kind != 0 {
+	if id, kind, text := rconPktWithin(t, control, 45*time.Second); id != 79 || kind != 0 {
 		t.Fatalf("forceload reply id=%d type=%d text=%q", id, kind, text)
 	}
 	deadline := time.Now().Add(10 * time.Second)

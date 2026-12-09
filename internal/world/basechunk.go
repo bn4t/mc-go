@@ -202,7 +202,7 @@ func (w *World) ChunkBiomes(cx, cz int) []string {
 // installBaseChunk reads a saved full chunk straight into the base
 // cache: a provided world trusts its saved terrain instead of
 // regenerating and diffing it.
-func (w *World) installBaseChunk(compound map[string]any, cx, cz, minY, height int) {
+func (w *World) installBaseChunk(compound map[string]any, cx, cz, minY, height int, resolveBiome func(string) string) {
 	if status, _ := compound["Status"].(string); status != "minecraft:full" {
 		return
 	}
@@ -242,7 +242,7 @@ func (w *World) installBaseChunk(compound map[string]any, cx, cz, minY, height i
 		if b, ok := sec["biomes"].(map[string]any); ok {
 			palette, _ := b["palette"].(nbt.List)
 			data, _ := b["data"].([]int64)
-			decodeBiomeSection(c.Biomes[si*64:(si+1)*64], palette, data)
+			decodeBiomeSection(c.Biomes[si*64:(si+1)*64], palette, data, resolveBiome)
 		}
 	}
 	w.base.install(cx, cz, c)

@@ -19,7 +19,12 @@ import (
 // rconPkt reads one RCON packet: length, request id, type, payload.
 func rconPkt(t *testing.T, c net.Conn) (int32, int32, string) {
 	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	return rconPktWithin(t, c, 10*time.Second)
+}
+
+func rconPktWithin(t *testing.T, c net.Conn, timeout time.Duration) (int32, int32, string) {
+	t.Helper()
+	_ = c.SetReadDeadline(time.Now().Add(timeout))
 	var head [4]byte
 	if _, err := io.ReadFull(c, head[:]); err != nil {
 		t.Fatalf("rcon head: %v", err)
