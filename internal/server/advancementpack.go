@@ -53,15 +53,7 @@ func (s *Server) loadAdvancementPacks() {
 	for id, m := range gameAdvs {
 		reg.entries[id] = m
 	}
-	packs, _ := os.ReadDir(filepath.Join(s.WorldDir, "datapacks"))
-	for _, pack := range packs {
-		if !pack.IsDir() {
-			continue
-		}
-		root := filepath.Join(s.WorldDir, "datapacks", pack.Name())
-		if _, err := os.Stat(filepath.Join(root, "pack.mcmeta")); err != nil {
-			continue
-		}
+	for _, root := range s.folderPackRoots() {
 		dataRoot := filepath.Join(root, "data")
 		_ = filepath.WalkDir(dataRoot, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {

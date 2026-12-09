@@ -36,7 +36,7 @@ func (s *Server) loadTestInstancePacks() error {
 	for id, value := range capturedTestEnvironments() {
 		pack.environments[id] = value
 	}
-	for _, root := range folderPackRoots(s.WorldDir) {
+	for _, root := range s.folderPackRoots() {
 		dataRoot := filepath.Join(root, "data")
 		err := filepath.WalkDir(dataRoot, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {

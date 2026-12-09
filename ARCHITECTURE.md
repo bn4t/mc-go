@@ -65,6 +65,10 @@ Before loading chunks, startup applies the existing world's saved generator,
 flat layers and biome, seed, and explicit structure-generation setting.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.
+Native startup resolves the saved folder datapack selection once. It keeps
+the enabled order, appends newly discovered folders, and excludes disabled
+folders from resource loading. Saves write the resolved enabled and disabled
+lists back to `level.dat`.
 Native player saves use the same replacement order. A save retains the
 previous `players/data/<uuid>.dat` as `<uuid>.dat_old`.
 Boot caches readable native player primaries. An uncached Java login reads

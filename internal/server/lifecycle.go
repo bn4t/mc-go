@@ -212,7 +212,9 @@ func (s *Server) loadWorldDir() error {
 	if err != nil {
 		return err
 	}
+	var savedPacks *world.DataPackConfig
 	if lv != nil {
+		savedPacks = lv.DataPacks
 		if lv.LevelName != "" && s.LevelName == "" {
 			s.LevelName = lv.LevelName
 		}
@@ -247,6 +249,7 @@ func (s *Server) loadWorldDir() error {
 		}
 		s.rulesMu.Unlock()
 	}
+	s.folderPacks = selectFolderPacks(s.WorldDir, savedPacks)
 	s.loadWorldBorders()
 	if err := s.maps.loadNative(s.WorldDir); err != nil {
 		return err

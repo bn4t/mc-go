@@ -11,7 +11,7 @@ const itemTagRegistry = "minecraft:item"
 const beaconPaymentTag = "minecraft:beacon_payment_items"
 
 func (s *Server) loadConfigurationItemTags() error {
-	packTags := loadFolderResourceTags(s.WorldDir, "item")
+	packTags := s.loadFolderResourceTags("item")
 	if len(packTags) == 0 {
 		return nil
 	}

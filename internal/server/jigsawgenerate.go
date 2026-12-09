@@ -46,18 +46,8 @@ func (s *Server) jigsawRuntimeData() worldgen.Data {
 		data = worldgen.Overlay(data, s.WorldgenOverlay)
 	}
 	result := jigsawRuntimeData{base: data}
-	if s.WorldDir == "" {
-		return result
-	}
-	packs, _ := os.ReadDir(filepath.Join(s.WorldDir, "datapacks"))
-	for _, p := range packs {
-		if !p.IsDir() {
-			continue
-		}
-		root := filepath.Join(s.WorldDir, "datapacks", p.Name())
-		if _, err := os.Stat(filepath.Join(root, "pack.mcmeta")); err == nil {
-			result.roots = append(result.roots, filepath.Join(root, "data"))
-		}
+	for _, root := range s.folderPackRoots() {
+		result.roots = append(result.roots, filepath.Join(root, "data"))
 	}
 	return result
 }

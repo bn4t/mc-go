@@ -209,6 +209,9 @@ func (s *Server) captureNativeServerSaveOwned() *nativeWorldSaveSnapshot {
 		GameTime: s.gameTime(), DayTime: s.dayTime(),
 		Spawn: spawn.pos, SpawnDimension: spawn.dimension, SpawnYaw: spawn.yaw, SpawnPitch: spawn.pitch, GameRules: rules,
 	}}
+	if s.folderPacks != nil {
+		snapshot.level.DataPacks = &s.folderPacks.config
+	}
 	snapshot.maps = s.maps.captureNativeSave()
 	snapshot.scoreboard = s.captureNativeScoreboard()
 	snapshot.bossbars = s.captureNativeBossbars()

@@ -47,6 +47,8 @@ type LevelData struct {
 	Dir string
 	// LevelName is what the server list and logging call the world.
 	LevelName string
+	// DataPacks is the saved selection in load order. Nil uses the default.
+	DataPacks *DataPackConfig
 	// GameType is the default game type: 0 survival, 1 creative,
 	// 2 adventure, 3 spectator.
 	GameType int32
@@ -96,11 +98,16 @@ type LevelData struct {
 // version, not the game's data version. The real server writes 19133.
 const levelFormatVersion = 19133
 
-// disabledDataPacks are the data packs the real server lists as
-// disabled in a default world: the bundled experiments it does not
-// enable.
-var disabledDataPacks = []string{
-	"minecart_improvements", "redstone_experiments", "trade_rebalance",
+// DataPackConfig records pack IDs from level.dat.
+type DataPackConfig struct {
+	Enabled, Disabled []string
+}
+
+func DefaultDataPacks() DataPackConfig {
+	return DataPackConfig{
+		Enabled:  []string{"vanilla"},
+		Disabled: []string{"minecart_improvements", "redstone_experiments", "trade_rebalance"},
+	}
 }
 
 // WriteLevel writes level.dat and the world's SavedData files into
@@ -213,9 +220,9 @@ func levelDatCompounds(d LevelData) map[string]any {
 	if difficulty == "" {
 		difficulty = "normal"
 	}
-	disabled := make([]any, 0, len(disabledDataPacks))
-	for _, p := range disabledDataPacks {
-		disabled = append(disabled, p)
+	packs := DefaultDataPacks()
+	if d.DataPacks != nil {
+		packs = *d.DataPacks
 	}
 	spawnDimension := d.SpawnDimension
 	if spawnDimension == "" {
@@ -238,8 +245,8 @@ func levelDatCompounds(d LevelData) map[string]any {
 		"ServerBrands": nbt.List{Elem: nbt.TagString, Items: []any{"vanilla"}},
 		"WasModded":    int8(0),
 		"DataPacks": map[string]any{
-			"Enabled":  nbt.List{Elem: nbt.TagString, Items: []any{"vanilla"}},
-			"Disabled": nbt.List{Elem: nbt.TagString, Items: disabled},
+			"Enabled":  packListNBT(packs.Enabled),
+			"Disabled": packListNBT(packs.Disabled),
 		},
 		"allowCommands": int8(0),
 		"difficulty_settings": map[string]any{
@@ -453,6 +460,9 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 	if v, ok := data["LevelName"].(string); ok {
 		out.LevelName = v
 	}
+	if packs, ok := data["DataPacks"].(map[string]any); ok {
+		out.DataPacks = &DataPackConfig{Enabled: readPackList(packs["Enabled"]), Disabled: readPackList(packs["Disabled"])}
+	}
 	if v, ok := data["GameType"].(int32); ok {
 		out.GameType = v
 	}
@@ -525,6 +535,31 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 		}
 	}
 	return out
+}
+
+func packListNBT(ids []string) nbt.List {
+	if len(ids) == 0 {
+		return nbt.List{Elem: nbt.TagEnd}
+	}
+	items := make([]any, len(ids))
+	for i, id := range ids {
+		items[i] = id
+	}
+	return nbt.List{Elem: nbt.TagString, Items: items}
+}
+
+func readPackList(value any) []string {
+	list, ok := value.(nbt.List)
+	if !ok || list.Elem != nbt.TagString {
+		return nil
+	}
+	ids := make([]string, 0, len(list.Items))
+	for _, entry := range list.Items {
+		if id, ok := entry.(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // savedDataPayload unwraps a SavedData file's "data" compound.

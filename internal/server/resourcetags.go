@@ -180,9 +180,9 @@ type resourceTagDefinition struct {
 	replace bool
 }
 
-func loadFolderResourceTags(worldDir, kind string) map[string]resourceTagDefinition {
+func (s *Server) loadFolderResourceTags(kind string) map[string]resourceTagDefinition {
 	definitions := make(map[string]resourceTagDefinition)
-	for _, pack := range folderPackRoots(worldDir) {
+	for _, pack := range s.folderPackRoots() {
 		dataRoot := filepath.Join(pack, "data")
 		_ = filepath.WalkDir(dataRoot, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {

@@ -2,7 +2,7 @@ package server
 
 func (s *Server) loadFunctionTags() {
 	definitions := make(map[string][]resourceTagEntry)
-	applyResourceTagDefinitions(definitions, loadFolderResourceTags(s.WorldDir, "function"))
+	applyResourceTagDefinitions(definitions, s.loadFolderResourceTags("function"))
 	s.functionTags = resolveResourceTags(definitions, s.functions)
 	s.functionTagLoadPending = true
 }

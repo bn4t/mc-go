@@ -382,6 +382,7 @@ type Server struct {
 	// vanilla pack); customPacks are packs /datapack create registered.
 	datapacks   map[string]bool
 	customPacks map[string]bool
+	folderPacks *folderPackSelection
 	// functions is the datapack function table loadFunctions fills from
 	// WorldDir/datapacks: resource id -> command lines.
 	functions              map[string][]string
