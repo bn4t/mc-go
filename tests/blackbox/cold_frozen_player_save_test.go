@@ -46,7 +46,7 @@ func TestColdFrozenPlayerNativeSaveParity(t *testing.T) {
 	sourceWorld := filepath.Join(sourceDir, "world")
 	seed, stopSeed := startOfficial(t, sourceDir)
 	for _, packet := range seed.InitialPackets() {
-		if frozen, found := ownFrozenPlayerMetadata(t, seed.EntityID, packet); found {
+		if frozen, found := frozenPlayerMetadata(t, seed.EntityID, packet); found {
 			t.Fatalf("fresh player sent frozen tick metadata %d", frozen)
 		}
 	}
@@ -63,7 +63,7 @@ func TestColdFrozenPlayerNativeSaveParity(t *testing.T) {
 	freezeCtx, cancelFreeze := context.WithTimeout(ctx, 30*time.Second)
 	defer cancelFreeze()
 	if _, err := seed.WaitPacket(freezeCtx, func(packet conformance.Packet) bool {
-		got, found := ownFrozenPlayerMetadata(t, seed.EntityID, packet)
+		got, found := frozenPlayerMetadata(t, seed.EntityID, packet)
 		return found && got == cap
 	}); err != nil {
 		t.Fatalf("powder snow exposure did not reach %d freezing ticks: %v", cap, err)
@@ -123,7 +123,7 @@ func checkColdFrozenPlayerJoin(t *testing.T, client *conformance.PlayClient, wan
 		if packet.ID == server.IDPlaySetHealth {
 			break
 		}
-		if count, found := ownFrozenPlayerMetadata(t, client.EntityID, packet); found {
+		if count, found := frozenPlayerMetadata(t, client.EntityID, packet); found {
 			if count != want {
 				t.Fatalf("opening frozen tick metadata = %d, want %d", count, want)
 			}
@@ -133,7 +133,7 @@ func checkColdFrozenPlayerJoin(t *testing.T, client *conformance.PlayClient, wan
 	t.Fatalf("missing opening frozen tick metadata before health, want %d", want)
 }
 
-func ownFrozenPlayerMetadata(t *testing.T, entityID int32, packet conformance.Packet) (int32, bool) {
+func frozenPlayerMetadata(t *testing.T, entityID int32, packet conformance.Packet) (int32, bool) {
 	t.Helper()
 	if packet.ID != server.IDPlayEntityMetadata {
 		return 0, false

@@ -1743,6 +1743,8 @@ Native player saves include a positive `TicksFrozen` as an integer tag. The
 snapshot captures it before entity retirement, and cold admission restores
 the new entity's counter before sending its opening metadata and health.
 Compact player records and Configuration reentry carry the same counter.
+When another player begins tracking a frozen player, the spawn bundle
+includes that player's positive freezing counter with the other metadata.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.
