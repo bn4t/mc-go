@@ -682,6 +682,7 @@ func (s *Server) playerTickOwned() {
 	if s.shuttingDown.Load() {
 		return
 	}
+	s.prepareForcedTerrainOwned()
 	if s.clock.isFrozen() && !s.clock.isSprinting() {
 		s.refreshDefaultSpawnOwned()
 	}
@@ -891,7 +892,11 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			s.simulationAction(func() {
 				workStart := time.Now()
 				emptyPaused = s.emptyPauseTickOwned()
-				if emptyPaused || !playerTickDue {
+				if !playerTickDue {
+					return
+				}
+				if emptyPaused {
+					s.prepareForcedTerrainOwned()
 					return
 				}
 				s.playerTickOwned()

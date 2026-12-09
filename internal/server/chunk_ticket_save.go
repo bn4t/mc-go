@@ -5,7 +5,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
@@ -42,17 +41,6 @@ func (s *Server) loadNativeForcedChunks(dimension string) {
 			s.forceLoadSet(dimension)[chunk] = true
 		}
 	}
-}
-
-func (s *Server) captureNativeForcedChunks(dimension string) []int64 {
-	var chunks []int64
-	for chunk, forced := range s.forcedChunks[dimension] {
-		if forced {
-			chunks = append(chunks, chunk)
-		}
-	}
-	slices.Sort(chunks)
-	return chunks
 }
 
 func writeNativeForcedChunks(dir, dimension string, chunks []int64) error {

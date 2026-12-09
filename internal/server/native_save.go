@@ -260,7 +260,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 		}
 		snapshot.dimensions = append(snapshot.dimensions, nativeDimensionSave{
 			name: name, chunks: chunks, entities: selection.rows, fight: fight, border: *s.borderFor(name),
-			forced: s.captureNativeForcedChunks(name),
+			forced: s.forcedChunkKeys(name),
 		})
 	}
 	snapshot.players = s.captureNativePlayersOwned(true)

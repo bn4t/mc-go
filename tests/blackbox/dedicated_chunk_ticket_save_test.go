@@ -40,7 +40,7 @@ func TestDedicatedForcedChunkTicketSaveParity(t *testing.T) {
 		writer, reader := pair[0], pair[1]
 		t.Run(writer+"-to-"+reader, func(t *testing.T) {
 			source := t.TempDir()
-			control, stop := startDedicatedWorldRCON(t, jar, source, writer, nil)
+			control, stop := startDedicatedWorldRCON(t, jar, source, writer, nil, nil)
 			check(t, control, 90, "forceload add 8 8", "Marked chunk [0, 0] in minecraft:overworld to be force loaded")
 			check(t, control, 91, "forceload add -17 42", "Marked chunk [-2, 2] in minecraft:overworld to be force loaded")
 			check(t, control, 92, "execute in "+nether+" run forceload add -17 42", "Marked chunk [-2, 2] in minecraft:the_nether to be force loaded")
@@ -54,7 +54,7 @@ func TestDedicatedForcedChunkTicketSaveParity(t *testing.T) {
 			cold := t.TempDir()
 			coldWorld := filepath.Join(cold, "world")
 			copyVerifiedNormalColdWorld(t, sourceWorld, coldWorld, writer+" forced tickets to "+reader)
-			control, stop = startDedicatedWorldRCON(t, jar, cold, reader, nil)
+			control, stop = startDedicatedWorldRCON(t, jar, cold, reader, nil, nil)
 			check(t, control, 90, "forceload query", "2 force loaded chunks were found in minecraft:overworld at: [0, 0], [-2, 2]")
 			checkOtherDimensions(t, control)
 			check(t, control, 91, "forceload remove 8 8", "Unmarked chunk [0, 0] in minecraft:overworld for force loading")
@@ -74,7 +74,7 @@ func TestDedicatedForcedChunkTicketSaveParity(t *testing.T) {
 						if err := os.Truncate(dedicatedTicketFile(saved, over), 12); err != nil {
 							t.Fatal(err)
 						}
-						control, stop := startDedicatedWorldRCON(t, jar, dir, target, nil)
+						control, stop := startDedicatedWorldRCON(t, jar, dir, target, nil, nil)
 						check(t, control, 90, "forceload query", empty)
 						checkOtherDimensions(t, control)
 						check(t, control, 91, "forceload add 8 8", "Marked chunk [0, 0] in minecraft:overworld to be force loaded")

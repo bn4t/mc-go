@@ -253,7 +253,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 			if perr != nil {
 				return 0, false, 0, false, perr
 			}
-			if ctx.alive && s.executePositionReadReady(ctx, pos, false) {
+			if ctx.alive && s.executePositionReadReady(ctx, pos, player) {
 				cond = predicate.matches(s, ctx.dim, pos)
 			}
 			return 5, cond, 0, false, nil
@@ -262,7 +262,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		if perr != nil {
 			return 0, false, 0, false, perr
 		}
-		if ctx.alive && s.executePositionReadReady(ctx, pos, false) {
+		if ctx.alive && s.executePositionReadReady(ctx, pos, player) {
 			cond = s.matchesBlockPredicate(ctx.dim, pos, blk, props)
 			if cond && pattern != nil {
 				cond = s.blockPredicateNBTMatches(ctx.dim, pos, pattern)

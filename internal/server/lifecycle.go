@@ -287,6 +287,7 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 		d.biomes = d.w.TakeSavedFlatBiomes()
 		s.loadNativeForcedChunks(name)
 	}
+	s.rebuildForcedTerrainOwned()
 	// The chunks brought their block entities with them; without this a
 	// loaded chest would stand there open and empty.
 	s.restoreBlockEntities()

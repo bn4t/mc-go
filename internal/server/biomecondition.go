@@ -28,8 +28,7 @@ func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args 
 	if !ctx.alive || ctx.dim == nil {
 		return 5, false, nil
 	}
-	frame := s.commandFrame(player)
-	if !s.executePositionReadReady(ctx, pos, frame != nil && frame.rcon) {
+	if !s.executePositionReadReady(ctx, pos, player) {
 		return 5, false, nil
 	}
 	return 5, slices.Contains(predicate.members, s.spawnBiomeAt(ctx.dim, pos)), nil

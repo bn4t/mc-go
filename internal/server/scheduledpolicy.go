@@ -82,7 +82,7 @@ func (s *Server) scheduledAdmissionsOwned() scheduledAdmissions {
 			area := scheduledArea{dim: dim, x: int(int32(packed)), z: int(int32(uint64(packed) >> 32)), radius: 1}
 			out.loading = append(out.loading, area)
 			out.simulation = append(out.simulation, area)
-			area.radius = 2
+			area.radius = forcedFullRadius
 			out.full = append(out.full, area)
 			area.radius = 0
 			out.entity = append(out.entity, area)
@@ -190,6 +190,9 @@ func (s *Server) scheduledPositionAvailable(d *dimension, cx, cz int, entity boo
 	}
 	if !covered {
 		return false, true
+	}
+	if entity && !admission.controllers && s.PausedWhenEmpty() {
+		return s.pausedForcedEntities[chunk], true
 	}
 	return chunkLoaded(d, cx, cz), true
 }

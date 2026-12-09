@@ -381,6 +381,11 @@ type Server struct {
 
 	// forcedChunks is /forceload's per-dimension forced-chunk set.
 	forcedChunks forcedChunkSet
+	// forcedTerrain holds the forced columns awaiting generation.
+	forcedTerrain []scheduledChunk
+	// pausedForcedEntities holds the forced centers already entity-ready
+	// at the start of the current inactivity pause.
+	pausedForcedEntities map[scheduledChunk]bool
 	// datapacks is the enabled set /datapack mutates (seeded with the
 	// vanilla pack); customPacks are packs /datapack create registered.
 	datapacks   map[string]bool

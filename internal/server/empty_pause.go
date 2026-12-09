@@ -36,6 +36,7 @@ func (s *Server) emptyPauseTickOwned() bool {
 	if s.emptyTicks.Add(1) < limit {
 		return false
 	}
+	s.capturePausedForcedEntitiesOwned()
 	log.Printf("Server empty for %d seconds, pausing", s.PauseWhenEmptySeconds)
 	savingEnabled := !s.autosaveOff.Load()
 	var err error

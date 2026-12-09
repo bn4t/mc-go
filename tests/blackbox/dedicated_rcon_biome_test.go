@@ -86,7 +86,7 @@ func testDedicatedRCONBiomes(t *testing.T, cases []struct{ command, want string 
 
 func startDedicatedBiomeControl(t *testing.T, jar, dir, target string, files map[string]string) (net.Conn, func()) {
 	t.Helper()
-	control, stop := startDedicatedWorldRCON(t, jar, dir, target, files)
+	control, stop := startDedicatedWorldRCON(t, jar, dir, target, nil, files)
 	rconSend(t, control, 79, 2, "forceload add 8 8")
 	if id, kind, text := rconPktWithin(t, control, 45*time.Second); id != 79 || kind != 0 {
 		t.Fatalf("forceload reply id=%d type=%d text=%q", id, kind, text)

@@ -736,7 +736,12 @@ four moving players, and cold four-client joins with exact terrain readback.
   Player-only @s arguments use bound executors, including neutral sources;
   implicit targets and broader selector grammar remain partial. Forceload uses
   bound source position/dimension; execute-in scales X/Z in primitive and batch
-  paths, with typed intended/unintended-world controls. Execute-facing updates
+  paths, with typed intended/unintended-world controls.
+  `TestDedicatedForcedTerrainActivationParity` verifies cold terrain readiness
+  and the FULL border with no players, including explicit freeze and restart.
+  `TestDedicatedEmptyPausedForcedTerrainParity` checks FULL reads and entity
+  readiness across inactivity pause and resumed simulation.
+  Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
   Execute-biome local block positions have native rotation, feet/eyes, dimension
@@ -32505,3 +32510,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Native startup hydrates the forced set per dimension. Full saves capture that set and update the managed ticket rows while preserving other saved records. They omit the list when no tickets remain.
 - **Pinned** `TestDedicatedForcedChunkTicketSaveParity` checks exact typed files, cold queries on both readers, independent signed positions across three dimensions, last-ticket removal, and replacement after a truncated file. Fresh generated-column activation and autosave timing remain open.
 - The sources were official Java 26.2 RCON and SavedData observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — prepare terrain for dedicated forced tickets (2026-12-09)
+
+- **Measured** With no players, Java 26.2 materialized a cold forced column during explicit tick freeze with no game-time advance. The center passed `execute if loaded`. A corner two columns out supported block reads, and a point three columns out was unloaded. Java restored the same readiness from a saved ticket copied without region files. During inactivity pause a new ticket made its FULL area readable while the center failed the entity-loaded predicate. A previously ready center remained ready, and a sprint admitted the new center. Unchanged `acbae213` retained the ticket membership and left the new generated column unloaded.
+- **Implemented** Forced-ticket changes and native startup queue the missing FULL columns, including overlapping areas once. Each wall pass prepares at most one cold column through the existing terrain provider. Removing tickets drops requests outside the remaining coverage. Inactivity pause preserves the entity-ready centers from its entry while allowing FULL preparation. RCON block conditions require the same admitted chunk coverage as biome conditions.
+- **Pinned** `TestDedicatedForcedTerrainActivationParity` checks zero players, a cold center, unchanged frozen game time, FULL and entity-loaded boundaries, and activation from a copied ticket without terrain. `TestDedicatedEmptyPausedForcedTerrainParity` checks the prior and new centers, a FULL corner block, unchanged game time and readiness after a sprint. Ticket retirement remains open.
+- The sources were official Java 26.2 RCON and native save observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

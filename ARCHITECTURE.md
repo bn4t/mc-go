@@ -102,6 +102,12 @@ Full native saves store `/forceload` entries in each dimension's
 `chunk_tickets.dat`. Startup restores the saved entries before entity and
 block-tick activation. An unreadable ticket file leaves that dimension's
 forced set empty and other dimensions still load their own files.
+Forced terrain preparation supplies one cold column per wall pass. Each ticket
+covers a two-chunk FULL border for block reads. The entity-loaded predicate
+applies to the center column. During inactivity pause, terrain preparation
+continues and the previously entity-ready forced centers retain that status.
+New forced centers become entity-ready when simulation resumes. Both live
+additions and restored tickets feed the preparation queue.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled

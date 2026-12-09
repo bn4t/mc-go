@@ -5,6 +5,7 @@ package blackbox
 import (
 	"bytes"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -147,10 +148,12 @@ func dedicatedConsoleRCON(t *testing.T, port int) net.Conn {
 	return control
 }
 
-func startDedicatedWorldRCON(t *testing.T, jar, dir, target string, files map[string]string) (net.Conn, func()) {
+func startDedicatedWorldRCON(t *testing.T, jar, dir, target string, settings, files map[string]string) (net.Conn, func()) {
 	t.Helper()
 	port, rconPort := rconIPv4FixturePorts(t)
-	writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
+	properties := dedicatedConsoleProperties(rconPort, false)
+	maps.Copy(properties, settings)
+	writeVanillaServerDir(t, dir, port, properties, files)
 	var wait func() int
 	if target == "vanilla" {
 		_, _, wait = vanillaConsoleExisting(t, jar, port, dir)

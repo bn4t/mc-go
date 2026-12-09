@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -42,6 +41,17 @@ func (s *Server) forceLoadSet(dim string) map[int64]bool {
 		s.forcedChunks[dim] = m
 	}
 	return m
+}
+
+func (s *Server) forcedChunkKeys(dim string) []int64 {
+	var chunks []int64
+	for chunk, forced := range s.forcedChunks[dim] {
+		if forced {
+			chunks = append(chunks, chunk)
+		}
+	}
+	slices.Sort(chunks)
+	return chunks
 }
 
 // parseColumnPos parses a pos2d argument pair (ints or ~relative to the
@@ -119,6 +129,7 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 			for k := range s.forcedChunks[dim] {
 				delete(s.forcedChunks[dim], k)
 			}
+			s.rebuildForcedTerrainOwned()
 			return opsEchoReply(translatable("commands.forceload.removed.all", dim))
 		}
 		fx, fz, r := parseColumnPos(origin, args, 1, 2)
@@ -175,6 +186,9 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 		if !add {
 			verb = "removed"
 		}
+		if changed != 0 {
+			s.rebuildForcedTerrainOwned()
+		}
 		switch {
 		case changed == 0:
 			return componentReply(commandError("commands.forceload." + verb + ".failure"))
@@ -191,14 +205,10 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 	case "query":
 		set := s.forceLoadSet(dim)
 		if len(args) == 1 {
-			if len(set) == 0 {
+			keys := s.forcedChunkKeys(dim)
+			if len(keys) == 0 {
 				return componentReply(commandError("commands.forceload.added.none", dim))
 			}
-			keys := make([]int64, 0, len(set))
-			for k := range set {
-				keys = append(keys, k)
-			}
-			sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 			strs := make([]string, len(keys))
 			for i, k := range keys {
 				strs[i] = chunkStr(int(int32(k&0xffffffff)), int(int32(k>>32)))
