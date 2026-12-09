@@ -773,6 +773,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
       `TestRCONUnicodeReplyFramingParity` checks UTF-16 split boundaries,
       UTF-8 packet lengths and split-surrogate replacement.
+      `TestDedicatedRCONExperienceParity` checks named players, nearest and all
+      player selectors, and the empty self selector with a player named `RCON`.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32252,5 +32254,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 crossed a periodic save with `/save-off` after a difficulty and block change. `level.dat` held Hard, and the selected chunk still held the stone from the earlier full save. Unchanged `c6f06aff` used the configured Go autosave interval to write both the level metadata and the dirty block.
 - **Implemented** The CLI timer requests an automatic save. Under simulation ownership it observes the empty pause and current `/save-off` state before admitting the native snapshot. The limited snapshot includes server-wide data and admitted player records. Explicit saves continue to request a full snapshot.
 - **Pinned** `TestDedicatedPeriodicSaveOffParity` checks the changed difficulty and the admitted player's saved experience level. It reads the selected region before and after `save-all flush`. The fixture reaches the vanilla timer through a sprint and the Go timer through `-save-interval`.
-- The experience change uses an admitted operator. Direct RCON `/experience set` targeting an online player remains open. Vanilla accepted that command, and mc-go returned an unknown-command reply.
+- The experience change uses an admitted operator. The dedicated RCON fixture separately verifies experience changes from an authenticated remote console.
 - The sources were official Java 26.2 RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve experience targets from authenticated RCON (2026-12-09)
+
+- **Measured** Java 26.2 accepted `/experience set` for a named player, `/experience query @p` with one player, and `/xp add @a` with two. `@s` returned `No player was found` even with a player named `RCON`. Unchanged `31ce6f80` rejected the named set without that profile online and queried the profile as self when it was online.
+- **Implemented** Direct RCON `/experience` and `/xp` dispatch with a level-four command frame and no executing entity. The selector origin uses the overworld and effective spawn coordinates. The remote console formats its existing replies and operator echoes from the command result.
+- **Pinned** `TestDedicatedRCONExperienceParity` checks the RCON replies for set, add, and query, both final player levels, and the empty self selector when the player name matches the historical RCON callback name.
+- The sources were official Java 26.2 RCON observations and JDK inspection of `RconConsoleSource.createCommandSourceStack`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a` and the inner server jar SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.

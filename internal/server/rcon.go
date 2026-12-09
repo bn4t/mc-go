@@ -188,7 +188,7 @@ func (s *Server) rconRunOwned(line string) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	r, ok := s.runCommandAt(rconCommandActor, 4, fields[0], fields[1:])
+	r, ok := s.runRconCommand(fields[0], fields[1:])
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
@@ -218,4 +218,28 @@ func (s *Server) rconRunOwned(line string) string {
 		b.WriteString(errorContext(line, r.fail.cursor(line)).plain())
 	}
 	return b.String()
+}
+
+func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
+	switch name {
+	case "experience", "xp":
+		// Experience selectors use the remote console's overworld origin.
+		// Its source has no executing entity, even when RCON is a player name.
+		spawn := s.effectiveDefaultSpawnOwned()
+		source := &commandSourceFrame{
+			dim:     s.dims[dimOverworld],
+			pos:     [3]float64{float64(spawn.pos[0]), float64(spawn.pos[1]), float64(spawn.pos[2])},
+			display: literal(rconSourceName),
+			level:   4,
+		}
+		var known bool
+		r := s.withCommandFrame(source, func() reply {
+			var out reply
+			out, known = s.runCommand(neutralCommandActor, name, args)
+			return out
+		})
+		return r, known
+	default:
+		return s.runCommandAt(rconCommandActor, 4, name, args)
+	}
 }

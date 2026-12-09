@@ -19,6 +19,9 @@ Query Basic and Full replies retain the configured IPv6 spelling.
 RCON splits command replies into fragments of up to 4,096 UTF-16 units.
 Each fragment has its own UTF-8 payload and byte length. When a surrogate
 pair crosses the boundary, each fragment encodes its half as `?`.
+Authenticated RCON `/experience` and `/xp` use a level-four source at the
+effective spawn coordinates in the overworld. `@s` has no player to resolve,
+and explicit names and player selectors target admitted sessions.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world
