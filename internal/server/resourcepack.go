@@ -22,8 +22,9 @@ const (
 )
 
 type serverResourcePack struct {
-	offer    []byte
-	required bool
+	offer                []byte
+	required             bool
+	configurationFailure component
 }
 
 func loadServerResourcePack(props *ServerProperties, url string) *serverResourcePack {
@@ -39,14 +40,14 @@ func loadServerResourcePack(props *ServerProperties, url string) *serverResource
 	if hash == "" {
 		hash = props.Get("resource-pack-hash")
 	}
-	if len(utf16Of(url)) > protocol.MaxStringLen {
-		log.Print("Resource pack URL exceeds its packet field limit")
-		return nil
-	}
 	required := strings.EqualFold(props.Get("require-resource-pack"), "true")
 	if len(utf16Of(hash)) > 40 {
 		log.Print("Resource pack SHA-1 exceeds its packet field limit")
-		return &serverResourcePack{required: required}
+		return &serverResourcePack{required: required, configurationFailure: translatable("multiplayer.disconnect.configuration_error")}
+	}
+	if len(utf16Of(url)) > protocol.MaxStringLen {
+		log.Print("Resource pack URL exceeds its packet field limit")
+		return &serverResourcePack{required: required, configurationFailure: configurationEncodeError("resource_pack_push")}
 	}
 	prompt := resourcePackPrompt(props.Get("resource-pack-prompt"))
 	var b protocol.Buffer
@@ -136,7 +137,7 @@ func readResourcePackAction(data []byte) (action int32, trailing int, valid bool
 
 func (pack *serverResourcePack) configure(sess *Session, keepAlive *configurationKeepAlive) bool {
 	if pack.offer == nil {
-		sess.sendConfigurationDisconnect(translatable("multiplayer.disconnect.configuration_error"))
+		sess.sendConfigurationDisconnect(pack.configurationFailure)
 		return false
 	}
 	if err := sess.write(sess.ids().ConfigResourcePackPush, pack.offer); err != nil {

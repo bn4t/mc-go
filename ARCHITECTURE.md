@@ -654,6 +654,8 @@ string limit produces a Configuration Disconnect at that point.
 Startup resource packs accept Java's abbreviated UUID syntax and send the
 normalized identifier. A configured SHA-1 over 40 UTF-16 units ends
 Configuration after registry and tag delivery with `configuration_error`.
+A URL over the Java string limit ends the same phase with a Resource Pack Push
+encoding error.
 
 In protocol 776, echoing the advertised known-pack list lets the server omit
 the built-in registry payloads. It still sends each registry key and entry

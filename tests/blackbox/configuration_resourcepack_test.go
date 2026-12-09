@@ -47,11 +47,7 @@ func TestStartupResourcePackOfferParity(t *testing.T) {
 			} else {
 				props["resource-pack-sha1"] = resourcePackProbeSHA1
 			}
-			var settings strings.Builder
-			for key, value := range props {
-				settings.WriteString(key + "=" + value + "\n")
-			}
-			tg := requireBlackboxCfg(t, props, blackboxProperties(t, settings.String()))
+			tg := startupResourcePackTargets(t, props)
 			defer tg.cleanup()
 			for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 				t.Run(target.name, func(t *testing.T) {
@@ -83,16 +79,12 @@ func TestStartupResourcePackPropertyParity(t *testing.T) {
 				"resource-pack-id":   shortID,
 				"resource-pack-sha1": strings.Repeat(`\uD83D\uDE00`, tc.hashRunes),
 			}
-			var settings strings.Builder
-			for key, value := range props {
-				settings.WriteString(key + "=" + value + "\n")
-			}
-			targets := requireBlackboxCfg(t, props, blackboxProperties(t, settings.String()))
+			targets := startupResourcePackTargets(t, props)
 			defer targets.cleanup()
 			for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 				t.Run(target.name, func(t *testing.T) {
 					if tc.hashRunes == 21 {
-						assertStartupPackConfigurationError(t, target.addr)
+						assertStartupPackConfigurationError(t, target.addr, "multiplayer.disconnect.configuration_error")
 						return
 					}
 					conn, reader, writer, packet := openResourcePackConfiguration(t, target.addr, "PackProperty")
@@ -121,7 +113,58 @@ func TestStartupResourcePackPropertyParity(t *testing.T) {
 	}
 }
 
-func assertStartupPackConfigurationError(t *testing.T, addr string) {
+func TestStartupResourcePackURLBoundaryParity(t *testing.T) {
+	const prefix = "https://example.invalid/"
+	for _, size := range []int{protocol.MaxStringLen, protocol.MaxStringLen + 1} {
+		url := prefix + strings.Repeat("a", size-len(prefix))
+		name := "at_limit"
+		if size > protocol.MaxStringLen {
+			name = "over_limit"
+		}
+		t.Run(name, func(t *testing.T) {
+			targets := startupResourcePackTargets(t, map[string]string{"resource-pack": url, "resource-pack-sha1": resourcePackProbeSHA1})
+			defer targets.cleanup()
+			for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+				t.Run(target.name, func(t *testing.T) {
+					if size > protocol.MaxStringLen {
+						reason := assertStartupPackConfigurationError(t, target.addr, "disconnect.genericReason")
+						want := "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:resource_pack_push'"
+						args, ok := reason["with"].(nbt.List)
+						if !ok || args.Elem != nbt.TagString || len(args.Items) != 1 || args.Items[0] != want {
+							t.Fatalf("Configuration Disconnect = %#v, want the Resource Pack Push encoding error", reason)
+						}
+						return
+					}
+					conn, reader, writer, packet := openResourcePackConfiguration(t, target.addr, "PackURLLimit")
+					defer conn.Close()
+					body := protocol.NewPacketReader(packet.Data)
+					id, idErr := body.UUID()
+					got, urlErr := body.String()
+					if idErr != nil || urlErr != nil || got != url {
+						t.Fatalf("Resource Pack Push URL length %d, want %d and matching contents, UUID error %v, URL error %v", len(got), size, idErr, urlErr)
+					}
+					sendPackAction(t, writer, id, resourcePackLoaded)
+					expectFinishConfiguration(t, reader)
+					if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+						t.Fatal(err)
+					}
+					drainToJoinBlackbox(t, target.addr, reader)
+				})
+			}
+		})
+	}
+}
+
+func startupResourcePackTargets(t *testing.T, props map[string]string) targets {
+	t.Helper()
+	var settings strings.Builder
+	for key, value := range props {
+		settings.WriteString(key + "=" + value + "\n")
+	}
+	return requireBlackboxCfg(t, props, blackboxProperties(t, settings.String()))
+}
+
+func assertStartupPackConfigurationError(t *testing.T, addr, key string) map[string]any {
 	t.Helper()
 	conn, reader, writer := loginStart(t, addr, "PackProperty")
 	defer conn.Close()
@@ -147,13 +190,12 @@ func assertStartupPackConfigurationError(t *testing.T, addr string) {
 				t.Fatal(err)
 			}
 		case server.IDConfigResourcePackPush, server.IDConfigFinish:
-			t.Fatalf("unexpected Configuration packet %#x for an oversized resource pack hash", packet.ID)
+			t.Fatalf("unexpected Configuration packet %#x before the resource-pack error", packet.ID)
 		case server.IDConfigDisconnect:
 			if !registry || !tags {
 				t.Fatal("Configuration failed before registries and tags")
 			}
-			assertWireDisconnect(t, reader, packet.Data, false, "multiplayer.disconnect.configuration_error")
-			return
+			return assertWireDisconnect(t, reader, packet.Data, false, key)
 		}
 	}
 }

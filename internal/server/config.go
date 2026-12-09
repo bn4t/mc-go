@@ -139,8 +139,7 @@ func (s *Server) handleConfig(sess *Session) {
 	}
 	if links := s.serverLinks; links != nil {
 		if links.body == nil {
-			const reason = "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:server_links'"
-			sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
+			sess.sendConfigurationDisconnect(configurationEncodeError("server_links"))
 			return
 		}
 		if err := sess.write(sess.ids().ConfigServerLinks, links.body); err != nil {
@@ -375,6 +374,11 @@ func (sess *Session) rejectConfigurationPacket(reason component) error {
 		sess.sendConfigurationDisconnect(reason)
 	}
 	return net.ErrClosed
+}
+
+func configurationEncodeError(packet string) component {
+	reason := "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:" + packet + "'"
+	return translatable("disconnect.genericReason", reason)
 }
 
 func (sess *Session) sendConfigurationDisconnect(reason component) {
