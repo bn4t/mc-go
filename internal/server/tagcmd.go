@@ -1,8 +1,10 @@
 package server
 
 import (
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf16"
 
 	"mc-go/internal/nbt"
 )
@@ -39,7 +41,12 @@ func (s *Server) suggestTagRemove(sess *Session, args []string, word string) []s
 }
 
 // runTag implements /tag <targets> add|remove|list [name].
-func (s *Server) runTag(player string, args []string) reply {
+func (s *Server) runTag(player string, args []string) (out reply) {
+	defer func() {
+		if out.fail == nil {
+			out.hasResult = true
+		}
+	}()
 	if len(args) < 2 {
 		return errTokenEnd("command.unknown.command", len(args)+1)
 	}
@@ -74,56 +81,56 @@ func (s *Server) runTag(player string, args []string) reply {
 		return errToken("command.unknown.argument", 3)
 	}
 	tag := args[2]
-	if sub == "add" {
-		var changed []*dataEntity
-		for _, d := range targets {
-			if addEntityTag(d, tag) {
-				changed = append(changed, d)
-			}
-		}
-		if len(changed) == 0 {
-			return componentReply(commandError("commands.tag.add.failed"))
-		}
-		tagArg := nestedCompound{key: "", value: tag}
-		if len(targets) == 1 {
-			return opsEchoReply(translatable("commands.tag.add.success.single",
-				tagArg, targets[0].nameComp()))
-		}
-		return opsEchoReply(translatable("commands.tag.add.success.multiple",
-			tagArg, int32(len(changed))))
+	change := addEntityTag
+	if sub == "remove" {
+		change = removeEntityTag
 	}
-	var changed []*dataEntity
+	var changed int32
 	for _, d := range targets {
-		if removeEntityTag(d, tag) {
-			changed = append(changed, d)
+		if change(d, tag) {
+			changed++
 		}
 	}
-	if len(changed) == 0 {
-		return componentReply(commandError("commands.tag.remove.failed"))
+	key := "commands.tag." + sub
+	if changed == 0 {
+		return componentReply(commandError(key + ".failed"))
 	}
 	tagArg := nestedCompound{key: "", value: tag}
 	if len(targets) == 1 {
-		return opsEchoReply(translatable("commands.tag.remove.success.single",
-			tagArg, targets[0].nameComp()))
+		out = opsEchoReply(translatable(key+".success.single", tagArg, targets[0].nameComp()))
+	} else {
+		out = opsEchoReply(translatable(key+".success.multiple", tagArg, changed))
 	}
-	return opsEchoReply(translatable("commands.tag.remove.success.multiple",
-		tagArg, int32(len(changed))))
+	out.result = int(changed)
+	return out
 }
 
-// tagListReply renders /tag <target> list: the name, the count as a
-// nested int, and the tags joined by gray ", " separators.
+// tagListReply reports the sorted union of the selected entities' tags.
 func tagListReply(targets []*dataEntity) reply {
-	if len(targets) != 1 {
-		return componentReply(translatable("commands.tag.list.multiple.success",
-			int32(len(targets))))
+	unique := make(map[string]bool)
+	for _, target := range targets {
+		for _, tag := range tagList(target) {
+			unique[tag] = true
+		}
 	}
-	d := targets[0]
-	tags := tagList(d)
+	if len(unique) == 0 {
+		if len(targets) == 1 {
+			return componentReply(translatable("commands.tag.list.single.empty", targets[0].nameComp()))
+		}
+		return componentReply(translatable("commands.tag.list.multiple.empty", int32(len(targets))))
+	}
+	tags := make([]string, 0, len(unique))
+	for tag := range unique {
+		tags = append(tags, tag)
+	}
+	// Java compares the displayed strings by their UTF-16 code units.
+	slices.SortFunc(tags, func(a, b string) int {
+		return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+	})
 	list := component{text: ""}
 	if len(tags) == 1 {
 		list = component{color: "green", text: tags[0]}
-	} else if len(tags) > 1 {
-		list.text = ""
+	} else {
 		for i, t := range tags {
 			if i > 0 {
 				list.extra = append(list.extra, component{color: "gray", text: ", "})
@@ -131,8 +138,15 @@ func tagListReply(targets []*dataEntity) reply {
 			list.extra = append(list.extra, component{color: "green", text: t})
 		}
 	}
-	return componentReply(translatable("commands.tag.list.single.success",
-		d.nameComp(), nestedCompound{key: "", value: int32(len(tags))}, list))
+	count := nestedCompound{key: "", value: int32(len(tags))}
+	var out reply
+	if len(targets) == 1 {
+		out = componentReply(translatable("commands.tag.list.single.success", targets[0].nameComp(), count, list))
+	} else {
+		out = componentReply(translatable("commands.tag.list.multiple.success", nestedCompound{key: "", value: int32(len(targets))}, count, list))
+	}
+	out.result = len(tags)
+	return out
 }
 
 // entityTags reads the tag list off a dataEntity — the mob's ExtraNBT

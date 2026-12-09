@@ -105,8 +105,7 @@ type Session struct {
 	// receiver).
 	wpMu    sync.Mutex
 	wpConns map[int32]*wpConn
-	// tags holds the /tag labels on this player; insertion order is
-	// what /tag list echoes back.
+	// tags holds the player's scoreboard labels for selectors and saves.
 	tagMu sync.Mutex
 	tags  []string
 	// execEnt/execPos are the session-scoped frame an execute chain

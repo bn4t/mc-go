@@ -1746,6 +1746,9 @@ Compact player records and Configuration reentry carry the same counter.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.
+The dedicated `/tag list` reply sorts distinct labels by UTF-16 code units.
+Its command result is the number of listed labels, including zero for an
+empty set. Add and remove results count the entities whose tags changed.
 
 The initial Play burst sends Set Held Slot after applying the native
 `SelectedItemSlot` and inventory. Cold admission and Play reentry both

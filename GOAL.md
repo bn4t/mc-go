@@ -733,6 +733,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Terminal entity conditions have typed feedback and scoreboard result pins
   for zero, one and two matches on both execution paths in
   `TestExecuteEntityConditionFeedbackParity`.
+  `TestTagCommandResultParity` checks sorted tag unions and stored list,
+  add and remove results, including empty selections and no-change edits.
   Player-only @s arguments use bound executors, including neutral sources;
   implicit targets and broader selector grammar remain partial. Forceload uses
   bound source position/dimension; execute-in scales X/Z in primitive and batch
@@ -32650,3 +32652,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Join consumes the dirty attribute set after sending it to the joining player and its existing trackers. Later changes still use the normal dirty update path.
 - **Pinned** `TestColdAbsorptionWireParity` preserves the one-packet assertion and uses the observed order through Player Loaded. The portal cooldown handoff removes its temporary frame-count objective before flushing so the receiving test can create its own.
 - The source was official Java 26.2 wire and native player data with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — match tag command lists and results (2026-12-09)
+
+- **Measured** Java 26.2 sorted tag labels by UTF-16 order. A multi-entity list returned the distinct union, including a successful zero when none had tags. Add and remove returned the number of changed entities. A missing selection or a failed edit stored zero. Unchanged `fd31247c` listed single tags in stored order, gave incomplete multi-entity feedback and left result scores unchanged.
+- **Implemented** Tag lists sort and count the union and use the native singular and plural empty replies. Edits return the changed entity count. Runtime failures write zero while parse failures retain their cursor diagnostics.
+- **Pinned** `TestTagCommandResultParity` covers overlapping and empty sets, case-sensitive and UTF-16 order, result scores and success scores. Native saved tag list order remains open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
