@@ -755,6 +755,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   for clone source and destination and for biome edits.
   `TestDedicatedCloneHeightParity` checks partial placement at dimension
   ceilings, move behavior and block-entity readback.
+  `TestDedicatedAirBlockEditParity` checks cave air and void air in masked
+  clones and keep-mode fills.
   `TestDedicatedFillLimitParity` checks configurable fill limits and their
   ordering relative to endpoint admission and replacement filters.
   Execute-facing updates
@@ -32592,4 +32594,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 placed and counted the in-bounds cells when a clone destination crossed the Overworld or Nether ceiling. An explicit origin above the ceiling failed. Move cleared selected source cells even when their destinations could not be placed, including a filtered move that reported zero placements. A strict move preserved the in-bounds chest contents. Native region NBT contained copied observer ticks at Y=319 and Y=321. Unchanged `7ce4667c` refused every destination volume extending above the ceiling.
 - **Implemented** Clone validates the explicit destination and retains its full horizontal admission check. It counts and notifies for in-bounds placements and clears all selected source cells during a move.
 - **Pinned** `TestDedicatedCloneHeightParity` checks ordinary and strict placement, cross-dimension height, explicit out-of-world rejection, filtered moves with no placements, native chest readback and the two saved observer ticks.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — share air-state checks across block edits (2026-12-09)
+
+- **Measured** Java 26.2 skipped cave air and void air in masked clones, including strict moves, and filled both states in keep mode. A solid marker in the same section kept the special air states visible to the position predicates. The tested mc-go commands previously recognized ordinary air only.
+- **Implemented** Both commands use the same air-state predicate as setblock keep and masked block comparisons.
+- **Pinned** `TestDedicatedAirBlockEditParity` checks the distinct source states, masked copy and move results, and terrain readback after a keep-mode fill.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

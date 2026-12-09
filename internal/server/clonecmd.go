@@ -213,7 +213,7 @@ func (s *Server) runClone(player string, args []string) reply {
 				blk := srcDim.w.GetBlock(world.Pos{X: x, Y: y, Z: z})
 				switch mask {
 				case 1:
-					if blk == world.Air {
+					if commandAir(blk) {
 						continue
 					}
 				case 2:

@@ -1554,7 +1554,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 				if filter != nil && !filter(s, d, pos) {
 					continue
 				}
-				if keepOnly && old != world.Air {
+				if keepOnly && !commandAir(old) {
 					continue
 				}
 				// Mode.DESTROY's affector runs before the filter's

@@ -137,6 +137,8 @@ Clone destinations that extend above the dimension's build height place and
 count only the blocks that fit. Move clears all selected source blocks,
 including ones that could not be placed. Scheduled block ticks are copied from
 the full source box, including entries that translate above build height.
+Masked clones skip air, cave air and void air. Fills in keep mode can place
+blocks in each of those air states.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
