@@ -102,6 +102,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       malformed replies and closure after Finish.
       `TestHeldConfigurationReplyFramingParity` checks task and decoder errors
       during a hold and the return to Play after a valid Known Packs reply.
+      `TestConfigurationClientInformationParity` and
+      `TestClientInformationPhaseRejectionParity` check Client Information
+      codec errors, exact trailing byte counts and closure after Finish.
       `TestEarlyConfigurationFinishFramingParity` checks malformed Finish
       replies before Known Packs, conduct and resource-pack tasks complete.
       `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
@@ -32878,4 +32881,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 multiplied numeric NBT values by the supplied scale and floored the result within signed 32-bit bounds. It reported the factor to two decimal places and rejected scaling nonnumeric tags. Unscaled paths returned floored numbers, collection sizes or UTF-16 string lengths. A query without a path returned one. Runtime path and type errors stored zero, while parse errors left the stored value intact.
 - **Implemented** Block, entity and storage reads share the scale parser, numeric result handling and typed query replies. Long array values use the uppercase suffix observed in the official query reply.
 - **Pinned** `TestDedicatedDataGetResultsParity` checks RCON messages, stored results, formatting, saturation, numeric tag types and invalid scales. `TestDataCommandParity` and `TestDataEntityParity` compare scaled Play reply components against the official server.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — report Client Information decoder errors by phase (2026-12-09)
+
+- **Measured** Java 26.2 reported a codec error for incomplete settings, invalid enums and oversized locales. A complete packet with extra bytes reported the exact count. The initial and held Configuration listeners and the Play listener sent the errors before closure. After Finish, invalid settings closed the socket directly.
+- **Implemented** The client settings decoder reports trailing bytes separately from malformed fields. Initial Configuration, held Configuration and Play use the corresponding protocol 776 error details.
+- **Pinned** `TestConfigurationClientInformationParity`, `TestClientInformationPhaseRejectionParity` and `TestHeldConfigurationReplyFramingParity` check exact disconnect details and socket closure, alongside valid settings and phase transitions.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

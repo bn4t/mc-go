@@ -374,9 +374,18 @@ func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *con
 			return nil
 		}
 	case sess.ids().ConfigClientInfo:
-		if !sess.applyClientInfo(p.Data) && sess.ver.Protocol == ProtocolVersion {
-			return sess.invalidConfigurationBody("Invalid Client Information")
+		latest := sess.ver.Protocol == ProtocolVersion
+		info, trailing, valid := parseClientInfo(p.Data, latest)
+		if !valid || trailing != 0 {
+			if latest {
+				detail := javaPacketDecodeDetail(PacketStateConfiguration, "client_information", clientInformationPacket, trailing)
+				return sess.invalidConfigurationBody("Internal Exception: " + detail)
+			}
+			return nil
 		}
+		sess.infoMu.Lock()
+		sess.info = info
+		sess.infoMu.Unlock()
 	case sess.ids().ConfigResourcePack:
 		if sess.ver.Protocol == ProtocolVersion {
 			action, trailing, valid := readResourcePackAction(p.Data)

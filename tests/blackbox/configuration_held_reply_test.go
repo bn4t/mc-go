@@ -51,6 +51,7 @@ func TestHeldConfigurationReplyFramingParity(t *testing.T) {
 				}
 			}
 
+			info := clientInformationWire{locale: "en_us", view: 2, colors: 1, hand: 1, listing: 1, appendExtraByte: true}
 			for _, tc := range []struct {
 				name   string
 				id     int32
@@ -64,6 +65,8 @@ func TestHeldConfigurationReplyFramingParity(t *testing.T) {
 				{"Conduct", configAcceptConductID, nil, "", "", 0},
 				{"BadConduct", configAcceptConductID, []byte{0}, "accept_code_of_conduct", "ServerboundAcceptCodeOfConductPacket", 1},
 				{"BadFinish", server.IDConfigFinishAck, []byte{0}, "finish_configuration", "ServerboundFinishConfigurationPacket", 1},
+				{"ShortInfo", server.IDConfigClientInformation, nil, "client_information", clientInformationWireClass, 0},
+				{"ExtraInfo", server.IDConfigClientInformation, info.encode(), "client_information", clientInformationWireClass, 1},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					name := "Held" + tc.name
@@ -116,7 +119,7 @@ func TestHeldConfigurationReplyFramingParity(t *testing.T) {
 						t.Fatalf("got packet %#x, want Configuration Disconnect", p.ID)
 					}
 					reason := assertWireDisconnect(t, actor.pr, p.Data, false, "disconnect.genericReason")
-					if tc.extra != 0 {
+					if tc.packet != "" {
 						assertCommonPacketDecodeDetail(t, reason, "configuration", tc.packet, tc.class, tc.extra)
 						return
 					}

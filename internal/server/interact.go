@@ -954,8 +954,10 @@ func (s *Server) flushPlayerAppearance(sess *Session) {
 	s.broadcastEntityMetadata(sess.entityID.Load(), b.Bytes())
 }
 
-// parseClientInfo decodes a Client Information body.
-func parseClientInfo(data []byte, latest bool) (clientInfo, bool) {
+const clientInformationPacket = "ServerboundClientInformationPacket"
+
+// parseClientInfo returns the decoded settings and any trailing bytes in 776.
+func parseClientInfo(data []byte, latest bool) (clientInfo, int, bool) {
 	r := protocol.NewPacketReader(data)
 	var locale string
 	var err error
@@ -970,43 +972,45 @@ func parseClientInfo(data []byte, latest bool) (clientInfo, bool) {
 		locale, err = r.String()
 	}
 	if err != nil || (!latest && len(locale) > 64) {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	view, err := r.Byte()
 	if err != nil || (!latest && view > 32) {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	if latest {
 		view = byte(max(minViewDistance, int(int8(view))))
 	}
 	chatMode, err := r.VarInt()
 	if err != nil || chatMode < int32(chatVisibilityFull) || chatMode > int32(chatVisibilityHidden) {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	chatColors, err := readBool()
 	if err != nil {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	skin, err := r.Byte()
 	if err != nil {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	main, err := r.VarInt()
 	if err != nil || (latest && (main < 0 || main > 1)) {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	if _, err := readBool(); err != nil { // text filtering
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
 	allowListing, err := readBool()
 	if err != nil {
-		return clientInfo{}, false
+		return clientInfo{}, 0, false
 	}
+	trailing := 0
 	if latest {
 		particles, err := r.VarInt()
-		if err != nil || particles < 0 || particles > 2 || r.Remaining() != 0 {
-			return clientInfo{}, false
+		if err != nil || particles < 0 || particles > 2 {
+			return clientInfo{}, 0, false
 		}
+		trailing = r.Remaining()
 	}
 	return clientInfo{
 		Locale:              locale,
@@ -1016,18 +1020,7 @@ func parseClientInfo(data []byte, latest bool) (clientInfo, bool) {
 		SkinParts:           skin,
 		MainHand:            main,
 		AllowServerListings: allowListing,
-	}, true
-}
-
-func (sess *Session) applyClientInfo(data []byte) bool {
-	info, ok := parseClientInfo(data, sess.ver.Protocol == ProtocolVersion)
-	if !ok {
-		return false
-	}
-	sess.infoMu.Lock()
-	sess.info = info
-	sess.infoMu.Unlock()
-	return true
+	}, trailing, true
 }
 
 func (sess *Session) chatMode() int32 {
@@ -1058,10 +1051,11 @@ func (sess *Session) showsHat() bool {
 // where the default window is 49), and asking for a smaller distance
 // again takes the excess away.
 func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
-	info, ok := parseClientInfo(p.Data, sess.ver.Protocol == ProtocolVersion)
-	if !ok {
-		if sess.ver.Protocol == ProtocolVersion {
-			s.disconnectWithComponent(sess, translatable("disconnect.genericReason", "Invalid Client Information"))
+	latest := sess.ver.Protocol == ProtocolVersion
+	info, trailing, valid := parseClientInfo(p.Data, latest)
+	if !valid || trailing != 0 {
+		if latest {
+			s.disconnectPlayDecodeError(sess, p.ID, clientInformationPacket, trailing)
 		}
 		return
 	}

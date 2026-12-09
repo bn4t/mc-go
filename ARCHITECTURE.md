@@ -804,7 +804,11 @@ Finish.
 Client Information can update the session throughout Configuration. The last
 valid packet before the finish acknowledgement supplies the settings for Play
 admission and the initial chunk window.
-It also supplies the player's main hand and skin-parts mask. A tracker
+In protocol 776, Configuration and Play report the Client Information codec
+failure for invalid fields and the byte count for trailing data. After the
+server sends Finish Configuration, either malformed body closes the socket
+directly.
+The settings also supply the player's main hand and skin-parts mask. A tracker
 receives the latest nondefault appearance in the pairing bundle. Once the
 player is admitted, the player frame flushes initial and changed appearance
 fields through ordinary metadata delivery to the owner and trackers.

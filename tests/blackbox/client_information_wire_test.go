@@ -19,6 +19,8 @@ type clientInformationWire struct {
 	omitParticles, appendExtraByte bool
 }
 
+const clientInformationWireClass = "ServerboundClientInformationPacket"
+
 func (info clientInformationWire) encode() []byte {
 	var body protocol.Buffer
 	body.String(info.locale)
@@ -55,9 +57,11 @@ func TestConfigurationClientInformationParity(t *testing.T) {
 				}, true},
 				{"locale at limit", func(p *clientInformationWire) { p.locale = strings.Repeat("🙂", 8) }, true},
 				{"locale past limit", func(p *clientInformationWire) { p.locale = strings.Repeat("🙂", 8) + "x" }, false},
+				{"encoded locale past limit", func(p *clientInformationWire) { p.locale = strings.Repeat("x", 49) }, false},
 				{"view distance 127", func(p *clientInformationWire) { p.view = 127 }, true},
 				{"view distance minus one", func(p *clientInformationWire) { p.view = 255 }, true},
 				{"invalid visibility", func(p *clientInformationWire) { p.visibility = 3 }, false},
+				{"negative visibility", func(p *clientInformationWire) { p.visibility = -1 }, false},
 				{"invalid main hand", func(p *clientInformationWire) { p.hand = 2 }, false},
 				{"invalid particles", func(p *clientInformationWire) { p.particles = 3 }, false},
 				{"missing particles", func(p *clientInformationWire) { p.omitParticles = true }, false},
@@ -84,7 +88,12 @@ func TestConfigurationClientInformationParity(t *testing.T) {
 						return
 					}
 					reply := waitForWirePacket(t, reader, server.IDConfigDisconnect)
-					assertWireDisconnect(t, reader, reply.Data, false, "disconnect.genericReason")
+					reason := assertWireDisconnect(t, reader, reply.Data, false, "disconnect.genericReason")
+					extra := 0
+					if info.appendExtraByte {
+						extra = 1
+					}
+					assertCommonPacketDecodeDetail(t, reason, "configuration", "client_information", clientInformationWireClass, extra)
 				})
 			}
 		})
@@ -95,37 +104,48 @@ func TestClientInformationPhaseRejectionParity(t *testing.T) {
 	targets := requireBlackbox(t)
 	defer targets.cleanup()
 
+	info := clientInformationWire{locale: "en_us", view: 2, colors: 1, hand: 1, listing: 1}
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
-			t.Run("after finish", func(t *testing.T) {
-				conn, reader, writer := loginStart(t, target.addr, "LateInfo")
-				defer conn.Close()
-				readLoginSuccess(t, reader, writer, target.name)
-				if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
-					t.Fatal(err)
-				}
-				sendKnownPacks(t, writer, "26.2")
-				receiveFinishConfiguration(t, reader)
-				if err := writer.WritePacket(server.IDConfigClientInformation, nil); err != nil {
-					t.Fatal(err)
-				}
-				reply, err := reader.ReadPacket()
-				if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
-					t.Fatalf("want connection close during transition, got packet %#x, %v", reply.ID, err)
-				}
-			})
-			t.Run("play", func(t *testing.T) {
-				conn, reader, writer := joinPlayBlackboxView(t, target.addr, "PlayInfo", 2)
-				defer conn.Close()
-				if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-					t.Fatal(err)
-				}
-				if err := writer.WritePacket(server.IDPlayClientInfoSB, nil); err != nil {
-					t.Fatal(err)
-				}
-				reply := waitForWirePacket(t, reader, server.IDPlayDisconnect)
-				assertWireDisconnect(t, reader, reply.Data, false, "disconnect.genericReason")
-			})
+			for _, probe := range []struct {
+				name  string
+				body  []byte
+				extra int
+			}{
+				{"incomplete", nil, 0},
+				{"trailing", append(info.encode(), 0, 0), 2},
+			} {
+				t.Run("after finish/"+probe.name, func(t *testing.T) {
+					conn, reader, writer := loginStart(t, target.addr, "LateInfo")
+					defer conn.Close()
+					readLoginSuccess(t, reader, writer, target.name)
+					if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+						t.Fatal(err)
+					}
+					sendKnownPacks(t, writer, "26.2")
+					receiveFinishConfiguration(t, reader)
+					if err := writer.WritePacket(server.IDConfigClientInformation, probe.body); err != nil {
+						t.Fatal(err)
+					}
+					reply, err := reader.ReadPacket()
+					if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("want connection close during transition, got packet %#x, %v", reply.ID, err)
+					}
+				})
+				t.Run("play/"+probe.name, func(t *testing.T) {
+					conn, reader, writer := joinPlayBlackboxView(t, target.addr, "PlayInfo", 2)
+					defer conn.Close()
+					if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+						t.Fatal(err)
+					}
+					if err := writer.WritePacket(server.IDPlayClientInfoSB, probe.body); err != nil {
+						t.Fatal(err)
+					}
+					reply := waitForWirePacket(t, reader, server.IDPlayDisconnect)
+					reason := assertWireDisconnect(t, reader, reply.Data, false, "disconnect.genericReason")
+					assertCommonPacketDecodeDetail(t, reason, "play", "client_information", clientInformationWireClass, probe.extra)
+				})
+			}
 		})
 	}
 }
