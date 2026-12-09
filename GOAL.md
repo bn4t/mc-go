@@ -759,6 +759,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   clones and keep-mode fills.
   `TestDedicatedSectionAirReadParity` checks point reads of stored air
   variants across section occupancy changes and a native save restart.
+  `TestDedicatedSectionAirPlacementParity` checks air placements in empty
+  sections and the fill traversal when it removes the last non-air state.
   `TestDedicatedFillLimitParity` checks configurable fill limits and their
   ordering relative to endpoint admission and replacement filters.
   Execute-facing updates
@@ -32610,4 +32612,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 reported ordinary air for stored cave air and void air in an all-air section. Water or a solid block in the same section made the original states visible. A block in another section had no effect. Vanilla preserved both stored variants across a save and restart. Unchanged `1acb6f7b` exposed the variants even in an all-air section.
 - **Implemented** World point reads resolve stored air variants using section occupancy. The occupancy lookup is lazy and invalidates on block changes and native loads. Bulk reads carry the stored states into section palettes.
 - **Pinned** `TestDedicatedSectionAirReadParity` checks both variants, a neighboring section, water, and a cold restart. `TestSectionAirOccupancyRestoreAndStop` checks invalidation and point reads on a stopped world with overrides.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — match air placement in all-air sections (2026-12-09)
+
+- **Measured** Java 26.2 rejected ordinary and strict air-variant placements in an all-air section. An ordinary-air write to an empty section left its stored variants intact. Normal and strict placement succeeded while the section held glass. A strict fill that removed the last solid block wrote three of four cells in a horizontal square and two of four in a vertical square. The readbacks established X-first traversal, followed by Y and Z. A destroy fill still counted the cell it broke. The prior mc-go accepted the first cave-air write in an empty section.
+- **Implemented** Setblock and fill use section occupancy before placing air on air. Fill scans X first, then Y and Z, using the latest state after a destroy. Writes that preserve the cell's air classification retain the cached section occupancy.
+- **Pinned** `TestDedicatedSectionAirPlacementParity` checks rejected and accepted placements, retained variants, horizontal and vertical traversal, and destroy-fill counts.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -166,7 +166,7 @@ func (w *World) shardFor(x, z int) *shard {
 // GetBlock reads the visible state at a position.
 func (w *World) GetBlock(p Pos) Block {
 	block := w.shardFor(p.X, p.Z).get(p)
-	if (block == caveAirBlock || block == voidAirBlock) && !w.sectionHasNonAir(p) {
+	if (block == caveAirBlock || block == voidAirBlock) && !w.SectionHasNonAir(p) {
 		return Air
 	}
 	return block
@@ -174,8 +174,12 @@ func (w *World) GetBlock(p Pos) Block {
 
 // SetBlock stores an override on the owning shard before notifying hooks.
 func (w *World) SetBlock(p Pos, b Block) {
-	w.shardFor(p.X, p.Z).set(p, b)
-	w.invalidateBlock(p)
+	tracked := false
+	if sections := w.airSections.Load(); sections != nil {
+		_, tracked = sections.Load(sectionOrigin(p))
+	}
+	occupancyChanged := w.shardFor(p.X, p.Z).set(p, b, tracked)
+	w.invalidateBlock(p, occupancyChanged)
 }
 
 // TopMotionBlocking returns the highest motion-blocking cell's Y in

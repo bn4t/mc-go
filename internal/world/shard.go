@@ -234,17 +234,27 @@ func (s *shard) get(p Pos) Block {
 	return s.gen(p)
 }
 
-func (s *shard) set(p Pos, b Block) {
-	s.updateOverride(p, b, false)
+func (s *shard) set(p Pos, b Block, checkOccupancy bool) bool {
+	return s.updateOverride(p, b, false, checkOccupancy)
 }
 
 func (s *shard) delete(p Pos) {
-	s.updateOverride(p, Air, true)
+	s.updateOverride(p, Air, true, false)
 }
 
-func (s *shard) updateOverride(p Pos, b Block, remove bool) {
+func (s *shard) updateOverride(p Pos, b Block, remove, checkOccupancy bool) (occupancyMayChange bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A lookup can start during any write. With no cache entry at the
+	// start, allow invalidation without reading the previous block.
+	occupancyMayChange = true
+	if checkOccupancy {
+		old, ok := s.data[p]
+		if !ok {
+			old = s.gen(p)
+		}
+		occupancyMayChange = IsAir(old) != IsAir(b)
+	}
 	if remove {
 		delete(s.data, p)
 	} else {
@@ -253,13 +263,13 @@ func (s *shard) updateOverride(p Pos, b Block, remove bool) {
 	select {
 	case <-s.done:
 		// Preserve the existing stopped world's override-only writes.
-		return
+		return occupancyMayChange
 	default:
 	}
 	key := [2]int{p.X, p.Z}
 	top, ok := s.tops[key]
 	if !ok {
-		return
+		return occupancyMayChange
 	}
 	switch {
 	case remove && p.Y >= top:
@@ -269,6 +279,7 @@ func (s *shard) updateOverride(p Pos, b Block, remove bool) {
 	case p.Y == top && !motionBlockingBlock(b):
 		delete(s.tops, key)
 	}
+	return occupancyMayChange
 }
 
 // snapshot returns a copy of the override map via rendezvous.

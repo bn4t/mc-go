@@ -206,7 +206,9 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	}
 	pos := world.Pos{X: x, Y: y, Z: z}
 	previous := d.w.GetBlock(pos)
-	if mode == "keep" && !world.IsAir(previous) {
+	keepOccupied := mode == "keep" && !world.IsAir(previous)
+	placeInEmptySection := mode != "destroy" && world.IsAir(blk) && world.IsAir(previous) && !d.w.SectionHasNonAir(pos)
+	if keepOccupied || placeInEmptySection {
 		r := componentReply(commandError("commands.setblock.failed"))
 		r.result, r.hasResult = 0, true
 		return r

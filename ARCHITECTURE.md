@@ -277,7 +277,12 @@ The block world partitions overrides and height caches among shards. Point
 reads and writes access the local map under its shard lock. A completed write
 is visible before the caller runs its change hook. Bulk, height and snapshot
 requests still use shard workers. Stop drains accepted worker requests and
-in-flight point reads. The simulation owner handles mutable entities, sessions
+in-flight point reads. Air-only sections expose ordinary air to point reads
+and suppress air-on-air command placements. Their raw palettes retain stored
+cave-air and void-air states. The occupancy cache is refreshed on air/non-air
+transitions, override removal and native loads. Fill walks X first, then Y
+and Z, so removing the last non-air block can suppress later placements in
+the same section. The simulation owner handles mutable entities, sessions
 and shared gameplay state. Internal snapshots containing entity pointers are
 owner-only views. Legacy world
 and entity accessors for in-tree tests and embeddings require the same

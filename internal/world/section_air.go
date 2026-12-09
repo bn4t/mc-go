@@ -21,10 +21,10 @@ func sectionOrigin(p Pos) Pos {
 	return Pos{X: p.X &^ 15, Y: p.Y &^ 15, Z: p.Z &^ 15}
 }
 
-// The saved palette retains air variants even while point reads see air.
-// Compute occupancy lazily from stored states. Mutations discard the entry
-// after changing storage so a read starting afterward sees a fresh section.
-func (w *World) sectionHasNonAir(p Pos) bool {
+// SectionHasNonAir reports whether the section containing p holds a non-air
+// state. It uses stored states because the palette retains air variants even
+// while point reads see ordinary air.
+func (w *World) SectionHasNonAir(p Pos) bool {
 	sections := w.airSections.Load()
 	if sections == nil {
 		w.airSections.CompareAndSwap(nil, &sync.Map{})

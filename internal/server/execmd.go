@@ -1543,9 +1543,9 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 	// A large fill is one operation with one column-top recompute, the
 	// same shape vanilla uses; light is refreshed per affected section.
 	changed := 0
-	for x := minX; x <= maxX; x++ {
+	for z := minZ; z <= maxZ; z++ {
 		for y := minY; y <= maxY; y++ {
-			for z := minZ; z <= maxZ; z++ {
+			for x := minX; x <= maxX; x++ {
 				if y < d.minY || y >= d.minY+d.height {
 					continue
 				}
@@ -1579,10 +1579,13 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 					}
 					continue
 				}
-				// BlockInput.place's setBlock returns false on an
-				// identical state, so same-state cells are not counted —
-				// hollow air cores and keep-predicate no-ops alike.
-				if d.w.GetBlock(pos) == target {
+				// Replacing the last non-air state can make subsequent
+				// air placements in this section no-ops.
+				current := old
+				if affected {
+					current = d.w.GetBlock(pos)
+				}
+				if current == target || (world.IsAir(target) && world.IsAir(current) && !d.w.SectionHasNonAir(pos)) {
 					if affected {
 						changed++
 					}
@@ -1593,7 +1596,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 					// updates, no updateFromNeighbourShapes fold.
 					s.setSilentBlockWithPolicy(d, pos, target, true, true)
 				} else {
-					s.structureRetireBlockEntity(d, pos, d.w.GetBlock(pos), target)
+					s.structureRetireBlockEntity(d, pos, current, target)
 					// /fill notifies neighbours with the NEW state
 					// (updateNeighboursOnBlockSet).
 					s.setNaturalBlockNotify(d, pos, target, target)
