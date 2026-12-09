@@ -20,10 +20,13 @@ RCON splits command replies into fragments of up to 4,096 UTF-16 units.
 Each fragment has its own UTF-8 payload and byte length. When a surrogate
 pair crosses the boundary, each fragment encodes its half as `?`.
 Authenticated RCON `/execute`, `/experience`, `/xp`, `/gamemode`, `/effect`,
-`/setworldspawn`, and `/summon` use a level-four source at the effective spawn
-coordinates in the overworld. `/setworldspawn` resolves positions, relative
-angles and the saved dimension from its active command source. Dedicated text
-feedback includes both angles and the dimension. Success returns one.
+`/setworldspawn`, `/spawnpoint`, and `/summon` use a level-four source at the
+effective spawn coordinates in the overworld. The two spawn commands resolve
+positions, relative angles and the saved dimension from the active source.
+Dedicated text feedback includes both angles and the dimension. World-spawn
+success returns one. Personal-spawn success returns the number of targets and
+stores the same forced respawn point on each. Omitting the target requires a
+player executor.
 The initial source has no executing entity. `execute as` supplies the selected
 executor and retains the console's permissions.
 Framed RCON commands send operator feedback from each command source.

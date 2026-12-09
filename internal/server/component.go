@@ -208,10 +208,10 @@ func translatePlain(key string, with []any) string {
 }
 
 func translatePlainWithFallback(key string, fallback *string, with []any) string {
-	// Spawn feedback retains the legacy wire key with six arguments.
-	// The dedicated server renders those arguments with the extended pattern.
-	if key == "commands.setworldspawn.success" && len(with) == 6 {
-		key = "commands.setworldspawn.success.new"
+	// Spawn feedback uses legacy wire keys with the extended argument lists.
+	if key == "commands.setworldspawn.success" && len(with) == 6 ||
+		(key == "commands.spawnpoint.success.single" || key == "commands.spawnpoint.success.multiple") && len(with) == 7 {
+		key += ".new"
 	}
 	pat, ok := langEnUS[key]
 	if !ok {

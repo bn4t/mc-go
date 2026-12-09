@@ -1,7 +1,6 @@
 package server
 
 import (
-	"math"
 	"strconv"
 	"strings"
 )
@@ -67,18 +66,9 @@ func parseBlockPosFrom(args []string, tokBase int, base [3]int) ([3]int, *reply)
 	return pos, nil
 }
 
-// parseRotation parses the yaw+pitch pair, tokens tokBase and
+// parseRotationFrom parses the yaw+pitch pair, tokens tokBase and
 // tokBase+1. One value alone fails rotation.incomplete at it; a
-// non-double fails parsing.double.expected at its token. ~ is
-// relative to the sender's view angles.
-func (s *Server) parseRotation(sender *Session, args []string, tokBase int) (float32, float32, *reply) {
-	var baseYaw, basePitch float32
-	if sender != nil {
-		_, _, _, baseYaw, basePitch, _ = sender.Pos()
-	}
-	return parseRotationFrom(args, tokBase, baseYaw, basePitch)
-}
-
+// non-double fails parsing.double.expected at its token.
 func parseRotationFrom(args []string, tokBase int, baseYaw, basePitch float32) (float32, float32, *reply) {
 	parse := func(tok string, base float32, tokIdx int) (float32, *reply) {
 		v := tok
@@ -140,109 +130,85 @@ func spawnReply(key string, pos [3]int, yaw, pitch float32, dimName string, with
 // the targets' per-player respawn point is set and the reply reports
 // it. No packet is sent — the point takes effect on respawn.
 func (s *Server) runSpawnpoint(player string, args []string) reply {
-	targets, r := s.spawnTargets(player, args)
-	if r != nil {
-		return *r
-	}
-	rest := args
-	if len(args) > 0 {
-		rest = args[1:]
-	}
-	sender := s.findSessionByName(player)
-	var pos [3]int
-	var yaw, pitch float32
-	switch {
-	case len(rest) == 0:
-		if sender != nil {
-			x, y, z, _, _, _ := sender.Pos()
-			pos = [3]int{int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))}
+	source := s.commandSourceSnapshot(player)
+	var targets []*Session
+	if len(args) == 0 {
+		if source.executor == nil || source.executor.sess == nil {
+			r := componentReply(commandError("permissions.requires.player"))
+			r.hasResult = true
+			return r
 		}
-	case len(rest) >= 3:
-		var pr *reply
-		pos, pr = s.parseBlockPosCommand(player, sender, rest, 2)
-		if pr != nil {
-			return *pr
+		targets = []*Session{source.executor.sess}
+	} else {
+		var bad *reply
+		targets, bad = s.playerTargets(player, args, 1)
+		if bad != nil {
+			bad.hasResult = bad.fail == nil
+			return *bad
 		}
-		if len(rest) > 3 {
-			var rr *reply
-			yaw, pitch, rr = s.parseRotation(sender, rest[3:], 5)
-			if rr != nil {
-				return *rr
-			}
-		}
-	default:
-		return errToken("argument.pos3d.incomplete", 2)
+		args = args[1:]
 	}
-	dimName := "minecraft:overworld"
-	if sender != nil {
-		dimName = sender.dimName()
+	spawn, bad := s.resolveSpawnLocation(player, source, args, 2)
+	if bad != nil {
+		return *bad
 	}
-	point := playerRespawnPoint{Dimension: dimName, Pos: pos, Yaw: yaw, Pitch: pitch, Forced: true}
+	point := playerRespawnPoint{Dimension: spawn.dimension, Pos: spawn.pos, Yaw: spawn.yaw, Pitch: spawn.pitch, Forced: true}
 	for _, t := range targets {
 		t.setRespawnPoint(point)
 	}
+	key := "commands.spawnpoint.success.multiple"
+	var target any = nestedCompound{key: "", value: int32(len(targets))}
 	if len(targets) == 1 {
-		return spawnReply("commands.spawnpoint.success.single", pos, yaw, pitch, dimName,
-			playerChatName(targets[0]))
+		key = "commands.spawnpoint.success.single"
+		target = playerChatName(targets[0])
 	}
-	// The multi-target form is unmeasured — one-player worlds never
-	// reach it — so report the count in place of the name.
-	return spawnReply("commands.spawnpoint.success.multiple", pos, yaw, pitch, dimName,
-		nestedCompound{key: "", value: int32(len(targets))})
+	r := spawnReply(key, spawn.pos, spawn.yaw, spawn.pitch, spawn.dimension, target)
+	r.result, r.hasResult = len(targets), true
+	return r
 }
 
-// spawnTargets resolves the optional leading targets arg of
-// /spawnpoint: absent is the sender, present is the players the
-// selector or name resolves to. tokIdx of the target arg is 1.
-func (s *Server) spawnTargets(player string, args []string) ([]*Session, *reply) {
-	if len(args) == 0 {
-		sess := s.findSessionByName(player)
-		if sess == nil {
-			r := componentReply(commandError("argument.entity.notfound.player"))
-			return nil, &r
-		}
-		return []*Session{sess}, nil
+func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame, args []string, tokBase int) (defaultSpawnRecord, *reply) {
+	if len(args) > 0 && len(args) < 3 {
+		return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
 	}
-	return s.playerTargets(player, args, 1)
+	spawn := defaultSpawnRecord{dimension: dimOverworld, pos: [3]int{floor(source.pos[0]), floor(source.pos[1]), floor(source.pos[2])}}
+	if source.dim != nil {
+		spawn.dimension = source.dim.name
+	}
+	if len(args) > 0 {
+		if localPos, bad, local := s.commandLocalBlockPos(player, args, tokBase); local {
+			if bad != nil {
+				return defaultSpawnRecord{}, bad
+			}
+			spawn.pos = [3]int{localPos.X, localPos.Y, localPos.Z}
+		} else {
+			var bad *reply
+			spawn.pos, bad = parseBlockPosFrom(args, tokBase, spawn.pos)
+			if bad != nil {
+				return defaultSpawnRecord{}, bad
+			}
+		}
+		if len(args) > 3 {
+			var bad *reply
+			spawn.yaw, spawn.pitch, bad = parseRotationFrom(args[3:], tokBase+3, source.rotation[0], source.rotation[1])
+			if bad != nil {
+				return defaultSpawnRecord{}, bad
+			}
+		}
+	}
+	return spawn, nil
 }
 
 // runSetWorldSpawn implements /setworldspawn [pos] [yaw pitch]: moves
 // the world spawn and fans Set Default Spawn Position out.
 func (s *Server) runSetWorldSpawn(player string, args []string) reply {
-	if len(args) > 0 && len(args) < 3 {
-		return errToken("argument.pos3d.incomplete", 1)
-	}
-	source := s.commandSourceSnapshot(player)
-	pos := [3]int{floor(source.pos[0]), floor(source.pos[1]), floor(source.pos[2])}
-	var yaw, pitch float32
-	if len(args) > 0 {
-		if localPos, bad, local := s.commandLocalBlockPos(player, args, 1); local {
-			if bad != nil {
-				return *bad
-			}
-			pos = [3]int{localPos.X, localPos.Y, localPos.Z}
-		} else {
-			var bad *reply
-			pos, bad = parseBlockPosFrom(args, 1, pos)
-			if bad != nil {
-				return *bad
-			}
-		}
-		if len(args) > 3 {
-			var bad *reply
-			yaw, pitch, bad = parseRotationFrom(args[3:], 4, source.rotation[0], source.rotation[1])
-			if bad != nil {
-				return *bad
-			}
-		}
-	}
-	dimName := dimOverworld
-	if source.dim != nil {
-		dimName = source.dim.name
+	spawn, bad := s.resolveSpawnLocation(player, s.commandSourceSnapshot(player), args, 1)
+	if bad != nil {
+		return *bad
 	}
 	// Vanilla broadcasts when any field of the spawn record changes.
-	if s.setWorldSpawnSettings(dimName, pos, yaw, pitch) {
-		body := encodeDefaultSpawn(dimName, pos, yaw, pitch)
+	if s.setWorldSpawnSettings(spawn.dimension, spawn.pos, spawn.yaw, spawn.pitch) {
+		body := encodeDefaultSpawn(spawn.dimension, spawn.pos, spawn.yaw, spawn.pitch)
 		s.sessions.Range(func(_, v any) bool {
 			sess := v.(*Session)
 			if sess.state.Load() != StatePlay {
@@ -253,7 +219,7 @@ func (s *Server) runSetWorldSpawn(player string, args []string) reply {
 		})
 		s.refreshDefaultSpawnOwned()
 	}
-	r := spawnReply("commands.setworldspawn.success", pos, yaw, pitch, dimName)
+	r := spawnReply("commands.setworldspawn.success", spawn.pos, spawn.yaw, spawn.pitch, spawn.dimension)
 	r.result, r.hasResult = 1, true
 	return r
 }
