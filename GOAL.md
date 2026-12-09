@@ -781,6 +781,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `level.dat_old`.
       `TestDedicatedFlatLayerSaveParity` checks empty layers, numeric height
       coercion, and the inclusive native height limit on reopen and save.
+      `TestDedicatedFlatBiomeSaveParity` checks built-in biome fallback and
+      canonical names in Play, plus custom biome declarations from enabled
+      and disabled folder packs and a discovered ZIP pack in the save.
       `TestDedicatedFlatWorldOptionsSaveParity` checks feature and lake flags,
       and absent, empty, listed and tag-based flat structure overrides.
       `TestDedicatedSavedFolderPackSelectionParity` checks saved folder-pack
@@ -32420,3 +32423,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** The native flat reader decodes numeric heights using the same NBT integer conversion as saved ticks. Dedicated startup validates layer compounds and registered block identifiers, checks each height against the remaining height budget, and accepts empty list and numeric-array encodings.
 - **Pinned** `TestDedicatedWorldGeneratorStartupRejectionParity` verifies the refusal and exact save bytes for the six malformed cases. `TestDedicatedFlatLayerSaveParity` checks clean startup, shutdown, and the typed layer data written back for both empty forms, short and zero heights, and the inclusive height limit.
 - The sources were official Java 26.2 startup and filesystem observations and JDK inspection of `FlatLayerInfo`, `FlatLevelGeneratorSettings`, `DimensionType` and `BlockPos`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve saved flat-world biome names at dedicated startup (2026-12-09)
+
+- **Measured** Java 26.2 used `minecraft:plains` for a missing or unknown flat biome, canonicalized a valid unqualified name, and kept a custom biome defined in an enabled folder pack or discovered ZIP pack. A disabled folder pack supplied no biome. Unchanged `3aa3d6e0` wrote the unresolved biome name back out, including an empty string for a missing name.
+- **Implemented** Dedicated startup resolves the saved flat biome before opening terrain. It checks the built-in biome registry and biome declarations in the selected folders and available ZIP packs, honoring the saved disabled list. General ZIP resource loading and custom biome registry synchronization to clients remain open.
+- **Pinned** `TestDedicatedFlatBiomeSaveParity` checks Play biome predicates and canonical saved names for missing, unknown, unqualified and disabled-pack references. It checks the saved custom name after a clean stop with an enabled folder or discovered ZIP. Custom-biome Play is outside this test's coverage.
+- The sources were official Java 26.2 startup, Play and filesystem observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

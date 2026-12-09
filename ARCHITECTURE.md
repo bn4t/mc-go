@@ -72,6 +72,10 @@ The check follows `level.dat` recovery and precedes opening the server listeners
 Before loading chunks, startup applies the existing world's saved generator,
 flat layers and biome, seed, and structure-generation setting. A valid saved
 generator record defaults an omitted `generate_structures` field to true.
+Dedicated flat worlds resolve saved biome names against built-in biomes and
+declarations in enabled folder and ZIP packs. Missing or unknown names use
+`minecraft:plains`. Custom biome save references are preserved. Client
+registry synchronization for those custom biomes remains open.
 Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.

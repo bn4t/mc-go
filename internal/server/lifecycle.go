@@ -155,7 +155,7 @@ func (s *Server) LoadDedicatedWorld() error {
 	if s.WorldDir == "" {
 		return s.LoadWorld()
 	}
-	return s.loadWorldOnce(func() error { return s.loadWorldDir(world.LoadDedicatedLevel) })
+	return s.loadWorldOnce(func() error { return s.loadWorldDir(true) })
 }
 
 func (s *Server) loadWorldOnce(load func() error) error {
@@ -174,7 +174,7 @@ func (s *Server) loadWorldOnce(load func() error) error {
 // loadWorld is LoadWorld's body, run once under loadMu.
 func (s *Server) loadWorld() error {
 	if s.WorldDir != "" {
-		return s.loadWorldDir(world.LoadLevel)
+		return s.loadWorldDir(false)
 	}
 	if err := s.applyLevelType(); err != nil {
 		return err
@@ -219,7 +219,11 @@ func (s *Server) saveWorldDir(full bool) error {
 // metadata first (time of day, spawn, game rules), then each
 // dimension's chunks. A world directory that does not exist is a fresh
 // world, not an error.
-func (s *Server) loadWorldDir(load func(string) (*world.LevelData, error)) error {
+func (s *Server) loadWorldDir(dedicated bool) error {
+	load := world.LoadLevel
+	if dedicated {
+		load = world.LoadDedicatedLevel
+	}
 	lv, err := load(s.WorldDir)
 	if err != nil {
 		return err
@@ -263,6 +267,9 @@ func (s *Server) loadWorldDir(load func(string) (*world.LevelData, error)) error
 		s.rulesMu.Unlock()
 	}
 	s.folderPacks = selectFolderPacks(s.WorldDir, savedPacks)
+	if dedicated && lv != nil && lv.Flat != nil {
+		lv.Flat.Biome = s.folderPacks.resolveFlatBiome(lv.Flat.Biome)
+	}
 	s.loadWorldBorders()
 	if err := s.maps.loadNative(s.WorldDir); err != nil {
 		return err

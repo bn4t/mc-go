@@ -111,7 +111,7 @@ func TestDedicatedFlatLayerSaveParity(t *testing.T) {
 					t.Fatal(err)
 				}
 				root, data := readWorldGenerationOptions(t, path)
-				flatWorldLayerSettings(data)["layers"] = tc.layers
+				flatWorldGenerationSettings(data)["layers"] = tc.layers
 				writeWorldGenerationOptions(t, path, root)
 				writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), nil)
 				var wait func() int
@@ -126,7 +126,7 @@ func TestDedicatedFlatLayerSaveParity(t *testing.T) {
 					t.Fatalf("RCON stop exited with code %d", code)
 				}
 				_, saved := readWorldGenerationOptions(t, path)
-				layers, ok := flatWorldLayerSettings(saved)["layers"].(nbt.List)
+				layers, ok := flatWorldGenerationSettings(saved)["layers"].(nbt.List)
 				if !ok || !slices.EqualFunc(layers.Items, tc.want, reflect.DeepEqual) {
 					t.Errorf("saved layers = %#v, want %v", layers, tc.want)
 				}
@@ -135,7 +135,7 @@ func TestDedicatedFlatLayerSaveParity(t *testing.T) {
 	}
 }
 
-func flatWorldLayerSettings(options map[string]any) map[string]any {
+func flatWorldGenerationSettings(options map[string]any) map[string]any {
 	dimensions := options["dimensions"].(map[string]any)
 	overworld := dimensions["minecraft:overworld"].(map[string]any)
 	generator := overworld["generator"].(map[string]any)
