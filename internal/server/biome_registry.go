@@ -80,7 +80,7 @@ func (s *Server) loadBiomeRegistry() error {
 			}
 		}
 	}
-	config.tags, _ = overlayCapturedRegistryTags(config.tags, biomeRegistryKey, group, ids, packTags)
+	config.tags, config.biomeTags = overlayCapturedRegistryTags(config.tags, biomeRegistryKey, group, ids, packTags)
 	profile.config = &config
 	s.biomeProfile = &profile
 	return nil
@@ -128,15 +128,20 @@ func compareResourcePaths(a, b string) int {
 }
 
 func (s *Server) resolveFlatBiome(raw string) string {
-	id, valid := reslocID(raw)
-	if strings.HasPrefix(id, ":") {
-		id = "minecraft" + id
-	}
+	id, valid := biomeResourceID(raw)
 	profile, _ := s.javaProfileFor(ProtocolVersion)
 	if valid && profile.registryEntryID(biomeRegistryKey, id) >= 0 {
 		return id
 	}
 	return "minecraft:plains"
+}
+
+func biomeResourceID(raw string) (string, bool) {
+	id, valid := reslocID(raw)
+	if strings.HasPrefix(id, ":") {
+		id = "minecraft" + id
+	}
+	return id, valid
 }
 
 func readBiomePack(path string, resources map[string][]byte, tags map[string]resourceTagDefinition) error {

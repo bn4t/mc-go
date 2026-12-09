@@ -27,6 +27,9 @@ Framed RCON commands send operator feedback from each command source.
 `execute at` retains the sender and `execute as` credits the selected entity.
 Operator delivery observes `broadcast-rcon-to-ops` and `send_command_feedback`.
 `/gamemode` returns one reply per changed player in selector order.
+`execute if biome` and `execute unless biome` resolve biome IDs and tags
+against the same registry and tag members sent during Configuration. The
+predicate reads the source dimension at the requested loaded position.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world

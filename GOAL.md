@@ -816,6 +816,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
+      `TestDedicatedRCONBiomePredicateParity` checks biome IDs and datapack
+      tags, parse error context, loaded positions and chained execution.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32457,3 +32459,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Startup checks required biome entries against the completed registry after pack merging. The dedicated executable reports the unbound IDs and returns before opening listeners, matching the measured launcher exit behavior.
 - **Pinned** `TestDedicatedRequiredBiomeTagStartupParity` checks the absent listener, diagnostic, process exit status, and exact world files for the refusal. Its optional and replacement controls check Configuration tag members after successful startup.
 - The sources were official Java 26.2 startup, Configuration and filesystem observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — match biome registry predicates over RCON (2026-12-09)
+
+- **Measured** Java 26.2 matched a custom biome and the custom and replaced built-in tags that included it. An existing empty tag failed `if` and passed `unless`. Unknown names produced registry errors with a command cursor, even for unloaded positions. A known tag at an unloaded position gave a terminal position error and a silent failed chain. Unchanged `441f5b50` treated tags as literal biome names and returned false for unknown entries.
+- **Implemented** Execute biome predicates resolve identifiers with the world's Configuration registry and merged tag membership. They validate the resource before checking position readiness and preserve terminal versus chained runtime feedback.
+- **Pinned** `TestDedicatedRCONBiomePredicateParity` compares exact authenticated RCON replies for custom, replaced, empty and unknown tags, namespace shorthand, malformed suffixes, loaded and out-of-world positions, and chained commands. `TestExecuteBiomeLocalBlockPositionParity` covers the Play source frame.
+- The sources were official Java 26.2 command and RCON observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

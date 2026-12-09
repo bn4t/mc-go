@@ -29,6 +29,7 @@ type javaConfigData struct {
 	toWire       map[string][]int32
 	fromWire     map[string][]int32
 	tags         []byte
+	biomeTags    map[string][]string
 	knownPacks   []packEntry
 	featureFlags []string
 }
@@ -134,6 +135,11 @@ func readJavaConfig(fs embed.FS, base string, number int32, tags []byte) (*javaC
 			return nil, fmt.Errorf("protocol%d missing required registry %s", number, key)
 		}
 	}
+	biomes, err := readCapturedRegistryTags(tags, biomeRegistryKey, data.names[biomeRegistryKey])
+	if err != nil {
+		return nil, fmt.Errorf("protocol %d biome tags: %w", number, err)
+	}
+	data.biomeTags = resolveResourceTags(biomes.entries, data.entries[biomeRegistryKey])
 	return data, nil
 }
 

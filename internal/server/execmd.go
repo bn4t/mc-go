@@ -253,7 +253,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 			if perr != nil {
 				return 0, false, 0, false, perr
 			}
-			if ctx.alive && s.executeBlockReadReady(ctx, pos) {
+			if ctx.alive && s.executePositionReadReady(ctx, pos, false) {
 				cond = predicate.matches(s, ctx.dim, pos)
 			}
 			return 5, cond, 0, false, nil
@@ -262,7 +262,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		if perr != nil {
 			return 0, false, 0, false, perr
 		}
-		if ctx.alive && s.executeBlockReadReady(ctx, pos) {
+		if ctx.alive && s.executePositionReadReady(ctx, pos, false) {
 			cond = s.matchesBlockPredicate(ctx.dim, pos, blk, props)
 			if cond && pattern != nil {
 				cond = s.blockPredicateNBTMatches(ctx.dim, pos, pattern)
@@ -338,24 +338,8 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		}
 		return 2, cond, 0, false, nil
 	case "biome":
-		// if biome <x> <y> <z> <id> — Level.getBiome resolves the
-		// zoomed biome at this source dimension and block position.
-		if len(args) < 5 {
-			r := textReply("Usage: /execute if biome <x> <y> <z> <biome>")
-			return 0, false, 0, false, &r
-		}
-		pos, berr := s.executeSourceBlockPosition(ctx, args, bx, by, bz, tokBase)
-		if berr != nil {
-			return 0, false, 0, false, berr
-		}
-		if ctx.alive && ctx.dim != nil {
-			name := args[4]
-			if !strings.Contains(name, ":") {
-				name = "minecraft:" + name
-			}
-			cond = s.spawnBiomeAt(ctx.dim, pos) == name
-		}
-		return 5, cond, 0, false, nil
+		consumed, pass, problem := s.executeBiomeCondition(ctx, player, args, bx, by, bz, tokBase)
+		return consumed, pass, 0, false, problem
 	case "predicate":
 		if len(args) < 2 {
 			r := textReply("Usage: /execute if predicate <id>")
