@@ -92,21 +92,23 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			return dataWriteUnchanged()
 		}
 		s.applyDataEntity(tgt, save)
-		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()), 1)
 
 	case "remove":
 		if len(args) < 4 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[3])
+		steps, ok := readNBTPath(args[3], true)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		if !nbtRemove(save.m, steps) {
-			return componentReply(commandError("commands.data.merge.failed"))
+		save.m = nbtDeepCopy(save.m).(map[string]any)
+		removed := nbtRemove(save.m, steps)
+		if removed == 0 {
+			return dataWriteUnchanged()
 		}
 		s.applyDataEntity(tgt, save)
-		return opsEchoReply(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()), removed)
 
 	case "modify":
 		if len(args) < 7 {
@@ -140,7 +142,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			return *bad
 		}
 		s.applyDataEntity(tgt, save)
-		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()), 1)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }
@@ -2071,6 +2073,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	e.ExtraNBT = extras
+	if _, present := extras["Tags"]; present {
+		setMobTagList(e, mobTagList(e))
+	}
 	if name == "command_block_minecart" {
 		commandMinecartLoad(e, save)
 	}

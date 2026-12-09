@@ -90,21 +90,23 @@ func (s *Server) runData(player string, args []string) reply {
 			return dataWriteUnchanged()
 		}
 		apply()
-		return dataWriteSuccess(modified)
+		return dataWriteSuccess(modified, 1)
 
 	case "remove":
 		if len(args) < 6 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[5])
+		steps, ok := readNBTPath(args[5], true)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		if !nbtRemove(be, steps) {
-			return componentReply(commandError("commands.data.merge.failed"))
+		be = nbtDeepCopy(be).(map[string]any)
+		removed := nbtRemove(be, steps)
+		if removed == 0 {
+			return dataWriteUnchanged()
 		}
 		apply()
-		return opsEchoReply(modified)
+		return dataWriteSuccess(modified, removed)
 
 	case "modify":
 		// data modify block <pos> <path> <op> <source>: the ops are
@@ -139,7 +141,7 @@ func (s *Server) runData(player string, args []string) reply {
 			return *bad
 		}
 		apply()
-		return dataWriteSuccess(modified)
+		return dataWriteSuccess(modified, 1)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }
@@ -163,7 +165,7 @@ func (s *Server) readDataBlock(player string, args []string, tokBase int) (*dime
 	return d, pos, be, nil
 }
 
-// nbtPathStep is a compound key, a list index or a read-only list wildcard.
+// nbtPathStep selects a compound key, a compound filter, or list elements.
 type nbtPathStep struct {
 	key        string
 	index      int
@@ -363,7 +365,7 @@ func (step nbtPathStep) visit(root any, yield func(any) bool) bool {
 		return !nbtPathCompoundMatches(root, step.match) || yield(root)
 	}
 	if step.isIndex && step.index < 0 {
-		step.index += nbtSequenceLength(root)
+		step.index = nbtRelativeIndex(step.index, nbtSequenceLength(root))
 	}
 	child, ok := nbtGet(root, []nbtPathStep{step})
 	return !ok || yield(child)
@@ -484,76 +486,119 @@ func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, 
 	return 0
 }
 
-// nbtRemove drops the value steps point at; false when it never
-// resolved — vanilla's commands.data.merge.failed. The root map is
-// updated in place.
-func nbtRemove(root map[string]any, steps []nbtPathStep) bool {
-	_, ok := nbtRemoveRec(root, steps)
-	return ok
+// nbtRemove deletes every matched value and returns the count. The root
+// compound itself cannot be removed.
+func nbtRemove(root map[string]any, steps []nbtPathStep) int {
+	_, removed := nbtRemoveRec(root, steps)
+	return removed
 }
 
-// nbtRemoveRec rewrites cur minus steps[1:], returning the new subtree
-// so list shrinks propagate back into the parent map.
-func nbtRemoveRec(cur any, steps []nbtPathStep) (any, bool) {
-	st := steps[0]
-	if len(steps) == 1 {
-		if st.isIndex {
-			switch l := cur.(type) {
-			case nbt.List:
-				if st.index < 0 || st.index >= len(l.Items) {
-					return nil, false
-				}
-				l.Items = append(l.Items[:st.index:st.index], l.Items[st.index+1:]...)
-				return l, true
-			case []any:
-				if st.index < 0 || st.index >= len(l) {
-					return nil, false
-				}
-				return append(l[:st.index:st.index], l[st.index+1:]...), true
-			}
-			return nil, false
-		}
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if _, ok := m[st.key]; !ok {
-			return nil, false
-		}
-		delete(m, st.key)
-		return m, true
+func nbtRemoveRec(current any, steps []nbtPathStep) (any, int) {
+	if len(steps) == 0 {
+		return current, 0
 	}
-	var child any
-	if st.isIndex {
-		switch l := cur.(type) {
-		case nbt.List:
-			if st.index < 0 || st.index >= len(l.Items) {
-				return nil, false
-			}
-			nv, ok := nbtRemoveRec(l.Items[st.index], steps[1:])
-			if !ok {
-				return nil, false
-			}
-			l.Items[st.index] = nv
-			return l, true
-		default:
-			return nil, false
-		}
+	step, rest := steps[0], steps[1:]
+	if step.isIndex {
+		return nbtRemoveSequence(current, step, rest)
 	}
-	m, ok := cur.(map[string]any)
+	if step.match != nil {
+		if nbtPathCompoundMatches(current, step.match) {
+			return nbtRemoveRec(current, rest)
+		}
+		return current, 0
+	}
+	compound, ok := current.(map[string]any)
 	if !ok {
-		return nil, false
+		return current, 0
 	}
-	child, ok = m[st.key]
+	child, ok := compound[step.key]
 	if !ok {
-		return nil, false
+		return current, 0
 	}
-	nv, ok := nbtRemoveRec(child, steps[1:])
-	if !ok {
-		return nil, false
+	// A named compound filter is represented by a key and a filter.
+	if len(rest) == 0 || (len(rest) == 1 && rest[0].match != nil &&
+		!rest[0].isIndex && nbtPathCompoundMatches(child, rest[0].match)) {
+		delete(compound, step.key)
+		return current, 1
 	}
-	m[st.key] = nv
-	return m, true
+	replacement, removed := nbtRemoveRec(child, rest)
+	if removed > 0 {
+		compound[step.key] = replacement
+	}
+	return current, removed
+}
+
+func nbtRemoveSequence(value any, step nbtPathStep, rest []nbtPathStep) (any, int) {
+	switch list := value.(type) {
+	case nbt.List:
+		items, removed := nbtRemoveList(list.Items, step, rest)
+		list.Items = items
+		return list, removed
+	case []any:
+		return nbtRemoveList(list, step, rest)
+	}
+	if len(rest) != 0 || step.match != nil {
+		return value, 0
+	}
+	switch list := value.(type) {
+	case []byte:
+		return nbtRemoveArray(list, step)
+	case []int32:
+		return nbtRemoveArray(list, step)
+	case []int64:
+		return nbtRemoveArray(list, step)
+	}
+	return value, 0
+}
+
+func nbtRemoveList(items []any, step nbtPathStep, rest []nbtPathStep) ([]any, int) {
+	start, end := 0, len(items)
+	if !step.allIndices {
+		start = nbtRelativeIndex(step.index, len(items))
+		if start < 0 || start >= len(items) {
+			return items, 0
+		}
+		end = start + 1
+	}
+	if len(rest) == 0 {
+		if step.match == nil {
+			return slices.Delete(items, start, end), end - start
+		}
+		before := len(items)
+		items = slices.DeleteFunc(items, func(item any) bool {
+			return nbtPathCompoundMatches(item, step.match)
+		})
+		return items, before - len(items)
+	}
+	removed := 0
+	for i := start; i < end; i++ {
+		if step.match == nil || nbtPathCompoundMatches(items[i], step.match) {
+			replacement, count := nbtRemoveRec(items[i], rest)
+			if count > 0 {
+				items[i] = replacement
+				removed += count
+			}
+		}
+	}
+	return items, removed
+}
+
+func nbtRemoveArray[T any](items []T, step nbtPathStep) ([]T, int) {
+	if step.allIndices {
+		return items[:0], len(items)
+	}
+	index := nbtRelativeIndex(step.index, len(items))
+	if index < 0 || index >= len(items) {
+		return items, 0
+	}
+	return slices.Delete(items, index, index+1), 1
+}
+
+func nbtRelativeIndex(index, length int) int {
+	if index < 0 {
+		return index + length
+	}
+	return index
 }
 
 // nbtModify runs one `data modify` op — set, merge, append, prepend,
@@ -712,9 +757,9 @@ func dataWriteUnchanged() reply {
 	return r
 }
 
-func dataWriteSuccess(message component) reply {
+func dataWriteSuccess(message component, count int) reply {
 	r := opsEchoReply(message)
-	r.result, r.hasResult = 1, true
+	r.result, r.hasResult = count, true
 	return r
 }
 
@@ -1015,7 +1060,9 @@ func nbtArrayPretty(letter, suffix string, n int, digits func(int) string) []com
 		{emptyKey: "["},
 		{color: "red", text: letter},
 		{emptyKey: ";"},
-		{emptyKey: " "},
+	}
+	if n > 0 {
+		out = append(out, component{emptyKey: " "})
 	}
 	for i := 0; i < n; i++ {
 		out = append(out, nbtNumPretty(digits(i), suffix)...)

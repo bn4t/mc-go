@@ -49,22 +49,23 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return dataWriteUnchanged()
 		}
 		s.storageSet(id, m)
-		return dataWriteSuccess(modified)
+		return dataWriteSuccess(modified, 1)
 
 	case "remove":
 		if len(args) < 4 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[3])
+		steps, ok := readNBTPath(args[3], true)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
 		m := s.storageRead(id)
-		if !nbtRemove(m, steps) {
-			return componentReply(commandError("commands.data.merge.failed"))
+		removed := nbtRemove(m, steps)
+		if removed == 0 {
+			return dataWriteUnchanged()
 		}
 		s.storageSet(id, m)
-		return opsEchoReply(modified)
+		return dataWriteSuccess(modified, removed)
 
 	case "modify":
 		// data modify storage <id> <path> <op> <source> — the same
@@ -99,7 +100,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return *bad
 		}
 		s.storageSet(id, m)
-		return dataWriteSuccess(modified)
+		return dataWriteSuccess(modified, 1)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

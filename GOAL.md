@@ -869,6 +869,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       results for the supported single-target modify operations.
       `TestDedicatedDataModifyPathCreationParity` checks named parents,
       created lists and the live storage left after an unresolved index.
+      `TestDedicatedDataRemovePathsParity` checks removal counts, readback,
+      wildcards, negative indices and typed arrays on RCON.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32938,4 +32940,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 created missing compounds and lists before editing command storage. An empty merge could report no change while leaving its new parents visible in existing storage. An unresolved child index reported the failing path prefix and kept the prepared empty list.
 - **Implemented** Modify prepares named compounds and lists before applying the final write. Block and entity paths resolve against detached save snapshots.
 - **Pinned** `TestDedicatedDataModifyPathCreationParity` checks nested compounds inside and outside lists, all three insertion actions, no-change feedback and partial path preparation in storage.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — count values removed through data paths (2026-12-09)
+
+- **Measured** Java 26.2 removed all values matching a wildcard or compound filter and returned the number removed. Negative indices counted from the end of a list or typed array. A failed match stored zero. Empty typed arrays kept their type prefix in query replies.
+- **Implemented** Data removal resolves selector paths across compounds, lists and arrays. Typed array removals retain the array type, and empty arrays render without a space after the type separator. Entity data reloads omit the `Tags` key when the list becomes empty.
+- **Pinned** `TestDedicatedDataRemovePathsParity` checks the storage, block and entity scopes, named and root filters, array results and the exact contents left by each removal.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

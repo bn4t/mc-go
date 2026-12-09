@@ -67,6 +67,9 @@ Modify creates missing named parents before resolving the final target.
 Existing command storage exposes those parents even when a later indexed
 step fails. Block and entity edits apply their save snapshots only on
 success.
+`/data remove` applies filters and wildcards across the matching nodes.
+It returns the number of values removed and preserves the type of a
+shortened array.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
