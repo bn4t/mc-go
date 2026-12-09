@@ -791,6 +791,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       under `/save-off`, the saved chunk before a manual flush, and the later flush.
       `TestDedicatedEmptyStepParity` checks queued and canceled manual steps across
       an empty pause, held Configuration and Play admission.
+      `TestDedicatedActiveStepStopParity` checks RCON acknowledgement, paced steps
+      and cancellation at a tick boundary with an admitted player.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
       and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
@@ -32235,3 +32237,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** The paced loop owns dedicated step requests made with an empty roster and a configured pause threshold. Only a real simulation tick consumes a queued step. Admission resumes the paced loop, and the existing step-stop path cancels the count.
 - **Pinned** `TestDedicatedEmptyStepParity` checks the empty paused clock, explicit cancellation, a held initial Configuration and exact completion at the resumed frozen clock.
 - The sources were official Java 26.2 wire and RCON observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — pace active-server step commands (2026-12-09)
+
+- **Measured** With a player admitted and the frozen server set to one tick per second, Java 26.2 acknowledged a 64-step request. A game-time query witnessed the first simulated step, then an RCON stop canceled the remaining steps and the game time stayed fixed. Unchanged `435ad008` completed all 64 ticks before its RCON acknowledgement. JDK 25 inspection confirmed the one-per-frame step counter and immediate success response.
+- **Implemented** A running server queues step commands on the existing paced loop and returns the typed acknowledgement with command result one. Offline command tests and programmatic `StepTicks` can drive explicit synchronous simulation.
+- **Pinned** `TestDedicatedActiveStepStopParity` verifies the RCON reply, observed first tick, cancellation and stable game time at the next server slot. `TestTickingStateParity` covers separate in-game issuer feedback, stop feedback and step packets.
+- The sources were official Java 26.2 RCON and wire observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

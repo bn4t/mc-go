@@ -66,7 +66,7 @@ type tickClock struct {
 	// it, the running step drains it a tick at a time, and step stop
 	// zeroes it early.
 	stepRemain int64
-	// pacedStep leaves a step requested with an empty roster to the game loop.
+	// pacedStep leaves command steps on a running server to the game loop.
 	pacedStep bool
 
 	// times mirrors MinecraftServer.tickTimesNanos: a 100-entry ring
@@ -289,13 +289,8 @@ func (s *Server) SetFrozen(frozen bool) {
 	s.broadcastTickingState()
 }
 
-// StepTicks advances the simulation exactly n ticks, synchronously:
-// when it returns, the world has taken those n ticks and nothing else.
-// That is vanilla's /tick step, and it is how blackbox tests drive
-// mc-go deterministically against a frozen vanilla server. The owed
-// count lives in stepRemain, vanilla's frozenTicksToRun: the /tick
-// step path fills it, a mid-step "step stop" zeroes it early, and a
-// caller that never filled it gets a fresh n.
+// StepTicks advances the simulation synchronously for callers that drive
+// the world themselves. The tick command uses the paced loop when running.
 func (s *Server) StepTicks(n int64) {
 	s.simulationAction(func() {
 		s.activateSavedTicksOwned(true)

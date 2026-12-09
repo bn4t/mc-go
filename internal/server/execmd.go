@@ -1357,15 +1357,17 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 		// stepGameIfPaused fills the owed counter and refreshes the
 		// clients before the ack — the ticking-step packet precedes
 		// "Stepping N tick(s)" on the wire.
-		paced := s.emptyPauseThreshold() > 0 && !s.hasAdmittedPlayersOwned()
+		paced := s.ticking.Load()
 		s.clock.mu.Lock()
 		s.clock.stepRemain = n
 		s.clock.pacedStep = paced
 		s.clock.mu.Unlock()
 		s.broadcastTickingStep(int32(n))
 		ack := translatable("commands.tick.step.success", int32(n))
+		response := opsEchoReply(ack)
+		response.result, response.hasResult = 1, true
 		if paced {
-			return opsEchoReply(ack)
+			return response
 		}
 		if sess := s.findSessionByName(player); sess != nil {
 			if s.gameRuleBool("minecraft:send_command_feedback") {
@@ -1378,7 +1380,7 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 			return r
 		}
 		s.stepTicksOwned(n)
-		return opsEchoReply(ack)
+		return response
 	case "sprint":
 		if len(args) >= 2 && args[1] == "stop" {
 			if len(args) > 2 {
