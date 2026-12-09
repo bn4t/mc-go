@@ -63,6 +63,8 @@ Startup promotes a readable backup when the primary is missing or fails to
 decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
 Before loading chunks, startup applies the existing world's saved generator,
 flat layers and biome, seed, and explicit structure-generation setting.
+Native flat-world saves carry through the feature and lake flags and the
+structure override in its saved NBT form, including a missing override.
 Native player saves use the same replacement order. A save retains the
 previous `players/data/<uuid>.dat` as `<uuid>.dat_old`.
 Boot caches readable native player primaries. An uncached Java login reads

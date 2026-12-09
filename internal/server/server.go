@@ -168,6 +168,8 @@ type Server struct {
 	// generator-settings); nil keeps the comparison preset (bedrock, two
 	// dirt, grass in the_void) the blackbox world uses.
 	FlatPreset *world.FlatPreset
+	// flatGeneratorOptions is immutable metadata read from an existing save.
+	flatGeneratorOptions *world.FlatGeneratorOptions
 	// terrain is the normal overworld's chunk source (nil when flat).
 	terrain *terrainSource
 

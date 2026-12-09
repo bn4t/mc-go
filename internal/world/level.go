@@ -68,6 +68,9 @@ type LevelData struct {
 	// Flat is a flat overworld's preset; nil is mc-go's comparison
 	// preset (bedrock, two dirt, grass in the_void).
 	Flat *FlatPreset
+	// FlatOptions carries the native flat generator's decoration settings.
+	// Nil uses the defaults for a new world.
+	FlatOptions *FlatGeneratorOptions
 	// GameTime is the tick counter that only ever moves forward, and
 	// DayTime the overworld's day clock, which /time moves.
 	GameTime int64
@@ -256,31 +259,13 @@ func levelDatCompounds(d LevelData) map[string]any {
 	}
 }
 
-// worldGenSettings declares the generators the world's dimensions use.
-// The overworld is the flat preset the generator produces, so the real
-// server reads the same terrain back; the other two keep the real
-// server's own declarations, because their terrain is not implemented
-// yet and declaring the flat preset there would be a lie about what the
-// saved chunks contain.
-//
-// The flat preset's structure_overrides and generate_structures are
-// vanilla's own defaults for a world created with level-type=flat -
-// both were read off the real file, not assumed: the default preset
-// does list strongholds and villages.
+// worldGenSettings encodes the generator definitions for the saved dimensions.
 func worldGenSettings(d LevelData) map[string]any {
 	overworld := map[string]any{
 		"type": "minecraft:overworld",
 		"generator": map[string]any{
-			"type": "minecraft:flat",
-			"settings": map[string]any{
-				"biome":    flatBiome(d.Flat),
-				"features": int8(0),
-				"lakes":    int8(0),
-				"layers":   flatLayersNBT(d.Flat),
-				"structure_overrides": nbt.List{Elem: nbt.TagString, Items: []any{
-					"minecraft:strongholds", "minecraft:villages",
-				}},
-			},
+			"type":     "minecraft:flat",
+			"settings": flatGeneratorSettings(d.Flat, d.FlatOptions),
 		},
 	}
 	if settings, ok := noiseLevelSettings[d.Generator]; ok {
@@ -527,7 +512,7 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 							}
 						case "minecraft:flat":
 							out.Generator = "flat"
-							out.Flat = readFlatPreset(g["settings"])
+							out.Flat, out.FlatOptions = readFlatGeneratorSettings(g["settings"])
 						}
 					}
 				}
@@ -564,6 +549,14 @@ type FlatPreset struct {
 	Biome  string
 }
 
+// FlatGeneratorOptions preserves the native decoration settings of a flat world.
+type FlatGeneratorOptions struct {
+	Features, Lakes bool
+	// StructureOverrides preserves the NBT representation, including absence,
+	// an empty list, a list of holders, and a reference to a structure-set tag.
+	StructureOverrides any
+}
+
 // FlatLayer is one flat layer: a block name and its height.
 type FlatLayer struct {
 	Block  string
@@ -596,10 +589,31 @@ func flatLayersNBT(p *FlatPreset) nbt.List {
 	return l
 }
 
-func readFlatPreset(v any) *FlatPreset {
-	m, ok := v.(map[string]any)
+func flatGeneratorSettings(preset *FlatPreset, options *FlatGeneratorOptions) map[string]any {
+	if options == nil {
+		options = &FlatGeneratorOptions{StructureOverrides: nbt.List{Elem: nbt.TagString, Items: []any{
+			"minecraft:strongholds", "minecraft:villages",
+		}}}
+	}
+	settings := map[string]any{
+		"biome": flatBiome(preset), "layers": flatLayersNBT(preset),
+		"features": boolByte(options.Features), "lakes": boolByte(options.Lakes),
+	}
+	if options.StructureOverrides != nil {
+		settings["structure_overrides"] = options.StructureOverrides
+	}
+	return settings
+}
+
+func readFlatGeneratorSettings(value any) (*FlatPreset, *FlatGeneratorOptions) {
+	m, ok := value.(map[string]any)
 	if !ok {
-		return nil
+		return nil, nil
+	}
+	features, _ := m["features"].(int8)
+	lakes, _ := m["lakes"].(int8)
+	options := &FlatGeneratorOptions{
+		Features: features != 0, Lakes: lakes != 0, StructureOverrides: m["structure_overrides"],
 	}
 	p := &FlatPreset{}
 	p.Biome, _ = m["biome"].(string)
@@ -614,9 +628,9 @@ func readFlatPreset(v any) *FlatPreset {
 	}
 	if p.Biome == "minecraft:the_void" && len(p.Layers) == 3 && p.Layers[0] == (FlatLayer{"minecraft:bedrock", 1}) &&
 		p.Layers[1] == (FlatLayer{"minecraft:dirt", 2}) && p.Layers[2] == (FlatLayer{"minecraft:grass_block", 1}) {
-		return nil // the comparison preset
+		return nil, options // the comparison preset
 	}
-	return p
+	return p, options
 }
 
 // FlatGen returns a generator for a flat preset whose bottom layer sits

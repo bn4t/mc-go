@@ -222,6 +222,7 @@ func (s *Server) loadWorldDir() error {
 		if lv.Generator != "" {
 			s.LevelType = lv.Generator
 			s.FlatPreset = lv.Flat
+			s.flatGeneratorOptions = lv.FlatOptions
 		}
 		if lv.HasGenerateStructures {
 			s.GenerateStructures = lv.GenerateStructures
