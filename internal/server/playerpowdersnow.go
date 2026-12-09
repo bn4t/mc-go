@@ -75,13 +75,17 @@ func (s *Server) playerPowderTick(sess *Session, pe *Entity) {
 	}
 	if pe.metaSent.frozen != pe.TicksFrozen {
 		var b protocol.Buffer
-		b.Byte(7)
-		b.VarInt(1)
-		b.VarInt(pe.TicksFrozen)
+		appendPlayerFrozenTicksMeta(&b, pe.TicksFrozen)
 		b.Byte(0xff)
 		s.broadcastEntityMetadata(pe.ID, b.Bytes())
 		pe.metaSent.frozen = pe.TicksFrozen
 	}
+}
+
+func appendPlayerFrozenTicksMeta(b *protocol.Buffer, ticks int32) {
+	b.Byte(7)
+	b.VarInt(1)
+	b.VarInt(ticks)
 }
 
 // playerPowderTravelContacts counts new vertical powder rows for the measured

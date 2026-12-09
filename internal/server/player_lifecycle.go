@@ -219,6 +219,9 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	if p.java != nil {
 		p.java.retiredAttributes = snapshotPlayerAttributes(p.java)
 		p.java.retiredEffects = snapshotPlayerEffects(p.java)
+		if entity, ok := s.entities.GetPtr(p.entityID.Load()); ok {
+			p.java.retiredTicksFrozen = entity.TicksFrozen
+		}
 		p.java.cancelLivePreparationOwned()
 	}
 	p.left = true

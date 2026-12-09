@@ -114,9 +114,10 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	sess.pendingBookSlots = nil
 	reentry := sess.reconfiguration.Load()
 	var restoredPosition bool
+	var ticksFrozen int32
 	if reentry == nil {
 		sess.initSurvival()
-		restoredPosition = s.applySavedPlayer(sess)
+		restoredPosition, ticksFrozen = s.applySavedPlayer(sess)
 		if !restoredPosition {
 			d, yaw, pitch := s.worldSpawnLevel()
 			x, y, z := s.playerSpawn(d)
@@ -125,6 +126,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		}
 	} else {
 		s.restoreReconfiguredPlayer(sess, reentry)
+		ticksFrozen = reentry.saved.TicksFrozen
 	}
 	if s.forceGameMode {
 		mode := s.GameMode
@@ -141,6 +143,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		Dim:        sess.dimName(),
 		X:          x, Y: y, Z: z,
 		Yaw: yaw, Pitch: pitch, HeadYaw: yaw,
+		TicksFrozen: ticksFrozen,
 	})
 	sess.setEntityID(player.ID)
 	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)
@@ -227,7 +230,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendContainerContent(sess); err != nil {
 		return false
 	}
-	if err := s.sendJoinPlayerMetadata(sess, player.ID); err != nil {
+	if err := s.sendJoinPlayerMetadata(sess, player); err != nil {
 		return false
 	}
 	if syncAbsorptionCap {

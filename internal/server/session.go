@@ -25,21 +25,22 @@ type Session struct {
 	playerRecord
 	id     int64
 	server *Server
-	// Detached attribute and remaining-effect cut taken before common retirement.
-	retiredAttributes []playerAttributePersist
-	retiredEffects    []playerEffectPersist
-	walkingSpeed      float32
-	walkingSpeedSet   bool
-	flyingSpeed       float32
-	flyingSpeedSet    bool
-	listPresentation  *playerListPresentation
-	conn              net.Conn
-	pr                *protocol.Reader
-	pw                *protocol.Writer
-	wmu               sync.Mutex
-	state             atomic.Int32
-	reconfiguration   atomic.Pointer[playReconfiguration]
-	cookieRequest     *javaCookieRequest // simulation-owned
+	// Detached state captured before the entity is retired.
+	retiredAttributes  []playerAttributePersist
+	retiredEffects     []playerEffectPersist
+	retiredTicksFrozen int32
+	walkingSpeed       float32
+	walkingSpeedSet    bool
+	flyingSpeed        float32
+	flyingSpeedSet     bool
+	listPresentation   *playerListPresentation
+	conn               net.Conn
+	pr                 *protocol.Reader
+	pw                 *protocol.Writer
+	wmu                sync.Mutex
+	state              atomic.Int32
+	reconfiguration    atomic.Pointer[playReconfiguration]
+	cookieRequest      *javaCookieRequest // simulation-owned
 	// Configuration broadcasts and Finish Configuration share this gate so
 	// the outbound queue cannot carry a configuration broadcast after Finish.
 	configBroadcastMu   sync.Mutex

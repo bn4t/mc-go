@@ -1739,6 +1739,10 @@ are covered by typed file and live-query comparisons.
 The Join Game spawn information uses the restored portal cooldown before
 player frames can advance it. Public world saves capture the current integer
 alongside the updated player pose.
+Native player saves include a positive `TicksFrozen` as an integer tag. The
+snapshot captures it before entity retirement, and cold admission restores
+the new entity's counter before sending its opening metadata and health.
+Compact player records and Configuration reentry carry the same counter.
 
 The initial Play burst sends Set Held Slot after applying the native
 `SelectedItemSlot` and inventory. Cold admission and Play reentry both

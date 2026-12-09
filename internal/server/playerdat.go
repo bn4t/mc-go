@@ -138,6 +138,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if p.PrevGameMode >= 0 {
 		m["previousPlayerGameType"] = p.PrevGameMode
 	}
+	if p.TicksFrozen > 0 {
+		m["TicksFrozen"] = p.TicksFrozen
+	}
 	if p.hasSavedPosition() {
 		m["Pos"] = nbt.List{Elem: nbt.TagDouble, Items: []any{p.X, p.Y, p.Z}}
 	}
@@ -271,6 +274,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Exhaustion = playerDatFloat(root["foodExhaustionLevel"], 0)
 	p.FoodTick = int32(nbtNumberOr(root["foodTickTimer"], 0))
 	p.Fire = int32(nbtNumberOr(root["Fire"], -20))
+	p.TicksFrozen = max(0, nbtNumberOr(root["TicksFrozen"], 0))
 	p.SleepTimer = int32(nbtNumberOr(root["SleepTimer"], 0))
 	if pos, ok := root["sleeping_pos"].([]int32); ok && len(pos) == 3 {
 		p.SleepingPos = pos

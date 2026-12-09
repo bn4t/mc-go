@@ -58,6 +58,7 @@ type playerPersist struct {
 	XPSeed         int32    `json:"xp_seed,omitempty"`
 	Fire           int32    `json:"fire"`
 	Air            int32    `json:"air,omitempty"`
+	TicksFrozen    int32    `json:"ticks_frozen,omitempty"`
 	SleepTimer     int32    `json:"sleep_timer,omitempty"`
 	SleepingPos    []int32  `json:"sleeping_pos,omitempty"`
 	PortalCooldown int32    `json:"portal_cooldown,omitempty"`
@@ -200,8 +201,12 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.UUID = sess.getUUID()
 	p.Dim = sess.dimName()
 	p.X, p.Y, p.Z, p.Yaw, p.Pitch, p.OnGround = sess.Pos()
+	p.TicksFrozen = sess.retiredTicksFrozen
 	if sess.server != nil {
 		p.Motion = playerMotionForSave(sess, sess.server.entities)
+		if entity, ok := sess.server.entities.GetPtr(sess.entityID.Load()); ok {
+			p.TicksFrozen = entity.TicksFrozen
+		}
 		p.RootVehicle = sess.server.snapshotPlayerNativeBoat(sess)
 	}
 	p.PositionSaved = true
@@ -468,11 +473,12 @@ func (p playerPersist) hasSavedPosition() bool {
 // applySavedPlayer loads a player's stored state into a joining
 // session, if any. Entries keyed by player name come from the JSON
 // store; entries a vanilla-format world loaded come keyed by uuid.
-// The result tells the caller whether it restored a usable position.
-func (s *Server) applySavedPlayer(sess *Session) bool {
+// The results report whether it restored a usable position and the frozen
+// tick count for the joining entity.
+func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFrozen int32) {
 	p, ok := s.savedPlayerForSession(sess)
 	if !ok {
-		return false
+		return false, 0
 	}
 	sess.invMu.Lock()
 	sess.inv = p.Inv
@@ -569,7 +575,7 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 		if pos := p.SleepingPos; len(pos) == 3 {
 			s.setBedOccupied(d, world.Pos{X: int(pos[0]), Y: int(pos[1]), Z: int(pos[2])}, false)
 		}
-		return true
+		return true, p.TicksFrozen
 	}
-	return false
+	return false, p.TicksFrozen
 }
