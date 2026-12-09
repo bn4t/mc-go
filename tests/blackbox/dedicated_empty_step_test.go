@@ -35,7 +35,7 @@ func TestDedicatedEmptyStepParity(t *testing.T) {
 			}
 			control := dedicatedConsoleRCON(t, rconPort)
 			defer control.Close()
-			initial := waitDedicatedPauseSave(t, dir, 19, "easy")
+			initial := waitDedicatedLevelSave(t, dir, 19, "easy")
 			gameTime := dedicatedPauseGameTime(t, control)
 			checkRCONIPv4Reply(t, control, 80, "tick freeze", "The game is frozen")
 			checkRCONIPv4Reply(t, control, 81, "tick step 3", "Stepping 3 tick(s)")

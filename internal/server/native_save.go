@@ -174,6 +174,7 @@ func (s *Server) startNativeWorldSaveOwned(full bool) (*nativeWorldSaveJob, erro
 		snapshot = s.captureNativeWorldSaveOwned()
 	} else {
 		snapshot = s.captureNativeServerSaveOwned()
+		snapshot.players = s.captureNativePlayersOwned(false)
 	}
 	job.entityOwnership = snapshot.entityOwnership
 	job.mapSaveThrough = snapshot.maps.next
@@ -250,31 +251,27 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 			name: name, chunks: chunks, entities: selection.rows, fight: fight, border: *s.borderFor(name),
 		})
 	}
-	snapshot.players = s.captureNativePlayersOwned()
-	var clone dataSaveCloner
-	for uuid, p := range snapshot.players {
-		snapshot.players[uuid] = clone.player(p)
-	}
-	clone.finish()
+	snapshot.players = s.captureNativePlayersOwned(true)
 	return snapshot
 }
 
-// Remembered keys provide offline players; only the current admitted Java
-// incarnation can overlay them. Configuring/retired/replaced sessions cannot
-// supply an authoritative native snapshot.
-func (s *Server) captureNativePlayersOwned() map[[16]byte]playerPersist {
+// Remembered keys provide offline players for full saves. Only the current
+// admitted Java incarnation can supply a live snapshot.
+func (s *Server) captureNativePlayersOwned(includeOffline bool) map[[16]byte]playerPersist {
 	players := make(map[[16]byte]playerPersist)
-	s.savedPlayersMu.Lock()
-	for name, p := range s.savedPlayers {
-		if p.UUID == ([16]byte{}) {
-			if strings.Count(name, "-") == 4 {
-				continue
+	if includeOffline {
+		s.savedPlayersMu.Lock()
+		for name, p := range s.savedPlayers {
+			if p.UUID == ([16]byte{}) {
+				if strings.Count(name, "-") == 4 {
+					continue
+				}
+				p.UUID = offlineUUID(name)
 			}
-			p.UUID = offlineUUID(name)
+			players[p.UUID] = p
 		}
-		players[p.UUID] = p
+		s.savedPlayersMu.Unlock()
 	}
-	s.savedPlayersMu.Unlock()
 	for _, player := range s.activePlayersOwned() {
 		sess := player.java
 		if sess == nil || !player.admitted || player.left || !player.active.Load() || sess.state.Load() != StatePlay || sess.getName() == "" {
@@ -283,6 +280,11 @@ func (s *Server) captureNativePlayersOwned() map[[16]byte]playerPersist {
 		p := snapshotPlayer(sess)
 		players[p.UUID] = p
 	}
+	var clone dataSaveCloner
+	for uuid, p := range players {
+		players[uuid] = clone.player(p)
+	}
+	clone.finish()
 	return players
 }
 

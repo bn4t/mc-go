@@ -64,7 +64,7 @@ func TestDedicatedEmptyPauseParity(t *testing.T) {
 func checkDedicatedEmptyPause(t *testing.T, dir, addr string, control net.Conn, gameTime func() int64) {
 	t.Helper()
 	const stopped = 19
-	waitDedicatedPauseSave(t, dir, stopped, "easy")
+	waitDedicatedLevelSave(t, dir, stopped, "easy")
 	waitForStatusVisibility(t, addr, func(s statusVisibilityFields) bool { return s.Players.Online == 0 })
 	actor := withholdInitialConfigurationFinish(t, addr, "PauseGuest")
 	defer actor.conn.Close()
@@ -94,7 +94,7 @@ func checkDedicatedEmptyPause(t *testing.T, dir, addr string, control net.Conn, 
 		t.Fatal(err)
 	}
 	waitForStatusVisibility(t, addr, func(s statusVisibilityFields) bool { return s.Players.Online == 0 })
-	saved := waitDedicatedPauseSave(t, dir, occupied+19, "hard")
+	saved := waitDedicatedLevelSave(t, dir, occupied+19, "hard")
 	checkRCONIPv4Reply(t, control, 91, "difficulty easy", "The difficulty has been set to Easy")
 	time.Sleep(300 * time.Millisecond)
 	if now := gameTime(); now != saved {
@@ -107,7 +107,7 @@ func checkDedicatedEmptyPause(t *testing.T, dir, addr string, control net.Conn, 
 	t.Logf("paused at %d, resumed on Play admission, saved and paused again at %d", stopped, saved)
 }
 
-func waitDedicatedPauseSave(t *testing.T, dir string, minimum int64, difficulty string) int64 {
+func waitDedicatedLevelSave(t *testing.T, dir string, minimum int64, difficulty string) int64 {
 	t.Helper()
 	path := filepath.Join(dir, "world")
 	deadline := time.Now().Add(6 * time.Second)
@@ -119,7 +119,7 @@ func waitDedicatedPauseSave(t *testing.T, dir string, minimum int64, difficulty 
 		time.Sleep(40 * time.Millisecond)
 	}
 	level, err := world.ReadLevel(path)
-	t.Fatalf("empty pause did not publish a save at or after tick %d with difficulty %s: %+v, error %v", minimum, difficulty, level, err)
+	t.Fatalf("server did not publish a level save at or after tick %d with difficulty %s: %+v, error %v", minimum, difficulty, level, err)
 	return 0
 }
 

@@ -133,7 +133,7 @@ func main() {
 				if s.PausedWhenEmpty() {
 					continue
 				}
-				if err := s.SaveWorld(); err != nil {
+				if err := s.AutosaveWorld(); err != nil {
 					log.Printf("autosave: %v", err)
 				}
 				if err := s.SaveServerData(); err != nil {

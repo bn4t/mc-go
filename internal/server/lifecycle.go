@@ -41,6 +41,16 @@ func (s *Server) ShuttingDown() bool { return s.shuttingDown.Load() }
 // the actual write result. Native saves likewise detach before writing. It
 // reports an error when persistence is disabled so /save-all answers honestly.
 func (s *Server) SaveWorld() error {
+	return s.saveWorld(false)
+}
+
+// AutosaveWorld writes a periodic save. With save-off active, the native
+// format retains its server metadata and player save without a dimension pass.
+func (s *Server) AutosaveWorld() error {
+	return s.saveWorld(true)
+}
+
+func (s *Server) saveWorld(automatic bool) error {
 	for {
 		var job *compactWorldSaveJob
 		var native *nativeWorldSaveJob
@@ -52,6 +62,10 @@ func (s *Server) SaveWorld() error {
 				err = net.ErrClosed
 				return
 			}
+			if automatic && s.PausedWhenEmpty() {
+				return
+			}
+			full := !automatic || !s.autosaveOff.Load()
 			if s.WorldDir != "" {
 				if native = s.pendingNativeWorldSaveOwned(); native != nil {
 					return
@@ -64,8 +78,11 @@ func (s *Server) SaveWorld() error {
 						return
 					}
 				}
-				native, err = s.startNativeWorldSaveOwned(true)
+				native, err = s.startNativeWorldSaveOwned(full)
 				admitted = err == nil
+				return
+			}
+			if !full {
 				return
 			}
 			if job = s.pendingCompactWorldSaveOwned(); job != nil {
@@ -169,8 +186,8 @@ func (s *Server) loadWorld() error {
 }
 
 // saveWorldDir joins earlier native writes, captures the save under simulation
-// ownership, and waits for completion. A partial save writes server-wide data
-// while leaving dimension and player files alone.
+// ownership, and waits for completion. A partial save includes server-wide
+// data and admitted players.
 func (s *Server) saveWorldDir(full bool) error {
 	if full {
 		s.waitNativeWorldSaveOwned()

@@ -49,7 +49,7 @@ func TestDedicatedPauseSaveOffParity(t *testing.T) {
 			checkRCONIPv4Reply(t, control, 81, "scoreboard objectives add initial dummy", "Created new objective [initial]")
 			checkRCONIPv4Reply(t, control, 82, "save-all flush", flush)
 			root := filepath.Join(dir, "world")
-			checkPauseSavedBlock(t, root, "stone")
+			checkDedicatedSavedBlock(t, root, "stone")
 			level, err := world.ReadLevel(root)
 			if err != nil || level.Difficulty != "easy" {
 				t.Fatalf("first level save = %+v, error %v", level, err)
@@ -73,11 +73,11 @@ func TestDedicatedPauseSaveOffParity(t *testing.T) {
 			if err := actor.conn.Close(); err != nil {
 				t.Fatal(err)
 			}
-			saved := waitDedicatedPauseSave(t, dir, occupied+19, "hard")
+			saved := waitDedicatedLevelSave(t, dir, occupied+19, "hard")
 			if now := gameTime(); now != saved {
 				t.Fatalf("game time at pause = %d, want saved tick %d", now, saved)
 			}
-			checkPauseSavedBlock(t, root, "stone")
+			checkDedicatedSavedBlock(t, root, "stone")
 			scores := readScoreboardSave(t, root)
 			objectives, _ := scores["Objectives"].(nbt.List)
 			var found bool
@@ -90,7 +90,7 @@ func TestDedicatedPauseSaveOffParity(t *testing.T) {
 				t.Fatal("pause save did not persist the new scoreboard objective")
 			}
 			checkRCONIPv4Reply(t, control, 87, "save-all flush", flush)
-			checkPauseSavedBlock(t, root, "diamond_block")
+			checkDedicatedSavedBlock(t, root, "diamond_block")
 			send("stop")
 			if code := wait(); code != 0 {
 				t.Fatalf("console stop exited with code %d", code)
@@ -99,7 +99,7 @@ func TestDedicatedPauseSaveOffParity(t *testing.T) {
 	}
 }
 
-func checkPauseSavedBlock(t *testing.T, root, want string) {
+func checkDedicatedSavedBlock(t *testing.T, root, want string) {
 	t.Helper()
 	region := filepath.Join(world.DimensionDir(root, "minecraft:overworld"), "region")
 	chunk := readSavedChunk(t, region, 0, 0, -64, 384)

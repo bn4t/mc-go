@@ -30,7 +30,8 @@ ticks. The paced loop keeps its grid while paused, and connection handling and
 administrative commands remain available. A player admission lets the next
 tick resume the simulation. The CLI skips its periodic saves during the pause.
 With `/save-off`, the pause uses the native write queue for `level.dat` and
-server-wide SavedData. A later `/save-all flush` can capture any dirty chunks
+server-wide SavedData. The dedicated timer uses the same save scope and
+captures currently admitted players. `/save-all flush` captures dirty chunks
 and dimension state.
 Tick commands on a running server queue steps for the paced loop. The reply
 is sent on command admission. The loop consumes one step per simulated frame,

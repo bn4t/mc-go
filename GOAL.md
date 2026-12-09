@@ -793,6 +793,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       an empty pause, held Configuration and Play admission.
       `TestDedicatedActiveStepStopParity` checks RCON acknowledgement, paced steps
       and cancellation at a tick boundary with an admitted player.
+      `TestDedicatedPeriodicSaveOffParity` checks periodic metadata and player
+      saves under `/save-off` and chunk readback before and after a manual flush.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
       and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
@@ -32244,3 +32246,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** A running server queues step commands on the existing paced loop and returns the typed acknowledgement with command result one. Offline command tests and programmatic `StepTicks` can drive explicit synchronous simulation.
 - **Pinned** `TestDedicatedActiveStepStopParity` verifies the RCON reply, observed first tick, cancellation and stable game time at the next server slot. `TestTickingStateParity` covers separate in-game issuer feedback, stop feedback and step packets.
 - The sources were official Java 26.2 RCON and wire observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — honor `/save-off` in the dedicated autosave timer (2026-12-09)
+
+- **Measured** Java 26.2 crossed a periodic save with `/save-off` after a difficulty and block change. `level.dat` held Hard, and the selected chunk still held the stone from the earlier full save. Unchanged `c6f06aff` used the configured Go autosave interval to write both the level metadata and the dirty block.
+- **Implemented** The CLI timer requests an automatic save. Under simulation ownership it observes the empty pause and current `/save-off` state before admitting the native snapshot. The limited snapshot includes server-wide data and admitted player records. Explicit saves continue to request a full snapshot.
+- **Pinned** `TestDedicatedPeriodicSaveOffParity` checks the changed difficulty and the admitted player's saved experience level. It reads the selected region before and after `save-all flush`. The fixture reaches the vanilla timer through a sprint and the Go timer through `-save-interval`.
+- The experience change uses an admitted operator. Direct RCON `/experience set` targeting an online player remains open. Vanilla accepted that command, and mc-go returned an unknown-command reply.
+- The sources were official Java 26.2 RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
