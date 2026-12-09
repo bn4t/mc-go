@@ -26,23 +26,17 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 
 	switch args[0] {
 	case "get":
-		var target any = s.storageRead(id)
-		if len(args) > 3 {
-			steps, ok := parseNBTPath(args[3])
-			if !ok {
-				return componentReply(commandError("command.unknown.command"))
-			}
-			var found bool
-			target, found = nbtGet(target, steps)
-			if !found {
-				return componentReply(commandError("arguments.nbtpath.nothing_found", args[3]))
-			}
+		target, scale, bad := readDataQuery(s.storageRead(id), args[3:], 4)
+		if bad != nil {
+			return *bad
 		}
-		r := componentReply(translatable("commands.data.storage.query",
+		if scale != nil {
+			return scale.reply(target, "commands.data.storage.get", id)
+		}
+		pretty := translatable("commands.data.storage.query",
 			nestedCompound{key: "", value: id},
-			component{extra: nbtPrettyElems(target), text: ""}))
-		r.result, r.hasResult = nbtResult(target), true
-		return r
+			component{extra: nbtPrettyElems(target), text: ""})
+		return dataQueryReply(pretty, target, len(args) > 3)
 
 	case "merge":
 		if len(args) < 4 {

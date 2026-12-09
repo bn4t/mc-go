@@ -49,6 +49,11 @@ position and floor it after applying fractional relative offsets.
 `/data block` targets and `/data modify ... from block` sources use the same
 position parser. The accessor checks column availability and dimension bounds
 before reading the block entity.
+`/data get` uses the same result rules for block entities, entities and
+command storage. Numeric paths return the floored value within signed
+32-bit bounds after applying any scale. A scaled reply includes the factor
+and result. Unscaled collection and string paths return their size and UTF-16
+length respectively, and a query without a path returns one.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.

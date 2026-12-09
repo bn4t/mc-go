@@ -856,6 +856,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       result storage, relative origin and executor binding over RCON.
       `TestDedicatedDataBlockPositionsParity` checks fractional block targets and
       sources, native position errors and the selected block-entity writes.
+      `TestDedicatedDataGetResultsParity` checks scaled replies, NBT result
+      counts and scoreboard stores for the three `/data get` scopes.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32870,3 +32872,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Block accessors share source-based position parsing and loaded-position validation before reading the block entity. Insert indices advance the source argument's error position.
 - **Pinned** `TestDedicatedDataBlockPositionsParity` checks two adjacent chests, decimal offsets across horizontal and vertical block boundaries, block reads and edits, a copy into storage, and exact RCON errors for invalid positions.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — return native data query results (2026-12-09)
+
+- **Measured** Java 26.2 multiplied numeric NBT values by the supplied scale and floored the result within signed 32-bit bounds. It reported the factor to two decimal places and rejected scaling nonnumeric tags. Unscaled paths returned floored numbers, collection sizes or UTF-16 string lengths. A query without a path returned one. Runtime path and type errors stored zero, while parse errors left the stored value intact.
+- **Implemented** Block, entity and storage reads share the scale parser, numeric result handling and typed query replies. Long array values use the uppercase suffix observed in the official query reply.
+- **Pinned** `TestDedicatedDataGetResultsParity` checks RCON messages, stored results, formatting, saturation, numeric tag types and invalid scales. `TestDataCommandParity` and `TestDataEntityParity` compare scaled Play reply components against the official server.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

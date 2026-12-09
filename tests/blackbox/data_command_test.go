@@ -74,6 +74,8 @@ func TestDataCommandParity(t *testing.T) {
 			"data get block 8 -59 10",
 			"data get block 8 -59 10 Items",
 			"data get block 8 -59 10 Items[0].count",
+			"data get block 8 -59 10 Items[0].count -.5",
+			"data get block 8 -59 10 Items .5",
 			"data get block 8 -59 10 x",
 			"data get block 9 -59 10 front_text.messages[0]",
 			"data get block 9 -59 10 nosuchkey",

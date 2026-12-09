@@ -59,27 +59,16 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 
 	switch args[0] {
 	case "get":
-		var target any = save.m
+		target, scale, bad := readDataQuery(save.m, args[3:], 4)
+		if bad != nil {
+			return *bad
+		}
+		if scale != nil {
+			return scale.reply(target, "commands.data.entity.get", tgt.nameComp())
+		}
 		seq := save.seq
 		if len(args) > 3 {
-			steps, ok := parseNBTPath(args[3])
-			if !ok {
-				return componentReply(commandError("command.unknown.command"))
-			}
-			target, ok = nbtGet(save.m, steps)
-			if !ok {
-				return componentReply(commandError("arguments.nbtpath.nothing_found", args[3]))
-			}
 			seq = nil
-		}
-		if len(args) > 4 {
-			scale, err := strconv.ParseFloat(args[4], 64)
-			if err != nil {
-				return componentReply(commandError("command.unknown.command"))
-			}
-			if scaled, ok := nbtScaleValue(target, scale); ok {
-				target = scaled
-			}
 		}
 		var comp component
 		if m, ok := target.(map[string]any); ok {
@@ -89,9 +78,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			comp = translatable("commands.data.entity.query",
 				tgt.nameComp(), component{extra: nbtPrettyElems(target), text: ""})
 		}
-		r := componentReply(comp)
-		r.result, r.hasResult = nbtResult(target), true
-		return r
+		return dataQueryReply(comp, target, len(args) > 3)
 
 	case "merge":
 		if len(args) < 4 {
@@ -360,25 +347,6 @@ func writeSNBTString(sb *strings.Builder, s string) {
 		sb.WriteByte(c)
 	}
 	sb.WriteByte(q)
-}
-
-// nbtScaleValue applies `data get ... <scale>` to numeric values.
-func nbtScaleValue(v any, scale float64) (any, bool) {
-	switch n := v.(type) {
-	case int8:
-		return int8(float64(n) * scale), true
-	case int16:
-		return int16(float64(n) * scale), true
-	case int32:
-		return int32(float64(n) * scale), true
-	case int64:
-		return int64(float64(n) * scale), true
-	case float32:
-		return float32(float64(n) * scale), true
-	case float64:
-		return n * scale, true
-	}
-	return nil, false
 }
 
 // dataEntity is a resolved /data entity target: a world entity or a
