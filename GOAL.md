@@ -881,6 +881,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       array conversion and clearing, exact counts and wildcard execute stores.
       `TestDedicatedDataModifySourcesParity` checks ordered source selections,
       list and array insertion, merge overlays and substring validation.
+      `TestDedicatedDataCompoundTargetsParity` checks root and named compound
+      filters in write targets, path creation and typed output stores.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32999,4 +33001,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 set the last selected source and inserted values in path order. A typed array skipped incompatible values, and an entirely incompatible insertion reported zero even at an invalid index. Merge combined source compounds before comparing the result with the target. An invalid source or substring aborted the edit. Mixed lists exposed their logical tags and integer sources could write float rotation fields.
 - **Implemented** Modify resolves source selectors across storage, blocks and entities, then copies or converts all selected values before writing. Empty selections report the first step with no matches. Mixed list edits preserve native NBT wrappers, and entity rotation loading accepts numeric sequence elements.
 - **Pinned** `TestDedicatedDataModifySourcesParity` checks counts, source order, merge overlays and isolation, incompatible array values, substring failures, and the saved mixed list.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — filter root and named compound write targets (2026-12-10)
+
+- **Measured** Java 26.2 required matching compound filters before edits. An unmatched parent reported its path prefix and an unmatched terminal filter returned zero. Missing filtered parents were initialized from their pattern. A terminal merge or insertion could prepare a filtered key, while a terminal set required an existing match.
+- **Implemented** Resolve root and named compound filters before applying writes. Typed execute stores use the same filter resolution. List-element target filters and intermediate wildcards remain open.
+- **Pinned** `TestDedicatedDataCompoundTargetsParity` checks exact RCON feedback, result counts, inferred compounds, and writes through both data modify and execute store.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

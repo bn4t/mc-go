@@ -185,21 +185,17 @@ func parseNBTPath(s string) ([]nbtPathStep, bool) {
 }
 
 func parseDataModifyPath(path, operation string) ([]nbtPathStep, bool) {
-	if operation == "set" {
-		return parseNBTSetPath(path)
-	}
-	return parseNBTPath(path)
-}
-
-// Set also supports a wildcard at the end of the path.
-func parseNBTSetPath(path string) ([]nbtPathStep, bool) {
 	steps, ok := readNBTPath(path, true)
 	for i, step := range steps {
-		if step.match != nil || (step.allIndices && i != len(steps)-1) {
+		if step.allIndices && (operation != "set" || step.match != nil || i != len(steps)-1) {
 			return nil, false
 		}
 	}
 	return steps, ok
+}
+
+func parseNBTSetPath(path string) ([]nbtPathStep, bool) {
+	return parseDataModifyPath(path, "set")
 }
 
 func readNBTPath(s string, allowSelectors bool) ([]nbtPathStep, bool) {
@@ -415,13 +411,24 @@ func nbtSequenceLength(value any) int {
 
 // nbtSet writes the final key or index once the path's parents resolve.
 func nbtSet(root map[string]any, steps []nbtPathStep, val any) bool {
+	// Execute store also uses the set path. Resolve compound filters and
+	// materialize a missing list before writing through a terminal wildcard.
+	if slices.ContainsFunc(steps, func(step nbtPathStep) bool {
+		return step.match != nil || step.allIndices
+	}) {
+		var selected bool
+		steps, selected, _ = prepareDataModifyPath(root, steps, "set", val)
+		if !selected {
+			return false
+		}
+	}
 	if len(steps) == 0 {
 		return false
 	}
 	last := steps[len(steps)-1]
 	parents := steps[:len(steps)-1]
 	if last.allIndices {
-		return prepareDataModifyPath(root, steps, "set", val) == 0 && nbtSetAll(root, parents, val) > 0
+		return nbtSetAll(root, parents, val) > 0
 	}
 	parent, ok := nbtGet(root, parents)
 	if !ok {
@@ -482,8 +489,12 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 	default:
 		return 0, errp(dataWriteUnchanged())
 	}
-	if end := prepareDataModifyPath(root, steps, op, sources[0]); end != 0 {
+	steps, selected, end := prepareDataModifyPath(root, steps, op, sources[0])
+	if end != 0 {
 		return 0, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
+	}
+	if !selected {
+		return 0, errp(dataWriteUnchanged())
 	}
 	if op == "merge" {
 		if target, found := nbtGet(root, steps); found {
@@ -543,20 +554,56 @@ func dataListInsertionIndex(root map[string]any, steps []nbtPathStep, op string,
 	return index, nil
 }
 
-func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, value any) int {
-	if len(steps) == 0 {
-		return 0
+// prepareDataModifyPath resolves the filters and materializes named parents
+// before the terminal edit. A failed parent yields its source path offset.
+// An unmatched terminal filter selects nothing.
+func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, value any) (resolved []nbtPathStep, selected bool, missing int) {
+	if len(steps) > 0 && steps[0].match != nil && !steps[0].isIndex {
+		if !nbtPathCompoundMatches(root, steps[0].match) {
+			if len(steps) == 1 {
+				return nil, false, 0
+			}
+			return nil, false, steps[0].end
+		}
+		steps = steps[1:]
 	}
-	// Native path resolution materializes named parents before editing the
-	// terminal node. Existing command storage exposes those parents even
-	// if a later path step cannot resolve or produces no changed values.
+	resolved = make([]nbtPathStep, 0, len(steps))
 	var parent any = root
-	for i, step := range steps[:len(steps)-1] {
+	for i := 0; i < len(steps); i++ {
+		step := steps[i]
+		var pattern map[string]any
+		if i+1 < len(steps) && steps[i+1].match != nil && !steps[i+1].isIndex {
+			i++
+			pattern = steps[i].match
+			step.end = steps[i].end
+		}
+		resolved = append(resolved, step)
+		last := i == len(steps)-1
+		compound, named := parent.(map[string]any)
 		child, found := nbtGet(parent, []nbtPathStep{step})
-		if !found {
-			compound, ok := parent.(map[string]any)
-			if step.isIndex || !ok {
-				return step.end
+		if pattern != nil {
+			if !found && named && (!last || op != "set") {
+				child = nbtDeepCopy(pattern)
+				compound[step.key] = child
+			}
+			if !nbtPathCompoundMatches(child, pattern) {
+				if last {
+					return nil, false, 0
+				}
+				return nil, false, step.end
+			}
+		} else if last {
+			if !found && named && !step.isIndex {
+				switch op {
+				case "merge":
+					compound[step.key] = map[string]any{}
+				case "append", "prepend", "insert":
+					compound[step.key] = nbt.List{Elem: snbtListTagOf(value)}
+				}
+			}
+		} else if !found {
+			if step.isIndex || !named {
+				return nil, false, step.end
 			}
 			child = map[string]any{}
 			if steps[i+1].isIndex {
@@ -566,21 +613,7 @@ func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, 
 		}
 		parent = child
 	}
-	last := steps[len(steps)-1]
-	compound, ok := parent.(map[string]any)
-	if last.isIndex || !ok {
-		return 0
-	}
-	if _, exists := compound[last.key]; exists {
-		return 0
-	}
-	switch op {
-	case "merge":
-		compound[last.key] = map[string]any{}
-	case "append", "prepend", "insert":
-		compound[last.key] = nbt.List{Elem: snbtListTagOf(value)}
-	}
-	return 0
+	return resolved, true, 0
 }
 
 // nbtRemove deletes every matched value and returns the count. The root

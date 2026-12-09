@@ -78,6 +78,9 @@ Modify creates missing named parents before resolving the final target.
 Existing command storage exposes those parents even when a later indexed
 step fails. Block and entity edits apply their save snapshots only on
 success.
+Write paths can filter the root or a named compound. An unmatched parent
+reports its path prefix. A missing filtered key can be initialized from the
+pattern during path creation. A terminal set requires an existing match.
 `/data remove` applies filters and wildcards across the matching nodes.
 It returns the number of values removed and preserves the type of a
 shortened array.
