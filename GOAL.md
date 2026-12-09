@@ -789,6 +789,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       last-player departure, and the disabled setting.
       `TestDedicatedPauseSaveOffParity` checks the metadata and scoreboard save
       under `/save-off`, the saved chunk before a manual flush, and the later flush.
+      `TestDedicatedEmptyStepParity` checks queued and canceled manual steps across
+      an empty pause, held Configuration and Play admission.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
       and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
@@ -32226,3 +32228,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Reuse the native save lane and shared metadata capture for the server-level save at empty pause. Dimension and player snapshots are captured for a full save. The metadata path joins prior native writes and leaves dimension retirement to the existing runtime paths.
 - **Pinned** `TestDedicatedPauseSaveOffParity` checks the transition GameTime and difficulty, the new objective, the retained chunk contents, and the later explicit full flush on both dedicated servers.
 - The sources were official Java 26.2 wire, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — keep manual steps queued through the empty-server pause (2026-12-09)
+
+- **Measured** Java 26.2 acknowledged `tick step 3` at game tick 19 while the dedicated server was empty and frozen. The clock held at 19, and `tick step stop` interrupted the pending request. A subsequent five-step request waited through initial Configuration and advanced exactly five ticks on Play admission. Unchanged `c12f8b28` advanced to tick 22 immediately and reported no pending step.
+- **Implemented** The paced loop owns dedicated step requests made with an empty roster and a configured pause threshold. Only a real simulation tick consumes a queued step. Admission resumes the paced loop, and the existing step-stop path cancels the count.
+- **Pinned** `TestDedicatedEmptyStepParity` checks the empty paused clock, explicit cancellation, a held initial Configuration and exact completion at the resumed frozen clock.
+- The sources were official Java 26.2 wire and RCON observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

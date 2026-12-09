@@ -32,6 +32,9 @@ tick resume the simulation. The CLI skips its periodic saves during the pause.
 With `/save-off`, the pause uses the native write queue for `level.dat` and
 server-wide SavedData. A later `/save-all flush` can capture any dirty chunks
 and dimension state.
+Tick steps requested with an empty roster use the paced loop. The owed count
+stays queued during the empty pause. Play admission lets queued steps run one
+per server frame, and `tick step stop` cancels the outstanding count.
 
 One simulation executor serializes gameplay actions. Java play handlers,
 player initialization and teardown, console and RCON commands, frontend actions,

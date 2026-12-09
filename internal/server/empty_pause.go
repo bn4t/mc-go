@@ -15,6 +15,10 @@ func (s *Server) PausedWhenEmpty() bool {
 	return limit > 0 && s.emptyTicks.Load() >= limit
 }
 
+func (s *Server) hasAdmittedPlayersOwned() bool {
+	return len(s.statusPlayers) != 0 || s.OnlineCount() != 0 && len(s.activePlayersOwned()) != 0
+}
+
 // emptyPauseTickOwned counts paced server ticks, including frozen frames.
 // Initial Login and Configuration reservations do not count as admissions.
 func (s *Server) emptyPauseTickOwned() bool {
@@ -22,7 +26,7 @@ func (s *Server) emptyPauseTickOwned() bool {
 	if limit <= 0 || s.ShuttingDown() {
 		return false
 	}
-	if s.clock.isSprinting() || len(s.statusPlayers) != 0 || s.OnlineCount() != 0 && len(s.activePlayersOwned()) != 0 {
+	if s.clock.isSprinting() || s.hasAdmittedPlayersOwned() {
 		s.emptyTicks.Store(0)
 		return false
 	}

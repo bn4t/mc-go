@@ -66,6 +66,8 @@ type tickClock struct {
 	// it, the running step drains it a tick at a time, and step stop
 	// zeroes it early.
 	stepRemain int64
+	// pacedStep leaves a step requested with an empty roster to the game loop.
+	pacedStep bool
 
 	// times mirrors MinecraftServer.tickTimesNanos: a 100-entry ring
 	// of per-tick durations plus its running sum — /tick query's
@@ -295,7 +297,13 @@ func (s *Server) SetFrozen(frozen bool) {
 // step path fills it, a mid-step "step stop" zeroes it early, and a
 // caller that never filled it gets a fresh n.
 func (s *Server) StepTicks(n int64) {
-	s.simulationAction(func() { s.activateSavedTicksOwned(true); s.stepTicksOwned(n) })
+	s.simulationAction(func() {
+		s.activateSavedTicksOwned(true)
+		s.clock.mu.Lock()
+		s.clock.pacedStep = false
+		s.clock.mu.Unlock()
+		s.stepTicksOwned(n)
+	})
 }
 
 func (s *Server) stepTicksOwned(n int64) {
@@ -305,13 +313,17 @@ func (s *Server) stepTicksOwned(n int64) {
 		n = 1
 	}
 	s.clock.mu.Lock()
+	if s.clock.pacedStep {
+		s.clock.mu.Unlock()
+		return
+	}
 	if s.clock.stepRemain == 0 {
 		s.clock.stepRemain = n
 	}
 	s.clock.mu.Unlock()
 	for i := int64(0); i < n; i++ {
 		s.clock.mu.Lock()
-		if s.clock.stepRemain <= 0 || s.shuttingDown.Load() {
+		if s.clock.stepRemain <= 0 || s.clock.pacedStep || s.shuttingDown.Load() {
 			s.clock.mu.Unlock()
 			return
 		}
@@ -354,6 +366,7 @@ func (s *Server) stopStep() bool {
 		return false
 	}
 	s.clock.stepRemain = 0
+	s.clock.pacedStep = false
 	s.clock.mu.Unlock()
 	s.broadcastTickingStep(0)
 	return true
@@ -549,6 +562,10 @@ func (s *Server) gameTickOwned() {
 	// and the rest of the simulation. Callbacks that schedule another tick
 	// must read this same current age when computing their new deadlines.
 	s.clock.mu.Lock()
+	if s.clock.pacedStep {
+		s.clock.stepRemain--
+		s.clock.pacedStep = s.clock.stepRemain > 0
+	}
 	s.clock.count++
 	if s.gameRuleBool("minecraft:advance_time") {
 		advanceWorldClock(&s.clock.day, &s.clock.dayState)
@@ -916,6 +933,10 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				s.simulationAction(func() {
 					if !s.shuttingDown.Load() && s.clock.isFrozen() && !s.clock.isSprinting() {
 						workStart := time.Now()
+						if playerTickDue && s.runPacedStepOwned() {
+							sampleWork += time.Since(workStart)
+							return
+						}
 						// The frozen 5ms command poll is not an entity tick.
 						if playerTickDue {
 							s.tickDefaultTimeSyncOwned()
@@ -954,6 +975,20 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		since = time.Since(start)
 		s.recordTick(since)
 	}
+}
+
+func (s *Server) runPacedStepOwned() bool {
+	s.clock.mu.Lock()
+	paced := s.clock.pacedStep
+	s.clock.mu.Unlock()
+	if !paced || !s.clock.runMu.TryLock() {
+		return false
+	}
+	defer s.clock.runMu.Unlock()
+	start := time.Now()
+	s.gameTickOwned()
+	s.recordTick(time.Since(start))
+	return true
 }
 
 // recordTick adds one tick's duration to the ring — vanilla writes it
