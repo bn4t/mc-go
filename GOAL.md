@@ -865,6 +865,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       empty path prefixes and multiple-result errors on RCON.
       `TestDedicatedDataMergeParity` checks unchanged and changed NBT merges,
       native position identity and command results on RCON.
+      `TestDedicatedDataModifyResultsParity` checks equal values and stored
+      results for the supported single-target modify operations.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32920,4 +32922,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 rejected an empty or unchanged merge for block entities, entities and command storage. Empty item lists, identical typed arrays and equal numeric values were unchanged. A tag type change counted as a write. Unchanged merges stored zero and changed merges stored one.
 - **Implemented** Recursive merges report whether typed data changed before the target is written. A no-change reply follows the native command result and skips the target update.
 - **Pinned** `TestDedicatedDataMergeParity` checks the three RCON scopes, empty lists, typed values, block identity and scoreboard stores. `TestDataCommandParity` compares the unchanged sign's Play feedback and update packets.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — report results for single-target data modifications (2026-12-09)
+
+- **Measured** Java 26.2 rejected equal-value sets and unchanged compound merges. It returned one for a changed set, a compound merge with several changed keys and each list insertion operation. Equal numeric values with different NBT types counted as a change.
+- **Implemented** Modify commands detect an unchanged set or merge before applying the target update. Supported single-target writes share the same native result and error replies as direct merges. Creation of intermediate compounds and multivalue write paths remain open.
+- **Pinned** `TestDedicatedDataModifyResultsParity` checks block, entity and storage writes, unchanged replies, type changes and exact scoreboard results. `TestDataCommandParity` compares a repeated block-data set on the Play wire.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

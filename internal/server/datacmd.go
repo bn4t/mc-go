@@ -87,10 +87,10 @@ func (s *Server) runData(player string, args []string) reply {
 			return componentReply(commandError("command.unknown.command"))
 		}
 		if !nbtMergeInto(be, snbtToValue(tg)) {
-			return dataMergeUnchanged()
+			return dataWriteUnchanged()
 		}
 		apply()
-		return dataMergeSuccess(modified)
+		return dataWriteSuccess(modified)
 
 	case "remove":
 		if len(args) < 6 {
@@ -135,10 +135,10 @@ func (s *Server) runData(player string, args []string) reply {
 			return *serr
 		}
 		if !nbtModify(be, steps, op, insertIdx, val) {
-			return componentReply(commandError("commands.data.merge.failed"))
+			return dataWriteUnchanged()
 		}
 		apply()
-		return opsEchoReply(modified)
+		return dataWriteSuccess(modified)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }
@@ -502,6 +502,9 @@ func nbtRemoveRec(cur any, steps []nbtPathStep) (any, bool) {
 // back into the parent compound so growth/shrink propagates.
 func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val any) bool {
 	if op == "set" {
+		if existing, ok := nbtGet(root, steps); ok && equalDataTags(existing, val) {
+			return false
+		}
 		return nbtSet(root, steps, val)
 	}
 	_, ok := nbtWriteRec(root, steps, func(target any) (any, bool) {
@@ -512,8 +515,7 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 			if !ok1 || !ok2 {
 				return nil, false
 			}
-			nbtMergeInto(dm, sm)
-			return dm, true
+			return dm, nbtMergeInto(dm, sm)
 		case "append", "prepend", "insert":
 			var items []any
 			var elem byte
@@ -642,13 +644,13 @@ func equalDataTags(left, right any) bool {
 	return reflect.DeepEqual(left, right)
 }
 
-func dataMergeUnchanged() reply {
+func dataWriteUnchanged() reply {
 	r := componentReply(commandError("commands.data.merge.failed"))
 	r.hasResult = true
 	return r
 }
 
-func dataMergeSuccess(message component) reply {
+func dataWriteSuccess(message component) reply {
 	r := opsEchoReply(message)
 	r.result, r.hasResult = 1, true
 	return r

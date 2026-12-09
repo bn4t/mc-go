@@ -60,6 +60,9 @@ empty, the error reports the path through that step.
 `/data merge` writes the target only when the recursive NBT merge changes
 its data. A change returns one. An unchanged merge reports the native error
 and returns zero to `execute store`.
+Single-target `/data modify` writes also report zero for equal values and
+one for a successful set, merge or list insertion. Comparisons preserve
+NBT tag types and list order.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.

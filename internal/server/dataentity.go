@@ -89,10 +89,10 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			return componentReply(commandError("command.unknown.command"))
 		}
 		if !nbtMergeInto(save.m, snbtToValue(tg)) {
-			return dataMergeUnchanged()
+			return dataWriteUnchanged()
 		}
 		s.applyDataEntity(tgt, save)
-		return dataMergeSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
 
 	case "remove":
 		if len(args) < 4 {
@@ -134,10 +134,10 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			return *serr
 		}
 		if !nbtModify(save.m, steps, op, insertIdx, val) {
-			return componentReply(commandError("commands.data.merge.failed"))
+			return dataWriteUnchanged()
 		}
 		s.applyDataEntity(tgt, save)
-		return opsEchoReply(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

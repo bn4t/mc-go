@@ -46,10 +46,10 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		}
 		m := s.storageRead(id)
 		if !nbtMergeInto(m, snbtToValue(tg)) {
-			return dataMergeUnchanged()
+			return dataWriteUnchanged()
 		}
 		s.storageSet(id, m)
-		return dataMergeSuccess(modified)
+		return dataWriteSuccess(modified)
 
 	case "remove":
 		if len(args) < 4 {
@@ -96,10 +96,10 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		}
 		m := s.storageRead(id)
 		if !nbtModify(m, steps, op, insertIdx, val) {
-			return componentReply(commandError("commands.data.merge.failed"))
+			return dataWriteUnchanged()
 		}
 		s.storageSet(id, m)
-		return opsEchoReply(modified)
+		return dataWriteSuccess(modified)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

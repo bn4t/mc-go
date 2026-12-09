@@ -88,6 +88,7 @@ func TestDataCommandParity(t *testing.T) {
 			"data get block 9 -59 10 front_text",
 			"data remove block 9 -59 10 no.such[2]",
 			"data modify block 8 -59 10 Items[0].count set value 5",
+			"data modify block 8 -59 10 Items[0].count set value 5",
 			"data get block 8 -59 10 Items[0].count",
 			"data merge block 8 -59 10 {Items:[{id:\"minecraft:apple\",count:2,Slot:4b}]}",
 			"data get block 8 -59 10 Items",
