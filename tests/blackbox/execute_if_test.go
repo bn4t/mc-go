@@ -228,7 +228,7 @@ func TestExecuteIfParity(t *testing.T) {
 		sendCommand(t, pw, "say EXECUTE_IF_SETUP_END")
 		waitForExactSayBB(t, sink, "EXECUTE_IF_SETUP_END", 10*time.Second)
 		var out [][]string
-		for _, cmd := range cmds {
+		for i, cmd := range cmds {
 			ageStore := cmd == "execute store result entity "+sel+" Age int 1 run data get storage z:z a"
 			if ageStore {
 				// The stored value is 9. A 450 ms sleep can observe either
@@ -238,9 +238,13 @@ func TestExecuteIfParity(t *testing.T) {
 			}
 			sink.take()
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
+			marker := fmt.Sprintf("EXECUTE_IF_%d_END", i)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
-			for _, line := range sink.take() {
+			for _, line := range waitForExactSayBB(t, sink, marker, 10*time.Second) {
+				if structureSaidBB([]string{line}, marker) {
+					break
+				}
 				if tree, ok := componentTree(line, true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				}

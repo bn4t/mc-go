@@ -32766,3 +32766,9 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Execute data predicates count read-only NBT paths. Wildcards traverse lists and typed arrays, and negative indices resolve relative to the current sequence. The condition count uses the shared terminal reply and store behavior.
 - **Pinned** `TestDedicatedExecuteDataCountsParity` checks block-entity paths, nested command-storage lists, all three typed array types, negative indices, absent values, negation and stored results. Other NBT path matchers remain open.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — synchronize execute command reply comparisons (2026-12-09)
+
+- **Measured** In a loaded run of `TestExecuteIfParity`, the official server's failed-score and invalid-anchor replies arrived during the following probe's 450 ms capture windows. Both replies matched those produced by mc-go for the originating commands.
+- **Implemented** Each probe sends a unique `/say` marker after its command and compares the ordered command replies preceding the decoded marker. The fixture retains its setup receipt and exact ten-tick `Age` store control.
+- **Pinned** `TestExecuteIfParity` retains its existing expected-outcome comparisons, including conditional silence, syntax replies and subsequent reads of stored values.
