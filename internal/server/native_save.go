@@ -149,6 +149,11 @@ func (s *Server) pendingNativeWorldSaveOwned() *nativeWorldSaveJob {
 // including during disconnect cleanup. The detached worker never needs this
 // owner, so waiting preserves the existing disconnect fence without deadlock.
 func (s *Server) waitNativeWorldSaveOwned() {
+	s.waitNativeWriteLaneOwned()
+	s.scheduledRetirementOwned(false)
+}
+
+func (s *Server) waitNativeWriteLaneOwned() {
 	if tail := s.nativeWriteTail; tail != nil {
 		<-tail
 	}
@@ -156,16 +161,20 @@ func (s *Server) waitNativeWorldSaveOwned() {
 		<-job.done
 		s.recordNativeSaveOwned(job)
 	}
-	s.scheduledRetirementOwned(false)
 }
 
-func (s *Server) startNativeWorldSaveOwned() (*nativeWorldSaveJob, error) {
+func (s *Server) startNativeWorldSaveOwned(full bool) (*nativeWorldSaveJob, error) {
 	if s.ShuttingDown() {
 		return nil, net.ErrClosed
 	}
 	job := &nativeWorldSaveJob{done: make(chan struct{})}
 	s.nativeSave = job
-	snapshot := s.captureNativeWorldSaveOwned()
+	var snapshot *nativeWorldSaveSnapshot
+	if full {
+		snapshot = s.captureNativeWorldSaveOwned()
+	} else {
+		snapshot = s.captureNativeServerSaveOwned()
+	}
 	job.entityOwnership = snapshot.entityOwnership
 	job.mapSaveThrough = snapshot.maps.next
 	if snapshot.captureErr == nil {
@@ -183,13 +192,7 @@ func (s *Server) startNativeWorldSaveOwned() (*nativeWorldSaveJob, error) {
 	return job, nil
 }
 
-func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
-	// Publish any completed retirement before packing a later full save.
-	// Otherwise a completed cold write could be overwritten by aged resident rows.
-	s.scheduledRetirementOwned(false)
-	// Complete admitted generation before capturing piece flags and entities.
-	// This does not generate chunks or consume natural-spawn/End queues.
-	s.structureGenEntityStep()
+func (s *Server) captureNativeServerSaveOwned() *nativeWorldSaveSnapshot {
 	spawn := s.rawDefaultSpawn()
 	rules := map[string]string{}
 	s.rulesMu.RLock()
@@ -204,8 +207,6 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 		GenerateStructures: s.GenerateStructures, Generator: s.LevelType, Flat: s.FlatPreset, GameTime: s.gameTime(), DayTime: s.dayTime(),
 		Spawn: spawn.pos, SpawnDimension: spawn.dimension, SpawnYaw: spawn.yaw, SpawnPitch: spawn.pitch, GameRules: rules,
 	}}
-	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
-	snapshot.compression = s.RegionCompression
 	snapshot.maps = s.maps.captureNativeSave()
 	snapshot.scoreboard = s.captureNativeScoreboard()
 	snapshot.bossbars = s.captureNativeBossbars()
@@ -214,6 +215,21 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 	snapshot.weather = nativeWeatherSnapshot{
 		timers: s.weatherTimers, raining: s.weatherRaining.Load(), thundering: s.weatherThunder.Load(),
 	}
+	snapshot.scheduledEvents = s.captureFunctionSchedule()
+	snapshot.level.ClockStates = s.captureWorldClocks()["data"].(map[string]any)
+	return snapshot
+}
+
+func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
+	// Publish any completed retirement before packing a later full save.
+	// Otherwise a completed cold write could be overwritten by aged resident rows.
+	s.scheduledRetirementOwned(false)
+	// Complete admitted generation before capturing piece flags and entities.
+	// This does not generate chunks or consume natural-spawn/End queues.
+	s.structureGenEntityStep()
+	snapshot := s.captureNativeServerSaveOwned()
+	snapshot.entityOwnership = map[string]nativeEntityOwnership{}
+	snapshot.compression = s.RegionCompression
 	scheduledTicks := s.captureScheduledChunkTicksOwned()
 	for name, d := range s.dims {
 		selection := s.captureNativeEntitySelectionOwned(d)
@@ -234,8 +250,6 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 			name: name, chunks: chunks, entities: selection.rows, fight: fight, border: *s.borderFor(name),
 		})
 	}
-	snapshot.scheduledEvents = s.captureFunctionSchedule()
-	snapshot.level.ClockStates = s.captureWorldClocks()["data"].(map[string]any)
 	snapshot.players = s.captureNativePlayersOwned()
 	var clone dataSaveCloner
 	for uuid, p := range snapshot.players {

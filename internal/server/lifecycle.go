@@ -64,7 +64,7 @@ func (s *Server) SaveWorld() error {
 						return
 					}
 				}
-				native, err = s.startNativeWorldSaveOwned()
+				native, err = s.startNativeWorldSaveOwned(true)
 				admitted = err == nil
 				return
 			}
@@ -108,7 +108,7 @@ func (s *Server) SaveWorld() error {
 // complete. Public SaveWorld waits outside ownership instead.
 func (s *Server) saveWorldOwned() error {
 	if s.WorldDir != "" {
-		return s.saveWorldDir()
+		return s.saveWorldDir(true)
 	}
 	if job := s.pendingCompactWorldSaveOwned(); job != nil {
 		<-job.done
@@ -168,13 +168,16 @@ func (s *Server) loadWorld() error {
 	return nil
 }
 
-// saveWorldDir is the owned native-save fence for commands. It joins an
-// earlier detached writer before capturing its own cut and waits for completion
-// without releasing gameplay ownership. Public SaveWorld uses the same writer
-// but waits outside ownership.
-func (s *Server) saveWorldDir() error {
-	s.waitNativeWorldSaveOwned()
-	job, err := s.startNativeWorldSaveOwned()
+// saveWorldDir joins earlier native writes, captures the save under simulation
+// ownership, and waits for completion. A partial save writes server-wide data
+// while leaving dimension and player files alone.
+func (s *Server) saveWorldDir(full bool) error {
+	if full {
+		s.waitNativeWorldSaveOwned()
+	} else {
+		s.waitNativeWriteLaneOwned()
+	}
+	job, err := s.startNativeWorldSaveOwned(full)
 	if err != nil {
 		return err
 	}

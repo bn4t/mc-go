@@ -787,6 +787,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedEmptyPauseParity` checks the dedicated empty timeout,
       transition saves, Status and RCON, initial Configuration, Play admission,
       last-player departure, and the disabled setting.
+      `TestDedicatedPauseSaveOffParity` checks the metadata and scoreboard save
+      under `/save-off`, the saved chunk before a manual flush, and the later flush.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
       and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
@@ -32217,3 +32219,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Use the dedicated CLI's one-shot save from built-in command shutdown after command feedback is queued and outside simulation ownership. Console and signal shutdown share that save, and the remote and in-game request still sends the translated disconnect.
 - **Pinned** `TestDedicatedRCONStopSaveParity` checks the acknowledged mutation, exact RCON stop reply, clean exit and native metadata readback in a fresh dedicated process. The existing stop wire and console tests cover typed Play feedback, disconnect, and local shutdown paths.
 - The sources were official Java 26.2 RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — save server data at empty pause under `/save-off` (2026-12-09)
+
+- **Measured** Java 26.2 saved the new Hard difficulty, game tick and scoreboard objective when the last player left with `/save-off` active. The selected chunk still held the stone from the prior full save. A manual `save-all flush` published the pending diamond block. Unchanged `c12f8b28` left `level.dat` at Easy and the earlier tick. JDK 25 inspection identified the server data storage saved independently of the dimension save.
+- **Implemented** Reuse the native save lane and shared metadata capture for the server-level save at empty pause. Dimension and player snapshots are captured for a full save. The metadata path joins prior native writes and leaves dimension retirement to the existing runtime paths.
+- **Pinned** `TestDedicatedPauseSaveOffParity` checks the transition GameTime and difficulty, the new objective, the retained chunk contents, and the later explicit full flush on both dedicated servers.
+- The sources were official Java 26.2 wire, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

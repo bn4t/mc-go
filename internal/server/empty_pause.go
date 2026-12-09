@@ -33,10 +33,16 @@ func (s *Server) emptyPauseTickOwned() bool {
 		return false
 	}
 	log.Printf("Server empty for %d seconds, pausing", s.PauseWhenEmptySeconds)
-	if !s.autosaveOff.Load() && (s.WorldDir != "" || s.WorldPath != "") {
-		if err := s.saveWorldOwned(); err != nil {
-			log.Printf("save world before empty pause: %v", err)
-		}
+	savingEnabled := !s.autosaveOff.Load()
+	var err error
+	switch {
+	case s.WorldDir != "":
+		err = s.saveWorldDir(savingEnabled)
+	case s.WorldPath != "" && savingEnabled:
+		err = s.saveWorldOwned()
+	}
+	if err != nil {
+		log.Printf("save world before empty pause: %v", err)
 	}
 	if s.dataPath() != "" {
 		if err := s.saveServerDataOwned(); err != nil {

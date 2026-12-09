@@ -29,6 +29,9 @@ count running. The threshold saves under simulation ownership and skips world
 ticks. The paced loop keeps its grid while paused, and connection handling and
 administrative commands remain available. A player admission lets the next
 tick resume the simulation. The CLI skips its periodic saves during the pause.
+With `/save-off`, the pause uses the native write queue for `level.dat` and
+server-wide SavedData. A later `/save-all flush` can capture any dirty chunks
+and dimension state.
 
 One simulation executor serializes gameplay actions. Java play handlers,
 player initialization and teardown, console and RCON commands, frontend actions,
