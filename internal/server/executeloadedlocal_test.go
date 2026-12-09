@@ -14,7 +14,7 @@ func TestExecuteLoadedLocalDoesNotGenerate(t *testing.T) {
 	provider := &scheduledPolicyProvider{missing: true}
 	d.w = world.NewProvided(nil, 1, provider)
 	ctx := &executeContext{dim: d, alive: true, pos: [3]float64{4000.5, 70, 0.5}, rotation: [2]float32{90, 0}}
-	_, got, _, _, err := s.executeCondition(ctx, "", []string{"loaded", "^", "^", "^4000"}, 4000, 70, 0, 0)
+	_, got, _, _, err := s.executeCondition(ctx, "", []string{"loaded", "^", "^", "^4000"}, 0)
 	if err != nil || got {
 		t.Fatalf("missing local target: got %v error %+v", got, err)
 	}

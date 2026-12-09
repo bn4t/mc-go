@@ -20,7 +20,7 @@ func TestExecuteBlockLocalPositionReadsBoundDimension(t *testing.T) {
 		want      bool
 	}{{dimOverworld, "diamond_block", true}, {dimOverworld, "#minecraft:mineable/pickaxe", true}, {dimOverworld, "emerald_block", false}, {dimNether, "emerald_block", true}, {dimNether, "diamond_block", false}} {
 		ctx := &executeContext{dim: s.dims[row.dim], alive: true, pos: [3]float64{24.5, 70.5, 11.5}, rotation: [2]float32{90, 0}}
-		_, got, _, _, err := s.executeCondition(ctx, "", []string{"block", "^", "^", "^16", row.predicate}, 24, 70, 11, 2)
+		_, got, _, _, err := s.executeCondition(ctx, "", []string{"block", "^", "^", "^16", row.predicate}, 2)
 		if err != nil || got != row.want {
 			t.Fatalf("%s %s result%v error%+v", row.dim, row.predicate, got, err)
 		}

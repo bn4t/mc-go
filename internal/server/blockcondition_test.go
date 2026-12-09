@@ -33,7 +33,7 @@ func TestExecuteBlockReadinessDoesNotGenerateAndCannotBeNegated(t *testing.T) {
 		}
 		for _, predicate := range []string{"minecraft:not_a_block", "oak_log[axis=bogus]", "#minecraft:not_a_tag"} {
 			ctx := &executeContext{dim: d, alive: true}
-			_, _, _, _, err := s.executeCondition(ctx, "Reader", []string{"block", "8", "-60", "4", predicate}, 0, 0, 0, 2)
+			_, _, _, _, err := s.executeCondition(ctx, "Reader", []string{"block", "8", "-60", "4", predicate}, 2)
 			if err == nil || ctx.condErr != nil || !ctx.alive {
 				t.Fatalf("readiness preempted parser error for %s", predicate)
 			}
@@ -51,7 +51,7 @@ func TestExecuteBlockReadinessHeightAndManualEmbedding(t *testing.T) {
 	pos := world.Pos{X: 4008, Y: -59, Z: 4}
 	d.w.SetBlock(pos, world.Stone)
 	ctx := &executeContext{dim: d, alive: true}
-	_, matched, _, _, err := s.executeCondition(ctx, "", []string{"block", "4008", "-59", "4", "stone"}, 0, 0, 0, 2)
+	_, matched, _, _, err := s.executeCondition(ctx, "", []string{"block", "4008", "-59", "4", "stone"}, 2)
 	if err != nil || !matched || !ctx.alive {
 		t.Fatal("manual no-controller command embedding lost its existing world access")
 	}

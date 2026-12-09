@@ -82,8 +82,13 @@ func (s *Server) parseSourceBlockPos(source *commandSourceFrame, args []string, 
 }
 
 func (s *Server) parseSourcePosition(source *commandSourceFrame, args []string, tokBase int, blockPos bool) ([3]float64, *reply) {
+	ctx := executeContext{pos: source.pos, rotation: source.rotation, anchorEyes: source.anchorEyes, ent: source.executor}
+	return s.parseContextPosition(&ctx, args, tokBase, blockPos)
+}
+
+func (s *Server) parseContextPosition(ctx *executeContext, args []string, tokBase int, blockPos bool) ([3]float64, *reply) {
 	if len(args) == 0 || !strings.HasPrefix(args[0], "^") {
-		return parseWorldPosition(args, tokBase, source.pos, blockPos)
+		return parseWorldPosition(args, tokBase, ctx.pos, blockPos)
 	}
 	if len(args) < 3 {
 		return [3]float64{}, errp(errToken("argument.pos3d.incomplete", tokBase))
@@ -91,8 +96,7 @@ func (s *Server) parseSourcePosition(source *commandSourceFrame, args []string, 
 	if bad := validateLocalTriple(args, tokBase); bad != nil {
 		return [3]float64{}, bad
 	}
-	ctx := executeContext{pos: source.pos, rotation: source.rotation, anchorEyes: source.anchorEyes, ent: source.executor}
-	x, y, z := s.resolveLocalTriple(&ctx, args)
+	x, y, z := s.resolveLocalTriple(ctx, args)
 	return [3]float64{x, y, z}, nil
 }
 

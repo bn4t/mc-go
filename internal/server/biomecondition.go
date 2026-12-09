@@ -11,8 +11,8 @@ type biomePredicate struct {
 	members []string
 }
 
-func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args []string, bx, by, bz, tokBase int) (int, bool, *reply) {
-	pos, err := s.executeSourceBlockPosition(ctx, args, bx, by, bz, tokBase)
+func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args []string, tokBase int) (int, bool, *reply) {
+	pos, err := s.executeSourceBlockPosition(ctx, args, tokBase)
 	if err != nil {
 		return 0, false, err
 	}

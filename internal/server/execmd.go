@@ -96,9 +96,6 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 		if source != nil {
 			s.activeCommandSource = executeSourceFrame(source, ctx)
 		}
-		bx := int(math.Floor(ctx.pos[0]))
-		by := int(math.Floor(ctx.pos[1]))
-		bz := int(math.Floor(ctx.pos[2]))
 		switch args[i] {
 		case "in":
 			if i+1 >= len(args) {
@@ -116,7 +113,7 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			}
 			negate := args[i] == "unless"
 			ctx.condErr = nil
-			consumed, cond, count, counted, err := s.executeCondition(ctx, player, args[i+1:], bx, by, bz, argTokBase+i+1)
+			consumed, cond, count, counted, err := s.executeCondition(ctx, player, args[i+1:], argTokBase+i+1)
 			if err != nil {
 				return *err
 			}
@@ -132,7 +129,7 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			ctx.alive = ctx.alive && cond
 			i += 1 + consumed
 		case "store":
-			return s.executeStore(ctx, player, args[i+1:], argTokBase+i+1, bx, by, bz)
+			return s.executeStore(ctx, player, args[i+1:], argTokBase+i+1)
 		case "positioned":
 			return s.executePositioned(ctx, player, args[i+1:], argTokBase+i+1)
 		case "as", "at":
@@ -231,7 +228,7 @@ func executeConditionalReply(ctx *executeContext) reply {
 // args it consumed plus the raw condition result — the caller folds
 // unless's negation into ctx.alive. The third return is a parse error
 // reply when the condition itself is malformed.
-func (s *Server) executeCondition(ctx *executeContext, player string, args []string, bx, by, bz, tokBase int) (consumed int, cond bool, count int, counted bool, err *reply) {
+func (s *Server) executeCondition(ctx *executeContext, player string, args []string, tokBase int) (consumed int, cond bool, count int, counted bool, err *reply) {
 	if len(args) == 0 {
 		r := textReply("Usage: /execute if|unless <condition> ...")
 		return 0, false, 0, false, &r
@@ -239,7 +236,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 	switch args[0] {
 	case "block":
 		// if block <x> <y> <z> <block predicate>
-		pos, cerr := s.executeSourceBlockPosition(ctx, args, bx, by, bz, tokBase)
+		pos, cerr := s.executeSourceBlockPosition(ctx, args, tokBase)
 		if cerr != nil {
 			return 0, false, 0, false, cerr
 		}
@@ -279,7 +276,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 			if start <= len(args) {
 				toks = args[start:]
 			}
-			pos, cerr := s.executeSourceBlockPos(ctx, toks, bx, by, bz, tokBase+start)
+			pos, cerr := s.executeSourceBlockPos(ctx, toks, tokBase+start)
 			if cerr != nil {
 				return 0, false, 0, false, cerr
 			}
@@ -319,10 +316,10 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		}
 		return 2, cond, count, counted, nil
 	case "items":
-		c, cd, e := s.executeIfItems(ctx, player, args, bx, by, bz, tokBase)
+		c, cd, e := s.executeIfItems(ctx, player, args, tokBase)
 		return c, cd, 0, false, e
 	case "data":
-		c, cd, e := s.executeIfData(ctx, player, args, bx, by, bz, tokBase)
+		c, cd, e := s.executeIfData(ctx, player, args, tokBase)
 		return c, cd, 0, false, e
 	case "score":
 		c, cd, e := s.executeIfScore(ctx, player, args, tokBase)
@@ -337,7 +334,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		}
 		return 2, cond, 0, false, nil
 	case "biome":
-		consumed, pass, problem := s.executeBiomeCondition(ctx, player, args, bx, by, bz, tokBase)
+		consumed, pass, problem := s.executeBiomeCondition(ctx, player, args, tokBase)
 		return consumed, pass, 0, false, problem
 	case "predicate":
 		if len(args) < 2 {
@@ -351,7 +348,7 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 	case "loaded":
 		// if loaded <x> <y> <z> — true while the column is live in the
 		// dimension, which for mc-go means a play session tracks it.
-		pos, cerr := s.executeSourceBlockPosition(ctx, args, bx, by, bz, tokBase)
+		pos, cerr := s.executeSourceBlockPosition(ctx, args, tokBase)
 		if cerr != nil {
 			return 0, false, 0, false, cerr
 		}
@@ -377,30 +374,17 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 	}
 }
 
-// executeSourceBlockPosition serves block, biome and loaded conditions. It keeps ordinary
-// block coordinates on the integer parser, and resolves a local triple in the exact source frame before flooring.
-func (s *Server) executeSourceBlockPosition(ctx *executeContext, args []string, bx, by, bz, tokBase int) (world.Pos, *reply) {
-	return s.executeSourceBlockPos(ctx, args[1:], bx, by, bz, tokBase+1)
+// executeSourceBlockPosition parses the position following a condition name.
+func (s *Server) executeSourceBlockPosition(ctx *executeContext, args []string, tokBase int) (world.Pos, *reply) {
+	return s.executeSourceBlockPos(ctx, args[1:], tokBase+1)
 }
 
-// executeSourceBlockPos resolves one blockpos argument from the source
-// frame. Ordinary tokens keep the integer blockpos parser; a caret triple
-// is resolved through the source rotation and feet/eyes anchor, then
-// floored. toks is the coordinate slice beginning at tokBase.
-func (s *Server) executeSourceBlockPos(ctx *executeContext, toks []string, bx, by, bz, tokBase int) (world.Pos, *reply) {
-	local := false
-	for k := 0; k < len(toks) && k < 3; k++ {
-		local = local || strings.HasPrefix(toks[k], "^")
+func (s *Server) executeSourceBlockPos(ctx *executeContext, toks []string, tokBase int) (world.Pos, *reply) {
+	pos, bad := s.parseContextPosition(ctx, toks, tokBase, true)
+	if bad != nil {
+		return world.Pos{}, bad
 	}
-	if !local {
-		x, y, z, r := blockPosToks(toks, [3]int{bx, by, bz}, tokBase)
-		return world.Pos{X: x, Y: y, Z: z}, r
-	}
-	if r := validateLocalTriple(toks, tokBase); r != nil {
-		return world.Pos{}, r
-	}
-	x, y, z := s.resolveLocalTriple(ctx, toks)
-	return world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}, nil
+	return world.Pos{X: floor(pos[0]), Y: floor(pos[1]), Z: floor(pos[2])}, nil
 }
 
 // executeSourceVec resolves one vec3 argument from the source frame with
@@ -474,26 +458,6 @@ func validateLocalTriple(toks []string, tokBase int) *reply {
 	return nil
 }
 
-// blockPosToks reads three int blockpos tokens, reporting a bad or missing
-// coordinate as parsing.int.expected at that token — the shape the real
-// server gives a BlockPosArgument failure.
-func blockPosToks(toks []string, base [3]int, tokBase int) (x, y, z int, r *reply) {
-	var out [3]int
-	for k := 0; k < 3; k++ {
-		if k >= len(toks) {
-			r := errToken("parsing.int.expected", tokBase+k)
-			return 0, 0, 0, &r
-		}
-		v, err := parseCoord(toks[k], base[k])
-		if err != nil {
-			r := errToken("parsing.int.expected", tokBase+k)
-			return 0, 0, 0, &r
-		}
-		out[k] = v
-	}
-	return out[0], out[1], out[2], nil
-}
-
 // chunkLoaded reports whether any play session in d is tracking the
 // column (cx, cz) — mc-go's notion of a live chunk.
 func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
@@ -517,7 +481,7 @@ func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
 // matching (entity, slot) pairs over the whole slot range and reads the
 // condition true when the count is nonzero, so a wildcard slots spec
 // like weapon.* passes if either hand matches.
-func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, bx, by, bz, tokBase int) (consumed int, cond bool, err *reply) {
+func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, tokBase int) (consumed int, cond bool, err *reply) {
 	if len(args) < 2 {
 		r := textReply("Usage: /execute if items <block|entity> ...")
 		return 0, false, &r
@@ -531,7 +495,7 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 			r := textReply("Usage: /execute if items block <x> <y> <z> <slots> <item>")
 			return 0, false, &r
 		}
-		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], bx, by, bz, tokBase+2)
+		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
 			return 0, false, cerr
 		}
@@ -854,7 +818,7 @@ func predBounds(v string) (int32, int32, bool) {
 
 // executeIfData evaluates `if data <block|entity|storage> ...` — the
 // read must resolve and any path must exist.
-func (s *Server) executeIfData(ctx *executeContext, player string, args []string, bx, by, bz, tokBase int) (consumed int, cond bool, err *reply) {
+func (s *Server) executeIfData(ctx *executeContext, player string, args []string, tokBase int) (consumed int, cond bool, err *reply) {
 	if len(args) < 3 {
 		r := textReply("Usage: /execute if data <block|entity|storage> ...")
 		return 0, false, &r
@@ -869,7 +833,7 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 			r := textReply("Usage: /execute if data block <x> <y> <z> [path]")
 			return 0, false, &r
 		}
-		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], bx, by, bz, tokBase+2)
+		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
 			return 0, false, cerr
 		}
@@ -1665,7 +1629,7 @@ func minmax(a, b int) (int, int) {
 // and its leaf's numeric result (or success bit) is written back. A
 // tail that never reached a leaf — a dead chain, a parse error —
 // propagates its reply untouched and stores nothing.
-func (s *Server) executeStore(ctx *executeContext, player string, args []string, tokBase, bx, by, bz int) reply {
+func (s *Server) executeStore(ctx *executeContext, player string, args []string, tokBase int) reply {
 	if len(args) < 2 {
 		return errToken("command.unknown.argument", tokBase+len(args))
 	}
@@ -1762,7 +1726,7 @@ func (s *Server) executeStore(ctx *executeContext, player string, args []string,
 			}
 		}
 	case "block":
-		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], bx, by, bz, tokBase+2)
+		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
 			return *cerr
 		}

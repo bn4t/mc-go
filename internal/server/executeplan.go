@@ -196,7 +196,7 @@ func (s *Server) applyExecutePlanStep(player string, input executePlanContext, s
 func (s *Server) applyExecutePlanCondition(player string, input executePlanContext, step executePlanStep, modifier bool) (executePlanContext, *reply) {
 	ctx := &input.context
 	ctx.condErr = nil
-	_, pass, count, counted, err := s.executeCondition(ctx, player, step.args, int(math.Floor(ctx.pos[0])), int(math.Floor(ctx.pos[1])), int(math.Floor(ctx.pos[2])), step.token+1)
+	_, pass, count, counted, err := s.executeCondition(ctx, player, step.args, step.token+1)
 	if err != nil {
 		return input, err
 	}

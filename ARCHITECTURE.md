@@ -44,6 +44,8 @@ govern block access, and the command returns the number of blocks placed.
 `execute if biome` and `execute unless biome` resolve biome IDs and tags
 against the same registry and tag members sent during Configuration. The
 predicate reads the source dimension at the requested loaded position.
+Block-position conditions and `execute store ... block` use the exact source
+position and floor it after applying fractional relative offsets.
 `/locate biome` uses that same registry and tag membership for searches from
 the effective command source. Tag results include the biome found.
 `/fillbiome` resolves its destination in the world biome registry and its
