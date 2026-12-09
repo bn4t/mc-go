@@ -61,6 +61,8 @@ as `level.dat_old`. The save publishes the replacement primary after it
 publishes the backup, so the primary stays available during rotation.
 Startup promotes a readable backup when the primary is missing or fails to
 decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
+Before loading chunks, startup applies the existing world's saved generator,
+flat layers and biome, seed, and explicit structure-generation setting.
 Native player saves use the same replacement order. A save retains the
 previous `players/data/<uuid>.dat` as `<uuid>.dat_old`.
 Boot caches readable native player primaries. An uncached Java login reads

@@ -219,11 +219,12 @@ func (s *Server) loadWorldDir() error {
 		if lv.HasSeed {
 			s.WorldSeed = lv.Seed
 		}
-		if s.LevelType == "" && lv.Generator != "" {
+		if lv.Generator != "" {
 			s.LevelType = lv.Generator
-		}
-		if s.FlatPreset == nil && lv.Flat != nil {
 			s.FlatPreset = lv.Flat
+		}
+		if lv.HasGenerateStructures {
+			s.GenerateStructures = lv.GenerateStructures
 		}
 		if lv.HasSpawn {
 			s.setWorldSpawnSettings(lv.SpawnDimension, lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)

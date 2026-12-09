@@ -157,9 +157,8 @@ type Server struct {
 	// and a mismatched seed is a world the two disagree about.
 	WorldSeed int64
 
-	// LevelType selects the overworld generator: "flat" (the default,
-	// vanilla's flat preset) or "normal" (the noise generator seeded by
-	// WorldSeed). A loaded level.dat's generator wins when unset.
+	// LevelType selects the overworld generator for a new world. An existing
+	// world uses the generator from its saved world generation settings.
 	LevelType string
 	// WorldgenOverlay replaces worldgen data-pack entries (keys like
 	// "biome/plains") for the normal generator, the way a world's data

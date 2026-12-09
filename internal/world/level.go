@@ -54,12 +54,13 @@ type LevelData struct {
 	Difficulty       string
 	DifficultyLocked bool
 	Hardcore         bool
-	// Seed and GenerateStructures describe the flat overworld the
-	// generator settings file declares.
+	// Seed and GenerateStructures are read from the generator settings file.
 	Seed int64
 	// HasSeed reports a valid long seed read from saved generator settings.
 	HasSeed            bool
 	GenerateStructures bool
+	// HasGenerateStructures distinguishes a saved false from a missing flag.
+	HasGenerateStructures bool
 	// Generator is the overworld generator: "" or "flat" for the flat
 	// preset, "normal" for the noise generator with the overworld
 	// multi-noise biome source.
@@ -511,6 +512,7 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 			}
 			if gen, ok := payload["generate_structures"].(int8); ok {
 				out.GenerateStructures = gen != 0
+				out.HasGenerateStructures = true
 			}
 			if dims, ok := payload["dimensions"].(map[string]any); ok {
 				if ow, ok := dims["minecraft:overworld"].(map[string]any); ok {
