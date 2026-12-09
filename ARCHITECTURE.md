@@ -71,8 +71,9 @@ Statistics and advancements load from their companion files even when the
 player body starts with default state. Statistics loading validates the
 whole JSON document before importing counters. A valid document can retain
 recognized counters alongside unregistered types or unreadable entries.
-On login, native advancement progress keeps earned criteria from the
-server's active definitions and derives completion from their requirements.
+Native advancement loading validates the entire document before restoring
+any progress. At login it keeps earned criteria from the server's active
+definitions and derives completion from their requirements.
 The dedicated admin loader initializes missing lists as JSON empty arrays and
 rewrites legacy `null` lists to that form. Pardoning the final IP ban writes
 the same empty array.

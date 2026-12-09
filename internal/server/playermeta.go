@@ -248,44 +248,52 @@ func orderedStatFields(raw json.RawMessage) ([]string, map[string]json.RawMessag
 	return order, fields
 }
 
-// readAdvancementsFile decodes an advancements/<uuid>.json. Login reconciles
-// the stored criteria with the active advancement definitions.
+// readAdvancementsFile loads progress only after the entire document decodes.
+// Login reconciles the stored criteria with the active definitions.
 func readAdvancementsFile(raw []byte, p *playerPersist) {
 	var f map[string]json.RawMessage
-	if json.Unmarshal(raw, &f) != nil {
+	if json.Unmarshal(raw, &f) != nil || f == nil {
 		return
 	}
-	p.nativeAdvancementProgress = true
-	for id, body := range f {
-		if id == "DataVersion" {
+	progress := make(map[string]savedAdv, len(f))
+	for name, body := range f {
+		if name == "DataVersion" {
 			continue
 		}
-		var entry struct {
+		id, err := advancementReferenceID(name)
+		if err != nil {
+			return
+		}
+		if _, exists := progress[id]; exists {
+			return
+		}
+		var entry *struct {
 			Criteria map[string]string `json:"criteria"`
 			Done     bool              `json:"done"`
 		}
-		if json.Unmarshal(body, &entry) != nil {
-			continue
+		if json.Unmarshal(body, &entry) != nil || entry == nil {
+			return
 		}
 		a := savedAdv{Done: entry.Done}
 		for c, ts := range entry.Criteria {
 			t, err := time.Parse(advTimeFmt, ts)
 			if err != nil {
-				continue
+				return
 			}
 			if a.Criteria == nil {
 				a.Criteria = map[string]int64{}
 			}
 			a.Criteria[c] = t.UnixMilli()
 		}
-		if len(a.Criteria) == 0 && !a.Done {
-			continue
-		}
-		if p.Advancements == nil {
-			p.Advancements = map[string]savedAdv{}
-		}
-		p.Advancements[id] = a
+		progress[id] = a
 	}
+	for id, a := range progress {
+		if len(a.Criteria) == 0 && !a.Done {
+			delete(progress, id)
+		}
+	}
+	p.Advancements = progress
+	p.nativeAdvancementProgress = true
 }
 
 // savePlayerMetaFile writes the stats and advancements files for one
