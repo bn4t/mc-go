@@ -794,6 +794,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Play events for named players, selectors and unchanged modes.
       `TestDedicatedRCONEffectParity` checks the remote effect selector origin,
       empty targets, and effect updates and removals for admitted players.
+      `TestDedicatedRCONExecuteSourceParity` checks nested operator commands,
+      result storage, relative origin and executor binding over RCON.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32364,3 +32366,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** `/datapack list` and its filters use the startup selection and refresh the folder catalog. They return the number reported and send pack links with the measured source, status color, insertion and description. Listing leaves the startup selection intact.
 - **Pinned** `TestDedicatedSavedFolderPackSelectionParity` compares full Play components with vanilla, checks the RCON text and counts stored through a Play command, and verifies the same `level.dat` selection after listing newly discovered folders. Nested `/execute` from RCON with an operator-only leaf remains open.
 - The sources were official Java 26.2 Play, RCON and filesystem observations and JDK inspection of `DataPackCommand` and the pack chat link, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — carry the authenticated RCON source into nested commands (2026-12-09)
+
+- **Measured** Java 26.2 let authenticated RCON run the operator-only datapack list through nested `execute`, store its result, and run it once per selected player with `execute as`. The initial `@s` had no target. Relative block coordinates used the configured spawn, including after rebinding the executor. Unchanged `88ed0333` rejected the nested operator leaves and left the result score unset.
+- **Implemented** RCON `/execute` enters the existing level-four remote console frame. Nested and forked commands inherit the frame and use the usual execute rules to rebind origin or entity.
+- **Pinned** `TestDedicatedRCONExecuteSourceParity` checks exact RCON replies, the stored result, the spawn-relative block probe, the empty initial executor, and the Play permission boundary for an ordinary player.
+- The sources were official Java 26.2 RCON and Play observations and JDK inspection of `RconConsoleSource`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

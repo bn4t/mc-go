@@ -19,10 +19,10 @@ Query Basic and Full replies retain the configured IPv6 spelling.
 RCON splits command replies into fragments of up to 4,096 UTF-16 units.
 Each fragment has its own UTF-8 payload and byte length. When a surrogate
 pair crosses the boundary, each fragment encodes its half as `?`.
-Authenticated RCON `/experience`, `/xp`, `/gamemode`, and `/effect` use a
-level-four source at the effective spawn coordinates in the overworld. `@s`
-has no executing entity to resolve. Explicit names and player selectors can
-target admitted sessions.
+Authenticated RCON `/execute`, `/experience`, `/xp`, `/gamemode`, and `/effect`
+use a level-four source at the effective spawn coordinates in the overworld.
+The initial source has no executing entity. `execute as` supplies the selected
+executor and retains the console's permissions.
 `/gamemode` returns one reply per changed player in selector order.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
