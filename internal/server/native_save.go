@@ -27,6 +27,7 @@ type nativeDimensionSave struct {
 	chunks   *world.DimensionSaveSnapshot
 	entities map[[2]int32][]map[string]any
 	border   border
+	forced   []int64
 	// fight is the End's ender_dragon_fight saved data (dragonfight.go).
 	fight map[string]any
 }
@@ -76,6 +77,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 			return err
 		}
 		if err := writeNativeBorder(snapshot.level.Dir, d.name, d.border); err != nil {
+			return err
+		}
+		if err := writeNativeForcedChunks(snapshot.level.Dir, d.name, d.forced); err != nil {
 			return err
 		}
 		if d.fight != nil {
@@ -256,6 +260,7 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 		}
 		snapshot.dimensions = append(snapshot.dimensions, nativeDimensionSave{
 			name: name, chunks: chunks, entities: selection.rows, fight: fight, border: *s.borderFor(name),
+			forced: s.captureNativeForcedChunks(name),
 		})
 	}
 	snapshot.players = s.captureNativePlayersOwned(true)

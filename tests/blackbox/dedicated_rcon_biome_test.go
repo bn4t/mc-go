@@ -86,15 +86,7 @@ func testDedicatedRCONBiomes(t *testing.T, cases []struct{ command, want string 
 
 func startDedicatedBiomeControl(t *testing.T, jar, dir, target string, files map[string]string) (net.Conn, func()) {
 	t.Helper()
-	port, rconPort := rconIPv4FixturePorts(t)
-	writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
-	var wait func() int
-	if target == "vanilla" {
-		_, _, wait = vanillaConsoleExisting(t, jar, port, dir)
-	} else {
-		wait = startDedicatedConsole(t, dir, port).wait
-	}
-	control := dedicatedConsoleRCON(t, rconPort)
+	control, stop := startDedicatedWorldRCON(t, jar, dir, target, files)
 	rconSend(t, control, 79, 2, "forceload add 8 8")
 	if id, kind, text := rconPktWithin(t, control, 45*time.Second); id != 79 || kind != 0 {
 		t.Fatalf("forceload reply id=%d type=%d text=%q", id, kind, text)
@@ -114,10 +106,5 @@ func startDedicatedBiomeControl(t *testing.T, jar, dir, target string, files map
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return control, func() {
-		checkRCONIPv4Reply(t, control, 200, "stop", "Stopping the server")
-		if code := wait(); code != 0 {
-			t.Fatalf("RCON stop exited with code %d", code)
-		}
-	}
+	return control, stop
 }

@@ -147,6 +147,25 @@ func dedicatedConsoleRCON(t *testing.T, port int) net.Conn {
 	return control
 }
 
+func startDedicatedWorldRCON(t *testing.T, jar, dir, target string, files map[string]string) (net.Conn, func()) {
+	t.Helper()
+	port, rconPort := rconIPv4FixturePorts(t)
+	writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
+	var wait func() int
+	if target == "vanilla" {
+		_, _, wait = vanillaConsoleExisting(t, jar, port, dir)
+	} else {
+		wait = startDedicatedConsole(t, dir, port).wait
+	}
+	control := dedicatedConsoleRCON(t, rconPort)
+	return control, func() {
+		checkRCONIPv4ReplyWithin(t, control, 200, "stop", "Stopping the server", 45*time.Second)
+		if code := wait(); code != 0 {
+			t.Fatalf("RCON stop exited with code %d", code)
+		}
+	}
+}
+
 func checkDedicatedConsolePlay(t *testing.T, recipient playSession, label string, nonce int64, wantUpdates, wantEchoes int) {
 	t.Helper()
 	updates, echoes := 0, 0

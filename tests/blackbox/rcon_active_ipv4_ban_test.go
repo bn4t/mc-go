@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -168,8 +169,13 @@ func checkRCONActiveIPv4Ban(t *testing.T, addr string, rconPort int, dir string)
 
 func checkRCONIPv4Reply(t *testing.T, c net.Conn, request int32, cmd, want string) {
 	t.Helper()
+	checkRCONIPv4ReplyWithin(t, c, request, cmd, want, 10*time.Second)
+}
+
+func checkRCONIPv4ReplyWithin(t *testing.T, c net.Conn, request int32, cmd, want string, timeout time.Duration) {
+	t.Helper()
 	rconSend(t, c, request, 2, cmd)
-	id, typ, text := rconPkt(t, c)
+	id, typ, text := rconPktWithin(t, c, timeout)
 	if id != request || typ != 0 || text != want {
 		t.Fatalf("RCON %q reply id=%d type=%d text=%q, want %q", cmd, id, typ, text, want)
 	}

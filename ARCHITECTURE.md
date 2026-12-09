@@ -98,6 +98,10 @@ Native saves include columns changed only by biome edits. They overlay the
 edited quart cells on detached section palettes. The biome registry resolves
 the names in each full chunk palette at load, with missing names falling back
 to `minecraft:plains`. Flat-world loads restore nondefault cells as overrides.
+Full native saves store `/forceload` entries in each dimension's
+`chunk_tickets.dat`. Startup restores the saved entries before entity and
+block-tick activation. An unreadable ticket file leaves that dimension's
+forced set empty and other dimensions still load their own files.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
