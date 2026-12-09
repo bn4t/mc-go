@@ -142,7 +142,7 @@ func main() {
 			}
 		}()
 	}
-	shutdown := sync.OnceFunc(func() {
+	saveForShutdown := sync.OnceFunc(func() {
 		log.Print("shutting down, saving world")
 		if err := s.SaveWorld(); err != nil {
 			log.Printf("save on shutdown: %v", err)
@@ -150,6 +150,10 @@ func main() {
 		if err := s.SaveServerData(); err != nil {
 			log.Printf("save on shutdown: %v", err)
 		}
+	})
+	s.BeforeCommandStop = saveForShutdown
+	shutdown := sync.OnceFunc(func() {
+		saveForShutdown()
 		s.Shutdown("Server closed")
 	})
 	go func() {

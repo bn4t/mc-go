@@ -66,9 +66,10 @@ The dedicated CLI reads stdin on its own goroutine. Each line enters the
 simulation owner as a level-four `Server` command source. Relative console
 coordinates use the lower corner of the effective default spawn block in
 its resolved dimension, with zero source rotation. The CLI writes the
-returned replies, then routes a console stop request through the same one-shot
-save and shutdown path as SIGINT and SIGTERM. The main goroutine joins
-runtime shutdown before exiting.
+returned replies before the console stop request. Console, RCON, in-game stop
+commands and SIGINT/SIGTERM share the dedicated CLI's one-shot save. Remote
+and in-game commands request shutdown outside simulation ownership after
+queuing feedback. The main goroutine joins runtime shutdown before exiting.
 Internal helpers whose names end in
 `Owned` require ownership and must not recursively acquire it. Sprints
 yield between complete ticks so commands can interleave. Deferred plugin

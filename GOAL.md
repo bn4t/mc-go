@@ -787,6 +787,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedEmptyPauseParity` checks the dedicated empty timeout,
       transition saves, Status and RCON, initial Configuration, Play admission,
       last-player departure, and the disabled setting.
+      `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
+      and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestHardcoreDeathRespawnParity` checks the Spectator transition
@@ -32208,3 +32210,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestDedicatedEmptyPauseParity` checks both threshold settings, the first persisted tick, RCON and Status during the pause, the Configuration hold, resumed Play, and the save and stable clock following departure.
 - Manual stepping with an empty roster and native `/save-off` metadata-only autosaves remain open.
 - The sources were official Java 26.2 wire, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — save the dedicated world on RCON stop (2026-12-09)
+
+- **Measured** Java 26.2 acknowledged an RCON change from Easy to Hard and then replied `Stopping the server` and exited successfully. Its final native metadata held Hard difficulty. Unchanged `99c01196` also acknowledged both commands and exited successfully, and its fresh world had no `level.dat` after exit with periodic saving disabled.
+- **Implemented** Use the dedicated CLI's one-shot save from built-in command shutdown after command feedback is queued and outside simulation ownership. Console and signal shutdown share that save, and the remote and in-game request still sends the translated disconnect.
+- **Pinned** `TestDedicatedRCONStopSaveParity` checks the acknowledged mutation, exact RCON stop reply, clean exit and native metadata readback in a fresh dedicated process. The existing stop wire and console tests cover typed Play feedback, disconnect, and local shutdown paths.
+- The sources were official Java 26.2 RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -121,6 +121,9 @@ func (s *Server) runStopCmd(player string, args []string) reply {
 			// Let the command queue its reply before enqueueing disconnects.
 			s.simulation.mu.Lock()
 			s.simulation.mu.Unlock()
+			if s.BeforeCommandStop != nil {
+				s.BeforeCommandStop()
+			}
 			s.shutdown(translatable("multiplayer.disconnect.server_shutdown"))
 		}()
 	}

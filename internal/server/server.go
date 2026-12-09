@@ -49,6 +49,9 @@ type Server struct {
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).
 	SpawnProtection int
+	// BeforeCommandStop runs outside simulation ownership before remote or
+	// in-game stop commands initiate shutdown. Set it before Start.
+	BeforeCommandStop func()
 	// PauseWhenEmptySeconds sets the dedicated empty-server timeout in
 	// units of 20 server ticks. Set it before Start. Zero disables it.
 	PauseWhenEmptySeconds int32
