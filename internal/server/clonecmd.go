@@ -193,8 +193,7 @@ func (s *Server) runClone(player string, args []string) reply {
 		return componentReply(commandError("commands.clone.toobig",
 			int32(limit), int32(vol)))
 	}
-	if dst[1]+maxY-minY >= dstDim.minY+dstDim.height ||
-		!s.blockRegionLoaded(srcDim, sender, minX, maxX, minZ, maxZ) ||
+	if !s.blockRegionLoaded(srcDim, sender, minX, maxX, minZ, maxZ) ||
 		!s.blockRegionLoaded(dstDim, sender, dst[0], dst[0]+maxX-minX, dst[2], dst[2]+maxZ-minZ) {
 		return componentReply(commandError("argument.pos.unloaded"))
 	}
@@ -232,24 +231,29 @@ func (s *Server) runClone(player string, args []string) reply {
 			world.Pos{X: minX, Y: minY, Z: minZ}, world.Pos{X: maxX, Y: maxY, Z: maxZ},
 			world.Pos{X: dst[0] - minX, Y: dst[1] - minY, Z: dst[2] - minZ})
 	}
-	if len(cells) == 0 {
-		copyTicks()
-		return componentReply(commandError("commands.clone.failed"))
-	}
 	inDst := func(x, y, z int) bool {
 		return dstDim == srcDim &&
 			x >= dst[0] && x <= dst[0]+maxX-minX &&
 			y >= dst[1] && y <= dst[1]+maxY-minY &&
 			z >= dst[2] && z <= dst[2]+maxZ-minZ
 	}
+	destination := func(c cell) world.Pos {
+		return world.Pos{X: dst[0] + c.rel[0], Y: dst[1] + c.rel[1], Z: dst[2] + c.rel[2]}
+	}
+	top := dstDim.minY + dstDim.height
+	placed := 0
 	for _, c := range cells {
+		pos := destination(c)
+		if pos.Y >= top {
+			continue
+		}
 		// Clone writes notify neighbours with the NEW state
 		// (updateNeighboursOnBlockSet).
-		s.clonePlaceNativeCell(dstDim, world.Pos{
-			X: dst[0] + c.rel[0],
-			Y: dst[1] + c.rel[1],
-			Z: dst[2] + c.rel[2]}, c.blk, c.tag, strict)
+		s.clonePlaceNativeCell(dstDim, pos, c.blk, c.tag, strict)
+		placed++
 	}
+	// Move clears every selected source cell, including cells whose
+	// destinations are outside the build height.
 	if mode == 2 {
 		for _, c := range cells {
 			x, y, z := minX+c.rel[0], minY+c.rel[1], minZ+c.rel[2]
@@ -269,10 +273,14 @@ func (s *Server) runClone(player string, args []string) reply {
 		// hydrated. The earlier writes provide shape updates, not this
 		// final neighborChanged pass (which can consume native BE data).
 		for i := len(cells) - 1; i >= 0; i-- {
-			c := cells[i]
-			s.rsNeighborFanOut(dstDim, world.Pos{X: dst[0] + c.rel[0], Y: dst[1] + c.rel[1], Z: dst[2] + c.rel[2]})
+			if pos := destination(cells[i]); pos.Y < top {
+				s.rsNeighborFanOut(dstDim, pos)
+			}
 		}
 	}
 	copyTicks()
-	return opsEchoReply(translatable("commands.clone.success", int32(len(cells))))
+	if placed == 0 {
+		return componentReply(commandError("commands.clone.failed"))
+	}
+	return opsEchoReply(translatable("commands.clone.success", int32(placed)))
 }

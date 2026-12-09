@@ -133,6 +133,10 @@ the source. Comparisons use block state and block-entity data.
 `clone` and `fillbiome` check FULL coverage across their affected columns
 before editing. `fillbiome` applies the modification limit to the inclusive
 block volume after rounding its corners to biome cell coordinates.
+Clone destinations that extend above the dimension's build height place and
+count only the blocks that fit. Move clears all selected source blocks,
+including ones that could not be placed. Scheduled block ticks are copied from
+the full source box, including entries that translate above build height.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
