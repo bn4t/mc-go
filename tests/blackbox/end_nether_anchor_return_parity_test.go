@@ -21,18 +21,22 @@ import (
 
 func TestNetherAnchorEndReturnParity(t *testing.T) {
 	for _, variant := range []struct {
-		name     string
-		depleted bool
-	}{{name: "charged"}, {name: "depleted", depleted: true}} {
+		name        string
+		replacement string
+	}{
+		{name: "charged"},
+		{name: "depleted", replacement: "respawn_anchor[charges=0]"},
+		{name: "removed", replacement: "air"},
+	} {
 		t.Run(variant.name, func(t *testing.T) {
 			withEffectiveSpawnServers(t, func(t *testing.T, addr, worldDir string, save func() error) {
-				checkNetherAnchorEndReturn(t, addr, worldDir, save, variant.depleted)
+				checkNetherAnchorEndReturn(t, addr, worldDir, save, variant.replacement)
 			})
 		})
 	}
 }
 
-func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func() error, depleted bool) {
+func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func() error, replacement string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
@@ -96,7 +100,7 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 	t.Logf("observer verified %d registration sounds near the anchor", registerSound)
 
 	wantRecord := map[string]any{"dimension": anchorNether, "pos": []int32{11, 132, 6}, "yaw": float32(0), "pitch": float32(0)}
-	checkSave := func(phase, dim string, pos [3]float64, rotation [2]float32, charges int, retained bool) {
+	checkSave := func(phase, dim string, pos [3]float64, rotation [2]float32, block string, retained bool) {
 		t.Helper()
 		if save == nil {
 			anchorHandoffReply(&d, "save-all flush", "commands.save.success")
@@ -117,24 +121,25 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 		region := filepath.Join(world.DimensionDir(worldDir, anchorNether), "region")
 		chunk := readSavedChunk(t, region, 0, 0, 0, 256)
 		anchor := chunk.blocks[(132*16+6)*16+11]
-		if anchor != fmt.Sprintf("respawn_anchor[charges=%d]", charges) {
-			t.Errorf("%s saved anchor = %q, want charge %d", phase, anchor, charges)
+		if anchor != block {
+			t.Errorf("%s saved anchor = %q, want %q", phase, anchor, block)
 		}
 		t.Logf("%s saved anchor %q, typed respawn=%#v, current dimension=%v pos=%#v rotation=%#v", phase, anchor, player["respawn"], player["Dimension"], player["Pos"], player["Rotation"])
 		d.expectAge(age)
 	}
-	checkSave("registered", anchorNether, approach, approachRot, 2, true)
-	charges := 2
+	block := "respawn_anchor[charges=2]"
+	checkSave("registered", anchorNether, approach, approachRot, block, true)
+	unavailable := replacement != ""
 	const recordMatch = `if data entity @s {respawn:{dimension:"minecraft:the_nether",pos:[I;11,132,6],yaw:0.0f,pitch:0.0f}} unless data entity @s respawn.forced`
-	deplete := func(label string) {
+	replaceAnchor := func(label string) {
 		t.Helper()
-		anchorHandoffReply(&d, "setblock 11 132 6 minecraft:respawn_anchor[charges=0]", "commands.setblock.success")
-		requireAnchorHandoffState(&d, "anchor-end-depleted-"+label, recordMatch+" if block 11 132 6 minecraft:respawn_anchor[charges=0]")
-		checkSave("depleted-before-"+label, anchorNether, approach, approachRot, 0, true)
+		anchorHandoffReply(&d, "setblock 11 132 6 minecraft:"+replacement, "commands.setblock.success")
+		requireAnchorHandoffState(&d, "anchor-end-replaced-"+label, recordMatch+" if block 11 132 6 minecraft:"+replacement+" if block 11 131 6 minecraft:stone")
+		checkSave("replaced-before-"+label, anchorNether, approach, approachRot, replacement, true)
 	}
-	if depleted {
-		charges = 0
-		deplete("first-credits")
+	if unavailable {
+		block = replacement
+		replaceAnchor("first-credits")
 	}
 
 	stage := func(build bool) {
@@ -183,7 +188,7 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 
 	wantPose := endCreditsPose{pos: [3]float64{11.5, 132, 5.5}, yaw: math.Float32frombits(0xb6a5cfad)}
 	wantDim, wantDimType := anchorNether, int32(3)
-	if depleted {
+	if unavailable {
 		wantPose = endCreditsPose{pos: [3]float64{-4.5, -60, -7.5}, yaw: raw.yaw, pitch: raw.pitch}
 		wantDim, wantDimType = raw.dimension, 0
 	}
@@ -193,7 +198,7 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 		if first {
 			phase = "first-credits"
 		}
-		if depleted && !first {
+		if unavailable && !first {
 			if returnDim == anchorNether {
 				if err := c.Command("tp @s 11.5 132 7.5 176.25 14.5"); err != nil {
 					t.Fatal(err)
@@ -206,7 +211,7 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 			anchorHandoffReply(&d, "setblock 11 132 6 minecraft:respawn_anchor[charges=2]", "commands.setblock.success")
 			clickEndReturnAnchor(&d, 49)
 			checkLiveAnchorHandoff(&d, 2, true)
-			deplete(phase)
+			replaceAnchor(phase)
 		}
 		stage(first)
 		if !first {
@@ -280,17 +285,17 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 			collect(p)
 			live = live || compactSaveLiteralToken(p, poseToken)
 		})
-		charge := false
-		chargeToken := "anchor-end-charge-" + phase
-		chargeCommand := fmt.Sprintf(`execute if dimension %s if block 11 132 6 minecraft:respawn_anchor[charges=%d] run tellraw @s "%s"`, anchorNether, charges, chargeToken)
-		if err := spy.Command(chargeCommand); err != nil {
+		blockMatched := false
+		blockToken := "anchor-end-block-" + phase
+		blockCommand := fmt.Sprintf(`execute if dimension %s if block 11 132 6 minecraft:%s run tellraw @s "%s"`, anchorNether, block, blockToken)
+		if err := spy.Command(blockCommand); err != nil {
 			t.Fatal(err)
 		}
 		fence(spy, "anchor-end-observer-"+phase, func(p conformance.Packet) {
 			if name := sound(p); name != "" {
 				observerSounds = append(observerSounds, name)
 			}
-			charge = charge || compactSaveLiteralToken(p, chargeToken)
+			blockMatched = blockMatched || compactSaveLiteralToken(p, blockToken)
 		})
 		wantOrder := []string{"Respawn", "Difficulty", "Sync Position", "Abilities", "Initialize Border", "Default Spawn", "Game Event 13=0"}
 		wantDefaults := []savedWorldSpawn{raw}
@@ -300,7 +305,7 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 			wantOrder = []string{"Abilities", "Respawn", "Sync Position", "Default Spawn", "Difficulty", "Initialize Border", "Default Spawn", "Game Event 13=0"}
 			wantDefaults = append(wantDefaults, raw)
 		}
-		if depleted {
+		if unavailable {
 			missingIndex := 0
 			if first {
 				missingIndex = 1
@@ -310,13 +315,13 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 		if arrival.dim != wantDim || arrival.dimType != wantDimType || arrival.mode != server.GameModeAdventure || !arrival.flat || arrival.deathLoc || arrival.dataKept != wantMask || arrival.cooldown != wantCooldown {
 			t.Errorf("%s Respawn=%+v, want %s Adventure, cooldown %d keep mask %d without death location", phase, arrival, wantDim, wantCooldown, wantMask)
 		}
-		if pose != wantPose || !live || !charge || len(actorSounds) != 0 || len(observerSounds) != 0 {
-			t.Errorf("%s pose=%+v live=%t charge%d=%t actor anchor sounds=%v observer anchor sounds=%v, want %+v, exact position, unchanged charge and quiet", phase, pose, live, charges, charge, actorSounds, observerSounds, wantPose)
+		if pose != wantPose || !live || !blockMatched || len(actorSounds) != 0 || len(observerSounds) != 0 {
+			t.Errorf("%s pose=%+v live=%t block %q matched=%t actor anchor sounds=%v observer anchor sounds=%v, want %+v, exact position, unchanged block and quiet", phase, pose, live, block, blockMatched, actorSounds, observerSounds, wantPose)
 		}
 		if !slices.Equal(order, wantOrder) || !slices.Equal(defaults, wantDefaults) {
 			t.Errorf("%s selected order=%v and defaults=%+v, want %v and %+v", phase, order, defaults, wantOrder, wantDefaults)
 		}
-		retained := !depleted || !first
+		retained := !unavailable || !first
 		pointCondition := recordMatch
 		if !retained {
 			pointCondition = "unless data entity @s respawn"
@@ -327,8 +332,8 @@ func checkNetherAnchorEndReturn(t *testing.T, addr, worldDir string, save func()
 		if !pointMatched {
 			t.Errorf("%s live record is inconsistent with %s", phase, pointCondition)
 		}
-		t.Logf("%s typed Respawn=%+v pose=%+v yaw bits=%08x live=%t charge%d=%t actor anchor sounds=%v observer anchor sounds=%v order=%v defaults=%+v live record receipt=%t", phase, arrival, pose, math.Float32bits(pose.yaw), live, charges, charge, actorSounds, observerSounds, order, defaults, pointMatched)
-		checkSave(phase, wantDim, wantPose.pos, [2]float32{wantPose.yaw, wantPose.pitch}, charges, retained)
+		t.Logf("%s typed Respawn=%+v pose=%+v yaw bits=%08x live=%t block %q matched=%t actor anchor sounds=%v observer anchor sounds=%v order=%v defaults=%+v live record receipt=%t", phase, arrival, pose, math.Float32bits(pose.yaw), live, block, blockMatched, actorSounds, observerSounds, order, defaults, pointMatched)
+		checkSave(phase, wantDim, wantPose.pos, [2]float32{wantPose.yaw, wantPose.pitch}, block, retained)
 		returnDim = arrival.dim
 	}
 }

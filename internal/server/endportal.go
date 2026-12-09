@@ -256,8 +256,8 @@ func (s *Server) returnThroughEnd(sess *Session) {
 			var valid bool
 			y, valid = dest.forcedDeathRespawnY(pos, feet)
 			missing = !valid
-		case dest.name == dimOverworld:
-			// A non-forced Overworld record names a bed that is now absent.
+		default:
+			// A non-forced personal spawn needs its bed or anchor.
 			missing = true
 		}
 	}

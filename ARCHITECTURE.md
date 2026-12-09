@@ -1527,8 +1527,11 @@ death uses the existing tracking and chunk-window transition. Travel uses its
 own arrival fields, relative movement rules and destination advancement trigger.
 
 End return without a loaded personal destination uses the same effective
-default search. Closing the first credits sends Abilities, Respawn with
-data-kept mask 1 and cooldown zero, an absolute Sync Position, Default Spawn,
+default search. A removed non-forced Nether anchor triggers the missing-spawn
+event on both exits. The first credits return clears the player's saved point.
+A later portal exit keeps the record. Closing the first credits sends
+Abilities, Respawn with data-kept mask 1 and cooldown zero, an absolute
+Sync Position, Default Spawn,
 difficulty and experience. The level information group carries the second
 Default Spawn. A later cross-dimension exit sends Respawn with mask 3 and
 cooldown 10, difficulty, absolute Sync Position, Abilities and the level
