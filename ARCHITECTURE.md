@@ -33,6 +33,10 @@ writes the detached snapshot outside it while the caller waits. Public
 outside ownership. Public native `WorldDir` saves likewise detach world, entity
 and player state before writing. Capture still pauses gameplay; `/save-all` and
 owned disconnect saves also wait for writes under ownership.
+On Unix the dedicated CLI takes a nonblocking `fcntl` lock on the native
+world's `session.lock` before loading or recovering the world. That lock
+conflicts with the vanilla JVM's file-channel lock. The CLI holds it through
+the final save and shutdown, and closing the file releases ownership.
 Native world metadata saves preserve the preceding `level.dat` byte for byte
 as `level.dat_old`. The save publishes the replacement primary after it
 publishes the backup, so the primary stays available during rotation.

@@ -568,7 +568,8 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
 
 - `-world-dir` — read/write a vanilla-format world directory
   (level.dat + region files) instead of the flat `world.json`
-  block-override file.
+  block-override file. On Unix the dedicated server holds a vanilla-compatible
+  `session.lock` while it owns this directory.
 - `-server-dir` — directory for vanilla-format admin files and `server-icon.png`.
 - `-gamemode` — default game mode (survival, creative, adventure,
   spectator).

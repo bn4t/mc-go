@@ -98,6 +98,13 @@ func main() {
 		}
 		*worldPath, *worldDir = s.WorldPath, s.WorldDir
 	}
+	worldLock, err := lockWorldDir(s.WorldDir)
+	if err != nil {
+		log.Fatalf("lock world %q: %v", s.WorldDir, err)
+	}
+	if worldLock != nil {
+		defer worldLock.Close()
+	}
 	if err := s.LoadWorld(); err != nil {
 		log.Fatalf("load world %q: %v", *worldPath, err)
 	}

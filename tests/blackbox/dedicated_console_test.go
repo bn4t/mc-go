@@ -230,7 +230,7 @@ type dedicatedConsoleProcess struct {
 	wait          func() int
 }
 
-func startDedicatedConsole(t *testing.T, dir string, port int) dedicatedConsoleProcess {
+func startDedicatedConsole(t *testing.T, dir string, port int, extraArgs ...string) dedicatedConsoleProcess {
 	t.Helper()
 	binary := os.Getenv("MCGO_DEDICATED_CONSOLE_BINARY")
 	if binary == "" {
@@ -240,7 +240,8 @@ func startDedicatedConsole(t *testing.T, dir string, port int) dedicatedConsoleP
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(binary, "-server-dir", dir, "-save-interval", "0")
+	args := append([]string{"-server-dir", dir, "-save-interval", "0"}, extraArgs...)
+	cmd := exec.Command(binary, args...)
 	cmd.Dir = dir
 	logPath := filepath.Join(dir, "go-console.log")
 	log, err := os.Create(logPath)
