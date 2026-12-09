@@ -57,49 +57,6 @@ func (s *Server) parseBlockPos(sender *Session, args []string, tokBase int) ([3]
 	return pos, nil
 }
 
-// parseSpawnBlockPos reads a world-coordinate triple. Absolute positions are
-// integers. Relative positions use decimal offsets from the exact source.
-func parseSpawnBlockPos(args []string, tokBase int, base [3]float64) ([3]int, *reply) {
-	var pos [3]int
-	for axis := range pos {
-		if axis >= len(args) {
-			return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-		}
-		token := args[axis]
-		tokIdx := tokBase + axis
-		end := 0
-		switch {
-		case strings.HasPrefix(token, "^"):
-			return [3]int{}, errp(errToken("argument.pos.mixed", tokIdx))
-		case strings.HasPrefix(token, "~"):
-			offset, next, bad := readCommandDouble(token, tokIdx, 1)
-			if bad != nil {
-				return [3]int{}, bad
-			}
-			pos[axis] = floor(base[axis] + offset)
-			end = next
-		default:
-			number := commandNumberPrefix(token)
-			if number == "" {
-				return [3]int{}, errp(errToken("parsing.int.expected", tokIdx))
-			}
-			value, err := strconv.ParseInt(number, 10, 32)
-			if err != nil {
-				return [3]int{}, errp(errToken("parsing.int.invalid", tokIdx, number))
-			}
-			pos[axis] = int(value)
-			end = len(number)
-		}
-		if end != len(token) {
-			if axis < 2 {
-				return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-			}
-			return [3]int{}, errp(errTokenOff("command.expected.separator", tokIdx, end))
-		}
-	}
-	return pos, nil
-}
-
 // parseRotationFrom reads a yaw and pitch with optional relative offsets.
 func parseRotationFrom(args []string, tokBase int, baseYaw, basePitch float32) (float32, float32, *reply) {
 	parse := func(token string, base float32, tokIdx int) (float32, int, *reply) {
@@ -221,21 +178,10 @@ func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame,
 	if len(args) == 0 {
 		return spawn, nil
 	}
-	if strings.HasPrefix(args[0], "^") {
-		if len(args) < 3 {
-			return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-		}
-		localPos, bad, _ := s.commandLocalBlockPos(player, args, tokBase)
-		if bad != nil {
-			return defaultSpawnRecord{}, bad
-		}
-		spawn.pos = [3]int{localPos.X, localPos.Y, localPos.Z}
-	} else {
-		var bad *reply
-		spawn.pos, bad = parseSpawnBlockPos(args, tokBase, source.pos)
-		if bad != nil {
-			return defaultSpawnRecord{}, bad
-		}
+	var bad *reply
+	spawn.pos, bad = s.parseSourceBlockPos(player, source, args, tokBase)
+	if bad != nil {
+		return defaultSpawnRecord{}, bad
 	}
 	if len(args) > 3 {
 		yaw, pitch, bad := parseRotationFrom(args[3:], tokBase+3, source.rotation[0], source.rotation[1])

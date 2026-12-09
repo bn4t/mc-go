@@ -230,7 +230,7 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 
 func (s *Server) runRconCommand(name string, args []string, remote bool) (reply, bool) {
 	switch name {
-	case "fill", "setblock":
+	case "clone", "fill", "setblock":
 		if !remote {
 			break
 		}

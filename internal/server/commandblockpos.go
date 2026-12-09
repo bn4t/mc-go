@@ -72,6 +72,64 @@ func (s *Server) commandLocalBlockPos(actor string, toks []string, tokBase int) 
 	return world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}, nil, true
 }
 
+// parseSourceBlockPos uses the current source for world and local coordinates.
+func (s *Server) parseSourceBlockPos(actor string, source *commandSourceFrame, args []string, tokBase int) ([3]int, *reply) {
+	if len(args) == 0 || !strings.HasPrefix(args[0], "^") {
+		return parseWorldBlockPos(args, tokBase, source.pos)
+	}
+	if len(args) < 3 {
+		return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+	}
+	pos, bad, _ := s.commandLocalBlockPos(actor, args, tokBase)
+	if bad != nil {
+		return [3]int{}, bad
+	}
+	return [3]int{pos.X, pos.Y, pos.Z}, nil
+}
+
+// parseWorldBlockPos reads a world-coordinate triple. Absolute positions are
+// integers. Relative positions use decimal offsets from the exact source.
+func parseWorldBlockPos(args []string, tokBase int, base [3]float64) ([3]int, *reply) {
+	var pos [3]int
+	for axis := range pos {
+		if axis >= len(args) {
+			return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+		}
+		token := args[axis]
+		tokIdx := tokBase + axis
+		end := 0
+		switch {
+		case strings.HasPrefix(token, "^"):
+			return [3]int{}, errp(errToken("argument.pos.mixed", tokIdx))
+		case strings.HasPrefix(token, "~"):
+			offset, next, bad := readCommandDouble(token, tokIdx, 1)
+			if bad != nil {
+				return [3]int{}, bad
+			}
+			pos[axis] = floor(base[axis] + offset)
+			end = next
+		default:
+			number := commandNumberPrefix(token)
+			if number == "" {
+				return [3]int{}, errp(errToken("parsing.int.expected", tokIdx))
+			}
+			value, err := strconv.ParseInt(number, 10, 32)
+			if err != nil {
+				return [3]int{}, errp(errToken("parsing.int.invalid", tokIdx, number))
+			}
+			pos[axis] = int(value)
+			end = len(number)
+		}
+		if end != len(token) {
+			if axis < 2 {
+				return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+			}
+			return [3]int{}, errp(errTokenOff("command.expected.separator", tokIdx, end))
+		}
+	}
+	return pos, nil
+}
+
 // parseBlockPosCommand resolves a blockpos argument for a command that
 // already has a Session-based integer/~ parser. Caret triples use the command
 // source frame; ordinary syntax stays on parseBlockPos unchanged.

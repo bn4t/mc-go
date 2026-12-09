@@ -16,11 +16,17 @@ import (
 // mask literal; move is only legal after a mask, filtered takes a block
 // predicate (name, [props], or #tag), and the overlap guard is skipped
 // for force.
-func (s *Server) runClone(player string, args []string) reply {
+func (s *Server) runClone(player string, args []string) (out reply) {
+	defer func() {
+		if out.fail == nil && out.outcome == commandFailed {
+			out.hasResult = true
+		}
+	}()
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
 	}
 	sender := s.findSessionByName(player)
+	source := s.commandSourceSnapshot(player)
 	srcDim := s.dimOf(player)
 	dstDim := srcDim
 	var srcDimName, dstDimName string
@@ -35,7 +41,7 @@ func (s *Server) runClone(player string, args []string) reply {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	begin, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+	begin, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}
@@ -43,7 +49,7 @@ func (s *Server) runClone(player string, args []string) reply {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	end, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+	end, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}
@@ -64,7 +70,7 @@ func (s *Server) runClone(player string, args []string) reply {
 	if len(args)-i == 0 {
 		return errTokenEnd("command.unknown.command", i+1)
 	}
-	dst, r := s.parseBlockPosCommand(player, sender, args[i:], i+1)
+	dst, r := s.parseSourceBlockPos(player, source, args[i:], i+1)
 	if r != nil {
 		return *r
 	}
@@ -282,5 +288,7 @@ func (s *Server) runClone(player string, args []string) reply {
 	if placed == 0 {
 		return componentReply(commandError("commands.clone.failed"))
 	}
-	return opsEchoReply(translatable("commands.clone.success", int32(placed)))
+	out = opsEchoReply(translatable("commands.clone.success", int32(placed)))
+	out.result, out.hasResult = placed, true
+	return out
 }
