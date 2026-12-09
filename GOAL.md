@@ -779,6 +779,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
       `TestDedicatedConsoleSpawnParity` checks the effective console origin,
       dimension and zero rotation for local coordinates.
+      `TestDedicatedEmptyAdminListsParity` checks the empty admin file shape
+      at boot and after the final IP pardon, plus vanilla startup using
+      converted lists from an earlier mc-go installation.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestHardcoreDeathRespawnParity` checks the Spectator transition
@@ -32177,3 +32180,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestDedicatedWorldLockParity` verified both mixed-server startup orders and the vanilla/vanilla and mc-go/mc-go controls on Linux. The contender used its own TCP port. The owner stayed reachable, the rejected launch left `level.dat` intact, and the contender's implementation could serve Status after a clean stop with the existing lock file.
 - The Unix CLI owns this lock. Embedded callers and non-Unix CLI targets remain open. Server directories were isolated from the shared world in the differential fixture. During the first mixed run Java rejected a fresh mc-go `banned-players.json` containing JSON `null`. Empty admin-list handoff remains open.
 - The sources were official Java 26.2 startup and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — write vanilla-compatible empty admin lists (2026-12-09)
+
+- **Measured** The official Java 26.2 dedicated server wrote `[]` to all four missing admin files. A console IP ban populated its list, and pardoning the last entry restored the exact empty bytes. The unchanged `4397c6a3` server wrote `null` on startup and after the last IP pardon. Vanilla refused to open an mc-go server directory containing those `null` lists.
+- **Implemented** The loader writes an empty JSON array for a missing admin list and converts existing `null` files from older mc-go versions on boot. Saving the IP ban list uses the same array shape when all entries are gone.
+- **Pinned** `TestDedicatedEmptyAdminListsParity` checks exact bytes for the four lists, a real console ban and pardon, and official-server Status after a clean handoff from a converted installation.
+- The `source` text on a console ban remains open. Java 26.2 wrote `Server`, while mc-go wrote its internal command source identifier.
+- The sources were official Java 26.2 console and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

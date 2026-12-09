@@ -50,6 +50,9 @@ Play destination. The recovery record is scoped to the joining connection.
 The read preserves both input files and archives damaged primary bytes.
 Statistics and advancements load from their companion files even when the
 player body starts with default state.
+The dedicated admin loader initializes missing lists as JSON empty arrays and
+rewrites legacy `null` lists to that form. Pardoning the final IP ban writes
+the same empty array.
 The dedicated CLI reads stdin on its own goroutine. Each line enters the
 simulation owner as a level-four `Server` command source. Relative console
 coordinates use the lower corner of the effective default spawn block in

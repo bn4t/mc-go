@@ -95,16 +95,16 @@ func (s *Server) writeAdminFile(name string, v any) {
 		bytes.TrimSuffix(buf.Bytes(), []byte("\n")), 0o644)
 }
 
-// LoadAdminFiles reads the four admin lists from ServerDir, creating
-// each as "[]" when absent — vanilla creates them at boot.
+// LoadAdminFiles reads the four admin lists from ServerDir. It writes an empty
+// array for a missing file or one created as JSON null by an older mc-go.
 func (s *Server) LoadAdminFiles() error {
 	if s.ServerDir == "" {
 		return nil
 	}
 	read := func(name string, out any) error {
 		b, err := os.ReadFile(filepath.Join(s.ServerDir, name))
-		if os.IsNotExist(err) {
-			s.writeAdminFile(name, out)
+		if os.IsNotExist(err) || (err == nil && bytes.Equal(bytes.TrimSpace(b), []byte("null"))) {
+			s.writeAdminFile(name, json.RawMessage("[]"))
 			return nil
 		}
 		if err != nil {
@@ -365,7 +365,7 @@ func (s *Server) rebuildIPBans() {
 
 func (s *Server) saveIPBanList() {
 	s.rebuildIPBans()
-	out := append([]adminIPBanEntry(nil), s.ipBansList...)
+	out := append([]adminIPBanEntry{}, s.ipBansList...)
 	adminFilesOrder(out, func(e adminIPBanEntry) string { return e.IP })
 	s.writeAdminFile("banned-ips.json", out)
 }
