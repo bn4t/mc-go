@@ -30,6 +30,8 @@ Operator delivery observes `broadcast-rcon-to-ops` and `send_command_feedback`.
 `execute if biome` and `execute unless biome` resolve biome IDs and tags
 against the same registry and tag members sent during Configuration. The
 predicate reads the source dimension at the requested loaded position.
+`/locate biome` uses that same registry and tag membership for searches from
+the effective command source. Tag results include the biome found.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world

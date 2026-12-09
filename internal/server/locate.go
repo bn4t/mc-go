@@ -58,24 +58,44 @@ func (s *Server) locateStructure(player, short string, tag bool, printable strin
 		nestedCompound{key: "", value: dist}))
 }
 
-// locateBiome is LocateCommand.locateBiome in a generated dimension:
-// ServerLevel.findClosestBiome3d from the source's block position
-// (radius 6400, 32-block columns, 64-block heights), reported with its
-// y and the floored 3D distance. A tag prints as "#tag (biome)".
-func (s *Server) locateBiome(sender *Session, d *dimension, printable string, tag bool, want func(string) bool) reply {
-	x, y, z, _, _, _ := sender.Pos()
-	if p := sender.execPos; p != nil {
-		x, y, z = p[0], p[1], p[2]
-	} else if e := sender.execEnt; e != nil && e.mob != nil {
-		x, y, z = e.mob.X, e.mob.Y, e.mob.Z
+// locateBiome searches from the effective command source. Tags name the
+// selected biome in the result as well as the search argument.
+func (s *Server) locateBiome(player string, predicate biomePredicate) reply {
+	printable := predicate.name
+	if predicate.tag {
+		printable = "#" + printable
 	}
-	src := worldgen.BlockPos{int32(math.Floor(x)), int32(math.Floor(y)), int32(math.Floor(z))}
-	at, name, ok := d.terrain.g.FindClosestBiome3d(src, 6400, 32, 64, want)
-	if !ok {
-		return componentReply(commandError("commands.locate.biome.not_found", printable))
+	notFound := componentReply(commandError("commands.locate.biome.not_found", printable))
+	source := s.functionSource(player)
+	d := source.dim
+	if d == nil || len(predicate.members) == 0 {
+		return notFound
 	}
-	if tag {
-		printable += " (minecraft:" + name + ")"
+	src := worldgen.BlockPos{int32(math.Floor(source.pos[0])), int32(math.Floor(source.pos[1])), int32(math.Floor(source.pos[2]))}
+	wanted := make(map[string]bool, len(predicate.members))
+	for _, member := range predicate.members {
+		wanted[strings.TrimPrefix(member, "minecraft:")] = true
+	}
+	var at worldgen.BlockPos
+	var name string
+	if d.terrain != nil {
+		var found bool
+		at, name, found = d.terrain.g.FindClosestBiome3d(src, 6400, 32, 64, func(biome string) bool { return wanted[biome] })
+		if !found {
+			return notFound
+		}
+	} else {
+		name = strings.TrimPrefix(d.w.Biome(), "minecraft:")
+		if !wanted[name] {
+			return notFound
+		}
+		// The first search sample in a uniform-biome dimension is the
+		// source block position with Y clamped to the search bounds.
+		at = src
+		at[1] = min(max(src[1], int32(d.minY+1)), int32(d.minY+d.height+1))
+	}
+	if predicate.tag {
+		printable += " (" + normalizeID(name) + ")"
 	}
 	dx, dy, dz := float64(at[0]-src[0]), float64(at[1]-src[1]), float64(at[2]-src[2])
 	dist := int32(math.Floor(float64(float32(math.Sqrt(float64(float32(dx*dx + dy*dy + dz*dz)))))))

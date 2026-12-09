@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+type biomePredicate struct {
+	name    string
+	tag     bool
+	members []string
+}
+
 func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args []string, bx, by, bz, tokBase int) (int, bool, *reply) {
 	pos, err := s.executeSourceBlockPosition(ctx, args, bx, by, bz, tokBase)
 	if err != nil {
@@ -15,7 +21,7 @@ func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args 
 		return 0, false, &r
 	}
 	profile, _ := s.javaProfileFor(ProtocolVersion)
-	biomes, err := profile.biomeConditionMembers(args[4], tokBase+4)
+	predicate, err := profile.parseBiomePredicate(args[4], tokBase+4)
 	if err != nil {
 		return 0, false, err
 	}
@@ -26,17 +32,17 @@ func (s *Server) executeBiomeCondition(ctx *executeContext, player string, args 
 	if !s.executePositionReadReady(ctx, pos, frame != nil && frame.rcon) {
 		return 5, false, nil
 	}
-	return 5, slices.Contains(biomes, s.spawnBiomeAt(ctx.dim, pos)), nil
+	return 5, slices.Contains(predicate.members, s.spawnBiomeAt(ctx.dim, pos)), nil
 }
 
-func (p *javaProfile) biomeConditionMembers(token string, at int) ([]string, *reply) {
+func (p *javaProfile) parseBiomePredicate(token string, at int) (biomePredicate, *reply) {
 	raw, tag := strings.CutPrefix(token, "#")
 	start := len(token) - len(raw)
 	n := reslocRead(raw)
 	name, valid := biomeResourceID(raw[:n])
 	if !valid {
 		r := errTokenOff("argument.id.invalid", at, start)
-		return nil, &r
+		return biomePredicate{}, &r
 	}
 	var names []string
 	var exists bool
@@ -51,11 +57,11 @@ func (p *javaProfile) biomeConditionMembers(token string, at int) ([]string, *re
 	// An empty tag is distinct from a missing tag.
 	if !exists {
 		r := errTokenOff(missing, at, start+n, name, biomeRegistryKey)
-		return nil, &r
+		return biomePredicate{}, &r
 	}
 	if n != len(raw) {
 		r := errTokenOff("command.expected.separator", at, start+n)
-		return nil, &r
+		return biomePredicate{}, &r
 	}
-	return names, nil
+	return biomePredicate{name: name, tag: tag, members: names}, nil
 }

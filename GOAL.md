@@ -818,6 +818,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and the command-feedback rule.
       `TestDedicatedRCONBiomePredicateParity` checks biome IDs and datapack
       tags, parse error context, loaded positions and chained execution.
+      `TestDedicatedLocateDatapackBiomeParity` checks lookups and typed
+      replies for custom biome IDs and merged tags from a Play source.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32466,3 +32468,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Execute biome predicates resolve identifiers with the world's Configuration registry and merged tag membership. They validate the resource before checking position readiness and preserve terminal versus chained runtime feedback.
 - **Pinned** `TestDedicatedRCONBiomePredicateParity` compares exact authenticated RCON replies for custom, replaced, empty and unknown tags, namespace shorthand, malformed suffixes, loaded and out-of-world positions, and chained commands. `TestExecuteBiomeLocalBlockPositionParity` covers the Play source frame.
 - The sources were official Java 26.2 command and RCON observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — use the active biome registry for locate commands (2026-12-09)
+
+- **Measured** Java 26.2 found the saved custom biome by ID, by a custom tag, and by a replaced built-in tag. Tag hits named the matched biome and included a teleport suggestion. It distinguished an empty tag from an unknown tag and rejected suffixes and extra arguments with different syntax errors. Unchanged `0cb43ec3` rejected the custom ID and tags or searched the original built-in membership.
+- **Implemented** `/locate biome` shares the world registry argument parser with execute predicates and searches from the effective command source. The uniform-biome and generated-world searches use the active tag members and the same result component.
+- **Pinned** `TestDedicatedLocateDatapackBiomeParity` checks typed replies, exact labels, a fixed `execute positioned` source, the clickable destination, zero distance, and the measured failure cases. `TestLocateParity` and `TestLocateStructureParity` cover existing default and generated worlds.
+- The sources were official Java 26.2 Play command observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
