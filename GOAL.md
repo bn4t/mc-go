@@ -860,7 +860,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedDataBlockPositionsParity` checks fractional block targets and
       sources, native position errors and the selected block-entity writes.
       `TestDedicatedDataGetResultsParity` checks scaled replies, NBT result
-      counts and scoreboard stores for the three `/data get` scopes.
+      counts and scoreboard stores for the three `/data get` scopes,
+      including isolated surrogate units and complete supplementary characters.
       `TestDedicatedDataGetPathsParity` checks query filters, negative indices,
       empty path prefixes and multiple-result errors on RCON.
       `TestDedicatedDataMergeParity` checks unchanged and changed NBT merges,
@@ -32982,4 +32983,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 replaced list and typed-array elements selected by a terminal wildcard. It counted differing source tags before numeric conversion. Empty sequences attempted one insertion, and a nonnumeric replacement cleared a populated numeric array with a zero result.
 - **Implemented** Terminal wildcard sets return the measured count in all data scopes. Typed execute stores use the same wildcard setter. Filtered writes and wildcard traversal through intermediate path steps remain open.
 - **Pinned** `TestDedicatedDataWildcardSetParity` checks exact RCON results, all array types, incompatible values, newly created lists and wildcard execute storage.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — count UTF-16 units in data query results (2026-12-10)
+
+- **Measured** Java 26.2 returned one for either isolated surrogate from a source slice and two for the complete supplementary character. The RCON text represented an isolated unit as '?'.
+- **Implemented** String query results count Java UTF-16 units from the stored tag representation without allocating a copy.
+- **Pinned** `TestDedicatedDataGetResultsParity` stores the exact numeric results for isolated high and low units and the paired control.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

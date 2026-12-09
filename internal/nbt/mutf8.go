@@ -50,6 +50,20 @@ func decodeJavaStringRune(s string) (rune, int) {
 	return utf8.DecodeRuneInString(s)
 }
 
+// UTF16Len counts Java code units, including lone surrogates, without a copy.
+func UTF16Len(s string) int {
+	units := 0
+	for len(s) > 0 {
+		r, n := decodeJavaStringRune(s)
+		s = s[n:]
+		units++
+		if r > 0xffff {
+			units++
+		}
+	}
+	return units
+}
+
 // UTF16Units includes lone surrogate units retained by the NBT decoder.
 func UTF16Units(s string) []uint16 {
 	units := make([]uint16, 0, len(s))

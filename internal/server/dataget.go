@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/big"
 	"strconv"
-	"unicode/utf16"
 
 	"mc-go/internal/nbt"
 )
@@ -134,11 +133,7 @@ func nbtResult(value any) int {
 	case nbt.List:
 		return len(tag.Items)
 	case string:
-		length := 0
-		for _, r := range tag {
-			length += utf16.RuneLen(r)
-		}
-		return length
+		return nbt.UTF16Len(tag)
 	}
 	return 0
 }

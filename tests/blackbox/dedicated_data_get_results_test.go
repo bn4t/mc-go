@@ -63,6 +63,21 @@ func TestDedicatedDataGetResultsParity(t *testing.T) {
 				check("execute store result score witness fixture run "+tc.command, tc.want)
 				check("scoreboard players get witness fixture", fmt.Sprintf("witness has %d [fixture]", tc.result))
 			}
+			const stringSource = " set string storage parity:typed u "
+			check("data modify storage parity:typed high"+stringSource+"1 2", "Modified storage parity:typed")
+			check("data modify storage parity:typed low"+stringSource+"2 3", "Modified storage parity:typed")
+			check("data modify storage parity:typed pair"+stringSource+"1 3", "Modified storage parity:typed")
+			for _, tc := range []struct {
+				path, value string
+				length      int
+			}{
+				{"high", `"?"`, 1},
+				{"low", `"?"`, 1},
+				{"pair", `"😃"`, 2},
+			} {
+				check("execute store result score witness fixture run "+typedGet+tc.path, "Storage parity:typed has the following contents: "+tc.value)
+				check("scoreboard players get witness fixture", fmt.Sprintf("witness has %d [fixture]", tc.length))
+			}
 			for _, tc := range []struct{ command, want string }{
 				{blockGet + "Items .5", "Can't get Items; only numeric tags are allowed"},
 				{entityGet + "Pos .5", "Can't get Pos; only numeric tags are allowed"},
