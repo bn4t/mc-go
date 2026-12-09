@@ -112,6 +112,7 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 				return textReply("Usage: /execute if|unless <condition> ...")
 			}
 			negate := args[i] == "unless"
+			reached := ctx.alive
 			ctx.condErr = nil
 			consumed, cond, count, counted, err := s.executeCondition(ctx, player, args[i+1:], argTokBase+i+1)
 			if err != nil {
@@ -128,6 +129,9 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			}
 			ctx.alive = ctx.alive && cond
 			i += 1 + consumed
+			if i == len(args) && !reached {
+				return reply{}
+			}
 		case "store":
 			return s.executeStore(ctx, player, args[i+1:], argTokBase+i+1)
 		case "positioned":
@@ -820,48 +824,21 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		r := textReply("Usage: /execute if data <block|entity|storage> ...")
 		return 0, 0, &r
 	}
-	sess := s.findSessionByName(player)
-	var base any
-	exists := false
-	var next int
+	var pos world.Pos
+	next := 3
 	switch args[1] {
 	case "block":
 		if len(args) < 5 {
 			r := textReply("Usage: /execute if data block <x> <y> <z> [path]")
 			return 0, 0, &r
 		}
-		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
+		var cerr *reply
+		pos, cerr = s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
 			return 0, 0, cerr
 		}
 		next = 5
-		if ctx.alive {
-			if be, ok := s.blockEntitySaveMap(ctx.dim, pos); ok {
-				base, exists = be, true
-			}
-		}
-	case "entity":
-		next = 3
-		if ctx.alive {
-			cands, serr := s.selectDataEntities(sess, args[2], tokBase+2, true, ctx.dim)
-			if serr != nil {
-				return 0, 0, serr
-			}
-			if len(cands) > 0 {
-				base, exists = cands[0].saveMap(s.clock.count, s.entities).m, true
-			}
-		}
-	case "storage":
-		if len(args) < 3 {
-			r := textReply("Usage: /execute if data storage <id> [path]")
-			return 0, 0, &r
-		}
-		next = 3
-		if ctx.alive {
-			if s.storageExists(args[2]) {
-				base, exists = s.storageRead(args[2]), true
-			}
-		}
+	case "entity", "storage":
 	default:
 		r := textReply("Usage: /execute if data <block|entity|storage> ...")
 		return 0, 0, &r
@@ -878,7 +855,42 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		r := errToken("command.unknown.argument", tokBase+next)
 		return 0, 0, &r
 	}
-	if exists {
+	if !ctx.alive {
+		return next + 1, 0, nil
+	}
+	var base map[string]any
+	var failedTarget string
+	switch args[1] {
+	case "block":
+		if !s.executePositionReadReady(ctx, pos, player) {
+			ctx.condErr.hasResult = true
+			return next + 1, 0, nil
+		}
+		if base, ok = s.blockEntitySaveMap(ctx.dim, pos); !ok {
+			failedTarget = "commands.data.block.invalid"
+		}
+	case "entity":
+		sess := s.findSessionByName(player)
+		cands, serr := s.selectDataEntities(sess, args[2], tokBase+2, true, ctx.dim)
+		if serr != nil && serr.fail != nil {
+			return 0, 0, serr
+		}
+		if len(cands) == 0 {
+			failedTarget = "argument.entity.notfound.entity"
+		} else {
+			base = cands[0].saveMap(s.clock.count, s.entities).m
+		}
+	case "storage":
+		if s.storageExists(args[2]) {
+			base = s.storageRead(args[2])
+		}
+	}
+	if failedTarget != "" {
+		r := componentReply(commandError(failedTarget))
+		r.hasResult = true
+		ctx.condErr = &r
+	}
+	if base != nil {
 		count = nbtPathMatchCount(base, steps)
 	}
 	return next + 1, count, nil

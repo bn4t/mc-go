@@ -53,6 +53,9 @@ entities. Terminal conditions report the count and expose the result to
 wildcards and negative indices. Wildcards also traverse typed arrays.
 Compound filters select the root, a named compound or matching list entries
 before the rest of the read-only path is evaluated.
+Unavailable block positions and missing block entities or entities stop an
+execute data condition. Terminal target errors report a zero result, and
+chained target errors leave later commands and their stored results untouched.
 `/locate biome` uses that same registry and tag membership for searches from
 the effective command source. Tag results include the biome found.
 `/fillbiome` resolves its destination in the world biome registry and its

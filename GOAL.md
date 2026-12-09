@@ -851,6 +851,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and the command-feedback rule.
       `TestDedicatedExecuteDataFiltersParity` checks compound filters on
       root compounds, quoted keys and list entries, including stored counts.
+      `TestDedicatedExecuteDataTargetsParity` checks target resolution errors,
+      skipped chains and scoreboard results for block and entity data.
       `TestDedicatedRCONBiomePredicateParity` checks biome IDs and datapack
       tags, parse error context, loaded positions and chained execution.
       `TestDedicatedLocateDatapackBiomeParity` checks lookups and typed
@@ -32780,4 +32782,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 applied SNBT subset filters to a root compound, a named compound or each list entry. Remaining path nodes operated on the filtered values. Both quote styles addressed keys containing periods, and compound filters selected nothing from primitive arrays. Unchanged `7cdb9d75` rejected list filters and could only match a root compound at the end of the path.
 - **Implemented** Execute data paths reuse the SNBT compound parser and partial compound matching. Matched roots, keys and list entries feed the existing path counter.
 - **Pinned** `TestDedicatedExecuteDataFiltersParity` checks matching and missing compounds, whitespace inside the filter, both styles of quoted keys, a primitive array, negation and a stored result. Malformed-filter diagnostics and missing block-entity errors remain open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve execute data targets before counting values (2026-12-09)
+
+- **Measured** Java 26.2 emitted distinct errors for unloaded block positions, positions outside the dimension, blocks without entities and missing entity targets. Terminal conditions stored zero on these errors. Chained conditions skipped the remaining commands under both `if` and `unless`. An absent key in command storage still produced a zero match count.
+- **Implemented** Data conditions share execute's loaded-position check and route missing targets through its runtime condition error. A terminal condition reached by no branch stays silent.
+- **Pinned** `TestDedicatedExecuteDataTargetsParity` verifies both block and entity errors, the missing storage key, syntax precedence, chained silence and scoreboard results.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
