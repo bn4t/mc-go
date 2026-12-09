@@ -385,6 +385,8 @@ type Server struct {
 	forcedTerrain []scheduledChunk
 	// retiringForcedTerrain retains FULL reads until the ticket unload pass.
 	retiringForcedTerrain map[scheduledChunk]bool
+	// fillTerrain retains FULL reads for unticketed columns materialized by fill.
+	fillTerrain map[scheduledChunk]bool
 	// pausedForcedEntities holds the forced centers already entity-ready
 	// at the start of the current inactivity pause.
 	pausedForcedEntities map[scheduledChunk]bool

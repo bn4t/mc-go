@@ -40,7 +40,7 @@ func TestDedicatedRCONBlockWriteCoverageParity(t *testing.T) {
 
 			checkRCONIPv4Reply(t, control, 92, "forceload remove 1032 1032", "Unmarked chunk [64, 64] in minecraft:overworld for force loading")
 			checkRCONIPv4Reply(t, control, 93, "setblock 1064 300 1032 minecraft:glass", "Changed the block at 1064, 300, 1032")
-			checkRCONIPv4Reply(t, control, 94, "tick step 2", "Stepping 2 tick(s)")
+			checkRCONIPv4Reply(t, control, 94, "tick unfreeze", "The game is running normally")
 			waitForcedTerrainReply(t, control, 95, edge+"minecraft:glass", unloaded)
 			checkRCONIPv4Reply(t, control, 96, "setblock 1064 300 1032 minecraft:stone", unloaded)
 			checkRCONIPv4ReplyWithin(t, control, 97, "save-all flush", save, 40*time.Second)

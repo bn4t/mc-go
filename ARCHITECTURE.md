@@ -113,8 +113,13 @@ retirement for its materialized columns. The columns stay readable during
 freeze and through the final tick of a frozen step. A running or nonfinal
 stepped tick retires the temporary coverage. Inactivity pause releases it
 immediately. Overlapping live tickets continue to supply their own coverage.
-RCON `setblock` and `fill` use FULL admission for their target positions.
+Network RCON `setblock` and `fill` use FULL admission for their target positions.
 Both fill endpoints are checked before the command reads or edits terrain.
+Direct in-process block edits retain the embedded command path.
+A valid fill can make interior columns readable even when its filter matches
+no blocks. The read coverage survives freeze and inactivity pause and expires
+on a running or nonfinal stepped tick. Entity and block tick eligibility
+continues to come from simulation tickets.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled

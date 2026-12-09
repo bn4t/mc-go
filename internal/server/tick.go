@@ -561,7 +561,7 @@ func (s *Server) gameTickOwned() {
 		s.clock.stepRemain--
 		s.clock.pacedStep = s.clock.stepRemain > 0
 	}
-	retireForcedTerrain := !s.clock.frozen || s.clock.stepRemain > 0
+	unloadTerrain := !s.clock.frozen || s.clock.stepRemain > 0
 	s.clock.count++
 	if s.gameRuleBool("minecraft:advance_time") {
 		advanceWorldClock(&s.clock.day, &s.clock.dayState)
@@ -569,8 +569,9 @@ func (s *Server) gameTickOwned() {
 	}
 	s.clock.mu.Unlock()
 	// FULL retirement stays pending on the final tick of a frozen step.
-	if retireForcedTerrain {
+	if unloadTerrain {
 		s.retiringForcedTerrain = nil
+		s.fillTerrain = nil
 	}
 	s.functionScheduleStep()
 	// ServerLevel runs scheduled block and fluid callbacks before the

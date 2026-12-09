@@ -11,7 +11,8 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 		return true
 	}
 	key := ""
-	if !s.commandBlockChunkReady(d, pos.X>>4, pos.Z>>4, s.commandFrame(actor)) {
+	source := s.commandFrame(actor)
+	if !s.commandBlockChunkReady(d, pos.X>>4, pos.Z>>4, source != nil && source.rcon) {
 		key = "argument.pos.unloaded"
 	} else if pos.Y < d.minY || pos.Y >= d.minY+d.height || pos.X < -30000000 || pos.X >= 30000000 || pos.Z < -30000000 || pos.Z >= 30000000 {
 		key = "argument.pos.outofworld"
@@ -26,9 +27,9 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 	return false
 }
 
-func (s *Server) commandBlockChunkReady(d *dimension, cx, cz int, source *commandSourceFrame) bool {
+func (s *Server) commandBlockChunkReady(d *dimension, cx, cz int, requireCoverage bool) bool {
 	if available, known := s.scheduledPositionAvailable(d, cx, cz, false); available || known {
 		return available
 	}
-	return source == nil || !source.rcon
+	return !requireCoverage
 }

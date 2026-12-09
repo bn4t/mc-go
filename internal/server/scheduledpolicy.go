@@ -184,7 +184,7 @@ func (s *Server) scheduledPositionAvailable(d *dimension, cx, cz int, entity boo
 		areas = admission.entity
 	}
 	chunk := scheduledChunk{dim: d.name, x: cx, z: cz}
-	covered := scheduledContains(areas, chunk) || !entity && s.retiringForcedTerrain[chunk]
+	covered := scheduledContains(areas, chunk) || !entity && (s.retiringForcedTerrain[chunk] || s.fillTerrain[chunk])
 	if !admission.controllers && !covered {
 		return false, false
 	}
@@ -195,4 +195,22 @@ func (s *Server) scheduledPositionAvailable(d *dimension, cx, cz int, entity boo
 		return s.pausedForcedEntities[chunk], true
 	}
 	return chunkLoaded(d, cx, cz), true
+}
+
+// retainFillTerrainOwned exposes the columns read by a validated fill, even
+// when its filter made no edits. This access does not feed entity or block ticks.
+func (s *Server) retainFillTerrainOwned(d *dimension, minX, maxX, minZ, maxZ int) {
+	full := s.scheduledAdmissionsOwned().full
+	for x := minX >> 4; x <= maxX>>4; x++ {
+		for z := minZ >> 4; z <= maxZ>>4; z++ {
+			chunk := scheduledChunk{dim: d.name, x: x, z: z}
+			if scheduledContains(full, chunk) || !chunkLoaded(d, x, z) {
+				continue
+			}
+			if s.fillTerrain == nil {
+				s.fillTerrain = make(map[scheduledChunk]bool)
+			}
+			s.fillTerrain[chunk] = true
+		}
+	}
 }

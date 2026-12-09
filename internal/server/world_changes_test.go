@@ -97,6 +97,8 @@ func TestWorldChangesDirectBulkRestoreAndTick(t *testing.T) {
 	check(2, world.Air)
 	_ = s.rconRun("fill -17 10 -1 -15 10 0 minecraft:stone")
 	check(6, world.Stone)
+	_ = s.rconRun("execute run fill -17 10 -1 -15 10 0 minecraft:air")
+	check(6, world.Air)
 	// A real scheduled block tick rewrites a raw-set lamp through the
 	// redstone pipeline rather than a test-only publication callback.
 	lamp, ok := parseBlockName("redstone_lamp[lit=true]")

@@ -745,6 +745,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   entity coverage after removal, isolated steps, a two-tick step and unfreeze.
   `TestDedicatedRCONBlockWriteCoverageParity` checks FULL admission for
   block edits, rejected cross-boundary fills and cold regions on disk.
+  `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
+  fill's cold interior, including a filter that matches nothing.
+  `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
+  inactivity pause and retirement when simulation resumes.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32535,3 +32539,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Direct and nested RCON block writes run with the console source frame. `setblock` and both `fill` endpoints check the same FULL admission as position predicates before reading terrain or mutating blocks. Materialized retirement coverage remains available until the unload pass.
 - **Pinned** `TestDedicatedRCONBlockWriteCoverageParity` checks cold writes, FULL-edge positives, both orders of a rejected crossing fill, an unchanged loaded block, edits during frozen retirement and rejection after a two-tick step. The completed save checks the remote region is absent.
 - The sources were official Java 26.2 RCON and native save observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — retain FULL coverage for a fill's cold interior (2026-12-09)
+
+- **Measured** Java 26.2 made a cold interior column readable when both fill endpoints were loaded, including when a replacement filter matched nothing. The column supported further edits and remained readable through explicit freeze, an isolated one-tick step and inactivity pause. A two-tick step or resumed simulation retired the temporary coverage. The entity-loaded predicate stayed false and an untouched adjacent column remained unloaded. Unchanged `e0ec66c7` accepted the same fills and rejected the subsequent interior reads.
+- **Implemented** Valid fill scans retain temporary FULL admission for materialized columns outside existing FULL coverage. A running or nonfinal stepped tick clears it. Forced-ticket retirement keeps its separate inactivity-pause behavior.
+- **Pinned** `TestDedicatedFillTerrainLifetimeParity` checks readback after a filter miss and a strict fill, a follow-up edit, an untouched neighboring column, the entity and force-load predicates, and retirement after stepped ticks. `TestDedicatedEmptyPausedFillTerrainParity` checks readback with world time paused and retirement after a sprint resumes simulation. Physical cache eviction remains open.
+- Java 26.2 accepted `tick sprint 1t`. mc-go rejected the suffix. The inactivity-pause test uses the shared integer duration syntax.
+- `TestWorldChangesDirectBulkRestoreAndTick` reproduced an in-process console fill regression on `e0ec66c7`. Block edits now use strict admission on the authenticated network path. The in-process test verifies block deltas from direct fills and fills nested in `execute`. The RCON write test waits for retirement after unfreezing. The separate retirement test pins the stepped tick boundary.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

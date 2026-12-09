@@ -18,6 +18,7 @@ type commandSourceFrame struct {
 	admin      bool
 	console    *consoleCommandResult
 	rcon       bool
+	remoteRcon bool
 	results    *commandExecutionResults
 	forked     bool
 }

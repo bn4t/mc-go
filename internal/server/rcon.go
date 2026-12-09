@@ -134,7 +134,7 @@ func (r *rconListener) serve(c net.Conn) {
 				r.write(c, -1, rconTypeCommand, "")
 				continue
 			}
-			r.write(c, id, 0, r.srv.rconRun(string(payload)))
+			r.write(c, id, 0, r.srv.rconRunWithSource(string(payload), true))
 		default:
 			r.write(c, id, 0, fmt.Sprintf("Unknown request %x", typ))
 		}
@@ -175,12 +175,20 @@ func writeRconPacket(c net.Conn, id, typ int32, payload string) error {
 // flat text of the reply — every feedback message concatenated with no
 // separator, parse-error context appended like a second message.
 func (s *Server) rconRun(line string) string {
+	return s.rconRunWithSource(line, false)
+}
+
+func (s *Server) rconRunWithSource(line string, remote bool) string {
 	var result string
-	s.simulationAction(func() { result = s.rconRunOwned(line) })
+	s.simulationAction(func() { result = s.rconRunWithSourceOwned(line, remote) })
 	return result
 }
 
 func (s *Server) rconRunOwned(line string) string {
+	return s.rconRunWithSourceOwned(line, false)
+}
+
+func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 	if s.ShuttingDown() {
 		return "Server closed"
 	}
@@ -188,7 +196,7 @@ func (s *Server) rconRunOwned(line string) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	r, ok := s.runRconCommand(fields[0], fields[1:])
+	r, ok := s.runRconCommand(fields[0], fields[1:], remote)
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
@@ -220,19 +228,25 @@ func (s *Server) rconRunOwned(line string) string {
 	return b.String()
 }
 
-func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
+func (s *Server) runRconCommand(name string, args []string, remote bool) (reply, bool) {
 	switch name {
-	case "effect", "execute", "experience", "fill", "gamemode", "setblock", "xp":
+	case "fill", "setblock":
+		if !remote {
+			break
+		}
+		fallthrough
+	case "effect", "execute", "experience", "gamemode", "xp":
 		// The frame supplies the console's permissions and Overworld origin
 		// to position and selector resolution. Its initial executor is empty.
 		spawn := s.effectiveDefaultSpawnOwned()
 		source := &commandSourceFrame{
-			dim:     s.dims[dimOverworld],
-			pos:     [3]float64{float64(spawn.pos[0]), float64(spawn.pos[1]), float64(spawn.pos[2])},
-			display: literal(rconSourceName),
-			level:   4,
-			admin:   !s.rconBroadcastDisabled,
-			rcon:    true,
+			dim:        s.dims[dimOverworld],
+			pos:        [3]float64{float64(spawn.pos[0]), float64(spawn.pos[1]), float64(spawn.pos[2])},
+			display:    literal(rconSourceName),
+			level:      4,
+			admin:      !s.rconBroadcastDisabled,
+			rcon:       true,
+			remoteRcon: remote,
 		}
 		var known bool
 		r := s.withCommandFrame(source, func() reply {
@@ -243,7 +257,6 @@ func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
 		// The frame delivered operator feedback for each leaf with its sender.
 		r.opsEcho, r.extraEcho = false, nil
 		return r, known
-	default:
-		return s.runCommandAt(rconCommandActor, 4, name, args)
 	}
+	return s.runCommandAt(rconCommandActor, 4, name, args)
 }

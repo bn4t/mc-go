@@ -201,7 +201,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	if mode != "replace" && mode != "keep" && mode != "destroy" && mode != "strict" {
 		return errToken("command.unknown.argument", 4)
 	}
-	if source := s.commandFrame(player); source != nil && source.rcon && !s.commandBlockChunkReady(d, x>>4, z>>4, source) {
+	if source := s.commandFrame(player); source != nil && source.remoteRcon && !s.commandBlockChunkReady(d, x>>4, z>>4, true) {
 		return componentReply(commandError("argument.pos.unloaded"))
 	}
 	pos := world.Pos{X: x, Y: y, Z: z}
