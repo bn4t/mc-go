@@ -180,19 +180,27 @@ func (s *Server) handleConfig(sess *Session) {
 func (sess *Session) replyKnownPacks(payload []byte) error {
 	selected, err := parseKnownPacks(payload)
 	if err != nil {
-		reason := "Invalid Known Packs reply"
-		if sess.ver.Protocol == ProtocolVersion {
-			extra, _ := err.(knownPacksTrailingBytes)
-			reason = "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
-				"select_known_packs", "ServerboundSelectKnownPacks", int(extra))
-		}
-		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", reason))
+		sess.sendConfigurationDisconnect(translatable("disconnect.genericReason", sess.knownPacksFailureReason(err)))
 		return net.ErrClosed
 	}
 	if err := sess.server.sendRegistries(sess, selected); err != nil {
 		return err
 	}
 	return sess.server.sendUpdateTags(sess)
+}
+
+func (sess *Session) knownPacksFailureReason(err error) string {
+	if sess.ver.Protocol != ProtocolVersion {
+		return "Invalid Known Packs reply"
+	}
+	extra, _ := err.(knownPacksTrailingBytes)
+	return "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
+		"select_known_packs", "ServerboundSelectKnownPacks", int(extra))
+}
+
+func conductAcceptanceDecodeFailure(extra int) string {
+	return "Internal Exception: " + javaPacketDecodeDetail(PacketStateConfiguration,
+		"accept_code_of_conduct", "ServerboundAcceptCodeOfConductPacket", extra)
 }
 
 func (s *Server) reserveJavaPlaySlot(sess *Session, reentry *playReconfiguration) bool {
@@ -278,9 +286,7 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 			continue
 		}
 		if sess.ver.Protocol == ProtocolVersion && p.ID == sess.ids().ConfigAcceptCodeOfConduct && len(p.Data) != 0 {
-			detail := javaPacketDecodeDetail(PacketStateConfiguration, "accept_code_of_conduct",
-				"ServerboundAcceptCodeOfConductPacket", len(p.Data))
-			return protocol.Packet{}, sess.invalidConfigurationBody("Internal Exception: " + detail)
+			return protocol.Packet{}, sess.invalidConfigurationBody(conductAcceptanceDecodeFailure(len(p.Data)))
 		}
 		if sess.ver.Protocol == ProtocolVersion && p.ID != want {
 			switch p.ID {
@@ -331,6 +337,25 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 
 func (sess *Session) handleConfigurationPacket(p protocol.Packet, keepAlive *configurationKeepAlive) error {
 	switch p.ID {
+	case sess.ids().ConfigKnownPacks:
+		if sess.ver.Protocol == ProtocolVersion {
+			if _, err := parseKnownPacks(p.Data); err != nil {
+				return sess.invalidConfigurationBody(sess.knownPacksFailureReason(err))
+			}
+		}
+	case sess.ids().ConfigAcceptCodeOfConduct:
+		if sess.ver.Protocol == ProtocolVersion {
+			if len(p.Data) != 0 {
+				return sess.invalidConfigurationBody(conductAcceptanceDecodeFailure(len(p.Data)))
+			}
+			return sess.invalidConfigurationBody("Internal Exception: java.lang.IllegalStateException: Unexpected request for task finish, current task: null, requested: server_code_of_conduct")
+		}
+	case sess.ids().ConfigFinishAck:
+		if sess.ver.Protocol == ProtocolVersion && len(p.Data) != 0 {
+			detail := javaPacketDecodeDetail(PacketStateConfiguration, "finish_configuration",
+				"ServerboundFinishConfigurationPacket", len(p.Data))
+			return sess.invalidConfigurationBody("Internal Exception: " + detail)
+		}
 	case sess.ids().ConfigKeepAliveSB:
 		if extra := len(p.Data) - javaKeepAliveReplyBytes; sess.ver.Protocol == ProtocolVersion && extra != 0 {
 			detail := javaPacketDecodeDetail(PacketStateConfiguration, "keep_alive", "ServerboundKeepAlivePacket", extra)

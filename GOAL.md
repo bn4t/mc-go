@@ -100,6 +100,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       excess entries, overlong versions and trailing data.
       `TestRepeatedKnownPacksReplyParity` checks registry replay, task progress,
       malformed replies and closure after Finish.
+      `TestHeldConfigurationReplyFramingParity` checks task and decoder errors
+      during a hold and the return to Play after a valid Known Packs reply.
       `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
       decoding, unexpected task replies and direct closure after Finish.
       `TestCustomPayloadAndPongParity` checks Pong's decoder details before
@@ -32828,4 +32830,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 and mc-go restored a sleeping player awake at the saved pose when the bed foot had been replaced by stone. Both cleared the occupied flag on the surviving head, preserved the stone and saved zero sleep time with no sleeping position.
 - **Implemented** Extended the cold handoff fixture with the original vanilla player file paired with later vanilla terrain. The test verifies the earlier file on both server implementations alongside the intact-bed handoffs.
 - **Pinned** The foot-replaced cases in `TestColdSleepingPlayerNativeSaveParity` check the two block states before and after joining, the opening position, and the flushed player NBT.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — validate task replies during a Configuration hold (2026-12-09)
+
+- **Measured** A valid Known Packs reply during a Java 26.2 hold left the connection waiting. Malformed Known Packs, conduct and Finish replies received typed decoder errors. Empty conduct acceptance reported a missing active task.
+- **Implemented** The held Configuration dispatcher validates task reply bodies and uses the existing decoder details.
+- **Pinned** `TestHeldConfigurationReplyFramingParity` checks exact reasons and socket closure, and verifies that a valid Known Packs reply can be followed by the operator's return to Play.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

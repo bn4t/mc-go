@@ -2039,6 +2039,10 @@ nested default translation. The persisted ban omits a default reason and
 retains any explicit literal. The distinction survives restart.
 Initial and held Configuration both require an empty Finish acknowledgment.
 A body on either acknowledgment closes the connection before Play admission.
+During an operator-controlled hold, malformed Known Packs, conduct and
+premature Finish bodies receive typed Configuration decoder errors. A valid
+Known Packs reply leaves the hold pending. Empty conduct acceptance reports
+that there is no active task.
 
 The Java status session accepts one empty status request and an eight-byte
 ping. It finishes the pong before closing. A terminating request preserves
