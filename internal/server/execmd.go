@@ -1569,11 +1569,12 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 		}
 	}
 	d := s.dimOf(player)
+	source := s.commandFrame(player)
 	// Loaded BlockPos arguments are resolved before volume checks or writes.
 	// Observe FULL admission without generating target chunks. Unready manual
 	// embeddings keep the existing unrestricted-read convention.
 	for _, at := range [2][3]int{{c[0], c[1], c[2]}, {c[3], c[4], c[5]}} {
-		if available, known := s.scheduledPositionAvailable(d, at[0]>>4, at[2]>>4, false); known && !available {
+		if !s.commandBlockChunkReady(d, at[0]>>4, at[2]>>4, source) {
 			return componentReply(commandError("argument.pos.unloaded"))
 		}
 		if at[1] < d.minY || at[1] >= d.minY+d.height || at[0] < -30000000 || at[0] >= 30000000 || at[2] < -30000000 || at[2] >= 30000000 {

@@ -222,9 +222,9 @@ func (s *Server) rconRunOwned(line string) string {
 
 func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
 	switch name {
-	case "effect", "execute", "experience", "gamemode", "xp":
-		// The source carries the console's permissions and overworld origin
-		// into selectors and nested commands. Its initial executor is empty.
+	case "effect", "execute", "experience", "fill", "gamemode", "setblock", "xp":
+		// The frame supplies the console's permissions and Overworld origin
+		// to position and selector resolution. Its initial executor is empty.
 		spawn := s.effectiveDefaultSpawnOwned()
 		source := &commandSourceFrame{
 			dim:     s.dims[dimOverworld],

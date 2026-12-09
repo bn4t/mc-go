@@ -743,6 +743,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   readiness across inactivity pause and resumed simulation.
   `TestDedicatedForcedTerrainRetirementParity` checks overlapping FULL and
   entity coverage after removal, isolated steps, a two-tick step and unfreeze.
+  `TestDedicatedRCONBlockWriteCoverageParity` checks FULL admission for
+  block edits, rejected cross-boundary fills and cold regions on disk.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32526,3 +32528,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Forced removal retains the materialized FULL columns until a normal or nonfinal stepped tick. Entering inactivity pause clears deferred coverage, and removals during that pause release it immediately. The shared admission check keeps entity readiness and overlapping live tickets independent.
 - **Pinned** `TestDedicatedForcedTerrainRetirementParity` exercises one-ticket and remove-all paths, a block edit and biome predicate, game time through one- and two-tick steps, overlapping coverage and post-unfreeze retirement. `TestDedicatedEmptyPausedForcedTerrainParity` also checks removal while inactivity-paused and preservation of an independently forced area. Physical cache eviction and broader ticket lifecycle cases remain open.
 - The sources were official Java 26.2 RCON observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — gate dedicated RCON block writes on FULL coverage (2026-12-09)
+
+- **Measured** Java 26.2 rejected RCON `setblock` and `fill` at cold positions, accepted edits inside a forced FULL area, and left the admitted endpoint of a crossing fill unchanged. Its save omitted the remote cold region. Unchanged `29554652` generated that region, applied the forbidden writes and changed the admitted endpoint.
+- **Implemented** Direct and nested RCON block writes run with the console source frame. `setblock` and both `fill` endpoints check the same FULL admission as position predicates before reading terrain or mutating blocks. Materialized retirement coverage remains available until the unload pass.
+- **Pinned** `TestDedicatedRCONBlockWriteCoverageParity` checks cold writes, FULL-edge positives, both orders of a rejected crossing fill, an unchanged loaded block, edits during frozen retirement and rejection after a two-tick step. The completed save checks the remote region is absent.
+- The sources were official Java 26.2 RCON and native save observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

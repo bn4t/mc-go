@@ -10,10 +10,8 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 	if d == nil {
 		return true
 	}
-	frame := s.commandFrame(actor)
-	requireAdmission := frame != nil && frame.rcon
 	key := ""
-	if available, known := s.scheduledPositionAvailable(d, pos.X>>4, pos.Z>>4, false); !available && (known || requireAdmission) {
+	if !s.commandBlockChunkReady(d, pos.X>>4, pos.Z>>4, s.commandFrame(actor)) {
 		key = "argument.pos.unloaded"
 	} else if pos.Y < d.minY || pos.Y >= d.minY+d.height || pos.X < -30000000 || pos.X >= 30000000 || pos.Z < -30000000 || pos.Z >= 30000000 {
 		key = "argument.pos.outofworld"
@@ -26,4 +24,11 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 	r := componentReply(commandError(key))
 	ctx.condErr = &r
 	return false
+}
+
+func (s *Server) commandBlockChunkReady(d *dimension, cx, cz int, source *commandSourceFrame) bool {
+	if available, known := s.scheduledPositionAvailable(d, cx, cz, false); available || known {
+		return available
+	}
+	return source == nil || !source.rcon
 }

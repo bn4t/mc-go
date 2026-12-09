@@ -194,8 +194,6 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	if !ok {
 		return textReply("Unknown block: " + args[3])
 	}
-	pos := world.Pos{X: x, Y: y, Z: z}
-	previous := d.w.GetBlock(pos)
 	mode := "replace"
 	if len(args) == 5 {
 		mode = args[4]
@@ -203,6 +201,11 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	if mode != "replace" && mode != "keep" && mode != "destroy" && mode != "strict" {
 		return errToken("command.unknown.argument", 4)
 	}
+	if source := s.commandFrame(player); source != nil && source.rcon && !s.commandBlockChunkReady(d, x>>4, z>>4, source) {
+		return componentReply(commandError("argument.pos.unloaded"))
+	}
+	pos := world.Pos{X: x, Y: y, Z: z}
+	previous := d.w.GetBlock(pos)
 	if mode == "keep" && !commandAir(previous) {
 		r := componentReply(commandError("commands.setblock.failed"))
 		r.result, r.hasResult = 0, true
