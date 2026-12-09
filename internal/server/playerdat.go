@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
@@ -483,6 +486,10 @@ func readPlayerGzipNBT(path string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodePlayerGzipNBT(path, raw)
+}
+
+func decodePlayerGzipNBT(path string, raw []byte) (any, error) {
 	var r io.Reader = bytes.NewReader(raw)
 	if len(raw) > 2 && raw[0] == 0x1f && raw[1] == 0x8b {
 		zr, err := gzip.NewReader(bytes.NewReader(raw))
@@ -541,9 +548,8 @@ func (s *Server) savePlayerFiles() {
 	s.savePlayerMetaFiles(persists)
 }
 
-// loadPlayerFiles reads every players/data/*.dat into the saved-player
-// table, keyed by uuid; applySavedPlayer consults it after the
-// name-keyed lookup misses.
+// loadPlayerFiles caches healthy native primaries for saved-player consumers.
+// A missing or damaged record is resolved only if that player joins.
 func (s *Server) loadPlayerFiles() error {
 	dir := filepath.Join(s.WorldDir, "players", "data")
 	ents, err := os.ReadDir(dir)
@@ -560,16 +566,12 @@ func (s *Server) loadPlayerFiles() error {
 			continue
 		}
 		key := strings.TrimSuffix(name, ".dat")
-		val, err := readPlayerGzipNBT(filepath.Join(dir, name))
-		if err != nil {
-			return fmt.Errorf("server: player file %s: %w", name, err)
-		}
-		root, ok := val.(map[string]any)
-		if !ok {
+		uuid, err := parseProfileUUID(strings.ReplaceAll(key, "-", ""))
+		if err != nil || DashUUID(uuid) != key {
 			continue
 		}
-		p := playerFromDat(root)
-		if p.UUID == ([16]byte{}) {
+		p, _, err := readNativePlayerFile(filepath.Join(dir, name), uuid)
+		if err != nil {
 			continue
 		}
 		loaded[key] = p
@@ -581,4 +583,63 @@ func (s *Server) loadPlayerFiles() error {
 	s.rememberPlayersLocked(loaded)
 	s.savedPlayersMu.Unlock()
 	return nil
+}
+
+func readNativePlayerFile(path string, uuid [16]byte) (playerPersist, []byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return playerPersist{}, nil, err
+	}
+	value, err := decodePlayerGzipNBT(path, raw)
+	if err != nil {
+		return playerPersist{}, raw, err
+	}
+	root, ok := value.(map[string]any)
+	if !ok {
+		return playerPersist{}, raw, fmt.Errorf("%s: player root is %T", path, value)
+	}
+	p := playerFromDat(root)
+	if p.UUID != uuid || uuid == ([16]byte{}) {
+		return playerPersist{}, raw, fmt.Errorf("%s: player UUID does not match the filename", path)
+	}
+	return p, raw, nil
+}
+
+// loadNativePlayerForJoin reads uncached files on the connection goroutine
+// before Play preparation resolves the destination. A newer remembered state
+// still wins when the simulation owner admits this connection.
+func (s *Server) loadNativePlayerForJoin(sess *Session) {
+	uuid := sess.getUUID()
+	if s.WorldDir == "" || uuid == ([16]byte{}) {
+		return
+	}
+	if _, ok := s.savedPlayerForSession(sess); ok {
+		return
+	}
+	dir := filepath.Join(s.WorldDir, "players", "data")
+	name := DashUUID(uuid)
+	path := filepath.Join(dir, name+".dat")
+	p, raw, err := readNativePlayerFile(path, uuid)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("Read player save for %s: %v", sess.getName(), err)
+		}
+		if raw != nil {
+			pattern := name + "_corrupted_" + time.Now().Format("2006-01-02_15-04-05") + "-*.dat"
+			if _, err := world.StageNativeFile(dir, pattern, raw); err != nil {
+				log.Printf("Archive player save for %s: %v", sess.getName(), err)
+			}
+		}
+		p, _, err = readNativePlayerFile(path+"_old", uuid)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				log.Printf("Read player backup for %s: %v", sess.getName(), err)
+			}
+			p = playerPersist{UUID: uuid, Health: defaultHealth, Food: defaultFood, Saturation: defaultSaturation}
+		}
+	}
+	s.readNativePlayerMetaFiles(&p)
+	if err == nil || len(p.Stats) > 0 || len(p.Advancements) > 0 {
+		sess.nativeJoinPlayer.Store(&p)
+	}
 }

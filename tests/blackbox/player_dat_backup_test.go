@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"os"
@@ -11,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 func TestPlayerDatBackupSaveParity(t *testing.T) {
@@ -88,4 +92,150 @@ func TestPlayerDatBackupSaveParity(t *testing.T) {
 		}
 		t.Logf("vanilla preserved %d byte-identical damaged player archives", len(archives))
 	})
+}
+
+func TestPlayerDatBackupLoginParity(t *testing.T) {
+	jar := blackboxJar(t)
+	const actor = "PlayerBackup"
+	uuid := server.OfflineUUID(actor)
+	dash := server.DashUUID(uuid)
+	damaged := []byte{0x1f, 0x8b, 0x08}
+	encode := func(level int32, x float64) []byte {
+		t.Helper()
+		words := coldAllayHeldUUIDWords(uuid)
+		var raw bytes.Buffer
+		compressed := gzip.NewWriter(&raw)
+		if err := nbt.WriteNamed(compressed, "", map[string]any{
+			"DataVersion": int32(world.DataVersion26_2), "UUID": words[:],
+			"Dimension": "minecraft:overworld", "Pos": nbt.List{Elem: nbt.TagDouble, Items: []any{x, -60.0, 9.5}},
+			"Health": float32(20), "XpLevel": level, "XpSeed": int32(1), "playerGameType": int32(server.GameModeAdventure),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := compressed.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return raw.Bytes()
+	}
+	latest, previous := encode(11, -9.5), encode(4, 24.5)
+	for _, scenario := range []struct {
+		name            string
+		primary, backup []byte
+		wantLevel       int32
+		wantX           float64
+		wantArchive     bool
+	}{
+		{"healthy", latest, previous, 11, -9.5, false},
+		{"truncated", damaged, previous, 4, 24.5, true},
+		{"missing", nil, previous, 4, 24.5, false},
+		{"both-damaged", damaged, damaged, 0, 0, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			for _, backend := range []string{"vanilla", "mc-go"} {
+				t.Run(backend, func(t *testing.T) {
+					dir := t.TempDir()
+					worldDir := filepath.Join(dir, "world")
+					if err := world.WriteLevel(world.LevelData{
+						Dir: worldDir, LevelName: "world", GameType: server.GameModeAdventure, Seed: 1,
+						Spawn: [3]int{0, -60, 0},
+					}); err != nil {
+						t.Fatal(err)
+					}
+					playerDir := filepath.Join(worldDir, "players", "data")
+					write := func(path string, data []byte) {
+						t.Helper()
+						if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(path, data, 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					path := filepath.Join(playerDir, dash+".dat")
+					if scenario.primary != nil {
+						write(path, scenario.primary)
+					}
+					write(path+"_old", scenario.backup)
+					other := server.DashUUID(server.OfflineUUID("UnrelatedSave"))
+					otherPath := filepath.Join(playerDir, other+".dat")
+					if scenario.name == "healthy" {
+						write(otherPath, damaged)
+					}
+					statsPath := filepath.Join(worldDir, "players", "stats", dash+".json")
+					write(statsPath, []byte(fmt.Sprintf(`{"stats":{"minecraft:custom":{"minecraft:jump":7}},"DataVersion":%d}`, world.DataVersion26_2)))
+
+					var addr string
+					if backend == "vanilla" {
+						port, ok := freePort()
+						if !ok {
+							t.Skip("loopback binds blocked")
+						}
+						var stop func()
+						addr, stop = startVanillaInDir(t, jar, port, map[string]string{
+							"gamemode": "adventure", "view-distance": "2", "simulation-distance": "2",
+						}, map[string]string{"ops.json": opsJSONFor(actor)}, dir)
+						defer stop()
+					} else {
+						s, address, stop := nativeSavePublicServer(t, worldDir)
+						defer stop()
+						if err := s.LoadWorld(); err != nil {
+							t.Fatalf("world could not start: %v", err)
+						}
+						addr = address
+					}
+					assertArchives := func(id string, want bool) {
+						t.Helper()
+						archives, err := filepath.Glob(filepath.Join(playerDir, id+"_corrupted_*.dat"))
+						if err != nil || (len(archives) > 0) != want {
+							t.Fatalf("archives for %s = %v (error %v), want present = %t", id, archives, err, want)
+						}
+						for _, archive := range archives {
+							if data, err := os.ReadFile(archive); err != nil || !bytes.Equal(data, damaged) {
+								t.Fatalf("archive %s differs from damaged input, read error = %v", archive, err)
+							}
+						}
+					}
+					assertArchives(dash, false)
+					ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+					defer cancel()
+					client := compactSaveOpen(t, ctx, addr, 776, actor)
+					defer client.Close()
+					tag := queryCakeParityTag(t, ctx, client, 1, client.EntityID)
+					if got := tag["XpLevel"]; got != scenario.wantLevel {
+						t.Errorf("live XpLevel = %v, want %d", got, scenario.wantLevel)
+					}
+					if scenario.wantX != 0 {
+						pos, _ := tag["Pos"].(nbt.List)
+						if len(pos.Items) != 3 || pos.Items[0] != scenario.wantX {
+							t.Errorf("live Pos = %#v, want X = %g", tag["Pos"], scenario.wantX)
+						}
+					}
+					jumpID, _ := server.CustomStatID("jump")
+					jumpReceipts := 0
+					for _, row := range giveAwardStats(t, client, "after cold player login", func(conformance.Packet) {}) {
+						if row.cat == 8 && row.id == jumpID {
+							jumpReceipts++
+							if row.val != 7 {
+								t.Errorf("saved jumps = %d, want 7", row.val)
+							}
+						}
+					}
+					if jumpReceipts != 1 {
+						t.Errorf("saved jump receipts = %d, want 1", jumpReceipts)
+					}
+					assertArchives(dash, scenario.wantArchive)
+					assertArchives(other, false)
+					for file, want := range map[string][]byte{path: scenario.primary, path + "_old": scenario.backup} {
+						got, err := os.ReadFile(file)
+						if want == nil && os.IsNotExist(err) {
+							continue
+						}
+						if err != nil || !bytes.Equal(got, want) {
+							t.Errorf("login changed player file %s (read error %v)", filepath.Base(file), err)
+						}
+					}
+				})
+			}
+		})
+	}
 }

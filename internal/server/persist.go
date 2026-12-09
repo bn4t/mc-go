@@ -450,6 +450,11 @@ func (s *Server) savedPlayerForSession(sess *Session) (playerPersist, bool) {
 	if !ok {
 		p, ok = s.savedPlayers[DashUUID(sess.getUUID())]
 	}
+	if !ok {
+		if recovered := sess.nativeJoinPlayer.Load(); recovered != nil {
+			return *recovered, true
+		}
+	}
 	return p, ok
 }
 

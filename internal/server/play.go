@@ -37,11 +37,15 @@ func (s *Server) rejectTrailingPlayData(sess *Session, p protocol.Packet, name, 
 // handlePlay runs the Play stage: Join Game + Synchronize Player
 // Position + spawn chunks, then dispatches packets in the negotiated profile.
 func (s *Server) handlePlay(sess *Session) {
+	s.loadNativePlayerForJoin(sess)
 	for first := true; s.joinPlayPrepared(sess); first = false {
-		if first && s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
-			// Admission remembered the profile under simulation ownership.
-			// Publish its cache file before accepting this client's Play input.
-			s.saveAdminProfiles()
+		if first {
+			sess.nativeJoinPlayer.Store(nil)
+			if s.usesOfflineUUIDAdmission(sess.ver.Protocol) {
+				// Admission remembered the profile under simulation ownership.
+				// Publish its cache file before accepting this client's Play input.
+				s.saveAdminProfiles()
+			}
 		}
 		reentry := s.readPlayPackets(sess)
 		if reentry == nil || !s.holdReconfiguration(sess, reentry) {

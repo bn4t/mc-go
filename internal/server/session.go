@@ -128,6 +128,8 @@ type Session struct {
 	// pendingAdv carries a returning player's saved advancement state
 	// from applySavedPlayer to initAdvancements at join.
 	pendingAdv map[string]savedAdv
+	// A cold lookup belongs to this connection until its first admission.
+	nativeJoinPlayer atomic.Pointer[playerPersist]
 	// invSnap is the last-tick inventory snapshot that decides whether
 	// the inventory_changed advancement trigger needs evaluating.
 	invSnap   [slotCount]ItemStack

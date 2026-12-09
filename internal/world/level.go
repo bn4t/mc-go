@@ -431,7 +431,7 @@ func restoreLevelDat(path, backup string) error {
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		pattern := filepath.Base(path) + "_corrupted_" + time.Now().Format("2006-01-02_15-04-05") + "-*"
-		archive, err = stageNativeFile(filepath.Dir(path), pattern, raw)
+		archive, err = StageNativeFile(filepath.Dir(path), pattern, raw)
 		if err != nil {
 			return err
 		}

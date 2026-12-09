@@ -693,6 +693,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   fractional rotation, health, absorption, XP progress, food saturation and
   exhaustion in both directions. `TestPlayerDatBackupSaveParity` checks the
   exact preceding player save and vanilla's readback from that backup.
+  `TestPlayerDatBackupLoginParity` covers primary precedence, recovery at
+  login, isolation of unrelated damaged files and companion statistics.
   Full ability and effect mechanics and exhaustive field
   coverage remain partial.
 
@@ -32160,3 +32162,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Use the world metadata replacement routine for native player files. Both regular saves and disconnect saves retain the previous bytes before publishing the new primary in the same directory.
 - **Pinned** `TestPlayerDatBackupSaveParity` verifies level-4 and level-11 saves, byte-for-byte rotation and vanilla's live readback on copies written by each server. `TestNativeSaveDisconnectOrdersPlayerWriteAfterPublicSnapshot` verifies that the backup retains the earlier public snapshot and the primary contains the later disconnect state. Cold player backup loading in mc-go remains open.
 - The sources were official Java 26.2 wire and filesystem observations and `PlayerDataStorage` inspection, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — recover an uncached native player at login (2026-12-09)
+
+- **Measured** Java 26.2 loaded the healthy primary, recovered XP and position from the backup for a missing or truncated primary, and joined with default XP when both files were damaged. All four cases loaded the saved jump count. Vanilla only archived damaged primary bytes when the matching player logged in, and admission preserved the live primary and backup files. Unchanged `017e8a53` failed startup on a damaged primary, including one for an unrelated profile, and lost the saved body and statistics when only the backup was present.
+- **Implemented** Boot caches valid native primaries. On a cache miss, the authenticated Java connection reads its own UUID's files before Play preparation and keeps the decoded record scoped to that connection. Recovery archives the damaged primary, tries the backup and reads companion statistics and advancements. It preserves both input files through admission.
+- **Pinned** `TestPlayerDatBackupLoginParity` checks XP, position, the typed statistics response, isolation of an unrelated damaged save and exact file bytes before and after admission. All four cases passed on both endpoints.
+- The sources were official Java 26.2 wire and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

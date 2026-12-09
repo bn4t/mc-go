@@ -338,26 +338,24 @@ func (s *Server) savePlayerMetaFiles(persists map[[16]byte]playerPersist) {
 // loadPlayerMetaFiles reads the stats and advancements companions of a
 // uuid's .dat into the same saved-player entry.
 func (s *Server) loadPlayerMetaFiles() {
-	dir := filepath.Join(s.WorldDir, "players")
 	s.savedPlayersMu.Lock()
 	defer s.savedPlayersMu.Unlock()
 	for key, p := range s.savedPlayers {
-		u := p.UUID
-		if u == ([16]byte{}) && strings.Count(key, "-") == 4 {
-			// A uuid-keyed entry whose .dat carried no UUID field —
-			// fall back to the filename key.
+		if p.UUID == ([16]byte{}) {
 			continue
 		}
-		if u == ([16]byte{}) {
-			continue
-		}
-		dash := DashUUID(u)
-		if raw, err := os.ReadFile(filepath.Join(dir, "stats", dash+".json")); err == nil {
-			readStatsFile(raw, &p)
-		}
-		if raw, err := os.ReadFile(filepath.Join(dir, "advancements", dash+".json")); err == nil {
-			readAdvancementsFile(raw, &p)
-		}
+		s.readNativePlayerMetaFiles(&p)
 		s.savedPlayers[key] = p
+	}
+}
+
+func (s *Server) readNativePlayerMetaFiles(p *playerPersist) {
+	dir := filepath.Join(s.WorldDir, "players")
+	name := DashUUID(p.UUID) + ".json"
+	if raw, err := os.ReadFile(filepath.Join(dir, "stats", name)); err == nil {
+		readStatsFile(raw, p)
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "advancements", name)); err == nil {
+		readAdvancementsFile(raw, p)
 	}
 }

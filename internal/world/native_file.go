@@ -11,7 +11,7 @@ import (
 func WriteNativeWithBackup(path string, data []byte) error {
 	const pattern = ".native-*.tmp"
 	dir := filepath.Dir(path)
-	next, err := stageNativeFile(dir, pattern, data)
+	next, err := StageNativeFile(dir, pattern, data)
 	if err != nil {
 		return err
 	}
@@ -21,7 +21,7 @@ func WriteNativeWithBackup(path string, data []byte) error {
 	// so either replacement can fail without losing the active file.
 	previous, err := os.ReadFile(path)
 	if err == nil {
-		backup, err := stageNativeFile(dir, pattern, previous)
+		backup, err := StageNativeFile(dir, pattern, previous)
 		if err != nil {
 			return err
 		}
@@ -35,7 +35,8 @@ func WriteNativeWithBackup(path string, data []byte) error {
 	return os.Rename(next, path)
 }
 
-func stageNativeFile(dir, pattern string, data []byte) (string, error) {
+// StageNativeFile writes a new file in dir and removes any partial file on error.
+func StageNativeFile(dir, pattern string, data []byte) (string, error) {
 	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err

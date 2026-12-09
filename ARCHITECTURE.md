@@ -40,6 +40,12 @@ Startup promotes a readable backup when the primary is missing or fails to
 decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
 Native player saves use the same replacement order. A save retains the
 previous `players/data/<uuid>.dat` as `<uuid>.dat_old`.
+Boot caches readable native player primaries. An uncached Java login reads
+that profile's primary and then its backup as needed, before resolving the
+Play destination. The recovery record is scoped to the joining connection.
+The read preserves both input files and archives damaged primary bytes.
+Statistics and advancements load from their companion files even when the
+player body starts with default state.
 The dedicated CLI reads stdin on its own goroutine. Each line enters the
 simulation owner as a level-four `Server` command source. Relative console
 coordinates use the lower corner of the effective default spawn block in
