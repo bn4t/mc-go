@@ -166,21 +166,7 @@ func (s *Server) revokeGameCriterion(sess *Session, meta *advMeta, crit string) 
 	// name from an OR-group (e.g. kill_a_mob's 41-mob union) leaves the
 	// advancement done — vanilla stays visible and never re-announces.
 	if sess.advDone != nil {
-		still := len(meta.reqs) > 0
-		for _, g := range meta.reqs {
-			met := false
-			for _, c := range g {
-				if _, ok := crits[c]; ok {
-					met = true
-					break
-				}
-			}
-			if !met {
-				still = false
-				break
-			}
-		}
-		if still {
+		if advancementRequirementsMet(meta.reqs, crits) {
 			sess.advDone[meta.id] = true
 		} else {
 			delete(sess.advDone, meta.id)

@@ -84,6 +84,47 @@ func (sess *Session) initAdvancements(joinMillis int64) bool {
 	return returning
 }
 
+func (sess *Session) reconcileNativeAdvancements(saved map[string]savedAdv) map[string]savedAdv {
+	progress := make(map[string]savedAdv, len(saved))
+	for id, entry := range saved {
+		criteria, requirements := sess.advCriteriaReqs(id)
+		var obtained map[string]int64
+		for _, criterion := range criteria {
+			if at, ok := entry.Criteria[criterion]; ok {
+				if obtained == nil {
+					obtained = make(map[string]int64)
+				}
+				obtained[criterion] = at
+			}
+		}
+		if len(obtained) > 0 {
+			progress[id] = savedAdv{Done: advancementRequirementsMet(requirements, obtained), Criteria: obtained}
+		}
+	}
+	return progress
+}
+
+// Each requirements group contributes one necessary accomplishment. Any
+// obtained criterion in the group is sufficient for that group.
+func advancementRequirementsMet(requirements [][]string, obtained map[string]int64) bool {
+	if len(requirements) == 0 {
+		return false
+	}
+	for _, group := range requirements {
+		met := false
+		for _, criterion := range group {
+			if _, ok := obtained[criterion]; ok {
+				met = true
+				break
+			}
+		}
+		if !met {
+			return false
+		}
+	}
+	return true
+}
+
 // grantRecipeCriterion marks the recipe's "has_the_recipe" criterion
 // done and queues the advancement for the next flush; a criterion that
 // is already earned changes nothing, so re-grants emit no packet.
@@ -124,23 +165,7 @@ func (sess *Session) grantAdvCriterion(adv *data.RecipeAdv, cname string) {
 		return
 	}
 	sess.advCrits[adv.ID][cname] = time.Now().UnixMilli()
-	// A requirements group is a set of alternative criteria: any one
-	// satisfied meets it, and the advancement completes when every
-	// group is met (AdvancementRequirements.test).
-	complete := len(adv.Reqs) > 0
-	for _, group := range adv.Reqs {
-		met := false
-		for _, c := range group {
-			if _, ok := sess.advCrits[adv.ID][c]; ok {
-				met = true
-				break
-			}
-		}
-		if !met {
-			complete = false
-			break
-		}
-	}
+	complete := advancementRequirementsMet(adv.Reqs, sess.advCrits[adv.ID])
 	if complete {
 		sess.advDone[adv.ID] = true
 	}

@@ -697,6 +697,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   login, isolation of unrelated damaged files and companion statistics.
   `TestNativePlayerStatsRecoveryParity` checks partial recovery inside a valid
   statistics file and whole-file rejection for damaged JSON at cold login.
+  `TestNativeAdvancementRequirementsParity` checks completion, criterion
+  timestamps, and removal of obsolete advancement progress at cold login.
   Full ability and effect mechanics and exhaustive field
   coverage remain partial.
 
@@ -32309,3 +32311,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** The native statistics loader validates the document before importing counters, resolves only registered statistic types, and skips damaged entries within a valid document. Repeated JSON keys retain their last value and keep a single position in the recorded counter order.
 - **Pinned** `TestNativePlayerStatsRecoveryParity` checks current-version fixtures at cold login and reads the counters back after a dedicated stop, including repeated keys from older saves. The test also checks that login leaves the starting companion bytes intact.
 - The sources were official Java 26.2 Award Statistics and filesystem observations and JDK inspection of the statistics parser, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — reconcile native advancement progress on login (2026-12-09)
+
+- **Measured** Java 26.2 derived completion from the active requirement groups when a native advancement file held stale `done` flags. It kept the recognized earned criteria and their timestamps, ignored removed criteria, and omitted progress for an absent definition and for an advancement with no remaining criteria. Unchanged `fd9892b4` restored the stale completion flags and wrote the obsolete progress again.
+- **Implemented** Native advancement progress is reconciled at login after the server has loaded its datapacks. Login retains criteria present in each active definition and uses the same requirement check as live grants and revocation.
+- **Pinned** `TestNativeAdvancementRequirementsParity` checks client-visible advancement predicates for completed, partial, and obsolete progress. It verifies the original companion bytes after login and the normalized completion flags and criterion timestamps after a dedicated stop.
+- The sources were official Java 26.2 Play command and filesystem observations and JDK inspection of `AdvancementProgress`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

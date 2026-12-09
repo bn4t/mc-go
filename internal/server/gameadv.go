@@ -1481,20 +1481,7 @@ func (sess *Session) grantCriterion(meta *advMeta, cname string, skipDone bool) 
 	}
 	sess.advCrits[meta.id][cname] = time.Now().UnixMilli()
 	wasDone := sess.advDone[meta.id]
-	complete := len(meta.reqs) > 0
-	for _, group := range meta.reqs {
-		met := false
-		for _, c := range group {
-			if _, ok := sess.advCrits[meta.id][c]; ok {
-				met = true
-				break
-			}
-		}
-		if !met {
-			complete = false
-			break
-		}
-	}
+	complete := advancementRequirementsMet(meta.reqs, sess.advCrits[meta.id])
 	if complete {
 		sess.advDone[meta.id] = true
 	}

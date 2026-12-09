@@ -248,14 +248,14 @@ func orderedStatFields(raw json.RawMessage) ([]string, map[string]json.RawMessag
 	return order, fields
 }
 
-// readAdvancementsFile parses an advancements/<uuid>.json. Criterion
-// timestamps become millis; an entry with no readable criteria but
-// done:false is still progress vanilla would keep.
+// readAdvancementsFile decodes an advancements/<uuid>.json. Login reconciles
+// the stored criteria with the active advancement definitions.
 func readAdvancementsFile(raw []byte, p *playerPersist) {
 	var f map[string]json.RawMessage
 	if json.Unmarshal(raw, &f) != nil {
 		return
 	}
+	p.nativeAdvancementProgress = true
 	for id, body := range f {
 		if id == "DataVersion" {
 			continue

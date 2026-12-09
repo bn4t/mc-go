@@ -85,6 +85,8 @@ type playerPersist struct {
 	// done flags and per-criterion obtain times, mirroring vanilla's
 	// advancements/<uuid>.json store.
 	Advancements map[string]savedAdv `json:"advancements,omitempty"`
+	// Native advancement progress is reconciled with loaded definitions at login.
+	nativeAdvancementProgress bool
 	// RecipeBook mirrors vanilla's recipeBook compound: the known
 	// recipe ids, the display ids the client already marked seen, and
 	// the per-category open/filtering toggles.
@@ -523,7 +525,9 @@ func (s *Server) applySavedPlayer(sess *Session) bool {
 		sess.prevGameMode = p.PrevGameMode
 		sess.modeMu.Unlock()
 	}
-	if len(p.Advancements) > 0 {
+	if p.nativeAdvancementProgress {
+		sess.pendingAdv = sess.reconcileNativeAdvancements(p.Advancements)
+	} else if len(p.Advancements) > 0 {
 		sess.pendingAdv = p.Advancements
 	}
 	if len(p.UnlockedRecipes) > 0 || len(p.SeenRecipes) > 0 ||
