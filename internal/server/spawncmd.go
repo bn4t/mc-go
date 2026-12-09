@@ -16,23 +16,14 @@ func (s *Server) registerSpawnCommands() {
 }
 
 func (s *Server) parseBlockPos(sender *Session, args []string, tokBase int) ([3]int, *reply) {
+	if len(args) < 3 {
+		r := errToken("argument.pos3d.incomplete", tokBase)
+		return [3]int{}, &r
+	}
 	var base [3]int
 	if sender != nil {
 		x, y, z, _, _, _ := sender.Pos()
 		base = [3]int{floor(x), floor(y), floor(z)}
-	}
-	return parseBlockPosFrom(args, tokBase, base)
-}
-
-// parseBlockPosFrom parses three block-position args (ints or ~relative)
-// starting at args[0] of the sub-list, where tokBase is the input token
-// index of args[0]. A partial position fails pos3d.incomplete at the
-// first position token; a bad int fails parsing.int.expected (bad
-// literal) or parsing.int.invalid (overflows int32) at its token.
-func parseBlockPosFrom(args []string, tokBase int, base [3]int) ([3]int, *reply) {
-	if len(args) < 3 {
-		r := errToken("argument.pos3d.incomplete", tokBase)
-		return [3]int{}, &r
 	}
 	var pos [3]int
 	for i := 0; i < 3; i++ {
@@ -66,46 +57,78 @@ func parseBlockPosFrom(args []string, tokBase int, base [3]int) ([3]int, *reply)
 	return pos, nil
 }
 
-// parseRotationFrom parses the yaw+pitch pair, tokens tokBase and
-// tokBase+1. One value alone fails rotation.incomplete at it; a
-// non-double fails parsing.double.expected at its token.
-func parseRotationFrom(args []string, tokBase int, baseYaw, basePitch float32) (float32, float32, *reply) {
-	parse := func(tok string, base float32, tokIdx int) (float32, *reply) {
-		v := tok
-		rel := false
-		if strings.HasPrefix(v, "~") {
-			rel = true
-			v = v[1:]
+// parseSpawnBlockPos reads a world-coordinate triple. Absolute positions are
+// integers. Relative positions use decimal offsets from the exact source.
+func parseSpawnBlockPos(args []string, tokBase int, base [3]float64) ([3]int, *reply) {
+	var pos [3]int
+	for axis := range pos {
+		if axis >= len(args) {
+			return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
 		}
-		f := float64(0)
-		if v != "" {
-			var err error
-			f, err = strconv.ParseFloat(v, 64)
-			if err != nil {
-				r := errToken("parsing.double.expected", tokIdx)
-				return 0, &r
+		token := args[axis]
+		tokIdx := tokBase + axis
+		end := 0
+		switch {
+		case strings.HasPrefix(token, "^"):
+			return [3]int{}, errp(errToken("argument.pos.mixed", tokIdx))
+		case strings.HasPrefix(token, "~"):
+			offset, next, bad := readCommandDouble(token, tokIdx, 1)
+			if bad != nil {
+				return [3]int{}, bad
 			}
+			pos[axis] = floor(base[axis] + offset)
+			end = next
+		default:
+			number := commandNumberPrefix(token)
+			if number == "" {
+				return [3]int{}, errp(errToken("parsing.int.expected", tokIdx))
+			}
+			value, err := strconv.ParseInt(number, 10, 32)
+			if err != nil {
+				return [3]int{}, errp(errToken("parsing.int.invalid", tokIdx, number))
+			}
+			pos[axis] = int(value)
+			end = len(number)
 		}
-		if rel {
-			f += float64(base)
+		if end != len(token) {
+			if axis < 2 {
+				return [3]int{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+			}
+			return [3]int{}, errp(errTokenOff("command.expected.separator", tokIdx, end))
 		}
-		return float32(f), nil
 	}
-	yaw, r := parse(args[0], baseYaw, tokBase)
-	if r != nil {
-		return 0, 0, r
+	return pos, nil
+}
+
+// parseRotationFrom reads a yaw and pitch with optional relative offsets.
+func parseRotationFrom(args []string, tokBase int, baseYaw, basePitch float32) (float32, float32, *reply) {
+	parse := func(token string, base float32, tokIdx int) (float32, int, *reply) {
+		offset := 0
+		if strings.HasPrefix(token, "~") {
+			offset = 1
+		}
+		value, end, bad := readCommandDouble(token, tokIdx, offset)
+		if offset != 0 {
+			value += float64(base)
+		}
+		return float32(value), end, bad
 	}
-	if len(args) < 2 {
-		rr := errToken("argument.rotation.incomplete", tokBase)
-		return 0, 0, &rr
+	yaw, end, bad := parse(args[0], baseYaw, tokBase)
+	if bad != nil {
+		return 0, 0, bad
 	}
-	pitch, r := parse(args[1], basePitch, tokBase+1)
-	if r != nil {
-		return 0, 0, r
+	if len(args) < 2 || end != len(args[0]) {
+		return 0, 0, errp(errToken("argument.rotation.incomplete", tokBase))
+	}
+	pitch, end, bad := parse(args[1], basePitch, tokBase+1)
+	if bad != nil {
+		return 0, 0, bad
+	}
+	if end != len(args[1]) {
+		return 0, 0, errp(errTokenOff("command.expected.separator", tokBase+1, end))
 	}
 	if len(args) > 2 {
-		rr := errToken("command.unknown.argument", tokBase+2)
-		return 0, 0, &rr
+		return 0, 0, errp(errToken("command.unknown.argument", tokBase+2))
 	}
 	return yaw, pitch, nil
 }
@@ -198,17 +221,18 @@ func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame,
 	if len(args) == 0 {
 		return spawn, nil
 	}
-	if len(args) < 3 {
-		return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-	}
-	if localPos, bad, local := s.commandLocalBlockPos(player, args, tokBase); local {
+	if strings.HasPrefix(args[0], "^") {
+		if len(args) < 3 {
+			return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+		}
+		localPos, bad, _ := s.commandLocalBlockPos(player, args, tokBase)
 		if bad != nil {
 			return defaultSpawnRecord{}, bad
 		}
 		spawn.pos = [3]int{localPos.X, localPos.Y, localPos.Z}
 	} else {
 		var bad *reply
-		spawn.pos, bad = parseBlockPosFrom(args, tokBase, spawn.pos)
+		spawn.pos, bad = parseSpawnBlockPos(args, tokBase, source.pos)
 		if bad != nil {
 			return defaultSpawnRecord{}, bad
 		}

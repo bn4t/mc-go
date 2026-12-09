@@ -459,30 +459,16 @@ func validateLocalTriple(toks []string, tokBase int) *reply {
 			r := errTokenOff("argument.pos.mixed", tokBase, 0)
 			return &r
 		}
-		number := toks[k][1:]
-		end := 0
-		for end < len(number) && (number[end] >= '0' && number[end] <= '9' || number[end] == '-' || number[end] == '.') {
-			end++
+		_, end, bad := readCommandDouble(toks[k], tokBase+k, 1)
+		if bad != nil {
+			return bad
 		}
-		if end == 0 && number != "" {
-			// The local reader consumes the caret first, so the number
-			// failure points at the value after it.
-			r := errTokenOff("parsing.double.expected", tokBase+k, 1)
-			return &r
-		}
-		if end > 0 {
-			if _, err := strconv.ParseFloat(number[:end], 64); err != nil {
-				r := errTokenOff("parsing.double.invalid", tokBase+k, 1, number[:end])
-				return &r
+		if end != len(toks[k]) {
+			key := "argument.pos3d.incomplete"
+			if k == 2 {
+				key = "command.expected.separator"
 			}
-			if end != len(number) {
-				key := "argument.pos3d.incomplete"
-				if k == 2 {
-					key = "command.expected.separator"
-				}
-				r := errTokenOff(key, tokBase+k, 1+end)
-				return &r
-			}
+			return errp(errTokenOff(key, tokBase+k, end))
 		}
 	}
 	return nil

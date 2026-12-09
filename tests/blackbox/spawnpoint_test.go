@@ -81,6 +81,11 @@ func TestSpawnCommandParity(t *testing.T) {
 		`setworldspawn ~ ~ ~`,
 		`setworldspawn 8 -60 8 45 extra`,
 		`setworldspawn x 0 0`,
+		`setworldspawn 8 x`,
+		`setworldspawn ~ ~ ^`,
+		`setworldspawn 8 -60 ~1.2.3`,
+		`setworldspawn 8 -60 4 ~ ~1e0`,
+		`setworldspawn 8 -60 4 ~x`,
 		`setworldspawn 0 -1000 0`,
 	}
 

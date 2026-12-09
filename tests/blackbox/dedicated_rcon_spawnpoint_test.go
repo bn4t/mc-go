@@ -57,6 +57,11 @@ func TestDedicatedRCONSpawnpointParity(t *testing.T) {
 				check(line, playersOnly+line+"<--[HERE]")
 			}
 			check("spawnpoint SpawnOne ~2 ~ ~-3 ~ ~", set+"10, -60, 1 [0.0, 0.0]"+one)
+			check("execute positioned 12.75 -59.25 -1.25 rotated 10 -5 run spawnpoint SpawnOne ~.5 ~-.8 ~-.8 ~.5 ~-.5",
+				set+"13, -61, -3 [10.5, -5.5]"+one)
+			check("execute run rotate SpawnOne ~.5 ~-.5", "Rotated SpawnOne")
+			check("execute run rotate SpawnOne 3e1 25", "Incomplete (expected 2 coordinates)... SpawnOne 3e1 25<--[HERE]")
+			check("execute run rotate SpawnOne 30 2e1", "Expected whitespace to end one argument, but found trailing data...wnOne 30 2e1<--[HERE]")
 			check("execute in minecraft:the_nether positioned 12.75 135.75 1.25 rotated 35 -10 run spawnpoint SpawnOne ~-3 ~2 ~2 ~10 ~5",
 				set+"9, 137, 3 [45.0, -5.0] in minecraft:the_nether for SpawnOne")
 			check("data get entity SpawnOne respawn", `SpawnOne has the following entity data: {pos: [I; 9, 137, 3], forced: 1b, pitch: -5.0f, dimension: "minecraft:the_nether", yaw: 45.0f}`)

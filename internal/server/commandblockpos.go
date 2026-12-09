@@ -2,10 +2,36 @@ package server
 
 import (
 	"math"
+	"strconv"
 	"strings"
 
 	"mc-go/internal/world"
 )
+
+func commandNumberPrefix(token string) string {
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		if !(c >= '0' && c <= '9' || c == '-' || c == '.') {
+			return token[:i]
+		}
+	}
+	return token
+}
+
+func readCommandDouble(token string, tokIdx, offset int) (float64, int, *reply) {
+	if offset != 0 && len(token) == offset {
+		return 0, offset, nil
+	}
+	number := commandNumberPrefix(token[offset:])
+	if number == "" {
+		return 0, 0, errp(errTokenOff("parsing.double.expected", tokIdx, offset))
+	}
+	value, err := strconv.ParseFloat(number, 64)
+	if err != nil {
+		return 0, 0, errp(errTokenOff("parsing.double.invalid", tokIdx, offset, number))
+	}
+	return value, offset + len(number), nil
+}
 
 // commandSourceSnapshot returns the active command source for actor. Direct
 // player commands have no explicit frame, so derive one through the same

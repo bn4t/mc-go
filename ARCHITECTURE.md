@@ -24,7 +24,9 @@ Authenticated RCON `/execute`, `/experience`, `/xp`, `/gamemode`, `/effect`,
 effective spawn coordinates in the overworld. The two spawn commands resolve
 positions, relative angles and the saved dimension from the active source.
 Explicit positions must be within the spawnable coordinate range. The commands
-wrap yaw and clamp pitch after resolving relative angles.
+floor positions after adding any decimal offsets to the command source. They
+wrap yaw and clamp pitch after resolving relative angles. Spawn commands and
+`/rotate` use decimal yaw and pitch literals.
 Dedicated text feedback includes both angles and the dimension. World-spawn
 success returns one. Personal-spawn success returns the number of targets and
 stores the same forced respawn point on each. Omitting the target requires a

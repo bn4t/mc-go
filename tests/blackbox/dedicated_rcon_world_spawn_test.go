@@ -53,6 +53,27 @@ func TestDedicatedRCONWorldSpawnParity(t *testing.T) {
 			check("scoreboard players get result spawn_probe", "result has 0 [spawn_probe]")
 			check("save-all flush", flushed)
 			checkSavedWorldSpawn(t, worldDir, savedWorldSpawn{dimension: "minecraft:overworld", pos: [3]int32{8, -60, 4}, yaw: -175, pitch: 90})
+
+			check("execute positioned -12.25 -59.25 -1.25 run setworldspawn ~-.5 ~.25 ~.25", feedback+"-13, -59, -1 [0.0, 0.0]"+overworld)
+			check("execute positioned 12.75 -59.25 -1.25 run setworldspawn ~.5 ~-.8 ~-.8 .5 -.5", feedback+"13, -61, -3 [0.5, -0.5]"+overworld)
+			const separator = "Expected whitespace to end one argument, but found trailing data"
+			for _, tc := range []struct{ input, message string }{
+				{"+8 -60 4", "Expected integer...orldspawn +8 -60 4"},
+				{"8.0 -60 4", "Invalid integer '8.0'...orldspawn 8.0 -60 4"},
+				{"~+1 ~ ~", "Expected double...rldspawn ~+1 ~ ~"},
+				{"8 ~1e0 4", "Incomplete (expected 3 coordinates)...orldspawn 8 ~1e0 4"},
+				{"8 -60 ~1e0", separator + "...n 8 -60 ~1e0"},
+				{"8 -60 4 NaN 25", "Expected double...n 8 -60 4 NaN 25"},
+				{"8 -60 4 30 Infinity", "Expected double... -60 4 30 Infinity"},
+				{"8 -60 4 ~+2 3", "Expected double... 8 -60 4 ~+2 3"},
+				{"8 -60 4 3e1 25", "Incomplete (expected 2 coordinates)...n 8 -60 4 3e1 25"},
+				{"8 -60 4 30 2e1", separator + "...-60 4 30 2e1"},
+				{"8 -60 4 1.2.3 25", "Invalid double '1.2.3'...n 8 -60 4 1.2.3 25"},
+			} {
+				check("setworldspawn "+tc.input, tc.message+"<--[HERE]")
+			}
+			check("save-all flush", flushed)
+			checkSavedWorldSpawn(t, worldDir, savedWorldSpawn{dimension: "minecraft:overworld", pos: [3]int32{13, -61, -3}, yaw: .5, pitch: -.5})
 			stop()
 		})
 	}
