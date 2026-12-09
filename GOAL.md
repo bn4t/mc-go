@@ -854,6 +854,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       empty targets, and effect updates and removals for admitted players.
       `TestDedicatedRCONExecuteSourceParity` checks nested operator commands,
       result storage, relative origin and executor binding over RCON.
+      `TestDedicatedDataBlockPositionsParity` checks fractional block targets and
+      sources, native position errors and the selected block-entity writes.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32861,3 +32863,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Early initial and held Finish validation share the native decoder detail.
 - **Pinned** `TestEarlyConfigurationFinishFramingParity` checks the translated Disconnect, exact byte count and actual closure in all three initial tasks. `TestConfigurationFinishBodyParity` covers closure once the server has sent Finish.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve data block positions from the command source (2026-12-09)
+
+- **Measured** Java 26.2 added fractional relative offsets to the exact command source and floored the result for both `/data block` targets and `modify ... from block` sources. It distinguished unloaded columns, out-of-height positions and blocks without a block entity. It reported typed integer and mixed-coordinate errors at the affected argument.
+- **Implemented** Block accessors share source-based position parsing and loaded-position validation before reading the block entity. Insert indices advance the source argument's error position.
+- **Pinned** `TestDedicatedDataBlockPositionsParity` checks two adjacent chests, decimal offsets across horizontal and vertical block boundaries, block reads and edits, a copy into storage, and exact RCON errors for invalid positions.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

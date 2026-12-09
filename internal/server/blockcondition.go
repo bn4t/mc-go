@@ -10,13 +10,8 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 	if d == nil {
 		return true
 	}
-	key := ""
 	source := s.commandFrame(actor)
-	if !s.commandBlockChunkReady(d, pos.X>>4, pos.Z>>4, source != nil && source.rcon) {
-		key = "argument.pos.unloaded"
-	} else if pos.Y < d.minY || pos.Y >= d.minY+d.height || pos.X < -30000000 || pos.X >= 30000000 || pos.Z < -30000000 || pos.Z >= 30000000 {
-		key = "argument.pos.outofworld"
-	}
+	key := s.commandBlockPositionError(d, pos, source != nil && source.rcon)
 	// Explicit in-process command embeddings with no ready player or forced
 	// admission retain their existing unrestricted chunk reads.
 	if key == "" {
@@ -25,6 +20,16 @@ func (s *Server) executePositionReadReady(ctx *executeContext, pos world.Pos, ac
 	r := componentReply(commandError(key))
 	ctx.condErr = &r
 	return false
+}
+
+func (s *Server) commandBlockPositionError(d *dimension, pos world.Pos, requireCoverage bool) string {
+	if !s.commandBlockChunkReady(d, pos.X>>4, pos.Z>>4, requireCoverage) {
+		return "argument.pos.unloaded"
+	}
+	if pos.Y < d.minY || pos.Y >= d.minY+d.height || pos.X < -30000000 || pos.X >= 30000000 || pos.Z < -30000000 || pos.Z >= 30000000 {
+		return "argument.pos.outofworld"
+	}
+	return ""
 }
 
 func (s *Server) commandBlockChunkReady(d *dimension, cx, cz int, requireCoverage bool) bool {

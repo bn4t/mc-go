@@ -33,39 +33,14 @@ func (s *Server) runData(player string, args []string) reply {
 	if len(args) > 1 && args[1] == "storage" {
 		return s.runDataStorage(player, args)
 	}
-	if len(args) < 5 || args[1] != "block" {
+	if len(args) < 2 || args[1] != "block" {
 		return componentReply(commandError("command.unknown.command"))
 	}
-	d := s.dimOf(player)
-	bx, by, bz := s.baseBlockPos(player)
-	var x, y, z int
-	if pos, r, local := s.commandLocalBlockPos(player, args[2:], 3); local {
-		if r != nil {
-			return *r
-		}
-		x, y, z = pos.X, pos.Y, pos.Z
-	} else {
-		var err error
-		x, err = parseCoord(args[2], bx)
-		if err != nil {
-			return componentReply(commandError("command.unknown.command"))
-		}
-		y, err = parseCoord(args[3], by)
-		if err != nil {
-			return componentReply(commandError("command.unknown.command"))
-		}
-		z, err = parseCoord(args[4], bz)
-		if err != nil {
-			return componentReply(commandError("command.unknown.command"))
-		}
+	d, pos, be, bad := s.readDataBlock(player, args[2:], 3)
+	if bad != nil {
+		return *bad
 	}
-	pos := world.Pos{X: x, Y: y, Z: z}
-
-	be, ok := s.blockEntitySaveMap(d, pos)
-	if !ok {
-		return componentReply(commandError("commands.data.block.invalid"))
-	}
-	delete(be, "keepPacked")
+	x, y, z := pos.X, pos.Y, pos.Z
 
 	posArgs := []any{
 		nestedCompound{key: "", value: int32(x)},
@@ -148,6 +123,7 @@ func (s *Server) runData(player string, args []string) reply {
 		}
 		op := args[6]
 		rest := args[7:]
+		sourceToken := 8
 		var insertIdx int
 		if op == "insert" {
 			v, err := strconv.Atoi(rest[0])
@@ -156,8 +132,9 @@ func (s *Server) runData(player string, args []string) reply {
 			}
 			insertIdx = v
 			rest = rest[1:]
+			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, 8)
+		val, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}
@@ -168,6 +145,25 @@ func (s *Server) runData(player string, args []string) reply {
 		return modified()
 	}
 	return componentReply(commandError("command.unknown.command"))
+}
+
+func (s *Server) readDataBlock(player string, args []string, tokBase int) (*dimension, world.Pos, map[string]any, *reply) {
+	source := s.commandSourceSnapshot(player)
+	at, bad := s.parseSourceBlockPos(source, args, tokBase)
+	if bad != nil {
+		return nil, world.Pos{}, nil, bad
+	}
+	d := source.dim
+	pos := world.Pos{X: at[0], Y: at[1], Z: at[2]}
+	if key := s.commandBlockPositionError(d, pos, source.remoteRcon || source.console != nil); key != "" {
+		return nil, world.Pos{}, nil, errp(componentReply(commandError(key)))
+	}
+	be, ok := s.blockEntitySaveMap(d, pos)
+	if !ok {
+		return nil, world.Pos{}, nil, errp(componentReply(commandError("commands.data.block.invalid")))
+	}
+	delete(be, "keepPacked")
+	return d, pos, be, nil
 }
 
 // nbtPathStep is a compound key, a list index or a read-only list wildcard.

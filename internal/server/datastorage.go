@@ -85,6 +85,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		}
 		op := args[4]
 		rest := args[5:]
+		sourceToken := 6
 		var insertIdx int
 		if op == "insert" {
 			v, err := strconv.Atoi(rest[0])
@@ -93,8 +94,9 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			}
 			insertIdx = v
 			rest = rest[1:]
+			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, 6)
+		val, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}

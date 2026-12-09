@@ -129,6 +129,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		}
 		op := args[4]
 		rest := args[5:]
+		sourceToken := 6
 		var insertIdx int
 		if op == "insert" {
 			v, err := strconv.Atoi(rest[0])
@@ -137,8 +138,9 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			}
 			insertIdx = v
 			rest = rest[1:]
+			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, 6)
+		val, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}
@@ -191,34 +193,10 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 				}
 			}
 		case "block":
-			if len(args) < 5 {
-				r := componentReply(commandError("command.unknown.command"))
-				return nil, &r
+			_, _, be, bad := s.readDataBlock(player, args[2:], tokBase+2)
+			if bad != nil {
+				return nil, bad
 			}
-			d := s.dimOf(player)
-			bx, by, bz := s.baseBlockPos(player)
-			var x, y, z int
-			if pos, r, local := s.commandLocalBlockPos(player, args[2:], tokBase+2); local {
-				if r != nil {
-					return nil, r
-				}
-				x, y, z = pos.X, pos.Y, pos.Z
-			} else {
-				var err1, err2, err3 error
-				x, err1 = parseCoord(args[2], bx)
-				y, err2 = parseCoord(args[3], by)
-				z, err3 = parseCoord(args[4], bz)
-				if err1 != nil || err2 != nil || err3 != nil {
-					r := componentReply(commandError("command.unknown.command"))
-					return nil, &r
-				}
-			}
-			be, ok := s.blockEntitySaveMap(d, world.Pos{X: x, Y: y, Z: z})
-			if !ok {
-				r := componentReply(commandError("commands.data.block.invalid"))
-				return nil, &r
-			}
-			delete(be, "keepPacked")
 			val = be
 			if len(args) > 5 {
 				steps, ok := parseNBTPath(args[5])

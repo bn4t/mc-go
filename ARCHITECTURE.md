@@ -46,6 +46,9 @@ against the same registry and tag members sent during Configuration. The
 predicate reads the source dimension at the requested loaded position.
 Block-position conditions and `execute store ... block` use the exact source
 position and floor it after applying fractional relative offsets.
+`/data block` targets and `/data modify ... from block` sources use the same
+position parser. The accessor checks column availability and dimension bounds
+before reading the block entity.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
@@ -2961,8 +2964,9 @@ block`, `if data block`, `store ... block`, `positioned` and `facing` caret
 triples; the plan compiler validates and resolves positioned locally. Direct
 `/setblock`, `/fill` and `/clone` positions use the same source snapshot and
 floored local resolution while their absolute integer/~ parsers stay in place.
-The `/data` block target and from-block source sites and both `/item` block
-target/source parsers share it too. `/spawnpoint` (after its optional target)
+The `/data` block target and from-block source sites use the active frame
+for both world and local coordinates. Both `/item` block target/source
+parsers also use the local resolver. `/spawnpoint` (after its optional target)
 and `/setworldspawn` use the same resolver for their optional position, with
 native cursor offsets: mixed triples mark the argument start, numeric failures
 mark after the caret and exponents mark after the numeric prefix. `/place`
