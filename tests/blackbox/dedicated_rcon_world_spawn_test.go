@@ -44,6 +44,15 @@ func TestDedicatedRCONWorldSpawnParity(t *testing.T) {
 			check("setworldspawn ~2 ~ ~3 ~ ~", feedback+"6, 135, -3 [0.0, 0.0]"+overworld)
 			check("save-all flush", flushed)
 			checkSavedWorldSpawn(t, worldDir, savedWorldSpawn{dimension: "minecraft:overworld", pos: [3]int32{6, 135, -3}})
+
+			check("setworldspawn 8 -60 4 180 200", feedback+"8, -60, 4 [-180.0, 90.0]"+overworld)
+			check("setworldspawn 8 -60 4 -360 -200", feedback+"8, -60, 4 [-0.0, -90.0]"+overworld)
+			check("execute rotated 170 85 run setworldspawn ~ ~ ~ ~15 ~20", feedback+"8, -60, 4 [-175.0, 90.0]"+overworld)
+			check("scoreboard players set result spawn_probe -99", "Set [spawn_probe] for result to -99")
+			check("execute store result score result spawn_probe run setworldspawn 30000000 -60 0", "That position is outside the allowed boundaries.")
+			check("scoreboard players get result spawn_probe", "result has 0 [spawn_probe]")
+			check("save-all flush", flushed)
+			checkSavedWorldSpawn(t, worldDir, savedWorldSpawn{dimension: "minecraft:overworld", pos: [3]int32{8, -60, 4}, yaw: -175, pitch: 90})
 			stop()
 		})
 	}

@@ -168,33 +168,41 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 }
 
 func (s *Server) resolveSpawnLocation(player string, source *commandSourceFrame, args []string, tokBase int) (defaultSpawnRecord, *reply) {
-	if len(args) > 0 && len(args) < 3 {
-		return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
-	}
 	spawn := defaultSpawnRecord{dimension: dimOverworld, pos: [3]int{floor(source.pos[0]), floor(source.pos[1]), floor(source.pos[2])}}
 	if source.dim != nil {
 		spawn.dimension = source.dim.name
 	}
-	if len(args) > 0 {
-		if localPos, bad, local := s.commandLocalBlockPos(player, args, tokBase); local {
-			if bad != nil {
-				return defaultSpawnRecord{}, bad
-			}
-			spawn.pos = [3]int{localPos.X, localPos.Y, localPos.Z}
-		} else {
-			var bad *reply
-			spawn.pos, bad = parseBlockPosFrom(args, tokBase, spawn.pos)
-			if bad != nil {
-				return defaultSpawnRecord{}, bad
-			}
+	if len(args) == 0 {
+		return spawn, nil
+	}
+	if len(args) < 3 {
+		return defaultSpawnRecord{}, errp(errToken("argument.pos3d.incomplete", tokBase))
+	}
+	if localPos, bad, local := s.commandLocalBlockPos(player, args, tokBase); local {
+		if bad != nil {
+			return defaultSpawnRecord{}, bad
 		}
-		if len(args) > 3 {
-			var bad *reply
-			spawn.yaw, spawn.pitch, bad = parseRotationFrom(args[3:], tokBase+3, source.rotation[0], source.rotation[1])
-			if bad != nil {
-				return defaultSpawnRecord{}, bad
-			}
+		spawn.pos = [3]int{localPos.X, localPos.Y, localPos.Z}
+	} else {
+		var bad *reply
+		spawn.pos, bad = parseBlockPosFrom(args, tokBase, spawn.pos)
+		if bad != nil {
+			return defaultSpawnRecord{}, bad
 		}
+	}
+	if len(args) > 3 {
+		yaw, pitch, bad := parseRotationFrom(args[3:], tokBase+3, source.rotation[0], source.rotation[1])
+		if bad != nil {
+			return defaultSpawnRecord{}, bad
+		}
+		spawn.yaw = wrapDegreesF(yaw)
+		spawn.pitch = max(-90, min(90, pitch))
+	}
+	x, y, z := spawn.pos[0], spawn.pos[1], spawn.pos[2]
+	if x < -30000000 || x >= 30000000 || y < -20000000 || y >= 20000000 || z < -30000000 || z >= 30000000 {
+		r := componentReply(commandError("argument.pos.outofbounds"))
+		r.hasResult = true
+		return defaultSpawnRecord{}, &r
 	}
 	return spawn, nil
 }

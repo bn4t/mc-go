@@ -59,9 +59,23 @@ func TestDedicatedRCONSpawnpointParity(t *testing.T) {
 			check("execute store result score result point_probe run spawnpoint", requiresPlayer)
 			check("scoreboard players get result point_probe", "result has 0 [point_probe]")
 
+			const two = " in minecraft:overworld for SpawnTwo"
+			check("spawnpoint SpawnTwo -30000000 -20000000 -30000000 -181 200", set+"-30000000, -20000000, -30000000 [179.0, 90.0]"+two)
+			check("spawnpoint SpawnTwo 29999999 19999999 29999999 181 -200", set+"29999999, 19999999, 29999999 [-179.0, -90.0]"+two)
+			const outOfBounds = "That position is outside the allowed boundaries."
+			for _, coords := range []string{"30000000 0 0", "0 -20000001 0", "-30000001 0 0", "0 0 30000000"} {
+				check("spawnpoint SpawnTwo "+coords, outOfBounds)
+			}
+			check("scoreboard players set result point_probe -99", "Set [point_probe] for result to -99")
+			check("execute store result score result point_probe run spawnpoint SpawnTwo 0 20000000 0", outOfBounds)
+			check("scoreboard players get result point_probe", "result has 0 [point_probe]")
+
 			check("save-all flush", "Saving the game (this may take a moment!)Saved the game")
-			want := map[string]any{"dimension": "minecraft:overworld", "pos": []int32{12, -60, 20}, "yaw": float32(50), "pitch": float32(-25), "forced": int8(1)}
-			for _, player := range []string{"SpawnOne", "SpawnTwo"} {
+			wants := map[string]map[string]any{
+				"SpawnOne": {"dimension": "minecraft:overworld", "pos": []int32{12, -60, 20}, "yaw": float32(50), "pitch": float32(-25), "forced": int8(1)},
+				"SpawnTwo": {"dimension": "minecraft:overworld", "pos": []int32{29999999, 19999999, 29999999}, "yaw": float32(-179), "pitch": float32(-90), "forced": int8(1)},
+			}
+			for player, want := range wants {
 				if got := readPlayerSaveNBT(t, filepath.Join(dir, "world"), player)["respawn"]; !reflect.DeepEqual(got, want) {
 					t.Errorf("%s saved respawn = %#v, want %#v", player, got, want)
 				}
