@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -347,7 +348,7 @@ func writeLevelDat(path string, root map[string]any) error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	next, err := stageLevelFile(dir, data)
+	next, err := stageLevelFile(dir, ".level-*.dat", data)
 	if err != nil {
 		return err
 	}
@@ -357,7 +358,7 @@ func writeLevelDat(path string, root map[string]any) error {
 	// so either replacement can fail without losing the active file.
 	previous, err := os.ReadFile(path)
 	if err == nil {
-		backup, err := stageLevelFile(dir, previous)
+		backup, err := stageLevelFile(dir, ".level-*.dat", previous)
 		if err != nil {
 			return err
 		}
@@ -371,8 +372,8 @@ func writeLevelDat(path string, root map[string]any) error {
 	return os.Rename(next, path)
 }
 
-func stageLevelFile(dir string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, ".level-*.dat")
+func stageLevelFile(dir, pattern string, data []byte) (string, error) {
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err
 	}
@@ -431,23 +432,77 @@ func readGzipNBT(path string) (any, error) {
 	return v, err
 }
 
-// ReadLevel reads the metadata back. A missing file is not an error at
-// this level: vanilla fills in its defaults, and so does a caller that
-// finds no metadata, which is what a world saved by an older mc-go
-// looks like. Only a file that exists and cannot be parsed is.
+// ReadLevel reads the primary metadata without modifying the world directory.
 func ReadLevel(dir string) (LevelData, error) {
-	out := LevelData{Dir: dir}
-	root, err := readGzipNBT(filepath.Join(dir, "level.dat"))
+	data, err := readLevelDat(filepath.Join(dir, "level.dat"))
 	if err != nil {
-		return out, err
+		return LevelData{Dir: dir}, err
+	}
+	return decodeLevel(dir, data), nil
+}
+
+// LoadLevel opens world metadata at startup, restoring a readable level.dat_old
+// if the primary is missing or unreadable. It returns nil for a fresh world.
+func LoadLevel(dir string) (*LevelData, error) {
+	path := filepath.Join(dir, "level.dat")
+	data, primaryErr := readLevelDat(path)
+	if primaryErr != nil {
+		backup := path + "_old"
+		previous, err := readLevelDat(backup)
+		if err != nil {
+			if errors.Is(primaryErr, os.ErrNotExist) && errors.Is(err, os.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("load world metadata: %w", errors.Join(primaryErr, err))
+		}
+		if err := restoreLevelDat(path, backup); err != nil {
+			return nil, fmt.Errorf("restore world metadata from %s: %w", backup, err)
+		}
+		log.Printf("Restored world metadata %s from %s", path, backup)
+		data = previous
+	}
+	out := decodeLevel(dir, data)
+	return &out, nil
+}
+
+func restoreLevelDat(path, backup string) error {
+	var archive string
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		pattern := filepath.Base(path) + "_corrupted_" + time.Now().Format("2006-01-02_15-04-05") + "-*"
+		archive, err = stageLevelFile(filepath.Dir(path), pattern, raw)
+		if err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(backup, path); err != nil {
+		if archive != "" {
+			_ = os.Remove(archive)
+		}
+		return err
+	}
+	return nil
+}
+
+func readLevelDat(path string) (map[string]any, error) {
+	root, err := readGzipNBT(path)
+	if err != nil {
+		return nil, err
 	}
 	data, ok := root.(map[string]any)
 	if !ok {
-		return out, fmt.Errorf("%s: level.dat root is not a compound", dir)
+		return nil, fmt.Errorf("%s: root is not a compound", path)
 	}
 	if d, ok := data["Data"].(map[string]any); ok {
-		data = d
+		return d, nil
 	}
+	return data, nil
+}
+
+func decodeLevel(dir string, data map[string]any) LevelData {
+	out := LevelData{Dir: dir}
 	if v, ok := data["LevelName"].(string); ok {
 		out.LevelName = v
 	}
@@ -521,7 +576,7 @@ func ReadLevel(dir string) (LevelData, error) {
 			out.GameRules = gameRuleStrings(payload)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // savedDataPayload unwraps a SavedData file's "data" compound.

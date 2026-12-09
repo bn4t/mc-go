@@ -31,7 +31,12 @@ func (s savedWorldSpawn) command() string {
 
 func checkSavedWorldSpawn(t *testing.T, worldDir string, want savedWorldSpawn) {
 	t.Helper()
-	f, err := os.Open(filepath.Join(worldDir, "level.dat"))
+	checkSavedWorldSpawnFile(t, filepath.Join(worldDir, "level.dat"), want)
+}
+
+func checkSavedWorldSpawnFile(t *testing.T, path string, want savedWorldSpawn) {
+	t.Helper()
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +50,7 @@ func checkSavedWorldSpawn(t *testing.T, worldDir string, want savedWorldSpawn) {
 	spawn, _ := data["spawn"].(map[string]any)
 	pos, _ := spawn["pos"].([]int32)
 	if !slices.Equal(pos, want.pos[:]) || spawn["yaw"] != want.yaw || spawn["pitch"] != want.pitch || spawn["dimension"] != want.dimension {
-		t.Errorf("level.dat spawn = %#v, want %+v", spawn, want)
+		t.Errorf("%s spawn = %#v, want %+v", path, spawn, want)
 	}
 }
 

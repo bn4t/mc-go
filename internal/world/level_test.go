@@ -125,3 +125,22 @@ func TestLevelBackupFailurePreservesPrimary(t *testing.T) {
 		t.Fatalf("retried save difficulty = %q, read error = %v", got.Difficulty, err)
 	}
 }
+
+func TestLoadLevelRejectsDamagedBackupWithoutPrimary(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "level.dat")
+	backup := path + "_old"
+	damaged := []byte{0x1f, 0x8b, 0x08}
+	if err := os.WriteFile(backup, damaged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadLevel(dir); err == nil || got != nil {
+		t.Fatalf("LoadLevel returned %v, error %v for an unreadable backup", got, err)
+	}
+	if got, err := os.ReadFile(backup); err != nil || !bytes.Equal(got, damaged) {
+		t.Fatalf("failed load changed the backup, read error = %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("failed load primary stat error = %v, want missing file", err)
+	}
+}

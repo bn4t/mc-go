@@ -36,6 +36,8 @@ owned disconnect saves also wait for writes under ownership.
 Native world metadata saves preserve the preceding `level.dat` byte for byte
 as `level.dat_old`. The save publishes the replacement primary after it
 publishes the backup, so the primary stays available during rotation.
+Startup promotes a readable backup when the primary is missing or fails to
+decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
 The dedicated CLI reads stdin on its own goroutine. Each line enters the
 simulation owner as a level-four `Server` command source. Relative console
 coordinates use the lower corner of the effective default spawn block in

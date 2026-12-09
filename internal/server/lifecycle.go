@@ -188,15 +188,11 @@ func (s *Server) saveWorldDir() error {
 // dimension's chunks. A world directory that does not exist is a fresh
 // world, not an error.
 func (s *Server) loadWorldDir() error {
-	if _, err := os.Stat(filepath.Join(s.WorldDir, "level.dat")); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	} else {
-		lv, err := world.ReadLevel(s.WorldDir)
-		if err != nil {
-			return err
-		}
+	lv, err := world.LoadLevel(s.WorldDir)
+	if err != nil {
+		return err
+	}
+	if lv != nil {
 		if lv.LevelName != "" && s.LevelName == "" {
 			s.LevelName = lv.LevelName
 		}

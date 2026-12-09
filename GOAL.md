@@ -757,6 +757,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   complete lifecycle coverage are still open.
       `TestWorldLevelBackupSaveParity` checks exact prior `level.dat` bytes
       in `level.dat_old` and official-server recovery from a copied mc-go save.
+      `TestWorldLevelBackupStartupParity` checks primary precedence, cold
+      recovery for missing and truncated primaries, preservation of the damaged
+      copy and startup failure when both files are unreadable.
 - [~] RCON, query, properties parity (server.properties: read,
       completed with vanilla's defaults and rewritten byte for byte -
       `TestServerPropertiesParity`; applied to port, motd, world,
@@ -32141,3 +32144,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestWorldLevelBackupSaveParity` checks both completed primary files, the exact backup bytes and vanilla recovery on copies written by each server. `TestLevelBackupFailurePreservesPrimary` verifies a blocked backup path, byte-for-byte primary preservation, temporary file cleanup and successful retry. Cold mc-go backup recovery remains open.
 - The existing two-way `TestWorldSaveParity` fixture now sends the protocol 776 game-rule batch. Its previous single-entry body disconnected the scripted client before the save on both the baseline and the candidate.
 - The sources were official Java 26.2 blackbox command and packet observations and filesystem readback, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — recover world metadata from the previous save (2026-12-09)
+
+- **Measured** Java 26.2 selected the healthy primary when both files were readable and selected the backup for a missing or truncated primary. It preserved the damaged bytes in a `level.dat_corrupted_*` file and stopped when both inputs were unreadable. Vanilla re-encodes the selected metadata during startup, so the Play spawn packet and typed files identify the selected record. Unchanged `0a40fea4` refused the truncated primary and used the default spawn when the primary was missing.
+- **Implemented** Open the primary first and validate the backup before changing either file. Archive the damaged original under a unique name and promote the backup through a same-directory rename. Treat a directory with neither file as a new world. The read-only level metadata helper continues to inspect the primary.
+- **Pinned** `TestWorldLevelBackupStartupParity` passed all four cases on both servers. The test checks cold Play spawn, typed metadata, the exact selected bytes in mc-go, and preservation of the damaged file. A focused world unit also verifies that an unreadable backup with no primary cannot start a new world.
+- The sources were official Java 26.2 startup, wire and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
