@@ -779,6 +779,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
+      `TestDedicatedOperatorLevelsParity` checks the permission event and
+      selected command roots on Play admission for levels zero through four.
       `TestDedicatedConsoleSpawnParity` checks the effective console origin,
       dimension and zero rotation for local coordinates.
       `TestDedicatedEmptyAdminListsParity` checks the empty admin file shape
@@ -32263,3 +32265,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Direct RCON `/experience` and `/xp` dispatch with a level-four command frame and no executing entity. The selector origin uses the overworld and effective spawn coordinates. The remote console formats its existing replies and operator echoes from the command result.
 - **Pinned** `TestDedicatedRCONExperienceParity` checks the RCON replies for set, add, and query, both final player levels, and the empty self selector when the player name matches the historical RCON callback name.
 - The sources were official Java 26.2 RCON observations and JDK inspection of `RconConsoleSource.createCommandSourceStack`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a` and the inner server jar SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — honor dedicated player operator levels on admission (2026-12-09)
+
+- **Measured** With four levels in `ops.json` and one unlisted profile, Java 26.2 emitted own-player permission statuses 24 through 28 and exposed its command roots at the corresponding thresholds. Unchanged `5597c620` emitted status 28 and the level-four tree for every profile.
+- **Implemented** The dedicated executable enables the runtime's operator-level checks before startup. The existing admin file loader supplies the role levels, and the Play bootstrap uses the same levels for the permission event and command tree.
+- **Pinned** `TestDedicatedOperatorLevelsParity` joins each profile to both dedicated processes, checks its own permission event and the `list`, `experience`, `op` and `stop` root thresholds, and verifies authenticated remote console access.
+- The dedicated trees still have different total root counts at levels two through four. Full command-tree parity remains open.
+- The sources were official Java 26.2 Play wire and RCON observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

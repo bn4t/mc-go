@@ -40,6 +40,7 @@ func main() {
 	flag.Parse()
 
 	s := server.New(*addr)
+	s.OpsRequired = true
 	s.MOTD = *motd
 	s.MaxPlayers = *maxPlayers
 	s.PauseWhenEmptySeconds = server.DefaultPauseWhenEmptySeconds

@@ -617,6 +617,9 @@ The dedicated executable reads commands from standard input. `stop` saves
 the world and server data before shutdown. Closing standard input leaves the
 server running. Set `broadcast-console-to-ops=false` to suppress console
 command feedback in operator chat while keeping the console replies.
+Dedicated servers use the player levels in `ops.json` for operator commands.
+Players without an entry start at level zero. The console can grant operator
+access with `op <player>`.
 Set `broadcast-rcon-to-ops=false` to suppress RCON command feedback in
 operator chat. RCON still returns the command result and players receive
 the command's ordinary state updates.
