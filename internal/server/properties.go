@@ -72,7 +72,7 @@ var propertyDefaults = map[string]string{
 	"network-compression-threshold":           "256",
 	"online-mode":                             "true",
 	"op-permission-level":                     "4",
-	"pause-when-empty-seconds":                "60",
+	"pause-when-empty-seconds":                strconv.Itoa(DefaultPauseWhenEmptySeconds),
 	"player-idle-timeout":                     "0",
 	"prevent-proxy-connections":               "false",
 	"query.port":                              "25565",
@@ -384,6 +384,14 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"hide-online-players", func(v string) error { s.HideOnlinePlayers = strings.EqualFold(v, "true"); return nil }},
 		{"max-players", func(v string) error { s.MaxPlayers = atoi(v, 20); return nil }},
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
+		{"pause-when-empty-seconds", func(v string) error {
+			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 32)
+			if err != nil {
+				n = DefaultPauseWhenEmptySeconds
+			}
+			s.PauseWhenEmptySeconds = int32(n)
+			return nil
+		}},
 		{"online-mode", func(v string) error { s.OnlineMode = v == "true"; return nil }},
 		{"prevent-proxy-connections", func(v string) error { s.PreventProxyConnections = strings.EqualFold(v, "true"); return nil }},
 		{"enforce-secure-profile", func(v string) error { s.EnforceSecureProfile = strings.EqualFold(v, "true"); return nil }},

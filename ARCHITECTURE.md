@@ -23,6 +23,12 @@ pair crosses the boundary, each fragment encodes its half as `?`.
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world
 workers. Configure server fields before starting it.
+The dedicated empty-server timeout counts server tick periods with an empty
+admitted roster. Pending Login and initial Configuration sessions leave that
+count running. The threshold saves under simulation ownership and skips world
+ticks. The paced loop keeps its grid while paused, and connection handling and
+administrative commands remain available. A player admission lets the next
+tick resume the simulation. The CLI skips its periodic saves during the pause.
 
 One simulation executor serializes gameplay actions. Java play handlers,
 player initialization and teardown, console and RCON commands, frontend actions,

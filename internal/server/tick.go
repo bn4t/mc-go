@@ -423,6 +423,7 @@ func (s *Server) sprintRunOwned() {
 		return
 	}
 	defer s.clock.runMu.Unlock()
+	s.emptyTicks.Store(0)
 	var ran int64
 	for {
 		s.clock.mu.Lock()
@@ -872,14 +873,28 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			} else {
 				lastPlayerTick = time.Now()
 			}
+		}
+		emptyPaused := false
+		if playerTickDue || run && s.PauseWhenEmptySeconds > 0 {
 			s.simulationAction(func() {
 				workStart := time.Now()
+				emptyPaused = s.emptyPauseTickOwned()
+				if emptyPaused || !playerTickDue {
+					return
+				}
 				s.playerTickOwned()
 				sampleEnd := time.Now()
 				sampleWork += sampleEnd.Sub(workStart)
 				s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
 				sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
 			})
+		}
+		if emptyPaused {
+			if run {
+				target = grid
+			}
+			since = 0
+			continue
 		}
 		// A sprint owns every simulated tick while it runs — vanilla's
 		// server loop is the sprint — so the paced loop idles beside it

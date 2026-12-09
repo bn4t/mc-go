@@ -599,6 +599,9 @@ large enough for the external `.mcc` side files.
 Command-line flags still win over it.
 `server-ip` accepts bare or bracketed IPv6 literals for the game, RCON and
 Query listeners. Query advertises the configured spelling.
+`pause-when-empty-seconds` defaults to 60 for the dedicated CLI. Set it to
+zero to keep the world ticking while empty. The server saves and pauses at the
+timeout, continues serving connections and commands, and resumes on Play admission.
 `hardcore=true` creates a fresh world on Hard difficulty. Native worlds
 retain their saved difficulty, lock and hardcore settings on restart.
 Difficulty commands leave the effective difficulty of a hardcore world at Hard.

@@ -42,6 +42,7 @@ func main() {
 	s := server.New(*addr)
 	s.MOTD = *motd
 	s.MaxPlayers = *maxPlayers
+	s.PauseWhenEmptySeconds = server.DefaultPauseWhenEmptySeconds
 	s.WorldPath = *worldPath
 	s.WorldDir = *worldDir
 	s.ServerDir = *serverDir
@@ -128,6 +129,9 @@ func main() {
 			for range t.C {
 				if s.ShuttingDown() {
 					return
+				}
+				if s.PausedWhenEmpty() {
+					continue
 				}
 				if err := s.SaveWorld(); err != nil {
 					log.Printf("autosave: %v", err)

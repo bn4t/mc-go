@@ -784,6 +784,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       converted lists from an earlier mc-go installation.
       `TestDedicatedBanSourceParity` checks the issuer in both ban files for
       direct console and RCON commands, with `execute as` and `execute at` controls.
+      `TestDedicatedEmptyPauseParity` checks the dedicated empty timeout,
+      transition saves, Status and RCON, initial Configuration, Play admission,
+      last-player departure, and the disabled setting.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestHardcoreDeathRespawnParity` checks the Spectator transition
@@ -32197,3 +32200,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Resolve the saved ban source through the active command frame and bound executor. Both ban commands share the same source selection and retain the ordinary player name for direct player commands.
 - **Pinned** `TestDedicatedBanSourceParity` checks the persisted source and reason immediately after acknowledged commands on the dedicated console and authenticated RCON, including player-bound and spatial-only execute controls.
 - The sources were official Java 26.2 stdout, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — pause a dedicated world while its admitted roster is empty (2026-12-09)
+
+- **Measured** With `pause-when-empty-seconds=1`, Java 26.2 stopped a fresh world at game tick 19 and saved that tick to `level.dat`. Status and RCON stayed available. An initial Configuration hold left the world paused. Play admission resumed the clock, and the last departure led to another pause and save. A changed difficulty applied by RCON during the pause did not rewrite the last transition save. The disabled setting let the clock continue. Unchanged `1e2a9b9a` kept ticking and issued no transition save. JDK 25 inspection identified the empty roster counter and save at the threshold.
+- **Implemented** Read the configured threshold, default the dedicated CLI to 60 seconds, and count unoccupied server tick periods under simulation ownership. Use the existing save fence when crossing the threshold. Continue pacing the loop while gameplay is paused so admission wakes it without a burst of missed ticks.
+- **Pinned** `TestDedicatedEmptyPauseParity` checks both threshold settings, the first persisted tick, RCON and Status during the pause, the Configuration hold, resumed Play, and the save and stable clock following departure.
+- Manual stepping with an empty roster and native `/save-off` metadata-only autosaves remain open.
+- The sources were official Java 26.2 wire, RCON and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

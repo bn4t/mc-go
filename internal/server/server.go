@@ -49,6 +49,10 @@ type Server struct {
 	// Chebyshev radius around the world spawn non-ops may not build in
 	// while an ops list exists (0 disables).
 	SpawnProtection int
+	// PauseWhenEmptySeconds sets the dedicated empty-server timeout in
+	// units of 20 server ticks. Set it before Start. Zero disables it.
+	PauseWhenEmptySeconds int32
+	emptyTicks            atomic.Int32
 
 	// MinecartImprovements advertises the 26.2 minecart_improvements
 	// feature and publishes track steps from the current cart simulation.
