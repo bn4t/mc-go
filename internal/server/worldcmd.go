@@ -258,18 +258,20 @@ func (s *Server) runForceLoad(player string, args []string) (out reply) {
 // the max_block_modifications game rule applied to the quantized box,
 // and an out-of-loaded-range position fails argument.pos.unloaded
 // without a context echo.
-func (s *Server) runFillBiome(player string, args []string) reply {
+func (s *Server) runFillBiome(player string, args []string) (out reply) {
+	defer func() {
+		if out.fail == nil && out.outcome == commandFailed {
+			out.hasResult = true
+		}
+	}()
 	sess := s.findSessionByName(player)
+	source := s.commandSourceSnapshot(player)
 	pos := func(args []string, i, tokBase int) ([3]int, *reply) {
 		if len(args) <= i {
 			r := errTokenEnd("command.unknown.command", tokBase)
 			return [3]int{}, &r
 		}
-		if len(args)-i < 3 {
-			r := errToken("argument.pos3d.incomplete", tokBase)
-			return [3]int{}, &r
-		}
-		return s.parseBlockPosCommand(player, sess, args[i:], tokBase)
+		return s.parseSourceBlockPos(player, source, args[i:], tokBase)
 	}
 	from, r := pos(args, 0, 1)
 	if r != nil {
@@ -303,7 +305,7 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 	if len(args) > 9 {
 		return errToken("command.unknown.argument", 10)
 	}
-	d := s.dimOf(player)
+	d := source.dim
 	// Vanilla checks loaded status on the unquantized endpoints.
 	for _, p := range [2][3]int{from, to} {
 		if key := s.blockPosLoadError(d, sess, p[0], p[1], p[2]); key != "" {
@@ -355,9 +357,11 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 		d.biomesMu.Unlock()
 		s.sendChunkBiomeUpdates(d, lo, hi)
 	}
-	return opsEchoReply(translatable("commands.fillbiome.success.count",
+	out = opsEchoReply(translatable("commands.fillbiome.success.count",
 		int32(n), int32(lo[0]), int32(lo[1]), int32(lo[2]),
 		int32(hi[0]), int32(hi[1]), int32(hi[2])))
+	out.result, out.hasResult = int(n), true
+	return out
 }
 
 // blockPosLoaded requires build height and a FULL chunk for command access.

@@ -47,8 +47,10 @@ predicate reads the source dimension at the requested loaded position.
 `/locate biome` uses that same registry and tag membership for searches from
 the effective command source. Tag results include the biome found.
 `/fillbiome` resolves its destination in the world biome registry and its
-optional replacement filter against registry entries or merged tags. The
-filter reads each quart cell's current biome, including prior edits.
+optional replacement filter against registry entries or merged tags. It
+resolves both endpoints from the active command source before selecting quart
+cells. The filter reads each cell's current biome, including prior edits. The
+command returns the number of cells it writes.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world
