@@ -70,6 +70,9 @@ success.
 `/data remove` applies filters and wildcards across the matching nodes.
 It returns the number of values removed and preserves the type of a
 shortened array.
+List insertions accept negative offsets and report the resolved out-of-range
+index. Typed arrays accept numeric values with the native floor and
+narrowing rules, and byte-array queries render signed values.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.

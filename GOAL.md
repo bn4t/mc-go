@@ -871,6 +871,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       created lists and the live storage left after an unresolved index.
       `TestDedicatedDataRemovePathsParity` checks removal counts, readback,
       wildcards, negative indices and typed arrays on RCON.
+      `TestDedicatedDataArrayInsertionParity` checks typed array inserts,
+      numeric conversion, negative offsets and invalid-index feedback.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32947,4 +32949,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 removed all values matching a wildcard or compound filter and returned the number removed. Negative indices counted from the end of a list or typed array. A failed match stored zero. Empty typed arrays kept their type prefix in query replies.
 - **Implemented** Data removal resolves selector paths across compounds, lists and arrays. Typed array removals retain the array type, and empty arrays render without a space after the type separator. Entity data reloads omit the `Tags` key when the list becomes empty.
 - **Pinned** `TestDedicatedDataRemovePathsParity` checks the storage, block and entity scopes, named and root filters, array results and the exact contents left by each removal.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — insert numeric values into NBT arrays (2026-12-09)
+
+- **Measured** Java 26.2 accepted numeric values in byte, int and long array insertions. Fractional values floored before conversion, narrow arrays kept the low bits, and byte array queries displayed signed elements. Negative insertion indices were resolved relative to the end, including in the out-of-range error.
+- **Implemented** List insertion resolves an index once for validation and mutation. Typed arrays retain their tag type and apply the measured numeric conversion to the inserted value.
+- **Pinned** `TestDedicatedDataArrayInsertionParity` checks append, prepend, insertion offsets, all three array types and exact runtime replies on RCON. Indexed array set operations remain open.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

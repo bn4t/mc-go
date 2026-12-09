@@ -2,6 +2,7 @@ package server
 
 import (
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -428,8 +429,11 @@ func nbtSet(root any, steps []nbtPathStep, val any) bool {
 }
 
 func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, value any) *reply {
+	insertion := false
 	switch op {
-	case "set", "append", "prepend", "insert":
+	case "set":
+	case "append", "prepend", "insert":
+		insertion = true
 	case "merge":
 		if _, ok := value.(map[string]any); !ok {
 			return errp(dataWriteUnchanged())
@@ -440,10 +444,42 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 	if end := prepareDataModifyPath(root, steps, op, value); end != 0 {
 		return errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
 	}
+	if insertion {
+		var bad *reply
+		idx, bad = dataListInsertionIndex(root, steps, op, idx)
+		if bad != nil {
+			return bad
+		}
+	}
 	if !nbtModify(root, steps, op, idx, value) {
 		return errp(dataWriteUnchanged())
 	}
 	return nil
+}
+
+func dataListInsertionIndex(root map[string]any, steps []nbtPathStep, op string, index int) (int, *reply) {
+	target, found := nbtGet(root, steps)
+	if !found {
+		return 0, errp(dataWriteUnchanged())
+	}
+	switch target.(type) {
+	case nbt.List, []any, []byte, []int32, []int64:
+	default:
+		return 0, errp(dataQueryFailure("commands.data.modify.expected_list", snbtCompact(target)))
+	}
+	length := nbtSequenceLength(target)
+	switch op {
+	case "append":
+		index = length
+	case "prepend":
+		index = 0
+	case "insert":
+		index = nbtRelativeIndex(index, length+1)
+	}
+	if index < 0 || index > length {
+		return 0, errp(dataQueryFailure("commands.data.modify.invalid_index", int32(index)))
+	}
+	return index, nil
 }
 
 func prepareDataModifyPath(root map[string]any, steps []nbtPathStep, op string, value any) int {
@@ -603,7 +639,7 @@ func nbtRelativeIndex(index, length int) int {
 
 // nbtModify runs one `data modify` op — set, merge, append, prepend,
 // insert — writing val into the path target. List results are written
-// back into the parent compound so growth/shrink propagates.
+// back into the parent compound. Insertion indices are already resolved.
 func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val any) bool {
 	if op == "set" {
 		if existing, ok := nbtGet(root, steps); ok && equalDataTags(existing, val) {
@@ -621,40 +657,62 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 			}
 			return dm, nbtMergeInto(dm, sm)
 		case "append", "prepend", "insert":
-			var items []any
-			var elem byte
 			switch l := target.(type) {
 			case nbt.List:
-				items, elem = l.Items, l.Elem
-				if len(items) == 0 {
-					elem = snbtListTagOf(val)
+				if len(l.Items) == 0 {
+					l.Elem = snbtListTagOf(val)
 				}
+				l.Items = slices.Insert(l.Items, idx, val)
+				return l, true
 			case []any:
-				items = l
+				return slices.Insert(l, idx, val), true
+			case []byte:
+				return insertNumericNBT(l, idx, val)
+			case []int32:
+				return insertNumericNBT(l, idx, val)
+			case []int64:
+				return insertNumericNBT(l, idx, val)
 			default:
 				return nil, false
 			}
-			at := len(items)
-			switch op {
-			case "prepend":
-				at = 0
-			case "insert":
-				at = idx
-				if at < 0 || at > len(items) {
-					return nil, false
-				}
-			}
-			items = append(items, nil)
-			copy(items[at+1:], items[at:])
-			items[at] = val
-			if _, isList := target.(nbt.List); isList {
-				return nbt.List{Elem: elem, Items: items}, true
-			}
-			return items, true
 		}
 		return nil, false
 	})
 	return ok
+}
+
+func insertNumericNBT[T byte | int32 | int64](list []T, index int, value any) ([]T, bool) {
+	var element T
+	_, wide := any(element).(int64)
+	number, ok := nbtArrayNumber(value, wide)
+	if !ok {
+		return list, false
+	}
+	return slices.Insert(list, index, T(number)), true
+}
+
+func nbtArrayNumber(value any, wide bool) (int64, bool) {
+	var number float64
+	switch value := value.(type) {
+	case float32:
+		number = float64(value)
+	case float64:
+		number = value
+	default:
+		return nbtNumber(value)
+	}
+	if !wide {
+		return int64(dataNumericResult(number)), true
+	}
+	switch {
+	case math.IsNaN(number):
+		return 0, true
+	case number >= math.MaxInt64:
+		return math.MaxInt64, true
+	case number <= math.MinInt64:
+		return math.MinInt64, true
+	}
+	return int64(math.Floor(number)), true
 }
 
 // nbtWriteRec descends cur to steps and replaces the target with
@@ -958,7 +1016,7 @@ func nbtPrettyElems(v any) []component {
 	case float64:
 		return nbtNumPretty(javaFloatStr(t), "d")
 	case []byte:
-		return nbtArrayPretty("B", "b", len(t), func(i int) string { return strconv.Itoa(int(t[i])) })
+		return nbtArrayPretty("B", "b", len(t), func(i int) string { return strconv.Itoa(int(int8(t[i]))) })
 	case []int32:
 		return nbtArrayPretty("I", "", len(t), func(i int) string { return strconv.Itoa(int(t[i])) })
 	case []int64:
