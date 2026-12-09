@@ -4,7 +4,6 @@ package blackbox
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"io/fs"
 	"net"
@@ -24,7 +23,9 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 	jar := blackboxJar(t)
 	for _, target := range []string{"vanilla", "mc-go"} {
 		for _, damage := range []string{
-			"missing", "truncated", "missing-overworld", "unknown-overworld-generator", "flat-without-layers", "backup-with-missing-settings",
+			"missing", "truncated", "missing-overworld", "unknown-overworld-generator", "backup-with-missing-settings",
+			"flat-without-layers", "flat-string-layers", "flat-negative-height", "flat-missing-height",
+			"flat-excess-total-height", "flat-missing-block", "flat-unknown-block",
 		} {
 			t.Run(target+"/"+damage, func(t *testing.T) {
 				port, ok := freePort()
@@ -54,7 +55,7 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 					if err := os.WriteFile(path, []byte{0x1f, 0x8b, 0x08}, 0644); err != nil {
 						t.Fatal(err)
 					}
-				case "missing-overworld", "unknown-overworld-generator", "flat-without-layers":
+				default:
 					root, options := readWorldGenerationOptions(t, path)
 					dimensions := options["dimensions"].(map[string]any)
 					overworld := dimensions["minecraft:overworld"].(map[string]any)
@@ -66,18 +67,27 @@ func TestDedicatedWorldGeneratorStartupRejectionParity(t *testing.T) {
 						generator["type"] = "minecraft:nonexistent_generator"
 					case "flat-without-layers":
 						delete(generator["settings"].(map[string]any), "layers")
+					case "flat-string-layers":
+						generator["settings"].(map[string]any)["layers"] = nbt.List{Elem: nbt.TagString, Items: []any{"badlayer"}}
+					default:
+						layers := generator["settings"].(map[string]any)["layers"].(nbt.List)
+						layer := layers.Items[0].(map[string]any)
+						switch damage {
+						case "flat-negative-height":
+							layer["height"] = int32(-1)
+						case "flat-missing-height":
+							delete(layer, "height")
+						case "flat-excess-total-height":
+							layer["height"] = int32(4062)
+						case "flat-missing-block":
+							delete(layer, "block")
+						case "flat-unknown-block":
+							layer["block"] = "minecraft:no_such_block"
+						default:
+							t.Fatalf("unknown fixture damage %q", damage)
+						}
 					}
-					var compressed bytes.Buffer
-					writer := gzip.NewWriter(&compressed)
-					if err := nbt.WriteNamed(writer, "", root); err != nil {
-						t.Fatal(err)
-					}
-					if err := writer.Close(); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.WriteFile(path, compressed.Bytes(), 0644); err != nil {
-						t.Fatal(err)
-					}
+					writeWorldGenerationOptions(t, path, root)
 				}
 				before := generatorStartupWorldFiles(t, worldDir)
 				if damage == "backup-with-missing-settings" {

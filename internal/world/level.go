@@ -510,7 +510,7 @@ func decodeLevel(dir string, data map[string]any, requireGenerator bool) (LevelD
 		}
 	}
 	generationPath := filepath.Join(dataDir, "world_gen_settings.dat")
-	if err := readLevelGenerator(generationPath, &out); err != nil && requireGenerator {
+	if err := readLevelGenerator(generationPath, &out, requireGenerator); err != nil && requireGenerator {
 		return out, fmt.Errorf("Overworld settings missing in %s: %w", generationPath, err)
 	}
 	if root, err := readGzipNBT(filepath.Join(dataDir, "game_rules.dat")); err == nil {
@@ -521,7 +521,7 @@ func decodeLevel(dir string, data map[string]any, requireGenerator bool) (LevelD
 	return out, nil
 }
 
-func readLevelGenerator(path string, out *LevelData) error {
+func readLevelGenerator(path string, out *LevelData, requireGenerator bool) error {
 	root, err := readGzipNBT(path)
 	if err != nil {
 		return err
@@ -557,11 +557,7 @@ func readLevelGenerator(path string, out *LevelData) error {
 		}
 	case "minecraft:flat", "flat", ":flat":
 		out.Generator = "flat"
-		out.Flat, out.FlatOptions = readFlatGeneratorSettings(generator["settings"])
-		settings, _ := generator["settings"].(map[string]any)
-		if _, ok := settings["layers"].(nbt.List); !ok {
-			generatorErr = errors.New("missing or invalid flat generator layers")
-		}
+		out.Flat, out.FlatOptions, generatorErr = readFlatGeneratorSettings(generator["settings"], requireGenerator)
 	case "minecraft:debug", "debug", ":debug":
 		// The native codec recognizes this generator.
 	case "":
@@ -682,10 +678,10 @@ func flatGeneratorSettings(preset *FlatPreset, options *FlatGeneratorOptions) ma
 	return settings
 }
 
-func readFlatGeneratorSettings(value any) (*FlatPreset, *FlatGeneratorOptions) {
+func readFlatGeneratorSettings(value any, requireLayers bool) (*FlatPreset, *FlatGeneratorOptions, error) {
 	m, ok := value.(map[string]any)
 	if !ok {
-		return nil, nil
+		return nil, nil, errors.New("missing flat generator settings")
 	}
 	features, _ := m["features"].(int8)
 	lakes, _ := m["lakes"].(int8)
@@ -694,20 +690,64 @@ func readFlatGeneratorSettings(value any) (*FlatPreset, *FlatGeneratorOptions) {
 	}
 	p := &FlatPreset{}
 	p.Biome, _ = m["biome"].(string)
-	if l, ok := m["layers"].(nbt.List); ok {
-		for _, it := range l.Items {
-			if lm, ok := it.(map[string]any); ok {
-				b, _ := lm["block"].(string)
-				h, _ := lm["height"].(int32)
-				p.Layers = append(p.Layers, FlatLayer{b, int(h)})
-			}
-		}
+	layers, err := readFlatLayers(m["layers"], requireLayers)
+	if err != nil {
+		return nil, nil, err
 	}
+	p.Layers = layers
 	if p.Biome == "minecraft:the_void" && len(p.Layers) == 3 && p.Layers[0] == (FlatLayer{"minecraft:bedrock", 1}) &&
 		p.Layers[1] == (FlatLayer{"minecraft:dirt", 2}) && p.Layers[2] == (FlatLayer{"minecraft:grass_block", 1}) {
-		return nil, options // the comparison preset
+		return nil, options, nil // the comparison preset
 	}
-	return p, options
+	return p, options, nil
+}
+
+func readFlatLayers(value any, required bool) ([]FlatLayer, error) {
+	var items []any
+	var listOK bool
+	switch value := value.(type) {
+	case nbt.List:
+		items, listOK = value.Items, true
+	case []byte:
+		listOK = len(value) == 0
+	case []int32:
+		listOK = len(value) == 0
+	case []int64:
+		listOK = len(value) == 0
+	}
+	if required && !listOK {
+		return nil, errors.New("missing or invalid flat generator layers")
+	}
+	const maxHeight = 4064 // The native dimension height limit covers all flat layers together.
+	var layers []FlatLayer
+	var totalHeight int32
+	for i, item := range items {
+		layer, ok := item.(map[string]any)
+		if !ok {
+			if required {
+				return nil, fmt.Errorf("flat generator layer %d is not a compound", i)
+			}
+			continue
+		}
+		block, _ := layer["block"].(string)
+		height, numeric := nbtCodecInt(layer["height"])
+		if required {
+			if !numeric || height < 0 || height > maxHeight-totalHeight {
+				return nil, fmt.Errorf("invalid flat generator layer %d height", i)
+			}
+			totalHeight += height
+			namespace, name, qualified := strings.Cut(block, ":")
+			if !qualified {
+				name, namespace = namespace, ""
+			}
+			if _, known := BlockState(name); !known || (namespace != "" && namespace != "minecraft") {
+				return nil, fmt.Errorf("invalid flat generator layer %d block %q", i, block)
+			}
+			block = "minecraft:" + name
+		}
+		layers = append(layers, FlatLayer{block, int(height)})
+	}
+	return layers, nil
 }
 
 // FlatGen returns a generator for a flat preset whose bottom layer sits

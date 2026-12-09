@@ -63,11 +63,11 @@ func TestSavedTickCodecNumberIntValue(t *testing.T) {
 		{float32(-1.75), -1}, {float64(1000.75), 1000},
 		{math.NaN(), 0}, {math.Inf(1), math.MaxInt32}, {math.Inf(-1), math.MinInt32},
 	} {
-		if got, ok := savedTickInt(tc.value); !ok || got != tc.want {
+		if got, ok := nbtCodecInt(tc.value); !ok || got != tc.want {
 			t.Errorf("%v (%T): got %d,%v want %d", tc.value, tc.value, got, ok, tc.want)
 		}
 	}
-	if _, ok := savedTickInt("1000"); ok {
+	if _, ok := nbtCodecInt("1000"); ok {
 		t.Fatal("numeric string accepted")
 	}
 }

@@ -64,7 +64,7 @@ func decodeSavedTickList(value any, cx, cz int, fluid bool) []SavedTick {
 		valid := true
 		for i, key := range [...]string{"x", "y", "z", "t", "p"} {
 			var found bool
-			numbers[i], found = savedTickInt(row[key])
+			numbers[i], found = nbtCodecInt(row[key])
 			valid = valid && found
 		}
 		if !valid || int(numbers[0])>>4 != cx || int(numbers[2])>>4 != cz {
@@ -83,7 +83,7 @@ func decodeSavedTickList(value any, cx, cz int, fluid bool) []SavedTick {
 
 // NBT codec integers accept Number.intValue: integral tags narrow, while
 // floating tags truncate toward zero and saturate (NaN becomes zero).
-func savedTickInt(value any) (int32, bool) {
+func nbtCodecInt(value any) (int32, bool) {
 	switch value := value.(type) {
 	case int8:
 		return int32(value), true
@@ -94,15 +94,15 @@ func savedTickInt(value any) (int32, bool) {
 	case int64:
 		return int32(value), true
 	case float32:
-		return savedTickFloatInt(float64(value)), true
+		return nbtFloatInt(float64(value)), true
 	case float64:
-		return savedTickFloatInt(value), true
+		return nbtFloatInt(value), true
 	default:
 		return 0, false
 	}
 }
 
-func savedTickFloatInt(value float64) int32 {
+func nbtFloatInt(value float64) int32 {
 	if math.IsNaN(value) {
 		return 0
 	}

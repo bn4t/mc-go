@@ -66,8 +66,9 @@ Startup promotes a readable backup when the primary is missing or fails to
 decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
 A dedicated startup of a current-version save requires readable generator
 metadata with a recognized Overworld generator type and a layer list for a
-flat generator. The check follows `level.dat` recovery and precedes opening
-the server listeners.
+flat generator. Flat layers specify registered blocks and nonnegative heights
+whose sum fits the native height limit of 4064. An empty layer list is valid.
+The check follows `level.dat` recovery and precedes opening the server listeners.
 Before loading chunks, startup applies the existing world's saved generator,
 flat layers and biome, seed, and structure-generation setting. A valid saved
 generator record defaults an omitted `generate_structures` field to true.
