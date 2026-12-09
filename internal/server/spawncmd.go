@@ -16,20 +16,24 @@ func (s *Server) registerSpawnCommands() {
 	})
 }
 
-// parseBlockPos parses three block-position args (ints or ~relative)
+func (s *Server) parseBlockPos(sender *Session, args []string, tokBase int) ([3]int, *reply) {
+	var base [3]int
+	if sender != nil {
+		x, y, z, _, _, _ := sender.Pos()
+		base = [3]int{floor(x), floor(y), floor(z)}
+	}
+	return parseBlockPosFrom(args, tokBase, base)
+}
+
+// parseBlockPosFrom parses three block-position args (ints or ~relative)
 // starting at args[0] of the sub-list, where tokBase is the input token
 // index of args[0]. A partial position fails pos3d.incomplete at the
 // first position token; a bad int fails parsing.int.expected (bad
 // literal) or parsing.int.invalid (overflows int32) at its token.
-func (s *Server) parseBlockPos(sender *Session, args []string, tokBase int) ([3]int, *reply) {
+func parseBlockPosFrom(args []string, tokBase int, base [3]int) ([3]int, *reply) {
 	if len(args) < 3 {
 		r := errToken("argument.pos3d.incomplete", tokBase)
 		return [3]int{}, &r
-	}
-	var base [3]float64
-	if sender != nil {
-		x, y, z, _, _, _ := sender.Pos()
-		base = [3]float64{math.Floor(x), math.Floor(y), math.Floor(z)}
 	}
 	var pos [3]int
 	for i := 0; i < 3; i++ {
@@ -56,7 +60,7 @@ func (s *Server) parseBlockPos(sender *Session, args []string, tokBase int) ([3]
 			n = int(num)
 		}
 		if rel {
-			n += int(base[i])
+			n += base[i]
 		}
 		pos[i] = n
 	}
@@ -205,34 +209,36 @@ func (s *Server) spawnTargets(player string, args []string) ([]*Session, *reply)
 // runSetWorldSpawn implements /setworldspawn [pos] [yaw pitch]: moves
 // the world spawn and fans Set Default Spawn Position out.
 func (s *Server) runSetWorldSpawn(player string, args []string) reply {
-	sender := s.findSessionByName(player)
-	var pos [3]int
-	var yaw, pitch float32
-	switch {
-	case len(args) == 0:
-		if sender != nil {
-			x, y, z, _, _, _ := sender.Pos()
-			pos = [3]int{int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))}
-		}
-	case len(args) >= 3:
-		var pr *reply
-		pos, pr = s.parseBlockPosCommand(player, sender, args, 1)
-		if pr != nil {
-			return *pr
-		}
-		if len(args) > 3 {
-			var rr *reply
-			yaw, pitch, rr = s.parseRotation(sender, args[3:], 4)
-			if rr != nil {
-				return *rr
-			}
-		}
-	default:
+	if len(args) > 0 && len(args) < 3 {
 		return errToken("argument.pos3d.incomplete", 1)
 	}
+	source := s.commandSourceSnapshot(player)
+	pos := [3]int{floor(source.pos[0]), floor(source.pos[1]), floor(source.pos[2])}
+	var yaw, pitch float32
+	if len(args) > 0 {
+		if localPos, bad, local := s.commandLocalBlockPos(player, args, 1); local {
+			if bad != nil {
+				return *bad
+			}
+			pos = [3]int{localPos.X, localPos.Y, localPos.Z}
+		} else {
+			var bad *reply
+			pos, bad = parseBlockPosFrom(args, 1, pos)
+			if bad != nil {
+				return *bad
+			}
+		}
+		if len(args) > 3 {
+			var bad *reply
+			yaw, pitch, bad = parseRotationFrom(args[3:], 4, source.rotation[0], source.rotation[1])
+			if bad != nil {
+				return *bad
+			}
+		}
+	}
 	dimName := dimOverworld
-	if d := s.dimOf(player); d != nil {
-		dimName = d.name
+	if source.dim != nil {
+		dimName = source.dim.name
 	}
 	// Vanilla broadcasts when any field of the spawn record changes.
 	if s.setWorldSpawnSettings(dimName, pos, yaw, pitch) {
@@ -247,5 +253,7 @@ func (s *Server) runSetWorldSpawn(player string, args []string) reply {
 		})
 		s.refreshDefaultSpawnOwned()
 	}
-	return spawnReply("commands.setworldspawn.success", pos, yaw, pitch, dimName)
+	r := spawnReply("commands.setworldspawn.success", pos, yaw, pitch, dimName)
+	r.result, r.hasResult = 1, true
+	return r
 }
