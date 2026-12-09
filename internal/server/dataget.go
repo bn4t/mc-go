@@ -48,23 +48,30 @@ func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale
 	}
 }
 
-// A query needs at most two matches. When none survive, deepest identifies
-// the first step where the entire selection became empty.
 func findDataQueryValue(root any, steps []nbtPathStep) (target any, count, deepest int) {
+	deepest = visitDataPath(root, steps, func(value any) bool {
+		target = value
+		count++
+		return count < 2
+	})
+	return target, count, deepest
+}
+
+// visitDataPath yields matches in selection order. When none survive,
+// deepest identifies the step where the entire selection became empty.
+func visitDataPath(root any, steps []nbtPathStep, yield func(any) bool) (deepest int) {
 	var walk func(any, int) bool
 	walk = func(value any, depth int) bool {
 		deepest = max(deepest, depth)
 		if depth == len(steps) {
-			target = value
-			count++
-			return count < 2
+			return yield(value)
 		}
 		return steps[depth].visit(value, func(child any) bool {
 			return walk(child, depth+1)
 		})
 	}
 	walk(root, 0)
-	return target, count, deepest
+	return deepest
 }
 
 func (scale *dataQueryScale) reply(target any, key string, location ...any) reply {

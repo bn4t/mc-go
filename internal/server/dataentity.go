@@ -131,14 +131,14 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			rest = rest[1:]
 			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, sourceToken)
+		sources, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}
 		// Materializing path parents must stay in the save snapshot until
 		// the command applies it. Some entity extras hold nested live tags.
 		save.m = nbtDeepCopy(save.m).(map[string]any)
-		count, bad := modifyDataPath(save.m, args[3], steps, op, insertIdx, val)
+		count, bad := modifyDataPath(save.m, args[3], steps, op, insertIdx, sources)
 		if bad != nil {
 			return *bad
 		}
@@ -151,7 +151,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 // modifySource parses a data modify source: `value <snbt>`, or
 // `from`/`string` <entity sel|block x y z|storage id> [path]. String
 // sources accept primitive tags and optional start and end indices.
-func (s *Server) modifySource(player string, args []string, tokBase int) (any, *reply) {
+func (s *Server) modifySource(player string, args []string, tokBase int) ([]any, *reply) {
 	if len(args) < 2 {
 		r := componentReply(commandError("command.unknown.command"))
 		return nil, &r
@@ -164,7 +164,7 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 			r := componentReply(commandError("command.unknown.command"))
 			return nil, &r
 		}
-		return snbtToValue(tg), nil
+		return []any{snbtToValue(tg)}, nil
 	case "from", "string":
 		wantStr := args[0] == "string"
 		pathIndex := 3
@@ -190,46 +190,62 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 				r := componentReply(commandError("command.unknown.command"))
 				return nil, &r
 			}
-			// Copied: `from`/`string` sources carry a snapshot — a `set`
-			// must not alias the live compound it was read out of.
-			val = nbtDeepCopy(s.storageCompound(args[2]))
+			val = s.storageCompound(args[2])
 		default:
 			r := componentReply(commandError("command.unknown.command"))
 			return nil, &r
 		}
+		var values []any
+		var bounds []string
 		if len(args) > pathIndex {
 			path := args[pathIndex]
-			steps, ok := parseNBTPath(path)
+			steps, ok := readNBTPath(path, true)
 			if !ok {
 				return nil, errp(componentReply(commandError("command.unknown.command")))
 			}
-			val, ok = nbtGet(val, steps)
-			if !ok {
-				return nil, errp(componentReply(commandError("arguments.nbtpath.nothing_found", path)))
+			deepest := visitDataPath(val, steps, func(match any) bool {
+				values = append(values, match)
+				return true
+			})
+			if len(values) == 0 {
+				return nil, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:steps[deepest].end]))
 			}
+			bounds = args[pathIndex+1:]
+		} else {
+			values = []any{val}
 		}
-		if wantStr {
-			// DataCommands.getAsText: a StringTag yields its value, a
-			// PrimitiveTag its SNBT form ("9b", "3.0f"), anything else
-			// throws expected_value.
-			var value string
-			switch source := val.(type) {
-			case string:
-				value = source
-			case int8, int16, int32, int64, float32, float64:
-				value = snbtCompact(source)
-			default:
-				return nil, errp(dataQueryFailure("commands.data.modify.expected_value", snbtCompact(val)))
+		for i, value := range values {
+			if !wantStr {
+				// Snapshot each selected value before the target can change.
+				values[i] = nbtDeepCopy(value)
+				continue
 			}
-			if len(args) > pathIndex+1 {
-				return dataSubstring(value, args[pathIndex+1:], tokBase+pathIndex+1)
+			converted, bad := dataSourceString(value, bounds, tokBase+pathIndex+1)
+			if bad != nil {
+				return nil, bad
 			}
-			return value, nil
+			values[i] = converted
 		}
-		return val, nil
+		return values, nil
 	}
 	r := componentReply(commandError("command.unknown.command"))
 	return nil, &r
+}
+
+func dataSourceString(value any, bounds []string, tokBase int) (string, *reply) {
+	var text string
+	switch source := value.(type) {
+	case string:
+		text = source
+	case int8, int16, int32, int64, float32, float64:
+		text = snbtCompact(source)
+	default:
+		return "", errp(dataQueryFailure("commands.data.modify.expected_value", snbtCompact(value)))
+	}
+	if len(bounds) == 0 {
+		return text, nil
+	}
+	return dataSubstring(text, bounds, tokBase)
 }
 
 func dataSubstring(value string, args []string, tokBase int) (string, *reply) {
@@ -278,7 +294,7 @@ func writeSNBTCompact(sb *strings.Builder, v any) {
 			if i > 0 {
 				sb.WriteByte(',')
 			}
-			writeSNBTCompact(sb, it)
+			writeSNBTCompact(sb, nbtListItem(it))
 		}
 		sb.WriteByte(']')
 	case []byte:
@@ -2206,7 +2222,7 @@ func nbtVec2f(v any) ([2]float32, bool) {
 	}
 	var out [2]float32
 	for i := range out {
-		f, ok := l.Items[i].(float32)
+		f, ok := nbtFloat(nbtListItem(l.Items[i]))
 		if !ok {
 			return [2]float32{}, false
 		}

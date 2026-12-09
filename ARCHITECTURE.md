@@ -68,6 +68,12 @@ resolving the target path. The error renders the offending tag in compact SNBT.
 String sources accept optional UTF-16 offsets, including negative offsets from
 the end. NBT preserves an isolated surrogate from a split, and RCON sends '?'.
 String query results count UTF-16 units, including isolated units.
+Modify sources can select several NBT values in path order. Set uses the
+last value, insertions use the compatible values in order, and merge combines
+the source compounds before applying the result to the target. String sources
+convert and slice every selected value before editing the target.
+Mixed lists expose their logical values in paths and retain the compound
+wrappers needed to serialize those values in NBT.
 Modify creates missing named parents before resolving the final target.
 Existing command storage exposes those parents even when a later indexed
 step fails. Block and entity edits apply their save snapshots only on

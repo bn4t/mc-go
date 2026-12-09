@@ -91,12 +91,12 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			rest = rest[1:]
 			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, sourceToken)
+		sources, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}
 		m := s.storageRead(id)
-		count, bad := modifyDataPath(m, args[3], steps, op, insertIdx, val)
+		count, bad := modifyDataPath(m, args[3], steps, op, insertIdx, sources)
 		if bad != nil {
 			return *bad
 		}

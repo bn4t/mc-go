@@ -133,12 +133,12 @@ func (s *Server) runData(player string, args []string) reply {
 			rest = rest[1:]
 			sourceToken++
 		}
-		val, serr := s.modifySource(player, rest, sourceToken)
+		sources, serr := s.modifySource(player, rest, sourceToken)
 		if serr != nil {
 			return *serr
 		}
 		be = nbtDeepCopy(be).(map[string]any)
-		count, bad := modifyDataPath(be, args[5], steps, op, insertIdx, val)
+		count, bad := modifyDataPath(be, args[5], steps, op, insertIdx, sources)
 		if bad != nil {
 			return *bad
 		}
@@ -342,7 +342,7 @@ func nbtGet(root any, steps []nbtPathStep) (any, bool) {
 			if st.index < 0 || st.index >= len(items) {
 				return nil, false
 			}
-			cur = items[st.index]
+			cur = nbtListItem(items[st.index])
 			continue
 		}
 		m, ok := cur.(map[string]any)
@@ -457,20 +457,32 @@ func nbtSet(root map[string]any, steps []nbtPathStep, val any) bool {
 	return true
 }
 
-func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, value any) (int, *reply) {
+func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, sources []any) (int, *reply) {
 	insertion := false
 	switch op {
 	case "set":
 	case "append", "prepend", "insert":
 		insertion = true
 	case "merge":
-		if _, ok := value.(map[string]any); !ok {
-			return 0, errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(value)))
+		// Fold the source snapshots before resolving or changing the target.
+		// The target sees only the final overlay.
+		var merged map[string]any
+		for _, source := range sources {
+			tag, ok := source.(map[string]any)
+			if !ok {
+				return 0, errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(source)))
+			}
+			if merged == nil {
+				merged = tag
+			} else {
+				nbtMergeInto(merged, tag)
+			}
 		}
+		sources = []any{merged}
 	default:
 		return 0, errp(dataWriteUnchanged())
 	}
-	if end := prepareDataModifyPath(root, steps, op, value); end != 0 {
+	if end := prepareDataModifyPath(root, steps, op, sources[0]); end != 0 {
 		return 0, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
 	}
 	if op == "merge" {
@@ -482,15 +494,15 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 	}
 	if insertion {
 		var bad *reply
-		idx, bad = dataListInsertionIndex(root, steps, op, idx)
+		idx, bad = dataListInsertionIndex(root, steps, op, idx, sources)
 		if bad != nil {
 			return 0, bad
 		}
 	}
 	count := 0
 	if len(steps) > 0 && steps[len(steps)-1].allIndices {
-		count = nbtSetAll(root, steps[:len(steps)-1], value)
-	} else if nbtModify(root, steps, op, idx, value) {
+		count = nbtSetAll(root, steps[:len(steps)-1], sources[len(sources)-1])
+	} else if nbtModify(root, steps, op, idx, sources) {
 		count = 1
 	}
 	if count == 0 {
@@ -499,13 +511,20 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 	return count, nil
 }
 
-func dataListInsertionIndex(root map[string]any, steps []nbtPathStep, op string, index int) (int, *reply) {
+func dataListInsertionIndex(root map[string]any, steps []nbtPathStep, op string, index int, sources []any) (int, *reply) {
 	target, found := nbtGet(root, steps)
 	if !found {
 		return 0, errp(dataWriteUnchanged())
 	}
 	switch target.(type) {
-	case nbt.List, []any, []byte, []int32, []int64:
+	case nbt.List, []any:
+	case []byte, []int32, []int64:
+		if !slices.ContainsFunc(sources, func(source any) bool {
+			_, ok := nbtArrayNumber(source, false)
+			return ok
+		}) {
+			return 0, errp(dataWriteUnchanged())
+		}
 	default:
 		return 0, errp(dataQueryFailure("commands.data.modify.expected_list", snbtCompact(target)))
 	}
@@ -679,11 +698,11 @@ func nbtRelativeIndex(index, length int) int {
 	return index
 }
 
-// nbtModify runs one `data modify` op — set, merge, append, prepend,
-// insert — writing val into the path target. List results are written
-// back into the parent compound. Insertion indices are already resolved.
-func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val any) bool {
+// nbtModify writes resolved sources into the target. A merge receives a
+// single combined source. Insertion indices are already resolved.
+func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, sources []any) bool {
 	if op == "set" {
+		val := sources[len(sources)-1]
 		if existing, ok := nbtGet(root, steps); ok && equalDataTags(existing, val) {
 			return false
 		}
@@ -693,7 +712,7 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 		switch op {
 		case "merge":
 			dm, ok1 := target.(map[string]any)
-			sm, ok2 := val.(map[string]any)
+			sm, ok2 := sources[0].(map[string]any)
 			if !ok1 || !ok2 {
 				return nil, false
 			}
@@ -701,19 +720,16 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 		case "append", "prepend", "insert":
 			switch l := target.(type) {
 			case nbt.List:
-				if len(l.Items) == 0 {
-					l.Elem = snbtListTagOf(val)
-				}
-				l.Items = slices.Insert(l.Items, idx, val)
-				return l, true
+				items := slices.Insert(nbtListItems(l), idx, sources...)
+				return snbtListValue(items), true
 			case []any:
-				return slices.Insert(l, idx, val), true
+				return slices.Insert(l, idx, sources...), true
 			case []byte:
-				return insertNumericNBT(l, idx, val)
+				return insertNumericNBT(l, idx, sources)
 			case []int32:
-				return insertNumericNBT(l, idx, val)
+				return insertNumericNBT(l, idx, sources)
 			case []int64:
-				return insertNumericNBT(l, idx, val)
+				return insertNumericNBT(l, idx, sources)
 			default:
 				return nil, false
 			}
@@ -723,12 +739,17 @@ func nbtModify(root map[string]any, steps []nbtPathStep, op string, idx int, val
 	return ok
 }
 
-func insertNumericNBT[T byte | int32 | int64](list []T, index int, value any) ([]T, bool) {
-	number, ok := numericNBTElement[T](value)
-	if !ok {
+func insertNumericNBT[T byte | int32 | int64](list []T, index int, values []any) ([]T, bool) {
+	numbers := make([]T, 0, len(values))
+	for _, value := range values {
+		if number, ok := numericNBTElement[T](value); ok {
+			numbers = append(numbers, number)
+		}
+	}
+	if len(numbers) == 0 {
 		return list, false
 	}
-	return slices.Insert(list, index, number), true
+	return slices.Insert(list, index, numbers...), true
 }
 
 func setNumericNBT[T byte | int32 | int64](list []T, index int, value any) bool {
@@ -914,35 +935,57 @@ func snbtToValue(t *snbtTag) any {
 			return out
 		}
 		items := make([]any, 0, len(t.items))
-		var elem byte
-		mixed := false
 		for _, it := range t.items {
-			v := snbtToValue(it)
-			kind := snbtListTagOf(v)
-			if elem == 0 {
-				elem = kind
-			} else if elem != kind {
-				mixed = true
-			}
-			items = append(items, v)
+			items = append(items, snbtToValue(it))
 		}
-		if mixed {
-			// Mixed SNBT lists use compound elements on the NBT wire. Actual
-			// compounds remain intact; each other value gets an empty-key wrapper.
-			elem = nbt.TagCompound
-			for i, item := range items {
-				if _, ok := item.(map[string]any); !ok {
-					items[i] = map[string]any{"": item}
-				}
-			}
-		}
-		return nbt.List{Elem: elem, Items: items}
+		return snbtListValue(items)
 	case snbtString:
 		return t.str
 	case snbtNumber:
 		return snbtNumValue(t.num)
 	}
 	return nil
+}
+
+// Mixed lists store noncompound elements inside empty-key wrappers.
+func snbtListValue(items []any) nbt.List {
+	if len(items) == 0 {
+		return nbt.List{Items: items}
+	}
+	elem := snbtListTagOf(items[0])
+	for _, item := range items[1:] {
+		if snbtListTagOf(item) != elem {
+			for i, item := range items {
+				if _, ok := item.(map[string]any); !ok {
+					items[i] = map[string]any{"": item}
+				}
+			}
+			elem = nbt.TagCompound
+			break
+		}
+	}
+	return nbt.List{Elem: elem, Items: items}
+}
+
+func nbtListItems(list nbt.List) []any {
+	if list.Elem != nbt.TagCompound {
+		return list.Items
+	}
+	items := make([]any, len(list.Items))
+	for i, item := range list.Items {
+		items[i] = nbtListItem(item)
+	}
+	return items
+}
+
+// nbtListItem decodes the empty-key wrapper of a logical list element.
+func nbtListItem(item any) any {
+	if wrapper, ok := item.(map[string]any); ok && len(wrapper) == 1 {
+		if wrapped, ok := wrapper[""]; ok {
+			return wrapped
+		}
+	}
+	return item
 }
 
 // snbtNumValue parses a canonical SNBT number — "3b", "5", "1.5d",
@@ -1031,6 +1074,7 @@ func nbtPrettyElems(v any) []component {
 	case nbt.List:
 		out := []component{{emptyKey: "["}}
 		for i, it := range t.Items {
+			it = nbtListItem(it)
 			// String and compound elements carry the same {"": ""}
 			// preamble a compound's keys do; numbers and arrays don't.
 			switch it.(type) {

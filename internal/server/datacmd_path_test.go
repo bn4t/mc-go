@@ -13,7 +13,7 @@ func TestNBTPathEmptyRootMatcher(t *testing.T) {
 	if !ok || len(steps) != 0 {
 		t.Fatal("empty root matcher was not recognized")
 	}
-	if !nbtModify(root, steps, "merge", 0, map[string]any{"added": int32(2)}) || root["kept"] != int32(1) || root["added"] != int32(2) {
+	if !nbtModify(root, steps, "merge", 0, []any{map[string]any{"added": int32(2)}}) || root["kept"] != int32(1) || root["added"] != int32(2) {
 		t.Fatalf("root merge=%#v", root)
 	}
 	// Nonempty matchers remain outside this narrow parser addition.

@@ -9,9 +9,10 @@ func nbtSetAll(root map[string]any, parents []nbtPathStep, value any) int {
 	nbtWriteRec(root, parents, func(target any) (any, bool) {
 		switch list := target.(type) {
 		case nbt.List:
-			list.Items, count = replaceNBTListItems(list.Items, value)
+			var items []any
+			items, count = replaceNBTListItems(nbtListItems(list), value)
 			if count > 0 {
-				list.Elem = snbtListTagOf(value)
+				list = snbtListValue(items)
 			}
 			return list, true
 		case []any:

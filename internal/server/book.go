@@ -287,7 +287,7 @@ func (s *Server) resolveBookPage(sess *Session, text any, nbtDepth int) (any, bo
 	for _, field := range [...]string{"extra", "with"} {
 		if list, ok := node[field].(nbt.List); ok {
 			for i, item := range list.Items {
-				resolved, ok := s.resolveBookPage(sess, componentListItem(item), nbtDepth)
+				resolved, ok := s.resolveBookPage(sess, nbtListItem(item), nbtDepth)
 				if !ok {
 					return nil, false
 				}

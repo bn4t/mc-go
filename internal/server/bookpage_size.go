@@ -37,7 +37,7 @@ func bookPageJSONValue(value any) any {
 	case nbt.List:
 		items := make([]any, len(v.Items))
 		for i, item := range v.Items {
-			items[i] = bookPageJSONValue(componentListItem(item))
+			items[i] = bookPageJSONValue(nbtListItem(item))
 		}
 		return items
 	case map[string]any:

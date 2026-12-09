@@ -102,7 +102,7 @@ func componentShadowVector(value any) (int32, bool) {
 	}
 	var channels [4]uint32
 	for i, item := range items {
-		value, ok := nbtFloat(componentListItem(item))
+		value, ok := nbtFloat(nbtListItem(item))
 		if !ok {
 			return 0, false
 		}
@@ -164,7 +164,7 @@ func componentShadowFailure(value any) string {
 	var failures []string
 	numeric := 0
 	for _, item := range items {
-		if _, ok := nbtFloat(componentListItem(item)); ok {
+		if _, ok := nbtFloat(nbtListItem(item)); ok {
 			numeric++
 		} else {
 			failures = append(failures, "Not a number")
@@ -183,18 +183,6 @@ func componentShadowFailure(value any) string {
 	return message
 }
 
-// NBT represents a mixed list with empty-key wrappers for its non-compounds.
-// Component-list and numeric-list codecs consume the wrapped value, not the
-// wrapper compound. Other fields, such as item-hover custom data, keep it.
-func componentListItem(item any) any {
-	if wrapper, ok := item.(map[string]any); ok && len(wrapper) == 1 {
-		if wrapped, ok := wrapper[""]; ok {
-			return wrapped
-		}
-	}
-	return item
-}
-
 // normalizedComponentList preserves the component codec's homogeneous NBT
 // list, wrapping literals when another component is a compound.
 func normalizedComponentList(list nbt.List) (nbt.List, bool) {
@@ -204,7 +192,7 @@ func normalizedComponentList(list nbt.List) (nbt.List, bool) {
 	items := make([]any, 0, len(list.Items))
 	compound := false
 	for _, item := range list.Items {
-		item = normalizedComponentNBT(componentListItem(item))
+		item = normalizedComponentNBT(nbtListItem(item))
 		switch item.(type) {
 		case string:
 		case map[string]any:
@@ -244,7 +232,7 @@ func componentListMembersFailure(list nbt.List) (*componentFailure, bool) {
 	var result *componentFailure
 	hasValue := false
 	for _, child := range list.Items {
-		child = componentListItem(child)
+		child = nbtListItem(child)
 		failure := componentInvalid(child)
 		if failure == nil {
 			hasValue = true
@@ -406,7 +394,7 @@ func entityComponentPartialStyles(value any) any {
 			var numeric []any
 			if items, ok := componentShadowItems(shadow); ok {
 				for _, item := range items {
-					item = componentListItem(item)
+					item = nbtListItem(item)
 					if _, ok := nbtFloat(item); ok {
 						numeric = append(numeric, item)
 					}
@@ -619,7 +607,7 @@ func normalizedComponentNBT(value any) any {
 		if len(v.Items) == 0 {
 			return v
 		}
-		first := normalizedComponentNBT(componentListItem(v.Items[0]))
+		first := normalizedComponentNBT(nbtListItem(v.Items[0]))
 		if len(v.Items) == 1 {
 			return first
 		}
