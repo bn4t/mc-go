@@ -52,7 +52,7 @@ func (s *Server) compareCommandBlocks(ctx *executeContext, actor string, positio
 			for x := range width {
 				from := world.Pos{X: minX + x, Y: minY + y, Z: minZ + z}
 				source := read(from)
-				if masked && commandAir(source) {
+				if masked && world.IsAir(source) {
 					continue
 				}
 				to := world.Pos{X: dest.X + x, Y: dest.Y + y, Z: dest.Z + z}

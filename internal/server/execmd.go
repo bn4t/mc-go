@@ -1554,7 +1554,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 				if filter != nil && !filter(s, d, pos) {
 					continue
 				}
-				if keepOnly && !commandAir(old) {
+				if keepOnly && !world.IsAir(old) {
 					continue
 				}
 				// Mode.DESTROY's affector runs before the filter's
@@ -1620,7 +1620,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 // then the destroy game event posts. The placement write lands after
 // in the caller's loop.
 func (s *Server) fillDestroyCell(d *dimension, pos world.Pos, broken world.Block) bool {
-	if commandAir(broken) {
+	if world.IsAir(broken) {
 		return false
 	}
 	bname, _ := world.StateOwner(broken)
@@ -1661,11 +1661,6 @@ func (s *Server) fillDestroyCell(d *dimension, pos world.Pos, broken world.Block
 		s.emitGameEvent(d, "block_destroy", float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, nil, bname)
 	}
 	return remaining != broken
-}
-
-func commandAir(state world.Block) bool {
-	name, _ := world.StateOwner(state)
-	return name == "air" || name == "cave_air" || name == "void_air"
 }
 
 func minmax(a, b int) (int, int) {

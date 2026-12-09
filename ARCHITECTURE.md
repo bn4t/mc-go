@@ -139,6 +139,10 @@ including ones that could not be placed. Scheduled block ticks are copied from
 the full source box, including entries that translate above build height.
 Masked clones skip air, cave air and void air. Fills in keep mode can place
 blocks in each of those air states.
+Point reads report ordinary air when a section contains only air states.
+Section palettes retain cave air and void air for chunk encoding and native
+saves. Reads of those variants cache section occupancy and discard that
+result after a block mutation or a native load.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled

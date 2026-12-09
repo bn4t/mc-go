@@ -33,6 +33,8 @@ type World struct {
 	stopOnce sync.Once
 	wg       sync.WaitGroup
 	changes  blockChangeJournal
+	// Section occupancy for point queries of stored cave or void air.
+	airSections atomic.Pointer[sync.Map]
 	// changeHook, when set, sees every accepted block mutation's position.
 	changeHook atomic.Pointer[func(Pos)]
 	// blockEntities holds the block entity compounds the last load read
@@ -161,9 +163,13 @@ func (w *World) shardFor(x, z int) *shard {
 	return w.shards[h%uint32(len(w.shards))]
 }
 
-// GetBlock reads an override or the terrain generator.
+// GetBlock reads the visible state at a position.
 func (w *World) GetBlock(p Pos) Block {
-	return w.shardFor(p.X, p.Z).get(p)
+	block := w.shardFor(p.X, p.Z).get(p)
+	if (block == caveAirBlock || block == voidAirBlock) && !w.sectionHasNonAir(p) {
+		return Air
+	}
+	return block
 }
 
 // SetBlock stores an override on the owning shard before notifying hooks.
@@ -203,6 +209,10 @@ func (w *World) Spawn() (x, y, z float64) { return 0.5, -60, 0.5 }
 // hundred thousand blocks, so the difference is most of what the packet
 // costs to build.
 func (w *World) FillBox(min, max Pos, out []Block) {
+	w.fillBox(min, max, out, false)
+}
+
+func (w *World) fillBox(min, max Pos, out []Block, useStoppedOverrides bool) {
 	dx := max.X - min.X + 1
 	dy := max.Y - min.Y + 1
 	dz := max.Z - min.Z + 1
@@ -229,10 +239,14 @@ func (w *World) FillBox(min, max Pos, out []Block) {
 			}:
 				ch <- res{cols: cols, got: <-resp, source: s}
 			case <-s.done:
+				get := w.gen
+				if useStoppedOverrides {
+					get = s.get
+				}
 				got := make([]Block, len(cols)*dy)
 				for i, c := range cols {
 					for y := 0; y < dy; y++ {
-						got[i*dy+y] = w.gen(Pos{min.X + c.x, min.Y + y, min.Z + c.z})
+						got[i*dy+y] = get(Pos{min.X + c.x, min.Y + y, min.Z + c.z})
 					}
 				}
 				ch <- res{cols: cols, got: got}

@@ -836,6 +836,11 @@ func (w *World) LoadRegion(dir string, minY, height int) error {
 }
 
 func (w *World) loadRegion(dir string, minY, height int, resolveBiome func(string) string) error {
+	defer func() {
+		if sections := w.airSections.Load(); sections != nil {
+			sections.Clear()
+		}
+	}()
 	w.blockEntities = nil
 	w.savedChunkTicks = nil
 	w.savedFlatBiomes = nil

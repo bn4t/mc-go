@@ -206,7 +206,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	}
 	pos := world.Pos{X: x, Y: y, Z: z}
 	previous := d.w.GetBlock(pos)
-	if mode == "keep" && !commandAir(previous) {
+	if mode == "keep" && !world.IsAir(previous) {
 		r := componentReply(commandError("commands.setblock.failed"))
 		r.result, r.hasResult = 0, true
 		return r
@@ -219,7 +219,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		s.fillDestroyCell(d, pos, previous)
 	}
 	beforePlace := d.w.GetBlock(pos)
-	skipPlace := mode == "destroy" && commandAir(blk) && commandAir(beforePlace)
+	skipPlace := mode == "destroy" && world.IsAir(blk) && world.IsAir(beforePlace)
 	placementChanged := beforePlace != blk
 	if !skipPlace {
 		if mode == "strict" {

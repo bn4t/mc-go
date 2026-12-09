@@ -757,6 +757,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   ceilings, move behavior and block-entity readback.
   `TestDedicatedAirBlockEditParity` checks cave air and void air in masked
   clones and keep-mode fills.
+  `TestDedicatedSectionAirReadParity` checks point reads of stored air
+  variants across section occupancy changes and a native save restart.
   `TestDedicatedFillLimitParity` checks configurable fill limits and their
   ordering relative to endpoint admission and replacement filters.
   Execute-facing updates
@@ -32601,4 +32603,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 skipped cave air and void air in masked clones, including strict moves, and filled both states in keep mode. A solid marker in the same section kept the special air states visible to the position predicates. The tested mc-go commands previously recognized ordinary air only.
 - **Implemented** Both commands use the same air-state predicate as setblock keep and masked block comparisons.
 - **Pinned** `TestDedicatedAirBlockEditParity` checks the distinct source states, masked copy and move results, and terrain readback after a keep-mode fill.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve point reads in all-air sections (2026-12-09)
+
+- **Measured** Java 26.2 reported ordinary air for stored cave air and void air in an all-air section. Water or a solid block in the same section made the original states visible. A block in another section had no effect. Vanilla preserved both stored variants across a save and restart. Unchanged `1acb6f7b` exposed the variants even in an all-air section.
+- **Implemented** World point reads resolve stored air variants using section occupancy. The occupancy lookup is lazy and invalidates on block changes and native loads. Bulk reads carry the stored states into section palettes.
+- **Pinned** `TestDedicatedSectionAirReadParity` checks both variants, a neighboring section, water, and a cold restart. `TestSectionAirOccupancyRestoreAndStop` checks invalidation and point reads on a stopped world with overrides.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
