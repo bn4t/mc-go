@@ -68,7 +68,9 @@ that profile's primary and then its backup as needed, before resolving the
 Play destination. The recovery record is scoped to the joining connection.
 The read preserves both input files and archives damaged primary bytes.
 Statistics and advancements load from their companion files even when the
-player body starts with default state.
+player body starts with default state. Statistics loading validates the
+whole JSON document before importing counters. A valid document can retain
+recognized counters alongside unregistered types or unreadable entries.
 The dedicated admin loader initializes missing lists as JSON empty arrays and
 rewrites legacy `null` lists to that form. Pardoning the final IP ban writes
 the same empty array.

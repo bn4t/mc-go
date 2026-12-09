@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -47,12 +48,7 @@ func statFileName(k statKey) (cat, val string, ok bool) {
 func statFileKey(catName, valName string) (statKey, bool) {
 	catName = strings.TrimPrefix(catName, "minecraft:")
 	valName = strings.TrimPrefix(valName, "minecraft:")
-	var cat int32
-	for i, n := range statTypeNames {
-		if n == catName {
-			cat = int32(i)
-		}
-	}
+	cat := int32(slices.Index(statTypeNames[:], catName))
 	var id int32
 	var ok bool
 	switch cat {
@@ -194,64 +190,62 @@ func advancementsFileJSON(p playerPersist) []byte {
 	return []byte(b.String())
 }
 
-// readStatsFile parses a stats/<uuid>.json into persist Stats and
-// StatsOrder, keeping the file's own key sequence for StatsOrder.
+// readStatsFile validates the entire document before loading any counters.
+// Within a valid document, an unreadable category or counter is skipped.
+// Valid counters retain the file's order in StatsOrder.
 func readStatsFile(raw []byte, p *playerPersist) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	tok, err := dec.Token()
-	if err != nil || tok != json.Delim('{') {
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &root); err != nil {
 		return
 	}
-	for dec.More() {
-		keyTok, err := dec.Token()
-		if err != nil {
-			return
-		}
-		key, _ := keyTok.(string)
-		if key != "stats" {
-			var skip any
-			_ = dec.Decode(&skip)
-			continue
-		}
-		inner, err := dec.Token()
-		if err != nil || inner != json.Delim('{') {
-			return
-		}
-		for dec.More() {
-			catTok, err := dec.Token()
-			if err != nil {
-				return
+	categoryOrder, categories := orderedStatFields(root["stats"])
+	for _, catName := range categoryOrder {
+		statOrder, counters := orderedStatFields(categories[catName])
+		for _, statName := range statOrder {
+			var n *float64
+			if err := json.Unmarshal(counters[statName], &n); err != nil || n == nil {
+				continue
 			}
-			catName, _ := catTok.(string)
-			vals, err := dec.Token()
-			if err != nil || vals != json.Delim('{') {
-				return
+			k, ok := statFileKey(catName, statName)
+			if !ok {
+				continue
 			}
-			for dec.More() {
-				statTok, err := dec.Token()
-				if err != nil {
-					return
-				}
-				statName, _ := statTok.(string)
-				var n float64
-				if err := dec.Decode(&n); err != nil {
-					return
-				}
-				k, ok := statFileKey(catName, statName)
-				if !ok {
-					continue
-				}
-				pk := statPersistKey(k)
-				if p.Stats == nil {
-					p.Stats = map[string]int32{}
-				}
-				p.Stats[pk] = int32(n)
+			pk := statPersistKey(k)
+			if p.Stats == nil {
+				p.Stats = map[string]int32{}
+			}
+			if _, exists := p.Stats[pk]; !exists {
 				p.StatsOrder = append(p.StatsOrder, pk)
 			}
-			_, _ = dec.Token() // '}' for the category
+			p.Stats[pk] = int32(*n)
 		}
-		_, _ = dec.Token() // '}' for stats
 	}
+}
+
+// orderedStatFields keeps the first position and the last value of a JSON key.
+func orderedStatFields(raw json.RawMessage) ([]string, map[string]json.RawMessage) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return nil, nil
+	}
+	var order []string
+	fields := map[string]json.RawMessage{}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return nil, nil
+		}
+		key, _ := token.(string)
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, nil
+		}
+		if _, exists := fields[key]; !exists {
+			order = append(order, key)
+		}
+		fields[key] = value
+	}
+	return order, fields
 }
 
 // readAdvancementsFile parses an advancements/<uuid>.json. Criterion

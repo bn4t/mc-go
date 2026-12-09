@@ -695,6 +695,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   exact preceding player save and vanilla's readback from that backup.
   `TestPlayerDatBackupLoginParity` covers primary precedence, recovery at
   login, isolation of unrelated damaged files and companion statistics.
+  `TestNativePlayerStatsRecoveryParity` checks partial recovery inside a valid
+  statistics file and whole-file rejection for damaged JSON at cold login.
   Full ability and effect mechanics and exhaustive field
   coverage remain partial.
 
@@ -32300,3 +32302,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** RCON `/effect` uses the existing remote console command frame for the overworld origin and entity binding. The effect command uses entity lookup errors for empty explicit targets and requires a source entity for the implicit clear target.
 - **Pinned** `TestDedicatedRCONEffectParity` checks spawn-relative selection, named targets, implicit and explicit self targeting, missing targets, and multiple targets. It reads each targeted player's Update and Remove Mob Effect packets as well as the RCON replies.
 - The sources were official Java 26.2 RCON and Play observations and JDK inspection of `EffectCommands`, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — recover counters from valid native statistics documents (2026-12-09)
+
+- **Measured** Java 26.2 retained valid counters around unknown categories, unknown statistic IDs, malformed category values and unreadable counter values. It imported no counters from truncated JSON or a document followed by a second JSON value. Unchanged `fb3f52fd` interpreted an unknown category as `mined`, stopped importing at the first malformed entry, and kept counter prefixes from both invalid documents.
+- **Implemented** The native statistics loader validates the document before importing counters, resolves only registered statistic types, and skips damaged entries within a valid document. Repeated JSON keys retain their last value and keep a single position in the recorded counter order.
+- **Pinned** `TestNativePlayerStatsRecoveryParity` checks current-version fixtures at cold login and reads the counters back after a dedicated stop, including repeated keys from older saves. The test also checks that login leaves the starting companion bytes intact.
+- The sources were official Java 26.2 Award Statistics and filesystem observations and JDK inspection of the statistics parser, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
