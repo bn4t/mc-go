@@ -435,18 +435,30 @@ func writeNativePlayerFile(worldDir string, p playerPersist) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return writePlayerGzipNBT(filepath.Join(dir, DashUUID(u)+".dat"), playerDatCompound(p))
+	data, err := encodePlayerGzipNBT(playerDatCompound(p))
+	if err != nil {
+		return err
+	}
+	return world.WriteNativeWithBackup(filepath.Join(dir, DashUUID(u)+".dat"), data)
 }
 
 var savedDataGzipWriters = sync.Pool{
 	New: func() any { return gzip.NewWriter(io.Discard) },
 }
 
-// writePlayerGzipNBT writes native gzipped NBT, including player and SavedData files.
+// writePlayerGzipNBT writes native gzipped NBT.
 func writePlayerGzipNBT(path string, v any) error {
+	data, err := encodePlayerGzipNBT(v)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+func encodePlayerGzipNBT(v any) ([]byte, error) {
 	var raw bytes.Buffer
 	if err := nbt.WriteNamed(&raw, "", v); err != nil {
-		return err
+		return nil, err
 	}
 	var out bytes.Buffer
 	zw := savedDataGzipWriters.Get().(*gzip.Writer)
@@ -456,12 +468,12 @@ func writePlayerGzipNBT(path string, v any) error {
 		savedDataGzipWriters.Put(zw)
 	}()
 	if _, err := zw.Write(raw.Bytes()); err != nil {
-		return err
+		return nil, err
 	}
 	if err := zw.Close(); err != nil {
-		return err
+		return nil, err
 	}
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	return out.Bytes(), nil
 }
 
 // readPlayerGzipNBT reads a gzipped NBT file, accepting an

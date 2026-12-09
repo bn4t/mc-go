@@ -109,7 +109,7 @@ func TestLevelBackupFailurePreservesPrimary(t *testing.T) {
 	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, first) {
 		t.Fatalf("failed save changed the primary file, read error = %v", err)
 	}
-	if staged, err := filepath.Glob(filepath.Join(data.Dir, ".level-*.dat")); err != nil || len(staged) != 0 {
+	if staged, err := filepath.Glob(filepath.Join(data.Dir, ".native-*.tmp")); err != nil || len(staged) != 0 {
 		t.Fatalf("staged files after failed save = %v, glob error = %v", staged, err)
 	}
 	if err := os.Remove(backup); err != nil {

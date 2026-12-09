@@ -290,12 +290,24 @@ func TestNativeSaveDisconnectOrdersPlayerWriteAfterPublicSnapshot(t *testing.T) 
 		t.Fatal(err)
 	}
 	joinPrepTestWait(t, left, "native disconnect persistence")
+	uuid := DashUUID(offlineUUID("NativeDisconnect"))
+	backup, err := readPlayerGzipNBT(filepath.Join(s.WorldDir, "players", "data", uuid+".dat_old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, ok := backup.(map[string]any)
+	if !ok {
+		t.Fatalf("player backup root type = %T", backup)
+	}
+	if got := dataSaveInnerCount(playerFromDat(root).Inv[slotHotbarStart]); got != 1 {
+		t.Fatalf("backup item count = %d, want 1 from the earlier public save", got)
+	}
 	restarted := nativeSaveTestServer(t)
 	restarted.WorldDir = s.WorldDir
 	if err := restarted.LoadWorld(); err != nil {
 		t.Fatal(err)
 	}
-	p := restarted.savedPlayers[DashUUID(offlineUUID("NativeDisconnect"))]
+	p := restarted.savedPlayers[uuid]
 	if dataSaveInnerCount(p.Inv[slotHotbarStart]) != 7 {
 		t.Fatal("older native snapshot overwrote disconnected player state")
 	}

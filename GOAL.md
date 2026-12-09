@@ -691,7 +691,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   retain raw attributes/permanent modifiers, active-effect lifetimes and walking
   speed with real cross-server restart controls. Native cold saves also retain
   fractional rotation, health, absorption, XP progress, food saturation and
-  exhaustion in both directions. Full ability and effect mechanics and exhaustive field
+  exhaustion in both directions. `TestPlayerDatBackupSaveParity` checks the
+  exact preceding player save and vanilla's readback from that backup.
+  Full ability and effect mechanics and exhaustive field
   coverage remain partial.
 
 ### Server
@@ -32151,3 +32153,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Open the primary first and validate the backup before changing either file. Archive the damaged original under a unique name and promote the backup through a same-directory rename. Treat a directory with neither file as a new world. The read-only level metadata helper continues to inspect the primary.
 - **Pinned** `TestWorldLevelBackupStartupParity` passed all four cases on both servers. The test checks cold Play spawn, typed metadata, the exact selected bytes in mc-go, and preservation of the damaged file. A focused world unit also verifies that an unreadable backup with no primary cannot start a new world.
 - The sources were official Java 26.2 startup, wire and filesystem observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — retain the previous native player save (2026-12-09)
+
+- **Measured** Java 26.2 created no backup on a first player save and retained its exact bytes as `<uuid>.dat_old` after a second flush. After truncating the primary in a copied world, vanilla restored the earlier XP level at login, archived the damaged bytes and left both input files in place. The observed archive count varied from one to two. Unchanged `b70c9b6c` wrote both player files without a backup.
+- **Implemented** Use the world metadata replacement routine for native player files. Both regular saves and disconnect saves retain the previous bytes before publishing the new primary in the same directory.
+- **Pinned** `TestPlayerDatBackupSaveParity` verifies level-4 and level-11 saves, byte-for-byte rotation and vanilla's live readback on copies written by each server. `TestNativeSaveDisconnectOrdersPlayerWriteAfterPublicSnapshot` verifies that the backup retains the earlier public snapshot and the primary contains the later disconnect state. Cold player backup loading in mc-go remains open.
+- The sources were official Java 26.2 wire and filesystem observations and `PlayerDataStorage` inspection, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

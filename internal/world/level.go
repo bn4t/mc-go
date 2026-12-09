@@ -115,7 +115,11 @@ func WriteLevel(d LevelData) error {
 	// level.dat is gzipped NBT under an unnamed root with a single
 	// named child, "Data".
 	root := map[string]any{"Data": levelDatCompounds(d)}
-	if err := writeLevelDat(filepath.Join(d.Dir, "level.dat"), root); err != nil {
+	level, err := gzipNBT("", root)
+	if err != nil {
+		return err
+	}
+	if err := WriteNativeWithBackup(filepath.Join(d.Dir, "level.dat"), level); err != nil {
 		return err
 	}
 	dataDir := filepath.Join(d.Dir, "data", "minecraft")
@@ -342,49 +346,6 @@ func boolByte(b bool) int8 {
 	return 0
 }
 
-func writeLevelDat(path string, root map[string]any) error {
-	data, err := gzipNBT("", root)
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(path)
-	next, err := stageLevelFile(dir, ".level-*.dat", data)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(next)
-
-	// Keep the current primary in place through backup publication,
-	// so either replacement can fail without losing the active file.
-	previous, err := os.ReadFile(path)
-	if err == nil {
-		backup, err := stageLevelFile(dir, ".level-*.dat", previous)
-		if err != nil {
-			return err
-		}
-		defer os.Remove(backup)
-		if err := os.Rename(backup, path+"_old"); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return os.Rename(next, path)
-}
-
-func stageLevelFile(dir, pattern string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, pattern)
-	if err != nil {
-		return "", err
-	}
-	_, writeErr := f.Write(data)
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		_ = os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
-}
-
 // writeGzipNBT writes one gzipped NBT file, the form everything in a
 // world directory except the region files uses.
 func writeGzipNBT(path, name string, v any) error {
@@ -470,7 +431,7 @@ func restoreLevelDat(path, backup string) error {
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		pattern := filepath.Base(path) + "_corrupted_" + time.Now().Format("2006-01-02_15-04-05") + "-*"
-		archive, err = stageLevelFile(filepath.Dir(path), pattern, raw)
+		archive, err = stageNativeFile(filepath.Dir(path), pattern, raw)
 		if err != nil {
 			return err
 		}
