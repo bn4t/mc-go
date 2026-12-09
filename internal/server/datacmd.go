@@ -1,6 +1,9 @@
 package server
 
 import (
+	"maps"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,10 +50,7 @@ func (s *Server) runData(player string, args []string) reply {
 		nestedCompound{key: "", value: int32(y)},
 		nestedCompound{key: "", value: int32(z)},
 	}
-	modified := func() reply {
-		return opsEchoReply(translatable("commands.data.block.modified",
-			int32(x), int32(y), int32(z)))
-	}
+	modified := translatable("commands.data.block.modified", int32(x), int32(y), int32(z))
 	// applyBlockEntity writes the edited map back into the stores and
 	// marks the position's block entity dirty — the update packet rides
 	// the tick-end flush, after the reply chat like vanilla's
@@ -86,9 +86,11 @@ func (s *Server) runData(player string, args []string) reply {
 		if perr != nil || tg == nil || tg.kind != snbtCompound {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		nbtMergeInto(be, snbtToValue(tg))
+		if !nbtMergeInto(be, snbtToValue(tg)) {
+			return dataMergeUnchanged()
+		}
 		apply()
-		return modified()
+		return dataMergeSuccess(modified)
 
 	case "remove":
 		if len(args) < 6 {
@@ -102,7 +104,7 @@ func (s *Server) runData(player string, args []string) reply {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
 		apply()
-		return modified()
+		return opsEchoReply(modified)
 
 	case "modify":
 		// data modify block <pos> <path> <op> <source>: the ops are
@@ -136,7 +138,7 @@ func (s *Server) runData(player string, args []string) reply {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
 		apply()
-		return modified()
+		return opsEchoReply(modified)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }
@@ -591,23 +593,65 @@ func nbtWriteRec(cur any, steps []nbtPathStep, fn func(any) (any, bool)) (any, b
 	return m, true
 }
 
-// nbtMergeInto merges src's compound keys into dst — nested compounds
-// merge recursively, every other value replaces. Vanilla's
-// CompoundTag.merge.
-func nbtMergeInto(dst map[string]any, src any) {
+// nbtMergeInto merges src's compound keys into dst and reports a change.
+// Nested compounds merge recursively. Other tags replace the old value.
+func nbtMergeInto(dst map[string]any, src any) bool {
 	m, ok := src.(map[string]any)
 	if !ok {
-		return
+		return false
 	}
+	changed := false
 	for k, v := range m {
-		if dm, ok1 := dst[k].(map[string]any); ok1 {
+		previous := dst[k]
+		if dm, ok1 := previous.(map[string]any); ok1 {
 			if sm, ok2 := v.(map[string]any); ok2 {
-				nbtMergeInto(dm, sm)
+				if nbtMergeInto(dm, sm) {
+					changed = true
+				}
 				continue
 			}
 		}
-		dst[k] = v
+		if !equalDataTags(previous, v) {
+			dst[k] = v
+			changed = true
+		}
 	}
+	return changed
+}
+
+func equalDataTags(left, right any) bool {
+	switch left := left.(type) {
+	case nbt.List:
+		// The element encoding and nil backing slice do not distinguish
+		// an empty stored list from an empty SNBT list.
+		right, ok := right.(nbt.List)
+		return ok && slices.EqualFunc(left.Items, right.Items, equalDataTags)
+	case map[string]any:
+		right, ok := right.(map[string]any)
+		return ok && maps.EqualFunc(left, right, equalDataTags)
+	case []byte:
+		right, ok := right.([]byte)
+		return ok && slices.Equal(left, right)
+	case []int32:
+		right, ok := right.([]int32)
+		return ok && slices.Equal(left, right)
+	case []int64:
+		right, ok := right.([]int64)
+		return ok && slices.Equal(left, right)
+	}
+	return reflect.DeepEqual(left, right)
+}
+
+func dataMergeUnchanged() reply {
+	r := componentReply(commandError("commands.data.merge.failed"))
+	r.hasResult = true
+	return r
+}
+
+func dataMergeSuccess(message component) reply {
+	r := opsEchoReply(message)
+	r.result, r.hasResult = 1, true
+	return r
 }
 
 // snbtToValue converts a parsed SNBT tag to the value form the block

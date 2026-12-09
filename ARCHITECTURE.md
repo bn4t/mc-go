@@ -57,6 +57,9 @@ length respectively, and a query without a path returns one.
 Read paths accept compound filters, list wildcards and negative indices.
 A query requires exactly one final value. If a step leaves the selection
 empty, the error reports the path through that step.
+`/data merge` writes the target only when the recursive NBT merge changes
+its data. A change returns one. An unchanged merge reports the native error
+and returns zero to `execute store`.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.

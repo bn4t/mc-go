@@ -20,9 +20,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 	if !valid {
 		return errToken("argument.id.invalid", 3)
 	}
-	modified := func() reply {
-		return opsEchoReply(translatable("commands.data.storage.modified", id))
-	}
+	modified := translatable("commands.data.storage.modified", id)
 
 	switch args[0] {
 	case "get":
@@ -47,9 +45,11 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return componentReply(commandError("command.unknown.command"))
 		}
 		m := s.storageRead(id)
-		nbtMergeInto(m, snbtToValue(tg))
+		if !nbtMergeInto(m, snbtToValue(tg)) {
+			return dataMergeUnchanged()
+		}
 		s.storageSet(id, m)
-		return modified()
+		return dataMergeSuccess(modified)
 
 	case "remove":
 		if len(args) < 4 {
@@ -64,7 +64,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
 		s.storageSet(id, m)
-		return modified()
+		return opsEchoReply(modified)
 
 	case "modify":
 		// data modify storage <id> <path> <op> <source> — the same
@@ -99,7 +99,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return componentReply(commandError("commands.data.merge.failed"))
 		}
 		s.storageSet(id, m)
-		return modified()
+		return opsEchoReply(modified)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

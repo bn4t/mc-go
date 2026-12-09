@@ -81,6 +81,7 @@ func TestDataCommandParity(t *testing.T) {
 			"data get block 9 -59 10 nosuchkey",
 			"data get block 7 -59 10",
 			"data merge block 9 -59 10 {is_waxed:1b}",
+			"data merge block 9 -59 10 {is_waxed:1b}",
 			"data merge block 9 -59 10 {front_text:{color:\"red\"}}",
 			"data get block 9 -59 10 front_text",
 			"data remove block 9 -59 10 front_text.color",

@@ -88,9 +88,11 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		if perr != nil || tg == nil || tg.kind != snbtCompound {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		nbtMergeInto(save.m, snbtToValue(tg))
+		if !nbtMergeInto(save.m, snbtToValue(tg)) {
+			return dataMergeUnchanged()
+		}
 		s.applyDataEntity(tgt, save)
-		return opsEchoReply(translatable("commands.data.entity.modified", tgt.nameComp()))
+		return dataMergeSuccess(translatable("commands.data.entity.modified", tgt.nameComp()))
 
 	case "remove":
 		if len(args) < 4 {

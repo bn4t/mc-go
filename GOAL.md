@@ -863,6 +863,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       counts and scoreboard stores for the three `/data get` scopes.
       `TestDedicatedDataGetPathsParity` checks query filters, negative indices,
       empty path prefixes and multiple-result errors on RCON.
+      `TestDedicatedDataMergeParity` checks unchanged and changed NBT merges,
+      native position identity and command results on RCON.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32912,3 +32914,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Dimension transfers record the same entry position for commands and portals. Live NBT and native saves use the shared record, and a return uses the restored coordinates for the Nether travel criterion.
 - **Pinned** `TestNetherEntryNativeSaveParity` checks the live and typed file records, ordinary transitions, both cold save handoffs and the saved travel criterion on return.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — reject unchanged data merges (2026-12-09)
+
+- **Measured** Java 26.2 rejected an empty or unchanged merge for block entities, entities and command storage. Empty item lists, identical typed arrays and equal numeric values were unchanged. A tag type change counted as a write. Unchanged merges stored zero and changed merges stored one.
+- **Implemented** Recursive merges report whether typed data changed before the target is written. A no-change reply follows the native command result and skips the target update.
+- **Pinned** `TestDedicatedDataMergeParity` checks the three RCON scopes, empty lists, typed values, block identity and scoreboard stores. `TestDataCommandParity` compares the unchanged sign's Play feedback and update packets.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
