@@ -49,6 +49,8 @@ position and floor it after applying fractional relative offsets.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
+`execute if data` counts the values selected by an NBT path, including list
+wildcards and negative indices. Wildcards also traverse typed arrays.
 `/locate biome` uses that same registry and tag membership for searches from
 the effective command source. Tag results include the biome found.
 `/fillbiome` resolves its destination in the world biome registry and its

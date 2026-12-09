@@ -170,17 +170,22 @@ func (s *Server) runData(player string, args []string) reply {
 	return componentReply(commandError("command.unknown.command"))
 }
 
-// nbtPathStep is one leg of a data path: a compound key or a list index.
+// nbtPathStep is a compound key, a list index or a read-only list wildcard.
 type nbtPathStep struct {
-	key     string
-	index   int
-	isIndex bool
+	key        string
+	index      int
+	isIndex    bool
+	allIndices bool
 }
 
 // parseNBTPath reads a vanilla NBT path — `a.b`, `a[0]`, `a.b[0].c`,
 // quoted keys — into steps. The empty root matcher {} selects the whole
 // compound. Other compound matchers ({k:v}) and [] are not modeled.
 func parseNBTPath(s string) ([]nbtPathStep, bool) {
+	return readNBTPath(s, false)
+}
+
+func readNBTPath(s string, allowWildcard bool) ([]nbtPathStep, bool) {
 	if s == "{}" {
 		return nil, true
 	}
@@ -193,11 +198,16 @@ func parseNBTPath(s string) ([]nbtPathStep, bool) {
 			if j < 0 {
 				return nil, false
 			}
-			n, err := strconv.Atoi(s[i+1 : i+j])
-			if err != nil {
-				return nil, false
+			index := s[i+1 : i+j]
+			if index == "" && allowWildcard {
+				steps = append(steps, nbtPathStep{isIndex: true, allIndices: true})
+			} else {
+				n, err := strconv.Atoi(index)
+				if err != nil {
+					return nil, false
+				}
+				steps = append(steps, nbtPathStep{index: n, isIndex: true})
 			}
-			steps = append(steps, nbtPathStep{index: n, isIndex: true})
 			i += j + 1
 		case s[i] == '"':
 			j := strings.IndexByte(s[i+1:], '"')
@@ -278,6 +288,52 @@ func nbtGet(root any, steps []nbtPathStep) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+func nbtPathMatchCount(root any, steps []nbtPathStep) int {
+	if len(steps) == 0 {
+		return 1
+	}
+	step, rest := steps[0], steps[1:]
+	if step.allIndices {
+		length := nbtSequenceLength(root)
+		if len(rest) == 0 {
+			return length
+		}
+		count := 0
+		for i := range length {
+			child, ok := nbtGet(root, []nbtPathStep{{isIndex: true, index: i}})
+			if ok {
+				count += nbtPathMatchCount(child, rest)
+			}
+		}
+		return count
+	}
+	if step.isIndex && step.index < 0 {
+		step.index += nbtSequenceLength(root)
+	}
+	child, ok := nbtGet(root, []nbtPathStep{step})
+	if !ok {
+		return 0
+	}
+	return nbtPathMatchCount(child, rest)
+}
+
+func nbtSequenceLength(value any) int {
+	switch list := value.(type) {
+	case nbt.List:
+		return len(list.Items)
+	case []any:
+		return len(list)
+	case []byte:
+		return len(list)
+	case []int32:
+		return len(list)
+	case []int64:
+		return len(list)
+	default:
+		return 0
+	}
 }
 
 // nbtSet replaces the value steps point at, or writes the final key.

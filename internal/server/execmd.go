@@ -319,8 +319,8 @@ func (s *Server) executeCondition(ctx *executeContext, player string, args []str
 		c, n, e := s.executeIfItems(ctx, player, args, tokBase)
 		return c, n > 0, n, n > 0, e
 	case "data":
-		c, cd, e := s.executeIfData(ctx, player, args, tokBase)
-		return c, cd, 0, false, e
+		c, n, e := s.executeIfData(ctx, player, args, tokBase)
+		return c, n > 0, n, n > 0, e
 	case "score":
 		c, cd, e := s.executeIfScore(ctx, player, args, tokBase)
 		return c, cd, 0, false, e
@@ -815,10 +815,10 @@ func predBounds(v string) (int32, int32, bool) {
 
 // executeIfData evaluates `if data <block|entity|storage> ...` — the
 // read must resolve and any path must exist.
-func (s *Server) executeIfData(ctx *executeContext, player string, args []string, tokBase int) (consumed int, cond bool, err *reply) {
+func (s *Server) executeIfData(ctx *executeContext, player string, args []string, tokBase int) (consumed, count int, err *reply) {
 	if len(args) < 3 {
 		r := textReply("Usage: /execute if data <block|entity|storage> ...")
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	sess := s.findSessionByName(player)
 	var base any
@@ -828,11 +828,11 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 	case "block":
 		if len(args) < 5 {
 			r := textReply("Usage: /execute if data block <x> <y> <z> [path]")
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
 		if cerr != nil {
-			return 0, false, cerr
+			return 0, 0, cerr
 		}
 		next = 5
 		if ctx.alive {
@@ -845,7 +845,7 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		if ctx.alive {
 			cands, serr := s.selectDataEntities(sess, args[2], tokBase+2, true, ctx.dim)
 			if serr != nil {
-				return 0, false, serr
+				return 0, 0, serr
 			}
 			if len(cands) > 0 {
 				base, exists = cands[0].saveMap(s.clock.count, s.entities).m, true
@@ -854,7 +854,7 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 	case "storage":
 		if len(args) < 3 {
 			r := textReply("Usage: /execute if data storage <id> [path]")
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		next = 3
 		if ctx.alive {
@@ -864,14 +864,14 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		}
 	default:
 		r := textReply("Usage: /execute if data <block|entity|storage> ...")
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	// The path arg is required — `if data storage x` swallows the
 	// next token (even `run`) as the path, and the keyword it expected
 	// then errors as an unknown argument in the chain.
 	if len(args) <= next {
 		r := errToken("command.unknown.argument", tokBase+next)
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	// A compound pattern is a subset match on the whole tag
 	// (`if data block ~ ~ ~ {Foo:1}`), not a path — vanilla reads it
@@ -880,24 +880,24 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		pat, n, perr := parseSNBTTag(args[next], 0)
 		if perr != nil || pat == nil || pat.kind != snbtCompound || n != len(args[next]) {
 			r := errToken("command.unknown.argument", tokBase+next)
-			return 0, false, &r
+			return 0, 0, &r
 		}
 		if exists {
-			if m, ok := base.(map[string]any); ok {
-				cond = nbtSubset(m, snbtToValue(pat).(map[string]any))
+			if m, ok := base.(map[string]any); ok && nbtSubset(m, snbtToValue(pat).(map[string]any)) {
+				count = 1
 			}
 		}
-		return next + 1, cond, nil
+		return next + 1, count, nil
 	}
-	steps, ok := parseNBTPath(args[next])
+	steps, ok := readNBTPath(args[next], true)
 	if !ok {
 		r := errToken("command.unknown.argument", tokBase+next)
-		return 0, false, &r
+		return 0, 0, &r
 	}
 	if exists {
-		_, cond = nbtGet(base, steps)
+		count = nbtPathMatchCount(base, steps)
 	}
-	return next + 1, cond, nil
+	return next + 1, count, nil
 }
 
 // executeIfScore evaluates `if score <holder> <obj> matches <range>`
