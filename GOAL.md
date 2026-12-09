@@ -755,6 +755,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   (deflate/none/lz4) and externalizes 256+-sector records with side-file
   reclamation, pinned by reader round-trips; differential write-side pins and
   complete lifecycle coverage are still open.
+      `TestWorldLevelBackupSaveParity` checks exact prior `level.dat` bytes
+      in `level.dat_old` and official-server recovery from a copied mc-go save.
 - [~] RCON, query, properties parity (server.properties: read,
       completed with vanilla's defaults and rewritten byte for byte -
       `TestServerPropertiesParity`; applied to port, motd, world,
@@ -32131,3 +32133,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Split long replies into at most 4,096 UTF-16 units and encode each fragment independently. Replace each half of a divided surrogate pair with `?`. The length field counts the request ID, response type, encoded payload and two NUL terminators.
 - **Pinned** `TestRCONUnicodeReplyFramingParity` checks every response byte in the three cases, with request IDs, response types, UTF-8 validity and an authentication response that establishes the end of each reply. The fixture-only baseline failed all three cases on mc-go.
 - The source was wire observation and constant inspection of the official Java 26.2 server. Go 1.27.3 ran the differential fixture. The extracted runtime SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — preserve the preceding world metadata save (2026-12-09)
+
+- **Measured** After two confirmed flushes with distinct typed spawn records, Java 26.2 stored the first `level.dat` verbatim in `level.dat_old`. On a copied world with a truncated primary, vanilla announced the first spawn position and angles and restored that record in `level.dat`. Unchanged `a9dd3c7c` wrote both primary saves without creating a backup. The fixture uses spawn because startup reapplies configured difficulty.
+- **Implemented** Stage the new primary and the previous bytes in the world directory. Publish the backup before replacing the primary, keeping the primary available through rotation. A fresh save creates the primary alone.
+- **Pinned** `TestWorldLevelBackupSaveParity` checks both completed primary files, the exact backup bytes and vanilla recovery on copies written by each server. `TestLevelBackupFailurePreservesPrimary` verifies a blocked backup path, byte-for-byte primary preservation, temporary file cleanup and successful retry. Cold mc-go backup recovery remains open.
+- The existing two-way `TestWorldSaveParity` fixture now sends the protocol 776 game-rule batch. Its previous single-entry body disconnected the scripted client before the save on both the baseline and the candidate.
+- The sources were official Java 26.2 blackbox command and packet observations and filesystem readback, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

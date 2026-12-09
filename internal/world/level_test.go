@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -81,5 +82,46 @@ func TestLevelRoundTrip(t *testing.T) {
 		if got.GameRules[name] != v {
 			t.Errorf("game rule %s = %q, want %q", name, got.GameRules[name], v)
 		}
+	}
+}
+
+func TestLevelBackupFailurePreservesPrimary(t *testing.T) {
+	data := LevelData{Dir: t.TempDir(), Difficulty: "easy"}
+	path := filepath.Join(data.Dir, "level.dat")
+	if err := WriteLevel(data); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := path + "_old"
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Fatalf("fresh save backup stat error = %v, want missing file", err)
+	}
+	if err := os.Mkdir(backup, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data.Difficulty = "hard"
+	if err := WriteLevel(data); err == nil {
+		t.Fatal("save succeeded with the backup path blocked by a directory")
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, first) {
+		t.Fatalf("failed save changed the primary file, read error = %v", err)
+	}
+	if staged, err := filepath.Glob(filepath.Join(data.Dir, ".level-*.dat")); err != nil || len(staged) != 0 {
+		t.Fatalf("staged files after failed save = %v, glob error = %v", staged, err)
+	}
+	if err := os.Remove(backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteLevel(data); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(backup); err != nil || !bytes.Equal(got, first) {
+		t.Fatalf("retried save did not back up the original file, read error = %v", err)
+	}
+	if got, err := ReadLevel(data.Dir); err != nil || got.Difficulty != "hard" {
+		t.Fatalf("retried save difficulty = %q, read error = %v", got.Difficulty, err)
 	}
 }

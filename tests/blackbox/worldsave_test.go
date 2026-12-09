@@ -205,8 +205,7 @@ func TestWorldSaveParity(t *testing.T) {
 		time.Sleep(2 * time.Second)
 		sink.take()
 
-		// The day clock is stopped through the packet a client sends
-		// when it runs /gamerule, so the saved time is exact.
+		// Stop the day clock through a game-rule batch so the saved time is exact.
 		setGameRule(t, pw, "minecraft:advance_time", "false")
 		sendCmd(t, pw, fmt.Sprintf("time set %d", dayTime))
 		for _, b := range saveBlocks {
@@ -374,14 +373,10 @@ func waitForReply(t *testing.T, sink *chatSink, what string) []string {
 	return out
 }
 
-// setGameRule sends the packet a real client sends for /gamerule, which
-// is the only way a game rule moves in either server.
+// setGameRule sends a one-entry protocol 776 game-rule batch.
 func setGameRule(t *testing.T, pw *protocol.Writer, name, value string) {
 	t.Helper()
-	var b protocol.Buffer
-	b.String(name)
-	b.String(value)
-	if err := pw.WritePacket(server.IDPlaySetGameRuleSB, b.Bytes()); err != nil {
+	if err := pw.WritePacket(server.IDPlaySetGameRuleSB, gameRuleBatch([2]string{name, value})); err != nil {
 		t.Fatalf("set game rule %s: %v", name, err)
 	}
 	time.Sleep(commandPace)

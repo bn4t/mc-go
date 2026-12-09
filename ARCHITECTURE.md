@@ -33,6 +33,9 @@ writes the detached snapshot outside it while the caller waits. Public
 outside ownership. Public native `WorldDir` saves likewise detach world, entity
 and player state before writing. Capture still pauses gameplay; `/save-all` and
 owned disconnect saves also wait for writes under ownership.
+Native world metadata saves preserve the preceding `level.dat` byte for byte
+as `level.dat_old`. The save publishes the replacement primary after it
+publishes the backup, so the primary stays available during rotation.
 The dedicated CLI reads stdin on its own goroutine. Each line enters the
 simulation owner as a level-four `Server` command source. Relative console
 coordinates use the lower corner of the effective default spawn block in

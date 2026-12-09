@@ -27,6 +27,7 @@ package world
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -98,7 +99,8 @@ var disabledDataPacks = []string{
 }
 
 // WriteLevel writes level.dat and the world's SavedData files into
-// d.Dir, creating the data directory if needed. The four files are
+// d.Dir, creating the data directory if needed. A previous level.dat
+// becomes level.dat_old. The active metadata files are
 // independent: vanilla recreates any missing one with its defaults, so
 // a caller that only cares about the blocks can write the chunks and
 // stop.
@@ -112,7 +114,7 @@ func WriteLevel(d LevelData) error {
 	// level.dat is gzipped NBT under an unnamed root with a single
 	// named child, "Data".
 	root := map[string]any{"Data": levelDatCompounds(d)}
-	if err := writeGzipNBT(filepath.Join(d.Dir, "level.dat"), "", root); err != nil {
+	if err := writeLevelDat(filepath.Join(d.Dir, "level.dat"), root); err != nil {
 		return err
 	}
 	dataDir := filepath.Join(d.Dir, "data", "minecraft")
@@ -339,22 +341,73 @@ func boolByte(b bool) int8 {
 	return 0
 }
 
+func writeLevelDat(path string, root map[string]any) error {
+	data, err := gzipNBT("", root)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	next, err := stageLevelFile(dir, data)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(next)
+
+	// Keep the current primary in place through backup publication,
+	// so either replacement can fail without losing the active file.
+	previous, err := os.ReadFile(path)
+	if err == nil {
+		backup, err := stageLevelFile(dir, previous)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(backup)
+		if err := os.Rename(backup, path+"_old"); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.Rename(next, path)
+}
+
+func stageLevelFile(dir string, data []byte) (string, error) {
+	f, err := os.CreateTemp(dir, ".level-*.dat")
+	if err != nil {
+		return "", err
+	}
+	_, writeErr := f.Write(data)
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
 // writeGzipNBT writes one gzipped NBT file, the form everything in a
 // world directory except the region files uses.
 func writeGzipNBT(path, name string, v any) error {
+	data, err := gzipNBT(name, v)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+func gzipNBT(name string, v any) ([]byte, error) {
 	var raw bytes.Buffer
 	if err := nbt.WriteNamed(&raw, name, v); err != nil {
-		return err
+		return nil, err
 	}
 	var out bytes.Buffer
 	zw := gzip.NewWriter(&out)
 	if _, err := zw.Write(raw.Bytes()); err != nil {
-		return err
+		return nil, err
 	}
 	if err := zw.Close(); err != nil {
-		return err
+		return nil, err
 	}
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	return out.Bytes(), nil
 }
 
 // readGzipNBT reads one gzipped NBT file, accepting an uncompressed one
