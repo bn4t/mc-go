@@ -74,11 +74,11 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 		if len(args) < 7 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[3])
+		op := args[4]
+		steps, ok := parseDataModifyPath(args[3], op)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		op := args[4]
 		rest := args[5:]
 		sourceToken := 6
 		var insertIdx int
@@ -96,11 +96,12 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return *serr
 		}
 		m := s.storageRead(id)
-		if bad := modifyDataPath(m, args[3], steps, op, insertIdx, val); bad != nil {
+		count, bad := modifyDataPath(m, args[3], steps, op, insertIdx, val)
+		if bad != nil {
 			return *bad
 		}
 		s.storageSet(id, m)
-		return dataWriteSuccess(modified, 1)
+		return dataWriteSuccess(modified, count)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

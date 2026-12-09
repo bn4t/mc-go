@@ -116,11 +116,11 @@ func (s *Server) runData(player string, args []string) reply {
 		if len(args) < 9 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[5])
+		op := args[6]
+		steps, ok := parseDataModifyPath(args[5], op)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		op := args[6]
 		rest := args[7:]
 		sourceToken := 8
 		var insertIdx int
@@ -138,11 +138,12 @@ func (s *Server) runData(player string, args []string) reply {
 			return *serr
 		}
 		be = nbtDeepCopy(be).(map[string]any)
-		if bad := modifyDataPath(be, args[5], steps, op, insertIdx, val); bad != nil {
+		count, bad := modifyDataPath(be, args[5], steps, op, insertIdx, val)
+		if bad != nil {
 			return *bad
 		}
 		apply()
-		return dataWriteSuccess(modified, 1)
+		return dataWriteSuccess(modified, count)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }
@@ -181,6 +182,24 @@ type nbtPathStep struct {
 // compound. Other compound matchers ({k:v}) and [] are not modeled.
 func parseNBTPath(s string) ([]nbtPathStep, bool) {
 	return readNBTPath(s, false)
+}
+
+func parseDataModifyPath(path, operation string) ([]nbtPathStep, bool) {
+	if operation == "set" {
+		return parseNBTSetPath(path)
+	}
+	return parseNBTPath(path)
+}
+
+// Set also supports a wildcard at the end of the path.
+func parseNBTSetPath(path string) ([]nbtPathStep, bool) {
+	steps, ok := readNBTPath(path, true)
+	for i, step := range steps {
+		if step.match != nil || (step.allIndices && i != len(steps)-1) {
+			return nil, false
+		}
+	}
+	return steps, ok
 }
 
 func readNBTPath(s string, allowSelectors bool) ([]nbtPathStep, bool) {
@@ -395,15 +414,19 @@ func nbtSequenceLength(value any) int {
 }
 
 // nbtSet writes the final key or index once the path's parents resolve.
-func nbtSet(root any, steps []nbtPathStep, val any) bool {
+func nbtSet(root map[string]any, steps []nbtPathStep, val any) bool {
 	if len(steps) == 0 {
 		return false
 	}
-	parent, ok := nbtGet(root, steps[:len(steps)-1])
+	last := steps[len(steps)-1]
+	parents := steps[:len(steps)-1]
+	if last.allIndices {
+		return prepareDataModifyPath(root, steps, "set", val) == 0 && nbtSetAll(root, parents, val) > 0
+	}
+	parent, ok := nbtGet(root, parents)
 	if !ok {
 		return false
 	}
-	last := steps[len(steps)-1]
 	if last.isIndex {
 		length := nbtSequenceLength(parent)
 		index := nbtRelativeIndex(last.index, length)
@@ -434,7 +457,7 @@ func nbtSet(root any, steps []nbtPathStep, val any) bool {
 	return true
 }
 
-func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, value any) *reply {
+func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op string, idx int, value any) (int, *reply) {
 	insertion := false
 	switch op {
 	case "set":
@@ -442,18 +465,18 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 		insertion = true
 	case "merge":
 		if _, ok := value.(map[string]any); !ok {
-			return errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(value)))
+			return 0, errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(value)))
 		}
 	default:
-		return errp(dataWriteUnchanged())
+		return 0, errp(dataWriteUnchanged())
 	}
 	if end := prepareDataModifyPath(root, steps, op, value); end != 0 {
-		return errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
+		return 0, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
 	}
 	if op == "merge" {
 		if target, found := nbtGet(root, steps); found {
 			if _, ok := target.(map[string]any); !ok {
-				return errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(target)))
+				return 0, errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(target)))
 			}
 		}
 	}
@@ -461,13 +484,19 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 		var bad *reply
 		idx, bad = dataListInsertionIndex(root, steps, op, idx)
 		if bad != nil {
-			return bad
+			return 0, bad
 		}
 	}
-	if !nbtModify(root, steps, op, idx, value) {
-		return errp(dataWriteUnchanged())
+	count := 0
+	if len(steps) > 0 && steps[len(steps)-1].allIndices {
+		count = nbtSetAll(root, steps[:len(steps)-1], value)
+	} else if nbtModify(root, steps, op, idx, value) {
+		count = 1
 	}
-	return nil
+	if count == 0 {
+		return 0, errp(dataWriteUnchanged())
+	}
+	return count, nil
 }
 
 func dataListInsertionIndex(root map[string]any, steps []nbtPathStep, op string, index int) (int, *reply) {

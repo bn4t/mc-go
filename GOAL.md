@@ -876,6 +876,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       numeric conversion, negative offsets and invalid-index feedback.
       `TestDedicatedDataIndexedSetParity` checks relative writes, typed arrays,
       original tag equality and indexed execute stores.
+      `TestDedicatedDataWildcardSetParity` checks terminal wildcard writes,
+      array conversion and clearing, exact counts and wildcard execute stores.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32973,4 +32975,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 required both operands of modify merge to be compounds. An invalid source took precedence over path resolution, reported its compact SNBT and left missing path parents absent. An invalid target reported its own tag. A source substring used UTF-16 offsets, with negative indices relative to the end and normalized bounds in its error.
 - **Implemented** Modify merge validates both operand types and prints compact SNBT in errors. String sources apply the requested range and preserve Java's isolated surrogate units in NBT. RCON displays an isolated surrogate as '?'.
 - **Pinned** `TestDedicatedDataModifyResultsParity` checks RCON feedback and stored zeroes across all three scopes, including literal and NBT sources, UTF-16 substrings and invalid ranges.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — set every element matched by a terminal wildcard (2026-12-10)
+
+- **Measured** Java 26.2 replaced list and typed-array elements selected by a terminal wildcard. It counted differing source tags before numeric conversion. Empty sequences attempted one insertion, and a nonnumeric replacement cleared a populated numeric array with a zero result.
+- **Implemented** Terminal wildcard sets return the measured count in all data scopes. Typed execute stores use the same wildcard setter. Filtered writes and wildcard traversal through intermediate path steps remain open.
+- **Pinned** `TestDedicatedDataWildcardSetParity` checks exact RCON results, all array types, incompatible values, newly created lists and wildcard execute storage.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

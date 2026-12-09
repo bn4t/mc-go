@@ -114,11 +114,11 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		if len(args) < 7 {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		steps, ok := parseNBTPath(args[3])
+		op := args[4]
+		steps, ok := parseDataModifyPath(args[3], op)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}
-		op := args[4]
 		rest := args[5:]
 		sourceToken := 6
 		var insertIdx int
@@ -138,11 +138,12 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		// Materializing path parents must stay in the save snapshot until
 		// the command applies it. Some entity extras hold nested live tags.
 		save.m = nbtDeepCopy(save.m).(map[string]any)
-		if bad := modifyDataPath(save.m, args[3], steps, op, insertIdx, val); bad != nil {
+		count, bad := modifyDataPath(save.m, args[3], steps, op, insertIdx, val)
+		if bad != nil {
 			return *bad
 		}
 		s.applyDataEntity(tgt, save)
-		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()), 1)
+		return dataWriteSuccess(translatable("commands.data.entity.modified", tgt.nameComp()), count)
 	}
 	return componentReply(commandError("command.unknown.command"))
 }

@@ -80,6 +80,9 @@ narrowing rules, and byte-array queries render signed values.
 Indexed writes use the same numeric conversion and resolve negative indices
 at each list in the path. The no-change check compares the input tag before
 array coercion.
+A terminal wildcard set replaces all elements and counts the input tags that
+differ from the existing elements. Empty sequences attempt one insertion.
+The same wildcard is available for typed `execute store` writes.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.
