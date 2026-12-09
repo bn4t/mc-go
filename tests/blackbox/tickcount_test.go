@@ -43,6 +43,7 @@ var tickCountCases = []struct {
 	{"tick step 1", 1, time.Second},
 	{"tick step 10", 10, 3 * time.Second},
 	{"tick sprint 1", 2, time.Second},
+	{"tick sprint 0.075s", 3, time.Second},
 	{"tick sprint 10", 11, time.Second},
 	{"tick sprint 100", 101, time.Second},
 }

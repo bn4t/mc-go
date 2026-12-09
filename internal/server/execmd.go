@@ -1325,15 +1325,9 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 			}
 			return opsEchoReply(translatable("commands.tick.step.stop.success"))
 		}
-		if len(args) > 2 {
-			return errToken("command.unknown.argument", 3)
-		}
-		n, err := tickCount(args[1:])
-		if err != nil {
-			return errToken("parsing.float.expected", 2)
-		}
-		if n < 1 {
-			return errTokenEnd("argument.time.tick_count_too_low", 2, int32(1), int32(n))
+		n, invalid := tickDuration(args[1:])
+		if invalid != nil {
+			return *invalid
 		}
 		if !s.clock.isFrozen() {
 			return componentReply(commandError("commands.tick.step.fail"))
@@ -1375,15 +1369,9 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 			}
 			return opsEchoReply(translatable("commands.tick.sprint.stop.success"))
 		}
-		if len(args) > 2 {
-			return errToken("command.unknown.argument", 3)
-		}
-		n, err := tickCount(args[1:])
-		if err != nil {
-			return errToken("parsing.float.expected", 2)
-		}
-		if n < 1 {
-			return errTokenEnd("argument.time.tick_count_too_low", 2, int32(1), int32(n))
+		n, invalid := tickDuration(args[1:])
+		if invalid != nil {
+			return *invalid
 		}
 		// Vanilla runs the sprint on the server thread: the ack leaves
 		// first — "Interrupted" ahead of it when the request cut into a
@@ -1475,25 +1463,33 @@ func formatRate(rate float64) string {
 	return strconv.FormatFloat(rate, 'f', 1, 64)
 }
 
-// tickCount parses /tick's optional tick count, which the real server
-// takes as a number and defaults to one. A fractional count is rounded
-// to the nearest tick rather than truncated: "/tick step 2.7" steps
-// three times, not two.
-func tickCount(args []string) (int64, error) {
+// tickDuration parses the optional duration for step and sprint. Errors
+// within the duration take precedence over trailing command arguments.
+func tickDuration(args []string) (int64, *reply) {
 	if len(args) == 0 {
 		return 1, nil
 	}
-	v, err := strconv.ParseFloat(args[0], 64)
-	if err != nil {
-		return 0, err
+	arg := args[0]
+	end := timeArgumentTokenEnd(arg)
+	ticks, problem, number := functionScheduleTime(arg[:end])
+	var invalid reply
+	switch {
+	case problem == "parsing.float.expected":
+		invalid = errToken(problem, 2)
+	case problem == "parsing.float.invalid":
+		invalid = errToken(problem, 2, number)
+	case problem == "argument.time.invalid_unit":
+		invalid = errTokenOff(problem, 2, end)
+	case ticks < 1:
+		invalid = errTokenOff("argument.time.tick_count_too_low", 2, end, int32(1), ticks)
+	case end < len(arg):
+		invalid = errTokenOff("command.expected.separator", 2, end)
+	case len(args) > 1:
+		invalid = errToken("command.unknown.argument", 3)
+	default:
+		return int64(ticks), nil
 	}
-	return roundTicks(v), nil
-}
-
-// roundTicks converts a tick argument to whole ticks the way the real
-// server does: half rounds up, which is Java's Math.round.
-func roundTicks(v float64) int64 {
-	return int64(math.Floor(v + 0.5))
+	return 0, &invalid
 }
 
 // runFill implements "/fill <x1> <y1> <z1> <x2> <y2> <z2> <block>

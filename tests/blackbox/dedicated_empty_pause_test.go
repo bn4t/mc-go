@@ -139,3 +139,18 @@ func dedicatedPauseGameTime(t *testing.T, control net.Conn) func() int64 {
 		return value
 	}
 }
+
+func waitDedicatedGameTime(t *testing.T, gameTime func() int64, want int64) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		got := gameTime()
+		if got == want {
+			return
+		}
+		if got > want || time.Now().After(deadline) {
+			t.Fatalf("game time = %d, want %d", got, want)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}

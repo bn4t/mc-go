@@ -53,6 +53,9 @@ Tick commands on a running server queue steps for the paced loop. The reply
 is sent on command admission. The loop consumes one step per simulated frame,
 and `tick step stop` clears the outstanding count. The count also waits during
 an empty pause until Play admission. Programmatic `StepTicks` runs synchronously.
+`tick step` and `tick sprint` accept decimal durations in ticks (`t` or no
+suffix), seconds (`s`) and game days (`d`). The duration is rounded to whole
+ticks and must amount to at least one tick.
 
 One simulation executor serializes gameplay actions. Java play handlers,
 player initialization and teardown, console and RCON commands, frontend actions,

@@ -859,6 +859,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       an empty pause, held Configuration and Play admission.
       `TestDedicatedActiveStepStopParity` checks RCON acknowledgement, paced steps
       and cancellation at a tick boundary with an admitted player.
+      `TestDedicatedTickDurationParity` checks tick, second and day suffixes,
+      rounding, game-time deltas and malformed duration feedback over RCON.
       `TestDedicatedPeriodicSaveOffParity` checks periodic metadata and player
       saves under `/save-off` and chunk readback before and after a manual flush.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
@@ -32547,4 +32549,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestDedicatedFillTerrainLifetimeParity` checks readback after a filter miss and a strict fill, a follow-up edit, an untouched neighboring column, the entity and force-load predicates, and retirement after stepped ticks. `TestDedicatedEmptyPausedFillTerrainParity` checks readback with world time paused and retirement after a sprint resumes simulation. Physical cache eviction remains open.
 - Java 26.2 accepted `tick sprint 1t`. mc-go rejected the suffix. The inactivity-pause test uses the shared integer duration syntax.
 - `TestWorldChangesDirectBulkRestoreAndTick` reproduced an in-process console fill regression on `e0ec66c7`. Block edits now use strict admission on the authenticated network path. The in-process test verifies block deltas from direct fills and fills nested in `execute`. The RCON write test waits for retirement after unfreezing. The separate retirement test pins the stepped tick boundary.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — accept vanilla tick durations (2026-12-09)
+
+- **Measured** Java 26.2 accepted tick, second and game-day suffixes in step and sprint durations. A step of `0.075s` advanced two ticks and a step of `0.5t` advanced one. Suffix, decimal and minimum errors reported their own cursor positions before surplus argument errors. Unchanged `fc025653` rejected the units and accepted exponent notation.
+- **Implemented** Both commands use the existing single-precision time parser, preserve the default duration and reject invalid values before changing the simulation clock.
+- **Pinned** `TestDedicatedTickDurationParity` verifies exact RCON feedback and elapsed game time for valid and rejected durations. `TestTickCountParity` also checks elapsed game time for a sprint expressed in seconds.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

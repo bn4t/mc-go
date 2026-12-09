@@ -167,10 +167,10 @@ func TestDedicatedForcedTerrainRetirementParity(t *testing.T) {
 				t.Fatalf("game time after frozen removal = %d, want %d", got, atFreeze)
 			}
 			checkRCONIPv4Reply(t, control, 95, "tick step 1", "Stepping 1 tick(s)")
-			waitForcedTerrainAge(t, gameTime, atFreeze+1)
+			waitDedicatedGameTime(t, gameTime, atFreeze+1)
 			checkRCONIPv4Reply(t, control, 96, flank+"minecraft:glass", "Test passed")
 			checkRCONIPv4Reply(t, control, 97, "tick step 2", "Stepping 2 tick(s)")
-			waitForcedTerrainAge(t, gameTime, atFreeze+3)
+			waitDedicatedGameTime(t, gameTime, atFreeze+3)
 			waitForcedTerrainReply(t, control, 98, flank+"minecraft:glass", unloaded)
 			checkRCONIPv4Reply(t, control, 99, overlap, "Test passed")
 			checkRCONIPv4Reply(t, control, 100, "forceload remove all", "Unmarked all force loaded chunks in minecraft:overworld")
@@ -183,21 +183,6 @@ func TestDedicatedForcedTerrainRetirementParity(t *testing.T) {
 			}
 			stop()
 		})
-	}
-}
-
-func waitForcedTerrainAge(t *testing.T, gameTime func() int64, want int64) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		got := gameTime()
-		if got == want {
-			return
-		}
-		if got > want || time.Now().After(deadline) {
-			t.Fatalf("game time = %d, want %d", got, want)
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
