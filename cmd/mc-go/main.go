@@ -107,7 +107,7 @@ func main() {
 	if worldLock != nil {
 		defer worldLock.Close()
 	}
-	if err := s.LoadWorld(); err != nil {
+	if err := s.LoadDedicatedWorld(); err != nil {
 		log.Fatalf("load world %q: %v", *worldPath, err)
 	}
 	if err := s.LoadServerData(); err != nil {

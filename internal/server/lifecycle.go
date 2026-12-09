@@ -147,12 +147,24 @@ func (s *Server) saveWorldOwned() error {
 // remembered to load it, and a caller that did (main does) pays nothing
 // for the second call.
 func (s *Server) LoadWorld() error {
+	return s.loadWorldOnce(s.loadWorld)
+}
+
+// LoadDedicatedWorld checks the current native generator record on startup.
+func (s *Server) LoadDedicatedWorld() error {
+	if s.WorldDir == "" {
+		return s.LoadWorld()
+	}
+	return s.loadWorldOnce(func() error { return s.loadWorldDir(world.LoadDedicatedLevel) })
+}
+
+func (s *Server) loadWorldOnce(load func() error) error {
 	s.loadMu.Lock()
 	defer s.loadMu.Unlock()
 	if s.worldLoaded {
 		return nil
 	}
-	if err := s.loadWorld(); err != nil {
+	if err := load(); err != nil {
 		return err
 	}
 	s.worldLoaded = true
@@ -162,7 +174,7 @@ func (s *Server) LoadWorld() error {
 // loadWorld is LoadWorld's body, run once under loadMu.
 func (s *Server) loadWorld() error {
 	if s.WorldDir != "" {
-		return s.loadWorldDir()
+		return s.loadWorldDir(world.LoadLevel)
 	}
 	if err := s.applyLevelType(); err != nil {
 		return err
@@ -207,8 +219,8 @@ func (s *Server) saveWorldDir(full bool) error {
 // metadata first (time of day, spawn, game rules), then each
 // dimension's chunks. A world directory that does not exist is a fresh
 // world, not an error.
-func (s *Server) loadWorldDir() error {
-	lv, err := world.LoadLevel(s.WorldDir)
+func (s *Server) loadWorldDir(load func(string) (*world.LevelData, error)) error {
+	lv, err := load(s.WorldDir)
 	if err != nil {
 		return err
 	}

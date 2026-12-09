@@ -3,12 +3,8 @@ package world
 // The world's metadata files: level.dat, and the per-world SavedData
 // files the real 26.2 server keeps beside it.
 //
-// The layout and every field name here were read off a world the real
-// server saved (a flat world, seed 1, one player-less boot), because
-// this is a format with no tolerance in it: vanilla reports a world it
-// cannot parse as "Failed to load world" and starts a new one, and a
-// field it does not recognize is discarded silently. Two things stand
-// out from that measurement and are easy to get wrong from memory:
+// The layout and field names here were read from a flat seed-1 world
+// saved by the real server after a player-less boot.
 //
 //   - the day clock is no longer in level.dat. The real server keeps a
 //     builtin Overworld and End clocks in data/minecraft/world_clocks.dat, and
@@ -394,12 +390,21 @@ func ReadLevel(dir string) (LevelData, error) {
 	if err != nil {
 		return LevelData{Dir: dir}, err
 	}
-	return decodeLevel(dir, data), nil
+	return decodeLevel(dir, data, false)
 }
 
 // LoadLevel opens world metadata at startup, restoring a readable level.dat_old
 // if the primary is missing or unreadable. It returns nil for a fresh world.
 func LoadLevel(dir string) (*LevelData, error) {
+	return loadLevel(dir, false)
+}
+
+// LoadDedicatedLevel requires an Overworld generator for current native saves.
+func LoadDedicatedLevel(dir string) (*LevelData, error) {
+	return loadLevel(dir, true)
+}
+
+func loadLevel(dir string, requireGenerator bool) (*LevelData, error) {
 	path := filepath.Join(dir, "level.dat")
 	data, primaryErr := readLevelDat(path)
 	if primaryErr != nil {
@@ -417,7 +422,10 @@ func LoadLevel(dir string) (*LevelData, error) {
 		log.Printf("Restored world metadata %s from %s", path, backup)
 		data = previous
 	}
-	out := decodeLevel(dir, data)
+	out, err := decodeLevel(dir, data, requireGenerator && data["DataVersion"] == int32(DataVersion26_2))
+	if err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 
@@ -457,7 +465,7 @@ func readLevelDat(path string) (map[string]any, error) {
 	return data, nil
 }
 
-func decodeLevel(dir string, data map[string]any) LevelData {
+func decodeLevel(dir string, data map[string]any, requireGenerator bool) (LevelData, error) {
 	out := LevelData{Dir: dir}
 	if v, ok := data["LevelName"].(string); ok {
 		out.LevelName = v
@@ -501,48 +509,66 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 			}
 		}
 	}
-	if root, err := readGzipNBT(filepath.Join(dataDir, "world_gen_settings.dat")); err == nil {
-		if payload, ok := savedDataPayload(root); ok {
-			if seed, ok := payload["seed"].(int64); ok {
-				out.Seed = seed
-				out.HasSeed = true
-			}
-			if chest, ok := payload["bonus_chest"].(int8); ok {
-				out.BonusChest = chest != 0
-			}
-			if dims, ok := payload["dimensions"].(map[string]any); ok {
-				if ow, ok := dims["minecraft:overworld"].(map[string]any); ok {
-					if g, ok := ow["generator"].(map[string]any); ok {
-						switch g["type"] {
-						case "minecraft:noise":
-							out.Generator = "normal"
-							for gen, set := range noiseLevelSettings {
-								if g["settings"] == "minecraft:"+set {
-									out.Generator = gen
-								}
-							}
-						case "minecraft:flat":
-							out.Generator = "flat"
-							out.Flat, out.FlatOptions = readFlatGeneratorSettings(g["settings"])
-						}
-					}
-				}
-			}
-			if gen, ok := payload["generate_structures"].(int8); ok {
-				out.GenerateStructures = gen != 0
-				out.HasGenerateStructures = true
-			} else if _, present := payload["generate_structures"]; !present && out.HasSeed && out.Generator != "" {
-				out.GenerateStructures = true
-				out.HasGenerateStructures = true
-			}
-		}
+	generationPath := filepath.Join(dataDir, "world_gen_settings.dat")
+	if err := readLevelGenerator(generationPath, &out); err != nil && requireGenerator {
+		return out, fmt.Errorf("Overworld settings missing in %s: %w", generationPath, err)
 	}
 	if root, err := readGzipNBT(filepath.Join(dataDir, "game_rules.dat")); err == nil {
 		if payload, ok := savedDataPayload(root); ok {
 			out.GameRules = gameRuleStrings(payload)
 		}
 	}
-	return out
+	return out, nil
+}
+
+func readLevelGenerator(path string, out *LevelData) error {
+	root, err := readGzipNBT(path)
+	if err != nil {
+		return err
+	}
+	payload, ok := savedDataPayload(root)
+	if !ok {
+		return errors.New("missing SavedData payload")
+	}
+	if seed, ok := payload["seed"].(int64); ok {
+		out.Seed = seed
+		out.HasSeed = true
+	}
+	if chest, ok := payload["bonus_chest"].(int8); ok {
+		out.BonusChest = chest != 0
+	}
+	dims, _ := payload["dimensions"].(map[string]any)
+	var generator map[string]any
+	for _, id := range []string{"minecraft:overworld", "overworld", ":overworld"} {
+		if overworld, ok := dims[id].(map[string]any); ok {
+			generator, _ = overworld["generator"].(map[string]any)
+			break
+		}
+	}
+	kind, _ := generator["type"].(string)
+	switch strings.TrimPrefix(strings.TrimPrefix(kind, "minecraft:"), ":") {
+	case "noise":
+		out.Generator = "normal"
+		for gen, settings := range noiseLevelSettings {
+			if generator["settings"] == "minecraft:"+settings {
+				out.Generator = gen
+			}
+		}
+	case "flat":
+		out.Generator = "flat"
+		out.Flat, out.FlatOptions = readFlatGeneratorSettings(generator["settings"])
+	}
+	if gen, ok := payload["generate_structures"].(int8); ok {
+		out.GenerateStructures = gen != 0
+		out.HasGenerateStructures = true
+	} else if _, present := payload["generate_structures"]; !present && out.HasSeed && out.Generator != "" {
+		out.GenerateStructures = true
+		out.HasGenerateStructures = true
+	}
+	if kind == "" {
+		return errors.New("missing Overworld generator type")
+	}
+	return nil
 }
 
 func packListNBT(ids []string) nbt.List {
