@@ -753,6 +753,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   position admission, bounded scans and block-entity data over RCON.
   `TestDedicatedBlockVolumeEditAdmissionParity` checks whole-region coverage
   for clone source and destination and for biome edits.
+  `TestDedicatedFillLimitParity` checks configurable fill limits and their
+  ordering relative to endpoint admission and replacement filters.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32575,4 +32577,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Both commands check FULL admission across their affected chunk rectangles before editing or queuing updates. Biome fill checks the rounded block volume and still reports changed biome cells.
 - **Pinned** `TestDedicatedBlockVolumeEditAdmissionParity` checks clone source and destination holes, failure order, no partial changes, and move and biome readback after a comparison supplies the missing coverage.
 - Java 26.2 can copy the in-bounds portion of a clone destination that extends above build height. That placement case remains open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — honor the fill modification limit (2026-12-09)
+
+- **Measured** Java 26.2 rejected a three-block fill at a limit of two and accepted the same fill at a limit of three. It rejected an unloaded endpoint before the volume check. With a limit of 32800, it reached the replacement filter for a 32800-block region and reported that nothing matched. Unchanged mc-go used a fixed limit of 32768.
+- **Implemented** Fill reads the current `max_block_modifications` game rule after checking both endpoints and applies it to the inclusive volume before reading or editing terrain.
+- **Pinned** `TestDedicatedFillLimitParity` checks rejected and accepted fills, terrain readback, error ordering and a filter miss above the former fixed limit.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

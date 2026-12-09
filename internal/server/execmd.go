@@ -1536,10 +1536,9 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 	minX, maxX := minmax(c[0], c[3])
 	minY, maxY := minmax(c[1], c[4])
 	minZ, maxZ := minmax(c[2], c[5])
-	const fillLimit = 32768
-	if (maxX-minX+1)*(maxY-minY+1)*(maxZ-minZ+1) > fillLimit {
-		return componentReply(commandError("commands.fill.toobig",
-			int32(fillLimit), int32((maxX-minX+1)*(maxY-minY+1)*(maxZ-minZ+1))))
+	volume := int64(maxX-minX+1) * int64(maxY-minY+1) * int64(maxZ-minZ+1)
+	if limit := s.gameRuleInt("minecraft:max_block_modifications"); volume > int64(limit) {
+		return componentReply(commandError("commands.fill.toobig", int32(limit), int32(volume)))
 	}
 	// A large fill is one operation with one column-top recompute, the
 	// same shape vanilla uses; light is refreshed per affected section.
