@@ -20,9 +20,9 @@ func (s *Server) gameTestConfigBody(reg configRegistry) ([]byte, error) {
 	}
 	switch reg.key {
 	case "minecraft:test_instance":
-		return gameTestRegistryOverlay(reg, s.testPack.testOverrides)
+		return overlayRegistry(reg, s.testPack.testOverrides, nil)
 	case "minecraft:test_environment":
-		return gameTestRegistryOverlay(reg, s.testPack.environmentOverrides)
+		return overlayRegistry(reg, s.testPack.environmentOverrides, nil)
 	}
 	return reg.body, nil
 }

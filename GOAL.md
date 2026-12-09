@@ -784,6 +784,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedFlatBiomeSaveParity` checks built-in biome fallback and
       canonical names in Play, plus custom biome declarations from enabled
       and disabled folder packs and a discovered ZIP pack in the save.
+      `TestDedicatedCustomBiomeRegistryParity` checks folder and ZIP biomes in
+      Configuration registry data, biome tags and opening chunk palettes.
       `TestDedicatedFlatWorldOptionsSaveParity` checks feature and lake flags,
       and absent, empty, listed and tag-based flat structure overrides.
       `TestDedicatedSavedFolderPackSelectionParity` checks saved folder-pack
@@ -32430,3 +32432,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Dedicated startup resolves the saved flat biome before opening terrain. It checks the built-in biome registry and biome declarations in the selected folders and available ZIP packs, honoring the saved disabled list. General ZIP resource loading and custom biome registry synchronization to clients remain open.
 - **Pinned** `TestDedicatedFlatBiomeSaveParity` checks Play biome predicates and canonical saved names for missing, unknown, unqualified and disabled-pack references. It checks the saved custom name after a clean stop with an enabled folder or discovered ZIP. Custom-biome Play is outside this test's coverage.
 - The sources were official Java 26.2 startup, Play and filesystem observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — synchronize datapack biomes to protocol 776 clients (2026-12-09)
+
+- **Measured** Java 26.2 placed the added `parity:dry_meadow` biome at ID 16 among 67 entries. It sent the climate, effects and visual attribute as typed NBT regardless of core pack selection, and used ID 16 throughout the opening flat-world columns. Unchanged `558e0835` omitted the registry entry and reset the connection before the opening Play batch completed.
+- **Implemented** Startup loads biome definitions from active folder and ZIP packs and constructs a per-world 776 profile. It orders biome names by path and namespace, remaps captured biome tag IDs, and uses the resulting registry for flat biome selection and chunk encoding. Datapack biome tag overrides, unverified biome attribute codecs, and 775 projection for custom biomes remain open.
+- **Pinned** `TestDedicatedCustomBiomeRegistryParity` checks both pack formats, inlined custom data with and without the core pack, the typed NBT, matching biome tag IDs and the biome throughout the opening chunk palettes. Default 776 conformance and known-pack tests cover worlds using the captured registry.
+- The sources were official Java 26.2 Configuration and Play observations and JDK inspection of identifier ordering with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

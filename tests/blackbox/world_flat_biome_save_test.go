@@ -100,7 +100,7 @@ func addFlatBiomePack(t *testing.T, files map[string]string, pack string, archiv
 	t.Helper()
 	resources := map[string]string{
 		"pack.mcmeta": `{"pack":{"description":"flat biome control","min_format":107,"max_format":107}}`,
-		"data/parity/worldgen/biome/dry_meadow.json": `{"carvers":[],"downfall":0.15,"effects":{"water_color":"#377bbb"},"features":[],"has_precipitation":false,"spawn_costs":{},"spawners":{},"temperature":0.9}`,
+		"data/parity/worldgen/biome/dry_meadow.json": `{"attributes":{"minecraft:visual/sky_color":"#314159"},"carvers":[],"downfall":0.15,"effects":{"water_color":"#377bbb"},"features":[],"has_precipitation":false,"spawn_costs":{},"spawners":{},"temperature":0.9}`,
 	}
 	if !archive {
 		for name, body := range resources {

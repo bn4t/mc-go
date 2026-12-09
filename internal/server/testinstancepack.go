@@ -7,6 +7,7 @@ import (
 	"io"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -23,7 +24,7 @@ var capturedTestEnvironments = sync.OnceValue(func() map[string]map[string]any {
 	}
 	for _, reg := range config.registries {
 		if reg.key == "minecraft:test_environment" {
-			rows, err := gameTestRegistryRows(reg.body)
+			rows, err := registryBodyRows(reg.body)
 			if err != nil {
 				panic(err)
 			}
@@ -43,13 +44,13 @@ var capturedTestEnvironments = sync.OnceValue(func() map[string]map[string]any {
 	return map[string]map[string]any{}
 })
 
-type gameTestRegistryRow struct {
+type registryBodyRow struct {
 	name    string
 	present bool
 	data    []byte
 }
 
-func gameTestRegistryRows(body []byte) ([]gameTestRegistryRow, error) {
+func registryBodyRows(body []byte) ([]registryBodyRow, error) {
 	r := bytes.NewReader(body)
 	if _, err := protocol.ReadString(r); err != nil {
 		return nil, err
@@ -61,7 +62,7 @@ func gameTestRegistryRows(body []byte) ([]gameTestRegistryRow, error) {
 	if count < 0 || count > 1<<20 {
 		return nil, fmt.Errorf("invalid test registry count%d", count)
 	}
-	rows := make([]gameTestRegistryRow, 0, count)
+	rows := make([]registryBodyRow, 0, count)
 	for i := int32(0); i < count; i++ {
 		name, err := protocol.ReadString(r)
 		if err != nil {
@@ -79,7 +80,7 @@ func gameTestRegistryRows(body []byte) ([]gameTestRegistryRow, error) {
 			}
 			payload = body[start : len(body)-r.Len()]
 		}
-		rows = append(rows, gameTestRegistryRow{name, present, payload})
+		rows = append(rows, registryBodyRow{name, present, payload})
 	}
 	if r.Len() != 0 {
 		return nil, fmt.Errorf("trailing test registry bytes")
@@ -87,13 +88,13 @@ func gameTestRegistryRows(body []byte) ([]gameTestRegistryRow, error) {
 	return rows, nil
 }
 
-// Existing row bytes/indices stay intact; server-owned resources replace a
-// row or append their validated native codec values. No global catalog mutates.
-func gameTestRegistryOverlay(reg configRegistry, overrides map[string]map[string]any) ([]byte, error) {
+// Keep captured rows unless a selected pack replaces them. A registry with
+// a wire ordering rule can also position new rows among the captured ones.
+func overlayRegistry(reg configRegistry, overrides map[string]map[string]any, compare func(string, string) int) ([]byte, error) {
 	if len(overrides) == 0 {
 		return reg.body, nil
 	}
-	rows, err := gameTestRegistryRows(reg.body)
+	rows, err := registryBodyRows(reg.body)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +110,10 @@ func gameTestRegistryOverlay(reg configRegistry, overrides map[string]map[string
 	}
 	sort.Strings(added)
 	for _, name := range added {
-		rows = append(rows, gameTestRegistryRow{name: name})
+		rows = append(rows, registryBodyRow{name: name})
+	}
+	if compare != nil {
+		slices.SortFunc(rows, func(a, b registryBodyRow) int { return compare(a.name, b.name) })
 	}
 	var out protocol.Buffer
 	out.String(reg.key)

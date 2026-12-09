@@ -59,7 +59,7 @@ func (s *Server) handleLogin(sess *Session) {
 		return
 	}
 	ver := sess.ver
-	sess.profile, _ = javaProfileFor(ver.Protocol)
+	sess.profile, _ = s.javaProfileFor(ver.Protocol)
 	const serverFullLogin = `{"translate":"` + serverFullTranslation + `"}`
 	offlineWhitelist := s.usesOfflineUUIDAdmission(ver.Protocol) && s.whitelistOn.Load()
 	if !offlineWhitelist && s.loginCapacityRejects(name, ver.Protocol) {
@@ -133,7 +133,7 @@ func (s *Server) handleLogin(sess *Session) {
 	}
 	log.Printf("%s logged in from %s", name, sess.conn.RemoteAddr())
 
-	profile, ok := javaProfileFor(sess.ver.Protocol)
+	profile, ok := s.javaProfileFor(sess.ver.Protocol)
 	if !ok || profile.admissionError() != nil {
 		return
 	}

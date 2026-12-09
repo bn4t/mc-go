@@ -1,9 +1,7 @@
 package server
 
 import (
-	"archive/zip"
 	"encoding/json"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,9 +13,9 @@ import (
 // folderPackSelection is fixed when a native world opens. Its roots are
 // ordered from lowest to highest resource priority.
 type folderPackSelection struct {
-	config   world.DataPackConfig
-	roots    []string
-	archives []string
+	config  world.DataPackConfig
+	roots   []string
+	sources []string
 }
 
 func discoverPackFolders(worldDir string) (roots []string, archives map[string]bool) {
@@ -69,6 +67,7 @@ func selectFolderPacks(dir string, saved *world.DataPackConfig) *folderPackSelec
 		result.config.Enabled = append([]string{"vanilla"}, result.config.Enabled...)
 		enabled["vanilla"] = true
 	}
+	recorded := len(result.config.Enabled)
 	disabled := map[string]bool{}
 	for _, id := range saved.Disabled {
 		disabled[id] = true
@@ -94,67 +93,23 @@ func selectFolderPacks(dir string, saved *world.DataPackConfig) *folderPackSelec
 			result.roots = append(result.roots, root)
 		}
 	}
+	discovered := slices.Clone(result.config.Enabled[recorded:])
 	for id := range archives {
-		if enabled[id] || !disabled[id] {
-			result.archives = append(result.archives, filepath.Join(dir, "datapacks", strings.TrimPrefix(id, "file/")))
+		if !enabled[id] && !disabled[id] {
+			discovered = append(discovered, id)
 		}
 	}
-	slices.Sort(result.archives)
+	slices.Sort(discovered)
+	for _, id := range slices.Concat(result.config.Enabled[:recorded], discovered) {
+		path := available[id]
+		if archives[id] {
+			path = filepath.Join(dir, "datapacks", strings.TrimPrefix(id, "file/"))
+		}
+		if path != "" {
+			result.sources = append(result.sources, path)
+		}
+	}
 	return result
-}
-
-// resolveFlatBiome resolves a saved flat generator's biome before terrain opens.
-func (p *folderPackSelection) resolveFlatBiome(raw string) string {
-	const fallback = "minecraft:plains"
-	id, valid := reslocID(raw)
-	namespace, name, _ := strings.Cut(id, ":")
-	if !valid || name == "" {
-		return fallback
-	}
-	if namespace == "" {
-		namespace = "minecraft"
-		id = namespace + ":" + name
-	}
-	loadConfigData()
-	if _, ok := biomeIDs[id]; ok {
-		return id
-	}
-	resource := "data/" + namespace + "/worldgen/biome/" + name + ".json"
-	if !fs.ValidPath(resource) {
-		return fallback
-	}
-	for _, root := range p.roots {
-		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(resource))); err == nil && info.Mode().IsRegular() {
-			return id
-		}
-	}
-	for _, path := range p.archives {
-		if archiveDefinesBiome(path, resource) {
-			return id
-		}
-	}
-	return fallback
-}
-
-func archiveDefinesBiome(path, resource string) bool {
-	archive, err := zip.OpenReader(path)
-	if err != nil {
-		return false
-	}
-	defer archive.Close()
-	var metadata, biome bool
-	for _, file := range archive.File {
-		if !file.Mode().IsRegular() {
-			continue
-		}
-		switch file.Name {
-		case "pack.mcmeta":
-			metadata = true
-		case resource:
-			biome = true
-		}
-	}
-	return metadata && biome
 }
 
 func (s *Server) folderPackRoots() []string {

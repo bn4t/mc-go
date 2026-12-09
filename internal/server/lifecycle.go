@@ -267,8 +267,11 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 		s.rulesMu.Unlock()
 	}
 	s.folderPacks = selectFolderPacks(s.WorldDir, savedPacks)
+	if err := s.loadBiomeRegistry(); err != nil {
+		return err
+	}
 	if dedicated && lv != nil && lv.Flat != nil {
-		lv.Flat.Biome = s.folderPacks.resolveFlatBiome(lv.Flat.Biome)
+		lv.Flat.Biome = s.resolveFlatBiome(lv.Flat.Biome)
 	}
 	s.loadWorldBorders()
 	if err := s.maps.loadNative(s.WorldDir); err != nil {

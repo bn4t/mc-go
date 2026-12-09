@@ -29,12 +29,13 @@ type ChunkBlockEntity struct {
 type Chunk struct {
 	X, Z          int32
 	Blocks        []int32
+	Biomes        []int32
 	BlockEntities []ChunkBlockEntity
 }
 
 // DecodeChunk checks the full 775/776 LevelChunkWithLight grammar, including
 // packed palette bounds, anonymous block-entity NBT and light array framing.
-// Blocks are section-major, then y,z,x. This deliberately implements decoding
+// Blocks and biomes are section-major, then y,z,x. This implements decoding
 // independently from the server's encoder and imports no internal packages.
 func DecodeChunk(protocol int32, body []byte, shape ChunkShape) (Chunk, error) {
 	var out Chunk
@@ -67,7 +68,7 @@ func DecodeChunk(protocol int32, body []byte, shape ChunkShape) (Chunk, error) {
 			}
 		}
 		out.Blocks = append(out.Blocks, decodePalette(sections, 4096, shape.BlockStates, 4, 8)...)
-		_ = decodePalette(sections, 64, shape.Biomes, 1, 3)
+		out.Biomes = append(out.Biomes, decodePalette(sections, 64, shape.Biomes, 1, 3)...)
 	}
 	if err := sections.complete(); err != nil {
 		return out, fmt.Errorf("chunk sections: %w", err)

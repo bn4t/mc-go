@@ -67,7 +67,7 @@ func writeChunkBiomeSection(b *protocol.Buffer, base int32, cells []int32, secti
 }
 
 func (s *Server) sendChunkBiomeUpdates(d *dimension, lo, hi [3]int) {
-	profile, _ := javaProfileFor(ProtocolVersion)
+	profile, _ := s.javaProfileFor(ProtocolVersion)
 	entries := make(map[[2]int][]byte)
 	s.sessions.Range(func(_, value any) bool {
 		sess := value.(*Session)

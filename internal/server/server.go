@@ -129,6 +129,7 @@ type Server struct {
 	resourcePack     *serverResourcePack // initialized by ApplyProperties before startup
 	codeOfConduct    *codeOfConductTexts // initialized by ApplyProperties before startup
 	serverLinks      *serverLinks        // initialized by ApplyProperties before startup
+	biomeProfile     *javaProfile        // world-specific 776 biome registry, immutable after startup
 	configTagBodies  map[int32][]byte    // world-specific Configuration bodies, initialized before sessions
 	beaconSpec       containerSpec       // owns this world's startup beacon payment filter
 

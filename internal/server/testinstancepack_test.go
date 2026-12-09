@@ -85,7 +85,7 @@ func TestTestInstancePackIsolationAndRegistryRows(t *testing.T) {
 				continue
 			}
 			before := append([]byte(nil), reg.body...)
-			baseRows, err := gameTestRegistryRows(reg.body)
+			baseRows, err := registryBodyRows(reg.body)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +93,7 @@ func TestTestInstancePackIsolationAndRegistryRows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rows, err := gameTestRegistryRows(body)
+			rows, err := registryBodyRows(body)
 			if err != nil {
 				t.Fatal(err)
 			}

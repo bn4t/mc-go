@@ -153,11 +153,18 @@ func (sess *Session) javaProfile() (*javaProfile, error) {
 	if sess.profile != nil {
 		return sess.profile, nil
 	}
-	p, ok := javaProfileFor(sess.ver.Protocol)
+	p, ok := sess.server.javaProfileFor(sess.ver.Protocol)
 	if !ok {
 		return nil, fmt.Errorf("unknown Java protocol profile %d", sess.ver.Protocol)
 	}
 	return p, nil
+}
+
+func (s *Server) javaProfileFor(number int32) (*javaProfile, bool) {
+	if s != nil && s.biomeProfile != nil && number == ProtocolVersion {
+		return s.biomeProfile, true
+	}
+	return javaProfileFor(number)
 }
 
 func (p *javaProfile) playHandler(id int32) (playHandler, bool) {

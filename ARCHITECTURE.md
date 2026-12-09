@@ -74,8 +74,10 @@ flat layers and biome, seed, and structure-generation setting. A valid saved
 generator record defaults an omitted `generate_structures` field to true.
 Dedicated flat worlds resolve saved biome names against built-in biomes and
 declarations in enabled folder and ZIP packs. Missing or unknown names use
-`minecraft:plains`. Custom biome save references are preserved. Client
-registry synchronization for those custom biomes remains open.
+`minecraft:plains`. A world with datapack biomes builds its own protocol 776
+biome registry in resource-path order. Configuration sends custom payloads
+even with the core pack selected. Biome tags and chunk palettes use the IDs
+from that same registry.
 Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.

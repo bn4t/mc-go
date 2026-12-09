@@ -18,12 +18,12 @@ func (s *Server) loadConfigurationItemTags() error {
 	bodies := make(map[int32][]byte)
 	var beaconPayments map[int32]bool
 	for _, version := range SupportedVersions() {
-		cfg, err := javaConfigFor(version.Protocol)
-		if err != nil {
-			return err
+		profile, ok := s.javaProfileFor(version.Protocol)
+		if !ok {
+			return fmt.Errorf("missing Java profile %d", version.Protocol)
 		}
 		domain := builtinDomain(version.Protocol, itemTagRegistry)
-		body, resolved, err := overlayConfigurationItemTags(cfg.tags, domain, packTags)
+		body, resolved, err := overlayConfigurationItemTags(profile.config.tags, domain, packTags)
 		if err != nil {
 			return fmt.Errorf("protocol %d configuration item tags: %w", version.Protocol, err)
 		}
@@ -42,7 +42,7 @@ func (s *Server) loadConfigurationItemTags() error {
 	return nil
 }
 
-type capturedItemTags struct {
+type capturedRegistryTags struct {
 	start, end int
 	order      []string
 	entries    map[string][]resourceTagEntry
@@ -50,10 +50,14 @@ type capturedItemTags struct {
 
 // Read the ordered item lists and their byte range. Other registry groups can
 // be retained byte-for-byte when the item group changes.
-func readCapturedItemTags(body []byte, domain *javaBuiltinDomain) (capturedItemTags, error) {
+func readCapturedItemTags(body []byte, domain *javaBuiltinDomain) (capturedRegistryTags, error) {
 	if domain == nil {
-		return capturedItemTags{}, fmt.Errorf("missing item wire IDs")
+		return capturedRegistryTags{}, fmt.Errorf("missing item wire IDs")
 	}
+	return readCapturedRegistryTags(body, itemTagRegistry, domain.names)
+}
+
+func readCapturedRegistryTags(body []byte, registryKey string, names []string) (capturedRegistryTags, error) {
 	r := protocol.NewPacketReader(body)
 	count := func(label string, minBytes int) (int32, error) {
 		n, err := r.VarInt()
@@ -67,72 +71,79 @@ func readCapturedItemTags(body []byte, domain *javaBuiltinDomain) (capturedItemT
 	}
 	groups, err := count("registry", 2)
 	if err != nil {
-		return capturedItemTags{}, err
+		return capturedRegistryTags{}, err
 	}
-	var item capturedItemTags
+	var group capturedRegistryTags
 	for range groups {
 		start := len(body) - r.Remaining()
 		registry, err := r.String()
 		if err != nil {
-			return item, err
+			return group, err
 		}
 		tags, err := count("tag", 2)
 		if err != nil {
-			return item, err
+			return group, err
 		}
-		isItem := registry == itemTagRegistry
-		if isItem {
-			if item.entries != nil {
-				return item, fmt.Errorf("duplicate item group")
+		matched := registry == registryKey
+		if matched {
+			if group.entries != nil {
+				return group, fmt.Errorf("duplicate tag group %s", registryKey)
 			}
-			item.start = start
-			item.entries = make(map[string][]resourceTagEntry, tags)
+			group.start = start
+			group.entries = make(map[string][]resourceTagEntry, tags)
 		}
 		for range tags {
 			name, err := r.String()
 			if err != nil {
-				return item, err
+				return group, err
 			}
 			members, err := count("member", 1)
 			if err != nil {
-				return item, err
+				return group, err
 			}
 			var entries []resourceTagEntry
-			if isItem {
-				if _, duplicate := item.entries[name]; duplicate {
-					return item, fmt.Errorf("duplicate item tag %q", name)
+			if matched {
+				if _, duplicate := group.entries[name]; duplicate {
+					return group, fmt.Errorf("duplicate tag %q", name)
 				}
 				entries = make([]resourceTagEntry, 0, members)
 			}
 			for range members {
 				id, err := r.VarInt()
 				if err != nil {
-					return item, err
+					return group, err
 				}
-				if isItem {
-					if id < 0 || int(id) >= len(domain.names) {
-						return item, fmt.Errorf("tag %s has unknown item ID %d", name, id)
+				if matched {
+					if id < 0 || int(id) >= len(names) {
+						return group, fmt.Errorf("tag %s has unknown %s ID %d", name, registryKey, id)
 					}
-					entries = append(entries, resourceTagEntry{id: domain.names[id], required: true})
+					entries = append(entries, resourceTagEntry{id: names[id], required: true})
 				}
 			}
-			if isItem {
-				item.order = append(item.order, name)
-				item.entries[name] = entries
+			if matched {
+				group.order = append(group.order, name)
+				group.entries[name] = entries
 			}
 		}
-		if isItem {
-			item.end = len(body) - r.Remaining()
+		if matched {
+			group.end = len(body) - r.Remaining()
 		}
 	}
-	if item.entries == nil || r.Remaining() != 0 {
-		return item, fmt.Errorf("missing item group or trailing Update Tags bytes")
+	if group.entries == nil || r.Remaining() != 0 {
+		return group, fmt.Errorf("missing %s group or trailing Update Tags bytes", registryKey)
 	}
-	return item, nil
+	return group, nil
 }
 
 func overlayConfigurationItemTags(body []byte, domain *javaBuiltinDomain, packTags map[string]resourceTagDefinition) ([]byte, map[string][]string, error) {
-	item, err := readCapturedItemTags(body, domain)
+	if domain == nil {
+		return nil, nil, fmt.Errorf("missing item wire IDs")
+	}
+	return overlayConfigurationRegistryTags(body, itemTagRegistry, domain.names, domain.byName, packTags)
+}
+
+func overlayConfigurationRegistryTags(body []byte, registryKey string, names []string, ids map[string]int32, packTags map[string]resourceTagDefinition) ([]byte, map[string][]string, error) {
+	item, err := readCapturedRegistryTags(body, registryKey, names)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -146,12 +157,12 @@ func overlayConfigurationItemTags(body []byte, domain *javaBuiltinDomain, packTa
 	// Captures provide ordered member lists. Nested definitions from packs
 	// are resolved against those lists and any pack replacements.
 	applyResourceTagDefinitions(item.entries, packTags)
-	resolved := resolveResourceTags(item.entries, domain.byName)
+	resolved := resolveResourceTags(item.entries, ids)
 
 	var updated protocol.Buffer
 	updated.Grow(len(body))
 	updated.Raw(body[:item.start])
-	updated.String(itemTagRegistry)
+	updated.String(registryKey)
 	updated.VarInt(int32(len(resolved)))
 	for _, name := range append(item.order, added...) {
 		members, exists := resolved[name]
@@ -161,7 +172,7 @@ func overlayConfigurationItemTags(body []byte, domain *javaBuiltinDomain, packTa
 		updated.String(name)
 		updated.VarInt(int32(len(members)))
 		for _, member := range members {
-			updated.VarInt(domain.byName[member])
+			updated.VarInt(ids[member])
 		}
 	}
 	updated.Raw(body[item.end:])
