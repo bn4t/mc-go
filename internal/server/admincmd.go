@@ -56,18 +56,19 @@ func (s *Server) runOp(player string, args []string) reply {
 		return errToken("command.unknown.argument", 2)
 	}
 	name := s.opName(args[0])
+	level := s.operatorPermissionLevel
 	s.rulesMu.Lock()
 	_, already := s.ops[name]
 	if !already {
-		s.ops[name] = 4
-		s.opListAdd(name, 4)
+		s.ops[name] = level
+		s.opListAdd(name, level)
 	}
 	s.rulesMu.Unlock()
 	if already {
 		return componentReply(commandError("commands.op.failed"))
 	}
 	if sess := s.findSessionByName(name); sess != nil {
-		_ = s.sendEntityEvent(sess, sess.entityID.Load(), opStatus(4))
+		_ = s.sendEntityEvent(sess, sess.entityID.Load(), opStatus(level))
 		_ = s.sendCommands(sess)
 	}
 	return opsEchoReply(translatable("commands.op.success", name))

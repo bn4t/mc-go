@@ -15,10 +15,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"mc-go/internal/world"
 )
+
+const defaultOperatorPermissionLevel = 4
 
 // server.properties, as the real 26.2 server keeps it: on startup it
 // reads the file, fills every key it knows with its default, and writes
@@ -71,7 +74,7 @@ var propertyDefaults = map[string]string{
 	"motd":                                    "A Minecraft Server",
 	"network-compression-threshold":           "256",
 	"online-mode":                             "true",
-	"op-permission-level":                     "4",
+	"op-permission-level":                     strconv.Itoa(defaultOperatorPermissionLevel),
 	"pause-when-empty-seconds":                strconv.Itoa(DefaultPauseWhenEmptySeconds),
 	"player-idle-timeout":                     "0",
 	"prevent-proxy-connections":               "false",
@@ -126,7 +129,28 @@ func LoadServerProperties(path string) (*ServerProperties, error) {
 	if p.values["management-server-secret"] == "" {
 		p.values["management-server-secret"] = randomToken(40)
 	}
+	p.values["op-permission-level"] = strconv.Itoa(parseOperatorPermissionLevel(p.values["op-permission-level"]))
 	return p, p.store()
+}
+
+func parseOperatorPermissionLevel(value string) int {
+	// Java parses each UTF-16 code unit as a decimal digit, including
+	// non-ASCII digits in the Basic Multilingual Plane.
+	value = strings.Map(func(r rune) rune {
+		if r > 127 && r <= 0xffff {
+			for _, digits := range unicode.Digit.R16 {
+				if c := uint16(r); c >= digits.Lo && c <= digits.Hi && (c-digits.Lo)%digits.Stride == 0 {
+					return '0' + rune((c-digits.Lo)/digits.Stride%10)
+				}
+			}
+		}
+		return r
+	}, value)
+	n, err := strconv.ParseInt(value, 10, 32)
+	if err != nil {
+		return defaultOperatorPermissionLevel
+	}
+	return min(max(int(n), 0), 4)
 }
 
 // Get returns a property's value.
@@ -384,6 +408,10 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 		{"hide-online-players", func(v string) error { s.HideOnlinePlayers = strings.EqualFold(v, "true"); return nil }},
 		{"max-players", func(v string) error { s.MaxPlayers = atoi(v, 20); return nil }},
 		{"spawn-protection", func(v string) error { s.SpawnProtection = atoi(v, 16); return nil }},
+		{"op-permission-level", func(v string) error {
+			s.operatorPermissionLevel = atoi(v, defaultOperatorPermissionLevel)
+			return nil
+		}},
 		{"pause-when-empty-seconds", func(v string) error {
 			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 32)
 			if err != nil {

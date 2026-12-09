@@ -351,6 +351,8 @@ type Server struct {
 	// clients rely on. The mc-go binary enables it.
 	ops     map[string]int
 	opsList []adminOpEntry
+	// New operator grants use the dedicated server's configured default level.
+	operatorPermissionLevel int
 
 	adminProfiles adminProfileCache
 
@@ -515,6 +517,7 @@ func New(addr string) *Server {
 		started:          time.Now(),
 
 		NetworkCompressionThreshold: CompressionThreshold,
+		operatorPermissionLevel:     defaultOperatorPermissionLevel,
 
 		// Creative keeps existing scripted sessions deterministic;
 		// the mc-go binary sets survival from -gamemode.

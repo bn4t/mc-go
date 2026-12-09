@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -63,18 +64,36 @@ func checkDedicatedJoinPermissions(t *testing.T, addr, name string, level int) {
 	for _, packet := range peer.InitialPackets() {
 		switch packet.ID {
 		case server.IDPlayEntityEvent:
-			if len(packet.Data) == 5 && int32(binary.BigEndian.Uint32(packet.Data)) == peer.EntityID &&
-				packet.Data[4] >= 24 && packet.Data[4] <= 28 {
-				permission = packet.Data[4]
+			if status, ok := dedicatedPermissionEvent(packet, peer.EntityID); ok {
+				permission = status
 			}
 		case server.IDPlayCommands:
-			nodes, root := readBrigadierWireTree(t, packet.Data)
-			roots = make(map[string]bool, len(nodes[root].children))
-			for _, child := range nodes[root].children {
-				roots[nodes[child].name] = true
-			}
+			roots = dedicatedRoleCommandRoots(t, packet.Data)
 		}
 	}
+	checkDedicatedRole(t, level, permission, roots)
+}
+
+func dedicatedPermissionEvent(packet conformance.Packet, entityID int32) (byte, bool) {
+	if packet.ID == server.IDPlayEntityEvent && len(packet.Data) == 5 &&
+		int32(binary.BigEndian.Uint32(packet.Data)) == entityID && packet.Data[4] >= 24 && packet.Data[4] <= 28 {
+		return packet.Data[4], true
+	}
+	return 0, false
+}
+
+func dedicatedRoleCommandRoots(t *testing.T, body []byte) map[string]bool {
+	t.Helper()
+	nodes, root := readBrigadierWireTree(t, body)
+	roots := make(map[string]bool, len(nodes[root].children))
+	for _, child := range nodes[root].children {
+		roots[nodes[child].name] = true
+	}
+	return roots
+}
+
+func checkDedicatedRole(t *testing.T, level int, permission byte, roots map[string]bool) {
+	t.Helper()
 	if want := byte(24 + level); permission != want {
 		t.Errorf("permission event = %d, want %d for level %d", permission, want, level)
 	}

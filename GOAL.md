@@ -781,6 +781,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       operator echoes, `stop` save and shutdown, and continued Go service at EOF.
       `TestDedicatedOperatorLevelsParity` checks the permission event and
       selected command roots on Play admission for levels zero through four.
+      `TestDedicatedOperatorGrantParity` checks the configured level on live
+      operator grants and the wire and file updates on revocation.
       `TestDedicatedConsoleSpawnParity` checks the effective console origin,
       dimension and zero rotation for local coordinates.
       `TestDedicatedEmptyAdminListsParity` checks the empty admin file shape
@@ -32273,3 +32275,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Pinned** `TestDedicatedOperatorLevelsParity` joins each profile to both dedicated processes, checks its own permission event and the `list`, `experience`, `op` and `stop` root thresholds, and verifies authenticated remote console access.
 - The dedicated trees still have different total root counts at levels two through four. Full command-tree parity remains open.
 - The sources were official Java 26.2 Play wire and RCON observations, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — use the configured operator level for new grants (2026-12-09)
+
+- **Measured** Java 26.2 normalized `+02` to level 2 and `-1` to level 0, and rewrote invalid text to the default level 4. An authenticated `/op` sent the connected player the corresponding permission event and command tree and wrote that level to `ops.json`. `/deop` restored level zero and removed the entry. Unchanged `cff0f5b2` used level 4 for every grant and kept the original property text.
+- **Implemented** The dedicated property loader parses a signed 32-bit decimal value, clamps it to the permission levels zero through four, and writes the effective level. `/op` uses the configured level for the live role, saved role, and permission event.
+- **Pinned** `TestDedicatedOperatorGrantParity` checks property rewrite, grant and revocation replies, live permission and selected command roots, and `ops.json` after both commands. Its level-two case uses a plus sign and Arabic-Indic decimal digits.
+- The sources were official Java 26.2 Play wire, RCON and filesystem observations, plus JDK inspection of the permission loading and grant paths. The tools were Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
