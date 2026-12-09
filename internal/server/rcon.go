@@ -231,6 +231,8 @@ func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
 			pos:     [3]float64{float64(spawn.pos[0]), float64(spawn.pos[1]), float64(spawn.pos[2])},
 			display: literal(rconSourceName),
 			level:   4,
+			admin:   !s.rconBroadcastDisabled,
+			rcon:    true,
 		}
 		var known bool
 		r := s.withCommandFrame(source, func() reply {
@@ -238,6 +240,8 @@ func (s *Server) runRconCommand(name string, args []string) (reply, bool) {
 			out, known = s.runCommand(neutralCommandActor, name, args)
 			return out
 		})
+		// The frame delivered operator feedback for each leaf with its sender.
+		r.opsEcho, r.extraEcho = false, nil
 		return r, known
 	default:
 		return s.runCommandAt(rconCommandActor, 4, name, args)

@@ -23,6 +23,9 @@ Authenticated RCON `/execute`, `/experience`, `/xp`, `/gamemode`, and `/effect`
 use a level-four source at the effective spawn coordinates in the overworld.
 The initial source has no executing entity. `execute as` supplies the selected
 executor and retains the console's permissions.
+Framed RCON commands send operator feedback from each command source.
+`execute at` retains the sender and `execute as` credits the selected entity.
+Operator delivery observes `broadcast-rcon-to-ops` and `send_command_feedback`.
 `/gamemode` returns one reply per changed player in selector order.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
