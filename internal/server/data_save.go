@@ -216,6 +216,7 @@ func (clone *dataSaveCloner) player(p playerPersist) playerPersist {
 	}
 	p.StatsOrder = cloneDataSaveSlice(p.StatsOrder)
 	p.SleepingPos = cloneDataSaveSlice(p.SleepingPos)
+	p.Tags = cloneDataSaveSlice(p.Tags)
 	if p.RootVehicle != nil {
 		p.RootVehicle = cloneNativeNBT(p.RootVehicle).(map[string]any)
 	}

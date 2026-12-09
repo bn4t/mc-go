@@ -1743,6 +1743,9 @@ Native player saves include a positive `TicksFrozen` as an integer tag. The
 snapshot captures it before entity retirement, and cold admission restores
 the new entity's counter before sending its opening metadata and health.
 Compact player records and Configuration reentry carry the same counter.
+Player scoreboard tags travel as a native string list and a compact JSON
+array. Cold admission restores the distinct tags before selectors can run.
+Native saves omit an empty tag set.
 
 The initial Play burst sends Set Held Slot after applying the native
 `SelectedItemSlot` and inventory. Cold admission and Play reentry both

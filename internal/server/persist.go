@@ -31,6 +31,7 @@ type playerPersist struct {
 	XPLevel    int32                      `json:"xp_level"`
 	XPProgress float32                    `json:"xp_progress"`
 	Score      int32                      `json:"score,omitempty"`
+	Tags       []string                   `json:"tags,omitempty"`
 	Health     float32                    `json:"health"`
 	DeathTime  int16                      `json:"death_time,omitempty"`
 	Food       int32                      `json:"food"`
@@ -177,6 +178,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.XPLevel = sess.xpLevel
 	p.XPProgress = sess.xpProgress
 	p.Score = sess.personalScore
+	p.Tags = tagList(&dataEntity{sess: sess})
 	p.XPSeed = sess.enchantSeed
 	p.Health = sess.health
 	p.DeathTime = sess.deathTicks
@@ -498,6 +500,9 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.xpLevel = p.XPLevel
 	sess.xpProgress = p.XPProgress
 	sess.personalScore = p.Score
+	sess.tagMu.Lock()
+	sess.tags = cloneDataSaveSlice(p.Tags)
+	sess.tagMu.Unlock()
 	sess.enchantSeed = p.XPSeed
 	if sess.enchantSeed == 0 {
 		// Player.readAdditionalSaveData rerolls a zero XpSeed.

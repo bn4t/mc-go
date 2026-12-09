@@ -227,9 +227,13 @@ func setMobTagList(e *Entity, tags []string) {
 	if e.ExtraNBT == nil {
 		e.ExtraNBT = map[string]any{}
 	}
-	items := make([]any, 0, len(tags))
-	for _, t := range tags {
-		items = append(items, t)
+	e.ExtraNBT["Tags"] = encodeEntityTags(tags)
+}
+
+func encodeEntityTags(tags []string) nbt.List {
+	items := make([]any, len(tags))
+	for i, tag := range tags {
+		items[i] = tag
 	}
-	e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
+	return nbt.List{Elem: nbt.TagString, Items: items}
 }
