@@ -751,6 +751,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   inactivity pause and retirement when simulation resumes.
   `TestDedicatedBlockComparisonParity` checks comparison counts, explicit
   position admission, bounded scans and block-entity data over RCON.
+  `TestDedicatedBlockVolumeEditAdmissionParity` checks whole-region coverage
+  for clone source and destination and for biome edits.
   Execute-facing updates
   numeric/entity feet/eyes source orientations while preserving the executor,
   with scoped numerical and nested-function controls.
@@ -32565,4 +32567,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 checked its three explicit positions, then compared at most 32768 cells. It returned counts for matched volumes, including zero when masked air skipped every cell, and used the count as the stored result. It compared chest contents and stopped on the first mismatch. Scanning could make a cold interior column readable without admitting entity ticks. Unchanged `fc025653` required client-tracked columns and reported boolean results.
 - **Implemented** Comparisons validate explicit positions and volume before reading. They compare states and block-entity tags, visit source cells in coordinate order, and retain FULL access only for columns actually read. The terminal reply uses the comparison count, including zero.
 - **Pinned** `TestDedicatedBlockComparisonParity` checks terminal feedback, stored result and success, cold positions, bounds and volume limits, early exit, masked-air reads, one- and two-tick retirement and chest contents.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — check complete clone and biome edit volumes (2026-12-09)
+
+- **Measured** Java 26.2 rejected `clone` and `fillbiome` when valid endpoints enclosed an unloaded chunk. Clone checked overlap before volume, and checked both before implied destination coverage. A biome edit spanning 81 cells used a rounded block volume of 2673 for its modification limit. Once a comparison made the interior readable, the same biome edit and clone succeeded. Unchanged mc-go applied edits with the interior still unloaded.
+- **Implemented** Both commands check FULL admission across their affected chunk rectangles before editing or queuing updates. Biome fill checks the rounded block volume and still reports changed biome cells.
+- **Pinned** `TestDedicatedBlockVolumeEditAdmissionParity` checks clone source and destination holes, failure order, no partial changes, and move and biome readback after a comparison supplies the missing coverage.
+- Java 26.2 can copy the in-bounds portion of a clone destination that extends above build height. That placement case remains open.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

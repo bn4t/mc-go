@@ -174,24 +174,29 @@ func (s *Server) runClone(player string, args []string) reply {
 	minX, maxX := minmax(begin[0], end[0])
 	minY, maxY := minmax(begin[1], end[1])
 	minZ, maxZ := minmax(begin[2], end[2])
-	if !s.blockPosLoaded(srcDim, sender, begin[0], begin[1], begin[2]) ||
-		!s.blockPosLoaded(srcDim, sender, end[0], end[1], end[2]) {
-		return componentReply(commandError("argument.pos.unloaded"))
+	for _, p := range [2][3]int{begin, end} {
+		if key := s.blockPosLoadError(srcDim, sender, p[0], p[1], p[2]); key != "" {
+			return componentReply(commandError(key))
+		}
 	}
-	if !s.blockPosLoaded(dstDim, sender, dst[0], dst[1], dst[2]) ||
-		!s.blockPosLoaded(dstDim, sender, dst[0]+maxX-minX, dst[1]+maxY-minY, dst[2]+maxZ-minZ) {
-		return componentReply(commandError("argument.pos.unloaded"))
-	}
-	vol := (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1)
-	if limit := s.gameRuleInt("minecraft:max_block_modifications"); vol > limit {
-		return componentReply(commandError("commands.clone.toobig",
-			int32(limit), int32(vol)))
+	if key := s.blockPosLoadError(dstDim, sender, dst[0], dst[1], dst[2]); key != "" {
+		return componentReply(commandError(key))
 	}
 	if mode == 0 &&
 		dst[0] <= maxX && dst[0]+maxX-minX >= minX &&
 		dst[1] <= maxY && dst[1]+maxY-minY >= minY &&
 		dst[2] <= maxZ && dst[2]+maxZ-minZ >= minZ && srcDim == dstDim {
 		return componentReply(commandError("commands.clone.overlap"))
+	}
+	vol := (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1)
+	if limit := s.gameRuleInt("minecraft:max_block_modifications"); vol > limit {
+		return componentReply(commandError("commands.clone.toobig",
+			int32(limit), int32(vol)))
+	}
+	if dst[1]+maxY-minY >= dstDim.minY+dstDim.height ||
+		!s.blockRegionLoaded(srcDim, sender, minX, maxX, minZ, maxZ) ||
+		!s.blockRegionLoaded(dstDim, sender, dst[0], dst[0]+maxX-minX, dst[2], dst[2]+maxZ-minZ) {
+		return componentReply(commandError("argument.pos.unloaded"))
 	}
 
 	// Snapshot the source cells first so move-mode self-overlap

@@ -128,6 +128,9 @@ their three explicit positions. Comparison reads can make interior columns
 temporarily readable under the same retirement rules. A matching volume
 reports the number of compared cells, including zero when masked air fills
 the source. Comparisons use block state and block-entity data.
+`clone` and `fillbiome` check FULL coverage across their affected columns
+before editing. `fillbiome` applies the modification limit to the inclusive
+block volume after rounding its corners to biome cell coordinates.
 Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled

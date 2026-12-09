@@ -300,8 +300,8 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 	d := s.dimOf(player)
 	// Vanilla checks loaded status on the unquantized endpoints.
 	for _, p := range [2][3]int{from, to} {
-		if !s.blockPosLoaded(d, sess, p[0], p[1], p[2]) {
-			return componentReply(commandError("argument.pos.unloaded"))
+		if key := s.blockPosLoadError(d, sess, p[0], p[1], p[2]); key != "" {
+			return componentReply(commandError(key))
 		}
 	}
 	q := func(v int) int { return (v >> 2) << 2 }
@@ -312,12 +312,14 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 			lo[axis], hi[axis] = hi[axis], lo[axis]
 		}
 	}
-	span := func(a, b int) int { return b/4 - a/4 + 1 }
 	limit := s.gameRuleInt("minecraft:max_block_modifications")
-	vol := int64(span(lo[0], hi[0])) * int64(span(lo[1], hi[1])) * int64(span(lo[2], hi[2]))
+	vol := int64(hi[0]-lo[0]+1) * int64(hi[1]-lo[1]+1) * int64(hi[2]-lo[2]+1)
 	if vol > int64(limit) {
 		return componentReply(commandError("commands.fillbiome.toobig",
-			int32(limit), vol))
+			int32(limit), int32(vol)))
+	}
+	if !s.blockRegionLoaded(d, sess, lo[0], hi[0], lo[2], hi[2]) {
+		return componentReply(commandError("argument.pos.unloaded"))
 	}
 	n := int64(0)
 	if d != nil {
@@ -352,27 +354,53 @@ func (s *Server) runFillBiome(player string, args []string) reply {
 		int32(hi[0]), int32(hi[1]), int32(hi[2])))
 }
 
-// blockPosLoaded reports whether a block position lies in a loaded
-// chunk of the dimension — inside the height range and inside a chunk
-// some play-stage session of that dimension has been sent.
+// blockPosLoaded requires build height and a FULL chunk for command access.
 func (s *Server) blockPosLoaded(d *dimension, sess *Session, x, y, z int) bool {
 	if d == nil {
 		return true
 	}
-	if y < d.minY || y >= d.minY+d.height {
-		return false
+	return y >= d.minY && y < d.minY+d.height && s.blockChunkLoaded(d, sess, x>>4, z>>4)
+}
+
+func (s *Server) blockPosLoadError(d *dimension, sess *Session, x, y, z int) string {
+	if d == nil {
+		return ""
 	}
-	if available, known := s.scheduledPositionAvailable(d, x>>4, z>>4, false); known {
+	if !s.blockChunkLoaded(d, sess, x>>4, z>>4) {
+		return "argument.pos.unloaded"
+	}
+	if y < d.minY || y >= d.minY+d.height || x < -30000000 || x >= 30000000 || z < -30000000 || z >= 30000000 {
+		return "argument.pos.outofworld"
+	}
+	return ""
+}
+
+func (s *Server) blockRegionLoaded(d *dimension, sess *Session, minX, maxX, minZ, maxZ int) bool {
+	if d == nil {
+		return true
+	}
+	for cx := minX >> 4; cx <= maxX>>4; cx++ {
+		for cz := minZ >> 4; cz <= maxZ>>4; cz++ {
+			if !s.blockChunkLoaded(d, sess, cx, cz) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s *Server) blockChunkLoaded(d *dimension, sess *Session, cx, cz int) bool {
+	if available, known := s.scheduledPositionAvailable(d, cx, cz, false); known {
 		return available
 	}
 	if sess != nil && sess.state.Load() == StatePlay && sess.dimName() == d.name {
-		return sess.hasChunk(x>>4, z>>4)
+		return sess.hasChunk(cx, cz)
 	}
 	loaded := false
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other.state.Load() == StatePlay && other.dimName() == d.name &&
-			other.hasChunk(x>>4, z>>4) {
+			other.hasChunk(cx, cz) {
 			loaded = true
 			return false
 		}
