@@ -1,6 +1,9 @@
 package nbt
 
-import "unicode/utf8"
+import (
+	"unicode/utf16"
+	"unicode/utf8"
+)
 
 // NBT strings use Java modified UTF-8 in files and on the wire. Measured
 // with JDK 25 DataInputStream/DataOutputStream and a 26.2 anvil name:
@@ -21,30 +24,46 @@ func encodeModifiedUTF8(s string) ([]byte, error) {
 		}
 	}
 	for i := 0; i < len(s); {
-		r, n := utf8.DecodeRuneInString(s[i:])
+		r, n := decodeJavaStringRune(s[i:])
 		if r == utf8.RuneError && n == 1 {
-			// This is the lossless representation returned by our decoder for
-			// an unpaired Java UTF-16 surrogate, rather than arbitrary bad UTF-8.
-			if i+2 >= len(s) || s[i] != 0xed || s[i+1] < 0xa0 || s[i+1] > 0xbf || s[i+2]&0xc0 != 0x80 {
-				return nil, ErrBadString
-			}
-			b = append(b, s[i:i+3]...)
-			i += 3
+			return nil, ErrBadString
+		}
+		i += n
+		if r > 0xffff {
+			high, low := utf16.EncodeRune(r)
+			unit(uint16(high))
+			unit(uint16(low))
 		} else {
-			i += n
-			if r > 0xffff {
-				r -= 0x10000
-				unit(uint16(0xd800 + (r >> 10)))
-				unit(uint16(0xdc00 + (r & 1023)))
-			} else {
-				unit(uint16(r))
-			}
+			unit(uint16(r))
 		}
 		if len(b) > 65535 {
 			return nil, ErrBadString
 		}
 	}
 	return b, nil
+}
+
+func decodeJavaStringRune(s string) (rune, int) {
+	if len(s) >= 3 && s[0] == 0xed && s[1] >= 0xa0 && s[1] <= 0xbf && s[2]&0xc0 == 0x80 {
+		return rune(s[0]&15)<<12 | rune(s[1]&63)<<6 | rune(s[2]&63), 3
+	}
+	return utf8.DecodeRuneInString(s)
+}
+
+// UTF16Units includes lone surrogate units retained by the NBT decoder.
+func UTF16Units(s string) []uint16 {
+	units := make([]uint16, 0, len(s))
+	for len(s) > 0 {
+		r, n := decodeJavaStringRune(s)
+		s = s[n:]
+		if r > 0xffff {
+			high, low := utf16.EncodeRune(r)
+			units = append(units, uint16(high), uint16(low))
+		} else {
+			units = append(units, uint16(r))
+		}
+	}
+	return units
 }
 
 func decodeModifiedUTF8(b []byte) (string, error) {
@@ -78,7 +97,12 @@ func decodeModifiedUTF8(b []byte) (string, error) {
 		units = append(units, v)
 		i += n
 	}
-	out := make([]byte, 0, len(b))
+	return StringFromUTF16(units), nil
+}
+
+// StringFromUTF16 retains unpaired units in the NBT string representation.
+func StringFromUTF16(units []uint16) string {
+	out := make([]byte, 0, len(units))
 	for i := 0; i < len(units); i++ {
 		v := units[i]
 		if v >= 0xd800 && v <= 0xdbff && i+1 < len(units) && units[i+1] >= 0xdc00 && units[i+1] <= 0xdfff {
@@ -91,5 +115,5 @@ func decodeModifiedUTF8(b []byte) (string, error) {
 			out = utf8.AppendRune(out, rune(v))
 		}
 	}
-	return string(out), nil
+	return string(out)
 }

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf16"
+	"unicode/utf8"
+
+	"mc-go/internal/nbt"
 )
 
 // RCON (Source-style remote console), matching the vanilla 26.2
@@ -142,19 +145,26 @@ func (r *rconListener) serve(c net.Conn) {
 }
 
 func (r *rconListener) write(c net.Conn, id, typ int32, payload string) {
-	if len(payload) <= rconMaxReplyUnits {
+	if len(payload) <= rconMaxReplyUnits && utf8.ValidString(payload) {
 		_ = writeRconPacket(c, id, typ, payload)
 		return
 	}
-	units := utf16.Encode([]rune(payload))
+	units := nbt.UTF16Units(payload)
 	for start := 0; start < len(units); start += rconMaxReplyUnits {
 		end := min(start+rconMaxReplyUnits, len(units))
-		// A low surrogate at the next boundary means the pair straddles
-		// two separately encoded payloads. Java encodes each half as '?'.
-		if end < len(units) && units[end] >= 0xdc00 && units[end] <= 0xdfff {
-			units[end-1], units[end] = '?', '?'
+		// Java substitutes '?' for each isolated surrogate in a packet,
+		// including either half of a pair split across two packets.
+		part := units[start:end]
+		for i := 0; i < len(part); i++ {
+			unit := part[i]
+			switch {
+			case unit >= 0xd800 && unit <= 0xdbff && i+1 < len(part) && part[i+1] >= 0xdc00 && part[i+1] <= 0xdfff:
+				i++
+			case unit >= 0xd800 && unit <= 0xdfff:
+				part[i] = '?'
+			}
 		}
-		if err := writeRconPacket(c, id, typ, string(utf16.Decode(units[start:end]))); err != nil {
+		if err := writeRconPacket(c, id, typ, string(utf16.Decode(part))); err != nil {
 			return
 		}
 	}

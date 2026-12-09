@@ -866,7 +866,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedDataMergeParity` checks unchanged and changed NBT merges,
       native position identity and command results on RCON.
       `TestDedicatedDataModifyResultsParity` checks equal values and stored
-      results for the supported single-target modify operations.
+      results for the supported single-target operations, including exact
+      diagnostics for invalid merge operands and UTF-16 source ranges.
       `TestDedicatedDataModifyPathCreationParity` checks named parents,
       created lists and the live storage left after an unresolved index.
       `TestDedicatedDataRemovePathsParity` checks removal counts, readback,
@@ -32965,4 +32966,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 accepted negative indices at both parent and terminal steps. Indexed array writes converted numeric values to the array type after comparing the input tag. Different input tags could return one while encoding the same value. Invalid indices and nonnumeric array replacements reported no change.
 - **Implemented** The indexed setter shares the native numeric coercion with array insertion and resolves relative indices during lookup and writes.
 - **Pinned** `TestDedicatedDataIndexedSetParity` checks all three array types, nested relative indices, repeated coercion, exact no-change errors and writes through `execute store`.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — report invalid data merge operands and honor source ranges (2026-12-10)
+
+- **Measured** Java 26.2 required both operands of modify merge to be compounds. An invalid source took precedence over path resolution, reported its compact SNBT and left missing path parents absent. An invalid target reported its own tag. A source substring used UTF-16 offsets, with negative indices relative to the end and normalized bounds in its error.
+- **Implemented** Modify merge validates both operand types and prints compact SNBT in errors. String sources apply the requested range and preserve Java's isolated surrogate units in NBT. RCON displays an isolated surrogate as '?'.
+- **Pinned** `TestDedicatedDataModifyResultsParity` checks RCON feedback and stored zeroes across all three scopes, including literal and NBT sources, UTF-16 substrings and invalid ranges.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

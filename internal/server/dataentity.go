@@ -148,9 +148,8 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 }
 
 // modifySource parses a data modify source: `value <snbt>`, or
-// `from`/`string` <entity sel|block x y z|storage id> [path]. `string`
-// needs the resolved value to be a string tag — anything else throws
-// commands.data.modify.expected_value with the value's SNBT form.
+// `from`/`string` <entity sel|block x y z|storage id> [path]. String
+// sources accept primitive tags and optional start and end indices.
 func (s *Server) modifySource(player string, args []string, tokBase int) (any, *reply) {
 	if len(args) < 2 {
 		r := componentReply(commandError("command.unknown.command"))
@@ -167,43 +166,24 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 		return snbtToValue(tg), nil
 	case "from", "string":
 		wantStr := args[0] == "string"
+		pathIndex := 3
 		switch args[1] {
 		case "entity":
+			if len(args) < 3 {
+				return nil, errp(componentReply(commandError("command.unknown.command")))
+			}
 			tgt, rep := s.resolveDataEntity(player, args[2], 3)
 			if tgt == nil {
 				return nil, rep
 			}
 			val = tgt.saveMap(s.clock.count, s.entities).m
-			if len(args) > 3 {
-				steps, ok := parseNBTPath(args[3])
-				if !ok {
-					r := componentReply(commandError("command.unknown.command"))
-					return nil, &r
-				}
-				val, ok = nbtGet(val, steps)
-				if !ok {
-					r := componentReply(commandError("arguments.nbtpath.nothing_found", args[3]))
-					return nil, &r
-				}
-			}
 		case "block":
 			_, _, be, bad := s.readDataBlock(player, args[2:], tokBase+2)
 			if bad != nil {
 				return nil, bad
 			}
 			val = be
-			if len(args) > 5 {
-				steps, ok := parseNBTPath(args[5])
-				if !ok {
-					r := componentReply(commandError("command.unknown.command"))
-					return nil, &r
-				}
-				val, ok = nbtGet(val, steps)
-				if !ok {
-					r := componentReply(commandError("arguments.nbtpath.nothing_found", args[5]))
-					return nil, &r
-				}
-			}
+			pathIndex = 5
 		case "storage":
 			if len(args) < 3 {
 				r := componentReply(commandError("command.unknown.command"))
@@ -212,34 +192,38 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 			// Copied: `from`/`string` sources carry a snapshot — a `set`
 			// must not alias the live compound it was read out of.
 			val = nbtDeepCopy(s.storageCompound(args[2]))
-			if len(args) > 3 {
-				steps, ok := parseNBTPath(args[3])
-				if !ok {
-					r := componentReply(commandError("command.unknown.command"))
-					return nil, &r
-				}
-				val, ok = nbtGet(val, steps)
-				if !ok {
-					r := componentReply(commandError("arguments.nbtpath.nothing_found", args[3]))
-					return nil, &r
-				}
-			}
 		default:
 			r := componentReply(commandError("command.unknown.command"))
 			return nil, &r
+		}
+		if len(args) > pathIndex {
+			path := args[pathIndex]
+			steps, ok := parseNBTPath(path)
+			if !ok {
+				return nil, errp(componentReply(commandError("command.unknown.command")))
+			}
+			val, ok = nbtGet(val, steps)
+			if !ok {
+				return nil, errp(componentReply(commandError("arguments.nbtpath.nothing_found", path)))
+			}
 		}
 		if wantStr {
 			// DataCommands.getAsText: a StringTag yields its value, a
 			// PrimitiveTag its SNBT form ("9b", "3.0f"), anything else
 			// throws expected_value.
-			switch sv := val.(type) {
+			var value string
+			switch source := val.(type) {
 			case string:
-				return sv, nil
+				value = source
 			case int8, int16, int32, int64, float32, float64:
-				return snbtCompact(sv), nil
+				value = snbtCompact(source)
+			default:
+				return nil, errp(dataQueryFailure("commands.data.modify.expected_value", snbtCompact(val)))
 			}
-			r := componentReply(commandError("commands.data.modify.expected_value", snbtCompact(val)))
-			return nil, &r
+			if len(args) > pathIndex+1 {
+				return dataSubstring(value, args[pathIndex+1:], tokBase+pathIndex+1)
+			}
+			return value, nil
 		}
 		return val, nil
 	}
@@ -247,8 +231,27 @@ func (s *Server) modifySource(player string, args []string, tokBase int) (any, *
 	return nil, &r
 }
 
-// snbtCompact renders a value in the compact SNBT form vanilla's
-// Tag.toString produces — the expected_value error's argument.
+func dataSubstring(value string, args []string, tokBase int) (string, *reply) {
+	units := nbt.UTF16Units(value)
+	bounds := [2]int{0, len(units)}
+	for i, arg := range args {
+		if i == len(bounds) {
+			return "", errp(errToken("command.unknown.argument", tokBase+i))
+		}
+		index, err := strconv.ParseInt(arg, 10, 32)
+		if err != nil {
+			return "", errp(errToken("parsing.int.invalid", tokBase+i, arg))
+		}
+		bounds[i] = nbtRelativeIndex(int(index), len(units))
+	}
+	start, end := bounds[0], bounds[1]
+	if start < 0 || end > len(units) || start > end {
+		return "", errp(dataQueryFailure("commands.data.modify.invalid_substring", int32(start), int32(end)))
+	}
+	return nbt.StringFromUTF16(units[start:end]), nil
+}
+
+// snbtCompact renders the compact SNBT used in data command errors.
 func snbtCompact(v any) string {
 	var sb strings.Builder
 	writeSNBTCompact(&sb, v)
@@ -283,7 +286,8 @@ func writeSNBTCompact(sb *strings.Builder, v any) {
 			if i > 0 {
 				sb.WriteByte(',')
 			}
-			sb.WriteString(strconv.Itoa(int(b)))
+			sb.WriteString(strconv.Itoa(int(int8(b))))
+			sb.WriteByte('B')
 		}
 		sb.WriteByte(']')
 	case []int32:
@@ -302,10 +306,11 @@ func writeSNBTCompact(sb *strings.Builder, v any) {
 				sb.WriteByte(',')
 			}
 			sb.WriteString(strconv.FormatInt(n, 10))
+			sb.WriteByte('L')
 		}
 		sb.WriteByte(']')
 	case string:
-		writeSNBTString(sb, t)
+		writeSNBTQuoted(sb, t)
 	case int8:
 		sb.WriteString(strconv.Itoa(int(t)) + "b")
 	case int16:
@@ -323,9 +328,7 @@ func writeSNBTCompact(sb *strings.Builder, v any) {
 	}
 }
 
-// writeSNBTString writes a quoted SNBT string — bare when the value
-// is already a clean identifier, single-quoted when it carries a
-// double quote, double-quoted otherwise.
+// writeSNBTString leaves an identifier unquoted when the caller permits it.
 func writeSNBTString(sb *strings.Builder, s string) {
 	plain := s != ""
 	for _, r := range s {
@@ -341,6 +344,10 @@ func writeSNBTString(sb *strings.Builder, s string) {
 		sb.WriteString(s)
 		return
 	}
+	writeSNBTQuoted(sb, s)
+}
+
+func writeSNBTQuoted(sb *strings.Builder, s string) {
 	q := byte('"')
 	if strings.Contains(s, "\"") && !strings.Contains(s, "'") {
 		q = '\''

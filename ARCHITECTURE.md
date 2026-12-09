@@ -63,6 +63,10 @@ and returns zero to `execute store`.
 Single-target `/data modify` writes also report zero for equal values and
 one for a successful set, merge or list insertion. Comparisons preserve
 NBT tag types and list order.
+Modify merge requires compounds. It reports a noncompound source before
+resolving the target path. The error renders the offending tag in compact SNBT.
+String sources accept optional UTF-16 offsets, including negative offsets from
+the end. NBT preserves an isolated surrogate from a split, and RCON sends '?'.
 Modify creates missing named parents before resolving the final target.
 Existing command storage exposes those parents even when a later indexed
 step fails. Block and entity edits apply their save snapshots only on

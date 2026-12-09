@@ -442,13 +442,20 @@ func modifyDataPath(root map[string]any, path string, steps []nbtPathStep, op st
 		insertion = true
 	case "merge":
 		if _, ok := value.(map[string]any); !ok {
-			return errp(dataWriteUnchanged())
+			return errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(value)))
 		}
 	default:
 		return errp(dataWriteUnchanged())
 	}
 	if end := prepareDataModifyPath(root, steps, op, value); end != 0 {
 		return errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:end]))
+	}
+	if op == "merge" {
+		if target, found := nbtGet(root, steps); found {
+			if _, ok := target.(map[string]any); !ok {
+				return errp(dataQueryFailure("commands.data.modify.expected_object", snbtCompact(target)))
+			}
+		}
 	}
 	if insertion {
 		var bad *reply
