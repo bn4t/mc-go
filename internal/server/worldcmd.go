@@ -2,9 +2,7 @@ package server
 
 import (
 	"fmt"
-
 	"math"
-	"mc-go/internal/nbt"
 	"sort"
 	"strconv"
 	"strings"
@@ -386,47 +384,55 @@ func (s *Server) gameRuleInt(name string) int {
 // datapack replies: [nameAndSource] with the pack's name/description on
 // hover and its id as the shift-click insertion.
 func dataPackComponent(name string) component {
+	return linkedDataPack(name, "builtin", translatable("dataPack."+name+".name"),
+		translatable("dataPack."+name+".description"), true)
+}
+
+func linkedDataPack(id, source string, title, description component, enabled bool) component {
+	color := "red"
+	if enabled {
+		color = "green"
+	}
+	insertion := id
+	if strings.Contains(id, "/") {
+		insertion = strconv.Quote(id)
+	}
 	return component{
 		translate: "chat.square_brackets",
-		color:     "green",
-		insertion: name,
+		color:     color,
+		insertion: insertion,
 		hover: map[string]any{
 			"action": "show_text",
 			"value": map[string]any{
-				"text": "",
-				"extra": nbt.List{Elem: nbt.TagCompound, Items: []any{
-					map[string]any{"translate": "dataPack." + name + ".name"},
-					map[string]any{"": "\n"},
-					map[string]any{"translate": "dataPack." + name + ".description"},
-				}},
+				"text":  "",
+				"extra": componentsNBT([]component{title, literal("\n"), description}),
 			},
 		},
 		with: []any{component{
 			color:     "gray",
 			translate: "pack.nameAndSource",
 			with: []any{
-				nestedCompound{key: "", value: name},
-				component{translate: "pack.source.builtin"},
+				nestedCompound{key: "", value: id},
+				translatable("pack.source." + source),
 			},
 		}},
 	}
 }
 
 // joinPackComponents is vanilla's ComponentUtils.formatList over pack
-// labels: a single pack passes through as its own component; several
-// become one compound joined by ", " literals.
-func joinPackComponents(names []string) any {
-	if len(names) == 1 {
-		return dataPackComponent(names[0])
+// labels. Multiple packs use gray comma separators.
+func joinPackComponents(packs []component) component {
+	if len(packs) == 1 {
+		return packs[0]
 	}
 	var parts []component
-	for i, n := range names {
+	for i, pack := range packs {
 		if i > 0 {
-			parts = append(parts, component{emptyKey: ", "})
+			parts = append(parts, component{color: "gray", text: ", "})
 		}
-		parts = append(parts, dataPackComponent(n))
+		parts = append(parts, pack)
 	}
-	return component{extra: parts, forceCompound: true}
+	return component{extra: parts}
 }
 
 // builtinDataPacks is the pack set a fresh vanilla world loads.
@@ -450,37 +456,7 @@ func (s *Server) runDataPack(player string, args []string) reply {
 	}
 	switch args[0] {
 	case "list":
-		if len(args) > 1 {
-			return errToken("command.unknown.argument", 2)
-		}
-		var first, second component
-		if len(s.datapacks) == 0 {
-			first = translatable("commands.datapack.list.enabled.none")
-		} else {
-			names := make([]string, 0, len(s.datapacks))
-			for p := range s.datapacks {
-				names = append(names, p)
-			}
-			sort.Strings(names)
-			first = translatable("commands.datapack.list.enabled.success",
-				nestedCompound{key: "", value: int32(len(names))},
-				joinPackComponents(names))
-		}
-		var avail []string
-		for name := range s.customPacks {
-			if !s.datapacks[name] {
-				avail = append(avail, name)
-			}
-		}
-		sort.Strings(avail)
-		if len(avail) == 0 {
-			second = translatable("commands.datapack.list.available.none")
-		} else {
-			second = translatable("commands.datapack.list.available.success",
-				nestedCompound{key: "", value: int32(len(avail))},
-				joinPackComponents(avail))
-		}
-		return componentReplyWith(first, second)
+		return s.listDataPacks(args[1:])
 	case "enable", "disable":
 		if len(args) < 2 {
 			r := errTokenEnd("command.unknown.command", len(args)+1)
@@ -522,6 +498,41 @@ func (s *Server) runDataPack(player string, args []string) reply {
 		return opsEchoReply(translatable("commands.datapack.create.success", name))
 	}
 	return errToken("command.unknown.argument", 1)
+}
+
+func (s *Server) listDataPacks(args []string) reply {
+	filter := ""
+	if len(args) > 0 {
+		filter = args[0]
+		if filter != "enabled" && filter != "available" {
+			return errToken("command.unknown.argument", 2)
+		}
+		if len(args) > 1 {
+			return errToken("command.unknown.argument", 3)
+		}
+	}
+	enabled, available := s.dataPackListEntries()
+	line := func(kind string, packs []component) component {
+		key := "commands.datapack.list." + kind
+		if len(packs) == 0 {
+			return translatable(key + ".none")
+		}
+		return translatable(key+".success", nestedCompound{key: "", value: int32(len(packs))}, joinPackComponents(packs))
+	}
+	var r reply
+	switch filter {
+	case "enabled":
+		r = componentReply(line("enabled", enabled))
+		r.result = len(enabled)
+	case "available":
+		r = componentReply(line("available", available))
+		r.result = len(available)
+	default:
+		r = componentReplyWith(line("enabled", enabled), line("available", available))
+		r.result = len(enabled) + len(available)
+	}
+	r.hasResult = true
+	return r
 }
 
 // validPackName accepts the characters vanilla's datapack file filter

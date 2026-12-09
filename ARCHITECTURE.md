@@ -69,6 +69,8 @@ Native startup resolves the saved folder datapack selection once. It keeps
 the enabled order, appends newly discovered folders, and excludes disabled
 folders from resource loading. Saves write the resolved enabled and disabled
 lists back to `level.dat`.
+`/datapack list` uses the startup order for enabled folder packs and
+discovers available folders when the command runs.
 Native player saves use the same replacement order. A save retains the
 previous `players/data/<uuid>.dat` as `<uuid>.dat_old`.
 Boot caches readable native player primaries. An uncached Java login reads

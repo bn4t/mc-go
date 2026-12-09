@@ -777,6 +777,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and absent, empty, listed and tag-based flat structure overrides.
       `TestDedicatedSavedFolderPackSelectionParity` checks saved folder-pack
       priority, disabled resources, and the selection written back at shutdown.
+      It also checks `/datapack list` filters, counts, Play components and
+      RCON text for enabled and available folder packs.
 - [~] RCON, query, properties parity (server.properties: read,
       completed with vanilla's defaults and rewritten byte for byte -
       `TestServerPropertiesParity`; applied to port, motd, world,
@@ -32355,3 +32357,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Native startup resolves one ordered folder selection for functions, tags, advancements, test instances and jigsaw resources. The save snapshot carries the resolved `DataPacks` lists into `level.dat`.
 - **Pinned** `TestDedicatedSavedFolderPackSelectionParity` observes function and tag precedence and disabled and newly discovered functions through Play score predicates. It reads the exact enabled and disabled lists after a dedicated stop. Runtime pack commands, ZIP resource loading and experimental feature selection remain partial.
 - The sources were official Java 26.2 Play and filesystem observations and JDK inspection of pack repository selection, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — report enabled and available folder datapacks (2026-12-09)
+
+- **Measured** Java 26.2 listed enabled packs in load order and compatible available folders in ID order. A folder installed after startup appeared as available. The enabled and available filters returned the corresponding counts. Unchanged `97715afc` listed only vanilla, reported no available packs, and rejected both filters.
+- **Implemented** `/datapack list` and its filters use the startup selection and refresh the folder catalog. They return the number reported and send pack links with the measured source, status color, insertion and description. Listing leaves the startup selection intact.
+- **Pinned** `TestDedicatedSavedFolderPackSelectionParity` compares full Play components with vanilla, checks the RCON text and counts stored through a Play command, and verifies the same `level.dat` selection after listing newly discovered folders. Nested `/execute` from RCON with an operator-only leaf remains open.
+- The sources were official Java 26.2 Play, RCON and filesystem observations and JDK inspection of `DataPackCommand` and the pack chat link, with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

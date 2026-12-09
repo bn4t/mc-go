@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,4 +100,66 @@ func (s *Server) folderPackRoots() []string {
 	}
 	roots, _ := discoverPackFolders(s.WorldDir)
 	return roots
+}
+
+func (s *Server) dataPackListEntries() (enabled, available []component) {
+	folders := map[string]component{}
+	var selected []string
+	if s.folderPacks != nil {
+		selected = s.folderPacks.config.Enabled
+		roots, _ := discoverPackFolders(s.WorldDir)
+		for _, root := range roots {
+			raw, err := os.ReadFile(filepath.Join(root, "pack.mcmeta"))
+			if err != nil {
+				continue
+			}
+			var metadata struct {
+				Pack struct{ Description any }
+			}
+			if json.Unmarshal(raw, &metadata) == nil && metadata.Pack.Description != nil {
+				folders["file/"+filepath.Base(root)] = componentFromAny(metadata.Pack.Description)
+			}
+		}
+	}
+	var local []string
+	for id := range s.datapacks {
+		if s.folderPacks == nil || s.customPacks[id] {
+			local = append(local, id)
+		}
+	}
+	slices.Sort(local)
+	seen := map[string]bool{}
+	for _, id := range append(slices.Clone(selected), local...) {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if description, ok := folders[id]; ok {
+			enabled = append(enabled, linkedDataPack(id, "world", literal(strings.TrimPrefix(id, "file/")), description, true))
+		} else if !strings.HasPrefix(id, "file/") || s.customPacks[id] {
+			enabled = append(enabled, dataPackComponent(id))
+		}
+	}
+	var remaining []string
+	for id := range folders {
+		if !seen[id] {
+			remaining = append(remaining, id)
+			seen[id] = true
+		}
+	}
+	for id := range s.customPacks {
+		if !seen[id] {
+			remaining = append(remaining, id)
+		}
+	}
+	slices.Sort(remaining)
+	for _, id := range remaining {
+		if description, ok := folders[id]; ok {
+			available = append(available, linkedDataPack(id, "world", literal(strings.TrimPrefix(id, "file/")), description, false))
+		} else {
+			available = append(available, linkedDataPack(id, "builtin", translatable("dataPack."+id+".name"),
+				translatable("dataPack."+id+".description"), false))
+		}
+	}
+	return enabled, available
 }

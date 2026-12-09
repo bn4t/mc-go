@@ -5,9 +5,11 @@ package blackbox
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -37,6 +39,7 @@ func TestDedicatedSavedFolderPackSelectionParity(t *testing.T) {
 		"function/override.mcfunction": "scoreboard players set override pack_order 1\n",
 		"tags/function/run.json":       `{"replace":true,"values":["packsel:override"]}`,
 	})
+	files["world/datapacks/a_override/pack.mcmeta"] = `{"pack":{"description":{"text":"priority override","color":"gold"},"min_format":107,"max_format":107}}`
 	addPack("m_new", map[string]string{
 		"function/new.mcfunction": "scoreboard players set new pack_order 1\n",
 	})
@@ -45,6 +48,11 @@ func TestDedicatedSavedFolderPackSelectionParity(t *testing.T) {
 		"tags/function/run.json":       `{"values":["packsel:disabled"]}`,
 	})
 	jar := blackboxJar(t)
+	type packListReply struct {
+		chat []string
+		rcon string
+	}
+	wantLists := map[string]packListReply{}
 	for _, target := range []string{"vanilla", "mc-go"} {
 		t.Run(target, func(t *testing.T) {
 			port, rconPort := rconIPv4FixturePorts(t)
@@ -105,6 +113,48 @@ func TestDedicatedSavedFolderPackSelectionParity(t *testing.T) {
 				}
 			}
 			control := dedicatedConsoleRCON(t, rconPort)
+			late := filepath.Join(worldDir, "datapacks", "late")
+			if err := os.Mkdir(late, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(late, "pack.mcmeta"), []byte(metadata), 0644); err != nil {
+				t.Fatal(err)
+			}
+			const enabledText = "There are 4 data pack(s) enabled: [vanilla (built-in)], [file/z_base (world)], [file/a_override (world)], [file/m_new (world)]"
+			const availableText = "There are 2 data pack(s) available: [file/disabled (world)], [file/late (world)]"
+			for i, tc := range []struct {
+				command, expected string
+				lines, count      int
+			}{
+				{"datapack list", enabledText + availableText, 2, 6},
+				{"datapack list enabled", enabledText, 1, 4},
+				{"datapack list available", availableText, 1, 2},
+			} {
+				var got packListReply
+				store := "execute store result score listed pack_order run " + tc.command
+				for _, packet := range capturePlayCommand(t, peer, store) {
+					if tree, ok := componentTree(fmt.Sprintf("%#x:%s", packet.ID, packet.Data), true); ok {
+						got.chat = append(got.chat, tree)
+					}
+				}
+				request := int32(90 + i)
+				rconSend(t, control, request, 2, tc.command)
+				id, typ, gotText := rconPkt(t, control)
+				if id != request || typ != 0 {
+					t.Fatalf("RCON %q reply ID/type = %d/%d", tc.command, id, typ)
+				}
+				got.rcon = gotText
+				t.Logf("%s Play %v RCON %q", tc.command, got.chat, got.rcon)
+				if len(got.chat) != tc.lines || got.rcon != tc.expected {
+					t.Errorf("%s want %d Play lines and RCON %q", tc.command, tc.lines, tc.expected)
+				}
+				if target == "vanilla" {
+					wantLists[tc.command] = got
+				} else if want := wantLists[tc.command]; !slices.Equal(got.chat, want.chat) || got.rcon != want.rcon {
+					t.Errorf("%s differs from vanilla Play %v RCON %q", tc.command, want.chat, want.rcon)
+				}
+				checkRCONIPv4Reply(t, control, request, "execute if score listed pack_order matches "+strconv.Itoa(tc.count), "Test passed")
+			}
 			checkRCONIPv4Reply(t, control, 81, "stop", "Stopping the server")
 			if code := wait(); code != 0 {
 				t.Fatalf("RCON stop exited with code %d", code)
