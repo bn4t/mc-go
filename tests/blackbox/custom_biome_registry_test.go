@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -35,6 +36,15 @@ func TestDedicatedCustomBiomeRegistryParity(t *testing.T) {
 				}
 				files := map[string]string{}
 				addFlatBiomePack(t, files, "biome_pin", pack.archive)
+				writeBiomeTestPack(t, files, "a_tags", pack.archive, map[string]string{
+					"data/parity/tags/worldgen/biome/meadow.json":     `{"values":["parity:dry_meadow","minecraft:plains"]}`,
+					"data/parity/tags/worldgen/biome/nested.json":     `{"values":["#parity:meadow","minecraft:forest",{"id":"#parity:missing","required":false}]}`,
+					"data/parity/tags/worldgen/biome/unresolved.json": `{"values":["#parity:missing"]}`,
+				})
+				writeBiomeTestPack(t, files, "z_override", !pack.archive, map[string]string{
+					"data/parity/tags/worldgen/biome/meadow.json":       `{"values":["minecraft:desert","parity:dry_meadow"]}`,
+					"data/minecraft/tags/worldgen/biome/is_forest.json": `{"replace":true,"values":["parity:dry_meadow","minecraft:forest"]}`,
+				})
 				writeVanillaServerDir(t, dir, port, dedicatedConsoleProperties(rconPort, false), files)
 				var addr string
 				var wait func() int
@@ -85,6 +95,21 @@ func TestDedicatedCustomBiomeRegistryParity(t *testing.T) {
 				if len(tags) == 0 {
 					t.Fatal("missing biome tags")
 				}
+				for tag, members := range map[string][]int32{
+					"parity:meadow":       {16, 41, 14},
+					"parity:nested":       {16, 41, 14, 22},
+					"minecraft:is_forest": {16, 22},
+				} {
+					if !slices.Equal(tags[tag], members) {
+						t.Errorf("%s members = %v, want %v", tag, tags[tag], members)
+					}
+				}
+				if _, present := tags["parity:unresolved"]; present {
+					t.Error("sent a tag with an unresolved required tag reference")
+				}
+				if !slices.Contains(tags["minecraft:has_structure/mineshaft"], int32(id)) {
+					t.Error("mineshaft tag omitted a member of the replaced forest tag")
+				}
 				if target == "vanilla" {
 					officialTags = tags
 				} else if !reflect.DeepEqual(tags, officialTags) {
@@ -118,5 +143,41 @@ func TestDedicatedCustomBiomeRegistryParity(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBiomeTagsWithoutBiomeDefinitionsParity(t *testing.T) {
+	const archive = "tags_only.zip"
+	files := make(map[string]string)
+	writeBiomeTestPack(t, files, "tags_only", true, map[string]string{
+		"data/parity/tags/worldgen/biome/grassland.json": `{"values":["minecraft:plains","minecraft:sunflower_plains"]}`,
+	})
+	dir := t.TempDir()
+	packDir := filepath.Join(dir, "datapacks")
+	if err := os.MkdirAll(packDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(packDir, archive), []byte(files["world/datapacks/"+archive]), 0644); err != nil {
+		t.Fatal(err)
+	}
+	targets := requireBlackboxFiles(t, nil, files, func(s *server.Server) { s.WorldDir = dir })
+	defer targets.cleanup()
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(target.name, func(t *testing.T) {
+			rows, tags := readSelectedRegistryStream(t, target.addr, []packStrings{{"minecraft", "core", "26.2"}})
+			const registry = "minecraft:worldgen/biome"
+			index := slices.IndexFunc(rows, func(row configRegistryReceipt) bool { return row.key == registry })
+			if index < 0 || len(rows[index].entries) != 66 {
+				t.Fatal("expected the built-in biome registry")
+			}
+			entries := rows[index].entries
+			want := []int32{
+				int32(slices.IndexFunc(entries, func(row configRegistryEntry) bool { return row.name == "minecraft:plains" })),
+				int32(slices.IndexFunc(entries, func(row configRegistryEntry) bool { return row.name == "minecraft:sunflower_plains" })),
+			}
+			if want[0] < 0 || want[1] < 0 || !slices.Equal(tags[registry]["parity:grassland"], want) {
+				t.Errorf("tags-only pack members = %v, want %v", tags[registry]["parity:grassland"], want)
+			}
+		})
 	}
 }

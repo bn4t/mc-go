@@ -204,20 +204,24 @@ func (s *Server) loadFolderResourceTags(kind string) map[string]resourceTagDefin
 			if err != nil {
 				return nil
 			}
-			entries, replace, ok := parseResourceTagFile(raw)
-			if !ok {
-				return nil
-			}
-			definition := definitions[id]
-			if replace {
-				definition = resourceTagDefinition{replace: true}
-			}
-			definition.entries = append(definition.entries, entries...)
-			definitions[id] = definition
+			mergeResourceTagFile(definitions, id, raw)
 			return nil
 		})
 	}
 	return definitions
+}
+
+func mergeResourceTagFile(definitions map[string]resourceTagDefinition, id string, raw []byte) {
+	entries, replace, ok := parseResourceTagFile(raw)
+	if !ok {
+		return
+	}
+	definition := definitions[id]
+	if replace {
+		definition = resourceTagDefinition{replace: true}
+	}
+	definition.entries = append(definition.entries, entries...)
+	definitions[id] = definition
 }
 
 func applyResourceTagDefinitions(base map[string][]resourceTagEntry, overrides map[string]resourceTagDefinition) {

@@ -14,19 +14,22 @@ import (
 	"strings"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/worldgen"
 )
 
 const biomeRegistryKey = "minecraft:worldgen/biome"
+const biomeTagPath = "tags/worldgen/biome/"
 
 func (s *Server) loadBiomeRegistry() error {
 	s.biomeProfile = nil
 	resources := make(map[string][]byte)
+	packTags := make(map[string]resourceTagDefinition)
 	for _, source := range s.folderPacks.sources {
-		if err := readBiomePack(source, resources); err != nil {
-			return fmt.Errorf("load biome definitions from %s: %w", source, err)
+		if err := readBiomePack(source, resources, packTags); err != nil {
+			return fmt.Errorf("load biome resources from %s: %w", source, err)
 		}
 	}
-	if len(resources) == 0 {
+	if len(resources) == 0 && len(packTags) == 0 {
 		return nil
 	}
 	definitions := make(map[string]map[string]any, len(resources))
@@ -41,6 +44,34 @@ func (s *Server) loadBiomeRegistry() error {
 	base, _ := javaProfileFor(ProtocolVersion)
 	profile := *base
 	config := *base.config
+	if len(definitions) > 0 {
+		if err := overlayBiomeEntries(&config, definitions); err != nil {
+			return err
+		}
+		config.bindCanonical(base.config)
+	}
+	group, err := readCapturedRegistryTags(config.tags, biomeRegistryKey, base.config.names[biomeRegistryKey])
+	if err != nil {
+		return err
+	}
+	if len(packTags) != 0 {
+		// Re-expand the bundled definitions so replacing a built-in tag also
+		// affects other tags that reference it.
+		data := worldgen.Vanilla()
+		for name := range group.entries {
+			raw, _ := data.Get(biomeTagPath + strings.TrimPrefix(name, "minecraft:"))
+			if entries, _, ok := parseResourceTagFile(raw); ok {
+				group.entries[name] = entries
+			}
+		}
+	}
+	config.tags, _ = overlayCapturedRegistryTags(config.tags, biomeRegistryKey, group, config.entries[biomeRegistryKey], packTags)
+	profile.config = &config
+	s.biomeProfile = &profile
+	return nil
+}
+
+func overlayBiomeEntries(config *javaConfigData, definitions map[string]map[string]any) error {
 	config.registries = slices.Clone(config.registries)
 	config.entries = maps.Clone(config.entries)
 	config.names = maps.Clone(config.names)
@@ -65,18 +96,11 @@ func (s *Server) loadBiomeRegistry() error {
 		if err != nil {
 			return err
 		}
-		tags, _, err := overlayConfigurationRegistryTags(config.tags, reg.key, config.names[reg.key], ids, nil)
-		if err != nil {
-			return err
-		}
 		config.registries[i] = configRegistry{key: reg.key, body: body, knownCoreBody: core}
-		config.entries[reg.key], config.names[reg.key], config.tags = ids, names, tags
-		break
+		config.entries[reg.key], config.names[reg.key] = ids, names
+		return nil
 	}
-	config.bindCanonical(base.config)
-	profile.config = &config
-	s.biomeProfile = &profile
-	return nil
+	return fmt.Errorf("missing registry %s", biomeRegistryKey)
 }
 
 func compareResourcePaths(a, b string) int {
@@ -100,7 +124,7 @@ func (s *Server) resolveFlatBiome(raw string) string {
 	return "minecraft:plains"
 }
 
-func readBiomePack(path string, resources map[string][]byte) error {
+func readBiomePack(path string, resources map[string][]byte, tags map[string]resourceTagDefinition) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -108,10 +132,12 @@ func readBiomePack(path string, resources map[string][]byte) error {
 	var files fs.FS = os.DirFS(path)
 	if !info.IsDir() {
 		archive, err := zip.OpenReader(path)
+		if archive != nil {
+			defer archive.Close()
+		}
 		if err != nil {
 			return nil // ZIP discovery also sees archives that are not data packs.
 		}
-		defer archive.Close()
 		if metadata, err := fs.Stat(archive, "pack.mcmeta"); err != nil || !metadata.Mode().IsRegular() {
 			return nil
 		}
@@ -128,16 +154,28 @@ func readBiomePack(path string, resources map[string][]byte) error {
 			return nil
 		}
 		namespace, relative, _ := strings.Cut(strings.TrimPrefix(name, "data/"), "/")
-		biome, ok := strings.CutPrefix(relative, "worldgen/biome/")
-		id := namespace + ":" + strings.TrimSuffix(biome, ".json")
-		if !ok || !validJavaIdentifier(id) {
+		resource, isTag := strings.CutPrefix(relative, biomeTagPath)
+		if !isTag {
+			var ok bool
+			resource, ok = strings.CutPrefix(relative, "worldgen/biome/")
+			if !ok {
+				return nil
+			}
+		}
+		id := namespace + ":" + strings.TrimSuffix(resource, ".json")
+		if !validJavaIdentifier(id) {
 			return nil
 		}
 		body, err := fs.ReadFile(files, name)
-		if err == nil {
+		if err != nil {
+			return err
+		}
+		if isTag {
+			mergeResourceTagFile(tags, id, body)
+		} else {
 			resources[id] = body
 		}
-		return err
+		return nil
 	})
 }
 

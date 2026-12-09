@@ -143,28 +143,31 @@ func overlayConfigurationItemTags(body []byte, domain *javaBuiltinDomain, packTa
 }
 
 func overlayConfigurationRegistryTags(body []byte, registryKey string, names []string, ids map[string]int32, packTags map[string]resourceTagDefinition) ([]byte, map[string][]string, error) {
-	item, err := readCapturedRegistryTags(body, registryKey, names)
+	group, err := readCapturedRegistryTags(body, registryKey, names)
 	if err != nil {
 		return nil, nil, err
 	}
+	updated, resolved := overlayCapturedRegistryTags(body, registryKey, group, ids, packTags)
+	return updated, resolved, nil
+}
+
+func overlayCapturedRegistryTags(body []byte, registryKey string, group capturedRegistryTags, ids map[string]int32, packTags map[string]resourceTagDefinition) ([]byte, map[string][]string) {
 	var added []string
 	for name := range packTags {
-		if _, exists := item.entries[name]; !exists {
+		if _, exists := group.entries[name]; !exists {
 			added = append(added, name)
 		}
 	}
 	sort.Strings(added)
-	// Captures provide ordered member lists. Nested definitions from packs
-	// are resolved against those lists and any pack replacements.
-	applyResourceTagDefinitions(item.entries, packTags)
-	resolved := resolveResourceTags(item.entries, ids)
+	applyResourceTagDefinitions(group.entries, packTags)
+	resolved := resolveResourceTags(group.entries, ids)
 
 	var updated protocol.Buffer
 	updated.Grow(len(body))
-	updated.Raw(body[:item.start])
+	updated.Raw(body[:group.start])
 	updated.String(registryKey)
 	updated.VarInt(int32(len(resolved)))
-	for _, name := range append(item.order, added...) {
+	for _, name := range append(group.order, added...) {
 		members, exists := resolved[name]
 		if !exists {
 			continue
@@ -175,6 +178,6 @@ func overlayConfigurationRegistryTags(body []byte, registryKey string, names []s
 			updated.VarInt(ids[member])
 		}
 	}
-	updated.Raw(body[item.end:])
-	return updated.Bytes(), resolved, nil
+	updated.Raw(body[group.end:])
+	return updated.Bytes(), resolved
 }

@@ -99,9 +99,14 @@ func TestDedicatedFlatBiomeSaveParity(t *testing.T) {
 func addFlatBiomePack(t *testing.T, files map[string]string, pack string, archive bool) {
 	t.Helper()
 	resources := map[string]string{
-		"pack.mcmeta": `{"pack":{"description":"flat biome control","min_format":107,"max_format":107}}`,
 		"data/parity/worldgen/biome/dry_meadow.json": `{"attributes":{"minecraft:visual/sky_color":"#314159"},"carvers":[],"downfall":0.15,"effects":{"water_color":"#377bbb"},"features":[],"has_precipitation":false,"spawn_costs":{},"spawners":{},"temperature":0.9}`,
 	}
+	writeBiomeTestPack(t, files, pack, archive, resources)
+}
+
+func writeBiomeTestPack(t *testing.T, files map[string]string, pack string, archive bool, resources map[string]string) {
+	t.Helper()
+	resources["pack.mcmeta"] = `{"pack":{"description":"flat biome control","min_format":107,"max_format":107}}`
 	if !archive {
 		for name, body := range resources {
 			files["world/datapacks/"+pack+"/"+name] = body

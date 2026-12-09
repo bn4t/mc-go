@@ -77,7 +77,8 @@ declarations in enabled folder and ZIP packs. Missing or unknown names use
 `minecraft:plains`. A world with datapack biomes builds its own protocol 776
 biome registry in resource-path order. Configuration sends custom payloads
 even with the core pack selected. Biome tags and chunk palettes use the IDs
-from that same registry.
+from that same registry. Datapack biome tags merge in pack order and resolve
+against the bundled tag definitions, including nested built-in references.
 Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.

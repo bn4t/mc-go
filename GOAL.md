@@ -785,7 +785,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       canonical names in Play, plus custom biome declarations from enabled
       and disabled folder packs and a discovered ZIP pack in the save.
       `TestDedicatedCustomBiomeRegistryParity` checks folder and ZIP biomes in
-      Configuration registry data, biome tags and opening chunk palettes.
+      Configuration registry data, layered biome tags and opening chunk
+      palettes. `TestBiomeTagsWithoutBiomeDefinitionsParity` checks a pack
+      that adds tags to the built-in registry alone.
       `TestDedicatedFlatWorldOptionsSaveParity` checks feature and lake flags,
       and absent, empty, listed and tag-based flat structure overrides.
       `TestDedicatedSavedFolderPackSelectionParity` checks saved folder-pack
@@ -32439,3 +32441,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Startup loads biome definitions from active folder and ZIP packs and constructs a per-world 776 profile. It orders biome names by path and namespace, remaps captured biome tag IDs, and uses the resulting registry for flat biome selection and chunk encoding. Datapack biome tag overrides, unverified biome attribute codecs, and 775 projection for custom biomes remain open.
 - **Pinned** `TestDedicatedCustomBiomeRegistryParity` checks both pack formats, inlined custom data with and without the core pack, the typed NBT, matching biome tag IDs and the biome throughout the opening chunk palettes. Default 776 conformance and known-pack tests cover worlds using the captured registry.
 - The sources were official Java 26.2 Configuration and Play observations and JDK inspection of identifier ordering with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — synchronize datapack biome tags in protocol 776 (2026-12-09)
+
+- **Measured** Java 26.2 merged a folder and ZIP pack in selection order, expanded nested tags, and deduplicated biome members without changing their order. It omitted a tag with a missing required tag reference and skipped a missing optional reference. Replacing `minecraft:is_forest` also changed `minecraft:has_structure/mineshaft`. Unchanged `9732c9c3` sent the captured tags with remapped IDs and skipped the datapack definitions.
+- **Implemented** Enabled pack sources supply biome tag definitions during startup, including when they supply no biome definitions. The server resolves the merged definitions against the bundled dependency graph and encodes them with the same IDs as the Configuration biome registry. Startup behavior for missing required biome entries and 775 projection remain open.
+- **Pinned** `TestDedicatedCustomBiomeRegistryParity` compares the full biome tag group against vanilla with folder and ZIP packs in both priority orders. It checks additive and replacement definitions, reference handling, deduplication, and a built-in dependent tag. `TestBiomeTagsWithoutBiomeDefinitionsParity` checks that a tag-only ZIP is reflected in Configuration.
+- The sources were official Java 26.2 Configuration and startup observations with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
