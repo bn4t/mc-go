@@ -3,9 +3,10 @@ package server
 import (
 	"bytes"
 	"crypto/md5"
-	"encoding/hex"
+	"encoding/binary"
 	"encoding/json"
 	"log"
+	"strconv"
 	"strings"
 
 	"mc-go/internal/nbt"
@@ -38,12 +39,16 @@ func loadServerResourcePack(props *ServerProperties, url string) *serverResource
 	if hash == "" {
 		hash = props.Get("resource-pack-hash")
 	}
-	if len(utf16Of(hash)) > 40 || len(utf16Of(url)) > protocol.MaxStringLen {
-		log.Print("Resource pack URL or SHA-1 exceeds its packet field limit")
+	if len(utf16Of(url)) > protocol.MaxStringLen {
+		log.Print("Resource pack URL exceeds its packet field limit")
 		return nil
 	}
-	prompt := resourcePackPrompt(props.Get("resource-pack-prompt"))
 	required := strings.EqualFold(props.Get("require-resource-pack"), "true")
+	if len(utf16Of(hash)) > 40 {
+		log.Print("Resource pack SHA-1 exceeds its packet field limit")
+		return &serverResourcePack{required: required}
+	}
+	prompt := resourcePackPrompt(props.Get("resource-pack-prompt"))
 	var b protocol.Buffer
 	b.UUID(id)
 	// The Java limit counts UTF-16 units, but the wire length counts bytes.
@@ -64,11 +69,38 @@ func resourcePackID(setting, url string) ([16]byte, bool) {
 		return id, true
 	}
 	var id [16]byte
-	if len(setting) != 36 || setting[8] != '-' || setting[13] != '-' || setting[18] != '-' || setting[23] != '-' {
+	if len(utf16Of(setting)) > 36 {
 		return id, false
 	}
-	n, err := hex.Decode(id[:], []byte(strings.ReplaceAll(setting, "-", "")))
-	return id, err == nil && n == len(id)
+	parts := strings.Split(strings.Map(packIDHexDigit, setting), "-")
+	var groups [5]uint64
+	if len(parts) != len(groups) {
+		return id, false
+	}
+	for i, part := range parts {
+		value, err := strconv.ParseInt(part, 16, 64)
+		if err != nil {
+			return id, false
+		}
+		groups[i] = uint64(value)
+	}
+	binary.BigEndian.PutUint32(id[:4], uint32(groups[0]))
+	binary.BigEndian.PutUint16(id[4:6], uint16(groups[1]))
+	binary.BigEndian.PutUint16(id[6:8], uint16(groups[2]))
+	binary.BigEndian.PutUint64(id[8:], groups[3]<<48|groups[4]&0xffffffffffff)
+	return id, true
+}
+
+// Java's UUID parser accepts decimal digits and fullwidth hex letters in
+// addition to ASCII. Its character-by-character parser uses BMP code units.
+func packIDHexDigit(r rune) rune {
+	switch {
+	case r >= 'Ａ' && r <= 'Ｆ':
+		return 'A' + r - 'Ａ'
+	case r >= 'ａ' && r <= 'ｆ':
+		return 'a' + r - 'ａ'
+	}
+	return javaDecimalDigit(r)
 }
 
 func resourcePackPrompt(setting string) []byte {
@@ -103,6 +135,10 @@ func readResourcePackAction(data []byte) (action int32, trailing int, valid bool
 }
 
 func (pack *serverResourcePack) configure(sess *Session, keepAlive *configurationKeepAlive) bool {
+	if pack.offer == nil {
+		sess.sendConfigurationDisconnect(translatable("multiplayer.disconnect.configuration_error"))
+		return false
+	}
 	if err := sess.write(sess.ids().ConfigResourcePackPush, pack.offer); err != nil {
 		return false
 	}

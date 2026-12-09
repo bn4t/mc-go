@@ -67,6 +67,97 @@ func TestStartupResourcePackOfferParity(t *testing.T) {
 	}
 }
 
+func TestStartupResourcePackPropertyParity(t *testing.T) {
+	const shortID = `1-2-3-4-\uFF11\uFF12\uFF21\uFF26`
+	const wantID = "00000001-0002-0003-0004-0000000012af"
+	for _, tc := range []struct {
+		name      string
+		hashRunes int
+	}{
+		{"hash at limit", 20},
+		{"hash over limit", 21},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			props := map[string]string{
+				"resource-pack":      resourcePackProbeURL,
+				"resource-pack-id":   shortID,
+				"resource-pack-sha1": strings.Repeat(`\uD83D\uDE00`, tc.hashRunes),
+			}
+			var settings strings.Builder
+			for key, value := range props {
+				settings.WriteString(key + "=" + value + "\n")
+			}
+			targets := requireBlackboxCfg(t, props, blackboxProperties(t, settings.String()))
+			defer targets.cleanup()
+			for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+				t.Run(target.name, func(t *testing.T) {
+					if tc.hashRunes == 21 {
+						assertStartupPackConfigurationError(t, target.addr)
+						return
+					}
+					conn, reader, writer, packet := openResourcePackConfiguration(t, target.addr, "PackProperty")
+					defer conn.Close()
+					body := protocol.NewPacketReader(packet.Data)
+					id, idErr := body.UUID()
+					url, urlErr := body.String()
+					hash, hashErr := body.String()
+					required, requiredErr := body.Bool()
+					prompt, promptErr := body.Bool()
+					if err := errors.Join(idErr, urlErr, hashErr, requiredErr, promptErr); err != nil {
+						t.Fatal(err)
+					}
+					if server.DashUUID(id) != wantID || url != resourcePackProbeURL || hash != strings.Repeat("😀", tc.hashRunes) || required || prompt || body.Remaining() != 0 {
+						t.Fatalf("unexpected Resource Pack Push id %s URL %q hash %q required %t prompt %t remainder %d", server.DashUUID(id), url, hash, required, prompt, body.Remaining())
+					}
+					sendPackAction(t, writer, id, resourcePackLoaded)
+					expectFinishConfiguration(t, reader)
+					if err := writer.WritePacket(server.IDConfigFinishAck, nil); err != nil {
+						t.Fatal(err)
+					}
+					drainToJoinBlackbox(t, target.addr, reader)
+				})
+			}
+		})
+	}
+}
+
+func assertStartupPackConfigurationError(t *testing.T, addr string) {
+	t.Helper()
+	conn, reader, writer := loginStart(t, addr, "PackProperty")
+	defer conn.Close()
+	readLoginSuccess(t, reader, writer, addr)
+	if err := writer.WritePacket(server.IDLoginAcknowledged, nil); err != nil {
+		t.Fatal(err)
+	}
+	scanConfigForKnownPacks(t, addr, reader)
+	sendKnownPacks(t, writer, "26.2")
+	var registry, tags bool
+	for {
+		packet, err := reader.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch packet.ID {
+		case server.IDConfigRegistryData:
+			registry = true
+		case server.IDConfigUpdateTags:
+			tags = true
+		case server.IDConfigKeepAliveCB:
+			if err := writer.WritePacket(server.IDConfigKeepAliveSB, packet.Data); err != nil {
+				t.Fatal(err)
+			}
+		case server.IDConfigResourcePackPush, server.IDConfigFinish:
+			t.Fatalf("unexpected Configuration packet %#x for an oversized resource pack hash", packet.ID)
+		case server.IDConfigDisconnect:
+			if !registry || !tags {
+				t.Fatal("Configuration failed before registries and tags")
+			}
+			assertWireDisconnect(t, reader, packet.Data, false, "multiplayer.disconnect.configuration_error")
+			return
+		}
+	}
+}
+
 func openResourcePackConfiguration(t *testing.T, addr, name string) (net.Conn, *protocol.Reader, *protocol.Writer, protocol.Packet) {
 	t.Helper()
 	c, pr, pw := loginStart(t, addr, name)

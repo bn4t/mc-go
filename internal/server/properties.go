@@ -134,23 +134,25 @@ func LoadServerProperties(path string) (*ServerProperties, error) {
 }
 
 func parseOperatorPermissionLevel(value string) int {
-	// Java parses each UTF-16 code unit as a decimal digit, including
-	// non-ASCII digits in the Basic Multilingual Plane.
-	value = strings.Map(func(r rune) rune {
-		if r > 127 && r <= 0xffff {
-			for _, digits := range unicode.Digit.R16 {
-				if c := uint16(r); c >= digits.Lo && c <= digits.Hi && (c-digits.Lo)%digits.Stride == 0 {
-					return '0' + rune((c-digits.Lo)/digits.Stride%10)
-				}
-			}
-		}
-		return r
-	}, value)
+	value = strings.Map(javaDecimalDigit, value)
 	n, err := strconv.ParseInt(value, 10, 32)
 	if err != nil {
 		return defaultOperatorPermissionLevel
 	}
 	return min(max(int(n), 0), 4)
+}
+
+// javaDecimalDigit normalizes the decimal digits Java recognizes in a
+// single UTF-16 code unit.
+func javaDecimalDigit(r rune) rune {
+	if r > unicode.MaxASCII && r <= 0xffff {
+		for _, digits := range unicode.Digit.R16 {
+			if c := uint16(r); c >= digits.Lo && c <= digits.Hi && (c-digits.Lo)%digits.Stride == 0 {
+				return '0' + rune((c-digits.Lo)/digits.Stride%10)
+			}
+		}
+	}
+	return r
 }
 
 // Get returns a property's value.

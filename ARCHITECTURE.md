@@ -651,6 +651,10 @@ immutable Server Links payload for session writers. It sends the built-in bug
 report entry after Brand and before Feature Flags. A valid URI beyond the Java
 string limit produces a Configuration Disconnect at that point.
 
+Startup resource packs accept Java's abbreviated UUID syntax and send the
+normalized identifier. A configured SHA-1 over 40 UTF-16 units ends
+Configuration after registry and tag delivery with `configuration_error`.
+
 In protocol 776, echoing the advertised known-pack list lets the server omit
 the built-in registry payloads. It still sends each registry key and entry
 name in wire ID order. Other selections receive the full payloads. Startup
