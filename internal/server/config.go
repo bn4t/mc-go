@@ -276,6 +276,11 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 		if earlyFinish {
 			continue
 		}
+		if sess.ver.Protocol == ProtocolVersion && p.ID == sess.ids().ConfigAcceptCodeOfConduct && len(p.Data) != 0 {
+			detail := javaPacketDecodeDetail(PacketStateConfiguration, "accept_code_of_conduct",
+				"ServerboundAcceptCodeOfConductPacket", len(p.Data))
+			return protocol.Packet{}, sess.invalidConfigurationBody("Internal Exception: " + detail)
+		}
 		if sess.ver.Protocol == ProtocolVersion && p.ID != want {
 			switch p.ID {
 			case sess.ids().ConfigFinishAck:
@@ -289,6 +294,20 @@ func (sess *Session) readConfigurationUntilReady(want int32, keepAlive *configur
 			case sess.ids().ConfigAcceptCodeOfConduct, sess.ids().ConfigKnownPacks:
 				if want == sess.ids().ConfigFinishAck {
 					return protocol.Packet{}, net.ErrClosed
+				}
+				if p.ID == sess.ids().ConfigAcceptCodeOfConduct {
+					var task string
+					switch want {
+					case sess.ids().ConfigKnownPacks:
+						task = "synchronize_registries"
+					case sess.ids().ConfigResourcePack:
+						task = "server_resource_pack"
+					}
+					if task != "" {
+						detail := "Internal Exception: java.lang.IllegalStateException: Unexpected request for task finish, current task: " +
+							task + ", requested: server_code_of_conduct"
+						return protocol.Packet{}, sess.invalidConfigurationBody(detail)
+					}
 				}
 				return protocol.Packet{}, sess.invalidConfigurationBody("Unexpected Configuration task response")
 			}

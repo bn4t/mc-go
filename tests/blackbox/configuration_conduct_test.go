@@ -1,9 +1,14 @@
 package blackbox
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"syscall"
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -38,6 +43,85 @@ func TestConfigurationCodeOfConductParity(t *testing.T) {
 				probeConfigurationCodeOfConduct(t, target.addr, "ConductFallback", "fr_fr", english, false)
 			})
 		})
+	}
+}
+
+func TestConfigurationConductAcceptanceFramingParity(t *testing.T) {
+	props := map[string]string{"enable-code-of-conduct": "true", "resource-pack": resourcePackProbeURL}
+	files := map[string]string{"codeofconduct/en_us.txt": "Read the rules.\n"}
+	apply := blackboxPropertiesWithFiles(t, "enable-code-of-conduct=true\nresource-pack="+resourcePackProbeURL+"\n", files)
+	targets := requireBlackboxFiles(t, props, files, apply)
+	defer targets.cleanup()
+	cases := []struct {
+		phase string
+		extra int
+		task  string
+	}{
+		{"known_packs", 0, "synchronize_registries"},
+		{"known_packs", 1, ""},
+		{"conduct", 1, ""},
+		{"conduct", 2, ""},
+		{"resource_pack", 0, "server_resource_pack"},
+		{"resource_pack", 2, ""},
+		{"after_finish", 0, ""},
+		{"after_finish", 1, ""},
+	}
+	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("%s/%s/%d", target.name, tc.phase, tc.extra), func(t *testing.T) {
+				c, reader, writer := loginStart(t, target.addr, "ConductFraming")
+				defer c.Close()
+				if err := c.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				send := func(id int32, body []byte) {
+					t.Helper()
+					if err := writer.WritePacket(id, body); err != nil {
+						t.Fatal(err)
+					}
+				}
+				readLoginSuccess(t, reader, writer, target.name)
+				send(server.IDLoginAcknowledged, nil)
+				send(server.IDConfigClientInformation, localizedClientInformationBody("en_us", 2))
+				scanConfigForKnownPacks(t, target.addr, reader)
+				if tc.phase != "known_packs" {
+					sendKnownPacks(t, writer, "26.2")
+					waitForWirePacket(t, reader, configConductID)
+				}
+				if tc.phase == "resource_pack" || tc.phase == "after_finish" {
+					send(configAcceptConductID, nil)
+					pack := waitForWirePacket(t, reader, packPushID)
+					if tc.phase == "after_finish" {
+						id, err := protocol.NewPacketReader(pack.Data).UUID()
+						if err != nil {
+							t.Fatal(err)
+						}
+						sendPackAction(t, writer, id, resourcePackDeclined)
+						receiveFinishConfiguration(t, reader)
+					}
+				}
+				send(configAcceptConductID, make([]byte, tc.extra))
+				if tc.phase == "after_finish" {
+					p, err := reader.ReadPacket()
+					if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+						t.Fatalf("want connection close after Finish, got packet %#x, %v", p.ID, err)
+					}
+					return
+				}
+				p := waitForWirePacket(t, reader, server.IDConfigDisconnect)
+				reason := assertWireDisconnect(t, reader, p.Data, false, "disconnect.genericReason")
+				if tc.extra != 0 {
+					assertCommonPacketDecodeDetail(t, reason, "configuration", "accept_code_of_conduct", "ServerboundAcceptCodeOfConductPacket", tc.extra)
+					return
+				}
+				want := "Internal Exception: java.lang.IllegalStateException: Unexpected request for task finish, current task: " +
+					tc.task + ", requested: server_code_of_conduct"
+				args, ok := reason["with"].(nbt.List)
+				if len(reason) != 2 || !ok || args.Elem != nbt.TagString || len(args.Items) != 1 || args.Items[0] != want {
+					t.Fatalf("Disconnect = %#v, want one detail %q", reason, want)
+				}
+			})
+		}
 	}
 }
 

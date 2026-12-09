@@ -729,7 +729,10 @@ encoded text. After reading known packs and sending registries and tags, the
 server selects a prompt using the latest Client Information. The same
 Configuration reader handles keepalives while waiting for an empty acceptance
 packet. Acceptance releases the next task, including any configured resource
-pack.
+pack. Trailing acknowledgment bytes get a decoder error before Finish.
+An empty acknowledgment during registry synchronization or the resource-pack
+task reports which task was active. After Finish, either body closes the
+connection directly.
 
 A configured server resource pack is offered after registry data and tags.
 The server builds the offer once when applying properties and shares the

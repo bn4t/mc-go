@@ -98,6 +98,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestKnownPacksReplyBoundsParity` checks the Known Packs list limit
       through Join Game and the exact Configuration Disconnect details for
       excess entries, overlong versions and trailing data.
+      `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
+      decoding, unexpected task replies and direct closure after Finish.
       `TestCustomPayloadAndPongParity` checks Pong's decoder details before
       Finish and in Play, and connection closure for rejected bodies after
       Finish.
@@ -32790,3 +32792,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Data conditions share execute's loaded-position check and route missing targets through its runtime condition error. A terminal condition reached by no branch stays silent.
 - **Pinned** `TestDedicatedExecuteDataTargetsParity` verifies both block and entity errors, the missing storage key, syntax precedence, chained silence and scoreboard results.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — validate conduct acknowledgment framing and task order (2026-12-09)
+
+- **Measured** Java 26.2 reported trailing bytes in Code of Conduct acknowledgments before dispatching the current Configuration task. An empty acknowledgment during registry synchronization or the resource-pack task named that task in the disconnect reason. Either body closed the socket directly while Finish awaited acknowledgment.
+- **Implemented** The protocol 776 Configuration reader validates conduct bodies before task dispatch and supplies the measured task names for unexpected empty acknowledgments.
+- **Pinned** `TestConfigurationConductAcceptanceFramingParity` checks exact typed reasons and socket closure at registry synchronization, the conduct offer, the pack offer and Finish.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
