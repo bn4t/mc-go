@@ -197,7 +197,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 			equip[slot.name] = itemNBT(slot.it)
 		}
 	}
-	m["equipment"] = equip
+	if len(equip) > 0 {
+		m["equipment"] = equip
+	}
 	if !p.Carried.Empty() {
 		m["cursor"] = itemNBT(p.Carried)
 	}

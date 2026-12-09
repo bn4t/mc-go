@@ -32845,3 +32845,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Opening metadata publishes the restored glide flag. Live player NBT reads the same glide state used by ticking and persistence.
 - **Pinned** `TestColdGlideNativeSaveParity` checks the opening metadata, live NBT, typed saved flag and equipped chest slot on both servers and on vanilla readback of the mc-go save.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — omit empty equipment from native player saves (2026-12-09)
+
+- **Measured** The official 26.2 player file omitted `equipment` for an unequipped player and wrote a compound with the chest stack for the equipped control. mc-go wrote an empty compound for the unequipped player.
+- **Implemented** The native player writer emits the equipment compound only when a slot has a stack.
+- **Pinned** `TestColdGlideNativeSaveParity` checks key omission for the unequipped player before and after vanilla readback alongside the equipped chest stack.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

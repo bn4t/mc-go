@@ -88,8 +88,8 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 				if tc.activeGlide && (chest["id"] != "minecraft:elytra" || chest["count"] != int32(1)) {
 					t.Errorf("saved chest = %#v, want one elytra", chest)
 				}
-				if !tc.activeGlide && len(chest) != 0 {
-					t.Errorf("saved chest = %#v, want empty", chest)
+				if _, present := saved["equipment"]; !tc.activeGlide && present {
+					t.Errorf("saved equipment = %#v, want key omitted for unequipped player", saved["equipment"])
 				}
 			})
 		}
