@@ -6,10 +6,12 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"mc-go/internal/server"
 )
@@ -23,12 +25,18 @@ func rconPkt(t *testing.T, c net.Conn) (int32, int32, string) {
 		t.Fatalf("rcon head: %v", err)
 	}
 	n := int32(binary.LittleEndian.Uint32(head[:]))
+	if n < 10 || n > 65536 {
+		t.Fatalf("rcon body length: %d", n)
+	}
 	body := make([]byte, n)
 	if _, err := io.ReadFull(c, body); err != nil {
 		t.Fatalf("rcon body: %v", err)
 	}
 	id := int32(binary.LittleEndian.Uint32(body[:4]))
 	typ := int32(binary.LittleEndian.Uint32(body[4:8]))
+	if body[n-2] != 0 || body[n-1] != 0 {
+		t.Fatalf("rcon terminator: %x", body[n-2:])
+	}
 	payload := string(body[8 : len(body)-2])
 	return id, typ, payload
 }
@@ -78,7 +86,7 @@ func normRconText(s string) string {
 
 // TestRconParity exercises the RCON console protocol on both servers:
 // auth echo, -1 on failure and on unauthenticated packets, plain-text
-// command replies, the 4096-byte response split, and the hex-formatted
+// command replies, the 4096-unit response split, and the hex-formatted
 // unknown-request answer.
 func TestRconParity(t *testing.T) {
 	const password = "hunter2"
@@ -167,5 +175,102 @@ func TestRconParity(t *testing.T) {
 		if want[i] != got[i] {
 			t.Errorf("step %d:\n  vanilla %q\n  mc-go   %q", i, want[i], got[i])
 		}
+	}
+}
+
+func TestRCONUnicodeReplyFramingParity(t *testing.T) {
+	const password = "unicode-fixture"
+	vPort, ok := freePort()
+	if !ok {
+		t.Skip("loopback binds blocked")
+	}
+	mPort, ok := freePort()
+	if !ok || vPort == mPort {
+		t.Skip("a second RCON port is unavailable")
+	}
+	addr := func(port int) string { return fmt.Sprintf("127.0.0.1:%d", port) }
+	targets := requireBlackboxCfg(t, map[string]string{
+		"enable-rcon": "true", "rcon.port": fmt.Sprint(vPort), "rcon.password": password,
+		"view-distance": "2", "simulation-distance": "2",
+	}, func(s *server.Server) {
+		s.RconAddr, s.RconPassword = addr(mPort), password
+		s.ViewDistance, s.SimulationDistance = 2, 2
+	})
+	defer targets.cleanup()
+
+	for _, endpoint := range []struct {
+		name string
+		port int
+	}{{"vanilla", vPort}, {"mc-go", mPort}} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			c := rconDial(t, addr(endpoint.port), password)
+			defer c.Close()
+			rconSend(t, c, 1, 3, password)
+			if id, typ, text := rconPkt(t, c); id != 1 || typ != 2 || text != "" {
+				t.Fatalf("authentication reply = %d/%d %q", id, typ, text)
+			}
+
+			modify := func(action string) {
+				t.Helper()
+				rconSend(t, c, 2, 2, "data modify storage probe:rcon values"+action)
+				if id, typ, text := rconPkt(t, c); id != 2 || typ != 0 || text != "Modified storage probe:rcon" {
+					t.Fatalf("storage setup reply = %d/%d %q", id, typ, text)
+				}
+			}
+			check := func(label string, want ...string) {
+				t.Helper()
+				rconSend(t, c, 3, 2, "data get storage probe:rcon values")
+				id, typ, payload := rconPkt(t, c)
+				// Wait for the first response before sending the fence so the
+				// two requests arrive in distinct server reads.
+				rconSend(t, c, 4, 3, password)
+				var got []string
+				for id == 3 && typ == 0 && len(got) < 4 {
+					got = append(got, payload)
+					id, typ, payload = rconPkt(t, c)
+				}
+				if id != 4 || typ != 2 || payload != "" {
+					t.Fatalf("%s: fence = %d/%d, payload length %d", label, id, typ, len(payload))
+				}
+				gotLengths := make([]int, len(got))
+				for i, chunk := range got {
+					gotLengths[i] = len(chunk)
+					if !utf8.ValidString(chunk) {
+						t.Errorf("%s: fragment %d is invalid UTF-8", label, i)
+					}
+				}
+				t.Logf("%s: payload byte lengths %v", label, gotLengths)
+				if !slices.Equal(got, want) {
+					wantLengths := make([]int, len(want))
+					for i, chunk := range want {
+						wantLengths[i] = len(chunk)
+					}
+					t.Errorf("%s: reply fragments differ, byte lengths got %v want %v", label, gotLengths, wantLengths)
+				}
+			}
+
+			const header = "Storage probe:rcon has the following contents: ["
+			const bmpUnits = 400
+			element := `"` + strings.Repeat("界", bmpUnits) + `"`
+			modify(" set value []")
+			for range 4 {
+				modify(" append value " + element)
+			}
+			check("one wide fragment", header+strings.TrimSuffix(strings.Repeat(element+", ", 4), ", ")+"]")
+
+			for range 5 {
+				modify(" append value " + element)
+			}
+			prefix := header + strings.Repeat(element+", ", 9) + `"`
+			prefixUnits := len(header) + 9*(bmpUnits+len(`"", `)) + 1
+			padding := strings.Repeat("a", 4094-prefixUnits)
+			const tail = `ω後😀END"]`
+			modify(` append value "` + padding + "😀ω後😀END" + `"`)
+			check("pair fits at the boundary", prefix+padding+"😀", tail)
+
+			padding += "a"
+			modify(`[9] set value "` + padding + "😀ω後😀END" + `"`)
+			check("pair straddles the boundary", prefix+padding+"?", "?"+tail)
+		})
 	}
 }

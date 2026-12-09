@@ -16,6 +16,9 @@ time synchronization, RCON and Query. Repeated starts share that runtime.
 The property loader forms the game, RCON and Query listen addresses from
 one configured host. IPv6 socket addresses use brackets around the literal.
 Query Basic and Full replies retain the configured IPv6 spelling.
+RCON splits command replies into fragments of up to 4,096 UTF-16 units.
+Each fragment has its own UTF-8 payload and byte length. When a surrogate
+pair crosses the boundary, each fragment encodes its half as `?`.
 `Attach` connects a protocol frontend to it; closing one listener detaches
 that listener while the runtime and other listeners continue. `Stop` owns
 terminal shutdown. A stopped server cannot restart its retired world

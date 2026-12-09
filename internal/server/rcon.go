@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"unicode/utf16"
 )
 
 // RCON (Source-style remote console), matching the vanilla 26.2
@@ -19,13 +20,13 @@ import (
 //     connection stays open either way
 //   - type 2 runs the payload as a command at level 4; the reply is
 //     the flat text of every feedback message, concatenated, sent in
-//     type-0 packets of at most 4096 payload bytes
+//     type-0 packets split at 4096 UTF-16 units before UTF-8 encoding
 //   - any other type answers "Unknown request %x" (hex digits)
 
 const (
-	rconTypeCommand = 2
-	rconTypeAuth    = 3
-	rconMaxPayload  = 4096
+	rconTypeCommand   = 2
+	rconTypeAuth      = 3
+	rconMaxReplyUnits = 4096
 )
 
 // Keep the dispatch actor stable for command callbacks.
@@ -141,27 +142,33 @@ func (r *rconListener) serve(c net.Conn) {
 }
 
 func (r *rconListener) write(c net.Conn, id, typ int32, payload string) {
-	// Vanilla splits long answers into 4096-byte chunks.
-	for {
-		chunk := payload
-		if len(chunk) > rconMaxPayload {
-			chunk = payload[:rconMaxPayload]
-		}
-		var pkt [4 + 4 + 4]byte
-		binary.LittleEndian.PutUint32(pkt[:4], uint32(len(chunk)+10))
-		binary.LittleEndian.PutUint32(pkt[4:8], uint32(id))
-		binary.LittleEndian.PutUint32(pkt[8:12], uint32(typ))
-		if _, err := c.Write(append(pkt[:], []byte(chunk)...)); err != nil {
-			return
-		}
-		if _, err := c.Write([]byte{0, 0}); err != nil {
-			return
-		}
-		if len(chunk) == len(payload) {
-			return
-		}
-		payload = payload[rconMaxPayload:]
+	if len(payload) <= rconMaxReplyUnits {
+		_ = writeRconPacket(c, id, typ, payload)
+		return
 	}
+	units := utf16.Encode([]rune(payload))
+	for start := 0; start < len(units); start += rconMaxReplyUnits {
+		end := min(start+rconMaxReplyUnits, len(units))
+		// A low surrogate at the next boundary means the pair straddles
+		// two separately encoded payloads. Java encodes each half as '?'.
+		if end < len(units) && units[end] >= 0xdc00 && units[end] <= 0xdfff {
+			units[end-1], units[end] = '?', '?'
+		}
+		if err := writeRconPacket(c, id, typ, string(utf16.Decode(units[start:end]))); err != nil {
+			return
+		}
+	}
+}
+
+func writeRconPacket(c net.Conn, id, typ int32, payload string) error {
+	pkt := make([]byte, 12, len(payload)+14)
+	binary.LittleEndian.PutUint32(pkt[:4], uint32(len(payload)+10))
+	binary.LittleEndian.PutUint32(pkt[4:8], uint32(id))
+	binary.LittleEndian.PutUint32(pkt[8:12], uint32(typ))
+	pkt = append(pkt, payload...)
+	pkt = append(pkt, 0, 0)
+	_, err := c.Write(pkt)
+	return err
 }
 
 // rconRun executes a command line as the RCON source and returns the

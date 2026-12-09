@@ -762,6 +762,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       region-file-compression)
       `TestRCONBroadcastToOpsPropertyParity` checks RCON replies, broadcast
       state, and operator chat for both `broadcast-rcon-to-ops` settings.
+      `TestRCONUnicodeReplyFramingParity` checks UTF-16 split boundaries,
+      UTF-8 packet lengths and split-surrogate replacement.
       `TestQueryFullCacheParity` checks the five-second UDP Full reply cache
       across clients, per-challenge identifiers and live Basic counts.
       `TestDedicatedConsoleParity` checks dedicated stdin replies, configured
@@ -32121,4 +32123,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 returned the same Full reply body to a second UDP client about three seconds after the first reply. The Basic count had already dropped to zero after the player left. Each reply carried the corresponding challenge identifier. A request about 5.5 seconds after the first reply returned the empty roster. The unchanged `d9549234` server returned the empty roster on the three-second request. Temurin 25.0.5 `javap` confirmed the 5,000 ms interval in `QueryThreadGs4.buildRuleResponse`.
 - **Implemented** The UDP listener caches the serialized Full reply for five seconds from its construction. It replaces the identifier for each challenge without extending the expiration. Basic replies read the current committed roster.
 - **Pinned** `TestQueryFullCacheParity` passed on both endpoints. It checks the initial named roster, retirement through a Basic reply, byte-for-byte cached body reuse on a different socket, exact challenge identifiers and refresh on the original deadline. The fixture-only baseline failed on mc-go at the cache hit.
+- The source was wire observation and constant inspection of the official Java 26.2 server. Go 1.27.3 ran the differential fixture. The extracted runtime SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
+
+## Slice — frame Unicode RCON replies by UTF-16 units (2026-12-09)
+
+- **Measured** Java 26.2 returned one 4,863-byte UTF-8 payload for a reply under 4,096 UTF-16 units. It returned payload lengths `11298, 14` when a supplementary character fit at the boundary and `11296, 15` when the pair crossed it. The split pair became one `?` in each packet. The unchanged `f6da4999` server split all three responses at byte boundaries and emitted invalid UTF-8 in the longer cases. Temurin 25.0.5 `javap` confirmed the UTF-16 limit and per-fragment UTF-8 encoding in `RconClient`.
+- **Implemented** Split long replies into at most 4,096 UTF-16 units and encode each fragment independently. Replace each half of a divided surrogate pair with `?`. The length field counts the request ID, response type, encoded payload and two NUL terminators.
+- **Pinned** `TestRCONUnicodeReplyFramingParity` checks every response byte in the three cases, with request IDs, response types, UTF-8 validity and an authentication response that establishes the end of each reply. The fixture-only baseline failed all three cases on mc-go.
 - The source was wire observation and constant inspection of the official Java 26.2 server. Go 1.27.3 ran the differential fixture. The extracted runtime SHA-256 was `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
