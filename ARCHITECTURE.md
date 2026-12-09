@@ -54,6 +54,9 @@ command storage. Numeric paths return the floored value within signed
 32-bit bounds after applying any scale. A scaled reply includes the factor
 and result. Unscaled collection and string paths return their size and UTF-16
 length respectively, and a query without a path returns one.
+Read paths accept compound filters, list wildcards and negative indices.
+A query requires exactly one final value. If a step leaves the selection
+empty, the error reports the path through that step.
 `execute if items` sums matching stack sizes across selected slots and
 entities. Terminal conditions report the count and expose the result to
 `execute store`.

@@ -861,6 +861,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       sources, native position errors and the selected block-entity writes.
       `TestDedicatedDataGetResultsParity` checks scaled replies, NBT result
       counts and scoreboard stores for the three `/data get` scopes.
+      `TestDedicatedDataGetPathsParity` checks query filters, negative indices,
+      empty path prefixes and multiple-result errors on RCON.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -32896,3 +32898,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** The living player timer is shared by the live NBT view and both save paths. A new hurt starts ten ticks and a new body starts at zero.
 - **Pinned** `TestColdPlayerHurtTimeNativeSaveParity` checks advancing player frames under freeze, live and flushed signed-short state, the initial countdown from a new hurt, and official readback of the mc-go save.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — resolve read selectors in data get paths (2026-12-09)
+
+- **Measured** Java 26.2 accepted negative indices, list wildcards, quoted keys and compound filters in `/data get`. Scaled and unscaled queries both required one final match. Empty reads named the first failing path prefix, and multiple matches stored zero.
+- **Implemented** Data queries share the read-only path traversal used by execute data conditions and stop once they find a second result. The parser records the end of each argument node for empty-selection errors.
+- **Pinned** `TestDedicatedDataGetPathsParity` checks the block, entity and storage scopes, scaled selector paths, signed indices, typed arrays, empty prefixes and scoreboard results.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

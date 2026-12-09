@@ -19,7 +19,7 @@ func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale
 		return root, nil, nil
 	}
 	path := args[0]
-	steps, ok := parseNBTPath(path)
+	steps, ok := readNBTPath(path, true)
 	if !ok {
 		return nil, nil, errp(componentReply(commandError("command.unknown.command")))
 	}
@@ -38,11 +38,34 @@ func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale
 		}
 		scale = &dataQueryScale{path: path, factor: factor}
 	}
-	target, ok := nbtGet(root, steps)
-	if !ok {
-		return nil, nil, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path))
+	target, count, deepest := findDataQueryValue(root, steps)
+	switch count {
+	case 0:
+		return nil, nil, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:steps[deepest].end]))
+	case 1:
+		return target, scale, nil
+	default:
+		return nil, nil, errp(dataQueryFailure("commands.data.get.multiple"))
 	}
-	return target, scale, nil
+}
+
+// A query needs at most two matches. When none survive, deepest identifies
+// the first step where the entire selection became empty.
+func findDataQueryValue(root any, steps []nbtPathStep) (target any, count, deepest int) {
+	var walk func(any, int) bool
+	walk = func(value any, depth int) bool {
+		deepest = max(deepest, depth)
+		if depth == len(steps) {
+			target = value
+			count++
+			return count < 2
+		}
+		return steps[depth].visit(value, func(child any) bool {
+			return walk(child, depth+1)
+		})
+	}
+	walk(root, 0)
+	return target, count, deepest
 }
 
 func (scale *dataQueryScale) reply(target any, key string, location ...any) reply {
@@ -74,8 +97,8 @@ func dataQueryReply(message component, target any, hasPath bool) reply {
 	return r
 }
 
-func dataQueryFailure(key, path string) reply {
-	r := componentReply(commandError(key, path))
+func dataQueryFailure(key string, args ...any) reply {
+	r := componentReply(commandError(key, args...))
 	r.hasResult = true
 	return r
 }

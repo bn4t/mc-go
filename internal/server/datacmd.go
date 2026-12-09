@@ -167,6 +167,7 @@ type nbtPathStep struct {
 	isIndex    bool
 	allIndices bool
 	match      map[string]any
+	end        int
 }
 
 // parseNBTPath reads a vanilla NBT path — `a.b`, `a[0]`, `a.b[0].c`,
@@ -249,9 +250,12 @@ func readNBTPath(s string, allowSelectors bool) ([]nbtPathStep, bool) {
 			if !ok {
 				return nil, false
 			}
+			// A named filter is one argument node for error reporting.
+			steps[len(steps)-1].end = end
 			steps = append(steps, nbtPathStep{match: pattern})
 			i = end
 		}
+		steps[len(steps)-1].end = i
 		if i < len(s) && s[i] == '.' {
 			i++
 			if i >= len(s) {
@@ -330,34 +334,36 @@ func nbtPathMatchCount(root any, steps []nbtPathStep) int {
 		return 1
 	}
 	step, rest := steps[0], steps[1:]
+	if step.allIndices && len(rest) == 0 && step.match == nil {
+		return nbtSequenceLength(root)
+	}
+	count := 0
+	step.visit(root, func(child any) bool {
+		count += nbtPathMatchCount(child, rest)
+		return true
+	})
+	return count
+}
+
+// visit visits a read-only path step's matches in NBT order.
+func (step nbtPathStep) visit(root any, yield func(any) bool) bool {
 	if step.allIndices {
-		length := nbtSequenceLength(root)
-		if len(rest) == 0 && step.match == nil {
-			return length
-		}
-		count := 0
-		for i := range length {
+		for i := range nbtSequenceLength(root) {
 			child, ok := nbtGet(root, []nbtPathStep{{isIndex: true, index: i}})
-			if ok && (step.match == nil || nbtPathCompoundMatches(child, step.match)) {
-				count += nbtPathMatchCount(child, rest)
+			if ok && (step.match == nil || nbtPathCompoundMatches(child, step.match)) && !yield(child) {
+				return false
 			}
 		}
-		return count
+		return true
 	}
 	if step.match != nil {
-		if nbtPathCompoundMatches(root, step.match) {
-			return nbtPathMatchCount(root, rest)
-		}
-		return 0
+		return !nbtPathCompoundMatches(root, step.match) || yield(root)
 	}
 	if step.isIndex && step.index < 0 {
 		step.index += nbtSequenceLength(root)
 	}
 	child, ok := nbtGet(root, []nbtPathStep{step})
-	if !ok {
-		return 0
-	}
-	return nbtPathMatchCount(child, rest)
+	return !ok || yield(child)
 }
 
 func nbtPathCompoundMatches(value any, pattern map[string]any) bool {
