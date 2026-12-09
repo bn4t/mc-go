@@ -847,10 +847,16 @@ func mobBounds(typeID int32) [2]float64 {
 	return [2]float64{0.6, 1.8}
 }
 
-// runSummon implements /summon <entity>: the mob spawns at the
-// player's feet. Success replies with vanilla's translatable
-// commands.summon.success, carrying the entity type's display name.
-func (s *Server) runSummon(player string, args []string) reply {
+// runSummon creates an entity at the source position or an explicit vec3.
+func (s *Server) runSummon(player string, args []string) (out reply) {
+	defer func() {
+		if out.fail == nil && out.outcome != commandOutcomeUnknown {
+			out.hasResult = true
+			if out.outcome == commandSucceeded {
+				out.result = 1
+			}
+		}
+	}()
 	if len(args) == 0 {
 		return textReply("Usage: /summon <entity>")
 	}
@@ -858,7 +864,8 @@ func (s *Server) runSummon(player string, args []string) reply {
 	// source does not have a player session.
 	d := s.dimOf(player)
 	var x, y, z float64
-	if frame := s.commandFrame(player); frame != nil {
+	frame := s.commandFrame(player)
+	if frame != nil {
 		x, y, z = frame.pos[0], frame.pos[1], frame.pos[2]
 	} else {
 		sess := s.findSessionByName(player)
@@ -873,16 +880,19 @@ func (s *Server) runSummon(player string, args []string) reply {
 		}
 	}
 	if len(args) >= 4 {
-		var err error
-		if x, err = parseDouble(args[1], x, true); err != nil {
-			return textReply("Invalid position " + args[1])
+		if frame == nil {
+			frame = s.commandSourceSnapshot(player)
 		}
-		if y, err = parseDouble(args[2], y, false); err != nil {
-			return textReply("Invalid position " + args[2])
+		ctx := executeContext{pos: [3]float64{x, y, z}, rotation: frame.rotation, anchorEyes: frame.anchorEyes, ent: frame.executor}
+		pos, invalid := s.executeSourceVec(&ctx, args[1:4], 1)
+		if invalid != nil {
+			return *invalid
 		}
-		if z, err = parseDouble(args[3], z, true); err != nil {
-			return textReply("Invalid position " + args[3])
-		}
+		x, y, z = pos[0], pos[1], pos[2]
+	}
+	// Entity spawning includes the negative edge of each coordinate range.
+	if !(x >= -30000000 && x < 30000000 && y >= -20000000 && y < 20000000 && z >= -30000000 && z < 30000000) {
+		return componentReply(commandError("commands.summon.invalidPosition"))
 	}
 	noAI := false
 	var tag *snbtTag

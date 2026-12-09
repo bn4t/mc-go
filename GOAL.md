@@ -749,6 +749,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   changed-chunk feedback and stored command counts.
   `TestDedicatedRCONBlockWriteCoverageParity` checks FULL admission for
   block edits, rejected cross-boundary fills and cold regions on disk.
+  `TestDedicatedRCONSummonParity` checks the console origin, local coordinates,
+  spawn bounds and stored summon results.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -32666,3 +32668,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Player pairing metadata uses the tracked entity's current freezing counter and sends the field when the counter is positive.
 - **Pinned** `TestFrozenPlayerObserverPairingParity` checks both bundle forms with an actor that reaches 140 through live powder snow exposure.
 - The source was official Java 26.2 wire with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — summon entities from dedicated RCON (2026-12-09)
+
+- **Measured** Java 26.2 summoned from the console's world-spawn coordinates. It centered absolute integer X and Z, kept fractional nested origins and resolved local offsets. An entity could spawn at Y=400 and on the negative horizontal and vertical bounds. Coordinates outside the entity spawn bounds failed before mutation, with a stored result of zero. A successful summon stored one. Unchanged `fd31247c` required a player for direct RCON and omitted these result values on nested summons.
+- **Implemented** Direct RCON uses the console command frame. Summon resolves vec3 coordinates from that frame or the player source, checks spawn bounds before creating an entity and reports the measured numeric result. A summoned empty item stack reports the Air display name.
+- **Pinned** `TestDedicatedRCONSummonParity` checks the default origin, three coordinate forms, a spawn above the block ceiling, out-of-world rejection and stored results. The wider summon argument grammar remains open.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

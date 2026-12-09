@@ -122,6 +122,9 @@ stepped tick retires the temporary coverage. Inactivity pause releases it
 immediately. Overlapping live tickets continue to supply their own coverage.
 Network RCON `setblock` and `fill` use FULL admission for their target positions.
 Both fill endpoints are checked before the command reads or edits terrain.
+RCON `summon` uses the console's world-spawn position and dimension. Nested
+commands resolve their own position, rotation and anchor. Summoning checks
+the entity spawn bounds and returns one on success or zero on a runtime failure.
 `fill` applies the current `max_block_modifications` game rule to the full
 block volume before testing replacement filters.
 Direct in-process block edits retain the embedded command path.

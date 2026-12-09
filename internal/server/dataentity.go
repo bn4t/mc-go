@@ -583,10 +583,12 @@ func entityDisplayName(e *Entity) component {
 		comp = componentFromAny(nameArg)
 	} else {
 		key := "entity.minecraft." + typeName
-		// An item entity's display name is its stack's: dirt names
-		// itself block.minecraft.dirt, not entity.minecraft.item.
-		if typeName == "item" && !e.Item.Empty() {
-			key = itemDisplayKey(mustItemName(e.Item.ID))
+		// An item entity uses its stack's name, including Air for an empty stack.
+		if typeName == "item" {
+			key = itemDisplayKey("minecraft:air")
+			if !e.Item.Empty() {
+				key = itemDisplayKey(mustItemName(e.Item.ID))
+			}
 		}
 		// A villager's name is profession-qualified — the none
 		// profession names itself entity.minecraft.villager.none.
