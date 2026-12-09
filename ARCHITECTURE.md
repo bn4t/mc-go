@@ -65,7 +65,9 @@ publishes the backup, so the primary stays available during rotation.
 Startup promotes a readable backup when the primary is missing or fails to
 decode. Damaged primary bytes are retained under `level.dat_corrupted_*`.
 Before loading chunks, startup applies the existing world's saved generator,
-flat layers and biome, seed, and explicit structure-generation setting.
+flat layers and biome, seed, and structure-generation setting. A valid saved
+generator record defaults an omitted `generate_structures` field to true.
+Native saves carry the bonus-chest flag, which defaults to false.
 Native flat-world saves carry through the feature and lake flags and the
 structure override in its saved NBT form, including a missing override.
 Native startup resolves the saved folder datapack selection once. It keeps

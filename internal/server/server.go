@@ -209,6 +209,8 @@ type Server struct {
 	// it does not change the flat terrain, which has no structures to
 	// generate either way.
 	GenerateStructures bool
+	// bonusChest carries the world's saved generator flag into native writes.
+	bonusChest bool
 
 	// DataPath is the save file for player state and block entities.
 	// Empty derives it from WorldPath (".data.json" suffix); an empty

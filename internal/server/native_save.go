@@ -205,7 +205,8 @@ func (s *Server) captureNativeServerSaveOwned() *nativeWorldSaveSnapshot {
 	snapshot := &nativeWorldSaveSnapshot{level: world.LevelData{
 		Dir: s.WorldDir, LevelName: s.levelName(), GameType: int32(s.GameMode),
 		Difficulty: difficultyName(difficulty), DifficultyLocked: difficultyLocked, Hardcore: hardcore, Seed: s.WorldSeed,
-		GenerateStructures: s.GenerateStructures, Generator: s.LevelType, Flat: s.FlatPreset, FlatOptions: s.flatGeneratorOptions,
+		GenerateStructures: s.GenerateStructures, BonusChest: s.bonusChest, Generator: s.LevelType,
+		Flat: s.FlatPreset, FlatOptions: s.flatGeneratorOptions,
 		GameTime: s.gameTime(), DayTime: s.dayTime(),
 		Spawn: spawn.pos, SpawnDimension: spawn.dimension, SpawnYaw: spawn.yaw, SpawnPitch: spawn.pitch, GameRules: rules,
 	}}

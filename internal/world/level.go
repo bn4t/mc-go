@@ -56,13 +56,15 @@ type LevelData struct {
 	Difficulty       string
 	DifficultyLocked bool
 	Hardcore         bool
-	// Seed and GenerateStructures are read from the generator settings file.
+	// Seed is read from the generator settings file.
 	Seed int64
 	// HasSeed reports a valid long seed read from saved generator settings.
 	HasSeed            bool
 	GenerateStructures bool
-	// HasGenerateStructures distinguishes a saved false from a missing flag.
+	// HasGenerateStructures reports a value from the saved generator settings,
+	// including the native default for an omitted flag.
 	HasGenerateStructures bool
+	BonusChest            bool
 	// Generator is the overworld generator: "" or "flat" for the flat
 	// preset, "normal" for the noise generator with the overworld
 	// multi-noise biome source.
@@ -291,7 +293,7 @@ func worldGenSettings(d LevelData) map[string]any {
 		}
 	}
 	return map[string]any{
-		"bonus_chest":         int8(0),
+		"bonus_chest":         boolByte(d.BonusChest),
 		"generate_structures": boolByte(d.GenerateStructures),
 		"seed":                d.Seed,
 		"dimensions": map[string]any{
@@ -505,9 +507,8 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 				out.Seed = seed
 				out.HasSeed = true
 			}
-			if gen, ok := payload["generate_structures"].(int8); ok {
-				out.GenerateStructures = gen != 0
-				out.HasGenerateStructures = true
+			if chest, ok := payload["bonus_chest"].(int8); ok {
+				out.BonusChest = chest != 0
 			}
 			if dims, ok := payload["dimensions"].(map[string]any); ok {
 				if ow, ok := dims["minecraft:overworld"].(map[string]any); ok {
@@ -526,6 +527,13 @@ func decodeLevel(dir string, data map[string]any) LevelData {
 						}
 					}
 				}
+			}
+			if gen, ok := payload["generate_structures"].(int8); ok {
+				out.GenerateStructures = gen != 0
+				out.HasGenerateStructures = true
+			} else if _, present := payload["generate_structures"]; !present && out.HasSeed && out.Generator != "" {
+				out.GenerateStructures = true
+				out.HasGenerateStructures = true
 			}
 		}
 	}

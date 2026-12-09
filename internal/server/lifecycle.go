@@ -229,6 +229,7 @@ func (s *Server) loadWorldDir() error {
 		if lv.HasGenerateStructures {
 			s.GenerateStructures = lv.GenerateStructures
 		}
+		s.bonusChest = lv.BonusChest
 		if lv.HasSpawn {
 			s.setWorldSpawnSettings(lv.SpawnDimension, lv.Spawn, lv.SpawnYaw, lv.SpawnPitch)
 		}
