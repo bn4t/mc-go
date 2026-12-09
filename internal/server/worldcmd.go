@@ -109,7 +109,13 @@ func chunkLong(x, z int) int64 {
 // chunkStr is ChunkPos's chat form, "[x, z]".
 func chunkStr(x, z int) string { return fmt.Sprintf("[%d, %d]", x, z) }
 
-func (s *Server) runForceLoad(player string, args []string) reply {
+func (s *Server) runForceLoad(player string, args []string) (out reply) {
+	result := 0
+	defer func() {
+		if out.fail == nil {
+			out.result, out.hasResult = result, true
+		}
+	}()
 	dim := dimOverworld
 	if level := s.dimOf(player); level != nil {
 		dim = level.name
@@ -145,63 +151,62 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 			if r != nil {
 				return *r
 			}
-		} else if len(args) == 3 {
-			// `add <x> <z>` with nothing after is fine: from == to.
 		}
 		if len(args) > 5 {
 			return errToken("command.unknown.argument", 6)
 		}
-		clamp := func(v int) int {
-			return max(-30000000, min(30000000, v))
+		for _, coord := range [4]int{fx, fz, tx, tz} {
+			if coord < -30000000 || coord >= 30000000 {
+				return componentReply(commandError("argument.pos.outofworld"))
+			}
 		}
-		x0, x1 := clamp(fx)>>4, clamp(tx)>>4
-		z0, z1 := clamp(fz)>>4, clamp(tz)>>4
-		if x0 > x1 {
-			x0, x1 = x1, x0
-		}
-		if z0 > z1 {
-			z0, z1 = z1, z0
-		}
+		x0, x1 := minmax(fx>>4, tx>>4)
+		z0, z1 := minmax(fz>>4, tz>>4)
 		total := int64(x1-x0+1) * int64(z1-z0+1)
 		if total > 256 {
 			return componentReply(commandError("commands.forceload.toobig", int32(256), total))
 		}
 		set := s.forceLoadSet(dim)
-		changed := 0
+		var firstX, firstZ int
 		for x := x0; x <= x1; x++ {
 			for z := z0; z <= z1; z++ {
 				k := chunkLong(x, z)
-				if add && !set[k] {
+				if set[k] == add {
+					continue
+				}
+				if result == 0 {
+					firstX, firstZ = x, z
+				}
+				if add {
 					// A column added earlier in the range is already active
 					// when the next column's native roots are admitted.
 					s.discardNativeBoatCopiesOnActivationOwned(s.dims[dim], func(cx, cz int) bool {
 						return cx == x && cz == z
 					})
 					set[k] = true
-					changed++
-				} else if !add && set[k] {
+				} else {
 					s.retireForcedAreaOwned(dim, k)
 					delete(set, k)
-					changed++
 				}
+				result++
 			}
 		}
 		verb := "added"
 		if !add {
 			verb = "removed"
 		}
-		if changed != 0 {
+		if result != 0 {
 			s.rebuildForcedTerrainOwned()
 		}
 		switch {
-		case changed == 0:
+		case result == 0:
 			return componentReply(commandError("commands.forceload." + verb + ".failure"))
-		case changed == 1:
+		case result == 1:
 			return opsEchoReply(translatable("commands.forceload."+verb+".single",
-				chunkStr(x0, z0), dim))
+				chunkStr(firstX, firstZ), dim))
 		default:
 			return opsEchoReply(translatable("commands.forceload."+verb+".multiple",
-				nestedCompound{key: "", value: int32(changed)},
+				nestedCompound{key: "", value: int32(result)},
 				nestedCompound{key: "", value: dim},
 				nestedCompound{key: "", value: chunkStr(x0, z0)},
 				nestedCompound{key: "", value: chunkStr(x1, z1)}))
@@ -210,6 +215,7 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 		set := s.forceLoadSet(dim)
 		if len(args) == 1 {
 			keys := s.forcedChunkKeys(dim)
+			result = len(keys)
 			if len(keys) == 0 {
 				return componentReply(commandError("commands.forceload.added.none", dim))
 			}
@@ -233,9 +239,9 @@ func (s *Server) runForceLoad(player string, args []string) reply {
 		if len(args) > 3 {
 			return errToken("command.unknown.argument", 4)
 		}
-		cl := func(v int) int { return max(-30000000, min(30000000, v)) >> 4 }
-		cx, cz := cl(x), cl(z)
+		cx, cz := x>>4, z>>4
 		if set[chunkLong(cx, cz)] {
+			result = 1
 			return componentReply(translatable("commands.forceload.query.success",
 				chunkStr(cx, cz), dim))
 		}

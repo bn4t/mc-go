@@ -743,6 +743,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   readiness across inactivity pause and resumed simulation.
   `TestDedicatedForcedTerrainRetirementParity` checks overlapping FULL and
   entity coverage after removal, isolated steps, a two-tick step and unfreeze.
+  `TestDedicatedForceLoadRangeParity` checks edit and query boundaries,
+  changed-chunk feedback and stored command counts.
   `TestDedicatedRCONBlockWriteCoverageParity` checks FULL admission for
   block edits, rejected cross-boundary fills and cold regions on disk.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
@@ -32619,4 +32621,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 rejected ordinary and strict air-variant placements in an all-air section. An ordinary-air write to an empty section left its stored variants intact. Normal and strict placement succeeded while the section held glass. A strict fill that removed the last solid block wrote three of four cells in a horizontal square and two of four in a vertical square. The readbacks established X-first traversal, followed by Y and Z. A destroy fill still counted the cell it broke. The prior mc-go accepted the first cave-air write in an empty section.
 - **Implemented** Setblock and fill use section occupancy before placing air on air. Fill scans X first, then Y and Z, using the latest state after a destroy. Writes that preserve the cell's air classification retain the cached section occupancy.
 - **Pinned** `TestDedicatedSectionAirPlacementParity` checks rejected and accepted placements, retained variants, horizontal and vertical traversal, and destroy-fill counts.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — match force-load range feedback and results (2026-12-09)
+
+- **Measured** Java 26.2 named the only changed chunk in a partly marked range. It rejected edit endpoints outside the horizontal world bounds before checking the range size. Queries reported the signed chunk at the requested coordinates. Edit and listing results counted changed or listed chunks. Remove-all, empty results and runtime failures returned zero. Unchanged `93e7f162` named the range's first chunk and clamped out-of-world coordinates.
+- **Implemented** Force-load edits validate both endpoints, track the first changed chunk and report actual counts to `execute store`. Queries use the requested chunk and report the listed count or a successful single match.
+- **Pinned** `TestDedicatedForceLoadRangeParity` checks partial ranges, edit and query results, both coordinate limits, rejection before the edit limit, and remove-all.
 - The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

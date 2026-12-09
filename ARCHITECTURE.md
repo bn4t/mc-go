@@ -105,6 +105,10 @@ Full native saves store `/forceload` entries in each dimension's
 `chunk_tickets.dat`. Startup restores the saved entries before entity and
 block-tick activation. An unreadable ticket file leaves that dimension's
 forced set empty and other dimensions still load their own files.
+Force-load edits validate both endpoints before checking the chunk limit.
+An edit that changes a single ticket names that ticket's chunk. Edit and
+query results report their chunk counts, with zero for remove-all. A query
+with coordinates uses the requested chunk even beyond the edit bounds.
 Forced terrain preparation supplies one cold column per wall pass. Each ticket
 covers a two-chunk FULL border for block reads. The entity-loaded predicate
 applies to the center column. During inactivity pause, terrain preparation
