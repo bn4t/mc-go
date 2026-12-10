@@ -7,7 +7,7 @@ import (
 )
 
 type playerStuckContact struct {
-	web, berry, thornyBerry, powder bool
+	web, berry, thornyBerry, powder, honey bool
 }
 
 func berryBushCanHurt(movement [3]float64) bool {
@@ -73,25 +73,43 @@ func (s *Server) recordPlayerStuckContact(sess *Session, contact playerStuckCont
 func (s *Server) playerStuckBlocks(sess *Session, from, to [3]float64) playerStuckContact {
 	var contact playerStuckContact
 	spectator := sess.mode() == GameModeSpectator
-	height := func(_ *world.World, _ world.Pos, block world.Block) float64 {
+	height := func(_ *world.World, pos world.Pos, block world.Block) float64 {
 		name, _ := world.StateOwner(block)
 		if name == "cobweb" || name == "sweet_berry_bush" && !spectator {
 			return 1
+		}
+		if name == "honey_block" && !spectator && to[1] <= float64(pos.Y)+0.9375-1e-7 {
+			half, _ := s.playerCollisionDims(&sess.playerRecord)
+			side := 0.4375 + half
+			if math.Abs(float64(pos.X)+0.5-to[0])+1e-7 > side ||
+				math.Abs(float64(pos.Z)+0.5-to[2])+1e-7 > side {
+				return 1
+			}
 		}
 		return 0
 	}
 	s.visitPlayerMovementCells(sess, from, to, height, func(block world.Block) bool {
 		name, _ := world.StateOwner(block)
-		if name == "cobweb" {
+		switch name {
+		case "cobweb":
 			contact.web = true
-		} else {
+		case "honey_block":
+			contact.honey = true
+		case "sweet_berry_bush":
 			contact.berry = true
 			age, hasAge := world.StateProperty(block, "age")
 			contact.thornyBerry = contact.thornyBerry || hasAge && age != "0"
 		}
-		return contact.web && contact.thornyBerry
+		return contact.web && contact.thornyBerry && contact.honey
 	})
 	return contact
+}
+
+func (s *Server) applyPlayerHoneySlide(sess *Session, y float64) {
+	if !sess.dead && s.entities.slidePlayerOnHoney(sess.entityID.Load()) {
+		s.resetPlayerFallDistance(sess, y)
+		s.fireHoneySlide(sess)
+	}
 }
 
 // visitPlayerMovementCells tests full-width cells with the given contact

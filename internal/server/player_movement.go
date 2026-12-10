@@ -407,6 +407,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
 	}
 	var clipped float64
+	var honeyContact bool
 	descent := motion[1]
 	if tracked {
 		if multiplier := sess.travelMotion.stuckSlowdown; multiplier != 0 {
@@ -421,6 +422,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 		// Powder only sticks when the move ends with the feet in it.
 		contact.powder = playerFeetInPowder(sess, x, y+clipped, z)
 		s.recordPlayerStuckContact(sess, contact, y, true, sess.lastDelta)
+		honeyContact = contact.honey
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}
@@ -452,6 +454,9 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 		}
 		wasGrounded := e.Grounded
 		s.entities.advancePlayerAirborneMotion(e.ID, gravity, ordinary)
+		if honeyContact && !e.Grounded {
+			s.applyPlayerHoneySlide(sess, y+clipped)
+		}
 		if wasGrounded && !e.Grounded {
 			s.setPlayerTravelGroundedOwned(sess, false)
 		}

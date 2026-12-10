@@ -1506,6 +1506,34 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinar
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 }
 
+// slidePlayerOnHoney uses the pre-gravity velocity to distinguish a
+// slide from slow descent. The stored velocity includes gravity and drag.
+func (m *Manager) slidePlayerOnHoney(id int32) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil {
+		return false
+	}
+	const honeyGravity, slideSpeed = 0.08, -0.05
+	incoming := e.MotionY/playerVerticalDrag + honeyGravity
+	if !(incoming < -0.08) {
+		return false
+	}
+	before := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	if incoming < -0.13 {
+		factor := slideSpeed / incoming
+		e.MotionX *= factor
+		e.MotionZ *= factor
+	}
+	e.MotionY = (slideSpeed - honeyGravity) * playerVerticalDrag
+	travel := &e.javaPlayer.travelMotion
+	if travel.entityID == id && travel.after == before {
+		travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	}
+	return true
+}
+
 // Damage applies damage to a living entity: the hit lands fully
 // outside the post-hit grace window; inside it only the excess over
 // the last hit applies (vanilla's invulnerableTime rule). Armor

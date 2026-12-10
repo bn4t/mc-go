@@ -1,62 +1,105 @@
 package blackbox
 
-// TestSlideDownBlockParity stands a honey column and slides the player
-// down beside it — vanilla's entityInside fires slide_down_block while
-// the box overlaps the inset honey shape, the feet sit below its top
-// (+0.9375), and the entity is descending with vy < -0.08. The harness
-// streams airborne move packets hugging the block face.
-
 import (
+	"context"
+	"fmt"
 	"testing"
 	"time"
 
-	"mc-go/internal/protocol"
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
+// Observe the actual progression packet while the player slides along
+// the honey face on a qualifying world tick.
 func TestSlideDownBlockParity(t *testing.T) {
+	const advancement = "minecraft:adventure/honey_block_slide"
+	const criterion = "honey_block_slide"
 	targets := requireBlackboxFiles(t, nil, map[string]string{
 		"ops.json": opsJSONFor("Slider"),
-	}, func(s *server.Server) {
-		s.GameMode = server.GameModeCreative
-	})
+	}, nil)
 	defer targets.cleanup()
 
-	move := func(pw *protocol.Writer, x, y, z float64) {
-		var b protocol.Buffer
-		b.Double(x)
-		b.Double(y)
-		b.Double(z)
-		b.Byte(0) // airborne
-		_ = pw.WritePacket(server.IDPlayMovePosSB, b.Bytes())
-	}
-
 	run := func(addr string) *advFlush {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		actor := compactSaveOpen(t, ctx, addr, 776, "Slider")
+		defer actor.Close()
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "Slider")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
-		sendCommand(t, pw, "tp @s 5.24 -55 -10.5")
-		sendCommand(t, pw, "fill 4 -58 -11 4 -64 -10 minecraft:honey_block")
-		advCollect(t, c, pr, pw, 500*time.Millisecond, f)
-		// Slide needs the center past the inset column edge (x<5.2375
-		// inside it reads as standing on the honey): x=5.24 clips cell
-		// 4 by 0.02 of box edge. Descend 0.15 per packet past the face.
-		for y := -56.0; y > -63; y -= 0.1 {
-			move(pw, 5.24, y, -10.5)
-			advCollect(t, c, pr, pw, 22*time.Millisecond, f)
+		observe := func(p conformance.Packet) {
+			if p.ID == server.IDPlayUpdateAdvance {
+				decodeUpdateAdv(t, p.Data, f)
+			}
 		}
-		advCollect(t, c, pr, pw, 800*time.Millisecond, f)
+		for _, p := range actor.InitialPackets() {
+			observe(p)
+		}
+		receipt := func(command, key string) []any {
+			t.Helper()
+			if err := actor.Command(command); err != nil {
+				t.Fatal(err)
+			}
+			var args []any
+			if _, err := actor.WaitPacket(ctx, func(p conformance.Packet) bool {
+				observe(p)
+				if p.ID != server.IDPlaySystemChatCB {
+					return false
+				}
+				if compactSaveLiteralToken(p, key) {
+					return true
+				}
+				translation, values, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+				if ok && translation == key {
+					args = values
+					return true
+				}
+				return false
+			}); err != nil {
+				t.Fatalf("%q receipt %q: %v", command, key, err)
+			}
+			return args
+		}
+		age := func() int64 {
+			t.Helper()
+			args := receipt("time query gametime", "commands.time.query.gametime")
+			if len(args) == 1 {
+				if n, ok := args[0].(int64); ok {
+					return n
+				}
+			}
+			t.Fatalf("game time receipt %v", args)
+			return 0
+		}
+		receipt("tick freeze", "commands.tick.status.frozen")
+		phase := age()
+		if delta := (20 - phase%20) % 20; delta != 0 {
+			receipt(fmt.Sprintf("tick step %d", delta), "commands.tick.step.success")
+			phase += delta
+			for age() < phase {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if got := age(); got != phase {
+			t.Fatalf("game time %d, want slide phase %d", got, phase)
+		}
+		receipt("tp @s 5.24 -58.5 -10.5", "commands.teleport.success.location.single")
+		receipt(`execute positioned 5.24 -58.5 -10.5 if entity @s[distance=..0.000001] run tellraw @s "slide-position-ready"`, "slide-position-ready")
+		receipt("fill 4 -64 -11 4 -58 -10 minecraft:honey_block", "commands.fill.success")
+		if !f.prog[advancement][criterion] {
+			if _, err := actor.WaitPacket(ctx, func(p conformance.Packet) bool {
+				observe(p)
+				return f.prog[advancement][criterion]
+			}); err != nil {
+				t.Fatalf("no %s advancement packet on world tick %d: %v", criterion, phase, err)
+			}
+		}
+		if got := age(); got != phase {
+			t.Fatalf("slide advanced world time to %d from %d", got, phase)
+		}
 		return f
 	}
-
 	want := run(targets.vanilla)
 	got := run(targets.mcgo)
-	if !want.prog["minecraft:adventure/honey_block_slide"]["honey_block_slide"] {
-		t.Fatalf("vanilla: honey_block_slide not obtained: %v", want.prog["minecraft:adventure/honey_block_slide"])
-	}
-	want.chats, got.chats = nil, nil
 	if diffs := diffAdvFlush(want, got); len(diffs) > 0 {
 		t.Fatalf("slide_down_block parity: %d diffs\n%s", len(diffs), joinLines(diffs))
 	}

@@ -1928,6 +1928,11 @@ travel checks the endpoint of the collision-clipped descent, including
 when it reaches powder below the reported player pose. The next
 simulated descent uses the powder factor of 1.5 and clears the incoming
 tracked velocity. Freezing uses its own body-contact pass.
+An airborne honey side slide uses the player's tracked descent and the
+swept body's contact with the cell. The slide caps vertical velocity,
+scales lateral velocity on faster descent, and clears fall distance.
+Sticky Situation uses actual slide contact at every twentieth world
+tick, including when a frozen world stays on that tick.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

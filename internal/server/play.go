@@ -466,7 +466,6 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	if y < oy && !sess.inWater {
 		// Round each descent before adding it to the double accumulator.
 		sess.fallDistance += float64(float32(oy - y))
-		s.fireSlideDown(sess, x, y, z)
 	}
 	if onGround {
 		if sess.fallDistance > 0 {
@@ -513,6 +512,9 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		sess.fallStart = false
 	}
 	s.recordPlayerStuckContact(sess, stuck, y, tracked, movement)
+	if stuck.honey && !onGround {
+		s.applyPlayerHoneySlide(sess, y)
+	}
 }
 
 // awardMoveStats buckets the travelled distance into the *_one_cm

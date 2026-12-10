@@ -3893,57 +3893,16 @@ func parseSlideCond(cname string, conds any) slideCond {
 	return sc
 }
 
-// fireSlideDown grants slide_down_block criteria while the player's
-// descending box clips a sticky block cell and its center sits beyond
-// the inset honey column (vanilla isSlidingDown: not onGround, feet
-// below the shape top (+0.9375), vy < -0.08, and on at least one
-// horizontal axis |cellCenter - pos| > 0.4375 + bbWidth/2 — the entity
-// slides against the block's outer face, not through its center).
-func (s *Server) fireSlideDown(sess *Session, x, y, z float64) {
+// fireHoneySlide awards matching criteria at the world-time cadence
+// of the actual slide contact.
+func (s *Server) fireHoneySlide(sess *Session) {
+	if s.TickCount()%20 != 0 {
+		return
+	}
 	for _, meta := range s.gameAdvTable() {
-		hasSlides := false
 		for _, sc := range meta.slides {
-			if !sc.impossible {
-				hasSlides = true
-			}
-		}
-		if !hasSlides {
-			continue
-		}
-		d := sess.dimension()
-		if d == nil {
-			return
-		}
-		// Cells overlapped by the 0.6-wide player box.
-		x0, x1 := x-0.3, x+0.3
-		z0, z1 := z-0.3, z+0.3
-		for bx := int(math.Floor(x0)); bx <= int(math.Floor(x1)); bx++ {
-			for bz := int(math.Floor(z0)); bz <= int(math.Floor(z1)); bz++ {
-				for by := int(math.Floor(y)); by <= int(math.Floor(y+1.8)); by++ {
-					name, ok := blockNameAt(d, world.Pos{X: bx, Y: by, Z: bz})
-					if !ok {
-						continue
-					}
-					// Center must sit beyond the inset column edge on
-					// at least one axis; feet below the shape top.
-					dx := math.Abs(float64(bx) + 0.5 - x)
-					dz := math.Abs(float64(bz) + 0.5 - z)
-					if dx+1e-7 <= 0.7375 && dz+1e-7 <= 0.7375 {
-						continue
-					}
-					if y > float64(by)+0.9375-1e-7 {
-						continue
-					}
-					for _, sc := range meta.slides {
-						if sc.impossible {
-							continue
-						}
-						if len(sc.blocks) > 0 && !sc.blocks[strings.TrimPrefix(name, "minecraft:")] {
-							continue
-						}
-						sess.grantGameCriterion(meta, sc.crit)
-					}
-				}
+			if !sc.impossible && (len(sc.blocks) == 0 || sc.blocks["honey_block"]) {
+				sess.grantGameCriterion(meta, sc.crit)
 			}
 		}
 	}
