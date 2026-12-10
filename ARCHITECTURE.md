@@ -2347,13 +2347,14 @@ index. Go denies a fresh connection from this index and accepts either
 literal spelling for a pardon. Java 26.2's measured reconnect and pardon
 behavior differs for IPv6.
 The server rebuilds its membership indexes from the persisted whitelist
-rows whenever they change. A reload keeps the active list when the file
-is missing and clears it when a readable document is malformed. In an
-array, reload skips invalid profile objects and uses the last valid row
-for each normalized UUID. A non-object ends the load and keeps the
-preceding profiles. Reload preserves the file bytes. Startup reads
-`white-list` from the configured properties. The whitelist commands serialize flag changes and write the
-configured file when one is present. A file write failure leaves the live
+rows whenever they change. Startup creates `[]` when `whitelist.json`
+is absent. A reload with a missing file keeps the active list. A readable
+malformed or null document produces an empty list. In an array, startup
+and reload skip invalid profile objects and use the last valid row for
+each normalized UUID. A non-object ends the load and keeps the preceding
+profiles. Both paths preserve the bytes of existing documents. Startup
+reads `white-list` from the configured properties. The whitelist commands
+serialize flag changes and write the configured file when one is present. A file write failure leaves the live
 admission change in effect. With enforcement enabled, successful enable,
 remove and reload commands check active Java Play membership. The
 simulation owner retires unlisted connections from the roster. Each

@@ -97,8 +97,8 @@ func (s *Server) writeAdminFile(name string, v any) {
 		bytes.TrimSuffix(buf.Bytes(), []byte("\n")), 0o644)
 }
 
-// LoadAdminFiles reads the four admin lists from ServerDir. It writes an empty
-// array for a missing file or one created as JSON null by an older mc-go.
+// LoadAdminFiles reads the four admin lists from ServerDir and creates
+// empty arrays for missing files.
 func (s *Server) LoadAdminFiles() error {
 	if s.ServerDir == "" {
 		return nil
@@ -129,7 +129,13 @@ func (s *Server) LoadAdminFiles() error {
 	s.rulesMu.Unlock()
 
 	var wl []adminWLEntry
-	if err := read("whitelist.json", &wl); err != nil {
+	data, err := os.ReadFile(filepath.Join(s.ServerDir, "whitelist.json"))
+	switch {
+	case err == nil:
+		wl = decodeWhitelistDocument(data)
+	case os.IsNotExist(err):
+		s.writeAdminFile("whitelist.json", json.RawMessage("[]"))
+	default:
 		return err
 	}
 	var bans []adminBanEntry
@@ -258,13 +264,13 @@ func (s *Server) reloadWhitelist() {
 	if err != nil {
 		return
 	}
-	wl := decodeWhitelistReload(b)
+	wl := decodeWhitelistDocument(b)
 	s.banMu.Lock()
 	s.setWhitelistEntries(wl)
 	s.banMu.Unlock()
 }
 
-func decodeWhitelistReload(data []byte) []adminWLEntry {
+func decodeWhitelistDocument(data []byte) []adminWLEntry {
 	reader := json.NewDecoder(bytes.NewReader(data))
 	reader.UseNumber()
 	var rows []any
