@@ -81,6 +81,10 @@ success.
 Write paths can filter the root or a named compound. An unmatched parent
 reports its path prefix. A missing filtered key can be initialized from the
 pattern during path creation. A terminal set requires an existing match.
+List filters and wildcards can select several write targets. The command
+prepares the path, visits targets in order and counts changed targets or
+elements. An error can leave earlier edits visible in live command storage.
+Block and entity edits apply their saved snapshot after successful completion.
 `/data remove` applies filters and wildcards across the matching nodes.
 It returns the number of values removed and preserves the type of a
 shortened array.

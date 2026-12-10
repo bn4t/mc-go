@@ -883,6 +883,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       list and array insertion, merge overlays and substring validation.
       `TestDedicatedDataCompoundTargetsParity` checks root and named compound
       filters in write targets, path creation and typed output stores.
+      `TestDedicatedDataManyTargetsParity` checks intermediate wildcards,
+      list filters, result counts and failures after an earlier write.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -33016,3 +33018,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Restore the awake counter at admission and advance sleep timers during frozen player ticks as well as game ticks. Preserve the existing wake-up and bed release when a saved sleeping position is present.
 - **Pinned** `TestColdAwakeSleepTimerNativeSaveParity` checks signed values, progression with no world age advance, expiration, and vanilla readback of mc-go's saved player files.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — edit multiple data targets in path order (2026-12-10)
+
+- **Measured** Java 26.2 traversed intermediate wildcards and list filters for modify and execute store. Missing list matches could create a new element from the filter or the next step. Set counted changed elements and insertion counted changed lists. A failure after a successful target edit kept that earlier edit in live storage while the corresponding block snapshot stayed unapplied.
+- **Implemented** Prepare write paths across matching lists and apply edits in path order. Each target uses its own source snapshot and insertion offset. Mixed list writes retain their native NBT representation.
+- **Pinned** `TestDedicatedDataManyTargetsParity` checks selected values, copied compounds, path creation, result counts and different failure visibility in storage and a chest.
+- The source was official Java 26.2 RCON with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

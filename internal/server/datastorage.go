@@ -75,7 +75,7 @@ func (s *Server) runDataStorage(player string, args []string) reply {
 			return componentReply(commandError("command.unknown.command"))
 		}
 		op := args[4]
-		steps, ok := parseDataModifyPath(args[3], op)
+		steps, ok := readNBTPath(args[3], true)
 		if !ok {
 			return componentReply(commandError("command.unknown.command"))
 		}

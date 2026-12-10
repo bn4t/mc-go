@@ -1635,7 +1635,7 @@ func (s *Server) executeStore(ctx *executeContext, player string, args []string,
 		if len(args) <= at {
 			return nil, "", 0, 0, errp(errToken("command.unknown.argument", tokBase+at))
 		}
-		steps, ok := parseNBTSetPath(args[at])
+		steps, ok := readNBTPath(args[at], true)
 		if !ok {
 			return nil, "", 0, 0, errp(errToken("command.unknown.argument", tokBase+at))
 		}
