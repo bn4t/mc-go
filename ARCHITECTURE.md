@@ -1923,6 +1923,11 @@ A mature bush deals one point of contact damage when either known
 horizontal movement component reaches the thorn threshold. The effect
 can repeat during occupied player frames until client tick-end packets
 clear the known movement.
+Powder snow uses the feet block at the end of a move. Ordinary tracked
+travel checks the endpoint of the collision-clipped descent, including
+when it reaches powder below the reported player pose. The next
+simulated descent uses the powder factor of 1.5 and clears the incoming
+tracked velocity. Freezing uses its own body-contact pass.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

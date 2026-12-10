@@ -66,6 +66,8 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 	}
 	if (!e.Grounded || sess.supportMotionPending != supportMotionNone) && e.playerBodyTracker() != nil {
 		s.advanceJavaTravelMotionOwned(sess, e)
+	} else {
+		s.resetStationaryPlayerPowderFall(sess)
 	}
 	s.mobSyncFlush(e)
 }

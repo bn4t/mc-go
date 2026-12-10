@@ -418,7 +418,11 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 			clipped = s.clipPlayerDescent(sess, x, y, z, descent)
 		}
 		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
+		// Powder only sticks when the move ends with the feet in it.
+		contact.powder = playerFeetInPowder(sess, x, y+clipped, z)
 		s.recordPlayerStuckContact(sess, contact, y, true, sess.lastDelta)
+	} else {
+		s.resetStationaryPlayerPowderFall(sess)
 	}
 	if pendingDescent {
 		if !ordinary || !tracked {

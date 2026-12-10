@@ -8,6 +8,25 @@ import (
 	"mc-go/internal/world"
 )
 
+func playerFeetInPowder(sess *Session, x, y, z float64) bool {
+	d := sess.dimension()
+	if d == nil || sess.mode() == GameModeSpectator {
+		return false
+	}
+	feet := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
+	name, _ := world.StateOwner(d.w.GetBlock(feet))
+	return name == "powder_snow"
+}
+
+func (s *Server) resetStationaryPlayerPowderFall(sess *Session) {
+	if sess.dead || !playerHasFallToReset(sess) {
+		return
+	}
+	x, y, z, _, _, _ := sess.Pos()
+	contact := playerStuckContact{powder: playerFeetInPowder(sess, x, y, z)}
+	s.recordPlayerStuckContact(sess, contact, y, false, sess.lastDelta)
+}
+
 func playerCanFreeze(sess *Session) bool {
 	if sess.mode() == GameModeSpectator {
 		return false

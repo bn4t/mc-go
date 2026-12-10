@@ -7,7 +7,7 @@ import (
 )
 
 type playerStuckContact struct {
-	web, berry, thornyBerry bool
+	web, berry, thornyBerry, powder bool
 }
 
 func berryBushCanHurt(movement [3]float64) bool {
@@ -38,12 +38,13 @@ func (s *Server) playerMoveStuckContact(sess *Session, from, to, movement [3]flo
 	}
 	if tracked || playerHasFallToReset(sess) || movement[1] < 0 || berryBushCanHurt(movement) {
 		contact = s.playerStuckBlocks(sess, from, to)
+		contact.powder = playerFeetInPowder(sess, to[0], to[1], to[2])
 	}
 	return contact, tracked
 }
 
 func (s *Server) recordPlayerStuckContact(sess *Session, contact playerStuckContact, y float64, tracked bool, movement [3]float64) {
-	if !contact.web && !contact.berry {
+	if !contact.web && !contact.berry && !contact.powder {
 		return
 	}
 	s.resetPlayerFallDistance(sess, y)
@@ -51,12 +52,16 @@ func (s *Server) recordPlayerStuckContact(sess *Session, contact playerStuckCont
 		sess.impulseImpact = nil
 	}
 	if tracked {
-		sess.travelMotion.stuckSlowdown = 0.75
-		if contact.web {
+		switch {
+		case contact.web:
 			sess.travelMotion.stuckSlowdown = float64(float32(0.05))
 			if sessMobHasEff(sess, "weaving") {
 				sess.travelMotion.stuckSlowdown = 0.25
 			}
+		case contact.berry:
+			sess.travelMotion.stuckSlowdown = 0.75
+		case contact.powder:
+			sess.travelMotion.stuckSlowdown = 1.5
 		}
 	}
 	if contact.thornyBerry && berryBushCanHurt(movement) {
