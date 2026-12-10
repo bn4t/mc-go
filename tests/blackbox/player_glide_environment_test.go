@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
@@ -21,12 +22,15 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 	cases := []struct {
 		name          string
 		before, after string
+		toggle        bool
 	}{
-		{"GlideEnterWater", "air", "water"},
-		{"GlideLeaveWater", "water", "air"},
-		{"GlideLeaveLava", "lava", "air"},
-		{"GlideLeaveLadder", "ladder", "air"},
-		{"GlideTapLadder", "air", "ladder"},
+		{name: "GlideEnterWater", before: "air", after: "water"},
+		{name: "GlideLeaveWater", before: "water", after: "air"},
+		{name: "GlideLeaveLava", before: "lava", after: "air"},
+		{name: "GlideLeaveLadder", before: "ladder", after: "air"},
+		{name: "GlideTapLadder", before: "air", after: "ladder"},
+		{name: "GlideToggleWater", before: "water", toggle: true},
+		{name: "GlideToggleLava", before: "lava", toggle: true},
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	for i, row := range cases {
@@ -153,6 +157,47 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 							break
 						}
 						waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+					}
+					if row.toggle {
+						toggleGlide := func(previousFlag, wantFlag bool) {
+							t.Helper()
+							var action protocol.Buffer
+							action.VarInt(actor.EntityID)
+							action.VarInt(6)
+							action.VarInt(0)
+							if err := actor.SendPacket(server.IDPlayPlayerCommandSB, action.Bytes()); err != nil {
+								t.Fatal(err)
+							}
+							until := evaluated + 6
+							sawWanted := previousFlag == wantFlag
+							for {
+								frame, got, air, flag := sample()
+								for ; evaluated < frame; evaluated++ {
+									origin, originAir = glideEnvironmentStep(origin, originAir, row.before, flag)
+								}
+								if !glideMotionNear(got, origin) || air != originAir {
+									t.Fatalf("frame %d after toggle in %s: Motion=%.17g Air=%d, want %.17g and %d",
+										frame, row.before, got, air, origin, originAir)
+								}
+								if flag == wantFlag {
+									sawWanted = true
+								} else if sawWanted {
+									t.Fatalf("frame %d after toggle in %s: glide=%t, want %t", frame, row.before, flag, wantFlag)
+								}
+								if frame >= until {
+									break
+								}
+								waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+							}
+							if !sawWanted {
+								t.Fatalf("toggle in %s never reached glide=%t", row.before, wantFlag)
+							}
+							t.Logf("toggle in %s retained Motion=%.17g with glide=%t through frame %d",
+								row.before, origin, wantFlag, evaluated)
+						}
+						toggleGlide(true, false)
+						toggleGlide(false, row.before == "lava")
+						return
 					}
 					if !target.frozen {
 						return

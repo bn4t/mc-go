@@ -54,7 +54,7 @@ func (s *Server) tryStartFallFlying(sess *Session) {
 		return
 	}
 	x, y, z, _, _, _ := sess.Pos()
-	if s.canContinueAirborneMotion(sess, x, y, z) {
+	if s.canContinueAirborneMotion(sess, x, y, z) || s.playerFluidTravelAt(sess, x, y, z) {
 		sess.glideDelta, _ = s.entities.playerTravelMotion(sess.entityID.Load())
 	}
 	sess.fallFlying = true
@@ -67,15 +67,16 @@ func (s *Server) stopFallFlying(sess *Session) {
 	s.broadcastSharedFlags(sess)
 }
 
-// resumeFallFlyingTravelMotion hands the resolved glide velocity to the dry
-// travel tracker. A query between player frames sees the same velocity on
-// either side of the glide flag change.
+// resumeFallFlyingTravelMotion hands the resolved glide velocity to the
+// ordinary travel tracker. A query between player frames sees the same
+// velocity on either side of the glide flag change.
 func (s *Server) resumeFallFlyingTravelMotion(sess *Session) {
 	motion := sess.glideDelta
 	sess.glideDelta = [3]float64{}
 	pose := sess.position()
 	if sess.ver.Protocol != ProtocolVersion || pose.OnGround || sess.riding.Load() != 0 ||
-		!s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
+		!(s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) ||
+			s.playerFluidTravelAt(sess, pose.X, pose.Y, pose.Z)) {
 		return
 	}
 	id := sess.entityID.Load()

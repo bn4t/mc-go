@@ -1873,6 +1873,8 @@ the corresponding glide travel. Frozen player frames still resolve glide
 movement, and an explicit world step advances the rocket before travel.
 Submerged gliders retain their glide flag and use the liquid movement
 calculation. The same velocity carries between liquid and dry glide.
+Cancelling a glide transfers that velocity back to ordinary liquid
+movement. Starting a glide in lava transfers it into glide movement.
 Dry contact with a climbable block cancels glide and moves the player
 under the air and climbable movement rules on that frame.
 Native player saves omit the equipment compound when all equipped slots
