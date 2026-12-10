@@ -196,17 +196,19 @@ func fluidClipBoxes(st world.Block, mode clipFluid) []cellBox {
 	return []cellBox{{0, 0, 0, 1, fluidOwnHeight(lv), 1}}
 }
 
-// levelClip is BlockGetter.clip with ClipContext.Block.OUTLINE: the
-// voxel walk of traverseBlocks (both ends pushed 1e-7 outward), each
-// cell's outline clip refined by the interaction shape's face
-// (clipWithInteractionOverride) against its fluid clip, the nearer
-// winning a tie for the block; no hit is a miss at the end point.
+// levelClip traces the block outline used for player interactions.
 func (s *Server) levelClip(d *dimension, from, to [3]float64, fluid clipFluid) blockHit {
+	return clipLevel(d, from, to, outlineBoxes, fluid)
+}
+
+// clipLevel walks the segment's cells, refining each block contact's face
+// with its interaction shape and comparing it with any fluid contact.
+func clipLevel(d *dimension, from, to [3]float64, shape func(world.Block, world.Pos) []cellBox, fluid clipFluid) blockHit {
 	at := func(p world.Pos) (blockHit, bool) {
 		st := d.w.GetBlock(p)
 		var bh, fh blockHit
 		bok, fok := false, false
-		if bh, bok = clipShape(outlineBoxes(st, p), from, to, p); bok {
+		if bh, bok = clipShape(shape(st, p), from, to, p); bok {
 			if ih, iok := clipShape(vanillaShapes[stateShapeRow(st).interact], from, to, p); iok && dist2(ih.loc, from) < dist2(bh.loc, from) {
 				bh.face = ih.face
 			}

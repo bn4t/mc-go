@@ -53,12 +53,17 @@ func (s *Server) windChargeTickStep() {
 		if !e.LeftOwner {
 			e.LeftOwner = s.projOutsideOwnerRange(e, nx, ny, nz)
 		}
-		w := s.dimWorld(e.Dim)
-		if w != nil {
-			bp := world.Pos{X: int(math.Floor(nx)), Y: int(math.Floor(ny)), Z: int(math.Floor(nz))}
-			if b := w.GetBlock(bp); b != 0 && !world.NonSolid(b) {
-				cx, cy, cz := windBurstPoint(e, bp, nx, ny, nz)
-				s.windBurst(e, cx, cy, cz)
+		if d := s.dimensionByName(e.Dim); d != nil {
+			from, to := [3]float64{e.X, e.Y, e.Z}, [3]float64{nx, ny, nz}
+			hit := clipLevel(d, from, to, measuredCollisionShapeAt, clipFluidNone)
+			if !hit.miss {
+				// Only mobs reachable before the block can take a direct hit.
+				if mob, fraction := s.windChargeHitsMob(e, e.X, e.Y, e.Z, hit.loc[0], hit.loc[1], hit.loc[2]); mob != nil && fraction < 1 {
+					s.windChargeHitMob(e, mob, e.X+(hit.loc[0]-e.X)*fraction, e.Y+(hit.loc[1]-e.Y)*fraction, e.Z+(hit.loc[2]-e.Z)*fraction)
+				} else {
+					dx, dy, dz := hit.face.step()
+					s.windBurst(e, hit.loc[0]+float64(dx)*0.25, hit.loc[1]+float64(dy)*0.25, hit.loc[2]+float64(dz)*0.25)
+				}
 				continue
 			}
 		}
@@ -93,15 +98,8 @@ func (s *Server) windChargeTickStep() {
 			s.windBurst(e, nx, ny, nz)
 			continue
 		}
-		if hit := s.windChargeHitsMob(e, e.X, e.Y, e.Z, nx, ny, nz); hit != nil {
-			// AbstractWindCharge.onHitEntity: hurt 1.0 through the
-			// wind_charge type first — the ownerless summon wires
-			// cause 0, direct = the charge — then the burst runs at
-			// the charge's position even when the hurt was graced.
-			s.damageMob(hit, 1.0, "wind_charge", nil, &damageInfo{
-				typeName: "wind_charge", cause: e.arrowShooter, direct: e.ID,
-			})
-			s.windBurst(e, nx, ny, nz)
+		if hit, _ := s.windChargeHitsMob(e, e.X, e.Y, e.Z, nx, ny, nz); hit != nil {
+			s.windChargeHitMob(e, hit, nx, ny, nz)
 			continue
 		}
 		s.entities.Update(e.ID, nx, ny, nz, e.Yaw, e.Pitch, false)
@@ -109,31 +107,6 @@ func (s *Server) windChargeTickStep() {
 		// projectiles — the bundled drift emit ships
 		// set_entity_motion + projectile_power together.
 		s.mobSyncFlush(e)
-	}
-}
-
-// windBurstPoint is vanilla's onHitBlock burst centre:
-// hitResult.getLocation() + faceNormal*0.25 — the contacted face of
-// the hit block (chosen by the dominant motion axis), pushed a quarter
-// block out along the normal.
-func windBurstPoint(e *Entity, bp world.Pos, nx, ny, nz float64) (float64, float64, float64) {
-	ax, ay, az := math.Abs(e.MotionX), math.Abs(e.MotionY), math.Abs(e.MotionZ)
-	switch {
-	case ax >= ay && ax >= az:
-		if e.MotionX > 0 {
-			return float64(bp.X) - 0.25, ny, nz
-		}
-		return float64(bp.X+1) + 0.25, ny, nz
-	case az >= ay:
-		if e.MotionZ > 0 {
-			return nx, ny, float64(bp.Z) - 0.25
-		}
-		return nx, ny, float64(bp.Z+1) + 0.25
-	default:
-		if e.MotionY > 0 {
-			return nx, float64(bp.Y) - 0.25, nz
-		}
-		return nx, float64(bp.Y+1) + 0.25, nz
 	}
 }
 
@@ -157,16 +130,13 @@ func (s *Server) windChargeHitPlayer(e *Entity, x, y, z float64) *Session {
 	return hit
 }
 
-// windChargeHitsMob is the mob arm of the entity hit scan —
-// AbstractWindCharge.canHitEntity admits any living entity along the
-// tick's travel segment (the same slab test the arrows use, entity
-// box inflated by 0.3). Returns the mob hit, nil when the segment
-// meets nothing living.
-func (s *Server) windChargeHitsMob(e *Entity, ox, oy, oz, nx, ny, nz float64) *Entity {
+// windChargeHitsMob returns the nearest living mob's entry fraction along
+// the travel segment, which may end early at a block face.
+func (s *Server) windChargeHitsMob(e *Entity, ox, oy, oz, nx, ny, nz float64) (*Entity, float64) {
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	for _, m := range s.entities.byID {
-		if m.Living && !m.Dying && m.Dim == e.Dim && m.ID != e.ID {
+		if m.Living && !m.Dying && m.Dim == e.Dim && m.ID != e.ID && m.ID != e.arrowShooter {
 			mobs = append(mobs, m)
 		}
 	}
@@ -174,19 +144,20 @@ func (s *Server) windChargeHitsMob(e *Entity, ox, oy, oz, nx, ny, nz float64) *E
 	var best *Entity
 	bestT := math.MaxFloat64
 	for _, m := range mobs {
-		bw, bh := entityBBDims(m)[0], entityBBDims(m)[1]
-		if !segmentHitsBox(ox, oy, oz, nx, ny, nz, m.X, m.Y, m.Z, bw, bh, projectilePickMargin(e.TicksLived)) {
-			continue
-		}
-		// The entity hit result is the nearest one along the segment —
-		// closest entry point wins when several boxes clip it.
-		d := (m.X-ox)*(m.X-ox) + (m.Y-oy)*(m.Y-oy) + (m.Z-oz)*(m.Z-oz)
-		if d < bestT {
-			bestT = d
-			best = m
+		bounds := entityBBDims(m)
+		width, height := float64(float32(bounds[0])), float64(float32(bounds[1]))
+		if fraction, ok := segmentHitsBoxT(ox, oy, oz, nx, ny, nz, m.X, m.Y, m.Z, width, height, projectilePickMargin(e.TicksLived)); ok && fraction < bestT {
+			best, bestT = m, fraction
 		}
 	}
-	return best
+	return best, bestT
+}
+
+func (s *Server) windChargeHitMob(charge, mob *Entity, x, y, z float64) {
+	s.damageMob(mob, 1.0, "wind_charge", nil, &damageInfo{
+		typeName: "wind_charge", cause: charge.arrowShooter, direct: charge.ID,
+	})
+	s.windBurst(charge, x, y, z)
 }
 
 // explodeProfile bundles the per-charge-type explode constants: blast

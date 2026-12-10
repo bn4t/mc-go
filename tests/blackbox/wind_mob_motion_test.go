@@ -76,7 +76,7 @@ func TestWindChargeMobMotionParity(t *testing.T) {
 						t.Fatalf("%s pig did not enter tracking: %v", row.label, err)
 					}
 				}
-				readVec := func(path string) [3]float64 { return windMobDataVector(t, d, selector, path) }
+				readVec := func(path string) [3]float64 { return windEntityDataVector(t, d, selector, path) }
 				if pos, motion := readVec("Pos"), readVec("Motion"); pos != position || motion != row.motion {
 					t.Fatalf("%s setup pos=%v motion=%v, want %v and %v", row.label, pos, motion, position, row.motion)
 				}
@@ -148,7 +148,7 @@ func TestWindChargeMobMotionParity(t *testing.T) {
 	}
 }
 
-func windMobDataVector(t *testing.T, d *movingBorderDriver, selector, path string) [3]float64 {
+func windEntityDataVector(t *testing.T, d *movingBorderDriver, selector, path string) [3]float64 {
 	t.Helper()
 	args := movingBorderReply(t, d.command("data get entity "+selector+" "+path), "commands.data.entity.query")
 	if len(args) != 2 {

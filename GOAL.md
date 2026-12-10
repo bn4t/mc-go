@@ -439,6 +439,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestWindChargeBlockContactParity` pins swept collision shapes, burst
+      centers and direct mob hits on either side of a wall.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33125,4 +33127,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** In a frozen world, a single wind burst added the same impulse to stationary and moving pigs at the same position. The difference between their live Motion values was exactly the injected `(0.2, 0.1, -0.15)` velocity. The previous mc-go build reported the stationary velocity in both cases. Vanilla broadcast the combined velocity for the tracked pig.
 - **Implemented** Add the wind impulse to each affected mob under the entity manager lock and encode the resulting velocity for observers. The fixture still records different burst heights for the two servers.
 - **Pinned** `TestWindChargeMobMotionParity` checks the starting and ending positions, the single world tick, the burst receipt, live Motion on all three axes and the tracked pig's packed velocity. Each server supplies its own stationary control to account for the measured difference in burst height.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — wind-charge contact with blocks and intervening mobs (2026-12-10)
+
+- **Measured** Java 26.2 bursts a fast charge at the first stone face crossed during the tick. The burst center is a quarter block outside the contact, including for a charge starting inside the floor. A diagonal floor entry uses the floor face. A bottom slab admits the path through its empty half. A pig in front of a wall takes direct damage at its body contact. The wall takes the hit when the pig is behind it or its hitbox starts exactly at the face.
+- **Implemented** Use the level raycast with collision shapes and no fluid hits. Place the burst at the reported contact plus the face offset. Bound the direct mob scan by the wall when both can be hit during the same tick. In-flight contact with players, projectile deflection and world borders have additional open cases.
+- **Pinned** `TestWindChargeBlockContactParity` checks one world tick, the exact burst center and the charge's retirement or surviving position. The pig controls also check live health and distinguish the earlier, tied and later mob contacts from the wall contact.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
