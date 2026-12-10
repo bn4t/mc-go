@@ -1871,6 +1871,10 @@ the last resolved glide velocity.
 The world projectile pass applies thrust from an attached firework before
 the corresponding glide travel. Frozen player frames still resolve glide
 movement, and an explicit world step advances the rocket before travel.
+Submerged gliders retain their glide flag and use the liquid movement
+calculation. The same velocity carries between liquid and dry glide.
+Dry contact with a climbable block cancels glide and moves the player
+under the air and climbable movement rules on that frame.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
 Cold player files also restore the signed integer

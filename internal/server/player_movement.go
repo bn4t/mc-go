@@ -416,32 +416,56 @@ func (s *Server) resetClimbablePlayerFall(sess *Session, w *world.World, x, y, z
 		sess.riding.Load() != 0 || sess.mode() == GameModeSpectator {
 		return
 	}
+	if playerClimbableAt(sess, w, x, y, z) != "" {
+		s.resetPlayerFallDistance(sess, y)
+	}
+}
+
+// playerClimbableAt also recognizes an open hatch aligned with the ladder below.
+func playerClimbableAt(sess *Session, w *world.World, x, y, z float64) string {
+	if sess.mode() == GameModeSpectator {
+		return ""
+	}
 	pos := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
 	block := w.GetBlock(pos)
 	name, _ := world.StateOwner(block)
 	if sess.fallFlying && blockInTag("can_glide_through", name) {
-		return
+		return ""
 	}
 	if blockInTag("climbable", name) {
-		s.resetPlayerFallDistance(sess, y)
-		return
+		return name
 	}
 	if !blockInTag("trapdoors", name) {
-		return
+		return ""
 	}
 	if open, _ := world.StateProperty(block, "open"); open != "true" {
-		return
+		return ""
 	}
 	pos.Y--
 	ladder := w.GetBlock(pos)
 	if name, _ := world.StateOwner(ladder); name != "ladder" {
-		return
+		return ""
 	}
 	hatchFacing, _ := world.StateProperty(block, "facing")
 	ladderFacing, _ := world.StateProperty(ladder, "facing")
 	if hatchFacing == ladderFacing {
-		s.resetPlayerFallDistance(sess, y)
+		return name
 	}
+	return ""
+}
+
+func clampPlayerClimbableMotion(motion [3]float64, climbable string, sneaking bool) [3]float64 {
+	if climbable == "" {
+		return motion
+	}
+	const limit = float64(float32(0.15))
+	motion[0] = max(-limit, min(limit, motion[0]))
+	motion[1] = max(-limit, motion[1])
+	motion[2] = max(-limit, min(limit, motion[2]))
+	if sneaking && climbable != "scaffolding" && motion[1] < 0 {
+		motion[1] = 0
+	}
+	return motion
 }
 
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFrame int64) {
@@ -455,9 +479,11 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	advancing := !e.Grounded || pendingDescent || forces.levitationTarget > 0 || e.MotionY > 0
 	var motion [3]float64
 	var tracked bool
+	var climbable string
 	if ordinary && advancing {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
-		motion = clearSmallPlayerVelocity(motion)
+		climbable = playerClimbableAt(sess, sess.world(), x, y, z)
+		motion = clampPlayerClimbableMotion(clearSmallPlayerVelocity(motion), climbable, sess.sneaking)
 	}
 	var clipped float64
 	var honeyContact bool
@@ -517,7 +543,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		ceiling := tracked && forces.levitationTarget > 0 && motion[1] > 0 &&
 			s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
 		wasGrounded := e.Grounded
-		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling)
+		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling, climbable)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, y+clipped)
 		}

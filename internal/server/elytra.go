@@ -124,8 +124,31 @@ type playerGlideFrame struct {
 // ticks in this frame, under the same simulation action as the player pass.
 func (s *Server) finishPlayerGlideFrames(frames []playerGlideFrame) {
 	for _, frame := range frames {
-		if frame.player.fallFlying && !frame.player.dead {
-			s.glideCollisionTick(frame.player, frame.effectFrame)
+		sess := frame.player
+		if !sess.fallFlying || sess.dead {
+			continue
+		}
+		d := sess.dimension()
+		if d == nil || d.w == nil {
+			continue
+		}
+		x, y, z, _, _, onGround := sess.Pos()
+		switch {
+		case sess.inWater || sess.inLava:
+			bodyBox := s.playerBodyBox(sess, x, y, z)
+			s.playerFluidTravelStep(sess, d, bodyBox, insetPlayerFluidBox(bodyBox), x, y, z, onGround, frame.effectFrame)
+			// Liquid travel uses the reported pose. Start the next dry
+			// collision sweep from this same position.
+			sess.posMu.Lock()
+			sess.glideSim = [3]float64{x, y, z}
+			sess.posMu.Unlock()
+		case playerClimbableAt(sess, d.w, x, y, z) != "":
+			s.stopFallFlying(sess)
+			if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+				s.advanceJavaTravelMotionOwned(sess, body, frame.effectFrame)
+			}
+		default:
+			s.glideCollisionTick(sess, frame.effectFrame)
 		}
 	}
 }

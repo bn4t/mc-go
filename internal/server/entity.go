@@ -1530,7 +1530,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces
 
 // advancePlayerAirborneMotion applies air drag and gravity to the server's
 // motion. The player record still takes its position from accepted input.
-func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, ordinary, ceiling bool) {
+func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, ordinary, ceiling bool, climbable string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1544,7 +1544,7 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalFor
 		owner.trackedBodyEntityID = 0
 		return
 	}
-	motion := clearSmallPlayerVelocity(travel.after)
+	motion := clampPlayerClimbableMotion(clearSmallPlayerVelocity(travel.after), climbable, owner.sneaking)
 	// Zero vertical displacement applies gravity without changing contact.
 	e.Grounded = e.Grounded && motion[1] == 0
 	if ceiling {

@@ -911,12 +911,12 @@ func playerTouchesTravelFluid(w *world.World, box cellBox) bool {
 
 // playerFluidTravelStep advances stored motion under gravity and any current.
 // The client still supplies the player's position on its movement packets.
-func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, fluidBox cellBox, x, y, z float64, onGround bool) {
+func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, fluidBox cellBox, x, y, z float64, onGround bool, effectFrame int64) {
 	inColumn := !sess.inLava && visitBubbleColumns(d.w, bodyBox, nil)
 	if !sess.inWater && !sess.inLava && !inColumn {
 		return
 	}
-	if sess.inWater && sess.inLava || sess.flying || sess.fallFlying || sess.riding.Load() != 0 ||
+	if sess.inWater && sess.inLava || sess.flying || sess.riding.Load() != 0 ||
 		sess.mode() == GameModeSpectator {
 		sess.travelMotion.fluid = false
 		return
@@ -926,7 +926,10 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 		return
 	}
 	before := [3]float64{body.MotionX, body.MotionY, body.MotionZ}
-	forces := s.playerVerticalForces(sess, &body, sess.effectNow())
+	if sess.fallFlying {
+		before = sess.glideDelta
+	}
+	forces := s.playerVerticalForces(sess, &body, effectFrame)
 	kind, factor := fluidWater, 0.014
 	if sess.inLava {
 		kind, factor = fluidLava, lavaCurrentFactor(d)
@@ -935,7 +938,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 	if sess.inWater || sess.inLava {
 		submersion, _, ax, ay, az, count := scanFluidFlow(d.w, fluidBox, y, kind, true)
 		depth = submersion
-		px, py, pz = fluidCurrentPush(ax, ay, az, count, factor, body.MotionX, body.MotionZ, true)
+		px, py, pz = fluidCurrentPush(ax, ay, az, count, factor, before[0], before[2], true)
 	}
 	if forces.gravity == 0 && before == [3]float64{} && px == 0 && py == 0 && pz == 0 && !sess.travelMotion.fluid && !inColumn {
 		return
@@ -990,7 +993,11 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 	if inColumn {
 		motion[1] = s.playerBubbleVelocity(sess, d, bodyBox, y, motion[1])
 	}
-	s.entities.setPlayerFluidTravelMotion(body.ID, before, motion, grounded)
+	if sess.fallFlying {
+		sess.glideDelta = motion
+	} else {
+		s.entities.setPlayerFluidTravelMotion(body.ID, before, motion, grounded)
+	}
 	if grounded != onGround {
 		s.setPlayerTravelGroundedOwned(sess, grounded)
 	}

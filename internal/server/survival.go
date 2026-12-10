@@ -1680,7 +1680,9 @@ func (s *Server) playerFluidTickStep() {
 		fluidBox := insetPlayerFluidBox(bodyBox)
 		s.refreshPlayerFallWater(sess, d.w, fluidBox, y)
 		sess.inLava = touchesFluidVolume(d.w, fluidBox, fluidLava)
-		s.playerFluidTravelStep(sess, d, bodyBox, fluidBox, x, y, z, onGround)
+		if !sess.fallFlying {
+			s.playerFluidTravelStep(sess, d, bodyBox, fluidBox, x, y, z, onGround, sess.effectNow())
+		}
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
