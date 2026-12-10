@@ -468,24 +468,33 @@ func clampPlayerClimbableMotion(motion [3]float64, climbable string, sneaking bo
 	return motion
 }
 
-type playerClimbableCollision struct {
+type playerHorizontalCollision struct {
 	blockedX, blockedZ bool
 	rise               bool
 }
 
-func (s *Server) playerClimbableCollisionAt(sess *Session, x, y, z float64, motion [3]float64) playerClimbableCollision {
+func (collision playerHorizontalCollision) clearBlockedAxes(motion *[3]float64) {
+	if collision.blockedX {
+		motion[0] = 0
+	}
+	if collision.blockedZ {
+		motion[2] = 0
+	}
+}
+
+func (s *Server) playerHorizontalCollisionAt(sess *Session, x, y, z float64, motion [3]float64, climbable bool) (playerHorizontalCollision, float64) {
 	d := sess.dimension()
 	box := s.playerBodyBox(sess, x, y, z)
 	_, clipped := s.clipPlayerTravelMove(sess, d, box, motion)
 	const epsilon = float64(float32(1e-5))
-	collision := playerClimbableCollision{
+	collision := playerHorizontalCollision{
 		blockedX: math.Abs(motion[0]-clipped[0]) >= epsilon,
 		blockedZ: math.Abs(motion[2]-clipped[2]) >= epsilon,
 	}
-	if collision.blockedX || collision.blockedZ {
+	if climbable && (collision.blockedX || collision.blockedZ) {
 		collision.rise = playerClimbableAt(sess, d.w, x+clipped[0], y+clipped[1], z+clipped[2]) != ""
 	}
-	return collision
+	return collision, clipped[1]
 }
 
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFrame int64) {
@@ -506,6 +515,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		motion = clampPlayerClimbableMotion(clearSmallPlayerVelocity(motion), climbable, sess.sneaking)
 	}
 	var clipped float64
+	var collision playerHorizontalCollision
 	var honeyContact bool
 	descent := motion[1]
 	if tracked {
@@ -515,7 +525,10 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 			descent *= multiplier
 			motion = [3]float64{}
 		}
-		if descent < 0 {
+		if motion[0] != 0 || motion[2] != 0 {
+			collision, clipped = s.playerHorizontalCollisionAt(sess, x, y, z, motion, climbable != "")
+			clipped = min(clipped, 0)
+		} else if descent < 0 {
 			clipped = s.clipPlayerVerticalMove(sess, x, y, z, descent)
 		}
 		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
@@ -561,10 +574,6 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		}
 	}
 	if advancing {
-		var collision playerClimbableCollision
-		if tracked && climbable != "" && (motion[0] != 0 || motion[2] != 0) {
-			collision = s.playerClimbableCollisionAt(sess, x, y, z, motion)
-		}
 		ceiling := tracked && forces.levitationTarget > 0 && motion[1] > 0 &&
 			s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
 		wasGrounded := e.Grounded

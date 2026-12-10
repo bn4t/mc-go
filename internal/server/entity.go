@@ -1530,7 +1530,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces
 
 // advancePlayerAirborneMotion applies air drag and gravity to the server's
 // motion. The player record still takes its position from accepted input.
-func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, ordinary, ceiling bool, climbable string, collision playerClimbableCollision) {
+func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, ordinary, ceiling bool, climbable string, collision playerHorizontalCollision) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1550,12 +1550,7 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalFor
 	if ceiling {
 		motion[1] = 0
 	}
-	if collision.blockedX {
-		motion[0] = 0
-	}
-	if collision.blockedZ {
-		motion[2] = 0
-	}
+	collision.clearBlockedAxes(&motion)
 	if collision.rise {
 		// Air travel reads gravity from the collision-adjusted velocity
 		// before substituting the climbable block's upward impulse.
