@@ -631,7 +631,7 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 		if exhaust {
 			sess.addExhaustion(0.01 * float32(cmXZ) * 0.01)
 		}
-	case isClimbableBlock(feetName) && dy > 0:
+	case dy > 0 && blockInTag("climbable", feetName):
 		sess.addCustomStat("climb_one_cm", int32(math.Round(dy*100)))
 	case onGround:
 		switch {
@@ -652,17 +652,6 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 		// rise banks nothing (measured on vanilla).
 		sess.addCustomStat("fly_one_cm", cmXZ)
 	}
-}
-
-// isClimbableBlock names the blocks vanilla counts under climb_one_cm.
-func isClimbableBlock(name string) bool {
-	switch name {
-	case "ladder", "vine", "scaffolding", "twisting_vines",
-		"twisting_vines_plant", "weeping_vines", "weeping_vines_plant",
-		"cave_vines", "cave_vines_plant":
-		return true
-	}
-	return false
 }
 
 func badFloat(v float64) bool {

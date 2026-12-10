@@ -29,28 +29,6 @@ func (s *Server) playerMoveWebContact(sess *Session, from, to [3]float64) (touch
 	return touches, tracked
 }
 
-// playerFallResetRayHits checks for a reset at the departure pose,
-// before applying the new descent and body contact.
-func playerFallResetRayHits(d *dimension, from, to [3]float64) bool {
-	lengthSquared := dist2(from, to)
-	if lengthSquared < 1 || d == nil {
-		return false
-	}
-	if lengthSquared > 64 {
-		scale := 8 / math.Sqrt(lengthSquared)
-		for axis := range from {
-			to[axis] = from[axis] + (to[axis]-from[axis])*scale
-		}
-	}
-	webShape := func(block world.Block, _ world.Pos) []cellBox {
-		if !isCobweb(block) {
-			return nil
-		}
-		return []cellBox{{0, 0, 0, 1, 1, 1}}
-	}
-	return !clipLevel(d, from, to, webShape, clipFluidWater).miss
-}
-
 func (s *Server) recordPlayerWebContact(sess *Session, y float64, tracked bool) {
 	s.resetPlayerFallDistance(sess, y)
 	if sess.impulseGraceTicks == 0 {

@@ -341,6 +341,62 @@ func (s *Server) resetPlayerFallDistance(sess *Session, y float64) {
 	sess.fallDistance = 0
 }
 
+// The fall reset ray treats cobwebs and climbable blocks as whole cells,
+// even when their collision shapes occupy only a thin face.
+func playerFallResetRayHits(d *dimension, from, to [3]float64) bool {
+	lengthSquared := dist2(from, to)
+	if d == nil || lengthSquared < 1 {
+		return false
+	}
+	if lengthSquared > 64 {
+		scale := 8 / math.Sqrt(lengthSquared)
+		for axis := range from {
+			to[axis] = from[axis] + (to[axis]-from[axis])*scale
+		}
+	}
+	shape := func(block world.Block, _ world.Pos) []cellBox {
+		name, _ := world.StateOwner(block)
+		if name != "cobweb" && !blockInTag("climbable", name) {
+			return nil
+		}
+		return []cellBox{{0, 0, 0, 1, 1, 1}}
+	}
+	return !clipLevel(d, from, to, shape, clipFluidWater).miss
+}
+
+func (s *Server) resetClimbablePlayerFall(sess *Session, w *world.World, x, y, z float64) {
+	if (sess.fallDistance == 0 && !sess.fallStart) || sess.dead || sess.inWater || sess.inLava ||
+		sess.riding.Load() != 0 || sess.mode() == GameModeSpectator {
+		return
+	}
+	pos := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
+	block := w.GetBlock(pos)
+	name, _ := world.StateOwner(block)
+	if sess.fallFlying && blockInTag("can_glide_through", name) {
+		return
+	}
+	if blockInTag("climbable", name) {
+		s.resetPlayerFallDistance(sess, y)
+		return
+	}
+	if !blockInTag("trapdoors", name) {
+		return
+	}
+	if open, _ := world.StateProperty(block, "open"); open != "true" {
+		return
+	}
+	pos.Y--
+	ladder := w.GetBlock(pos)
+	if name, _ := world.StateOwner(ladder); name != "ladder" {
+		return
+	}
+	hatchFacing, _ := world.StateProperty(block, "facing")
+	ladderFacing, _ := world.StateProperty(ladder, "facing")
+	if hatchFacing == ladderFacing {
+		s.resetPlayerFallDistance(sess, y)
+	}
+}
+
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)

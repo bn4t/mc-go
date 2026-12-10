@@ -1910,6 +1910,9 @@ distance. Lava damage tests the block's fluid surface along accepted
 movement, so a crossing can ignite and hurt the player before the next
 living frame. Fire Resistance blocks player damage from the vanilla
 fire damage types. The lava fall-distance reduction still applies.
+Climbable blocks use their full cell in the fall reset ray. A living
+frame also resets the accumulated fall when the feet are in a climbable
+block or an open trapdoor directly above a ladder facing the same way.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

@@ -1788,6 +1788,7 @@ func (s *Server) playerFluidTickStep() {
 		// health/food/air/armor/xp/level each carry a last-recorded
 		// snapshot and write one score packet per objective on change.
 		s.criteriaFeed(sess, "health", "food", "air", "armor", "xp", "level")
+		s.resetClimbablePlayerFall(sess, d.w, x, y, z)
 		// aiStep's travel->move chain feeds the inside-block scan every
 		// entity tick, not just on client packets — a player standing
 		// still in lava still burns (measured: ~4 hits per 30 ticks).
