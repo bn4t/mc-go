@@ -1381,6 +1381,7 @@ func (m *Manager) addMobMotion(id int32, impulse [3]float64) ([3]float64, bool) 
 type playerTravelMotion struct {
 	entityID      int32
 	before, after [3]float64
+	webSlowdown   float64
 }
 
 // updatePlayerTakeoffMotion retains motion across scoped movement. Leaving
@@ -1436,6 +1437,22 @@ func (m *Manager) claimPlayerTravelMotion(id int32, onGround bool) bool {
 }
 
 const playerVerticalDrag = float64(float32(0.98))
+
+// resetPlayerTravelVelocity consumes the momentum held by ordinary travel.
+func (m *Manager) resetPlayerTravelVelocity(id int32) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil {
+		return
+	}
+	travel := &e.javaPlayer.travelMotion
+	if travel.entityID != id || travel.after != [3]float64{e.MotionX, e.MotionY, e.MotionZ} {
+		return
+	}
+	e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
+	travel.before, travel.after = [3]float64{}, [3]float64{}
+}
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving
 // the entity. Motion owned by an independent effect is left to that effect.

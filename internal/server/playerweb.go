@@ -7,23 +7,51 @@ import (
 	"mc-go/internal/world"
 )
 
-// clearWebImpulse handles the impulse reset from contact with a cobweb.
-// Block effects still visit the endpoint after the travel scan's step budget.
 func (s *Server) clearWebImpulse(sess *Session, from, to [3]float64) {
-	if sess.impulseImpact == nil || sess.impulseGraceTicks != 0 || sess.dead || !sess.spawned.Load() {
+	if sess.impulseImpact != nil && sess.impulseGraceTicks == 0 && !sess.dead && sess.spawned.Load() && s.playerTouchesWeb(sess, from, to) {
+		sess.impulseImpact = nil
+	}
+}
+
+func (s *Server) recordPlayerMoveWebContact(sess *Session, from, to [3]float64) {
+	if sess.dead || !sess.spawned.Load() {
 		return
 	}
+	id := sess.entityID.Load()
+	tracked := id != 0 && sess.travelMotion.entityID == id
+	if tracked && sess.travelMotion.webSlowdown != 0 {
+		s.entities.resetPlayerTravelVelocity(id)
+		sess.travelMotion.webSlowdown = 0
+	}
+	if (tracked || sess.impulseImpact != nil && sess.impulseGraceTicks == 0) && s.playerTouchesWeb(sess, from, to) {
+		sess.recordPlayerWebContact(tracked)
+	}
+}
+
+func (sess *Session) recordPlayerWebContact(tracked bool) {
+	if sess.impulseGraceTicks == 0 {
+		sess.impulseImpact = nil
+	}
+	if tracked {
+		sess.travelMotion.webSlowdown = float64(float32(0.05))
+		if sessMobHasEff(sess, "weaving") {
+			sess.travelMotion.webSlowdown = 0.25
+		}
+	}
+}
+
+// playerTouchesWeb checks the endpoint even after the travel scan's step budget.
+func (s *Server) playerTouchesWeb(sess *Session, from, to [3]float64) bool {
 	w := sess.world()
 	half, height := s.playerCollisionDims(&sess.playerRecord)
 	const inset = float64(float32(1e-5))
 	lower := [3]float64{-half + inset, inset, -half + inset}
 	upper := [3]float64{half - inset, height - inset, half - inset}
 	if playerWebBetween(w, to, to, lower, upper) {
-		sess.impulseImpact = nil
-		return
+		return true
 	}
 	if from == to {
-		return
+		return false
 	}
 
 	// Every new occupied cell has to be crossed by a leading face of
@@ -50,9 +78,7 @@ func (s *Server) clearWebImpulse(sess *Session, from, to [3]float64) {
 		}
 		return true
 	})
-	if playerWebBetween(w, from, end, lower, upper) {
-		sess.impulseImpact = nil
-	}
+	return playerWebBetween(w, from, end, lower, upper)
 }
 
 func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {

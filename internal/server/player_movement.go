@@ -318,24 +318,31 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
 	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
-	checkWeb := !e.Grounded && sess.impulseImpact != nil && sess.impulseGraceTicks == 0
 	var motion [3]float64
 	var tracked bool
-	if ordinary && (pendingDescent || checkWeb) {
+	if ordinary && (pendingDescent || !e.Grounded) {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
 	}
 	var clipped float64
-	if tracked && motion[1] < 0 {
-		clipped = s.clipPlayerDescent(sess, x, y, z, motion[1])
-		if checkWeb && clipped < 0 {
-			s.clearWebImpulse(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
+	descent := motion[1]
+	if tracked {
+		if multiplier := sess.travelMotion.webSlowdown; multiplier != 0 {
+			s.entities.resetPlayerTravelVelocity(e.ID)
+			sess.travelMotion.webSlowdown = 0
+			descent *= multiplier
+		}
+		if descent < 0 {
+			clipped = s.clipPlayerDescent(sess, x, y, z, descent)
+		}
+		if s.playerTouchesWeb(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z}) {
+			sess.recordPlayerWebContact(true)
 		}
 	}
 	if pendingDescent {
 		if !ordinary || !tracked {
 			sess.supportMotionPending = supportMotionNone
-		} else if motion[1] < 0 {
-			if clipped != motion[1] && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
+		} else if descent < 0 {
+			if clipped != descent && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
 				s.setPlayerTravelGroundedOwned(sess, true)
 				// At the support face the standing velocity stays constant. A
 				// collision across a gap recurs because the pose did not move.

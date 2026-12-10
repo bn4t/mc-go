@@ -1882,6 +1882,12 @@ client position remains the player pose. Native and compact player saves
 restore `NoGravity` on the joining body. The live save view and opening
 metadata expose its enabled value, which suppresses travel gravity. Death
 respawn resets the flag with the new body.
+In ordinary tracked travel, a cobweb contact latches a slowdown for the
+next move. That move clears the tracked velocity before applying gravity
+and drag. The simulated vertical displacement uses the cobweb factor from
+the contact, including Weaving, for collision and contact checks. A web
+below the reported pose can reset motion again after gravity builds enough
+descent to reach it.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators
