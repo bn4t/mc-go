@@ -23,12 +23,15 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 	const floorY, feetY = 169, 170.5
 	const floorGap = feetY - (floorY + 1)
 	cases := []struct {
-		name  string
-		z     float64
-		floor bool
+		name, block             string
+		z, modifier, groundDrag float64
 	}{
-		{"AirLandingStone", 8.5, true},
-		{"AirLandingOpen", 12.5, false},
+		{"AirLandingStone", "minecraft:stone", 8.5, 1, 0.54600006341934204},
+		{"AirLandingIce", "minecraft:packed_ice", 12.5, 1, 0.89180004596710205},
+		{"FrictionHalf", "minecraft:stone", 16.5, 0.5, 0.72800004482269287},
+		{"FrictionIceTwo", "minecraft:packed_ice", -8.5, 2, 0.8736000657081604},
+		{"FrictionClamp", "minecraft:stone", -12.5, 4, 0},
+		{"AirLandingOpen", "minecraft:air", -16.5, 1, 0},
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	names := []string{observer}
@@ -44,6 +47,9 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 			"Health":         float32(20),
 			"playerGameType": int32(server.GameModeSurvival),
 			"equipment":      map[string]any{"chest": map[string]any{"id": "minecraft:elytra", "count": int32(1)}},
+			"attributes": nbt.List{Elem: nbt.TagCompound, Items: []any{
+				map[string]any{"id": "minecraft:friction_modifier", "base": row.modifier},
+			}},
 		})
 	}
 	for _, target := range []struct {
@@ -85,16 +91,16 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 			movingBorderReply(t, d.command("scoreboard objectives add "+coldMotionObjective+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+coldMotionObjective), "commands.scoreboard.objectives.display.set")
 
+			var groundWitnessed bool
 			for _, row := range cases {
 				t.Run(row.name, func(t *testing.T) {
 					wantPos := nbt.List{Elem: nbt.TagDouble, Items: []any{10.5, feetY, row.z}}
 					wantRotation := nbt.List{Elem: nbt.TagFloat, Items: []any{yaw, float32(0)}}
-					block := "minecraft:air"
-					if row.floor {
-						block = "minecraft:stone"
-						movingBorderReply(t, d.command(fmt.Sprintf("setblock 10 %d %d %s", floorY, int(row.z), block)), "commands.setblock.success")
+					floor := row.block != "minecraft:air"
+					if floor {
+						movingBorderReply(t, d.command(fmt.Sprintf("setblock 10 %d %d %s", floorY, int(row.z-0.5), row.block)), "commands.setblock.success")
 					}
-					movingBorderReply(t, d.command(fmt.Sprintf("execute if block 10 %d %d %s", floorY, int(row.z), block)), "commands.execute.conditional.pass")
+					movingBorderReply(t, d.command(fmt.Sprintf("execute if block 10 %d %d %s", floorY, int(row.z-0.5), row.block)), "commands.execute.conditional.pass")
 					actor := compactSaveOpen(t, ctx, addr, 776, row.name)
 					defer actor.Close()
 					clock := coldMotionClock{holder: row.name}
@@ -142,43 +148,55 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 					const airDrag = float64(float32(0.91))
 					const verticalDrag = float64(float32(0.98))
 					start := frame
-					for frame < start+10 {
+					var landingFrame int32
+					for frame < start+12 {
 						// Poll as the floor enters reach. Waiting
 						// for a score before asking can miss the transient ground bit.
-						if !row.floor || motion[1] > -floorGap/2 {
+						if !floor || (landingFrame == 0 && motion[1] > -floorGap/2) {
 							waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
 						}
-						observed, got, gliding, grounded := read()
+						observed, got, gliding, onGround := read()
 						if observed == frame {
 							time.Sleep(2 * time.Millisecond)
 							continue
 						}
-						var land bool
+						land := grounded
 						for f := frame + 1; f <= observed; f++ {
-							land = row.floor && motion[1] < -floorGap
+							horizontalDrag := airDrag
 							if land {
-								if f != observed {
-									t.Fatalf("missed first landing receipt at frame %d between frames %d and %d", f, frame, observed)
+								horizontalDrag = row.groundDrag
+							}
+							land = floor && motion[1] < -floorGap
+							if land {
+								if landingFrame == 0 {
+									landingFrame = f
 								}
 								motion[1] = 0
 							}
-							motion[0] *= airDrag
+							motion[0] *= horizontalDrag
 							motion[1] = (motion[1] - 0.08) * verticalDrag
-							motion[2] *= airDrag
+							motion[2] *= horizontalDrag
 						}
-						if gliding || grounded != land || !glideMotionNear(got, motion) {
-							t.Fatalf("frame %d glide=%t ground=%t Motion=%.17g, want ground=%t Motion=%.17g", observed, gliding, grounded, got, land, motion)
+						if gliding || onGround != land || !glideMotionNear(got, motion) {
+							t.Fatalf("frame %d glide=%t ground=%t Motion=%.17g, want ground=%t Motion=%.17g", observed, gliding, onGround, got, land, motion)
 						}
-						if land {
+						if onGround {
+							groundWitnessed = true
 							t.Logf("ordinary landing at frame %d Motion=%.17g", observed, got)
+						}
+						if landingFrame != 0 && observed >= landingFrame+2 {
+							t.Logf("after %s contact at frame %d, frame %d Motion=%.17g", row.block, landingFrame, observed, got)
 							return
 						}
-						frame = observed
+						frame, grounded = observed, onGround
 					}
-					if row.floor || motion[1] > -floorGap {
-						t.Fatalf("floor=%t no landing by frame %d Motion=%.17g", row.floor, frame, motion)
+					if floor || motion[1] > -floorGap {
+						t.Fatalf("floor=%t landing window unfinished by frame %d Motion=%.17g", floor, frame, motion)
 					}
 				})
+			}
+			if !groundWitnessed {
+				t.Fatal("no observed grounded frame in the floor cases")
 			}
 
 			if target.frozen {

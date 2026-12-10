@@ -1883,6 +1883,9 @@ before applying air drag. Velocity along the wall and falling continue
 from the same accepted player pose.
 On the first floor contact, the last airborne frame applies horizontal
 air drag and records the grounded state at the accepted pose.
+If the next travel frame leaves the ground, it still uses friction from
+the surface below the starting pose. The player's effective
+`friction_modifier` scales the surface's loss of speed before drag.
 An upward collision with a ceiling clears incoming vertical velocity
 before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a

@@ -569,7 +569,18 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	if advancing {
 		ceiling := tracked && moveY > 0 && clippedY != moveY
 		wasGrounded := e.Grounded
-		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling, climbable, collision)
+		horizontalDrag := playerAirHorizontalDrag
+		if wasGrounded && tracked && (motion[0] != 0 || motion[2] != 0) {
+			const name = "friction_modifier"
+			modifier := 1.0
+			if body, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
+				modifier = sanitizeAttributeValue(name, attrValue(base, body.AttrMods[name]))
+			}
+			surface := float32(entityFrictionBelow(sess.world(), x, y, z))
+			loss := float32((1 - surface) * float32(modifier))
+			horizontalDrag = float64(max(0, min(1, 1-loss)) * float32(playerAirHorizontalDrag))
+		}
+		s.entities.advancePlayerAirborneMotion(e.ID, forces, horizontalDrag, ordinary, ceiling, climbable, collision)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, contactY)
 		}
