@@ -85,7 +85,8 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
 	}
-	if e.Grounded && e.AttrsDirty["gravity"] && trackedBody {
+	// Travelling players already read the new drag on their next frame.
+	if e.Grounded && trackedBody && (e.AttrsDirty["gravity"] || !moving && e.AttrsDirty["air_drag_modifier"]) {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
 	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || moving) && trackedBody {
