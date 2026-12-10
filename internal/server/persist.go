@@ -69,6 +69,10 @@ type playerPersist struct {
 	SeenCredits    bool     `json:"seen_credits,omitempty"`
 	Held           int32    `json:"held,omitempty"`
 	GameMode       int32    `json:"game_mode"`
+
+	ExtraFallParticles bool  `json:"extra_fall_particles,omitempty"`
+	ImpulseGraceTicks  int32 `json:"impulse_grace_ticks,omitempty"`
+
 	// GameModeSaved marks entries that genuinely recorded a mode;
 	// JSON files from before game-mode persistence carry a zero here
 	// and must not force survival on their players.
@@ -197,6 +201,8 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Air = &air
 	p.Absorb = sess.absorb
 	p.FallDistance = sess.fallDistance
+	p.ExtraFallParticles = sess.extraFallParticles
+	p.ImpulseGraceTicks = sess.impulseGraceTicks
 	p.PortalCooldown = int32(sess.portalCooldownTicks)
 	p.NetherEntry = sess.netherEntry
 	p.WardenWarning = sess.wardenWarning
@@ -531,6 +537,8 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.airSupply = p.savedAirSupply()
 	sess.absorb = p.Absorb
 	sess.fallDistance = p.FallDistance
+	sess.extraFallParticles = p.ExtraFallParticles
+	sess.impulseGraceTicks = p.ImpulseGraceTicks
 	sess.portalCooldownTicks = int(p.PortalCooldown)
 	sess.netherEntry = p.NetherEntry
 	sess.wardenWarning = p.WardenWarning

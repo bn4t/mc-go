@@ -1861,6 +1861,12 @@ in the opening shared metadata. Live NBT reads and player saves use the
 active glide state as player ticks check the equipped glider.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
+Cold player files also restore the signed integer
+`current_impulse_context_reset_grace_time` and the byte flag
+`spawn_extra_particles_on_fall`. Positive grace counts down on player
+frames and a damaging landing clears it. A flagged landing emits block
+particles using the fall distance accrued before the landing packet, then
+clears the flag. Live player NBT and persistent saves use these values.
 The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the

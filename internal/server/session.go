@@ -226,6 +226,8 @@ type Session struct {
 	// the level); seenCredits records that they were shown.
 	wonGame, seenCredits bool
 	fallDistance         float64
+	extraFallParticles   bool
+	impulseGraceTicks    int32
 	// fallStartY is where the current drop began — vanilla's
 	// fall_from_height start_position reads this point.
 	fallStartY float64

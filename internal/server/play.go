@@ -449,6 +449,9 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// landing — a sensor in earshot dampens it and the sneak earns
 	// avoid_vibration.
 	if onGround && sess.fallDistance > 0 {
+		if sess.extraFallParticles {
+			s.emitExtraFallParticles(sess, x, y, z)
+		}
 		// Entity.checkFallDamage posts HIT_GROUND on landing — a
 		// sneaking faller's emission is dampened inside the listener.
 		s.emitGameEvent(sess.dimension(), "hit_ground", x, y, z, sess, "")

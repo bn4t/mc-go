@@ -2380,7 +2380,8 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	if sess.prevGameMode >= 0 {
 		m["previousPlayerGameType"] = sess.prevGameMode
 	}
-	m["current_impulse_context_reset_grace_time"] = int32(0)
+	m["current_impulse_context_reset_grace_time"] = sess.impulseGraceTicks
+	m["spawn_extra_particles_on_fall"] = nbtBool(sess.extraFallParticles)
 	m["abilities"] = playerAbilitiesNBT(mode, sess.flying, sess.playerFlyingSpeed(), sess.playerWalkingSpeed())
 	m["warden_spawn_tracker"] = sess.wardenWarning.saveNBT()
 	// The recipe book's two lists, same shape the persist writer

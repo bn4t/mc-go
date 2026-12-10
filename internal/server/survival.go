@@ -1305,6 +1305,8 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.fireTicks = inactivePlayerFireTicks
 	s.syncPlayerBurningFlag(sess)
 	sess.fallDistance = 0
+	sess.extraFallParticles = false
+	sess.impulseGraceTicks = 0
 	sess.portalCooldownTicks = 0
 	hadScore := sess.personalScore != 0
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
@@ -1431,6 +1433,40 @@ func (s *Server) handleClientStatus(sess *Session, p protocol.Packet) {
 	}
 }
 
+// emitExtraFallParticles uses the distance accumulated before the landing
+// packet's descent is added to it.
+func (s *Server) emitExtraFallParticles(sess *Session, x, y, z float64) {
+	sess.extraFallParticles = false
+	support := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y - 0.2)), Z: int(math.Floor(z))}
+	dim := sess.dimension()
+	pos := [3]float64{float64(support.X) + 0.5, float64(support.Y) + 1, float64(support.Z) + 0.5}
+	particle, _ := ParticleTypeID("block")
+	var b protocol.Buffer
+	b.Byte(0)
+	b.Byte(0)
+	for _, coordinate := range pos {
+		b.Double(coordinate)
+	}
+	for range 3 {
+		b.Float(0.3)
+	}
+	b.Float(0.15)
+	b.Int(int32(min(sess.fallDistance*50, 200)))
+	b.VarInt(particle)
+	b.VarInt(int32(dim.w.GetBlock(support)))
+	body := b.Bytes()
+	s.sessions.Range(func(_, v any) bool {
+		viewer := v.(*Session)
+		if viewer.state.Load() == StatePlay && viewer.spawned.Load() && viewer.dimension() == dim {
+			vx, vy, vz, _, _, _ := viewer.Pos()
+			if dist2(pos, [3]float64{vx, vy, vz}) < 32*32 {
+				_ = viewer.write(viewer.ids().PlayLevelParticles, body)
+			}
+		}
+		return true
+	})
+}
+
 // applyFallDamage converts accumulated fall distance into damage on
 // landing, using the player's current fall attributes.
 func (s *Server) applyFallDamage(sess *Session) {
@@ -1494,6 +1530,7 @@ func (s *Server) applyFallDamage(sess *Session) {
 	if dmg == 0 {
 		return
 	}
+	sess.impulseGraceTicks = 0
 	snd := int32(1318)
 	if dmg > 4 {
 		snd = 1308
@@ -1617,6 +1654,9 @@ func (s *Server) playerFluidTickStep() {
 		}
 		if sess.hurtTicks > 0 {
 			sess.hurtTicks--
+		}
+		if sess.impulseGraceTicks > 0 {
+			sess.impulseGraceTicks--
 		}
 		if sess.dead {
 			return true

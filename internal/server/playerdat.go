@@ -125,9 +125,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"XpTotal":                       p.XPTotal,
 		"playerGameType":                p.GameMode,
 		"seenCredits":                   boolByte(p.SeenCredits),
-		"spawn_extra_particles_on_fall": int8(0),
+		"spawn_extra_particles_on_fall": nbtBool(p.ExtraFallParticles),
 		"fall_distance":                 p.FallDistance,
-		"current_impulse_context_reset_grace_time": int64(0),
+		"current_impulse_context_reset_grace_time": p.ImpulseGraceTicks,
 		"foodLevel":            p.Food,
 		"foodSaturationLevel":  p.Saturation,
 		"foodExhaustionLevel":  p.Exhaustion,
@@ -343,6 +343,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	if distance, ok := nbtDouble(root["fall_distance"]); ok && !badFloat(distance) {
 		p.FallDistance = distance
 	}
+	particles, _ := numericNBTElement[byte](root["spawn_extra_particles_on_fall"])
+	p.ExtraFallParticles = particles != 0
+	p.ImpulseGraceTicks, _ = numericNBTElement[int32](root["current_impulse_context_reset_grace_time"])
 	seenCredits, _ := numericNBTElement[byte](root["seenCredits"])
 	p.SeenCredits = seenCredits != 0
 	fallFlying, _ := numericNBTElement[byte](root["FallFlying"])
