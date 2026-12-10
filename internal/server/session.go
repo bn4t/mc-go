@@ -352,6 +352,8 @@ type Session struct {
 	// amount, or disappears.
 	frostActive bool
 	frostSent   float64
+	// inWater is the last body-volume water contact used by fall checks.
+	inWater bool
 	// inLava is vanilla's fluid-interaction LAVA tracker on the
 	// player: the inside-block scan sets it each player tick and the
 	// fire pass reads it — while in lava the on_fire tick is skipped

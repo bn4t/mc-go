@@ -1307,6 +1307,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	s.syncPlayerBurningFlag(sess)
 	sess.fallDistance = 0
 	sess.fallStart = false
+	sess.inWater = false
 	sess.extraFallParticles = false
 	sess.impulseGraceTicks = 0
 	sess.impulseImpact = nil
@@ -1674,6 +1675,7 @@ func (s *Server) playerFluidTickStep() {
 			return true
 		}
 		x, y, z, _, _, onGround := sess.Pos()
+		s.refreshPlayerFallWater(sess, d, x, y, z)
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++

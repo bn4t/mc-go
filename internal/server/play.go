@@ -414,7 +414,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// the ignite and the four-damage hit).
 	start, end := [3]float64{ox, oy, oz}, [3]float64{x, y, z}
 	touchedWeb, tracked := s.playerMoveWebContact(sess, start, end)
-	if touchedWeb && sess.fallDistance != 0 && playerFallRayTouchesWeb(sess.dimension(), start, end) {
+	if sess.fallDistance != 0 && playerFallResetRayHits(sess.dimension(), start, end) {
 		s.resetPlayerFallDistance(sess, oy)
 	}
 	s.playerInsideBlocks(sess)
@@ -455,14 +455,14 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	if onGround && sess.fallDistance > 0 && sess.extraFallParticles {
 		s.emitExtraFallParticles(sess, x, y, z)
 	}
-	// Fall-distance tracking: Entity.checkFallDamage accumulates
-	// downward travel only outside water (wasTouchingWater), whatever
-	// the packet's grounded claim — even the landing packet's own
-	// descent counts before the edge resets it.
-	fallFeetName, _ := world.StateOwner(sess.world().GetBlock(world.Pos{
-		X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z)),
-	}))
-	if y < oy && fallFeetName != "water" {
+	// A dry player can enter water before this move's fall damage check.
+	// A wet player keeps the cached contact until the next living tick.
+	if !sess.inWater && !sess.dead {
+		if d := sess.dimension(); d != nil {
+			s.refreshPlayerFallWater(sess, d, x, y, z)
+		}
+	}
+	if y < oy && !sess.inWater {
 		// Round each descent before adding it to the double accumulator.
 		sess.fallDistance += float64(float32(oy - y))
 		s.fireSlideDown(sess, x, y, z)

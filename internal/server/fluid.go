@@ -864,6 +864,35 @@ func fluidTopHeight(w *world.World, cx, cy, cz int, kind fluidKind, lv int) floa
 	return fluidOwnHeight(lv)
 }
 
+func (s *Server) refreshPlayerFallWater(sess *Session, d *dimension, x, y, z float64) {
+	half, height := s.playerCollisionDims(&sess.playerRecord)
+	const inset = 0.001
+	box := cellBox{x - half + inset, y + inset, z - half + inset, x + half - inset, y + height - inset, z + half - inset}
+	sess.inWater = touchesWaterVolume(d.w, box)
+	if sess.inWater {
+		s.resetPlayerFallDistance(sess, y)
+	}
+}
+
+func touchesWaterVolume(w *world.World, box cellBox) bool {
+	topX, topY, topZ := int(math.Ceil(box[3])), int(math.Ceil(box[4])), int(math.Ceil(box[5]))
+	for x := int(math.Floor(box[0])); x < topX; x++ {
+		for y := int(math.Floor(box[1])); y < topY; y++ {
+			for z := int(math.Floor(box[2])); z < topZ; z++ {
+				block := w.GetBlock(world.Pos{X: x, Y: y, Z: z})
+				if block == world.Air {
+					continue
+				}
+				kind, level, hasFluid := fluidOf(block)
+				if hasFluid && kind == fluidWater && float64(y)+float64(float32(fluidTopHeight(w, x, y, z, kind, level))) >= box[1] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // entityFluidScan reads the fluid overlap for an entity box: the
 // deepest submersion (fluid surface above the feet, clamped to the
 // box), whether any cell held `kind`, and the accumulated flow vector

@@ -1898,6 +1898,13 @@ Fall From World Height. A cobweb ray resets it at the departure height
 before the new descent. Body contact resets it at the accepted height.
 A dry landing checks the origin after applying damage, so a fatal landing
 cannot complete the advancement. Death respawn starts with no fall origin.
+The fall reset ray also checks water along the first eight blocks of
+travel. A dry descent still accrues its own distance after a ray hit.
+The living frame checks actual water overlap against the inset player
+box, including shallow and waterlogged cells. A move can refresh a dry
+body's water contact after the owner's landing-particle check. A wet
+body keeps that contact through its exit move until the next living
+frame. The contact flag is transient and a new body starts dry.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators
