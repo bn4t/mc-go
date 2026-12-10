@@ -6,12 +6,14 @@ package blackbox
 
 import (
 	"bytes"
+	"context"
 	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
@@ -70,89 +72,96 @@ func TestWindChargeExplodeParity(t *testing.T) {
 		burstOrder                  []int32 // 0x24 explode / 0x4d remove
 	}
 	run := func(addr string) capture {
-		cv, prv, pwv := joinPlayBlackbox(t, addr, "BoomV")
-		defer cv.Close()
-		var victimEID int32
-		for {
-			p, err := prv.ReadPacket()
-			if err != nil {
-				t.Fatalf("victim Play Login: %v", err)
+		ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+		defer cancel()
+		victim := compactSaveOpen(t, ctx, addr, 776, "BoomV")
+		defer victim.Close()
+		capturePlayCommand(t, victim, "effect clear @s glowing")
+		watcher := compactSaveOpen(t, ctx, addr, 776, "BoomW")
+		defer watcher.Close()
+
+		// BoomV stands in the burst in Survival. BoomW observes from
+		// four blocks away in Creative.
+		for _, setup := range []struct {
+			peer           *conformance.PlayClient
+			mode, teleport string
+			pos            [3]float64
+			yaw            float32
+		}{
+			{victim, "survival", "8.5 -60 8.5 0 0", [3]float64{8.5, -60, 8.5}, 0},
+			{watcher, "creative", "4.5 -60 8.5 90 0", [3]float64{4.5, -60, 8.5}, 90},
+		} {
+			if err := setup.peer.Command("gamemode " + setup.mode + " @s"); err != nil {
+				t.Fatal(err)
 			}
-			if p.ID == server.IDPlayJoinGame {
-				victimEID, err = protocol.NewPacketReader(p.Data).Int()
-				if err != nil || victimEID <= 0 {
-					t.Fatalf("victim entity ID %d, error %v", victimEID, err)
-				}
-				break
+			if err := setup.peer.Command("tp @s " + setup.teleport); err != nil {
+				t.Fatal(err)
+			}
+			waitReconfigurationPosition(t, ctx, setup.peer, setup.pos, setup.yaw, 0)
+			if err := compactSaveFence(ctx, setup.peer, "wind-position-ready", nil); err != nil {
+				t.Fatal(err)
 			}
 		}
-		cw, prw, pww := joinPlayBlackbox(t, addr, "BoomW")
-		defer cw.Close()
-		_ = cv.SetDeadline(time.Time{})
-		_ = cw.SetDeadline(time.Time{})
-		_ = pwv.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		_ = pww.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		// BoomV stands in the burst in survival; BoomW watches in
-		// creative from 4 blocks west.
-		sendCommand(t, pwv, "gamemode survival @s")
-		sendCommand(t, pwv, "tp @s 8.5 -60 8.5 0 0")
-		_ = sendMovePosRot(pwv, 8.5, -60, 8.5)
-		sendCommand(t, pww, "gamemode creative @s")
-		sendCommand(t, pww, "tp @s 4.5 -60 8.5 90 0")
-		_ = sendMovePosRot(pww, 4.5, -60, 8.5)
-		// The chunk window drains must ack batches and confirm teleports —
-		// vanilla's tracker suppresses tracker-emitted packets until acked.
-		drainChunkWindow(t, "boomv", cv, prv, pwv, 400*time.Millisecond)
-		drainChunkWindow(t, "boomw", cw, prw, pww, 400*time.Millisecond)
 
-		sendCommand(t, pww, "summon minecraft:wind_charge 8.5 -60.2 8.5 {Motion:[0d,-0.2d,0d]}")
+		// Confirm actual tracking with a fresh shared-flag update for
+		// BoomV before expecting a separate motion packet on BoomW.
+		if err := victim.Command("effect give @s glowing 15 0 true"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := watcher.WaitPacket(ctx, func(p conformance.Packet) bool {
+			if p.ID != server.IDPlayEntityMetadata {
+				return false
+			}
+			r := protocol.NewPacketReader(p.Data)
+			id, e1 := r.VarInt()
+			index, e2 := r.Byte()
+			kind, e3 := r.VarInt()
+			flags, e4 := r.Byte()
+			return e1 == nil && e2 == nil && e3 == nil && e4 == nil &&
+				id == victim.EntityID && index == 0 && kind == 0 && flags&0x40 != 0
+		})
+		if err != nil {
+			t.Fatalf("observer did not receive the victim's Glowing metadata: %v", err)
+		}
+		if err := compactSaveFence(ctx, victim, "wind-tracking-ready", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := watcher.Command("summon minecraft:wind_charge 8.5 -60.2 8.5 {Motion:[0d,-0.2d,0d]}"); err != nil {
+			t.Fatal(err)
+		}
 
 		var got capture
-		end := time.Now().Add(8 * time.Second)
-		for time.Now().Before(end) && (got.victim.radius == 0 || got.watcher.radius == 0) {
-			_ = cv.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
-			for {
-				p, err := prv.ReadPacket()
-				if err != nil {
-					break
-				}
-				switch p.ID {
-				case server.IDPlayKeepAliveCB:
-					_ = pwv.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-				case server.IDPlayChunkBatchDone:
-					_ = ackChunkBatch(pwv)
-				case 0x24:
-					got.victim = decodeExplode(t, p.Data)
-					got.burstOrder = append(got.burstOrder, 0x24)
-				case server.IDPlayRemoveEntity:
-					got.burstOrder = append(got.burstOrder, 0x4d)
-				case 0x65:
-					r := protocol.NewPacketReader(p.Data)
-					if eid, _ := r.VarInt(); eid == victimEID {
-						got.victimMotion = true
-					}
-				}
+		isVictimMotion := func(p conformance.Packet) bool {
+			if p.ID != server.IDPlayEntityMotion {
+				return false
 			}
-			_ = cw.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
-			for {
-				p, err := prw.ReadPacket()
-				if err != nil {
-					break
-				}
-				switch p.ID {
-				case server.IDPlayKeepAliveCB:
-					_ = pww.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-				case server.IDPlayChunkBatchDone:
-					_ = ackChunkBatch(pww)
-				case 0x24:
-					got.watcher = decodeExplode(t, p.Data)
-				case 0x65:
-					r := protocol.NewPacketReader(p.Data)
-					if eid, _ := r.VarInt(); eid == victimEID {
-						got.watcherMotion = true
-					}
-				}
+			eid, err := protocol.NewPacketReader(p.Data).VarInt()
+			return err == nil && eid == victim.EntityID
+		}
+		_, err = watcher.WaitPacket(ctx, func(p conformance.Packet) bool {
+			if p.ID == 0x24 {
+				got.watcher = decodeExplode(t, p.Data)
 			}
+			got.watcherMotion = got.watcherMotion || isVictimMotion(p)
+			return got.watcher.radius != 0 && got.watcherMotion
+		})
+		if err != nil {
+			t.Fatalf("observer burst or victim motion absent: burst=%+v, motion=%t, %v", got.watcher, got.watcherMotion, err)
+		}
+
+		// Read the victim through a receipt sent after the observer got
+		// the burst and motion, so the absence check includes that frame.
+		if err := compactSaveFence(ctx, victim, "wind-burst-observed", func(p conformance.Packet) {
+			switch p.ID {
+			case 0x24:
+				got.victim = decodeExplode(t, p.Data)
+				got.burstOrder = append(got.burstOrder, 0x24)
+			case server.IDPlayRemoveEntity:
+				got.burstOrder = append(got.burstOrder, 0x4d)
+			}
+			got.victimMotion = got.victimMotion || isVictimMotion(p)
+		}); err != nil {
+			t.Fatalf("victim burst receipt: %v", err)
 		}
 		return got
 	}
@@ -204,9 +213,8 @@ func TestWindChargeExplodeParity(t *testing.T) {
 	if !(got.victim.kb[1] > 0.5 && van.victim.kb[1] > 0.5 && math.Abs(got.victim.kb[1]-van.victim.kb[1]) <= 0.5) {
 		t.Fatalf("victim kb.y mc=%v van=%v", got.victim.kb[1], van.victim.kb[1])
 	}
-	if got.victimMotion != van.victimMotion || got.watcherMotion != van.watcherMotion {
-		t.Fatalf("motion packets differ (mc victim=%v watcher=%v, van victim=%v watcher=%v)",
-			got.victimMotion, got.watcherMotion, van.victimMotion, van.watcherMotion)
+	if van.victimMotion || got.victimMotion {
+		t.Fatalf("victim received separate motion (van=%v mc=%v)", van.victimMotion, got.victimMotion)
 	}
 	// Explode precedes the charge's remove_entities on the victim conn.
 	for i := 1; i < len(van.burstOrder); i++ {

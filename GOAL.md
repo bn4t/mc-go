@@ -33112,3 +33112,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Arm the attacker's existing particle flag after a mace smash into a grounded victim. Use the victim's entity state for living mobs and the current pose for players.
 - **Pinned** Extended `TestMaceWaveParity` to check the flag through all three hits alongside the existing damage and knockback checks. The landing and native save checks remain in `TestColdPlayerImpulseNativeSaveParity`.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — confirm observer tracking before a wind charge bursts (2026-12-10)
+
+- **Measured** The observer motion assertion could fail intermittently on both sides of the live wind impulse change. In three fresh-account probes per server, the observer received a separate Set Entity Motion for the victim after it first received that actor's Glowing metadata. The victim received the knockback inline in Explode.
+- **Implemented** Open both Play streams with teleport and chunk acknowledgments. Verify the observer receives the victim's shared Glowing flag before summoning the charge. Capture the observer's motion and fence the victim's stream after that receipt.
+- **Pinned** `TestWindChargeExplodeParity` checks positive observer motion, no separate victim motion, inline knockback, shared burst fields and explosion-before-removal order.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
