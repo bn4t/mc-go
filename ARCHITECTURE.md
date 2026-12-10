@@ -1859,6 +1859,11 @@ includes that player's positive freezing counter with the other metadata.
 Cold admission decodes the native `FallFlying` flag as a byte and sends it
 in the opening shared metadata. Live NBT reads and player saves use the
 active glide state as player ticks check the equipped glider.
+While gliding, player NBT reads and native saves include the resolved
+glide velocity as a double list in `Motion`. Glide travel applies the
+player's gravity attribute, `NoGravity` and Slow Falling on the player
+frame. The server resolves glide collision and velocity between client
+position reports.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
 Cold player files also restore the signed integer

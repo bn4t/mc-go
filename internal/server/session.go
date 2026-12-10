@@ -416,10 +416,8 @@ type Session struct {
 	// deferred teleport motion even when the same player entity is retained.
 	supportMotionPending  playerSupportMotion
 	teleportTravelPending playerTeleportTravel
-	// glideDelta is the server-side deltaMovement the fall-flying
-	// sim carries between ticks (vanilla keeps it on the entity even
-	// though the player's position stays packet-driven — collisions
-	// against it pay fly_into_wall damage).
+	// glideDelta is the resolved velocity used by glide travel, wall
+	// damage, rocket boosts and native Motion while the flag is set.
 	glideDelta [3]float64
 	// glideSim is the entity position the glide sim integrates: vanilla's
 	// move() advances the entity by the clamped delta each tick while

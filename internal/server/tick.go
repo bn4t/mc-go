@@ -727,7 +727,8 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 
 		flushBlockAck(sess)
 		s.followSpectatorCameraOwned(sess)
-		s.playerHeadTrackingAt(sess, sess.effectNow()+effectTickLead)
+		effectFrame := sess.effectNow() + effectTickLead
+		s.playerHeadTrackingAt(sess, effectFrame)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)
 		s.syncDebugRaidValues(sess)
@@ -792,7 +793,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 		}
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
-		s.fallFlyingTick(sess)
+		s.fallFlyingTick(sess, effectFrame)
 		s.poseFlush(sess)
 		s.flushPlayerAppearance(sess)
 		if sess.spawned.Load() && !sess.dead {
@@ -928,7 +929,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				ranWorldFrame = true
 				if playerTickDue || s.PauseWhenEmptySeconds > 0 {
 					// The running frame publishes its counter, travel and
-					// effect expiry together. Air travel reads effects at
+					// effect expiry together. Player travel reads effects at
 					// the world age that this frame is about to consume.
 					tickPlayers(1)
 				}

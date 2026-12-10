@@ -90,6 +90,9 @@ func playerMotionForSave(sess *Session, ents *Manager) [3]float64 {
 	if ents == nil || sess.riding.Load() != 0 {
 		return [3]float64{}
 	}
+	if sess.fallFlying {
+		return sess.glideDelta
+	}
 	motion, _ := ents.playerTravelMotion(sess.entityID.Load())
 	return motion
 }

@@ -64,7 +64,7 @@ func (s *Server) tryStartFallFlying(sess *Session) {
 // (fallFlyTicks+1) lands on a multiple of 20, and fires the
 // ELYTRA_GLIDE game event every (fallFlyTicks+1)%10. Only the chest
 // elytra ever qualifies as a slot.
-func (s *Server) fallFlyingTick(sess *Session) {
+func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) {
 	if !sess.fallFlying {
 		sess.fallFlyTicks = 0
 		sess.glideDelta = [3]float64{}
@@ -85,7 +85,7 @@ func (s *Server) fallFlyingTick(sess *Session) {
 		x, y, z, _, _, _ := sess.Pos()
 		s.emitGameEvent(sess.dimension(), "elytra_glide", x, y, z, sess, "")
 	}
-	s.glideCollisionTick(sess)
+	s.glideCollisionTick(sess, effectFrame)
 }
 
 // glideCollisionTick is the server half of LivingEntity.travelFallFlying
@@ -98,19 +98,21 @@ func (s *Server) fallFlyingTick(sess *Session) {
 // components on axes that hit (-bounciness, 0 for a player). Then
 // handleFallFlyingCollisions pays (oldH-newH)·10-3 fly_into_wall
 // damage when horizontalCollision and the restituted speed fell
-// enough. The rendered position stays packet-driven here; only the
-// damage rides the sim.
-func (s *Server) glideCollisionTick(sess *Session) {
+// enough. The reported position stays packet-driven while the server
+// retains the resolved velocity for the next glide frame and native NBT.
+func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
+	body, ok := s.entities.GetPtr(sess.entityID.Load())
+	if !ok {
+		return
+	}
 	_, _, _, yaw, pitch, _ := sess.Pos()
 	sess.posMu.Lock()
 	sx, sy, sz := sess.glideSim[0], sess.glideSim[1], sess.glideSim[2]
 	sess.posMu.Unlock()
-	d := sess.glideDelta
-	oldH := math.Hypot(d[0], d[2])
-	yr := float64(yaw) * (math.Pi / 180)
-	pr := float64(pitch) * (math.Pi / 180)
-	lx, ly, lz := -math.Sin(yr)*math.Cos(pr), -math.Sin(pr), math.Cos(yr)*math.Cos(pr)
-	nd := updateFallFlyingDelta(d, lx, ly, lz, pr, s.effectiveGlideGravity(sess))
+	d := clearSmallPlayerVelocity(sess.glideDelta)
+	oldH := math.Sqrt(d[0]*d[0] + d[2]*d[2])
+	forces := s.playerVerticalForces(sess, body, effectFrame)
+	nd := updateFallFlyingDelta(d, yaw, pitch, oldH, forces.effectiveGravity(d[1]))
 	cx, cy, cz, hColl := s.sweepGlideBox(sess, sx, sy, sz, nd[0], nd[1], nd[2])
 	sess.posMu.Lock()
 	sess.glideSim = [3]float64{sx + cx, sy + cy, sz + cz}
@@ -129,7 +131,7 @@ func (s *Server) glideCollisionTick(sess *Session) {
 	if !hColl {
 		return
 	}
-	newH := math.Hypot(nd[0], nd[2])
+	newH := math.Sqrt(nd[0]*nd[0] + nd[2]*nd[2])
 	if f := float32((oldH-newH)*10 - 3); f > 0 {
 		snd := int32(soundEventIDs["entity.player.small_fall"])
 		if int(f) > 4 {
@@ -141,25 +143,20 @@ func (s *Server) glideCollisionTick(sess *Session) {
 	}
 }
 
-// effectiveGlideGravity is LivingEntity.getEffectiveGravity: the
-// gravity attribute (0.08 for players) unless slow falling is up,
-// which caps it at 0.01.
-func (s *Server) effectiveGlideGravity(sess *Session) float64 {
-	g := 0.08
-	if _, ok := sess.effects[effectSlowFalling]; ok {
-		g = math.Min(g, 0.01)
-	}
-	return g
-}
-
 // updateFallFlyingDelta mirrors LivingEntity.updateFallFlyingMovement:
 // gravity is damped by the pitch, diving pulls horizontal speed out
 // of the drop, and the horizontal component eases toward the look
 // direction's scale — then everything drags by (0.99, 0.98, 0.99).
-func updateFallFlyingDelta(d [3]float64, lx, ly, lz, pitchRad, gravity float64) [3]float64 {
-	horizLook := math.Hypot(lx, lz)
-	h := math.Hypot(d[0], d[2])
-	cosSq := math.Cos(pitchRad) * math.Cos(pitchRad)
+func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity float64) [3]float64 {
+	const radiansPerDegree = float32(math.Pi / 180)
+	yawRad := float64(-yaw * radiansPerDegree)
+	pitchRad := float64(pitch * radiansPerDegree)
+	pitchCos := mthCos(pitchRad)
+	lx := float64(mthSin(yawRad) * pitchCos)
+	lz := float64(mthCos(yawRad) * pitchCos)
+	horizLook := math.Sqrt(lx*lx + lz*lz)
+	cosPitch := math.Cos(pitchRad)
+	cosSq := cosPitch * cosPitch
 	d[1] += gravity * (-1 + 0.75*cosSq)
 	if d[1] < 0 && horizLook > 0 {
 		a := d[1] * -0.1 * cosSq
@@ -168,18 +165,19 @@ func updateFallFlyingDelta(d [3]float64, lx, ly, lz, pitchRad, gravity float64) 
 		d[2] += lz * a / horizLook
 	}
 	if pitchRad < 0 && horizLook > 0 {
-		a := h * (-math.Sin(pitchRad)) * 0.04
+		a := speed * float64(-mthSin(pitchRad)) * 0.04
 		d[0] += -lx * a / horizLook
 		d[1] += a * 3.2
 		d[2] += -lz * a / horizLook
 	}
 	if horizLook > 0 {
-		d[0] += (lx/horizLook*h - d[0]) * 0.1
-		d[2] += (lz/horizLook*h - d[2]) * 0.1
+		d[0] += (lx/horizLook*speed - d[0]) * 0.1
+		d[2] += (lz/horizLook*speed - d[2]) * 0.1
 	}
-	d[0] *= 0.99
-	d[1] *= 0.98
-	d[2] *= 0.99
+	const horizontalDrag = float64(float32(0.99))
+	d[0] *= horizontalDrag
+	d[1] *= playerVerticalDrag
+	d[2] *= horizontalDrag
 	return d
 }
 
