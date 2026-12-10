@@ -314,6 +314,33 @@ func (s *Server) supportedPlayerMotionAt(sess *Session, x, y, z float64) bool {
 	return s.canContinueAirborneMotion(sess, x, y, z) && s.playerHasFootSupportAt(sess, x, y, z)
 }
 
+// The first player tick with positive fall distance records the current
+// position. The movement packet that added the distance may already have
+// carried the player below the advancement's minimum start height.
+func (s *Server) trackPlayerFallStart(sess *Session) {
+	if sess.dead || sess.fallStart || sess.fallDistance <= 0 {
+		return
+	}
+	_, y, _, _, _, _ := sess.Pos()
+	sess.fallStart = true
+	sess.fallStartY = y
+	if sess.explodeImpact != nil {
+		if sess.explodeImpact[1] <= y {
+			s.fireFallAfterExplosion(sess, sess.explodeImpact[1], y, sess.explodeCause)
+		}
+		sess.explodeImpact = nil
+		sess.explodeCause = 0
+	}
+}
+
+func (s *Server) resetPlayerFallDistance(sess *Session, y float64) {
+	if sess.fallStart && sess.health > 0 {
+		s.fireFallFromHeight(sess, sess.fallStartY, y)
+	}
+	sess.fallStart = false
+	sess.fallDistance = 0
+}
+
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
@@ -335,7 +362,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 			clipped = s.clipPlayerDescent(sess, x, y, z, descent)
 		}
 		if s.playerTouchesWeb(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z}) {
-			sess.recordPlayerWebContact(true)
+			s.recordPlayerWebContact(sess, y, true)
 		}
 	}
 	if pendingDescent {

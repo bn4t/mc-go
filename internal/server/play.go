@@ -414,8 +414,8 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// the ignite and the four-damage hit).
 	start, end := [3]float64{ox, oy, oz}, [3]float64{x, y, z}
 	touchedWeb, tracked := s.playerMoveWebContact(sess, start, end)
-	if onGround && touchedWeb && sess.fallDistance != 0 && playerLandingTouchesWeb(sess.dimension(), start, end) {
-		sess.fallDistance = 0
+	if touchedWeb && sess.fallDistance != 0 && playerFallRayTouchesWeb(sess.dimension(), start, end) {
+		s.resetPlayerFallDistance(sess, oy)
 	}
 	s.playerInsideBlocks(sess)
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
@@ -463,20 +463,6 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z)),
 	}))
 	if y < oy && fallFeetName != "water" {
-		if !sess.fallStart {
-			sess.fallStart = true
-			sess.fallStartY = oy
-			// Vanilla's trackStartFallingPosition: an explosion impact
-			// latched at or below the apex fires fall_after_explosion,
-			// then both fields clear either way.
-			if sess.explodeImpact != nil {
-				if sess.explodeImpact[1] <= oy {
-					s.fireFallAfterExplosion(sess, sess.explodeImpact[1], oy, sess.explodeCause)
-				}
-				sess.explodeImpact = nil
-				sess.explodeCause = 0
-			}
-		}
 		// Round each descent before adding it to the double accumulator.
 		sess.fallDistance += float64(float32(oy - y))
 		s.fireSlideDown(sess, x, y, z)
@@ -486,12 +472,8 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 			// Ground vibrations use the distance including the landing
 			// move. The listener handles damping for a sneaking player.
 			s.emitGameEvent(sess.dimension(), "hit_ground", x, y, z, sess, "")
-			if sess.fallStart {
-				s.fireFallFromHeight(sess, sess.fallStartY, y)
-			}
 		}
 
-		sess.fallStart = false
 		// checkFallDamage hands the support block to fallOn before
 		// causeFallDamage — on farmland the trample roll (rand <
 		// fallDist-0.5, bbW²·bbH > 0.512) turns it to dirt first; a
@@ -521,6 +503,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 			}
 		}
 		s.applyFallDamage(sess)
+		s.resetPlayerFallDistance(sess, y)
 		if sess.impulseGraceTicks == 0 {
 			sess.impulseImpact = nil
 		}
@@ -529,7 +512,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		sess.fallStart = false
 	}
 	if touchedWeb {
-		sess.recordPlayerWebContact(tracked)
+		s.recordPlayerWebContact(sess, y, tracked)
 	}
 }
 

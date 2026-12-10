@@ -1893,6 +1893,11 @@ and drag. The simulated vertical displacement uses the cobweb factor from
 the contact, including Weaving, for collision and contact checks. A web
 below the reported pose can reset motion again after gravity builds enough
 descent to reach it.
+The first player tick with positive fall distance records the origin for
+Fall From World Height. A cobweb ray resets it at the departure height
+before the new descent. Body contact resets it at the accepted height.
+A dry landing checks the origin after applying damage, so a fatal landing
+cannot complete the advancement. Death respawn starts with no fall origin.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

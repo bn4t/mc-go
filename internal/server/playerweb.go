@@ -8,8 +8,8 @@ import (
 )
 
 func (s *Server) recordStationaryPlayerWebContact(sess *Session, at [3]float64) {
-	if (sess.fallDistance != 0 || sess.impulseImpact != nil && sess.impulseGraceTicks == 0) && s.playerTouchesWeb(sess, at, at) {
-		sess.recordPlayerWebContact(false)
+	if (sess.fallDistance != 0 || sess.fallStart || sess.impulseImpact != nil && sess.impulseGraceTicks == 0) && s.playerTouchesWeb(sess, at, at) {
+		s.recordPlayerWebContact(sess, at[1], false)
 	}
 }
 
@@ -23,16 +23,15 @@ func (s *Server) playerMoveWebContact(sess *Session, from, to [3]float64) (touch
 		s.entities.resetPlayerTravelVelocity(id)
 		sess.travelMotion.webSlowdown = 0
 	}
-	if tracked || sess.fallDistance != 0 || to[1] < from[1] || sess.impulseImpact != nil && sess.impulseGraceTicks == 0 {
+	if tracked || sess.fallDistance != 0 || sess.fallStart || to[1] < from[1] || sess.impulseImpact != nil && sess.impulseGraceTicks == 0 {
 		touches = s.playerTouchesWeb(sess, from, to)
 	}
 	return touches, tracked
 }
 
-// Before landing, only the short fall-reset ray from the player's feet
-// can discard banked distance. A later body contact also stops the fall,
-// but can occur after the support block has handled landing.
-func playerLandingTouchesWeb(d *dimension, from, to [3]float64) bool {
+// playerFallRayTouchesWeb checks whether to reset the fall at the
+// departure pose, before applying the new descent and body contact.
+func playerFallRayTouchesWeb(d *dimension, from, to [3]float64) bool {
 	lengthSquared := dist2(from, to)
 	if lengthSquared < 1 || d == nil {
 		return false
@@ -52,8 +51,8 @@ func playerLandingTouchesWeb(d *dimension, from, to [3]float64) bool {
 	return !clipLevel(d, from, to, webShape, clipFluidNone).miss
 }
 
-func (sess *Session) recordPlayerWebContact(tracked bool) {
-	sess.fallDistance = 0
+func (s *Server) recordPlayerWebContact(sess *Session, y float64, tracked bool) {
+	s.resetPlayerFallDistance(sess, y)
 	if sess.impulseGraceTicks == 0 {
 		sess.impulseImpact = nil
 	}

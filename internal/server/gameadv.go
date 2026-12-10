@@ -4424,10 +4424,8 @@ func (s *Server) fireLightningStrike(d *dimension, x, y, z float64, firesSet int
 	}
 }
 
-// fireFallFromHeight grants fall_from_height criteria on a landing:
-// startY is where the fall began (the tick fallDistance opened),
-// endY where the player stood on ground again, and distance.y is the
-// signed drop between them — vanilla's trigger takes the same three.
+// fireFallFromHeight checks the recorded start and the height at which
+// the fall was reset. distance.y is the signed drop between those heights.
 func (s *Server) fireFallFromHeight(sess *Session, startY, endY float64) {
 	dist := startY - endY
 	for _, meta := range s.gameAdvTable() {

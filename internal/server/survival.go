@@ -1306,6 +1306,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.fireTicks = inactivePlayerFireTicks
 	s.syncPlayerBurningFlag(sess)
 	sess.fallDistance = 0
+	sess.fallStart = false
 	sess.extraFallParticles = false
 	sess.impulseGraceTicks = 0
 	sess.impulseImpact = nil

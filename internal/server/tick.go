@@ -752,6 +752,7 @@ func (s *Server) playerTickOwned() {
 		if sess.levitationStart != nil {
 			s.fireLevitation(sess)
 		}
+		s.trackPlayerFallStart(sess)
 		// Play Time and the death age share the admitted player frame.
 		if sess.spawned.Load() {
 			sess.addCustomStat("play_time", 1)
