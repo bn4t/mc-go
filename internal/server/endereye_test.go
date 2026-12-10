@@ -50,6 +50,7 @@ func TestEnderEyeUseLifecycle(t *testing.T) {
 func TestEnderEyeUseAttachSnapshot(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "EyeOwner", 0.5, 160, 0.5)
+	sess.airSupply = defaultAirSupply
 	sess.setEntityID(123)
 	e := &Entity{ID: 123}
 	for _, tc := range []struct {

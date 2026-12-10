@@ -147,6 +147,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		Yaw: yaw, Pitch: pitch, HeadYaw: yaw,
 		TicksFrozen: ticksFrozen,
 	})
+	player.AirSupply = int16(sess.airSupply)
 	sess.setEntityID(player.ID)
 	sess.appearanceDirty = sess.clientInfoSnapshot().appearanceChanges(defaultClientAppearance)
 	if reentry == nil {

@@ -515,6 +515,9 @@ func (s *Server) sendJoinPlayerMetadata(sess *Session, player *Entity) error {
 		b.Byte(0) // serializer: Byte
 		b.Byte(flags)
 	}
+	if sess.airSupply != defaultAirSupply {
+		appendPlayerAirSupplyMeta(&b, sess.airSupply)
+	}
 	if player.TicksFrozen > 0 {
 		appendPlayerFrozenTicksMeta(&b, player.TicksFrozen)
 		player.metaSent.frozen = player.TicksFrozen

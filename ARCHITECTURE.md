@@ -1876,6 +1876,11 @@ Cold admission restores the signed-short `SleepTimer` of an awake player.
 A negative value stays fixed. A positive value advances through player ticks,
 including while world time is frozen, and clears at 110. Admission from a saved
 sleeping position wakes the player and clears the timer.
+Cold admission restores the player's numeric `Air` as the live integer
+counter. The player and its observers receive that counter before the first
+refill update. A missing value defaults to 300. Compact saves distinguish
+an explicit zero from an absent field, and native saves write the live
+counter as a signed short. Death respawn starts at 300.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.

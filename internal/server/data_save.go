@@ -198,6 +198,10 @@ func (clone *dataSaveCloner) player(p playerPersist) playerPersist {
 		speed := *p.WalkSpeed
 		p.WalkSpeed = &speed
 	}
+	if p.Air != nil {
+		air := *p.Air
+		p.Air = &air
+	}
 	p.Effects = cloneSavedPlayerEffects(p.Effects)
 	p.Attributes = clonePlayerSavedAttributes(p.Attributes)
 	for i, item := range p.Inv {

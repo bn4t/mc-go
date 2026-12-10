@@ -1,11 +1,42 @@
 package server
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
 	"mc-go/internal/world"
 )
+
+func TestCompactPlayerAirRoundTrip(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		input string
+		want  int32
+	}{
+		{"legacy missing air", `{}`, 300},
+		{"explicit zero", `{"air":0}`, 0},
+		{"negative air", `{"air":-7}`, -7},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var p playerPersist
+			if err := json.Unmarshal([]byte(test.input), &p); err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var restored playerPersist
+			if err := json.Unmarshal(data, &restored); err != nil {
+				t.Fatal(err)
+			}
+			if got := restored.savedAirSupply(); got != test.want {
+				t.Fatalf("restored Air = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
 
 func TestServerDataRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data.json")

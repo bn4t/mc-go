@@ -1021,7 +1021,7 @@ func (sess *Session) initSurvival() {
 	sess.dead = false
 	sess.deathTicks = 0
 	sess.fallDistance = 0
-	sess.airSupply = 300
+	sess.airSupply = defaultAirSupply
 	// Vanilla entities spawn with -20 remainingFireTicks — the
 	// unlit baseline, not zero — and /data reads it back verbatim.
 	sess.fireTicks = -20
@@ -1281,6 +1281,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		s.entities.SetMotion(body.ID, 0, 0, 0)
 		body.SentMotionX, body.SentMotionY, body.SentMotionZ = 0, 0, 0
 		body.HurtMarked = false
+		body.AirSupply = defaultAirSupply
 	}
 	sess.supportMotionPending = supportMotionNone
 	s.removePlayerMenus(sess)
@@ -1295,6 +1296,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.health = newBodyHealth
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
+	sess.airSupply = defaultAirSupply
 	sess.fallDistance = 0
 	sess.portalCooldownTicks = 0
 	hadScore := sess.personalScore != 0
@@ -1702,11 +1704,11 @@ func (s *Server) playerFluidTickStep() {
 					s.broadcastEntityEvent(sess.entityID.Load(), 67)
 					s.damageWith(sess, 2, translatable("death.attack.drown", literal(sess.getName())), srcDrown)
 				}
-			} else if air < 300 && refill {
-				air = min(air+4, 300)
+			} else if air < defaultAirSupply && refill {
+				air = min(air+4, defaultAirSupply)
 			}
-		} else if air < 300 {
-			air = min(air+4, 300)
+		} else if air < defaultAirSupply {
+			air = min(air+4, defaultAirSupply)
 		}
 		if air != sess.airSupply {
 			sess.airSupply = air
@@ -1897,6 +1899,14 @@ func (s *Server) playerInsideBlocks(sess *Session) {
 	sess.fireTicks = settledPlayerFire(beforeFire, sess.fireTicks)
 }
 
+const defaultAirSupply = 300
+
+func appendPlayerAirSupplyMeta(b *protocol.Buffer, air int32) {
+	b.Byte(1) // index: air supply
+	b.Byte(1) // serializer: VarInt
+	b.VarInt(air)
+}
+
 // broadcastAirSupply resends metadata index 1 (the air supply int) to
 // every session tracking the player, the subject included — vanilla's
 // SynchedEntityData resends the entry each tick setAirSupply ran.
@@ -1907,9 +1917,7 @@ func (s *Server) broadcastAirSupply(sess *Session, air int32) {
 	}
 	var b protocol.Buffer
 	b.VarInt(eid)
-	b.Byte(1) // index: air supply
-	b.Byte(1) // type: varint
-	b.VarInt(air)
+	appendPlayerAirSupplyMeta(&b, air)
 	b.Byte(0xFF)
 	body := b.Bytes()
 	cache := javaEntityBodyCache{}

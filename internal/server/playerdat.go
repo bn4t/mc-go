@@ -102,7 +102,7 @@ func playerMotionForSave(sess *Session, ents *Manager) [3]float64 {
 func playerDatCompound(p playerPersist) map[string]any {
 	m := map[string]any{
 		"AbsorptionAmount":              p.Absorb,
-		"Air":                           int16(p.Air),
+		"Air":                           int16(p.savedAirSupply()),
 		"Brain":                         map[string]any{"memories": map[string]any{}},
 		"DataVersion":                   int32(world.DataVersion26_2),
 		"DeathTime":                     p.DeathTime,
@@ -260,6 +260,13 @@ func playerAbilitiesNBT(mode int32, flying bool, flySpeed, walkSpeed float32) ma
 	}
 }
 
+func (p playerPersist) savedAirSupply() int32 {
+	if p.Air == nil {
+		return defaultAirSupply
+	}
+	return *p.Air
+}
+
 func playerDatFloat(value any, fallback float32) float32 {
 	if number, ok := nbtFloat(value); ok && !badFloat(float64(number)) {
 		return number
@@ -313,6 +320,9 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Exhaustion = playerDatFloat(root["foodExhaustionLevel"], 0)
 	p.FoodTick = int32(nbtNumberOr(root["foodTickTimer"], 0))
 	p.Fire = int32(nbtNumberOr(root["Fire"], -20))
+	if air, ok := numericNBTElement[int32](root["Air"]); ok {
+		p.Air = &air
+	}
 	p.TicksFrozen = max(0, nbtNumberOr(root["TicksFrozen"], 0))
 	p.SleepTimer = int32(nbtNumberOr(root["SleepTimer"], 0))
 	if pos, ok := root["sleeping_pos"].([]int32); ok && len(pos) == 3 {
