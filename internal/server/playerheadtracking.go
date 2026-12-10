@@ -66,19 +66,29 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if levitating && sess.spawned.Load() && e.playerBodyTracker() == nil {
 		s.startPlayerTravelMotionOwned(sess, e, true)
 	}
-	if sess.supportMotionPending == supportMotionOnDescent && e.playerBodyTracker() != nil {
+	trackedBody := e.playerBodyTracker() != nil
+	// A settled player retains the downward gravity value at rest.
+	moving := e.MotionX != 0 || e.MotionY > 0 || e.MotionZ != 0
+	if trackedBody && e.Grounded && !moving && e.MotionY < 0 && sess.supportMotionPending == supportMotionNone {
+		// A world edit can take away the footing of a player who sends no movement.
+		d := sess.dimension()
+		x, y, z, _, _, _ := sess.Pos()
+		if _, tracked := s.entities.playerTravelMotion(e.ID); tracked && d != nil && d.w != nil &&
+			!s.playerHasFootSupportAt(sess, x, y, z) && s.canContinueAirborneMotion(sess, x, y, z) {
+			sess.supportMotionPending = supportMotionOnDescent
+		}
+	}
+	if sess.supportMotionPending == supportMotionOnDescent && trackedBody {
 		// Publish the completed frame before the next owner descent
 		// updates ground state and velocity.
 		s.mobSyncFlush(e)
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
 	}
-	if e.Grounded && e.AttrsDirty["gravity"] && e.playerBodyTracker() != nil {
+	if e.Grounded && e.AttrsDirty["gravity"] && trackedBody {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
-	// A settled player retains the downward gravity value at rest.
-	moving := e.MotionX != 0 || e.MotionY > 0 || e.MotionZ != 0
-	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || moving) && e.playerBodyTracker() != nil {
+	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || moving) && trackedBody {
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)

@@ -1890,6 +1890,9 @@ speed before drag.
 Residual horizontal velocity keeps grounded travel active when the feet
 are flush with the support surface. Once that velocity reaches zero, the
 settled body can idle at its accepted pose.
+An idle tracked player with downward velocity rechecks the collision
+shapes underfoot on each player frame. Removing the support resumes descent
+at the accepted pose.
 An upward collision with a ceiling clears incoming vertical velocity
 before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a
