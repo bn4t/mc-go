@@ -2318,7 +2318,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		"Fire":                int16(sess.fireTicks),
 		"Health":              sess.health,
 		"HurtTime":            sess.hurtTicks,
-		"Invulnerable":        int8(0),
+		"Invulnerable":        nbtBool(sess.invulnerable),
 		"Motion":              nbt.List{Elem: nbt.TagDouble, Items: []any{motion[0], motion[1], motion[2]}},
 		"OnGround":            nbtBool(onGround),
 		"PortalCooldown":      int32(sess.portalCooldownTicks),

@@ -1862,6 +1862,10 @@ The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the
 living tick, and respawn clears the previous body's count.
+Native player saves carry the entity's `Invulnerable` byte through cold
+admission and the dead body's save. Damage checks apply it before changing
+health, with the same damage-type and creative-source exceptions as for
+mobs. The replacement body starts with the flag clear.
 Cold admission restores the signed-short `SleepTimer` of an awake player.
 A negative value stays fixed. A positive value advances through player ticks,
 including while world time is frozen, and clears at 110. Admission from a saved

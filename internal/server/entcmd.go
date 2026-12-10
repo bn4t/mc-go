@@ -662,7 +662,9 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 	}
 	if target.sess != nil {
 		sess := target.sess
-		if sess.dead || sessInvulnerableTo(sess, dmgType) {
+		src := damageSource{typeName: dmgType, cause: causeID, direct: srcID,
+			hasPos: hasAt, x: atPos[0], y: atPos[1], z: atPos[2]}
+		if sess.dead || sessInvulnerableTo(sess, src) {
 			return componentReply(commandError("commands.damage.invulnerable"))
 		}
 		var msg component
@@ -674,8 +676,7 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 		} else {
 			msg = translatable("death.attack."+damageTypes[dmgType], target.nameComp())
 		}
-		s.damageWith(sess, amount, msg, damageSource{typeName: dmgType, cause: causeID, direct: srcID,
-			hasPos: hasAt, x: atPos[0], y: atPos[1], z: atPos[2]})
+		s.damageWith(sess, amount, msg, src)
 		return opsEchoReply(translatable("commands.damage.success",
 			nestedCompound{key: "", value: amount}, target.nameComp()))
 	}

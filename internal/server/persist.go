@@ -77,6 +77,7 @@ type playerPersist struct {
 	// before the last switch, or -1 when the player never switched.
 	PrevGameMode int32 `json:"prev_game_mode"`
 
+	Invulnerable  bool                 `json:"invulnerable,omitempty"`
 	WardenWarning wardenWarningTracker `json:"warden_warning,omitzero"`
 
 	// Stats carries the player's counters, keyed "category:id". The
@@ -185,6 +186,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Health = sess.health
 	p.DeathTime = sess.deathTicks
 	p.HurtTime = sess.hurtTicks
+	p.Invulnerable = sess.invulnerable
 	p.Food = sess.food
 	p.Saturation = sess.saturation
 	p.Exhaustion = sess.exhaustion
@@ -516,6 +518,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.dead = sess.health <= 0
 	sess.deathTicks = p.DeathTime
 	sess.hurtTicks = p.HurtTime
+	sess.invulnerable = p.Invulnerable
 	// A saved sleeping position wakes the player during admission. An
 	// awake body's counter resumes from its saved signed value.
 	if len(p.SleepingPos) != 3 {

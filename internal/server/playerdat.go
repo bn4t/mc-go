@@ -111,7 +111,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"Fire":                          int16(p.Fire),
 		"Health":                        p.Health,
 		"HurtTime":                      p.HurtTime,
-		"Invulnerable":                  int8(0),
+		"Invulnerable":                  nbtBool(p.Invulnerable),
 		"OnGround":                      nbtBool(p.OnGround),
 		"PortalCooldown":                p.PortalCooldown,
 		"Rotation":                      nbt.List{Elem: nbt.TagFloat, Items: []any{p.Yaw, p.Pitch}},
@@ -305,6 +305,8 @@ func playerFromDat(root map[string]any) playerPersist {
 	if ticks, ok := nbtInt32(root["HurtTime"]); ok {
 		p.HurtTime = int16(ticks)
 	}
+	flag, _ := numericNBTElement[byte](root["Invulnerable"])
+	p.Invulnerable = flag != 0
 	p.Absorb = playerDatFloat(root["AbsorptionAmount"], 0)
 	p.Food = int32(nbtNumberOr(root["foodLevel"], 20))
 	p.Saturation = playerDatFloat(root["foodSaturationLevel"], 5)

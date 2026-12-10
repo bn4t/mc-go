@@ -221,6 +221,7 @@ type Session struct {
 	hurtTicks  int16
 	// The dead body's tracking ends while its session remains respawnable.
 	deathTrackingRetired bool
+	invulnerable         bool
 	// wonGame is set while the end credits run (the player has left
 	// the level); seenCredits records that they were shown.
 	wonGame, seenCredits bool

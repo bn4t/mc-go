@@ -1037,7 +1037,7 @@ func (s *Server) sendHealth(sess *Session) error {
 // the bypasses_invulnerability types (void, /kill) — adventure players
 // are hurt normally.
 func (s *Server) damage(sess *Session, amount float32, message component, src damageSource) {
-	if amount <= 0 || sess.dead || sessInvulnerableTo(sess, src.typeName) {
+	if amount <= 0 || sess.dead || sessInvulnerableTo(sess, src) {
 		return
 	}
 	// Absorption hearts soak damage before health — vanilla's absorb
@@ -1290,6 +1290,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.dead = false
 	sess.deathTicks = 0
 	sess.hurtTicks = 0
+	sess.invulnerable = false
 	sess.deathTrackingRetired = false
 	sess.health = newBodyHealth
 	sess.food = defaultFood

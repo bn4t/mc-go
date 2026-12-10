@@ -125,11 +125,14 @@ var (
 	srcFreeze  = damageSource{typeName: "freeze"}
 )
 
-// sessInvulnerableTo mirrors vanilla's hurtServer gate: creative and
-// spectator abilities make the player invulnerable to everything except
-// the bypasses_invulnerability damage types (void, /kill).
-func sessInvulnerableTo(sess *Session, typeName string) bool {
+// sessInvulnerableTo applies saved entity invulnerability, game rules,
+// equipment and game-mode abilities for the supplied damage source.
+func sessInvulnerableTo(sess *Session, src damageSource) bool {
+	typeName := src.typeName
 	if typeName == "freeze" && sess.server != nil && !sess.server.gameRuleBool("minecraft:freeze_damage") {
+		return true
+	}
+	if sess.invulnerable && sess.server.savedInvulnerabilityBlocks(typeName, src.cause, src.direct) {
 		return true
 	}
 	m := sess.mode()
@@ -147,7 +150,7 @@ func sessInvulnerableTo(sess *Session, typeName string) bool {
 // actually landed after armor absorbs it (0 when the hit was
 // rejected by the post-hit invulnerability window).
 func (s *Server) damageWith(sess *Session, amount float32, message component, src damageSource) float32 {
-	if sess.dead || sessInvulnerableTo(sess, src.typeName) {
+	if sess.dead || sessInvulnerableTo(sess, src) {
 		return 0
 	}
 	// Player.hurtServer's scalesWithDifficulty arm runs before hurt
