@@ -211,6 +211,7 @@ func explodeProfile(src *Entity) (radius, kbMult float64, soundID int32) {
 // follows on the wire, matching discard-after-explode.
 func (s *Server) windBurst(src *Entity, x, y, z float64) {
 	radius, kbMult, soundID := explodeProfile(src)
+	playerCharge := src.Type == mustEntityType("wind_charge")
 	// isSmall: radius < 2.0 picks the small emitter particle; the
 	// breeze's 3.0 blast gets gust_emitter_large.
 	particleID := int32(34) // gust_emitter_small
@@ -273,17 +274,27 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		if !ok || sess.state.Load() != StatePlay || sess.dimName() != src.Dim {
 			return true
 		}
+		mode := sess.mode()
+		if mode == GameModeSpectator {
+			return true
+		}
 		px, py, pz, _, _, _ := sess.Pos()
 		kb, ok := push(sess.entityID.Load(), px, py, pz, py+1.62, 0)
 		if !ok {
 			return true
 		}
-		// onExplosionHit latches impact+cause for fall_after_explosion;
-		// hitPlayers (the explode packet's knockback field) skips
-		// spectators and creative players in flight.
-		sess.explodeImpact = &[3]float64{px, py, pz}
+		// The advancement witness and fall-damage context have separate
+		// lifetimes, even when they start at the same position.
+		impact := &[3]float64{px, py, pz}
+		sess.explodeImpact = impact
 		sess.explodeCause = src.Type
-		if sess.mode() != GameModeSpectator && !(sess.mode() == GameModeCreative && sess.flying) {
+		if playerCharge {
+			sess.impulseImpact = impact
+			sess.impulseGraceTicks = max(sess.impulseGraceTicks, 40)
+		} else {
+			sess.impulseGraceTicks = 0
+		}
+		if mode != GameModeCreative || !sess.flying {
 			hitPlayers[sess.entityID.Load()] = kb
 		}
 		return true

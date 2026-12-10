@@ -1872,6 +1872,10 @@ three doubles. Its saved Y limits landing damage after the full distance has
 been recorded for statistics. A damaging or fully cushioned landing clears
 the impact and timer. A light landing retains the impact while grace is
 nonzero. Grounded movement clears an expired impact.
+A player wind charge records the affected player's position and raises the
+grace timer to at least 40 frames. A Breeze charge clears grace and keeps
+any existing point until the usual movement or landing reset. Spectators
+receive the explosion presentation without a player impulse.
 The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the
