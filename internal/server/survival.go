@@ -1308,6 +1308,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.fallDistance = 0
 	sess.fallStart = false
 	sess.inWater = false
+	sess.inLava = false
 	sess.extraFallParticles = false
 	sess.impulseGraceTicks = 0
 	sess.impulseImpact = nil
@@ -1675,7 +1676,9 @@ func (s *Server) playerFluidTickStep() {
 			return true
 		}
 		x, y, z, _, _, onGround := sess.Pos()
-		s.refreshPlayerFallWater(sess, d, x, y, z)
+		fluidBox := s.playerFluidBox(sess, x, y, z)
+		s.refreshPlayerFallWater(sess, d.w, fluidBox, y)
+		sess.inLava = touchesFluidVolume(d.w, fluidBox, fluidLava)
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
@@ -1741,6 +1744,9 @@ func (s *Server) playerFluidTickStep() {
 				}
 			}
 			sess.fireTicks--
+		}
+		if sess.inLava {
+			sess.fallDistance *= 0.5
 		}
 		s.syncPlayerBurningFlag(sess)
 		// ServerPlayer.tick's grace counters are entity-tick business:
@@ -1840,9 +1846,6 @@ func (s *Server) playerFluidTickStep() {
 				s.broadcastEntityMotion(pe.Dim, pe.ID, pe.MotionX, pe.MotionY, pe.MotionZ)
 			}
 		}
-		// updateFluidInteraction — the LAVA tracker — is tick-driven
-		// like the air pass; it feeds the fire pass's in-lava skip.
-		sess.inLava = sessInFluidCell(sess, d, x, y, z, "lava", "lava_cauldron")
 		return true
 	})
 }
@@ -1898,6 +1901,12 @@ func sessInFluidCell(sess *Session, d *dimension, x, y, z float64, names ...stri
 // contact damage while inactive. Wet-family contact extinguishes. Frame effects
 // continue while world age is frozen; movement ingress is a separate caller.
 func (s *Server) playerInsideBlocks(sess *Session) {
+	x, y, z, _, _, _ := sess.Pos()
+	at := [3]float64{x, y, z}
+	s.playerInsideBlocksAlong(sess, at, at)
+}
+
+func (s *Server) playerInsideBlocksAlong(sess *Session, from, to [3]float64) {
 	if sess.state.Load() != StatePlay || sess.dead || !sess.spawned.Load() {
 		return
 	}
@@ -1905,10 +1914,10 @@ func (s *Server) playerInsideBlocks(sess *Session) {
 	if d == nil {
 		return
 	}
-	x, y, z, _, _, _ := sess.Pos()
+	x, y, z := to[0], to[1], to[2]
 	beforeFire := sess.fireTicks
 	s.playerPowderInside(sess, d, x, y, z)
-	lava := false
+	lava := s.playerMovementCrossesCells(sess, from, to, lavaContactHeight)
 	wet, burn := false, float32(0)
 	for bx := int(math.Floor(x - 0.3)); bx <= int(math.Floor(x+0.3)); bx++ {
 		for by := int(math.Floor(y)); by <= int(math.Floor(y+1.8)); by++ {
@@ -1918,7 +1927,7 @@ func (s *Server) playerInsideBlocks(sess *Session) {
 					continue
 				}
 				switch strings.TrimPrefix(bn, "minecraft:") {
-				case "lava", "lava_cauldron":
+				case "lava_cauldron":
 					lava = true
 				case "water", "bubble_column", "water_cauldron", "powder_snow_cauldron":
 					wet = true

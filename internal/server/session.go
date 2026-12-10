@@ -354,10 +354,7 @@ type Session struct {
 	frostSent   float64
 	// inWater is the last body-volume water contact used by fall checks.
 	inWater bool
-	// inLava is vanilla's fluid-interaction LAVA tracker on the
-	// player: the inside-block scan sets it each player tick and the
-	// fire pass reads it — while in lava the on_fire tick is skipped
-	// (the 4.0 lava hit covers it), one tick stale like the tracker.
+	// inLava tracks fluid overlap on the living frame.
 	inLava bool
 	// attackTicker is vanilla's attackStrengthTicker: the ticks since
 	// the last attack() call; it paces the damage cooldown scale and

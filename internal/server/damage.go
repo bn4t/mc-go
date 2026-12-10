@@ -145,12 +145,22 @@ func sessInvulnerableTo(sess *Session, src damageSource) bool {
 	return !damageTypeBypassesInvulnerability(typeName)
 }
 
+// fireDamageType is the vanilla damage_type/is_fire tag.
+func fireDamageType(name string) bool {
+	switch name {
+	case "in_fire", "campfire", "on_fire", "lava", "hot_floor", "sulfur_cube_hot", "unattributed_fireball", "fireball":
+		return true
+	default:
+		return false
+	}
+}
+
 // damageWith applies damage with an explicit source, emitting the
 // Damage Event before the health sync, and returns the damage that
 // actually landed after armor absorbs it (0 when the hit was
 // rejected by the post-hit invulnerability window).
 func (s *Server) damageWith(sess *Session, amount float32, message component, src damageSource) float32 {
-	if sess.dead || sessInvulnerableTo(sess, src) {
+	if sess.dead || sessInvulnerableTo(sess, src) || fireDamageType(src.typeName) && sessMobHasEff(sess, "fire_resistance") {
 		return 0
 	}
 	// Player.hurtServer's scalesWithDifficulty arm runs before hurt

@@ -864,17 +864,20 @@ func fluidTopHeight(w *world.World, cx, cy, cz int, kind fluidKind, lv int) floa
 	return fluidOwnHeight(lv)
 }
 
-func (s *Server) refreshPlayerFallWater(sess *Session, d *dimension, x, y, z float64) {
+func (s *Server) playerFluidBox(sess *Session, x, y, z float64) cellBox {
 	half, height := s.playerCollisionDims(&sess.playerRecord)
 	const inset = 0.001
-	box := cellBox{x - half + inset, y + inset, z - half + inset, x + half - inset, y + height - inset, z + half - inset}
-	sess.inWater = touchesWaterVolume(d.w, box)
+	return cellBox{x - half + inset, y + inset, z - half + inset, x + half - inset, y + height - inset, z + half - inset}
+}
+
+func (s *Server) refreshPlayerFallWater(sess *Session, w *world.World, box cellBox, y float64) {
+	sess.inWater = touchesFluidVolume(w, box, fluidWater)
 	if sess.inWater {
 		s.resetPlayerFallDistance(sess, y)
 	}
 }
 
-func touchesWaterVolume(w *world.World, box cellBox) bool {
+func touchesFluidVolume(w *world.World, box cellBox, want fluidKind) bool {
 	topX, topY, topZ := int(math.Ceil(box[3])), int(math.Ceil(box[4])), int(math.Ceil(box[5]))
 	for x := int(math.Floor(box[0])); x < topX; x++ {
 		for y := int(math.Floor(box[1])); y < topY; y++ {
@@ -884,13 +887,21 @@ func touchesWaterVolume(w *world.World, box cellBox) bool {
 					continue
 				}
 				kind, level, hasFluid := fluidOf(block)
-				if hasFluid && kind == fluidWater && float64(y)+float64(float32(fluidTopHeight(w, x, y, z, kind, level))) >= box[1] {
+				if hasFluid && kind == want && float64(y)+float64(float32(fluidTopHeight(w, x, y, z, kind, level))) >= box[1] {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+func lavaContactHeight(w *world.World, pos world.Pos, block world.Block) float64 {
+	kind, level, ok := fluidOf(block)
+	if !ok || kind != fluidLava {
+		return 0
+	}
+	return float64(float32(fluidTopHeight(w, pos.X, pos.Y, pos.Z, kind, level)))
 }
 
 // entityFluidScan reads the fluid overlap for an entity box: the

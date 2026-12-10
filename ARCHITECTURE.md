@@ -1905,6 +1905,11 @@ box, including shallow and waterlogged cells. A move can refresh a dry
 body's water contact after the owner's landing-particle check. A wet
 body keeps that contact through its exit move until the next living
 frame. The contact flag is transient and a new body starts dry.
+Each living frame overlapping a lava volume halves the player's fall
+distance. Lava damage tests the block's fluid surface along accepted
+movement, so a crossing can ignite and hurt the player before the next
+living frame. Fire Resistance blocks player damage from the vanilla
+fire damage types. The lava fall-distance reduction still applies.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

@@ -417,7 +417,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	if sess.fallDistance != 0 && playerFallResetRayHits(sess.dimension(), start, end) {
 		s.resetPlayerFallDistance(sess, oy)
 	}
-	s.playerInsideBlocks(sess)
+	s.playerInsideBlocksAlong(sess, start, end)
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
 	sess.deferChunkPairing = false
@@ -459,7 +459,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// A wet player keeps the cached contact until the next living tick.
 	if !sess.inWater && !sess.dead {
 		if d := sess.dimension(); d != nil {
-			s.refreshPlayerFallWater(sess, d, x, y, z)
+			s.refreshPlayerFallWater(sess, d.w, s.playerFluidBox(sess, x, y, z), y)
 		}
 	}
 	if y < oy && !sess.inWater {

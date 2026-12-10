@@ -64,14 +64,24 @@ func (s *Server) recordPlayerWebContact(sess *Session, y float64, tracked bool) 
 	}
 }
 
-// playerTouchesWeb checks the endpoint even after the travel scan's step budget.
 func (s *Server) playerTouchesWeb(sess *Session, from, to [3]float64) bool {
+	return s.playerMovementCrossesCells(sess, from, to, func(_ *world.World, _ world.Pos, block world.Block) float64 {
+		if isCobweb(block) {
+			return 1
+		}
+		return 0
+	})
+}
+
+// playerMovementCrossesCells tests full-width cells with the given contact
+// height. The endpoint is checked even when the sweep reaches its step limit.
+func (s *Server) playerMovementCrossesCells(sess *Session, from, to [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64) bool {
 	w := sess.world()
 	half, height := s.playerCollisionDims(&sess.playerRecord)
 	const inset = float64(float32(1e-5))
 	lower := [3]float64{-half + inset, inset, -half + inset}
 	upper := [3]float64{half - inset, height - inset, half - inset}
-	if playerWebBetween(w, to, to, lower, upper) {
+	if playerCellsBetween(w, to, to, lower, upper, cellHeight) {
 		return true
 	}
 	if from == to {
@@ -102,10 +112,10 @@ func (s *Server) playerTouchesWeb(sess *Session, from, to [3]float64) bool {
 		}
 		return true
 	})
-	return playerWebBetween(w, from, end, lower, upper)
+	return playerCellsBetween(w, from, end, lower, upper, cellHeight)
 }
 
-func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {
+func playerCellsBetween(w *world.World, from, to, lower, upper [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64) bool {
 	var minCell, maxCell [3]int
 	for axis := range from {
 		minCell[axis] = int(math.Floor(math.Min(from[axis], to[axis]) + lower[axis]))
@@ -115,14 +125,20 @@ func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {
 	for x := minCell[0]; x <= maxCell[0]; x++ {
 		for y := minCell[1]; y <= maxCell[1]; y++ {
 			for z := minCell[2]; z <= maxCell[2]; z++ {
-				if !isCobweb(w.GetBlock(world.Pos{X: x, Y: y, Z: z})) {
+				pos := world.Pos{X: x, Y: y, Z: z}
+				block := w.GetBlock(pos)
+				if block == world.Air {
+					continue
+				}
+				height := cellHeight(w, pos, block)
+				if height <= 0 {
 					continue
 				}
 				// Expanding the cell by the player's box lets a ray test
 				// the moving body without picking up diagonal near misses.
 				t := rayAABB(from[0], from[1], from[2], dx, dy, dz,
 					float64(x)-upper[0], float64(y)-upper[1], float64(z)-upper[2],
-					float64(x+1)-lower[0], float64(y+1)-lower[1], float64(z+1)-lower[2])
+					float64(x+1)-lower[0], float64(y)+height-lower[1], float64(z+1)-lower[2])
 				if t >= 0 && t <= 1 {
 					return true
 				}
