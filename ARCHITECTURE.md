@@ -1588,6 +1588,9 @@ own arrival fields, relative movement rules and destination advancement trigger.
 End return without a loaded personal destination uses the same effective
 default search. A removed non-forced Nether anchor triggers the missing-spawn
 event on both exits. The first credits return clears the player's saved point.
+A cold player decodes `seenCredits` as a numeric byte before approaching a
+portal. A zero byte selects the credits event. A nonzero byte selects direct
+portal return. The player file stores that flag as a byte.
 A later portal exit keeps the record. Closing the first credits sends
 Abilities, Respawn with data-kept mask 1 and cooldown zero, an absolute
 Sync Position, Default Spawn,

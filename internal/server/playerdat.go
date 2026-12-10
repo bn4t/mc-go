@@ -343,7 +343,8 @@ func playerFromDat(root map[string]any) playerPersist {
 	if distance, ok := nbtDouble(root["fall_distance"]); ok && !badFloat(distance) {
 		p.FallDistance = distance
 	}
-	p.SeenCredits = nbtNumberOr(root["seenCredits"], 0) != 0
+	seenCredits, _ := numericNBTElement[byte](root["seenCredits"])
+	p.SeenCredits = seenCredits != 0
 	p.FallFlying = nbtTruth(root["FallFlying"])
 	p.OnGround = nbtTruth(root["OnGround"])
 	if motion, ok := nbtVec3(root["Motion"]); ok && !badFloat(motion[0]) && !badFloat(motion[1]) && !badFloat(motion[2]) {
