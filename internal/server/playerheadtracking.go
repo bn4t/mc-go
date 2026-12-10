@@ -76,7 +76,9 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if e.Grounded && e.AttrsDirty["gravity"] && e.playerBodyTracker() != nil {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
-	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || e.MotionY > 0) && e.playerBodyTracker() != nil {
+	// A settled player retains the downward gravity value at rest.
+	moving := e.MotionX != 0 || e.MotionY > 0 || e.MotionZ != 0
+	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || moving) && e.playerBodyTracker() != nil {
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)

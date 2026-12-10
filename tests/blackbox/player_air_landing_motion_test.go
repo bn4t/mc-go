@@ -34,6 +34,8 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 		{"AirLandingOpen", "minecraft:air", -16.5, 170.5, 1, 0, false},
 		{"ShallowStone", "minecraft:stone", 20.5, 170.025, 1, 0.54600006341934204, true},
 		{"ShallowIce", "minecraft:packed_ice", -20.5, 170.025, 1, 0.89180004596710205, true},
+		{"FaceStone", "minecraft:stone", 24.5, 170.0, 1, 0.54600006341934204, true},
+		{"FaceIce", "minecraft:packed_ice", -24.5, 170.0, 1, 0.89180004596710205, true},
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	names := []string{observer}

@@ -1887,6 +1887,9 @@ The next travel frame uses friction from the surface below the starting
 pose, whether the descent settles again or the player leaves the ground.
 The player's effective `friction_modifier` scales the surface's loss of
 speed before drag.
+Residual horizontal velocity keeps grounded travel active when the feet
+are flush with the support surface. Once that velocity reaches zero, the
+settled body can idle at its accepted pose.
 An upward collision with a ceiling clears incoming vertical velocity
 before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a

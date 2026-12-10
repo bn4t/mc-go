@@ -501,10 +501,17 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	var motion [3]float64
 	var tracked bool
 	var climbable string
-	if ordinary && advancing {
+	if ordinary && (advancing || e.MotionX != 0 || e.MotionZ != 0) {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
-		climbable = playerClimbableAt(sess, sess.world(), x, y, z)
-		motion = clampPlayerClimbableMotion(clearSmallPlayerVelocity(motion), climbable, sess.sneaking)
+		if !advancing && tracked {
+			// Residual motion keeps a grounded player travelling even at the support face.
+			advancing = true
+			pendingDescent = true
+		}
+		if advancing {
+			climbable = playerClimbableAt(sess, sess.world(), x, y, z)
+			motion = clampPlayerClimbableMotion(clearSmallPlayerVelocity(motion), climbable, sess.sneaking)
+		}
 	}
 	var clippedY float64
 	var collision playerHorizontalCollision
@@ -560,7 +567,8 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
 			}
 			// A gap or a rebound admits another simulated move from the
-			// same reported pose. Standing on the face can stay settled.
+			// same reported pose. On the face, residual horizontal motion
+			// can keep travel active without a pending descent.
 			if clippedY != 0 || rebound > 0 {
 				sess.supportMotionPending = supportMotionOnDescent
 			} else {
