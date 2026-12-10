@@ -54,6 +54,11 @@ func playerBoxCollidesWithShapes(w *world.World, ox, oy, oz, nx, ny, nz, half, h
 // playerHasFootSupportAt tests contact with the upper face of a collision
 // box. The layer below covers shapes taller than a block, such as fences.
 func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
+	_, ok := s.findPlayerFootSupportAt(sess, x, y, z, false)
+	return ok
+}
+
+func (s *Server) findPlayerFootSupportAt(sess *Session, x, y, z float64, nearest bool) (world.Pos, bool) {
 	const epsilon = float64(float32(1e-5))
 	half, _ := s.playerCollisionDims(&sess.playerRecord)
 	feet := aabb{x - half + epsilon, y - epsilon, z - half + epsilon, x + half - epsilon, y + epsilon, z + half - epsilon}
@@ -61,6 +66,8 @@ func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
 	context.feet = y
 	d := sess.dimension()
 	floor := int(math.Floor(feet[1]))
+	var support world.Pos
+	bestDistance := math.Inf(1)
 	for by := floor; by >= floor-1; by-- {
 		for bx := int(math.Floor(feet[0])); float64(bx) < feet[3]; bx++ {
 			for bz := int(math.Floor(feet[2])); float64(bz) < feet[5]; bz++ {
@@ -71,13 +78,22 @@ func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
 						float64(bx) + shape[0], float64(by) + shape[1], float64(bz) + shape[2],
 						float64(bx) + shape[3], top, float64(bz) + shape[5],
 					}) {
-						return true
+						if !nearest {
+							return pos, true
+						}
+						dx, dy, dz := float64(bx)+.5-x, float64(by)+.5-y, float64(bz)+.5-z
+						distance := dx*dx + dy*dy + dz*dz
+						later := by > support.Y || by == support.Y && (bz > support.Z || bz == support.Z && bx > support.X)
+						if distance < bestDistance || distance == bestDistance && later {
+							support, bestDistance = pos, distance
+						}
+						break
 					}
 				}
 			}
 		}
 	}
-	return false
+	return support, !math.IsInf(bestDistance, 1)
 }
 
 // clipPlayerDescent checks the proposed downward motion from a fixed player

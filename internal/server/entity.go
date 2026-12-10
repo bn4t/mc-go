@@ -1456,7 +1456,7 @@ func (m *Manager) resetPlayerTravelVelocity(id int32) {
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving
 // the entity. Motion owned by an independent effect is left to that effect.
-func (m *Manager) settlePlayerTravelMotion(id int32, gravity float64) bool {
+func (m *Manager) settlePlayerTravelMotion(id int32, gravity, rebound float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1475,7 +1475,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, gravity float64) bool {
 		}
 		*travel = playerTravelMotion{entityID: id, before: motion}
 	}
-	e.MotionY = (0 - gravity) * playerVerticalDrag
+	e.MotionY = (rebound - gravity) * playerVerticalDrag
 	e.Grounded = true
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 	return true

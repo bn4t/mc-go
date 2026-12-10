@@ -1933,6 +1933,12 @@ swept body's contact with the cell. The slide caps vertical velocity,
 scales lateral velocity on faster descent, and clears fall distance.
 Sticky Situation uses actual slide contact at every twentieth world
 tick, including when a frozen world stays on that tick.
+When tracked descent reaches slime or a bed, the nearest support supplies
+the rebound coefficient. The collision fraction determines the velocity
+before the frame applies ordinary gravity and drag. The player publishes
+the grounded collision frame and resumes airborne motion on the following
+frame. Sneaking suppresses the rebound. A rebound emits the frequency-2
+game event at the simulated impact position.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

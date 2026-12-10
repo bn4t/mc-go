@@ -426,32 +426,44 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}
-	if pendingDescent {
-		if !ordinary || !tracked {
-			sess.supportMotionPending = supportMotionNone
-		} else if descent < 0 {
-			if clipped != descent && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
-				s.setPlayerTravelGroundedOwned(sess, true)
-				// At the support face the standing velocity stays constant. A
-				// collision across a gap recurs because the pose did not move.
-				if clipped == 0 {
-					sess.supportMotionPending = supportMotionNone
+	var gravity float64
+	if ordinary {
+		gravity = s.playerTravelGravity(sess, e)
+	}
+	if tracked && descent < 0 && clipped != descent {
+		var rebound float64
+		if !sess.sneaking && -descent >= gravity {
+			if foot, ok := s.findPlayerFootSupportAt(sess, x, y+clipped, z, true); ok {
+				if bounce := blockBounceOf(sess.world().GetBlock(foot)); bounce > 0 {
+					rebound = verticalReboundVelocity(descent, clipped, gravity, playerVerticalDrag, bounce)
 				}
-				return
 			}
 		}
+		if (pendingDescent || rebound > 0) && s.entities.settlePlayerTravelMotion(e.ID, gravity, rebound) {
+			s.setPlayerTravelGroundedOwned(sess, true)
+			if rebound > 0 {
+				s.emitGameEvent(sess.dimension(), "bounce", x, y+clipped, z, sess, "")
+			}
+			// A gap or a rebound admits another simulated move from the
+			// same reported pose. Standing on the face can stay settled.
+			if clipped != 0 || rebound > 0 {
+				sess.supportMotionPending = supportMotionOnDescent
+			} else {
+				sess.supportMotionPending = supportMotionNone
+			}
+			return
+		}
+	}
+	if pendingDescent && (!ordinary || !tracked) {
+		sess.supportMotionPending = supportMotionNone
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, gravity, 0) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
 	}
 	if !e.Grounded || pendingDescent {
-		var gravity float64
-		if ordinary {
-			gravity = s.playerTravelGravity(sess, e)
-		}
 		wasGrounded := e.Grounded
 		s.entities.advancePlayerAirborneMotion(e.ID, gravity, ordinary)
 		if honeyContact && !e.Grounded {

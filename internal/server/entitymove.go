@@ -251,8 +251,7 @@ func (s *Server) restituteMove(e *Entity, w *world.World, xCol, zCol, vColl, vCo
 			}
 		}
 		if bounce > 0 {
-			ratio := cy / dy
-			e.MotionY = (ratio*gravity - dy) * (1 + ratio*(airDrag-1)) * bounce
+			e.MotionY = verticalReboundVelocity(dy, cy, gravity, airDrag, bounce)
 			bounced = true
 		} else {
 			e.MotionY = 0
@@ -263,4 +262,9 @@ func (s *Server) restituteMove(e *Entity, w *world.World, xCol, zCol, vColl, vCo
 			s.emitGameEvent(d, "bounce", e.X, e.Y, e.Z, nil, "")
 		}
 	}
+}
+
+func verticalReboundVelocity(incoming, clipped, gravity, drag, bounce float64) float64 {
+	fraction := clipped / incoming
+	return (fraction*gravity - incoming) * (1 + fraction*(drag-1)) * bounce
 }
