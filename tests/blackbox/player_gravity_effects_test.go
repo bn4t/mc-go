@@ -18,31 +18,46 @@ import (
 func TestPlayerGravityEffectsParity(t *testing.T) {
 	jar := blackboxJar(t)
 	const loader = "GravityWatch"
-	const x, normalY = 10.5, -57.75
+	const (
+		x, normalY     = 10.5, -57.75
+		ceilingY       = -56
+		standingHeight = float64(float32(1.8))
+	)
 	rows := []struct {
-		name, medium, effect  string
-		amp, duration         int32
-		noGravity             bool
-		y                     float64
-		ground, ceiling, slow bool
+		name, medium, effect string
+		amp, duration        int32
+		noGravity            bool
+		y, gravity, z        float64
+		ceiling              string
+		ground, slow         bool
 	}{
-		{"GravityAir", "", "", 0, 0, false, normalY, false, false, false},
-		{"SlowFallingAir", "", "slow_falling", 0, -1, false, normalY, false, false, false},
-		{"SlowFallingWater", "water", "slow_falling", 0, -1, false, normalY, false, false, false},
-		{"SlowFallingLava", "lava", "slow_falling", 0, -1, false, normalY, false, false, false},
-		{"SlowAirNoGravity", "", "slow_falling", 0, -1, true, normalY, false, false, false},
-		{"SlowWetNoGravity", "water", "slow_falling", 0, -1, true, normalY, false, false, false},
-		{"SlowLavaNoGrav", "lava", "slow_falling", 0, -1, true, normalY, false, false, false},
-		{"LevitateNoGrav", "", "levitation", 0, -1, true, normalY, false, false, false},
-		{"LevitateAmpTwo", "", "levitation", 2, -1, false, normalY, false, false, false},
-		{"LevitateWaterTwo", "water", "levitation", 2, -1, false, normalY, false, false, false},
-		{"LevitateLavaTwo", "lava", "levitation", 2, -1, false, normalY, false, false, false},
-		{"LevitateExpires", "", "levitation", 0, 5, false, normalY, false, false, false},
-		{"SlowFallExpires", "", "slow_falling", 0, 5, false, normalY, false, false, false},
-		{"SlowWaterExpires", "water", "slow_falling", 0, 5, false, normalY, false, false, false},
-		{"LevitateGround", "", "levitation", 0, -1, false, -57, true, false, false},
-		{"LevitateCeiling", "", "levitation", 2, -1, false, -57.85, false, true, false},
-		{"SlowAfterLev", "", "levitation", 0, 5, false, normalY, false, false, true},
+		{"GravityAir", "", "", 0, 0, false, normalY, 0.08, 0, "", false, false},
+		{"SlowFallingAir", "", "slow_falling", 0, -1, false, normalY, 0.08, 0, "", false, false},
+		{"SlowFallingWater", "water", "slow_falling", 0, -1, false, normalY, 0.08, 0, "", false, false},
+		{"SlowFallingLava", "lava", "slow_falling", 0, -1, false, normalY, 0.08, 0, "", false, false},
+		{"SlowAirNoGravity", "", "slow_falling", 0, -1, true, normalY, 0.08, 0, "", false, false},
+		{"SlowWetNoGravity", "water", "slow_falling", 0, -1, true, normalY, 0.08, 0, "", false, false},
+		{"SlowLavaNoGrav", "lava", "slow_falling", 0, -1, true, normalY, 0.08, 0, "", false, false},
+		{"LevitateNoGrav", "", "levitation", 0, -1, true, normalY, 0.08, 0, "", false, false},
+		{"LevitateAmpTwo", "", "levitation", 2, -1, false, normalY, 0.08, 0, "", false, false},
+		{"LevitateWaterTwo", "water", "levitation", 2, -1, false, normalY, 0.08, 0, "", false, false},
+		{"LevitateLavaTwo", "lava", "levitation", 2, -1, false, normalY, 0.08, 0, "", false, false},
+		{"LevitateExpires", "", "levitation", 0, 5, false, normalY, 0.08, 0, "", false, false},
+		{"SlowFallExpires", "", "slow_falling", 0, 5, false, normalY, 0.08, 0, "", false, false},
+		{"SlowWaterExpires", "water", "slow_falling", 0, 5, false, normalY, 0.08, 0, "", false, false},
+		{"LevitateGround", "", "levitation", 0, -1, false, -57, 0.08, 0, "", true, false},
+		{"LevitateCeiling", "", "levitation", 2, -1, false, -57.85, 0.08, 0, "stone", false, false},
+		{"SlowAfterLev", "", "levitation", 0, 5, false, normalY, 0.08, 0, "", false, true},
+		{"RevGravityOpen", "", "", 0, 0, false, -57.9, -0.08, -8.5, "air", false, false},
+		{"RevGravityRoof", "", "", 0, 0, false, -57.9, -0.08, -12.5, "stone", false, false},
+		{"ExpiryAir", "", "levitation", 2, 5, false, -57.875, 0.08, -16.5, "air", false, false},
+		{"ExpiryRoof", "", "levitation", 2, 5, false, -57.875, 0.08, -20.5, "stone", false, false},
+	}
+	positionZ := func(i int) float64 {
+		if z := rows[i].z; z != 0 {
+			return z
+		}
+		return 8.5 + float64(i)*3
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	names := []string{loader}
@@ -52,12 +67,17 @@ func TestPlayerGravityEffectsParity(t *testing.T) {
 			"DataVersion":    int32(world.DataVersion26_2),
 			"Dimension":      "minecraft:overworld",
 			"UUID":           coldMotionUUIDNBT(server.OfflineUUID(row.name)),
-			"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{x, row.y, 8.5 + float64(i)*3}},
+			"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{x, row.y, positionZ(i)}},
 			"Health":         float32(20),
 			"playerGameType": int32(server.GameModeSurvival),
 			"active_effects": nbt.List{Elem: nbt.TagCompound, Items: []any{
 				map[string]any{"id": "minecraft:fire_resistance", "duration": int32(-1)},
 			}},
+		}
+		if row.gravity != 0.08 {
+			saved["attributes"] = nbt.List{Elem: nbt.TagCompound, Items: []any{
+				map[string]any{"id": "minecraft:gravity", "base": row.gravity},
+			}}
 		}
 		if row.effect != "" {
 			effects := saved["active_effects"].(nbt.List)
@@ -117,11 +137,16 @@ func TestPlayerGravityEffectsParity(t *testing.T) {
 			movingBorderReply(t, d.command("scoreboard objectives add "+coldMotionObjective+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+coldMotionObjective), "commands.scoreboard.objectives.display.set")
 			for i, row := range rows {
-				if !target.frozen && row.name != "LevitateExpires" && row.name != "SlowFallExpires" && row.name != "SlowWaterExpires" {
-					continue
+				if !target.frozen {
+					switch row.name {
+					case "LevitateExpires", "SlowFallExpires", "SlowWaterExpires",
+						"RevGravityOpen", "RevGravityRoof", "ExpiryAir", "ExpiryRoof":
+					default:
+						continue
+					}
 				}
 				t.Run(row.name, func(t *testing.T) {
-					z := 8.5 + float64(i)*3
+					z := positionZ(i)
 					if row.medium != "" {
 						cells := fmt.Sprintf("fill 9 -58 %d 11 -56 %d minecraft:%s[level=0]", int(z)-1, int(z)+1, row.medium)
 						movingBorderReply(t, d.command(cells), "commands.fill.success")
@@ -130,13 +155,16 @@ func TestPlayerGravityEffectsParity(t *testing.T) {
 							movingBorderReply(t, d.command("execute if block "+cell), "commands.execute.conditional.pass")
 						}
 					}
-					if row.ground || row.ceiling {
-						blockY := -58
-						if row.ceiling {
-							blockY = -56
-						}
-						cell := fmt.Sprintf("10 %d %d minecraft:stone", blockY, int(z))
+					if row.ground {
+						cell := fmt.Sprintf("10 -58 %d minecraft:stone", int(z))
 						movingBorderReply(t, d.command("setblock "+cell), "commands.setblock.success")
+						movingBorderReply(t, d.command("execute if block "+cell), "commands.execute.conditional.pass")
+					}
+					if row.ceiling != "" {
+						cell := fmt.Sprintf("10 %d %d minecraft:%s", ceilingY, int(math.Floor(z)), row.ceiling)
+						if row.ceiling == "stone" {
+							movingBorderReply(t, d.command("setblock "+cell), "commands.setblock.success")
+						}
 						movingBorderReply(t, d.command("execute if block "+cell), "commands.execute.conditional.pass")
 					}
 					actor := compactSaveOpen(t, ctx, addr, 776, row.name)
@@ -151,14 +179,14 @@ func TestPlayerGravityEffectsParity(t *testing.T) {
 					next := func(vy float64, frame int32) float64 {
 						const airDrag = float64(float32(0.98))
 						const waterDrag = float64(float32(0.8))
-						gravity := 0.08
+						gravity := row.gravity
 						if row.noGravity {
 							gravity = 0
 						}
 						if math.Abs(vy) < 0.003 {
 							vy = 0
 						}
-						if row.ceiling && vy > 0.05 {
+						if row.ceiling == "stone" && vy > ceilingY-(row.y+standingHeight) {
 							vy = 0
 						}
 						levitating := row.effect == "levitation" && hasEffect(frame)

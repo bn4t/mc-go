@@ -514,49 +514,50 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		climbable = playerClimbableAt(sess, sess.world(), x, y, z)
 		motion = clampPlayerClimbableMotion(clearSmallPlayerVelocity(motion), climbable, sess.sneaking)
 	}
-	var clipped float64
+	var clippedY float64
 	var collision playerHorizontalCollision
 	var honeyContact bool
-	descent := motion[1]
+	moveY := motion[1]
+	contactY := y
 	if tracked {
 		if multiplier := sess.travelMotion.stuckSlowdown; multiplier != 0 {
 			s.entities.resetPlayerTravelVelocity(e.ID)
 			sess.travelMotion.stuckSlowdown = 0
-			descent *= multiplier
+			moveY = min(moveY*multiplier, 0)
 			motion = [3]float64{}
 		}
 		if motion[0] != 0 || motion[2] != 0 {
-			collision, clipped = s.playerHorizontalCollisionAt(sess, x, y, z, motion, climbable != "")
-			clipped = min(clipped, 0)
-		} else if descent < 0 {
-			clipped = s.clipPlayerVerticalMove(sess, x, y, z, descent)
+			collision, clippedY = s.playerHorizontalCollisionAt(sess, x, y, z, motion, climbable != "")
+		} else if moveY != 0 {
+			clippedY = s.clipPlayerVerticalMove(sess, x, y, z, moveY)
 		}
-		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
+		contactY += min(clippedY, 0)
+		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, contactY, z})
 		// Powder only sticks when the move ends with the feet in it.
-		contact.powder = playerFeetInPowder(sess, x, y+clipped, z)
+		contact.powder = playerFeetInPowder(sess, x, contactY, z)
 		s.recordPlayerStuckContact(sess, contact, y, true, sess.lastDelta)
 		honeyContact = contact.honey
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}
-	gravity := forces.effectiveGravity(descent)
-	if tracked && descent < 0 && clipped != descent {
+	if tracked && moveY < 0 && clippedY != moveY {
+		gravity := forces.effectiveGravity(moveY)
 		var rebound float64
-		if !sess.sneaking && -descent >= gravity {
-			if foot, ok := s.findPlayerFootSupportAt(sess, x, y+clipped, z, true); ok {
+		if !sess.sneaking && -moveY >= gravity {
+			if foot, ok := s.findPlayerFootSupportAt(sess, x, y+clippedY, z, true); ok {
 				if bounce := blockBounceOf(sess.world().GetBlock(foot)); bounce > 0 {
-					rebound = verticalReboundVelocity(descent, clipped, gravity, playerVerticalDrag, bounce)
+					rebound = verticalReboundVelocity(moveY, clippedY, gravity, playerVerticalDrag, bounce)
 				}
 			}
 		}
 		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
-				s.emitGameEvent(sess.dimension(), "bounce", x, y+clipped, z, sess, "")
+				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
 			}
 			// A gap or a rebound admits another simulated move from the
 			// same reported pose. Standing on the face can stay settled.
-			if clipped != 0 || rebound > 0 {
+			if clippedY != 0 || rebound > 0 {
 				sess.supportMotionPending = supportMotionOnDescent
 			} else {
 				sess.supportMotionPending = supportMotionNone
@@ -574,12 +575,11 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		}
 	}
 	if advancing {
-		ceiling := tracked && forces.levitationTarget > 0 && motion[1] > 0 &&
-			s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
+		ceiling := tracked && moveY > 0 && clippedY != moveY
 		wasGrounded := e.Grounded
 		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling, climbable, collision)
 		if honeyContact && !e.Grounded {
-			s.applyPlayerHoneySlide(sess, y+clipped)
+			s.applyPlayerHoneySlide(sess, contactY)
 		}
 		if wasGrounded && !e.Grounded {
 			s.setPlayerTravelGroundedOwned(sess, false)

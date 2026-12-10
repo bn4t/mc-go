@@ -1880,6 +1880,8 @@ under the air and climbable movement rules on that frame.
 Ordinary airborne travel clears velocity on each blocked horizontal axis
 before applying air drag. Velocity along the wall and falling continue
 from the same accepted player pose.
+An upward collision with a ceiling clears incoming vertical velocity
+before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a
 climbable, travel clears the blocked velocity and applies an upward
 impulse before gravity and drag.
