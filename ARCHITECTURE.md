@@ -1881,6 +1881,8 @@ under the air and climbable movement rules on that frame.
 Ordinary airborne travel clears velocity on each blocked horizontal axis
 before applying air drag. Velocity along the wall and falling continue
 from the same accepted player pose.
+On the first floor contact, the last airborne frame applies horizontal
+air drag and records the grounded state at the accepted pose.
 An upward collision with a ceiling clears incoming vertical velocity
 before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a

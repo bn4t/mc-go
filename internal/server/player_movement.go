@@ -542,7 +542,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 				}
 			}
 		}
-		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound) {
+		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, &motion) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
@@ -561,7 +561,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		sess.supportMotionPending = supportMotionNone
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0, nil) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}

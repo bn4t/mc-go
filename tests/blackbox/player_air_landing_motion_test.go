@@ -1,0 +1,189 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+	"mc-go/internal/world"
+)
+
+func TestPlayerAirLandingMotionParity(t *testing.T) {
+	const observer = "AirLandingWatch"
+	jar := blackboxJar(t)
+	const yaw = float32(-45)
+	const floorY, feetY = 169, 170.5
+	const floorGap = feetY - (floorY + 1)
+	cases := []struct {
+		name  string
+		z     float64
+		floor bool
+	}{
+		{"AirLandingStone", 8.5, true},
+		{"AirLandingOpen", 12.5, false},
+	}
+	seed := filepath.Join(t.TempDir(), "world")
+	names := []string{observer}
+	for _, row := range cases {
+		names = append(names, row.name)
+		writeColdNativePlayer(t, seed, row.name, map[string]any{
+			"DataVersion":    int32(world.DataVersion26_2),
+			"Dimension":      "minecraft:overworld",
+			"UUID":           coldMotionUUIDNBT(server.OfflineUUID(row.name)),
+			"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{10.5, feetY, row.z}},
+			"Rotation":       nbt.List{Elem: nbt.TagFloat, Items: []any{yaw, float32(0)}},
+			"FallFlying":     int8(1),
+			"Health":         float32(20),
+			"playerGameType": int32(server.GameModeSurvival),
+			"equipment":      map[string]any{"chest": map[string]any{"id": "minecraft:elytra", "count": int32(1)}},
+		})
+	}
+	for _, target := range []struct {
+		name            string
+		vanilla, frozen bool
+	}{
+		{"vanilla", true, true}, {"mc-go", false, true},
+		{"vanilla-running", true, false}, {"mc-go-running", false, false},
+	} {
+		t.Run(target.name, func(t *testing.T) {
+			worldDir := filepath.Join(t.TempDir(), "world")
+			cpWorld(t, seed, worldDir)
+			var addr string
+			if target.vanilla {
+				address, stop := startVanillaInDir(t, jar, expiryPort(t), map[string]string{
+					"view-distance": "2", "simulation-distance": "2", "generate-structures": "false",
+				}, map[string]string{"ops.json": opsJSONFor(names...)}, filepath.Dir(worldDir))
+				defer stop()
+				addr = address
+			} else {
+				s, address, stop := nativeSavePublicServer(t, worldDir)
+				defer stop()
+				s.SetOpLevel(observer, 4)
+				for _, row := range cases {
+					s.SetOpLevel(row.name, 4)
+				}
+				addr = address
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 85*time.Second)
+			defer cancel()
+			watch := compactSaveOpen(t, ctx, addr, 776, observer)
+			defer watch.Close()
+			d := &movingBorderDriver{t: t, ctx: ctx, client: watch}
+			var age int64
+			if target.frozen {
+				movingBorderReply(t, d.command("tick freeze"), "commands.tick.status.frozen")
+				age = d.age()
+			}
+			movingBorderReply(t, d.command("scoreboard objectives add "+coldMotionObjective+" minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+coldMotionObjective), "commands.scoreboard.objectives.display.set")
+
+			for _, row := range cases {
+				t.Run(row.name, func(t *testing.T) {
+					wantPos := nbt.List{Elem: nbt.TagDouble, Items: []any{10.5, feetY, row.z}}
+					wantRotation := nbt.List{Elem: nbt.TagFloat, Items: []any{yaw, float32(0)}}
+					block := "minecraft:air"
+					if row.floor {
+						block = "minecraft:stone"
+						movingBorderReply(t, d.command(fmt.Sprintf("setblock 10 %d %d %s", floorY, int(row.z), block)), "commands.setblock.success")
+					}
+					movingBorderReply(t, d.command(fmt.Sprintf("execute if block 10 %d %d %s", floorY, int(row.z), block)), "commands.execute.conditional.pass")
+					actor := compactSaveOpen(t, ctx, addr, 776, row.name)
+					defer actor.Close()
+					clock := coldMotionClock{holder: row.name}
+					for _, packet := range actor.InitialPackets() {
+						clock.score(t, packet)
+					}
+					var tx int32
+					read := func() (int32, [3]float64, bool, bool) {
+						t.Helper()
+						tx++
+						frame, tag := queryPlayerMotionTag(t, ctx, actor, &clock, tx)
+						if !reflect.DeepEqual(tag["Pos"], wantPos) || !reflect.DeepEqual(tag["Rotation"], wantRotation) {
+							t.Fatalf("frame %d Pos=%v Rotation=%v, want %v and %v", frame, tag["Pos"], tag["Rotation"], wantPos, wantRotation)
+						}
+						ground, ok := tag["OnGround"].(int8)
+						flag, hasGlide := tag["FallFlying"].(int8)
+						if !ok || (ground != 0 && ground != 1) || !hasGlide || (flag != 0 && flag != 1) ||
+							tag["Health"] != float32(20) || tag["fall_distance"] != float64(0) {
+							t.Fatalf("frame %d OnGround=%v FallFlying=%v Health=%v fall distance=%v", frame, tag["OnGround"], tag["FallFlying"], tag["Health"], tag["fall_distance"])
+						}
+						return frame, playerJumpNBTMotion(t, tag), flag == 1, ground == 1
+					}
+					frame, motion, gliding, grounded := read()
+					for frame < 8 {
+						waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+						frame, motion, gliding, grounded = read()
+					}
+					if !gliding || grounded {
+						t.Fatalf("frame %d missed airborne glide: glide=%t ground=%t", frame, gliding, grounded)
+					}
+					var action protocol.Buffer
+					action.VarInt(actor.EntityID)
+					action.VarInt(6)
+					action.VarInt(0)
+					if err := actor.SendPacket(server.IDPlayPlayerCommandSB, action.Bytes()); err != nil {
+						t.Fatal(err)
+					}
+					for gliding {
+						waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+						frame, motion, gliding, grounded = read()
+					}
+					if grounded || motion[1] <= -floorGap || motion[0] < 0.01 || motion[2] < 0.01 {
+						t.Fatalf("frame %d needs airborne momentum before reaching the floor: ground=%t Motion=%.17g", frame, grounded, motion)
+					}
+					const airDrag = float64(float32(0.91))
+					const verticalDrag = float64(float32(0.98))
+					start := frame
+					for frame < start+10 {
+						// Poll as the floor enters reach. Waiting
+						// for a score before asking can miss the transient ground bit.
+						if !row.floor || motion[1] > -floorGap/2 {
+							waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+						}
+						observed, got, gliding, grounded := read()
+						if observed == frame {
+							time.Sleep(2 * time.Millisecond)
+							continue
+						}
+						var land bool
+						for f := frame + 1; f <= observed; f++ {
+							land = row.floor && motion[1] < -floorGap
+							if land {
+								if f != observed {
+									t.Fatalf("missed first landing receipt at frame %d between frames %d and %d", f, frame, observed)
+								}
+								motion[1] = 0
+							}
+							motion[0] *= airDrag
+							motion[1] = (motion[1] - 0.08) * verticalDrag
+							motion[2] *= airDrag
+						}
+						if gliding || grounded != land || !glideMotionNear(got, motion) {
+							t.Fatalf("frame %d glide=%t ground=%t Motion=%.17g, want ground=%t Motion=%.17g", observed, gliding, grounded, got, land, motion)
+						}
+						if land {
+							t.Logf("ordinary landing at frame %d Motion=%.17g", observed, got)
+							return
+						}
+						frame = observed
+					}
+					if row.floor || motion[1] > -floorGap {
+						t.Fatalf("floor=%t no landing by frame %d Motion=%.17g", row.floor, frame, motion)
+					}
+				})
+			}
+
+			if target.frozen {
+				d.expectAge(age)
+			}
+		})
+	}
+}

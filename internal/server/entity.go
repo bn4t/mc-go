@@ -1502,8 +1502,8 @@ func (m *Manager) resetPlayerTravelVelocity(id int32) {
 }
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving
-// the entity. Motion owned by an independent effect is left to that effect.
-func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces, rebound float64) bool {
+// the entity. A descending airborne body also finishes that frame's air drag.
+func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces, rebound float64, landingMotion *[3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1521,6 +1521,10 @@ func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces
 			return false
 		}
 		*travel = playerTravelMotion{entityID: id, before: motion}
+	}
+	if landingMotion != nil && !e.Grounded {
+		e.MotionX = landingMotion[0] * playerAirHorizontalDrag
+		e.MotionZ = landingMotion[2] * playerAirHorizontalDrag
 	}
 	e.MotionY = forces.airMotion(rebound)
 	e.Grounded = true
