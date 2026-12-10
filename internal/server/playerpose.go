@@ -32,6 +32,14 @@ func playerPoseDimsAtScale(pose int32, scale float32) (halfW, height float64) {
 	return float64(width / 2), float64(h)
 }
 
+func (sess *Session) eyeHeightAtPose(pose int32) float64 {
+	scale := sess.collisionScale
+	if scale == 0 || pose == 2 || pose == 7 {
+		scale = 1
+	}
+	return float64(float32(playerPoseEyeHeight(pose)) * scale)
+}
+
 // playerDesiredPose is Player.getDesiredPose: the pose the input state
 // asks for before the fit check negotiates it down. SPIN_ATTACK is
 // unreachable (riptide isn't modelled).

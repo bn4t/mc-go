@@ -1382,7 +1382,7 @@ type playerTravelMotion struct {
 	entityID      int32
 	before, after [3]float64
 	stuckSlowdown float64
-	water         bool
+	fluid         bool
 }
 
 // updatePlayerTakeoffMotion retains motion across scoped movement. Leaving
@@ -1437,9 +1437,9 @@ func (m *Manager) claimPlayerTravelMotion(id int32, onGround bool) bool {
 	return true
 }
 
-// setPlayerWaterTravelMotion retains ownership across wet frames and
-// hands the decayed velocity back to ordinary travel after water exit.
-func (m *Manager) setPlayerWaterTravelMotion(id int32, before, after [3]float64) {
+// setPlayerFluidTravelMotion retains ownership across wet frames and
+// hands the decayed velocity back to ordinary travel on exit.
+func (m *Manager) setPlayerFluidTravelMotion(id int32, before, after [3]float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1452,7 +1452,7 @@ func (m *Manager) setPlayerWaterTravelMotion(id int32, before, after [3]float64)
 		*travel = playerTravelMotion{entityID: id, before: before}
 	}
 	e.MotionX, e.MotionY, e.MotionZ = after[0], after[1], after[2]
-	travel.after, travel.water = after, true
+	travel.after, travel.fluid = after, true
 	owner.trackedBodyEntityID = id
 }
 
@@ -1518,13 +1518,14 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinar
 		return
 	}
 	const horizontalDrag = float64(float32(0.91))
+	motion := clearSmallPlayerVelocity(travel.after)
 	// Zero vertical displacement applies gravity without changing contact.
-	e.Grounded = e.Grounded && e.MotionY == 0
-	e.MotionX *= horizontalDrag
-	e.MotionY = (e.MotionY - gravity) * playerVerticalDrag
-	e.MotionZ *= horizontalDrag
+	e.Grounded = e.Grounded && motion[1] == 0
+	e.MotionX = motion[0] * horizontalDrag
+	e.MotionY = (motion[1] - gravity) * playerVerticalDrag
+	e.MotionZ = motion[2] * horizontalDrag
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
-	travel.water = false
+	travel.fluid = false
 }
 
 // slidePlayerOnHoney uses the pre-gravity velocity to distinguish a

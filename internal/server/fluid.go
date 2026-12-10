@@ -877,32 +877,77 @@ func (s *Server) refreshPlayerFallWater(sess *Session, w *world.World, box cellB
 	}
 }
 
-// playerWaterTravelStep advances the passive current in the stored motion.
+// An accepted move or block edit can end contact before the next fluid pass.
+func (s *Server) playerCurrentContact(sess *Session) bool {
+	if !sess.travelMotion.fluid || (!sess.inWater && !sess.inLava) {
+		return false
+	}
+	d := sess.dimension()
+	if d == nil {
+		return false
+	}
+	x, y, z, _, _, _ := sess.Pos()
+	box := s.playerFluidBox(sess, x, y, z)
+	return touchesFluidVolume(d.w, box, fluidWater) || touchesFluidVolume(d.w, box, fluidLava)
+}
+
+// playerFluidTravelStep advances the passive current in the stored motion.
 // The client still supplies the player's position on its movement packets.
-func (s *Server) playerWaterTravelStep(sess *Session, d *dimension, box cellBox, x, y, z float64, onGround bool) {
-	if !sess.inWater {
+func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, box cellBox, x, y, z float64, onGround bool) {
+	if !sess.inWater && !sess.inLava {
 		return
 	}
-	if sess.inLava || sess.flying || sess.fallFlying || sess.riding.Load() != 0 ||
-		sess.mode() == GameModeSpectator || sessInFluidCell(sess, d, x, y, z, "bubble_column") {
-		sess.travelMotion.water = false
+	if sess.inWater && sess.inLava || sess.flying || sess.fallFlying || sess.riding.Load() != 0 ||
+		sess.mode() == GameModeSpectator || (sess.inWater && sessInFluidCell(sess, d, x, y, z, "bubble_column")) {
+		sess.travelMotion.fluid = false
 		return
 	}
 	body, ok := s.entities.Get(sess.entityID.Load())
 	if !ok {
 		return
 	}
-	_, _, ax, ay, az, count := scanFluidFlow(d.w, box, y, fluidWater, true)
-	px, py, pz := fluidCurrentPush(ax, ay, az, count, 0.014, body.MotionX, body.MotionZ, true)
-	if px == 0 && py == 0 && pz == 0 && !sess.travelMotion.water {
+	kind, factor := fluidWater, 0.014
+	if sess.inLava {
+		kind, factor = fluidLava, lavaCurrentFactor(d)
+	}
+	depth, _, ax, ay, az, count := scanFluidFlow(d.w, box, y, kind, true)
+	px, py, pz := fluidCurrentPush(ax, ay, az, count, factor, body.MotionX, body.MotionZ, true)
+	if px == 0 && py == 0 && pz == 0 && !sess.travelMotion.fluid {
 		return
 	}
 	before := [3]float64{body.MotionX, body.MotionY, body.MotionZ}
-	motion := [3]float64{before[0] + px, before[1] + py, before[2] + pz}
+	motion := clearSmallPlayerVelocity([3]float64{before[0] + px, before[1] + py, before[2] + pz})
 	falling := motion[1] <= 0
 	if motion[1] < 0 && s.clipPlayerDescent(sess, x, y, z, motion[1]) != motion[1] {
 		motion[1] = 0
 	}
+	gravity := s.playerTravelGravity(sess, &body)
+	if kind == fluidLava {
+		motion[0] *= 0.5
+		motion[2] *= 0.5
+		const shallowDepth = 0.4
+		threshold := shallowDepth
+		if sess.eyeHeightAtPose(body.Pose) < shallowDepth {
+			threshold = 0
+		}
+		if depth <= threshold {
+			motion[1] *= float64(float32(0.8))
+			motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
+		} else {
+			motion[1] *= 0.5
+		}
+		motion[1] -= gravity / 4
+	} else {
+		drag := playerWaterHorizontalDrag(sess, onGround)
+		motion[0] *= drag
+		motion[1] *= float64(float32(0.8))
+		motion[2] *= drag
+		motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
+	}
+	s.entities.setPlayerFluidTravelMotion(body.ID, before, motion)
+}
+
+func playerWaterHorizontalDrag(sess *Session, onGround bool) float64 {
 	drag := float32(0.8)
 	if sess.sprinting {
 		drag = 0.9
@@ -915,17 +960,18 @@ func (s *Server) playerWaterTravelStep(sess *Session, d *dimension, box cellBox,
 	if sessMobHasEff(sess, "dolphins_grace") {
 		drag = 0.96
 	}
-	motion[0] *= float64(drag)
-	motion[1] *= float64(float32(0.8))
-	motion[2] *= float64(drag)
-	if gravity := s.playerTravelGravity(sess, &body); gravity != 0 && !sess.sprinting {
-		if falling && math.Abs(motion[1]-0.005) >= 0.003 && math.Abs(motion[1]-gravity/16) < 0.003 {
-			motion[1] = -0.003
-		} else {
-			motion[1] -= gravity / 16
-		}
+	return float64(drag)
+}
+
+func liquidFallVelocity(y, gravity float64, falling, sprinting bool) float64 {
+	if gravity == 0 || sprinting {
+		return y
 	}
-	s.entities.setPlayerWaterTravelMotion(body.ID, before, motion)
+	step := gravity / 16
+	if falling && math.Abs(y-0.005) >= 0.003 && math.Abs(y-step) < 0.003 {
+		return -0.003
+	}
+	return y - step
 }
 
 func touchesFluidVolume(w *world.World, box cellBox, want fluidKind) bool {
@@ -1143,11 +1189,14 @@ func entityFluidTick(w *world.World, d *dimension, e *Entity, half, height float
 		e.applyFluidCurrent(ax, ay, az, ac, 0.014)
 	}
 	if inLava {
-		f := 0.0023333333333333335
-		if d != nil && d.ultraWarm {
-			f = 0.007
-		}
-		e.applyFluidCurrent(lx, ly, lz, lc, f)
+		e.applyFluidCurrent(lx, ly, lz, lc, lavaCurrentFactor(d))
 	}
 	return waterDepth, inWater, lavaDepth, inLava
+}
+
+func lavaCurrentFactor(d *dimension) float64 {
+	if d != nil && d.ultraWarm {
+		return 0.007
+	}
+	return 0.0023333333333333335
 }

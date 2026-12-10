@@ -11,14 +11,7 @@ func (s *Server) commandSourceEyeHeight(entity *dataEntity) float64 {
 		if e, ok := s.entities.Get(player.entityID.Load()); ok {
 			pose = e.Pose
 		}
-		scale := player.collisionScale
-		if scale == 0 {
-			scale = 1
-		}
-		if pose == 2 || pose == 7 {
-			scale = 1
-		}
-		return float64(float32(playerPoseEyeHeight(pose)) * scale)
+		return player.eyeHeightAtPose(pose)
 	}
 	e := entity.mob
 	name, _ := EntityTypeName(e.Type)

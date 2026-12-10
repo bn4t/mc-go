@@ -51,7 +51,7 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		e.SyncCount++
 		return
 	}
-	if sess.inWater && sess.travelMotion.water {
+	if s.playerCurrentContact(sess) {
 		s.mobSyncFlush(e)
 		return
 	}

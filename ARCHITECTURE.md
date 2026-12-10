@@ -1946,6 +1946,10 @@ Stored velocity continues to decay in still water as the reported pose
 stays under client movement control. Frozen player frames run the
 connection tick and the living pass in one simulation action, so a
 query cannot observe a new player counter with an older current velocity.
+Passive lava currents use the same stored travel motion with a
+dimension-specific push. Horizontal drag is one half in lava. Vertical
+drag and liquid gravity depend on submersion depth. The first living
+frame can apply a current without reducing the loaded fall distance.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

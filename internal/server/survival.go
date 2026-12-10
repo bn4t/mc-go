@@ -1679,7 +1679,7 @@ func (s *Server) playerFluidTickStep() {
 		fluidBox := s.playerFluidBox(sess, x, y, z)
 		s.refreshPlayerFallWater(sess, d.w, fluidBox, y)
 		sess.inLava = touchesFluidVolume(d.w, fluidBox, fluidLava)
-		s.playerWaterTravelStep(sess, d, fluidBox, x, y, z, onGround)
+		s.playerFluidTravelStep(sess, d, fluidBox, x, y, z, onGround)
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
@@ -1746,7 +1746,9 @@ func (s *Server) playerFluidTickStep() {
 			}
 			sess.fireTicks--
 		}
-		if sess.inLava {
+		// A fresh body receives current on its first frame. Lava only starts
+		// reducing the saved fall distance on the next base tick.
+		if sess.inLava && sess.entityTicks > 1 {
 			sess.fallDistance *= 0.5
 		}
 		s.syncPlayerBurningFlag(sess)

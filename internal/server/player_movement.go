@@ -154,7 +154,7 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	eid := sess.entityID.Load()
 	tracked := eid != 0 && sess.trackedBodyEntityID == eid
-	if tracked && sess.travelMotion.water && !move.OnGround {
+	if tracked && sess.travelMotion.fluid && !move.OnGround {
 		return true, false
 	}
 	sameHeight := from.Y == move.Y
@@ -336,6 +336,17 @@ func (s *Server) trackPlayerFallStart(sess *Session) {
 	}
 }
 
+// clearSmallPlayerVelocity drops residual motion before living travel.
+func clearSmallPlayerVelocity(motion [3]float64) [3]float64 {
+	if motion[0]*motion[0]+motion[2]*motion[2] < 9e-6 {
+		motion[0], motion[2] = 0, 0
+	}
+	if math.Abs(motion[1]) < 0.003 {
+		motion[1] = 0
+	}
+	return motion
+}
+
 func (s *Server) resetPlayerFallDistance(sess *Session, y float64) {
 	if sess.fallStart && sess.health > 0 {
 		s.fireFallFromHeight(sess, sess.fallStartY, y)
@@ -408,6 +419,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	var tracked bool
 	if ordinary && (pendingDescent || !e.Grounded) {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
+		motion = clearSmallPlayerVelocity(motion)
 	}
 	var clipped float64
 	var honeyContact bool
