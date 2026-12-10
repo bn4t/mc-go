@@ -1051,7 +1051,8 @@ the saved float angles. Existing and later observers receive the packed angles
 in Add Entity.
 For a supported takeoff, the player body records the effective jump impulse.
 Sprint adds a horizontal impulse and Jump Boost increases the vertical
-velocity. Survival and Adventure takeoffs apply exhaustion once.
+velocity. Accepted jumps record the jump statistic and charge Survival and
+Adventure exhaustion once.
 Protocol 776 observers receive Set Entity Motion
 followed by the absolute airborne pose with the same velocity. Owner entity
 queries expose the current motion. In ordinary air travel, gravity and drag

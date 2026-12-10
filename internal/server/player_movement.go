@@ -181,8 +181,7 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 }
 
 type playerTakeoff struct {
-	impulse    [3]float64
-	exhaustion float32
+	impulse [3]float64
 }
 
 // supportedPlayerTakeoffOwned resolves takeoff from the previous supported
@@ -208,13 +207,6 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 		return playerTakeoff{}
 	}
 	var takeoff playerTakeoff
-	if mode == GameModeSurvival || mode == GameModeAdventure {
-		if sess.sprinting {
-			takeoff.exhaustion = 0.2
-		} else {
-			takeoff.exhaustion = 0.05
-		}
-	}
 	strength := float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name])))
 	if id, ok := MobEffectID("jump_boost"); ok {
 		if effect, active := sess.effects[id]; active {
@@ -628,9 +620,6 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		if trackBody && settleSupport {
 			p.java.supportMotionPending = supportMotionNextFrame
 		}
-	}
-	if takeoff.exhaustion > 0 {
-		p.java.addExhaustion(takeoff.exhaustion)
 	}
 	if eid := p.entityID.Load(); eid != 0 {
 		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, settleSupport, takeoff.impulse)

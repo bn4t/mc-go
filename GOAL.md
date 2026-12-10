@@ -199,7 +199,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
       head rotation on accepted grounded protocol 776 player moves.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
-      owner Motion and observer velocity order on ordinary supported takeoffs.
+      owner Motion, observer velocity order and one exhaustion charge on
+      supported takeoffs.
       `TestPlayerAirborneFrameParity` checks motion across player frames and
       the next accepted position while the world clock is frozen.
       `TestPlayerColdMotionParity` verifies the two opening zero-velocity
@@ -33320,4 +33321,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** With a solid ceiling above a fixed airborne pose, Java 26.2 cleared upward velocity before applying gravity. Reversed gravity gave `MotionY=0.078400001525878907` on contact, and a frame with enough headroom retained that rise. If a five-frame Levitation effect expired on the first ceiling contact, normal gravity gave `MotionY=-0.078400001525878907` immediately. The parent continued the unobstructed velocity in both cases.
 - **Implemented** Resolve ordinary upward motion against the existing player collision shapes. Use the same vertical sweep result when horizontal movement is present. Feed zero incoming velocity into the frame's existing gravity or Levitation calculation on ceiling contact.
 - **Pinned** `TestPlayerGravityEffectsParity` now checks both ceiling contacts and their open controls in running and frozen worlds. It checks precise `Motion`, the fixed reported pose, airborne state, and the effect timing through the contact frame.
+- The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — charge exhaustion once on supported jumps (2026-12-10)
+
+- **Measured** In the supported-jump comparison, Java 26.2 charged `0.05f` exhaustion for an ordinary Survival jump and `0.20f` for a sprint jump. The parent charged `0.10f` for the ordinary jump while correctly reporting one jump in the statistic and the expected takeoff velocity.
+- **Implemented** Keep the exhaustion charge with the accepted jump statistic. The takeoff calculation supplies the movement impulse.
+- **Pinned** The existing `TestSupportedPlayerJumpVelocityParity` checks the exact exhaustion before and after ordinary, sprinting and boosted Survival jumps. Its Creative and no-rise controls verify the absence of a charge. The test also checks the jump statistic, owner pose and observer velocity.
 - The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
