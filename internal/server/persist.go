@@ -59,7 +59,7 @@ type playerPersist struct {
 	Exhaustion     float32  `json:"exhaustion,omitempty"`
 	FoodTick       int32    `json:"food_tick,omitempty"`
 	XPSeed         int32    `json:"xp_seed,omitempty"`
-	Fire           int32    `json:"fire"`
+	Fire           *int32   `json:"fire,omitempty"`
 	Air            *int32   `json:"air,omitempty"`
 	TicksFrozen    int32    `json:"ticks_frozen,omitempty"`
 	SleepTimer     int32    `json:"sleep_timer,omitempty"`
@@ -191,10 +191,8 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.Saturation = sess.saturation
 	p.Exhaustion = sess.exhaustion
 	p.FoodTick = int32(sess.foodTickTimer)
-	p.Fire = int32(sess.fireTicks)
-	if p.Fire <= 0 {
-		p.Fire = -20
-	}
+	fire := sess.fireTicks
+	p.Fire = &fire
 	air := sess.airSupply
 	p.Air = &air
 	p.Absorb = sess.absorb
@@ -529,9 +527,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.saturation = p.Saturation
 	sess.exhaustion = p.Exhaustion
 	sess.foodTickTimer = int(p.FoodTick)
-	if p.Fire > 0 {
-		sess.fireTicks = p.Fire
-	}
+	sess.fireTicks = p.savedFireTicks()
 	sess.airSupply = p.savedAirSupply()
 	sess.absorb = p.Absorb
 	sess.fallDistance = p.FallDistance

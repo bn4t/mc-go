@@ -1881,6 +1881,10 @@ counter. The player and its observers receive that counter before the first
 refill update. A missing value defaults to 300. Compact saves distinguish
 an explicit zero from an absent field, and native saves write the live
 counter as a signed short. Death respawn starts at 300.
+Native player burn time loads as a signed short. A cold burning player
+publishes the burning flag on its first living update. Death clears positive
+burn time to zero, and the next dead-player frame settles it to -20.
+Snapshots retain the live counter, including the zero on the death frame.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.

@@ -1024,7 +1024,7 @@ func (sess *Session) initSurvival() {
 	sess.airSupply = defaultAirSupply
 	// Vanilla entities spawn with -20 remainingFireTicks — the
 	// unlit baseline, not zero — and /data reads it back verbatim.
-	sess.fireTicks = -20
+	sess.fireTicks = inactivePlayerFireTicks
 }
 
 // sendHealth syncs the current health, food, and saturation.
@@ -1073,6 +1073,9 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	}
 	sess.dead = true
 	sess.health = 0
+	if sess.fireTicks > 0 {
+		sess.fireTicks = 0
+	}
 	// LivingEntity.die posts ENTITY_DEATH at the body's feet.
 	{
 		x, y, z, _, _, _ := sess.Pos()
@@ -1151,6 +1154,8 @@ const playerDeathTrackingAge = 20
 // tickDeadPlayer advances on admitted player frames and retires the dead
 // body from both sides of entity tracking after its death animation.
 func (s *Server) tickDeadPlayer(sess *Session) {
+	sess.fireTicks = inactivePlayerFireTicks
+	s.syncPlayerBurningFlag(sess)
 	age := int32(sess.deathTicks) + 1
 	sess.deathTicks = int16(age)
 	if age >= playerDeathTrackingAge {
@@ -1297,6 +1302,8 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.food = defaultFood
 	sess.saturation = defaultSaturation
 	sess.airSupply = defaultAirSupply
+	sess.fireTicks = inactivePlayerFireTicks
+	s.syncPlayerBurningFlag(sess)
 	sess.fallDistance = 0
 	sess.portalCooldownTicks = 0
 	hadScore := sess.personalScore != 0
@@ -1675,13 +1682,13 @@ func (s *Server) playerFluidTickStep() {
 		if sess.fireTicks > 0 {
 			if sess.fireTicks%20 == 0 && !sess.inLava {
 				s.damageWith(sess, 1, translatable("death.attack.onFire", literal(sess.getName())), damageSource{typeName: "on_fire"})
+				if sess.dead {
+					return true
+				}
 			}
 			sess.fireTicks--
-			if sess.fireTicks <= 0 {
-				sess.fireTicks = 0
-				s.broadcastSharedFlags(sess)
-			}
 		}
+		s.syncPlayerBurningFlag(sess)
 		// ServerPlayer.tick's grace counters are entity-tick business:
 		// they decay under sprint and step and keep running while the
 		// world is frozen, exactly like the air pass beside them.
@@ -1876,6 +1883,9 @@ func (s *Server) playerInsideBlocks(sess *Session) {
 			s.broadcastSharedFlags(sess)
 		}
 		s.damageWith(sess, 4, translatable("death.attack.lava", literal(sess.getName())), srcLava)
+		if sess.dead {
+			return
+		}
 	}
 	if burn > 0 {
 		// Fire and soul fire clear freezing independently of ignition and
@@ -1889,6 +1899,9 @@ func (s *Server) playerInsideBlocks(sess *Session) {
 			s.broadcastSharedFlags(sess)
 		}
 		s.damageWith(sess, burn, translatable("death.attack.inFire", literal(sess.getName())), srcInFire)
+		if sess.dead {
+			return
+		}
 	}
 	if wet && sess.fireTicks > 0 {
 		// EXTINGUISH -> Entity.clearFire: remainingFireTicks drops to

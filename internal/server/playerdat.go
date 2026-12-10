@@ -108,7 +108,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		"DeathTime":                     p.DeathTime,
 		"Dimension":                     p.Dim,
 		"FallFlying":                    nbtBool(p.FallFlying),
-		"Fire":                          int16(p.Fire),
+		"Fire":                          int16(p.savedFireTicks()),
 		"Health":                        p.Health,
 		"HurtTime":                      p.HurtTime,
 		"Invulnerable":                  nbtBool(p.Invulnerable),
@@ -267,6 +267,13 @@ func (p playerPersist) savedAirSupply() int32 {
 	return *p.Air
 }
 
+func (p playerPersist) savedFireTicks() int32 {
+	if p.Fire == nil {
+		return inactivePlayerFireTicks
+	}
+	return *p.Fire
+}
+
 func playerDatFloat(value any, fallback float32) float32 {
 	if number, ok := nbtFloat(value); ok && !badFloat(float64(number)) {
 		return number
@@ -319,7 +326,10 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.Saturation = playerDatFloat(root["foodSaturationLevel"], 5)
 	p.Exhaustion = playerDatFloat(root["foodExhaustionLevel"], 0)
 	p.FoodTick = int32(nbtNumberOr(root["foodTickTimer"], 0))
-	p.Fire = int32(nbtNumberOr(root["Fire"], -20))
+	if fire, ok := numericNBTElement[int32](root["Fire"]); ok {
+		ticks := int32(int16(fire))
+		p.Fire = &ticks
+	}
 	if air, ok := numericNBTElement[int32](root["Air"]); ok {
 		p.Air = &air
 	}

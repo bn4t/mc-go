@@ -38,6 +38,32 @@ func TestCompactPlayerAirRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPlayerFireSnapshotPreservesZero(t *testing.T) {
+	s := New("unused")
+	snapshot := snapshotPlayer(&Session{server: s, fireTicks: 0})
+	if got := playerDatCompound(snapshot)["Fire"]; got != int16(0) {
+		t.Fatalf("native Fire = %T(%v), want signed-short zero", got, got)
+	}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored playerPersist
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if got := restored.savedFireTicks(); got != 0 {
+		t.Fatalf("compact Fire = %d, want zero", got)
+	}
+	var legacy playerPersist
+	if err := json.Unmarshal([]byte(`{}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.savedFireTicks(); got != -20 {
+		t.Fatalf("legacy Fire = %d, want -20", got)
+	}
+}
+
 func TestServerDataRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data.json")
 
