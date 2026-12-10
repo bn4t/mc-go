@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,12 +106,19 @@ func (s *Server) LoadAdminFiles() error {
 	}
 	read := func(name string, out any) error {
 		b, err := os.ReadFile(filepath.Join(s.ServerDir, name))
-		if os.IsNotExist(err) || (err == nil && bytes.Equal(bytes.TrimSpace(b), []byte("null"))) {
+		missing := os.IsNotExist(err)
+		if err != nil && !missing {
+			return err
+		}
+		doc := bytes.TrimSpace(b)
+		reset := missing || bytes.Equal(doc, []byte("null"))
+		invalidOps := !reset && name == "ops.json" && (len(doc) == 0 || doc[0] != '[' || !json.Valid(b))
+		if invalidOps {
+			log.Print("Failed to load operators list: invalid ops.json")
+		}
+		if reset || invalidOps {
 			s.writeAdminFile(name, json.RawMessage("[]"))
 			return nil
-		}
-		if err != nil {
-			return err
 		}
 		return json.Unmarshal(b, out)
 	}

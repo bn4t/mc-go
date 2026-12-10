@@ -2353,7 +2353,9 @@ malformed or null document produces an empty list. In an array, startup
 and reload skip invalid profile objects and use the last valid row for
 each normalized UUID. A non-object ends the load and keeps the preceding
 profiles. Both paths preserve the bytes of existing documents. Startup
-reads `white-list` from the configured properties. The whitelist commands
+reads `white-list` from the configured properties. A malformed or
+non-array `ops.json` is replaced with `[]` at startup, leaving the
+server with an empty persisted operator list. The whitelist commands
 serialize flag changes and write the configured file when one is present. A file write failure leaves the live
 admission change in effect. With enforcement enabled, successful enable,
 remove and reload commands check active Java Play membership. The

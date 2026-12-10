@@ -149,6 +149,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and subsequent Login decisions for malformed documents and profile rows.
       `TestJavaWhitelistStartupDocumentParity` checks dedicated startup
       against the corresponding file, list and Login receipts.
+      `TestJavaOperatorStartupDocumentParity` checks startup recovery from
+      a malformed operator document and confirms ordinary command permissions.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
@@ -33402,4 +33404,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 booted with an empty active whitelist after reading a malformed or literal null file and preserved the original bytes. A missing file became `[]`. A valid array containing an invalid profile and duplicate aliases listed only the later alias and admitted the member by UUID. The parent stopped on malformed JSON, rewrote null, and listed the invalid and duplicate rows.
 - **Implemented** Use the reload document decoder during dedicated startup. Create an empty file when the whitelist is absent and replace the admission indexes with the decoded profiles.
 - **Pinned** `TestJavaWhitelistStartupDocumentParity` boots the dedicated executables with the whitelist enabled. It checks file bytes at startup and after a graceful stop, the typed whitelist list, and member Login admission or refusal.
+- The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — recover the dedicated operator list at startup (2026-12-10)
+
+- **Measured** Java 26.2 started with an empty operator list after reading truncated JSON or a non-array value in `ops.json`. It replaced the file with `[]` and rejected an ordinary player's operator command. The parent exited while loading those documents.
+- **Implemented** Reset a malformed operator document to an empty array before loading operator permissions. A valid array continues through the normal loader.
+- **Pinned** `TestJavaOperatorStartupDocumentParity` boots both dedicated executables with missing, null, truncated, non-array and valid operator files. It checks the active permission after Join Game and verifies recovered file bytes after boot and graceful stop.
 - The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
