@@ -223,15 +223,15 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 
 	// hurtEntities: push every living entity in the 2r box along
 	// eyePos->center. Flat open world makes getSeenPercent always 1;
-	// damagesEntities=false means only knockback applies. entity.push
-	// only sets the delta — the motion packet rides the next tracker
-	// pass, so these are queued here and sent after the explode packet.
+	// Only knockback applies. Queue updated mob velocities for tracking
+	// after the explosion packet, which carries player impulses inline.
 	doubleR := 2 * radius
 	hitPlayers := map[int32][3]float64{}
-	var pushedMobs []struct {
-		eid int32
-		kb  [3]float64
+	type mobMotion struct {
+		eid      int32
+		velocity [3]float64
 	}
+	var pushedMobs []mobMotion
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	for _, e := range s.entities.byID {
@@ -240,7 +240,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		}
 	}
 	s.entities.mu.RUnlock()
-	push := func(eid int32, ex, ey, ez, eyeY float64, kbResist float64) ([3]float64, bool) {
+	impulse := func(ex, ey, ez, eyeY float64, kbResist float64) ([3]float64, bool) {
 		dist := math.Sqrt((ex-x)*(ex-x)+(ey-y)*(ey-y)+(ez-z)*(ez-z)) / doubleR
 		if dist > 1 {
 			return [3]float64{}, false
@@ -252,22 +252,19 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 			n = 1
 		}
 		power := (1 - dist) * kbMult * (1 - kbResist)
-		vx, vy, vz := dx/n*power, dy/n*power, dz/n*power
-		s.entities.SetMotion(eid, vx, vy, vz)
-		return [3]float64{vx, vy, vz}, true
+		return [3]float64{dx / n * power, dy / n * power, dz / n * power}, true
 	}
 	for _, e := range mobs {
 		// Mob eye height is the vanilla LivingEntity default: 0.85 of
 		// the bounding-box height.
 		eyeY := e.Y + entityBBDims(e)[1]*0.85
-		kb, ok := push(e.ID, e.X, e.Y, e.Z, eyeY, mobExplosionKBResist(e.Type))
+		kb, ok := impulse(e.X, e.Y, e.Z, eyeY, mobExplosionKBResist(e.Type))
 		if !ok {
 			continue
 		}
-		pushedMobs = append(pushedMobs, struct {
-			eid int32
-			kb  [3]float64
-		}{e.ID, kb})
+		if velocity, ok := s.entities.addMobMotion(e.ID, kb); ok {
+			pushedMobs = append(pushedMobs, mobMotion{e.ID, velocity})
+		}
 	}
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
@@ -279,10 +276,12 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		kb, ok := push(sess.entityID.Load(), px, py, pz, py+1.62, 0)
+		eid := sess.entityID.Load()
+		kb, ok := impulse(px, py, pz, py+1.62, 0)
 		if !ok {
 			return true
 		}
+		s.entities.SetMotion(eid, kb[0], kb[1], kb[2])
 		// The advancement witness and fall-damage context have separate
 		// lifetimes, even when they start at the same position.
 		impact := &[3]float64{px, py, pz}
@@ -295,7 +294,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 			sess.impulseGraceTicks = 0
 		}
 		if mode != GameModeCreative || !sess.flying {
-			hitPlayers[sess.entityID.Load()] = kb
+			hitPlayers[eid] = kb
 		}
 		return true
 	})
@@ -338,8 +337,8 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 	// The tracker pass: every pushed entity's changed delta goes out as
 	// set_entity_motion — mobs to all viewers, players to everyone but
 	// the victim (their knockback already rode inside the explode).
-	sendMotion := func(eid int32, kb [3]float64, skipEID int32) {
-		body := encodeEntityMotion(eid, kb[0], kb[1], kb[2])
+	sendMotion := func(eid int32, velocity [3]float64, skipEID int32) {
+		body := encodeEntityMotion(eid, velocity[0], velocity[1], velocity[2])
 		s.sessions.Range(func(_, v any) bool {
 			sess := v.(*Session)
 			if sess.state.Load() != StatePlay || sess.dimName() != src.Dim || sess.entityID.Load() == skipEID {
@@ -350,7 +349,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		})
 	}
 	for _, pm := range pushedMobs {
-		sendMotion(pm.eid, pm.kb, -1)
+		sendMotion(pm.eid, pm.velocity, -1)
 	}
 	for eid, kb := range hitPlayers {
 		sendMotion(eid, kb, eid)

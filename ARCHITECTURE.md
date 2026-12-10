@@ -1878,6 +1878,9 @@ A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators
 receive the explosion presentation without a player impulse.
+Wind bursts add their impulse to a living mob's existing velocity. The
+mob's tracked motion packet carries that sum. Wind burst contact geometry
+still differs from vanilla in some block collisions.
 The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the

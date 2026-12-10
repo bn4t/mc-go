@@ -1364,6 +1364,20 @@ func (m *Manager) SetMotion(id int32, x, y, z float64) bool {
 	return true
 }
 
+// addMobMotion applies an impulse and returns the resulting velocity for tracking.
+func (m *Manager) addMobMotion(id int32, impulse [3]float64) ([3]float64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.byID[id]
+	if !ok {
+		return [3]float64{}, false
+	}
+	e.MotionX += impulse[0]
+	e.MotionY += impulse[1]
+	e.MotionZ += impulse[2]
+	return [3]float64{e.MotionX, e.MotionY, e.MotionZ}, true
+}
+
 type playerTravelMotion struct {
 	entityID      int32
 	before, after [3]float64

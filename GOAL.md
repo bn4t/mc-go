@@ -33119,3 +33119,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Open both Play streams with teleport and chunk acknowledgments. Verify the observer receives the victim's shared Glowing flag before summoning the charge. Capture the observer's motion and fence the victim's stream after that receipt.
 - **Pinned** `TestWindChargeExplodeParity` checks positive observer motion, no separate victim motion, inline knockback, shared burst fields and explosion-before-removal order.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — retain mob velocity through wind bursts (2026-12-10)
+
+- **Measured** In a frozen world, a single wind burst added the same impulse to stationary and moving pigs at the same position. The difference between their live Motion values was exactly the injected `(0.2, 0.1, -0.15)` velocity. The previous mc-go build reported the stationary velocity in both cases. Vanilla broadcast the combined velocity for the tracked pig.
+- **Implemented** Add the wind impulse to each affected mob under the entity manager lock and encode the resulting velocity for observers. The fixture still records different burst heights for the two servers.
+- **Pinned** `TestWindChargeMobMotionParity` checks the starting and ending positions, the single world tick, the burst receipt, live Motion on all three axes and the tracked pig's packed velocity. Each server supplies its own stationary control to account for the measured difference in burst height.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
