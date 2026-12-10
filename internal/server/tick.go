@@ -685,12 +685,12 @@ func (sess *Session) gameplayTickReady() bool {
 }
 
 func (s *Server) playerTickOwned() {
-	s.playerTickForFrameOwned(0)
+	s.finishPlayerGlideFrames(s.playerTickForFrameOwned(0))
 }
 
-func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
+func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFrame {
 	if s.shuttingDown.Load() {
-		return
+		return nil
 	}
 	s.prepareForcedTerrainOwned()
 	if s.clock.isFrozen() && !s.clock.isSprinting() {
@@ -712,6 +712,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 		now = time.Now()
 	}
 	var mapCarriers map[int32][]*Session
+	var gliding []playerGlideFrame
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if !sess.gameplayTickReady() {
@@ -798,7 +799,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 		}
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
-		s.fallFlyingTick(sess, effectFrame)
+		if s.fallFlyingTick(sess, effectFrame) {
+			gliding = append(gliding, playerGlideFrame{sess, effectFrame})
+		}
 		s.poseFlush(sess)
 		s.flushPlayerAppearance(sess)
 		if sess.spawned.Load() && !sess.dead {
@@ -831,6 +834,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 			s.refreshStatusPlayersOwned(now)
 		}
 	}
+	return gliding
 }
 
 // runGameLoop drives GameTick on the clock's schedule until stop
@@ -905,21 +909,22 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			}
 		}
 		emptyPaused := false
-		tickPlayers := func(effectTickLead int64) {
+		tickPlayers := func(effectTickLead int64) []playerGlideFrame {
 			workStart := time.Now()
 			emptyPaused = s.emptyPauseTickOwned()
 			if !playerTickDue {
-				return
+				return nil
 			}
 			if emptyPaused {
 				s.prepareForcedTerrainOwned()
-				return
+				return nil
 			}
-			s.playerTickForFrameOwned(effectTickLead)
+			gliding := s.playerTickForFrameOwned(effectTickLead)
 			sampleEnd := time.Now()
 			sampleWork += sampleEnd.Sub(workStart)
 			s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
 			sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
+			return gliding
 		}
 		// A sprint owns its ticks. Recheck after acquiring ownership since a
 		// command may have frozen the world or started a sprint while we waited.
@@ -932,15 +937,17 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 					return
 				}
 				ranWorldFrame = true
+				var gliding []playerGlideFrame
 				if playerTickDue || s.PauseWhenEmptySeconds > 0 {
 					// The running frame publishes its counter, travel and
 					// effect expiry together. Player travel reads effects at
 					// the world age that this frame is about to consume.
-					tickPlayers(1)
+					gliding = tickPlayers(1)
 				}
 				if !emptyPaused {
 					worldStart = time.Now()
 					s.gameTickOwned()
+					s.finishPlayerGlideFrames(gliding)
 					sampleWork += time.Since(worldStart)
 				}
 			})
@@ -961,14 +968,16 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// independently of full player frames.
 		if playerTickDue || s.clock.isFrozen() && !s.clock.isSprinting() {
 			s.simulationAction(func() {
+				var gliding []playerGlideFrame
 				if playerTickDue {
-					tickPlayers(0)
+					gliding = tickPlayers(0)
 				}
+				workStart := time.Now()
 				if !emptyPaused && s.clock.isFrozen() && !s.clock.isSprinting() {
-					workStart := time.Now()
 					s.tickFrozenLoopOwned(playerTickDue)
-					sampleWork += time.Since(workStart)
 				}
+				s.finishPlayerGlideFrames(gliding)
+				sampleWork += time.Since(workStart)
 			})
 		}
 		since = 0

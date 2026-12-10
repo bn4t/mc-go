@@ -93,15 +93,15 @@ func (s *Server) resumeFallFlyingTravelMotion(sess *Session) {
 // (fallFlyTicks+1) lands on a multiple of 20, and fires the
 // ELYTRA_GLIDE game event every (fallFlyTicks+1)%10. Only the chest
 // elytra ever qualifies as a slot.
-func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) {
+func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) bool {
 	if !sess.fallFlying {
 		sess.fallFlyTicks = 0
 		sess.glideDelta = [3]float64{}
-		return
+		return false
 	}
 	if !s.canGlide(sess, effectFrame) {
 		s.stopFallFlying(sess)
-		return
+		return false
 	}
 	sess.fallFlyTicks++
 	if (sess.fallFlyTicks+1)%20 == 0 {
@@ -112,7 +112,22 @@ func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) {
 		x, y, z, _, _, _ := sess.Pos()
 		s.emitGameEvent(sess.dimension(), "elytra_glide", x, y, z, sess, "")
 	}
-	s.glideCollisionTick(sess, effectFrame)
+	return true
+}
+
+type playerGlideFrame struct {
+	player      *Session
+	effectFrame int64
+}
+
+// finishPlayerGlideFrames resolves player travel after any rocket entity
+// ticks in this frame, under the same simulation action as the player pass.
+func (s *Server) finishPlayerGlideFrames(frames []playerGlideFrame) {
+	for _, frame := range frames {
+		if frame.player.fallFlying && !frame.player.dead {
+			s.glideCollisionTick(frame.player, frame.effectFrame)
+		}
+	}
 }
 
 // glideCollisionTick is the server half of LivingEntity.travelFallFlying
@@ -175,12 +190,8 @@ func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
 // of the drop, and the horizontal component eases toward the look
 // direction's scale — then everything drags by (0.99, 0.98, 0.99).
 func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity float64) [3]float64 {
-	const radiansPerDegree = float32(math.Pi / 180)
-	yawRad := float64(-yaw * radiansPerDegree)
-	pitchRad := float64(pitch * radiansPerDegree)
-	pitchCos := mthCos(pitchRad)
-	lx := float64(mthSin(yawRad) * pitchCos)
-	lz := float64(mthCos(yawRad) * pitchCos)
+	look, pitchRad := glideLookVector(yaw, pitch)
+	lx, lz := look[0], look[2]
 	horizLook := math.Sqrt(lx*lx + lz*lz)
 	cosPitch := math.Cos(pitchRad)
 	cosSq := cosPitch * cosPitch
@@ -206,6 +217,16 @@ func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity floa
 	d[1] *= playerVerticalDrag
 	d[2] *= horizontalDrag
 	return d
+}
+
+// glideLookVector is the quantized look direction used for both glide travel
+// and an attached rocket's acceleration.
+func glideLookVector(yaw, pitch float32) ([3]float64, float64) {
+	const radiansPerDegree = float32(math.Pi / 180)
+	yawRad := float64(-yaw * radiansPerDegree)
+	pitchRad := float64(pitch * radiansPerDegree)
+	pitchCos := mthCos(pitchRad)
+	return [3]float64{float64(mthSin(yawRad) * pitchCos), float64(-mthSin(pitchRad)), float64(mthCos(yawRad) * pitchCos)}, pitchRad
 }
 
 // sweepGlideBox axis-clamps a gliding player's AABB move the way

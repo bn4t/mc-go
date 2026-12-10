@@ -228,17 +228,12 @@ func (s *Server) fireworkTick(e *Entity) {
 			x, y, z, yaw, pitch, _ := attached.Pos()
 			var ox, oy, oz float64
 			if attached.fallFlying {
-				yr := float64(yaw) * (math.Pi / 180)
-				pr := float64(pitch) * (math.Pi / 180)
-				lx := -math.Sin(yr) * math.Cos(pr)
-				ly := -math.Sin(pr)
-				lz := math.Cos(yr) * math.Cos(pr)
+				look, _ := glideLookVector(yaw, pitch)
 				d := attached.glideDelta
-				attached.glideDelta = [3]float64{
-					d[0] + lx*0.1 + (lx*1.5-d[0])*0.5,
-					d[1] + ly*0.1 + (ly*1.5-d[1])*0.5,
-					d[2] + lz*0.1 + (lz*1.5-d[2])*0.5,
+				for axis, direction := range look {
+					d[axis] = d[axis] + direction*0.1 + (direction*1.5-d[axis])*0.5
 				}
+				attached.glideDelta = d
 				ox, oy, oz = s.rocketHandOffset(attached)
 			}
 			e.X, e.Y, e.Z = x+ox, y+oy, z+oz

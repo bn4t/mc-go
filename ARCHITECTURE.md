@@ -1868,6 +1868,9 @@ Dry-air velocity carries into an Elytra glide and back into ordinary
 travel on a manual cancel. Losing eligible equipment or gaining
 Levitation ends the glide before travel on that frame and hands over
 the last resolved glide velocity.
+The world projectile pass applies thrust from an attached firework before
+the corresponding glide travel. Frozen player frames still resolve glide
+movement, and an explicit world step advances the rocket before travel.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
 Cold player files also restore the signed integer
