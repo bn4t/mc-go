@@ -2852,6 +2852,11 @@ existing nonzero representations and uses DyedColorZero for present RGB zero.
 Effective presence participates in stacking, JSON, native/Jukebox persistence,
 slot codecs and dye recipes, so black contributes to subsequent color mixing.
 
+Item `minecraft:custom_data` uses a comparable encoding of the typed NBT
+compound. An explicit empty compound survives slot packets, native saves and
+compact JSON records. The compound participates in stack comparison. Item
+commands accept a compound or an SNBT string containing one, and item
+predicates support presence, absence, exact equality and partial matching.
 
 Native entity persistence owns physical source slots after supported hydration.
 Startup validates entity-region framing and decodes the same file bytes from

@@ -657,6 +657,9 @@ func itemNBT(it ItemStack) map[string]any {
 // box, which travel with the item and are what a dropped box holds.
 func itemComponentsNBT(it ItemStack) map[string]any {
 	comps := map[string]any{}
+	if data := it.CustomData.compound(); data != nil {
+		comps[itemCustomDataComponent] = data
+	}
 	if it.BucketEntity != "" {
 		comps["minecraft:bucket_entity_data"] = bucketEntityDataNBT(it.BucketEntity)
 	}

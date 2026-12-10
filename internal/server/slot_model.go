@@ -256,6 +256,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			return ItemStack{}, err
 		}
 		switch typ {
+		case compCustomData:
+			it.CustomData = ""
 		case compInstrument:
 			it.InstrumentRemoved = true
 		case compSwingAnimation:

@@ -1250,6 +1250,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	for _, entry := range splitComponents(patch) {
 		start := entryOffset
 		entryOffset += len(entry) + 1
+		start += len(entry) - len(strings.TrimLeft(entry, " \t\r\n"))
+		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
 		}
@@ -1261,6 +1263,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.RepairCost = 0
 			case "custom_name":
 				it.Name, it.NameComp = "", false
+			case "custom_data":
+				it.CustomData = ""
 			case "enchantments":
 				it.Ench = ""
 			case "stored_enchantments":
@@ -1374,6 +1378,16 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			if !setItemCustomName(&it, value) {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
+		case "custom_data":
+			compound, problem := itemCustomDataValue(vtag, false)
+			if problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemCustomDataComponent, problem), false
+			}
+			data, err := newItemCustomData(compound)
+			if err != nil {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemCustomDataComponent, err.Error()), false
+			}
+			it.CustomData = data
 		case "bucket_entity_data":
 			if vtag.kind != snbtCompound {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
@@ -1786,10 +1800,22 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 // holding commas inside {} or [] stay whole.
 func splitComponents(s string) []string {
 	var out []string
+	var quote byte
 	depth := 0
 	start := 0
 	for i := 0; i < len(s); i++ {
+		if quote != 0 {
+			switch s[i] {
+			case '\\':
+				i++
+			case quote:
+				quote = 0
+			}
+			continue
+		}
 		switch s[i] {
+		case '"', '\'':
+			quote = s[i]
 		case '{', '[':
 			depth++
 		case '}', ']':

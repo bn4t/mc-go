@@ -113,16 +113,18 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return fixed(4)
 	case compCustomName, compItemName:
 		return t.nbt(r, b, false, depth+1)
-	case compBlockEntityData:
-		if err := mapBuiltin(slotBlockEntityDomain, false); err != nil {
-			return err
+	case compCustomData, compBlockEntityData:
+		if typ == compBlockEntityData {
+			if err := mapBuiltin(slotBlockEntityDomain, false); err != nil {
+				return err
+			}
 		}
 		tag, err := r.Byte()
 		if err != nil {
 			return err
 		}
 		if tag != nbt.TagCompound {
-			return fmt.Errorf("slot: block entity data is not a compound")
+			return fmt.Errorf("slot: component %d data is not a compound", typ)
 		}
 		b.Byte(tag)
 		return t.nbtValue(r, b, tag, depth+1)

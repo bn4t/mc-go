@@ -77,22 +77,11 @@ type failMark struct {
 // token index past the last token means the input ran out mid-command,
 // which puts both at the end.
 func tokenBounds(input string, token int) (start, end int) {
-	i, n := 0, 0
-	for {
-		for i < len(input) && input[i] == ' ' {
-			i++
+	for n := 0; ; n++ {
+		start, end = nextCommandArg(input, end)
+		if n == token || start == end {
+			return start, end
 		}
-		start = i
-		for i < len(input) && input[i] != ' ' {
-			i++
-		}
-		if start == i {
-			return len(input), len(input)
-		}
-		if n == token {
-			return start, i
-		}
-		n++
 	}
 }
 

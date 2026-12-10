@@ -473,19 +473,25 @@ func (s *Server) sendPlayerChat(sess *Session, delivery *playerChatDelivery, cha
 // item token like dirt[custom_name='Cool Dirt'] is one argument.
 func splitCommandArgs(text string) []string {
 	var fields []string
-	start := -1
+	for start, end := nextCommandArg(text, 0); start < end; start, end = nextCommandArg(text, end) {
+		fields = append(fields, text[start:end])
+	}
+	return fields
+}
+
+// nextCommandArg shares argument boundaries with the parse-error cursor.
+func nextCommandArg(text string, start int) (int, int) {
+	for start < len(text) && (text[start] == ' ' || text[start] == '\t') {
+		start++
+	}
 	var quote byte
 	depth := 0
-	for i := 0; i < len(text); i++ {
+	for i := start; i < len(text); i++ {
 		c := text[i]
-		if start < 0 {
-			if c == ' ' || c == '\t' {
-				continue
-			}
-			start = i
-		}
 		if quote != 0 {
-			if c == quote {
+			if c == '\\' && i+1 < len(text) {
+				i++
+			} else if c == quote {
 				quote = 0
 			}
 			continue
@@ -501,15 +507,11 @@ func splitCommandArgs(text string) []string {
 			}
 		case ' ', '\t':
 			if depth == 0 {
-				fields = append(fields, text[start:i])
-				start = -1
+				return start, i
 			}
 		}
 	}
-	if start >= 0 {
-		fields = append(fields, text[start:])
-	}
-	return fields
+	return start, len(text)
 }
 
 // playerChatName is the decorated display name vanilla's

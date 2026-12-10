@@ -54,6 +54,7 @@ type ItemStack struct {
 	NameComp        bool                `json:"name_comp,omitempty"`
 	Name            string              `json:"name,omitempty"`
 	BlockEntityData itemBlockEntityData `json:"block_entity_data,omitzero"`
+	CustomData      itemCustomData      `json:"custom_data,omitempty"`
 	// Contents is a shulker box's stored items. It is a pointer so
 	// ItemStack stays comparable with ==, which the inventory tests and
 	// the change-detection paths rely on; a box holding anything is
@@ -240,7 +241,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
-		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.Ench == other.Ench &&
+		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.CustomData == other.CustomData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
 		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
 		it.TropicalPattern == other.TropicalPattern && it.TropicalBaseColor == other.TropicalBaseColor && it.TropicalPatternColor == other.TropicalPatternColor &&
@@ -311,6 +312,7 @@ func invSlotForHotbar(held int32) int16 { return int16(slotHotbarStart + held) }
 // VarInt. The add list is written in ascending type order.
 const (
 	compDamage       = 3
+	compCustomData   = 0
 	compCustomName   = 6
 	compEnchantments = 13
 	compRepairCost   = 19
@@ -437,6 +439,10 @@ func writeSlot(b *protocol.Buffer, it ItemStack) {
 // the nested template is id + count + this same patch shape).
 func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	var add int32
+	customData := it.CustomData.wire()
+	if customData != nil {
+		add++
+	}
 	if it.Bundle != "" {
 		add++
 	}
@@ -555,6 +561,10 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	b.VarInt(removed)
+	if customData != nil {
+		b.VarInt(compCustomData)
+		b.Raw(customData)
+	}
 	if it.Bundle != "" {
 		b.VarInt(compBundleContents)
 		writeBundleContents(b, it)
@@ -932,6 +942,17 @@ func readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error {
 	var err error
 	switch typ {
+	case compCustomData:
+		value, err := r.UnnamedTag()
+		if err != nil {
+			return err
+		}
+		data, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("slot: custom data is not a compound")
+		}
+		it.CustomData, err = newItemCustomData(data)
+		return err
 	case compSwingAnimation:
 		kind, duration, err := readItemSwingAnimation(r)
 		if err != nil {

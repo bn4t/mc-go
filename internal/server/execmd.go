@@ -654,19 +654,20 @@ func expandSlotRange(tok string) ([]int32, bool) {
 // other [component...] test parses but can only match components the
 // stack model carries.
 type itemPredicate struct {
-	id      string
-	tag     string
-	count   int32
-	hasCnt  bool
-	damage  int32
-	hasDmg  bool
-	dmgLo   int32
-	dmgHi   int32
-	hasDmgB bool
-	durLo   int32
-	durHi   int32
-	hasDurB bool
-	unknown bool
+	id         string
+	tag        string
+	count      int32
+	hasCnt     bool
+	damage     int32
+	hasDmg     bool
+	dmgLo      int32
+	dmgHi      int32
+	hasDmgB    bool
+	durLo      int32
+	durHi      int32
+	hasDurB    bool
+	customData []itemCustomDataTest
+	unknown    bool
 }
 
 // parseItemPredicate reads `<id|#tag>[<tests>]`. A wildcard path
@@ -700,7 +701,18 @@ func parseItemPredicate(tok string, tokNum int) (itemPredicate, *reply) {
 			r := errTokenEnd("command.unknown.argument", tokNum)
 			return p, &r
 		}
-		for _, part := range strings.Split(tok[i+1:len(tok)-1], ",") {
+		offset := i + 1
+		for _, part := range splitComponents(tok[offset : len(tok)-1]) {
+			start := offset + len(part) - len(strings.TrimLeft(part, " \t\r\n"))
+			offset += len(part) + 1
+			part = strings.TrimSpace(part)
+			if test, recognized, bad := parseItemCustomDataTest(part, tokNum, start); recognized {
+				if bad != nil {
+					return p, bad
+				}
+				p.customData = append(p.customData, test)
+				continue
+			}
 			kv := strings.SplitN(part, "=", 2)
 			if len(kv) == 2 && kv[0] == "count" {
 				n, err := strconv.Atoi(kv[1])
@@ -723,8 +735,6 @@ func parseItemPredicate(tok string, tokNum int) (itemPredicate, *reply) {
 			// The damage sub-predicate: [minecraft:damage~{damage:N}]
 			// with MinMaxBounds — a bare int is exact, {min:N}/{max:N}
 			// bound it. `durability` bounds maxDamage minus the damage.
-			// A min,max pair inside the bounds splits on the comma and
-			// stays unparsed, like other unsupported components.
 			if i := strings.IndexByte(part, '~'); i >= 0 &&
 				(part[:i] == "damage" || part[:i] == "minecraft:damage") {
 				inner := strings.TrimSuffix(strings.TrimPrefix(part[i+1:], "{"), "}")
@@ -773,6 +783,11 @@ func itemPredicateMatch(p itemPredicate, st ItemStack) bool {
 	}
 	if p.hasDmg && st.Damage != p.damage {
 		return false
+	}
+	for _, test := range p.customData {
+		if !test.matches(st.CustomData) {
+			return false
+		}
 	}
 	if p.hasDmgB && (st.Damage < p.dmgLo || st.Damage > p.dmgHi) {
 		return false

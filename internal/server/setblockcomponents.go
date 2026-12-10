@@ -16,6 +16,21 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
+		if strings.TrimPrefix(key, "minecraft:") == "custom_data" {
+			var compound map[string]any
+			switch tag := components[key].(type) {
+			case map[string]any:
+				compound = tag
+			case string:
+				compound, _ = itemCustomDataValue(&snbtTag{kind: snbtString, str: tag}, false)
+			}
+			if compound != nil {
+				if data, err := newItemCustomData(compound); err == nil {
+					base.CustomData = data
+				}
+			}
+			continue
+		}
 		part := key
 		if !strings.HasPrefix(key, "!") {
 			part += "=" + componentSNBT(components[key])
@@ -32,6 +47,7 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 		return base
 	}
 	patch.ID, patch.Count = base.ID, base.Count
+	patch.CustomData = base.CustomData
 	patch.normalizeSwingAnimation()
 	return patch
 }
