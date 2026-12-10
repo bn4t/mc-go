@@ -299,7 +299,10 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 		!sessInFluidCell(sess, d, x, y, z, "water", "lava", "bubble_column")
 }
 
-func (s *Server) playerTravelGravity(sess *Session) float64 {
+func (s *Server) playerTravelGravity(sess *Session, body *Entity) float64 {
+	if body.NoGravity {
+		return 0
+	}
 	const name = "gravity"
 	if e, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
 		return sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name]))
@@ -315,13 +318,24 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
 	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
+	checkWeb := !e.Grounded && sess.impulseImpact != nil && sess.impulseGraceTicks == 0
+	var motion [3]float64
+	var tracked bool
+	if ordinary && (pendingDescent || checkWeb) {
+		motion, tracked = s.entities.playerTravelMotion(e.ID)
+	}
+	var clipped float64
+	if tracked && motion[1] < 0 {
+		clipped = s.clipPlayerDescent(sess, x, y, z, motion[1])
+		if checkWeb && clipped < 0 {
+			s.clearWebImpulse(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
+		}
+	}
 	if pendingDescent {
-		motion, tracked := s.entities.playerTravelMotion(e.ID)
 		if !ordinary || !tracked {
 			sess.supportMotionPending = supportMotionNone
 		} else if motion[1] < 0 {
-			clipped := s.clipPlayerDescent(sess, x, y, z, motion[1])
-			if clipped != motion[1] && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess)) {
+			if clipped != motion[1] && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
 				s.setPlayerTravelGroundedOwned(sess, true)
 				// At the support face the standing velocity stays constant. A
 				// collision across a gap recurs because the pose did not move.
@@ -333,7 +347,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 		}
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess)) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, s.playerTravelGravity(sess, e)) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
@@ -341,7 +355,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	if !e.Grounded || pendingDescent {
 		var gravity float64
 		if ordinary {
-			gravity = s.playerTravelGravity(sess)
+			gravity = s.playerTravelGravity(sess, e)
 		}
 		wasGrounded := e.Grounded
 		s.entities.advancePlayerAirborneMotion(e.ID, gravity, ordinary)

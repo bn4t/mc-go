@@ -53,6 +53,7 @@ type playerPersist struct {
 	UUID           [16]byte `json:"uuid,omitempty"`
 	Yaw, Pitch     float32  `json:",omitempty"`
 	OnGround       bool     `json:"on_ground,omitempty"`
+	NoGravity      bool     `json:"no_gravity,omitempty"`
 	FallFlying     bool     `json:"fall_flying,omitempty"`
 	Flying         bool     `json:"flying,omitempty"`
 	Absorb         float32  `json:"absorb,omitempty"`
@@ -221,6 +222,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 		p.Motion = playerMotionForSave(sess, sess.server.entities)
 		if entity, ok := sess.server.entities.GetPtr(sess.entityID.Load()); ok {
 			p.TicksFrozen = entity.TicksFrozen
+			p.NoGravity = entity.NoGravity
 		}
 		p.RootVehicle = sess.server.snapshotPlayerNativeBoat(sess)
 	}
@@ -489,11 +491,11 @@ func (p playerPersist) hasSavedPosition() bool {
 // session, if any. Entries keyed by player name come from the JSON
 // store; entries a vanilla-format world loaded come keyed by uuid.
 // The results report whether it restored a usable position and the frozen
-// tick count for the joining entity.
-func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFrozen int32) {
+// tick count and gravity flag for the joining entity.
+func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFrozen int32, noGravity bool) {
 	p, ok := s.savedPlayerForSession(sess)
 	if !ok {
-		return false, 0
+		return false, 0, false
 	}
 	sess.invMu.Lock()
 	sess.inv = p.Inv
@@ -600,7 +602,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 		if pos := p.SleepingPos; len(pos) == 3 {
 			s.setBedOccupied(d, world.Pos{X: int(pos[0]), Y: int(pos[1]), Z: int(pos[2])}, false)
 		}
-		return true, p.TicksFrozen
+		return true, p.TicksFrozen, p.NoGravity
 	}
-	return false, p.TicksFrozen
+	return false, p.TicksFrozen, p.NoGravity
 }

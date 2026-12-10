@@ -1287,6 +1287,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		body.SentMotionX, body.SentMotionY, body.SentMotionZ = 0, 0, 0
 		body.HurtMarked = false
 		body.AirSupply = defaultAirSupply
+		body.setNoGravity(false)
 	}
 	sess.supportMotionPending = supportMotionNone
 	s.removePlayerMenus(sess)

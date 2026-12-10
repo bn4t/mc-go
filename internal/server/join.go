@@ -518,6 +518,7 @@ func (s *Server) sendJoinPlayerMetadata(sess *Session, player *Entity) error {
 	if sess.airSupply != defaultAirSupply {
 		appendPlayerAirSupplyMeta(&b, sess.airSupply)
 	}
+	entityNoGravityPack(&b, player)
 	if player.TicksFrozen > 0 {
 		appendPlayerFrozenTicksMeta(&b, player.TicksFrozen)
 		player.metaSent.frozen = player.TicksFrozen

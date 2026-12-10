@@ -138,6 +138,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if p.PrevGameMode >= 0 {
 		m["previousPlayerGameType"] = p.PrevGameMode
 	}
+	if p.NoGravity {
+		m["NoGravity"] = int8(1)
+	}
 	if p.TicksFrozen > 0 {
 		m["TicksFrozen"] = p.TicksFrozen
 	}
@@ -367,6 +370,8 @@ func playerFromDat(root map[string]any) playerPersist {
 	p.SeenCredits = seenCredits != 0
 	fallFlying, _ := numericNBTElement[byte](root["FallFlying"])
 	p.FallFlying = fallFlying != 0
+	noGravity, _ := numericNBTElement[byte](root["NoGravity"])
+	p.NoGravity = noGravity != 0
 	p.OnGround = nbtTruth(root["OnGround"])
 	if motion, ok := nbtVec3(root["Motion"]); ok && !badFloat(motion[0]) && !badFloat(motion[1]) && !badFloat(motion[2]) {
 		p.Motion = motion

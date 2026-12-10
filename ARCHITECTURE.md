@@ -1876,8 +1876,12 @@ the impact and timer. A light landing retains the impact while grace is
 nonzero. Grounded movement clears an expired impact.
 Cobweb contact also clears a zero-grace impact during admitted player ticks
 and accepted movement. A signed negative or positive grace value preserves
-the impact. Extra cells visited by vanilla's movement scan near the body
-remain a separate contact-geometry gap.
+the impact. Ordinary airborne travel checks the tracked descent through the
+web, clipped at solid shapes, before advancing vertical motion. The accepted
+client position remains the player pose. Native and compact player saves
+restore `NoGravity` on the joining body. The live save view and opening
+metadata expose its enabled value, which suppresses travel gravity. Death
+respawn resets the flag with the new body.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

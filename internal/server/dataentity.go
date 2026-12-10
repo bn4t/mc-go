@@ -2345,8 +2345,13 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	// the session's fluid work reads it back through entityID.
 	if ents != nil {
 		if eid := sess.entityID.Load(); eid != 0 {
-			if e, ok := ents.Get(eid); ok && e.TicksFrozen > 0 {
-				m["TicksFrozen"] = e.TicksFrozen
+			if e, ok := ents.Get(eid); ok {
+				if e.TicksFrozen > 0 {
+					m["TicksFrozen"] = e.TicksFrozen
+				}
+				if e.NoGravity {
+					m["NoGravity"] = int8(1)
+				}
 			}
 		}
 	}

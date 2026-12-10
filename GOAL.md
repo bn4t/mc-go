@@ -33142,3 +33142,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Check the current player box and its travel through cobweb cells. Clear the impact when contact occurs with zero grace. The travel scan uses a bounded block walk and still checks the movement endpoint. Vanilla also visited a web below the measured body sweep in one horizontal fixture, which remains an open contact-geometry case.
 - **Pinned** `TestColdPlayerWebImpulseNativeSaveParity` seeds the native player data, verifies block and airborne position receipts, checks live grace and saved impact, and cold-loads the mc-go files in vanilla.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — preserve cold player gravity state and check cobweb contact during descent (2026-12-10)
+
+- **Measured** A falling vanilla player moved horizontally over a web and cleared its zero-grace impact at an unchanged reported height. Repeating with saved `NoGravity:1b` kept Motion at zero and preserved the impact. A negative double enables the flag and a string value leaves it unset. Vanilla publishes an enabled flag in the owner's opening entity metadata, writes a byte in the native save, and clears it on death respawn.
+- **Implemented** Restore and write the player body's gravity flag through the native and compact save paths. Publish it through the live NBT view and opening metadata. Use the tracked, collision-clipped vertical travel when testing zero-grace web contact during the airborne frame. Cobweb changes to the player's velocity are outside this slice.
+- **Pinned** Extended `TestColdPlayerWebImpulseNativeSaveParity` with the below-body web, numeric and text NBT controls, the opening gravity entry, measured downward motion before the move, the accepted airborne pose, saved byte and vanilla readback, and the new body's default after respawn.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -115,9 +115,10 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	reentry := sess.reconfiguration.Load()
 	var restoredPosition bool
 	var ticksFrozen int32
+	var noGravity bool
 	if reentry == nil {
 		sess.initSurvival()
-		restoredPosition, ticksFrozen = s.applySavedPlayer(sess)
+		restoredPosition, ticksFrozen, noGravity = s.applySavedPlayer(sess)
 		if !restoredPosition {
 			d, yaw, pitch := s.worldSpawnLevel()
 			x, y, z := s.playerSpawn(d)
@@ -127,6 +128,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	} else {
 		s.restoreReconfiguredPlayer(sess, reentry)
 		ticksFrozen = reentry.saved.TicksFrozen
+		noGravity = reentry.saved.NoGravity
 	}
 	if s.forceGameMode {
 		sess.modeMu.Lock()
@@ -146,6 +148,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		X:          x, Y: y, Z: z,
 		Yaw: yaw, Pitch: pitch, HeadYaw: yaw,
 		TicksFrozen: ticksFrozen,
+		NoGravity:   noGravity,
 	})
 	player.AirSupply = int16(sess.airSupply)
 	sess.setEntityID(player.ID)
