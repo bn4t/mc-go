@@ -2366,7 +2366,10 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		m["LastDeathLocation"] = loc
 	}
 	if sess.netherEntry != nil {
-		m["entered_nether_pos"] = playerNetherEntryNBT(*sess.netherEntry)
+		m["entered_nether_pos"] = playerVec3NBT(*sess.netherEntry)
+	}
+	if sess.impulseImpact != nil {
+		m["current_explosion_impact_pos"] = playerVec3NBT(*sess.impulseImpact)
 	}
 	m["FallFlying"] = nbtBool(sess.fallFlying)
 	m["Score"] = sess.personalScore

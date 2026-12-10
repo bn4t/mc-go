@@ -157,7 +157,10 @@ func playerDatCompound(p playerPersist) map[string]any {
 		m["LastDeathLocation"] = loc
 	}
 	if p.NetherEntry != nil {
-		m["entered_nether_pos"] = playerNetherEntryNBT(*p.NetherEntry)
+		m["entered_nether_pos"] = playerVec3NBT(*p.NetherEntry)
+	}
+	if p.ImpulseImpact != nil {
+		m["current_explosion_impact_pos"] = playerVec3NBT(*p.ImpulseImpact)
 	}
 	if len(p.SleepingPos) == 3 {
 		m["sleeping_pos"] = p.SleepingPos
@@ -241,8 +244,21 @@ func playerDatCompound(p playerPersist) map[string]any {
 	return m
 }
 
-func playerNetherEntryNBT(pos [3]float64) nbt.List {
+func playerVec3NBT(pos [3]float64) nbt.List {
 	return nbt.List{Elem: nbt.TagDouble, Items: []any{pos[0], pos[1], pos[2]}}
+}
+
+func playerImpulseImpactFromNBT(value any) *[3]float64 {
+	var pos [3]float64
+	for i := range pos {
+		item, _ := nbtGet(value, []nbtPathStep{{isIndex: true, index: i}})
+		coordinate, ok := nbtDouble(item)
+		if !ok || badFloat(coordinate) {
+			return nil
+		}
+		pos[i] = coordinate
+	}
+	return &pos
 }
 
 // playerAbilitiesNBT encodes the abilities shared by the player file and /data.
@@ -346,6 +362,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	particles, _ := numericNBTElement[byte](root["spawn_extra_particles_on_fall"])
 	p.ExtraFallParticles = particles != 0
 	p.ImpulseGraceTicks, _ = numericNBTElement[int32](root["current_impulse_context_reset_grace_time"])
+	p.ImpulseImpact = playerImpulseImpactFromNBT(root["current_explosion_impact_pos"])
 	seenCredits, _ := numericNBTElement[byte](root["seenCredits"])
 	p.SeenCredits = seenCredits != 0
 	fallFlying, _ := numericNBTElement[byte](root["FallFlying"])

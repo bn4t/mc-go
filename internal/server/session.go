@@ -228,6 +228,7 @@ type Session struct {
 	fallDistance         float64
 	extraFallParticles   bool
 	impulseGraceTicks    int32
+	impulseImpact        *[3]float64
 	// fallStartY is where the current drop began — vanilla's
 	// fall_from_height start_position reads this point.
 	fallStartY float64

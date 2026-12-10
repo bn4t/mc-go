@@ -1307,6 +1307,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.fallDistance = 0
 	sess.extraFallParticles = false
 	sess.impulseGraceTicks = 0
+	sess.impulseImpact = nil
 	sess.portalCooldownTicks = 0
 	hadScore := sess.personalScore != 0
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
@@ -1526,11 +1527,20 @@ func (s *Server) applyFallDamage(sess *Session) {
 		return
 	}
 	sess.awardFallDistance(distance)
+	if distance > 0 && sess.impulseImpact != nil {
+		distance = min(distance, sess.impulseImpact[1]-y)
+		if distance <= 0 {
+			sess.impulseGraceTicks = 0
+			sess.impulseImpact = nil
+			return
+		}
+	}
 	dmg := sess.playerFallDamageScaled(distance, multiplier)
 	if dmg == 0 {
 		return
 	}
 	sess.impulseGraceTicks = 0
+	sess.impulseImpact = nil
 	snd := int32(1318)
 	if dmg > 4 {
 		snd = 1308

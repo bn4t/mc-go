@@ -517,6 +517,9 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 			}
 		}
 		s.applyFallDamage(sess)
+		if sess.impulseGraceTicks == 0 {
+			sess.impulseImpact = nil
+		}
 	} else if y > oy {
 		sess.fallDistance = 0
 		sess.fallStart = false

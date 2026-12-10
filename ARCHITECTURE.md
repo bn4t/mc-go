@@ -1867,6 +1867,11 @@ Cold player files also restore the signed integer
 frames and a damaging landing clears it. A flagged landing emits block
 particles using the fall distance accrued before the landing packet, then
 clears the flag. Live player NBT and persistent saves use these values.
+The optional native `current_explosion_impact_pos` is written as a list of
+three doubles. Its saved Y limits landing damage after the full distance has
+been recorded for statistics. A damaging or fully cushioned landing clears
+the impact and timer. A light landing retains the impact while grace is
+nonzero. Grounded movement clears an expired impact.
 The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the

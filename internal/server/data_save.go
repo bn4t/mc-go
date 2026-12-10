@@ -206,6 +206,10 @@ func (clone *dataSaveCloner) player(p playerPersist) playerPersist {
 		fire := *p.Fire
 		p.Fire = &fire
 	}
+	if p.ImpulseImpact != nil {
+		impact := *p.ImpulseImpact
+		p.ImpulseImpact = &impact
+	}
 	p.Effects = cloneSavedPlayerEffects(p.Effects)
 	p.Attributes = clonePlayerSavedAttributes(p.Attributes)
 	for i, item := range p.Inv {
