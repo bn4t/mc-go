@@ -33135,3 +33135,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Use the level raycast with collision shapes and no fluid hits. Place the burst at the reported contact plus the face offset. Bound the direct mob scan by the wall when both can be hit during the same tick. In-flight contact with players, projectile deflection and world borders have additional open cases.
 - **Pinned** `TestWindChargeBlockContactParity` checks one world tick, the exact burst center and the charge's retirement or surviving position. The pig controls also check live health and distinguish the earlier, tied and later mob contacts from the wall contact.
 - The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — clear a saved zero-grace impulse context on cobweb contact (2026-12-10)
+
+- **Measured** Java 26.2 clears the saved impact on airborne cobweb contact at zero grace, including head-level contact, a move through the web, spectator movement and a web placed around a stationary body. Clear air and cobweb contact at positive or negative grace preserve the saved impact. The previous mc-go build kept it in each zero-grace cobweb case.
+- **Implemented** Check the current player box and its travel through cobweb cells. Clear the impact when contact occurs with zero grace. The travel scan uses a bounded block walk and still checks the movement endpoint. Vanilla also visited a web below the measured body sweep in one horizontal fixture, which remains an open contact-geometry case.
+- **Pinned** `TestColdPlayerWebImpulseNativeSaveParity` seeds the native player data, verifies block and airborne position receipts, checks live grace and saved impact, and cold-loads the mc-go files in vanilla.
+- The source was official Java 26.2 with Temurin 25.0.5 and Go 1.27.3. The official server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

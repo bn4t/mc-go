@@ -1783,6 +1783,8 @@ func (s *Server) playerFluidTickStep() {
 		// still in lava still burns (measured: ~4 hits per 30 ticks).
 		// The invulnerability window paces the hits; each accepted move
 		// packet scans once more on its own.
+		at := [3]float64{x, y, z}
+		s.clearWebImpulse(sess, at, at)
 		s.playerInsideBlocks(sess)
 		// applyEffectsFromBlocks' stepOn arm: the support block's
 		// stepOn runs every grounded tick on the getOnPosLegacy cell

@@ -229,6 +229,20 @@ func clipLevel(d *dimension, from, to [3]float64, shape func(world.Block, world.
 	if from == to {
 		return miss()
 	}
+	var hit blockHit
+	if walkBlockSegment(from, to, func(p world.Pos, _ float64) bool {
+		var ok bool
+		hit, ok = at(p)
+		return ok
+	}) {
+		return hit
+	}
+	return miss()
+}
+
+// walkBlockSegment visits cells in flight order until a visitor stops it.
+// Each fraction marks the cell entry along the segment.
+func walkBlockSegment(from, to [3]float64, visit func(world.Pos, float64) bool) bool {
 	lerp := func(t, a, b float64) float64 { return a + t*(b-a) }
 	var e, o [3]float64
 	for i := 0; i < 3; i++ {
@@ -236,8 +250,8 @@ func clipLevel(d *dimension, from, to [3]float64, shape func(world.Block, world.
 		o[i] = lerp(-1.0e-7, from[i], to[i])
 	}
 	c := [3]int{int(math.Floor(o[0])), int(math.Floor(o[1])), int(math.Floor(o[2]))}
-	if h, ok := at(world.Pos{X: c[0], Y: c[1], Z: c[2]}); ok {
-		return h
+	if visit(world.Pos{X: c[0], Y: c[1], Z: c[2]}, 0) {
+		return true
 	}
 	var step [3]int
 	var tDelta, tMax [3]float64
@@ -271,12 +285,13 @@ func clipLevel(d *dimension, from, to [3]float64, shape func(world.Block, world.
 			a = 1
 		}
 		c[a] += step[a]
+		fraction := tMax[a]
 		tMax[a] += tDelta[a]
-		if h, ok := at(world.Pos{X: c[0], Y: c[1], Z: c[2]}); ok {
-			return h
+		if visit(world.Pos{X: c[0], Y: c[1], Z: c[2]}, fraction) {
+			return true
 		}
 	}
-	return miss()
+	return false
 }
 
 func dist2(a, b [3]float64) float64 {

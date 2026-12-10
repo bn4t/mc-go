@@ -1,0 +1,84 @@
+package server
+
+import (
+	"math"
+	"strings"
+
+	"mc-go/internal/world"
+)
+
+// clearWebImpulse handles the impulse reset from contact with a cobweb.
+// Block effects still visit the endpoint after the travel scan's step budget.
+func (s *Server) clearWebImpulse(sess *Session, from, to [3]float64) {
+	if sess.impulseImpact == nil || sess.impulseGraceTicks != 0 || sess.dead || !sess.spawned.Load() {
+		return
+	}
+	w := sess.world()
+	half, height := s.playerCollisionDims(&sess.playerRecord)
+	const inset = float64(float32(1e-5))
+	lower := [3]float64{-half + inset, inset, -half + inset}
+	upper := [3]float64{half - inset, height - inset, half - inset}
+	if playerWebBetween(w, to, to, lower, upper) {
+		sess.impulseImpact = nil
+		return
+	}
+	if from == to {
+		return
+	}
+
+	// Every new occupied cell has to be crossed by a leading face of
+	// the box. Trace the leading corner to bound the travel scan.
+	var leadingStart, leadingEnd [3]float64
+	for axis := range from {
+		offset := upper[axis]
+		if to[axis] < from[axis] {
+			offset = lower[axis]
+		}
+		leadingStart[axis] = from[axis] + offset
+		leadingEnd[axis] = to[axis] + offset
+	}
+	const maxTravelSteps = 16
+	steps := 0
+	end := to
+	walkBlockSegment(leadingStart, leadingEnd, func(_ world.Pos, fraction float64) bool {
+		if steps < maxTravelSteps {
+			steps++
+			return false
+		}
+		for axis := range from {
+			end[axis] = from[axis] + (to[axis]-from[axis])*fraction
+		}
+		return true
+	})
+	if playerWebBetween(w, from, end, lower, upper) {
+		sess.impulseImpact = nil
+	}
+}
+
+func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {
+	var minCell, maxCell [3]int
+	for axis := range from {
+		minCell[axis] = int(math.Floor(math.Min(from[axis], to[axis]) + lower[axis]))
+		maxCell[axis] = int(math.Floor(math.Max(from[axis], to[axis]) + upper[axis]))
+	}
+	dx, dy, dz := to[0]-from[0], to[1]-from[1], to[2]-from[2]
+	for x := minCell[0]; x <= maxCell[0]; x++ {
+		for y := minCell[1]; y <= maxCell[1]; y++ {
+			for z := minCell[2]; z <= maxCell[2]; z++ {
+				name, _ := world.StateOwner(w.GetBlock(world.Pos{X: x, Y: y, Z: z}))
+				if strings.TrimPrefix(name, "minecraft:") != "cobweb" {
+					continue
+				}
+				// Expanding the cell by the player's box lets a ray test
+				// the moving body without picking up diagonal near misses.
+				t := rayAABB(from[0], from[1], from[2], dx, dy, dz,
+					float64(x)-upper[0], float64(y)-upper[1], float64(z)-upper[2],
+					float64(x+1)-lower[0], float64(y+1)-lower[1], float64(z+1)-lower[2])
+				if t >= 0 && t <= 1 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

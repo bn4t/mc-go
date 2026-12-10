@@ -409,6 +409,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// every accepted move packet — a same-position resend still scans
 	// the occupied cells (measured: a teleport echo into lava lands
 	// the ignite and the four-damage hit).
+	s.clearWebImpulse(sess, [3]float64{ox, oy, oz}, [3]float64{x, y, z})
 	s.playerInsideBlocks(sess)
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.

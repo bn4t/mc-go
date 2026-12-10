@@ -1874,6 +1874,10 @@ three doubles. Its saved Y limits landing damage after the full distance has
 been recorded for statistics. A damaging or fully cushioned landing clears
 the impact and timer. A light landing retains the impact while grace is
 nonzero. Grounded movement clears an expired impact.
+Cobweb contact also clears a zero-grace impact during admitted player ticks
+and accepted movement. A signed negative or positive grace value preserves
+the impact. Extra cells visited by vanilla's movement scan near the body
+remain a separate contact-geometry gap.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators
