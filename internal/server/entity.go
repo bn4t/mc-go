@@ -1381,7 +1381,7 @@ func (m *Manager) addMobMotion(id int32, impulse [3]float64) ([3]float64, bool) 
 type playerTravelMotion struct {
 	entityID      int32
 	before, after [3]float64
-	webSlowdown   float64
+	stuckSlowdown float64
 }
 
 // updatePlayerTakeoffMotion retains motion across scoped movement. Leaving

@@ -1916,6 +1916,13 @@ block or an open trapdoor directly above a ladder facing the same way.
 Active ability flight clears fall distance on the living player frame
 while the player is unmounted. Dry descent can accrue distance again
 when the ability is disabled.
+Sweet berry bushes also reset the banked fall along the feet ray and
+clear the remaining distance and expired impact point on body contact.
+They use the shared stuck slowdown for tracked descent at every age.
+A mature bush deals one point of contact damage when either known
+horizontal movement component reaches the thorn threshold. The effect
+can repeat during occupied player frames until client tick-end packets
+clear the known movement.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

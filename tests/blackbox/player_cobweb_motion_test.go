@@ -19,21 +19,30 @@ import (
 )
 
 func TestPlayerCobwebMotionParity(t *testing.T) {
-	const loader = "WebTravelWatch"
+	testPlayerStuckMotionParity(t, "Web", "cobweb", float64(float32(.05)))
+}
+
+func TestPlayerBerryBushMotionParity(t *testing.T) {
+	testPlayerStuckMotionParity(t, "Berry", "sweet_berry_bush[age=0]", .75)
+}
+
+func testPlayerStuckMotionParity(t *testing.T, prefix, block string, slowdown float64) {
+	t.Helper()
+	loader := prefix + "TravelWatch"
 	const startX, y = 10.5, -57.5
 	const gravity, drag = .08, float64(float32(.98))
 	const resetY = -gravity * drag
 	type lane struct {
 		name    string
 		z, endX float64
-		webX    int
-		webY    int
+		blockX  int
+		blockY  int
 	}
 	lanes := []lane{
-		{"WebTravelAir", 8.5, 13.5, 0, 0},
-		{"WebTravelFeet", 10.5, 13.5, 13, -58},
-		{"WebTravelBelow", 12.5, 13.5, 13, -59},
-		{"WebTravelCross", 14.5, 14.5, 12, -58},
+		{prefix + "TravelAir", 8.5, 13.5, 0, 0},
+		{prefix + "TravelFeet", 10.5, 13.5, 13, -58},
+		{prefix + "TravelBelow", 12.5, 13.5, 13, -59},
+		{prefix + "TravelCross", 14.5, 14.5, 12, -58},
 	}
 	jar := blackboxJar(t)
 	names := []string{loader}
@@ -79,10 +88,10 @@ func TestPlayerCobwebMotionParity(t *testing.T) {
 			movingBorderReply(t, d.command("scoreboard objectives setdisplay sidebar "+coldMotionObjective), "commands.scoreboard.objectives.display.set")
 			for _, row := range lanes {
 				t.Run(row.name, func(t *testing.T) {
-					if row.webX != 0 {
-						pos := fmt.Sprintf("%d %d %d", row.webX, row.webY, int(row.z))
-						movingBorderReply(t, d.command("setblock "+pos+" minecraft:cobweb"), "commands.setblock.success")
-						movingBorderReply(t, d.command("execute if block "+pos+" minecraft:cobweb"), "commands.execute.conditional.pass")
+					if row.blockX != 0 {
+						cell := fmt.Sprintf("%d %d %d minecraft:%s", row.blockX, row.blockY, int(row.z), block)
+						movingBorderReply(t, d.command("setblock "+cell), "commands.setblock.success")
+						movingBorderReply(t, d.command("execute if block "+cell), "commands.execute.conditional.pass")
 					}
 					actor := compactSaveOpen(t, ctx, addr, 776, row.name)
 					defer actor.Close()
@@ -93,7 +102,7 @@ func TestPlayerCobwebMotionParity(t *testing.T) {
 					var transaction int32
 					sample := func() (frame int32, pose [3]float64, vy float64) {
 						transaction++
-						return queryWebTravelMotion(t, ctx, actor, &clock, transaction)
+						return queryStuckTravelMotion(t, ctx, actor, &clock, transaction)
 					}
 					beforeFrame, beforePos, beforeY := sample()
 					for beforeY > -.6 && beforeFrame < 20 {
@@ -117,19 +126,35 @@ func TestPlayerCobwebMotionParity(t *testing.T) {
 						t.Fatalf("movement not accepted by frame %d: pose %v, want %v", frame, pose, end)
 					}
 					anchor, want, stuck := beforeFrame, beforeY, false
-					if row.webX != 0 {
+					below := row.blockY == -59
+					atFeet := row.blockY == -58 && row.blockX == int(row.endX)
+					if row.blockX != 0 {
 						for velocity != resetY && frame < beforeFrame+5 {
 							waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
 							frame, pose, velocity = sample()
 						}
 						if velocity != resetY || pose != end {
-							t.Fatalf("web did not reset motion after frame %d: frame %d, pose %v, motion %g", beforeFrame, frame, pose, velocity)
+							t.Fatalf("%s did not reset motion after frame %d: frame %d, pose %v, motion %g", block, beforeFrame, frame, pose, velocity)
 						}
-						anchor, want, stuck = frame, resetY, row.webY == -58 && row.webX == int(row.endX)
+						anchor, want, stuck = frame, resetY, atFeet
+					}
+					if below {
+						// The first reset can carry enough residual displacement
+						// for one more contact. Start from the frame where gravity
+						// has advanced the reset velocity without another contact.
+						const afterReset = (resetY - gravity) * drag
+						for velocity != afterReset && frame < beforeFrame+20 {
+							waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+							frame, pose, velocity = sample()
+						}
+						if velocity != afterReset || pose != end {
+							t.Fatalf("%s never left contact below the pose: frame %d, pose %v, motion %g", block, frame, pose, velocity)
+						}
+						anchor, want = frame, afterReset
 					}
 					frame, sampledThrough := anchor, anchor
 					frames := int32(7)
-					if row.webY == -59 {
+					if below {
 						frames = 12
 					}
 					for frame < anchor+frames {
@@ -140,9 +165,9 @@ func TestPlayerCobwebMotionParity(t *testing.T) {
 							displacement := beforeTravel
 							if stuck {
 								beforeTravel = 0
-								displacement *= float64(float32(.05))
+								displacement *= slowdown
 							}
-							stuck = row.webY == -58 && row.webX == int(row.endX) || row.webY == -59 && displacement < -.50001
+							stuck = atFeet || below && displacement < -.50001
 							want = (beforeTravel - gravity) * drag
 						}
 						if pose != end || math.Float64bits(velocity) != math.Float64bits(want) {
@@ -157,7 +182,7 @@ func TestPlayerCobwebMotionParity(t *testing.T) {
 	}
 }
 
-func queryWebTravelMotion(t *testing.T, ctx context.Context, client *conformance.PlayClient, clock *coldMotionClock, tx int32) (int32, [3]float64, float64) {
+func queryStuckTravelMotion(t *testing.T, ctx context.Context, client *conformance.PlayClient, clock *coldMotionClock, tx int32) (int32, [3]float64, float64) {
 	t.Helper()
 	var query protocol.Buffer
 	query.VarInt(tx)
@@ -170,7 +195,7 @@ func queryWebTravelMotion(t *testing.T, ctx context.Context, client *conformance
 		return p.ID == server.IDPlayTagQueryCB
 	})
 	if err != nil {
-		t.Fatalf("waiting for web motion query %d: %v", tx, err)
+		t.Fatalf("waiting for motion query %d: %v", tx, err)
 	}
 	r := bytes.NewReader(p.Data)
 	id, a := protocol.ReadVarInt(r)

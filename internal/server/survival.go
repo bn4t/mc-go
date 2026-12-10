@@ -1799,7 +1799,7 @@ func (s *Server) playerFluidTickStep() {
 		// still in lava still burns (measured: ~4 hits per 30 ticks).
 		// The invulnerability window paces the hits; each accepted move
 		// packet scans once more on its own.
-		s.recordStationaryPlayerWebContact(sess, [3]float64{x, y, z})
+		s.recordStationaryPlayerStuckContact(sess, [3]float64{x, y, z})
 		s.playerInsideBlocks(sess)
 		// applyEffectsFromBlocks' stepOn arm: the support block's
 		// stepOn runs every grounded tick on the getOnPosLegacy cell
@@ -1923,7 +1923,7 @@ func (s *Server) playerInsideBlocksAlong(sess *Session, from, to [3]float64) {
 	x, y, z := to[0], to[1], to[2]
 	beforeFire := sess.fireTicks
 	s.playerPowderInside(sess, d, x, y, z)
-	lava := s.playerMovementCrossesCells(sess, from, to, lavaContactHeight)
+	lava := s.visitPlayerMovementCells(sess, from, to, lavaContactHeight, func(world.Block) bool { return true })
 	wet, burn := false, float32(0)
 	for bx := int(math.Floor(x - 0.3)); bx <= int(math.Floor(x+0.3)); bx++ {
 		for by := int(math.Floor(y)); by <= int(math.Floor(y+1.8)); by++ {

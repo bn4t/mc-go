@@ -413,7 +413,8 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// the occupied cells (measured: a teleport echo into lava lands
 	// the ignite and the four-damage hit).
 	start, end := [3]float64{ox, oy, oz}, [3]float64{x, y, z}
-	touchedWeb, tracked := s.playerMoveWebContact(sess, start, end)
+	movement := [3]float64{x - ox, y - oy, z - oz}
+	stuck, tracked := s.playerMoveStuckContact(sess, start, end, movement)
 	if sess.fallDistance != 0 && playerFallResetRayHits(sess.dimension(), start, end) {
 		s.resetPlayerFallDistance(sess, oy)
 	}
@@ -428,7 +429,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		sess.lastPlayerAction = at
 		s.frostWalkerStep(sess, x, y, z, onGround)
 	}
-	sess.setKnownMovement([3]float64{x - ox, y - oy, z - oz})
+	sess.setKnownMovement(movement)
 	s.awardMoveStats(sess, ox, oy, oz, x, y, z, onGround)
 	// Vanilla's entity tick runs physics between move packets: a
 	// resting entity settles onto its support and the onGround flag
@@ -511,9 +512,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		sess.fallDistance = 0
 		sess.fallStart = false
 	}
-	if touchedWeb {
-		s.recordPlayerWebContact(sess, y, tracked)
-	}
+	s.recordPlayerStuckContact(sess, stuck, y, tracked, movement)
 }
 
 // awardMoveStats buckets the travelled distance into the *_one_cm

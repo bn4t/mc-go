@@ -341,8 +341,8 @@ func (s *Server) resetPlayerFallDistance(sess *Session, y float64) {
 	sess.fallDistance = 0
 }
 
-// The fall reset ray treats cobwebs and climbable blocks as whole cells,
-// even when their collision shapes occupy only a thin face.
+// The fall reset ray treats cobwebs, berry bushes and climbable blocks as
+// whole cells, even when their collision shapes occupy only a thin face.
 func playerFallResetRayHits(d *dimension, from, to [3]float64) bool {
 	lengthSquared := dist2(from, to)
 	if d == nil || lengthSquared < 1 {
@@ -356,7 +356,7 @@ func playerFallResetRayHits(d *dimension, from, to [3]float64) bool {
 	}
 	shape := func(block world.Block, _ world.Pos) []cellBox {
 		name, _ := world.StateOwner(block)
-		if name != "cobweb" && !blockInTag("climbable", name) {
+		if name != "cobweb" && name != "sweet_berry_bush" && !blockInTag("climbable", name) {
 			return nil
 		}
 		return []cellBox{{0, 0, 0, 1, 1, 1}}
@@ -409,17 +409,16 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	var clipped float64
 	descent := motion[1]
 	if tracked {
-		if multiplier := sess.travelMotion.webSlowdown; multiplier != 0 {
+		if multiplier := sess.travelMotion.stuckSlowdown; multiplier != 0 {
 			s.entities.resetPlayerTravelVelocity(e.ID)
-			sess.travelMotion.webSlowdown = 0
+			sess.travelMotion.stuckSlowdown = 0
 			descent *= multiplier
 		}
 		if descent < 0 {
 			clipped = s.clipPlayerDescent(sess, x, y, z, descent)
 		}
-		if s.playerTouchesWeb(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z}) {
-			s.recordPlayerWebContact(sess, y, true)
-		}
+		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
+		s.recordPlayerStuckContact(sess, contact, y, true, sess.lastDelta)
 	}
 	if pendingDescent {
 		if !ordinary || !tracked {
