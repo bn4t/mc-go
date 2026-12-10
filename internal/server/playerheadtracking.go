@@ -51,7 +51,7 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		e.SyncCount++
 		return
 	}
-	if s.playerCurrentContact(sess) {
+	if e.playerBodyTracker() != nil && s.playerCurrentContact(sess) {
 		s.mobSyncFlush(e)
 		return
 	}

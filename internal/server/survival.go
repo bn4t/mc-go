@@ -1676,10 +1676,11 @@ func (s *Server) playerFluidTickStep() {
 			return true
 		}
 		x, y, z, _, _, onGround := sess.Pos()
-		fluidBox := s.playerFluidBox(sess, x, y, z)
+		bodyBox := s.playerBodyBox(sess, x, y, z)
+		fluidBox := insetPlayerFluidBox(bodyBox)
 		s.refreshPlayerFallWater(sess, d.w, fluidBox, y)
 		sess.inLava = touchesFluidVolume(d.w, fluidBox, fluidLava)
-		s.playerFluidTravelStep(sess, d, fluidBox, x, y, z, onGround)
+		s.playerFluidTravelStep(sess, d, bodyBox, fluidBox, x, y, z, onGround)
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++

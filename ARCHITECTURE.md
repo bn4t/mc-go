@@ -1950,6 +1950,11 @@ Passive lava currents use the same stored travel motion with a
 dimension-specific push. Horizontal drag is one half in lava. Vertical
 drag and liquid gravity depend on submersion depth. The first living
 frame can apply a current without reducing the loaded fall distance.
+Player bubble columns apply impulses after travel drag. Collision-clipped
+movement determines which cells push and whether the player is grounded.
+The column's block volume controls impulse contact while fluid submersion
+chooses water or air drag. A covered cell and an exposed top have
+different limits. The accepted client pose remains the saved position.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

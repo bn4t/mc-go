@@ -1,6 +1,84 @@
 package server
 
-import "mc-go/internal/world"
+import (
+	"math"
+
+	"mc-go/internal/world"
+)
+
+// visitBubbleColumns uses block overlap. A column can apply its effect
+// even when the player's feet are just above the fluid surface.
+func visitBubbleColumns(w *world.World, box cellBox, visit func(world.Pos, world.Block)) bool {
+	const inset = float64(float32(1e-5))
+	minX, maxX := int(math.Floor(box[0]+inset)), int(math.Ceil(box[3]-inset))
+	minY, maxY := int(math.Floor(box[1]+inset)), int(math.Ceil(box[4]-inset))
+	minZ, maxZ := int(math.Floor(box[2]+inset)), int(math.Ceil(box[5]-inset))
+	found := false
+	for z := minZ; z < maxZ; z++ {
+		for y := minY; y < maxY; y++ {
+			for x := minX; x < maxX; x++ {
+				pos := world.Pos{X: x, Y: y, Z: z}
+				block := w.GetBlock(pos)
+				if name, _ := world.StateOwner(block); name != "bubble_column" {
+					continue
+				}
+				if visit == nil {
+					return true
+				}
+				visit(pos, block)
+				found = true
+			}
+		}
+	}
+	return found
+}
+
+// clipPlayerColumnMove predicts the body's block contacts for a travel
+// frame. The accepted client position is still the stored player pose.
+func (s *Server) clipPlayerColumnMove(sess *Session, d *dimension, box cellBox, motion [3]float64) (cellBox, [3]float64) {
+	context := playerPoseContext(sess)
+	shapeAt := func(block world.Block, pos world.Pos) []cellBox {
+		return s.playerWorldContextShapeAt(d, block, pos, context)
+	}
+	order := [3]int{1, 0, 2}
+	if math.Abs(motion[2]) > math.Abs(motion[0]) {
+		order[1], order[2] = 2, 0
+	}
+	for _, axis := range order {
+		if motion[axis] == 0 {
+			continue
+		}
+		motion[axis] = s.clipBlockShapeMove(d, box, axis, motion[axis], shapeAt)
+		box[axis] += motion[axis]
+		box[axis+3] += motion[axis]
+	}
+	return box, motion
+}
+
+func (s *Server) playerBubbleVelocity(sess *Session, d *dimension, box cellBox, y, vy float64) float64 {
+	visitBubbleColumns(d.w, box, func(pos world.Pos, block world.Block) {
+		above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		cover := d.w.GetBlock(above)
+		_, _, coveredByFluid := fluidOf(cover)
+		exposed := !coveredByFluid && len(s.worldCollisionShapeAt(d, cover, above)) == 0
+		drag, _ := world.StateProperty(block, "drag")
+		if exposed {
+			if drag == "true" {
+				vy = math.Max(-0.9, vy-0.03)
+			} else {
+				vy = math.Min(1.8, vy+0.1)
+			}
+			return
+		}
+		if drag == "true" {
+			vy = math.Max(-0.3, vy-0.03)
+		} else {
+			vy = math.Min(0.7, vy+0.06)
+		}
+		s.resetPlayerFallDistance(sess, y)
+	})
+	return vy
+}
 
 // Bubble columns — BubbleColumnBlock and the LiquidBlock hooks that
 // feed it, all measured against 26.2:
