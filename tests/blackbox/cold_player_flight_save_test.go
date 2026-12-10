@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -21,10 +22,11 @@ import (
 func TestColdPlayerFlightNativeSaveParity(t *testing.T) {
 	jar := blackboxJar(t)
 	type flightFixture struct {
-		name            string
-		mode, previous  int32
-		saved, restored int8
-		abilityMask     byte
+		name           string
+		mode, previous int32
+		saved          any
+		restored       int8
+		abilityMask    byte
 	}
 	for _, scenario := range []struct {
 		name   string
@@ -32,16 +34,24 @@ func TestColdPlayerFlightNativeSaveParity(t *testing.T) {
 		cases  []flightFixture
 	}{
 		{"saved-mode", false, []flightFixture{
-			{"SurvivalFlight", server.GameModeSurvival, -1, 1, 0, 0x00},
-			{"AdventureFlight", server.GameModeAdventure, -1, 1, 0, 0x00},
-			{"CreativeGround", server.GameModeCreative, -1, 0, 0, 0x0d},
-			{"CreativeFlight", server.GameModeCreative, server.GameModeSpectator, 1, 1, 0x0f},
-			{"SpectatorGround", server.GameModeSpectator, -1, 0, 1, 0x07},
+			{"SurvivalFlight", server.GameModeSurvival, -1, int8(1), 0, 0x00},
+			{"AdventureFlight", server.GameModeAdventure, -1, int8(1), 0, 0x00},
+			{"CreativeGround", server.GameModeCreative, -1, int8(0), 0, 0x0d},
+			{"CreativeFlight", server.GameModeCreative, server.GameModeSpectator, int8(1), 1, 0x0f},
+			{"FlightShortWide", server.GameModeCreative, -1, int16(256), 1, 0x0f},
+			{"FlightLongWide", server.GameModeCreative, -1, int64(-4294967296), 1, 0x0f},
+			{"FlightFloatHalf", server.GameModeCreative, -1, float32(-.5), 1, 0x0f},
+			{"FlightDoubleTiny", server.GameModeCreative, -1, 1e-300, 1, 0x0f},
+			{"FlightNegZero", server.GameModeCreative, -1, math.Copysign(0, -1), 0, 0x0d},
+			{"FlightNaN", server.GameModeCreative, -1, math.NaN(), 1, 0x0f},
+			{"FlightText", server.GameModeCreative, -1, "true", 0, 0x0d},
+			{"FlightMissing", server.GameModeCreative, -1, nil, 0, 0x0d},
+			{"SpectatorGround", server.GameModeSpectator, -1, int8(0), 1, 0x07},
 		}},
 		{"forced-creative", true, []flightFixture{
-			{"ForceSpecFly", server.GameModeSpectator, -1, 1, 1, 0x0f},
-			{"ForceSpecGround", server.GameModeSpectator, -1, 0, 0, 0x0d},
-			{"ForceSurvFly", server.GameModeSurvival, -1, 1, 1, 0x0f},
+			{"ForceSpecFly", server.GameModeSpectator, -1, int8(1), 1, 0x0f},
+			{"ForceSpecGround", server.GameModeSpectator, -1, int8(0), 0, 0x0d},
+			{"ForceSurvFly", server.GameModeSurvival, -1, int8(1), 1, 0x0f},
 		}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -56,10 +66,12 @@ func TestColdPlayerFlightNativeSaveParity(t *testing.T) {
 					"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{0.5, -60.0, 0.5}},
 					"Health":         float32(20),
 					"playerGameType": fixture.mode,
-					"abilities": map[string]any{
-						"flying": fixture.saved, "flySpeed": float32(.125), "walkSpeed": float32(.3),
-					},
 				}
+				abilities := map[string]any{"flySpeed": float32(.125), "walkSpeed": float32(.3)}
+				if fixture.saved != nil {
+					abilities["flying"] = fixture.saved
+				}
+				tag["abilities"] = abilities
 				if fixture.previous >= 0 {
 					tag["previousPlayerGameType"] = fixture.previous
 				}

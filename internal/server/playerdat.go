@@ -420,7 +420,8 @@ func playerFromDat(root map[string]any) playerPersist {
 		}
 	}
 	if ab, ok := root["abilities"].(map[string]any); ok {
-		p.Flying = nbtTruth(ab["flying"])
+		flying, _ := nbtDouble(ab["flying"])
+		p.Flying = flying != 0
 		if speed, valid := nbtDouble(ab["walkSpeed"]); valid {
 			value := playerAttributeJSONNumber(float32(speed))
 			p.WalkSpeed = &value

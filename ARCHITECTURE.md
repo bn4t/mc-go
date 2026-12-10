@@ -1870,8 +1870,10 @@ Cold admission resolves the effective game mode before it applies the saved
 flight state. Survival and Adventure clear flight, Spectator enables it, and
 Creative preserves the saved value, including when the server forces
 Creative. A forced mode also uses the restored flight state when a held
-Configuration connection returns to Play. The opening abilities packet,
-live NBT and next save use this state.
+Configuration connection returns to Play. A nonzero numeric native
+`abilities.flying` tag enables the saved flag. Zero, missing and nonnumeric
+values leave it clear. The opening abilities packet, live NBT and the next
+byte-valued save use the state after applying the game mode.
 Cold admission restores the signed-short `SleepTimer` of an awake player.
 A negative value stays fixed. A positive value advances through player ticks,
 including while world time is frozen, and clears at 110. Admission from a saved
