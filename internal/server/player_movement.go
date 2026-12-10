@@ -532,6 +532,18 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}
+	wasGrounded := e.Grounded
+	horizontalDrag := playerAirHorizontalDrag
+	if wasGrounded && tracked && (motion[0] != 0 || motion[2] != 0) {
+		const name = "friction_modifier"
+		modifier := 1.0
+		if body, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
+			modifier = sanitizeAttributeValue(name, attrValue(base, body.AttrMods[name]))
+		}
+		surface := float32(entityFrictionBelow(sess.world(), x, y, z))
+		loss := float32((1 - surface) * float32(modifier))
+		horizontalDrag = float64(max(0, min(1, 1-loss)) * float32(playerAirHorizontalDrag))
+	}
 	if tracked && moveY < 0 && clippedY != moveY {
 		gravity := forces.effectiveGravity(moveY)
 		var rebound float64
@@ -542,7 +554,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 				}
 			}
 		}
-		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, &motion) {
+		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, horizontalDrag, &motion) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
@@ -561,25 +573,13 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		sess.supportMotionPending = supportMotionNone
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0, nil) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0, horizontalDrag, nil) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
 	}
 	if advancing {
 		ceiling := tracked && moveY > 0 && clippedY != moveY
-		wasGrounded := e.Grounded
-		horizontalDrag := playerAirHorizontalDrag
-		if wasGrounded && tracked && (motion[0] != 0 || motion[2] != 0) {
-			const name = "friction_modifier"
-			modifier := 1.0
-			if body, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
-				modifier = sanitizeAttributeValue(name, attrValue(base, body.AttrMods[name]))
-			}
-			surface := float32(entityFrictionBelow(sess.world(), x, y, z))
-			loss := float32((1 - surface) * float32(modifier))
-			horizontalDrag = float64(max(0, min(1, 1-loss)) * float32(playerAirHorizontalDrag))
-		}
 		s.entities.advancePlayerAirborneMotion(e.ID, forces, horizontalDrag, ordinary, ceiling, climbable, collision)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, contactY)
