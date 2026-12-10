@@ -1881,12 +1881,16 @@ under the air and climbable movement rules on that frame.
 Ordinary airborne travel clears velocity on each blocked horizontal axis
 before applying air drag. Velocity along the wall and falling continue
 from the same accepted player pose.
+The effective `air_drag_modifier` scales the horizontal and vertical
+drag losses for ordinary travel. Each loss is computed in float32 before
+the resulting retention is clamped at zero and applied to velocity.
 On the first floor contact, the last airborne frame applies horizontal
 air drag and records the grounded state at the accepted pose.
 The next travel frame uses friction from the surface below the starting
 pose, whether the descent settles again or the player leaves the ground.
 The player's effective `friction_modifier` scales the surface's loss of
-speed before drag.
+speed. The resulting horizontal multiplier combines with the modified
+air drag on frames that start grounded.
 Residual horizontal velocity keeps grounded travel active when the feet
 are flush with the support surface. Once that velocity reaches zero, the
 settled body can idle at its accepted pose.

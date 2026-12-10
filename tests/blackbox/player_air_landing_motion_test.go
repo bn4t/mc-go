@@ -22,20 +22,22 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 	const yaw = float32(-45)
 	const floorY = 169
 	cases := []struct {
-		name, block                    string
-		z, feetY, modifier, groundDrag float64
-		placeFloorAfterGlide           bool
+		name, block                                 string
+		z, feetY, modifier, airModifier, groundDrag float64
+		placeFloorAfterGlide                        bool
 	}{
-		{"AirLandingStone", "minecraft:stone", 8.5, 170.5, 1, 0.54600006341934204, false},
-		{"AirLandingIce", "minecraft:packed_ice", 12.5, 170.5, 1, 0.89180004596710205, false},
-		{"FrictionHalf", "minecraft:stone", 16.5, 170.5, 0.5, 0.72800004482269287, false},
-		{"FrictionIceTwo", "minecraft:packed_ice", -8.5, 170.5, 2, 0.8736000657081604, false},
-		{"FrictionClamp", "minecraft:stone", -12.5, 170.5, 4, 0, false},
-		{"AirLandingOpen", "minecraft:air", -16.5, 170.5, 1, 0, false},
-		{"ShallowStone", "minecraft:stone", 20.5, 170.025, 1, 0.54600006341934204, true},
-		{"ShallowIce", "minecraft:packed_ice", -20.5, 170.025, 1, 0.89180004596710205, true},
-		{"FaceStone", "minecraft:stone", 24.5, 170.0, 1, 0.54600006341934204, true},
-		{"FaceIce", "minecraft:packed_ice", -24.5, 170.0, 1, 0.89180004596710205, true},
+		{"AirLandingStone", "minecraft:stone", 8.5, 170.5, 1, 1, 0.54600006341934204, false},
+		{"AirLandingIce", "minecraft:packed_ice", 12.5, 170.5, 1, 1, 0.89180004596710205, false},
+		{"FrictionHalf", "minecraft:stone", 16.5, 170.5, 0.5, 1, 0.72800004482269287, false},
+		{"FrictionIceTwo", "minecraft:packed_ice", -8.5, 170.5, 2, 1, 0.8736000657081604, false},
+		{"FrictionClamp", "minecraft:stone", -12.5, 170.5, 4, 1, 0, false},
+		{"AirLandingOpen", "minecraft:air", -16.5, 170.5, 1, 1, 0, false},
+		{"ShallowStone", "minecraft:stone", 20.5, 170.025, 1, 1, 0.54600006341934204, true},
+		{"ShallowIce", "minecraft:packed_ice", -20.5, 170.025, 1, 1, 0.89180004596710205, true},
+		{"FaceStone", "minecraft:stone", 24.5, 170.0, 1, 1, 0.54600006341934204, true},
+		{"FaceIce", "minecraft:packed_ice", -24.5, 170.0, 1, 1, 0.89180004596710205, true},
+		{"StoneDragZero", "minecraft:stone", 28.5, 170, 1, 0, 0.60000002384185791, true},
+		{"IceDragDouble", "minecraft:packed_ice", -28.5, 170, 0.5, 2, 0.81180006265640259, true},
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	names := []string{observer}
@@ -53,6 +55,7 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 			"equipment":      map[string]any{"chest": map[string]any{"id": "minecraft:elytra", "count": int32(1)}},
 			"attributes": nbt.List{Elem: nbt.TagCompound, Items: []any{
 				map[string]any{"id": "minecraft:friction_modifier", "base": row.modifier},
+				map[string]any{"id": "minecraft:air_drag_modifier", "base": row.airModifier},
 			}},
 		})
 	}
@@ -156,8 +159,14 @@ func TestPlayerAirLandingMotionParity(t *testing.T) {
 					if grounded || (!row.placeFloorAfterGlide && motion[1] <= -floorGap) || motion[0] < 0.01 || motion[2] < 0.01 {
 						t.Fatalf("frame %d needs airborne momentum before reaching the floor: ground=%t Motion=%.17g", frame, grounded, motion)
 					}
-					const airDrag = float64(float32(0.91))
-					const verticalDrag = float64(float32(0.98))
+					airDrag := float64(float32(0.91))
+					verticalDrag := float64(float32(0.98))
+					switch row.airModifier {
+					case 0:
+						airDrag, verticalDrag = 1, 1
+					case 2:
+						airDrag, verticalDrag = 0.82000005245208740, 0.96000003814697266
+					}
 					start := frame
 					var landingFrame int32
 					if row.placeFloorAfterGlide {

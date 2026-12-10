@@ -292,8 +292,8 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 }
 
 type playerVerticalForces struct {
-	gravity, levitationTarget float64
-	slowFalling               bool
+	gravity, levitationTarget, drag float64
+	slowFalling                     bool
 }
 
 func (forces playerVerticalForces) effectiveGravity(vy float64) float64 {
@@ -305,9 +305,14 @@ func (forces playerVerticalForces) effectiveGravity(vy float64) float64 {
 
 func (forces playerVerticalForces) airMotion(vy float64) float64 {
 	if forces.levitationTarget > 0 {
-		return (vy + (forces.levitationTarget-vy)*0.2) * playerVerticalDrag
+		return (vy + (forces.levitationTarget-vy)*0.2) * forces.drag
 	}
-	return (vy - forces.effectiveGravity(vy)) * playerVerticalDrag
+	return (vy - forces.effectiveGravity(vy)) * forces.drag
+}
+
+func playerAirDrag(retention, modifier float32) float32 {
+	loss := float32((1 - retention) * modifier)
+	return max(0, 1-loss)
 }
 
 // playerTravelEffect reads the effect for the living frame. The world clock
@@ -323,7 +328,7 @@ func playerTravelEffect(sess *Session, id int32, now int64) (mobEffectInst, bool
 }
 
 func (s *Server) playerVerticalForces(sess *Session, body *Entity, effectFrame int64) playerVerticalForces {
-	var forces playerVerticalForces
+	forces := playerVerticalForces{drag: playerVerticalDrag}
 	if !body.NoGravity {
 		const name = "gravity"
 		forces.gravity = 0.08
@@ -493,9 +498,16 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
 	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
+	horizontalDrag := float32(playerAirHorizontalDrag)
 	var forces playerVerticalForces
 	if ordinary {
 		forces = s.playerVerticalForces(sess, e, effectFrame)
+		const name = "air_drag_modifier"
+		if body, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
+			modifier := float32(sanitizeAttributeValue(name, attrValue(base, body.AttrMods[name])))
+			forces.drag = float64(playerAirDrag(float32(playerVerticalDrag), modifier))
+			horizontalDrag = playerAirDrag(horizontalDrag, modifier)
+		}
 	}
 	advancing := !e.Grounded || pendingDescent || forces.levitationTarget > 0 || e.MotionY > 0
 	var motion [3]float64
@@ -540,7 +552,6 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		s.resetStationaryPlayerPowderFall(sess)
 	}
 	wasGrounded := e.Grounded
-	horizontalDrag := playerAirHorizontalDrag
 	if wasGrounded && tracked && (motion[0] != 0 || motion[2] != 0) {
 		const name = "friction_modifier"
 		modifier := 1.0
@@ -549,7 +560,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		}
 		surface := float32(entityFrictionBelow(sess.world(), x, y, z))
 		loss := float32((1 - surface) * float32(modifier))
-		horizontalDrag = float64(max(0, min(1, 1-loss)) * float32(playerAirHorizontalDrag))
+		horizontalDrag *= max(0, min(1, 1-loss))
 	}
 	if tracked && moveY < 0 && clippedY != moveY {
 		gravity := forces.effectiveGravity(moveY)
@@ -561,7 +572,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 				}
 			}
 		}
-		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, horizontalDrag, &motion) {
+		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, float64(horizontalDrag), &motion) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
@@ -581,14 +592,14 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		sess.supportMotionPending = supportMotionNone
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0, horizontalDrag, nil) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0, float64(horizontalDrag), nil) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
 	}
 	if advancing {
 		ceiling := tracked && moveY > 0 && clippedY != moveY
-		s.entities.advancePlayerAirborneMotion(e.ID, forces, horizontalDrag, ordinary, ceiling, climbable, collision)
+		s.entities.advancePlayerAirborneMotion(e.ID, forces, float64(horizontalDrag), ordinary, ceiling, climbable, collision)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, contactY)
 		}
