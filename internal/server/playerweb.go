@@ -7,28 +7,53 @@ import (
 	"mc-go/internal/world"
 )
 
-func (s *Server) clearWebImpulse(sess *Session, from, to [3]float64) {
-	if sess.impulseImpact != nil && sess.impulseGraceTicks == 0 && !sess.dead && sess.spawned.Load() && s.playerTouchesWeb(sess, from, to) {
-		sess.impulseImpact = nil
+func (s *Server) recordStationaryPlayerWebContact(sess *Session, at [3]float64) {
+	if (sess.fallDistance != 0 || sess.impulseImpact != nil && sess.impulseGraceTicks == 0) && s.playerTouchesWeb(sess, at, at) {
+		sess.recordPlayerWebContact(false)
 	}
 }
 
-func (s *Server) recordPlayerMoveWebContact(sess *Session, from, to [3]float64) {
+func (s *Server) playerMoveWebContact(sess *Session, from, to [3]float64) (touches, tracked bool) {
 	if sess.dead || !sess.spawned.Load() {
-		return
+		return false, false
 	}
 	id := sess.entityID.Load()
-	tracked := id != 0 && sess.travelMotion.entityID == id
+	tracked = id != 0 && sess.travelMotion.entityID == id
 	if tracked && sess.travelMotion.webSlowdown != 0 {
 		s.entities.resetPlayerTravelVelocity(id)
 		sess.travelMotion.webSlowdown = 0
 	}
-	if (tracked || sess.impulseImpact != nil && sess.impulseGraceTicks == 0) && s.playerTouchesWeb(sess, from, to) {
-		sess.recordPlayerWebContact(tracked)
+	if tracked || sess.fallDistance != 0 || to[1] < from[1] || sess.impulseImpact != nil && sess.impulseGraceTicks == 0 {
+		touches = s.playerTouchesWeb(sess, from, to)
 	}
+	return touches, tracked
+}
+
+// Before landing, only the short fall-reset ray from the player's feet
+// can discard banked distance. A later body contact also stops the fall,
+// but can occur after the support block has handled landing.
+func playerLandingTouchesWeb(d *dimension, from, to [3]float64) bool {
+	lengthSquared := dist2(from, to)
+	if lengthSquared < 1 || d == nil {
+		return false
+	}
+	if lengthSquared > 64 {
+		scale := 8 / math.Sqrt(lengthSquared)
+		for axis := range from {
+			to[axis] = from[axis] + (to[axis]-from[axis])*scale
+		}
+	}
+	webShape := func(block world.Block, _ world.Pos) []cellBox {
+		if !isCobweb(block) {
+			return nil
+		}
+		return []cellBox{{0, 0, 0, 1, 1, 1}}
+	}
+	return !clipLevel(d, from, to, webShape, clipFluidNone).miss
 }
 
 func (sess *Session) recordPlayerWebContact(tracked bool) {
+	sess.fallDistance = 0
 	if sess.impulseGraceTicks == 0 {
 		sess.impulseImpact = nil
 	}
@@ -91,8 +116,7 @@ func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {
 	for x := minCell[0]; x <= maxCell[0]; x++ {
 		for y := minCell[1]; y <= maxCell[1]; y++ {
 			for z := minCell[2]; z <= maxCell[2]; z++ {
-				name, _ := world.StateOwner(w.GetBlock(world.Pos{X: x, Y: y, Z: z}))
-				if strings.TrimPrefix(name, "minecraft:") != "cobweb" {
+				if !isCobweb(w.GetBlock(world.Pos{X: x, Y: y, Z: z})) {
 					continue
 				}
 				// Expanding the cell by the player's box lets a ray test
@@ -107,4 +131,9 @@ func playerWebBetween(w *world.World, from, to, lower, upper [3]float64) bool {
 		}
 	}
 	return false
+}
+
+func isCobweb(block world.Block) bool {
+	name, _ := world.StateOwner(block)
+	return strings.TrimPrefix(name, "minecraft:") == "cobweb"
 }

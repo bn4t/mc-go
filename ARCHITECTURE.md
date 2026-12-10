@@ -1874,14 +1874,19 @@ three doubles. Its saved Y limits landing damage after the full distance has
 been recorded for statistics. A damaging or fully cushioned landing clears
 the impact and timer. A light landing retains the impact while grace is
 nonzero. Grounded movement clears an expired impact.
-Cobweb contact also clears a zero-grace impact during admitted player ticks
-and accepted movement. A signed negative or positive grace value preserves
-the impact. Ordinary airborne travel checks the tracked descent through the
-web, clipped at solid shapes, before advancing vertical motion. The accepted
-client position remains the player pose. Native and compact player saves
-restore `NoGravity` on the joining body. The live save view and opening
-metadata expose its enabled value, which suppresses travel gravity. Death
-respawn resets the flag with the new body.
+Cobweb contact resets fall distance during admitted player ticks and
+after accepted movement. When the landing ray from the feet hits a
+cobweb, the player discards banked fall distance before accounting for
+the final descent. A positive final distance still emits the landing
+vibration, even when it causes no damage. Upper-body contact can still
+reset distance and clear a zero-grace impact after the landing check.
+A signed negative or positive grace value preserves the impact on contact. Ordinary
+airborne travel checks the tracked descent through the web, clipped at
+solid shapes, before advancing vertical motion. The accepted client
+position remains the player pose. Native and compact player saves restore
+`NoGravity` on the joining body. The live save view and opening metadata
+expose its enabled value, which suppresses travel gravity. Death respawn
+resets the flag with the new body.
 In ordinary tracked travel, a cobweb contact latches a slowdown for the
 next move. That move clears the tracked velocity before applying gravity
 and drag. The simulated vertical displacement uses the cobweb factor from

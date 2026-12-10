@@ -412,7 +412,11 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// every accepted move packet — a same-position resend still scans
 	// the occupied cells (measured: a teleport echo into lava lands
 	// the ignite and the four-damage hit).
-	s.recordPlayerMoveWebContact(sess, [3]float64{ox, oy, oz}, [3]float64{x, y, z})
+	start, end := [3]float64{ox, oy, oz}, [3]float64{x, y, z}
+	touchedWeb, tracked := s.playerMoveWebContact(sess, start, end)
+	if onGround && touchedWeb && sess.fallDistance != 0 && playerLandingTouchesWeb(sess.dimension(), start, end) {
+		sess.fallDistance = 0
+	}
 	s.playerInsideBlocks(sess)
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
@@ -448,17 +452,8 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 			}
 		}
 	}
-	// Sneaking drops step emissions at the source (getMovementEmission
-	// is NONE), but checkFallDamage posts HIT_GROUND unconditionally on
-	// landing — a sensor in earshot dampens it and the sneak earns
-	// avoid_vibration.
-	if onGround && sess.fallDistance > 0 {
-		if sess.extraFallParticles {
-			s.emitExtraFallParticles(sess, x, y, z)
-		}
-		// Entity.checkFallDamage posts HIT_GROUND on landing — a
-		// sneaking faller's emission is dampened inside the listener.
-		s.emitGameEvent(sess.dimension(), "hit_ground", x, y, z, sess, "")
+	if onGround && sess.fallDistance > 0 && sess.extraFallParticles {
+		s.emitExtraFallParticles(sess, x, y, z)
 	}
 	// Fall-distance tracking: Entity.checkFallDamage accumulates
 	// downward travel only outside water (wasTouchingWater), whatever
@@ -487,8 +482,13 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		s.fireSlideDown(sess, x, y, z)
 	}
 	if onGround {
-		if sess.fallDistance > 0 && sess.fallStart {
-			s.fireFallFromHeight(sess, sess.fallStartY, y)
+		if sess.fallDistance > 0 {
+			// Ground vibrations use the distance including the landing
+			// move. The listener handles damping for a sneaking player.
+			s.emitGameEvent(sess.dimension(), "hit_ground", x, y, z, sess, "")
+			if sess.fallStart {
+				s.fireFallFromHeight(sess, sess.fallStartY, y)
+			}
 		}
 
 		sess.fallStart = false
@@ -527,6 +527,9 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	} else if y > oy {
 		sess.fallDistance = 0
 		sess.fallStart = false
+	}
+	if touchedWeb {
+		sess.recordPlayerWebContact(tracked)
 	}
 }
 
