@@ -129,12 +129,14 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		ticksFrozen = reentry.saved.TicksFrozen
 	}
 	if s.forceGameMode {
-		mode := s.GameMode
 		sess.modeMu.Lock()
-		previous := sess.gameMode
-		sess.gameMode = mode
+		sess.gameMode = s.GameMode
 		sess.modeMu.Unlock()
-		sess.applyGameModeFlight(previous, mode)
+	}
+	if reentry == nil || s.forceGameMode {
+		// Admission applies the selected mode to the restored flight state.
+		mode := sess.mode()
+		sess.applyGameModeFlight(mode, mode)
 	}
 	x, y, z, yaw, pitch, _ := sess.Pos()
 	player := s.entities.Spawn(&Entity{

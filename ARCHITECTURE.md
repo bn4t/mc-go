@@ -1866,6 +1866,12 @@ Native player saves carry the entity's `Invulnerable` byte through cold
 admission and the dead body's save. Damage checks apply it before changing
 health, with the same damage-type and creative-source exceptions as for
 mobs. The replacement body starts with the flag clear.
+Cold admission resolves the effective game mode before it applies the saved
+flight state. Survival and Adventure clear flight, Spectator enables it, and
+Creative preserves the saved value, including when the server forces
+Creative. A forced mode also uses the restored flight state when a held
+Configuration connection returns to Play. The opening abilities packet,
+live NBT and next save use this state.
 Cold admission restores the signed-short `SleepTimer` of an awake player.
 A negative value stays fixed. A positive value advances through player ticks,
 including while world time is frozen, and clears at 110. Admission from a saved
