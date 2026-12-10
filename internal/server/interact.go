@@ -390,11 +390,12 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 		mh, _ := itemNameOf(sess.heldStack().ID)
 		s.firePlayerHurtEntity(sess, "player", false, plan.damage, mh, plan.smash)
 		if plan.smash {
-			tx, ty, tz, _, _, _ := target.Pos()
+			tx, ty, tz, _, _, grounded := target.Pos()
 			s.maceSmashAftermath(sess, Entity{
 				X: tx, Y: ty, Z: tz,
-				Dim: target.dimName(),
-				ID:  target.entityID.Load(),
+				Dim:      target.dimName(),
+				ID:       target.entityID.Load(),
+				Grounded: grounded,
 			})
 		}
 	}
@@ -503,6 +504,9 @@ func maceSmashBonus(fall float64) float32 {
 // inside the victim's 3.5-radius blast takes the fall-proportional
 // knockback — attacker and victim excepted.
 func (s *Server) maceSmashAftermath(sess *Session, victim Entity) {
+	if victim.Grounded {
+		sess.extraFallParticles = true
+	}
 	snd := int32(960) // item.mace.smash_ground
 	heavy := sess.fallDistance > 5
 	if heavy {

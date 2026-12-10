@@ -312,12 +312,29 @@ func TestMaceWaveParity(t *testing.T) {
 			if sprintReceipts <= beforeSprint || !sprinting {
 				t.Fatal("actual sprint receipt missing", leg.name, tc.name)
 			}
+			if index < 3 {
+				grounded := "0b"
+				if index == 1 {
+					grounded = "1b"
+					sendCommand(t, w, "data merge entity "+primary+" {OnGround:"+grounded+"}")
+				}
+				waitWitness("execute if data entity "+primary+" {OnGround:"+grounded+"}", "MACE_VICTIM_GROUND")
+			}
 			var attack protocol.Buffer
 			attack.VarInt(spawns[uuid])
 			if err := w.WritePacket(server.IDPlayAttackSB, attack.Bytes()); err != nil {
 				t.Fatal(err)
 			}
 			waitWitness("execute unless data entity "+primary+" {Health:100f}", "MACE_HIT")
+			if index < 3 {
+				want := "1b"
+				if index == 0 {
+					want = "0b"
+				}
+				if got := readData("@s", "spawn_extra_particles_on_fall"); got != want {
+					t.Fatalf("%s case %s: pending fall particles = %s, want %s", leg.name, tc.name, got, want)
+				}
+			}
 			if health := readNumber(primary, "Health"); health != tc.primaryHealth {
 				t.Fatal("smash damage", leg.name, tc.name, health, tc.primaryHealth)
 			}
