@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -246,8 +248,8 @@ func (s *Server) whitelistRemove(profile adminProfile) bool {
 	return true
 }
 
-// reloadWhitelist re-reads whitelist.json from ServerDir — vanilla's
-// /whitelist reload replaces the list from disk.
+// reloadWhitelist replaces the live list from a readable document.
+// An unreadable file leaves the existing entries in place.
 func (s *Server) reloadWhitelist() {
 	if s.ServerDir == "" {
 		return
@@ -256,12 +258,74 @@ func (s *Server) reloadWhitelist() {
 	if err != nil {
 		return
 	}
-	var wl []adminWLEntry
-	if json.Unmarshal(b, &wl) == nil {
-		s.banMu.Lock()
-		s.setWhitelistEntries(wl)
-		s.banMu.Unlock()
+	wl := decodeWhitelistReload(b)
+	s.banMu.Lock()
+	s.setWhitelistEntries(wl)
+	s.banMu.Unlock()
+}
+
+func decodeWhitelistReload(data []byte) []adminWLEntry {
+	reader := json.NewDecoder(bytes.NewReader(data))
+	reader.UseNumber()
+	var rows []any
+	if reader.Decode(&rows) != nil || reader.Decode(new(any)) != io.EOF {
+		return nil
 	}
+	entries := make([]adminWLEntry, 0, len(rows))
+	index := make(map[[16]byte]int, len(rows))
+	for _, value := range rows {
+		row, object := value.(map[string]any)
+		if !object {
+			// A non-object interrupts the load after the preceding rows.
+			break
+		}
+		rawUUID, _ := row["uuid"].(string)
+		uuid, ok := parseWhitelistUUID(rawUUID)
+		if !ok {
+			continue
+		}
+		var name string
+		switch rawName := row["name"].(type) {
+		case string:
+			name = rawName
+		case json.Number, bool:
+			name = fmt.Sprint(rawName)
+		default:
+			continue
+		}
+		entry := adminWLEntry{UUID: DashUUID(uuid), Name: name}
+		if at, exists := index[uuid]; exists {
+			entries[at] = entry
+		} else {
+			index[uuid] = len(entries)
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// Saved UUIDs use five hexadecimal groups. Short groups are left-padded
+// before decoding so aliases of the same UUID share one membership entry.
+func parseWhitelistUUID(text string) ([16]byte, bool) {
+	widths := [...]int{8, 4, 4, 4, 12}
+	if len(text) > 36 {
+		return [16]byte{}, false
+	}
+	groups := strings.SplitN(text, "-", len(widths)+1)
+	if len(groups) != len(widths) {
+		return [16]byte{}, false
+	}
+	var compact strings.Builder
+	compact.Grow(32)
+	for i, group := range groups {
+		if len(group) == 0 || len(group) > widths[i] {
+			return [16]byte{}, false
+		}
+		compact.WriteString("000000000000"[:widths[i]-len(group)])
+		compact.WriteString(group)
+	}
+	uuid, err := parseProfileUUID(compact.String())
+	return uuid, err == nil
 }
 
 // banListAdd and banListDel update the ordered profile-ban rows under banMu.

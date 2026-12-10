@@ -145,6 +145,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       the settings persisted by the on and off commands.
       `TestJavaActiveWhitelistParity` checks live enable, remove and reload
       with both enforcement settings, operator admission and disconnect closure.
+      `TestJavaWhitelistReloadDocumentParity` checks live reload, list replies
+      and subsequent Login decisions for malformed documents and profile rows.
       `TestJavaWhitelistCapacityOrderParity` checks Login policy precedence
       at full capacity with the whitelist active.
       `TestJavaLoginIPBanOrderParity` checks address-ban ordering and the
@@ -33384,4 +33386,11 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Measured** Java 26.2 kept an idle player grounded with zero vertical velocity when a supporting block disappeared under saturated air drag. Restoring ordinary drag produced the first gravity step while still grounded, followed by an airborne frame with `MotionY=-0.1552320045166016`. The parent kept the player grounded at zero even after drag was restored.
 - **Implemented** A pending supported frame that finds no settling contact can apply current vertical forces to an idle player with tracked zero vertical velocity. The next frame can descend using the resulting velocity.
 - **Pinned** `TestPlayerLiveAirDragParity` covers removing support while drag suppresses motion and then restoring normal drag. It checks the ground bit and exact gravity recurrence at the accepted pose in running and frozen worlds. Restoring drag with the support still present provides a grounded control.
+- The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — validate the dedicated whitelist on reload (2026-12-10)
+
+- **Measured** Java 26.2 kept the live list when the whitelist file was missing and cleared it after a malformed or null document. An array omitted incomplete or invalid profile objects and used the last valid row for each decoded UUID. A non-object ended the load with the profiles already read. The supplied file bytes stayed intact. The parent kept stale entries after a parse failure and listed invalid or duplicate profiles.
+- **Implemented** Decode readable whitelist documents before replacing the active list and membership indexes. Skip invalid profile objects, stop at a non-object and normalize UUIDs so the last valid row for each UUID replaces the earlier one.
+- **Pinned** `TestJavaWhitelistReloadDocumentParity` checks typed command replies, the supplied file bytes or absence, and the original member's next Login. Cases include invalid documents, primitive names, missing or miscapitalized fields, and duplicate UUIDs in different letter case.
 - The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

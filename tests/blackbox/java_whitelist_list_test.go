@@ -85,14 +85,15 @@ func checkWhitelistListReply(t *testing.T, op playSession, names []string) {
 		}
 		component, _ := value.(map[string]any)
 		switch component["translate"] {
-		case "commands.whitelist.list":
+		case "commands.whitelist.list", "commands.whitelist.none":
 			t.Logf("whitelist list System Chat %#x NBT %#v wire %x", p.ID, value, p.Data)
-			want := map[string]any{
-				"translate": "commands.whitelist.list",
-				"with": nbt.List{Elem: nbt.TagCompound, Items: []any{
+			want := map[string]any{"translate": "commands.whitelist.none"}
+			if len(names) != 0 {
+				want["translate"] = "commands.whitelist.list"
+				want["with"] = nbt.List{Elem: nbt.TagCompound, Items: []any{
 					map[string]any{"": int32(len(names))},
 					map[string]any{"": strings.Join(names, ", ")},
-				}},
+				}}
 			}
 			if overlay != 0 || !reflect.DeepEqual(component, want) {
 				t.Fatalf("whitelist list = %#v, want %#v", component, want)
