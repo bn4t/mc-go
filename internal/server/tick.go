@@ -894,7 +894,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				lastPlayerTick = time.Now()
 			}
 		}
-		emptyPaused := false
+		emptyPaused, ranFrozenTick := false, false
 		if playerTickDue || run && s.PauseWhenEmptySeconds > 0 {
 			s.simulationAction(func() {
 				workStart := time.Now()
@@ -911,6 +911,13 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				sampleWork += sampleEnd.Sub(workStart)
 				s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
 				sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
+				if s.clock.isFrozen() && !s.clock.isSprinting() {
+					// A query on the published player frame must see that
+					// frame's fluid motion and other living state.
+					s.tickFrozenLoopOwned(true)
+					sampleWork += time.Since(sampleEnd)
+					ranFrozenTick = true
+				}
 			})
 		}
 		if emptyPaused {
@@ -927,7 +934,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// iteration slept restores the freeze behind it, so re-read
 		// frozen now — a stale run=true must not fire one extra tick
 		// per sprint boundary.
-		if !run || s.clock.isSprinting() || s.clock.isFrozen() {
+		if ranFrozenTick || !run || s.clock.isSprinting() || s.clock.isFrozen() {
 			// The computed grid slot is dropped, not armed: the idle
 			// branch must not advance the grid a period it will not
 			// use, or a freeze would bank phantom slots and pay them
@@ -936,30 +943,11 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			// but not the players' — tickRateManager only freezes
 			// non-player entities — so their fluid pass still runs
 			// once per wall tick while the world is frozen.
-			if s.clock.isFrozen() && !s.clock.isSprinting() {
+			if !ranFrozenTick && s.clock.isFrozen() && !s.clock.isSprinting() {
 				s.simulationAction(func() {
-					if !s.shuttingDown.Load() && s.clock.isFrozen() && !s.clock.isSprinting() {
+					if s.clock.isFrozen() && !s.clock.isSprinting() {
 						workStart := time.Now()
-						if playerTickDue && s.runPacedStepOwned() {
-							sampleWork += time.Since(workStart)
-							return
-						}
-						// The frozen 5ms command poll is not an entity tick.
-						if playerTickDue {
-							s.tickDefaultTimeSyncOwned()
-							s.playerFluidTickStep()
-							s.advancePlayerSleepTimers()
-							s.playerLatencyTickOwned()
-						}
-						// ServerLevel.tick runs chunkSource.tick whether or
-						// not the tick rate manager runs normally: the
-						// chunks' accumulated light and block changes still
-						// broadcast every wall tick of a freeze.
-						s.lightChangesFlushStep()
-						s.blockChangesFlushStep()
-						if playerTickDue {
-							s.tickChunkConnections(true)
-						}
+						s.tickFrozenLoopOwned(playerTickDue)
 						sampleWork += time.Since(workStart)
 					}
 				})
@@ -982,6 +970,25 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		s.clock.runMu.Unlock()
 		since = time.Since(start)
 		s.recordTick(since)
+	}
+}
+
+func (s *Server) tickFrozenLoopOwned(playerTickDue bool) {
+	if s.shuttingDown.Load() || playerTickDue && s.runPacedStepOwned() {
+		return
+	}
+	// The frozen command poll still broadcasts chunk changes. Only a
+	// full player frame advances living state and chunk connections.
+	if playerTickDue {
+		s.tickDefaultTimeSyncOwned()
+		s.playerFluidTickStep()
+		s.advancePlayerSleepTimers()
+		s.playerLatencyTickOwned()
+	}
+	s.lightChangesFlushStep()
+	s.blockChangesFlushStep()
+	if playerTickDue {
+		s.tickChunkConnections(true)
 	}
 }
 

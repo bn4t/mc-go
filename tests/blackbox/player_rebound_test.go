@@ -115,7 +115,7 @@ func TestPlayerTrackedReboundParity(t *testing.T) {
 					var sawCollision, sawRebound bool
 					for clock.frame < 32 {
 						tx++
-						frame, tag := queryPlayerReboundTag(t, ctx, actor, &clock, tx)
+						frame, tag := queryPlayerMotionTag(t, ctx, actor, &clock, tx)
 						checkJumpProbePose(t, "rebound pose", tag, [3]float64{row.x, y, z})
 						if tag["fall_distance"] != banked || tag["Health"] != float32(20) {
 							t.Fatalf("frame %d fall distance %v health %v", frame, tag["fall_distance"], tag["Health"])
@@ -162,7 +162,7 @@ func TestPlayerTrackedReboundParity(t *testing.T) {
 	}
 }
 
-func queryPlayerReboundTag(t *testing.T, ctx context.Context, actor *conformance.PlayClient, clock *coldMotionClock, tx int32) (int32, map[string]any) {
+func queryPlayerMotionTag(t *testing.T, ctx context.Context, actor *conformance.PlayClient, clock *coldMotionClock, tx int32) (int32, map[string]any) {
 	t.Helper()
 	var body protocol.Buffer
 	body.VarInt(tx)

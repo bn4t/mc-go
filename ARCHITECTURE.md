@@ -1939,6 +1939,13 @@ before the frame applies ordinary gravity and drag. The player publishes
 the grounded collision frame and resumes airborne motion on the following
 frame. Sneaking suppresses the rebound. A rebound emits the frequency-2
 game event at the simulated impact position.
+Passive player water travel averages flow across the submerged cells,
+scales shallow contact by its depth, and applies the minimum push for a
+nearly still player. Water drag and liquid gravity run after the push.
+Stored velocity continues to decay in still water as the reported pose
+stays under client movement control. Frozen player frames run the
+connection tick and the living pass in one simulation action, so a
+query cannot observe a new player counter with an older current velocity.
 A player wind charge records the affected player's position and raises the
 grace timer to at least 40 frames. A Breeze charge clears grace and keeps
 any existing point until the usual movement or landing reset. Spectators

@@ -51,6 +51,10 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 		e.SyncCount++
 		return
 	}
+	if sess.inWater && sess.travelMotion.water {
+		s.mobSyncFlush(e)
+		return
+	}
 	if sess.supportMotionPending == supportMotionAfterTeleport {
 		s.startTeleportTravelMotionWhenReadyOwned(sess, e)
 	}

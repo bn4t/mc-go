@@ -1382,6 +1382,7 @@ type playerTravelMotion struct {
 	entityID      int32
 	before, after [3]float64
 	stuckSlowdown float64
+	water         bool
 }
 
 // updatePlayerTakeoffMotion retains motion across scoped movement. Leaving
@@ -1434,6 +1435,25 @@ func (m *Manager) claimPlayerTravelMotion(id int32, onGround bool) bool {
 	e.javaPlayer.travelMotion = playerTravelMotion{entityID: id}
 	e.Grounded = onGround
 	return true
+}
+
+// setPlayerWaterTravelMotion retains ownership across wet frames and
+// hands the decayed velocity back to ordinary travel after water exit.
+func (m *Manager) setPlayerWaterTravelMotion(id int32, before, after [3]float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil || before != [3]float64{e.MotionX, e.MotionY, e.MotionZ} {
+		return
+	}
+	owner := e.javaPlayer
+	travel := &owner.travelMotion
+	if travel.entityID != id || travel.after != before {
+		*travel = playerTravelMotion{entityID: id, before: before}
+	}
+	e.MotionX, e.MotionY, e.MotionZ = after[0], after[1], after[2]
+	travel.after, travel.water = after, true
+	owner.trackedBodyEntityID = id
 }
 
 const playerVerticalDrag = float64(float32(0.98))
@@ -1504,6 +1524,7 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinar
 	e.MotionY = (e.MotionY - gravity) * playerVerticalDrag
 	e.MotionZ *= horizontalDrag
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	travel.water = false
 }
 
 // slidePlayerOnHoney uses the pre-gravity velocity to distinguish a

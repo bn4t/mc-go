@@ -154,6 +154,9 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	eid := sess.entityID.Load()
 	tracked := eid != 0 && sess.trackedBodyEntityID == eid
+	if tracked && sess.travelMotion.water && !move.OnGround {
+		return true, false
+	}
 	sameHeight := from.Y == move.Y
 	if move.OnGround {
 		if sameHeight && from.OnGround {

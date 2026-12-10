@@ -877,6 +877,57 @@ func (s *Server) refreshPlayerFallWater(sess *Session, w *world.World, box cellB
 	}
 }
 
+// playerWaterTravelStep advances the passive current in the stored motion.
+// The client still supplies the player's position on its movement packets.
+func (s *Server) playerWaterTravelStep(sess *Session, d *dimension, box cellBox, x, y, z float64, onGround bool) {
+	if !sess.inWater {
+		return
+	}
+	if sess.inLava || sess.flying || sess.fallFlying || sess.riding.Load() != 0 ||
+		sess.mode() == GameModeSpectator || sessInFluidCell(sess, d, x, y, z, "bubble_column") {
+		sess.travelMotion.water = false
+		return
+	}
+	body, ok := s.entities.Get(sess.entityID.Load())
+	if !ok {
+		return
+	}
+	_, _, ax, ay, az, count := scanFluidFlow(d.w, box, y, fluidWater, true)
+	px, py, pz := fluidCurrentPush(ax, ay, az, count, 0.014, body.MotionX, body.MotionZ, true)
+	if px == 0 && py == 0 && pz == 0 && !sess.travelMotion.water {
+		return
+	}
+	before := [3]float64{body.MotionX, body.MotionY, body.MotionZ}
+	motion := [3]float64{before[0] + px, before[1] + py, before[2] + pz}
+	falling := motion[1] <= 0
+	if motion[1] < 0 && s.clipPlayerDescent(sess, x, y, z, motion[1]) != motion[1] {
+		motion[1] = 0
+	}
+	drag := float32(0.8)
+	if sess.sprinting {
+		drag = 0.9
+	}
+	efficiency := float32(sess.sessAttr("water_movement_efficiency", nil))
+	if !onGround {
+		efficiency *= 0.5
+	}
+	drag += (0.54600006 - drag) * efficiency
+	if sessMobHasEff(sess, "dolphins_grace") {
+		drag = 0.96
+	}
+	motion[0] *= float64(drag)
+	motion[1] *= float64(float32(0.8))
+	motion[2] *= float64(drag)
+	if gravity := s.playerTravelGravity(sess, &body); gravity != 0 && !sess.sprinting {
+		if falling && math.Abs(motion[1]-0.005) >= 0.003 && math.Abs(motion[1]-gravity/16) < 0.003 {
+			motion[1] = -0.003
+		} else {
+			motion[1] -= gravity / 16
+		}
+	}
+	s.entities.setPlayerWaterTravelMotion(body.ID, before, motion)
+}
+
 func touchesFluidVolume(w *world.World, box cellBox, want fluidKind) bool {
 	topX, topY, topZ := int(math.Ceil(box[3])), int(math.Ceil(box[4])), int(math.Ceil(box[5]))
 	for x := int(math.Floor(box[0])); x < topX; x++ {
@@ -913,12 +964,16 @@ func lavaContactHeight(w *world.World, pos world.Pos, block world.Block) float64
 // scaled by the running submersion depth while it stays under 0.4 —
 // the shallow-wading ramp.
 func entityFluidScan(w *world.World, x, y, z, half, height float64, kind fluidKind) (depth float64, in bool, accX, accY, accZ float64, accCount int) {
-	x0 := int(math.Floor(x - half))
-	x1 := int(math.Floor(x + half))
-	z0 := int(math.Floor(z - half))
-	z1 := int(math.Floor(z + half))
-	y0 := int(math.Floor(y))
-	y1 := int(math.Floor(y + height))
+	box := cellBox{x - half, y, z - half, x + half, y + height, z + half}
+	return scanFluidFlow(w, box, y, kind, false)
+}
+
+func scanFluidFlow(w *world.World, box cellBox, feet float64, kind fluidKind, player bool) (depth float64, in bool, accX, accY, accZ float64, accCount int) {
+	x0, y0, z0 := int(math.Floor(box[0])), int(math.Floor(box[1])), int(math.Floor(box[2]))
+	x1, y1, z1 := int(math.Floor(box[3])), int(math.Floor(box[4])), int(math.Floor(box[5]))
+	if player {
+		x1, y1, z1 = int(math.Ceil(box[3]))-1, int(math.Ceil(box[4]))-1, int(math.Ceil(box[5]))-1
+	}
 	for cx := x0; cx <= x1; cx++ {
 		for cy := y0; cy <= y1; cy++ {
 			for cz := z0; cz <= z1; cz++ {
@@ -926,12 +981,16 @@ func entityFluidScan(w *world.World, x, y, z, half, height float64, kind fluidKi
 				if !ok || k != kind {
 					continue
 				}
-				surf := float64(cy) + fluidTopHeight(w, cx, cy, cz, kind, lv)
-				if surf < y {
+				height := fluidTopHeight(w, cx, cy, cz, kind, lv)
+				if player {
+					height = float64(float32(height))
+				}
+				surf := float64(cy) + height
+				if surf < box[1] {
 					continue // cell's fluid top sits under the box
 				}
 				in = true
-				if d := surf - y; d > depth {
+				if d := surf - feet; d > depth {
 					depth = d
 				}
 				// Every fluid cell contributes its getFlow — sources
@@ -1043,20 +1102,33 @@ func fluidFlowVec(w *world.World, cx, cy, cz int, kind fluidKind, lv int) (float
 // entity in a weak current. The push is three-dimensional — a
 // waterfall cell's -6 pull shows up as downward delta.
 func (e *Entity) applyFluidCurrent(accX, accY, accZ float64, count int, factor float64) {
-	if count == 0 || accX*accX+accY*accY+accZ*accZ < 9.999999747378752e-6 {
-		return
+	x, y, z := fluidCurrentPush(accX, accY, accZ, count, factor, e.MotionX, e.MotionZ, false)
+	if x != 0 || y != 0 || z != 0 {
+		e.MotionX += x
+		e.MotionY += y
+		e.MotionZ += z
 	}
-	l := math.Sqrt(accX*accX + accY*accY + accZ*accZ)
-	px, py, pz := accX/l*factor, accY/l*factor, accZ/l*factor
+}
+
+func fluidCurrentPush(accX, accY, accZ float64, count int, factor, motionX, motionZ float64, player bool) (float64, float64, float64) {
+	if count == 0 || accX*accX+accY*accY+accZ*accZ < 9.999999747378752e-6 {
+		return 0, 0, 0
+	}
+	var px, py, pz float64
+	if player {
+		average := 1 / float64(count)
+		px, py, pz = (accX*average)*factor, (accY*average)*factor, (accZ*average)*factor
+	} else {
+		l := math.Sqrt(accX*accX + accY*accY + accZ*accZ)
+		px, py, pz = accX/l*factor, accY/l*factor, accZ/l*factor
+	}
 	pl := math.Sqrt(px*px + py*py + pz*pz)
-	if math.Abs(e.MotionX) < 0.003 && math.Abs(e.MotionZ) < 0.003 && pl < 0.0045000000000000005 {
+	if math.Abs(motionX) < 0.003 && math.Abs(motionZ) < 0.003 && pl < 0.0045000000000000005 {
 		px = px / pl * 0.0045000000000000005
 		py = py / pl * 0.0045000000000000005
 		pz = pz / pl * 0.0045000000000000005
 	}
-	e.MotionX += px
-	e.MotionY += py
-	e.MotionZ += pz
+	return px, py, pz
 }
 
 // entityFluidTick is Entity.updateFluidInteraction for pushable
