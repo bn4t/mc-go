@@ -1480,7 +1480,7 @@ func (m *Manager) resetPlayerTravelVelocity(id int32) {
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving
 // the entity. Motion owned by an independent effect is left to that effect.
-func (m *Manager) settlePlayerTravelMotion(id int32, gravity, rebound float64) bool {
+func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces, rebound float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1499,7 +1499,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, gravity, rebound float64) b
 		}
 		*travel = playerTravelMotion{entityID: id, before: motion}
 	}
-	e.MotionY = (rebound - gravity) * playerVerticalDrag
+	e.MotionY = forces.airMotion(rebound)
 	e.Grounded = true
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 	return true
@@ -1507,7 +1507,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, gravity, rebound float64) b
 
 // advancePlayerAirborneMotion applies air drag and gravity to the server's
 // motion. The player record still takes its position from accepted input.
-func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinary bool) {
+func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, ordinary, ceiling bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1524,8 +1524,11 @@ func (m *Manager) advancePlayerAirborneMotion(id int32, gravity float64, ordinar
 	motion := clearSmallPlayerVelocity(travel.after)
 	// Zero vertical displacement applies gravity without changing contact.
 	e.Grounded = e.Grounded && motion[1] == 0
+	if ceiling {
+		motion[1] = 0
+	}
 	e.MotionX = motion[0] * playerAirHorizontalDrag
-	e.MotionY = (motion[1] - gravity) * playerVerticalDrag
+	e.MotionY = forces.airMotion(motion[1])
 	e.MotionZ = motion[2] * playerAirHorizontalDrag
 	travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 	travel.fluid = false

@@ -685,6 +685,10 @@ func (sess *Session) gameplayTickReady() bool {
 }
 
 func (s *Server) playerTickOwned() {
+	s.playerTickForFrameOwned(0)
+}
+
+func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 	if s.shuttingDown.Load() {
 		return
 	}
@@ -723,7 +727,7 @@ func (s *Server) playerTickOwned() {
 
 		flushBlockAck(sess)
 		s.followSpectatorCameraOwned(sess)
-		s.playerHeadTrackingTick(sess)
+		s.playerHeadTrackingAt(sess, sess.effectNow()+effectTickLead)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)
 		s.syncDebugRaidValues(sess)
@@ -894,82 +898,74 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				lastPlayerTick = time.Now()
 			}
 		}
-		emptyPaused, ranFrozenTick := false, false
-		if playerTickDue || run && s.PauseWhenEmptySeconds > 0 {
+		emptyPaused := false
+		tickPlayers := func(effectTickLead int64) {
+			workStart := time.Now()
+			emptyPaused = s.emptyPauseTickOwned()
+			if !playerTickDue {
+				return
+			}
+			if emptyPaused {
+				s.prepareForcedTerrainOwned()
+				return
+			}
+			s.playerTickForFrameOwned(effectTickLead)
+			sampleEnd := time.Now()
+			sampleWork += sampleEnd.Sub(workStart)
+			s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
+			sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
+		}
+		// A sprint owns its ticks. Recheck after acquiring ownership since a
+		// command may have frozen the world or started a sprint while we waited.
+		if run && !s.clock.isFrozen() && !s.clock.isSprinting() {
+			ranWorldFrame := false
+			var worldStart time.Time
+			s.clock.runMu.Lock()
 			s.simulationAction(func() {
-				workStart := time.Now()
-				emptyPaused = s.emptyPauseTickOwned()
-				if !playerTickDue {
+				if s.clock.isFrozen() || s.clock.isSprinting() {
 					return
 				}
-				if emptyPaused {
-					s.prepareForcedTerrainOwned()
-					return
+				ranWorldFrame = true
+				if playerTickDue || s.PauseWhenEmptySeconds > 0 {
+					// The running frame publishes its counter, travel and
+					// effect expiry together. Air travel reads effects at
+					// the world age that this frame is about to consume.
+					tickPlayers(1)
 				}
-				s.playerTickOwned()
-				sampleEnd := time.Now()
-				sampleWork += sampleEnd.Sub(workStart)
-				s.debugSampleTick(sampleEnd.Sub(sampleStart), sampleWork, sampleIdle, since)
-				sampleStart, sampleWork, sampleIdle = sampleEnd, 0, 0
-				if s.clock.isFrozen() && !s.clock.isSprinting() {
-					// A query on the published player frame must see that
-					// frame's fluid motion and other living state.
-					s.tickFrozenLoopOwned(true)
-					sampleWork += time.Since(sampleEnd)
-					ranFrozenTick = true
+				if !emptyPaused {
+					worldStart = time.Now()
+					s.gameTickOwned()
+					sampleWork += time.Since(worldStart)
+				}
+			})
+			s.clock.runMu.Unlock()
+			if ranWorldFrame {
+				target = grid
+				since = 0
+				if !worldStart.IsZero() {
+					since = time.Since(worldStart)
+					s.recordTick(since)
+				}
+				continue
+			}
+		}
+
+		// Frozen players still get a living pass after the connection pass.
+		// The idle branch drops the grid slot and polls block changes
+		// independently of full player frames.
+		if playerTickDue || s.clock.isFrozen() && !s.clock.isSprinting() {
+			s.simulationAction(func() {
+				if playerTickDue {
+					tickPlayers(0)
+				}
+				if !emptyPaused && s.clock.isFrozen() && !s.clock.isSprinting() {
+					workStart := time.Now()
+					s.tickFrozenLoopOwned(playerTickDue)
+					sampleWork += time.Since(workStart)
 				}
 			})
 		}
-		if emptyPaused {
-			if run {
-				target = grid
-			}
-			since = 0
-			continue
-		}
-		// A sprint owns every simulated tick while it runs — vanilla's
-		// server loop is the sprint — so the paced loop idles beside it
-		// rather than adding ticks of its own. The run flag next()
-		// handed out is a snapshot: a sprint that ends while this
-		// iteration slept restores the freeze behind it, so re-read
-		// frozen now — a stale run=true must not fire one extra tick
-		// per sprint boundary.
-		if ranFrozenTick || !run || s.clock.isSprinting() || s.clock.isFrozen() {
-			// The computed grid slot is dropped, not armed: the idle
-			// branch must not advance the grid a period it will not
-			// use, or a freeze would bank phantom slots and pay them
-			// back as a burst of catch-up ticks on unfreeze.
-			// /tick freeze skips the level's entity and block ticks
-			// but not the players' — tickRateManager only freezes
-			// non-player entities — so their fluid pass still runs
-			// once per wall tick while the world is frozen.
-			if !ranFrozenTick && s.clock.isFrozen() && !s.clock.isSprinting() {
-				s.simulationAction(func() {
-					if s.clock.isFrozen() && !s.clock.isSprinting() {
-						workStart := time.Now()
-						s.tickFrozenLoopOwned(playerTickDue)
-						sampleWork += time.Since(workStart)
-					}
-				})
-			}
-			since = 0
-			continue
-		}
-		target = grid
-		start := time.Now()
-		s.clock.runMu.Lock()
-		s.simulationAction(func() {
-			// Recheck after acquiring ownership: a command may have frozen
-			// or begun a sprint while this wall tick was waiting.
-			if !s.clock.isFrozen() && !s.clock.isSprinting() {
-				workStart := time.Now()
-				s.gameTickOwned()
-				sampleWork += time.Since(workStart)
-			}
-		})
-		s.clock.runMu.Unlock()
-		since = time.Since(start)
-		s.recordTick(since)
+		since = 0
 	}
 }
 

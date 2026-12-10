@@ -29,6 +29,10 @@ func (e *Entity) playerBodyTracker() *Session {
 // cadence rides positionRider's per-tick record weld — a recorded
 // open gap.
 func (s *Server) playerHeadTrackingTick(sess *Session) {
+	s.playerHeadTrackingAt(sess, sess.effectNow())
+}
+
+func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	e, ok := s.entities.GetPtr(sess.entityID.Load())
 	if !ok || e.presenceOnly {
 		return
@@ -58,18 +62,22 @@ func (s *Server) playerHeadTrackingTick(sess *Session) {
 	if sess.supportMotionPending == supportMotionAfterTeleport {
 		s.startTeleportTravelMotionWhenReadyOwned(sess, e)
 	}
+	_, levitating := playerTravelEffect(sess, effectLevitation, effectFrame)
+	if levitating && sess.spawned.Load() && e.playerBodyTracker() == nil {
+		s.startPlayerTravelMotionOwned(sess, e, true)
+	}
 	if sess.supportMotionPending == supportMotionOnDescent && e.playerBodyTracker() != nil {
 		// Publish the completed frame before the next owner descent
 		// updates ground state and velocity.
 		s.mobSyncFlush(e)
-		s.advanceJavaTravelMotionOwned(sess, e)
+		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
 	}
 	if e.Grounded && e.AttrsDirty["gravity"] && e.playerBodyTracker() != nil {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
-	if (!e.Grounded || sess.supportMotionPending != supportMotionNone) && e.playerBodyTracker() != nil {
-		s.advanceJavaTravelMotionOwned(sess, e)
+	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || e.MotionY > 0) && e.playerBodyTracker() != nil {
+		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}

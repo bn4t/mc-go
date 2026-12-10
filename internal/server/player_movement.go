@@ -294,24 +294,56 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || sess.mode() == GameModeSpectator {
 		return false
 	}
-	sess.effMu.Lock()
-	_, slow := sess.effects[effectSlowFalling]
-	_, levitating := sess.effects[effectLevitation]
-	sess.effMu.Unlock()
 	d := sess.dimension()
-	return !slow && !levitating && d != nil && d.w != nil &&
+	return d != nil && d.w != nil &&
 		!playerTouchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
 }
 
-func (s *Server) playerTravelGravity(sess *Session, body *Entity) float64 {
-	if body.NoGravity {
-		return 0
+type playerVerticalForces struct {
+	gravity, levitationTarget float64
+	slowFalling               bool
+}
+
+func (forces playerVerticalForces) effectiveGravity(vy float64) float64 {
+	if forces.slowFalling && vy <= 0 {
+		return min(forces.gravity, 0.01)
 	}
-	const name = "gravity"
-	if e, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
-		return sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name]))
+	return forces.gravity
+}
+
+func (forces playerVerticalForces) airMotion(vy float64) float64 {
+	if forces.levitationTarget > 0 {
+		return (vy + (forces.levitationTarget-vy)*0.2) * playerVerticalDrag
 	}
-	return 0.08
+	return (vy - forces.effectiveGravity(vy)) * playerVerticalDrag
+}
+
+// playerTravelEffect reads the effect for the living frame. The world clock
+// can reach expiry before the later notification pass promotes a hidden effect.
+func playerTravelEffect(sess *Session, id int32, now int64) (mobEffectInst, bool) {
+	sess.effMu.Lock()
+	defer sess.effMu.Unlock()
+	effect, ok := sess.effects[id]
+	if ok && effect.expiry >= 0 && effect.expiry <= now && effect.hidden != nil {
+		effect = *effect.hidden
+	}
+	return effect, ok && (effect.expiry < 0 || effect.expiry > now)
+}
+
+func (s *Server) playerVerticalForces(sess *Session, body *Entity, effectFrame int64) playerVerticalForces {
+	var forces playerVerticalForces
+	if !body.NoGravity {
+		const name = "gravity"
+		forces.gravity = 0.08
+		if e, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
+			forces.gravity = sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name]))
+		}
+	}
+	_, forces.slowFalling = playerTravelEffect(sess, effectSlowFalling, effectFrame)
+	if levitation, ok := playerTravelEffect(sess, effectLevitation, effectFrame); ok {
+		forces.levitationTarget = 0.05 * (float64(levitation.amplifier) + 1)
+	}
+	return forces
 }
 
 func (s *Server) supportedPlayerMotionAt(sess *Session, x, y, z float64) bool {
@@ -412,13 +444,18 @@ func (s *Server) resetClimbablePlayerFall(sess *Session, w *world.World, x, y, z
 	}
 }
 
-func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
+func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFrame int64) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
 	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
+	var forces playerVerticalForces
+	if ordinary {
+		forces = s.playerVerticalForces(sess, e, effectFrame)
+	}
+	advancing := !e.Grounded || pendingDescent || forces.levitationTarget > 0 || e.MotionY > 0
 	var motion [3]float64
 	var tracked bool
-	if ordinary && (pendingDescent || !e.Grounded) {
+	if ordinary && advancing {
 		motion, tracked = s.entities.playerTravelMotion(e.ID)
 		motion = clearSmallPlayerVelocity(motion)
 	}
@@ -432,7 +469,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 			descent *= multiplier
 		}
 		if descent < 0 {
-			clipped = s.clipPlayerDescent(sess, x, y, z, descent)
+			clipped = s.clipPlayerVerticalMove(sess, x, y, z, descent)
 		}
 		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, y + clipped, z})
 		// Powder only sticks when the move ends with the feet in it.
@@ -442,10 +479,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)
 	}
-	var gravity float64
-	if ordinary {
-		gravity = s.playerTravelGravity(sess, e)
-	}
+	gravity := forces.effectiveGravity(descent)
 	if tracked && descent < 0 && clipped != descent {
 		var rebound float64
 		if !sess.sneaking && -descent >= gravity {
@@ -455,7 +489,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 				}
 			}
 		}
-		if (pendingDescent || rebound > 0) && s.entities.settlePlayerTravelMotion(e.ID, gravity, rebound) {
+		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clipped, z, sess, "")
@@ -474,14 +508,16 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity) {
 		sess.supportMotionPending = supportMotionNone
 	} else if sess.supportMotionPending == supportMotionNextFrame {
 		sess.supportMotionPending = supportMotionNone
-		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, gravity, 0) {
+		if ordinary && s.playerHasFootSupportAt(sess, x, y, z) && s.entities.settlePlayerTravelMotion(e.ID, forces, 0) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
 	}
-	if !e.Grounded || pendingDescent {
+	if advancing {
+		ceiling := tracked && forces.levitationTarget > 0 && motion[1] > 0 &&
+			s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
 		wasGrounded := e.Grounded
-		s.entities.advancePlayerAirborneMotion(e.ID, gravity, ordinary)
+		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, y+clipped)
 		}

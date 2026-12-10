@@ -926,7 +926,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 		return
 	}
 	before := [3]float64{body.MotionX, body.MotionY, body.MotionZ}
-	gravity := s.playerTravelGravity(sess, &body)
+	forces := s.playerVerticalForces(sess, &body, sess.effectNow())
 	kind, factor := fluidWater, 0.014
 	if sess.inLava {
 		kind, factor = fluidLava, lavaCurrentFactor(d)
@@ -937,11 +937,12 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 		depth = submersion
 		px, py, pz = fluidCurrentPush(ax, ay, az, count, factor, body.MotionX, body.MotionZ, true)
 	}
-	if gravity == 0 && before == [3]float64{} && px == 0 && py == 0 && pz == 0 && !sess.travelMotion.fluid && !inColumn {
+	if forces.gravity == 0 && before == [3]float64{} && px == 0 && py == 0 && pz == 0 && !sess.travelMotion.fluid && !inColumn {
 		return
 	}
 	motion := clearSmallPlayerVelocity([3]float64{before[0] + px, before[1] + py, before[2] + pz})
 	falling := motion[1] <= 0
+	gravity := forces.effectiveGravity(motion[1])
 	grounded := body.Grounded
 	if inColumn {
 		at, clipped := s.clipPlayerColumnMove(sess, d, bodyBox, motion)
@@ -953,7 +954,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 			}
 		}
 	} else if motion[1] < 0 {
-		grounded = s.clipPlayerDescent(sess, x, y, z, motion[1]) != motion[1]
+		grounded = s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
 		if grounded {
 			motion[1] = 0
 		}
@@ -983,7 +984,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 		motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
 	} else {
 		motion[0] *= playerAirHorizontalDrag
-		motion[1] = (motion[1] - gravity) * playerVerticalDrag
+		motion[1] = forces.airMotion(motion[1])
 		motion[2] *= playerAirHorizontalDrag
 	}
 	if inColumn {

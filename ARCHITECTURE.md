@@ -1943,9 +1943,9 @@ Passive player water travel averages flow across the submerged cells,
 scales shallow contact by its depth, and applies the minimum push for a
 nearly still player. Water drag and liquid gravity run after the push.
 Stored velocity continues to decay in still water as the reported pose
-stays under client movement control. Frozen player frames run the
-connection tick and the living pass in one simulation action, so a
-query cannot observe a new player counter with an older current velocity.
+stays under client movement control. Running and frozen player frames
+publish their connection tick and living updates in one simulation
+action, so a query sees the counter, motion and effect state together.
 Passive lava currents use the same stored travel motion with a
 dimension-specific push. Horizontal drag is one half in lava. Vertical
 drag and liquid gravity depend on submersion depth. The first living
@@ -1955,6 +1955,11 @@ Fluid overlap selects liquid drag, so feet above the surface use air
 drag. Walking or swimming across the surface carries the stored motion
 into the next travel frame. A floor clips descending liquid motion
 before that frame applies gravity.
+Slow Falling limits gravity during descent in air and liquids. In air,
+Levitation approaches the effect amplifier's upward target before drag.
+Floor and ceiling contact constrain the tracked movement, and expiration
+hands the stored velocity back to ordinary gravity. In a running frame,
+air travel reads effects at the world age that frame will consume.
 Player bubble columns apply impulses after travel drag. Collision-clipped
 movement determines which cells push and whether the player is grounded.
 The column's block volume controls impulse contact while fluid submersion

@@ -96,15 +96,19 @@ func (s *Server) findPlayerFootSupportAt(sess *Session, x, y, z float64, nearest
 	return support, !math.IsInf(bestDistance, 1)
 }
 
-// clipPlayerDescent checks the proposed downward motion from a fixed player
-// pose. A thin box at the feet gives the same lower face as the full body.
-func (s *Server) clipPlayerDescent(sess *Session, x, y, z, delta float64) float64 {
-	half, _ := s.playerCollisionDims(&sess.playerRecord)
-	feet := cellBox{x - half, y, z - half, x + half, y, z + half}
+// clipPlayerVerticalMove checks the leading face of the player box
+// against solid blocks while the accepted position stays fixed.
+func (s *Server) clipPlayerVerticalMove(sess *Session, x, y, z, delta float64) float64 {
+	half, height := s.playerCollisionDims(&sess.playerRecord)
+	face := y
+	if delta > 0 {
+		face += height
+	}
+	box := cellBox{x - half, face, z - half, x + half, face, z + half}
 	d := sess.dimension()
 	context := playerPoseContext(sess)
 	context.feet = y
-	return s.clipBlockShapeMove(d, feet, 1, delta, func(block world.Block, pos world.Pos) []cellBox {
+	return s.clipBlockShapeMove(d, box, 1, delta, func(block world.Block, pos world.Pos) []cellBox {
 		return s.playerWorldContextShapeAt(d, block, pos, context)
 	})
 }
