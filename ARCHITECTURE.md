@@ -1950,6 +1950,11 @@ Passive lava currents use the same stored travel motion with a
 dimension-specific push. Horizontal drag is one half in lava. Vertical
 drag and liquid gravity depend on submersion depth. The first living
 frame can apply a current without reducing the loaded fall distance.
+Gravity also advances stored player motion in still water and lava.
+Fluid overlap selects liquid drag, so feet above the surface use air
+drag. Walking or swimming across the surface carries the stored motion
+into the next travel frame. A floor clips descending liquid motion
+before that frame applies gravity.
 Player bubble columns apply impulses after travel drag. Collision-clipped
 movement determines which cells push and whether the player is grounded.
 The column's block volume controls impulse contact while fluid submersion

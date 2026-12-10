@@ -173,7 +173,8 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	if !from.OnGround {
 		if _, hasMotion := s.entities.playerTravelMotion(eid); hasMotion {
-			return s.canContinueAirborneMotion(sess, move.X, move.Y, move.Z), false
+			return s.canContinueAirborneMotion(sess, move.X, move.Y, move.Z) ||
+				s.playerFluidTravelAt(sess, move.X, move.Y, move.Z), false
 		}
 	}
 	return false, false
@@ -298,8 +299,8 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 	_, levitating := sess.effects[effectLevitation]
 	sess.effMu.Unlock()
 	d := sess.dimension()
-	return !slow && !levitating && d != nil &&
-		!sessInFluidCell(sess, d, x, y, z, "water", "lava", "bubble_column")
+	return !slow && !levitating && d != nil && d.w != nil &&
+		!playerTouchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
 }
 
 func (s *Server) playerTravelGravity(sess *Session, body *Entity) float64 {
