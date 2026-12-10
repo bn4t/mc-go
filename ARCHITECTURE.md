@@ -1901,6 +1901,9 @@ A live change to the player's effective air drag also schedules a
 supported frame while idle. The player recalculates the standing vertical
 velocity at the same pose, including when the previous drag had reduced
 that velocity to zero.
+If footing disappeared while vertical velocity was zero, the refresh
+applies the current vertical forces at rest. Descent starts on the next
+player frame once the velocity is downward.
 An upward collision with a ceiling clears incoming vertical velocity
 before the frame applies gravity or Levitation and air drag.
 When airborne horizontal movement hits a block and the player stays on a

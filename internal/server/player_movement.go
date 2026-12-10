@@ -596,6 +596,11 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 			s.setPlayerTravelGroundedOwned(sess, true)
 			return
 		}
+		if ordinary && !advancing && e.MotionY == 0 {
+			// If support disappeared at rest, apply the updated vertical
+			// forces now. The next frame can descend once motion is nonzero.
+			_, advancing = s.entities.playerTravelMotion(e.ID)
+		}
 	}
 	if advancing {
 		ceiling := tracked && moveY > 0 && clippedY != moveY

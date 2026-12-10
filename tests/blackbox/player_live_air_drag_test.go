@@ -74,31 +74,79 @@ func TestPlayerLiveAirDragParity(t *testing.T) {
 				clock.score(t, packet)
 			}
 			var tx int32
-			read := func() (int32, float64) {
+			read := func() (int32, float64, bool) {
 				t.Helper()
 				tx++
 				frame, tag := queryPlayerMotionTag(t, ctx, actor, &clock, tx)
 				checkJumpProbePose(t, "live drag", tag, pos)
-				// The accepted pose and all state besides the downward
-				// component stay fixed throughout the operator commands.
+				ground, groundOK := tag["OnGround"].(int8)
 				motion := playerJumpNBTMotion(t, tag)
-				if motion[0] != 0 || motion[2] != 0 || tag["OnGround"] != int8(1) ||
+				if motion[0] != 0 || motion[2] != 0 || !groundOK || (ground != 0 && ground != 1) ||
 					tag["FallFlying"] != int8(0) || tag["Health"] != float32(20) || tag["fall_distance"] != float64(0) {
 					t.Fatalf("frame %d Motion=%.17g OnGround=%v Health=%v fall_distance=%v", frame, motion, tag["OnGround"], tag["Health"], tag["fall_distance"])
 				}
-				return frame, motion[1]
+				return frame, motion[1], ground == 1
+			}
+			checkStanding := func(action string, want float64) int32 {
+				t.Helper()
+				frame, vy, grounded := read()
+				if !grounded || vy != want {
+					t.Errorf("frame %d after %s: ground=%t MotionY=%.17g, want ground=true MotionY=%.17g", frame, action, grounded, vy, want)
+				}
+				return frame
 			}
 			waitColdMotionFrame(t, ctx, actor, &clock, max(2, clock.frame+1))
-			if frame, vy := read(); vy != supportedColdMotionY {
-				t.Fatalf("frame %d initial MotionY=%.17g, want %.17g", frame, vy, supportedColdMotionY)
-			}
+			checkStanding("admission", supportedColdMotionY)
 			for _, change := range changes {
 				movingBorderReply(t, d.command(attribute+change.command), change.reply)
-				frame, _ := read()
+				frame, _, _ := read()
 				waitColdMotionFrame(t, ctx, actor, &clock, frame+3)
-				if frame, vy := read(); vy != change.motionY {
-					t.Errorf("frame %d after %s: MotionY=%.17g, want %.17g", frame, change.command, vy, change.motionY)
+				checkStanding(change.command, change.motionY)
+			}
+
+			movingBorderReply(t, d.command(attribute+"base set 64"), setReply)
+			frame, _, _ := read()
+			waitColdMotionFrame(t, ctx, actor, &clock, frame+3)
+			checkStanding("saturating drag", 0)
+			movingBorderReply(t, d.command("setblock 2 161 2 minecraft:air"), "commands.setblock.success")
+			movingBorderReply(t, d.command("execute if block 2 161 2 minecraft:air"), "commands.execute.conditional.pass")
+			frame, _, _ = read()
+			waitColdMotionFrame(t, ctx, actor, &clock, frame+3)
+			frame = checkStanding("removing support at zero velocity", 0)
+			movingBorderReply(t, d.command(attribute+"base set 1"), setReply)
+
+			const drag = float64(float32(0.98))
+			var motionY float64
+			var resumedAt int32
+			for end := frame + 8; frame < end || (resumedAt != 0 && frame < resumedAt+3); {
+				waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+				observed, vy, grounded := read()
+				wantGround := false
+				if resumedAt == 0 && vy == 0 {
+					wantGround = true
+				} else if resumedAt == 0 {
+					// The command can apply between samples. Find the
+					// first gravity step consistent with this receipt.
+					for step := frame + 1; step <= observed; step++ {
+						motionY = (motionY - 0.08) * drag
+						if vy == motionY {
+							resumedAt = observed
+							wantGround = step == frame+1
+							break
+						}
+					}
+				} else {
+					for step := frame; step < observed; step++ {
+						motionY = (motionY - 0.08) * drag
+					}
 				}
+				if vy != motionY || grounded != wantGround {
+					t.Fatalf("frame %d after restoring drag: ground=%t MotionY=%.17g, want ground=%t MotionY=%.17g", observed, grounded, vy, wantGround, motionY)
+				}
+				frame = observed
+			}
+			if resumedAt == 0 {
+				t.Fatal("vertical motion stayed at zero after normal drag was restored without support")
 			}
 			if target.frozen {
 				d.expectAge(age)
