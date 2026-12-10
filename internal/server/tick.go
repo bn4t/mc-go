@@ -728,6 +728,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) {
 		flushBlockAck(sess)
 		s.followSpectatorCameraOwned(sess)
 		effectFrame := sess.effectNow() + effectTickLead
+		// Invalid gear or an active effect ends flight before travel. The
+		// air step on this same frame uses the velocity handed off by glide.
+		if sess.fallFlying && !s.canGlide(sess, effectFrame) {
+			s.stopFallFlying(sess)
+		}
 		s.playerHeadTrackingAt(sess, effectFrame)
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

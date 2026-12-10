@@ -12,12 +12,12 @@ import (
 // it sits in, and nextDamageWillBreak (damage >= max-1) is still
 // false. The elytra is the only vanilla glider and it equips to the
 // chest slot, so the scan reduces to that one check.
-func (s *Server) canGlide(sess *Session) bool {
+func (s *Server) canGlide(sess *Session, effectFrame int64) bool {
 	_, _, _, _, _, onGround := sess.Pos()
 	if onGround || sess.riding.Load() != 0 {
 		return false
 	}
-	if _, ok := sess.effects[effectLevitation]; ok {
+	if _, ok := playerTravelEffect(sess, effectLevitation, effectFrame); ok {
 		return false
 	}
 	sess.invMu.RLock()
@@ -46,14 +46,43 @@ func (s *Server) playerInWater(sess *Session) bool {
 // other state calls stopFallFlying, which clears the flag (a
 // start-fly packet while gliding toggles the glide back off).
 func (s *Server) tryStartFallFlying(sess *Session) {
-	if !sess.fallFlying && s.canGlide(sess) && !s.playerInWater(sess) {
-		sess.fallFlying = true
-		s.broadcastSharedFlags(sess)
+	if sess.fallFlying {
+		s.stopFallFlying(sess)
 		return
 	}
-	if sess.fallFlying {
-		sess.fallFlying = false
-		s.broadcastSharedFlags(sess)
+	if !s.canGlide(sess, sess.effectNow()) || s.playerInWater(sess) {
+		return
+	}
+	x, y, z, _, _, _ := sess.Pos()
+	if s.canContinueAirborneMotion(sess, x, y, z) {
+		sess.glideDelta, _ = s.entities.playerTravelMotion(sess.entityID.Load())
+	}
+	sess.fallFlying = true
+	s.broadcastSharedFlags(sess)
+}
+
+func (s *Server) stopFallFlying(sess *Session) {
+	sess.fallFlying = false
+	s.resumeFallFlyingTravelMotion(sess)
+	s.broadcastSharedFlags(sess)
+}
+
+// resumeFallFlyingTravelMotion hands the resolved glide velocity to the dry
+// travel tracker. A query between player frames sees the same velocity on
+// either side of the glide flag change.
+func (s *Server) resumeFallFlyingTravelMotion(sess *Session) {
+	motion := sess.glideDelta
+	sess.glideDelta = [3]float64{}
+	pose := sess.position()
+	if sess.ver.Protocol != ProtocolVersion || pose.OnGround || sess.riding.Load() != 0 ||
+		!s.canContinueAirborneMotion(sess, pose.X, pose.Y, pose.Z) {
+		return
+	}
+	id := sess.entityID.Load()
+	if s.entities.resumePlayerTravelMotion(id, motion) {
+		sess.trackedBodyEntityID = id
+		sess.trackedBodyPosition = [3]float64{pose.X, pose.Y, pose.Z}
+		sess.supportMotionPending = supportMotionOnDescent
 	}
 }
 
@@ -70,10 +99,8 @@ func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) {
 		sess.glideDelta = [3]float64{}
 		return
 	}
-	if !s.canGlide(sess) {
-		sess.fallFlying = false
-		sess.glideDelta = [3]float64{}
-		s.broadcastSharedFlags(sess)
+	if !s.canGlide(sess, effectFrame) {
+		s.stopFallFlying(sess)
 		return
 	}
 	sess.fallFlyTicks++

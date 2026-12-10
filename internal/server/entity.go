@@ -1437,6 +1437,29 @@ func (m *Manager) claimPlayerTravelMotion(id int32, onGround bool) bool {
 	return true
 }
 
+// resumePlayerTravelMotion accepts a glide handoff if ordinary travel still
+// owns the body velocity or the slot is free. An independent impulse may
+// already have taken over the body.
+func (m *Manager) resumePlayerTravelMotion(id int32, motion [3]float64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil || e.javaPlayer == nil {
+		return false
+	}
+	travel := &e.javaPlayer.travelMotion
+	before := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	if travel.entityID == id && travel.after == before {
+		before = travel.before
+	} else if before != [3]float64{} {
+		return false
+	}
+	*travel = playerTravelMotion{entityID: id, before: before, after: motion}
+	e.MotionX, e.MotionY, e.MotionZ = motion[0], motion[1], motion[2]
+	e.Grounded = false
+	return true
+}
+
 // setPlayerFluidTravelMotion retains ownership across wet frames and
 // hands the decayed velocity back to ordinary travel on exit.
 func (m *Manager) setPlayerFluidTravelMotion(id int32, before, after [3]float64, grounded bool) {
