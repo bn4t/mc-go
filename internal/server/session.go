@@ -520,9 +520,8 @@ type Session struct {
 	terrainGraceFrames int
 	terrainLoadTick    atomic.Int64
 	cameraTarget       int32
-	// sleeping/sleepTicks are the bed state: sleeping is set by a bed
-	// click inside the sleep window; GameTick increments sleepTicks and
-	// skips the night once everyone has been under 100 ticks.
+	// Player ticks advance the bed timer even when the level is frozen.
+	// The level sleep check can skip the night once enough players are rested.
 	sleeping   atomic.Bool
 	sleepTicks atomic.Int32
 	// sleepingPos is the bed's head-half position while asleep —

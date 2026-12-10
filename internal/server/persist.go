@@ -516,6 +516,11 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.dead = sess.health <= 0
 	sess.deathTicks = p.DeathTime
 	sess.hurtTicks = p.HurtTime
+	// A saved sleeping position wakes the player during admission. An
+	// awake body's counter resumes from its saved signed value.
+	if len(p.SleepingPos) != 3 {
+		sess.sleepTicks.Store(p.SleepTimer)
+	}
 	sess.food = p.Food
 	sess.saturation = p.Saturation
 	sess.exhaustion = p.Exhaustion

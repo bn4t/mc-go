@@ -947,6 +947,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 						if playerTickDue {
 							s.tickDefaultTimeSyncOwned()
 							s.playerFluidTickStep()
+							s.advancePlayerSleepTimers()
 							s.playerLatencyTickOwned()
 						}
 						// ServerLevel.tick runs chunkSource.tick whether or

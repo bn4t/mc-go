@@ -666,11 +666,12 @@ func (sess *Session) sleepingPositionNBT() []int32 {
 	return nil
 }
 
-// sleepTickStep advances the player sleep timers and skips the night
-// when the configured share of eligible players has slept for 100 ticks.
-func (s *Server) sleepTickStep() {
+func (s *Server) advancePlayerSleepTimers() {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
+		if !sess.gameplayTickReady() || !sess.spawned.Load() {
+			return true
+		}
 		if sess.sleeping.Load() {
 			// Player.tick: sleepCounter++ capped at 100 while asleep.
 			if sess.sleepTicks.Load() < 100 {
@@ -686,6 +687,12 @@ func (s *Server) sleepTickStep() {
 		}
 		return true
 	})
+}
+
+// sleepTickStep advances the player sleep timers and skips the night
+// when the configured share of eligible players has slept for 100 ticks.
+func (s *Server) sleepTickStep() {
+	s.advancePlayerSleepTimers()
 	// The threshold uses each dimension's roster and excludes spectators.
 	type sleepCount struct{ eligible, rested int64 }
 	counts := map[string]*sleepCount{}

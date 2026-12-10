@@ -1858,6 +1858,10 @@ The native save and live player NBT share the signed-short `HurtTime`
 countdown. A fresh hit starts the countdown at ten player frames. Cold
 admission restores the saved value, positive counts decrement on the
 living tick, and respawn clears the previous body's count.
+Cold admission restores the signed-short `SleepTimer` of an awake player.
+A negative value stays fixed. A positive value advances through player ticks,
+including while world time is frozen, and clears at 110. Admission from a saved
+sleeping position wakes the player and clears the timer.
 Player scoreboard tags travel as a native string list and a compact JSON
 array. Cold admission restores the distinct tags before selectors can run.
 Native saves omit an empty tag set.
