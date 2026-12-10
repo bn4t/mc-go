@@ -1788,6 +1788,11 @@ func (s *Server) playerFluidTickStep() {
 		// health/food/air/armor/xp/level each carry a last-recorded
 		// snapshot and write one score packet per objective on change.
 		s.criteriaFeed(sess, "health", "food", "air", "armor", "xp", "level")
+		// Ability flight clears the fall during Player.aiStep, even
+		// when the connection accepted a descent since the last frame.
+		if sess.flying && sess.riding.Load() == 0 {
+			s.resetPlayerFallDistance(sess, y)
+		}
 		s.resetClimbablePlayerFall(sess, d.w, x, y, z)
 		// aiStep's travel->move chain feeds the inside-block scan every
 		// entity tick, not just on client packets — a player standing
