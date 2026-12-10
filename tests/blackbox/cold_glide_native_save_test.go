@@ -19,11 +19,26 @@ import (
 )
 
 func TestColdGlideNativeSaveParity(t *testing.T) {
-	const equipped, empty = "GlideEquipped", "GlideEmpty"
 	jar := blackboxJar(t)
 	seed := filepath.Join(t.TempDir(), "world")
-	writeColdGlidePlayer(t, seed, equipped, true)
-	writeColdGlidePlayer(t, seed, empty, false)
+	cases := []struct {
+		name         string
+		flag         any
+		openingGlide bool
+		equipped     bool
+	}{
+		{"GlideEquipped", int8(1), true, true},
+		{"GlideEmpty", int8(1), true, false},
+		{"GlideShortWide", int16(256), false, false},
+		{"GlideLongLow", int64(4294967297), true, false},
+		{"GlideNegHalf", float32(-.5), true, false},
+		{"GlideText", "true", false, false},
+	}
+	var names []string
+	for _, fixture := range cases {
+		names = append(names, fixture.name)
+		writeColdGlidePlayer(t, seed, fixture.name, fixture.flag, fixture.equipped)
+	}
 	startOfficial := func(t *testing.T, dir string) (string, func()) {
 		t.Helper()
 		port, ok := freePort()
@@ -32,7 +47,7 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 		}
 		addr, console, wait := vanillaConsole(t, jar, port,
 			map[string]string{"view-distance": "2", "simulation-distance": "2", "generate-structures": "false"},
-			map[string]string{"ops.json": opsJSONFor(equipped, empty)}, dir)
+			map[string]string{"ops.json": opsJSONFor(names...)}, dir)
 		console("tick freeze")
 		return addr, func() {
 			console("stop")
@@ -41,25 +56,19 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 			}
 		}
 	}
-	run := func(t *testing.T, addr, dir string, emptyOpensGliding bool) {
+	run := func(t *testing.T, addr, dir string, readback bool) {
 		t.Helper()
-		for _, tc := range []struct {
-			actor        string
-			openingGlide bool
-			activeGlide  bool
-		}{
-			{equipped, true, true},
-			{empty, emptyOpensGliding, false},
-		} {
-			t.Run(tc.actor, func(t *testing.T) {
+		for _, fixture := range cases {
+			t.Run(fixture.name, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 				defer cancel()
-				client := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, tc.actor)
+				client := compactSaveOpen(t, ctx, addr, server.ProtocolVersion, fixture.name)
 				defer client.Close()
-				checkColdGlideOpening(t, client, tc.openingGlide)
+				wantOpening := fixture.openingGlide && (!readback || fixture.equipped)
+				checkColdGlideOpening(t, client, wantOpening)
 				driver := movingBorderDriver{t: t, ctx: ctx, client: client}
 				bit := "0b"
-				if tc.activeGlide {
+				if fixture.equipped {
 					bit = "1b"
 				}
 				const token = "cold-glide-state"
@@ -75,9 +84,9 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 					}
 				}
 				movingBorderReply(t, driver.command("save-all flush"), "commands.save.success")
-				saved := readPlayerSaveNBT(t, dir, tc.actor)
+				saved := readPlayerSaveNBT(t, dir, fixture.name)
 				var want int8
-				if tc.activeGlide {
+				if fixture.equipped {
 					want = 1
 				}
 				if got := saved["FallFlying"]; got != want {
@@ -85,10 +94,10 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 				}
 				equipment, _ := saved["equipment"].(map[string]any)
 				chest, _ := equipment["chest"].(map[string]any)
-				if tc.activeGlide && (chest["id"] != "minecraft:elytra" || chest["count"] != int32(1)) {
+				if fixture.equipped && (chest["id"] != "minecraft:elytra" || chest["count"] != int32(1)) {
 					t.Errorf("saved chest = %#v, want one elytra", chest)
 				}
-				if _, present := saved["equipment"]; !tc.activeGlide && present {
+				if _, present := saved["equipment"]; !fixture.equipped && present {
 					t.Errorf("saved equipment = %#v, want key omitted for unequipped player", saved["equipment"])
 				}
 			})
@@ -101,16 +110,17 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 		cpWorld(t, seed, worldDir)
 		addr, stop := startOfficial(t, dir)
 		defer stop()
-		run(t, addr, worldDir, true)
+		run(t, addr, worldDir, false)
 	})
 	goWorld := filepath.Join(t.TempDir(), "world")
 	if !t.Run("mc-go", func(t *testing.T) {
 		cpWorld(t, seed, goWorld)
 		s, addr, stop := nativeSavePublicServer(t, goWorld)
 		defer stop()
-		s.SetOpLevel(equipped, 4)
-		s.SetOpLevel(empty, 4)
-		run(t, addr, goWorld, true)
+		for _, name := range names {
+			s.SetOpLevel(name, 4)
+		}
+		run(t, addr, goWorld, false)
 	}) {
 		return
 	}
@@ -120,11 +130,11 @@ func TestColdGlideNativeSaveParity(t *testing.T) {
 		copyVerifiedNormalColdWorld(t, goWorld, worldDir, "cold glide from mc-go to vanilla")
 		addr, stop := startOfficial(t, dir)
 		defer stop()
-		run(t, addr, worldDir, false)
+		run(t, addr, worldDir, true)
 	})
 }
 
-func writeColdGlidePlayer(t *testing.T, dir, actor string, equipped bool) {
+func writeColdGlidePlayer(t *testing.T, dir, actor string, flag any, equipped bool) {
 	t.Helper()
 	uuid := server.OfflineUUID(actor)
 	player := map[string]any{
@@ -134,7 +144,7 @@ func writeColdGlidePlayer(t *testing.T, dir, actor string, equipped bool) {
 		"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{0.5, 170.5, 0.5}},
 		"Rotation":       nbt.List{Elem: nbt.TagFloat, Items: []any{float32(23), float32(-13)}},
 		"OnGround":       int8(0),
-		"FallFlying":     int8(1),
+		"FallFlying":     flag,
 		"Health":         float32(20),
 		"playerGameType": int32(server.GameModeSurvival),
 	}

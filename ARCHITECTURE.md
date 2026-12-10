@@ -1856,9 +1856,9 @@ the new entity's counter before sending its opening metadata and health.
 Compact player records and Configuration reentry carry the same counter.
 When another player begins tracking a frozen player, the spawn bundle
 includes that player's positive freezing counter with the other metadata.
-Cold admission also sends the saved glide flag in the opening shared
-metadata. Live NBT reads and player saves use the active glide state as
-player ticks check the equipped glider.
+Cold admission decodes the native `FallFlying` flag as a byte and sends it
+in the opening shared metadata. Live NBT reads and player saves use the
+active glide state as player ticks check the equipped glider.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
 The native save and live player NBT share the signed-short `HurtTime`
