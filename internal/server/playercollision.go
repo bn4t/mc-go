@@ -113,6 +113,28 @@ func (s *Server) clipPlayerVerticalMove(sess *Session, x, y, z, delta float64) f
 	})
 }
 
+// clipPlayerTravelMove predicts the body's block contacts for a travel
+// frame. The accepted client position is still the stored player pose.
+func (s *Server) clipPlayerTravelMove(sess *Session, d *dimension, box cellBox, motion [3]float64) (cellBox, [3]float64) {
+	context := playerPoseContext(sess)
+	shapeAt := func(block world.Block, pos world.Pos) []cellBox {
+		return s.playerWorldContextShapeAt(d, block, pos, context)
+	}
+	order := [3]int{1, 0, 2}
+	if math.Abs(motion[2]) > math.Abs(motion[0]) {
+		order[1], order[2] = 2, 0
+	}
+	for _, axis := range order {
+		if motion[axis] == 0 {
+			continue
+		}
+		motion[axis] = s.clipBlockShapeMove(d, box, axis, motion[axis], shapeAt)
+		box[axis] += motion[axis]
+		box[axis+3] += motion[axis]
+	}
+	return box, motion
+}
+
 func (s *Server) playerCollisionDims(player *playerRecord) (float64, float64) {
 	pose := int32(0)
 	if entity, ok := s.entities.Get(player.entityID.Load()); ok {

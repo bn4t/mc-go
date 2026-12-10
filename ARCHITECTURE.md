@@ -1877,6 +1877,9 @@ Cancelling a glide transfers that velocity back to ordinary liquid
 movement. Starting a glide in lava transfers it into glide movement.
 Dry contact with a climbable block cancels glide and moves the player
 under the air and climbable movement rules on that frame.
+When airborne horizontal movement hits a block and the player stays on a
+climbable, travel clears the blocked velocity and applies an upward
+impulse before gravity and drag.
 Native player saves omit the equipment compound when all equipped slots
 are empty.
 Cold player files also restore the signed integer

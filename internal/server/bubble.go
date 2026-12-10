@@ -33,28 +33,6 @@ func visitBubbleColumns(w *world.World, box cellBox, visit func(world.Pos, world
 	return found
 }
 
-// clipPlayerColumnMove predicts the body's block contacts for a travel
-// frame. The accepted client position is still the stored player pose.
-func (s *Server) clipPlayerColumnMove(sess *Session, d *dimension, box cellBox, motion [3]float64) (cellBox, [3]float64) {
-	context := playerPoseContext(sess)
-	shapeAt := func(block world.Block, pos world.Pos) []cellBox {
-		return s.playerWorldContextShapeAt(d, block, pos, context)
-	}
-	order := [3]int{1, 0, 2}
-	if math.Abs(motion[2]) > math.Abs(motion[0]) {
-		order[1], order[2] = 2, 0
-	}
-	for _, axis := range order {
-		if motion[axis] == 0 {
-			continue
-		}
-		motion[axis] = s.clipBlockShapeMove(d, box, axis, motion[axis], shapeAt)
-		box[axis] += motion[axis]
-		box[axis+3] += motion[axis]
-	}
-	return box, motion
-}
-
 func (s *Server) playerBubbleVelocity(sess *Session, d *dimension, box cellBox, y, vy float64) float64 {
 	visitBubbleColumns(d.w, box, func(pos world.Pos, block world.Block) {
 		above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}

@@ -468,6 +468,26 @@ func clampPlayerClimbableMotion(motion [3]float64, climbable string, sneaking bo
 	return motion
 }
 
+type playerClimbableCollision struct {
+	blockedX, blockedZ bool
+	rise               bool
+}
+
+func (s *Server) playerClimbableCollisionAt(sess *Session, x, y, z float64, motion [3]float64) playerClimbableCollision {
+	d := sess.dimension()
+	box := s.playerBodyBox(sess, x, y, z)
+	_, clipped := s.clipPlayerTravelMove(sess, d, box, motion)
+	const epsilon = float64(float32(1e-5))
+	collision := playerClimbableCollision{
+		blockedX: math.Abs(motion[0]-clipped[0]) >= epsilon,
+		blockedZ: math.Abs(motion[2]-clipped[2]) >= epsilon,
+	}
+	if collision.blockedX || collision.blockedZ {
+		collision.rise = playerClimbableAt(sess, d.w, x+clipped[0], y+clipped[1], z+clipped[2]) != ""
+	}
+	return collision
+}
+
 func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFrame int64) {
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
@@ -493,6 +513,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 			s.entities.resetPlayerTravelVelocity(e.ID)
 			sess.travelMotion.stuckSlowdown = 0
 			descent *= multiplier
+			motion = [3]float64{}
 		}
 		if descent < 0 {
 			clipped = s.clipPlayerVerticalMove(sess, x, y, z, descent)
@@ -540,10 +561,14 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		}
 	}
 	if advancing {
+		var collision playerClimbableCollision
+		if tracked && climbable != "" && (motion[0] != 0 || motion[2] != 0) {
+			collision = s.playerClimbableCollisionAt(sess, x, y, z, motion)
+		}
 		ceiling := tracked && forces.levitationTarget > 0 && motion[1] > 0 &&
 			s.clipPlayerVerticalMove(sess, x, y, z, motion[1]) != motion[1]
 		wasGrounded := e.Grounded
-		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling, climbable)
+		s.entities.advancePlayerAirborneMotion(e.ID, forces, ordinary, ceiling, climbable, collision)
 		if honeyContact && !e.Grounded {
 			s.applyPlayerHoneySlide(sess, y+clipped)
 		}

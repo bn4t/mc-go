@@ -948,7 +948,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 	gravity := forces.effectiveGravity(motion[1])
 	grounded := body.Grounded
 	if inColumn {
-		at, clipped := s.clipPlayerColumnMove(sess, d, bodyBox, motion)
+		at, clipped := s.clipPlayerTravelMove(sess, d, bodyBox, motion)
 		bodyBox = at
 		grounded = motion[1] < 0 && clipped[1] != motion[1]
 		for axis := range motion {

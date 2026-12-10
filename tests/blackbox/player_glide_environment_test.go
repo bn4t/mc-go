@@ -23,6 +23,7 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 		name          string
 		before, after string
 		toggle        bool
+		jumpOnly      bool
 	}{
 		{name: "GlideEnterWater", before: "air", after: "water"},
 		{name: "GlideLeaveWater", before: "water", after: "air"},
@@ -31,6 +32,8 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 		{name: "GlideTapLadder", before: "air", after: "ladder"},
 		{name: "GlideToggleWater", before: "water", toggle: true},
 		{name: "GlideToggleLava", before: "lava", toggle: true},
+		{name: "GlideHitLadder", before: "air", after: "ladder-face"},
+		{name: "GlideLadderJump", before: "ladder", jumpOnly: true},
 	}
 	seed := filepath.Join(t.TempDir(), "world")
 	for i, row := range cases {
@@ -38,7 +41,7 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 			"DataVersion":    int32(world.DataVersion26_2),
 			"Dimension":      "minecraft:overworld",
 			"UUID":           coldMotionUUIDNBT(server.OfflineUUID(row.name)),
-			"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{10.5, 170.5, 8.5 + float64(i)*5}},
+			"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{10.5, 170.5, 8.5 + float64(i)*4}},
 			"FallFlying":     int8(1),
 			"Health":         float32(20),
 			"playerGameType": int32(server.GameModeSurvival),
@@ -96,17 +99,19 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 					continue
 				}
 				t.Run(row.name, func(t *testing.T) {
-					pos := [3]float64{10.5, 170.5, 8.5 + float64(i)*5}
+					pos := [3]float64{10.5, 170.5, 8.5 + float64(i)*4}
 					z := int(pos[2])
 					setContact := func(medium string) {
 						t.Helper()
 						block := "minecraft:" + medium
 						switch medium {
-						case "ladder":
-							// Keep the supporting wall alongside the +Z
-							// glide, outside the direction of travel.
-							movingBorderReply(t, d.command(fmt.Sprintf("setblock 11 170 %d minecraft:stone", z)), "commands.setblock.success")
-							block += "[facing=west]"
+						case "ladder", "ladder-face":
+							supportX, supportZ, face := 11, z, "west"
+							if medium == "ladder-face" {
+								supportX, supportZ, face = 10, z+1, "north"
+							}
+							movingBorderReply(t, d.command(fmt.Sprintf("setblock %d 170 %d minecraft:stone", supportX, supportZ)), "commands.setblock.success")
+							block = fmt.Sprintf("minecraft:ladder[facing=%s]", face)
 							movingBorderReply(t, d.command(fmt.Sprintf("setblock 10 170 %d %s", z, block)), "commands.setblock.success")
 						case "water", "lava":
 							block += "[level=0]"
@@ -199,7 +204,24 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 						toggleGlide(false, row.before == "lava")
 						return
 					}
-					if !target.frozen {
+					if row.jumpOnly {
+						var input protocol.Buffer
+						input.Byte(0x10)
+						if err := actor.SendPacket(server.IDPlayPlayerInputSB, input.Bytes()); err != nil {
+							t.Fatal(err)
+						}
+						for frame := first; frame < first+6; {
+							waitColdMotionFrame(t, ctx, actor, &clock, frame+1)
+							observed, got, air, flag := sample()
+							if !glideMotionNear(got, origin) || air != originAir || flag {
+								t.Fatalf("frame %d with only jump input on the ladder: Motion=%.17g Air=%d glide=%t",
+									observed, got, air, flag)
+							}
+							frame = observed
+						}
+						return
+					}
+					if !target.frozen && row.after != "ladder-face" {
 						return
 					}
 					setContact(row.after)
@@ -224,10 +246,13 @@ func TestPlayerGlideEnvironmentParity(t *testing.T) {
 								medium := row.before
 								if f >= change {
 									medium = row.after
+									if medium == "ladder-face" && f > change {
+										medium = "ladder"
+									}
 								}
 								motion, remainingAir = glideEnvironmentStep(motion, remainingAir, medium, gliding)
 							}
-							wantFlag := gliding && (observed < change || row.after != "ladder")
+							wantFlag := gliding && (observed < change || (row.after != "ladder" && row.after != "ladder-face"))
 							if glideMotionNear(got, motion) && air == remainingAir && flag == wantFlag {
 								matched = true
 								if change <= observed {
@@ -269,6 +294,8 @@ func glideEnvironmentStep(motion [3]float64, air int16, medium string, gliding b
 		return [3]float64{0, y*waterDrag - 0.005, z * waterDrag}, air - 1
 	case "lava":
 		return [3]float64{0, y*0.5 - 0.02, z * 0.5}, min(300, air+4)
+	case "ladder-face":
+		return [3]float64{0, (float64(0.2) - 0.08) * float64(float32(0.98)), 0}, min(300, air+4)
 	case "ladder":
 		const limit = float64(float32(0.15))
 		y = max(y, -limit)
