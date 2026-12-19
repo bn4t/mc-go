@@ -430,6 +430,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion checks cover rising and falling victims.
+      Direct player melee includes the victim’s active travel velocity.
       `TestArmorAttrParity` checks one normal hurt-motion packet to a
       dismounted victim and the horizontal push with and without netherite.
       `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
@@ -33421,3 +33422,10 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - The oracle was the Java 26.2 server on JDK 25, measured through protocol 776 and entity data queries. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Player travel and other sources of knockback need separate checks.
+
+## Slice — player travel velocity during melee (2026-12-19)
+
+- **Measured** Java 26.2 sent the grounded victim an upward component near 0.3608. With gravity and jump strength at 0.002 and air drag disabled, a sprint jump retained forward speed 0.2 on the attacker’s stream. The victim received a forward impulse near 0.5.
+- **Implemented** Compose the direct hit with the existing player travel record and collision state. Preserve the record and publish the original motion when it changes.
+- **Pinned** `TestPlayerAirHitParity` checks both clients’ packed velocity sequences, health, and queried Motion through a return to normal drag. The probe covers plain hits on a dry flat floor and in open air. Gliding and fluid hits remain open.
+- Measured over protocol 776 against the Java 26.2 server on JDK 25. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

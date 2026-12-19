@@ -1168,17 +1168,18 @@ func (s *Server) mobAttackKnockback(sess *Session, eid int32, scale float32) {
 // 0.4 push away from the attacker composes with the 0.5 sprint bonus
 // along the attacker's facing when the swing was a strong sprint hit.
 func (s *Server) playerAttackKnockback(sess, target *Session, scale float32) {
+	e, ok := s.entities.GetPtr(target.entityID.Load())
+	if !ok || !e.HurtMarked {
+		return
+	}
 	ax, _, az, yaw, _, _ := sess.Pos()
-	_, _, _, _, _, grounded := target.Pos()
-	tx, _, tz, _, _, _ := target.Pos()
-	// The victim's knockback_resistance folds every push — netherite
-	// armor resists on top of the default zero.
+	tx, _, tz, _, _, grounded := target.Pos()
+	motion, tracked := s.entities.playerTravelMotion(e.ID)
+	if tracked {
+		grounded = e.Grounded
+	}
 	res := target.armorKBResist()
-	// Player.attack applies exactly one push — hurtServer skips its
-	// dealDefaultKnockback when the source was a direct melee attack
-	// (the flag is set on the Player.attack call site), so the 0.4
-	// away from the attacker plus extras is the whole composed delta.
-	vx, vy, vz := knockDelta(0, 0, 0, 0.4, res, ax-tx, az-tz, grounded)
+	vx, vy, vz := knockDelta(motion[0], motion[1], motion[2], mobHurtKnockbackStrength, res, ax-tx, az-tz, grounded)
 	extra := float64(sess.heldStack().enchLevel("knockback")) / 2
 	sprint := sprintKnockbackHit(sess, scale)
 	if sprint {
@@ -1191,17 +1192,18 @@ func (s *Server) playerAttackKnockback(sess, target *Session, scale float32) {
 			s.endSprintKnockback(sess)
 		}
 	}
-	// Player.causeExtraKnockback's tail: when the victim is a player
-	// whose just-landed hurt marked it, vanilla sends the pushed delta
-	// through that victim's own connection - not to chunk trackers -
-	// then clears hurtMarked and restores the record's pre-hit delta
-	// (measured: the ServerPlayer branch sends connection.send, clears
-	// the flag and setDeltaMovement(pre-hit), offsets 123-169). The push
-	// is packet-only here too, so an observer's tracker pass has no
-	// delta to publish.
-	if pe, ok := s.entities.GetPtr(target.entityID.Load()); ok && pe.HurtMarked {
-		_ = target.write(target.ids().PlaySetEntityMotion, encodeEntityMotion(pe.ID, vx, vy, vz))
-		pe.HurtMarked = false
+	s.sendPlayerAttackMotion(target, e, motion, [3]float64{vx, vy, vz})
+}
+
+// Only the victim receives the push. Observers see any change in
+// the original travel velocity, which remains on the entity.
+func (s *Server) sendPlayerAttackMotion(target *Session, e *Entity, motion, pushed [3]float64) {
+	_ = target.write(target.ids().PlaySetEntityMotion, encodeEntityMotion(e.ID, pushed[0], pushed[1], pushed[2]))
+	e.HurtMarked = false
+	if motion != [3]float64{e.SentMotionX, e.SentMotionY, e.SentMotionZ} {
+		e.SentMotionX, e.SentMotionY, e.SentMotionZ = motion[0], motion[1], motion[2]
+		e.SentMotionSet = true
+		s.broadcastEntityMotionExcept(e.Dim, e.ID, target, motion[0], motion[1], motion[2])
 	}
 }
 
