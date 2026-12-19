@@ -560,7 +560,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   pins (TestEnchantParity, TestBrewPotionParity, TestBeaconEffectsParity,
   TestLecternParity; empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
-  `TestBucketParity`/`TestDispenserMobBucketParity`. Named and unnamed cod
+  `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
+  block drop rule settings in `TestBucketBlockDropsParity`. Named and unnamed cod
   pickup/release, offhand and creative inventory order are pinned by
   `TestBucketMobNameParity`; full-storage creative cod pickup is pinned by
   `TestCreativeFullMobBucketParity`. Selected structured names are pinned on
@@ -33445,3 +33446,12 @@ Shield interactions, enchanted damage and contact ordering across mixed targets 
 - **Measured** The scripted victim had received both its impulse and the attacker’s sprint reset while the packet reader continued waiting until the connection timeout.
 - **Implemented** End the read loop after both exact payloads arrive and set a five-second deadline.
 - **Pinned** `TestKnockbackMotionPacket` requires the full sprint impulse and cleared shared flags. Unrelated health metadata cannot satisfy either check.
+
+## Slice — bucket replacement and block drops (2026-12-19)
+
+- **Measured** — On 26.2 a water bucket replacing a poppy produced a water source in both rule states. Only the enabled case produced an item. The earlier short grass comparison used an obsolete rule name, allowing random seed drops to affect the comparison.
+- **Implemented** — Check `minecraft:block_drops` in natural block destruction after replacing the block and before rolling loot. Set the rule for each bucket case so short grass has drops disabled and the other existing cases keep their default drops.
+- **Pinned** — `TestBucketBlockDropsParity` compares block writes, inventory and entity spawns for a poppy with the rule off and on.
+
+Other destruction paths and container contents require separate coverage.
+The wire oracle was the Java 26.2 server on JDK 25, bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -196,6 +196,7 @@ component patches and custom song overrides remain in progress.
 Empty, fluid and mob buckets share the measured use path: cod, salmon, pufferfish,
 tropical fish, axolotl and tadpole buckets place water and release the mob at that
 cell, from a player's use or a dispenser, leaving the measured empty-bucket result.
+Water replacing a flower honors the `minecraft:block_drops` game rule.
 A caught bucket carries its mob's health and spawn flags into the release, with
 its custom name as a separate component. The tested named tadpoles retain their
 age and age-lock state through pickup and release, including an explicit false

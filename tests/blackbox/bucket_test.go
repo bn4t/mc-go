@@ -26,6 +26,7 @@ type bucketCase struct {
 	item     string
 	count    int
 	survival bool
+	noDrops  bool
 	sneak    bool
 	aim      [3]float64
 }
@@ -54,7 +55,7 @@ var bucketCases = []bucketCase{
 	{name: "sneak water at slab", setup: []string{"0 0 0 oak_slab"}, item: "water_bucket", sneak: true, aim: [3]float64{0.5, 0.25, 0}},
 	{name: "water into lit campfire", setup: []string{"0 0 0 campfire[lit=true]"}, item: "water_bucket", aim: [3]float64{0.5, 0.2, 0}},
 	{name: "water into lit candle", setup: []string{"0 0 0 candle[lit=true]"}, item: "water_bucket", aim: [3]float64{0.5, 0.2, 0.5}},
-	{name: "water at short grass", setup: []string{"0 0 0 short_grass"}, item: "water_bucket", aim: [3]float64{0.5, 0.3, 0.5}},
+	{name: "water at short grass", noDrops: true, setup: []string{"0 0 0 short_grass"}, item: "water_bucket", aim: [3]float64{0.5, 0.3, 0.5}},
 	{name: "water at torch", setup: []string{"0 0 0 torch"}, item: "water_bucket", aim: [3]float64{0.5, 0.3, 0.5}},
 	{name: "water over flower", setup: []string{"0 0 1 stone", "0 0 0 poppy"}, item: "water_bucket", aim: [3]float64{0.5, 0.85, 1}},
 	{name: "water onto flowing water", setup: []string{"0 0 1 stone", "0 0 0 water[level=4]"}, item: "water_bucket", aim: [3]float64{0.5, 0.5, 1}},
@@ -102,6 +103,17 @@ func bucketAim(c bucketCase) (float32, float32) {
 // cell or its face neighbour, liquid containers, sneaking, the
 // replaceable-block break, and the survival result stacks.
 func TestBucketParity(t *testing.T) {
+	runBucketCases(t, bucketCases)
+}
+
+func TestBucketBlockDropsParity(t *testing.T) {
+	flower := bucketCase{name: "flower with drops", setup: []string{"0 -1 0 dirt", "0 0 1 stone", "0 0 0 poppy"}, item: "water_bucket", aim: [3]float64{0.5, 0.85, 1}}
+	disabled := flower
+	disabled.name, disabled.noDrops = "flower without drops", true
+	runBucketCases(t, []bucketCase{disabled, flower})
+}
+
+func runBucketCases(t *testing.T, cases []bucketCase) {
 	packMeta := `{"pack":{"description":"zz","min_format":107,"max_format":107}}`
 	files := map[string]string{"ops.json": opsJSONFor("Bucketer"), "world/datapacks/zz/pack.mcmeta": packMeta}
 	mcDir := t.TempDir()
@@ -113,9 +125,10 @@ func TestBucketParity(t *testing.T) {
 		}
 	}
 	write("datapacks/zz/pack.mcmeta", packMeta)
-	for i, c := range bucketCases {
+	for i, c := range cases {
 		x, y, z := bucketOrigin(i)
 		var b strings.Builder
+		fmt.Fprintf(&b, "gamerule minecraft:block_drops %t\n", !c.noDrops)
 		fmt.Fprintf(&b, "fill %d %d %d %d %d %d air\n", x-2, y, z-2, x+2, y+4, z+4)
 		fmt.Fprintf(&b, "fill %d %d %d %d %d %d stone\n", x-2, y-1, z-2, x+2, y-1, z+4)
 		for _, s := range c.setup {
@@ -158,7 +171,6 @@ func TestBucketParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		sendCommand(t, pw, "gamerule random_tick_speed 0")
-		sendCommand(t, pw, "gamerule do_tile_drops false")
 		// Frozen ticks keep placed fluids from flowing: each case diffs
 		// the use's own writes only.
 		sendCommand(t, pw, "tick freeze")
@@ -184,7 +196,7 @@ func TestBucketParity(t *testing.T) {
 		time.Sleep(2 * time.Second)
 		sink.take()
 		var out []string
-		for i, bc := range bucketCases {
+		for i, bc := range cases {
 			sendCommand(t, pw, fmt.Sprintf("function zz:b%d", i))
 			wait(fmt.Sprintf("SETUP%dX", i))
 			time.Sleep(time.Second)
@@ -246,7 +258,7 @@ func TestBucketParity(t *testing.T) {
 	want := run(tg.vanilla)
 	got := run(tg.mcgo)
 	bad := 0
-	for i, c := range bucketCases {
+	for i, c := range cases {
 		if want[i] != got[i] {
 			bad++
 			t.Errorf("%s:\n  vanilla %s\n  mc-go   %s", c.name, want[i], got[i])
@@ -254,7 +266,7 @@ func TestBucketParity(t *testing.T) {
 			t.Logf("%s: %s", c.name, got[i])
 		}
 	}
-	t.Logf("%d cases, %d differ", len(bucketCases), bad)
+	t.Logf("%d cases, %d differ", len(cases), bad)
 }
 
 // collectInventory folds a player-inventory container_set_content

@@ -341,6 +341,9 @@ func (s *Server) destroyBlockNatural(d *dimension, pos world.Pos, st world.Block
 		repl, _ = world.BlockState("water")
 	}
 	s.setNaturalBlock(d, pos, repl)
+	if !s.gameRuleBool("minecraft:block_drops") {
+		return
+	}
 	if _, ok := data.LootTables()["blocks/"+name]; ok {
 		ctx := &lootCtx{block: name, state: st, pos: pos, dim: d, rng: rand.New(rand.NewSource(rand.Int63()))}
 		for _, it := range rollLootDepth(ctx, "blocks/"+name, 0) {
