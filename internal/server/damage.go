@@ -420,7 +420,7 @@ func (s *Server) playerHurtVoice(sess *Session, src damageSource) {
 	} else if v, ok := damageTypeEffects[src.typeName]; ok {
 		snd = v
 	}
-	s.playSoundSrc(sess.dimName(), x, y, z, snd, srcPlayers, 1, voicePitch(), sess)
+	s.playSoundSrc(sess.dimName(), x, y, z, snd, srcPlayers, 1, 1, sess)
 }
 
 // The hurt direction is relative to the victim's yaw. The camera tilt

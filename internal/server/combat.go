@@ -142,7 +142,10 @@ func (sess *Session) attackScale() float32 {
 // scale = clamp((attackTicker + 0.5) / delayTicks, 0, 1) — the 0.5 is
 // the partial tick vanilla passes into getAttackStrengthScale.
 func (sess *Session) attackDamage() float32 {
-	scale := sess.attackScale()
+	return sess.scaledAttackDamage(sess.attackScale())
+}
+
+func (sess *Session) scaledAttackDamage(scale float32) float32 {
 	return sess.heldAttackDamage() * (0.2 + 0.8*scale*scale)
 }
 

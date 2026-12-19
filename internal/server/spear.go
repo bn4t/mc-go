@@ -89,24 +89,10 @@ func (s *Server) spearJabTick(sess *Session) {
 		sourceInvulnerable := s.mobInvulnerableTo(e, "player_attack", source)
 		dmg := kineticDamage(base, relSpeed, kw.damageMultiplier)
 		if canDmg {
-			headOminous := e.Equips[equipHelmet].Ominous
-			dealt, _, died := s.damageMob(e, dmg, "player_attack", sess, source)
-			if dealt > 0 {
-				s.firePlayerHurtEntity(sess, "player", false, dmg, name, false)
-				sess.addCustomStat("damage_dealt", int32(math.Round(float64(dealt*10))))
-				if died {
-					// killed:<type> lands inside die() on the
-					// credited hurter, not at the hit site.
-					s.onPlayerKilledMob(sess, *e, headOminous)
-				}
-			}
+			s.spearDamage(sess, e, name, dmg, source)
 		}
 		if canKb && !sourceInvulnerable {
-			resistance := s.mobKnockbackResistance(e)
-			if resistance < 1 {
-				motion := spearKnockbackMotion([3]float64{e.MotionX, e.MotionY, e.MotionZ}, resistance, lx, lz, e.Grounded)
-				e.MotionX, e.MotionY, e.MotionZ = motion[0], motion[1], motion[2]
-				s.entities.SetMotion(e.ID, e.MotionX, e.MotionY, e.MotionZ)
+			if s.pushSpearTarget(e, lx, lz) {
 				s.broadcastEntityMotion(e.Dim, e.ID, e.MotionX, e.MotionY, e.MotionZ)
 			}
 		}
@@ -120,6 +106,31 @@ func (s *Server) spearJabTick(sess *Session) {
 		s.broadcastEntityEvent(sess.entityID.Load(), 2)
 		s.fireSpearMobs(sess, len(sess.stabbed))
 	}
+}
+
+// Both held charges and individual jabs credit the same attacker. Capture
+// the head equipment before a lethal hit can clear the victim's slots.
+func (s *Server) spearDamage(sess *Session, e *Entity, name string, dmg float32, source *damageInfo) float32 {
+	headOminous := e.Equips[equipHelmet].Ominous
+	dealt, _, died := s.damageMob(e, dmg, "player_attack", sess, source)
+	if dealt > 0 {
+		s.firePlayerHurtEntity(sess, "player", false, dmg, name, false)
+		sess.addCustomStat("damage_dealt", int32(math.Round(float64(dealt*10))))
+		if died {
+			s.onPlayerKilledMob(sess, *e, headOminous)
+		}
+	}
+	return dealt
+}
+
+func (s *Server) pushSpearTarget(e *Entity, lx, lz float64) bool {
+	resistance := s.mobKnockbackResistance(e)
+	if resistance >= 1 {
+		return false
+	}
+	motion := spearKnockbackMotion([3]float64{e.MotionX, e.MotionY, e.MotionZ}, resistance, lx, lz, e.Grounded)
+	e.MotionX, e.MotionY, e.MotionZ = motion[0], motion[1], motion[2]
+	return true
 }
 
 // segmentHitsBoxMargin is segmentHitsBox with an explicit hitbox

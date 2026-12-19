@@ -431,6 +431,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion checks cover rising and falling victims.
       Direct player melee includes the victim’s active travel velocity.
+      Main-hand spear jabs have player and mob contact checks.
       `TestArmorAttrParity` checks one normal hurt-motion packet to a
       dismounted victim and the horizontal push with and without netherite.
       `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
@@ -33429,3 +33430,12 @@ Player travel and other sources of knockback need separate checks.
 - **Implemented** Compose the direct hit with the existing player travel record and collision state. Preserve the record and publish the original motion when it changes.
 - **Pinned** `TestPlayerAirHitParity` checks both clients’ packed velocity sequences, health, and queried Motion through a return to normal drag. The probe covers plain hits on a dry flat floor and in open air. Gliding and fluid hits remain open.
 - Measured over protocol 776 against the Java 26.2 server on JDK 25. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — main-hand spear piercing (2026-12-19)
+
+- **Measured** On Java 26.2, Player Action 7 is a discrete jab. It has a minimum charge, a two-block inner reach limit, and can hit multiple mobs. The attacker hears the impact and observers also receive the swing. A player hit produces a direct velocity update. A creative target costs durability without taking damage. Only observers receive that contact’s velocity.
+- **Implemented** Reuse the Player Action decoder, combat damage scaling, travel state and spear push calculation. Check block occlusion, hitboxes and player eligibility. Use the measured player hurt pitch.
+- **Pinned** `TestSpearPiercingParity` checks mob contacts, blocking, damage and wear. `TestSpearPlayerParity` checks both player streams, including resistance, team and PvP settings and game modes. Unit tests exercise cooldown, reach, selection and motion restoration.
+- Measured over protocol 776 against the Java 26.2 server on JDK 25. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Shield interactions, enchanted damage and contact ordering across mixed targets remain open.

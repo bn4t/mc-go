@@ -111,6 +111,7 @@ const (
 	actionDropItem   = 4
 	actionReleaseUse = 5
 	actionSwapHands  = 6
+	actionStab       = 7
 )
 
 // handlePlayerActionExtras handles the non-digging Player Action
@@ -144,6 +145,11 @@ func (s *Server) handlePlayerActionExtras(sess *Session, p protocol.Packet) bool
 		s.stopEnderEyeUse(sess)
 		s.stopBundleUse(sess)
 		sess.usingItemID = 0
+		return true
+	case actionStab:
+		if sess.ver.Protocol == ProtocolVersion && sess.clientTerrainReady() && !sess.dead {
+			s.pierceWithSpear(sess)
+		}
 		return true
 	case actionSwapHands:
 		s.swapHands(sess)
@@ -608,6 +614,10 @@ func (s *Server) attackAftermath(sess *Session, plan attackPlan, victimEID int32
 			s.broadcastAttackSound(sess, sndAttackWeak)
 		}
 	}
+	s.damageIndicators(victimEID, dealt, victimBB)
+}
+
+func (s *Server) damageIndicators(victimEID int32, dealt float32, victimBB [2]float64) {
 	if dealt > 2 {
 		e, ok := s.entities.Get(victimEID)
 		vx, vy, vz := e.X, e.Y+float64(victimBB[1])*0.5, e.Z
@@ -1173,11 +1183,8 @@ func (s *Server) playerAttackKnockback(sess, target *Session, scale float32) {
 		return
 	}
 	ax, _, az, yaw, _, _ := sess.Pos()
-	tx, _, tz, _, _, grounded := target.Pos()
-	motion, tracked := s.entities.playerTravelMotion(e.ID)
-	if tracked {
-		grounded = e.Grounded
-	}
+	tx, _, tz, _, _, _ := target.Pos()
+	motion, grounded := playerMeleeMotion(target, e)
 	res := target.armorKBResist()
 	vx, vy, vz := knockDelta(motion[0], motion[1], motion[2], mobHurtKnockbackStrength, res, ax-tx, az-tz, grounded)
 	extra := float64(sess.heldStack().enchLevel("knockback")) / 2
@@ -1195,11 +1202,24 @@ func (s *Server) playerAttackKnockback(sess, target *Session, scale float32) {
 	s.sendPlayerAttackMotion(target, e, motion, [3]float64{vx, vy, vz})
 }
 
-// Only the victim receives the push. Observers see any change in
-// the original travel velocity, which remains on the entity.
+func playerMeleeMotion(target *Session, e *Entity) ([3]float64, bool) {
+	_, _, _, _, _, grounded := target.Pos()
+	if target.travelMotion.entityID == e.ID {
+		grounded = e.Grounded
+	}
+	return [3]float64{e.MotionX, e.MotionY, e.MotionZ}, grounded
+}
+
+// A hurt player receives the impulse directly and keeps the original
+// travel velocity. A contact without damage only updates the trackers.
 func (s *Server) sendPlayerAttackMotion(target *Session, e *Entity, motion, pushed [3]float64) {
-	_ = target.write(target.ids().PlaySetEntityMotion, encodeEntityMotion(e.ID, pushed[0], pushed[1], pushed[2]))
-	e.HurtMarked = false
+	if e.HurtMarked {
+		_ = target.write(target.ids().PlaySetEntityMotion, encodeEntityMotion(e.ID, pushed[0], pushed[1], pushed[2]))
+		e.HurtMarked = false
+	} else {
+		motion = pushed
+		e.MotionX, e.MotionY, e.MotionZ = pushed[0], pushed[1], pushed[2]
+	}
 	if motion != [3]float64{e.SentMotionX, e.SentMotionY, e.SentMotionZ} {
 		e.SentMotionX, e.SentMotionY, e.SentMotionZ = motion[0], motion[1], motion[2]
 		e.SentMotionSet = true
