@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"testing"
+	"time"
+
+	"mc-go/internal/protocol"
 )
 
 func TestKnockbackMotionPacket(t *testing.T) {
@@ -21,26 +25,29 @@ func TestKnockbackMotionPacket(t *testing.T) {
 	bob.attackTicker = 200
 	bob.sprinting = true
 	s.handleAttack(bob, attackPacket(t, alice.entityID.Load()))
-	var motion, flags bool
-	for i := 0; i < 256; i++ {
+	// A fully charged sprint hit combines the base and sprint impulses
+	// along +X. Initial health metadata for either player is unrelated.
+	wantMotion := encodeEntityMotion(alice.entityID.Load(), .7, .4, 0)
+	var flags protocol.Buffer
+	flags.VarInt(bob.entityID.Load())
+	flags.Raw([]byte{0, 0, 0, 0xff})
+	pra.SetDeadline(time.Now().Add(5 * time.Second))
+	var sawMotion, sawReset bool
+	for !sawMotion || !sawReset {
 		p, err := pra.ReadPacket()
 		if err != nil {
-			break
+			t.Fatalf("motion=%t sprint reset=%t: %v", sawMotion, sawReset, err)
 		}
-		if p.ID == 0x65 {
-			t.Logf("motion: %x", p.Data)
-			motion = true
+		switch p.ID {
+		case IDPlayEntityMotion:
+			if bytes.Equal(p.Data, wantMotion) {
+				sawMotion = true
+			}
+		case IDPlayEntityMetadata:
+			if bytes.Equal(p.Data, flags.Bytes()) {
+				sawReset = true
+			}
 		}
-		if p.ID == 0x63 {
-			t.Logf("flags: %x", p.Data)
-			flags = true
-		}
-	}
-	if !motion {
-		t.Fatal("no set_entity_motion to victim")
-	}
-	if !flags {
-		t.Fatal("no shared-flags entity_data on sprint reset")
 	}
 	if bob.sprinting {
 		t.Fatal("attacker still sprinting after sprint hit")

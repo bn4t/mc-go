@@ -33439,3 +33439,9 @@ Player travel and other sources of knockback need separate checks.
 - Measured over protocol 776 against the Java 26.2 server on JDK 25. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Shield interactions, enchanted damage and contact ordering across mixed targets remain open.
+
+## Slice — sprint knockback test completion (2026-12-19)
+
+- **Measured** The scripted victim had received both its impulse and the attacker’s sprint reset while the packet reader continued waiting until the connection timeout.
+- **Implemented** End the read loop after both exact payloads arrive and set a five-second deadline.
+- **Pinned** `TestKnockbackMotionPacket` requires the full sprint impulse and cleared shared flags. Unrelated health metadata cannot satisfy either check.
