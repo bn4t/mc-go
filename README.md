@@ -311,6 +311,7 @@ attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained
 armor reapplies after respawn. Player knockback uses effective resistance,
 including command modifiers and explicit removal of equipped modifiers.
+Airborne mobs retain vertical velocity through direct melee and sword sweeps.
 Ordinary mob damage and melee pushes use effective resistance and generated
 species defaults. Mace waves use effective mob resistance, measured heavy-fall
 strength and fixed additive lift. Spear pushes use effective mob resistance;

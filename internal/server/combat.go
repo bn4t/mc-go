@@ -356,7 +356,7 @@ func knockDelta(vx, vy, vz, strength, resistance, dx, dz float64, grounded bool)
 	}
 	l := math.Hypot(dx, dz)
 	kbx, kbz := dx/l*strength, dz/l*strength
-	ny := vy / 2
+	ny := vy
 	if grounded {
 		ny = math.Min(0.4, vy/2+strength)
 	}

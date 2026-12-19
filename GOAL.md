@@ -429,7 +429,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       connection only, never chunk observers (`TestAttackKnockbackObserverParity`),
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
-      sword sweep raw-motion precision is pinned.
+      sword sweep raw-motion checks cover rising and falling victims.
       `TestArmorAttrParity` checks one normal hurt-motion packet to a
       dismounted victim and the horizontal push with and without netherite.
       `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
@@ -33412,3 +33412,12 @@ The immutable `cd9e5df` replay ran all 212 selected tests against the official 2
 - **Implemented** Reset a malformed operator document to an empty array before loading operator permissions. A valid array continues through the normal loader.
 - **Pinned** `TestJavaOperatorStartupDocumentParity` boots both dedicated executables with missing, null, truncated, non-array and valid operator files. It checks the active permission after Join Game and verifies recovered file bytes after boot and graceful stop.
 - The oracle was Java 26.2 with Temurin 25.0.5. The server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — airborne melee and sword sweep motion (2026-12-19)
+
+- **Measured** A frozen Java 26.2 sword sweep retained vertical speeds +0.25 for the primary pig and −0.375 for the secondary. Two pushes previously reduced the latter to −0.09375 on mc-go.
+- **Implemented** Preserve vertical velocity for airborne victims in the shared knockback calculation. Spear pushes now use the same calculation without a separate correction.
+- **Pinned** `TestMobSweepKnockbackParity` checks both signed velocities, horizontal motion and health. `TestSpearNativeAirborneMotion` and `TestSpearNativeGroundedMotion` cover the spear path.
+- The oracle was the Java 26.2 server on JDK 25, measured through protocol 776 and entity data queries. Server bundle SHA-1 was `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Player travel and other sources of knockback need separate checks.

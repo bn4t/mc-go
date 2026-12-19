@@ -110,8 +110,8 @@ func TestMobSweepKnockbackParity(t *testing.T) {
 			target := "@e[tag=KB_" + tc.name + ",limit=1]"
 			sendCommand(t, w, "tp @e[tag=KB] 40 -60 40")
 			sendCommand(t, w, "tp @s 8 -60 8 180 0")
-			sendCommand(t, w, fmt.Sprintf("summon minecraft:%s 8 -60 6 {Tags:[\"KB\",\"KB_%s\"],NoAI:1b,NoGravity:1b,UUID:[I;1,2,3,%d]}", tc.kind, tc.name, index+100))
-			sendCommand(t, w, "summon minecraft:pig 9.3 -60 6.5 {Tags:[\"KBS\"],NoAI:1b,NoGravity:1b,UUID:[I;1,2,3,201]}")
+			sendCommand(t, w, fmt.Sprintf("summon minecraft:%s 8 -60 6 {Tags:[\"KB\",\"KB_%s\"],Motion:[0d,0.25d,0d],NoAI:1b,NoGravity:1b,UUID:[I;1,2,3,%d]}", tc.kind, tc.name, index+100))
+			sendCommand(t, w, "summon minecraft:pig 9.3 -60 6.5 {Tags:[\"KBS\"],Motion:[0d,-0.375d,0d],NoAI:1b,NoGravity:1b,UUID:[I;1,2,3,201]}")
 			sendCommand(t, w, "attribute @e[tag=KBS,limit=1] knockback_resistance base set 0.5")
 			sendCommand(t, w, "item replace entity @s weapon.mainhand with iron_sword")
 			sendCommand(t, w, "execute if data entity @e[tag=KBS,limit=1] {Health:10f} run say SECONDARY_READY")
@@ -244,31 +244,15 @@ func TestMobSweepKnockbackParity(t *testing.T) {
 				}
 				return text
 			}
-			readMotion := func(selector string) [3]float64 {
-				text := readData(selector, "Motion")
-				parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "["), "]"), ",")
-				if !strings.HasPrefix(text, "[") || !strings.HasSuffix(text, "]") || len(parts) != 3 {
-					t.Fatal("invalid Motion", text)
-				}
-				var motion [3]float64
-				for i, part := range parts {
-					value, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(part), "d"), 64)
-					if err != nil {
-						t.Fatal(err)
-					}
-					motion[i] = value
-				}
-				return motion
-			}
 			for _, victim := range []struct {
 				selector string
 				motion   [3]float64
 				health   float64
 			}{
-				{"@e[tag=KBS,limit=1]", [3]float64{.037139068188825605, 0, -.29284767345229623}, 9},
-				{target, [3]float64{0, 0, -.4000000059604645}, 4},
+				{"@e[tag=KBS,limit=1]", [3]float64{.037139068188825605, -.375, -.29284767345229623}, 9},
+				{target, [3]float64{0, .25, -.4000000059604645}, 4},
 			} {
-				motion := readMotion(victim.selector)
+				motion := parseMotionBB(t, readData(victim.selector, "Motion"))
 				// The off-axis secondary distinguishes hurt-then-facing composition
 				// from the reversed order, which has the same horizontal magnitude.
 				for axis, want := range victim.motion {
@@ -284,4 +268,21 @@ func TestMobSweepKnockbackParity(t *testing.T) {
 			}
 		}
 	}
+}
+
+func parseMotionBB(t *testing.T, text string) [3]float64 {
+	t.Helper()
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "["), "]"), ",")
+	if !strings.HasPrefix(text, "[") || !strings.HasSuffix(text, "]") || len(parts) != 3 {
+		t.Fatal("invalid Motion", text)
+	}
+	var motion [3]float64
+	for i, part := range parts {
+		value, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(part), "d"), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		motion[i] = value
+	}
+	return motion
 }
