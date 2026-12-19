@@ -430,7 +430,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion checks cover rising and falling victims.
-      Direct player melee includes the victim’s active travel velocity.
+      Direct player melee includes the victim’s active travel velocity,
+      including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
       `TestArmorAttrParity` checks one normal hurt-motion packet to a
       dismounted victim and the horizontal push with and without netherite.
@@ -33455,3 +33456,9 @@ Shield interactions, enchanted damage and contact ordering across mixed targets 
 
 Other destruction paths and container contents require separate coverage.
 The wire oracle was the Java 26.2 server on JDK 25, bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — first floor contact after a jump (2026-12-19)
+
+- **Measured** On Java 26.2 the grounded impulse returned when a client stopped sending movement 0.04 blocks above the floor after takeoff. The same held at a 0.02 gap. The server previously kept accumulating downward speed through that collision.
+- **Implemented** Resolve an ordinary descending travel step when its vertical sweep reaches support. Preserve the travel record through a subsequent move down into the remaining gap.
+- **Pinned** `TestPlayerAirHitParity` compares both clients after each contact, with a low-gravity open-air control. The wire oracle was Java 26.2 on JDK 25, bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -171,7 +171,9 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	if tracked && sameHeight && (from.OnGround || sess.supportMotionPending == supportMotionNextFrame) && s.supportedPlayerMotionAt(sess, move.X, move.Y, move.Z) {
 		return true, true
 	}
-	if !from.OnGround {
+	// A short descent can hit support before the next position report.
+	// Keep that travel record when the client closes the remaining gap.
+	if !from.OnGround || tracked && sess.supportMotionPending == supportMotionOnDescent && move.Y <= from.Y {
 		if _, hasMotion := s.entities.playerTravelMotion(eid); hasMotion {
 			return s.canContinueAirborneMotion(sess, move.X, move.Y, move.Z) ||
 				s.playerFluidTravelAt(sess, move.X, move.Y, move.Z), false
@@ -572,7 +574,9 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 				}
 			}
 		}
-		if (pendingDescent || rebound > 0 || forces.levitationTarget > 0) && s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, float64(horizontalDrag), &motion) {
+		// An ordinary jump can reach the floor between client reports.
+		// Resolve the first contact just like a pending descent.
+		if s.entities.settlePlayerTravelMotion(e.ID, forces, rebound, float64(horizontalDrag), &motion) {
 			s.setPlayerTravelGroundedOwned(sess, true)
 			if rebound > 0 {
 				s.emitGameEvent(sess.dimension(), "bounce", x, y+clippedY, z, sess, "")
