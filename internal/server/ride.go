@@ -271,53 +271,21 @@ func (s *Server) dismount(sess *Session) {
 	_ = s.sendSyncPos(sess, dx, dy, dz)
 }
 
-// dismountPos is Entity.getDismountLocationForPassenger: the default
-// is the top of the vehicle's bounding box; AbstractBoat overrides it
-// with a side-escape search that drops the rider alongside the boat
-// (measured live: (8.5,-60,9.7723) for a boat at (8.5,-60,8.5) and a
-// south-facing rider).
+// dismountPos is shared by sneak and command dismounts. Boats escape
+// along the rider's facing. Pigs and minecarts search neighboring cells
+// relative to the vehicle. The fallback is the top of its bounding box.
 func (s *Server) dismountPos(sess *Session, veh *Entity, riderYaw float32) (float64, float64, float64) {
 	name, _ := EntityTypeName(veh.Type)
-	bb := entityBBDims(veh)
-	topY := veh.Y + bb[1]
-	w := sess.world()
-	if isMinecartName(name) {
-		return s.minecartDismountPos(w, veh, topY)
-	}
-	if !isBoatEntityName(name) {
-		return veh.X, topY, veh.Z
-	}
-	// getCollisionHorizontalEscapeVector(vehW*sqrt2, riderW, yaw):
-	// half the summed widths pushed along the rider's facing, the
-	// vector normalized so its longest axis keeps the full length.
-	esc := (bb[0]*math.Sqrt2 + 0.6 + 1e-5) / 2
-	rad := float64(riderYaw) * math.Pi / 180
-	fs, fc := -math.Sin(rad), math.Cos(rad)
-	m := math.Max(math.Abs(fs), math.Abs(fc))
-	nx, nz := fs*esc/m, fc*esc/m
-	cx, cz := veh.X+nx, veh.Z+nz
-	bpY := int(math.Floor(topY))
-	below := world.Pos{X: int(math.Floor(cx)), Y: bpY - 1, Z: int(math.Floor(cz))}
-	if bn, ok := world.StateOwner(w.GetBlock(below)); ok && bn == "water" {
-		return veh.X, topY, veh.Z
-	}
-	// Floor candidates at the escaped column's block pos and below;
-	// our collision model has no partial floors, so a non-solid
-	// block's floor height is 0 and a solid block's is 1 (rejected
-	// by isBlockFloorValid's h<1 gate).
-	for _, py := range [2]int{bpY, bpY - 1} {
-		bp := world.Pos{X: below.X, Y: py, Z: below.Z}
-		h := 0.0
-		if !world.NonSolid(w.GetBlock(bp)) {
-			h = 1
-		}
-		if h >= 1 {
-			continue
-		}
-		dy := float64(py) + h
-		if !s.riderBoxCollides(w, cx, dy, cz) {
-			return cx, dy, cz
-		}
+	topY := veh.Y + entityBBDims(veh)[1]
+	d := sess.dimension()
+	switch {
+	case isMinecartName(name):
+		return s.directionalDismountPos(d, veh, topY, horizClockwise(horizDir(veh.Yaw)), 0, 1, -1)
+	case name == "pig":
+		return s.directionalDismountPos(d, veh, topY, horizDir(veh.Yaw), 0)
+	case isBoatEntityName(name):
+		pos := s.boatDismountPosition(d, veh, [2]float64{.6, 1.8}, riderYaw)
+		return pos[0], pos[1], pos[2]
 	}
 	return veh.X, topY, veh.Z
 }
@@ -639,68 +607,54 @@ func passengerSeatY(veh *Entity) float64 {
 	return passengerAttach(veh)[1]
 }
 
-// minecartDismountPos is AbstractMinecart's dismount-location scan:
-// it walks DismountHelper.offsetsForDirection of the cart's motion
-// direction over POSE_DISMOUNT_HEIGHTS {0,1,-1} around the cart's
-// block position, returning the block-bottom-center of the first
-// candidate whose floor is valid and whose rider AABB is free.
-//
-// The effective scan base is not the facing itself: a live yaw sweep
-// (summon yaw 0/90/180/270 -> landing N/E/S/W of the cart) shows the
-// cart's motion direction resolves to the facing rotated one step
-// clockwise, so the first preferred offset drops the rider behind
-// the cart.
-func (s *Server) minecartDismountPos(w *world.World, veh *Entity, topY float64) (float64, float64, float64) {
-	dir := horizDir(veh.Yaw)
-	// offsetsForDirection: [clockwise, counterclockwise,
-	// opposite+cw, opposite+ccw, dir+cw, dir+ccw, opposite, dir] of
-	// the scan direction; the scan direction is the facing rotated
-	// clockwise (see comment above).
-	d0 := horizClockwise(dir)
-	d1 := horizClockwise(d0)
-	d2 := horizOpposite(d1)
-	d3 := horizOpposite(d0)
+// Pigs try the right side first. A minecart's search direction is
+// rotated clockwise, so the first candidate is behind the cart.
+func (s *Server) directionalDismountPos(d *dimension, veh *Entity, topY float64, forward [2]int, heights ...int) (float64, float64, float64) {
+	right := horizClockwise(forward)
+	left := horizOpposite(right)
+	back := horizOpposite(forward)
 	offsets := [8][2]int{
-		d1, d2,
-		{d3[0] + d1[0], d3[1] + d1[1]},
-		{d3[0] + d2[0], d3[1] + d2[1]},
-		{d0[0] + d1[0], d0[1] + d1[1]},
-		{d0[0] + d2[0], d0[1] + d2[1]},
-		d3, d0,
+		right, left,
+		{back[0] + right[0], back[1] + right[1]},
+		{back[0] + left[0], back[1] + left[1]},
+		{forward[0] + right[0], forward[1] + right[1]},
+		{forward[0] + left[0], forward[1] + left[1]},
+		back, forward,
 	}
 	bx, by, bz := int(math.Floor(veh.X)), int(math.Floor(veh.Y)), int(math.Floor(veh.Z))
-	for _, prefH := range [3]int{0, 1, -1} {
+	for _, prefH := range heights {
 		for _, off := range offsets {
 			mp := world.Pos{X: bx + off[0], Y: by + prefH, Z: bz + off[1]}
-			h, ok := s.minecartFloorHeight(w, mp)
-			if !ok {
-				continue
+			x, z := float64(mp.X)+.5, float64(mp.Z)+.5
+			if y, ok := dismountLanding(d, mp, x, z, [2]float64{.6, 1.8}); ok {
+				return x, y, z
 			}
-			dx, dy, dz := float64(mp.X)+0.5, float64(mp.Y)+h, float64(mp.Z)+0.5
-			if s.riderBoxCollides(w, dx, dy, dz) {
-				continue
-			}
-			return dx, dy, dz
 		}
 	}
 	return veh.X, topY, veh.Z
 }
 
-// minecartFloorHeight is the shape-supplier overload of
-// getBlockFloorHeight used by the cart scan: a solid block supplies
-// its collision top (always rejected by isBlockFloorValid's h<1
-// gate); a non-solid block reaches the block below and reports that
-// shape's top minus 1 — a solid floor gives 0, an empty one gives
-// -infinity and fails.
-func (s *Server) minecartFloorHeight(w *world.World, mp world.Pos) (float64, bool) {
-	if !world.NonSolid(w.GetBlock(mp)) {
-		return 1, false
+// dismountLanding looks for a collision top inside the candidate cell.
+// An empty cell can rest on the block below only if its shape reaches
+// the cell boundary. Fences can extend above that boundary.
+func dismountLanding(d *dimension, pos world.Pos, x, z float64, bounds [2]float64) (float64, bool) {
+	base := pos.Y
+	shape := cellShapeAt(d.w.GetBlock(pos), pos)
+	if len(shape) == 0 {
+		pos.Y--
+		shape = cellShapeAt(d.w.GetBlock(pos), pos)
 	}
-	below := world.Pos{X: mp.X, Y: mp.Y - 1, Z: mp.Z}
-	if !world.NonSolid(w.GetBlock(below)) {
-		return 0, true
+	top := 0.0
+	for _, box := range shape {
+		top = max(top, box[4])
 	}
-	return 0, false
+	y := float64(pos.Y) + top
+	if y < float64(base) || y >= float64(base+1) {
+		return 0, false
+	}
+	half, height := float64(float32(bounds[0]))/2, float64(float32(bounds[1]))
+	box := aabb{x - half, y, z - half, x + half, y + height, z + half}
+	return y, !blockCollisionIn(d, box)
 }
 
 // horizDir is Direction.fromYRot — yaw quarters map to the
@@ -731,24 +685,6 @@ func horizClockwise(d [2]int) [2]int {
 }
 
 func horizOpposite(d [2]int) [2]int { return [2]int{-d[0], -d[1]} }
-
-// riderBoxCollides is DismountHelper.canDismountTo: the rider's
-// standing AABB (0.6 wide, 1.8 tall) at the candidate must not
-// intersect any block with a collision shape.
-func (s *Server) riderBoxCollides(w *world.World, x, y, z float64) bool {
-	minY := int(math.Floor(y))
-	maxY := int(math.Floor(y + 1.8))
-	for bx := int(math.Floor(x - 0.3)); bx <= int(math.Floor(x+0.3)); bx++ {
-		for bz := int(math.Floor(z - 0.3)); bz <= int(math.Floor(z+0.3)); bz++ {
-			for by := minY; by <= maxY; by++ {
-				if !world.NonSolid(w.GetBlock(world.Pos{X: bx, Y: by, Z: bz})) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
 
 // rideTickStep is the per-player-tick riding work vanilla runs in
 // ServerPlayer.tick: the rider's position follows the vehicle, and
@@ -1919,9 +1855,7 @@ func minecartPushCart(pusher, target *Entity) {
 	target.NeedsSync = true
 }
 
-// entityBoxCollides is riderBoxCollides parametrized by the entity's
-// box: any solid block intersecting (x±half) × (y,y+h) × (z±half)
-// cancels the component move.
+// entityBoxCollides checks the full-block collision volume for a move.
 func (s *Server) entityBoxCollides(w *world.World, x, y, z, half, h float64) bool {
 	minY := int(math.Floor(y))
 	maxY := int(math.Floor(y + h))

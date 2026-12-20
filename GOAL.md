@@ -439,6 +439,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       and a fresh motion baseline after death and respawn.
       `TestAttributeRegistryRangeParity` checks raw attribute updates on
       the owning and observing connections and effective command results.
+      Player dismount checks cover partial floors for pigs, carts and boats.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -33462,3 +33463,13 @@ The wire oracle was the Java 26.2 server on JDK 25, bundle SHA-1 `823e2250d24b3d
 - **Measured** On Java 26.2 the grounded impulse returned when a client stopped sending movement 0.04 blocks above the floor after takeoff. The same held at a 0.02 gap. The server previously kept accumulating downward speed through that collision.
 - **Implemented** Resolve an ordinary descending travel step when its vertical sweep reaches support. Preserve the travel record through a subsequent move down into the remaining gap.
 - **Pinned** `TestPlayerAirHitParity` compares both clients after each contact, with a low-gravity open-air control. The wire oracle was Java 26.2 on JDK 25, bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — partial floors on vehicle exits (2026-12-20)
+
+- **Measured** — Starting at Y -60, Java 26.2 placed players at -59.5 on bottom slabs, -59.125 on soul sand, -59.0625 on honey, -59.625 on four snow layers and -59.9375 on carpet. A fence in the block below provided a landing at -59.5. A fence in the exit cell, a top slab, a full block or missing support sent the rider to a different exit or back to the top of the boat.
+- **Implemented** — Pig, cart and boat exits share a landing check using positioned collision shapes. An empty candidate cell can use the top of the shape below if it reaches the cell. Check the entire rider box against neighboring shapes before accepting a landing.
+- **Pinned** — `TestDismountShapeParity` checks one exact position sync per dismount for 12 layouts on each of three vehicles. `TestDismountLandingBounds` covers a rider overlapping a neighboring column, including a slab flush with the landing and a taller obstruction.
+
+The checks use static block shapes. Animated block entities, rider-specific collision rules, alternate poses, scaled player bounds and other vehicle families remain open.
+
+Wire reference: Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

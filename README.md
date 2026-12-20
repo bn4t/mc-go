@@ -321,8 +321,9 @@ strength and fixed additive lift. Spear pushes use effective mob resistance.
 Main-hand spear jabs check charge, reach, walls and player eligibility.
 Measured kinetic damage uses the raw attack-damage base and sampled target
 displacement. Mounted wooden-spear controls and ordinary NPC boat dismounts are pinned,
-including blocked escape and cooldown/invulnerability behavior. Other mounts,
-partial-floor dismounts, arbitrary item attribute components, player smash
+including blocked escape and cooldown/invulnerability behavior. Pig, minecart and boat exits
+check partial floors and neighboring collision shapes. Other mounts,
+arbitrary item attribute components, player smash
 motion and broader mob consumers remain partial.
 Scoreboard objective and score updates reach connected players only while the
 objective is displayed. First display sends the objective and score snapshot;

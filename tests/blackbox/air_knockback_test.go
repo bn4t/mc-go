@@ -17,13 +17,7 @@ func joinCombatPlayer(t *testing.T, addr, name, pos string) (*protocol.Writer, *
 	t.Helper()
 	c, r, w, eid := joinPlayEid(t, addr, name)
 	t.Cleanup(func() { c.Close() })
-	sx, sy, sz := waitTeleportBlackbox(t, c, r, w, 1)
-	if err := sendMovePosRot(w, sx, sy, sz); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
-		t.Fatal(err)
-	}
+	confirmLoadedBlackbox(t, c, r, w, 1)
 	sendCommand(t, w, "gamemode adventure @s")
 	sendCommand(t, w, "tp @s "+pos+" 0 0")
 	x, y, z := waitTeleportBlackbox(t, c, r, w, 2)

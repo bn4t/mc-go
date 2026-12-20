@@ -304,10 +304,6 @@ func (s *Server) runRideDismount(rider *dataEntity) reply {
 		}
 	}
 	veh.Passengers = append([]int32(nil), keep...)
-	if rider.sess != nil {
-		rider.sess.riding.Store(0)
-		s.clearRiddenMobEffects(rider.sess, veh)
-	}
 	s.broadcastSetPassengers(veh)
 	if rp, ok := s.entities.GetPtr(id); ok {
 		// A mob rider drops at the vehicle's position too — and

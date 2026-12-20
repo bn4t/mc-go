@@ -18,31 +18,28 @@ func boatMobEscape(boatWidth, riderWidth float64, yaw float32) (float64, float64
 }
 
 // boatMobDismountPosition searches the two escape-column floor candidates
-// using the server's modeled full-block floors and the rider's own bounds.
+// using the rider's own bounds.
 func (s *Server) boatMobDismountPosition(boat, rider *Entity) [3]float64 {
-	boatBounds, riderBounds := entityBBDims(boat), entityBBDims(rider)
+	return s.boatDismountPosition(s.dims[boat.Dim], boat, entityBBDims(rider), rider.Yaw)
+}
+
+func (s *Server) boatDismountPosition(d *dimension, boat *Entity, riderBounds [2]float64, yaw float32) [3]float64 {
+	boatBounds := entityBBDims(boat)
 	top := boat.Y + boatBounds[1]
 	fallback := [3]float64{boat.X, top, boat.Z}
-	w := s.dimWorld(boat.Dim)
-	if w == nil {
+	if d == nil {
 		return fallback
 	}
-	dx, dz := boatMobEscape(boatBounds[0], riderBounds[0], rider.Yaw)
+	dx, dz := boatMobEscape(boatBounds[0], riderBounds[0], yaw)
 	x, z := boat.X+dx, boat.Z+dz
 	floorY := int(math.Floor(top))
 	column := world.Pos{X: int(math.Floor(x)), Y: floorY - 1, Z: int(math.Floor(z))}
-	if name, ok := world.StateOwner(w.GetBlock(column)); ok && name == "water" {
+	if name, ok := world.StateOwner(d.w.GetBlock(column)); ok && name == "water" {
 		return fallback
 	}
 	for _, y := range [2]int{floorY, floorY - 1} {
 		pos := world.Pos{X: column.X, Y: y, Z: column.Z}
-		height, valid := s.minecartFloorHeight(w, pos)
-		if !valid {
-			continue
-		}
-		foot := float64(y) + height
-		width, tall := float64(float32(riderBounds[0])), float64(float32(riderBounds[1]))
-		if !s.entityBoxCollides(w, x, foot, z, width/2, tall) {
+		if foot, ok := dismountLanding(d, pos, x, z, riderBounds); ok {
 			return [3]float64{x, foot, z}
 		}
 	}

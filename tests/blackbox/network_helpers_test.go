@@ -9,6 +9,17 @@ import (
 	"mc-go/internal/server"
 )
 
+func confirmLoadedBlackbox(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, id int32) {
+	t.Helper()
+	x, y, z := waitTeleportBlackbox(t, c, pr, pw, id)
+	if err := sendMovePosRot(pw, x, y, z); err != nil {
+		t.Fatal(err)
+	}
+	if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // waitTeleportBlackbox confirms synchronization packets through want. Reads
 // have a single outer deadline: a timeout aborts the framed stream rather than
 // retrying after an unknown amount of a frame was consumed.
