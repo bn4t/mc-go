@@ -94,7 +94,7 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	var trackBody, settleSupport, retainTeleportTravel bool
 	if trackJavaMovement {
 		if from.OnGround && !move.OnGround && move.Y > from.Y {
-			takeoff = s.supportedPlayerTakeoffOwned(p.java, from)
+			takeoff = s.supportedPlayerTakeoffOwned(p.java, from, move)
 		}
 		trackBody, settleSupport = s.trackJavaPlayerMotionOwned(p.java, from, move, takeoff)
 		retainTeleportTravel = p.java.supportMotionPending == supportMotionAfterTeleport &&
@@ -188,19 +188,21 @@ type playerTakeoff struct {
 
 // supportedPlayerTakeoffOwned resolves takeoff from the previous supported
 // pose. The client still supplies the next position.
-func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Movement) playerTakeoff {
+func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from, to frontend.Movement) playerTakeoff {
 	mode := sess.mode()
 	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || mode == GameModeSpectator {
 		return playerTakeoff{}
 	}
-	if !s.supportedBelow(sess, from.X, from.Y, from.Z) {
+	if !s.playerHasFootSupportAt(sess, from.X, from.Y, from.Z) {
 		return playerTakeoff{}
 	}
+	factor := float32(1)
 	// Honey changes the takeoff factor at the feet or on the block below.
 	for _, y := range [...]float64{from.Y, from.Y - .5} {
 		pos := world.Pos{X: int(math.Floor(from.X)), Y: int(math.Floor(y)), Z: int(math.Floor(from.Z))}
 		if name, _ := world.StateOwner(sess.world().GetBlock(pos)); name == "honey_block" {
-			return playerTakeoff{}
+			factor = .5
+			break
 		}
 	}
 	const name = "jump_strength"
@@ -209,7 +211,7 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 		return playerTakeoff{}
 	}
 	var takeoff playerTakeoff
-	strength := float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name])))
+	strength := factor * float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name])))
 	if id, ok := MobEffectID("jump_boost"); ok {
 		if effect, active := sess.effects[id]; active {
 			boost := float32(0.1 * (float32(effect.amplifier) + 1))
@@ -220,8 +222,9 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from frontend.Moveme
 		takeoff.impulse[1] = float64(strength)
 		if sess.sprinting {
 			yaw := float64(from.Yaw * (math.Pi / 180))
-			takeoff.impulse[0] = -0.2 * float64(mthSin(yaw))
-			takeoff.impulse[2] = 0.2 * float64(mthCos(yaw))
+			speed := sess.sprintJumpFactor(sess.world(), to)
+			takeoff.impulse[0] = -0.2 * float64(mthSin(yaw)) * speed
+			takeoff.impulse[2] = 0.2 * float64(mthCos(yaw)) * speed
 		}
 	}
 	return takeoff
@@ -689,4 +692,18 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		}
 	}
 	s.publishPlayerMovedOwned(p)
+}
+
+// The block at takeoff can activate Soul Speed for the jump, even if
+// the destination is a different slowing block. Entering soul sand
+// mid-jump does not grant that benefit to the current impulse.
+func (sess *Session) sprintJumpFactor(w *world.World, to frontend.Movement) float64 {
+	factor := float32(entitySpeedFactor(w, to.X, to.Y, to.Z))
+	if factor == 1 {
+		return 1
+	}
+	efficiency := sess.sessAttr("movement_efficiency", nil)
+	// Round the interpolation to single precision before scaling motion.
+	amount := float32(sanitizeAttributeValue("movement_efficiency", efficiency))
+	return float64(factor + float32(amount*(1-factor)))
 }

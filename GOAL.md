@@ -439,6 +439,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       and a fresh motion baseline after death and respawn.
       `TestAttributeRegistryRangeParity` checks raw attribute updates on
       the owning and observing connections and effective command results.
+      Sprint jump checks include honey, soul sand and movement efficiency.
       Soul Speed updates movement attributes for the wearer and observers.
       Player dismount checks cover partial floors for pigs, carts and boats.
       Spear contacts detach measured ordinary NPC boat riders, with independent
@@ -33482,3 +33483,11 @@ Wire reference: Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a6
 - **Pinned** `TestPlayerSoulSpeedParity` compares both clients’ attribute packets through equipment changes, movement, teleportation and vehicle transitions. The wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Boot durability and particles from Soul Speed remain open.
+
+## Slice — sprint jump surfaces and movement efficiency (2026-12-20)
+
+- **Measured** Honey halves jump strength before Jump Boost. Landing over honey or soul sand reduces the initial sprint impulse from 0.2 to 0.08. Half movement efficiency restores it to 0.14.
+- **Implemented** Check the current collision shape for support at takeoff. Apply the destination speed factor with effective movement efficiency from the starting cell. Keep the existing travel simulation and takeoff exhaustion handling.
+- **Pinned** `TestPlayerJumpImpulseParity` compares full observer position sync packets across twenty jumps. `TestSprintJumpSurfaces` and `TestSprintJumpEfficiency` cover direction, equipment and modifier composition. The wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These checks cover takeoff. Further travel across mixed surfaces needs separate coverage.

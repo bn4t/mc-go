@@ -311,7 +311,9 @@ Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained
 armor reapplies after respawn. Soul Speed boots update movement speed and
-efficiency for the wearer and nearby observers. Player knockback uses effective resistance,
+efficiency for the wearer and nearby observers. Sprint jumps use the
+destination block’s speed factor and the takeoff movement efficiency.
+Player knockback uses effective resistance,
 including command modifiers and explicit removal of equipped modifiers.
 Direct player melee carries the target’s travel velocity into the hit.
 Observers receive changes to the underlying velocity when the hit lands.
