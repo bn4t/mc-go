@@ -70,3 +70,42 @@ func waitTeleportBlackbox(t *testing.T, c net.Conn, pr *protocol.Reader, pw *pro
 		}
 	}
 }
+
+func joinTrackedWalker(t *testing.T, addr string, setup ...string) (*protocol.Writer, int32, *chatSink, *chatSink) {
+	t.Helper()
+	c, r, w, eid := joinPlayEid(t, addr, "Walker")
+	t.Cleanup(func() { c.Close() })
+	confirmLoadedBlackbox(t, c, r, w, 1)
+	setupPlayerTickBarrierBB(t, w)
+	sendCommand(t, w, "gamemode adventure @s")
+	for _, cmd := range setup {
+		sendCommand(t, w, cmd)
+	}
+	sendCommand(t, w, "tp @s 2.5 -60 0.5")
+	waitTeleportBlackbox(t, c, r, w, 2)
+	sink := newChatSinkTP(r, w)
+	pc, pr, pw := joinPlayBlackboxView(t, addr, "Watcher", 2)
+	t.Cleanup(func() { pc.Close() })
+	confirmLoadedBlackbox(t, pc, pr, pw, 1)
+	sendCommand(t, pw, "tp @s 5 -60 3")
+	// The watcher may spawn in another chunk. Report the absolute
+	// destination after confirmation so tracking follows the teleport.
+	x, y, z := waitTeleportBlackbox(t, pc, pr, pw, 2)
+	if err := sendMovePosRot(pw, x, y, z); err != nil {
+		t.Fatal(err)
+	}
+	peer := newChatSinkTP(pr, pw)
+	return w, eid, sink, peer
+}
+
+func sendFallMove(t *testing.T, w *protocol.Writer, x, y float64, ground bool) {
+	t.Helper()
+	var b protocol.Buffer
+	b.Double(x)
+	b.Double(y)
+	b.Double(.5)
+	b.Bool(ground)
+	if err := w.WritePacket(server.IDPlayMovePosSB, b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -637,7 +637,13 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		if relMask&relPosZ != 0 {
 			syncPose.Z -= before.Z
 		}
-		s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask)
+		if s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask) && groundedArrival && !before.OnGround {
+			// Soul Speed sees the airborne move before the command grounds
+			// the player. Landing in the destination cell keeps the bonus.
+			if e, ok := s.entities.GetPtr(v.sess.entityID.Load()); ok && e.playerSoulSpeed.active {
+				e.playerSoulSpeed.cell = world.Pos{X: floor(pose.X), Y: floor(pose.Y), Z: floor(pose.Z)}
+			}
+		}
 		return
 	}
 	e := v.mob

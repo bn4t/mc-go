@@ -22,7 +22,11 @@ func (s *Server) updatePlayerArmorAttributes(sess *Session) {
 	initialized := player.playerArmorAttrsInit
 	for index, part := range current {
 		previous := player.playerArmorStacks[index]
-		if initialized && equipMatch(previous, part.stack) {
+		changed := !initialized || !equipMatch(previous, part.stack)
+		if part.slot == "feet" {
+			player.updateSoulSpeed(sess, part.stack, changed)
+		}
+		if !changed {
 			continue
 		}
 		player.playerArmorStacks[index] = part.stack
@@ -45,14 +49,7 @@ func (s *Server) updatePlayerArmorAttributes(sess *Session) {
 					if modifier.slot != part.slot {
 						continue
 					}
-					if player.AttrMods == nil {
-						player.AttrMods = map[string]map[string]attrMod{}
-					}
-					if player.AttrMods[modifier.attribute] == nil {
-						player.AttrMods[modifier.attribute] = map[string]attrMod{}
-					}
-					player.AttrMods[modifier.attribute][modifier.key] = attrMod{value: modifier.value}
-					player.markAttrDirty(modifier.attribute)
+					player.setEquipmentModifier(modifier.attribute, modifier.key, modifier.value)
 				}
 			}
 		}

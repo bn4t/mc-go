@@ -833,6 +833,7 @@ type Entity struct {
 	playerAttributeStack     ItemStack
 	playerArmorAttrsInit     bool
 	playerArmorStacks        [5]ItemStack
+	playerSoulSpeed          soulSpeedState
 	// AttrTouched is the lazy AttributeMap membership: vanilla only
 	// packs attribute instances that were getInstance'd at least once
 	// — summon reads movement_speed for every living mob, setTame

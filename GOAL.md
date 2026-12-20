@@ -439,6 +439,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       and a fresh motion baseline after death and respawn.
       `TestAttributeRegistryRangeParity` checks raw attribute updates on
       the owning and observing connections and effective command results.
+      Soul Speed updates movement attributes for the wearer and observers.
       Player dismount checks cover partial floors for pigs, carts and boats.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
@@ -33473,3 +33474,11 @@ The wire oracle was the Java 26.2 server on JDK 25, bundle SHA-1 `823e2250d24b3d
 The checks use static block shapes. Animated block entities, rider-specific collision rules, alternate poses, scaled player bounds and other vehicle families remain open.
 
 Wire reference: Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Soul Speed on equipment and location changes (2026-12-20)
+
+- **Measured** On soul soil the wearer and observer received movement efficiency +1 and speed bonuses of 0.0405, 0.051 and 0.0615 for boots of levels I to III. The effect survived an airborne move and landing in the same cell. An airborne command teleport kept the bonus until the next step onto stone.
+- **Implemented** Share transient equipment modifier updates between armor and held items. Track the boots, last cell and active effect on the current player body. Reevaluate on equipment and cell changes and clear the state on respawn.
+- **Pinned** `TestPlayerSoulSpeedParity` compares both clients’ attribute packets through equipment changes, movement, teleportation and vehicle transitions. The wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Boot durability and particles from Soul Speed remain open.

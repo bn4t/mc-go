@@ -33,6 +33,7 @@ func (s *Server) resetPlayerBodyAttributes(sess *Session) float32 {
 		player.AttrMods = nil
 		player.playerEquipmentAttrsInit = false
 		player.playerArmorAttrsInit = false
+		player.playerSoulSpeed = soulSpeedState{}
 		if base, present := player.AttrBase["max_health"]; present {
 			maxHealth = base
 		}

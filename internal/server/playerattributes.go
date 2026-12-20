@@ -41,15 +41,10 @@ func (s *Server) updatePlayerEquipmentAttributes(sess *Session) {
 			delete(player.AttrMods[spec.attr], spec.key)
 		}
 		if newPresent {
-			if player.AttrMods == nil {
-				player.AttrMods = map[string]map[string]attrMod{}
-			}
-			if player.AttrMods[spec.attr] == nil {
-				player.AttrMods[spec.attr] = map[string]attrMod{}
-			}
-			player.AttrMods[spec.attr][spec.key] = attrMod{value: amount}
+			player.setEquipmentModifier(spec.attr, spec.key, amount)
+		} else {
+			player.markAttrDirty(spec.attr)
 		}
-		player.markAttrDirty(spec.attr)
 	}
 }
 
@@ -78,4 +73,17 @@ func (s *Server) flushPlayerAttributes(sess *Session) {
 		_ = cache.writeAttributes(other, body)
 		return true
 	})
+}
+
+// Equipment modifiers are transient. Rebuild them from the worn or held
+// stack after loading instead of writing them to the player's save.
+func (player *Entity) setEquipmentModifier(name, key string, value float64) {
+	if player.AttrMods == nil {
+		player.AttrMods = map[string]map[string]attrMod{}
+	}
+	if player.AttrMods[name] == nil {
+		player.AttrMods[name] = map[string]attrMod{}
+	}
+	player.AttrMods[name][key] = attrMod{value: value}
+	player.markAttrDirty(name)
 }
