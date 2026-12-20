@@ -61,3 +61,26 @@ func TestBoatMobDismountTransitionAndFallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestBoatPositionsMobBeforeDismount(t *testing.T) {
+	s := simulationTestServer(t)
+	s.simulationAction(func() {
+		boat := s.entities.Spawn(&Entity{Type: mustEntityType("oak_boat"), Dim: dimOverworld, X: .5, Y: -60, Z: 4.5})
+		rider := s.entities.Spawn(&Entity{Type: mustEntityType("villager"), Dim: dimOverworld, Living: true, X: .5, Y: -59.5, Z: 4.5, Riding: boat.ID})
+		boat.Passengers = []int32{rider.ID}
+		s.vehicleTickStep()
+		want := [3]float64{.5, -59.8125, 4.5}
+		if got := [3]float64{rider.X, rider.Y, rider.Z}; got != want || rider.WeldedPos == nil || *rider.WeldedPos != want {
+			t.Fatalf("mounted position %v, seat %v, want %v", got, rider.WeldedPos, want)
+		}
+		if !s.dismountSpearBoatRider(rider) {
+			t.Fatal("failed to dismount")
+		}
+		landing := [3]float64{rider.X, rider.Y, rider.Z}
+		boat.X++
+		s.vehicleTickStep()
+		if got := [3]float64{rider.X, rider.Y, rider.Z}; got != landing || rider.WeldedPos != nil {
+			t.Fatalf("dismounted rider moved from %v to %v, seat %v", landing, got, rider.WeldedPos)
+		}
+	})
+}

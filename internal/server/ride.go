@@ -1027,6 +1027,9 @@ func (s *Server) vehicleTickStep() {
 			}
 			if d := s.dimensionByName(ep.Dim); d != nil {
 				ep.Grounded = boatGroundedAt(d.w, ep)
+				if !ep.Dying && !ep.Dormant {
+					s.positionMobPassengers(ep)
+				}
 			}
 		}
 		// ItemBasedSteering.tickBoost lives inside tickRidden —

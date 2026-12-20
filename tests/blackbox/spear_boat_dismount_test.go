@@ -394,7 +394,9 @@ func TestSpearBoatDismountParity(t *testing.T) {
 			}
 			step(1)
 			waitWitness("execute if data entity "+victimMount+" Passengers", "SPEAR_VICTIM_MOUNTED")
-			t.Logf("%s %s mountedTargetPos=%v mount=%s", leg.name, tc.name, readVector(target, "Pos"), readData(victimMount, "Invulnerable"))
+			if got, want := readVector(target, "Pos"), ([3]float64{.5, -59.8125, 4.5}); got != want {
+				t.Fatalf("%s %s mounted position %v, want %v", leg.name, tc.name, got, want)
+			}
 			settle(40)
 			if tc.name == "base_mod" && effective("@s", "attack_damage") != 27 {
 				t.Fatal("modifier preparation", leg.name)

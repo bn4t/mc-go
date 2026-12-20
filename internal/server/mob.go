@@ -5860,31 +5860,29 @@ func (s *Server) mobTickStep() {
 		}
 		s.mobSyncLivingFrame(e)
 	}
-	// Entity.tick's positionRider pass: every living vehicle welds
-	// its non-player passengers to the rotated PASSENGER attachment
-	// after the vehicle's own move — a jockey zombie rides welded to
-	// the chicken's (0,0.7,-0.1) seat. Players are seated by
-	// rideTickStep instead.
 	for _, e := range mobs {
-		if len(e.Passengers) == 0 {
+		s.positionMobPassengers(e)
+	}
+}
+
+// Living mounts and boats position passengers after their own movement.
+// Player sessions follow their seats separately in rideTickStep.
+func (s *Server) positionMobPassengers(e *Entity) {
+	for _, pid := range e.Passengers {
+		rp, ok := s.entities.GetPtr(pid)
+		if !ok || rp.Dying {
 			continue
 		}
-		for _, pid := range e.Passengers {
-			rp, ok := s.entities.GetPtr(pid)
-			if !ok || rp.Dying {
-				continue
-			}
-			if rname, _ := EntityTypeName(rp.Type); rname == "player" {
-				continue
-			}
-			nx, ny, nz := passengerSeatPos(e, rp)
-			if rp.X != nx || rp.Y != ny || rp.Z != nz {
-				rp.X, rp.Y, rp.Z = nx, ny, nz
-				rp.WeldedPos = &[3]float64{nx, ny, nz}
-				rp.PosDirty = true
-				rp.NeedsSync = true
-				s.mobSyncFlush(rp)
-			}
+		if rname, _ := EntityTypeName(rp.Type); rname == "player" {
+			continue
+		}
+		nx, ny, nz := passengerSeatPos(e, rp)
+		if rp.X != nx || rp.Y != ny || rp.Z != nz {
+			rp.X, rp.Y, rp.Z = nx, ny, nz
+			rp.WeldedPos = &[3]float64{nx, ny, nz}
+			rp.PosDirty = true
+			rp.NeedsSync = true
+			s.mobSyncFlush(rp)
 		}
 	}
 }

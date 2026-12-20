@@ -442,6 +442,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       Sprint jump checks include honey, soul sand and movement efficiency.
       Soul Speed updates movement attributes for the wearer and observers.
       Player dismount checks cover partial floors for pigs, carts and boats.
+      Non-player passengers follow the boat seat until dismounted.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -33491,3 +33492,11 @@ Boot durability and particles from Soul Speed remain open.
 - **Pinned** `TestPlayerJumpImpulseParity` compares full observer position sync packets across twenty jumps. `TestSprintJumpSurfaces` and `TestSprintJumpEfficiency` cover direction, equipment and modifier composition. The wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These checks cover takeoff. Further travel across mixed surfaces needs separate coverage.
+
+## Slice — boat passenger positioning (2026-12-20)
+
+- **Measured** After one simulation step Java placed a single mounted villager or cow at (0.5, -59.8125, 4.5) on an oak boat at (0.5, -60, 4.5).
+- **Implemented** Position non-player boat passengers with the living mount seat calculation. The player seat and boat tracker still run on their own schedules.
+- **Pinned** `TestSpearBoatDismountParity` checks the mounted position before contact. `TestBoatPositionsMobBeforeDismount` checks that a detached passenger stays on the landing when the boat moves. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Multiple passengers and moving boats require further measurements.
