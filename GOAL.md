@@ -33524,3 +33524,9 @@ Other held items still have separate use handling.
 - **Measured** Java 26.2 ignored single drops, stack drops and swaps during loading and in spectator mode. After Player Loaded, dropping one of four stone left three. Swapping moved them offhand and dropping the dirt stack emptied the main hand.
 - **Implemented** Check permission after decoding the protocol 776 action. Player tag queries omit the command-only SelectedItem and use TAG_End for an empty Inventory list.
 - **Pinned** `TestPlayerLoadedActionsParity` compares typed inventory and equipment after each action. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Ender Eye flight sampling (2026-12-20)
+
+- **Measured** Three seconds after a 20-tick step, Java 26.2 had advanced the eye while mc-go still reported the launch position at two generated destinations.
+- **Implemented** Poll the world clock while collecting hand metadata. Reject missing replies, incomplete steps and overshoot before comparing the trajectory.
+- **Pinned** `TestEnderEyeThrowParity` samples motion, position, spawn offset, stack and active hand at three locations. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

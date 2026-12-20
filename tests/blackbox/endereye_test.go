@@ -152,10 +152,34 @@ func TestEnderEyeThrowParity(t *testing.T) {
 			if spawn == "none" {
 				t.Fatalf("%s at %v: eye spawn not tracked", addr, sp)
 			}
+			// Terrain generation can stall a frame. Sample both servers at
+			// the same age and keep hand metadata interleaved with replies.
+			clock := func() int64 {
+				t.Helper()
+				sendCommand(t, pw, "time query gametime")
+				sendCommand(t, pw, "say EYECLOCK")
+				lines := wait("EYECLOCK")
+				scanUse(lines)
+				for _, line := range lines {
+					key, args, ok := componentArgs(line)
+					if ok && key == "commands.time.query.gametime" && len(args) == 1 {
+						if age, ok := args[0].(int64); ok {
+							return age
+						}
+					}
+				}
+				t.Fatalf("%s at %v: missing game time", addr, sp)
+				return 0
+			}
+			before := clock()
 			sendCommand(t, pw, "tick step 20")
-			time.Sleep(3 * time.Second)
-			scanUse(append(pending, sink.take()...))
-			pending = nil
+			stepDeadline := time.Now().Add(180 * time.Second)
+			for elapsed := clock() - before; elapsed != 20; elapsed = clock() - before {
+				if elapsed < 0 || elapsed > 20 || time.Now().After(stepDeadline) {
+					t.Fatalf("%s at %v: advanced %d ticks, want 20", addr, sp, elapsed)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
 			field := func(path string) string {
 				sendCommand(t, pw, "data get entity @e[type=minecraft:eye_of_ender,limit=1] "+path)
 				sendCommand(t, pw, fmt.Sprintf("say F%s%dX", path, i))
