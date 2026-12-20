@@ -1,8 +1,6 @@
 package server
 
-import (
-	"math"
-)
+import "math"
 
 // playerPoseEyeHeight uses Avatar.POSES / LivingEntity.SLEEPING_DIMENSIONS
 // float facts measured on the official26.2 jar with Temurin25 javap.
@@ -18,43 +16,25 @@ func playerPoseEyeHeight(pose int32) float64 {
 		return float64(float32(1.62))
 	}
 }
+
 func (s *Server) startBundleUse(sess *Session, hand int32, st ItemStack) {
-	if hand < 0 || hand > 1 || sess.usingItemID != 0 {
+	if !s.startHeldUse(sess, hand, st.ID) {
 		return
 	}
-	_, slot := sess.stackForHand(hand)
+	_, sess.bundleUseSlot = sess.stackForHand(hand)
 	sess.bundleUseRemaining = 200
-	sess.bundleUseHand = uint8(hand + 1)
-	sess.bundleUseSlot = slot
 	sess.bundleUseItem = st
-	sess.usingItemID = st.ID
-	sess.eyeUseOffhand = hand == 1
-	sess.eyeUseDirty = true
-	x, y, z, _, _, _ := sess.Pos()
-	s.emitGameEvent(sess.dimension(), "item_interact_start", x, y, z, sess, "")
-}
-func (s *Server) stopBundleUse(sess *Session) {
-	if sess.bundleUseHand == 0 {
-		return
-	}
-	sess.bundleUseHand = 0
-	sess.bundleUseRemaining = 0
-	sess.bundleUseItem = ItemStack{}
-	sess.usingItemID = 0
-	sess.eyeUseDirty = true
-	x, y, z, _, _, _ := sess.Pos()
-	s.emitGameEvent(sess.dimension(), "item_interact_finish", x, y, z, sess, "")
 }
 
 // BundleItem.onUseTick ejects one complete selected stack at remaining200,
 // then after ten ticks on even remaining ticks. The active use lasts200 ticks.
 func (s *Server) bundleUseTick(sess *Session) {
-	if sess.bundleUseHand == 0 {
+	if sess.bundleUseRemaining == 0 {
 		return
 	}
-	st, slot := sess.stackForHand(int32(sess.bundleUseHand - 1))
+	st, slot := sess.stackForHand(sess.useHand())
 	if sess.dead || slot != sess.bundleUseSlot || st != sess.bundleUseItem {
-		s.stopBundleUse(sess)
+		s.stopHeldUse(sess)
 		return
 	}
 	remaining := sess.bundleUseRemaining
@@ -79,6 +59,6 @@ func (s *Server) bundleUseTick(sess *Session) {
 	}
 	sess.bundleUseRemaining--
 	if sess.bundleUseRemaining <= 0 {
-		s.stopBundleUse(sess)
+		s.stopHeldUse(sess)
 	}
 }

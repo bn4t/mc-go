@@ -16,16 +16,16 @@ func TestEnderEyeUseLifecycle(t *testing.T) {
 	eye := world.ItemIDs["ender_eye"]
 	sess.setStack(slotOffhand, ItemStack{ID: eye, Count: 4})
 	s.throwEnderEye(sess, 1, 0, -90)
-	if sess.eyeUseHand != 2 || sess.usingItemID != eye {
-		t.Fatalf("no-result offhand use: hand=%d item=%d", sess.eyeUseHand, sess.usingItemID)
+	if sess.useFlags != 3 || sess.usingItemID != eye {
+		t.Fatalf("no-result offhand use: flags=%d item=%d", sess.useFlags, sess.usingItemID)
 	}
-	s.enderEyeUseTick(sess)
-	if sess.eyeUseHand != 2 {
+	s.heldUseTick(sess)
+	if sess.useFlags != 3 {
 		t.Fatal("zero duration completed the use")
 	}
 	sess.setStack(slotOffhand, ItemStack{ID: world.ItemIDs["stick"], Count: 1})
-	s.enderEyeUseTick(sess)
-	if sess.eyeUseHand != 0 || sess.usingItemID != 0 {
+	s.heldUseTick(sess)
+	if sess.useFlags&useActive != 0 || sess.usingItemID != 0 {
 		t.Fatal("item replacement retained eye use")
 	}
 	sess.setStack(invSlotForHotbar(0), ItemStack{ID: eye, Count: 4})
@@ -34,13 +34,13 @@ func TestEnderEyeUseLifecycle(t *testing.T) {
 	var b protocol.Buffer
 	b.Short(1)
 	s.handleHeld(sess, protocol.Packet{Data: b.Bytes()})
-	if sess.eyeUseHand != 0 {
+	if sess.useFlags&useActive != 0 {
 		t.Fatal("switching to an identical stack retained main-hand use")
 	}
 	sess.held.Store(0)
 	s.throwEnderEye(sess, 0, 0, -90)
-	s.handlePlayerActionExtras(sess, actionPacket(t, actionReleaseUse))
-	if sess.eyeUseHand != 0 || sess.usingItemID != 0 {
+	s.routePlayerAction(sess, actionPacket(t, actionReleaseUse))
+	if sess.useFlags&useActive != 0 || sess.usingItemID != 0 {
 		t.Fatal("release retained eye use")
 	}
 }
@@ -53,19 +53,14 @@ func TestEnderEyeUseAttachSnapshot(t *testing.T) {
 	sess.airSupply = defaultAirSupply
 	sess.setEntityID(123)
 	e := &Entity{ID: 123}
-	for _, tc := range []struct {
-		hand  uint8
-		off   bool
-		flags byte
-	}{{0, false, 0}, {1, false, 1}, {2, true, 3}, {0, true, 2}, {1, false, 1}, {0, false, 0}} {
-		sess.eyeUseHand = tc.hand
-		sess.eyeUseOffhand = tc.off
+	for _, flags := range []byte{0, 1, 3, 2, 1, 0} {
+		sess.useFlags = flags
 		payload := s.playerAttachMetadata(e)
-		if tc.flags == 0 {
+		if flags == 0 {
 			if payload[0] != 9 {
 				t.Fatalf("idle attach has extra metadata: %v", payload)
 			}
-		} else if payload[0] != 8 || payload[1] != 0 || payload[2] != tc.flags {
+		} else if payload[0] != 8 || payload[1] != 0 || payload[2] != flags {
 			t.Fatalf("active attach missing living-use flags: %v", payload)
 		}
 	}

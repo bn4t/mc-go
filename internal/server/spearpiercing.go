@@ -18,7 +18,7 @@ func (s *Server) pierceWithSpear(sess *Session) {
 		return
 	}
 	scale := float32(1)
-	if sess.usingItemID == 0 || sess.usingItemOffhand {
+	if sess.useFlags != useActive {
 		scale = sess.attackScale()
 	}
 	damage := sess.scaledAttackDamage(scale)

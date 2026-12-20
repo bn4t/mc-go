@@ -31,15 +31,8 @@ func (s *Server) throwEnderEye(sess *Session, hand int32, yaw, pitch float32) {
 	}
 	// EnderEyeItem starts use before attempting a structure search, even
 	// where no structure can be located (26.2, JDK 25 javap).
-	if sess.usingItemID == 0 {
-		st, _ := sess.stackForHand(hand)
-		sess.usingItemID = st.ID
-		sess.eyeUseHand = uint8(hand + 1)
-		sess.eyeUseOffhand = hand == 1
-		sess.eyeUseDirty = true
-		x, y, z, _, _, _ := sess.Pos()
-		s.emitGameEvent(d, "item_interact_start", x, y, z, sess, "")
-	}
+	st, _ := sess.stackForHand(hand)
+	s.startHeldUse(sess, hand, st.ID)
 	if d.terrain == nil {
 		return
 	}
@@ -149,45 +142,6 @@ func (s *Server) spawnItemDropAt(dim string, x, y, z float64, stack ItemStack) *
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(e.Item))
 	return e
-}
-
-// enderEyeUseTick preserves the zero-duration use until release or a
-// different item occupies the active hand. Its remaining duration starts
-// at zero and decreases, so it never reaches the completion boundary.
-func (s *Server) enderEyeUseTick(sess *Session) {
-	if sess.eyeUseHand != 0 {
-		st, _ := sess.stackForHand(int32(sess.eyeUseHand - 1))
-		if st.Empty() || st.ID != sess.usingItemID {
-			s.stopEnderEyeUse(sess)
-		}
-	}
-	if sess.eyeUseDirty {
-		s.broadcastEntityMetadata(sess.entityID.Load(), []byte{8, 0, enderEyeUseFlags(sess), 0xff})
-		sess.eyeUseDirty = false
-	}
-}
-
-func (s *Server) stopEnderEyeUse(sess *Session) {
-	if sess.eyeUseHand != 0 {
-		x, y, z, _, _, _ := sess.Pos()
-		s.emitGameEvent(sess.dimension(), "item_interact_finish", x, y, z, sess, "")
-		sess.eyeUseHand = 0
-		sess.eyeUseDirty = true
-		sess.usingItemID = 0
-	}
-}
-
-// stopUsingItem clears only the active bit; the selected-hand bit stays
-// nondefault after offhand use until another start selects the main hand.
-func enderEyeUseFlags(sess *Session) byte {
-	var flags byte
-	if sess.eyeUseOffhand {
-		flags = 2
-	}
-	if sess.eyeUseHand != 0 || sess.bundleUseHand != 0 {
-		flags |= 1
-	}
-	return flags
 }
 
 // enderEyeLaunchHeight is Entity.getBbHeight: the actual synced pose

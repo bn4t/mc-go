@@ -2151,7 +2151,7 @@ func encodePlayerAttachMeta(health float32, pose, ticksFrozen, air int32, flags,
 
 func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	if owner := s.sessionByEntityID(e.ID); owner != nil {
-		return encodePlayerAttachMeta(owner.health, e.Pose, e.TicksFrozen, owner.airSupply, byte(owner.sharedFlags.Load()), enderEyeUseFlags(owner), owner.clientInfoSnapshot(), owner.personalScore)
+		return encodePlayerAttachMeta(owner.health, e.Pose, e.TicksFrozen, owner.airSupply, byte(owner.sharedFlags.Load()), owner.useFlags, owner.clientInfoSnapshot(), owner.personalScore)
 	}
 	return encodePlayerAttachMeta(20, e.Pose, e.TicksFrozen, defaultAirSupply, 0, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
 }

@@ -120,6 +120,10 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 			s.useSpawnEggAir(sess, hand, yaw, pitch, strings.TrimSuffix(un, "_spawn_egg"))
 			return
 		}
+		if strings.HasSuffix(un, "_spear") {
+			s.spearStart(sess, hand, st.ID, un)
+			return
+		}
 		if un == "ender_eye" {
 			s.throwEnderEye(sess, hand, yaw, pitch)
 			return
@@ -215,7 +219,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	if strings.HasSuffix(name, "_spear") {
-		s.spearStart(sess, held.ID, name)
+		// A use of the other hand cannot start the main-hand spear.
 		return
 	}
 	if name == "trident" {
@@ -270,7 +274,7 @@ func (s *Server) cancelMainHandUse(sess *Session) {
 	if !sess.shieldOffhand {
 		sess.blocking.Store(false)
 	}
-	if sess.eyeUseHand == 0 && sess.bundleUseHand == 0 && !sess.usingItemOffhand {
+	if sess.useFlags&useActive == 0 && !sess.usingItemOffhand {
 		sess.usingItemID = 0
 	}
 }

@@ -14,7 +14,7 @@ func spearClockScene(t *testing.T) (*Server, *Session) {
 	id, _ := world.ItemID("wooden_spear")
 	sess.inv[slotHotbarStart] = ItemStack{ID: id, Count: 1}
 	sess.lastDelta = [3]float64{0, 0, .3}
-	s.spearStart(sess, id, "wooden_spear")
+	s.spearStart(sess, 0, id, "wooden_spear")
 	return s, sess
 }
 
@@ -82,4 +82,27 @@ func TestSpearUseClockDamageWindow(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSpearHeldHandLifecycle(t *testing.T) {
+	s, sess := spearClockScene(t)
+	s.simulationAction(func() {
+		s.spearJabTick(sess)
+		off := world.ItemIDs["iron_spear"]
+		sess.setStack(slotOffhand, ItemStack{ID: off, Count: 1})
+		s.spearStart(sess, 1, off, "iron_spear")
+		if sess.useFlags != 1 || sess.spearUseTicks != 1 || sess.usingItemID != world.ItemIDs["wooden_spear"] {
+			t.Fatal("a second start replaced the active hand or reset the jab clock")
+		}
+		s.stopHeldUse(sess)
+		s.spearStart(sess, 1, off, "iron_spear")
+		if sess.useFlags != 3 || sess.spearUseTicks != 0 || sess.usingItemID != off {
+			t.Fatal("offhand start did not select the new spear")
+		}
+		sess.setStack(slotOffhand, ItemStack{})
+		s.heldUseTick(sess)
+		if sess.useFlags != 2 || sess.usingItemID != 0 {
+			t.Fatal("removing spear did not stop use and preserve the hand bit")
+		}
+	})
 }

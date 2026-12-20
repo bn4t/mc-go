@@ -142,11 +142,8 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 	if sess.held.Load() == int32(slot) {
 		return
 	}
-	if sess.bundleUseHand == 1 {
-		s.stopBundleUse(sess)
-	}
-	if sess.eyeUseHand == 1 {
-		s.stopEnderEyeUse(sess)
+	if sess.useFlags == useActive {
+		s.stopHeldUse(sess)
 	}
 	if sess.ver.Protocol == ProtocolVersion {
 		s.cancelMainHandUse(sess)

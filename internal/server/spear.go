@@ -8,12 +8,14 @@ import (
 // Default kinetic component facts live in kineticinfo_gen.go. Their damage,
 // knockback and dismount conditions have distinct speed/duration roles.
 
-// spearStart begins a spear jab: the item stays in use until release
+// spearStart begins a held spear charge: the item stays in use until release
 // and damageEntities runs every tick once past the delay.
-func (s *Server) spearStart(sess *Session, itemID int32, name string) {
+func (s *Server) spearStart(sess *Session, hand, itemID int32, name string) {
+	if !s.startHeldUse(sess, hand, itemID) {
+		return
+	}
 	kw := kineticWeaponMetadata[name]
-	sess.usingItemID = itemID
-	sess.usingItemOffhand = false
+
 	sess.spearUseTicks = 0
 	sess.stabbed = map[int32]int64{}
 	x, y, z, _, _, _ := sess.Pos()

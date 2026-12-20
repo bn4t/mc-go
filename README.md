@@ -321,6 +321,7 @@ Airborne mobs retain vertical velocity through direct melee and sword sweeps.
 Ordinary mob damage and melee pushes use effective resistance and generated
 species defaults. Mace waves use effective mob resistance, measured heavy-fall
 strength and fixed additive lift. Spear pushes use effective mob resistance.
+Held spear use tracks either hand and stops on release, swap or replacement.
 Main-hand spear jabs check charge, reach, walls and player eligibility.
 Measured kinetic damage uses the raw attack-damage base and sampled target
 displacement. Mounted wooden-spear controls and ordinary NPC boat dismounts are pinned,

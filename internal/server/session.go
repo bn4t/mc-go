@@ -311,20 +311,17 @@ type Session struct {
 	// 0; vanilla keeps the same link as Player.fishing.
 	fishingBobber int32
 	// usingItemID is the item id currently in continuous use
-	// (spyglass scope); 0 when nothing is in use. Vanilla fires
+	// (including spyglass and spear); 0 when idle. Vanilla fires
 	// using_item every tick while set.
 	usingItemID      int32
 	usingItemOffhand bool
 	shieldOffhand    bool
-	// Bundle continuous-use countdown, hand (1 main / 2 off), and identity.
+	// Hand metadata for spears, Ender Eyes and bundles.
+	useFlags           byte
+	useDirty           bool
 	bundleUseRemaining int32
-	bundleUseHand      uint8
 	bundleUseSlot      int16
 	bundleUseItem      ItemStack
-	// eyeUseHand records EnderEyeItem's zero-duration held use (1 main, 2 off).
-	eyeUseHand    uint8
-	eyeUseOffhand bool // the hand bit survives stopUsingItem until the next start
-	eyeUseDirty   bool
 	// levitationStart / levitationStartTick anchor the levitation
 	// trigger — vanilla stamps them when the effect lands and clears
 	// on removal.

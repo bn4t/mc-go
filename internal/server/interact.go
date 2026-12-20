@@ -142,8 +142,7 @@ func (s *Server) handlePlayerActionExtras(sess *Session, p protocol.Packet) bool
 		s.releaseBow(sess)
 		s.releaseTrident(sess)
 		s.releaseCrossbow(sess)
-		s.stopEnderEyeUse(sess)
-		s.stopBundleUse(sess)
+		s.stopHeldUse(sess)
 		sess.usingItemID = 0
 		return true
 	case actionStab:
@@ -186,6 +185,7 @@ func (s *Server) dropHeld(sess *Session, whole bool) {
 
 // swapHands swaps the held hotbar stack with the offhand stack.
 func (s *Server) swapHands(sess *Session) {
+	s.stopHeldUse(sess)
 	slot := invSlotForHotbar(sess.held.Load())
 	sess.invMu.Lock()
 	sess.inv[slot], sess.inv[slotOffhand] = sess.inv[slotOffhand], sess.inv[slot]

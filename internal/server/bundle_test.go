@@ -62,7 +62,7 @@ func TestBundleUseCadenceAndRelease(t *testing.T) {
 	bundleSetItems(&bundle, []ItemStack{{ID: world.ItemIDs["stone"], Count: 4}, {ID: world.ItemIDs["dirt"], Count: 3}, {ID: world.ItemIDs["sand"], Count: 2}})
 	sess.setStack(slotOffhand, bundle)
 	s.startBundleUse(sess, 1, bundle)
-	if enderEyeUseFlags(sess) != 3 {
+	if sess.useFlags != 3 {
 		t.Fatal("offhand active-use flag absent")
 	}
 	s.bundleUseTick(sess)
@@ -79,9 +79,9 @@ func TestBundleUseCadenceAndRelease(t *testing.T) {
 	if len(bundleItems(sess.stackAt(slotOffhand))) != 1 {
 		t.Fatal("no first repeated ejection")
 	}
-	s.stopBundleUse(sess)
+	s.stopHeldUse(sess)
 	s.bundleUseTick(sess)
-	if len(bundleItems(sess.stackAt(slotOffhand))) != 1 || enderEyeUseFlags(sess) != 2 {
+	if len(bundleItems(sess.stackAt(slotOffhand))) != 1 || sess.useFlags != 2 {
 		t.Fatal("release continued or retained active flag")
 	}
 	for _, e := range s.entities.All() {

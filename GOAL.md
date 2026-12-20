@@ -443,6 +443,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       Soul Speed updates movement attributes for the wearer and observers.
       Player dismount checks cover partial floors for pigs, carts and boats.
       Non-player passengers follow the boat seat until dismounted.
+      Both clients receive active hand flags for held spear use.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -33500,3 +33501,11 @@ These checks cover takeoff. Further travel across mixed surfaces needs separate 
 - **Pinned** `TestSpearBoatDismountParity` checks the mounted position before contact. `TestBoatPositionsMobBeforeDismount` checks that a detached passenger stays on the landing when the boat moves. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Multiple passengers and moving boats require further measurements.
+
+## Slice — held item hand and release (2026-12-20)
+
+- **Measured** The holder and observer received metadata byte 1 then 0 for a main-hand charge and 3 then 2 for an offhand charge. Repeating use kept the original hand and timer. Swapping identical spears ended use.
+- **Implemented** Share start, release, stack validation and hand metadata across spears, Ender Eyes and bundles. Keep the current bundle drop path and the separate food and shield controls.
+- **Pinned** `TestSpearHandParity` captures both streams through release, replacement, selection and swaps. `TestSpearHeldHandLifecycle` checks the timer. Ender Eye and bundle tests cover the shared state. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Other held items still have separate use handling.
