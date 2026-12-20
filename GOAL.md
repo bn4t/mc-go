@@ -444,6 +444,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       Player dismount checks cover partial floors for pigs, carts and boats.
       Non-player passengers follow the boat seat until dismounted.
       Both clients receive active hand flags for held spear use.
+      Kinetic pushes have exact velocity packet counts with and without a boat.
       Spear contacts detach measured ordinary NPC boat riders, with independent
       invulnerability/cooldown controls and client transition receipts. Other
       mount geometry and specialized weapon consumers remain partial. Held spear
@@ -33509,3 +33510,9 @@ Multiple passengers and moving boats require further measurements.
 - **Pinned** `TestSpearHandParity` captures both streams through release, replacement, selection and swaps. `TestSpearHeldHandLifecycle` checks the timer. Ender Eye and bundle tests cover the shared state. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Other held items still have separate use handling.
+
+## Slice — held spear velocity updates (2026-12-20)
+
+- **Measured** A changed forward push sent two identical velocity packets during a freeze, including when it dismounted the target. Full resistance and insufficient approach speed produced no change.
+- **Implemented** Use the mob tracker to flush the push and hurt update together. A successful boat dismount already flushes the rider, so it needs no second flush.
+- **Pinned** `TestSpearKineticParity` and `TestSpearBoatDismountParity` verify the changed packet sequences alongside health, motion and position. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

@@ -95,7 +95,10 @@ func TestSpearKineticParity(t *testing.T) {
 				if prefix == fmt.Sprintf("%#x", server.IDPlayEntityMotion) {
 					id, e := reader.VarInt()
 					x, y, z, e2 := reader.ReadLpVec3()
-					if e == nil && e2 == nil && id == targetID && armed && (math.Abs(x-baselineMotion[0])+math.Abs(y-baselineMotion[1])+math.Abs(z-baselineMotion[2]) > 1e-3) {
+					if e != nil || e2 != nil || reader.Remaining() != 0 {
+						t.Fatalf("%s malformed motion %x", leg.name, body)
+					}
+					if id == targetID && armed && (math.Abs(x-baselineMotion[0])+math.Abs(y-baselineMotion[1])+math.Abs(z-baselineMotion[2]) > 1e-3) {
 						impulses = append(impulses, [3]float64{x, y, z})
 						if !released {
 							release()
@@ -386,7 +389,23 @@ func TestSpearKineticParity(t *testing.T) {
 			if health := readNumber(target, "Health"); health != tc.health {
 				t.Fatalf("%s %s health=%g want=%g", leg.name, tc.name, health, tc.health)
 			}
-			t.Logf("%s %s rawMotion=%v packets=%v health=%g handReceipts=%d active=%v releasedEarly=%v", leg.name, tc.name, readVector(target, "Motion"), impulses, readNumber(target, "Health"), handReceipts-beforeHand, handActive, released)
+			if tc.motion == tc.want {
+				if len(impulses) != 0 {
+					t.Fatalf("%s %s unexpected changed motion %v", leg.name, tc.name, impulses)
+				}
+			} else {
+				if len(impulses) != 2 || impulses[0] != impulses[1] {
+					t.Fatalf("%s %s expected two identical changed motion updates, got %v", leg.name, tc.name, impulses)
+				}
+				// LpVec3 quantizes to the nearest 1/16383 of its integer scale.
+				scale := math.Ceil(max(math.Abs(tc.want[0]), math.Abs(tc.want[1]), math.Abs(tc.want[2])))
+				for axis, v := range tc.want {
+					if math.Abs(impulses[0][axis]-v) > scale/(2*16383) {
+						t.Fatalf("%s %s impulse %v, want quantized %v", leg.name, tc.name, impulses[0], tc.want)
+					}
+				}
+			}
+			t.Logf("%s %s handReceipts=%d active=%v releasedEarly=%v", leg.name, tc.name, handReceipts-beforeHand, handActive, released)
 		}
 	}
 }

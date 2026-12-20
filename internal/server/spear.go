@@ -47,9 +47,7 @@ func (s *Server) spearJabTick(sess *Session) {
 		return
 	}
 	x, y, z, yaw, pitch, _ := sess.Pos()
-	lx := -math.Sin(float64(yaw)*math.Pi/180) * math.Cos(float64(pitch)*math.Pi/180)
-	ly := -math.Sin(float64(pitch) * math.Pi / 180)
-	lz := math.Cos(float64(yaw)*math.Pi/180) * math.Cos(float64(pitch)*math.Pi/180)
+	lx, ly, lz := lookVector(yaw, pitch)
 	// Vanilla getMotion(holder) = lastKnownClientMovement * 20: the
 	// per-tick position delta the client's move packets produced.
 	holderSpeed := (lx*sess.lastDelta[0] + ly*sess.lastDelta[1] + lz*sess.lastDelta[2]) * 20
@@ -57,14 +55,8 @@ func (s *Server) spearJabTick(sess *Session) {
 	eye := y + 1.62
 	tx, ty, tz := x+lx*4.5, eye+ly*4.5, z+lz*4.5
 
-	s.entities.mu.RLock()
-	var cands []*Entity
-	for _, e := range s.entities.byID {
-		cands = append(cands, e)
-	}
-	s.entities.mu.RUnlock()
 	hitAny := false
-	for _, e := range cands {
+	for _, e := range s.entities.Live() {
 		if !e.Living || e.Dying || e.Dim != sess.dimName() {
 			continue
 		}
@@ -93,13 +85,16 @@ func (s *Server) spearJabTick(sess *Session) {
 		if canDmg {
 			s.spearDamage(sess, e, name, dmg, source)
 		}
+		pushed := false
 		if canKb && !sourceInvulnerable {
-			if s.pushSpearTarget(e, lx, lz) {
-				s.broadcastEntityMotion(e.Dim, e.ID, e.MotionX, e.MotionY, e.MotionZ)
-			}
+			pushed = s.pushSpearTarget(e, lx, lz)
 		}
-		if canDismount && !sourceInvulnerable {
-			s.dismountSpearBoatRider(e)
+		// Flush changed velocity and the hurt marker together, including
+		// during frozen world ticks. Dismount already flushes the rider.
+		dismounted := canDismount && !sourceInvulnerable && s.dismountSpearBoatRider(e)
+		if pushed && !dismounted {
+			e.NeedsSync = true
+			s.mobSyncFlush(e)
 		}
 	}
 	if hitAny {

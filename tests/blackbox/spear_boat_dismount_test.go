@@ -6,12 +6,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 func TestSpearBoatDismountParity(t *testing.T) {
@@ -22,7 +24,7 @@ func TestSpearBoatDismountParity(t *testing.T) {
 	})
 	defer tg.cleanup()
 	for _, leg := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
-		c, r, w := joinPlayBlackbox(t, leg.addr, "P")
+		c, r, w, actorID := joinPlayEid(t, leg.addr, "P")
 		defer c.Close()
 		sendClientInformation(t, w)
 		sink := newChatSinkResolvedTP(r, w)
@@ -30,9 +32,7 @@ func TestSpearBoatDismountParity(t *testing.T) {
 		defer qc.Close()
 		sendClientInformation(t, qw)
 		observer := newChatSinkResolvedTP(qr, qw)
-		actorID := int32(-1)
-		handReceipts := 0
-		handActive := false
+		var handFlags []byte
 		observerPassengers := map[int32][]int32{}
 		observerMoves := map[int32]int{}
 		observe := func(lines []string) {
@@ -66,13 +66,6 @@ func TestSpearBoatDismountParity(t *testing.T) {
 					}
 					continue
 				}
-				if prefix == fmt.Sprintf("%#x", server.IDPlaySpawnEntity) {
-					id, e := reader.VarInt()
-					uuid, e2 := reader.UUID()
-					if e == nil && e2 == nil && uuid == offlineUUIDBlackbox("P") {
-						actorID = id
-					}
-				}
 				if prefix == fmt.Sprintf("%#x", server.IDPlayEntityMetadata) {
 					id, e := reader.VarInt()
 					index, e2 := reader.Byte()
@@ -80,8 +73,7 @@ func TestSpearBoatDismountParity(t *testing.T) {
 					if e == nil && e2 == nil && e3 == nil && id == actorID && index == 8 && kind == 0 {
 						flags, e := reader.Byte()
 						if e == nil {
-							handActive = flags&1 != 0
-							handReceipts++
+							handFlags = append(handFlags, flags)
 						}
 					}
 				}
@@ -463,7 +455,7 @@ func TestSpearBoatDismountParity(t *testing.T) {
 			impulses = nil
 			armed = true
 			released = false
-			beforeHand := handReceipts
+			handFlags = nil
 			var use protocol.Buffer
 			use.VarInt(0)
 			use.VarInt(int32(index + 1))
@@ -531,7 +523,17 @@ func TestSpearBoatDismountParity(t *testing.T) {
 			if health := readNumber(target, "Health"); health != tc.health {
 				t.Fatalf("%s %s health=%g want=%g", leg.name, tc.name, health, tc.health)
 			}
-			t.Logf("%s %s rawMotion=%v packets=%v health=%g handReceipts=%d active=%v releasedEarly=%v", leg.name, tc.name, readVector(target, "Motion"), impulses, readNumber(target, "Health"), handReceipts-beforeHand, handActive, released)
+			if !slices.Equal(handFlags, []byte{1, 0}) {
+				t.Fatalf("%s %s hand flags %v, want [1 0]", leg.name, tc.name, handFlags)
+			}
+			var wantImpulses [][3]float64
+			if tc.name == "push" {
+				impulse := [3]float64{0, 0, .39998779222364655}
+				wantImpulses = [][3]float64{impulse, impulse}
+			}
+			if !slices.Equal(impulses, wantImpulses) {
+				t.Fatalf("%s %s motion updates %v, want %v", leg.name, tc.name, impulses, wantImpulses)
+			}
 		}
 	}
 }
