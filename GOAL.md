@@ -639,6 +639,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   frames in a frozen world and opens early on the loaded report.
   `TestTerrainLoadMovementParity` checks ordinary position and rotation
   while Player Loaded is held and after both readiness paths.
+  `TestPlayerLoadedActionsParity` checks drops and swaps before loading,
+  after loading and in spectator mode through player tag queries.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33516,3 +33518,9 @@ Other held items still have separate use handling.
 - **Measured** A changed forward push sent two identical velocity packets during a freeze, including when it dismounted the target. Full resistance and insufficient approach speed produced no change.
 - **Implemented** Use the mob tracker to flush the push and hurt update together. A successful boat dismount already flushes the rider, so it needs no second flush.
 - **Pinned** `TestSpearKineticParity` and `TestSpearBoatDismountParity` verify the changed packet sequences alongside health, motion and position. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — inventory actions during terrain loading (2026-12-20)
+
+- **Measured** Java 26.2 ignored single drops, stack drops and swaps during loading and in spectator mode. After Player Loaded, dropping one of four stone left three. Swapping moved them offhand and dropping the dirt stack emptied the main hand.
+- **Implemented** Check permission after decoding the protocol 776 action. Player tag queries omit the command-only SelectedItem and use TAG_End for an empty Inventory list.
+- **Pinned** `TestPlayerLoadedActionsParity` compares typed inventory and equipment after each action. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.

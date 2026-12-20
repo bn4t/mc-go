@@ -276,6 +276,12 @@ func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
 		if !s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
 			return
 		}
+		switch action {
+		case actionDropStack, actionDropItem, actionSwapHands:
+			if !sess.clientTerrainReady() || sess.mode() == GameModeSpectator {
+				return
+			}
+		}
 	}
 	if !s.handlePlayerActionExtras(sess, p) {
 		s.handleDig(sess, p)

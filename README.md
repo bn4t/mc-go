@@ -178,9 +178,10 @@ alternates between goal-selector frames and coasting frames while the body is
 airborne. Fluid transitions and exact randomized jump delays remain unverified.
 Invalid hand values in protocol 776 item-use packets disconnect without item
 actions; broader malformed-packet coverage remains partial.
-Player movement, item use and digging wait for an empty Player Loaded report
-or the terrain grace period. The grace counts admitted player frames during
-world freeze.
+Player movement, item use, digging, dropping items and swapping hands wait
+for an empty Player Loaded report or the terrain grace period. The grace
+counts admitted player frames during world freeze. Spectators cannot drop
+items or swap hands.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.
