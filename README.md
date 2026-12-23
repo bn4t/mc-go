@@ -737,6 +737,8 @@ Water that reaches the player's eyes applies the submerged mining speed
 attribute. By default this reduces speed to one fifth. A helmet with
 Aqua Affinity restores normal speed. Equipping and replacing the helmet
 or an Efficiency tool also updates the corresponding player attribute.
+A native save stores the enchanted gear and the base attributes. Both
+servers rebuild the bonuses from equipped items when the player returns.
 
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,
