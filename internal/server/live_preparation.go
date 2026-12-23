@@ -56,6 +56,9 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int, streamJ
 		return s.finishWindowOwned(sess, cx, cz, radius, nil)
 	}
 	if !sess.liveTargetSet || sess.liveTarget != target {
+		sess.sentMu.Lock()
+		sess.arrivalBatch = 0
+		sess.sentMu.Unlock()
 		sess.liveGeneration++
 		sess.liveTarget, sess.liveTargetSet = target, true
 	}

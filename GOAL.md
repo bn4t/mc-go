@@ -606,7 +606,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       transfers between the Overworld and Nether. It also pins detachment
       from a Nether boat when the player is teleported to the Overworld.
       The stock-client Nether inventory replay on `20eaf31d` checks a
-      settled jump, placement and cold return. Terrain arrival remains partial.
+      settled jump, placement and cold return. `TestForcedNetherArrivalParity`
+      checks the first player frame and the platform columns with one and
+      two forced tickets. Cold terrain arrival remains partial.
       `TestDimensionInventoryParity` checks the complete player window and
       hotbar selection across three transfers and a local teleport control.
       `TestMountedVehicleCrossDimensionCommandParity` pins the rider
@@ -34104,3 +34106,11 @@ The graphical reproduction also showed four position corrections before the Neth
 The replay used independent flat seed-1 worlds, Survival, Peaceful, view and simulation distances 3, loopback offline mode, Temurin 25.0.5+8 and software OpenGL. The Go 1.27.3 executable from the `20eaf31d` archive had SHA-256 `19477a52ced2e83c6c76dca6545970f556bb298da4eb0f369ae32c9220d5652f`. Official 26.2 SHA-1 values were `823e2250d24b3ddac457a60c92a6a941943fcd6a` for the server, `2dc72797acbc1b63fc16a11c4ac393605f453754` for the client and `5c8c41eb631488c15b394abb1facc69811d6a58f` for asset index 32.
 
 Open differences include two corrections before the Nether platform arrived on `20eaf31d` and none on the reference run. The prior mc-go run had four. The stock client logged two duplicate Piglin UUID warnings on the mc-go cold join. The native-directory server also logged `server: data persistence disabled` during shutdown. The readbacks cover the listed native fields only. Initial spawn positions varied and were outside the comparison.
+
+## Slice — Force-loaded Nether arrival batches (2026-12-23)
+
+- **Measured** On official 26.2 with a 64-column acknowledgment, three transfers to a platform over one forced Nether chunk produced the surrounding 3×3 area between the first and second play_time updates after Respawn. Two adjacent tickets gave 12 columns and four in a square gave 16. A cold control gave five columns after two updates. The first single-ticket mc-go transfer at `20eaf31d` sent 49 columns. The earlier graphical replay on `20eaf31d` saw the platform after Player Loaded and two extra position syncs.
+- **Implemented** On protocol 776 a transfer into a resident forced Nether loading area queues nearby resident columns before deferred window preparation. The first connection tick can send this group under the existing credit, cooldown and encoder limits. Reset and retarget revoke early streaming. The outer FULL border and cold terrain still use cooperative preparation.
+- **Pinned** `TestForcedNetherArrivalParity` checks a single position sync, one player frame, complete framed batches of 9 and 12 distinct columns and the edited platform states across a return and second crossing. `TestForcedNetherArrivalPacingAndRetarget` and `TestForcedNetherArrivalSkipsColdNeighbors` check a withheld acknowledgment, a two-column rate, a superseding move, partial residency and reset.
+
+Wire measurements used Temurin 25.0.5+8 and the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`). The test compares the first column set, leaving tie order, later batches, cold destinations and general terrain timing open.

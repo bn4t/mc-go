@@ -432,6 +432,9 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	scx, scz := int(math.Floor(x))>>4, int(math.Floor(z))>>4
 	s.sendCenterChunk(sess, scx, scz)
 	windowErr := s.sendWindow(sess, scx, scz)
+	if windowErr == nil && dst.name == dimNether && !dst.skylight && sess.ver.Protocol == ProtocolVersion && sess.livePreparation != nil {
+		s.queueForcedArrivalOwned(sess, dst, scx, scz)
+	}
 
 	// Entities parked here wake: a traveler's presence tickets the
 	// dimension's chunks, activating anything addDuringTeleport or a

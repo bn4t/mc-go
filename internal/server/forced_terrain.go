@@ -83,3 +83,46 @@ func (s *Server) prepareForcedTerrainOwned() {
 		s.forcedTerrain = nil
 	}
 }
+
+// queueForcedArrivalOwned runs after a dimension reset has reserved a live
+// job, before that job builds its plan. In the Nether the resident loading
+// area of a forced ticket can stream on the first connection tick. It needs
+// no sky preparation. Random-tick flags are filled lazily by the tick pass.
+// Keep the FULL-only border and any cold columns in the ordinary scheduler.
+func (s *Server) queueForcedArrivalOwned(sess *Session, d *dimension, cx, cz int) {
+	forced := s.forcedChunks[d.name]
+	if len(forced) == 0 || !forcedLoadingColumn(forced, cx, cz) || !chunkSpawnReady(d, cx, cz) {
+		return
+	}
+	radius := sess.liveTarget.radius
+	var ready [][2]int
+	for dx := -radius - 1; dx <= radius+1; dx++ {
+		for dz := -radius - 1; dz <= radius+1; dz++ {
+			x, z := cx+dx, cz+dz
+			if chunkInWindow(radius, dx, dz) && forcedLoadingColumn(forced, x, z) && chunkSpawnReady(d, x, z) {
+				ready = append(ready, [2]int{x, z})
+			}
+		}
+	}
+	queueOrder(ready, cx, cz)
+	ready = ready[:min(len(ready), maxChunkBatch)]
+	s.discardNativeBoatWindowCopiesOwned(d, ready)
+	sess.sentMu.Lock()
+	sess.queuePreparedColumnsLocked(ready)
+	sess.arrivalBatch = len(ready)
+	// Even if the rest finishes immediately, preserve the first tick's
+	// batch boundary and the connection's existing pacing constraints.
+	sess.cool = max(sess.cool, 1)
+	sess.sentMu.Unlock()
+}
+
+func forcedLoadingColumn(forced map[int64]bool, x, z int) bool {
+	for dx := -1; dx <= 1; dx++ {
+		for dz := -1; dz <= 1; dz++ {
+			if forced[chunkLong(x+dx, z+dz)] {
+				return true
+			}
+		}
+	}
+	return false
+}

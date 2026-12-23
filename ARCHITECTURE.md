@@ -1375,11 +1375,19 @@ fresh player, the advertised Play center follows the selected physical column.
 Already admitted Java players share the initial-join preparation scheduler and
 its global limit of 32 reserved/building/queued/running jobs. Movement, teleport,
 respawn and dimension-change transactions commit their existing pose and control
-packets atomically, then stage a detached desired window. New columns enter
-neither the tracking sets nor the pending stream until preparation completes.
-While a live job exists, tick and acknowledgement pumps pause the old pending
-queue without spending its batch credits. Already admitted asynchronous chunk
-futures keep their original outbound FIFO positions.
+packets atomically, then stage a detached desired window. A replacement
+window normally waits for preparation to finish. Tick and acknowledgement
+pumps pause the old pending queue without spending its batch credits.
+
+After a dimension reset, a 776 player arriving inside a resident Nether
+forced loading area can receive its columns on the first connection tick.
+The queue takes up to 64 nearest columns within one chunk of a forced
+ticket and requires each column and its eight neighbors to be resident.
+This dimension has no skylight. Random tick flags can fill on demand.
+The scheduler skips the queued columns and prepares the rest. Batch
+credit and encoder reservations still apply. A reset clears the queue and
+a retarget closes early streaming before pruning the old window.
+Already admitted asynchronous chunk futures retain their FIFO positions.
 
 Each session retains one job and its latest scalar target. A generation changes
 for target changes, reset and retirement, so an A-to-B-to-A sequence cannot

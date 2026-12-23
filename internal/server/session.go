@@ -485,6 +485,7 @@ type Session struct {
 	queued           map[[2]int]bool
 	sent             map[[2]int]bool
 	pending          [][2]int
+	arrivalBatch     int // resident prefix of a freshly reset Nether window, under sentMu
 	rate             int
 	opened           bool
 	burst            int

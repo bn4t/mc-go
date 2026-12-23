@@ -566,7 +566,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 	sess.chunkPumpMu.Lock()
 	defer sess.chunkPumpMu.Unlock()
 	sess.sentMu.Lock()
-	if sess.livePreparation != nil && !sess.livePreparation.streamJoin {
+	if sess.livePreparation != nil && !sess.livePreparation.streamJoin && sess.arrivalBatch == 0 {
 		sess.sentMu.Unlock()
 		return nil
 	}
@@ -583,8 +583,9 @@ func (s *Server) pumpChunks(sess *Session) error {
 	case !sess.opened:
 		size = initialChunkBatch
 	}
-	if size > len(sess.pending) {
-		size = len(sess.pending)
+	size = min(size, len(sess.pending))
+	if sess.arrivalBatch > 0 {
+		size = min(size, sess.arrivalBatch)
 	}
 	initialJoin := !sess.opened && !sess.spawned.Load()
 	batch := append([][2]int(nil), sess.pending[:size]...)
@@ -643,6 +644,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 	// columns as delivered and queue deltas behind their immutable futures.
 	sess.sentMu.Lock()
 	sess.pending = sess.pending[len(batch):]
+	sess.arrivalBatch = max(0, sess.arrivalBatch-len(batch))
 	if sess.sent == nil {
 		sess.sent = make(map[[2]int]bool)
 	}
@@ -980,6 +982,7 @@ func (sess *Session) resetChunks() {
 	sess.queued = nil
 	sess.sent = nil
 	sess.pending = nil
+	sess.arrivalBatch = 0
 	sess.sentMu.Unlock()
 }
 
