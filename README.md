@@ -797,6 +797,10 @@ If that second move returns to the original height and reports ground
 contact, the update includes that ground flag. The upward velocity
 continues and clears the flag on the next player frame.
 
+When a command moves a Java 26.2 player between dimensions, the client
+receives the full inventory and selected hotbar slot again. A teleport
+within the same dimension leaves the inventory view in place.
+
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal
 spawn at the head even during the day. Death at a valid bed uses a nearby

@@ -602,6 +602,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
       from a Nether boat when the player is teleported to the Overworld.
+      `TestDimensionInventoryParity` checks the complete player window and
+      hotbar selection across three transfers and a local teleport control.
       `TestMountedVehicleCrossDimensionCommandParity` pins the rider
       transition and boat pairing when the command moves the occupied boat
       from the Overworld to the Nether.
@@ -34079,3 +34081,11 @@ These comparisons cover short airborne rises in a dry, loaded column. Landing in
 - **Pinned** `TestCommandTeleportJumpReturnParity` checks nine returns in a fourteen-command sequence. It records both owner poses in the same player frame, exhaustion and jump counts, the next velocity and exact observer packets on both tracker phases. Two rises during descent and three grounded single reports serve as controls. `TestTrackedCommandTeleportJumpReturn` checks owner contact, takeoff velocity and the observer transitions at both departure and the next support collision. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The return tests use a loaded dry column and zero rotation. A second takeoff within the same frame, changes in flight state and fluid entry still need comparisons.
+
+## Slice — Restore the inventory view on dimension transfer (2026-12-23)
+
+- **Measured** The unmodified 26.2 client on f3c38b54 rendered an empty hotbar and inventory after a Survival command transfer to the Nether. The server query and saved inventory still held three emerald blocks and seven diamonds. In the official-server wire comparison the first Ticking Step was followed by Container Set Content for window zero and Set Held Slot before health and the first chunk batch. Both inventory packets were absent on f3c38b54. A same-dimension teleport produced neither on vanilla.
+- **Implemented** Share the opening inventory snapshot between Play admission and protocol 776 dimension travel. Increment the 15-bit window state once, send the 46 slots and cursor, and replay the active hotbar index. Keep the existing admission order and separate replacement paths for death and End returns.
+- **Pinned** `TestDimensionInventoryParity` waits for two item replacement updates and confirms selected slot 1 through an entity tag query. It checks window states 4, 5 and 6, both stacks, all empty slots, the cursor, selection and packet order for two Nether transfers and a return to the Overworld. A local teleport between transfers must preserve the state counter. The initial visual reproduction used client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Wire measurements used official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The graphical reproduction also showed four position corrections before the Nether platform column arrived. The inventory comparison does not establish terrain timing, other menu states or inventory state increments for the separate give command.
