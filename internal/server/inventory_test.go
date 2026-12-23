@@ -459,3 +459,23 @@ func TestPlayerSwapEquipment(t *testing.T) {
 		t.Fatal("offhand swaps lost the helmet's damage or changed the cursor")
 	}
 }
+
+func TestPlayerDragStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "DragWrap", .5, 70, .5)
+	p.setMode(GameModeSurvival)
+	p.invState.Store(32766)
+	stack := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 6}
+	p.carried = stack
+	drag := func(slot int16, button byte) { s.routeClickContainer(p, clickPacket(t, p, slot, button, 5)) }
+	drag(-999, 0)
+	drag(3, 1)
+	drag(1, 1)
+	if p.invState.Load() != 32766 || p.carried != stack || len(p.sendCh) != 3 {
+		t.Fatal("drag selection should only correct the cursor")
+	}
+	drag(-999, 2)
+	if p.invState.Load() != 2 || !p.carried.Empty() || p.inv[1] != stack.withCount(3) || p.inv[3] != stack.withCount(3) || len(p.sendCh) != 7 {
+		t.Fatal("expected two previews and two corrections across revision wrap")
+	}
+}

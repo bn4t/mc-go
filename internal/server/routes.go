@@ -341,11 +341,15 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	if window == nil && !sess.quickCraft.active && s.handleBundleClickPacket(sess, p, true) {
 		return
 	}
-	if window == nil && !sess.quickCraft.active {
+	if window == nil {
 		slot, _ := r.Short()
 		button, _ := r.Byte()
 		mode, _ := r.VarInt()
-		if s.handlePlayerPickup776(sess, slot, button, mode, r, true) {
+		if mode == 5 {
+			s.handleQuickCraftPacket(sess, p, true)
+			return
+		}
+		if !sess.quickCraft.active && s.handlePlayerPickup776(sess, slot, button, mode, r, true) {
 			return
 		}
 	}

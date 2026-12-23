@@ -652,6 +652,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   binding while reconciling slot and cursor predictions;
   player number-key and offhand swaps handle armor displacement,
   full inventory throws and 2×2 result previews;
+  a stock swap replay and cold restart verified equipment and crafting,
+  and player drag phases reconcile predictions after each grid preview;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34281,3 +34283,19 @@ Evidence came from official 26.2 click packets, slot and cursor corrections, sna
 - **Pinned** `TestPlayerSwapWireParity`, `TestPlayerCraftSwapWireParity` and `TestPlayerSwapFullInventoryParity` check exact packets, stale recovery, crafting statistics, overflow and binding. `TestStockPlayerSwapWireParity` replays the ten stock client actions from state 4 through state 8. `TestPlayerSwapEquipment` checks damage retention, cursor preservation and revision wrap.
 
 Evidence came from official 26.2 packets, entity and scoreboard queries, the rendered inventory and branch checks in AbstractContainerMenu and Inventory with Temurin 25.0.5+8 javap. Server and client SHA-1 values were `823e2250d24b3ddac457a60c92a6a941943fcd6a` and `2dc72797acbc1b63fc16a11c4ac393605f453754`. Go 1.27.3. Custom equipment components and other menus remain separate checks.
+
+## Slice — Stock swap replay and cold readback (2026-12-23)
+
+- **Measured** The stock Survival client equipped a pumpkin, exchanged helmets, moved the pumpkin through the offhand, and crafted from two logs with F and 3. The ten-click replay matched all 20 inventory, click and close records on the two servers. The first eight clicks used state 4. The last two used states 5 and 7. The final empty preview advanced to 8.
+- **Implemented** Compared live queries and stopped native files, then started fresh client and server processes on a copy of the mc-go world. The initial snapshot, reopened menu and second save contained the iron helmet, pumpkin stacks of three and one, and four planks each in hotbar slot 2 and the offhand.
+- **Pinned** `TestStockPlayerSwapWireParity` covers the click sequence. Both saves credited eight crafted planks and matched on 20 advancement IDs, criteria and completion flags. The cold join restored position (−2.5, −60, 5.5), rotation, ground flag, health, dimension and selection. Fresh spawn positions differed across servers. A separate run sent a three-packet drag instead of the seventh click. Its 24 records are excluded from the ten-click comparison and investigated below.
+
+Stock client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. The Go 1.27.3 executable from `05cbd875` had SHA-256 `d8410cf3c0e8635405f0a68d6f064a6314d1164490c0cf77aa78f58ae9e38f3c`.
+
+## Slice — Player drag predictions and crafting previews (2026-12-23)
+
+- **Measured** The stock three-packet drag merged one pumpkin into two. mc-go sent an extra full snapshot and cursor clear. Replaying those predictions against vanilla left the revision unchanged. Missing cursor predictions prompted corrections on start and selection. Distributing six planks across cells 1 and 3 published a button then sticks, followed by the two ingredient corrections or a stale snapshot.
+- **Implemented** Reconcile each 776 player drag phase. Capture previews as ingredients change and preserve them before stale recovery. Use the usual player equipment pass. A parallel offhand test had sampled the previous chest and barrel state and passed in isolation. Its changing steps now require the expected slot packet before comparison.
+- **Pinned** `TestPlayerDragWireParity` checks the single-cell stock merge, equipment distribution, slot and cursor ordering, previews and both revision paths. `TestPlayerDragStateWrap` checks two previews and two corrections across wrap. `TestOffhandContainerSwapParity` retains the occupied, empty and invalid button comparisons.
+
+Sources were stock client gestures and official server packet measurements with the same 26.2 artifacts and tools as the preceding replay. Other menu types, component hashes and arbitrary ingredient orders remain outside this comparison.

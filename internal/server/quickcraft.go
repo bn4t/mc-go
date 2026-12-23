@@ -15,7 +15,7 @@ type quickCraft struct {
 // handleQuickCraftPacket intercepts drag gestures before ordinary click
 // handlers reject the outside-slot start/end markers. Storage and crafting
 // menus share distribution; other action menus retain their own click paths.
-func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
+func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
 	r := protocol.NewPacketReader(p.Data)
 	win, e := r.VarInt()
 	if e != nil {
@@ -58,7 +58,7 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 	if win != current {
 		return true
 	}
-	prediction, ok := sess.readContainerClickPrediction(r, w)
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil)
 	if !ok {
 		return true
 	}
@@ -77,7 +77,15 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 		return true
 	}
 	var changes menuGestureChanges
-	if prediction.slots != nil {
+	var previews []ItemStack
+	player := w == nil && sess.ver.Protocol == ProtocolVersion
+	if player {
+		// Every phase carries a cursor prediction. Only the final
+		// distribution can publish intermediate crafting previews.
+		defer func() {
+			s.syncPlayerPickup(sess, changes.slots, &prediction, stalePlayer, previews...)
+		}()
+	} else if prediction.slots != nil {
 		// Drag start and slot selection can predict changes too.
 		defer s.gestureSync(sess, w, &changes, &prediction)
 	}
@@ -104,7 +112,17 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet) bool {
 		return true
 	}
 	get := func(sl int) ItemStack { return gestureSlotStack(sess, w, sl) }
-	put := func(sl int, it ItemStack) { s.gestureSetSlot(sess, w, sl, it, &changes) }
+	put := func(sl int, it ItemStack) {
+		if player && sl >= slotCraftStart && sl < slotArmorStart {
+			sess.invMu.Lock()
+			sess.inv[sl] = it
+			previews = append(previews, sess.refreshPlayerCraftLocked())
+			sess.invMu.Unlock()
+			changes.slots = append(changes.slots, sl)
+			return
+		}
+		s.gestureSetSlot(sess, w, sl, it, &changes)
+	}
 	accepts := func(sl int) bool { return gestureSlotMayPlace(sess, w, sl, cur) }
 	limit := func(sl int) int32 { return gestureSlotMax(w, sl, cur) }
 	eligible := func(sl int) bool {

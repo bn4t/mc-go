@@ -1493,7 +1493,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if !s.vehicleCargoClickAllowed(sess, p) {
 		return false
 	}
-	if s.handleQuickCraftPacket(sess, p) {
+	if s.handleQuickCraftPacket(sess, p, false) {
 		return false
 	}
 	if s.handlePickupAllPacket(sess, p) {

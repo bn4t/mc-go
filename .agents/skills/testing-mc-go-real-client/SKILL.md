@@ -131,6 +131,10 @@ empty preview after 3. Compare the ten clicks and revisions against
 `TestStockPlayerSwapWireParity`. Close and reopen the menu. Check the
 helmet, both four-plank stacks and the three plus one pumpkins in
 the live queries and native save. Recheck on a cold join.
+Inspect the seventh action before comparing traces. A held mouse
+button can generate drag start, selection of slot 36 and drag end.
+Keep that case for `TestPlayerDragWireParity` and use a brief press
+on a fresh run for the ten-click comparison.
 
 
 ## Scripted test build modes
