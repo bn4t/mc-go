@@ -111,6 +111,10 @@ func TestSneakPosePackets(t *testing.T) {
 	addr := requireMcGoOnly(t)
 	alice := openChatTestPeer(t, addr, "SneakAlice")
 	bob := openChatTestPeer(t, addr, "SneakBob")
+	// OpenPlay has acknowledged the opening teleport and chunk batch.
+	if err := bob.SendPacket(server.IDPlayMoveStatusSB, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
 	wantUUID := offlineUUIDBlackbox("SneakAlice")
 	tracksAlice := func(p conformance.Packet) bool {
 		if p.ID != server.IDPlaySpawnEntity {

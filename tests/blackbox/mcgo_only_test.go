@@ -851,6 +851,28 @@ func TestMcGoOnlyPlayerVisibility(t *testing.T) {
 	if bobID == 0 {
 		t.Fatal("Alice never saw Bob's player entity")
 	}
+	// Bob must be tracking Alice before her first movement, even if
+	// her column was already delivered with his opening batch.
+	readObserver := initialTrackingReader(t, prb, pwb)
+	var aliceID int32
+	for aliceID == 0 {
+		p, err := readObserver()
+		if err != nil {
+			t.Fatalf("bob waiting for Alice: %v", err)
+		}
+		if p.ID != server.IDPlaySpawnEntity {
+			continue
+		}
+		r := protocol.NewPacketReader(p.Data)
+		id, a := r.VarInt()
+		uuid, b := r.UUID()
+		if a != nil || b != nil {
+			t.Fatal("malformed player spawn")
+		}
+		if uuid == offlineUUIDBlackbox("Alice") {
+			aliceID = id
+		}
+	}
 	// Alice moves; Bob tracks her via entity teleport.
 	if err := sendMovePosRot(pwa, 20.5, 66, 8.5); err != nil {
 		t.Fatal(err)
@@ -869,7 +891,7 @@ func TestMcGoOnlyPlayerVisibility(t *testing.T) {
 		x, _ := r.Double()
 		y, _ := r.Double()
 		z, _ := r.Double()
-		if id != 0 && x == 20.5 && y == 66 && z == 8.5 {
+		if id == aliceID && x == 20.5 && y == 66 && z == 8.5 {
 			sawTele = true
 		}
 	}

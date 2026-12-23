@@ -109,3 +109,39 @@ func sendFallMove(t *testing.T, w *protocol.Writer, x, y float64, ground bool) {
 		t.Fatal(err)
 	}
 }
+
+// Answer the opening teleport and send a status packet after the
+// first chunk batch. Retain every spawn and equipment packet even if
+// it arrives before either receipt.
+func initialTrackingReader(t *testing.T, pr *protocol.Reader, pw *protocol.Writer) func() (protocol.Packet, error) {
+	started := false
+	return func() (protocol.Packet, error) {
+		t.Helper()
+		p, err := pr.ReadPacket()
+		if err != nil {
+			return p, err
+		}
+		switch p.ID {
+		case server.IDPlaySyncPos:
+			id, err := protocol.NewPacketReader(p.Data).VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = pw.WritePacket(server.IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id))
+			if err != nil {
+				t.Fatal(err)
+			}
+		case server.IDPlayChunkBatchDone:
+			if err := ackChunkBatch(pw); err != nil {
+				t.Fatal(err)
+			}
+			if !started {
+				started = true
+				if err := pw.WritePacket(server.IDPlayMoveStatusSB, []byte{1}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return p, nil
+	}
+}

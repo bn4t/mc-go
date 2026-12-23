@@ -384,7 +384,7 @@ func TestSurvivalAttackPackets(t *testing.T) {
 
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
-	readObserver := combatObserverReader(t, prb, pwb)
+	readObserver := initialTrackingReader(t, prb, pwb)
 	// Capture Alice's entity ID after Bob starts tracking.
 	var aliceEID int32
 	wantUUID := offlineUUIDBlackbox("Alice")
@@ -2714,7 +2714,7 @@ func TestEquipmentPackets(t *testing.T) {
 
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
-	readObserver := combatObserverReader(t, prb, pwb)
+	readObserver := initialTrackingReader(t, prb, pwb)
 	_ = cb.SetDeadline(time.Now().Add(10 * time.Second))
 
 	// The pairing bundle carries Alice's equipped helmet.
@@ -2764,42 +2764,6 @@ func TestEquipmentPackets(t *testing.T) {
 	}
 }
 
-// Answer the opening teleport and send a status packet after the
-// first chunk batch. Retain every spawn and equipment packet even if
-// it arrives before either receipt.
-func combatObserverReader(t *testing.T, pr *protocol.Reader, pw *protocol.Writer) func() (protocol.Packet, error) {
-	started := false
-	return func() (protocol.Packet, error) {
-		t.Helper()
-		p, err := pr.ReadPacket()
-		if err != nil {
-			return p, err
-		}
-		switch p.ID {
-		case server.IDPlaySyncPos:
-			id, err := protocol.NewPacketReader(p.Data).VarInt()
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = pw.WritePacket(server.IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id))
-			if err != nil {
-				t.Fatal(err)
-			}
-		case server.IDPlayChunkBatchDone:
-			if err := ackChunkBatch(pw); err != nil {
-				t.Fatal(err)
-			}
-			if !started {
-				started = true
-				if err := pw.WritePacket(server.IDPlayMoveStatusSB, []byte{1}); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		return p, nil
-	}
-}
-
 func positionCombatPacketPlayer(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, wantZ float64) {
 	t.Helper()
 	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, fmt.Sprintf("tp @s 8.5 -60 %g", wantZ))
@@ -2821,7 +2785,7 @@ func TestDamageEventPackets(t *testing.T) {
 	positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
-	readObserver := combatObserverReader(t, prb, pwb)
+	readObserver := initialTrackingReader(t, prb, pwb)
 
 	// Bob learns Alice's entity id from her spawn; meanwhile Alice
 	// learns Bob's from his.
@@ -2920,7 +2884,7 @@ func TestCombatEnterPackets(t *testing.T) {
 	positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
-	readObserver := combatObserverReader(t, prb, pwb)
+	readObserver := initialTrackingReader(t, prb, pwb)
 
 	aliceUUID := offlineUUIDBlackbox("Alice")
 	var aliceEID int32
@@ -3194,7 +3158,7 @@ func TestWeaponDamagePackets(t *testing.T) {
 			positionCombatPacketPlayer(t, ca, pra, pwa, 8.5)
 			cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 			defer cb.Close()
-			readObserver := combatObserverReader(t, prb, pwb)
+			readObserver := initialTrackingReader(t, prb, pwb)
 
 			aliceUUID := offlineUUIDBlackbox("Alice")
 			var aliceEID int32
