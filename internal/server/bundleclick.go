@@ -168,7 +168,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	}
 	s.setCarriedLocked(sess, cur)
 	if w == nil && prediction != nil {
-		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, 1)
+		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, sess.stackAt(slotCraftResult))
 	} else {
 		s.gestureSync(sess, w, &changes, prediction)
 	}

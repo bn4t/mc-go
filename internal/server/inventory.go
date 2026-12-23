@@ -1741,12 +1741,12 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 func (s *Server) handleCraftResultClick(sess *Session, button byte, mode int32) {
 	switch mode {
 	case 0: // one craft to the cursor
-		carried, touched, leftovers, ok := sess.takeCraftResult(1)
+		take, ok := sess.takeCraftResult(false)
 		if !ok {
 			return
 		}
-		s.sendCraftUpdates(sess, touched, carried)
-		s.placeCraftLeftovers(sess, leftovers)
+		s.sendCraftUpdates(sess, take.inputs, take.carried)
+		s.placeCraftLeftovers(sess, take.leftovers)
 	case 1: // shift-click: craft everything into the inventory
 		for i := 0; i < maxStack; i++ {
 			sess.invMu.Lock()
@@ -1755,12 +1755,12 @@ func (s *Server) handleCraftResultClick(sess *Session, button byte, mode int32) 
 			if empty {
 				break
 			}
-			carried, _, leftovers, ok := sess.takeCraftResult(1)
+			take, ok := sess.takeCraftResult(false)
 			if !ok {
 				break
 			}
-			s.placeCraftLeftovers(sess, leftovers)
-			remainder, _ := sess.addStack(carried)
+			s.placeCraftLeftovers(sess, take.leftovers)
+			remainder, _ := sess.addStack(take.carried)
 			sess.invMu.Lock()
 			sess.carried = remainder
 			sess.invMu.Unlock()
@@ -1787,7 +1787,7 @@ func (s *Server) placeCraftLeftovers(sess *Session, leftovers []ItemStack) {
 
 // sendCraftUpdates syncs the grid slots, cursor, and result after a
 // craft.
-func (s *Server) sendCraftUpdates(sess *Session, slots []int16, carried ItemStack) {
+func (s *Server) sendCraftUpdates(sess *Session, slots []int, carried ItemStack) {
 	sess.invMu.Lock()
 	state := sess.invState.Add(1)
 	updates := make([]struct {
@@ -1806,7 +1806,7 @@ func (s *Server) sendCraftUpdates(sess *Session, slots []int16, carried ItemStac
 		}{sl, sess.inv[sl]})
 	}
 	for _, sl := range slots {
-		add(sl)
+		add(int16(sl))
 	}
 	// Always sync the result slot so the client drops the crafted
 	// stack even when recomputation lands on empty.

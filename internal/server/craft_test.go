@@ -115,3 +115,25 @@ func TestCraftingTableFurnaceRecipe(t *testing.T) {
 		t.Fatalf("furnace result = %+v", got)
 	}
 }
+
+func TestPlayerCraftResultStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "CraftWrap", .5, 70, .5)
+	p.invState.Store(32766)
+	plank := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 1}
+	sticks := ItemStack{ID: world.ItemIDs["stick"], Count: 4}
+	p.inv[1], p.inv[3], p.inv[0] = plank, plank, sticks
+	// The cursor cannot merge a differently named version of the result.
+	p.carried = sticks
+	p.carried.Name = "Other"
+	if _, ok := p.takeCraftResult(true); ok || p.inv[1] != plank || p.inv[3] != plank || p.inv[0] != sticks || p.carried.Name != "Other" {
+		t.Fatal("incompatible cursor changed the recipe or cursor")
+	}
+	p.carried = ItemStack{}
+	s.routeClickContainer(p, clickPacket(t, p, slotCraftResult, 1, 0))
+	// Two intermediate previews and two input corrections advance the
+	// revision independently. The cursor update leaves it unchanged.
+	if p.invState.Load() != 2 || p.carried != sticks || !p.inv[0].Empty() || !p.inv[1].Empty() || !p.inv[3].Empty() {
+		t.Fatalf("state %d, cursor %d x %d", p.invState.Load(), p.carried.Count, p.carried.ID)
+	}
+}

@@ -639,6 +639,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   ordinary 776 pickups reconcile predicted plain stacks and cursor
   after 2×2 previews, including false predictions on untouched slots;
   a stock-client close and cold vanilla handoff verified both returned stacks;
+  ordinary 2×2 result takes publish intermediate recipes in input order
+  before corrections or a stale snapshot;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34204,3 +34206,11 @@ Source observations used official 26.2 wire, rendered Survival menus, entity que
 - **Pinned** The cold snapshot, rendered inventory and live query all showed five quartz in the first hotbar slot and five oak planks in the second, with no other items. The next official save matched the mc-go player readback for inventory, selection 0, health 20, Overworld position (8.5, −60, −5.5), rotation (0, 0), ground flag and data version 4903. `TestPlayerPickupPredictionWireParity` and `TestPlayerInventoryCloseWireParity` cover the corresponding transitions. Taking the result and arbitrary component predictions remain outside this replay.
 
 Official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. The Go 1.27.3 executable SHA-256 values were `77943a96f2457888bad0a3dacb4489f7f8104474c88f4dc66192c0222b114da7` and `752544225bd51f2c6e14c50dc039c4a145140ad800c8f0c9bf4634a724bb2846`.
+
+## Slice — Taking a 2×2 crafting result onto the cursor (2026-12-23)
+
+- **Measured** With two oak planks above three, the first predicted take produced two four-stick previews. A right-click then produced two button previews, corrections for inputs 1 and 3 and eight sticks on the cursor. A cursor with 63 sticks could not accept four more. Button 2 was silent on 26.2 but consumed a recipe on `867acaf4`. A stale take with one plank per cell sent the button and empty previews before the snapshot. Taking a crafting table from four planks produced empty, oak pressure plate, oak button and empty previews in order.
+- **Implemented** For ordinary protocol 776 result pickups, capture each intermediate recipe during consumption, then apply the same revision and prediction rules as other player pickups. Reject invalid buttons and require space for the complete result on a compatible cursor. Keep the crafted stack's components. Shift-click and the 3×3 crafting table use separate synchronization paths.
+- **Pinned** `TestPlayerCraftResultWireParity` checks the individual slot and cursor bodies, silent controls, merging, a deliberately false result prediction, a right-click on the single-log recipe and complete stale snapshots. `TestPlayerCraftResultStateWrap` checks an incompatible named cursor and revision rollover during consumption. These cases leave special-recipe remainder ordering and arbitrary component predictions open.
+
+Evidence came from protocol 776 clicks, menu updates and gameplay queries against the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.

@@ -629,137 +629,114 @@ func (sess *Session) consumeCraftGrid() {
 	}
 }
 
-// takeCraftResult grants up to n crafts to the cursor and consumes the
-// grid, returning the new cursor and the touched grid slots.
-func (sess *Session) takeCraftResult(n int32) (ItemStack, []int16, []ItemStack, bool) {
+type playerCraftTake struct {
+	carried   ItemStack
+	inputs    []int
+	leftovers []ItemStack
+	previews  []ItemStack
+}
+
+// takeCraftResult moves one whole result to the cursor. Shift-clicks repeat
+// the operation. Ordinary 776 pickups also need the intermediate recipes
+// so they can send them after releasing invMu and before any corrections.
+func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool) {
 	sess.invMu.Lock()
 	defer sess.invMu.Unlock()
-	result := sess.inv[slotCraftResult]
-	if result.Empty() || n <= 0 {
-		return sess.carried, nil, nil, false
+	out := sess.inv[slotCraftResult]
+	if out.Empty() {
+		return playerCraftTake{}, false
 	}
-	maxCrafts := n
-	// The cursor must be empty or the same item with room.
-	if !sess.carried.Empty() {
-		if sess.carried.ID != result.ID {
-			return sess.carried, nil, nil, false
-		}
-		room := maxStackOfID(sess.carried.ID) - sess.carried.Count
-		if room < result.Count {
-			return sess.carried, nil, nil, false
-		}
-		if maxCrafts > room/result.Count {
-			maxCrafts = room / result.Count
+	if cur := sess.carried; !cur.Empty() && (!cur.Stackable(out) || maxStackOfID(cur.ID)-cur.Count < out.Count) {
+		return playerCraftTake{}, false
+	}
+	grid := sess.playerCraftGridLocked()
+	if grid[0].Empty() && grid[1].Empty() && grid[3].Empty() && grid[4].Empty() {
+		return playerCraftTake{}, false
+	}
+	var take playerCraftTake
+	// ResultSlot.onTake applies map_post_processing on the stack
+	// taken (onCraftedPostProcess): SCALE/LOCK mint a fresh map id.
+	sess.server.cartographyApplyPost(sess, &out)
+	// recipe_crafted fires on the grid as it stood when the craft
+	// resolved, before the ingredients are consumed.
+	_, rid, ridOK := craftResult(grid, &sess.server.maps)
+	if ridOK {
+		sess.server.fireRecipeCrafted(sess, rid, grid)
+	}
+	rtype := ""
+	if ridOK {
+		if r, ok := data.RecipeByID(rid); ok {
+			rtype = r.Type
 		}
 	}
-	var touched []int16
-	var leftovers []ItemStack
-	for c := int32(0); c < maxCrafts; c++ {
-		if sess.inv[slotCraftResult].Empty() {
-			break
+	// A preview can change several times during one take. Removing
+	// one of two planks may briefly leave the recipe for a button.
+	refresh := func() {
+		next, _, _ := craftResult(sess.playerCraftGridLocked(), &sess.server.maps)
+		sess.inv[slotCraftResult] = next
+		if trackPreviews {
+			take.previews = append(take.previews, next)
 		}
-		out := sess.inv[slotCraftResult]
-		// ResultSlot.onTake applies map_post_processing on the stack
-		// taken (onCraftedPostProcess): SCALE/LOCK mint a fresh map id.
-		sess.server.cartographyApplyPost(sess, &out)
-		// Consume one from every non-empty grid slot.
-		ok := false
-		for i := int16(slotCraftStart); i < slotCraftStart+4; i++ {
-			if sess.inv[i].Empty() {
-				continue
-			}
+	}
+	gridStacks := [4]ItemStack{grid[0], grid[1], grid[3], grid[4]}
+	for i, ingredient := range gridStacks {
+		if ingredient.Empty() {
+			continue
+		}
+		s := slotCraftStart + int16(i)
+		sess.inv[s].Count--
+		if sess.inv[s].Count <= 0 {
+			sess.inv[s] = ItemStack{}
+		}
+		take.inputs = append(take.inputs, int(s))
+		if trackPreviews {
+			refresh()
+		}
+		rem, ok := craftRemainderOf(ingredient.ID)
+		if !ok && rtype == data.CraftingSpecialBookcloning &&
+			ingredient.BookWritten != "" {
+			// BookCloningRecipe.getRemainingItems: a stack with
+			// written_book_content leaves a count-1 copy of
+			// itself — the source book is not consumed.
+			rem = ingredient.withCount(1)
 			ok = true
-			break
+		}
+		if !ok && rtype == data.CraftingSpecialBannerduplicate &&
+			ingredient.BannerPatterns != "" {
+			// BannerDuplicateRecipe.getRemainingItems: a stack
+			// carrying banner_patterns likewise leaves a count-1
+			// copy — the patterned source is not consumed.
+			rem = ingredient.withCount(1)
+			ok = true
 		}
 		if !ok {
-			break
+			continue
 		}
-		// recipe_crafted fires on the grid as it stood when the craft
-		// resolved, before the ingredients are consumed.
-		grid := craftGrid{
-			sess.inv[slotCraftStart],
-			sess.inv[slotCraftStart+1], {},
-			sess.inv[slotCraftStart+2],
-			sess.inv[slotCraftStart+3], {}, {},
-			{}, {},
+		switch {
+		case sess.inv[s].Empty():
+			sess.inv[s] = rem
+		case sess.inv[s].Stackable(rem):
+			sess.inv[s].Count += rem.Count
+		default:
+			take.leftovers = append(take.leftovers, rem)
+			continue
 		}
-		_, rid, ridOK := craftResult(grid, &sess.server.maps)
-		if ridOK {
-			sess.server.fireRecipeCrafted(sess, rid, grid)
-		}
-		rtype := ""
-		if ridOK {
-			if r, ok := data.RecipeByID(rid); ok {
-				rtype = r.Type
-			}
-		}
-		for i := int16(slotCraftStart); i < slotCraftStart+4; i++ {
-			if sess.inv[i].Empty() {
-				continue
-			}
-			sess.inv[i].Count--
-			if sess.inv[i].Count <= 0 {
-				sess.inv[i] = ItemStack{}
-			}
-			touched = append(touched, i)
-		}
-		// ResultSlot.onTake's remainder tail: each input's crafting
-		// remainder lands in its grid slot (post-shrink), merges when
-		// the same item is still there, falls to the player inventory,
-		// then drops at the feet.
-		gridIDs := [4]int32{grid[0].ID, grid[1].ID, grid[3].ID, grid[4].ID}
-		gridStacks := [4]ItemStack{grid[0], grid[1], grid[3], grid[4]}
-		for i, gid := range gridIDs {
-			rem, ok := craftRemainderOf(gid)
-			if !ok && rtype == data.CraftingSpecialBookcloning &&
-				gridStacks[i].BookWritten != "" {
-				// BookCloningRecipe.getRemainingItems: a stack with
-				// written_book_content leaves a count-1 copy of
-				// itself — the source book is not consumed.
-				rem = gridStacks[i].withCount(1)
-				ok = true
-			}
-			if !ok && rtype == data.CraftingSpecialBannerduplicate &&
-				gridStacks[i].BannerPatterns != "" {
-				// BannerDuplicateRecipe.getRemainingItems: a stack
-				// carrying banner_patterns likewise leaves a count-1
-				// copy — the patterned source is not consumed.
-				rem = gridStacks[i].withCount(1)
-				ok = true
-			}
-			if !ok {
-				continue
-			}
-			s := slotCraftStart + int16(i)
-			switch {
-			case sess.inv[s].Empty():
-				sess.inv[s] = rem
-				touched = append(touched, s)
-			case sess.inv[s].Stackable(rem):
-				sess.inv[s].Count += rem.Count
-				touched = append(touched, s)
-			default:
-				leftovers = append(leftovers, rem)
-			}
-		}
-		sess.carried.Count += out.Count
-		if sess.carried.Empty() {
-			sess.carried = ItemStack{ID: out.ID, Count: out.Count}
-		}
-		sess.inv[slotCraftResult] = ItemStack{}
-		sess.addItemStat(statCrafted, out.ID, out.Count)
-		// Recompute for the next craft.
-		if next, _, ok := craftResult(craftGrid{
-			sess.inv[slotCraftStart],
-			sess.inv[slotCraftStart+1], {},
-			sess.inv[slotCraftStart+2],
-			sess.inv[slotCraftStart+3], {}, {},
-			{}, {},
-		}, &sess.server.maps); ok {
-			sess.inv[slotCraftResult] = next
+		if trackPreviews {
+			refresh()
 		}
 	}
-	return sess.carried, touched, leftovers, true
+	if sess.carried.Empty() {
+		sess.carried = out
+	} else {
+		sess.carried.Count += out.Count
+	}
+	sess.addItemStat(statCrafted, out.ID, out.Count)
+	if !trackPreviews {
+		refresh()
+	}
+
+	take.carried = sess.carried
+	return take, true
 }
 
 // craftRemainders maps a crafting input to its remainder item — the

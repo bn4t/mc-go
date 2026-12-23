@@ -909,8 +909,11 @@ the offhand. Death and disconnect use separate cleanup paths.
 For ordinary clicks in the hotbar, main inventory and 2×2 inputs,
 the server checks the client's predicted stacks and cursor. Matching
 plain stacks need no correction. Crafting previews still update, and
-incorrect predictions are corrected in slot order. Comparisons of
-component-bearing stacks remain conservative.
+incorrect predictions are corrected in slot order. Either pickup button
+takes a whole 2×2 crafting result when it fits on the cursor. The server
+updates the preview as each ingredient is consumed, even when the
+next result is the same. Comparisons of component-bearing stacks remain
+conservative. Shift-click crafting uses a separate path.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
