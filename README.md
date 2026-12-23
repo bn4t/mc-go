@@ -730,6 +730,11 @@ same block still uses the time since the start. Reducing reach can
 prevent a cancel or finish from taking effect. Moving the border past
 a block after digging starts still allows an in-range finish.
 
+Mining speed accounts for the block break speed attribute, Haste,
+Conduit Power and Mining Fatigue. A tool that speeds up mining also
+benefits from the mining efficiency attribute and Efficiency enchantment.
+Underwater speed still needs verification.
+
 When tuning a note block, the player receives the tuned state and the
 neighbor on the clicked face before the shared update reaches everyone
 tracking the block. Playback still waits for a world tick.

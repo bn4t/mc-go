@@ -625,6 +625,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   starts at fixed distances with reduced, default and extended reach.
   `TestDigReachTransitionWireParity` checks remembered Survival targets,
   cancel and finish across range changes and finish after a border change.
+  `TestMiningSpeedWireParity` checks initial crack stages and instant breaks
+  with speed attributes, effects and an enchanted shovel.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
   corrections, successful note update order and Creative finish acknowledgments.
@@ -33641,3 +33643,11 @@ Changes of reach between a timed start and a later cancel or finish still need w
 - **Pinned** `TestDigReachTransitionWireParity` checks two clients, exact acknowledgments, observed crack stages, block updates and authoritative states under tick freeze. `TestSurvivalFinishAfterCancel`, `TestSurvivalFinishAfterEarlyCancel` and `TestSurvivalInitialFinishTargetsOrigin` check the idle, delayed and initial cases. Sources were Java 26.2 wire observations and JDK 25 inspection of target initialization and stop eligibility. Bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Mode changes and repeated finishes on replacement blocks remain unverified.
+
+## Slice — Survival mining speed and instant breaks (2026-12-23)
+
+- **Measured** On Java 26.2, bare-handed dirt started at crack stage 5 with block break speed 7.5, then 6 with Haste I, 8 with Conduit Power III and 2 after adding Mining Fatigue I. A speed of 14.99999 gave stage 9 and 15 broke immediately. With mining efficiency 2 a stone shovel gave stage 4, Efficiency II gave 7, halving efficiency gave 5 and doubling break speed then broke instantly. The original Go server missed these attribute and effect changes.
+- **Implemented** Evaluate 776 mining efficiency for effective tools, including the Efficiency bonus in the additive pass. Apply the stronger speed effect, fatigue and effective block break speed using single-precision progress. Compare first-frame progress directly so zero speed cannot overflow a tick estimate.
+- **Pinned** `TestMiningSpeedWireParity` checks 16 starts with a second client, including zero speed, four fatigue tiers, tool slot contents, modifiers, exact acknowledgments and final block states. `TestMiningZeroSpeedAndRecovery` and `TestMiningEffectsAndAttributes` check pending progress, modifier order and effect expiry. Sources were Java 26.2 wire observations and JDK 25 inspection of speed factors and arithmetic order. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Submerged mining speed, Aqua Affinity and additional block and tool combinations remain open.

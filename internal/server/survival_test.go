@@ -19,6 +19,59 @@ func survivalSession(t *testing.T, s *Server, name string) *Session {
 	return sess
 }
 
+func TestMiningZeroSpeedAndRecovery(t *testing.T) {
+	s := New("unused")
+	sess := survivalSession(t, s, "Miner")
+	player := s.entities.Spawn(&Entity{AttrBase: map[string]float64{"block_break_speed": 0}})
+	sess.entityID.Store(player.ID)
+	pos := world.Pos{X: 1}
+	s.world.SetBlock(pos, world.Dirt)
+	s.handleDigSurvival(sess, pos, digStart)
+	s.handleDigSurvival(sess, pos, digFinish)
+	for range 20 {
+		s.digTickStep()
+	}
+	if !sess.digDelayed || sess.digStage != 0 || s.world.GetBlock(pos) != world.Dirt {
+		t.Fatal("zero speed must leave a pending break at stage zero")
+	}
+	player.AttrBase["block_break_speed"] = 1
+	s.digTickStep()
+	if sess.digDelayed || s.world.GetBlock(pos) != world.Air {
+		t.Fatal("pending break did not re-evaluate speed")
+	}
+}
+
+func TestMiningEffectsAndAttributes(t *testing.T) {
+	s := New("unused")
+	sess := survivalSession(t, s, "Miner")
+	player := s.entities.Spawn(&Entity{
+		AttrBase: map[string]float64{"mining_efficiency": 2},
+		AttrMods: map[string]map[string]attrMod{
+			"mining_efficiency": {"half": {op: 2, value: -0.5}},
+			"block_break_speed": {"double": {op: 2, value: 1}},
+		},
+	})
+	sess.entityID.Store(player.ID)
+	tool := ItemStack{ID: world.ItemIDs["stone_shovel"], Count: 1, Ench: "efficiency:2"}
+	sess.setStack(invSlotForHotbar(0), tool)
+	info := hardnessOf(world.Dirt)
+	check := func(want float32) {
+		t.Helper()
+		if got := s.digProgress(info, "dirt", sess, 0); got != want {
+			t.Fatalf("first frame progress %g, want %g", got, want)
+		}
+	}
+	check(1)
+	sess.effects = map[int32]mobEffectInst{
+		effectHaste:         {expiry: -1, amplifier: 2},
+		effectConduitPower:  {expiry: -1, amplifier: 1},
+		effectMiningFatigue: {expiry: -1, amplifier: 0},
+	}
+	check(float32(7.5) * 1.6 * 0.3 * 2 / 0.5 / 30)
+	sess.effects[effectHaste] = mobEffectInst{expiry: sess.effectNow(), amplifier: 2}
+	check(float32(7.5) * 1.4 * 0.3 * 2 / 0.5 / 30)
+}
+
 func TestSurvivalDigDropsItemAfterBreakTime(t *testing.T) {
 	s := New("unused")
 	sess := survivalSession(t, s, "Miner")

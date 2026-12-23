@@ -101,26 +101,58 @@ func hardnessOf(b world.Block) blockHardness {
 	return blockHardness{hardness: 1.0, drop: drop}
 }
 
-// digTicks is how many game ticks a break takes, straight from
-// vanilla's getDestroyProgress: per-tick progress is
-// speed/hardness/30 when the held stack is the block's correct tool
-// and /100 when it is not, quantized to a whole tick. A result of 1
-// or less breaks on the action start itself, like vanilla's
-// instabreak path (grass, bamboo with a sword).
-func (s *Server) digTicks(info blockHardness, bname string, sess *Session) int {
-	if info.hardness < 0 {
-		return -1
+// miningAttribute includes the held tool's Efficiency bonus in the
+// additive pass, before either kind of multiplicative modifier.
+func miningAttribute(player *Entity, name string, bonus float64) float32 {
+	base := playerAttrBases[name]
+	var mods map[string]attrMod
+	if player != nil {
+		if v, ok := player.AttrBase[name]; ok {
+			base = v
+		}
+		mods = player.AttrMods[name]
 	}
-	speed, divisor := s.digSpeedAndDivisor(bname, sess)
-	return max(1, int(math.Ceil(info.hardness*divisor/speed)))
+	return float32(sanitizeAttributeValue(name, attrValue(base+bonus, mods)))
 }
 
-func (s *Server) digSpeedAndDivisor(bname string, sess *Session) (float64, float64) {
-	tool := sess.heldStack()
-	speed := toolDestroySpeed(tool, bname)
-	if eff := tool.enchLevel("minecraft:efficiency"); eff > 0 && speed > 1 {
-		speed += float64(eff*eff + 1)
+func (s *Server) miningSpeed(sess *Session, tool ItemStack, base float32) float32 {
+	var bonus float64
+	if eff := tool.enchLevel("minecraft:efficiency"); base > 1 && eff > 0 {
+		bonus = float64(eff*eff + 1)
 	}
+	if sess.ver.Protocol != ProtocolVersion {
+		return base + float32(bonus)
+	}
+
+	player, _ := s.entities.GetPtr(sess.entityID.Load())
+	if base > 1 {
+		base += miningAttribute(player, "mining_efficiency", bonus)
+	}
+	now := sess.effectNow()
+	haste, hasHaste := sessEffect(sess, effectHaste, now)
+	conduit, hasConduit := sessEffect(sess, effectConduitPower, now)
+	if hasHaste || hasConduit {
+		level := 1 + max(haste.amplifier, conduit.amplifier)
+		base *= 1 + float32(level)*0.2
+	}
+	if fatigue, ok := sessEffect(sess, effectMiningFatigue, now); ok {
+		switch fatigue.amplifier {
+		case 0:
+			base *= 0.3
+		case 1:
+			base *= 0.09
+		case 2:
+			base *= 0.0027
+		default:
+			base *= 0.00081
+		}
+	}
+	return base * miningAttribute(player, "block_break_speed", 0)
+}
+
+func (s *Server) digSpeedAndDivisor(bname string, sess *Session) (float32, float32) {
+	tool := sess.heldStack()
+	speed := s.miningSpeed(sess, tool, float32(toolDestroySpeed(tool, bname)))
 	x, y, z, _, _, og := sess.Pos()
 	if !og {
 		// Vanilla's onGround flag resolves on the entity's physics
@@ -132,7 +164,7 @@ func (s *Server) digSpeedAndDivisor(bname string, sess *Session) (float64, float
 	if !og {
 		speed /= 5
 	}
-	div := 30.0
+	div := float32(30)
 	if blockRequiresTool[bname] && !toolCorrectForDrops(tool, bname) {
 		// Only a requires-tool block punishes the wrong tool with the
 		// /100 divisor; anything else keeps the /30 baseline.
@@ -146,7 +178,7 @@ func (s *Server) digProgress(info blockHardness, bname string, sess *Session, el
 		return 0
 	}
 	speed, divisor := s.digSpeedAndDivisor(bname, sess)
-	return float32(speed) / float32(info.hardness) / float32(divisor) * float32(elapsed+1)
+	return speed / float32(info.hardness) / divisor * float32(elapsed+1)
 }
 
 func (s *Server) broadcastDigStage(miner *Session, pos world.Pos, stage int32) {
@@ -293,15 +325,15 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 			return
 		}
 		bname, _ := world.StateOwner(blk)
-		need := s.digTicks(info, bname, sess)
-		if need <= 1 {
+		progress := s.digProgress(info, bname, sess, 0)
+		if progress >= 1 {
 			// destroyProgress >= 1 on the first tick of a dig means the
 			// block breaks on the start action itself, no finish needed.
 			s.breakBlock(sess, pos, info)
 			s.emitLightUpdate(sess.dimension(), pos)
 			return
 		}
-		stage := int32(s.digProgress(info, bname, sess, 0) * 10)
+		stage := int32(progress * 10)
 		sess.digMu.Lock()
 		restart := sess.digActive
 		restartPos := sess.digPos
