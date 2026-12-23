@@ -849,8 +849,13 @@ func (sess *Session) setShiftKey(down bool) {
 		return
 	}
 	sess.sneaking = down
+	sess.queueInputFlags()
+}
+
+// Shift and sprint commands in one frame share a single tracker update.
+func (sess *Session) queueInputFlags() {
 	sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
-	sess.shiftDirty = true
+	sess.sharedFlagsDirty = true
 }
 
 // broadcastPose sends the player's pose metadata to every play-stage
@@ -1306,7 +1311,7 @@ func (s *Server) broadcastSharedFlags(sess *Session) {
 	}
 	flags := playerSharedFlags(sess)
 	sess.sharedFlags.Store(uint32(flags))
-	sess.shiftDirty = false
+	sess.sharedFlagsDirty = false
 	dim := sess.dimName()
 	var b protocol.Buffer
 	b.VarInt(eid)

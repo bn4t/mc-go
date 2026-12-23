@@ -445,9 +445,11 @@ only occupied equipment slots. The same timing applies after reconnecting
 at a saved position or returning to Play from Configuration.
 
 On a clear floor, pressing Shift changes the sneaking flag one player
-frame before the crouching pose. A quick tap within one frame sends
-only the final flag. Under a low ceiling, releasing Shift leaves the
-player crouching or crawling until there is room to stand.
+frame before the crouching pose. Shift and sprint changes within
+one frame send a single update with the final flags. Under a low
+ceiling, releasing Shift leaves the player crouching or crawling
+until there is room to stand.
+
 A death respawn clears held Shift and sprint. The replacement starts
 standing. Nearby viewers see its health in the spawn bundle and again
 with the owner on the first tracking pass.

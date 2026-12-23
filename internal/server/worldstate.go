@@ -440,8 +440,13 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 		s.stopSleeping(sess)
 	case 1, 2: // start or stop sprinting
 		sprinting := action == 1
-		if !currentProtocol || sess.sprinting != sprinting {
-			sess.sprinting = sprinting
+		if currentProtocol && sess.sprinting == sprinting {
+			return
+		}
+		sess.sprinting = sprinting
+		if currentProtocol {
+			sess.queueInputFlags()
+		} else {
 			s.broadcastSharedFlags(sess)
 		}
 	case 3: // start riding jump

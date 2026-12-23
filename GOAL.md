@@ -555,6 +555,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerShiftMetadataWireParity` checks Shift flags and fitted
       poses on both streams under clear, slab and solid ceilings, plus
       taps within one frame and releases on the next frame.
+      The same test checks sprint taps and combined Shift and sprint
+      commands in both orders under frozen and running world clocks.
       Shift and sprint after respawn have separate terrain admission tests
       with an initial player health query and play-time receipts.
       `TestRespawnHeldInputWireParity` checks held input across death,
@@ -33958,3 +33960,11 @@ This pins the timeout for a stationary replacement in the same dimension. Cross-
 - **Pinned** `TestRespawnHeldInputWireParity` checks exact metadata on both connections before death, through the chunk batch and after reapplying both keys. `TestRespawnClearsPendingShiftAndPose` covers pending updates. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This comparison covers a same-dimension Creative death with default health on clear ground. It does not cover every movement state, attribute or effect on respawn.
+
+## Slice — Sprint and Shift updates on the same player frame (2026-12-23)
+
+- **Measured** In one player frame, a sprint start followed by a stop sent just `000000ff`. Combining sprint with Shift in either order sent `00000aff` followed by the crouch pose one frame later. Both streams saw the same updates. Vanilla sent no flags before the numbered reply that followed the input. mc-go sent intermediate sprint changes before that reply.
+- **Implemented** Protocol 776 sprint commands now update the live pairing flags immediately and mark the shared entry for the player frame. Shift and sprint use that same pending entry. Unchanged commands are silent. Older protocols keep their existing timing.
+- **Pinned** `TestPlayerShiftMetadataWireParity` checks nine sprint and Shift sequences in frozen and running worlds with numbered receipts, actor and observer frame clocks and exact metadata bytes. `TestPlayerShiftTracker` checks the live pairing value before emission. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The comparison covers command-driven sprint and Shift. Other changes to shared flags, including combat and effects in the same frame, remain separate work.

@@ -153,14 +153,14 @@ func (s *Server) setPlayerPose(sess *Session, actual int32) {
 // health update. A key press does not force a pose change.
 func (s *Server) poseFlush(sess *Session) {
 	actual := sess.poseEmit.Swap(0) - 1
-	if actual < 0 && !sess.shiftDirty && !sess.respawnHealthDirty {
+	if actual < 0 && !sess.sharedFlagsDirty && !sess.respawnHealthDirty {
 		return
 	}
 	eid := sess.entityID.Load()
 	var b protocol.Buffer
 	b.VarInt(eid)
-	if sess.shiftDirty {
-		sess.shiftDirty = false
+	if sess.sharedFlagsDirty {
+		sess.sharedFlagsDirty = false
 		b.Byte(0) // shared flags
 		b.Byte(0) // byte
 		b.Byte(byte(sess.sharedFlags.Load()))

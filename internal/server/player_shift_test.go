@@ -42,8 +42,25 @@ func TestPlayerShiftTracker(t *testing.T) {
 		}
 		s.updatePlayerPose(sess)
 	}
+	sprint := func(action int32, flags uint32) {
+		t.Helper()
+		var b protocol.Buffer
+		b.VarInt(e.ID)
+		b.VarInt(action)
+		b.VarInt(0)
+		s.handlePlayerCommand(sess, protocol.Packet{ID: IDPlayPlayerCommandSB, Data: b.Bytes()})
+		if got := sess.sharedFlags.Load(); got != flags || len(sess.sendCh) != 0 {
+			t.Fatalf("sprint %d flags %x want %x, queued %d", action, got, flags, len(sess.sendCh))
+		}
+	}
 	s.simulationAction(func() {
-		sess.sprinting = true
+		sprint(1, 8)
+		sprint(2, 0)
+		flush(0, 0, 0)
+		sprint(1, 8)
+		flush(0, 0, 8)
+		sprint(1, 8)
+		flush()
 		input(0x20, 10)
 		input(0, 8)
 		flush(0, 0, 8)
@@ -82,12 +99,12 @@ func TestInteractShiftAdmissionAndMount(t *testing.T) {
 		rider.beginTerrainLoad(s.TickCount())
 		interact(cart.ID, 1)
 		interact(cart.ID, 0)
-		if rider.shiftDirty || rider.riding.Load() != 0 || len(cart.Passengers) != 0 {
+		if rider.sharedFlagsDirty || rider.riding.Load() != 0 || len(cart.Passengers) != 0 {
 			t.Fatal("early interaction changed Shift or occupied the cart")
 		}
 		rider.loaded.Store(true)
 		interact(2147483000, 0xff)
-		if !rider.sneaking || !rider.shiftDirty || rider.sharedFlags.Load() != 2 {
+		if !rider.sneaking || !rider.sharedFlagsDirty || rider.sharedFlags.Load() != 2 {
 			t.Fatal("missing target did not set Shift")
 		}
 		s.poseFlush(rider)
@@ -98,11 +115,11 @@ func TestInteractShiftAdmissionAndMount(t *testing.T) {
 			t.Fatal("missing crouch after Shift")
 		}
 		s.handlePlayerInput(rider, protocol.Packet{ID: IDPlayPlayerInputSB, Data: []byte{0x20}})
-		if rider.shiftDirty {
+		if rider.sharedFlagsDirty {
 			t.Fatal("same key state dirtied flags twice")
 		}
 		interact(cart.ID, 0)
-		if rider.riding.Load() != cart.ID || rider.sneaking || !rider.shiftDirty || rider.sharedFlags.Load() != 0 {
+		if rider.riding.Load() != cart.ID || rider.sneaking || !rider.sharedFlagsDirty || rider.sharedFlags.Load() != 0 {
 			t.Fatal("primary action did not release Shift and mount")
 		}
 		if e.Pose != poseStanding || rider.poseEmit.Load() != poseStanding+1 {
@@ -121,12 +138,12 @@ func TestRespawnClearsPendingShiftAndPose(t *testing.T) {
 		sess.sprinting = true
 		sess.setShiftKey(true)
 		s.updatePlayerPose(sess)
-		if body.Pose != poseSneaking || sess.poseEmit.Load() == 0 || !sess.shiftDirty || sess.sharedFlags.Load() != 0x0a {
+		if body.Pose != poseSneaking || sess.poseEmit.Load() == 0 || !sess.sharedFlagsDirty || sess.sharedFlags.Load() != 0x0a {
 			t.Fatal("missing pending sprint and crouch")
 		}
 		sess.dead = true
 		s.respawnPlayer(sess)
-		if sess.sneaking || sess.sprinting || sess.shiftDirty || sess.sharedFlags.Load() != 0 {
+		if sess.sneaking || sess.sprinting || sess.sharedFlagsDirty || sess.sharedFlags.Load() != 0 {
 			t.Fatal("old input flags survived respawn")
 		}
 		if body.Pose != poseStanding || sess.poseEmit.Load() != 0 {

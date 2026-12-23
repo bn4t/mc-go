@@ -159,7 +159,7 @@ type Session struct {
 	effectSharedFlags byte
 	// sharedFlags holds the current metadata byte for entity pairing.
 	sharedFlags        atomic.Uint32
-	shiftDirty         bool // simulation owner, pending shared flags for current trackers
+	sharedFlagsDirty   bool // simulation owner, pending shared flags for current trackers
 	respawnHealthDirty bool // first tracker pass of a new body
 	// effectFrozenTicks separates player effect age from frozen world steps.
 	effectFrozenTicks int64

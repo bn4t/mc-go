@@ -187,6 +187,15 @@ func runPlayerShiftWire(t *testing.T, interactions bool) {
 					input(0, "release under "+tc.roof, "000000ff")
 				}
 			}
+			sprint := func(action int32) {
+				var b protocol.Buffer
+				b.VarInt(a.client.EntityID)
+				b.VarInt(action)
+				b.VarInt(0)
+				sendChatWirePacket(t, a.client, server.IDPlayPlayerCommandSB, b.Bytes())
+			}
+			startSprint, stopSprint := func() { sprint(1) }, func() { sprint(2) }
+			press, release := func() { send(0x20) }, func() { send(0) }
 			// Only count inputs bracketed by numbered owner replies in the
 			// requested frames. A late reply makes the trial inconclusive.
 			taps := func(phase string) {
@@ -237,6 +246,53 @@ func runPlayerShiftWire(t *testing.T, interactions bool) {
 						t.Fatalf("%s held %d for only %d trials", phase, hold, valid)
 					}
 				}
+				// Sprint commands and Shift input share one metadata entry.
+				// On a split trial, restore the starting keys before retrying.
+				burst := func(label string, restore, actions []func(), want ...string) {
+					t.Helper()
+					for attempt := 0; attempt < 5; attempt++ {
+						first := a.requestQuery(a.client.EntityID)
+						for _, action := range actions {
+							action()
+						}
+						last := a.requestQuery(a.client.EntityID)
+						a.queryReply(first, observe(a))
+						start := a.frame
+						a.queryReply(last, observe(a))
+						end, early := a.frame, len(a.changes)
+						settle()
+						if start != end {
+							for _, action := range restore {
+								action()
+							}
+							settle()
+							reset()
+							continue
+						}
+						if early != 0 {
+							t.Errorf("%s %s sent %d updates before receipt", phase, label, early)
+						}
+						for _, m := range []*stream{a, w} {
+							if len(m.at) > 0 && m.at[0] != start {
+								t.Errorf("%s %s %s frames %v want start %d", phase, label, m.client.Username(), m.at, start)
+							}
+						}
+						check(phase+" "+label, want...)
+						return
+					}
+					t.Fatalf("%s %s never fit in one frame", phase, label)
+				}
+				idle := []func(){stopSprint, release}
+				held := []func(){startSprint, press}
+				burst("sprint tap", idle, []func(){startSprint, stopSprint}, "000000ff")
+				burst("sprint restart", idle, []func(){startSprint, startSprint, stopSprint, startSprint}, "000008ff")
+				burst("sprint held", []func(){startSprint}, []func(){startSprint})
+				burst("sprint stop", []func(){startSprint}, []func(){stopSprint}, "000000ff")
+				burst("Shift before sprint", idle, []func(){press, startSprint}, "00000aff", "061405ff")
+				burst("Shift release first", held, []func(){release, stopSprint}, "000000ff", "061400ff")
+				burst("sprint before Shift", idle, held, "00000aff", "061405ff")
+				burst("sprint release first", held, idle, "000000ff", "061400ff")
+				burst("combined tap", idle, []func(){press, startSprint, stopSprint, release}, "000000ff")
 			}
 			taps("frozen")
 			a.expectAge(age)
