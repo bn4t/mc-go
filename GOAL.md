@@ -633,6 +633,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   ground pickups update visible slots between animation and removal;
   player inventory close returns the cursor and 2×2 inputs, clears the
   preview, merges into the offhand and drops overflow;
+  ordinary 776 pickups reconcile predicted plain stacks and cursor
+  after 2×2 previews, including false predictions on untouched slots;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34182,3 +34184,11 @@ The differential observations used official 26.2 packets and entity queries on T
 - **Pinned** `TestPlayerInventoryCloseWireParity` checks exact immediate packets, each menu revision, no close echo, repeated close, an offhand merge, empty-result updates, the overflow entity query and full player snapshots. Play-time score packets bound the observation after each close during world freeze. `TestPlayerInventoryCloseStateWrap` checks rollover and repeated closes before a broadcast. Current-state click predictions, other gestures and logout or death with pending returns need separate coverage.
 
 The measurements used official 26.2 wire and item queries, plus factual cleanup ordering from InventoryMenu, AbstractContainerMenu and ServerPlayer via Temurin 25.0.5+8 javap. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.
+
+## Slice — Predicted player pickups and crafting previews (2026-12-23)
+
+- **Measured** The stock 26.2 client moved two and three planks from hotbar slots 36 and 37 into crafting inputs 1 and 3, then picked up five quartz from slot 38. Its five clicks used menu states 4, 4, 5, 5, 6 on vanilla and 4, 5, 6, 7, 8 on `447b5999`. Vanilla sent only the oak button and four-stick previews. Go echoed the source or destination and cursor on all five clicks. Both endpoints returned quartz and planks to hotbar indices 0 and 1 on close. Live queries and stopped native files held five of each. Separate probes showed a single preview on splitting a stack in place, two on emptying the input and a further correction on a false result prediction.
+- **Implemented** Use the 776 client predictions for ordinary hotbar, main inventory and crafting input pickups. Compare the actual input change to decide preview count. Share the ordered correction and cursor publication with inventory bundle overrides. Correct a false slot prediction even on an untouched cell. Support right-button swaps between different plain stacks. The evidence excludes equipment filters, taking crafted results and comparisons of arbitrary component hashes.
+- **Pinned** `TestPlayerPickupPredictionWireParity` checks the observed five clicks, splits, false predictions, a right-click swap, an invalid button and a final stale snapshot. Gameplay queries fence even silent clicks. `TestPlayerPickupPredictionStateWrap` checks the two previews across rollover, then the input and cursor corrections.
+
+Source observations used official 26.2 wire, rendered Survival menus, entity queries and native player files. The client and server SHA-1 values were `2dc72797acbc1b63fc16a11c4ac393605f453754` and `823e2250d24b3ddac457a60c92a6a941943fcd6a`, with Temurin 25.0.5+8 and Go 1.27.3.

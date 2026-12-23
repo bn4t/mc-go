@@ -1553,6 +1553,9 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if err != nil {
 		return false
 	}
+	if sess.ver.Protocol == ProtocolVersion && s.handlePlayerPickup776(sess, slot, button, mode, r, false) {
+		return false
+	}
 	changed, ok := sess.readChangedSlots(r)
 	if !ok {
 		return false

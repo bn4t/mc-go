@@ -48,7 +48,7 @@ func TestPlayerInventoryCloseWireParity(t *testing.T) {
 			v.state++
 			b.VarInt(v.state)
 			b.Short(int16(index))
-			writeCloseStack(&b, slots[index])
+			writePlainInventoryStack(&b, slots[index])
 			return b.Bytes()
 		}
 		click := func(index int16, cursor server.ItemStack, previews int) {
@@ -88,7 +88,7 @@ func TestPlayerInventoryCloseWireParity(t *testing.T) {
 			for _, u := range returns {
 				var b protocol.Buffer
 				b.VarInt(u.index)
-				writeCloseStack(&b, u.it)
+				writePlainInventoryStack(&b, u.it)
 				want = append(want, conformance.Packet{ID: server.IDPlaySetPlayerInventory, Data: b.Bytes()})
 			}
 			for _, index := range dirty {
@@ -220,7 +220,7 @@ func TestPlayerInventoryCloseWireParity(t *testing.T) {
 	})
 }
 
-func writeCloseStack(b *protocol.Buffer, it server.ItemStack) {
+func writePlainInventoryStack(b *protocol.Buffer, it server.ItemStack) {
 	b.VarInt(it.Count)
 	if !it.Empty() {
 		b.VarInt(it.ID)

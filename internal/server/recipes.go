@@ -583,6 +583,10 @@ func craftResult(g craftGrid, ms *mapStore) (ItemStack, string, bool) {
 func (sess *Session) playerCraftGrid() craftGrid {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
+	return sess.playerCraftGridLocked()
+}
+
+func (sess *Session) playerCraftGridLocked() craftGrid {
 	return craftGrid{
 		sess.inv[slotCraftStart],
 		sess.inv[slotCraftStart+1], {},

@@ -2,7 +2,6 @@ package server
 
 import (
 	"math/rand/v2"
-	"slices"
 
 	"mc-go/internal/protocol"
 )
@@ -169,7 +168,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	}
 	s.setCarriedLocked(sess, cur)
 	if w == nil && prediction != nil {
-		s.syncPlayerBundleClick(sess, changes.slots, prediction, stalePlayer)
+		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, 1)
 	} else {
 		s.gestureSync(sess, w, &changes, prediction)
 	}
@@ -186,29 +185,4 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 		}
 	}
 	return true
-}
-
-// Inventory bundle changes refresh the crafting result before the ordinary
-// click corrections. A stale click replaces only those corrections with a
-// snapshot. Each state-bearing packet takes its own 15-bit revision.
-func (s *Server) syncPlayerBundleClick(sess *Session, touched []int, prediction *containerClickPrediction, stale bool) {
-	send := func(slot int16) {
-		sess.invState.Store((sess.invState.Load() + 1) & 32767)
-		_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
-	}
-	offhand := slices.Contains(touched, slotOffhand)
-	send(slotCraftResult)
-	if stale {
-		s.resyncClickWindow(sess, nil, sess.invState.Load())
-	} else {
-		corrections := prediction.correctedSlots(sess, nil, touched)
-		slices.Sort(corrections)
-		for _, slot := range slices.Compact(corrections) {
-			send(int16(slot))
-		}
-		s.reconcileContainerCursor(sess, &prediction.cursor)
-	}
-	if offhand {
-		s.broadcastEquipment(sess)
-	}
 }

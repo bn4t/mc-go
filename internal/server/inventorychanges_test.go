@@ -45,3 +45,25 @@ func TestPlayerInventoryCloseStateWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayerPickupPredictionStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "SplitWrap", .5, 70, .5)
+	p.invState.Store(32766)
+	p.inv[slotCraftStart] = ItemStack{ID: world.ItemIDs["oak_planks"], Count: 2}
+	p.inv[slotCraftResult] = ItemStack{ID: world.ItemIDs["oak_button"], Count: 1}
+	s.routeClickContainer(p, clickPacket(t, p, slotCraftStart, 0, 0))
+	if len(p.sendCh) != 4 || p.invState.Load() != 1 {
+		t.Fatalf("full input pickup sent %d packets with final state %d", len(p.sendCh), p.invState.Load())
+	}
+	for _, body := range [][]byte{{0, 0xff, 0xff, 1, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 1, 0, 1, 0}} {
+		pkt := materializeOutboundPacket(t, p, <-p.sendCh)
+		if pkt.id != IDPlayContainerSlot || !bytes.Equal(pkt.data, body) {
+			t.Fatalf("pickup slot %#x %x, want %x", pkt.id, pkt.data, body)
+		}
+	}
+	pkt := materializeOutboundPacket(t, p, <-p.sendCh)
+	if pkt.id != IDPlaySetCarriedItem || !bytes.Equal(pkt.data, []byte{2, 63, 0, 0}) {
+		t.Fatalf("pickup cursor %#x %x", pkt.id, pkt.data)
+	}
+}
