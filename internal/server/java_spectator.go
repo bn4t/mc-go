@@ -95,6 +95,39 @@ func (s *Server) resetSpectatorCameraOwned(sess *Session) {
 	}
 }
 
+// Spectator Action selects pickable entities. The /spectate command
+// resolves its own targets and does not use this packet restriction.
+func spectatorTargetPickable(target *dataEntity) bool {
+	if target.sess != nil {
+		return target.sess.mode() != GameModeSpectator
+	}
+	e := target.mob
+	name, ok := EntityTypeName(e.Type)
+	if !ok || armorStandIsMarker(e) {
+		return false
+	}
+	switch name {
+	case "ender_dragon", "player": // Dragon parts and live player sessions have separate identities.
+		return false
+	case "interaction", "item_frame", "glow_item_frame", "painting", "leash_knot",
+		"end_crystal", "falling_block", "tnt", "shulker_bullet":
+		return true
+	}
+	_, living := entityAttrBases[name]
+	return living || isBoatEntityName(name) || isMinecartName(name) || entityTypeInTag(name, "redirectable_projectile")
+}
+
+// The target's block position is tested against the border geometry
+// for this tick, including the previous diameter during a transition.
+func (s *Server) spectatorTargetInsideBorder(dim string, x, z float64) bool {
+	b := s.borderFor(dim)
+	s.borderMu.Lock()
+	minX, maxX, minZ, maxZ := b.bounds()
+	s.borderMu.Unlock()
+	bx, bz := math.Floor(x), math.Floor(z)
+	return bx >= minX && bx < maxX && bz >= minZ && bz < maxZ
+}
+
 func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpectatorSelection) {
 	if !selection.present || sess.mode() != GameModeSpectator {
 		return
@@ -105,6 +138,9 @@ func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpect
 	}
 	if sess.ver.Protocol == ProtocolVersion {
 		x, y, z, _, _ := target.posRot()
+		if !spectatorTargetPickable(target) || !s.spectatorTargetInsideBorder(sess.dimName(), x, z) {
+			return
+		}
 		width, height := target.aabbDims()
 		if target.sess != nil {
 			body := chestBoundsOf(target.sess)

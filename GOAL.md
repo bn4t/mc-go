@@ -648,6 +648,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and chest snapshots, stale revisions and inactive-window silence.
   `TestSpectatorCameraLoadedWireParity` checks the same player target
   at confirmed near and far positions around Player Loaded.
+  `TestSpectatorCameraTargetWireParity` compares entity eligibility,
+  static and moving border edges and explicit command selection.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33570,3 +33572,11 @@ Full inventories, occupied cursors and concurrent readers still need separate wi
 - **Pinned** `TestSpectatorCameraLoadedWireParity` now confirms each viewer teleport as well as the selected player's position. `TestSpectatorCameraLifecycleWireParity` covers a mob target and subsequent follow and detach. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Other target eligibility rules, including the world border and pickability, still need comparisons.
+
+## Slice — spectator camera eligibility and border geometry (2026-12-23)
+
+- **Measured** Vanilla ignored a spectator, dropped item, XP orb, marker armor stand, text display and snowball. It accepted the same player in survival, an invisible ordinary stand, an interaction entity, fireball, oak boat and end crystal. At diameter 7 the block at 3.75 was inside and the block at -3.25 was outside. The same pig at x=3.75 became selectable on tick 2 of a four-tick expansion from 6 to 10 and ceased to be selectable on tick 3 of a four-tick contraction from 10 to 2. The explicit `/spectate` command selected it outside the border. The unchanged Go server attached in all eleven refusal cases.
+- **Implemented** Check protocol 776 camera packets against the current dimension's border geometry at the floored target coordinates. Use player mode, armor stand marker state, living type metadata, the redirectable projectile tag and type-specific eligibility for other entities. Keep the command and protocol 775 paths separate.
+- **Pinned** `TestSpectatorCameraTargetWireParity` compares 22 packet selections with live target position queries, exact camera IDs, explicit command selection and measured game time for each step. `TestSpectatorTargetPickability` and `TestSpectatorTargetBorderGeometry` cover type families, offset edges and dimension isolation. Sources were the Java 26.2 wire, bundled entity tags and JDK 25 inspection of pickability overrides and border argument types. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Independent dragon part targets, custom redirectable projectile tags and all entity lifecycle transitions still need wire evidence.

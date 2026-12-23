@@ -190,8 +190,12 @@ receives the book in the hotbar. Other menu-specific property updates
 need further comparison.
 Spectator camera selection on protocol 776 also waits for terrain
 readiness and checks the target's distance against entity interaction
-range plus three blocks. Selecting a nearby player sends the position
-correction before the camera target.
+range plus three blocks. It checks the target's block against the live
+world border and skips targets such as other spectators, dropped items
+and marker armor stands. An invisible ordinary armor stand remains
+selectable. A successful selection sends the position correction before
+the camera target. Dragon parts and custom projectile tags need further
+comparison.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.

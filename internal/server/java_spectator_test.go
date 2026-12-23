@@ -116,3 +116,51 @@ func TestJavaSpectatorSelectionMatchesOfficialWire(t *testing.T) {
 		})
 	}
 }
+
+func TestSpectatorTargetPickability(t *testing.T) {
+	for _, tc := range []struct {
+		kind     string
+		pickable bool
+	}{
+		{"pig", true}, {"armor_stand", true}, {"ender_dragon", false},
+		{"marker", false}, {"item", false}, {"experience_orb", false},
+		{"text_display", false}, {"interaction", true}, {"item_frame", true},
+		{"glow_item_frame", true}, {"painting", true}, {"leash_knot", true},
+		{"oak_chest_boat", true}, {"bamboo_raft", true}, {"chest_minecart", true},
+		{"falling_block", true}, {"tnt", true}, {"end_crystal", true},
+		{"fireball", true}, {"small_fireball", false}, {"shulker_bullet", true},
+		{"wind_charge", true}, {"breeze_wind_charge", true}, {"arrow", false},
+		{"snowball", false}, {"trident", false},
+	} {
+		target := &dataEntity{mob: &Entity{Type: mustEntityType(tc.kind)}}
+		if got := spectatorTargetPickable(target); got != tc.pickable {
+			t.Errorf("%s pickable=%v, want %v", tc.kind, got, tc.pickable)
+		}
+	}
+	marker := &Entity{Type: mustEntityType("armor_stand"), ArmorStandMarker: true}
+	if spectatorTargetPickable(&dataEntity{mob: marker}) {
+		t.Fatal("marker armor stand was selectable")
+	}
+}
+
+func TestSpectatorTargetBorderGeometry(t *testing.T) {
+	s := New("unused")
+	defer s.Stop()
+	b := s.borderFor(dimOverworld)
+	b.centerX, b.centerZ = 1.25, -0.25
+	b.resize(7, 0)
+	for _, tc := range []struct {
+		x, z   float64
+		inside bool
+	}{
+		{-2.01, 0, false}, {-2, 0, true}, {4.99, 0, true}, {5, 0, false},
+		{0, -3.01, false}, {0, -3, true}, {0, 3.99, true}, {0, 4, false},
+	} {
+		if got := s.spectatorTargetInsideBorder(dimOverworld, tc.x, tc.z); got != tc.inside {
+			t.Errorf("target (%g, %g) inside=%v, want %v", tc.x, tc.z, got, tc.inside)
+		}
+	}
+	if !s.spectatorTargetInsideBorder(dimNether, 5, 0) {
+		t.Fatal("overworld border leaked into nether")
+	}
+}
