@@ -151,3 +151,56 @@ func TestBundleSelectionInvalidIndexPreservesEntry(t *testing.T) {
 		t.Fatal("bad index changed the selection or failed to disconnect")
 	}
 }
+
+func TestPlayerBundleClickRevisionWrap(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		s := New("unused")
+		t.Cleanup(s.Stop)
+		sess := placeSession(t, s, "WrapBundle", 2.5, 70, 3.5)
+		for len(sess.sendCh) > 0 {
+			materializeOutboundPacket(t, sess, <-sess.sendCh)
+		}
+		bundle := ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
+		stone := ItemStack{ID: world.ItemIDs["stone"], Count: 4}
+		bundleSetItems(&bundle, []ItemStack{stone})
+		sess.setStack(slotHotbarStart, bundle)
+		sess.invState.Store(32767)
+		state := int32(32767)
+		if stale {
+			state--
+		}
+		var b protocol.Buffer
+		b.VarInt(0)
+		b.VarInt(state)
+		b.Short(slotHotbarStart)
+		b.Byte(1)
+		b.VarInt(0)
+		b.VarInt(0)
+		b.Bool(false)
+		s.routeClickContainer(sess, protocol.Packet{ID: IDPlayClickContainerSB, Data: b.Bytes()})
+		if sess.carriedBuffer() != stone || sess.stackAt(slotHotbarStart).Bundle != "" || sess.invState.Load() != 1 {
+			t.Fatalf("stale=%t missing extraction or incorrect final revision %d", stale, sess.invState.Load())
+		}
+		want := []int32{IDPlayContainerSlot, IDPlayContainerSlot, IDPlaySetCursorItem}
+		if stale {
+			want = []int32{IDPlayContainerSlot, IDPlayContainerContent}
+		}
+		if len(sess.sendCh) != len(want) {
+			t.Fatalf("stale=%t packet count %d want %d", stale, len(sess.sendCh), len(want))
+		}
+		for i, id := range want {
+			p := materializeOutboundPacket(t, sess, <-sess.sendCh)
+			if p.id != id {
+				t.Fatalf("stale=%t packet %d: got %#x want %#x", stale, i, p.id, id)
+			}
+			if i < 2 {
+				r := protocol.NewPacketReader(p.data)
+				w, a := r.VarInt()
+				state, b := r.VarInt()
+				if a != nil || b != nil || w != 0 || state != int32(i) {
+					t.Fatalf("stale=%t bad update %x", stale, p.data)
+				}
+			}
+		}
+	}
+}

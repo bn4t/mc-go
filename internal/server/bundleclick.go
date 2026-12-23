@@ -2,6 +2,7 @@ package server
 
 import (
 	"math/rand/v2"
+	"slices"
 
 	"mc-go/internal/protocol"
 )
@@ -45,7 +46,7 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 // handleBundleClickPacket applies 26.2's bundle item click overrides before
 // ordinary pickup. Typed slots reuse the shared menu filters, capacity,
 // take callbacks and result refresh; crafting results retain their recipe path.
-func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool {
+func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
 	r := protocol.NewPacketReader(p.Data)
 	win, err := r.VarInt()
 	if err != nil {
@@ -82,11 +83,20 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 	if !isBundle(cur) && !isBundle(target) {
 		return false
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
+	// Bundle slots in the player's inventory and chest menus reconcile
+	// plain cursor and slot predictions against the post-click contents.
+	predict := sess.ver.Protocol == ProtocolVersion && isBundle(target) && !isBundle(cur) &&
+		(w == nil && slot >= slotMainStart || w != nil && w.chest != nil)
+	if stalePlayer && !predict {
+		return false
+	}
+	decoded, ok := sess.readClickPrediction(r, predict)
+	if !ok {
 		return true
 	}
-	if _, ok := sess.readHashedSlot(r); !ok || r.Remaining() != 0 {
-		return true
+	var prediction *containerClickPrediction
+	if predict {
+		prediction = &decoded
 	}
 	if w == nil {
 		if state != sess.invState.Load() {
@@ -149,7 +159,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 				}
 			}
 		}
-		if !handled {
+		if !handled && !stalePlayer {
 			bundleToggle(&target, -1)
 			bundleMenuPut(sess, w, int(slot), target)
 		}
@@ -158,7 +168,11 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 		return false
 	}
 	s.setCarriedLocked(sess, cur)
-	s.gestureSync(sess, w, &changes, nil)
+	if w == nil && prediction != nil {
+		s.syncPlayerBundleClick(sess, changes.slots, prediction, stalePlayer)
+	} else {
+		s.gestureSync(sess, w, &changes, prediction)
+	}
 
 	if sound != "" {
 		if id, ok := SoundEventID("item.bundle." + sound); ok {
@@ -172,4 +186,29 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet) bool 
 		}
 	}
 	return true
+}
+
+// Inventory bundle changes refresh the crafting result before the ordinary
+// click corrections. A stale click replaces only those corrections with a
+// snapshot. Each state-bearing packet takes its own 15-bit revision.
+func (s *Server) syncPlayerBundleClick(sess *Session, touched []int, prediction *containerClickPrediction, stale bool) {
+	send := func(slot int16) {
+		sess.invState.Store((sess.invState.Load() + 1) & 32767)
+		_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
+	}
+	offhand := slices.Contains(touched, slotOffhand)
+	send(slotCraftResult)
+	if stale {
+		s.resyncClickWindow(sess, nil, sess.invState.Load())
+	} else {
+		corrections := prediction.correctedSlots(sess, nil, touched)
+		slices.Sort(corrections)
+		for _, slot := range slices.Compact(corrections) {
+			send(int16(slot))
+		}
+		s.reconcileContainerCursor(sess, &prediction.cursor)
+	}
+	if offhand {
+		s.broadcastEquipment(sess)
+	}
 }

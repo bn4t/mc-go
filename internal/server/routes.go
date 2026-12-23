@@ -336,6 +336,11 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	normalized.Raw(p.Data[len(p.Data)-r.Remaining():])
 	p.Data = normalized.Bytes()
 
+	// A bundle override on the player inventory publishes its crafting
+	// result even on a stale click. An active drag must still retire first.
+	if window == nil && !sess.quickCraft.active && s.handleBundleClickPacket(sess, p, true) {
+		return
+	}
 	sess.suppressContainerUpdates.Store(true)
 	s.handleClickContainer(sess, p)
 	sess.suppressContainerUpdates.Store(false)

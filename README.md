@@ -327,6 +327,9 @@ A bundle in either hand keeps emptying when the player changes the selected
 entry. Each ejection advances the inventory revision.
 The selection packet accepts `-1` to clear the entry. Lower indices
 trigger a packet decoding disconnect.
+Extracting an entry from a hotbar or chest bundle and putting it back
+uses the client’s cursor prediction. Stale clicks return the updated
+contents. Component hashes and other menu types have partial coverage.
 Ordinary melee reaches the same distance as entity interaction and accepts
 a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target

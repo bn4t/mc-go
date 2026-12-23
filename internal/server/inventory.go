@@ -1507,7 +1507,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if s.handlePickupAllPacket(sess, p) {
 		return false
 	}
-	if s.handleBundleClickPacket(sess, p) {
+	if s.handleBundleClickPacket(sess, p, false) {
 		return false
 	}
 	r := protocol.NewPacketReader(p.Data)

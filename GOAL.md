@@ -637,6 +637,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   selection during continuous use and each inventory revision.
   `TestBundleSelectionIndexWireParity` covers invalid negative entry
   indices, including invalid slots and trailing data.
+  `TestPlayerBundleSelectionWireParity` and `TestChestBundleSelectionWireParity`
+  check entry selection, extraction and reinsertion with slot corrections,
+  predicted cursors, stale snapshots and ordered revisions.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33768,3 +33771,11 @@ Menu changes during use and replacement by an identical bundle still need separa
 - **Pinned** `TestBundleSelectionIndexWireParity` verifies all three disconnect details and actual closure. `TestBundleSelectionInvalidIndexPreservesEntry` checks the clear sentinel and unchanged stack on error. Sources were the Java 26.2 wire and JDK 25 inspection of the index bounds. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The framing comparison does not cover every menu that can hold a bundle.
+
+## Slice — bundle click revisions and cursor prediction (2026-12-23)
+
+- **Measured** Eight Java 26.2 cases per menu covered switching, clearing, toggling and oversized selections, plus invalid slot IDs. Selection alone was silent. A player inventory interaction sent crafting result slot 0 before the changed slots or stale snapshot. Chest clicks omitted that result. Incorrect slot predictions were corrected in slot order and a correct cursor prediction suppressed its packet. Go returned full player snapshots and redundant cursor updates, and missed the two extra slot corrections.
+- **Implemented** Reconcile native bundle targets in ordinary inventory slots and chests using the existing plain-stack prediction checks. Send the player crafting result before corrections or a stale snapshot and advance each state-bearing packet separately. Preserve the active-drag and spectator gates.
+- **Pinned** `TestPlayerBundleSelectionWireParity` and `TestChestBundleSelectionWireParity` verify all eight selections in each menu, complete stack contents, reply order, state increments and silent controls through numbered entity queries. `TestPlayerBundleClickRevisionWrap` exercises current and stale clicks across the 15-bit boundary. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These comparisons use a bundle in a slot and plain cursor predictions. Carried bundles, nonempty component hashes, crafting inputs and other menu types remain partial.

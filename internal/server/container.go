@@ -735,8 +735,12 @@ type containerClickPrediction struct {
 const menuOutsideSlot = -999
 
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
+	return sess.readClickPrediction(r, w != nil && w.crafterPreview != nil)
+}
+
+func (sess *Session) readClickPrediction(r *protocol.PacketReader, trackSlots bool) (containerClickPrediction, bool) {
 	var prediction containerClickPrediction
-	if sess.ver.Protocol == ProtocolVersion && w != nil && w.crafterPreview != nil {
+	if trackSlots && sess.ver.Protocol == ProtocolVersion {
 		prediction.slots = make(map[int]hashedSlotPrediction)
 	}
 	if _, ok := sess.readChangedSlotPredictions(r, prediction.slots); !ok {
@@ -1331,20 +1335,31 @@ func (s *Server) reconcileContainerClick(sess *Session, w *openWindow, touched [
 		s.syncContainerMenuSlots(sess, w, touched)
 		return
 	}
-	if len(prediction.slots) > 0 {
-		touched = slices.DeleteFunc(touched, func(slot int) bool {
-			_, predicted := prediction.slots[slot]
-			return predicted
-		})
-		// Correct inaccurate predictions even when the click did not touch the slot.
-		for slot, expected := range prediction.slots {
-			if slot >= 0 && slot < w.menuSize() && !expected.matchesPlain(sess.menuStack(slot)) {
-				touched = append(touched, slot)
-			}
-		}
-	}
+	touched = prediction.correctedSlots(sess, w, touched)
 	s.sendContainerMenuSlots(sess, w, touched)
 	s.reconcileContainerCursor(sess, &prediction.cursor)
+}
+
+// A predicted slot replaces the default changed-slot notification. Even a
+// slot untouched by the click needs a correction if the prediction was wrong.
+func (p *containerClickPrediction) correctedSlots(sess *Session, w *openWindow, touched []int) []int {
+	if len(p.slots) == 0 {
+		return touched
+	}
+	size := slotCount
+	if w != nil {
+		size = w.menuSize()
+	}
+	touched = slices.DeleteFunc(touched, func(slot int) bool {
+		_, predicted := p.slots[slot]
+		return predicted
+	})
+	for slot, expected := range p.slots {
+		if slot >= 0 && slot < size && !expected.matchesPlain(gestureSlotStack(sess, w, slot)) {
+			touched = append(touched, slot)
+		}
+	}
+	return touched
 }
 
 func (s *Server) reconcileContainerCursor(sess *Session, prediction *hashedSlotPrediction) {
