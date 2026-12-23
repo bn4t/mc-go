@@ -353,19 +353,17 @@ func (p *javaProfile) readSlotInput(r *protocol.PacketReader, untrusted bool) (I
 	return value, err
 }
 
+type slotComponentChecksum struct {
+	kind  int32
+	value uint32
+}
+
 type hashedSlotPrediction struct {
 	id, count int32
 	present   bool
 	hasPatch  bool
-}
-
-// matchesPlain confirms empty or component-free predictions. Component hashes
-// require a separate comparison before a correction can safely be suppressed.
-func (p hashedSlotPrediction) matchesPlain(actual ItemStack) bool {
-	if !p.present {
-		return actual.Empty()
-	}
-	return !p.hasPatch && !actual.Empty() && actual == (ItemStack{ID: p.id, Count: p.count})
+	checksums []slotComponentChecksum
+	removed   []int32
 }
 
 func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (hashedSlotPrediction, bool) {
@@ -397,6 +395,10 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (hashedSlotPredic
 	if err != nil {
 		return hashedSlotPrediction{}, false
 	}
+	var checksums []slotComponentChecksum
+	if native && added > 0 {
+		checksums = make([]slotComponentChecksum, added)
+	}
 	var seen map[int32]bool
 	if !native {
 		seen = make(map[int32]bool)
@@ -413,13 +415,21 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (hashedSlotPredic
 		if seen != nil {
 			seen[component] = true
 		}
-		if _, e = r.Int(); e != nil {
+		value, e := r.Int()
+		if e != nil {
 			return hashedSlotPrediction{}, false
+		}
+		if native {
+			checksums[i] = slotComponentChecksum{component, uint32(value)}
 		}
 	}
 	removed, err := slotWireCount(r, 256)
 	if err != nil {
 		return hashedSlotPrediction{}, false
+	}
+	var removals []int32
+	if native && removed > 0 {
+		removals = make([]int32, removed)
 	}
 	for i := int32(0); i < removed; i++ {
 		typ, e := r.VarInt()
@@ -433,8 +443,15 @@ func (p *javaProfile) readHashedSlot(r *protocol.PacketReader) (hashedSlotPredic
 		if seen != nil {
 			seen[component] = true
 		}
+		if native {
+			removals[i] = component
+		}
 	}
-	return hashedSlotPrediction{id: canonical, count: count, present: true, hasPatch: added != 0 || removed != 0}, true
+	return hashedSlotPrediction{
+		id: canonical, count: count, present: true,
+		hasPatch:  added != 0 || removed != 0,
+		checksums: checksums, removed: removals,
+	}, true
 }
 func (sess *Session) readHashedSlot(r *protocol.PacketReader) (hashedSlotPrediction, bool) {
 	p, err := sess.javaProfile()

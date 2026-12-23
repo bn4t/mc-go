@@ -658,6 +658,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   2×2 results until the output changes, with separate drop and craft counts;
   player double-clicks order ingredient previews and corrections,
   and Creative clones leave the source recipe intact;
+  correct component predictions for wear, names, enchantments, colors,
+  variants and selected removals suppress redundant slot and cursor packets;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34330,3 +34332,11 @@ Sources were official 26.2 inventory and cursor packets, complete menu snapshots
 - **Replayed** With the fix, the stock client matched the 21 recorded events through the second close. Inventory, click and close bodies matched byte for byte. Item spawns matched by type and order, with separate live queries for four stacks of four planks and one quartz. Both saves recorded 13 crafted planks, 16 dropped planks, one dropped quartz, five drops and identical criteria and completion for ten advancement entries. A fresh mc-go process and client on a copy restored four quartz in the second hotbar slot, the same counters and advancement progress. The ground items had merged to 16 planks and one quartz. Merge timing remains unverified. A run targeting the log input with Q was excluded from the result-click comparison.
 
 Sources were loopback 26.2 packets, live item queries, rendered inventory and hotbar, native player NBT, stats and advancement JSON. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. The fixed stock replay used Go 1.27.3 on an export of `169cd605` with this slice's Go changes, binary SHA-256 `4c3507a6471482c20e461df4b637eae8af0d12b74088f08acf4e5753b5a5578d`. Other criteria, menu types and gameplay flows remain open.
+
+## Slice — Inventory component predictions (2026-12-23)
+
+- **Measured** The official 26.2 server accepted pickups and placements without corrections for 19 item patches, including an empty name, a name containing a supplementary character, two enchantments and reordered component entries. mc-go corrected all 38 transfers. Four cases with removed instrument or swing animation components exposed eight further redundant packets. Omitting or changing one field on a worn, repaired and named pickaxe produced a correction at the destination.
+- **Implemented** Retain bounded 776 checksum and removal lists. Compare typed CRC32C values with little-endian scalar encodings, Java UTF-16 lengths and sorted enchantment maps. Match removals separately. Compare a local copy of the authoritative stack so a missing, extra or unsupported field cannot hide a correction. The 775 comparison stays conservative.
+- **Pinned** `TestPlayerComponentPredictionWireParity` and `TestPlayerRemovedComponentWireParity` observe both directions and verify the player inventory after each click. `TestPlayerComponentCorrectionWireParity` checks 14 incorrect predictions, cursor and slot destinations, menu revisions and a final authoritative snapshot. `TestSlotPredictionProfiles` and `TestSlotPredictionPresenceAndIdentity` cover protocol selection, explicit zeroes, repeated components, counts, identity and unsupported contents.
+
+Evidence came from 26.2 inventory packets, live player NBT and values returned by the public HashOps CRC32C operations. Scalar tags and map ordering were checked with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Structured text, nested stacks and other patches remain open.

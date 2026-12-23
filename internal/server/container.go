@@ -1355,7 +1355,7 @@ func (p *containerClickPrediction) correctedSlots(sess *Session, w *openWindow, 
 		return predicted
 	})
 	for slot, expected := range p.slots {
-		if slot >= 0 && slot < size && !expected.matchesPlain(gestureSlotStack(sess, w, slot)) {
+		if slot >= 0 && slot < size && !expected.matches(gestureSlotStack(sess, w, slot)) {
 			touched = append(touched, slot)
 		}
 	}
@@ -1364,7 +1364,7 @@ func (p *containerClickPrediction) correctedSlots(sess *Session, w *openWindow, 
 
 func (s *Server) reconcileContainerCursor(sess *Session, prediction *hashedSlotPrediction) {
 	cursor := sess.carriedBuffer()
-	if prediction == nil || !prediction.matchesPlain(cursor) {
+	if prediction == nil || !prediction.matches(cursor) {
 		_ = s.sendCarriedItem(sess, cursor)
 	}
 }

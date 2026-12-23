@@ -965,6 +965,12 @@ join the stack. The recipe output stays in the grid. In Creative mode,
 middle-clicking an item with an empty cursor copies a full stack. Copying
 a 2×2 result leaves the ingredients and crafting statistic unchanged.
 
+On 26.2, the server checks the client's inventory predictions for damage,
+repair cost, literal names, enchantments, map IDs, potion duration, ominous
+bottle level, dye and dyed color, instruments, note block sounds and selected
+fish and axolotl variants. It also checks removal of the instrument and swing
+animation. Unsupported components still receive corrections.
+
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the

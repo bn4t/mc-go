@@ -1,0 +1,174 @@
+package server
+
+import (
+	"encoding/binary"
+	"hash/crc32"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+)
+
+// Protocol 776 computes CRC32C over typed values. Integers are little
+// endian and a string starts with its length in UTF-16 code units.
+var slotChecksumTable = crc32.MakeTable(crc32.Castagnoli)
+
+func slotNumberChecksum(tag byte, value uint32) uint32 {
+	raw := [5]byte{tag}
+	binary.LittleEndian.PutUint32(raw[1:], value)
+	return crc32.Checksum(raw[:], slotChecksumTable)
+}
+
+func slotIntChecksum(value int32) uint32 {
+	return slotNumberChecksum(8, uint32(value))
+}
+
+func slotStringChecksum(value string) uint32 {
+	raw := make([]byte, 5, 5+2*len(value))
+	raw[0] = 12
+	for _, r := range value {
+		if r > 0xffff {
+			hi, lo := utf16.EncodeRune(r)
+			raw = binary.LittleEndian.AppendUint16(raw, uint16(hi))
+			r = lo
+		}
+		raw = binary.LittleEndian.AppendUint16(raw, uint16(r))
+	}
+	binary.LittleEndian.PutUint32(raw[1:], uint32((len(raw)-5)/2))
+	return crc32.Checksum(raw, slotChecksumTable)
+}
+
+// An enchantment map uses namespaced keys and integer levels. Order by
+// the unsigned key checksum, breaking ties by the level checksum.
+func slotEnchantmentChecksum(value string) (uint32, bool) {
+	pairs := make([]uint64, 0, 1+strings.Count(value, ","))
+	for entry := range strings.SplitSeq(value, ",") {
+		name, raw, ok := strings.Cut(entry, ":")
+		level, err := strconv.ParseInt(raw, 10, 32)
+		if !ok || name == "" || err != nil {
+			return 0, false
+		}
+		key := slotStringChecksum("minecraft:" + name)
+		pairs = append(pairs, uint64(key)<<32|uint64(slotIntChecksum(int32(level))))
+	}
+	slices.Sort(pairs)
+	raw := make([]byte, 1, 2+8*len(pairs))
+	raw[0] = 2
+	for _, pair := range pairs {
+		raw = binary.LittleEndian.AppendUint32(raw, uint32(pair>>32))
+		raw = binary.LittleEndian.AppendUint32(raw, uint32(pair))
+	}
+	return crc32.Checksum(append(raw, 3), slotChecksumTable), true
+}
+
+// Consume each prediction from a local copy. Leftover fields mean the
+// client missed a component. Unknown, duplicate and absent fields cannot
+// suppress a correction either.
+func (p hashedSlotPrediction) matches(actual ItemStack) bool {
+	if !p.present {
+		return actual.Empty()
+	}
+	if actual.Empty() || actual.ID != p.id || actual.Count != p.count {
+		return false
+	}
+	if p.hasPatch && len(p.checksums) == 0 && len(p.removed) == 0 {
+		return false
+	}
+	for _, c := range p.checksums {
+		sum, ok := actual.takePredictionChecksum(c.kind)
+		if !ok || sum != c.value {
+			return false
+		}
+	}
+	for _, kind := range p.removed {
+		switch {
+		case kind == compInstrument && actual.InstrumentRemoved:
+			actual.InstrumentRemoved = false
+		case kind == compSwingAnimation && actual.SwingRemoved:
+			actual.SwingRemoved = false
+		default:
+			return false
+		}
+	}
+	return actual == (ItemStack{ID: p.id, Count: p.count})
+}
+
+func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
+	switch kind {
+	case compDamage:
+		n := it.Damage
+		it.Damage = 0
+		return slotIntChecksum(n), n != 0
+	case compRepairCost:
+		n := it.RepairCost
+		it.RepairCost = 0
+		return slotIntChecksum(n), n != 0
+	case compMapID:
+		n := it.MapID
+		it.MapID = 0
+		return slotIntChecksum(n - 1), n != 0
+	case compDyedColor:
+		n, set := it.DyedColor, it.hasDyedColor()
+		it.DyedColor, it.DyedColorZero = 0, false
+		return slotIntChecksum(n), set
+	case compOminousBottleAmplifier:
+		n, set := it.BottleAmp, it.BottleAmpSet
+		it.BottleAmp, it.BottleAmpSet = 0, false
+		return slotIntChecksum(n), set
+	case compPotionDurationScale:
+		n, set := it.PotionScale, it.PotionScaleSet
+		it.PotionScale, it.PotionScaleSet = 0, false
+		return slotNumberChecksum(10, math.Float32bits(n)), set
+	case compDye:
+		n := it.Dye
+		if n <= 0 || int(n) > len(loomDyeNames) {
+			return 0, false
+		}
+		it.Dye = 0
+		return slotStringChecksum(loomDyeNames[n-1]), true
+	case compCustomName:
+		if it.NameComp {
+			if it.Name != emptyStoredComponent {
+				return 0, false
+			}
+			it.Name, it.NameComp = "", false
+			return slotStringChecksum(""), true
+		}
+		return takeSlotString(&it.Name)
+	case compInstrument:
+		if it.Instrument == "" {
+			return 0, false
+		}
+		name := it.Instrument
+		it.Instrument = ""
+		return slotStringChecksum("minecraft:" + name), true
+	case compNoteBlockSound:
+		return takeSlotString(&it.NoteBlockSound)
+	case compAxolotlVariant:
+		return takeSlotString(&it.AxolotlVariant)
+	case compSalmonSize:
+		return takeSlotString(&it.SalmonSize)
+	case compTropicalPattern:
+		return takeSlotString(&it.TropicalPattern)
+	case compTropicalBaseColor:
+		return takeSlotString(&it.TropicalBaseColor)
+	case compTropicalPatternColor:
+		return takeSlotString(&it.TropicalPatternColor)
+	case compEnchantments, compStoredEnch:
+		field := &it.Ench
+		if kind == compStoredEnch {
+			field = &it.StoredEnch
+		}
+		value := *field
+		*field = ""
+		return slotEnchantmentChecksum(value)
+	}
+	return 0, false
+}
+
+func takeSlotString(field *string) (uint32, bool) {
+	value := *field
+	*field = ""
+	return slotStringChecksum(value), value != ""
+}
