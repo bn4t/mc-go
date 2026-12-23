@@ -329,6 +329,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   and a live query before using the carried item. For cold entity UUID
   warnings compare the original saved roots to Add Entity identities,
   client warnings and the final saved roots on independent world copies.
+  For player inventory clicks compare menu revisions from the initial
+  snapshot through the cursor clear. Check intermediate stack counts,
+  the reopened menu and a cold join on a copy of the saved world.
 
 When replacing legacy command-context swaps with explicit source frames, audit
 every spatial consumer for position, dimension and rotation. Pin direct,

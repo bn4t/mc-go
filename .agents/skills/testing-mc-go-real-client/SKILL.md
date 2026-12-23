@@ -92,6 +92,16 @@ command reply alone does not establish close application. If the expected
 packet cannot establish final state, capture timing and request an authoritative
 inventory resync; a resync must not manufacture an earlier ordering claim.
 
+For the Survival player inventory, start with empty slots and put two oak
+planks, three oak planks and five quartz in hotbar slots 1–3 with separate
+item replacements. Open the inventory and left-click menu slots 36, 1, 37,
+3 and 38. Check the four-stick preview and the five quartz on the cursor.
+Close, reopen and close again. Compare both directions from the first
+inventory snapshot through the second close, including the two then five
+planks in direct inventory updates. Check the live inventory and stopped
+player file. Load a copy on the official server without repeating setup,
+then compare the initial inventory, rendered menu and next save.
+
 
 ## Scripted test build modes
 

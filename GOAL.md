@@ -72,6 +72,9 @@ the client already tracks the destination. The stock Survival replay on
 Overworld return. On `1bd8e789` the force-loaded platform arrived before
 Player Loaded and the extra position corrections were gone. Other
 destination update schedules and cross-dimension routes remain open.
+On `d0009584` the stock Survival client closed a 2×2 recipe with quartz
+on the cursor. The official server restored the returned quartz and merged
+planks on a cold join from the mc-go save.
 
 ## Runtime verification
 
@@ -635,6 +638,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   preview, merges into the offhand and drops overflow;
   ordinary 776 pickups reconcile predicted plain stacks and cursor
   after 2×2 previews, including false predictions on untouched slots;
+  a stock-client close and cold vanilla handoff verified both returned stacks;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34192,3 +34196,11 @@ The measurements used official 26.2 wire and item queries, plus factual cleanup 
 - **Pinned** `TestPlayerPickupPredictionWireParity` checks the observed five clicks, splits, false predictions, a right-click swap, an invalid button and a final stale snapshot. Gameplay queries fence even silent clicks. `TestPlayerPickupPredictionStateWrap` checks the two previews across rollover, then the input and cursor corrections.
 
 Source observations used official 26.2 wire, rendered Survival menus, entity queries and native player files. The client and server SHA-1 values were `2dc72797acbc1b63fc16a11c4ac393605f453754` and `823e2250d24b3ddac457a60c92a6a941943fcd6a`, with Temurin 25.0.5+8 and Go 1.27.3.
+
+## Slice — Stock 26.2 crafting cursor and cold inventory handoff (2026-12-23)
+
+- **Measured** In fresh flat Survival worlds the stock client put two oak planks above three in the 2×2 grid, lifted five quartz and closed without taking the four sticks. From the initial inventory through a second empty close, `447b5999` produced 32 inventory, click and close records. Vanilla and `d0009584` produced the same 22 packet bodies in the same order. The five clicks used revisions 4, 4, 5, 5 and 6. Both showed a button then four sticks, returned quartz before merging the planks, and reopened with an empty grid, result and cursor.
+- **Implemented** Recorded the stock replay in the real-client testing skill. Compared live queries and stopped player files independently of the packet capture. The two fresh spawns differed in position. For the cold check the official server loaded a copy of the stopped mc-go world without setup commands.
+- **Pinned** The cold snapshot, rendered inventory and live query all showed five quartz in the first hotbar slot and five oak planks in the second, with no other items. The next official save matched the mc-go player readback for inventory, selection 0, health 20, Overworld position (8.5, −60, −5.5), rotation (0, 0), ground flag and data version 4903. `TestPlayerPickupPredictionWireParity` and `TestPlayerInventoryCloseWireParity` cover the corresponding transitions. Taking the result and arbitrary component predictions remain outside this replay.
+
+Official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. The Go 1.27.3 executable SHA-256 values were `77943a96f2457888bad0a3dacb4489f7f8104474c88f4dc66192c0222b114da7` and `752544225bd51f2c6e14c50dc039c4a145140ad800c8f0c9bf4634a724bb2846`.
