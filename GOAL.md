@@ -623,6 +623,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   covers opening a chest and placing on the far face with extended reach.
   `TestDigInteractionRangeWireParity` checks Creative and Survival mining
   starts at fixed distances with reduced, default and extended reach.
+  `TestDigReachTransitionWireParity` checks remembered Survival targets,
+  cancel and finish across range changes and finish after a border change.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
   corrections, successful note update order and Creative finish acknowledgments.
@@ -33631,3 +33633,11 @@ Custom reach for mining, changes of pose during use and closing an already open 
 - **Pinned** `TestDigInteractionRangeWireParity` checks the actor position, empty hands, initial torch, exact sequences, updates and final state with the world frozen. The direct dig tests place the player beside the target so a distant refusal cannot mask the action. `TestSurvivalDigBeyondReachIgnored` sends a complete start and checks the acknowledgment, update silence and inactive dig. The sources were the Java 26.2 wire and JDK 25 inspection of reach relative to action dispatch. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Changes of reach between a timed start and a later cancel or finish still need wire evidence.
+
+## Slice — Survival finish after cancellation and reach changes (2026-12-23)
+
+- **Measured** On the 26.2 wire, cancel cleared cracks and left dirt in place. A matching finish still broke the block, immediately after sufficient player frames or later for an early stop. Before any start, a finish after 16 frames worked at the origin only among the two positions tested. The unchanged Go server ignored all four of these breaks. Both servers ignored distant cancels and finishes, accepted a finish after restoring reach and allowed a finish after shrinking the border.
+- **Implemented** Keep the 776 Survival target and its elapsed frames independently of active cracks. A matching finish on a non-air block can consume that progress. A timed start replaces the target and resets elapsed time. Legacy sessions still require an active dig.
+- **Pinned** `TestDigReachTransitionWireParity` checks two clients, exact acknowledgments, observed crack stages, block updates and authoritative states under tick freeze. `TestSurvivalFinishAfterCancel`, `TestSurvivalFinishAfterEarlyCancel` and `TestSurvivalInitialFinishTargetsOrigin` check the idle, delayed and initial cases. Sources were Java 26.2 wire observations and JDK 25 inspection of target initialization and stop eligibility. Bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Mode changes and repeated finishes on replacement blocks remain unverified.

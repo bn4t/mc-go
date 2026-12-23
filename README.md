@@ -723,7 +723,12 @@ Block use and mining starts also check the dimension's border.
 When a nearby block lies outside,
 the server resends its state before acknowledging the action. A use also
 resends the adjacent block on the clicked face. Creative breaks blocks
-on start. A finish packet leaves a replacement block intact.
+on start. A Creative finish packet leaves a replacement block intact.
+
+In Survival, canceling a dig clears the cracks. A later finish at the
+same block still uses the time since the start. Reducing reach can
+prevent a cancel or finish from taking effect. Moving the border past
+a block after digging starts still allows an in-range finish.
 
 When tuning a note block, the player receives the tuned state and the
 neighbor on the clicked face before the shared update reaches everyone

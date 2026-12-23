@@ -275,11 +275,12 @@ func withinReach(sess *Session, pos world.Pos, reach float64) bool {
 // mirroring vanilla's ServerPlayerGameMode.handleBlockBreakAction.
 // A start insta-breaks when first-tick progress reaches 1, otherwise it
 // latches the block and the server counts ticks (digTickStep) — the
-// tick loop itself never destroys an active dig. A stop on the latched pos
+// tick loop itself never destroys an active dig. A stop on the remembered pos
 // breaks it at 70% progress or above, otherwise it arms a
 // delayed destroy that fires on the first tick the progress reaches 1
 // (vanilla's hasDelayedDestroy, which survives the dig being unlatched).
-// An abort unlatches the dig; the delayed arm stays.
+// An abort ends active cracks. On 776 the target and elapsed time
+// still count toward a subsequent finish, even without a delayed break.
 func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 	blk := sess.world().GetBlock(pos)
 	info := hardnessOf(blk)
@@ -320,7 +321,6 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 		previous := sess.digPos
 		active := sess.digActive
 		sess.digActive = false
-		sess.digTicks = 0
 		sess.digMu.Unlock()
 		if active && previous != pos {
 			s.broadcastDigStage(sess, previous, -1)
@@ -328,14 +328,17 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 		s.broadcastDigStage(sess, pos, -1)
 	case digFinish:
 		sess.digMu.Lock()
-		if !sess.digActive || sess.digPos != pos {
+		eligible := sess.digActive
+		if sess.ver.Protocol == ProtocolVersion {
+			eligible = blk != world.Air
+		}
+		if !eligible || sess.digPos != pos {
 			sess.digMu.Unlock()
 			return
 		}
 		bname, _ := world.StateOwner(blk)
 		if s.digProgress(info, bname, sess, sess.digTicks) >= 0.7 {
 			sess.digActive = false
-			sess.digTicks = 0
 			sess.digMu.Unlock()
 			s.broadcastDigStage(sess, pos, -1)
 			s.breakBlock(sess, pos, info)
@@ -351,7 +354,6 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 			sess.digDelayedTicks = sess.digTicks
 		}
 		sess.digActive = false
-		sess.digTicks = 0
 		sess.digMu.Unlock()
 	}
 	return
@@ -404,12 +406,16 @@ func (s *Server) digTickStep() {
 			}
 			sess.digMu.Lock()
 		}
+		// Before the first timed start, the remembered position is
+		// the origin and its clock runs from admission.
+		if sess.digActive || sess.ver.Protocol == ProtocolVersion {
+			sess.digTicks++
+		}
 		if !sess.digActive {
 			sess.digMu.Unlock()
 			return true
 		}
 		pos := sess.digPos
-		sess.digTicks++
 		ticks := sess.digTicks
 		sess.digMu.Unlock()
 		if updatingDelayed {

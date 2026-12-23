@@ -94,23 +94,45 @@ func TestSurvivalStartAloneNeverBreaks(t *testing.T) {
 
 // An abort discards the dig entirely, and the finish that follows has
 // nothing to commit (the real server ignores a stop with no start).
-func TestSurvivalAbortResetsProgress(t *testing.T) {
+func TestSurvivalFinishAfterCancel(t *testing.T) {
 	s := New("unused")
 	sess := survivalSession(t, s, "Fickle")
-	pos := world.Pos{X: 0, Y: 0, Z: 0}
+	pos := world.Pos{X: 1}
 	s.world.SetBlock(pos, world.Dirt)
-
 	s.handleDigSurvival(sess, pos, digStart)
 	s.handleDigSurvival(sess, pos, digCancel)
-	s.handleDigSurvival(sess, pos, digFinish)
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		s.digTickStep()
 	}
-	if got := s.world.GetBlock(pos); got != world.Dirt {
-		t.Fatal("cancelled dig still broke the block")
+	if sess.digActive || sess.digDelayed || s.world.GetBlock(pos) != world.Dirt {
+		t.Fatal("cancel alone must stop the dig and leave dirt intact")
 	}
-	if sess.digActive {
-		t.Fatal("a finish with no start opened a dig")
+	s.handleDigSurvival(sess, pos, digFinish)
+	if s.world.GetBlock(pos) != world.Air {
+		t.Fatal("late finish forgot the canceled target")
+	}
+}
+
+func TestSurvivalFinishAfterEarlyCancel(t *testing.T) {
+	s := New("unused")
+	sess := survivalSession(t, s, "Fickle")
+	pos := world.Pos{X: 1}
+	s.world.SetBlock(pos, world.Dirt)
+	s.handleDigSurvival(sess, pos, digStart)
+	for range 3 {
+		s.digTickStep()
+	}
+	s.handleDigSurvival(sess, pos, digCancel)
+	s.handleDigSurvival(sess, pos, digFinish)
+	for range 10 {
+		s.digTickStep()
+	}
+	if !sess.digDelayed || s.world.GetBlock(pos) != world.Dirt {
+		t.Fatal("expected delayed break at frame 13")
+	}
+	s.digTickStep()
+	if s.world.GetBlock(pos) != world.Air {
+		t.Fatal("early finish lost elapsed progress")
 	}
 }
 
@@ -188,15 +210,23 @@ func TestSurvivalDigBeyondReachIgnored(t *testing.T) {
 	}
 }
 
-func TestSurvivalFinishWithoutStartIgnored(t *testing.T) {
+func TestSurvivalInitialFinishTargetsOrigin(t *testing.T) {
 	s := New("unused")
 	sess := survivalSession(t, s, "Miner")
-	pos := world.Pos{X: 0, Y: 0, Z: 0}
-	s.world.SetBlock(pos, world.Dirt)
-
-	s.handleDigSurvival(sess, pos, digFinish)
-	if got := s.world.GetBlock(pos); got != world.Dirt {
-		t.Fatal("finish without a start broke the block")
+	other := world.Pos{X: 1}
+	origin := world.Pos{}
+	s.world.SetBlock(other, world.Dirt)
+	s.world.SetBlock(origin, world.Dirt)
+	for range 16 {
+		s.digTickStep()
+	}
+	s.handleDigSurvival(sess, other, digFinish)
+	if sess.digDelayed || s.world.GetBlock(other) != world.Dirt {
+		t.Fatal("unrelated finish changed the target")
+	}
+	s.handleDigSurvival(sess, origin, digFinish)
+	if s.world.GetBlock(origin) != world.Air {
+		t.Fatal("initial finish missed the origin")
 	}
 }
 
