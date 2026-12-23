@@ -227,6 +227,15 @@ func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 	s.attackEntity(sess, targetID)
 }
 
+func (s *Server) disconnectInvalidAttack(sess *Session) {
+	reason := translatable("multiplayer.disconnect.invalid_entity_attacked")
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.disconnectPlayAfterWrite(reason)
+		return
+	}
+	s.disconnectWithComponent(sess, reason)
+}
+
 // attackEntity applies a targeted melee hit to one entity ID.
 func (s *Server) attackEntity(sess *Session, targetID int32) {
 	if sess.mode() == GameModeSpectator || sess.dead {
@@ -240,7 +249,13 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	// AbstractArrow — checked after the reach gate, so only an
 	// in-range invalid attack kicks.
 	if targetID == sess.entityID.Load() {
-		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_entity_attacked"))
+		if sess.ver.Protocol == ProtocolVersion {
+			x, _, z, _, _, _ := sess.Pos()
+			if !s.borderContainsBlock(sess.dimName(), x, z) {
+				return
+			}
+		}
+		s.disconnectInvalidAttack(sess)
 		return
 	}
 	target := s.sessionByEntityID(targetID)
@@ -258,14 +273,17 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 		if !ok || (sess.ver.Protocol == ProtocolVersion && e.Dim != sess.dimName()) {
 			return
 		}
-		if name, ok := EntityTypeName(e.Type); ok && (name == "item" || name == "experience_orb") {
+		name, _ := EntityTypeName(e.Type)
+		arrow := name == "arrow" || name == "spectral_arrow" || name == "trident"
+		invalidArrow := sess.ver.Protocol == ProtocolVersion && arrow && !entityTypeInTag(name, "redirectable_projectile")
+		if name == "item" || name == "experience_orb" || invalidArrow {
 			if sess.withinAttackRange(e.X, e.Y, e.Z, entityBBDims(&e)) {
-				s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_entity_attacked"))
+				s.disconnectInvalidAttack(sess)
 			}
 			return
 		}
 		if !e.Living {
-			if name, ok := EntityTypeName(e.Type); ok && entityTypeInTag(name, "redirectable_projectile") {
+			if entityTypeInTag(name, "redirectable_projectile") {
 				// Player.deflectProjectile runs ahead of the damage
 				// math: a redirectable projectile takes AIM_DEFLECT —
 				// delta := the attacker's look angle, owner := the
@@ -284,7 +302,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 			// A non-redirectable Projectile still can't be hurt —
 			// hurtServer returns false — so the attack falls through
 			// to the swing's failed-hurt arm: PLAYER_ATTACK_NODAMAGE.
-			if name, ok := EntityTypeName(e.Type); ok && (projectileTickTypes[name] || hurtingProjectileTypes[name]) {
+			if projectileTickTypes[name] || hurtingProjectileTypes[name] {
 				if !sess.withinAttackRange(e.X, e.Y, e.Z, entityBBDims(&e)) {
 					return
 				}
@@ -300,7 +318,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 				s.attackEndCrystal(sess, ep)
 				return
 			}
-			if name, ok := EntityTypeName(e.Type); ok && isVehicleEntityName(name) {
+			if isVehicleEntityName(name) {
 				bb := entityBBDims(&e)
 				if !sess.withinAttackRange(e.X, e.Y, e.Z, bb) {
 					return
@@ -322,8 +340,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 			plan := s.planAttack(sess)
 			// Vanilla's enchanted-damage difference folds in scaled
 			// linearly by the charge (f6 = scale * (enchanted - base)).
-			vType, _ := EntityTypeName(e.Type)
-			plan.enchBonus = plan.scale * enchantDamageBonus(sess.heldStack(), vType)
+			plan.enchBonus = plan.scale * enchantDamageBonus(sess.heldStack(), name)
 			plan.damage += plan.enchBonus
 			s.preAttackSound(sess, plan)
 			sess.attackTicker = 0

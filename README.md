@@ -328,6 +328,8 @@ a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target
 against the world border. After a dimension transfer, entity IDs from
 the previous dimension cannot be used to equip or attack targets there.
+Targeting yourself, an arrow, a spectral arrow or a trident with a sword
+inside the world border and in range triggers an invalid-attack disconnect.
 
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also

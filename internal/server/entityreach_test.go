@@ -72,3 +72,29 @@ func TestEntityAttackReachBoundary(t *testing.T) {
 		t.Fatal("target block border check")
 	}
 }
+
+func TestAttackInvalidTarget(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, name := range []string{"arrow", "spectral_arrow", "trident", "item", "experience_orb"} {
+		t.Run(name, func(t *testing.T) {
+			sess := &Session{server: s, ver: LatestVersion(), sendCh: make(chan sendPkt, 8), done: make(chan struct{})}
+			sess.state.Store(StatePlay)
+			sess.setMode(GameModeSurvival)
+			sess.setPos(0.5, 0, 0.5, 0, 0, true)
+			e := s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, X: 9, Y: 1.5, Z: 0.5})
+			s.attackEntity(sess, e.ID)
+			if sess.closing.Load() || len(sess.sendCh) != 0 {
+				t.Fatal("out-of-range attack was not ignored")
+			}
+			e.X = 2
+			s.attackEntity(sess, e.ID)
+			if !sess.closing.Load() || len(sess.sendCh) != 1 {
+				t.Fatal("missing disconnect")
+			}
+			if p := <-sess.sendCh; p.id != sess.ids().PlayDisconnect || !p.closeAfter {
+				t.Fatalf("unexpected terminal packet %#x close=%t", p.id, p.closeAfter)
+			}
+		})
+	}
+}

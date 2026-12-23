@@ -432,6 +432,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       sword sweep raw-motion checks cover rising and falling victims.
       `TestEntityAttackRangeWireParity` checks inclusive melee reach, custom
       range bases and rejected attacks across the world border.
+      `TestInvalidAttackTargetWireParity` checks invalid arrow, trident
+      and self attacks, including border and spear exemptions.
       Direct player melee includes the victim’s active travel velocity,
       including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
@@ -33728,3 +33730,11 @@ Retained dragon-part IDs and moving player targets still need their own wire che
 - **Pinned** `TestArrowSummonTagsWireParity` checks exact spawn positions, selectors and typed entity query results at each stage. The source was the Java 26.2 wire on Temurin 25 with server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Other projectile families and cold restoration of tagged arrows remain outside this comparison.
+
+## Slice — invalid arrow, trident and self attacks (2026-12-23)
+
+- **Measured** Java 26.2 ignored far projectile attacks, targets outside the border and targeted iron spear attacks. With an iron sword inside the border, attacking an arrow, spectral arrow, trident or oneself sent `multiplayer.disconnect.invalid_entity_attacked` and closed the connection. The first projectile setup failed a Go scoreboard tag check. After isolating the fixture by spawn ID and position, the unchanged Go handler missed all three projectile disconnects and disconnected on self outside the border.
+- **Implemented** Apply the border check to native self attacks. Treat arrows and tridents outside the redirectable projectile tag as invalid targets after range checks. Send the native disconnect as the terminal packet.
+- **Pinned** `TestInvalidAttackTargetWireParity` checks ignored actions with following numbered entity queries, the held weapons, typed disconnect and socket closure. `TestAttackInvalidTarget` also covers item and experience orb targets. Sources were the Java 26.2 wire, default entity tags and JDK 25 inspection of the attackability checks. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Custom redirectable projectile tags and component overrides remain unverified.
