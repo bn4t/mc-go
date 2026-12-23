@@ -1236,8 +1236,15 @@ func (s *Server) handleBundleItemSelected(sess *Session, p protocol.Packet) {
 	if err == nil {
 		index, err = r.VarInt()
 	}
+	const packetType = "ServerboundSelectBundleItemPacket"
+	// The sole negative sentinel is -1. Lower indices fail decoding before
+	// checking for trailing bytes or looking up the menu slot.
+	if sess.ver.Protocol == ProtocolVersion && index < -1 {
+		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
+		return
+	}
 	remaining := r.Remaining()
-	if !s.checkDecodedPlayBody(sess, p, "ServerboundSelectBundleItemPacket", err, remaining) || remaining != 0 {
+	if !s.checkDecodedPlayBody(sess, p, packetType, err, remaining) || remaining != 0 {
 		return
 	}
 	s.selectBundleItem(sess, slot, index)

@@ -325,6 +325,8 @@ usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
 A bundle in either hand keeps emptying when the player changes the selected
 entry. Each ejection advances the inventory revision.
+The selection packet accepts `-1` to clear the entry. Lower indices
+trigger a packet decoding disconnect.
 Ordinary melee reaches the same distance as entity interaction and accepts
 a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target

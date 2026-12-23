@@ -126,3 +126,28 @@ func TestBundleUseSelectionRevision(t *testing.T) {
 		t.Fatal("replacement bundle did not interrupt use")
 	}
 }
+
+func TestBundleSelectionInvalidIndexPreservesEntry(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	sess := &Session{server: s, ver: LatestVersion(), sendCh: make(chan sendPkt, 4), done: make(chan struct{})}
+	bundle := ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
+	bundleSetItems(&bundle, []ItemStack{{ID: world.ItemIDs["stone"], Count: 1}})
+	sess.setStack(slotHotbarStart, bundle)
+	selectIndex := func(index int32) {
+		var b protocol.Buffer
+		b.VarInt(slotHotbarStart)
+		b.VarInt(index)
+		s.handleBundleItemSelected(sess, protocol.Packet{ID: IDPlayBundleItemSelectedSB, Data: b.Bytes()})
+	}
+	selectIndex(0)
+	selectIndex(-1)
+	if sess.stackAt(slotHotbarStart).BundleSelected != 0 || sess.closing.Load() {
+		t.Fatal("clear sentinel rejected")
+	}
+	selectIndex(0)
+	selectIndex(-2)
+	if sess.stackAt(slotHotbarStart).BundleSelected != 1 || !sess.closing.Load() || len(sess.sendCh) != 1 || (<-sess.sendCh).id != IDPlayDisconnect {
+		t.Fatal("bad index changed the selection or failed to disconnect")
+	}
+}

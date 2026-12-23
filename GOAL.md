@@ -635,6 +635,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   offhand armor stand interactions at reach and world border limits.
   `TestHeldBundleSelectionWireParity` checks main-hand and offhand
   selection during continuous use and each inventory revision.
+  `TestBundleSelectionIndexWireParity` covers invalid negative entry
+  indices, including invalid slots and trailing data.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33758,3 +33760,11 @@ This covers a resident path. Sample ticks can differ between runs. Initial deliv
 - **Pinned** `TestHeldBundleSelectionWireParity` checks the use acknowledgment, contents of both hands, three ordered slot updates and the final inventory after release. `TestBundleUseSelectionRevision` checks wraparound and a component replacement control. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Menu changes during use and replacement by an identical bundle still need separate evidence.
+
+## Slice — bundle selection index bounds (2026-12-23)
+
+- **Measured** Java 26.2 accepted the clear sentinel −1. Sending −2 or the minimum signed VarInt yielded the typed bundle selection decode error and a closed socket. An invalid slot did not hide the error. Extra data did not replace it with a length error. Go accepted both complete bodies and reported excess bytes on the third.
+- **Implemented** Reject native selection indices below −1 before examining trailing bytes or looking up a slot. Preserve the preexisting selection on decode failure.
+- **Pinned** `TestBundleSelectionIndexWireParity` verifies all three disconnect details and actual closure. `TestBundleSelectionInvalidIndexPreservesEntry` checks the clear sentinel and unchanged stack on error. Sources were the Java 26.2 wire and JDK 25 inspection of the index bounds. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The framing comparison does not cover every menu that can hold a bundle.
