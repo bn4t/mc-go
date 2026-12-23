@@ -68,7 +68,7 @@ func (r commandTeleportReport) expected(frame int32) (pos [3]float64, ground boo
 func TestCommandTeleportDisplacementParity(t *testing.T) {
 	// Move after the sync, either immediately or on the first gravity step.
 	// The platform ends before x=6. The two downward reports stay in air.
-	checkCommandTeleportReports(t, []commandTeleportReport{
+	checkCommandTeleportReports(t, false, []commandTeleportReport{
 		{2.5, 162, true, 1, 0, .125, 0},
 		{3.5, 162, true, 0, 0, -.125, 0},
 		{4.5, 162, false, 1, 0, .125, 0},
@@ -89,7 +89,18 @@ func TestCommandTeleportDisplacementParity(t *testing.T) {
 // Repeat the same impulse from stone and during the brief ground flag
 // after a teleport into air. At age two, only the stone still supports a jump.
 func TestCommandTeleportRiseParity(t *testing.T) {
-	checkCommandTeleportReports(t, []commandTeleportReport{
+	checkCommandTeleportRises(t, false)
+}
+
+// Split each airborne rise into two positions. Both queries must land in
+// the same frame and the observer must see the same trace as a single move.
+func TestCommandTeleportJumpFollowupParity(t *testing.T) {
+	checkCommandTeleportRises(t, true)
+}
+
+func checkCommandTeleportRises(t *testing.T, splitRise bool) {
+	t.Helper()
+	checkCommandTeleportReports(t, splitRise, []commandTeleportReport{
 		{2.5, 162, true, 0, 0, 0, 0},
 		{3.5, 162, false, 1, 0, .125, .375},
 		{4.5, 162, false, 0, 0, 0, .375},
@@ -124,12 +135,12 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 				commandTeleportReport{3.5, 162, false, 0, age, 0, 0})
 		}
 	}
-	checkCommandTeleportReports(t, reports)
+	checkCommandTeleportReports(t, false, reports)
 }
 
 // Observe the same player clock from both clients. A numbered tag response
 // after the move must precede the next score on the owner's connection.
-func checkCommandTeleportReports(t *testing.T, reports []commandTeleportReport) {
+func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []commandTeleportReport) {
 	t.Helper()
 	const op = "EchoWitness"
 	hosts := requireBlackboxFiles(t,
@@ -231,16 +242,32 @@ func checkCommandTeleportReports(t *testing.T, reports []commandTeleportReport) 
 				moved := [3]float64{x + report.dx, y + report.dy, .5}
 				t.Logf("teleport %v at %d, move %v ground=%t at age %d, next tracking pass in %d", dst, receipt, moved, ground, echoAt, delay)
 				jump := report.jump()
+				firstPos := [3]float64{x, y + .0625, .5}
 				for i := int32(0); i <= 3; i++ {
 					owner.waitFrame(receipt + i)
+					var intermediate int32
 					if i == echoAt {
+						if splitRise && report.dy > 0 && !ground {
+							airborneFrameMove(t, actor, firstPos, false)
+							intermediate = owner.sendQuery()
+						}
 						airborneFrameMove(t, actor, moved, ground)
 						if jump {
 							jumps++
 							exhaustion += .05
 						}
 					}
-					sample := owner.query("teleport echo")
+					final := owner.sendQuery()
+					if intermediate != 0 {
+						first := owner.readQuery("first rise", intermediate)
+						_, _, vy := report.expected(i)
+						if first.frame != receipt+i || first.pos != firstPos || first.ground ||
+							first.motion != [3]float64{0, vy, 0} || first.exhaustion != exhaustion {
+							t.Fatalf("first rise %+v want frame %d at %v airborne vy %g exhaustion %g",
+								first, receipt+i, firstPos, vy, exhaustion)
+						}
+					}
+					sample := owner.readQuery("teleport echo", final)
 					// Pin the ingress and both sides of the contact transition.
 					// The final query can cross one more score boundary. Check
 					// the exact velocity for its actual age on the owner stream.

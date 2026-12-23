@@ -165,6 +165,15 @@ func TestTrackedCommandTeleportStepOffEdge(t *testing.T) {
 }
 
 func TestTrackedCommandTeleportRise(t *testing.T) {
+	checkTrackedCommandTeleportRise(t, false)
+}
+
+func TestTrackedCommandTeleportJumpFollowup(t *testing.T) {
+	checkTrackedCommandTeleportRise(t, true)
+}
+
+func checkTrackedCommandTeleportRise(t *testing.T, splitRise bool) {
+	t.Helper()
 	for age := int64(0); age <= 2; age++ {
 		s := simulationTestServer(t)
 		t.Cleanup(s.Stop)
@@ -185,6 +194,12 @@ func TestTrackedCommandTeleportRise(t *testing.T) {
 				s.playerHeadTrackingTick(sess)
 			}
 			base := sess.trackedBodyPosition
+			if splitRise {
+				pose.Y, pose.OnGround = 166.0625, false
+				if !s.applyPlayerMoveOwned(sess, pose) || sess.position() != pose || sess.trackedBodyPosition != base || !e.wasOnGround {
+					t.Fatalf("age %d: first rise changed the observer base or failed to commit", age)
+				}
+			}
 			pose.Y, pose.OnGround = 166.375, false
 			if !s.applyPlayerMoveOwned(sess, pose) || sess.position() != pose || sess.trackedBodyPosition != base || !e.wasOnGround {
 				t.Fatalf("age %d: rise not committed independently of observer", age)

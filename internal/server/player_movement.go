@@ -732,10 +732,14 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 	if afterPosition != nil {
 		afterPosition()
 	}
+	// More airborne reports before the tracker runs replace the jump
+	// position without applying the impulse again or consuming its sync.
+	continuedTakeoff := false
 	if p.java != nil {
 		if p.java.dead || p.java.riding.Load() != 0 {
 			trackBody, takeoff, continueDescent = false, playerTakeoff{}, false
 		}
+		continuedTakeoff = !pose.OnGround && p.java.supportMotionPending == supportMotionOnTakeoff
 		p.java.supportMotionPending = supportMotionNone
 		if continueDescent {
 			p.java.supportMotionPending = supportMotionOnDescent
@@ -754,7 +758,7 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		// Takeoff opens the tracker before gravity. Keep its position and
 		// velocity baselines so an equal impulse need not be sent twice.
 		tracked := trackBody && ok && e.playerBodyTracker() != nil
-		if tracked && takeoff.impulse[1] > 0 {
+		if tracked && (takeoff.impulse[1] > 0 || continuedTakeoff) {
 			p.java.supportMotionPending = supportMotionOnTakeoff
 		} else if !tracked || (!deferGround && e.wasOnGround != pose.OnGround) {
 			var motion [3]float64

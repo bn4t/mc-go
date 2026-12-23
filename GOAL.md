@@ -225,6 +225,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and after the first update, a step off support and downward reports.
       `TestCommandTeleportRiseParity` checks the jump window over air,
       exhaustion, the jump statistic and repeated takeoff velocities.
+      `TestCommandTeleportJumpFollowupParity` checks two airborne moves
+      in one player frame and the final position seen by other players.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34059,3 +34061,11 @@ The new comparisons cover short moves in a loaded column with zero rotation. Ris
 - **Pinned** `TestCommandTeleportRiseParity` checks fourteen reports with both tracking phases over air, the owner pose and exhaustion, the jump objective, exact observer packets and the absence of owner motion packets. `TestTrackedCommandTeleportRise` checks the three input ages between tracking intervals. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These results cover a single move per command in a loaded dry column. Multiple moves before a tracking pass, changes of flight state and takeoff into fluid need separate comparisons.
+
+## Slice — Two airborne reports in one takeoff frame (2026-12-23)
+
+- **Measured** On official 26.2, splitting a rise into a 1/16-block step and a second airborne move in the same player frame produced the same observer packets as the single move. Both positions were readable on the owner connection. Only the first step of an eligible jump charged exhaustion. On 6f20f3df the observer missed the first velocity packet, received a later absolute position with vertical velocity 0.33319999363422365 instead of 0.41999998688697815 and received a relative move one frame late.
+- **Implemented** An accepted airborne move that continues the tracked jump keeps its pending update. The tracker samples the latest position and original velocity once before gravity, using the observer’s existing position and velocity for packet selection.
+- **Pinned** `TestCommandTeleportJumpFollowupParity` sends numbered tag queries between and after the two moves and brackets both replies with the same player score. Eleven pairs include nine jumps and two controls during descent. Three single grounded reports complete the sequence. The test checks exact observer packets, owner motion and exhaustion, jump counts and fixed world time. `TestTrackedCommandTeleportJumpFollowup` checks both position commits and the next tracker pass at all three input ages. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These comparisons cover short airborne rises in a dry, loaded column. Landing in the takeoff frame, changing flight state and crossing a fluid surface still need separate evidence.

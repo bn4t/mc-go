@@ -217,15 +217,27 @@ func (o *airborneFrameObserver) pose(label string, want [3]float64, grounded boo
 
 func (o *airborneFrameObserver) query(label string) airborneFrameSample {
 	o.t.Helper()
+	return o.readQuery(label, o.sendQuery())
+}
+
+// A query can separate two movements on the same connection without
+// waiting a round trip between them. Read the replies in send order.
+func (o *airborneFrameObserver) sendQuery() int32 {
+	o.t.Helper()
 	o.tx++
-	sample := airborneFrameSample{tx: o.tx}
 	var b protocol.Buffer
 	b.VarInt(o.tx)
 	b.VarInt(o.tracked.id)
 	if err := o.client.SendPacket(server.IDPlayEntityTagQuerySB, b.Bytes()); err != nil {
 		o.t.Fatal(err)
 	}
-	o.wait(fmt.Sprintf("target entity Tag Query %d", o.tx), func(p conformance.Packet) bool {
+	return o.tx
+}
+
+func (o *airborneFrameObserver) readQuery(label string, expected int32) airborneFrameSample {
+	o.t.Helper()
+	sample := airborneFrameSample{tx: expected}
+	o.wait(fmt.Sprintf("target entity Tag Query %d", expected), func(p conformance.Packet) bool {
 		if p.ID != server.IDPlayTagQueryCB {
 			return false
 		}
@@ -233,9 +245,9 @@ func (o *airborneFrameObserver) query(label string) airborneFrameSample {
 		tx, txErr := protocol.ReadVarInt(r)
 		value, err := nbt.ReadUnnamed(r)
 		tag, ok := value.(map[string]any)
-		if txErr != nil || tx != o.tx || err != nil || !ok || r.Len() != 0 {
+		if txErr != nil || tx != expected || err != nil || !ok || r.Len() != 0 {
 			o.t.Fatalf("invalid target Tag Query tx=%d, want %d, type=%T leftover=%d errors=%v/%v",
-				tx, o.tx, value, r.Len(), txErr, err)
+				tx, expected, value, r.Len(), txErr, err)
 		}
 		if tag["playerGameType"] != int32(server.GameModeSurvival) {
 			o.t.Fatalf("target mode %v, want Survival TAG_Int", tag["playerGameType"])
