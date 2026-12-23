@@ -163,3 +163,50 @@ func TestTrackedCommandTeleportStepOffEdge(t *testing.T) {
 		}
 	})
 }
+
+func TestTrackedCommandTeleportRise(t *testing.T) {
+	for age := int64(0); age <= 2; age++ {
+		s := simulationTestServer(t)
+		t.Cleanup(s.Stop)
+		sess := placeSession(t, s, "JumpAfterTP", .5, 162, .5)
+		s.simulationAction(func() {
+			sess.setMode(GameModeSurvival)
+			e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5, Grounded: true})
+			sess.setEntityID(e.ID)
+			s.latchSyncBaseline(e)
+			// The input arrives between regular observer updates in all cases.
+			e.SyncCount = 13 - age
+			pose := sess.position()
+			pose.X, pose.Y = 1.5, 166
+			if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) {
+				t.Fatal("command rejected")
+			}
+			for range age {
+				s.playerHeadTrackingTick(sess)
+			}
+			base := sess.trackedBodyPosition
+			pose.Y, pose.OnGround = 166.375, false
+			if !s.applyPlayerMoveOwned(sess, pose) || sess.position() != pose || sess.trackedBodyPosition != base || !e.wasOnGround {
+				t.Fatalf("age %d: rise not committed independently of observer", age)
+			}
+			const impulse = 0.41999998688697815
+			if age == 2 {
+				if e.MotionY != -.1552320045166016 || sess.exhaustion != 0 {
+					t.Fatalf("late rise restarted jump: vy=%g exhaustion=%g", e.MotionY, sess.exhaustion)
+				}
+				s.playerHeadTrackingTick(sess)
+				if e.MotionY != -.230527368912964 || !e.wasOnGround || sess.trackedBodyPosition != base {
+					t.Fatal("late rise interrupted descent or forced tracking")
+				}
+				return
+			}
+			if e.MotionY != impulse || sess.exhaustion != .05 {
+				t.Fatalf("age %d: jump vy=%g exhaustion=%g", age, e.MotionY, sess.exhaustion)
+			}
+			s.playerHeadTrackingTick(sess)
+			if e.SentMotionY != impulse || e.MotionY != .33319999363422365 || e.wasOnGround || e.SyncCount != 14 || sess.trackedBodyPosition != [3]float64{1.5, 166.375, .5} {
+				t.Fatalf("age %d: sent vy=%g current vy=%g sent ground=%t base=%v", age, e.SentMotionY, e.MotionY, e.wasOnGround, sess.trackedBodyPosition)
+			}
+		})
+	}
+}

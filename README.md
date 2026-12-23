@@ -785,6 +785,11 @@ the report and the next collision.
 If the player moves before the first tracking update, observers receive
 that newer position. A step off the teleport platform starts a fall even
 when the client initially reports ground contact.
+After a command teleport into air, a rising move with the ground flag
+cleared can still start a jump through the first player frame. Once the
+player starts falling, the same input leaves the fall in progress.
+Observers receive the takeoff position immediately. Repeated jumps at the
+same velocity can omit the separate velocity packet.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

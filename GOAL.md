@@ -223,6 +223,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       frames later, including a temporary ground change between updates.
       `TestCommandTeleportDisplacementParity` checks short moves before
       and after the first update, a step off support and downward reports.
+      `TestCommandTeleportRiseParity` checks the jump window over air,
+      exhaustion, the jump statistic and repeated takeoff velocities.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34049,3 +34051,11 @@ These checks use fixed coordinates and zero rotation in a loaded column. Movemen
 - **Pinned** `TestCommandTeleportDisplacementParity` compares fourteen movements on the command frame and the next player frame. It verifies the owner position, motion and ground flag, consecutive scores on both connections, exact observer packets, the destination column and fixed world time. The same fixture retains the twenty immediate and delayed stationary cases. `TestTrackedCommandTeleportStepOffEdge` checks the observer base and both gravity steps. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The new comparisons cover short moves in a loaded column with zero rotation. Rising moves, landings on lower surfaces and movement through fluids after teleport need separate evidence.
+
+## Slice — Rising movement during a command teleport (2026-12-23)
+
+- **Measured** On official 26.2 a rising airborne move after a same-dimension command teleport into air triggered a jump on the command frame or one player frame later. At age two the same move left the player falling. On stone it still triggered a jump at age two. The sequence produced nine jumps and a final float exhaustion of 0.45000005. On 666734fa it produced five jumps and 0.25 exhaustion. For equal impulses the observer received the separate velocity packet only on the first takeoff, before its absolute position. Later takeoffs could use relative packets even outside the normal two-frame interval.
+- **Implemented** Use the tracked ground flag during the initial travel steps for jump eligibility and statistics. An accepted jump forces the player tracker to sample the impulse before gravity. It keeps the last sent velocity and position, so the normal change checks choose the packets. The jumping client does not receive a redundant velocity update. A rising report that leaves the player grounded or arrives during a fall keeps ordinary travel active.
+- **Pinned** `TestCommandTeleportRiseParity` checks fourteen reports with both tracking phases over air, the owner pose and exhaustion, the jump objective, exact observer packets and the absence of owner motion packets. `TestTrackedCommandTeleportRise` checks the three input ages between tracking intervals. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These results cover a single move per command in a loaded dry column. Multiple moves before a tracking pass, changes of flight state and takeoff into fluid need separate comparisons.

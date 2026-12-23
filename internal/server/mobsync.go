@@ -494,8 +494,9 @@ func (s *Server) mobMoveSync(e *Entity) {
 				move(encodeEntityMotion(e.ID, e.MotionX, e.MotionY, e.MotionZ), func(ids idSet) int32 { return ids.PlaySetEntityMotion })
 			} else if hurtingProjectileTypes[typeName] {
 				s.broadcastHurtingMotion(e)
-			} else if e.HurtMarked && e.javaPlayer != nil {
-				// The hurt tail sends the same delta to the victim.
+			} else if e.javaPlayer != nil && (e.HurtMarked || e.javaPlayer.supportMotionPending == supportMotionOnTakeoff) {
+				// The hurt tail sends its own delta to the victim. A jumping
+				// client already applied its impulse locally.
 				s.broadcastEntityMotionExcept(e.Dim, e.ID, e.javaPlayer, e.MotionX, e.MotionY, e.MotionZ)
 			} else {
 				s.broadcastEntityMotion(e.Dim, e.ID, e.MotionX, e.MotionY, e.MotionZ)

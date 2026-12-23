@@ -115,17 +115,19 @@ func TestPlayerAirborneFrameParity(t *testing.T) {
 }
 
 type airborneFrameSample struct {
+	exhaustion  float32
 	tx, frame   int32
 	pos, motion [3]float64
 	ground      bool
 }
 
 type airborneFrameObserver struct {
-	t       *testing.T
-	ctx     context.Context
-	client  *conformance.PlayClient
-	tracked stationaryPlayerFrames
-	tx      int32
+	captureJump bool
+	t           *testing.T
+	ctx         context.Context
+	client      *conformance.PlayClient
+	tracked     stationaryPlayerFrames
+	tx          int32
 }
 
 func (o *airborneFrameObserver) wait(label string, match func(conformance.Packet) bool) {
@@ -136,6 +138,16 @@ func (o *airborneFrameObserver) wait(label string, match func(conformance.Packet
 	_, err := o.client.WaitPacket(ctx, func(p conformance.Packet) bool {
 		if o.tracked.id != 0 {
 			switch p.ID {
+			case ids.PlaySetEntityMotion:
+				if o.captureJump {
+					id, err := protocol.NewPacketReader(p.Data).VarInt()
+					if err != nil {
+						o.t.Fatal(err)
+					}
+					if id == o.tracked.id {
+						o.tracked.body = append(o.tracked.body, stationaryPlayerBodyFrame{p.ID, o.tracked.frame, p.Data})
+					}
+				}
 			case server.IDPlayUpdateScore, ids.PlaySpawnEntity, ids.PlayMoveEntityPos, ids.PlayMoveEntityPosRot,
 				ids.PlayMoveEntityRot, ids.PlayEntityTeleportCB:
 				o.tracked.read(o.t, []string{fmt.Sprintf("%#x:%s", p.ID, p.Data)})
@@ -242,6 +254,12 @@ func (o *airborneFrameObserver) query(label string) airborneFrameSample {
 		checkJumpProbePose(o.t, label, tag, sample.pos)
 		sample.ground = tag["OnGround"] == int8(1)
 		sample.motion = playerJumpNBTMotion(o.t, tag)
+		if o.captureJump {
+			sample.exhaustion, ok = tag["foodExhaustionLevel"].(float32)
+			if !ok {
+				o.t.Fatalf("invalid exhaustion %v", tag["foodExhaustionLevel"])
+			}
+		}
 		sample.frame = o.tracked.frame
 		return true
 	})

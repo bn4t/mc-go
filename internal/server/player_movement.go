@@ -136,6 +136,7 @@ const (
 	supportMotionNone playerSupportMotion = iota
 	supportMotionNextFrame
 	supportMotionOnDescent
+	supportMotionOnTakeoff
 	supportMotionAfterTeleport
 )
 
@@ -150,10 +151,21 @@ func (sess *Session) pendingTeleportAt(move frontend.Movement) bool {
 		sess.teleportTravelPending.position == [3]float64{move.X, move.Y, move.Z}
 }
 
-// A level move or a downward airborne report can carry a fall forward.
-// Rising movement and landings at a lower position have their own paths.
+// The initial zero-velocity travel step leaves a command's ground flag
+// intact, even over air. Both jump eligibility and its statistics use
+// that flag until a downward step resolves contact.
+func (sess *Session) travelGrounded(from frontend.Movement) bool {
+	if !from.OnGround || (sess.supportMotionPending != supportMotionOnDescent && !sess.pendingTeleportAt(from)) {
+		return false
+	}
+	id := sess.entityID.Load()
+	return id != 0 && sess.trackedBodyEntityID == id
+}
+
+// A rise that doesn't start a jump keeps the current vertical motion.
+// A landing at a lower position still follows the support path.
 func keepsPlayerDescent(from, move frontend.Movement) bool {
-	return move.Y == from.Y || move.Y < from.Y && !move.OnGround
+	return !move.OnGround || move.Y >= from.Y
 }
 
 // Grounded movement already has a tracker baseline. Reserve support queries
@@ -208,14 +220,14 @@ type playerTakeoff struct {
 	impulse [3]float64
 }
 
-// supportedPlayerTakeoffOwned resolves takeoff from the previous supported
+// supportedPlayerTakeoffOwned resolves takeoff from the previous grounded
 // pose. The client still supplies the next position.
 func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from, to frontend.Movement) playerTakeoff {
 	mode := sess.mode()
 	if sess.dead || sess.flying || sess.fallFlying || sess.swimming || mode == GameModeSpectator {
 		return playerTakeoff{}
 	}
-	if !s.playerHasFootSupportAt(sess, from.X, from.Y, from.Z) {
+	if !sess.travelGrounded(from) && !s.playerHasFootSupportAt(sess, from.X, from.Y, from.Z) {
 		return playerTakeoff{}
 	}
 	factor := float32(1)
@@ -739,9 +751,12 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 			// each real viewer so range crossings pair/unpair immediately.
 			s.sessions.Range(func(_, v any) bool { s.evalPair(v.(*Session), e); return true })
 		}
-		// Establish an absolute base for the first tracked pose and
-		// when the ground state changes. Later moves can use deltas.
-		if !trackBody || !ok || e.playerBodyTracker() == nil || (!deferGround && e.wasOnGround != pose.OnGround) || takeoff.impulse[1] > 0 {
+		// Takeoff opens the tracker before gravity. Keep its position and
+		// velocity baselines so an equal impulse need not be sent twice.
+		tracked := trackBody && ok && e.playerBodyTracker() != nil
+		if tracked && takeoff.impulse[1] > 0 {
+			p.java.supportMotionPending = supportMotionOnTakeoff
+		} else if !tracked || (!deferGround && e.wasOnGround != pose.OnGround) {
 			var motion [3]float64
 			if trackBody {
 				motion, _ = s.entities.playerTravelMotion(eid)

@@ -100,10 +100,17 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 			sess.supportMotionPending = supportMotionOnDescent
 		}
 	}
-	if sess.supportMotionPending == supportMotionOnDescent && trackedBody {
-		// Publish the completed frame before the next owner descent
-		// updates ground state and velocity.
+	takeoff := sess.supportMotionPending == supportMotionOnTakeoff
+	if trackedBody && (takeoff || sess.supportMotionPending == supportMotionOnDescent) {
+		// A jump forces this pass even between intervals. Publish the
+		// initial impulse before gravity changes it.
+		if takeoff {
+			e.NeedsSync = true
+		}
 		s.mobSyncFlush(e)
+		if takeoff {
+			sess.supportMotionPending = supportMotionNone
+		}
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
 	}

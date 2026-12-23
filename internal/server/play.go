@@ -443,7 +443,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// resolves from that collision — so once a tick has elapsed, the
 	// flag the jump check reads is support-derived, not the previous
 	// packet's claim.
-	if at.Sub(sess.lastMoveAt) >= 50*time.Millisecond {
+	if at.Sub(sess.lastMoveAt) >= 50*time.Millisecond && !sess.travelGrounded(from) {
 		og = s.supportedBelow(sess, ox, oy, oz)
 	}
 	sess.lastMoveAt = at
