@@ -596,6 +596,12 @@ func (sess *Session) playerCraftGridLocked() craftGrid {
 	}
 }
 
+// A preview alone cannot pay for a craft. A player menu uses the
+// upper left 2×2 cells of the shared 3×3 recipe grid.
+func (grid *craftGrid) hasPlayerInputs() bool {
+	return !grid[0].Empty() || !grid[1].Empty() || !grid[3].Empty() || !grid[4].Empty()
+}
+
 // refreshPlayerCraftLocked updates the derived slot and returns the
 // preview to publish, including an empty result when no recipe matches.
 func (sess *Session) refreshPlayerCraftLocked() ItemStack {
@@ -658,7 +664,7 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 		return playerCraftTake{}, false
 	}
 	grid := sess.playerCraftGridLocked()
-	if grid[0].Empty() && grid[1].Empty() && grid[3].Empty() && grid[4].Empty() {
+	if !grid.hasPlayerInputs() {
 		return playerCraftTake{}, false
 	}
 	// ResultSlot.onTake applies map_post_processing on the stack

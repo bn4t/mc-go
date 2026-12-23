@@ -650,6 +650,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   armor and stacked pumpkins;
   ordinary armor and offhand clicks enforce placement, capacity and
   binding while reconciling slot and cursor predictions;
+  player number-key and offhand swaps handle armor displacement,
+  full inventory throws and 2×2 result previews;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34271,3 +34273,11 @@ Evidence came from official 26.2 clicks, inventory corrections and snapshots, pl
 - **Pinned** `TestPlayerGearPickupWireParity` compares correct and false predictions, right-click exchanges, splits, invalid buttons, stale snapshots and binding on both servers. `TestPlayerGearPickup` checks component retention through an armor split, Creative removal and offhand merge across the 15-bit revision boundary.
 
 Evidence came from official 26.2 click packets, slot and cursor corrections, snapshots and entity queries. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` on Temurin 25.0.5+8, Go 1.27.3. Custom equipment components and component hash prediction remain open.
+
+## Slice — Player number-key and offhand swaps (2026-12-23)
+
+- **Measured** A stack of pumpkins displaced an iron helmet into the first empty hotbar slot. With storage full, Survival spawned the helmet before the slot updates with the player's thrower UUID, pickup delay 40 and one drop credited. Creative left no item. Swapping identical ingredients sent a preview. The stock client predicted an empty result on the first of two log crafts, eliciting two successive four-plank previews.
+- **Implemented** Reconcile window-zero swaps, including predicted and unchanged slots, after the exchange. Share the locked pickup order for displaced gear. Honor armor filters and binding, retain the cursor, and consume a recipe only when a free destination accepts its output. Reuse the player grid input check across all three take paths.
+- **Pinned** `TestPlayerSwapWireParity`, `TestPlayerCraftSwapWireParity` and `TestPlayerSwapFullInventoryParity` check exact packets, stale recovery, crafting statistics, overflow and binding. `TestStockPlayerSwapWireParity` replays the ten stock client actions from state 4 through state 8. `TestPlayerSwapEquipment` checks damage retention, cursor preservation and revision wrap.
+
+Evidence came from official 26.2 packets, entity and scoreboard queries, the rendered inventory and branch checks in AbstractContainerMenu and Inventory with Temurin 25.0.5+8 javap. Server and client SHA-1 values were `823e2250d24b3ddac457a60c92a6a941943fcd6a` and `2dc72797acbc1b63fc16a11c4ac393605f453754`. Go 1.27.3. Custom equipment components and other menus remain separate checks.

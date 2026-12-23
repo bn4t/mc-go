@@ -143,6 +143,12 @@ func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
 // Existing stacks prefer selected hand, then offhand, then hotbar/main;
 // fresh stacks use only the 36 main inventory slots.
 func (sess *Session) mergePickupStack(it ItemStack) (ItemStack, []pickupSlotUpdate) {
+	sess.invMu.Lock()
+	defer sess.invMu.Unlock()
+	return sess.mergePickupStackLocked(it)
+}
+
+func (sess *Session) mergePickupStackLocked(it ItemStack) (ItemStack, []pickupSlotUpdate) {
 	if it.Empty() {
 		return ItemStack{}, nil
 	}
@@ -164,7 +170,6 @@ func (sess *Session) mergePickupStack(it ItemStack) (ItemStack, []pickupSlotUpda
 		free = append(free, i)
 	}
 	var updates []pickupSlotUpdate
-	sess.invMu.Lock()
 	for _, slot := range order {
 		if it.Empty() {
 			break
@@ -193,7 +198,6 @@ func (sess *Session) mergePickupStack(it ItemStack) (ItemStack, []pickupSlotUpda
 		it.Count -= n
 		updates = append(updates, pickupSlotUpdate{slot, sess.inv[slot]})
 	}
-	sess.invMu.Unlock()
 	if it.Count <= 0 {
 		it = ItemStack{}
 	}

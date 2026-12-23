@@ -95,7 +95,7 @@ func (s *Server) quickMovePlayerSlot(sess *Session, slot int, prediction *contai
 			break
 		}
 		grid := sess.playerCraftGridLocked()
-		if grid[0].Empty() && grid[1].Empty() && grid[3].Empty() && grid[4].Empty() {
+		if !grid.hasPlayerInputs() {
 			break
 		}
 		rest := sess.movePlayerStackLocked(out, slotOffhand-1, slotMainStart, &touched)

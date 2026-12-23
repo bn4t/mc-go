@@ -337,6 +337,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   in both saves as well as the stacks displayed on reconnect. Keep the
   original list order for player Inventory comparisons. Include occupied
   slots on both sides of the hotbar and main inventory boundary.
+  When recording player number-key swaps, include the offhand and
+  displaced equipment. Record repeated preview packets individually
+  and check both Inventory and equipment on a cold join.
 
 When replacing legacy command-context swaps with explicit source frames, audit
 every spatial consumer for position, dimension and rotation. Pin direct,

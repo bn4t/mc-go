@@ -121,6 +121,17 @@ order in `/data` and the native player file before and after a restart.
 Slots 7, 8 and 9 should contain nine planks, eight sticks and 64 planks
 in that order. Sorting by slot before comparison hides ordering bugs.
 
+For number-key swaps, seed the first three Survival hotbar slots with
+four carved pumpkins, an iron helmet and two oak logs. Hover over the
+helmet slot and press 1, 2, 1, F and 4 separately. The displaced helmet
+uses the fourth hotbar slot before going back on the head. Left-click
+the offhand and the first hotbar slot. Press 3 over the top left input,
+then F and 3 over the result. Expect two previews after F and a final
+empty preview after 3. Compare the ten clicks and revisions against
+`TestStockPlayerSwapWireParity`. Close and reopen the menu. Check the
+helmet, both four-plank stacks and the three plus one pumpkins in
+the live queries and native save. Recheck on a cold join.
+
 
 ## Scripted test build modes
 

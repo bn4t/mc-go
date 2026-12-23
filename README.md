@@ -939,6 +939,12 @@ slot accepts one matching item. Swapping with worn armor requires the
 whole cursor stack to fit. The offhand allows ordinary stacks, including
 splits and merges. Both use the same prediction checks as storage.
 
+In the player inventory, number keys and the offhand key swap stacks
+without moving the cursor. Swapping a stack of pumpkins onto the head
+equips one and returns the displaced helmet to storage. A full Survival
+inventory drops the helmet and credits the drop to the player. An empty
+hotbar slot or offhand can take one 2×2 crafting result per key press.
+
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the

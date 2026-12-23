@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, mode int32, r *protocol.PacketReader, stale bool) bool {
-	if slot < 0 || slot >= slotCount || (mode != 0 && mode != 1) {
+	if slot < 0 || slot >= slotCount || mode < 0 || mode > 2 {
 		return false
 	}
 	prediction, ok := sess.readClickPrediction(r, true)
@@ -16,9 +16,13 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	}
 	var touched []int
 	var previews []ItemStack
-	if button > 1 || !gestureSlotMayPickup(sess, nil, int(slot)) {
+	if (mode != 2 && button > 1) || !gestureSlotMayPickup(sess, nil, int(slot)) {
 		// Rejected gestures can still carry predictions to correct.
 		s.syncPlayerPickup(sess, nil, &prediction, stale)
+		return true
+	}
+	if mode == 2 {
+		s.swapPlayerSlot(sess, int(slot), button, &prediction, stale)
 		return true
 	}
 	if mode == 1 {

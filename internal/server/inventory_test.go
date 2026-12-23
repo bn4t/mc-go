@@ -432,3 +432,30 @@ func TestPlayerGearPickup(t *testing.T) {
 		t.Fatal("Creative removal and offhand merge did not retain components")
 	}
 }
+
+func TestPlayerSwapEquipment(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "SwapGear", .5, 70, .5)
+	p.setMode(GameModeSurvival)
+	hat := ItemStack{ID: world.ItemIDs["iron_helmet"], Count: 1, Damage: 7}
+	pumpkin := ItemStack{ID: world.ItemIDs["carved_pumpkin"], Count: 4}
+	held := ItemStack{ID: world.ItemIDs["quartz"], Count: 5}
+	p.carried = held
+	p.inv[slotArmorStart] = hat
+	p.inv[slotHotbarStart] = pumpkin
+	p.invState.Store(32766)
+	swap := func(slot int16, key byte) { s.routeClickContainer(p, clickPacket(t, p, slot, key, 2)) }
+	swap(5, 0)
+	if p.inv[5] != pumpkin.withCount(1) || p.inv[36] != pumpkin.withCount(3) || p.inv[37] != hat || p.carried != held || p.invState.Load() != 1 {
+		t.Fatal("armor swap lost the displaced helmet, cursor or revision")
+	}
+	swap(5, 0)
+	if p.inv[5] != pumpkin.withCount(1) || p.inv[36] != pumpkin.withCount(3) || p.invState.Load() != 1 {
+		t.Fatal("repeating the swap changed the inventory")
+	}
+	swap(5, 40)
+	swap(37, 40)
+	if !p.inv[5].Empty() || p.inv[45] != hat || p.inv[37] != pumpkin.withCount(1) || p.carried != held || p.invState.Load() != 5 {
+		t.Fatal("offhand swaps lost the helmet's damage or changed the cursor")
+	}
+}
