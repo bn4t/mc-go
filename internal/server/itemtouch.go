@@ -93,13 +93,26 @@ func (s *Server) itemThrowerID(item *Entity) int32 {
 	return s.entityIDByUUID(item.ThrowerUUID)
 }
 
-// insertPickupStack models Inventory.add's ordering without changing the
+type pickupSlotUpdate struct {
+	slot  int16
+	stack ItemStack
+}
+
+func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
+	remainder, updates := sess.mergePickupStack(it)
+	for _, u := range updates {
+		_ = sess.server.sendContainerSlot(sess, u.slot, u.stack)
+	}
+	return remainder, len(updates) > 0
+}
+
+// mergePickupStack models Inventory.add's ordering without changing the
 // independent insertion policies used by recipes and container callbacks.
 // Existing stacks prefer selected hand, then offhand, then hotbar/main;
 // fresh stacks use only the 36 main inventory slots.
-func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
+func (sess *Session) mergePickupStack(it ItemStack) (ItemStack, []pickupSlotUpdate) {
 	if it.Empty() {
-		return ItemStack{}, false
+		return ItemStack{}, nil
 	}
 	selected := int16(slotHotbarStart) + int16(sess.held.Load())
 	order := []int16{selected, slotOffhand}
@@ -118,11 +131,7 @@ func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
 	for i := int16(slotMainStart); i < slotHotbarStart; i++ {
 		free = append(free, i)
 	}
-	type update struct {
-		slot  int16
-		stack ItemStack
-	}
-	var updates []update
+	var updates []pickupSlotUpdate
 	sess.invMu.Lock()
 	for _, slot := range order {
 		if it.Empty() {
@@ -138,7 +147,7 @@ func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
 		}
 		sess.inv[slot].Count += n
 		it.Count -= n
-		updates = append(updates, update{slot, sess.inv[slot]})
+		updates = append(updates, pickupSlotUpdate{slot, sess.inv[slot]})
 	}
 	for _, slot := range free {
 		if it.Empty() {
@@ -150,16 +159,13 @@ func (sess *Session) insertPickupStack(it ItemStack) (ItemStack, bool) {
 		n := min(it.Count, maxStackOfID(it.ID))
 		sess.inv[slot] = it.withCount(n)
 		it.Count -= n
-		updates = append(updates, update{slot, sess.inv[slot]})
+		updates = append(updates, pickupSlotUpdate{slot, sess.inv[slot]})
 	}
 	sess.invMu.Unlock()
-	for _, u := range updates {
-		_ = sess.server.sendContainerSlot(sess, u.slot, u.stack)
-	}
 	if it.Count <= 0 {
 		it = ItemStack{}
 	}
-	return it, len(updates) > 0
+	return it, updates
 }
 
 // applyItemTouchSave reads ItemEntity's target and thrower UUIDs and

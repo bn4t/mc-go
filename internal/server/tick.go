@@ -757,6 +757,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			s.fireLocation(sess)
 		}
 		s.flushMenuCommandUpdates(sess)
+		s.flushGiveSlots(sess)
 		s.flushPendingBookSlots(sess)
 		s.validateVehicleCargo(sess)
 		s.validateChestMenu(sess)

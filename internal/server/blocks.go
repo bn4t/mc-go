@@ -474,8 +474,12 @@ func (s *Server) runGive(player string, args []string) reply {
 		if k > max {
 			k = max
 		}
-		chunk := st
-		chunk.Count = k
+		chunk := st.withCount(k)
+		remaining -= k
+		if sess.ver.Protocol == ProtocolVersion {
+			s.giveStack(sess, chunk)
+			continue
+		}
 		remainder, _ := sess.addStackToSlots(chunk, false)
 		if !remainder.Empty() {
 			// Vanilla GiveCommand.giveItem: the leftover drops at the
@@ -490,9 +494,10 @@ func (s *Server) runGive(player string, args []string) reply {
 			// makeFakeItem = never pick up, despawn next tick.
 			e.FakeItem = true
 		}
-		remaining -= k
 	}
-	_ = s.sendContainerContent(sess)
+	if sess.ver.Protocol != ProtocolVersion {
+		_ = s.sendContainerContent(sess)
+	}
 	return reply{styled: true, opsEcho: true, comp: translatable("commands.give.success.single",
 		nestedCompound{key: "", value: st.Count},
 		itemBrackets(st),

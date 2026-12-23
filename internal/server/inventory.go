@@ -1452,6 +1452,7 @@ func (s *Server) sendOpeningInventory(sess *Session) error {
 
 // sendContainerContent syncs the full player inventory window.
 func (s *Server) sendContainerContent(sess *Session) error {
+	sess.pendingGiveSlots.Store(0)
 	var b protocol.Buffer
 	b.VarInt(0) // window 0: player inventory
 	b.VarInt(sess.invState.Load())
@@ -2127,6 +2128,14 @@ func (s *Server) dropCarriedStack(sess *Session, button byte) {
 // newPlayerThrownItem creates a forward throw from the player's
 // pose, with the standard pickup delay and native thrower identity.
 func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
+	item := s.newPlayerToss(sess, it)
+	item.Thrower = sess.entityID.Load()
+	item.ThrowerUUID, item.HasThrowerUUID = sess.getUUID(), true
+	return item
+}
+
+// Command grants use the same trajectory without a voluntary thrower.
+func (s *Server) newPlayerToss(sess *Session, it ItemStack) *Entity {
 	x, y, z, yaw, pitch, _ := sess.Pos()
 	thrower := sess.entityID.Load()
 	pose := playerDesiredPose(sess)
@@ -2143,21 +2152,18 @@ func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
 	vz := float64(cy*cp*float32(0.3)) + math.Sin(jitterAngle)*jitter
 	vy := float64(-sp*float32(0.3) + float32(0.1) + (randomFloat()-randomFloat())*float32(0.1))
 	return &Entity{
-		Type:           mustEntityType("item"),
-		Dim:            sess.dimName(),
-		X:              x,
-		Y:              y + playerPoseEyeHeight(pose) - float64(float32(0.3)),
-		Z:              z,
-		MotionX:        vx,
-		MotionY:        vy,
-		MotionZ:        vz,
-		VX:             int16(vx * 8000),
-		VY:             int16(vy * 8000),
-		VZ:             int16(vz * 8000),
-		Item:           it,
-		PickupDelay:    40,
-		Thrower:        thrower,
-		ThrowerUUID:    sess.getUUID(),
-		HasThrowerUUID: true,
+		Type:        mustEntityType("item"),
+		Dim:         sess.dimName(),
+		X:           x,
+		Y:           y + playerPoseEyeHeight(pose) - float64(float32(0.3)),
+		Z:           z,
+		MotionX:     vx,
+		MotionY:     vy,
+		MotionZ:     vz,
+		VX:          int16(vx * 8000),
+		VY:          int16(vy * 8000),
+		VZ:          int16(vz * 8000),
+		Item:        it,
+		PickupDelay: 40,
 	}
 }

@@ -628,7 +628,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Later same-dimension End return pins positive cooldown during held
       contact, expiry off the portal and transfer on renewed contact.
 - [~] Full inventory + container protocol (pick-block hotbar selection and
-  creative insertion; double chests share synchronized 54-slot views and
+  creative insertion; 26.2 `/give` updates the active player or chest menu
+  per stack and defers partial Survival inserts to the player pass;
+  double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
   collection for player/storage/crafting menus, offhand swaps for player/chest/
@@ -34153,3 +34155,11 @@ Official 26.2 evidence came from the console replay's native files, the client l
 - **Pinned** The fixed run had 12 distinct UUID fields at flush and 17 distinct fields at shutdown, with no new version 3 values. The two saved player and block readbacks matched the official Nether fixture on the earlier selected fields. The population changed between samples. `TestNativeEntityUUIDSurvivesRuntimeIDReuse` forces the numeric reuse independently of spawn variability.
 
 The official client was 26.2 SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` on Temurin 25.0.5+8. Go 1.27.3 executable SHA-256 values were `c17b3bc2b4dcf3c22fcf9d87948bd6c8c0d022d1cdfebf48ed4c56eeafaafe61` and `86a96fb4d7a46dc3e0615a6b254e4b32d56958e638ec909980c32c7951687127`. The separate hash-pinned historical creeper region for `TestNativeLoadedEntityTagPersistenceProof` was unavailable. The optional protocol 775 movement oracle also lacked its jar. Neither skip counts as parity evidence.
+
+## Slice — Grant slot order and pickup sound (2026-12-23)
+
+- **Measured** With the 26.2 chest open, granting 63 stone followed by 67 produced three item spawns at the player's eye height minus the float offset 0.3. Each preceded a Players pickup sound and changed chest slots. The five updates used states 2–6 and slots 54, 54, 55, 55, 56. After close, a new grant used player slot 38 at state 2. Survival overflow was silent. With only one item of space, feedback preceded the final slot update. A full Creative inventory still produced the toss and pickup sound. The earlier Go stream used the player window throughout, reused its state, omitted the sound and appended full snapshots.
+- **Implemented** Protocol 776 grants share pickup insertion priority and the pose-based forward toss. Each fully accepted portion broadcasts a pickup sound followed by changed slots in menu order. Only visible slots advance that menu's state. Real remainders target the recipient and defer changed slots until the player pass or an earlier successful grant. A full player snapshot retires pending changes.
+- **Pinned** `TestGiveSlotWireParity` follows the chest and player counters, offhand merge, 33 more stacks, partial and full overflow and a Creative control on a single connection per endpoint. It checks spawn position and sound fields, pitch range and packet order, rejecting extra inventory snapshots and cursor writes. `TestGiveSlotOrderAndStateWrap` checks selected-hand priority, offhand priority, menu order and the 15-bit state wrap. Other menu types, exact random draws and concurrent advancement rewards remain outside this comparison.
+
+Evidence came from official 26.2 packets and factual inspection of GiveCommand and Player with Temurin 25.0.5+8 javap. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.

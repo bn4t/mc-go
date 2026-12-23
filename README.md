@@ -891,7 +891,10 @@ admitted Java players. Players who disable server listings appear
 anonymously when selected.
 
 Commands such as `/give` and `/tp` resolve live player targets after Play
-admission.
+admission. On 26.2 each fully granted stack produces a visual toss and
+pickup sound, followed by changed slots in the active menu. In Survival,
+excess items drop for the recipient. If part of that stack fit, its slot
+updates follow the command feedback on the next player tick.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
