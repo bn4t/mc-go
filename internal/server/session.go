@@ -96,8 +96,8 @@ type Session struct {
 	// An entity ID of zero disables relative player movement.
 	trackedBodyEntityID int32
 	trackedBodyPosition [3]float64
-	// A late same-dimension death return pairs existing entities on the
-	// first accepted movement rather than as its chunks are sent.
+	// Fresh joins and late death returns can receive columns before
+	// movement or a section change makes stationary entities visible.
 	deferChunkPairing bool
 	// wpConns is the session's waypoint connection table — one conn per
 	// tracked locator-bar transmitter entity id, ticked by

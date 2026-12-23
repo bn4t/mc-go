@@ -187,6 +187,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestUnexpectedPlayConfigurationAckParity` checks the two typed
       disconnects for unsolicited Play acknowledgments.
 - [~] Play join burst
+      `TestJoinTrackingWireParity` checks stationary fresh viewers, first
+      movement, same-section and cross-section teleports, new spawns and
+      the equipment carried in an existing player’s spawn bundle.
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
       boundary. Structure, jigsaw, test-block
@@ -33849,3 +33852,11 @@ The comparison isolates paddle input. Updates coincident with vehicle damage and
 - **Pinned** `TestBoatHurtPaddleWireParity` checks exact bytes, passenger changes, numbered queries, game time and consecutive play_time frames. `TestBoatHurtPairingAndRelease` and `TestBoatFrozenMountedHurt` cover repeated hits, late pairing and two riders on one boat. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The pairing check retains the join stream through a teleport across a section boundary. The servers differed in when a stationary viewer first saw nearby entities. Pairing timing, other vehicle families and full boat physics remain open.
+
+## Slice — stationary viewers and first movement on a fresh join (2026-12-23)
+
+- **Measured** On Java 26.2 a fresh viewer received the target column and consecutive play_time updates without the existing boat or player. Client tick end and a same-section teleport left them unseen. Status, rotation, position with rotation, or a teleport across the section boundary produced both spawns once. A new boat appeared immediately. The existing player’s spawn bundle omitted empty equipment and carried only the two occupied hands when equipped. The previous wolf test also missed its spawn on vanilla without movement.
+- **Implemented** Defer existing entity pairing for fresh 776 joins. Keep new spawns eligible and recheck a deferred viewer’s section during frozen player frames. Include occupied player slots in the 776 pairing bundle and preserve the equipment delta baseline. Have the wolf and scripted combat viewers respond to chunk delivery while retaining early packets.
+- **Pinned** `TestJoinTrackingWireParity` uses six viewers, numbered owner queries, exact player equipment bytes, game time and consecutive player frames. `TestJoinSeesExistingEntities` checks the wolf spawn and metadata. `TestDeferredViewerSectionTracking` checks duplicate suppression and `TestPlayerPairingEquipment` checks mixed 775 and 776 viewers. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Fresh joins were measured in a flat world. Saved positions, reconfiguration, unloaded destination columns and all possible reasons for a target to enter tracking range need separate timing coverage.

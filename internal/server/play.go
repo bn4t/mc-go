@@ -261,6 +261,13 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal); err != nil {
 		return false
 	}
+	// For a fresh 776 viewer the opening columns alone do not pair
+	// existing entities. Movement or a section change reevaluates them.
+	// A new entity can still pair immediately in a delivered column.
+	if sess.ver.Protocol == ProtocolVersion && reentry == nil && !restoredPosition {
+		sess.deferChunkPairing = true
+		sess.lastTrackSect = sectOf(x, y, z)
+	}
 	// Spawn columns around the player so a real client has ground
 	// underneath it; further columns stream in as it moves.
 	if err := s.sendJoinWindow(sess, scx, scz); err != nil {
@@ -278,14 +285,15 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	} else if err := s.sendUpdateAttributes(sess); err != nil {
 		return false
 	}
-	// Remote-player visibility: everyone already online spawns for the
-	// joiner right after their tab-list rows arrive, along with their
-	// equipment.
-	if err := s.sendEntitySpawnsTo(sess); err != nil {
-		return false
-	}
-	if err := s.sendEquipmentTo(sess); err != nil {
-		return false
+	if !sess.deferChunkPairing {
+		if err := s.sendEntitySpawnsTo(sess); err != nil {
+			return false
+		}
+		if sess.ver.Protocol != ProtocolVersion {
+			if err := s.sendEquipmentTo(sess); err != nil {
+				return false
+			}
+		}
 	}
 	// Preserve the older incarnation until every required initial packet
 	// has successfully entered this connection's bounded FIFO.
@@ -316,7 +324,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	}
 	// The burst is complete: leave fan-out may now reference us.
 	sess.spawned.Store(true)
-	s.broadcastEquipment(sess)
+	s.publishPlayerEquipment(sess, true)
 	// Vanilla marks every stat dirty when the player is added; the
 	// first stats request then dumps the whole table.
 	sess.markAllStatsDirty()

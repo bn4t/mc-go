@@ -37,6 +37,15 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if !ok || e.presenceOnly {
 		return
 	}
+	// The world tracker normally notices a changed viewer section.
+	// A frozen player can cross one by teleport without sending a move.
+	if sess.deferChunkPairing && s.clock.isFrozen() {
+		x, y, z, _, _, _ := sess.Pos()
+		if section := sectOf(x, y, z); section != sess.lastTrackSect {
+			sess.lastTrackSect = section
+			s.retrackSession(sess)
+		}
+	}
 	if sess.riding.Load() != 0 {
 		sess.supportMotionPending = supportMotionNone
 		if !e.syncInit {

@@ -72,10 +72,29 @@ func equipMatch(a, b ItemStack) bool {
 	return a == b
 }
 
-// broadcastEquipment sends one player's full equipment set to every
-// other spawned session tracking them — vanilla's pairing burst — and
-// refreshes the delta baseline detectEquipmentUpdates diffs against.
+// Player pairing uses only occupied slots. Later changes can also
+// carry an empty slot to clear previously visible equipment.
+func playerPairingEquipment(sess *Session) []byte {
+	slots := playerEquipment(sess)
+	occupied := slots[:0]
+	for _, item := range slots {
+		if !item.stack.Empty() {
+			occupied = append(occupied, item)
+		}
+	}
+	if len(occupied) == 0 {
+		return nil
+	}
+	return encodeEquipment(sess.entityID.Load(), occupied)
+}
+
 func (s *Server) broadcastEquipment(sess *Session) {
+	s.publishPlayerEquipment(sess, false)
+}
+
+// Admission seeds the same delta baseline as a full refresh. A 776
+// viewer already received the initial equipment in the spawn bundle.
+func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 	s.criteriaFeed(sess, "armor")
 	eid := sess.entityID.Load()
 	if eid == 0 {
@@ -87,14 +106,20 @@ func (s *Server) broadcastEquipment(sess *Session) {
 	}
 	sess.equipInit = true
 	dim := sess.dimName()
-	body := encodeEquipment(eid, cur)
+	var body []byte
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other == sess || other.state.Load() != StatePlay || !other.spawned.Load() {
 			return true
 		}
+		if admission && other.ver.Protocol == ProtocolVersion {
+			return true
+		}
 		if other.dimName() != dim || !other.tracksEntity(eid) {
 			return true
+		}
+		if body == nil {
+			body = encodeEquipment(eid, cur)
 		}
 		_ = other.write(other.ids().PlaySetEquipment, body)
 		return true

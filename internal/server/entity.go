@@ -2334,6 +2334,14 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 				first = err
 			}
 		}
+	}
+	if e.javaPlayer != nil && sess.ver.Protocol == ProtocolVersion {
+		if gear := playerPairingEquipment(e.javaPlayer); gear != nil {
+			if err := sess.write(sess.ids().PlaySetEquipment, gear); err != nil && first == nil {
+				first = err
+			}
+		}
+	} else if e.Living {
 		// sendPairingData's non-empty equipment list rides the bundle
 		// between attributes and passengers — the EquipDirty resend
 		// that broadcasts fresh mob equipment after spawn is a

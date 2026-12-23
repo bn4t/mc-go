@@ -122,3 +122,95 @@ func TestPendingGroundedMovementSharesPairingBase(t *testing.T) {
 		}
 	}
 }
+
+func TestDeferredViewerSectionTracking(t *testing.T) {
+	s := simulationTestServer(t)
+	s.SetFrozen(true)
+	viewer := entityViewer(t, s, 776, "Watching")
+	viewer.sent = map[[2]int]bool{{0, 0}: true}
+	viewer.deferChunkPairing = true
+	viewer.lastTrackSect = sectOf(.5, -60, .5)
+	anchor := s.entities.Spawn(&Entity{Type: mustEntityType("oak_boat"), Dim: dimOverworld, X: 2.5, Y: -60, Z: .5})
+	s.evalChunkPairs(viewer, [][2]int{{0, 0}})
+	s.entityTrackStep()
+	viewer.setPos(1.5, -60, .5, 0, 0, true)
+	s.playerHeadTrackingTick(viewer)
+	if viewer.tracksEntity(anchor.ID) {
+		t.Fatal("column or same-section teleport paired the boat")
+	}
+	fresh := s.entities.Spawn(&Entity{Type: anchor.Type, Dim: dimOverworld, X: 3.5, Y: -60, Z: .5})
+	s.broadcastEntitySpawn(nil, *fresh)
+	if !viewer.tracksEntity(fresh.ID) || viewer.tracksEntity(anchor.ID) {
+		t.Fatal("new spawn disturbed deferred pairing")
+	}
+	viewer.setPos(-1.5, -60, .5, 0, 0, true)
+	s.playerHeadTrackingTick(viewer)
+	if !viewer.tracksEntity(anchor.ID) {
+		t.Fatal("crossing the section missed the boat")
+	}
+	s.playerHeadTrackingTick(viewer)
+	s.retrackSession(viewer)
+	counts := map[int32]int{}
+	for _, p := range entityPackets(t, viewer) {
+		if p.id == viewer.ids().PlaySpawnEntity {
+			id, err := protocol.NewPacketReader(p.data).VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			counts[id]++
+		}
+	}
+	if counts[anchor.ID] != 1 || counts[fresh.ID] != 1 {
+		t.Fatalf("spawn counts %v", counts)
+	}
+}
+
+func TestPlayerPairingEquipment(t *testing.T) {
+	s := simulationTestServer(t)
+	owner := entityViewer(t, s, 776, "Equipped")
+	viewer := entityViewer(t, s, 776, "Current")
+	legacy := entityViewer(t, s, 775, "Legacy")
+	e, _ := s.entities.GetPtr(owner.entityID.Load())
+	e.javaPlayer = owner
+	e.Living = false
+	if playerPairingEquipment(owner) != nil {
+		t.Fatal("empty equipment produced a packet")
+	}
+	owner.setStack(invSlotForHotbar(0), ItemStack{ID: 1, Count: 3})
+	owner.setStack(slotArmorStart, ItemStack{ID: 2, Count: 1})
+	for _, v := range []*Session{viewer, legacy} {
+		v.setTracked(e.ID, true)
+		if err := s.sendEntityTo(v, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.publishPlayerEquipment(owner, true)
+	for _, v := range []*Session{viewer, legacy} {
+		bundled := false
+		count := 0
+		for _, p := range entityPackets(t, v) {
+			switch p.id {
+			case v.ids().PlayBundleDelimiter:
+				bundled = !bundled
+			case v.ids().PlaySetEquipment:
+				count++
+				if bundled != (v == viewer) {
+					t.Fatalf("protocol %d bundled=%t", v.ver.Protocol, bundled)
+				}
+				if v == viewer {
+					want := protocol.AppendVarInt(nil, e.ID)
+					want = append(want, 128, 3, 1, 0, 0, 5, 1, 2, 0, 0)
+					if !bytes.Equal(p.data, want) {
+						t.Fatalf("equipment %x want %x", p.data, want)
+					}
+				}
+			}
+		}
+		if bundled || count != 1 {
+			t.Fatalf("protocol %d open=%t count=%d", v.ver.Protocol, bundled, count)
+		}
+	}
+	if !owner.equipInit || owner.lastEquip[equipHelmet].ID != 2 {
+		t.Fatal("missing equipment baseline")
+	}
+}

@@ -9,11 +9,13 @@ package blackbox
 // in vanilla's tick, there is no dismount packet in 26.2.
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -169,81 +171,72 @@ func TestSetPassengersParity(t *testing.T) {
 	}
 }
 
-// TestJoinSeesExistingEntities summons a wolf while only one player is
-// online, then joins a second player and checks the newcomer receives
-// the wolf's add_entity — vanilla's entity tracker pairs every tracked
-// entity to a joining player, not just other players.
+// Retain the wolf's spawn and metadata through admission and the
+// viewer's first status packet after the target column arrives.
 func TestJoinSeesExistingEntities(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil, map[string]string{
 		"ops.json": opsJSONFor("First", "Second"),
 	}, nil)
 	defer targets.cleanup()
-
-	run := func(addr string) (bool, bool) {
-		ac, apr, apw := joinPlayBlackbox(t, addr, "First")
-		defer ac.Close()
-		_ = ac.SetDeadline(time.Time{})
-		sendCommand(t, apw, "summon minecraft:wolf 8.5 -60 8.5 {NoAI:1b}")
-		sendCommand(t, apw, "tp @s 8.5 -60 4.5 180 0")
-		advCollect(t, ac, apr, apw, 900*time.Millisecond, &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}})
-
-		bc, bpr, bpw := joinPlayBlackbox(t, addr, "Second")
-		defer bc.Close()
-		_ = bc.SetDeadline(time.Time{})
-		sendCommand(t, bpw, "tp @s 8.5 -60 4.5 180 0")
-
-		seen, meta := false, false
-		var wolfID int32
-		end := time.Now().Add(12 * time.Second)
-		for time.Now().Before(end) {
-			_ = bc.SetReadDeadline(time.Now().Add(time.Until(end)))
-			p, err := bpr.ReadPacket()
-			if err != nil {
-				break
-			}
-			switch p.ID {
-			case server.IDPlayKeepAliveCB:
-				var kb protocol.Buffer
-				kb.Raw(p.Data)
-				_ = bpw.WritePacket(server.IDPlayKeepAliveSB, kb.Bytes())
-			case server.IDPlaySyncPos:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					var tb protocol.Buffer
-					tb.VarInt(id)
-					_ = bpw.WritePacket(server.IDPlayTeleportConfirmSB, tb.Bytes())
-				}
-			case server.IDPlaySpawnEntity:
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+			defer cancel()
+			first := compactSaveOpen(t, ctx, host.addr, 776, "First")
+			capturePlayCommand(t, first, "setworldspawn 8 -60 4")
+			capturePlayCommand(t, first, "gamerule minecraft:respawn_radius 0")
+			capturePlayCommand(t, first, "summon minecraft:wolf 8.5 -60 8.5 {NoAI:1b}")
+			second := compactSaveOpen(t, ctx, host.addr, 776, "Second")
+			var column, ready, metadata bool
+			var wolf int32
+			observe := func(p conformance.Packet) bool {
 				r := protocol.NewPacketReader(p.Data)
-				id, e1 := r.VarInt()
-				if e1 != nil {
-					continue
+				switch p.ID {
+				case server.IDPlayChunkData:
+					x, a := r.Int()
+					z, b := r.Int()
+					if a != nil || b != nil {
+						t.Fatal("bad chunk")
+					}
+					column = column || x == 0 && z == 0
+				case server.IDPlayChunkBatchDone:
+					if column && !ready {
+						ready = true
+						if err := second.SendPacket(server.IDPlayMoveStatusSB, []byte{1}); err != nil {
+							t.Fatal(err)
+						}
+					}
+				case server.IDPlaySpawnEntity:
+					id, a := r.VarInt()
+					_, b := r.UUID()
+					kind, c := r.VarInt()
+					if a != nil || b != nil || c != nil {
+						t.Fatal("bad spawn")
+					}
+					if kind == mustEType(t, "wolf") {
+						wolf = id
+					}
+				case server.IDPlayEntityMetadata:
+					id, err := r.VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if id == wolf && wolf != 0 {
+						metadata = true
+					}
 				}
-				if _, e2 := r.Read(16); e2 != nil {
-					continue
-				}
-				typ, e3 := r.VarInt()
-				if e3 == nil && typ == 149 { // wolf
-					seen = true
-					wolfID = id
-				}
-			case server.IDPlayEntityMetadata:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil && id == wolfID && wolfID != 0 {
-					meta = true
+				return ready && metadata
+			}
+			for _, p := range second.InitialPackets() {
+				if observe(p) {
+					return
 				}
 			}
-			if seen && meta {
-				break
+			wait, stop := context.WithTimeout(ctx, 12*time.Second)
+			defer stop()
+			if _, err := second.WaitPacket(wait, observe); err != nil {
+				t.Fatalf("wolf %d metadata %t resident %t: %v", wolf, metadata, ready, err)
 			}
-		}
-		return seen, meta
-	}
-
-	seen, meta := run(targets.vanilla)
-	if !seen || !meta {
-		t.Fatalf("vanilla: joining player wolf spawn=%v meta=%v", seen, meta)
-	}
-	seen, meta = run(targets.mcgo)
-	if !seen || !meta {
-		t.Fatalf("mc-go: joining player wolf spawn=%v meta=%v", seen, meta)
+		})
 	}
 }

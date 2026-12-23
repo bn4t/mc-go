@@ -433,6 +433,14 @@ selectors, deduplication and measured data replacement/removal. Summoned
 arrows, spectral arrows and tridents retain distinct scoreboard tags for
 selectors, entity queries and removal with `/tag`. Vehicle gravity/travel
 and generic entity movement remain partial.
+
+A fresh 26.2 viewer starts tracking existing nearby entities on an accepted
+movement packet, including a ground status or rotation alone. Teleporting
+across a section boundary also starts tracking. Newly summoned entities
+can appear immediately in a delivered chunk. Player spawn bundles carry
+only occupied equipment slots. Returning players and reconfiguration
+still need separate timing checks.
+
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.
