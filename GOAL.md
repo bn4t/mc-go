@@ -656,6 +656,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and player drag phases reconcile predictions after each grid preview;
   player slot throws respect the cursor and armor rules and repeat
   2×2 results until the output changes, with separate drop and craft counts;
+  player double-clicks order ingredient previews and corrections,
+  and Creative clones leave the source recipe intact;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34309,3 +34311,11 @@ Sources were stock client gestures and official server packet measurements with 
 - **Pinned** `TestPlayerThrowWireParity` and `TestPlayerCraftThrowWireParity` compare packet bodies, item positions and motion, entity data, stats, binding, stale recovery and the changed recipe. `TestPlayerThrowCraftStateWrap` checks the counter split and 15-bit menu revisions.
 
 Sources were official 26.2 wire, entity queries, scoreboard values and branch checks in AbstractContainerMenu and Player with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Special recipe remainders and other menus need separate comparisons.
+
+## Slice — Player collection and Creative cloning (2026-12-23)
+
+- **Measured** Double-clicking with six planks collected three and four from the grid, 50 from a hotbar slot and one from the offhand. An earlier full stack stayed intact. The preview changed to a button twice and then cleared twice. Taking two of three logs produced just one preview. A Creative clone of a four-plank result filled the cursor with 64 without consuming a log.
+- **Implemented** Compare cursor and slot predictions for double-clicks and clones in the 776 player menu. Publish each ingredient preview in collection order, then send slot corrections in menu order or one stale snapshot. Clone a preview without triggering a take.
+- **Pinned** `TestPlayerCollectWireParity` checks both scan directions, the offhand, armor, partial and complete ingredient removal, result exclusion and stale recovery. `TestPlayerCloneWireParity` checks Survival, Creative, three buttons, an occupied cursor and the unchanged recipe. `TestPlayerCollectAndCloneStateWrap` checks clone silence for state-bearing packets and wrap on collection.
+
+Sources were official 26.2 inventory and cursor packets, complete menu snapshots and crafting scoreboard queries with Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Component hashes and other menu types remain separate comparisons.

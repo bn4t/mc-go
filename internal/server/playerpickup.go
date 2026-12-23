@@ -7,11 +7,21 @@ import (
 )
 
 func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, mode int32, r *protocol.PacketReader, stale bool) bool {
-	if slot < 0 || slot >= slotCount || mode < 0 || mode == 3 || mode > 4 {
+	if slot < 0 || slot >= slotCount || mode < 0 || mode > 4 {
 		return false
 	}
 	prediction, ok := sess.readClickPrediction(r, true)
 	if !ok {
+		return true
+	}
+	if mode == 3 {
+		// A Creative clone copies the preview too, without taking it.
+		sess.invMu.Lock()
+		if clone, ok := creativeClone(sess, sess.carried, sess.inv[slot], button); ok {
+			sess.carried = clone
+		}
+		sess.invMu.Unlock()
+		s.syncPlayerPickup(sess, nil, &prediction, stale)
 		return true
 	}
 	var touched []int

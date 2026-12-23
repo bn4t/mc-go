@@ -1496,7 +1496,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 	if s.handleQuickCraftPacket(sess, p, false) {
 		return false
 	}
-	if s.handlePickupAllPacket(sess, p) {
+	if s.handlePickupAllPacket(sess, p, false) {
 		return false
 	}
 	if s.handleBundleClickPacket(sess, p, false) {

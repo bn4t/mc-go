@@ -349,6 +349,10 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 			s.handleQuickCraftPacket(sess, p, true)
 			return
 		}
+		if mode == 6 && slot >= 0 && slot < slotCount && !sess.quickCraft.active {
+			s.handlePickupAllPacket(sess, p, true)
+			return
+		}
 		if !sess.quickCraft.active && s.handlePlayerPickup776(sess, slot, button, mode, r, true) {
 			return
 		}

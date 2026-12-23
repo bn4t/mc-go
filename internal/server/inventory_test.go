@@ -510,3 +510,27 @@ func TestPlayerThrowCraftStateWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayerCollectAndCloneStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "CloneWrap", .5, 70, .5)
+	p.setMode(GameModeCreative)
+	logs := ItemStack{ID: world.ItemIDs["oak_log"], Count: 3}
+	planks := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 4}
+	p.inv[1], p.inv[0] = logs, planks
+	p.invState.Store(32767)
+	s.routeClickContainer(p, clickPacket(t, p, 0, 2, 3))
+	if p.carried != planks.withCount(64) || p.inv[1] != logs || p.inv[0] != planks || p.invState.Load() != 32767 || len(p.sendCh) != 1 {
+		t.Fatal("clone must copy the preview to the cursor without advancing the menu")
+	}
+	p.carried = logs.withCount(62)
+	s.routeClickContainer(p, clickPacket(t, p, 36, 0, 6))
+	if p.inv[1] != logs.withCount(1) || p.inv[0] != planks || p.carried != logs.withCount(64) || p.invState.Load() != 1 {
+		t.Fatal("partial collection must publish one preview and one correction across wrap")
+	}
+	p.carried = logs
+	s.routeClickContainer(p, clickPacket(t, p, 36, 1, 6))
+	if !p.inv[0].Empty() || !p.inv[1].Empty() || p.carried != logs.withCount(4) || p.invState.Load() != 4 {
+		t.Fatal("collecting the last ingredient must publish two previews and one correction")
+	}
+}

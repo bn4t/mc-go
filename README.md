@@ -956,6 +956,12 @@ the whole output of one craft and increments the crafting statistic
 by one. Ctrl+Q repeats the recipe while the output item stays the same.
 Each craft produces a separate dropped stack.
 
+Double-clicking an empty player inventory slot with items on the cursor
+collects matching stacks, visiting partial stacks first. Ingredients can
+join the stack. The recipe output stays in the grid. In Creative mode,
+middle-clicking an item with an empty cursor copies a full stack. Copying
+a 2×2 result leaves the ingredients and crafting statistic unchanged.
+
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the
