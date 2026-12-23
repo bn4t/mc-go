@@ -176,8 +176,10 @@ slime bounce support when collision leaves a small gap above the surface.
 For the tested dry, targetless slime and magma cube hops, movement input now
 alternates between goal-selector frames and coasting frames while the body is
 airborne. Fluid transitions and exact randomized jump delays remain unverified.
-Invalid hand values in protocol 776 item-use packets disconnect without item
-actions; broader malformed-packet coverage remains partial.
+Invalid hand values in protocol 776 item-use packets disconnect without
+item actions. During terrain loading, a malformed block-use packet still
+disconnects the player. An early valid block use is discarded without
+an acknowledgment.
 Player movement, item use, digging, dropping items and swapping hands wait
 for an empty Player Loaded report or the terrain grace period. The grace
 counts admitted player frames during world freeze. Spectators cannot drop

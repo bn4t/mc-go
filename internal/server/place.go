@@ -253,10 +253,9 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	if s.rejectInvalidItemHand(sess, hand, "use_item_on") {
 		return
 	}
-	// A valid use in the first moments of a session, before the client has
-	// reported its terrain loaded, is dropped whole: no placement, no
-	// editor, no acknowledgement.
-	if !sess.clientTerrainReady() {
+	// Protocol 776 validates the full packet before interactionsOpen
+	// suppresses a valid action during terrain loading.
+	if !native && !sess.clientTerrainReady() {
 		return
 	}
 

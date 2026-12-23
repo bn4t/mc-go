@@ -653,6 +653,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   at confirmed near and far positions around Player Loaded.
   `TestSpectatorCameraTargetWireParity` compares entity eligibility,
   static and moving border edges and explicit command selection.
+  `TestBlockUseLoadingWireParity` checks block-use decoding and exact
+  disconnect reasons before Player Loaded, plus a valid acknowledgment
+  after loading.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33599,3 +33602,11 @@ Successful note tuning still has a different order for the ordinary change broad
 - **Pinned** `TestWorldBorderBlockActionParity` compares exact ordered Block Update bodies through a post-acknowledgment state query, including both accepted tunes, Creative breaks, denied actions and silent finishes. The wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The exact actor sequence covers isolated top-face clicks with air above. Same-tick batches and concurrent users still need separate comparisons.
+
+## Slice — validate block-use packets during terrain loading (2026-12-23)
+
+- **Measured** With the initial teleport confirmed and Player Loaded withheld, Java 26.2 sent a typed disconnect and closed the connection for an incomplete position, face 6, incomplete hit vector, truncated sequence or two extra bytes. The unchanged Go server left all five connections open. Both servers ignored a valid early sequence 700 and acknowledged sequence 201 after Player Loaded.
+- **Implemented** Decode the complete protocol 776 Use Item On body before checking readiness. Keep the existing protocol 775 gate. Valid early packets cause no block action or acknowledgment.
+- **Pinned** `TestBlockUseLoadingWireParity` verifies admission, the full NBT error component, no prediction acknowledgment and actual peer closure for each malformed request. A lower valid sequence after loading detects a premature acknowledgment even if two predictions share a tick. The reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The comparison covers the initial join. It does not measure malformed block use during a dimension transfer or respawn.
