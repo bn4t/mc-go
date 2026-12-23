@@ -101,9 +101,8 @@ func hardnessOf(b world.Block) blockHardness {
 	return blockHardness{hardness: 1.0, drop: drop}
 }
 
-// miningAttribute includes the held tool's Efficiency bonus in the
-// additive pass, before either kind of multiplicative modifier.
-func miningAttribute(player *Entity, name string, bonus float64) float32 {
+// Enchanted equipment and command modifiers share the live attribute.
+func miningAttribute(player *Entity, name string) float32 {
 	base := playerAttrBases[name]
 	var mods map[string]attrMod
 	if player != nil {
@@ -112,21 +111,39 @@ func miningAttribute(player *Entity, name string, bonus float64) float32 {
 		}
 		mods = player.AttrMods[name]
 	}
-	return float32(sanitizeAttributeValue(name, attrValue(base+bonus, mods)))
+	return float32(sanitizeAttributeValue(name, attrValue(base, mods)))
+}
+
+// Shallow water can overlap the player without reaching eye height.
+// The water surface is a float within the cell before adding world Y.
+func miningEyesInWater(sess *Session, player *Entity) bool {
+	pose := int32(0)
+	if player != nil {
+		pose = player.Pose
+	}
+	x, y, z, _, _, _ := sess.Pos()
+	eye := y + sess.eyeHeightAtPose(pose)
+	pos := world.Pos{X: floor(x), Y: floor(eye), Z: floor(z)}
+	w := sess.world()
+	kind, level, ok := fluidOf(w.GetBlock(pos))
+	if !ok || kind != fluidWater {
+		return false
+	}
+	height := float32(fluidTopHeight(w, pos.X, pos.Y, pos.Z, kind, level))
+	return eye <= float64(pos.Y)+float64(height)
 }
 
 func (s *Server) miningSpeed(sess *Session, tool ItemStack, base float32) float32 {
-	var bonus float64
-	if eff := tool.enchLevel("minecraft:efficiency"); base > 1 && eff > 0 {
-		bonus = float64(eff*eff + 1)
-	}
 	if sess.ver.Protocol != ProtocolVersion {
-		return base + float32(bonus)
+		if eff := tool.enchLevel("efficiency"); base > 1 && eff > 0 {
+			base += float32(eff*eff + 1)
+		}
+		return base
 	}
 
 	player, _ := s.entities.GetPtr(sess.entityID.Load())
 	if base > 1 {
-		base += miningAttribute(player, "mining_efficiency", bonus)
+		base += miningAttribute(player, "mining_efficiency")
 	}
 	now := sess.effectNow()
 	haste, hasHaste := sessEffect(sess, effectHaste, now)
@@ -147,7 +164,11 @@ func (s *Server) miningSpeed(sess *Session, tool ItemStack, base float32) float3
 			base *= 0.00081
 		}
 	}
-	return base * miningAttribute(player, "block_break_speed", 0)
+	base *= miningAttribute(player, "block_break_speed")
+	if miningEyesInWater(sess, player) {
+		base *= miningAttribute(player, "submerged_mining_speed")
+	}
+	return base
 }
 
 func (s *Server) digSpeedAndDivisor(bname string, sess *Session) (float32, float32) {

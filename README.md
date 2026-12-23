@@ -733,7 +733,10 @@ a block after digging starts still allows an in-range finish.
 Mining speed accounts for the block break speed attribute, Haste,
 Conduit Power and Mining Fatigue. A tool that speeds up mining also
 benefits from the mining efficiency attribute and Efficiency enchantment.
-Underwater speed still needs verification.
+Water that reaches the player's eyes applies the submerged mining speed
+attribute. By default this reduces speed to one fifth. A helmet with
+Aqua Affinity restores normal speed. Equipping and replacing the helmet
+or an Efficiency tool also updates the corresponding player attribute.
 
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,

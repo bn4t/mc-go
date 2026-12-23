@@ -15,6 +15,15 @@ func (s *Server) updatePlayerEquipmentAttributes(sess *Session) {
 	previous := player.playerAttributeStack
 	player.playerAttributeStack = held
 	player.playerEquipmentAttrsInit = true
+	if sess.ver.Protocol == ProtocolVersion {
+		const key = "minecraft:enchantment.efficiency/mainhand"
+		if level := held.enchLevel("efficiency"); level > 0 {
+			player.setEquipmentModifier("mining_efficiency", key, float64(level)*float64(level)+1)
+		} else if previous.enchLevel("efficiency") > 0 {
+			delete(player.AttrMods["mining_efficiency"], key)
+			player.markAttrDirty("mining_efficiency")
+		}
+	}
 	for _, spec := range []struct {
 		attr, key string
 		values    map[string]float64
@@ -78,12 +87,16 @@ func (s *Server) flushPlayerAttributes(sess *Session) {
 // Equipment modifiers are transient. Rebuild them from the worn or held
 // stack after loading instead of writing them to the player's save.
 func (player *Entity) setEquipmentModifier(name, key string, value float64) {
+	player.setEquipmentAttribute(name, key, attrMod{value: value})
+}
+
+func (player *Entity) setEquipmentAttribute(name, key string, mod attrMod) {
 	if player.AttrMods == nil {
 		player.AttrMods = map[string]map[string]attrMod{}
 	}
 	if player.AttrMods[name] == nil {
 		player.AttrMods[name] = map[string]attrMod{}
 	}
-	player.AttrMods[name][key] = attrMod{value: value}
+	player.AttrMods[name][key] = mod
 	player.markAttrDirty(name)
 }

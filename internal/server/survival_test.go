@@ -41,6 +41,69 @@ func TestMiningZeroSpeedAndRecovery(t *testing.T) {
 	}
 }
 
+func TestMiningWaterSurface(t *testing.T) {
+	s := New("unused")
+	sess := survivalSession(t, s, "Miner")
+	sess.setPos(0.5, -1, 1.5, 0, 0, true)
+	pos := world.Pos{Z: 1}
+	player := &Entity{}
+	for _, tc := range []struct {
+		level int
+		wet   bool
+	}{{3, false}, {2, true}, {0, true}} {
+		s.world.SetBlock(pos, fluidState(fluidWater, tc.level))
+		if got := miningEyesInWater(sess, player); got != tc.wet {
+			t.Errorf("level %d wet=%v", tc.level, got)
+		}
+	}
+	s.world.SetBlock(pos, fluidState(fluidWater, 3))
+	player.Pose = 5
+	if !miningEyesInWater(sess, player) {
+		t.Fatal("crouching eyes should be below the same surface")
+	}
+}
+
+func TestMiningEquipmentModifiers(t *testing.T) {
+	s := New("unused")
+	sess := survivalSession(t, s, "Miner")
+	player := s.entities.Spawn(&Entity{Type: mustEntityType("player")})
+	sess.entityID.Store(player.ID)
+	for _, tc := range []struct {
+		slot                  int16
+		item, ench, attr, key string
+		update                func(*Session)
+		mod                   attrMod
+	}{
+		{slotArmorStart, "iron_helmet", "aqua_affinity:1", "submerged_mining_speed", "minecraft:enchantment.aqua_affinity/head", s.updatePlayerArmorAttributes, attrMod{value: 4, op: 2}},
+		{slotHotbarStart, "stone_shovel", "efficiency:2", "mining_efficiency", "minecraft:enchantment.efficiency/mainhand", s.updatePlayerEquipmentAttributes, attrMod{value: 5}},
+	} {
+		st := ItemStack{ID: world.ItemIDs[tc.item], Count: 1, Ench: tc.ench}
+		sess.setStack(tc.slot, st)
+		tc.update(sess)
+		if got := player.AttrMods[tc.attr][tc.key]; got != tc.mod {
+			t.Fatalf("%s modifier %+v", tc.item, got)
+		}
+		delete(player.AttrMods[tc.attr], tc.key)
+		tc.update(sess)
+		if _, ok := player.AttrMods[tc.attr][tc.key]; ok {
+			t.Fatalf("%s restored a removed modifier", tc.item)
+		}
+		sess.setStack(tc.slot, ItemStack{})
+		tc.update(sess)
+		sess.setStack(tc.slot, st)
+		tc.update(sess)
+		if got := player.AttrMods[tc.attr][tc.key]; got != tc.mod {
+			t.Fatalf("%s re-equip %+v", tc.item, got)
+		}
+		st.Ench = ""
+		sess.setStack(tc.slot, st)
+		tc.update(sess)
+		if _, ok := player.AttrMods[tc.attr][tc.key]; ok {
+			t.Fatalf("%s retained modifier after enchantment removal", tc.item)
+		}
+	}
+}
+
 func TestMiningEffectsAndAttributes(t *testing.T) {
 	s := New("unused")
 	sess := survivalSession(t, s, "Miner")
@@ -54,6 +117,7 @@ func TestMiningEffectsAndAttributes(t *testing.T) {
 	sess.entityID.Store(player.ID)
 	tool := ItemStack{ID: world.ItemIDs["stone_shovel"], Count: 1, Ench: "efficiency:2"}
 	sess.setStack(invSlotForHotbar(0), tool)
+	s.updatePlayerEquipmentAttributes(sess)
 	info := hardnessOf(world.Dirt)
 	check := func(want float32) {
 		t.Helper()

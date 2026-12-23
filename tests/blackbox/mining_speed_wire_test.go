@@ -22,6 +22,7 @@ func TestMiningSpeedWireParity(t *testing.T) {
 			m := openMiningProbe(t, host.addr, player, watcher)
 			d := m.movingBorderDriver
 			age := m.age()
+			m.initClock()
 			attr := func(name, value string) {
 				t.Helper()
 				movingBorderReply(t, d.command("attribute @s minecraft:"+name+" base set "+value), "commands.attribute.base_value.set.success")
@@ -34,35 +35,7 @@ func TestMiningSpeedWireParity(t *testing.T) {
 				t.Helper()
 				movingBorderReply(t, d.command("effect clear @s"), "commands.effect.clear.everything.success.single")
 			}
-			check := func(label string, stage int) {
-				t.Helper()
-				m.install(3)
-				m.action(0)
-				waitNoteUsePacket(t, m.ctx, m.view, label, func(p conformance.Packet) bool {
-					m.observe(p)
-					return len(m.stages) > 0 || len(m.changes) > 0
-				})
-				first := -1
-				if len(m.stages) > 0 {
-					first = int(m.stages[0])
-					m.action(1)
-				}
-				block := "dirt"
-				if first < 0 {
-					block = "air"
-				}
-				m.state(label, block)
-				if first != stage {
-					t.Errorf("%s first stage %d, want %d (-1 for instant)", label, first, stage)
-				}
-				if first < 0 {
-					if !slices.Equal(m.changes, []world.Block{world.Air}) || len(m.stages) != 0 {
-						t.Errorf("%s instant break %v %v", label, m.changes, m.stages)
-					}
-				} else if len(m.changes) != 0 || m.stages[len(m.stages)-1] != 0xff {
-					t.Errorf("%s cancel %v %v", label, m.changes, m.stages)
-				}
-			}
+			check := m.checkSpeed
 			check("bare hand", 0)
 			attr("block_break_speed", "0")
 			check("zero speed", 0)
@@ -110,6 +83,10 @@ func TestMiningSpeedWireParity(t *testing.T) {
 					}
 					return true
 				})
+				// The inventory receipt can precede the equipment pass.
+				// Check the new attribute as well as the held stack.
+				m.frames(2)
+				m.expectMiningAttribute("mining_efficiency", []string{"2", "7"}[i])
 				check(tool, []int{4, 7}[i])
 			}
 			// The efficiency modifier scales the attribute and enchantment
@@ -120,5 +97,48 @@ func TestMiningSpeedWireParity(t *testing.T) {
 			check("double speed", -1)
 			d.expectAge(age)
 		})
+	}
+}
+
+func (m *miningProbe) checkSpeed(label string, stage int) {
+	t := m.t
+	t.Helper()
+	m.install(3)
+	m.action(0)
+	waitNoteUsePacket(t, m.ctx, m.view, label, func(p conformance.Packet) bool {
+		m.observe(p)
+		return len(m.stages) > 0 || len(m.changes) > 0
+	})
+	first := -1
+	if len(m.stages) > 0 {
+		first = int(m.stages[0])
+		m.action(1)
+	}
+	block := "dirt"
+	if first < 0 {
+		block = "air"
+	}
+	m.state(label, block)
+	if first != stage {
+		t.Errorf("%s first stage %d, want %d (-1 for instant)", label, first, stage)
+	}
+	if first < 0 {
+		if !slices.Equal(m.changes, []world.Block{world.Air}) || len(m.stages) != 0 {
+			t.Errorf("%s instant break %v %v", label, m.changes, m.stages)
+		}
+	} else if len(m.changes) != 0 || m.stages[len(m.stages)-1] != 0xff {
+		t.Errorf("%s cancel %v %v", label, m.changes, m.stages)
+	}
+}
+
+func (m *miningProbe) expectMiningAttribute(name, want string) {
+	m.t.Helper()
+	args := movingBorderReply(m.t, m.command("attribute @s "+name+" get"), "commands.attribute.value.get.success")
+	if len(args) != 3 {
+		m.t.Fatalf("invalid %s response %v", name, args)
+	}
+	value, ok := args[2].(map[string]any)
+	if !ok || fmt.Sprint(value[""]) != want {
+		m.t.Fatalf("expected effective %s %s, got %v", name, want, args)
 	}
 }

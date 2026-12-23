@@ -627,6 +627,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   cancel and finish across range changes and finish after a border change.
   `TestMiningSpeedWireParity` checks initial crack stages and instant breaks
   with speed attributes, effects and an enchanted shovel.
+  `TestSubmergedMiningWireParity` covers shallow and eye-level water,
+  Aqua Affinity, Efficiency and the corresponding equipment attributes.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
   corrections, successful note update order and Creative finish acknowledgments.
@@ -33659,3 +33661,11 @@ Submerged mining speed, Aqua Affinity and additional block and tool combinations
 - **Pinned** `TestItemEnchantmentPredicateWireParity` observes the held slot for five stacks and checks both `if` and `unless` for 23 predicates with distinct chat markers. `TestItemEnchantmentPredicate` checks canonicalization and combined conditions. Source was the official Java 26.2 wire, JDK 25, bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Partial enchantment predicates using `~`, explicit component removal, nondefault empty stored maps and malformed component diagnostics remain outside this comparison.
+
+## Slice — submerged mining and equipment attributes (2026-12-23)
+
+- **Measured** With block break speed 7.5, Java 26.2 gave dirt crack stage 5 on dry ground, with water at the feet and under a level 3 surface below the eyes. Level 2 and source water reached the eyes and gave stage 1. Submerged speed 0.6 gave stage 3. Aqua Affinity restored stage 5 at the default base. A tracking player saw the helmet multiply submerged speed by five and Efficiency II add five to mining efficiency. Plain replacements cleared each modifier. The old Go server missed submerged speed and both attribute updates.
+- **Implemented** Compare the pose-dependent eye position with the water surface. Apply effective submerged speed before the airborne penalty. Materialize 776 helmet and main-hand enchantments as transient equipment modifiers and read the same attributes when mining. This replaces the direct Efficiency bonus on native sessions.
+- **Pinned** `TestSubmergedMiningWireParity` checks ten starts, water states, grounded status, equipped stacks, effective command values and observer attribute rows across player frames during tick freeze. `TestMiningWaterSurface` and `TestMiningEquipmentModifiers` cover height and equipment changes. The speed test verifies the effective mining efficiency after two player frames because a slot update can arrive before the equipment pass. Sources were Java 26.2 wire observations, the bundled enchantment definitions and JDK 25 inspection of eye and fluid height comparisons. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Moving through the surface on the same frame as a dig, swimming poses and reconnects with enchanted gear still need comparisons.

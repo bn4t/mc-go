@@ -110,27 +110,13 @@ func TestDigReachTransitionWireParity(t *testing.T) {
 		t.Run(host.name, func(t *testing.T) {
 			m := openMiningProbe(t, host.addr, player, watcher)
 			age := m.age()
-			movingBorderReply(t, m.command("scoreboard objectives add DigClock minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
-			movingBorderReply(t, m.command("scoreboard players set @s DigClock 0"), "commands.scoreboard.players.set.success.single")
-			frames := func(n int32) {
-				t.Helper()
-				frame := func() int32 {
-					return readEndReturnInteger(t, m.movingBorderDriver, "scoreboard players get @s DigClock", "commands.scoreboard.players.get.success")
-				}
-				until := frame() + n
-				deadline := time.Now().Add(10 * time.Second)
-				for frame() < until {
-					if time.Now().After(deadline) {
-						t.Fatal("mining player clock stalled")
-					}
-				}
-			}
+			m.initClock()
 			reach := func(base string) {
 				t.Helper()
 				movingBorderReply(t, m.command("attribute @s minecraft:block_interaction_range base set "+base), "commands.attribute.base_value.set.success")
 			}
 			// Probe a finish with no prior start at two positions.
-			frames(16)
+			m.frames(16)
 			for _, x := range []int32{3, 0} {
 				m.install(x)
 				m.action(2)
@@ -152,7 +138,7 @@ func TestDigReachTransitionWireParity(t *testing.T) {
 			m.action(0)
 			m.action(1)
 			m.action(2)
-			frames(17)
+			m.frames(17)
 			m.state("early-stop", "air")
 			if !slices.Contains(m.stages, 0xff) || !slices.Equal(m.changes, []world.Block{world.Air}) {
 				t.Errorf("expected canceled dig to complete after finish")
@@ -175,7 +161,7 @@ func TestDigReachTransitionWireParity(t *testing.T) {
 					movingBorderReply(t, m.command("worldborder set 6"), "commands.worldborder.set.immediate")
 				case "cancel", "early_cancel":
 					m.action(1)
-					frames(16)
+					m.frames(16)
 					m.state(lane+"-canceled", "dirt")
 					if len(m.stages) < 2 || m.stages[0] != 0 || slices.Index(m.stages, 0xff) != len(m.stages)-1 || len(m.changes) != 0 {
 						t.Errorf("expected crack clear without breaking")
@@ -202,5 +188,27 @@ func TestDigReachTransitionWireParity(t *testing.T) {
 			}
 			m.expectAge(age)
 		})
+	}
+}
+
+func (m *miningProbe) initClock() {
+	t := m.t
+	t.Helper()
+	movingBorderReply(t, m.command("scoreboard objectives add DigClock minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+	movingBorderReply(t, m.command("scoreboard players set @s DigClock 0"), "commands.scoreboard.players.set.success.single")
+}
+
+func (m *miningProbe) frames(n int32) {
+	t := m.t
+	t.Helper()
+	frame := func() int32 {
+		return readEndReturnInteger(t, m.movingBorderDriver, "scoreboard players get @s DigClock", "commands.scoreboard.players.get.success")
+	}
+	until := frame() + n
+	deadline := time.Now().Add(10 * time.Second)
+	for frame() < until {
+		if time.Now().After(deadline) {
+			t.Fatal("mining player clock stalled")
+		}
 	}
 }

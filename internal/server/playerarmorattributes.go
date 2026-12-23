@@ -30,6 +30,15 @@ func (s *Server) updatePlayerArmorAttributes(sess *Session) {
 			continue
 		}
 		player.playerArmorStacks[index] = part.stack
+		if part.slot == "head" && sess.ver.Protocol == ProtocolVersion {
+			const key = "minecraft:enchantment.aqua_affinity/head"
+			if level := part.stack.enchLevel("aqua_affinity"); level > 0 {
+				player.setEquipmentAttribute("submerged_mining_speed", key, attrMod{value: 4 * float64(level), op: 2})
+			} else if previous.enchLevel("aqua_affinity") > 0 {
+				delete(player.AttrMods["submerged_mining_speed"], key)
+				player.markAttrDirty("submerged_mining_speed")
+			}
+		}
 		if !previous.Empty() {
 			if name, valid := itemNameOf(previous.ID); valid {
 				for _, modifier := range itemArmorAttributes[name] {
