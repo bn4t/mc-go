@@ -1022,6 +1022,18 @@ func (s *Server) vehicleTickStep() {
 		// hurt boat keeps the eager wobble path below, which owns
 		// SyncCount for the countdown.
 		if name, ok := EntityTypeName(ep.Type); ok && isBoatEntityName(name) {
+			// A dismount can promote a second player while the world is
+			// frozen. Only the next simulated boat tick can release the
+			// paddles, and only if the front seat lacks a player.
+			if !ep.Dying && !ep.Dormant && (ep.PaddleL || ep.PaddleR) && s.mobInSimulationRange(ep) {
+				var driver *Entity
+				if len(ep.Passengers) > 0 {
+					driver, _ = s.entities.GetPtr(ep.Passengers[0])
+				}
+				if driver == nil || driver.Type != mustEntityType("player") {
+					s.setBoatPaddles(ep, false, false)
+				}
+			}
 			if !ep.Dying && !ep.Dormant && ep.VehHurtTime <= 0 && ep.VehDamage <= 0 {
 				s.mobSyncFlush(ep)
 			}

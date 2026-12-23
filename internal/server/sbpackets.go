@@ -1208,6 +1208,11 @@ func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
 	if !ok || !isBoatEntityName(name) {
 		return
 	}
+	s.setBoatPaddles(ep, left, right)
+}
+
+// Input and automatic release send only the entries that changed.
+func (s *Server) setBoatPaddles(ep *Entity, left, right bool) {
 	var b protocol.Buffer
 	if left != ep.PaddleL {
 		ep.PaddleL = left

@@ -433,6 +433,9 @@ selectors, deduplication and measured data replacement/removal. Summoned
 arrows, spectral arrows and tridents retain distinct scoreboard tags for
 selectors, entity queries and removal with `/tag`. Vehicle gravity/travel
 and generic entity movement remain partial.
+The front player controls the boat paddles. A second rider can take over
+when the driver leaves. The first simulation tick without a player in
+front clears active paddles, including when a mob occupies that seat.
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator

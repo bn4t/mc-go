@@ -467,6 +467,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
       centers and direct mob hits on either side of a wall.
+      `TestBoatPaddleControlWireParity` checks both seats, transfer of
+      control, dirty paddle entries and the first tick without a player driver.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33809,3 +33811,11 @@ The selection measurement covers the same live chest. It does not establish rete
 - **Pinned** `TestCarriedBundleInventoryWireParity` and `TestCarriedBundleChestWireParity` check current and stale extraction and reinsertion, nested bundle contents, reply order and silence through numbered entity queries. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The successful predictions cover plain stacks, including a bundle with no entries. Correct hashes for nonempty components and specialized menu behavior remain partial.
+
+## Slice — boat paddle control and release (2026-12-23)
+
+- **Measured** Java 26.2 ignored unmounted and rear-seat input. The front rider could change one paddle at a time, repeat an input silently or switch both together. Dismounting left control with the next player. With no player in front, the first world step cleared active paddles even with a cow aboard. Go kept them set and suppressed the next driver’s matching input.
+- **Implemented** Share the changed-paddle encoder between driver input and the boat tick. Keep player-driven, dormant and out-of-range boats unchanged. Use the first passenger type when deciding whether to release paddles.
+- **Pinned** `TestBoatPaddleControlWireParity` checks ordered passenger IDs, exact Boolean metadata, noncanonical true bytes, input query receipts and three player frame counters in a frozen world with exact game-time steps. `TestBoatPaddleRelease` checks the same state and pairing across boats, rafts and chest variants. Sources were Java 26.2 wire captures and Temurin 25.0.5+8 inspection of the AbstractBoat first-passenger condition. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The wire comparison uses a default oak boat. Multiple paddle requests within one tracker pass and full boat physics remain unverified.
