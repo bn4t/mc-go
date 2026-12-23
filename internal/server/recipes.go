@@ -596,6 +596,14 @@ func (sess *Session) playerCraftGridLocked() craftGrid {
 	}
 }
 
+// refreshPlayerCraftLocked updates the derived slot and returns the
+// preview to publish, including an empty result when no recipe matches.
+func (sess *Session) refreshPlayerCraftLocked() ItemStack {
+	result, _, _ := craftResult(sess.playerCraftGridLocked(), &sess.server.maps)
+	sess.inv[slotCraftResult] = result
+	return result
+}
+
 // refreshCraftResult recomputes the result slot and syncs it when it
 // changed.
 func (s *Server) refreshCraftResult(sess *Session) {
@@ -653,10 +661,24 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 	if grid[0].Empty() && grid[1].Empty() && grid[3].Empty() && grid[4].Empty() {
 		return playerCraftTake{}, false
 	}
-	var take playerCraftTake
 	// ResultSlot.onTake applies map_post_processing on the stack
 	// taken (onCraftedPostProcess): SCALE/LOCK mint a fresh map id.
 	sess.server.cartographyApplyPost(sess, &out)
+	take := sess.consumePlayerRecipeLocked(grid, trackPreviews)
+	if sess.carried.Empty() {
+		sess.carried = out
+	} else {
+		sess.carried.Count += out.Count
+	}
+	sess.addItemStat(statCrafted, out.ID, out.Count)
+	take.carried = sess.carried
+	return take, true
+}
+
+// The caller has established that the cursor or storage accepted the
+// result. Only then can we consume ingredients and award the recipe.
+func (sess *Session) consumePlayerRecipeLocked(grid craftGrid, trackPreviews bool) playerCraftTake {
+	var take playerCraftTake
 	// recipe_crafted fires on the grid as it stood when the craft
 	// resolved, before the ingredients are consumed.
 	_, rid, ridOK := craftResult(grid, &sess.server.maps)
@@ -672,8 +694,7 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 	// A preview can change several times during one take. Removing
 	// one of two planks may briefly leave the recipe for a button.
 	refresh := func() {
-		next, _, _ := craftResult(sess.playerCraftGridLocked(), &sess.server.maps)
-		sess.inv[slotCraftResult] = next
+		next := sess.refreshPlayerCraftLocked()
 		if trackPreviews {
 			take.previews = append(take.previews, next)
 		}
@@ -725,18 +746,10 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 			refresh()
 		}
 	}
-	if sess.carried.Empty() {
-		sess.carried = out
-	} else {
-		sess.carried.Count += out.Count
-	}
-	sess.addItemStat(statCrafted, out.ID, out.Count)
 	if !trackPreviews {
 		refresh()
 	}
-
-	take.carried = sess.carried
-	return take, true
+	return take
 }
 
 // craftRemainders maps a crafting input to its remainder item — the

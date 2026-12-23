@@ -913,7 +913,15 @@ incorrect predictions are corrected in slot order. Either pickup button
 takes a whole 2×2 crafting result when it fits on the cursor. The server
 updates the preview as each ingredient is consumed, even when the
 next result is the same. Comparisons of component-bearing stacks remain
-conservative. Shift-click crafting uses a separate path.
+conservative.
+
+Shift-clicking a 2×2 result repeats the recipe while it produces the
+same item and storage accepts more. The cursor stays in place. Output
+merges into existing stacks before filling empty slots from the end of
+the hotbar backwards. A full inventory leaves the ingredients intact.
+When only part of one result fits, the rest drops at the player. Only
+the stored items count toward the crafting statistic. Shift-clicking
+an ingredient returns it to storage starting at the first main slot.
 
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.

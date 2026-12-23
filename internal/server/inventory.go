@@ -1386,15 +1386,20 @@ func (s *Server) placeBackInInventory(sess *Session, it ItemStack) uint64 {
 		if sess.ver.Protocol == ProtocolVersion {
 			// A clean close uses a forward toss without attributing a
 			// voluntary drop or giving the stack a pickup owner.
-			drop := s.newPlayerToss(sess, remainder)
-			drop.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
-			s.entities.Spawn(drop)
-			s.broadcastEntitySpawn(nil, *drop)
+			s.tossMenuRemainder(sess, remainder)
 		} else {
 			s.dropMenuItem(sess, remainder)
 		}
 	}
 	return changed
+}
+
+// Returning menu overflow does not count as a throw by the player.
+func (s *Server) tossMenuRemainder(sess *Session, stack ItemStack) {
+	drop := s.newPlayerToss(sess, stack)
+	drop.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
+	s.entities.Spawn(drop)
+	s.broadcastEntitySpawn(nil, *drop)
 }
 
 // sendContainerSlot syncs one inventory slot to the client.

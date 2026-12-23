@@ -137,3 +137,22 @@ func TestPlayerCraftResultStateWrap(t *testing.T) {
 		t.Fatalf("state %d, cursor %d x %d", p.invState.Load(), p.carried.Count, p.carried.ID)
 	}
 }
+
+func TestPlayerQuickCraftStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "ShiftCraft", .5, 70, .5)
+	p.invState.Store(32766)
+	planks := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 4}
+	p.inv[0] = planks
+	p.inv[1] = ItemStack{ID: world.ItemIDs["oak_log"], Count: 18}
+	p.inv[slotOffhand] = planks
+	p.carried = planks
+	s.routeClickContainer(p, clickPacket(t, p, slotCraftResult, 0, 1))
+
+	// Eighteen previews and three slot corrections. The empty cursor
+	// prediction also needs a correction without a revision change.
+	if p.invState.Load() != 19 || p.inv[43] != planks.withCount(8) || p.inv[44] != planks.withCount(64) ||
+		!p.inv[0].Empty() || !p.inv[1].Empty() || p.inv[slotOffhand] != planks || p.carried != planks {
+		t.Fatalf("state %d, output stacks %d/%d, offhand %d, cursor %d", p.invState.Load(), p.inv[43].Count, p.inv[44].Count, p.inv[slotOffhand].Count, p.carried.Count)
+	}
+}

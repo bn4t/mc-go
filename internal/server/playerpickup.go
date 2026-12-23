@@ -11,7 +11,10 @@ import (
 func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, mode int32, r *protocol.PacketReader, stale bool) bool {
 	grid := slot >= slotCraftStart && slot < slotArmorStart
 	storage := slot >= slotMainStart && slot < slotOffhand
-	if mode != 0 || (slot != slotCraftResult && !grid && !storage) {
+	crafting := grid || slot == slotCraftResult
+	pickup := mode == 0 && (crafting || storage)
+	quick := mode == 1 && crafting
+	if !pickup && !quick {
 		return false
 	}
 	prediction, ok := sess.readClickPrediction(r, true)
@@ -23,6 +26,10 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	if button > 1 {
 		// Invalid buttons can still carry predictions to correct.
 		s.syncPlayerPickup(sess, nil, &prediction, stale)
+		return true
+	}
+	if quick {
+		s.quickMovePlayerCraft(sess, int(slot), &prediction, stale)
 		return true
 	}
 	if slot == slotCraftResult {
@@ -47,11 +54,7 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	if !menuRemoteStackEqual(old, placed) {
 		touched = []int{int(slot)}
 		if grid {
-			result, _, ok := craftResult(sess.playerCraftGridLocked(), &s.maps)
-			if !ok {
-				result = ItemStack{}
-			}
-			sess.inv[slotCraftResult] = result
+			result := sess.refreshPlayerCraftLocked()
 			previews = append(previews, result)
 			if placed.Empty() {
 				previews = append(previews, result)
@@ -66,13 +69,9 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 // Crafting previews precede corrections, even when the preview stayed
 // empty. A stale revision replaces the corrections with a full snapshot.
 func (s *Server) syncPlayerPickup(sess *Session, touched []int, prediction *containerClickPrediction, stale bool, previews ...ItemStack) {
-	send := func(slot int16, stack ItemStack) {
-		sess.invState.Store((sess.invState.Load() + 1) & 32767)
-		_ = s.sendContainerSlot(sess, slot, stack)
-	}
 	offhand := slices.Contains(touched, slotOffhand)
 	for _, preview := range previews {
-		send(slotCraftResult, preview)
+		s.sendPlayerPickupSlot(sess, slotCraftResult, preview)
 	}
 	if stale {
 		s.resyncClickWindow(sess, nil, sess.invState.Load())
@@ -80,11 +79,16 @@ func (s *Server) syncPlayerPickup(sess *Session, touched []int, prediction *cont
 		corrections := prediction.correctedSlots(sess, nil, touched)
 		slices.Sort(corrections)
 		for _, slot := range slices.Compact(corrections) {
-			send(int16(slot), sess.stackAt(int16(slot)))
+			s.sendPlayerPickupSlot(sess, int16(slot), sess.stackAt(int16(slot)))
 		}
 		s.reconcileContainerCursor(sess, &prediction.cursor)
 	}
 	if offhand {
 		s.broadcastEquipment(sess)
 	}
+}
+
+func (s *Server) sendPlayerPickupSlot(sess *Session, slot int16, stack ItemStack) {
+	sess.invState.Store((sess.invState.Load() + 1) & 32767)
+	_ = s.sendContainerSlot(sess, slot, stack)
 }

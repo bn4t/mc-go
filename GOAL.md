@@ -644,6 +644,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   ordinary 2×2 result takes publish intermediate recipes in input order
   before corrections or a stale snapshot;
   the stock nine-click replay verified three takes and a vanilla save import;
+  2×2 shift-clicks repeat the same output, preserve the cursor and
+  drop partial overflow after previews, with forward ingredient returns;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34225,3 +34227,11 @@ Evidence came from protocol 776 clicks, menu updates and gameplay queries agains
 - **Pinned** `TestStockPlayerCraftResultWireParity` checks the nine clicks, exact responses and a final full snapshot. Live queries and both native saves contained the two displayed stacks. The fresh spawns had different positions. The stock client rejoined mc-go on a copy of the vanilla save at (5.5, −60, −0.5) without setup commands. After another save, inventory, selected slot, health, dimension, position, rotation, ground flag and data version matched the vanilla readback. All three saves agreed on the crafted counts (eight sticks, one oak button) and the IDs, criteria and completion flags of 20 advancement entries. The comparison excludes advancement timestamps and unrelated statistics.
 
 Sources were stock 26.2 screen observations, protocol 776 traffic, console queries and native files on Temurin 25.0.5+8. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3 executable SHA-256 `5f4ceb108a9faa149a190ecddead008a1939a9836c24fae9b2a7f36c511bbc5e`.
+
+## Slice — Shift-clicking player crafting results and ingredients (2026-12-23)
+
+- **Measured** On official 26.2, shift-clicking two planks above three crafted eight sticks and stopped with a button preview. Five quartz stayed on the cursor. The server filled existing stacks from slot 44 toward 9 before using empty slots. Ingredients returned in the opposite order. A partial input move sent no preview, while emptying the cell sent one. With no room the recipe stayed intact. When only two of four planks fit, one log was consumed, the crafted score rose by two and a stack of two spawned between the preview and the corrections, with pickup delay 40 and no thrower or owner.
+- **Implemented** Route both 776 quick-move buttons for the 2×2 menu through prediction reconciliation. Move output independently of the cursor and consume each recipe only after storage accepts items. Stop when the item changes or storage fills. Share intermediate previews with ordinary takes and the overflow toss with menu cleanup. Equipment, 3×3 shift-clicks and special recipe remainders need separate coverage.
+- **Pinned** `TestPlayerCraftQuickMoveWireParity` covers merges, an occupied cursor, the recipe change, input movement and a stale 18-craft batch. `TestPlayerCraftQuickMoveOverflowParity` checks full and partial storage, item placement, order, ownership, delay, crafted and dropped scores. `TestStockPlayerCraftQuickMoveWireParity` sends the stock client's first-craft predictions and verifies the corrections and a final snapshot. `TestPlayerQuickCraftStateWrap` checks rollover with matching offhand and cursor stacks.
+
+The observations used official 26.2 protocol traffic, the rendered Survival inventory, scoreboard and entity queries, and factual range and repetition checks in InventoryMenu and AbstractContainerMenu with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go 1.27.3.
