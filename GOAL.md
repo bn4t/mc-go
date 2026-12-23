@@ -612,7 +612,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Physical lectern placement covers neutral self and wildcard resolution,
   fixed scores and unchanged resolved pages on another player's read.
   The lectern menu covers its one book slot, initial state, silent quick move,
-  page property and take-button inventory return.
+  page property and take-button inventory return. Spectator page and take
+  requests leave the open lectern and player inventory unchanged.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -641,6 +642,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   while Player Loaded is held and after both readiness paths.
   `TestPlayerLoadedActionsParity` checks drops and swaps before loading,
   after loading and in spectator mode through player tag queries.
+  `TestSpectatorContainerClickWireParity` covers read-only inventory
+  and chest snapshots, stale revisions and inactive-window silence.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33530,3 +33533,12 @@ Other held items still have separate use handling.
 - **Measured** Three seconds after a 20-tick step, Java 26.2 had advanced the eye while mc-go still reported the launch position at two generated destinations.
 - **Implemented** Poll the world clock while collecting hand metadata. Reject missing replies, incomplete steps and overshoot before comparing the trajectory.
 - **Pinned** `TestEnderEyeThrowParity` samples motion, position, spawn offset, stack and active hand at three locations. Wire reference was Java 26.2 on JDK 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+
+## Slice — read-only spectator menus (2026-12-23)
+
+- **Measured** Java 26.2 answered a spectator pickup and a stale quick move with one complete inventory or chest snapshot. Each advanced the live revision once and retained every slot and the empty cursor. Inactive window IDs produced no inventory reply. Spectator lectern buttons 101 and 3 left the page, book and inventory unchanged. Before the fix mc-go moved three stone onto the cursor and turned the book to page 1.
+- **Implemented** After decoding a protocol 776 click, skip the gesture for spectators and reuse the full update path for the active window. Ignore decoded spectator menu buttons. Leave normal stale-click reconciliation and protocol 775 handling in place.
+- **Pinned** `TestSpectatorContainerClickWireParity` checks all slots and the cursor through a block query receipt. `TestLecternMenuShapeParity` checks the same buttons again after returning to survival. `TestSpectatorInventoryRevisionWrap` exercises a nonempty cursor at the revision boundary. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Other menu-specific properties during spectator resynchronization still need comparison.

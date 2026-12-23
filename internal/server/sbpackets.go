@@ -599,10 +599,8 @@ const (
 	lecternButtonTake = 3
 )
 
-// handleContainerButtonClick routes a container button click to the
-// open menu. Vanilla drops a button click when the window does not
-// match or the menu has no button handler; the only handler with an
-// effect here is the lectern's take-book button.
+// handleContainerButtonClick routes a decoded button to the active menu.
+// Protocol 776 spectators may view the menu but cannot activate its buttons.
 func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	win, err := r.VarInt()
@@ -611,6 +609,9 @@ func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 		button, err = r.VarInt()
 	}
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerButtonClickPacket", err, r.Remaining()) {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && sess.mode() == GameModeSpectator {
 		return
 	}
 	sess.windowMu.Lock()

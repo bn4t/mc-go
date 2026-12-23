@@ -181,7 +181,10 @@ actions; broader malformed-packet coverage remains partial.
 Player movement, item use, digging, dropping items and swapping hands wait
 for an empty Player Loaded report or the terrain grace period. The grace
 counts admitted player frames during world freeze. Spectators cannot drop
-items or swap hands.
+items or swap hands. On protocol 776, spectator clicks in the active
+inventory or chest return a fresh snapshot without moving stacks. The
+lectern page and take buttons leave the book and inventory untouched.
+Other menu-specific property updates need further comparison.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.

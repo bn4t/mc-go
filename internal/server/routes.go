@@ -315,6 +315,14 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 		current = sess.invState.Load()
 	}
 	sameWindow := (window == nil && windowID == 0) || (window != nil && window.id == windowID)
+	// A spectator receives the current contents even for a matching
+	// revision. No click gesture or client prediction takes effect.
+	if sess.mode() == GameModeSpectator {
+		if sameWindow {
+			s.resyncClickWindow(sess, window, current)
+		}
+		return
+	}
 	if !sameWindow || clientState == current {
 		s.handleClickContainer(sess, p)
 		return
@@ -331,7 +339,10 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	sess.suppressContainerUpdates.Store(true)
 	s.handleClickContainer(sess, p)
 	sess.suppressContainerUpdates.Store(false)
+	s.resyncClickWindow(sess, window, current)
+}
 
+func (s *Server) resyncClickWindow(sess *Session, window *openWindow, current int32) {
 	next := (current + 1) & 32767
 	sess.windowMu.Lock()
 	if sess.window != window {

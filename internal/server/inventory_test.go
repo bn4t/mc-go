@@ -120,6 +120,35 @@ func TestClickCreativeClone(t *testing.T) {
 	}
 }
 
+func TestSpectatorInventoryRevisionWrap(t *testing.T) {
+	s := New("unused")
+	defer s.Stop()
+	sess := placeSession(t, s, "Viewer", 8.5, -60, 8.5)
+	sess.setMode(GameModeSpectator)
+	slot := ItemStack{ID: 1, Count: 4}
+	cursor := ItemStack{ID: 2, Count: 3}
+	sess.setStack(slotHotbarStart, slot)
+	sess.carried = cursor
+	sess.invState.Store(32767)
+	for len(sess.sendCh) > 0 {
+		materializeOutboundPacket(t, sess, <-sess.sendCh)
+	}
+	s.routeClickContainer(sess, clickPacket(t, sess, slotHotbarStart, 0, 0))
+	if sess.stackAt(slotHotbarStart) != slot || sess.carried != cursor || sess.invState.Load() != 0 {
+		t.Fatalf("slot=%+v cursor=%+v state=%d", sess.stackAt(slotHotbarStart), sess.carried, sess.invState.Load())
+	}
+	if len(sess.sendCh) != 1 {
+		t.Fatalf("got %d packets, want one full inventory", len(sess.sendCh))
+	}
+	p := materializeOutboundPacket(t, sess, <-sess.sendCh)
+	r := protocol.NewPacketReader(p.data)
+	window, e1 := r.VarInt()
+	state, e2 := r.VarInt()
+	if p.id != IDPlayContainerContent || e1 != nil || e2 != nil || window != 0 || state != 0 {
+		t.Fatalf("expected wrapped inventory snapshot, got %#x %x", p.id, p.data)
+	}
+}
+
 // TestClickStaleStateResyncs proves a click with a stale state id is
 // ignored: the slot and cursor keep their stacks, and the server
 // answers with a full window-0 resync carrying the live state.

@@ -124,6 +124,22 @@ func TestLecternMenuShapeParity(t *testing.T) {
 			}
 			t.Logf("quick move packets: %v", wire.events)
 
+			// Use the same open menu and buttons before and after changing mode.
+			// Each tag reply follows its button on the server's packet owner.
+			movingBorderReply(t, d.command("gamemode spectator @s"), "commands.gamemode.success.self")
+			for i, button := range []int32{101, 3} {
+				wire.events = nil
+				wire.button(client, window, button)
+				block := wire.query(ctx, client, &pos, 210+int32(i))
+				owner := wire.query(ctx, client, nil, 220+int32(i))
+				if wire.window != window || wire.page != 0 || !reflect.DeepEqual(block, blockBefore) ||
+					!reflect.DeepEqual(owner["Inventory"], snapshot) || len(wire.events) != 2 {
+					t.Fatalf("spectator button %d: window=%d page=%d block=%#v inventory=%#v packets=%v",
+						button, wire.window, wire.page, block, owner["Inventory"], wire.events)
+				}
+			}
+			movingBorderReply(t, d.command("gamemode survival @s"), "commands.gamemode.success.self")
+
 			wire.events = nil
 			wire.button(client, window, 101)
 			waitNoteUsePacket(t, ctx, client, "lectern page 1 property", func(p conformance.Packet) bool {
