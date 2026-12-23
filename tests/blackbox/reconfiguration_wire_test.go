@@ -37,7 +37,6 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 			defer cancel()
 			operator := openReconfigurationPeer(t, ctx, endpoint.address, operatorName)
 			target := openReconfigurationPeer(t, ctx, endpoint.address, targetName)
-			oldEntity := target.EntityID
 			wantPosition := [3]float64{8.5, 72, -3.25}
 
 			if err := operator.Command("tp ConfigTarget 8.5 72 -3.25 41 -17"); err != nil {
@@ -78,42 +77,7 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 			// Withhold the target's acknowledgement until a different player
 			// has completed a command and seen the target leave the list.
 			waitForListDeparture()
-			if err := target.SendPacket(server.IDPlayConfigurationAcknowledgedSB, nil); err != nil {
-				t.Fatal(err)
-			}
-
-			if endpoint.native {
-				// A development command holds the official target in
-				// Configuration. Its heartbeat proves the acknowledgement
-				// switched listeners before the operator asks it to return.
-				heartbeat := waitReconfigurationPacket(t, ctx, target, server.IDConfigKeepAliveCB)
-				if len(heartbeat.Data) != 8 {
-					t.Fatalf("configuration Keep Alive = %x", heartbeat.Data)
-				}
-				if err := target.SendPacket(server.IDConfigKeepAliveSB, heartbeat.Data); err != nil {
-					t.Fatal(err)
-				}
-				id := server.OfflineUUID(targetName)
-				uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
-				if err := operator.Command("debugconfig unconfig " + uuid); err != nil {
-					t.Fatal(err)
-				}
-			}
-			finish, err := target.ReadPacket(ctx)
-			if err != nil || finish.ID != server.IDConfigFinish || len(finish.Data) != 0 {
-				t.Fatalf("expected empty Finish Configuration, got %#x (%x), %v", finish.ID, finish.Data, err)
-			}
-			if err := target.SendPacket(server.IDConfigFinishAck, nil); err != nil {
-				t.Fatal(err)
-			}
-			join, err := target.ReadPacket(ctx)
-			if err != nil || join.ID != server.IDPlayJoinGame || len(join.Data) < 4 {
-				t.Fatalf("expected Play Login, got %#x (%x), %v", join.ID, join.Data, err)
-			}
-			entity := int32(binary.BigEndian.Uint32(join.Data[:4]))
-			if entity == oldEntity || entity == 0 {
-				t.Fatalf("reconfiguration kept old entity %d or gave invalid entity %d", oldEntity, entity)
-			}
+			resumeReconfiguredPlay(t, ctx, operator, target, endpoint.native)
 			waitReconfigurationPosition(t, ctx, target, wantPosition, 41, -17)
 			waitReconfigurationPacket(t, ctx, target, server.IDPlayChunkData)
 			waitReconfigurationPacket(t, ctx, target, server.IDPlayChunkBatchDone)
@@ -140,7 +104,7 @@ func TestServerReconfigurationRoundTripParity(t *testing.T) {
 			if err := target.SendPacket(server.IDPlayConfigurationAcknowledgedSB, []byte{0}); err != nil {
 				t.Fatal(err)
 			}
-			p, err = target.ReadPacket(ctx)
+			p, err := target.ReadPacket(ctx)
 			if err != nil || p.ID != server.IDConfigDisconnect {
 				t.Fatalf("malformed acknowledgement: expected Configuration Disconnect, got %#x (%x), %v", p.ID, p.Data, err)
 			}
@@ -216,4 +180,48 @@ func waitReconfigurationPosition(t *testing.T, ctx context.Context, peer *confor
 	if err != nil || r.Remaining() != 0 || flags != 0 || gotYaw != yaw || gotPitch != pitch {
 		t.Fatalf("position sync look = (%v, %v), flags = %#x, error %v", gotYaw, gotPitch, flags, err)
 	}
+}
+
+// resumeReconfiguredPlay finishes the phase transition and returns the
+// new entity ID. Leave all post-login packets for the caller to inspect.
+func resumeReconfiguredPlay(t *testing.T, ctx context.Context, operator, target *conformance.PlayClient, native bool) int32 {
+	t.Helper()
+	if err := target.SendPacket(server.IDPlayConfigurationAcknowledgedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if native {
+		// A development command holds the official target in
+		// Configuration. Its heartbeat proves the acknowledgement
+		// switched listeners before the operator asks it to return.
+		heartbeat := waitReconfigurationPacket(t, ctx, target, server.IDConfigKeepAliveCB)
+		if len(heartbeat.Data) != 8 {
+			t.Fatalf("configuration Keep Alive = %x", heartbeat.Data)
+		}
+		if err := target.SendPacket(server.IDConfigKeepAliveSB, heartbeat.Data); err != nil {
+			t.Fatal(err)
+		}
+		id := server.OfflineUUID(target.Username())
+		uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+		if err := operator.Command("debugconfig unconfig " + uuid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish, err := target.ReadPacket(ctx)
+	if err != nil || finish.ID != server.IDConfigFinish || len(finish.Data) != 0 {
+		t.Fatalf("expected empty Finish Configuration, got %#x (%x), %v", finish.ID, finish.Data, err)
+	}
+	if err := target.SendPacket(server.IDConfigFinishAck, nil); err != nil {
+		t.Fatal(err)
+	}
+	join, err := target.ReadPacket(ctx)
+	if err != nil || join.ID != server.IDPlayJoinGame || len(join.Data) < 4 {
+		t.Fatalf("expected Play Login, got %#x (%x), %v", join.ID, join.Data, err)
+	}
+	entity := int32(binary.BigEndian.Uint32(join.Data[:4]))
+	if entity == target.EntityID || entity == 0 {
+		t.Fatalf("reconfiguration kept old entity %d or gave invalid entity %d", target.EntityID, entity)
+	}
+
+	return entity
 }

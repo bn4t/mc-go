@@ -96,7 +96,7 @@ type Session struct {
 	// An entity ID of zero disables relative player movement.
 	trackedBodyEntityID int32
 	trackedBodyPosition [3]float64
-	// Fresh joins and late death returns can receive columns before
+	// Play logins and late death returns can receive columns before
 	// movement or a section change makes stationary entities visible.
 	deferChunkPairing bool
 	// wpConns is the session's waypoint connection table — one conn per

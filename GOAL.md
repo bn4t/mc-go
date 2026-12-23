@@ -190,6 +190,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestJoinTrackingWireParity` checks stationary fresh viewers, first
       movement, same-section and cross-section teleports, new spawns and
       the equipment carried in an existing player’s spawn bundle.
+      `TestReturningViewerTrackingWireParity` checks the same stationary
+      interval and first status packet after reconnect and reconfiguration.
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
       boundary. Structure, jigsaw, test-block
@@ -33860,3 +33862,11 @@ The pairing check retains the join stream through a teleport across a section bo
 - **Pinned** `TestJoinTrackingWireParity` uses six viewers, numbered owner queries, exact player equipment bytes, game time and consecutive player frames. `TestJoinSeesExistingEntities` checks the wolf spawn and metadata. `TestSneakPosePackets` and `TestMcGoOnlyPlayerVisibility` require the correct player spawn before observing subsequent changes. `TestDeferredViewerSectionTracking` checks duplicate suppression and `TestPlayerPairingEquipment` checks mixed 775 and 776 viewers. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Fresh joins were measured in a flat world. Saved positions, reconfiguration, unloaded destination columns and all possible reasons for a target to enter tracking range need separate timing coverage.
+
+## Slice — entity tracking on saved joins and returns from Configuration (2026-12-23)
+
+- **Measured** Java 26.2 restored the viewer at (4.5, −60, 1.5) on a new connection and again after Configuration on that connection. With game time frozen, neither opening chunk delivery nor a client tick end exposed the stationary player or boat. The first ground-status packet paired both, with three stone blocks and two apples in the player’s bundled hand slots. A second movement sent no duplicate. mc-go had sent both spawns during each login.
+- **Implemented** Start every 776 Play login with the current section recorded and existing entity pairing deferred. Keep newly added entities, including a restored root vehicle, on the separate spawn path. Share the viewer capture and Configuration handshake across the fresh and returning client tests.
+- **Pinned** `TestReturningViewerTrackingWireParity` waits for roster removal, checks the new entity IDs, captures the opening batch, verifies both position syncs and compares the player bundle across consecutive play_time updates. `TestReconnectAppliesSavedPlayer` also checks the inventory and first boat spawn after loading a compact save into another server. Source was the Java 26.2 wire on Temurin 25.0.5+8 with debugconfig enabled for the Configuration transition. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The differential test uses a loaded flat-world column, a stationary player and an oak boat. Tracking during a cold native chunk load and other entity families still need separate coverage.

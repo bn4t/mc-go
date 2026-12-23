@@ -261,11 +261,12 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal); err != nil {
 		return false
 	}
-	// For a fresh 776 viewer the opening columns alone do not pair
-	// existing entities. Movement or a section change reevaluates them.
-	// A new entity can still pair immediately in a delivered column.
-	if sess.ver.Protocol == ProtocolVersion && reentry == nil && !restoredPosition {
-		sess.deferChunkPairing = true
+	// Every 776 Play login starts a new tracking window, including
+	// saved positions and returns from Configuration. Keep existing
+	// entities pending until movement or a section change. A new spawn
+	// can still pair immediately in a delivered column.
+	sess.deferChunkPairing = sess.ver.Protocol == ProtocolVersion
+	if sess.deferChunkPairing {
 		sess.lastTrackSect = sectOf(x, y, z)
 	}
 	// Spawn columns around the player so a real client has ground
@@ -289,10 +290,8 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 		if err := s.sendEntitySpawnsTo(sess); err != nil {
 			return false
 		}
-		if sess.ver.Protocol != ProtocolVersion {
-			if err := s.sendEquipmentTo(sess); err != nil {
-				return false
-			}
+		if err := s.sendEquipmentTo(sess); err != nil {
+			return false
 		}
 	}
 	// Preserve the older incarnation until every required initial packet

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -134,11 +135,43 @@ func TestReconnectAppliesSavedPlayer(t *testing.T) {
 	if err := s2.LoadServerData(); err != nil {
 		t.Fatal(err)
 	}
-	c2, pr2, _ := joinPlay(t, s2, "Returner")
+	// A restored position can be in a delivered column with an existing
+	// entity. The opening batch alone must not start tracking it.
+	x, y, z, _, _, _ := sess.Pos()
+	boat := s2.entities.Spawn(&Entity{Type: mustEntityType("oak_boat"), Dim: sess.dimName(), X: x, Y: y, Z: z})
+	c2, pr2, pw2 := joinPlay(t, s2, "Returner")
 	defer c2.Close()
-	drainJoinBurst(t, pr2)
+	sync, err := waitPacket(t, pr2, IDPlaySyncPos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	teleport, err := protocol.NewPacketReader(sync.Data).VarInt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = pw2.WritePacket(IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, teleport)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = waitPacket(t, pr2, IDPlayChunkBatchDone); err != nil {
+		t.Fatal(err)
+	}
 	sess2 := s2.findSessionByName("Returner")
 	if got := sess2.stackAt(invSlotForHotbar(0)); got != (ItemStack{ID: world.ItemIDs["dirt"], Count: 4}) {
 		t.Fatalf("reconnect inventory = %+v", got)
+	}
+	s2.simulationAction(func() {
+		if !s2.pairable(sess2, boat) || sess2.tracksEntity(boat.ID) {
+			t.Error("resident boat must be eligible and still waiting for movement")
+		}
+	})
+	if err = pw2.WritePacket(IDPlayMoveStatusSB, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	spawn, err := waitPacket(t, pr2, IDPlaySpawnEntity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := protocol.NewPacketReader(spawn.Data).VarInt(); err != nil || id != boat.ID {
+		t.Fatalf("first movement spawn %d, want %d, error %v", id, boat.ID, err)
 	}
 }
