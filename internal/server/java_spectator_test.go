@@ -45,6 +45,7 @@ func TestJavaSpectatorSelectionMatchesOfficialWire(t *testing.T) {
 			s := New("unused")
 			t.Cleanup(s.Stop)
 			sess := menuProjectionSession(t, s, oracle.Protocol, "Observer")
+			s.handlePlayerLoaded(sess, protocol.Packet{ID: IDPlayPlayerLoadedSB})
 			sess.setPos(0.5, -60, 0.5, 0, 0, true)
 			player := s.entities.Spawn(&Entity{Type: mustEntityType("player"), UUID: sess.getUUID(), Dim: dimOverworld, X: 0.5, Y: -60, Z: 0.5})
 			sess.entityID.Store(player.ID)

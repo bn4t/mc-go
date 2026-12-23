@@ -185,6 +185,9 @@ items or swap hands. On protocol 776, spectator clicks in the active
 inventory or chest return a fresh snapshot without moving stacks. The
 lectern page and take buttons leave the book and inventory untouched.
 Other menu-specific property updates need further comparison.
+Spectator camera selection on protocol 776 also waits for terrain
+readiness. Selecting another player then sends the position correction
+before the camera target.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.

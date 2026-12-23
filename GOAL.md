@@ -644,6 +644,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   after loading and in spectator mode through player tag queries.
   `TestSpectatorContainerClickWireParity` covers read-only inventory
   and chest snapshots, stale revisions and inactive-window silence.
+  `TestSpectatorCameraLoadedWireParity` checks the same player target
+  before and after the viewer sends Player Loaded.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33542,3 +33544,11 @@ Other held items still have separate use handling.
 - **Pinned** `TestSpectatorContainerClickWireParity` checks all slots and the cursor through a block query receipt. `TestLecternMenuShapeParity` checks the same buttons again after returning to survival. `TestSpectatorInventoryRevisionWrap` exercises a nonempty cursor at the revision boundary. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Other menu-specific properties during spectator resynchronization still need comparison.
+
+## Slice — spectator camera selection during terrain loading (2026-12-23)
+
+- **Measured** Java 26.2 ignored a spectator selection during initial loading. After Player Loaded the same selection sent a position correction to (4.5, -60, 5.5) followed by Set Camera for the selected player. Before the change mc-go sent the position correction on the first request.
+- **Implemented** Check the viewer's terrain readiness after decoding the protocol 776 selection. Keep command handling and protocol 775 selection separate. The recorded selection replay now reports Player Loaded before testing the camera codec.
+- **Pinned** `TestSpectatorCameraLoadedWireParity` uses a second connected client and verifies the target's typed position after each selection. The target query also bounds the silent interval. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This comparison covers initial loading and explicit readiness. Post-respawn camera selection and the automatic grace transition need separate coverage.

@@ -1409,6 +1409,9 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundSpectatorActionPacket", err, remaining) || remaining != 0 {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && !sess.clientTerrainReady() {
+		return
+	}
 	s.applySpectatorSelectionOwned(sess, selection)
 }
 
