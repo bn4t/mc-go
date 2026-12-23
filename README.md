@@ -441,6 +441,10 @@ ignores the mob-only `NoAI` tag.
 If a player changes a paddle several times before the next tracker
 update, the server sends its final state once. A press followed by a
 release still sends the release.
+When a boat takes damage, new viewers see the current wobble, damage
+and active paddles together. The first empty tick can clear the paddles
+and reduce damage in one update. During `/tick freeze`, a player aboard
+keeps the countdown running. An empty boat waits for a world tick.
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator

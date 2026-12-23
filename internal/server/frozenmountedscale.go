@@ -3,14 +3,22 @@ package server
 import "sort"
 
 // Frozen owner frames still consume dimensions in a player-mounted graph.
-// This callback advances age and portal cooldown, but not other body counters, effects or AI.
+// This callback advances age, boat damage and portal cooldown.
 // It runs once globally, before the existing per-player seating consumers.
 func (s *Server) frozenMountedScaleCallbacksOwned() {
 	if !s.clock.isFrozen() || s.clock.isSprinting() {
 		return
 	}
+	// The paced world step follows this player frame and owns the boat
+	// countdown when both run together.
+	s.clock.mu.Lock()
+	stepping := s.clock.pacedStep
+	s.clock.mu.Unlock()
 	s.forEachFrozenMountedEntityOwned(func(e *Entity) {
 		name, _ := EntityTypeName(e.Type)
+		if !stepping && !e.Dying && isBoatEntityName(name) {
+			e.boatDirty |= e.decayVehicleHurt()
+		}
 		if frozenMountedPortalEligible(e) {
 			portalCooldownFrame(e)
 		}

@@ -438,8 +438,8 @@ type Entity struct {
 	VehAnchor [3]float64
 	// PaddleL/PaddleR are AbstractBoat's DATA_ID_PADDLE_LEFT/RIGHT —
 	// the driver's paddle input as last reported by paddle_boat.
-	PaddleL, PaddleR           bool
-	paddleLDirty, paddleRDirty bool
+	PaddleL, PaddleR bool
+	boatDirty        vehicleMetadataFields
 	// VehDamage/VehHurtTime/VehHurtDir are VehicleEntity's
 	// DATA_ID_DAMAGE(10)/DATA_ID_HURT(8)/DATA_ID_HURTDIR(9): damage
 	// accumulates amount*10 per hit and destroys past 40; hurtTime is
@@ -2158,33 +2158,75 @@ func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	return encodePlayerAttachMeta(20, e.Pose, e.TicksFrozen, defaultAirSupply, 0, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
 }
 
-// encodeBoatMeta packs the non-default AbstractBoat entries for the
-// attach burst: indices 11/12 (bool) ride only while a paddle is down
-// — vanilla's sendPairingData ships non-default entries, and a boat
-// paired mid-stroke shows the driver paddling immediately.
+type vehicleMetadataFields uint8
+
+const (
+	vehicleHurtTime vehicleMetadataFields = 1 << iota
+	vehicleHurtDirection
+	vehicleDamage
+	boatLeftPaddle
+	boatRightPaddle
+)
+
+// Pairing reads non-default values without consuming pending changes.
+// Direction starts at +1, represented by zero before the first hit.
 func encodeBoatMeta(e *Entity) []byte {
-	return e.paddleMetadata(e.PaddleL, e.PaddleR)
+	var fields vehicleMetadataFields
+	if e.VehHurtTime != 0 {
+		fields |= vehicleHurtTime
+	}
+	if e.VehHurtDir < 0 {
+		fields |= vehicleHurtDirection
+	}
+	if e.VehDamage != 0 {
+		fields |= vehicleDamage
+	}
+	if e.PaddleL {
+		fields |= boatLeftPaddle
+	}
+	if e.PaddleR {
+		fields |= boatRightPaddle
+	}
+	return e.vehicleMetadata(fields)
 }
 
-// A changed entry stays dirty until the tracker pass even when another
-// input restores its original value. Pairing reads the live values only.
+// A changed entry stays dirty even when another input restores it.
 func (e *Entity) setBoatPaddles(left, right bool) {
-	e.paddleLDirty = e.paddleLDirty || left != e.PaddleL
-	e.paddleRDirty = e.paddleRDirty || right != e.PaddleR
+	if left != e.PaddleL {
+		e.boatDirty |= boatLeftPaddle
+	}
+	if right != e.PaddleR {
+		e.boatDirty |= boatRightPaddle
+	}
 	e.PaddleL, e.PaddleR = left, right
 }
 
-func (e *Entity) paddleMetadata(includeLeft, includeRight bool) []byte {
-	if !includeLeft && !includeRight {
+func (e *Entity) vehicleMetadata(fields vehicleMetadataFields) []byte {
+	if fields == 0 {
 		return nil
 	}
 	var b protocol.Buffer
-	if includeLeft {
+	if fields&vehicleHurtTime != 0 {
+		b.Byte(8)
+		b.Byte(1)
+		b.VarInt(e.VehHurtTime)
+	}
+	if fields&vehicleHurtDirection != 0 {
+		b.Byte(9)
+		b.Byte(1)
+		b.VarInt(e.VehHurtDir)
+	}
+	if fields&vehicleDamage != 0 {
+		b.Byte(10)
+		b.Byte(3)
+		b.Float(e.VehDamage)
+	}
+	if fields&boatLeftPaddle != 0 {
 		b.Byte(11)
 		b.Byte(8)
 		b.Bool(e.PaddleL)
 	}
-	if includeRight {
+	if fields&boatRightPaddle != 0 {
 		b.Byte(12)
 		b.Byte(8)
 		b.Bool(e.PaddleR)
@@ -2193,12 +2235,12 @@ func (e *Entity) paddleMetadata(includeLeft, includeRight bool) []byte {
 	return b.Bytes()
 }
 
-func (s *Server) flushBoatPaddles(e *Entity) {
-	if !e.paddleLDirty && !e.paddleRDirty {
+func (s *Server) flushBoatMetadata(e *Entity) {
+	if e.boatDirty == 0 {
 		return
 	}
-	data := e.paddleMetadata(e.paddleLDirty, e.paddleRDirty)
-	e.paddleLDirty, e.paddleRDirty = false, false
+	data := withEntityBaseMetadata(e.vehicleMetadata(e.boatDirty), e, true)
+	e.boatDirty = 0
 	s.broadcastEntityMetadata(e.ID, data)
 }
 

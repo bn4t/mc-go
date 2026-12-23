@@ -929,29 +929,22 @@ func (s *Server) vehicleHurt(sess *Session, ep *Entity, amount float32) {
 		// a fresh entity starts there so the first flip reads -1.
 		ep.VehHurtDir = 1
 	}
-	oldTime, oldDir, oldDmg := ep.VehHurtTime, ep.VehHurtDir, ep.VehDamage
+	oldTime, oldDamage := ep.VehHurtTime, ep.VehDamage
 	ep.VehHurtDir = -ep.VehHurtDir
 	ep.VehHurtTime = 10
 	ep.VehDamage += amount * 10
-	var b protocol.Buffer
+	fields := vehicleHurtDirection
 	if ep.VehHurtTime != oldTime {
-		b.Byte(8)
-		b.Byte(1) // INT serializer
-		b.VarInt(ep.VehHurtTime)
+		fields |= vehicleHurtTime
 	}
-	if ep.VehHurtDir != oldDir {
-		b.Byte(9)
-		b.Byte(1) // INT serializer
-		b.VarInt(ep.VehHurtDir)
+	if ep.VehDamage != oldDamage {
+		fields |= vehicleDamage
 	}
-	if ep.VehDamage != oldDmg {
-		b.Byte(10)
-		b.Byte(3) // FLOAT serializer
-		b.Float(ep.VehDamage)
-	}
-	if b.Len() > 0 {
-		b.Byte(0xFF)
-		s.broadcastEntityMetadata(ep.ID, b.Bytes())
+	name, _ := EntityTypeName(ep.Type)
+	if isBoatEntityName(name) {
+		ep.boatDirty |= fields
+	} else {
+		s.broadcastEntityMetadata(ep.ID, ep.vehicleMetadata(fields))
 	}
 	creative := sess.mode() == GameModeCreative
 	switch {
@@ -988,16 +981,45 @@ func (s *Server) vehicleDestroy(ep *Entity) {
 	}
 }
 
-// vehicleTickStep is VehicleEntity.tick's wobble countdown: while
-// positive, DATA_ID_HURT decrements 1/tick and DATA_ID_DAMAGE decays
-// 1/tick, each marking its entity-data entry dirty; the dirty values
-// ship on the entity's sendChanges interval, so observers see the
-// current value at interval boundaries rather than every decrement.
+// The tracker sees the preceding tick's changes before the next
+// decrement. Hurt time and damage can run out on different ticks.
+func (e *Entity) decayVehicleHurt() vehicleMetadataFields {
+	var fields vehicleMetadataFields
+	if e.VehHurtTime > 0 {
+		e.VehHurtTime--
+		fields |= vehicleHurtTime
+	}
+	if e.VehDamage > 0 {
+		e.VehDamage = max(0, e.VehDamage-1)
+		fields |= vehicleDamage
+	}
+	return fields
+}
+
+// A dismount can promote a second player while the world is frozen.
+// Resolve the front seat when the boat next ticks. Any release and
+// damage decay become part of the same tracker update.
+func (s *Server) boatControlTick(e *Entity) {
+	e.boatDirty |= e.decayVehicleHurt()
+	if !e.PaddleL && !e.PaddleR {
+		return
+	}
+	if len(e.Passengers) > 0 {
+		if driver, ok := s.entities.GetPtr(e.Passengers[0]); ok && driver.Type == mustEntityType("player") {
+			return
+		}
+	}
+	e.setBoatPaddles(false, false)
+}
+
 func (s *Server) vehicleTickStep() {
 	for _, e := range s.entities.All() {
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok {
 			continue
+		}
+		if !ep.Dying && !ep.Dormant {
+			s.flushBoatMetadata(ep)
 		}
 		// This existing all-entity pass also covers static families
 		// without a mob tracker; earlier family flushes consume the flag.
@@ -1022,23 +1044,16 @@ func (s *Server) vehicleTickStep() {
 		// hurt boat keeps the eager wobble path below, which owns
 		// SyncCount for the countdown.
 		if name, ok := EntityTypeName(ep.Type); ok && isBoatEntityName(name) {
-			// A dismount can promote a second player while the world is
-			// frozen. Only the next simulated boat tick can release the
-			// paddles, and only if the front seat lacks a player.
-			if !ep.Dying && !ep.Dormant && (ep.PaddleL || ep.PaddleR) && s.mobInSimulationRange(ep) {
-				var driver *Entity
-				if len(ep.Passengers) > 0 {
-					driver, _ = s.entities.GetPtr(ep.Passengers[0])
-				}
-				if driver == nil || driver.Type != mustEntityType("player") {
-					ep.setBoatPaddles(false, false)
-				}
-			}
 			if !ep.Dying && !ep.Dormant {
-				if ep.VehHurtTime <= 0 && ep.VehDamage <= 0 {
+				hurt := ep.VehHurtTime > 0 || ep.VehDamage > 0
+				if hurt {
+					ep.SyncCount++
+				} else {
 					s.mobSyncFlush(ep)
 				}
-				s.flushBoatPaddles(ep)
+				if (hurt || ep.PaddleL || ep.PaddleR) && s.mobInSimulationRange(ep) {
+					s.boatControlTick(ep)
+				}
 			}
 			if d := s.dimensionByName(ep.Dim); d != nil {
 				ep.Grounded = boatGroundedAt(d.w, ep)
@@ -1046,44 +1061,11 @@ func (s *Server) vehicleTickStep() {
 					s.positionMobPassengers(ep)
 				}
 			}
-		}
-		// ItemBasedSteering.tickBoost lives inside tickRidden —
-		// mobRiddenStep owns it (a controlling rider is required;
-		// a bare passenger does not advance the boost).
-		if ep.VehHurtTime <= 0 && ep.VehDamage <= 0 {
 			continue
 		}
-		dirtyTime, dirtyDamage := false, false
-		if ep.VehHurtTime > 0 {
-			ep.VehHurtTime--
-			dirtyTime = true
-		}
-		if ep.VehDamage > 0 {
-			ep.VehDamage--
-			if ep.VehDamage < 0 {
-				ep.VehDamage = 0
-			}
-			dirtyDamage = true
-		}
-		ep.SyncCount++
-		// The live probe against 26.2 shows vanilla shipping this
-		// dirty pack every tick through the countdown, not on the
-		// boat's 3-tick sendChanges interval — the countdown entries
-		// ride a more eager path. Emit per tick while dirty.
-		if dirtyTime || dirtyDamage {
-			var b protocol.Buffer
-			if dirtyTime {
-				b.Byte(8)
-				b.Byte(1) // INT serializer
-				b.VarInt(ep.VehHurtTime)
-			}
-			if dirtyDamage {
-				b.Byte(10)
-				b.Byte(3) // FLOAT serializer
-				b.Float(ep.VehDamage)
-			}
-			b.Byte(0xFF)
-			s.broadcastEntityMetadata(ep.ID, b.Bytes())
+		if fields := ep.decayVehicleHurt(); fields != 0 {
+			ep.SyncCount++
+			s.broadcastEntityMetadata(ep.ID, ep.vehicleMetadata(fields))
 		}
 	}
 }

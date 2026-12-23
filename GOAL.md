@@ -473,6 +473,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       updates on summon and live edits, including rejected `NoAI` state.
       `TestBoatPaddleBurstWireParity` checks same-frame paddle changes
       from the driver and observer in frozen and running worlds.
+      `TestBoatHurtPaddleWireParity` checks late pairing, combined damage
+      and paddle updates, and frozen and stepped countdowns with a rider.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33839,3 +33841,11 @@ This measurement covers an oak boat. Silent metadata on other entity families an
 - **Pinned** `TestBoatPaddleBurstWireParity` brackets input with two numbered boat queries on the driver connection, records play_time frames and checks exact metadata on both driver and observer streams. `TestBoatPaddleDirtyEntries` covers pairing mid-change, repeat suppression and release. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The comparison isolates paddle input. Updates coincident with vehicle damage and other metadata changes remain unverified.
+
+## Slice — boat damage, paddle release and mounted countdowns (2026-12-23)
+
+- **Measured** On Java 26.2 a bare-handed survival hit on an empty oak boat during a freeze sent the query reply before hurt time 10, direction −1 and damage 10. A late viewer saw NoGravity, all three hurt entries and both active paddles in the spawn bundle. One step released both paddles and reduced time and damage to 9 in one packet. With the player back aboard the countdown ran once per player frame, including during a paced step.
+- **Implemented** Track changed boat fields until the tracker sends the current values in index order. Pairing reads non-default entries without clearing them. Advance the mounted countdown once per admitted riding graph and let a paced step own the decrement when it runs on that frame. Minecarts retain their existing send timing.
+- **Pinned** `TestBoatHurtPaddleWireParity` checks exact bytes, passenger changes, numbered queries, game time and consecutive play_time frames. `TestBoatHurtPairingAndRelease` and `TestBoatFrozenMountedHurt` cover repeated hits, late pairing and two riders on one boat. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The pairing check retains the join stream through a teleport across a section boundary. The servers differed in when a stationary viewer first saw nearby entities. Pairing timing, other vehicle families and full boat physics remain open.
