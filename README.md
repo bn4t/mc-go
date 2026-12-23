@@ -716,6 +716,10 @@ the server resends its state before acknowledging the action. A use also
 resends the adjacent block on the clicked face. Creative breaks blocks
 on start. A finish packet leaves a replacement block intact.
 
+When tuning a note block, the player receives the tuned state and the
+neighbor on the clicked face before the shared update reaches everyone
+tracking the block. Playback still waits for a world tick.
+
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. The server-list count includes Java players after
 Play admission. `hide-online-players=true` hides the sample while keeping

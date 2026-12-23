@@ -19,8 +19,8 @@ func isNoteBlock(b world.Block) bool {
 	return isBlockNamed(b, "note_block")
 }
 
-// noteBlockUse publishes the tuning immediately. Playback waits for the
-// world block-event phase, which can use a newer pitch from another tune.
+// noteBlockUse changes the pitch. The caller publishes it to trackers
+// in prediction order. Playback reads the live pitch at the block event.
 func (s *Server) noteBlockUse(sess *Session, d *dimension, pos world.Pos) {
 	blk := d.w.GetBlock(pos)
 	if !isNoteBlock(blk) {
@@ -30,7 +30,6 @@ func (s *Server) noteBlockUse(sess *Session, d *dimension, pos world.Pos) {
 		if note, err := strconv.Atoi(value); err == nil {
 			if tuned, ok := world.WithProperty(blk, "note", strconv.Itoa((note+1)%25)); ok {
 				s.setBlockAndBroadcastInOwned(d, sess.getName(), pos, tuned, false)
-				s.flushBlockStateAt(d, pos)
 			}
 		}
 	}

@@ -42,6 +42,19 @@ func TestWorldBorderBlockActionParity(t *testing.T) {
 			if !ok {
 				t.Fatal("missing initial note state")
 			}
+			nextNote, ok := world.WithProperty(note, "note", "1")
+			if !ok {
+				t.Fatal("missing tuned note state")
+			}
+			blockUpdate := func(y int32, state world.Block) []byte {
+				var b protocol.Buffer
+				b.Position(3, y, 0)
+				b.VarInt(int32(state))
+				return b.Bytes()
+			}
+			unchanged := blockUpdate(-60, note)
+			changed := blockUpdate(-60, nextNote)
+			above := blockUpdate(-59, world.Air)
 			var seq int32 = 500
 			check := func(label string, allow bool) {
 				t.Helper()
@@ -111,23 +124,25 @@ func TestWorldBorderBlockActionParity(t *testing.T) {
 					if !matched {
 						t.Errorf("%s %s missing %s", label, request.name, want)
 					}
-					if request.name == "finish" {
-						if len(corrections) != 0 {
-							t.Errorf("%s finish sent updates %x", label, corrections)
+					var expected [][]byte
+					switch request.name {
+					case "use":
+						expected = [][]byte{unchanged, above}
+						if allow {
+							// The actor gets the clicked and adjacent predictions
+							// before the ordinary broadcast of the tuned state.
+							expected = [][]byte{changed, above, changed}
 						}
-					} else if !allow {
-						var clicked, above protocol.Buffer
-						clicked.Position(3, -60, 0)
-						clicked.VarInt(int32(note))
-						above.Position(3, -59, 0)
-						above.VarInt(int32(world.Air))
-						expected := [][]byte{clicked.Bytes()}
-						if request.id == server.IDPlayUseItemOnSB {
-							expected = append(expected, above.Bytes())
+					case "start":
+						expected = [][]byte{unchanged}
+						if allow {
+							expected = [][]byte{blockUpdate(-60, world.Air)}
 						}
-						if throughAck != len(expected) || !slices.EqualFunc(corrections, expected, bytes.Equal) {
-							t.Errorf("%s %s expected corrections %x before ack", label, request.name, expected)
-						}
+					case "finish":
+						// No block change or prediction correction.
+					}
+					if throughAck != len(expected) || !slices.EqualFunc(corrections, expected, bytes.Equal) {
+						t.Errorf("%s %s expected updates %x before ack, got %x (%d before ack)", label, request.name, expected, corrections, throughAck)
 					}
 				}
 			}

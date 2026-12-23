@@ -451,6 +451,12 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	// The main-hand block interaction tunes before held-item placement.
 	if blockUse && isNoteBlock(cur) {
 		s.noteBlockUse(sess, d, clicked)
+		if native {
+			// The actor receives both prediction updates before the
+			// tuned state is published to everyone tracking the block.
+			sendRevert()
+		}
+		s.flushBlockStateAt(d, clicked)
 		useAck()
 		return
 	}

@@ -620,7 +620,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   stick and cobblestone, plus offhand and secondary-use controls.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
-  corrections and Creative finish acknowledgments.
+  corrections, successful note update order and Creative finish acknowledgments.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
   with glass obstruction. Allay hearing covers manual and redstone note
@@ -33591,3 +33591,11 @@ Independent dragon part targets, custom redirectable projectile tags and all ent
 - **Pinned** `TestWorldBorderBlockActionParity` verifies Creative mode, empty hands, column residency, the initial note update, 15 exact prediction sequences, ordered denial packets and authoritative state after each action. `TestDigCreativeFinishIsAckOnly` replaces the old expectation that an isolated finish destroys dirt. The wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. JDK 25 inspection confirmed the interaction checks on use and mining start.
 
 Successful note tuning still has a different order for the ordinary change broadcast relative to the two prediction updates. Border crossings during a latched Survival dig, custom reach, bed heads and bucket targets need their own moving-border comparisons.
+
+## Slice — note tuning prediction and broadcast order (2026-12-23)
+
+- **Measured** The Java 26.2 actor tuning harp note 0 to 1 received three Block Updates before the acknowledgment. They carried note 1 at the target, air above and note 1 at the target again. On both the expanding and shrinking border controls, `190aea3e` sent the two target updates together before air. The final block state matched.
+- **Implemented** On protocol 776 send the actor's two prediction updates before publishing the tuned state to chunk trackers. Keep the single-position flush, the delayed playback event and protocol 775 prediction order.
+- **Pinned** `TestWorldBorderBlockActionParity` compares exact ordered Block Update bodies through a post-acknowledgment state query, including both accepted tunes, Creative breaks, denied actions and silent finishes. The wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The exact actor sequence covers isolated top-face clicks with air above. Same-tick batches and concurrent users still need separate comparisons.
