@@ -627,6 +627,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   covers opening a chest and placing on the far face with extended reach.
   `TestPickAndInteractEntityRangeWireParity` checks entity picks and
   offhand armor stand interactions at reach and world border limits.
+  `TestEntityActionDimensionWireParity` checks stale entity IDs across
+  an End transfer, reuse on return and melee reach against a player
+  at normal and double scale.
   `TestDigInteractionRangeWireParity` checks Creative and Survival mining
   starts at fixed distances with reduced, default and extended reach.
   `TestDigReachTransitionWireParity` checks remembered Survival targets,
@@ -33707,3 +33710,11 @@ Custom attack range components, scaled player victims and attacks on dragon part
 - **Pinned** `TestSpearTargetedAttackWireParity` checks hand identities, exact spawn positions, damage events and authoritative target health for each item. Sources were the Java 26.2 wire and JDK 25 inspection of the piercing weapon exclusion. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Custom additions and removals of the piercing weapon component still need separate checks.
+
+## Slice — entity actions after a dimension transfer (2026-12-23)
+
+- **Measured** With a second player keeping the Overworld targets loaded, Java 26.2 ignored an offhand interaction and a targeted attack sent from the same coordinates in the End. The original Go server equipped the stand, reduced the golem from 100 health to 99 and hit the other player from the End. Both actions worked on return to the Overworld using the same IDs. At 8.45 blocks between player centers, a Creative attack left the Survival target at 20 health at normal scale and 19 at double scale on Java. The old Go build missed the enlarged target.
+- **Implemented** Check the target dimension before routing native attacks, including the player and dragon-part paths. Use one entity snapshot for ordinary nonplayer attack dispatch. The interaction range check already compares dimensions.
+- **Pinned** `TestEntityActionDimensionWireParity` checks both Respawn destinations, position corrections, destination chunk batches, player readiness and the original targets' live equipment and health from the other connection. Source was the Java 26.2 wire with Temurin 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Retained dragon-part IDs and moving player targets still need their own wire checks.

@@ -324,8 +324,10 @@ costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
 Ordinary melee reaches the same distance as entity interaction and accepts
-a hit exactly at the limit. Attacks check the block containing the target
-against the world border.
+a hit exactly at the limit. A larger player presents a wider target.
+Attacks check the block containing the target
+against the world border. After a dimension transfer, entity IDs from
+the previous dimension cannot be used to equip or attack targets there.
 
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also

@@ -247,21 +247,24 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	if target == nil {
 		// EnderDragonPart ids route to their dragon.
 		if dr, part := s.dragonPartOf(targetID); dr != nil {
-			s.attackDragonPart(sess, dr, part)
+			if sess.ver.Protocol != ProtocolVersion || dr.Dim == sess.dimName() {
+				s.attackDragonPart(sess, dr, part)
+			}
 			return
 		}
-		if e, ok := s.entities.Get(targetID); ok {
-			if name, ok := EntityTypeName(e.Type); ok && (name == "item" || name == "experience_orb") {
-				if sess.withinAttackRange(e.X, e.Y, e.Z, entityBBDims(&e)) {
-					s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_entity_attacked"))
-				}
-				return
-			}
+		// The entity manager spans all levels. An ID retained through
+		// a dimension change must not address the original level.
+		e, ok := s.entities.Get(targetID)
+		if !ok || (sess.ver.Protocol == ProtocolVersion && e.Dim != sess.dimName()) {
+			return
 		}
-		// Not a player: attack a living mob if one has this id. The
-		// reach gate is vanilla's isWithinAttackRange — the eye to the
-		// target's bounding box, not center distance.
-		if e, ok := s.entities.Get(targetID); ok && !e.Living {
+		if name, ok := EntityTypeName(e.Type); ok && (name == "item" || name == "experience_orb") {
+			if sess.withinAttackRange(e.X, e.Y, e.Z, entityBBDims(&e)) {
+				s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_entity_attacked"))
+			}
+			return
+		}
+		if !e.Living {
 			if name, ok := EntityTypeName(e.Type); ok && entityTypeInTag(name, "redirectable_projectile") {
 				// Player.deflectProjectile runs ahead of the damage
 				// math: a redirectable projectile takes AIM_DEFLECT —
@@ -311,7 +314,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 				return
 			}
 		}
-		if e, ok := s.entities.Get(targetID); ok && e.Living {
+		if e.Living {
 			bb := entityBBDims(&e)
 			if !sess.withinAttackRange(e.X, e.Y, e.Z, bb) {
 				return
@@ -369,7 +372,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 		}
 		return
 	}
-	if target.dead {
+	if target.dead || (sess.ver.Protocol == ProtocolVersion && target.dimName() != sess.dimName()) {
 		return
 	}
 	tx, ty, tz, _, _, _ := target.Pos()
