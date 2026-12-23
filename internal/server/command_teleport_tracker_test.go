@@ -126,3 +126,40 @@ func TestTrackedCommandTeleportDelayedEcho(t *testing.T) {
 		})
 	}
 }
+
+func TestTrackedCommandTeleportStepOffEdge(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "StepOff", .5, 162, .5)
+	s.simulationAction(func() {
+		s.world.SetBlock(world.Pos{X: 1, Y: 161}, world.Stone)
+		sess.setMode(GameModeSurvival)
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5, Grounded: true})
+		sess.setEntityID(e.ID)
+		s.latchSyncBaseline(e)
+		e.SyncCount = 13
+		pose := sess.position()
+		pose.X = 1.5
+		if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) {
+			t.Fatal("command rejected")
+		}
+		// The player walks past support before the first tracking pass.
+		pose.X = 2.5
+		if !s.applyPlayerMoveOwned(sess, pose) || !sess.pendingTeleportAt(pose) {
+			t.Fatal("accepted step did not carry the pending gravity step")
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != [3]float64{.5, 162, .5} || e.MotionY != -.0784000015258789 || !e.Grounded {
+			t.Fatalf("initial step base %v vy %g grounded %t", sess.trackedBodyPosition, e.MotionY, e.Grounded)
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != [3]float64{2.5, 162, .5} || !e.wasOnGround || e.Grounded || sess.position().OnGround || e.MotionY != -.1552320045166016 {
+			t.Fatal("tracking did not sample the new position before the fall")
+		}
+		s.playerHeadTrackingTick(sess)
+		s.playerHeadTrackingTick(sess)
+		if e.wasOnGround || e.teleportDelay != 0 {
+			t.Fatal("missing airborne transition at next interval")
+		}
+	})
+}

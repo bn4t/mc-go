@@ -221,6 +221,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       stone and in open air against owner motion and observer packets.
       `TestCommandTeleportDelayedEchoParity` checks reports one and two
       frames later, including a temporary ground change between updates.
+      `TestCommandTeleportDisplacementParity` checks short moves before
+      and after the first update, a step off support and downward reports.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34039,3 +34041,11 @@ The owner reports identical coordinates with zero rotation in a loaded column. D
 - **Pinned** `TestCommandTeleportDelayedEchoParity` checks twelve teleports at two report ages. The two clients count the same play_time scores, with the owner querying position, ground and motion and the observer checking exact packets through five frames. `TestCommandTeleportEchoParity` runs the original eight immediate reports through the shared fixture. `TestTrackedCommandTeleportDelayedEcho` checks the local observer base and the contact interval at both report ages. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These checks use fixed coordinates and zero rotation in a loaded column. Movement away from the destination, special surfaces and changing dimensions need separate comparisons.
+
+## Slice — Movement away from a command teleport destination (2026-12-23)
+
+- **Measured** On official 26.2 a Survival player moved one eighth of a block east or west after the absolute position sync. The first observer update used the latest reported position. Two moves from x=2.625 to x=3.375 via a command to x=3.5 produced a single 3072-unit relative delta. An immediate step from x=5.5 to x=6.5 off the stone floor kept ground contact through the first gravity step and lost it on the second. On 5c2acae7 the same step left vertical velocity at zero and never published the fall in the five observed frames.
+- **Implemented** A validated level move or downward airborne report from the current tracked teleport position carries the pending gravity step to the new coordinates. Once descent begins, these reports preserve the downward motion until the tracking pass samples it. The pending position and sync ID still guard against independent displacements and superseded teleports.
+- **Pinned** `TestCommandTeleportDisplacementParity` compares fourteen movements on the command frame and the next player frame. It verifies the owner position, motion and ground flag, consecutive scores on both connections, exact observer packets, the destination column and fixed world time. The same fixture retains the twenty immediate and delayed stationary cases. `TestTrackedCommandTeleportStepOffEdge` checks the observer base and both gravity steps. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The new comparisons cover short moves in a loaded column with zero rotation. Rising moves, landings on lower surfaces and movement through fluids after teleport need separate evidence.

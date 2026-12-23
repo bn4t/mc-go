@@ -22,9 +22,57 @@ func TestCommandTeleportDelayedEchoParity(t *testing.T) {
 	checkCommandTeleportEcho(t, 1, 2)
 }
 
-// Observe the same player clock from both clients. A numbered tag response
-// after the echo must precede the next score on the owner's connection.
+type commandTeleportReport struct {
+	x, y       float64
+	ground     bool
+	phase, age int32
+	dx, dy     float64
+}
+
+func TestCommandTeleportDisplacementParity(t *testing.T) {
+	// Move after the sync, either immediately or on the first gravity step.
+	// The platform ends before x=6. The two downward reports stay in air.
+	checkCommandTeleportReports(t, []commandTeleportReport{
+		{2.5, 162, true, 1, 0, .125, 0},
+		{3.5, 162, true, 0, 0, -.125, 0},
+		{4.5, 162, false, 1, 0, .125, 0},
+		{5.5, 162, true, 1, 0, 1, 0},
+		{4.5, 172, false, 0, 0, -.125, 0},
+		{5.5, 172, false, 1, 0, .125, 0},
+		{3.5, 166, true, 1, 0, .125, 0},
+		{4.5, 166, false, 1, 0, .125, -.25},
+		{3.5, 162, true, 1, 0, .125, 0},
+		{4.5, 162, false, 1, 1, .125, 0},
+		{3.5, 166, false, 1, 1, -.125, 0},
+		{4.5, 166, false, 1, 1, .125, -.25},
+		{3.5, 162, false, 0, 1, -.125, 0},
+		{4.5, 162, false, 0, 0, .125, 0},
+	})
+}
+
 func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
+	t.Helper()
+	var reports []commandTeleportReport
+	for _, age := range echoFrames {
+		reports = append(reports,
+			commandTeleportReport{2.5, 162, true, 0, age, 0, 0},
+			commandTeleportReport{3.5, 162, false, 1, age, 0, 0},
+			commandTeleportReport{4.5, 162, age == 0, 0, age, 0, 0},
+			commandTeleportReport{4.5, 172, false, 1, age, 0, 0},
+			commandTeleportReport{5.5, 172, false, 0, age, 0, 0},
+			commandTeleportReport{3.5, 166, true, 1, age, 0, 0})
+		if age == 0 {
+			reports = append(reports,
+				commandTeleportReport{2.5, 162, true, 0, age, 0, 0},
+				commandTeleportReport{3.5, 162, false, 0, age, 0, 0})
+		}
+	}
+	checkCommandTeleportReports(t, reports)
+}
+
+// Observe the same player clock from both clients. A numbered tag response
+// after the move must precede the next score on the owner's connection.
+func checkCommandTeleportReports(t *testing.T, reports []commandTeleportReport) {
 	t.Helper()
 	const op = "EchoWitness"
 	hosts := requireBlackboxFiles(t,
@@ -49,13 +97,14 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 			age := observer.gameTime()
 			fill := func(y1, y2 int, block string) {
 				t.Helper()
-				args := observer.command(fmt.Sprintf("fill 2 %d 0 5 %d 0 minecraft:%s", y1, y2, block), "commands.fill.success")
-				if len(args) != 1 || unwrapComponentArgument(args[0]) != int32(4*(y2-y1+1)) {
+				args := observer.command(fmt.Sprintf("fill 2 %d 0 6 %d 0 minecraft:%s", y1, y2, block), "commands.fill.success")
+				if len(args) != 1 || unwrapComponentArgument(args[0]) != int32(5*(y2-y1+1)) {
 					t.Fatalf("unexpected %s fill count %v", block, args)
 				}
 			}
 			fill(161, 173, "stone")
 			fill(162, 173, "air")
+			observer.command("setblock 6 161 0 minecraft:air", "commands.setblock.success")
 			observer.command("scoreboard objectives add "+stationaryTime+" minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 			observer.command("scoreboard objectives setdisplay sidebar "+stationaryTime, "commands.scoreboard.objectives.display.set")
 			observer.command("tick rate 2", "commands.tick.rate.success")
@@ -82,9 +131,10 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 			}
 			pair := capture.body[1].previous
 			var previous [3]float64
-			var phases [3][2]bool
-			step := func(x, y float64, ground bool, parity, echoAt int32) {
-				t.Helper()
+			var previousGround bool
+			phases := make(map[int32][2]bool)
+			for _, report := range reports {
+				x, y, ground, parity, echoAt := report.x, report.y, report.ground, report.phase, report.age
 				dst := [3]float64{x, y, .5}
 				// Avoid the independent 60-frame refresh for the full observation.
 				target := capture.frame + 1
@@ -111,8 +161,15 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 					t.Fatalf("command target %d receipt %d owner %d", target, receipt, owner.tracked.frame)
 				}
 				delay := (receipt - pair) % 2
-				t.Logf("echo %v ground=%t at age %d, command at %d, next tracking pass in %d", dst, ground, echoAt, receipt, delay)
-				supported := y == 162
+				moved := [3]float64{x + report.dx, y + report.dy, .5}
+				t.Logf("teleport %v at %d, move %v ground=%t at age %d, next tracking pass in %d", dst, receipt, moved, ground, echoAt, delay)
+				posAt := func(frame int32) [3]float64 {
+					if frame < echoAt {
+						return dst
+					}
+					return moved
+				}
+				supported := moved[1] == 162 && moved[0] < 6
 				// A zero vertical step leaves the initial ground flag alone.
 				// The first downward step resolves contact at age two. A later
 				// report can override that result until the next downward step.
@@ -134,7 +191,7 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 				for i := int32(0); i <= 3; i++ {
 					owner.waitFrame(receipt + i)
 					if i == echoAt {
-						airborneFrameMove(t, actor, dst, ground)
+						airborneFrameMove(t, actor, moved, ground)
 					}
 					sample := owner.query("teleport echo")
 					// Pin the ingress and both sides of the contact transition.
@@ -145,67 +202,54 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 						t.Fatalf("query for frame %d arrived at %d", receipt+i, sample.frame)
 					}
 					wantGround := groundAt(offset)
-					if sample.pos != dst || sample.ground != wantGround || sample.motion != [3]float64{0, velocity(offset), 0} {
-						t.Errorf("owner after %d frames: %+v want pos %v ground %t vy %.17g", offset, sample, dst, wantGround, velocity(offset))
+					if sample.pos != posAt(offset) || sample.ground != wantGround || sample.motion != [3]float64{0, velocity(offset), 0} {
+						t.Errorf("owner after %d frames: %+v want pos %v ground %t vy %.17g", offset, sample, posAt(offset), wantGround, velocity(offset))
 					}
 				}
 				observer.waitFrame(receipt + 5)
 				var want []stationaryPlayerBodyFrame
-				absolute := func(offset int32, grounded bool) {
+				// All relative distances here are exact multiples of 1/8.
+				// A change of ground flag or a ten-block drop/rise requires an
+				// absolute packet. Keep the previous base across a silent interval.
+				for offset := delay; offset < 5; offset += 2 {
+					pos, grounded := posAt(offset), groundAt(offset)
+					if pos == previous && grounded == previousGround {
+						continue
+					}
 					var b protocol.Buffer
 					b.VarInt(id)
-					for _, v := range dst {
-						b.Double(v)
+					packet := ids.PlayEntityTeleportCB
+					if dy := pos[1] - previous[1]; grounded == previousGround && dy > -8 && dy < 8 {
+						packet = ids.PlayMoveEntityPos
+						for axis, v := range pos {
+							b.Short(int16((v - previous[axis]) * 4096))
+						}
+					} else {
+						for _, v := range pos {
+							b.Double(v)
+						}
+						b.Double(0)
+						b.Double(velocity(offset))
+						b.Double(0)
+						b.Float(0)
+						b.Float(0)
 					}
-					b.Double(0)
-					b.Double(velocity(offset))
-					b.Double(0)
-					b.Float(0)
-					b.Float(0)
 					b.Bool(grounded)
-					want = append(want, stationaryPlayerBodyFrame{ids.PlayEntityTeleportCB, receipt + offset, b.Bytes()})
+					want = append(want, stationaryPlayerBodyFrame{packet, receipt + offset, b.Bytes()})
+					previous, previousGround = pos, grounded
 				}
-				// The only short moves without a ground transition in this
-				// fixture are one block east on the same level.
-				sentGround := groundAt(delay)
-				if previous == [3]float64{x - 1, y, .5} && sentGround == supported {
-					var b protocol.Buffer
-					b.VarInt(id)
-					b.Short(4096)
-					b.Short(0)
-					b.Short(0)
-					b.Bool(sentGround)
-					want = append(want, stationaryPlayerBodyFrame{ids.PlayMoveEntityPos, receipt + delay, b.Bytes()})
-				} else {
-					absolute(delay, sentGround)
-				}
-				for offset := delay + 2; offset < 5; offset += 2 {
-					if next := groundAt(offset); next != sentGround {
-						absolute(offset, next)
-						sentGround = next
-					}
-				}
-				previous = dst
 				if got := capture.body[start:]; !reflect.DeepEqual(got, want) {
-					t.Errorf("observer at %v after %d: got %+v want %+v", dst, receipt, got, want)
+					t.Errorf("observer at %v after %d: got %+v want %+v", moved, receipt, got, want)
 				}
+				seen := phases[echoAt]
 				if !ground && supported {
-					phases[echoAt][delay] = true
+					seen[delay] = true
 				}
+				phases[echoAt] = seen
 			}
-			for _, echoAt := range echoFrames {
-				step(2.5, 162, true, 0, echoAt)
-				step(3.5, 162, false, 1, echoAt)
-				step(4.5, 162, echoAt == 0, 0, echoAt)
-				step(4.5, 172, false, 1, echoAt)
-				step(5.5, 172, false, 0, echoAt)
-				step(3.5, 166, true, 1, echoAt)
-				if echoAt == 0 {
-					step(2.5, 162, true, 0, echoAt)
-					step(3.5, 162, false, 0, echoAt)
-				}
-				if phases[echoAt] != [2]bool{true, true} {
-					t.Fatalf("missing stone echo phase at age %d: %v", echoAt, phases[echoAt])
+			for age, seen := range phases {
+				if seen != [2]bool{true, true} {
+					t.Fatalf("missing stone report phase at age %d: %v", age, seen)
 				}
 			}
 			if end := observer.gameTime(); end != age {

@@ -782,6 +782,9 @@ until the second player frame, when the downward movement meets the floor.
 For airborne reports one or two frames after teleport, an observer sees
 the brief loss of ground contact only if a tracking update falls between
 the report and the next collision.
+If the player moves before the first tracking update, observers receive
+that newer position. A step off the teleport platform starts a fall even
+when the client initially reports ground contact.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

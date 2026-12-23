@@ -150,6 +150,12 @@ func (sess *Session) pendingTeleportAt(move frontend.Movement) bool {
 		sess.teleportTravelPending.position == [3]float64{move.X, move.Y, move.Z}
 }
 
+// A level move or a downward airborne report can carry a fall forward.
+// Rising movement and landings at a lower position have their own paths.
+func keepsPlayerDescent(from, move frontend.Movement) bool {
+	return move.Y == from.Y || move.Y < from.Y && !move.OnGround
+}
+
 // Grounded movement already has a tracker baseline. Reserve support queries
 // for entry and ground-state changes, rather than steady movement packets.
 func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.Movement, takeoff playerTakeoff) (trackBody, settleSupport bool) {
@@ -158,10 +164,17 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	eid := sess.entityID.Load()
 	tracked := eid != 0 && sess.trackedBodyEntityID == eid
-	// An echo before the first travel step supplies the live ground flag.
-	// Leave support resolution to the first downward collision.
-	if tracked && sess.pendingTeleportAt(move) {
-		return true, false
+	// Only an accepted client move from the current command destination
+	// can move the pending gravity step. A separate displacement (such
+	// as a piston push) must still invalidate the original position.
+	if tracked && sess.pendingTeleportAt(from) && keepsPlayerDescent(from, move) {
+		if sess.pendingTeleportAt(move) {
+			return true, false
+		}
+		if s.canContinueAirborneMotion(sess, move.X, move.Y, move.Z) {
+			sess.teleportTravelPending.position = [3]float64{move.X, move.Y, move.Z}
+			return true, false
+		}
 	}
 	if tracked && sess.travelMotion.fluid && !move.OnGround {
 		return true, false
@@ -688,18 +701,19 @@ func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) 
 }
 
 func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackBody, settleSupport bool, takeoff playerTakeoff, afterPosition func()) {
-	// A stationary report can change the ground flag during descent or
-	// briefly clear it on a solid floor. Preserve the downward velocity
+	// A move can change the ground flag during descent or briefly clear
+	// it on a solid floor. Preserve the downward velocity
 	// so tracking samples the report before the next collision.
 	continueDescent := false
 	if trackBody && p.java != nil && (p.java.supportMotionPending == supportMotionOnDescent || !pose.OnGround && settleSupport) {
 		from := p.position()
-		if from.X == pose.X && from.Y == pose.Y && from.Z == pose.Z {
+		stationary := from.X == pose.X && from.Y == pose.Y && from.Z == pose.Z
+		if stationary || p.java.supportMotionPending == supportMotionOnDescent && keepsPlayerDescent(from, pose) {
 			motion, ok := s.entities.playerTravelMotion(p.entityID.Load())
 			continueDescent = ok && motion[1] < 0
 		}
 	}
-	// A tracked teleport and its same-frame echo share one observer
+	// A tracked teleport and a same-frame move share one observer
 	// update. Neither consumes the previous ground flag before that pass.
 	deferGround := continueDescent || trackBody && p.java != nil && p.java.pendingTeleportAt(pose)
 	p.setPosition(pose)
