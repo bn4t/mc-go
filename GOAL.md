@@ -461,6 +461,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestProjectileDeflectParity` checks motion and power for a punched
+      fireball after the client receives the full tracking path.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
@@ -33738,3 +33740,11 @@ Other projectile families and cold restoration of tagged arrows remain outside t
 - **Pinned** `TestInvalidAttackTargetWireParity` checks ignored actions with following numbered entity queries, the held weapons, typed disconnect and socket closure. `TestAttackInvalidTarget` also covers item and experience orb targets. Sources were the Java 26.2 wire, default entity tags and JDK 25 inspection of the attackability checks. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Custom redirectable projectile tags and component overrides remain unverified.
+
+## Slice — fireball deflection over received chunks (2026-12-23)
+
+- **Measured** The existing test requested a larger view and launched before seeing the whole path. Both the original Go baseline and the revised attack handler produced fewer updates than Java. A diagnostic run showed tracking ending at Z 32.73 with the next chunk unsent while the projectile continued past Z 64. With the path received first, two comparisons against Java 26.2 recorded five motion updates and five power values of 0.1 on both servers.
+- **Implemented** Wait for the skull column and the fireball path through chunk Z 4, acknowledge the completed batch, then set up the attacks. The server runtime is unchanged.
+- **Pinned** `TestProjectileDeflectParity` requires the observed counts and each power value alongside the trajectory, ownership, sound and breeze reversal checks. The source was the Java 26.2 wire on Temurin 25 with server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This covers a resident path. Sample ticks can differ between runs. Initial delivery order and tracking while chunks are still pending remain open.

@@ -28,6 +28,48 @@ import (
 	"mc-go/internal/server"
 )
 
+// A larger requested view does not mean the client has the columns yet.
+// Keep the initial teleport and batch acknowledgements flowing until the
+// skull and the whole 64-block fireball tracking lane are resident.
+func awaitDeflectionLane(t *testing.T, peer playSession) {
+	t.Helper()
+	if err := peer.conn.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	defer peer.conn.SetDeadline(time.Time{})
+	missing := map[[2]int32]bool{{-1, 0}: true}
+	for z := int32(0); z <= 4; z++ {
+		missing[[2]int32{0, z}] = true
+	}
+	for {
+		p, err := peer.pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("deflection lane missing %v: %v", missing, err)
+		}
+		switch p.ID {
+		case server.IDPlaySyncPos:
+			confirmMovePos(p.Data, peer.pw)
+		case server.IDPlayChunkData:
+			r := protocol.NewPacketReader(p.Data)
+			x, a := r.Int()
+			z, b := r.Int()
+			if a != nil || b != nil {
+				t.Fatal("malformed chunk coordinates")
+			}
+			delete(missing, [2]int32{x, z})
+		case server.IDPlayChunkBatchDone:
+			if err := ackChunkBatch(peer.pw); err != nil {
+				t.Fatal(err)
+			}
+			if len(missing) == 0 {
+				return
+			}
+		case server.IDPlayKeepAliveCB:
+			answerLiveness(t, peer, p)
+		}
+	}
+}
+
 func TestProjectileDeflectParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil, map[string]string{
 		"ops.json": opsJSONFor("Defl"),
@@ -51,10 +93,10 @@ func TestProjectileDeflectParity(t *testing.T) {
 		{"mc-go", targets.mcgo},
 	} {
 		conn, pr, pw := joinPlayBlackbox(t, tg.addr, "Defl")
+		t.Cleanup(func() { conn.Close() })
+		sendClientInformationVD(t, pw, 24)
+		awaitDeflectionLane(t, playSession{conn: conn, pr: pr, pw: pw})
 		sink := newChatSinkTP(pr, pw)
-		// client_information lifts vanilla's default view distance
-		// (2 → 32-block tracking ceiling); see hurtinginertia_test.
-		sendClientInformationVD(t, pw, 24) // view 24 keeps the +z runners ticketed
 		sendCommand(t, pw, "tp @s 0 -59 0 0 0")
 		// dataGetLine drains mc-go's synchronous command queue —
 		// the sendWindow stall would otherwise burst the setup.
@@ -274,12 +316,17 @@ func TestProjectileDeflectParity(t *testing.T) {
 		t.Errorf("deflect delta not the look angle: vanilla %v mc-go %v", mv.fbMotions[0], mg.fbMotions[0])
 		bad = true
 	}
-	if len(mg.fbPowers) == 0 || len(mv.fbPowers) == 0 {
-		t.Errorf("missing projectile_power bundle (vanilla %d mc-go %d)", len(mv.fbPowers), len(mg.fbPowers))
-		bad = true
-	} else if math.Abs(mv.fbPowers[0]-0.1) > 1e-6 || math.Abs(mg.fbPowers[0]-0.1) > 1e-6 {
-		t.Errorf("deflect power not reset to 0.1: vanilla %v mc-go %v", mv.fbPowers[0], mg.fbPowers[0])
-		bad = true
+	for tag, leg := range perLeg {
+		if len(leg.fbPowers) != len(leg.fbMotions) {
+			t.Errorf("%s fireball motion count %d, power count %d", tag, len(leg.fbMotions), len(leg.fbPowers))
+			bad = true
+		}
+		for i, power := range leg.fbPowers {
+			if power != 0.1 {
+				t.Errorf("%s fireball power %d = %v, want 0.1", tag, i, power)
+				bad = true
+			}
+		}
 	}
 	// onCurve fits every emitted magnitude against the analytic
 	// applyInertia sequence v_n = asym − (asym−v0)·0.95ⁿ where
@@ -309,8 +356,8 @@ func TestProjectileDeflectParity(t *testing.T) {
 	}
 	onCurve(mv.fbMotions, "vanilla", 1.0, 0.1)
 	onCurve(mg.fbMotions, "mc-go", 1.0, 0.1)
-	if len(mv.fbMotions) != len(mg.fbMotions) {
-		t.Errorf("fireball emit count: vanilla %d mc-go %d", len(mv.fbMotions), len(mg.fbMotions))
+	if len(mv.fbMotions) != 5 || len(mg.fbMotions) != 5 {
+		t.Errorf("fireball emit count: vanilla %d mc-go %d, want 5 each", len(mv.fbMotions), len(mg.fbMotions))
 		bad = true
 	}
 	if len(mv.skMotions) != len(mg.skMotions) {
