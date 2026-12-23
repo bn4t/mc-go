@@ -110,11 +110,11 @@ func TestRespawnInteractionGraceParity(t *testing.T) {
 }
 
 type respawnGraceProbe struct {
-	t                *testing.T
-	ctx              context.Context
-	c                *conformance.PlayClient
-	frame            int32
-	column, resident bool
+	t                   *testing.T
+	ctx                 context.Context
+	c                   *conformance.PlayClient
+	frame, respawnFrame int32
+	column, resident    bool
 }
 
 func (p *respawnGraceProbe) observe(packet conformance.Packet) {
@@ -212,6 +212,7 @@ func (p *respawnGraceProbe) respawn(stage string, pose [3]float64) int32 {
 		switch packet.ID {
 		case server.IDPlayRespawn:
 			respawns++
+			p.respawnFrame = p.frame
 			p.column, p.resident = false, false
 			info := decodeRespawnBlackbox(p.t, stage, packet.Data)
 			if respawns != 1 || info.dim != "minecraft:overworld" || info.mode != server.GameModeCreative ||

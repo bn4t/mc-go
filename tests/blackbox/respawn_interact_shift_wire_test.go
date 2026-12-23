@@ -86,6 +86,27 @@ func TestRespawnInteractShiftWireParity(t *testing.T) {
 // body on the actor's play_time clock, with the world clock stopped.
 func withRespawnTarget(t *testing.T, name, watcher, kind string, run func(*entityReachProbe, *respawnGraceProbe, int32, int32)) {
 	t.Helper()
+	withRespawnPeers(t, name, watcher, func(a, w *entityReachProbe, p *respawnGraceProbe) {
+		id := oldBodyTarget(w, p, kind)
+		before := p.respawn(kind, [3]float64{8.5, -59.9, 3.5})
+		run(a, p, id, before)
+	})
+}
+
+func oldBodyTarget(w *entityReachProbe, p *respawnGraceProbe, kind string) int32 {
+	id := w.spawnAt(kind, 8.5, -60, `["RespawnTarget"]`)
+	p.wait("original "+kind, func(packet conformance.Packet) bool {
+		if packet.ID != server.IDPlaySpawnEntity {
+			return false
+		}
+		spawn, err := protocol.NewPacketReader(packet.Data).VarInt()
+		return err == nil && spawn == id
+	})
+	return id
+}
+
+func withRespawnPeers(t *testing.T, name, watcher string, run func(*entityReachProbe, *entityReachProbe, *respawnGraceProbe)) {
+	t.Helper()
 	hosts := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"}, map[string]string{"ops.json": opsJSONFor(name, watcher)}, nil)
 	defer hosts.cleanup()
 	for _, host := range []struct{ name, addr string }{{"vanilla", hosts.vanilla}, {"mc-go", hosts.mcgo}} {
@@ -99,20 +120,11 @@ func withRespawnTarget(t *testing.T, name, watcher, kind string, run func(*entit
 			movingBorderReply(t, w.command("spawnpoint "+name+" 8 -60 3 170 0"), "commands.spawnpoint.success.single")
 			movingBorderReply(t, w.command("tick freeze"), "commands.tick.status.frozen")
 			age := w.age()
-			id := w.spawnAt(kind, 8.5, -60, `["RespawnTarget"]`)
-			waitNoteUsePacket(t, ctx, c, "original "+kind, func(packet conformance.Packet) bool {
-				if packet.ID != server.IDPlaySpawnEntity {
-					return false
-				}
-				spawn, err := protocol.NewPacketReader(packet.Data).VarInt()
-				return err == nil && spawn == id
-			})
 			w.command("scoreboard objectives add " + frozenGateObjective + " minecraft.custom:minecraft.play_time")
 			w.command("scoreboard objectives setdisplay sidebar " + frozenGateObjective)
 			p := respawnGraceProbe{t: t, ctx: ctx, c: c}
 			p.wait("live old body", func(conformance.Packet) bool { return p.frame >= 3 })
-			before := p.respawn(kind, [3]float64{8.5, -59.9, 3.5})
-			run(a, &p, id, before)
+			run(a, w, &p)
 			w.expectAge(age)
 		})
 	}

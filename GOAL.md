@@ -443,6 +443,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and self attacks, including border and spear exemptions.
       `TestRespawnAttackWireParity` checks damage and the self-attack
       disconnect on both sides of the replacement body's Player Loaded.
+      `TestRespawnEntityGraceWireParity` checks attacks and Shift clicks
+      after 59 and 60 player frames without a terrain-ready message.
       Direct player melee includes the victim’s active travel velocity,
       including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
@@ -33938,3 +33940,11 @@ The interaction tests cover a stationary cart and empty main hand. Item-specific
 - **Pinned** `TestRespawnAttackWireParity` checks numbered owner and golem queries, damage events and the exact disconnect reason followed by closure, all with a frozen world. `TestAttackTerrainAdmission` covers explicit readiness, frames 59 and 60 and a dead player. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The live comparison covers a bare-handed attack after respawn and explicit Player Loaded. The exact attack timeout boundary still needs a wire comparison.
+
+## Slice — Exact respawn timeout for entity actions (2026-12-23)
+
+- **Measured** With the world frozen and no new movement or Player Loaded, a secondary click and bare-handed attack left an iron golem at 100 health after 59 player frames. After 60 frames health was 99. The existing viewer received one damage event. The stationary replacement player received none, but saw the Shift flag on frame 60 and crouch on 61. An initial observer capture also contained the old player's death event, so the corrected comparison checks golem health on both streams before testing attacks.
+- **Implemented** The test records the play-time score at Respawn separately from Combat Death. It brackets both attempts with numbered queries and requires both replies to land in the requested frame. The existing player-frame gate already matched.
+- **Pinned** `TestRespawnEntityGraceWireParity` compares the original target ID, damage audience, health, metadata bytes, chunk residency and frozen world age against the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This pins the timeout for a stationary replacement in the same dimension. Cross-dimension arrivals and other actions need separate evidence.

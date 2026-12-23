@@ -456,7 +456,9 @@ landing position before other viewers see the exit.
 Entity clicks also update Shift, even when the target is missing or
 out of reach. A normal minecart click releases Shift and seats the
 player. After respawn, entity clicks wait for the terrain-ready signal
-or the end of the loading grace period.
+or the end of the loading grace period. On a fresh respawn with no
+movement or Player Loaded message, the first accepted entity click
+and targeted attack follow 60 player frames, even in a frozen world.
 
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
