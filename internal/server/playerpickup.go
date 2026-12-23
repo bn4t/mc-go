@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, mode int32, r *protocol.PacketReader, stale bool) bool {
-	if slot < 0 || slot >= slotCount || mode < 0 || mode > 2 {
+	if slot < 0 || slot >= slotCount || mode < 0 || mode == 3 || mode > 4 {
 		return false
 	}
 	prediction, ok := sess.readClickPrediction(r, true)
@@ -16,9 +16,13 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	}
 	var touched []int
 	var previews []ItemStack
-	if (mode != 2 && button > 1) || !gestureSlotMayPickup(sess, nil, int(slot)) {
+	if (mode <= 1 && button > 1) || !gestureSlotMayPickup(sess, nil, int(slot)) {
 		// Rejected gestures can still carry predictions to correct.
 		s.syncPlayerPickup(sess, nil, &prediction, stale)
+		return true
+	}
+	if mode == 4 {
+		s.throwPlayerSlot(sess, int(slot), button, &prediction, stale)
 		return true
 	}
 	if mode == 2 {
@@ -43,16 +47,22 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	if !menuRemoteStackEqual(old, placed) {
 		touched = []int{int(slot)}
 		if slot >= slotCraftStart && slot < slotArmorStart {
-			result := sess.refreshPlayerCraftLocked()
-			previews = append(previews, result)
-			if placed.Empty() {
-				previews = append(previews, result)
-			}
+			previews = sess.playerInputPreviewsLocked(int(slot))
 		}
 	}
 	sess.invMu.Unlock()
 	s.syncPlayerPickup(sess, touched, &prediction, stale, previews...)
 	return true
+}
+
+// Picking up or throwing the last item in an ingredient slot
+// publishes the resulting preview twice.
+func (sess *Session) playerInputPreviewsLocked(slot int) []ItemStack {
+	result := sess.refreshPlayerCraftLocked()
+	if sess.inv[slot].Empty() {
+		return []ItemStack{result, result}
+	}
+	return []ItemStack{result}
 }
 
 // Either button exchanges unlike stacks only when the entire cursor

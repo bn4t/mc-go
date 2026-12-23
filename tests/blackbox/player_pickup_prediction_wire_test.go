@@ -69,8 +69,21 @@ func (v *crafterMenuViewer) checkPlayerPickup(m *entityReachProbe, slot int16, c
 	// Entity queries share the gameplay stream. A command reply could
 	// arrive first and incorrectly make a predicted click look silent.
 	n := 0
-	m.query(c.EntityID, func(p conformance.Packet) {
+	wire := newAllayPickupWire(t)
+	var drops []server.ItemStack
+	player := m.query(c.EntityID, func(p conformance.Packet) {
 		switch p.ID {
+		case server.IDPlaySpawnEntity:
+			wire.observe(p)
+			if len(wire.spawns) == len(drops) {
+				return
+			}
+			if n == len(want) || want[n].slot != playerDropEvent {
+				t.Fatalf("slot %d unexpected drop at event %d", slot, n)
+			}
+			drops = append(drops, want[n].stack)
+			n++
+			return
 		case server.IDPlayContainerContent:
 			if full == nil || n != len(want) {
 				t.Fatalf("slot %d unexpected snapshot %x", slot, p.Data)
@@ -89,6 +102,9 @@ func (v *crafterMenuViewer) checkPlayerPickup(m *entityReachProbe, slot int16, c
 		if n == len(want) {
 			t.Fatalf("slot %d unexpected packet %#x %x", slot, p.ID, p.Data)
 		}
+		if want[n].slot == playerDropEvent {
+			t.Fatalf("slot %d expected drop before packet %#x %x", slot, p.ID, p.Data)
+		}
 		var b protocol.Buffer
 		id := int32(server.IDPlaySetCarriedItem)
 		if want[n].slot >= 0 {
@@ -104,6 +120,9 @@ func (v *crafterMenuViewer) checkPlayerPickup(m *entityReachProbe, slot int16, c
 		}
 		n++
 	})
+	for i, drop := range drops {
+		checkPlayerThrow(m, player, wire.spawns[i], drop)
+	}
 	if full != nil {
 		t.Fatalf("slot %d missing snapshot", slot)
 	}

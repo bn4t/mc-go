@@ -654,6 +654,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   full inventory throws and 2×2 result previews;
   a stock swap replay and cold restart verified equipment and crafting,
   and player drag phases reconcile predictions after each grid preview;
+  player slot throws respect the cursor and armor rules and repeat
+  2×2 results until the output changes, with separate drop and craft counts;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34299,3 +34301,11 @@ Stock client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA
 - **Pinned** `TestPlayerDragWireParity` checks the single-cell stock merge, equipment distribution, slot and cursor ordering, previews and both revision paths. `TestPlayerDragStateWrap` checks two previews and two corrections across wrap. `TestOffhandContainerSwapParity` retains the occupied, empty and invalid button comparisons.
 
 Sources were stock client gestures and official server packet measurements with the same 26.2 artifacts and tools as the preceding replay. Other menu types, component hashes and arbitrary ingredient orders remain outside this comparison.
+
+## Slice — Player inventory and crafting throws (2026-12-23)
+
+- **Measured** The official server ignored slot throws with an occupied cursor and protected bound armor in Survival. Dropping one from a four-plank result spawned four planks but awarded one crafted item. Dropping the remaining three results produced three more stacks for a total of 13 crafted and 16 dropped planks. When sticks changed to a button the repeat stopped. Each item appeared after that craft's previews and before ingredient corrections or a stale snapshot.
+- **Implemented** Apply player-menu throw rules to protocol 776. Keep ingredient previews ordered, preserve components and use the player throw path with a 40-tick pickup delay, thrower identity and separate item and action counts. Compare slot and cursor predictions once after all throws.
+- **Pinned** `TestPlayerThrowWireParity` and `TestPlayerCraftThrowWireParity` compare packet bodies, item positions and motion, entity data, stats, binding, stale recovery and the changed recipe. `TestPlayerThrowCraftStateWrap` checks the counter split and 15-bit menu revisions.
+
+Sources were official 26.2 wire, entity queries, scoreboard values and branch checks in AbstractContainerMenu and Player with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Special recipe remainders and other menus need separate comparisons.

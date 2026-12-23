@@ -479,3 +479,34 @@ func TestPlayerDragStateWrap(t *testing.T) {
 		t.Fatal("expected two previews and two corrections across revision wrap")
 	}
 }
+
+func TestPlayerThrowCraftStateWrap(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "ThrowWrap", .5, 70, .5)
+	p.setMode(GameModeSurvival)
+	logs := ItemStack{ID: world.ItemIDs["oak_log"], Count: 4}
+	planks := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 4}
+	p.inv[1], p.inv[0] = logs, planks
+	p.invState.Store(32766)
+	toss := func(button byte) { s.routeClickContainer(p, clickPacket(t, p, 0, button, 4)) }
+	p.carried = logs
+	toss(1)
+	if p.inv[1] != logs || p.inv[0] != planks || p.carried != logs || p.invState.Load() != 32766 {
+		t.Fatal("result throw took effect with a nonempty cursor")
+	}
+	p.carried = ItemStack{}
+	toss(0)
+	if p.inv[1] != logs.withCount(3) || p.inv[0] != planks || p.invState.Load() != 0 {
+		t.Fatal("single throw must consume one log and wrap after two slot updates")
+	}
+	toss(1)
+	if !p.inv[1].Empty() || !p.inv[0].Empty() || p.invState.Load() != 4 {
+		t.Fatal("stack throw must send three previews and one ingredient update")
+	}
+	dropID, _ := CustomStatID("drop")
+	for key, want := range map[statKey]int32{{statCustom, dropID}: 4, {statCrafted, planks.ID}: 13, {statDropped, planks.ID}: 16} {
+		if got := p.stats.counts[key]; got != want {
+			t.Fatalf("%v = %d, want %d", key, got, want)
+		}
+	}
+}
