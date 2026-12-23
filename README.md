@@ -446,6 +446,11 @@ frame before the crouching pose. A quick tap within one frame sends
 only the final flag. Under a low ceiling, releasing Shift leaves the
 player crouching or crawling until there is room to stand.
 
+A Shift tap within one player frame leaves a rider seated. Holding
+Shift through the frame dismounts the rider. On a stationary oak boat,
+minecart or pig, the rider receives the updated passenger list and
+landing position before other viewers see the exit.
+
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.

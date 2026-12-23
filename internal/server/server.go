@@ -441,6 +441,10 @@ type Server struct {
 	sem           chan struct{} // caps concurrent sessions
 	started       time.Time     // server boot, for world age sync
 
+	// pendingSeatChanges records the riders already notified of a seat
+	// change. Other viewers get the current list on the next player frame.
+	pendingSeatChanges map[int32][]int32
+
 	// clock is the game clock: 20 TPS, freezable and steppable.
 	clock                tickClock
 	playerLatencyTicks   int // simulation-owned Player Info broadcast counter

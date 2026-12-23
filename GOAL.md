@@ -553,6 +553,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       taps within one frame and releases on the next frame.
       Shift and sprint after respawn have separate terrain admission tests
       with an initial player health query and play-time receipts.
+      `TestRiderShiftWireParity` checks taps, held dismounts, position
+      and support updates on stationary boats, minecarts and pigs.
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
@@ -33907,3 +33909,11 @@ Player input and entity metadata remain partial. This comparison covers stationa
 - **Measured** The official 26.2 server sometimes acknowledged the initial `kill @s` command without a Combat Death packet. Two consecutive attempts on the same test binary produced one death and one timeout. The server log contained the player's death message only on the successful run. The cause of the missing death remains unverified.
 - **Implemented** The Shift and sprint fixtures query the original player's health after Player Loaded and observe two play-time increments before issuing the kill. The replacement body's terrain gate, early-input checks and admitted transitions are unchanged.
 - **Pinned** `TestPlayerInputAfterRespawnWireParity` and `TestPlayerCommandSprintAfterRespawnWireParity` still require Combat Death, Respawn and Position Sync before the terrain checks. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Shift dismounts on the player frame (2026-12-23)
+
+- **Measured** On an oak boat, minecart and pig, a press and release between numbered queries within one player frame left the rider seated. A held press sent the flag, passenger list and position with mask `0x1f8` to the rider, then the crouching pose on the next frame. The observer saw the exit one frame after the flag, with vertical motion `-0.0784000015258789` and the ground bit clear. The next regular tracking update reported ground contact. The previous server dismounted on the first packet even when Shift was already released by the end of the frame.
+- **Implemented** Protocol 776 now evaluates the held Shift state after the flag update. The rider gets the current seats directly. The next tracker pass sends the remaining viewers the passenger list and the exiting player's absolute position. The existing travel code computes motion and support. A newer passenger list supersedes a pending one.
+- **Pinned** `TestRiderShiftWireParity` checks both streams in frozen and running worlds, including repeated input and release. The vehicle update can precede or follow the player position and pose pair. `TestRiderShiftSeatUpdate` checks retention of a second rider, a superseding seat change and removal before the next pass. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The comparison covers stationary, level exits from three vehicle types. Moving and submerged rides, rider effects and more complex passenger trees remain open.

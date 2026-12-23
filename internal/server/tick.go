@@ -700,6 +700,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	s.frozenPlayerEffectTick()
 	// Chunk-generation spawns land as chunks generate, frozen or not.
 	s.chunkGenSpawnStep()
+	s.flushSeatChanges()
 	s.frozenTrackerStep()
 	s.frozenMountedScaleCallbacksOwned()
 	s.digTickStep()
@@ -739,6 +740,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			// Changes from input and the previous pose fit reach both
 			// streams before this frame's play_time increment.
 			s.poseFlush(sess)
+			if sess.sneaking && sess.riding.Load() != 0 && sess.interactionsOpen(s.TickCount()) {
+				s.dismountOnInput(sess, effectFrame)
+			}
 		}
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

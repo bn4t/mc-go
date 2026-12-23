@@ -217,6 +217,14 @@ func (s *Server) sendVehicleActiveEffects(sess *Session, veh *Entity) {
 
 // detachPlayerVehicle releases the seat and updates its trackers.
 func (s *Server) detachPlayerVehicle(sess *Session) *Entity {
+	veh := s.releaseSeat(sess)
+	if veh != nil {
+		s.broadcastSetPassengers(veh)
+	}
+	return veh
+}
+
+func (s *Server) releaseSeat(sess *Session) *Entity {
 	vid := sess.riding.Swap(0)
 	if vid == 0 {
 		return nil
@@ -237,12 +245,37 @@ func (s *Server) detachPlayerVehicle(sess *Session) *Entity {
 	}
 	p.Passengers = out
 	s.clearRiddenMobEffects(sess, p)
-	s.broadcastSetPassengers(p)
 	return p
 }
 
-// dismount releases the seat and moves the player to the dismount position.
-// Vanilla runs it from Player.tick when wantsToStopRiding is true.
+// A held shift releases the seat after the flag update. Only the rider
+// gets the list immediately. The next tracker pass publishes the exit
+// position with its first travel velocity, before settling on support.
+func (s *Server) dismountOnInput(sess *Session, effectFrame int64) {
+	veh := s.releaseSeat(sess)
+	if veh == nil {
+		return
+	}
+	rider := sess.entityID.Load()
+	_ = sess.write(sess.ids().PlaySetPassengers, passengerListBody(veh))
+	if s.pendingSeatChanges == nil {
+		s.pendingSeatChanges = make(map[int32][]int32)
+	}
+	s.pendingSeatChanges[veh.ID] = append(s.pendingSeatChanges[veh.ID], rider)
+	_, _, _, yaw, pitch, _ := sess.Pos()
+	x, y, z := s.dismountPos(sess, veh, yaw)
+	sess.setPos(x, y, z, yaw, pitch, false)
+	s.entities.Update(rider, x, y, z, yaw, pitch, false)
+	_ = s.sendSyncPosRelative(sess, x, y, z, 0, 0)
+	if e, ok := s.entities.GetPtr(rider); ok {
+		e.dismountPending = true
+		if s.startPlayerTravelMotionOwned(sess, e, true) {
+			s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
+		}
+	}
+}
+
+// dismount handles immediate exits such as commands and disconnects.
 func (s *Server) dismount(sess *Session) {
 	p := s.detachPlayerVehicle(sess)
 	if p == nil {

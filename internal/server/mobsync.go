@@ -335,7 +335,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	// sync (deflect, summon load) emits on the next tracker tick,
 	// not the next interval boundary.
 	baseDirty := e.hasBaseMetadataChange()
-	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty {
+	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || e.dismountPending {
 		s.mobMoveSync(e)
 	}
 	e.SyncCount++
@@ -521,7 +521,8 @@ func (s *Server) mobMoveSync(e *Entity) {
 	isArrow := typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident"
 	var sentPos, sentRot bool
 	switch {
-	case deltaTooBig || e.teleportDelay > 400 || e.wasOnGround != e.Grounded:
+	case deltaTooBig || e.teleportDelay > 400 || e.wasOnGround != e.Grounded || e.dismountPending:
+		e.dismountPending = false
 		e.teleportDelay = 0
 		if experimentalMinecart {
 			move(encodeEntityTeleport(e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded), func(ids idSet) int32 {

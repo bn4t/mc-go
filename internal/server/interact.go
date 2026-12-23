@@ -817,8 +817,9 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	if sess.ver.Protocol == ProtocolVersion && !sess.interactionsOpen(s.TickCount()) {
 		return
 	}
-	if sneak && sess.riding.Load() != 0 {
-		// Player.tick: wantsToStopRiding (shift key down) -> stopRiding.
+	if sess.ver.Protocol != ProtocolVersion && sneak && sess.riding.Load() != 0 {
+		// Older versions retain the immediate dismount. Protocol 776
+		// samples the final shift state on the player frame.
 		s.dismount(sess)
 	}
 	if sneak == sess.sneaking {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"mc-go/internal/world"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -748,6 +749,7 @@ type Entity struct {
 	lastYRotB, lastXRotB, lastYHeadB byte
 	teleportDelay                    int
 	wasOnGround                      bool
+	dismountPending                  bool // first absolute position after a player leaves a seat
 	// ParticlesSent is the last-broadcast DATA_EFFECT_PARTICLES value
 	// bytes — dirty packs emit index 10 whenever it changes.
 	ParticlesSent []byte
@@ -2461,24 +2463,43 @@ func (s *Server) broadcastEntitySpawnIn(dim string, except *Session, e Entity) {
 // ServerEntity sends set_passengers to trackers whenever the list
 // changes (mount, dismount, passenger removal).
 func (s *Server) broadcastSetPassengers(veh *Entity) {
+	// A newer immediate list supersedes any queued change to these seats.
+	delete(s.pendingSeatChanges, veh.ID)
+	s.sendPassengerList(veh, nil)
+}
+
+func passengerListBody(veh *Entity) []byte {
 	var b protocol.Buffer
 	b.VarInt(veh.ID)
 	b.VarInt(int32(len(veh.Passengers)))
 	for _, pid := range veh.Passengers {
 		b.VarInt(pid)
 	}
-	body := b.Bytes()
+	return b.Bytes()
+}
+
+func (s *Server) sendPassengerList(veh *Entity, except []int32) {
+	body := passengerListBody(veh)
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay || !sess.spawned.Load() {
 			return true
 		}
-		if sess.dimName() != veh.Dim || !sess.tracksEntity(veh.ID) {
+		if sess.dimName() != veh.Dim || !sess.tracksEntity(veh.ID) || slices.Contains(except, sess.entityID.Load()) {
 			return true
 		}
 		_ = sess.write(sess.ids().PlaySetPassengers, body)
 		return true
 	})
+}
+
+func (s *Server) flushSeatChanges() {
+	for id, notified := range s.pendingSeatChanges {
+		delete(s.pendingSeatChanges, id)
+		if vehicle, ok := s.entities.GetPtr(id); ok {
+			s.sendPassengerList(vehicle, notified)
+		}
+	}
 }
 
 // broadcastEntityTeleport fans one entity movement to every other
