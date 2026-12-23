@@ -193,7 +193,12 @@ func TestSharedAvatarJavaPresenceMovementAndLeave(t *testing.T) {
 			if err := lateWriter.WritePacket(lateSess.ids().ConfigFinishAck, nil); err != nil {
 				t.Fatal(err)
 			}
-			readAvatarSpawn(t, late, lateSess.ids(), number, state)
+			if number == ProtocolVersion {
+				trackExistingPlayer(t, late, lateWriter, state.Profile.Name, false)
+				readAvatarSpawnWithProfile(t, late, lateSess.ids(), number, state, true)
+			} else {
+				readAvatarSpawn(t, late, lateSess.ids(), number, state)
+			}
 			pose := state.Pose
 			pose.X += 1
 			if ok, err := avatar.Move(context.Background(), pose); err != nil || !ok {

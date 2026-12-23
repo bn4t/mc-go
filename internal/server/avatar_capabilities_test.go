@@ -130,7 +130,8 @@ func TestSharedAvatarRemainsVisibleAfterLastJavaLeavesDimension(t *testing.T) {
 	if err := backWriter.WritePacket(backSession.ids().ConfigFinishAck, nil); err != nil {
 		t.Fatal(err)
 	}
-	readAvatarSpawn(t, backReader, backSession.ids(), 776, state)
+	trackExistingPlayer(t, backReader, backWriter, state.Profile.Name, false)
+	readAvatarSpawnWithProfile(t, backReader, backSession.ids(), 776, state, true)
 }
 
 func TestSharedAvatarRejectsEnvironmentalPositionMutation(t *testing.T) {

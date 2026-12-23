@@ -6,6 +6,60 @@ import (
 	"mc-go/internal/protocol"
 )
 
+// trackExistingPlayer completes a 776 viewer's join while retaining the
+// profile and teleport receipts. Existing entities first pair on movement.
+// joinPlay already reports Player Loaded, while configurationBeforePlay
+// leaves that packet to its caller.
+func trackExistingPlayer(t *testing.T, r *protocol.Reader, w *protocol.Writer, name string, loaded bool) {
+	t.Helper()
+	var confirmed, listed bool
+	for range 256 {
+		pkt, err := r.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch pkt.ID {
+		case IDPlaySyncPos:
+			id, err := protocol.NewPacketReader(pkt.Data).VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := w.WritePacket(IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id)); err != nil {
+				t.Fatal(err)
+			}
+			confirmed = true
+		case IDPlayPlayerInfoUpdate:
+			listed = listed || containsStr(string(pkt.Data), name)
+		case IDPlaySpawnEntity:
+			body := protocol.NewPacketReader(pkt.Data)
+			_, a := body.VarInt()
+			uuid, b := body.UUID()
+			if a != nil || b != nil || uuid == offlineUUID(name) {
+				t.Fatalf("unexpected spawn before viewer movement: %x", pkt.Data)
+			}
+		case IDPlayChunkBatchDone:
+			if !confirmed || !listed {
+				t.Fatalf("join for %s: confirmed=%t listed=%t", name, confirmed, listed)
+			}
+			var ack protocol.Buffer
+			ack.Float(maxChunkBatch)
+			if err := w.WritePacket(IDPlayChunkBatchRecvSB, ack.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			if !loaded {
+				if err := w.WritePacket(IDPlayPlayerLoadedSB, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.WritePacket(IDPlayMoveStatusSB, []byte{1}); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatal("missing first chunk batch")
+}
+
 // readSpawn skips to the next Spawn Entity packet.
 func readSpawn(t *testing.T, pr *protocol.Reader, who string) (id, ty int32, uuid [16]byte, x, y, z float64) {
 	t.Helper()

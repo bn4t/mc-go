@@ -192,6 +192,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       the equipment carried in an existing player’s spawn bundle.
       `TestReturningViewerTrackingWireParity` checks the same stationary
       interval and first status packet after reconnect and reconfiguration.
+      Pipe clients also confirm the opening teleport and report movement
+      before checking shared avatar visibility and digging broadcasts.
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
       boundary. Structure, jigsaw, test-block
@@ -34011,3 +34013,9 @@ This closes the ground-report discrepancy at the measured shallow gap. Larger dr
 - **Pinned** `TestCommandTeleportTrackerParity` checks exact body packets for supported and airborne destinations on both interval phases in a frozen world. `TestStationaryPlayerTrackerCadenceParity` checks both early velocities in a running world and retains the 60-frame and 802-frame assertions. `TestTrackedCommandTeleport` covers two local commands before the same interval. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These measurements use an existing observer and a stationary owner. They do not establish same-frame movement echoes, late pairings, flight, mounts, spectators or cross-dimension observer timing.
+
+## Slice — Late viewers in shared avatar and digging tests (2026-12-23)
+
+- **Measured** The official 26.2 viewer comparisons establish that first movement opens tracking for existing players. On both 8ca41d0d and 03ae9bb6 three older pipe tests waited for an existing entity without sending movement. They reached EOF after 30 seconds. The 775 branch of the shared avatar test passed unchanged.
+- **Implemented** The late 776 viewers confirm their actual teleport, retain the target profile check, acknowledge the opening chunk batch and send a ground status. The helper checks for premature target spawns while reading the join. The tests retain their avatar identity, movement, removal and block update assertions. Server behavior is unchanged.
+- **Pinned** `TestSharedAvatarRemainsVisibleAfterLastJavaLeavesDimension`, `TestSharedAvatarJavaPresenceMovementAndLeave` and `TestDigBroadcastReachesWatcher` exercise the scripted connections. `TestJoinTrackingWireParity` and `TestReturningViewerTrackingWireParity` cover the official Java player timing. Neutral avatars are specific to mc-go. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
