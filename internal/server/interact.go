@@ -218,6 +218,11 @@ func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 		return
 	}
 	if sess.ver.Protocol == ProtocolVersion {
+		// Until the replacement body is ready, even a self attack is
+		// ignored. Malformed packets still fail decoding above.
+		if !sess.interactionsOpen(s.TickCount()) {
+			return
+		}
 		// Default spears use a Player Action jab or a held charge.
 		name, _ := itemNameOf(sess.heldStack().ID)
 		if _, spear := kineticWeaponMetadata[name]; spear {

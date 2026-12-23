@@ -441,6 +441,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       range bases and rejected attacks across the world border.
       `TestInvalidAttackTargetWireParity` checks invalid arrow, trident
       and self attacks, including border and spear exemptions.
+      `TestRespawnAttackWireParity` checks damage and the self-attack
+      disconnect on both sides of the replacement body's Player Loaded.
       Direct player melee includes the victim’s active travel velocity,
       including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
@@ -33928,3 +33930,11 @@ The comparison covers stationary, level exits from three vehicle types. Moving a
 - **Pinned** `TestInteractShiftWireParity` checks the rider and observer metadata, seat lists and a secondary click while riding. `TestRespawnInteractShiftWireParity` checks the known cart before the 60-frame timeout and requires position, seat and combined metadata in order after Player Loaded. `TestInteractShiftAdmissionAndMount` checks the pending flags and pose. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The interaction tests cover a stationary cart and empty main hand. Item-specific interactions, moving mounts and other pose transitions still need separate comparisons.
+
+## Slice — Targeted attacks during respawn terrain loading (2026-12-23)
+
+- **Measured** Before Player Loaded, an attack using a known iron golem ID left its health at 100 on vanilla. A self-attack left the connection open. mc-go reduced the golem to 99 and closed the connection on the early self-attack. Once loaded, vanilla sent one damage event, reduced health to 99 and disconnected the player for the subsequent self-attack.
+- **Implemented** After decoding a protocol 776 Attack, the server now checks that the player is alive and terrain is ready before weapon and target processing. The tests reuse the same old-body spawn receipt, replacement position, health and chunk checks as the minecart comparison.
+- **Pinned** `TestRespawnAttackWireParity` checks numbered owner and golem queries, damage events and the exact disconnect reason followed by closure, all with a frozen world. `TestAttackTerrainAdmission` covers explicit readiness, frames 59 and 60 and a dead player. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The live comparison covers a bare-handed attack after respawn and explicit Player Loaded. The exact attack timeout boundary still needs a wire comparison.

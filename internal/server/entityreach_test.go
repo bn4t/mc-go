@@ -98,3 +98,32 @@ func TestAttackInvalidTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestAttackTerrainAdmission(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		frames                   int
+		loaded, dead, disconnect bool
+	}{
+		{"loading", loadedGraceFrames - 1, false, false, false},
+		{"grace elapsed", loadedGraceFrames, false, false, true},
+		{"loaded", 0, true, false, true},
+		{"dead", 0, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := simulationTestServer(t)
+			t.Cleanup(s.Stop)
+			sess := entityViewer(t, s, ProtocolVersion, "AttackReady")
+			s.simulationAction(func() {
+				sess.beginTerrainLoad(s.TickCount())
+				sess.terrainGraceFrames = tc.frames
+				sess.loaded.Store(tc.loaded)
+				sess.dead = tc.dead
+				s.handleAttack(sess, attackPacket(t, sess.entityID.Load()))
+				if sess.closing.Load() != tc.disconnect {
+					t.Fatalf("self attack closing=%t want %t", sess.closing.Load(), tc.disconnect)
+				}
+			})
+		})
+	}
+}
