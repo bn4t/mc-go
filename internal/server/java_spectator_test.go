@@ -156,11 +156,11 @@ func TestSpectatorTargetBorderGeometry(t *testing.T) {
 		{-2.01, 0, false}, {-2, 0, true}, {4.99, 0, true}, {5, 0, false},
 		{0, -3.01, false}, {0, -3, true}, {0, 3.99, true}, {0, 4, false},
 	} {
-		if got := s.spectatorTargetInsideBorder(dimOverworld, tc.x, tc.z); got != tc.inside {
+		if got := s.borderContainsBlock(dimOverworld, tc.x, tc.z); got != tc.inside {
 			t.Errorf("target (%g, %g) inside=%v, want %v", tc.x, tc.z, got, tc.inside)
 		}
 	}
-	if !s.spectatorTargetInsideBorder(dimNether, 5, 0) {
+	if !s.borderContainsBlock(dimNether, 5, 0) {
 		t.Fatal("overworld border leaked into nether")
 	}
 }

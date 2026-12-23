@@ -388,6 +388,10 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		s.sendSpawnProtectionMessage(sess, clicked)
 		return
 	}
+	if native && !withinWorldBorder(s, d, clicked) {
+		// The prediction still needs both block updates before its ack.
+		return
+	}
 	// item_used_on_block fires on the interaction itself — vanilla
 	// evaluates it inside useOn before the use's outcome is known.
 	if bname, ok := world.StateOwner(cur); ok {

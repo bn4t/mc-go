@@ -60,6 +60,17 @@ func (b *border) bounds() (minX, maxX, minZ, maxZ float64) {
 		max(-maxBorderCoordinate, b.centerZ-half), min(maxBorderCoordinate, b.centerZ+half)
 }
 
+// borderContainsBlock tests the block containing (x, z) against this
+// tick's geometry, including the previous diameter during a transition.
+func (s *Server) borderContainsBlock(dim string, x, z float64) bool {
+	b := s.borderFor(dim)
+	s.borderMu.Lock()
+	minX, maxX, minZ, maxZ := b.bounds()
+	s.borderMu.Unlock()
+	bx, bz := math.Floor(x), math.Floor(z)
+	return bx >= minX && bx < maxX && bz >= minZ && bz < maxZ
+}
+
 // advanceWorldBordersOwned caches the diameter at each admitted world tick.
 func (s *Server) advanceWorldBordersOwned() {
 	s.borderMu.Lock()

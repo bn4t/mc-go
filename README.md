@@ -710,6 +710,12 @@ ticks. `/tick freeze` holds it until the game advances. Border commands accept
 durations such as `15s` or `8t`. With `/execute in`, the command uses the
 selected dimension and resolves relative centers from the transformed origin.
 
+For protocol 776, using a block or starting to mine it checks the target
+block against the dimension's border. When a nearby block lies outside,
+the server resends its state before acknowledging the action. A use also
+resends the adjacent block on the clicked face. Creative breaks blocks
+on start. A finish packet leaves a replacement block intact.
+
 `enable-status=false` turns off server-list status and ping. Players can
 still connect normally. The server-list count includes Java players after
 Play admission. `hide-online-players=true` hides the sample while keeping

@@ -517,12 +517,8 @@ func writeBlockAck(sess *Session, seq int32) {
 	_ = sess.write(sess.ids().PlayBlockChangedAck, b.Bytes())
 }
 
-// handleDig processes a Serverbound Player Action packet in creative
-// instant-break mode: start (0) and finish (2) destroy the targeted
-// block to air; cancel (1) and inventory statuses are acknowledged but
-// change nothing. Only the leading status + position are interpreted;
-// the face/sequence tail varies by version and is skipped best-effort,
-// with the trailing VarInt echoed as the ack sequence when present.
+// handleDig routes block destruction by game mode and acknowledges
+// admitted predictions, including denied and cancelled actions.
 func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 	// Mining in the first moments of a session is dropped with the rest
 	// of a player's world interactions.
@@ -572,17 +568,24 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 		return // inventory statuses: ack only
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
-	// handleBlockBreakAction: a START_DESTROY_BLOCK under spawn
-	// protection sends the red overlay and stops (then the ack).
-	if status == digStart && withinReach(sess, pos, reachSurvival+1.0) && s.underSpawnProtection(d, pos, sess) {
-		s.sendSpawnProtectionMessage(sess, pos)
-		return
+	if status == digStart {
+		inReach := withinReach(sess, pos, reachSurvival+1.0)
+		if inReach && s.underSpawnProtection(d, pos, sess) {
+			s.sendSpawnProtectionMessage(sess, pos)
+			return
+		}
+		if sess.ver.Protocol == ProtocolVersion && !withinWorldBorder(s, d, pos) {
+			if inReach {
+				s.sendBlockResync(sess, pos)
+			}
+			return
+		}
 	}
 	switch sess.mode() {
 	case GameModeCreative:
-		// Creative destroys the block outright on start or finish; a
-		// cancel is acknowledged and changes nothing.
-		if status == digCancel {
+		// Protocol 776 Creative breaks on start. A later finish must
+		// leave a replacement at the same position intact.
+		if status == digCancel || (sess.ver.Protocol == ProtocolVersion && status == digFinish) {
 			return
 		}
 		broken := d.w.GetBlock(pos)

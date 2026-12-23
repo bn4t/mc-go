@@ -1348,14 +1348,5 @@ func levelGetter(d *dimension) worldgen.FuncGetter {
 // withinWorldBorder is WorldBorder.isWithinBounds(BlockPos): the
 // block's x/z inside [min, max) of the dimension's border.
 func withinWorldBorder(s *Server, d *dimension, p world.Pos) bool {
-	b := s.borderFor(d.name)
-	if b == nil {
-		return true
-	}
-	s.borderMu.Lock()
-	width := b.size
-	half, cx, cz := width/2, b.centerX, b.centerZ
-	s.borderMu.Unlock()
-	x, z := float64(p.X), float64(p.Z)
-	return x >= cx-half && x < cx+half && z >= cz-half && z < cz+half
+	return s.borderContainsBlock(d.name, float64(p.X), float64(p.Z))
 }

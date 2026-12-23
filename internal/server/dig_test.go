@@ -134,7 +134,7 @@ func TestDigBreaksBlockToAir(t *testing.T) {
 	}
 }
 
-func TestDigFinishAlsoBreaks(t *testing.T) {
+func TestDigCreativeFinishIsAckOnly(t *testing.T) {
 	s := New("unused")
 	c, pr, pw := joinPlay(t, s, "Digger")
 	defer c.Close()
@@ -144,15 +144,11 @@ func TestDigFinishAlsoBreaks(t *testing.T) {
 	pos := world.Pos{X: 4, Y: 70, Z: -1}
 	s.world.SetBlock(pos, world.Dirt)
 	sendDig(t, pw, digFinish, 4, 70, -1, 11)
-	upd, err := waitPacket(t, pr, IDPlayBlockUpdateCB)
-	if err != nil || upd.ID != IDPlayBlockUpdateCB {
-		t.Fatalf("update = %#x, err %v", upd.ID, err)
-	}
 	if seq := readAck(t, s, "Digger", pr); seq != 11 {
 		t.Fatalf("ack = %d, want 11", seq)
 	}
-	if got := s.world.GetBlock(pos); got != world.Air {
-		t.Fatalf("world = %d, want air", got)
+	if got := s.world.GetBlock(pos); got != world.Dirt {
+		t.Fatalf("world = %d, want untouched dirt", got)
 	}
 }
 

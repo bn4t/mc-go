@@ -618,6 +618,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   clearing, page reset, close and full written-book payload in order.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
+  `TestWorldBorderBlockActionParity` checks tuning and Creative mining
+  at stationary, growing and shrinking borders, including denied-action
+  corrections and Creative finish acknowledgments.
   Registered note playback has instrument, obstruction and frozen-step
   controls. Redstone pins rising-edge playback and powered-state changes
   with glass obstruction. Allay hearing covers manual and redstone note
@@ -33580,3 +33583,11 @@ Other target eligibility rules, including the world border and pickability, stil
 - **Pinned** `TestSpectatorCameraTargetWireParity` compares 22 packet selections with live target position queries, exact camera IDs, explicit command selection and measured game time for each step. `TestSpectatorTargetPickability` and `TestSpectatorTargetBorderGeometry` cover type families, offset edges and dimension isolation. Sources were the Java 26.2 wire, bundled entity tags and JDK 25 inspection of pickability overrides and border argument types. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Independent dragon part targets, custom redirectable projectile tags and all entity lifecycle transitions still need wire evidence.
+
+## Slice — world border checks for block use and Creative mining (2026-12-23)
+
+- **Measured** At block (3, -60, 0), Java 26.2 denied tuning and mining starts at diameter 6, on tick 1 of expansion to 10 over four ticks and on tick 3 of contraction from 10 to 2 over four ticks. Both actions succeeded on tick 2 in each direction. Denied use sent the clicked block and then its upper neighbor before the acknowledgment. Denied mining sent only the clicked block before the acknowledgment. A Creative finish acknowledged without any block update at all five points. The unchanged Go server changed the block on all six denied actions and all five finishes.
+- **Implemented** Share dimension-specific block bounds with camera selection and use the previous diameter during transitions. Check the clicked block before dispatch and resync a denied nearby mining start. Keep the protocol 776 Creative finish from destroying a freshly replaced block. Preserve the spawn protection check first.
+- **Pinned** `TestWorldBorderBlockActionParity` verifies Creative mode, empty hands, column residency, the initial note update, 15 exact prediction sequences, ordered denial packets and authoritative state after each action. `TestDigCreativeFinishIsAckOnly` replaces the old expectation that an isolated finish destroys dirt. The wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. JDK 25 inspection confirmed the interaction checks on use and mining start.
+
+Successful note tuning still has a different order for the ordinary change broadcast relative to the two prediction updates. Border crossings during a latched Survival dig, custom reach, bed heads and bucket targets need their own moving-border comparisons.

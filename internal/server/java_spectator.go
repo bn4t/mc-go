@@ -117,17 +117,6 @@ func spectatorTargetPickable(target *dataEntity) bool {
 	return living || isBoatEntityName(name) || isMinecartName(name) || entityTypeInTag(name, "redirectable_projectile")
 }
 
-// The target's block position is tested against the border geometry
-// for this tick, including the previous diameter during a transition.
-func (s *Server) spectatorTargetInsideBorder(dim string, x, z float64) bool {
-	b := s.borderFor(dim)
-	s.borderMu.Lock()
-	minX, maxX, minZ, maxZ := b.bounds()
-	s.borderMu.Unlock()
-	bx, bz := math.Floor(x), math.Floor(z)
-	return bx >= minX && bx < maxX && bz >= minZ && bz < maxZ
-}
-
 func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpectatorSelection) {
 	if !selection.present || sess.mode() != GameModeSpectator {
 		return
@@ -138,7 +127,7 @@ func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpect
 	}
 	if sess.ver.Protocol == ProtocolVersion {
 		x, y, z, _, _ := target.posRot()
-		if !spectatorTargetPickable(target) || !s.spectatorTargetInsideBorder(sess.dimName(), x, z) {
+		if !spectatorTargetPickable(target) || !s.borderContainsBlock(sess.dimName(), x, z) {
 			return
 		}
 		width, height := target.aabbDims()
