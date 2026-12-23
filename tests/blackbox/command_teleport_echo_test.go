@@ -49,7 +49,7 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 			fill(162, 173, "air")
 			observer.command("scoreboard objectives add "+stationaryTime+" minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 			observer.command("scoreboard objectives setdisplay sidebar "+stationaryTime, "commands.scoreboard.objectives.display.set")
-			observer.command("tick rate 3", "commands.tick.rate.success")
+			observer.command("tick rate 2", "commands.tick.rate.success")
 			actor := compactSaveOpen(t, ctx, host.addr, 776, stationaryPlayer)
 			defer actor.Close()
 			id := actor.EntityID
@@ -113,12 +113,19 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 				for i := int32(0); i <= 3; i++ {
 					owner.waitFrame(receipt + i)
 					sample := owner.query("teleport echo")
+					// Pin the ingress and both sides of the contact transition.
+					// The final query can cross one more score boundary. Check
+					// the exact velocity for its actual age on the owner stream.
+					offset := sample.frame - receipt
+					if offset != i && !(i == 3 && offset == 4) {
+						t.Fatalf("query for frame %d arrived at %d", receipt+i, sample.frame)
+					}
 					wantGround := ground
-					if i >= 2 {
+					if offset >= 2 {
 						wantGround = supported
 					}
-					if sample.frame != receipt+i || sample.pos != dst || sample.ground != wantGround || sample.motion != [3]float64{0, velocity(i), 0} {
-						t.Errorf("owner after %d frames: %+v want frame %d pos %v ground %t vy %.17g", i, sample, receipt+i, dst, wantGround, velocity(i))
+					if sample.pos != dst || sample.ground != wantGround || sample.motion != [3]float64{0, velocity(offset), 0} {
+						t.Errorf("owner after %d frames: %+v want pos %v ground %t vy %.17g", offset, sample, dst, wantGround, velocity(offset))
 					}
 				}
 				observer.waitFrame(receipt + 5)

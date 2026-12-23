@@ -160,8 +160,8 @@ func (capture *stationaryPlayerFrames) readTeleport(t *testing.T, lines []string
 	return receipt
 }
 
-// Defaults measured on the initial four player frames in open air.
-var teleportFallVelocity = [...]float64{0, -0.0784000015258789, -0.1552320045166016, -0.230527368912964}
+// Defaults measured on the initial five player frames in open air.
+var teleportFallVelocity = [...]float64{0, -0.0784000015258789, -0.1552320045166016, -0.230527368912964, -0.30431682745754424}
 
 func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, receipt int32) {
 	t.Helper()
