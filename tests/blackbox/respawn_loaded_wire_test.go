@@ -1,12 +1,14 @@
 package blackbox
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"testing"
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -19,6 +21,59 @@ func TestPlayerLoadFrozenGraceWireParity(t *testing.T) {
 	testPlayerLoadAfterRespawn(t, true)
 }
 
+// Command feedback alone does not establish the initial gameplay state.
+// Confirm a gameplay query on the same connection and two player frames
+// before killing the original body. The replacement still withholds Loaded.
+func openRespawnInputPeer(t *testing.T, addr, name string) *conformance.PlayClient {
+	t.Helper()
+	peer := openChatTestPeer(t, addr, name)
+	capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+	capturePlayCommand(t, peer, "scoreboard objectives add ready minecraft.custom:minecraft.play_time")
+	capturePlayCommand(t, peer, "scoreboard objectives setdisplay sidebar ready")
+	var q protocol.Buffer
+	q.VarInt(1)
+	q.VarInt(peer.EntityID)
+	sendChatWirePacket(t, peer, server.IDPlayEntityTagQuerySB, q.Bytes())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool { return p.ID == server.IDPlayTagQueryCB })
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := bytes.NewReader(p.Data)
+	tx, x := protocol.ReadVarInt(r)
+	raw, y := nbt.ReadUnnamed(r)
+	tag, ok := raw.(map[string]any)
+	if x != nil || y != nil || tx != 1 || r.Len() != 0 || !ok || tag["Health"] != float32(20) {
+		t.Fatalf("initial body query %d health %v errors %v/%v", tx, tag["Health"], x, y)
+	}
+	var first int32
+	_, err = peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		if p.ID != server.IDPlayUpdateScore {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		who, a := r.String()
+		objective, b := r.String()
+		frame, c := r.VarInt()
+		if a != nil || b != nil || c != nil {
+			t.Fatal("invalid initial player score")
+		}
+		if who != name || objective != "ready" {
+			return false
+		}
+		if first == 0 {
+			first = frame
+		}
+		return frame >= first+2
+	})
+	if err != nil {
+		t.Fatalf("initial player clock from %d: %v", first, err)
+	}
+	capturePlayCommand(t, peer, "scoreboard objectives remove ready")
+	return peer
+}
+
 func TestPlayerInputAfterRespawnWireParity(t *testing.T) {
 	const name = "LoadedInput"
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "simulation-distance": "3"},
@@ -26,8 +81,7 @@ func TestPlayerInputAfterRespawnWireParity(t *testing.T) {
 	defer targets.cleanup()
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
-			peer := openChatTestPeer(t, target.addr, name)
-			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			peer := openRespawnInputPeer(t, target.addr, name)
 			if err := peer.Command("kill @s"); err != nil {
 				t.Fatal(err)
 			}
@@ -87,8 +141,7 @@ func TestPlayerCommandSprintAfterRespawnWireParity(t *testing.T) {
 	defer targets.cleanup()
 	for _, target := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {
-			peer := openChatTestPeer(t, target.addr, name)
-			capturePlayCommand(t, peer, "spawnpoint @s 8 -60 3 180 0")
+			peer := openRespawnInputPeer(t, target.addr, name)
 			if err := peer.Command("kill @s"); err != nil {
 				t.Fatal(err)
 			}

@@ -551,6 +551,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerShiftMetadataWireParity` checks Shift flags and fitted
       poses on both streams under clear, slab and solid ceilings, plus
       taps within one frame and releases on the next frame.
+      Shift and sprint after respawn have separate terrain admission tests
+      with an initial player health query and play-time receipts.
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
@@ -33899,3 +33901,9 @@ Player input and entity metadata remain partial. This comparison covers stationa
 - **Measured** The official 26.2 join probes showed existing players enter the new viewer's tracker on accepted movement. The older pipe fixture stopped after the tab-list row and waited for a spawn without sending movement. It stalled at that read on both `7b33897e` and `47a3eab4`.
 - **Implemented** The fixture acknowledges each actual teleport ID and observes completion of the opening chunk batch. Bob sends one ground status before waiting for Alice. Server behavior is unchanged.
 - **Pinned** `TestPlayerVisibilityOverWire` retains the join chat, tab row, player type, profile UUID, distinct IDs, exact movement destination and removal checks. `TestJoinTrackingWireParity` and `TestReturningViewerTrackingWireParity` supply the official-server timing comparisons. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Initial admission in respawn input tests (2026-12-23)
+
+- **Measured** The official 26.2 server sometimes acknowledged the initial `kill @s` command without a Combat Death packet. Two consecutive attempts on the same test binary produced one death and one timeout. The server log contained the player's death message only on the successful run. The cause of the missing death remains unverified.
+- **Implemented** The Shift and sprint fixtures query the original player's health after Player Loaded and observe two play-time increments before issuing the kill. The replacement body's terrain gate, early-input checks and admitted transitions are unchanged.
+- **Pinned** `TestPlayerInputAfterRespawnWireParity` and `TestPlayerCommandSprintAfterRespawnWireParity` still require Combat Death, Respawn and Position Sync before the terrain checks. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
