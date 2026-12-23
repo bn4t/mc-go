@@ -900,6 +900,11 @@ pickup sound, followed by changed slots in the active menu. In Survival,
 excess items drop for the recipient. If part of that stack fit, its slot
 updates follow the command feedback on the next player tick.
 
+The player’s `Inventory` list uses native slot order in entity queries,
+`/data` and saved player files. Occupied hotbar slots 0–8 come first,
+then main storage slots 9–35. The list skips empty slots. Armor and
+the offhand are stored under `equipment`.
+
 Closing the 26.2 player inventory returns the cursor stack first, then
 the inputs from the 2×2 crafting grid. The preview clears without
 crafting the displayed item. Items that cannot fit drop at the player.

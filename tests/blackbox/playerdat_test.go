@@ -37,6 +37,10 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	setup := []string{
 		"gamemode adventure @s",
 		"give @s minecraft:diamond_sword",
+		"item replace entity @s inventory.26 with minecraft:quartz 5",
+		"item replace entity @s inventory.0 with minecraft:oak_planks 64",
+		"item replace entity @s hotbar.8 with minecraft:stick 8",
+		"item replace entity @s hotbar.7 with minecraft:oak_planks 9",
 		"item replace entity @s armor.head with minecraft:diamond_helmet",
 		"item replace entity @s enderchest.0 with minecraft:apple 3",
 		"xp add @s 7 levels",
@@ -90,6 +94,12 @@ func TestPlayerDatSaveParity(t *testing.T) {
 		defer client.conn.Close()
 		if got := queryLine(t, client, "Inventory"); !strings.Contains(got, "diamond_sword") {
 			t.Fatalf("%s: Inventory missing diamond_sword: %q", label, got)
+		}
+		for i, want := range playerDatInventoryOrder {
+			path := fmt.Sprintf("Inventory[%d].Slot", i)
+			if got := queryLine(t, client, path); got != fmt.Sprintf("%db", want.slot) {
+				t.Fatalf("%s: %s = %q, want %db", label, path, got, want.slot)
+			}
 		}
 		if got := queryLine(t, client, "equipment"); !strings.Contains(got, "diamond_helmet") {
 			t.Fatalf("%s: equipment missing diamond_helmet: %q", label, got)
@@ -216,7 +226,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if fi, err := os.Stat(dat); err != nil || fi.Size() == 0 {
 		t.Fatalf("vanilla player file empty: %v", err)
 	}
-	assertPlayerDatSourceSword(t, dat)
+	assertPlayerDatInventory(t, dat)
 	checkQuitCount(t, filepath.Join(vDir, "world"), 1)
 	if s := advFile(t, filepath.Join(vDir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla advancements file missing mine_diamond: %s", s)
@@ -276,6 +286,7 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if fi, err := os.Stat(dat); err != nil || fi.Size() == 0 {
 		t.Fatalf("mc-go player file empty: %v", err)
 	}
+	assertPlayerDatInventory(t, dat)
 	checkQuitCount(t, filepath.Join(m2Dir, "world"), 1)
 	if s := advFile(t, filepath.Join(m2Dir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("mc-go advancements file missing mine_diamond: %s", s)
@@ -298,13 +309,14 @@ func TestPlayerDatSaveParity(t *testing.T) {
 	if code := wait2(); code != 0 {
 		t.Fatalf("vanilla (reload) exited %d", code)
 	}
+	assertPlayerDatInventory(t, countDats(t, filepath.Join(v2Dir, "world")))
 	checkQuitCount(t, filepath.Join(v2Dir, "world"), 2)
 	if s := advFile(t, filepath.Join(v2Dir, "world")); !strings.Contains(s, "story/mine_diamond") {
 		t.Fatalf("vanilla dropped mc-go's advancement on its own save: %s", s)
 	}
 }
 
-func assertPlayerDatSourceSword(t *testing.T, path string) {
+func assertPlayerDatInventory(t *testing.T, path string) {
 	t.Helper()
 	file, err := os.Open(path)
 	if err != nil {
@@ -322,17 +334,33 @@ func assertPlayerDatSourceSword(t *testing.T, path string) {
 	}
 	root, ok := value.(map[string]any)
 	if !ok {
-		t.Fatalf("official player file root is %T, want compound", value)
+		t.Fatalf("player file root is %T, want compound", value)
 	}
-	inventory, ok := root["Inventory"].(nbt.List)
-	if !ok || inventory.Elem != nbt.TagCompound {
-		t.Fatalf("official player file Inventory = %#v", root["Inventory"])
+	checkPlayerInventoryOrder(t, root["Inventory"])
+}
+
+var playerDatInventoryOrder = []struct {
+	slot  int8
+	id    string
+	count int32
+}{
+	{0, "minecraft:diamond_sword", 1},
+	{7, "minecraft:oak_planks", 9},
+	{8, "minecraft:stick", 8},
+	{9, "minecraft:oak_planks", 64},
+	{35, "minecraft:quartz", 5},
+}
+
+func checkPlayerInventoryOrder(t *testing.T, raw any) {
+	t.Helper()
+	inv, ok := raw.(nbt.List)
+	if !ok || inv.Elem != nbt.TagCompound || len(inv.Items) != len(playerDatInventoryOrder) {
+		t.Fatalf("unexpected player Inventory = %#v", raw)
 	}
-	for _, item := range inventory.Items {
-		row, ok := item.(map[string]any)
-		if ok && row["Slot"] == int8(0) && row["id"] == "minecraft:diamond_sword" && row["count"] == int32(1) {
-			return
+	for i, want := range playerDatInventoryOrder {
+		row, ok := inv.Items[i].(map[string]any)
+		if !ok || row["Slot"] != want.slot || row["id"] != want.id || row["count"] != want.count {
+			t.Fatalf("Inventory[%d] = %#v, want %+v", i, inv.Items[i], want)
 		}
 	}
-	t.Fatalf("official player file missing slot-0 diamond sword: %#v", inventory)
 }

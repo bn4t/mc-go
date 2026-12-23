@@ -2449,20 +2449,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	if !held.Empty() {
 		m["SelectedItem"] = itemNBT(held)
 	}
-	// Inventory answers in vanilla's slot numbering: hotbar 0-8, main
-	// 9-35. EnderItems numbers 0-26.
-	inv := nbt.List{Elem: nbt.TagCompound}
-	for slot := slotMainStart; slot < slotCount-1; slot++ {
-		it := sess.inv[slot]
-		if it.Empty() {
-			continue
-		}
-		vanilla := slot
-		if slot >= slotHotbarStart {
-			vanilla = slot - slotHotbarStart
-		}
-		inv.Items = append(inv.Items, itemNBTSlotted(it, int8(vanilla)))
-	}
+	m["Inventory"] = playerInventoryNBT(&sess.inv)
 	// While mounted, Entity.saveWithoutId adds RootVehicle:
 	// {Entity: the vehicle's full save — id included — Attach:
 	// the vehicle's UUID int-array}. Player passengers never appear
@@ -2484,7 +2471,6 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 			}
 		}
 	}
-	m["Inventory"] = inv
 	ender := nbt.List{Elem: nbt.TagCompound}
 	for i, it := range sess.ender {
 		if !it.Empty() {

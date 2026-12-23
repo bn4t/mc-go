@@ -111,6 +111,16 @@ check the saved stacks and crafted counts. For the reverse handoff, load
 a copy of the vanilla save on mc-go, reconnect and save again. Compare
 advancement IDs, criteria and completion independently of timestamps.
 
+For shift-clicks, use the two plank stacks and 18 oak logs in the third
+hotbar slot. Place the planks in grid slots 1 and 3 as above. Shift-click
+the result and check eight sticks and the button preview. Shift-click
+the remaining plank, put the logs in slot 2 and shift-click the result.
+Compare all menu revisions against `TestStockPlayerCraftQuickMoveWireParity`.
+The 72 crafted planks merge with the returned plank. Check the actual list
+order in `/data` and the native player file before and after a restart.
+Slots 7, 8 and 9 should contain nine planks, eight sticks and 64 planks
+in that order. Sorting by slot before comparison hides ordering bugs.
+
 
 ## Scripted test build modes
 

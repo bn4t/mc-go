@@ -97,6 +97,23 @@ func playerMotionForSave(sess *Session, ents *Manager) [3]float64 {
 	return motion
 }
 
+// Inventory is a list in native slot order. Its order is observable in
+// indexed /data paths as well as entity queries and saved player files.
+// Armor and the offhand are written separately under equipment.
+func playerInventoryNBT(slots *[slotCount]ItemStack) nbt.List {
+	inv := nbt.List{Elem: nbt.TagCompound}
+	for index := 0; index < slotHotbarStart; index++ {
+		slot := index
+		if index < slotMainStart {
+			slot += slotHotbarStart
+		}
+		if it := slots[slot]; !it.Empty() {
+			inv.Items = append(inv.Items, itemNBTSlotted(it, int8(index)))
+		}
+	}
+	return inv
+}
+
 // playerDatCompound renders a playerPersist the way vanilla's
 // Player.save writes it: inventory slots are menu slots on mc-go's
 // side but vanilla numbers the hotbar 0-8 and keeps armour plus the
@@ -176,20 +193,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 	if len(p.Effects) > 0 {
 		m["active_effects"] = playerEffectsSaveList(p.Effects)
 	}
-	// Inventory: mc's menu slots 9-35 are vanilla's 9-35 and 36-44 is
-	// the hotbar, which vanilla numbers 0-8.
-	inv := nbt.List{Elem: nbt.TagCompound}
-	for slot := slotMainStart; slot < slotCount-1; slot++ {
-		it := p.Inv[slot]
-		if it.Empty() {
-			continue
-		}
-		vanilla := slot
-		if slot >= slotHotbarStart {
-			vanilla = slot - slotHotbarStart
-		}
-		inv.Items = append(inv.Items, itemNBTSlotted(it, int8(vanilla)))
-	}
+	inv := playerInventoryNBT(&p.Inv)
 	// Vanilla writes an empty list's element tag as 0, not compound.
 	if len(inv.Items) == 0 {
 		inv.Elem = 0
