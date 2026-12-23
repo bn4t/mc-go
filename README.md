@@ -800,6 +800,9 @@ continues and clears the flag on the next player frame.
 When a command moves a Java 26.2 player between dimensions, the client
 receives the full inventory and selected hotbar slot again. A teleport
 within the same dimension leaves the inventory view in place.
+An unmodified client placed a block in the Nether, rejoined there after
+a restart and returned to the Overworld with the remaining items. The
+initial Nether platform can still arrive late and cause position corrections.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

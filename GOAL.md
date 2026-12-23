@@ -67,8 +67,11 @@ A generated seed-1 Overworld replay also verified Survival placement and a
 cold reconnect at a controlled save position against both servers. Wider
 normal-world stock-client coverage remains open. The stock same-tick
 destination-clear control now preserves the pose on both endpoints when
-the client already tracks the destination. Cross-dimension teleports and
-other destination update schedules need their own stock-client evidence.
+the client already tracks the destination. The stock Survival replay on
+`20eaf31d` verified a Nether placement, a cold Nether reconnect and an
+Overworld return. The platform arrived after Player Loaded on the initial
+transfer, causing extra position corrections. Other destination update
+schedules and cross-dimension routes remain open.
 
 ## Runtime verification
 
@@ -602,6 +605,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
       from a Nether boat when the player is teleported to the Overworld.
+      The stock-client Nether inventory replay on `20eaf31d` checks a
+      settled jump, placement and cold return. Terrain arrival remains partial.
       `TestDimensionInventoryParity` checks the complete player window and
       hotbar selection across three transfers and a local teleport control.
       `TestMountedVehicleCrossDimensionCommandParity` pins the rider
@@ -34089,3 +34094,13 @@ The return tests use a loaded dry column and zero rotation. A second takeoff wit
 - **Pinned** `TestDimensionInventoryParity` waits for two item replacement updates and confirms selected slot 1 through an entity tag query. It checks window states 4, 5 and 6, both stacks, all empty slots, the cursor, selection and packet order for two Nether transfers and a return to the Overworld. A local teleport between transfers must preserve the state counter. The initial visual reproduction used client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Wire measurements used official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The graphical reproduction also showed four position corrections before the Nether platform column arrived. The inventory comparison does not establish terrain timing, other menu states or inventory state increments for the separate give command.
+
+## Slice — Stock-client Nether inventory replay and cold return (2026-12-23)
+
+- **Measured** The official client on the official server retained both stacks through an Overworld to Nether command transfer. The same client on `f3c38b54` showed an empty inventory despite the server retaining both stacks. At `20eaf31d` the client rendered all three emerald blocks and seven diamonds in the hotbar on arrival. Both endpoints emitted Nether Respawn, absolute sync and the destination column. Only mc-go delivered that column after Player Loaded on this transfer.
+- **Implemented** Recorded a replay procedure in the real-client testing skill. The loopback capture separated the initial arrival and corrections from the later jump. Independent readback decoded the player file and the block palette of Nether column (0, 0). This entry records verification of the previous change.
+- **Pinned** Both settled jumps produced the same 12 client position reports, peaking at Y 160.25220334025371 and landing at Y 159. Both placement requests had identical bodies and acknowledgment 1. The block rendered and persisted at (8, 159, 10). Fresh client and server processes restored the Nether pose (8.5, 159, 8.5), facing (0, 45), two emerald blocks in slot 0 and seven diamonds in slot 1. Both clients rendered the placed block and stacks, then returned to (0.5, −60, 0.5) in the Overworld. The final saves preserved both stacks and the Nether edit. The mc-go copies taken after each flush and the corresponding stopped saves matched the official stopped saves on those fields. `TestDimensionInventoryParity` checks the inventory packets separately.
+
+The replay used independent flat seed-1 worlds, Survival, Peaceful, view and simulation distances 3, loopback offline mode, Temurin 25.0.5+8 and software OpenGL. The Go 1.27.3 executable from the `20eaf31d` archive had SHA-256 `19477a52ced2e83c6c76dca6545970f556bb298da4eb0f369ae32c9220d5652f`. Official 26.2 SHA-1 values were `823e2250d24b3ddac457a60c92a6a941943fcd6a` for the server, `2dc72797acbc1b63fc16a11c4ac393605f453754` for the client and `5c8c41eb631488c15b394abb1facc69811d6a58f` for asset index 32.
+
+Open differences include two corrections before the Nether platform arrived on `20eaf31d` and none on the reference run. The prior mc-go run had four. The stock client logged two duplicate Piglin UUID warnings on the mc-go cold join. The native-directory server also logged `server: data persistence disabled` during shutdown. The readbacks cover the listed native fields only. Initial spawn positions varied and were outside the comparison.

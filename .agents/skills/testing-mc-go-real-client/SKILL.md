@@ -561,3 +561,45 @@ every source cell, exact double pose and uncapped freeze/play_time snapshots;
 rounded positions can conceal tiny support gaps. Test supported and unsupported
 columns, lower-air and new-row controls separately. A single accepted movement
 followed by settled windows does not establish its immediate transient dose.
+
+## Survival inventory across a Nether transfer
+
+Use separate fresh worlds for the two endpoints. Set flat seed 1 with
+one bedrock, two dirt and one grass block layer, biome `minecraft:the_void`,
+structures off, view distance and simulation distance 3, spawn protection
+0, Survival and Peaceful. Disable network compression for the loopback
+packet recorder. Use an unmodified client with render distance 3.
+After `StockProbe` has sent Player Loaded and rendered the Overworld,
+run these console commands, waiting for force loading before the fills.
+
+```text
+execute in minecraft:the_nether run forceload add 0 0
+give StockProbe minecraft:emerald_block 3
+give StockProbe minecraft:diamond 7
+execute in minecraft:the_nether run fill 0 158 0 15 158 15 minecraft:gold_block
+execute in minecraft:the_nether run fill 6 159 12 10 160 12 minecraft:blue_concrete
+execute in minecraft:the_nether run tp StockProbe 8.5 159 8.5 0 45
+```
+
+Record Respawn, each position sync and confirmation, Player Loaded, arrival
+of column (0, 0) and the grounded move. Count corrections before the
+platform renders separately. Check the hotbar before any interactions.
+Without moving the view, tap jump once, wait for the grounded return and
+right-click once. Check the placement sequence and acknowledgment, the
+visible block and hotbar, then query the server.
+
+```text
+data get entity StockProbe Pos
+data get entity StockProbe Dimension
+data get entity StockProbe Inventory
+execute in minecraft:the_nether if block 8 159 10 minecraft:emerald_block
+save-all flush
+```
+
+Copy the flushed world and stop the server. Check the saved player and
+Nether region. Relaunch both processes with the same world and identity
+without repeating setup. Verify the rendered block and remaining stacks
+and repeat the queries. Run
+`execute in minecraft:overworld run tp StockProbe 0.5 -60 0.5 0 0`.
+Check the new dimension, column, ground and inventory, then repeat the
+save checks. The Nether block must survive the return.
