@@ -294,7 +294,7 @@ func (s *Server) sendAnvilLevelEvent(sess *Session, w *openWindow) {
 }
 
 // sendPlayerInventorySlot syncs one player-inventory slot by its
-// container index (0-8 hotbar, 9-35 main): the Set Player Inventory
+// container index (0-8 hotbar, 9-35 main, 40 offhand): the Set Player Inventory
 // packet vanilla pairs with the window-0 update when it moves a stack
 // outside a click, measured on anvil close.
 func (s *Server) sendPlayerInventorySlot(sess *Session, index int32, it ItemStack) {
@@ -306,11 +306,13 @@ func (s *Server) sendPlayerInventorySlot(sess *Session, index int32, it ItemStac
 
 // playerContainerIndex maps a window-0 slot to the player-inventory
 // container index Set Player Inventory uses, or -1 when the slot has
-// none (crafting, armor, offhand). The hotbar/main halves are the
+// none (crafting, armor). The hotbar/main halves are the
 // /item registry the slot probes pinned: hotbar.N is container.N,
 // inventory.N is container.9+N.
 func playerContainerIndex(w0 int16) int32 {
 	switch {
+	case w0 == slotOffhand:
+		return 40
 	case w0 >= slotHotbarStart && w0 < slotHotbarStart+9:
 		return int32(w0 - slotHotbarStart)
 	case w0 >= slotMainStart && w0 < slotHotbarStart:

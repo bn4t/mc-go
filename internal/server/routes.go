@@ -341,9 +341,33 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	if window == nil && !sess.quickCraft.active && s.handleBundleClickPacket(sess, p, true) {
 		return
 	}
+	// A stale pickup still publishes the crafting preview before the
+	// snapshot. Taking from an input with an empty cursor refreshes it
+	// twice. An unchanged input produces no preview.
+	slot, _ := r.Short()
+	button, _ := r.Byte()
+	mode, _ := r.VarInt()
+	gridPickup := window == nil && !sess.quickCraft.active && mode == 0 && button <= 1 &&
+		slot >= slotCraftStart && slot < slotArmorStart
+	var before ItemStack
+	var taking bool
+	if gridPickup {
+		before = sess.stackAt(slot)
+		taking = sess.carriedBuffer().Empty()
+	}
 	sess.suppressContainerUpdates.Store(true)
 	s.handleClickContainer(sess, p)
 	sess.suppressContainerUpdates.Store(false)
+	if gridPickup && !menuRemoteStackEqual(before, sess.stackAt(slot)) {
+		count := 1
+		if taking {
+			count++
+		}
+		for range count {
+			current = (current + 1) & 32767
+			_ = s.sendWindowSlot(sess, 0, current, slotCraftResult, sess.stackAt(slotCraftResult))
+		}
+	}
 	s.resyncClickWindow(sess, window, current)
 }
 

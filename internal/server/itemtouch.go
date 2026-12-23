@@ -3,7 +3,6 @@ package server
 import (
 	"cmp"
 	"math"
-	"math/bits"
 	"slices"
 )
 
@@ -84,7 +83,7 @@ func (s *Server) touchItemEntity(sess *Session, e *Entity) {
 	}
 	s.broadcastTakeItem(e.Dim, e.ID, sess.entityID.Load(), original.Count)
 	// Each take broadcasts its own intermediate counts before removal.
-	s.flushPickupSlots(sess)
+	s.flushInventoryChanges(sess)
 	s.entities.Remove(e.ID)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 	sess.addItemStat(statPickedUp, original.ID, original.Count)
@@ -120,37 +119,10 @@ func (s *Server) queuePickupStack(sess *Session, stack ItemStack) ItemStack {
 		for _, u := range updates {
 			changed |= 1 << u.slot
 		}
-		sess.pendingPickupSlots.Or(changed)
+		sess.pendingInventoryChanges.Or(changed)
 		s.fireInventoryChanged(sess)
 	}
 	return remainder
-}
-
-// A partial insertion with a real remainder is visible on the next
-// player pass. Read live values in menu order, coalescing repeated writes.
-func (s *Server) flushPickupSlots(sess *Session) {
-	if sess.pendingPickupSlots.Load() == 0 {
-		return
-	}
-	pending := sess.pendingPickupSlots.Swap(0)
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	var touched []int
-	for ; pending != 0; pending &= pending - 1 {
-		slot := int16(bits.TrailingZeros64(pending))
-		if w != nil {
-			if i := menuSlotForInventory(w, slot); i >= 0 && i < w.menuSize() {
-				touched = append(touched, i)
-			}
-			continue
-		}
-		sess.invState.Store((sess.invState.Load() + 1) & 32767)
-		_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
-	}
-	if len(touched) > 0 {
-		s.sendContainerMenuSlots(sess, w, touched)
-	}
 }
 
 type pickupSlotUpdate struct {

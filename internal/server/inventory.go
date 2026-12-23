@@ -1375,49 +1375,26 @@ func (sess *Session) heldItem() (int32, bool) {
 // offhand stacks have merge priority, followed by hotbar/main inventory;
 // empty destinations use hotbar/main only. Continue until all destinations
 // are exhausted, then drop what remains (including in creative mode).
-func (s *Server) placeBackInInventory(sess *Session, it ItemStack) {
-	flat := make([]int16, 0, 36)
-	for slot := int16(slotHotbarStart); slot < slotOffhand; slot++ {
-		flat = append(flat, slot)
+func (s *Server) placeBackInInventory(sess *Session, it ItemStack) uint64 {
+	remainder, updates := sess.mergePickupStack(it)
+	var changed uint64
+	for _, u := range updates {
+		s.sendPlayerInventorySlot(sess, playerContainerIndex(u.slot), u.stack)
+		changed |= 1 << u.slot
 	}
-	for slot := int16(slotMainStart); slot < slotHotbarStart; slot++ {
-		flat = append(flat, slot)
+	if !remainder.Empty() {
+		if sess.ver.Protocol == ProtocolVersion {
+			// A clean close uses a forward toss without attributing a
+			// voluntary drop or giving the stack a pickup owner.
+			drop := s.newPlayerToss(sess, remainder)
+			drop.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
+			s.entities.Spawn(drop)
+			s.broadcastEntitySpawn(nil, *drop)
+		} else {
+			s.dropMenuItem(sess, remainder)
+		}
 	}
-	for !it.Empty() {
-		sess.invMu.Lock()
-		candidates := append([]int16{invSlotForHotbar(sess.held.Load()), slotOffhand}, flat...)
-		destination := int16(-1)
-		for _, slot := range candidates {
-			cur := sess.inv[slot]
-			if !cur.Empty() && cur.Stackable(it) && cur.Count < maxStackOfID(cur.ID) {
-				destination = slot
-				break
-			}
-		}
-		if destination < 0 {
-			for _, slot := range flat {
-				if sess.inv[slot].Empty() {
-					destination = slot
-					break
-				}
-			}
-		}
-		if destination < 0 {
-			sess.invMu.Unlock()
-			s.dropMenuItem(sess, it)
-			return
-		}
-		stored := sess.inv[destination]
-		if stored.Empty() {
-			stored = it.withCount(0)
-		}
-		amount := min(maxStackOfID(it.ID)-stored.Count, it.Count)
-		stored.Count += amount
-		it.Count -= amount
-		sess.inv[destination] = stored
-		sess.invMu.Unlock()
-		s.sendPlayerInventorySlot(sess, playerContainerIndex(destination), stored)
-	}
+	return changed
 }
 
 // sendContainerSlot syncs one inventory slot to the client.
@@ -1452,7 +1429,7 @@ func (s *Server) sendOpeningInventory(sess *Session) error {
 
 // sendContainerContent syncs the full player inventory window.
 func (s *Server) sendContainerContent(sess *Session) error {
-	sess.pendingPickupSlots.Store(0)
+	sess.pendingInventoryChanges.Store(0)
 	var b protocol.Buffer
 	b.VarInt(0) // window 0: player inventory
 	b.VarInt(sess.invState.Load())

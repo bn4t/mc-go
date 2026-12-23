@@ -631,6 +631,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   creative insertion; 26.2 `/give` updates the active player or chest menu
   per stack and defers partial Survival inserts to the player pass;
   ground pickups update visible slots between animation and removal;
+  player inventory close returns the cursor and 2×2 inputs, clears the
+  preview, merges into the offhand and drops overflow;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34172,3 +34174,11 @@ Evidence came from official 26.2 packets and factual inspection of GiveCommand a
 - **Pinned** `TestPickupSlotWireParity` follows the item and collector IDs, counts, full slot bodies and individual removals in both windows, including two simultaneous contacts and the eight-item remainder from a partial pickup. `TestPlayerItemTouchGatesAndPartialRemainder` checks that the pending update consumes only one state across two broadcasts.
 
 The differential observations used official 26.2 packets and entity queries on Temurin 25.0.5+8. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.
+
+## Slice — Closing the player inventory and returning crafting inputs (2026-12-23)
+
+- **Measured** On official 26.2, closing the player inventory with five quartz on the cursor and two stacks of planks in the grid sent immediate player inventory updates for five quartz, two planks and then five planks. The menu broadcast cleared the stick preview and both inputs, published both hotbar stacks in slot order and cleared the cursor. A second close was silent. A mismatched ID still returned the cursor, with offhand index 40 in the immediate packet and slot 45 on the menu. A full inventory produced a live item with a 40-tick pickup delay and no owner or thrower. Earlier Go builds ignored the close without an external menu. Stale pickup clicks on the grid also lacked the preview packets before the snapshot.
+- **Implemented** Handle player inventory closes on 776. Reuse pickup insertion order for each returned stack, then publish final values for the changed cells and cursor. Clear the derived preview without consuming ingredients. Use the player's forward toss for a remainder. Stale ordinary grid pickup now sends one preview for a changed placement or two for a take with an empty cursor, even with no matching recipe.
+- **Pinned** `TestPlayerInventoryCloseWireParity` checks exact immediate packets, each menu revision, no close echo, repeated close, an offhand merge, empty-result updates, the overflow entity query and full player snapshots. Play-time score packets bound the observation after each close during world freeze. `TestPlayerInventoryCloseStateWrap` checks rollover and repeated closes before a broadcast. Current-state click predictions, other gestures and logout or death with pending returns need separate coverage.
+
+The measurements used official 26.2 wire and item queries, plus factual cleanup ordering from InventoryMenu, AbstractContainerMenu and ServerPlayer via Temurin 25.0.5+8 javap. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.

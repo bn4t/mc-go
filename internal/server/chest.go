@@ -1012,7 +1012,15 @@ func (s *Server) handleCloseContainer(sess *Session, p protocol.Packet) {
 	}
 	sess.windowMu.Lock()
 	w := sess.window
-	if w == nil || (sess.ver.Protocol != ProtocolVersion && w.id != win) {
+	if w == nil {
+		sess.windowMu.Unlock()
+		if sess.ver.Protocol == ProtocolVersion {
+			sess.quickCraft = quickCraft{}
+			s.closePlayerInventory(sess)
+		}
+		return
+	}
+	if sess.ver.Protocol != ProtocolVersion && w.id != win {
 		sess.windowMu.Unlock()
 		return
 	}

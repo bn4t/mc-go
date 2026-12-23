@@ -900,6 +900,12 @@ pickup sound, followed by changed slots in the active menu. In Survival,
 excess items drop for the recipient. If part of that stack fit, its slot
 updates follow the command feedback on the next player tick.
 
+Closing the 26.2 player inventory returns the cursor stack first, then
+the inputs from the 2×2 crafting grid. The preview clears without
+crafting the displayed item. Items that cannot fit drop at the player.
+The close checks cover ordinary Survival stacks, including merges into
+the offhand. Death and disconnect use separate cleanup paths.
+
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the

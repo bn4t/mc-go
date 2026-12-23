@@ -25,5 +25,5 @@ func (s *Server) giveStack(sess *Session, stack ItemStack) {
 	pitch := ((draw()-draw())*.7 + 1) * 2
 	body := registeredSoundBody(soundEventIDs["entity.item.pickup"], 7, x, y, z, .2, pitch, int64(s.rng.next()))
 	s.broadcastPositionedSound(sess.dimName(), x, y, z, .2, body, nil)
-	s.flushPickupSlots(sess)
+	s.flushInventoryChanges(sess)
 }
