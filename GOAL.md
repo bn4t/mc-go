@@ -567,6 +567,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestRespawnTrackerWireParity` follows three successive stationary
       replacements through frame 65, including custom attribute bases,
       Creative reach, the head turn and the new position clock.
+      `TestRespawnShallowGapParity` checks motion, repeated floor contact
+      and ground reports on alternating frames at a forced spawn.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       `TestInteractShiftWireParity` checks Shift on hits and misses and
@@ -33990,3 +33992,11 @@ The timing evidence covers a stationary forced spawn in the same dimension with 
 - **Pinned** `TestStationaryPlayerTrackerCadenceParity` uses consecutive play_time scores on the observer connection and the typed teleport command receipt. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The first grounded position on the parent build carried zero vertical velocity where the vanilla sample carried −0.0784000015258789. Exact first-packet velocity and timing relative to command ingress remain open.
+
+## Slice — Repeated floor contact after a death respawn (2026-12-23)
+
+- **Measured** With world time frozen, a forced spawn over stone placed the feet at Y = −59.9 and the floor at −60. The first frame on official 26.2 applied gravity before Player Loaded. At unchanged coordinates, owner queries from frame 2 through 12 alternated between airborne with vertical velocity −0.1552320045166016 and grounded with −0.0784000015258789. A ground report on frame 8 produced two observer position syncs on frames 8 and 10 carrying the same downward velocity and opposite ground flags. A frame 9 report produced neither. On a0076ee0 motion stayed zero.
+- **Implemented** Started ordinary travel for the new body on the first player tracker pass. When a ground report preserves coordinates above support during descent, the record retains its downward motion and the tracker samples the new flag before the next collision check.
+- **Pinned** `TestRespawnShallowGapParity` compares quiet and terrain-loaded Creative replacements, even and odd report frames, and an even report in Survival. It checks the paired observer, exact absolute position packets, numbered owner queries, coordinates, ground flag, velocity, fall distance and health. `TestRespawnShallowGapMotion` checks the first six local frames. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This closes the ground-report discrepancy at the measured shallow gap. Larger drops, moving clients, unusual surfaces, dimension changes and flight at death need separate comparisons.

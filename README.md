@@ -458,6 +458,11 @@ before the owner's health bar refreshes. Creative reach bonuses follow
 at frame two, including when the player has custom interaction ranges.
 This timing has been checked for stationary same-dimension respawns.
 
+Gravity starts on the replacement's first player frame, even before the
+client reports terrain loaded. At a forced spawn 0.1 blocks above stone,
+a client that keeps its coordinates fixed alternates between falling and
+floor contact. A ground-only report preserves the downward velocity.
+
 A Shift tap within one player frame leaves a rider seated. Holding
 Shift through the frame dismounts the rider. On a stationary oak boat,
 minecart or pig, the rider receives the updated passenger list and

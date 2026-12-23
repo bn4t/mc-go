@@ -650,21 +650,34 @@ func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) 
 }
 
 func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackBody, settleSupport bool, takeoff playerTakeoff, afterPosition func()) {
+	// A stationary ground report in mid-descent changes the live flag
+	// without consuming the downward velocity. The regular tracking
+	// pass samples it before the next collision check.
+	continueDescent := false
+	if trackBody && pose.OnGround && p.java != nil && p.java.supportMotionPending == supportMotionOnDescent {
+		from := p.position()
+		if from.X == pose.X && from.Y == pose.Y && from.Z == pose.Z {
+			motion, ok := s.entities.playerTravelMotion(p.entityID.Load())
+			continueDescent = ok && motion[1] < 0 && !s.playerHasFootSupportAt(p.java, pose.X, pose.Y, pose.Z)
+		}
+	}
 	p.setPosition(pose)
 	if afterPosition != nil {
 		afterPosition()
 	}
 	if p.java != nil {
 		if p.java.dead || p.java.riding.Load() != 0 {
-			trackBody, takeoff = false, playerTakeoff{}
+			trackBody, takeoff, continueDescent = false, playerTakeoff{}, false
 		}
 		p.java.supportMotionPending = supportMotionNone
-		if trackBody && settleSupport {
+		if continueDescent {
+			p.java.supportMotionPending = supportMotionOnDescent
+		} else if trackBody && settleSupport {
 			p.java.supportMotionPending = supportMotionNextFrame
 		}
 	}
 	if eid := p.entityID.Load(); eid != 0 {
-		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, settleSupport, takeoff.impulse)
+		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, settleSupport || continueDescent, takeoff.impulse)
 		e, ok := s.entities.GetPtr(eid)
 		if p.java == nil && ok {
 			// A neutral avatar has no client-side chunk window. Reevaluate
@@ -673,7 +686,7 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		}
 		// Establish an absolute base for the first tracked pose and
 		// when the ground state changes. Later moves can use deltas.
-		if !trackBody || !ok || e.playerBodyTracker() == nil || e.wasOnGround != pose.OnGround || takeoff.impulse[1] > 0 {
+		if !trackBody || !ok || e.playerBodyTracker() == nil || (!continueDescent && e.wasOnGround != pose.OnGround) || takeoff.impulse[1] > 0 {
 			var motion [3]float64
 			if trackBody {
 				motion, _ = s.entities.playerTravelMotion(eid)

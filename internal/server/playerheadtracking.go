@@ -72,6 +72,11 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 		e.SyncCount++
 		return
 	}
+	if sess.respawnHealthDirty && e.playerBodyTracker() == nil {
+		// The replacement starts at zero velocity. Its first tracker
+		// update still precedes gravity, even before Player Loaded.
+		s.startPlayerTravelMotionOwned(sess, e, true)
+	}
 	if e.playerBodyTracker() != nil && s.playerFluidTravelContact(sess) {
 		s.mobSyncFlush(e)
 		return
