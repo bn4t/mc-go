@@ -430,6 +430,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion checks cover rising and falling victims.
+      `TestEntityAttackRangeWireParity` checks inclusive melee reach, custom
+      range bases and rejected attacks across the world border.
       Direct player melee includes the victim’s active travel velocity,
       including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
@@ -33687,3 +33689,11 @@ This covers scripted connections. The graphical client still needs the wider gam
 - **Pinned** `TestPickAndInteractEntityRangeWireParity` checks 18 paired actions with exact spawn coordinates, numbered entity queries, hotbar selection packets, equipped helmets and retained offhand stacks. `TestEntityInteractionReach` covers strict boundaries, a small stand and modifier order. Sources were the Java 26.2 wire and JDK 25 inspection of the interaction margin and border gates. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Rotated hanging entities and multipart targets still need dedicated comparisons.
+
+## Slice — targeted melee distance and border (2026-12-23)
+
+- **Measured** Java 26.2 accepted bare-handed attacks at an eye-to-box distance of exactly six in Survival and eight in Creative. Another 0.0001 block prevented both hits. A base of eight permitted 9.5-block attacks in both modes. A golem 2.5 blocks away across the border took no damage. The old Go build missed seven permitted attacks and applied two across the border.
+- **Implemented** For native targeted attacks check the target block against the border and include the exact effective range plus three. Use the player's eye height, the current target dimensions and single-precision reach before the distance comparison. Preserve legacy attack distance.
+- **Pinned** `TestEntityAttackRangeWireParity` checks 18 golems, each at full health before the packet. It requires one matching damage event and reduced health for a hit, and unchanged health with no event for a rejection. `TestEntityAttackReachBoundary` checks exact distances and the border. Sources were the Java 26.2 wire and JDK 25 inspection of the default attack range, precision and comparison. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Custom attack range components, scaled player victims and attacks on dragon parts remain outside this comparison.

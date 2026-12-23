@@ -323,6 +323,10 @@ Axes, shovels, hoes and honeycomb support measured selected-hand transformations
 costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
+Ordinary melee reaches the same distance as entity interaction and accepts
+a hit exactly at the limit. Attacks check the block containing the target
+against the world border.
+
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also
 uses player overrides and modifiers, with zero-speed and default-delay controls.

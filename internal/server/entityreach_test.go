@@ -42,3 +42,33 @@ func TestEntityInteractionReach(t *testing.T) {
 		t.Fatal("allowed target in another dimension")
 	}
 }
+
+func TestEntityAttackReachBoundary(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	player := s.entities.Spawn(&Entity{Type: mustEntityType("player"), AttrBase: map[string]float64{}})
+	sess := &Session{server: s, ver: LatestVersion()}
+	sess.entityID.Store(player.ID)
+	sess.setMode(GameModeSurvival)
+	sess.setPos(0.5, 0, 0.5, 0, 0, true)
+	// Java widens a float-sized box before subtracting its half width.
+	box := [2]float64{0.6, 1.8}
+	at := func(gap float64) bool {
+		return sess.withinAttackRange(0.5+gap+float64(float32(0.6))/2, 0, 0.5, box)
+	}
+	if !at(6) || at(6.0001) {
+		t.Fatal("Survival melee boundary")
+	}
+	sess.setMode(GameModeCreative)
+	if !at(8) || at(8.0001) {
+		t.Fatal("Creative melee boundary")
+	}
+	player.AttrBase["entity_interaction_range"] = 0
+	if !at(5) || at(5.0001) {
+		t.Fatal("reduced Creative melee boundary")
+	}
+	s.borderFor(dimOverworld).resize(6, 0)
+	if at(2.5) || !at(2) {
+		t.Fatal("target block border check")
+	}
+}

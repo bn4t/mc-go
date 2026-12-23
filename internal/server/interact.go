@@ -196,25 +196,22 @@ func (s *Server) swapHands(sess *Session) {
 	_ = s.sendContainerSlot(sess, slotOffhand, off)
 }
 
-// attackReach is the vanilla entity_interaction_range base value.
-const attackReach = 3.0
-
-// withinAttackRange is vanilla's isWithinAttackRange: the clamped
-// distance from the attacker's eye position to the target's bounding
-// box must stay inside entity_interaction_range (3.0 base).
+// Unlike right-click interactions, ordinary melee includes the outer
+// boundary. The native attack range stores the effective value as a float.
 func (sess *Session) withinAttackRange(cx, cy, cz float64, bb [2]float64) bool {
-	x, y, z, _, _, _ := sess.Pos()
-	eye := y + 1.62
-	hw := bb[0] / 2
-	gx := math.Max(math.Max(cx-hw-x, x-cx-hw), 0)
-	gy := math.Max(math.Max(cy-eye, eye-cy-bb[1]), 0)
-	gz := math.Max(math.Max(cz-hw-z, z-cz-hw), 0)
-	return gx*gx+gy*gy+gz*gz <= attackReach*attackReach
+	if sess.ver.Protocol != ProtocolVersion {
+		x, y, z, _, _, _ := sess.Pos()
+		return entityBoxDistanceSquared(x, y+1.62, z, cx, cy, cz, bb[0], bb[1]) <= 9
+	}
+	if !sess.server.borderContainsBlock(sess.dimName(), cx, cz) {
+		return false
+	}
+	bounds := chestBoundsOf(sess)
+	distance := entityBoxDistanceSquared(bounds.x, bounds.eyeY, bounds.z, cx, cy, cz, float64(float32(bb[0])), float64(float32(bb[1])))
+	reach := float64(float32(playerEntityInteractionRange(sess))) + 3
+	return math.Sqrt(distance) <= reach
 }
 
-// handleAttack applies a melee attack to another player: damage, hurt
-// animation, and knockback (motion sync). Entity types beyond players
-// arrive with the entity milestone.
 func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 	targetID, ok := s.readPlayVarIntBody(sess, p, "ServerboundAttackPacket", 0)
 	if !ok {
@@ -223,9 +220,7 @@ func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 	s.attackEntity(sess, targetID)
 }
 
-// attackEntity applies a melee hit to one entity id, shared by the
-// Attack packet and the Interact packet's attack action so both routes
-// produce identical damage, combat, and animation packets.
+// attackEntity applies a targeted melee hit to one entity ID.
 func (s *Server) attackEntity(sess *Session, targetID int32) {
 	if sess.mode() == GameModeSpectator || sess.dead {
 		return
@@ -371,7 +366,12 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 		return
 	}
 	tx, ty, tz, _, _, _ := target.Pos()
-	if !sess.withinAttackRange(tx, ty, tz, [2]float64{0.6, 1.8}) {
+	size := [2]float64{0.6, 1.8}
+	if sess.ver.Protocol == ProtocolVersion {
+		body := chestBoundsOf(target)
+		size = [2]float64{2 * body.half, body.height}
+	}
+	if !sess.withinAttackRange(tx, ty, tz, size) {
 		return
 	}
 	sess.addExhaustion(0.1) // attacking costs hunger
