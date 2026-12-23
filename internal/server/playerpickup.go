@@ -6,15 +6,8 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// Plain player storage and 2x2 ingredients accept the same pickup
-// gestures. Equipment and the take-only result have their own rules.
 func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, mode int32, r *protocol.PacketReader, stale bool) bool {
-	grid := slot >= slotCraftStart && slot < slotArmorStart
-	storage := slot >= slotMainStart && slot < slotOffhand
-	crafting := grid || slot == slotCraftResult
-	pickup := mode == 0 && (crafting || storage)
-	quick := mode == 1 && slot >= 0 && slot < slotCount
-	if !pickup && !quick {
+	if slot < 0 || slot >= slotCount || (mode != 0 && mode != 1) {
 		return false
 	}
 	prediction, ok := sess.readClickPrediction(r, true)
@@ -23,12 +16,12 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	}
 	var touched []int
 	var previews []ItemStack
-	if button > 1 || (quick && !gestureSlotMayPickup(sess, nil, int(slot))) {
+	if button > 1 || !gestureSlotMayPickup(sess, nil, int(slot)) {
 		// Rejected gestures can still carry predictions to correct.
 		s.syncPlayerPickup(sess, nil, &prediction, stale)
 		return true
 	}
-	if quick {
+	if mode == 1 {
 		s.quickMovePlayerSlot(sess, int(slot), &prediction, stale)
 		return true
 	}
@@ -40,20 +33,12 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	}
 
 	sess.invMu.Lock()
-	cur, old := sess.carried, sess.inv[slot]
-	// A right click also swaps unlike stacks. Only splits and deposits
-	// onto empty or compatible stacks use the one-item placement path.
-	var plain containerSpec
-	var placed ItemStack
-	if button == 1 && (cur.Empty() || old.Empty() || old.Stackable(cur)) {
-		sess.carried, placed = clickRight(cur, old, &plain, int(slot))
-	} else {
-		sess.carried, placed = clickLeft(cur, old, &plain, int(slot))
-	}
-	sess.inv[slot] = placed
+	old := sess.inv[slot]
+	sess.carried, sess.inv[slot] = sess.pickupPlayerSlotLocked(int(slot), button)
+	placed := sess.inv[slot]
 	if !menuRemoteStackEqual(old, placed) {
 		touched = []int{int(slot)}
-		if grid {
+		if slot >= slotCraftStart && slot < slotArmorStart {
 			result := sess.refreshPlayerCraftLocked()
 			previews = append(previews, result)
 			if placed.Empty() {
@@ -64,6 +49,40 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	sess.invMu.Unlock()
 	s.syncPlayerPickup(sess, touched, &prediction, stale, previews...)
 	return true
+}
+
+// Either button exchanges unlike stacks only when the entire cursor
+// fits. An empty armor slot can instead take one from a larger stack.
+func (sess *Session) pickupPlayerSlotLocked(slot int, button byte) (cursor, placed ItemStack) {
+	cur, old := sess.carried, sess.inv[slot]
+	if cur.Empty() {
+		if button == 1 {
+			return clickRight(cur, old, &containerSpec{}, slot)
+		}
+		return old, ItemStack{}
+	}
+	if !gestureSlotMayPlace(sess, nil, slot, cur) {
+		return cur, old
+	}
+	limit := gestureSlotMax(nil, slot, cur)
+	if !old.Empty() && !old.Stackable(cur) {
+		if cur.Count > limit {
+			return cur, old
+		}
+		return old, cur
+	}
+	n := min(cur.Count, limit-old.Count)
+	if n <= 0 {
+		return cur, old
+	}
+	if button == 1 {
+		n = 1
+	}
+	placed = cur.withCount(old.Count + n)
+	if cur.Count > n {
+		cursor = cur.withCount(cur.Count - n)
+	}
+	return cursor, placed
 }
 
 // Crafting previews precede corrections, even when the preview stayed

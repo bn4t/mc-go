@@ -648,6 +648,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   drop partial overflow after previews, with forward ingredient returns;
   ordinary storage shift-clicks handle partial transfers, shields,
   armor and stacked pumpkins;
+  ordinary armor and offhand clicks enforce placement, capacity and
+  binding while reconciling slot and cursor predictions;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34261,3 +34263,11 @@ Official client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` on Temurin 25.0
 - **Pinned** `TestPlayerStorageQuickMoveWireParity` and `TestPlayerStorageQuickMoveOverflowParity` cover the transfer packets, revision changes, prediction suppression, stale snapshots, equipment, full destinations and a no-drop control. `TestPlayerQuickMoveEquipment` exercises state rollover, a full destination, Curse of Binding and cursor retention. Custom equippable component overrides and general observer timing remain outside these comparisons.
 
 Evidence came from official 26.2 clicks, inventory corrections and snapshots, plus equipment eligibility and removal checks in InventoryMenu and ArmorSlot with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.
+
+## Slice — Armor and offhand pickups (2026-12-23)
+
+- **Measured** A left click with four carved pumpkins put one on the head and left three on the cursor. Neither button added to the worn pumpkin or replaced a helmet with a stack of three. The offhand accepted the whole stack and split it in half. Survival blocked bound armor removal and replacement. Creative allowed it.
+- **Implemented** Apply the player menu placement, capacity and removal checks to ordinary 776 pickups. Reconcile the cursor and changed slots even for rejected clicks. A stale click first applies the permitted exchange and then sends the complete menu.
+- **Pinned** `TestPlayerGearPickupWireParity` compares correct and false predictions, right-click exchanges, splits, invalid buttons, stale snapshots and binding on both servers. `TestPlayerGearPickup` checks component retention through an armor split, Creative removal and offhand merge across the 15-bit revision boundary.
+
+Evidence came from official 26.2 click packets, slot and cursor corrections, snapshots and entity queries. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` on Temurin 25.0.5+8, Go 1.27.3. Custom equipment components and component hash prediction remain open.

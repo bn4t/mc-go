@@ -403,3 +403,32 @@ func TestCommandTreeListsBuiltins(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayerGearPickup(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "PickGear", .5, 70, .5)
+	p.setMode(GameModeSurvival)
+	stack := ItemStack{ID: world.ItemIDs["carved_pumpkin"], Count: 4, Ench: "binding_curse:1"}
+	p.carried = stack
+	p.invState.Store(32767)
+	click := func(slot int16, button byte) { s.routeClickContainer(p, clickPacket(t, p, slot, button, 0)) }
+	click(6, 1)
+	if !p.inv[6].Empty() || p.carried != stack || p.invState.Load() != 32767 {
+		t.Fatal("invalid chest placement changed the menu")
+	}
+	click(5, 1)
+	if p.inv[5] != stack.withCount(1) || p.carried != stack.withCount(3) || p.invState.Load() != 0 {
+		t.Fatal("right click did not split one bound pumpkin and wrap the revision")
+	}
+	click(45, 0)
+	click(5, 0)
+	if !p.carried.Empty() || p.inv[5] != stack.withCount(1) || p.inv[45] != stack.withCount(3) || p.invState.Load() != 1 {
+		t.Fatal("Survival removed bound equipment or lost the offhand stack")
+	}
+	p.setMode(GameModeCreative)
+	click(5, 0)
+	click(45, 0)
+	if !p.inv[5].Empty() || !p.carried.Empty() || p.inv[45] != stack || p.invState.Load() != 3 {
+		t.Fatal("Creative removal and offhand merge did not retain components")
+	}
+}
