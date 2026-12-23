@@ -649,25 +649,68 @@ func expandSlotRange(tok string) ([]int32, bool) {
 	return nil, false
 }
 
-// itemPredicate is the slice of the item_predicate grammar mc-go
-// evaluates: an item id or #tag, plus a count=N exact-count test. Any
-// other [component...] test parses but can only match components the
-// stack model carries.
+type itemEnchantmentTest struct {
+	stored, negated, exact bool
+	levels                 string
+}
+
+func parseItemEnchantmentTest(part string, token, offset int) (itemEnchantmentTest, bool, *reply) {
+	var test itemEnchantmentTest
+	key, _, exact := strings.Cut(part, "=")
+	name := strings.TrimSpace(key)
+	test.negated = strings.HasPrefix(name, "!")
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "!"), "minecraft:")
+	test.stored = name == "stored_enchantments"
+	if !test.stored && name != "enchantments" {
+		return test, false, nil
+	}
+	test.exact = exact
+	if !exact {
+		return test, true, nil
+	}
+	tag, end, problem := parseSNBTTag(part, snbtSkipWhitespace(part, len(key)+1))
+	if problem != nil {
+		return test, true, errp(errTokenOff(problem.key, token, offset+problem.pos, problem.with...))
+	}
+	if snbtSkipWhitespace(part, end) != len(part) {
+		return test, true, errp(errTokenOff("command.unknown.argument", token, offset+end))
+	}
+	levels, ok := itemEnchantmentMap(tag)
+	if !ok {
+		return test, true, errp(errTokenOff("argument.item.components.expected", token, offset+end))
+	}
+	test.levels = levels
+	return test, true, nil
+}
+
+func (test itemEnchantmentTest) matches(st ItemStack, name string) bool {
+	// Ordinary items have an empty enchantments map by default. Only
+	// enchanted books have a default stored_enchantments component.
+	levels, present := st.Ench, true
+	if test.stored {
+		levels = st.StoredEnch
+		present = name == "enchanted_book" || levels != ""
+	}
+	return (present && (!test.exact || levels == test.levels)) != test.negated
+}
+
+// itemPredicate combines an item or tag with the supported component tests.
 type itemPredicate struct {
-	id         string
-	tag        string
-	count      int32
-	hasCnt     bool
-	damage     int32
-	hasDmg     bool
-	dmgLo      int32
-	dmgHi      int32
-	hasDmgB    bool
-	durLo      int32
-	durHi      int32
-	hasDurB    bool
-	customData []itemCustomDataTest
-	unknown    bool
+	id           string
+	tag          string
+	count        int32
+	hasCnt       bool
+	damage       int32
+	hasDmg       bool
+	dmgLo        int32
+	dmgHi        int32
+	hasDmgB      bool
+	durLo        int32
+	durHi        int32
+	hasDurB      bool
+	customData   []itemCustomDataTest
+	enchantments []itemEnchantmentTest
+	unknown      bool
 }
 
 // parseItemPredicate reads `<id|#tag>[<tests>]`. A wildcard path
@@ -711,6 +754,13 @@ func parseItemPredicate(tok string, tokNum int) (itemPredicate, *reply) {
 					return p, bad
 				}
 				p.customData = append(p.customData, test)
+				continue
+			}
+			if test, recognized, bad := parseItemEnchantmentTest(part, tokNum, start); recognized {
+				if bad != nil {
+					return p, bad
+				}
+				p.enchantments = append(p.enchantments, test)
 				continue
 			}
 			kv := strings.SplitN(part, "=", 2)
@@ -783,6 +833,11 @@ func itemPredicateMatch(p itemPredicate, st ItemStack) bool {
 	}
 	if p.hasDmg && st.Damage != p.damage {
 		return false
+	}
+	for _, test := range p.enchantments {
+		if !test.matches(st, name) {
+			return false
+		}
 	}
 	for _, test := range p.customData {
 		if !test.matches(st.CustomData) {

@@ -735,6 +735,11 @@ Conduit Power and Mining Fatigue. A tool that speeds up mining also
 benefits from the mining efficiency attribute and Efficiency enchantment.
 Underwater speed still needs verification.
 
+`/execute if items` and `unless items` can test for the presence or exact
+contents of `enchantments` and `stored_enchantments`. For example,
+`stone_shovel[enchantments={efficiency:2}]` matches a shovel with only
+Efficiency II. A second enchantment prevents an exact match.
+
 When tuning a note block, the player receives the tuned state and the
 neighbor on the clicked face before the shared update reaches everyone
 tracking the block. Playback still waits for a world tick.

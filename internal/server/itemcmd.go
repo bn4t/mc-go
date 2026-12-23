@@ -1236,6 +1236,27 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	return patch, reply{}, true
 }
 
+// itemEnchantmentMap canonicalizes the flat component map for both
+// item construction and exact component predicates.
+func itemEnchantmentMap(tag *snbtTag) (string, bool) {
+	if tag.kind != snbtCompound {
+		return "", false
+	}
+	parts := make([]string, 0, len(tag.vals))
+	for name, level := range tag.vals {
+		if level.kind != snbtNumber {
+			return "", false
+		}
+		n, err := strconv.Atoi(strings.TrimRight(level.num, "bBsSiIlLfFdD"))
+		if err != nil {
+			return "", false
+		}
+		parts = append(parts, strings.TrimPrefix(name, "minecraft:")+":"+strconv.Itoa(n))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ","), true
+}
+
 // parseItemPatch decodes one component patch (the bracketed part of an
 // item token): comma-separated component=value pairs, or `!name` to
 // clear a component. Entries split on top-level commas only, so values
@@ -1417,27 +1438,16 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			} else {
 				it.TropicalPatternColor = vtag.str
 			}
-		case "enchantments":
-			// The component is a flat {name: level} compound
-			// (ItemEnchantments' codec is the unbounded map itself,
-			// no levels wrapper). Names go in canonical — sorted,
-			// prefix-stripped — so == and the wire encoder agree.
-			if vtag.kind != snbtCompound {
+		case "enchantments", "stored_enchantments":
+			levels, valid := itemEnchantmentMap(vtag)
+			if !valid {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
-			parts := make([]string, 0, len(vtag.vals))
-			for en, lv := range vtag.vals {
-				if lv.kind != snbtNumber {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				n, err := strconv.Atoi(strings.TrimRight(lv.num, "bBsSiIlLfFdD"))
-				if err != nil {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				parts = append(parts, strings.TrimPrefix(en, "minecraft:")+":"+strconv.Itoa(n))
+			if strings.TrimPrefix(key, "minecraft:") == "stored_enchantments" {
+				it.StoredEnch = levels
+			} else {
+				it.Ench = levels
 			}
-			sort.Strings(parts)
-			it.Ench = strings.Join(parts, ",")
 		case "map_id":
 			// MapId is a bare int: filled_map[map_id=3].
 			if vtag.kind != snbtNumber {
@@ -1566,26 +1576,6 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				b.WriteString(";" + exp)
 			}
 			it.Fireworks = b.String()
-		case "stored_enchantments":
-			// Same flat {name: level} map as enchantments, but it
-			// fills the stored_enchantments component (enchanted
-			// books carry their levels there).
-			if vtag.kind != snbtCompound {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-			}
-			parts := make([]string, 0, len(vtag.vals))
-			for en, lv := range vtag.vals {
-				if lv.kind != snbtNumber {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				n, err := strconv.Atoi(strings.TrimRight(lv.num, "bBsSiIlLfFdD"))
-				if err != nil {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				parts = append(parts, strings.TrimPrefix(en, "minecraft:")+":"+strconv.Itoa(n))
-			}
-			sort.Strings(parts)
-			it.StoredEnch = strings.Join(parts, ",")
 		case "bees":
 			// The component is a list of occupant compounds; only the
 			// count survives our stack model.
