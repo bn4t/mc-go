@@ -642,6 +642,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   predicted cursors, stale snapshots and ordered revisions.
   `TestBundleSelectionTransferWireParity` checks whether chest bundle
   selection survives pickup, hotbar swaps and quick moves.
+  `TestSharedBundleSelectionWireParity` checks selection after reopening,
+  cross-player toggles and slot updates with both cursors under observation.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33789,3 +33791,11 @@ These comparisons use a bundle in a slot and plain cursor predictions. Carried b
 - **Pinned** `TestBundleSelectionTransferWireParity` checks each stale click against one complete 63-slot snapshot and cursor, including the next extraction and reinsertion. Extracting stone after pickup and dirt after the other transfers distinguishes hidden selection state. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The comparison keeps the chest open. Selection after reopening and simultaneous access by another viewer remain unverified.
+
+## Slice — shared chest selection and passive slot updates (2026-12-23)
+
+- **Measured** On Java 26.2 the selected dirt survived chest close and reopen. The other viewer could take the selected dirt or toggle the same index so the first viewer took stone. Only the acting viewer received the unpredicted cursor. A command write to a third slot updated both viewers without changing either cursor. Go sent an extra empty cursor to the passive viewer on the first extraction. After removing that packet, a fast second viewer could still get a stale snapshot on reinsertion. An isolated same-tick test confirmed a duplicate revision on the extractor.
+- **Implemented** Send just the changed slots for queued protocol 776 menu updates. Skip queuing invisible chest writes so a second viewer can act before the next passive update without seeing a duplicate slot change. Keep click reconciliation separate and preserve the older cursor path.
+- **Pinned** `TestSharedBundleSelectionWireParity` observes two clients in a frozen world, a new window ID, slot revisions, exact nested stacks and reinsertion from the held cursor after the command write. `TestMenuPassiveSlotRevisions` checks coalescing, slot order, cursor retention and revision wrap. `TestSharedBundleSameTickClick` forces the two inputs before either viewer flushes. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The selection measurement covers the same live chest. It does not establish retention through world reload or player reconnect.

@@ -654,7 +654,11 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 		old := storage.slots[local]
 		storage.slots[local] = it
 		w.dim.chests.mu.Unlock()
-		sess.server.queueMenuBlockSlot(w.dim, pos, local, old, 0, sess)
+		// A selection-only change is invisible to other viewers. Queuing
+		// it could echo another viewer's own click at the next flush.
+		if !menuRemoteStackEqual(old, it) {
+			sess.server.queueMenuBlockSlot(w.dim, pos, local, old, 0, sess)
+		}
 		sess.server.rsContainerChanged(w.dim, pos)
 	case slot < container+27:
 		sess.setStack(int16(slotMainStart+(slot-container)), it)

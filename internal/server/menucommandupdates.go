@@ -77,7 +77,13 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 		}
 	}
 	if len(changed) > 0 {
-		s.syncContainerMenuSlots(sess, w, changed)
+		// A passive slot update has no click prediction to correct.
+		// On 26.2 even an occupied cursor stays silent for this viewer.
+		if sess.ver.Protocol == ProtocolVersion {
+			s.sendContainerMenuSlots(sess, w, changed)
+		} else {
+			s.syncContainerMenuSlots(sess, w, changed)
+		}
 	}
 	if pending.hasFurnaceCookTotal {
 		w.dim.furnaces.mu.Lock()
