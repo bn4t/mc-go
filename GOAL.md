@@ -480,6 +480,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       from the driver and observer in frozen and running worlds.
       `TestBoatHurtPaddleWireParity` checks late pairing, combined damage
       and paddle updates, and frozen and stepped countdowns with a rider.
+      `TestBoatPaddleFamiliesWireParity` checks paddle input for all 20
+      boat and raft types, with a minecart and a pig as negative controls.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33870,3 +33872,11 @@ Fresh joins were measured in a flat world. Saved positions, reconfiguration, unl
 - **Pinned** `TestReturningViewerTrackingWireParity` waits for roster removal, checks the new entity IDs, captures the opening batch, verifies both position syncs and compares the player bundle across consecutive play_time updates. `TestReconnectAppliesSavedPlayer` also checks the inventory and first boat spawn after loading a compact save into another server. Source was the Java 26.2 wire on Temurin 25.0.5+8 with debugconfig enabled for the Configuration transition. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The differential test uses a loaded flat-world column, a stationary player and an oak boat. Tracking during a cold native chunk load and other entity families still need separate coverage.
+
+## Slice — Paddle input across the 26.2 vehicle registry (2026-12-23)
+
+- **Measured** The 26.2 registry lists 18 boat and two raft types. On every type, an observer saw both boolean entries (11 and 12) turn on for input bytes `02 ff`, no update for `01 01`, and both turn off for `00 00`. The same driver aboard a minecart or pig produced no metadata changes for those inputs.
+- **Implemented** Added a differential test that confirms each mount and dismount on the observer stream. It checks exact metadata bytes across numbered query replies and three consecutive driver play-time increments per input with world time frozen. The existing handler matched all cases.
+- **Pinned** `TestBoatPaddleFamiliesWireParity` completes the vehicle coverage for `paddle_boat` alongside the existing framing, seat authority, driver transfer, same-frame input and damage tests. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The protocol 776 inventory now has 151 checked and 105 partial entries. The paddle input check covers decoding, driver authority and observed paddle state. Boat physics, rowing sounds and the broader entity metadata stream remain open.

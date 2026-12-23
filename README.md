@@ -449,6 +449,8 @@ ignores the mob-only `NoAI` tag.
 If a player changes a paddle several times before the next tracker
 update, the server sends its final state once. A press followed by a
 release still sends the release.
+All 20 boat and raft types, including the chest variants, accept these
+inputs. A rider on a minecart or pig produces no paddle updates.
 When a boat takes damage, new viewers see the current wobble, damage
 and active paddles together. The first empty tick can clear the paddles
 and reduce damage in one update. During `/tick freeze`, a player aboard
