@@ -217,6 +217,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCommandTeleportTrackerParity` checks both interval phases, exact
       fall velocities, relative and rotation packets, and silence at an
       unchanged command destination.
+      `TestCommandTeleportEchoParity` checks same-frame position reports on
+      stone and in open air against owner motion and observer packets.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34019,3 +34021,11 @@ These measurements use an existing observer and a stationary owner. They do not 
 - **Measured** The official 26.2 viewer comparisons establish that first movement opens tracking for existing players. On both 8ca41d0d and 03ae9bb6 three older pipe tests waited for an existing entity without sending movement. They reached EOF after 30 seconds. The 775 branch of the shared avatar test passed unchanged.
 - **Implemented** The late 776 viewers confirm their actual teleport, retain the target profile check, acknowledge the opening chunk batch and send a ground status. The helper checks for premature target spawns while reading the join. The tests retain their avatar identity, movement, removal and block update assertions. Server behavior is unchanged.
 - **Pinned** `TestSharedAvatarRemainsVisibleAfterLastJavaLeavesDimension`, `TestSharedAvatarJavaPresenceMovementAndLeave` and `TestDigBroadcastReachesWatcher` exercise the scripted connections. `TestJoinTrackingWireParity` and `TestReturningViewerTrackingWireParity` cover the official Java player timing. Neutral avatars are specific to mc-go. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Same-frame position reports after command teleports (2026-12-23)
+
+- **Measured** A Survival player on official 26.2 acknowledged an absolute same-dimension teleport and reported the destination before the next play_time score. On stone an airborne report persisted through the first player frame. Contact returned on the second frame, with vertical motion −0.0784000015258789. The observer received the airborne and grounded positions two frames apart on the existing tracker schedule. In open air, moving east one block between two airborne reports produced a relative position. On c9063ef9 the floor contact returned a frame early and the eastward move produced an absolute position.
+- **Implemented** An accepted position report matching the pending teleport and its current sync ID retains the tracked body and its last observer position. The first travel step uses the reported ground flag and runs after the tracker pass. A downward collision resolves support.
+- **Pinned** `TestCommandTeleportEchoParity` checks eight teleports, consecutive play_time scores on both clients, the absolute owner sync, four numbered owner queries per teleport, exact observer body packets and unchanged world time. Both tracking phases are exercised on stone. `TestTrackedCommandTeleportEcho` checks that the pending echo preserves the previous observer base and the absolute timer until the next interval. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The owner reports identical coordinates with zero rotation in a loaded column. Displacements before the first tracking pass, delayed reports and other travel modes remain separate cases.

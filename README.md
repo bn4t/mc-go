@@ -776,6 +776,9 @@ packet carries zero vertical velocity when the command lands on a tracking
 frame. A command between updates includes one frame of gravity. Short
 moves along a floor can use relative positions, and a rotation alone
 can update the observer without sending new coordinates.
+If the client immediately reports the destination again, the next tracking
+update uses the reported ground flag. An airborne report on stone lasts
+until the second player frame, when the downward movement meets the floor.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

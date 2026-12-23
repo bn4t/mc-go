@@ -97,9 +97,7 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 			takeoff = s.supportedPlayerTakeoffOwned(p.java, from, move)
 		}
 		trackBody, settleSupport = s.trackJavaPlayerMotionOwned(p.java, from, move, takeoff)
-		retainTeleportTravel = p.java.supportMotionPending == supportMotionAfterTeleport &&
-			!settleSupport && takeoff.impulse[1] == 0 &&
-			p.java.teleportTravelPending.position == [3]float64{move.X, move.Y, move.Z}
+		retainTeleportTravel = !settleSupport && takeoff.impulse[1] == 0 && p.java.pendingTeleportAt(move)
 	}
 	s.commitPlayerPoseWithEffectsOwned(p, move, trackBody, settleSupport, takeoff, func() {
 		if decision.correct {
@@ -146,6 +144,12 @@ type playerTeleportTravel struct {
 	syncNext int32
 }
 
+func (sess *Session) pendingTeleportAt(move frontend.Movement) bool {
+	return sess.supportMotionPending == supportMotionAfterTeleport &&
+		sess.teleportTravelPending.syncNext == sess.teleportNext.Load() &&
+		sess.teleportTravelPending.position == [3]float64{move.X, move.Y, move.Z}
+}
+
 // Grounded movement already has a tracker baseline. Reserve support queries
 // for entry and ground-state changes, rather than steady movement packets.
 func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.Movement, takeoff playerTakeoff) (trackBody, settleSupport bool) {
@@ -154,6 +158,11 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	eid := sess.entityID.Load()
 	tracked := eid != 0 && sess.trackedBodyEntityID == eid
+	// An echo before the first travel step supplies the live ground flag.
+	// Leave support resolution to the first downward collision.
+	if tracked && sess.pendingTeleportAt(move) {
+		return true, false
+	}
 	if tracked && sess.travelMotion.fluid && !move.OnGround {
 		return true, false
 	}
@@ -301,10 +310,10 @@ func (s *Server) startTeleportTravelMotionWhenReadyOwned(sess *Session, e *Entit
 		return
 	}
 	sess.supportMotionPending = supportMotionNone
-	if e.playerBodyTracker() != nil && onGround {
+	if e.playerBodyTracker() != nil {
 		// A command can arrive between tracker intervals. Even on solid
 		// support, apply the first gravity step after the tracker pass.
-		if s.canContinueAirborneMotion(sess, x, y, z) && s.entities.claimPlayerTravelMotion(e.ID, true) {
+		if s.canContinueAirborneMotion(sess, x, y, z) && s.entities.claimPlayerTravelMotion(e.ID, onGround) {
 			sess.supportMotionPending = supportMotionOnDescent
 		}
 		return
@@ -690,6 +699,9 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 			continueDescent = ok && motion[1] < 0 && !s.playerHasFootSupportAt(p.java, pose.X, pose.Y, pose.Z)
 		}
 	}
+	// A tracked teleport and its same-frame echo share one observer
+	// update. Neither consumes the previous ground flag before that pass.
+	deferGround := continueDescent || trackBody && p.java != nil && p.java.pendingTeleportAt(pose)
 	p.setPosition(pose)
 	if afterPosition != nil {
 		afterPosition()
@@ -715,7 +727,7 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		}
 		// Establish an absolute base for the first tracked pose and
 		// when the ground state changes. Later moves can use deltas.
-		if !trackBody || !ok || e.playerBodyTracker() == nil || (!continueDescent && e.wasOnGround != pose.OnGround) || takeoff.impulse[1] > 0 {
+		if !trackBody || !ok || e.playerBodyTracker() == nil || (!deferGround && e.wasOnGround != pose.OnGround) || takeoff.impulse[1] > 0 {
 			var motion [3]float64
 			if trackBody {
 				motion, _ = s.entities.playerTravelMotion(eid)

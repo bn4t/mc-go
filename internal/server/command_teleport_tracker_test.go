@@ -44,3 +44,36 @@ func TestTrackedCommandTeleport(t *testing.T) {
 		}
 	})
 }
+
+func TestTrackedCommandTeleportEcho(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "EchoCommand", .5, 162, .5)
+	s.simulationAction(func() {
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5, Grounded: true})
+		sess.setEntityID(e.ID)
+		s.latchSyncBaseline(e)
+		e.SyncCount, e.teleportDelay = 13, 7
+		pose := sess.position()
+		pose.X, pose.Y, pose.OnGround = 1.5, 172, true
+		if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) {
+			t.Fatal("command rejected")
+		}
+		pose.OnGround = false
+		if !s.applyPlayerMoveOwned(sess, pose) || sess.position() != pose || e.Grounded {
+			t.Fatal("owner did not accept airborne echo")
+		}
+		old := [3]float64{.5, 162, .5}
+		if sess.trackedBodyPosition != old || !e.wasOnGround || e.teleportDelay != 7 || e.playerBodyTracker() != sess {
+			t.Fatal("echo replaced observer base before the interval")
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != old || !e.wasOnGround || e.MotionY != -.0784000015258789 || e.teleportDelay != 7 {
+			t.Fatalf("first frame base=%v sent ground=%t vy=%v delay=%d", sess.trackedBodyPosition, e.wasOnGround, e.MotionY, e.teleportDelay)
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != [3]float64{1.5, 172, .5} || e.wasOnGround || e.teleportDelay != 0 || e.MotionY != -.1552320045166016 {
+			t.Fatal("next interval missed the airborne position or interrupted descent")
+		}
+	})
+}
