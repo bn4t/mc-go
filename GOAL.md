@@ -212,6 +212,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestStationaryPlayerTrackerCadenceParity` checks the grounded and
       airborne positions after a teleport, the uninterrupted 60-frame
       schedule and the next absolute position after 802 frames.
+      `TestCommandTeleportTrackerParity` checks both interval phases, exact
+      fall velocities, relative and rotation packets, and silence at an
+      unchanged command destination.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34000,3 +34003,11 @@ The first grounded position on the parent build carried zero vertical velocity w
 - **Pinned** `TestRespawnShallowGapParity` compares quiet and terrain-loaded Creative replacements, even and odd report frames, and an even report in Survival. It checks the paired observer, exact absolute position packets, numbered owner queries, coordinates, ground flag, velocity, fall distance and health. `TestRespawnShallowGapMotion` checks the first six local frames. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This closes the ground-report discrepancy at the measured shallow gap. Larger drops, moving clients, unusual surfaces, dimension changes and flight at death need separate comparisons.
+
+## Slice — Observer timing and velocity for same-dimension command teleports (2026-12-23)
+
+- **Measured** A stationary player confirmed teleports without echoing movement on official 26.2. On the observer stream, the command receipt's play_time score relative to the initial pairing delta determined when the next two-frame tracking pass ran. For a distant teleport into air, the two vertical velocities were 0 and −0.1552320045166016 on an immediate pass, or −0.0784000015258789 and −0.230527368912964 after a one-frame wait. Short grounded commands produced relative position, position with rotation, rotation only or silence. The same test on 8ca41d0d saw immediate absolute positions in all four cases.
+- **Implemented** Ordinary same-dimension commands update the owner immediately and retain the previous observer position, angles, ground flag and tracker clock. The normal movement pass chooses the packet before the next gravity step. The previous fall ends with the pose update under the entity manager lock.
+- **Pinned** `TestCommandTeleportTrackerParity` checks exact body packets for supported and airborne destinations on both interval phases in a frozen world. `TestStationaryPlayerTrackerCadenceParity` checks both early velocities in a running world and retains the 60-frame and 802-frame assertions. `TestTrackedCommandTeleport` covers two local commands before the same interval. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These measurements use an existing observer and a stationary owner. They do not establish same-frame movement echoes, late pairings, flight, mounts, spectators or cross-dimension observer timing.

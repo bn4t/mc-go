@@ -772,7 +772,10 @@ Respawn after death clears it from the new player body and its save.
 For a stationary player teleported into open air by a same-dimension
 command, observers see a grounded position followed by an airborne one.
 The next absolute update follows 802 player frames later. The first
-packet's vertical velocity can still differ from vanilla.
+packet carries zero vertical velocity when the command lands on a tracking
+frame. A command between updates includes one frame of gravity. Short
+moves along a floor can use relative positions, and a rotation alone
+can update the observer without sending new coordinates.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

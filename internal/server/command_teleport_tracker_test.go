@@ -1,0 +1,46 @@
+package server
+
+import "testing"
+
+func TestTrackedCommandTeleport(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "TrackCommand", .5, 162, .5)
+	s.simulationAction(func() {
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5})
+		sess.setEntityID(e.ID)
+		s.latchSyncBaseline(e)
+		e.SyncCount, e.teleportDelay = 13, 7
+		teleport := func(x float64) {
+			t.Helper()
+			pose := sess.position()
+			pose.X, pose.OnGround = x, true
+			if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) || sess.position() != pose || e.X != x || !e.Grounded {
+				t.Fatal("owner pose was not committed at command time")
+			}
+		}
+		// Two commands before the same interval retain the original base.
+		teleport(1.5)
+		teleport(2.5)
+		old := [3]float64{.5, 162, .5}
+		if sess.trackedBodyPosition != old || e.wasOnGround || e.teleportDelay != 7 || e.syncPX != mobFixed(.5) {
+			t.Fatal("command changed observer state before the interval")
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != old || e.wasOnGround || e.MotionY != -.0784000015258789 || e.teleportDelay != 7 {
+			t.Fatalf("first frame base=%v sent ground=%t vy=%v delay=%d", sess.trackedBodyPosition, e.wasOnGround, e.MotionY, e.teleportDelay)
+		}
+		s.playerHeadTrackingTick(sess)
+		if sess.trackedBodyPosition != [3]float64{2.5, 162, .5} || !e.wasOnGround || e.Grounded || e.teleportDelay != 0 || e.syncPX != mobFixed(2.5) {
+			t.Fatal("next interval did not publish the final grounded destination before descent")
+		}
+		s.playerHeadTrackingTick(sess)
+		if !e.wasOnGround || e.MotionY != -.230527368912964 {
+			t.Fatalf("airborne state before the next send: sent ground=%t vy=%v", e.wasOnGround, e.MotionY)
+		}
+		s.playerHeadTrackingTick(sess)
+		if e.wasOnGround || e.teleportDelay != 0 || e.SyncCount != 17 {
+			t.Fatal("airborne transition did not reset the absolute timer on its own interval")
+		}
+	})
+}

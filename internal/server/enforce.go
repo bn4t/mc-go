@@ -115,14 +115,20 @@ func (s *Server) teleportPlayerRot(name string, x, y, z float64, yaw, pitch floa
 }
 
 func (s *Server) teleportPlayerRecordOwned(p *playerRecord, pose player.Pose) bool {
-	return s.teleportPlayerRecordWithSyncOwned(p, pose, pose, 0)
+	return s.teleportPlayerRecordWithSyncOwned(p, pose, pose, 0, false)
 }
 
-func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPose player.Pose, flags int32) bool {
+func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPose player.Pose, flags int32, trackCommand bool) bool {
 	if s.ShuttingDown() || p == nil || !p.active.Load() || badFloat(pose.X) || badFloat(pose.Y) || badFloat(pose.Z) || badFloat(float64(pose.Yaw)) || badFloat(float64(pose.Pitch)) {
 		return false
 	}
-	s.commitPlayerPoseOwned(p, pose)
+	if trackCommand && p.java != nil && s.entities.trackCommandTeleport(p.java, pose) {
+		p.setPosition(pose)
+		p.java.supportMotionPending = supportMotionNone
+		s.publishPlayerMovedOwned(p)
+	} else {
+		s.commitPlayerPoseOwned(p, pose)
+	}
 	if flags != 0 && p.java != nil && p.java.ver.Protocol == ProtocolVersion {
 		_ = s.sendSyncPosFlags(p.java, syncPose.X, syncPose.Y, syncPose.Z, syncPose.Yaw, syncPose.Pitch, flags)
 	} else {

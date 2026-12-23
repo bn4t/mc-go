@@ -252,6 +252,27 @@ func (s *Server) startPlayerTravelMotionOwned(sess *Session, e *Entity, includeS
 	return true
 }
 
+// trackCommandTeleport replaces the live pose and retires the previous
+// fall together. Leave the last sent angles, ground flag and position in
+// place until the next interval, even if another command arrives first.
+func (m *Manager) trackCommandTeleport(sess *Session, pose frontend.Movement) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[sess.entityID.Load()]
+	if e == nil || e.javaPlayer != sess || !e.syncInit || sess.dead {
+		return false
+	}
+	if e.playerBodyTracker() == nil {
+		sess.trackedBodyPosition = [3]float64{e.X, e.Y, e.Z}
+	}
+	sess.trackedBodyEntityID = e.ID
+	e.updatePlayerTakeoffMotion(&sess.travelMotion, [3]float64{}, false)
+	e.X, e.Y, e.Z = pose.X, pose.Y, pose.Z
+	e.Yaw, e.Pitch, e.HeadYaw = pose.Yaw, pose.Pitch, pose.Yaw
+	e.Grounded = pose.OnGround
+	return true
+}
+
 func (sess *Session) scheduleTeleportTravelMotion(x, y, z float64) {
 	if sess.gone() || sess.ver.Protocol != ProtocolVersion || sess.riding.Load() != 0 {
 		return
@@ -280,6 +301,14 @@ func (s *Server) startTeleportTravelMotionWhenReadyOwned(sess *Session, e *Entit
 		return
 	}
 	sess.supportMotionPending = supportMotionNone
+	if e.playerBodyTracker() != nil && onGround {
+		// A command can arrive between tracker intervals. Even on solid
+		// support, apply the first gravity step after the tracker pass.
+		if s.canContinueAirborneMotion(sess, x, y, z) && s.entities.claimPlayerTravelMotion(e.ID, true) {
+			sess.supportMotionPending = supportMotionOnDescent
+		}
+		return
+	}
 	if s.startPlayerTravelMotionOwned(sess, e, false) {
 		// The absolute sync already established the observer pose.
 		e.wasOnGround = onGround

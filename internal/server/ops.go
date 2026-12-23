@@ -611,6 +611,7 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		}
 		// Ordinary command travel starts grounded, even in unsupported air.
 		groundedArrival := v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
+		trackCommand := groundedArrival && v.sess.riding.Load() == 0 && !v.sess.flying && v.sess.mode() != GameModeSpectator
 		s.detachPlayerVehicle(v.sess)
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
@@ -637,7 +638,7 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		if relMask&relPosZ != 0 {
 			syncPose.Z -= before.Z
 		}
-		if s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask) && groundedArrival && !before.OnGround {
+		if s.teleportPlayerRecordWithSyncOwned(&v.sess.playerRecord, pose, syncPose, relMask, trackCommand) && groundedArrival && !before.OnGround {
 			// Soul Speed sees the airborne move before the command grounds
 			// the player. Landing in the destination cell keeps the bonus.
 			if e, ok := s.entities.GetPtr(v.sess.entityID.Load()); ok && e.playerSoulSpeed.active {

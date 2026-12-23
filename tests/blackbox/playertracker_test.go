@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -59,9 +60,9 @@ func TestStationaryPlayerTrackerCadenceParity(t *testing.T) {
 			beforeTeleport, requestFrame := len(capture.body), capture.frame
 			const marker = "PT_WATCHED_TELEPORTED"
 			capture.marker = marker
-			capture.read(t, command("tp "+stationaryPlayer+" 2.5 162 0.5", marker))
+			receipt := capture.readTeleport(t, command("tp "+stationaryPlayer+" 2.5 162 0.5", marker))
 			capture.wait(t, sink, requestFrame+850)
-			capture.check(t, beforeTeleport)
+			capture.check(t, beforeTeleport, receipt)
 		})
 	}
 }
@@ -136,7 +137,33 @@ func (capture *stationaryPlayerFrames) read(t *testing.T, lines []string) {
 	}
 }
 
-func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int) {
+// Read the teleport command response in place among observer scores.
+// A separate /say barrier can arrive in the following frame.
+func (capture *stationaryPlayerFrames) readTeleport(t *testing.T, lines []string) int32 {
+	t.Helper()
+	prefix := fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)
+	receipt := int32(-1)
+	for _, line := range lines {
+		if strings.HasPrefix(line, prefix) {
+			if key, _, ok := componentArgs(line); ok && key == "commands.teleport.success.location.single" {
+				if receipt >= 0 {
+					t.Fatal("duplicate command teleport receipt")
+				}
+				receipt = capture.frame
+			}
+		}
+		capture.read(t, []string{line})
+	}
+	if receipt < 0 {
+		t.Fatal("missing command teleport receipt")
+	}
+	return receipt
+}
+
+// Defaults measured on the initial four player frames in open air.
+var teleportFallVelocity = [...]float64{0, -0.0784000015258789, -0.1552320045166016, -0.230527368912964}
+
+func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, receipt int32) {
 	t.Helper()
 	ids := server.LatestVersion().IDs
 	const periodicGap, lateGap, minimumPeriodics = 60, 802, 14
@@ -196,8 +223,13 @@ func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int) {
 	if len(early) != len(earlyGround) || len(late) != 1 {
 		t.Fatalf("absolute counts early=%d late=%d, want early=%d late=1", len(early), len(late), len(earlyGround))
 	}
+	delay := (receipt - (pair - 1)) % 2
 	for i, event := range early {
-		event.checkAbsolute(t, earlyGround[i])
+		age := delay + 2*int32(i)
+		vy := event.checkAbsolute(t, earlyGround[i])
+		if event.previous != receipt+age || vy != teleportFallVelocity[age] {
+			t.Fatalf("absolute %d at score %d with vy=%.17g want score %d vy=%.17g", i, event.previous, vy, receipt+age, teleportFallVelocity[age])
+		}
 	}
 	late[0].checkAbsolute(t, false)
 
@@ -221,7 +253,7 @@ func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int) {
 		capture.frame, pair, periodicFrames, earlyGround, lastEarly.previous, lastEarly.frame(), late[0].frame(), lateGap)
 }
 
-func (event stationaryPlayerBodyFrame) checkAbsolute(t *testing.T, onGround bool) {
+func (event stationaryPlayerBodyFrame) checkAbsolute(t *testing.T, onGround bool) float64 {
 	t.Helper()
 	r := protocol.NewPacketReader(event.raw)
 	_, a := r.VarInt()
@@ -237,7 +269,6 @@ func (event stationaryPlayerBodyFrame) checkAbsolute(t *testing.T, onGround bool
 	if a != nil || b != nil || c != nil || d != nil || ex != nil || ey != nil || ez != nil || f != nil || g != nil || h != nil || r.Remaining() != 0 {
 		t.Fatalf("invalid entity_position_sync at frame %d: %x", event.frame(), event.raw)
 	}
-	// The first grounded sync can still differ in vertical velocity.
 	// Both airborne syncs must carry downward motion.
 	if vx != 0 || vz != 0 || !onGround && !(vy < 0) {
 		t.Fatalf("absolute at frame %d has velocity (%g,%g,%g) onGround=%t", event.frame(), vx, vy, vz, onGround)
@@ -246,4 +277,5 @@ func (event stationaryPlayerBodyFrame) checkAbsolute(t *testing.T, onGround bool
 		t.Fatalf("absolute at frame %d has position (%g,%g,%g) rotation (%g,%g) onGround=%t, want (2.5,162,0.5) (0,0) %t",
 			event.frame(), x, y, z, yaw, pitch, ground, onGround)
 	}
+	return vy
 }
