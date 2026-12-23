@@ -469,6 +469,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       centers and direct mob hits on either side of a wall.
       `TestBoatPaddleControlWireParity` checks both seats, transfer of
       control, dirty paddle entries and the first tick without a player driver.
+      `TestBoatBaseFlagsWireParity` checks oak boat `Silent` and `NoGravity`
+      updates on summon and live edits, including rejected `NoAI` state.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33819,3 +33821,11 @@ The successful predictions cover plain stacks, including a bundle with no entrie
 - **Pinned** `TestBoatPaddleControlWireParity` checks ordered passenger IDs, exact Boolean metadata, noncanonical true bytes, input query receipts and three player frame counters in a frozen world with exact game-time steps. `TestBoatPaddleRelease` checks the same state and pairing across boats, rafts and chest variants. Sources were Java 26.2 wire captures and Temurin 25.0.5+8 inspection of the AbstractBoat first-passenger condition. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The wire comparison uses a default oak boat. Multiple paddle requests within one tracker pass and full boat physics remain unverified.
+
+## Slice — boat base flags on summon and live data changes (2026-12-23)
+
+- **Measured** Java 26.2 sent Silent and NoGravity together as Boolean entries 4 and 5 at pairing and again on the following tracker update. A combined reset sent both false entries and subsequent edits sent only the changed flag. A supplied NoAI tag never appeared in the boat query or metadata. Go omitted Silent and emitted mob flags at index 15 after world stepping.
+- **Implemented** Ignore NoAI on boats and retain pending Silent changes separately from pairing. Include the boat flag before NoGravity in both pairing and tracker updates. Use one client setup helper for both boat comparisons.
+- **Pinned** `TestBoatBaseFlagsWireParity` inspects the exact metadata bytes on a second connection, the typed entity query and subsequent stepped silence. `TestBoatBaseMetadataLifecycle` checks an unchanged reload, flag reset, pairing with paddle state and dirty consumption. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This measurement covers an oak boat. Silent metadata on other entity families and combined changes to additional fields remain unverified.

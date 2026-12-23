@@ -1507,7 +1507,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.CustomName = ""
 		e.CustomNameComp = false
 	}
-	e.NoAI = nbtTruth(save["NoAI"])
+	// A boat ignores Mob.NoAI. Index 15 is not a boat metadata entry.
+	boat := isBoatEntityName(name)
+	e.NoAI = !boat && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
 	e.PersistenceRequired = nbtTruth(save["PersistenceRequired"])
 	e.Invulnerable = nbtTruth(save["Invulnerable"])
@@ -1585,7 +1587,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.NeedsSync = true
 	}
 	e.Grounded = nbtTruth(save["OnGround"])
-	e.Silent = nbtTruth(save["Silent"])
+	silent := nbtTruth(save["Silent"])
+	if boat && silent != e.Silent {
+		e.boatSilentDirty = true
+	}
+	e.Silent = silent
 	e.setNoGravity(nbtTruth(save["NoGravity"]))
 	// Entity.load: portalCooldown and the living absorptionAmount
 	// read straight ints/floats; fall_flying is a byte flag.

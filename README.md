@@ -436,6 +436,8 @@ and generic entity movement remain partial.
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.
+Boats send `Silent` before `NoGravity` when both flags change. A boat
+ignores the mob-only `NoAI` tag.
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator

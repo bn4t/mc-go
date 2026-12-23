@@ -1001,8 +1001,8 @@ func (s *Server) vehicleTickStep() {
 		}
 		// This existing all-entity pass also covers static families
 		// without a mob tracker; earlier family flushes consume the flag.
-		if !ep.presenceOnly && ep.hasNoGravityMetadataChange() {
-			s.broadcastEntityMetadata(ep.ID, withEntityNoGravityMetadata(nil, ep, true))
+		if !ep.presenceOnly && ep.hasBaseMetadataChange() {
+			s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
 		}
 		// AbstractBoat's onGround: a spawned boat falls until its box
 		// bottom meets a solid top, where the vertical collision flag

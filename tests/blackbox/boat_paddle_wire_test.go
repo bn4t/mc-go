@@ -25,12 +25,9 @@ func TestBoatPaddleControlWireParity(t *testing.T) {
 		t.Run(host.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
-			join := func(name string, x float64) *entityReachProbe {
-				c := compactSaveOpen(t, ctx, host.addr, 776, name)
-				placeNoteUsePlayer(t, ctx, c, [3]float64{x, -60, .5})
-				return &entityReachProbe{movingBorderDriver: &movingBorderDriver{t: t, ctx: ctx, client: c}}
-			}
-			a, b, w := join(first, .5), join(second, 2.5), join(watch, 4.5)
+			a := joinBoatViewer(t, ctx, host.addr, first, .5)
+			b := joinBoatViewer(t, ctx, host.addr, second, 2.5)
+			w := joinBoatViewer(t, ctx, host.addr, watch, 4.5)
 			movingBorderReply(t, a.command("tick freeze"), "commands.tick.status.frozen")
 			age := a.age()
 			a.command("scoreboard objectives add oars minecraft.custom:minecraft.play_time")

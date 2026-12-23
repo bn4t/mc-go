@@ -34,10 +34,29 @@ func entityNoGravityDirty(b *protocol.Buffer, e *Entity) {
 	e.noGravityDirty = false
 }
 
+func (e *Entity) hasBaseMetadataChange() bool {
+	return e.boatSilentDirty || e.hasNoGravityMetadataChange()
+}
+
 // Family payloads already have their terminator; an otherwise empty
 // family still needs one when the base flag is its only metadata.
-func withEntityNoGravityMetadata(body []byte, e *Entity, dirty bool) []byte {
+func withEntityBaseMetadata(body []byte, e *Entity, dirty bool) []byte {
 	var b protocol.Buffer
+	// Boat pairing includes a non-default Silent flag before NoGravity.
+	// Only a tracker flush consumes a pending change, including a reset.
+	silent := e.boatSilentDirty
+	if !dirty {
+		name, _ := EntityTypeName(e.Type)
+		silent = e.Silent && isBoatEntityName(name)
+	}
+	if silent {
+		b.Byte(4)
+		b.Byte(8)
+		b.Bool(e.Silent)
+		if dirty {
+			e.boatSilentDirty = false
+		}
+	}
 	if dirty {
 		entityNoGravityDirty(&b, e)
 	} else {

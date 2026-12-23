@@ -182,6 +182,7 @@ type Entity struct {
 	ConversionStarter [16]byte
 	HasConvStarter    bool
 	Silent            bool
+	boatSilentDirty   bool
 	// NoGravity mirrors Entity's NoGravity — summon NBT; gravity
 	// never pulls the entity while set. Saved as a byte only when
 	// true, matching Entity.saveWithoutId.
@@ -2250,7 +2251,7 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 		}
 	}
 	if !gravityPacked {
-		meta = withEntityNoGravityMetadata(meta, e, false)
+		meta = withEntityBaseMetadata(meta, e, false)
 	}
 	if meta != nil {
 		var mb protocol.Buffer
