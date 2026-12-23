@@ -630,6 +630,7 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Full inventory + container protocol (pick-block hotbar selection and
   creative insertion; 26.2 `/give` updates the active player or chest menu
   per stack and defers partial Survival inserts to the player pass;
+  ground pickups update visible slots between animation and removal;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34163,3 +34164,11 @@ The official client was 26.2 SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` on
 - **Pinned** `TestGiveSlotWireParity` follows the chest and player counters, offhand merge, 33 more stacks, partial and full overflow and a Creative control on a single connection per endpoint. It checks spawn position and sound fields, pitch range and packet order, rejecting extra inventory snapshots and cursor writes. `TestGiveSlotOrderAndStateWrap` checks selected-hand priority, offhand priority, menu order and the 15-bit state wrap. Other menu types, exact random draws and concurrent advancement rewards remain outside this comparison.
 
 Evidence came from official 26.2 packets and factual inspection of GiveCommand and Player with Temurin 25.0.5+8 javap. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.
+
+## Slice — Active menu updates on ground pickup (2026-12-23)
+
+- **Measured** In a frozen 26.2 Survival session the server sent Take Item, chest slot 54 at state 2 and then removal. The next pickup filled slot 54 and started 55 at states 3 and 4. After close, player slot 37 used state 2. For an offhand merge the lower slot appeared first. Entering the range of three fresh items at once produced three separate sequences with both intermediate and final counts. Go previously sent window-zero updates before Take Item, with a repeated state and insertion order.
+- **Implemented** Share the active-menu slot broadcast with grants. On 776 a complete pickup sends its animation before publishing changed slots and removing the item. A partial pickup leaves the remaining entity live and queues the changes for the player pass. Nearby items are visited in runtime ID order for a stable sequence matching fresh spawns in the same section. Section crossings and entities that leave and re-enter a section are unverified.
+- **Pinned** `TestPickupSlotWireParity` follows the item and collector IDs, counts, full slot bodies and individual removals in both windows, including two simultaneous contacts and the eight-item remainder from a partial pickup. `TestPlayerItemTouchGatesAndPartialRemainder` checks that the pending update consumes only one state across two broadcasts.
+
+The differential observations used official 26.2 packets and entity queries on Temurin 25.0.5+8. Official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.

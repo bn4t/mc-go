@@ -173,7 +173,7 @@ type Session struct {
 	raidOmenPos *world.Pos
 	invState    atomic.Int32
 	// Inventory cells waiting for the next /give or player menu broadcast.
-	pendingGiveSlots atomic.Uint64
+	pendingPickupSlots atomic.Uint64
 	// pendingBookSlots is owned by the player pass and the held-use handler.
 	pendingBookSlots map[int16]ItemStack
 	held             atomic.Int32

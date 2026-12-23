@@ -34,7 +34,7 @@ func TestGiveSlotOrderAndStateWrap(t *testing.T) {
 		}
 		n++
 	}
-	if n != 3 || p.invState.Load() != 1 || p.pendingGiveSlots.Load() != 0 {
+	if n != 3 || p.invState.Load() != 1 || p.pendingPickupSlots.Load() != 0 {
 		t.Fatalf("received %d slots, final state %d", n, p.invState.Load())
 	}
 }

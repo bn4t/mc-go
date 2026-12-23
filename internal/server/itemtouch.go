@@ -1,6 +1,11 @@
 package server
 
-import "math"
+import (
+	"cmp"
+	"math"
+	"math/bits"
+	"slices"
+)
 
 // playerItemTouchTick dispatches Player.aiStep touches for items and XP orbs.
 // It keeps running while entity age, physics and pickup delays are frozen.
@@ -30,13 +35,18 @@ func (s *Server) playerItemTouchTick(sess *Session) {
 		if e.Dim != sess.dimName() {
 			continue
 		}
-		if e.Type == itemType && e.X+.125 > minX && e.X-.125 < maxX && e.Y+.25 > minY && e.Y < maxY && e.Z+.125 > minZ && e.Z-.125 < maxZ {
+		if e.Type == itemType && !e.FakeItem && e.X+.125 > minX && e.X-.125 < maxX && e.Y+.25 > minY && e.Y < maxY && e.Z+.125 > minZ && e.Z-.125 < maxZ {
 			nearby = append(nearby, e)
 		} else if e.Type == orbType && e.X+.25 > minX && e.X-.25 < maxX && e.Y+.5 > minY && e.Y < maxY && e.Z+.25 > minZ && e.Z-.25 < maxZ {
 			nearbyOrbs = append(nearbyOrbs, e)
 		}
 	}
 	s.entities.mu.RUnlock()
+	// Within one section the first spawned item gets first use of
+	// inventory space. Map iteration can otherwise reverse two takes.
+	if sess.ver.Protocol == ProtocolVersion && len(nearby) > 1 {
+		slices.SortFunc(nearby, func(a, b *Entity) int { return cmp.Compare(a.ID, b.ID) })
+	}
 	for _, e := range nearby {
 		s.touchItemEntity(sess, e)
 	}
@@ -53,12 +63,18 @@ func (s *Server) touchItemEntity(sess *Session, e *Entity) {
 		return
 	}
 	original := e.Item
-	remainder, changed := sess.insertPickupStack(original)
+	var remainder ItemStack
+	if sess.ver.Protocol == ProtocolVersion {
+		remainder = s.queuePickupStack(sess, original)
+	} else {
+		var changed bool
+		remainder, changed = sess.insertPickupStack(original)
+		if changed {
+			s.fireInventoryChanged(sess)
+		}
+	}
 	if sess.mode() == GameModeCreative {
 		remainder = ItemStack{}
-	}
-	if changed {
-		s.fireInventoryChanged(sess)
 	}
 	if !remainder.Empty() {
 		// ItemStack mutates in place in vanilla's Inventory.add. Its synced
@@ -67,6 +83,8 @@ func (s *Server) touchItemEntity(sess *Session, e *Entity) {
 		return
 	}
 	s.broadcastTakeItem(e.Dim, e.ID, sess.entityID.Load(), original.Count)
+	// Each take broadcasts its own intermediate counts before removal.
+	s.flushPickupSlots(sess)
 	s.entities.Remove(e.ID)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 	sess.addItemStat(statPickedUp, original.ID, original.Count)
@@ -91,6 +109,48 @@ func (s *Server) itemThrowerID(item *Entity) int32 {
 		return thrower.ID
 	}
 	return s.entityIDByUUID(item.ThrowerUUID)
+}
+
+// Grants and physical pickups share insertion order. A successful grant
+// flushes after its sound, while a ground pickup first sends Take Item.
+func (s *Server) queuePickupStack(sess *Session, stack ItemStack) ItemStack {
+	remainder, updates := sess.mergePickupStack(stack)
+	if len(updates) > 0 {
+		var changed uint64
+		for _, u := range updates {
+			changed |= 1 << u.slot
+		}
+		sess.pendingPickupSlots.Or(changed)
+		s.fireInventoryChanged(sess)
+	}
+	return remainder
+}
+
+// A partial insertion with a real remainder is visible on the next
+// player pass. Read live values in menu order, coalescing repeated writes.
+func (s *Server) flushPickupSlots(sess *Session) {
+	if sess.pendingPickupSlots.Load() == 0 {
+		return
+	}
+	pending := sess.pendingPickupSlots.Swap(0)
+	sess.windowMu.Lock()
+	w := sess.window
+	sess.windowMu.Unlock()
+	var touched []int
+	for ; pending != 0; pending &= pending - 1 {
+		slot := int16(bits.TrailingZeros64(pending))
+		if w != nil {
+			if i := menuSlotForInventory(w, slot); i >= 0 && i < w.menuSize() {
+				touched = append(touched, i)
+			}
+			continue
+		}
+		sess.invState.Store((sess.invState.Load() + 1) & 32767)
+		_ = s.sendContainerSlot(sess, slot, sess.stackAt(slot))
+	}
+	if len(touched) > 0 {
+		s.sendContainerMenuSlots(sess, w, touched)
+	}
 }
 
 type pickupSlotUpdate struct {

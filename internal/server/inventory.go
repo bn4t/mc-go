@@ -1452,7 +1452,7 @@ func (s *Server) sendOpeningInventory(sess *Session) error {
 
 // sendContainerContent syncs the full player inventory window.
 func (s *Server) sendContainerContent(sess *Session) error {
-	sess.pendingGiveSlots.Store(0)
+	sess.pendingPickupSlots.Store(0)
 	var b protocol.Buffer
 	b.VarInt(0) // window 0: player inventory
 	b.VarInt(sess.invState.Load())

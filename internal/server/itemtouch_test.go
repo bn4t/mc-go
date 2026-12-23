@@ -50,7 +50,16 @@ func TestPlayerItemTouchGatesAndPartialRemainder(t *testing.T) {
 	}
 	p.inv[36] = ItemStack{ID: world.ItemIDs["stone"], Count: 60}
 	e := spawn()
+	before := p.invState.Load()
 	s.playerItemTouchTick(p)
+	if p.pendingPickupSlots.Load() != 1<<36 || p.invState.Load() != before {
+		t.Fatal("partial pickup published early or lost its pending slot")
+	}
+	s.flushPickupSlots(p)
+	s.flushPickupSlots(p)
+	if p.pendingPickupSlots.Load() != 0 || p.invState.Load() != before+1 {
+		t.Fatalf("expected just one slot state for partial pickup, got %d", p.invState.Load())
+	}
 	if e.Item.Count != 6 || p.inv[36].Count != 64 {
 		t.Fatalf("partial item%+v slot%+v", e.Item, p.inv[36])
 	}

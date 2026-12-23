@@ -174,6 +174,10 @@ selection remains in progress. XP-orb escape uses precise shape overlap and
 full-cube escape candidates, with measured first-tick movement and damping;
 fluids and broader trajectories remain partial. Nearby XP pickup now follows
 player ticks during world freeze and emits the client collect animation.
+On 26.2 a ground item pickup updates the active player or chest menu
+between the collect animation and item removal. If only part fits,
+the remaining items stay on the ground. The order of simultaneous
+pickups across section boundaries remains unverified.
 Measured contact
 physics now preserves tiny free movement, clips near-plane contacts and retains
 slime bounce support when collision leaves a small gap above the surface.
