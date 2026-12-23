@@ -209,6 +209,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
       head rotation on accepted grounded protocol 776 player moves.
+      `TestStationaryPlayerTrackerCadenceParity` checks the grounded and
+      airborne positions after a teleport, the uninterrupted 60-frame
+      schedule and the next absolute position after 802 frames.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -33979,3 +33982,11 @@ The comparison covers command-driven sprint and Shift. Other changes to shared f
 - **Pinned** `TestRespawnTrackerWireParity` checks both packet streams against vanilla and mc-go in default Creative, modified Creative and modified Survival. It compares attributes by ID, checks the variable spawn angle by range and checks the later turn exactly. `TestRespawnTrackerStartsFromNewBody` seeds old movement state and checks its replacement. Official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The timing evidence covers a stationary forced spawn in the same dimension with an existing observer. A separate probe with a ground-status report exposed additional absolute movement and velocity on vanilla. Matching that transition, late observers, effect and equipment combinations and cross-dimension timing remains open.
+
+## Slice — Use the same stationary tracker clock on both servers (2026-12-23)
+
+- **Measured** The stationary test expected one early absolute position on mc-go. A diagnostic on parent 28b63093 and official 26.2 confirmed that both sent two positions after the same-dimension command into air, first grounded and then airborne. The late absolute followed the airborne update by exactly 802 watched player frames on both streams. The 14 zero-delta updates remained at frames 61 through 841. The old Go expectation predates the grounded command arrival in d2b86ef0.
+- **Implemented** Removed the endpoint-specific packet count and clock offset from the test. Both endpoints must now send the grounded and airborne positions in order and meet the same 802-frame deadline. Added checks for zero horizontal velocity and downward airborne motion. Server code is unchanged.
+- **Pinned** `TestStationaryPlayerTrackerCadenceParity` uses consecutive play_time scores on the observer connection and the typed teleport command receipt. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The first grounded position on the parent build carried zero vertical velocity where the vanilla sample carried −0.0784000015258789. Exact first-packet velocity and timing relative to command ingress remain open.

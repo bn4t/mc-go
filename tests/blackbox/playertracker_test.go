@@ -20,8 +20,7 @@ const (
 // The displayed play_time emits a packet on each watched player frame.
 // Tracker packets precede that frame's score on the same observer stream.
 func TestStationaryPlayerTrackerCadenceParity(t *testing.T) {
-	// The two teleport phases below describe the in-process mc-go and stock
-	// tracker implementations. An external server may use a different phase.
+	// This fixture provisions the observer as an operator on both servers.
 	if os.Getenv(targetProp) != "" {
 		t.Skipf("%s mode: stationary tracker comparison needs in-process mc-go", targetProp)
 	}
@@ -30,10 +29,9 @@ func TestStationaryPlayerTrackerCadenceParity(t *testing.T) {
 		map[string]string{"ops.json": opsJSONFor("PT_Observer")}, nil)
 	defer targets.cleanup()
 
-	for _, endpoint := range []struct {
-		name, addr string
-		ingressTP  bool
-	}{{"vanilla", targets.vanilla, false}, {"mc-go", targets.mcgo, true}} {
+	for _, endpoint := range []struct{ name, addr string }{
+		{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo},
+	} {
 		t.Run(endpoint.name, func(t *testing.T) {
 			oc, opr, opw, _ := joinPlayEid(t, endpoint.addr, "PT_Observer")
 			defer oc.Close()
@@ -63,7 +61,7 @@ func TestStationaryPlayerTrackerCadenceParity(t *testing.T) {
 			capture.marker = marker
 			capture.read(t, command("tp "+stationaryPlayer+" 2.5 162 0.5", marker))
 			capture.wait(t, sink, requestFrame+850)
-			capture.check(t, beforeTeleport, endpoint.ingressTP)
+			capture.check(t, beforeTeleport)
 		})
 	}
 }
@@ -138,7 +136,7 @@ func (capture *stationaryPlayerFrames) read(t *testing.T, lines []string) {
 	}
 }
 
-func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, ingressTP bool) {
+func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int) {
 	t.Helper()
 	ids := server.LatestVersion().IDs
 	const periodicGap, lateGap, minimumPeriodics = 60, 802, 14
@@ -168,7 +166,7 @@ func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, i
 		t.Fatal("missing typed teleport command receipt")
 	}
 
-	// Java first reports the teleport with the old ground flag, then its
+	// The command first reports the grounded destination, then the
 	// transition to airborne. Both belong to the command's first eight frames.
 	earlyEnd := capture.completedAt + 8
 	var early, late []stationaryPlayerBodyFrame
@@ -195,9 +193,6 @@ func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, i
 	}
 
 	earlyGround := []bool{true, false}
-	if ingressTP {
-		earlyGround = []bool{false}
-	}
 	if len(early) != len(earlyGround) || len(late) != 1 {
 		t.Fatalf("absolute counts early=%d late=%d, want early=%d late=1", len(early), len(late), len(earlyGround))
 	}
@@ -218,14 +213,6 @@ func (capture *stationaryPlayerFrames) check(t *testing.T, beforeTeleport int, i
 
 	lastEarly := early[len(early)-1]
 	anchor := lastEarly.frame()
-	if ingressTP {
-		// The Go command sends its teleport between tracker passes. Count
-		// from the last completed interval-2 gate on the observed grid.
-		anchor = lastEarly.previous
-		if anchor%2 != periodicFrames[0]%2 {
-			anchor--
-		}
-	}
 	if gap := late[0].frame() - anchor; gap != lateGap {
 		t.Fatalf("late absolute frame %d was %d frames after gate %d, want %d; early absolute between scores %d and %d",
 			late[0].frame(), gap, anchor, lateGap, lastEarly.previous, lastEarly.frame())
@@ -241,12 +228,19 @@ func (event stationaryPlayerBodyFrame) checkAbsolute(t *testing.T, onGround bool
 	x, b := r.Double()
 	y, c := r.Double()
 	z, d := r.Double()
-	_, e := r.Read(3 * 8) // Three velocity doubles.
+	vx, ex := r.Double()
+	vy, ey := r.Double()
+	vz, ez := r.Double()
 	yaw, f := r.Float()
 	pitch, g := r.Float()
 	ground, h := r.Bool()
-	if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || g != nil || h != nil || r.Remaining() != 0 {
+	if a != nil || b != nil || c != nil || d != nil || ex != nil || ey != nil || ez != nil || f != nil || g != nil || h != nil || r.Remaining() != 0 {
 		t.Fatalf("invalid entity_position_sync at frame %d: %x", event.frame(), event.raw)
+	}
+	// The first grounded sync can still differ in vertical velocity.
+	// Both airborne syncs must carry downward motion.
+	if vx != 0 || vz != 0 || !onGround && !(vy < 0) {
+		t.Fatalf("absolute at frame %d has velocity (%g,%g,%g) onGround=%t", event.frame(), vx, vy, vz, onGround)
 	}
 	if x != 2.5 || y != 162 || z != 0.5 || yaw != 0 || pitch != 0 || ground != onGround {
 		t.Fatalf("absolute at frame %d has position (%g,%g,%g) rotation (%g,%g) onGround=%t, want (2.5,162,0.5) (0,0) %t",

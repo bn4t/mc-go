@@ -764,6 +764,11 @@ matching position confirmation.
 Command teleports between dimensions carry the current cooldown in Respawn.
 Respawn after death clears it from the new player body and its save.
 
+For a stationary player teleported into open air by a same-dimension
+command, observers see a grounded position followed by an airborne one.
+The next absolute update follows 802 player frames later. The first
+packet's vertical velocity can still differ from vanilla.
+
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal
 spawn at the head even during the day. Death at a valid bed uses a nearby
