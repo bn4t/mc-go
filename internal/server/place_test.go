@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -113,6 +114,26 @@ func drainAcks(t *testing.T, sess *Session) (updates []protocol.Packet, acks []i
 			}
 		default:
 			return updates, acks
+		}
+	}
+}
+
+func TestBlockHitOffsetBounds(t *testing.T) {
+	low := math.Nextafter32(-0.5, -1)
+	corner := [3]float64{float64(low), 1.5, 1.5}
+	if !validBlockHit(corner) {
+		t.Fatal("accepted offsets on separate axes must also work together")
+	}
+	for axis := range corner {
+		for _, bad := range []float64{
+			float64(math.Nextafter32(low, -1)), float64(math.Nextafter32(1.5, 2)),
+			math.Inf(-1), math.Inf(1), math.NaN(),
+		} {
+			hit := corner
+			hit[axis] = bad
+			if validBlockHit(hit) {
+				t.Errorf("accepted hit %v", hit)
+			}
 		}
 	}
 }

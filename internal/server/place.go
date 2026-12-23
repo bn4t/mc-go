@@ -79,31 +79,9 @@ func faceOffset(face int32) (dx, dy, dz int32, ok bool) {
 	return 0, 0, 0, false
 }
 
-// useMenuReach is how far the eyes may be from the clicked block's
-// nearest point for a use to open its menu. Measured on vanilla 26.2
-// with a chest shelf (opened through 5.93, silent from 6.86) and a
-// vertical column (opened through 5.5): a 6-block limit fits every
-// cell.
-const useMenuReach = 6.0
-
-// opensMenu reports whether using the block opens a menu instead of
-// placing. It mirrors openBlockMenu's dispatch without side effects,
-// so the use gates (reach, teleport confirmation) apply to exactly
-// the blocks that open.
+// opensMenu identifies blocks whose menu opening requires a confirmed teleport.
 func opensMenu(blk world.Block) bool {
 	return isChestBlock(blk) || isEnderChestBlock(blk) || isHopperBlock(blk) || isCraftingTableBlock(blk) || isFurnaceBlock(blk) || isContainerBlock(blk)
-}
-
-// useMenuReachOK reports whether the session's eyes are within reach
-// of the clicked block's nearest point.
-func useMenuReachOK(sess *Session, pos world.Pos) bool {
-	px, py, pz, _, _, _ := sess.Pos()
-	ex, ey, ez := px, py+1.62, pz
-	nx := min(max(ex, float64(pos.X)), float64(pos.X)+1)
-	ny := min(max(ey, float64(pos.Y)), float64(pos.Y)+1)
-	nz := min(max(ez, float64(pos.Z)), float64(pos.Z)+1)
-	dx, dy, dz := ex-nx, ey-ny, ez-nz
-	return dx*dx+dy*dy+dz*dz <= useMenuReach*useMenuReach
 }
 
 // teleportPending reports whether the server sent the session a
@@ -235,8 +213,14 @@ func (s *Server) dropCreativeStack(sess *Session, stack ItemStack) {
 	sess.recordStackDrop(stack)
 }
 
-// placeReachM mirrors the dig-side reach: eye to target-center.
-const placeReachM = 6.5
+// The hit vector is relative to the block origin. Test the distance
+// from its center on each axis so non-finite coordinates also fail.
+func validBlockHit(cursor [3]float64) bool {
+	const limit = 1.0000001
+	return math.Abs(cursor[0]-0.5) < limit &&
+		math.Abs(cursor[1]-0.5) < limit &&
+		math.Abs(cursor[2]-0.5) < limit
+}
 
 // handleUseItem applies a block-targeted use after decoding the hit result
 // and its prediction sequence. Valid requests after admission acknowledge
@@ -333,6 +317,10 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		return
 	}
 	clicked = world.Pos{X: int(x), Y: int(y), Z: int(z)}
+	if !sess.withinBlockActionRange(clicked) || (native && !validBlockHit(cursor)) {
+		// Retire the prediction without dispatching or sending block updates.
+		return
+	}
 	cur := d.w.GetBlock(clicked)
 	if cur == world.Air {
 		// SpawnEggItem.useOn accepts a collision-empty clicked cell even
@@ -373,12 +361,6 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 			acked = true
 			s.sendBlockAck(sess, seq)
 		}
-	}
-	// Vanilla gates every use_item_on on isWithinBlockInteractionRange
-	// (pos, 1.0): eye to the clicked block's AABB under
-	// block_interaction_range (4.5) + 1 = 5.5.
-	if !withinReach(sess, clicked, reachSurvival+1.0) {
-		return
 	}
 	dispatched = true
 	// isUnderSpawnProtection on the clicked block skips the use: the
@@ -539,21 +521,11 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		useAck()
 		return
 	}
-	// Container blocks open their menu instead of placing, but only
-	// in reach and only once every server teleport is confirmed:
-	// out-of-reach uses die silently, unconfirmed ones get the
-	// build.tooHigh action bar. Measured on vanilla 26.2; the
-	// denials still ack the sequence.
-	if blockUse && opensMenu(cur) {
-		if !useMenuReachOK(sess, clicked) {
-			plainAck()
-			return
-		}
-		if teleportPending(sess) {
-			plainAck()
-			s.sendBuildTooHigh(sess, d)
-			return
-		}
+	// The clicked block already passed the reach check above.
+	if blockUse && opensMenu(cur) && teleportPending(sess) {
+		plainAck()
+		s.sendBuildTooHigh(sess, d)
+		return
 	}
 	if blockUse && s.openBlockMenu(sess, cur, clicked) {
 		useAck()
@@ -625,14 +597,16 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	if target.Y < d.minY || target.Y > d.minY+d.height-1 {
 		return
 	}
-	// Reach, measured like the anticheat break check: eye to
-	// target-center, so the detector and the server agree.
-	px, py, pz, _, _, _ := sess.Pos()
-	ddx := px - (float64(target.X) + 0.5)
-	ddy := (py + 1.62) - (float64(target.Y) + 0.5)
-	ddz := pz - (float64(target.Z) + 0.5)
-	if math.Sqrt(ddx*ddx+ddy*ddy+ddz*ddz) > placeReachM {
-		return
+	// Only the legacy protocol also checks the placement destination.
+	// For 776 the adjacent cell can be beyond the player's reach.
+	if !native {
+		px, py, pz, _, _, _ := sess.Pos()
+		ddx := px - (float64(target.X) + 0.5)
+		ddy := (py + 1.62) - (float64(target.Y) + 0.5)
+		ddz := pz - (float64(target.Z) + 0.5)
+		if math.Sqrt(ddx*ddx+ddy*ddy+ddz*ddz) > 6.5 {
+			return
+		}
 	}
 	blk, ok := s.placementState(pc, pi)
 	if !ok {

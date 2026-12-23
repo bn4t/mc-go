@@ -2,13 +2,6 @@ package server
 
 import "mc-go/internal/world"
 
-func (sess *Session) canPickBlock(pos world.Pos) bool {
-	if sess.ver.Protocol == ProtocolVersion {
-		return withinPlayerBlockInteractionRange(sess, pos, 1)
-	}
-	return withinReach(sess, pos, reachSurvival+1)
-}
-
 func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
 	if spec, ok := signSpecOf(block); ok {
 		text, _ := s.signAt(d, pos)

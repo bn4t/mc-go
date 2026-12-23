@@ -618,6 +618,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   clearing, page reset, close and full written-book payload in order.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
+  `TestBlockHitWireParity` checks all three hit coordinates and exact
+  Creative and Survival reach limits. `TestExtendedBlockUseWireParity`
+  covers opening a chest and placing on the far face with extended reach.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
   corrections, successful note update order and Creative finish acknowledgments.
@@ -33610,3 +33613,11 @@ The exact actor sequence covers isolated top-face clicks with air above. Same-ti
 - **Pinned** `TestBlockUseLoadingWireParity` verifies admission, the full NBT error component, no prediction acknowledgment and actual peer closure for each malformed request. A lower valid sequence after loading detects a premature acknowledgment even if two predictions share a tick. The reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The comparison covers the initial join. It does not measure malformed block use during a dimension transfer or respawn.
+
+## Slice — block-use hit coordinates and effective reach (2026-12-23)
+
+- **Measured** On each axis Java 26.2 accepted the first float below -0.5 and exactly 1.5. It rejected the next float farther out on either side, NaN and negative infinity with an acknowledgment and no block updates. An eye-to-block gap of 5.5 failed at base range 4 in Creative and 4.5 in Survival. Adding 0.0001 allowed both. Raising the Creative base to 7 allowed chest opening and stone placement on a far face beyond the default reach. Go tuned in all 15 refusal cases and missed both extended interactions.
+- **Implemented** Share the effective block range and eye-to-box test with picking. Check the reported point against the center on each axis before dispatch. Keep the prediction acknowledgment for a rejected click. Use the clicked block for protocol 776 menu and placement reach, retaining the destination check for legacy placement.
+- **Pinned** `TestBlockHitWireParity` compares 24 uses, the requested sequences, block updates and post-action note values. `TestExtendedBlockUseWireParity` checks default and extended use, the placed block, menu type, 63 slots and the retained hotbar stack. `TestBlockHitOffsetBounds` checks combined offsets and non-finite values. The Java 26.2 wire and JDK 25 inspection of the per-axis tolerance (1.0000001) supplied the measurements. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Custom reach for mining, changes of pose during use and closing an already open menu after a range change need separate comparisons.
