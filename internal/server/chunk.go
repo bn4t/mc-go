@@ -468,13 +468,9 @@ func chunkInWindow(viewDistance, dx, dz int) bool {
 	return float64(dx*dx+dz*dz) <= reach*reach
 }
 
-// The Set Render Distance (chunk cache radius) packet is not sent: the
-// real server has it in its packet table but never sends it, measured on
-// 26.2 by joining with a scripted client and listing every play packet
-// it was sent - with no Client Information at all, after announcing a
-// view distance of 8, and after asking for 2, the packet never appeared,
-// while Set Center Chunk (0x5E) did. A client sizes its own chunk cache
-// from the view distance it announced.
+// Joining advertises the view distance in Join Game. Changing Client
+// Information resizes the window without a radius packet. A server-side
+// setting change broadcasts the configured radius from SetViewDistance.
 
 // encodeForget builds one Forget Level Chunk body: a single Long with
 // x in the low 32 bits and z in the high 32 bits.

@@ -6,29 +6,44 @@ import (
 	"mc-go/internal/protocol"
 )
 
-func (s *Server) currentViewDistance() int {
-	if distance := s.liveViewDistance.Load(); distance != 0 {
-		return int(distance)
+// A live override may be zero. Keep the full signed value for Play.
+// Bound wider Go settings at the wire limits before narrowing them.
+func wireDistance(setting int) int32 {
+	return int32(min(max(setting, math.MinInt32), math.MaxInt32))
+}
+
+func (s *Server) advertisedViewDistance() int32 {
+	if v := s.liveViewDistance.Load(); v != nil {
+		return *v
 	}
-	return s.ViewDistance
+	return wireDistance(s.ViewDistance)
+}
+
+func (s *Server) advertisedSimulationDistance() int32 {
+	if v := s.liveSimulationDistance.Load(); v != nil {
+		return *v
+	}
+	return wireDistance(s.SimulationDistance)
+}
+
+func (s *Server) currentViewDistance() int {
+	return min(max(int(s.advertisedViewDistance()), minViewDistance), 32)
 }
 
 func (s *Server) currentSimulationDistance() int {
-	if distance := s.liveSimulationDistance.Load(); distance != 0 {
-		return int(distance)
-	}
-	return s.SimulationDistance
+	return min(max(int(s.advertisedSimulationDistance()), 2), 32)
 }
 
 // SetViewDistance updates the live chunk radius and refreshes clients that
 // have entered Play. Startup settings remain available through ViewDistance.
 func (s *Server) SetViewDistance(distance int) {
-	distance = min(max(distance, 2), 32)
+	raw := wireDistance(distance)
 	s.simulationAction(func() {
 		before := s.currentViewDistance()
-		s.liveViewDistance.Store(int32(distance))
+		s.liveViewDistance.Store(&raw)
+		after := s.currentViewDistance()
 		var body protocol.Buffer
-		body.VarInt(int32(distance))
+		body.VarInt(raw)
 		s.sessions.Range(func(_, value any) bool {
 			sess := value.(*Session)
 			if sess.state.Load() != StatePlay {
@@ -37,9 +52,10 @@ func (s *Server) SetViewDistance(distance int) {
 			if sess.ver.Protocol == ProtocolVersion {
 				_ = sess.write(sess.ids().PlayChunkCacheRadius, body.Bytes())
 			}
-			if sess.spawned.Load() && sess.viewRadius(before) != sess.viewRadius(distance) {
+			if sess.spawned.Load() && sess.viewRadius(before) != sess.viewRadius(after) {
 				x, _, z, _, _, _ := sess.Pos()
-				_ = s.sendWindow(sess, int(math.Floor(x/16)), int(math.Floor(z/16)))
+				cx, cz := chunkCenterAt(x, z)
+				_ = s.sendWindow(sess, cx, cz)
 			}
 			return true
 		})
@@ -49,11 +65,11 @@ func (s *Server) SetViewDistance(distance int) {
 // SetSimulationDistance updates the live simulation radius and the value
 // advertised to current and future players.
 func (s *Server) SetSimulationDistance(distance int) {
-	distance = min(max(distance, 2), 32)
+	raw := wireDistance(distance)
 	s.simulationAction(func() {
-		s.liveSimulationDistance.Store(int32(distance))
+		s.liveSimulationDistance.Store(&raw)
 		var body protocol.Buffer
-		body.VarInt(int32(distance))
+		body.VarInt(raw)
 		s.sessions.Range(func(_, value any) bool {
 			sess := value.(*Session)
 			if sess.state.Load() == StatePlay && sess.ver.Protocol == ProtocolVersion {

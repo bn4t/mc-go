@@ -281,8 +281,14 @@ func joinJava(data []byte, registries map[string]int32, protocol int32) error {
 		dims[name] = true
 	}
 	f.nonnegative() // max players
-	f.nonnegative() // view distance
-	f.nonnegative() // simulation distance
+	if protocol == 776 {
+		// Live and startup distances retain the signed settings in Join Game.
+		f.integer() // view distance
+		f.integer() // simulation distance
+	} else {
+		f.nonnegative() // view distance
+		f.nonnegative() // simulation distance
+	}
 	f.boolean()
 	f.boolean()
 	f.boolean() // reduced debug, respawn screen, limited crafting

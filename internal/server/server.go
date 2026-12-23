@@ -226,9 +226,9 @@ type Server struct {
 	// ViewDistance is the server's chunk view distance in columns.
 	// The effective radius also honors the client's requested view
 	// distance; scripted clients that never send Client Information
-	// keep the minimal window. Zero selects the vanilla default (10).
+	// keep the minimal window. New defaults to 10.
 	ViewDistance     int
-	liveViewDistance atomic.Int32
+	liveViewDistance atomic.Pointer[int32]
 
 	// RegionCompression selects the record codec every region file a
 	// save writes - chunk and entity regions alike. The zero value is
@@ -237,9 +237,9 @@ type Server struct {
 	RegionCompression world.RegionCodec
 
 	// SimulationDistance controls the initial simulation radius in columns.
-	// Zero selects the vanilla default (10).
+	// New defaults to 10.
 	SimulationDistance     int
-	liveSimulationDistance atomic.Int32
+	liveSimulationDistance atomic.Pointer[int32]
 
 	// GameMode is the default game mode for joining players. The
 	// zero value is creative to keep library embeddings predictable;

@@ -133,6 +133,14 @@ func LoadServerProperties(path string) (*ServerProperties, error) {
 	return p, p.store()
 }
 
+func parseDistanceProperty(value string) int {
+	n, err := strconv.ParseInt(strings.Map(javaDecimalDigit, value), 10, 32)
+	if err != nil {
+		return 10
+	}
+	return int(n)
+}
+
 func parseOperatorPermissionLevel(value string) int {
 	value = strings.Map(javaDecimalDigit, value)
 	n, err := strconv.ParseInt(value, 10, 32)
@@ -456,8 +464,8 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			s.NetworkCompressionThreshold = int32(threshold)
 			return nil
 		}},
-		{"view-distance", func(v string) error { s.ViewDistance = min(max(atoi(v, 10), 2), 32); return nil }},
-		{"simulation-distance", func(v string) error { s.SimulationDistance = min(max(atoi(v, 10), 2), 32); return nil }},
+		{"view-distance", func(v string) error { s.ViewDistance = parseDistanceProperty(v); return nil }},
+		{"simulation-distance", func(v string) error { s.SimulationDistance = parseDistanceProperty(v); return nil }},
 		{"level-name", func(v string) error {
 			s.LevelName = v
 			s.WorldDir = filepath.Join(serverDir, v)

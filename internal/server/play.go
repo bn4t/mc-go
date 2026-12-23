@@ -838,10 +838,10 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		previousMode = -1
 	}
 	join := javaJoinGame{
-		EntityID:   sess.entityID.Load(),
-		Hardcore:   hardcore,
-		Dimensions: []string{dimOverworld, dimEnd, dimNether},
-		MaxPlayers: int32(s.MaxPlayers), ViewDistance: int32(s.currentViewDistance()), SimulationDistance: int32(s.currentSimulationDistance()),
+		EntityID:      sess.entityID.Load(),
+		Hardcore:      hardcore,
+		Dimensions:    []string{dimOverworld, dimEnd, dimNether},
+		MaxPlayers:    int32(s.MaxPlayers),
 		RespawnScreen: true, DimensionType: dimensionType, Dimension: d.name,
 		HashedSeed: hashedSeed(s.worldSeed()), GameMode: mode, PreviousGameMode: byte(previousMode), Flat: d.flat,
 		LastDeath:      sess.lastDeathLocation(),
@@ -850,8 +850,13 @@ func (s *Server) sendJoinGame(sess *Session) error {
 		SecureChat: s.secureProfilesRequired(sess.ver.Protocol),
 	}
 	if sess.ver.Protocol == ProtocolVersion {
+		join.ViewDistance = s.advertisedViewDistance()
+		join.SimulationDistance = s.advertisedSimulationDistance()
 		join.RespawnScreen = !s.gameRuleBool("minecraft:immediate_respawn")
 		join.LimitedCrafting = s.gameRuleBool("minecraft:limited_crafting")
+	} else {
+		join.ViewDistance = int32(s.currentViewDistance())
+		join.SimulationDistance = int32(s.currentSimulationDistance())
 	}
 	return sess.write(sess.ids().PlayJoinGame, profile.encodeJoinGame(join))
 }
