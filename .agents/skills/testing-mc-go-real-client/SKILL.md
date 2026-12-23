@@ -603,3 +603,20 @@ and repeat the queries. Run
 `execute in minecraft:overworld run tp StockProbe 0.5 -60 0.5 0 0`.
 Check the new dimension, column, ground and inventory, then repeat the
 save checks. The Nether block must survive the return.
+
+### Check entity identity after a cold join
+
+For a duplicate UUID warning, keep the original flushed copy untouched
+and start each build on a separate copy with the same player identity.
+Before startup, read the UUIDs of entity roots in the destination region.
+Record the numeric ID, UUID, type and position from Add Entity, including
+packets before Player Loaded. Follow removals and re-pairings. Check a
+client warning against the two numeric IDs and their positions. A second
+pairing alone does not establish a live collision.
+
+Compare delivered UUIDs to the starting set. Require a restored identity
+and a fresh one before drawing conclusions about reuse. Check the saved
+roots for duplicates again after flush and after process exit. Record
+the population in each observation separately. The deterministic
+`TestNativeEntityUUIDSurvivesRuntimeIDReuse` exercises the collision even
+when the live spawn population varies.

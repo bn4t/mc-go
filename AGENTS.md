@@ -326,7 +326,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   has the launch recipe and the debugging checklist for kicks.
   On dimension changes record the destination column and Player Loaded
   independently. Confirm the rendered hotbar against inventory packets
-  and a live query before using the carried item.
+  and a live query before using the carried item. For cold entity UUID
+  warnings compare the original saved roots to Add Entity identities,
+  client warnings and the final saved roots on independent world copies.
 
 When replacing legacy command-context swaps with explicit source frames, audit
 every spatial consumer for position, dimension and rotation. Pin direct,
