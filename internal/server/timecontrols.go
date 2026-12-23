@@ -84,7 +84,7 @@ func (s *Server) runClockAction(player string, args []string, target *clockComma
 		if len(args) < 2 {
 			return errTokenEnd("command.unknown.command", 1)
 		}
-		rate, parseErr := parseClockRate(args[1])
+		rate, parseErr := parseRateArgument(args[1], .00001, 1000, "command.unknown.argument")
 		if parseErr != nil {
 			return *parseErr
 		}
@@ -108,7 +108,7 @@ func (s *Server) runClockAction(player string, args []string, target *clockComma
 	return errToken("command.unknown.argument", 1)
 }
 
-func parseClockRate(arg string) (float32, *reply) {
+func parseRateArgument(arg string, minRate, maxRate float32, trailingKey string) (float32, *reply) {
 	// Brigadier decimal numbers consume digits, minus and decimal point;
 	// an exponent or other suffix remains an unconsumed command fragment.
 	n := 0
@@ -127,16 +127,16 @@ func parseClockRate(arg string) (float32, *reply) {
 		}
 	}
 	rate := float32(value)
-	if rate < float32(.00001) {
-		r := errToken("argument.float.low", 2, float32(.00001), rate)
+	if rate < minRate {
+		r := errToken("argument.float.low", 2, minRate, rate)
 		return 0, &r
 	}
-	if rate > 1000 {
-		r := errToken("argument.float.big", 2, float32(1000), rate)
+	if rate > maxRate {
+		r := errToken("argument.float.big", 2, maxRate, rate)
 		return 0, &r
 	}
 	if n < len(arg) {
-		r := errTokenOff("command.unknown.argument", 2, n)
+		r := errTokenOff(trailingKey, 2, n)
 		return 0, &r
 	}
 	return rate, nil

@@ -853,6 +853,12 @@ ticks. `/tick freeze` holds it until the game advances. Border commands accept
 durations such as `15s` or `8t`. With `/execute in`, the command uses the
 selected dimension and resolves relative centers from the transformed origin.
 
+`/tick rate` accepts decimal rates from 1 to 10,000 ticks per second
+at single precision. The reply shows one decimal place and
+`/execute store result` records the integer part of the rate. Players
+joining during a step receive the remaining count. Freezing again cancels
+a pending step and sends a zero count before the frozen state.
+
 On protocol 776, block use and mining measure from the player's eyes to
 the nearest point of the selected block. The distance must be less than
 the effective block interaction range plus one block. Extended reach works

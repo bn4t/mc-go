@@ -1276,29 +1276,29 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 		s.stopSprintOwned()
 		s.stopStep()
 		s.SetFrozen(true)
-		return opsEchoReply(translatable("commands.tick.status.frozen"))
+		return clockCommandResult(opsEchoReply(translatable("commands.tick.status.frozen")), 1)
 	case "unfreeze":
 		if len(args) > 1 {
 			return errToken("command.unknown.argument", 2)
 		}
 		s.SetFrozen(false)
-		return opsEchoReply(translatable("commands.tick.status.running"))
+		return clockCommandResult(opsEchoReply(translatable("commands.tick.status.running")), 0)
 	case "step":
 		if len(args) >= 2 && args[1] == "stop" {
 			if len(args) > 2 {
 				return errToken("command.unknown.argument", 3)
 			}
 			if !s.stopStep() {
-				return componentReply(commandError("commands.tick.step.stop.fail"))
+				return tickRefusal("commands.tick.step.stop.fail", 0)
 			}
-			return opsEchoReply(translatable("commands.tick.step.stop.success"))
+			return clockCommandResult(opsEchoReply(translatable("commands.tick.step.stop.success")), 1)
 		}
 		n, invalid := tickDuration(args[1:])
 		if invalid != nil {
 			return *invalid
 		}
 		if !s.clock.isFrozen() {
-			return componentReply(commandError("commands.tick.step.fail"))
+			return tickRefusal("commands.tick.step.fail", 1)
 		}
 		// stepGameIfPaused fills the owed counter and refreshes the
 		// clients before the ack — the ticking-step packet precedes
@@ -1333,9 +1333,9 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 				return errToken("command.unknown.argument", 3)
 			}
 			if !s.stopSprintOwned() {
-				return componentReply(commandError("commands.tick.sprint.stop.fail"))
+				return tickRefusal("commands.tick.sprint.stop.fail", 0)
 			}
-			return opsEchoReply(translatable("commands.tick.sprint.stop.success"))
+			return clockCommandResult(opsEchoReply(translatable("commands.tick.sprint.stop.success")), 1)
 		}
 		n, invalid := tickDuration(args[1:])
 		if invalid != nil {
@@ -1368,29 +1368,32 @@ func (s *Server) runTickOwned(player string, args []string) reply {
 		if !interrupted {
 			s.sprintRunOwned()
 		}
-		return opsEchoReply(translatable("commands.tick.status.sprinting"))
+		return clockCommandResult(opsEchoReply(translatable("commands.tick.status.sprinting")), 1)
 	case "rate":
-		if len(args) != 2 {
-			// The rate argument is required, so a bare "/tick rate"
-			// stops at the end of "rate" rather than naming a value.
+		if len(args) < 2 {
 			return errTokenEnd("command.unknown.command", 1)
 		}
-		v, err := strconv.ParseFloat(args[1], 64)
-		if err != nil {
-			return errToken("parsing.float.expected", 2)
+		rate, invalid := parseRateArgument(args[1], 1, MaxTickRate, "command.expected.separator")
+		if invalid != nil {
+			return *invalid
 		}
-		if v > MaxTickRate {
-			return errToken("argument.float.big", 2, float32(MaxTickRate), float32(v))
+		if len(args) > 2 {
+			return errToken("command.unknown.argument", 3)
 		}
-		if v < 1 {
-			return errToken("argument.float.low", 2, float32(1), float32(v))
-		}
-		s.SetTickRate(v)
-		return opsEchoReply(translatable("commands.tick.rate.success", formatRate(s.clock.tickRate())))
+		s.SetTickRate(float64(rate))
+		return clockCommandResult(opsEchoReply(translatable("commands.tick.rate.success", formatRate(float64(rate)))), int(rate))
 	case "query":
 		return s.runTickQuery(args[1:])
 	}
 	return errToken("command.unknown.argument", 1)
+}
+
+// These commands complete normally even when the clock cannot honor
+// the request. Their red feedback does not cancel execute-store callbacks.
+func tickRefusal(key string, result int) reply {
+	c := commandError(key)
+	c.commandFailure = false
+	return clockCommandResult(componentReply(c), result)
 }
 
 // runTickQuery reports the clock state the way the real server does:
@@ -1407,28 +1410,27 @@ func (s *Server) runTickQuery(args []string) reply {
 	p50, p95, p99, sample := s.clock.tickPercentiles()
 	percentiles := translatable("commands.tick.query.percentiles",
 		p50, p95, p99, int32(sample))
+	report := func(status string, info component) reply {
+		return clockCommandResult(componentReplyWith(translatable("commands.tick.status."+status), info, percentiles), int(st.Rate))
+	}
 	running := translatable("commands.tick.query.rate.running", rate, avg, target)
 	switch {
 	case st.Sprinting:
-		return componentReplyWith(translatable("commands.tick.status.sprinting"),
-			translatable("commands.tick.query.rate.sprinting", rate, avg), percentiles)
+		return report("sprinting", translatable("commands.tick.query.rate.sprinting", rate, avg))
 	case st.Frozen:
-		return componentReplyWith(translatable("commands.tick.status.frozen"),
-			running, percentiles)
+		return report("frozen", running)
 	case int64(float64(time.Second)/st.Rate) < s.clock.avgTickNanos():
 		// nanosecondsPerTick under the average: the game runs, but
 		// can't keep up with the target rate.
-		return componentReplyWith(translatable("commands.tick.status.lagging"),
-			running, percentiles)
+		return report("lagging", running)
 	}
-	return componentReplyWith(translatable("commands.tick.status.running"),
-		running, percentiles)
+	return report("running", running)
 }
 
 // formatRate renders a tick rate the way the real server does in its
-// replies: one decimal place.
+// replies. Positive halfway values round up at one decimal place.
 func formatRate(rate float64) string {
-	return strconv.FormatFloat(rate, 'f', 1, 64)
+	return strconv.FormatFloat(math.Round(rate*10)/10, 'f', 1, 64)
 }
 
 // tickDuration parses the optional duration for step and sprint. Errors

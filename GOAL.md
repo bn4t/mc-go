@@ -910,6 +910,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   and regular-player trees and the server's sequence suggestion replies.
   `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
   recipient visibility, source names and the numeric stored result.
+  Tick controls check decimal syntax, float bounds and command stores.
+  A second player verifies ordered state and step broadcasts, including
+  the remaining step count in a join snapshot.
   `TestTeamComponentCommandParity` checks styled names
   and affixes, unchanged names, and rejected syntax. Fill/clone share typed block filters; clone preserves
   measured native block-entity data, strict writes and post-hydration neighbor
@@ -34340,3 +34343,11 @@ Sources were loopback 26.2 packets, live item queries, rendered inventory and ho
 - **Pinned** `TestPlayerComponentPredictionWireParity` and `TestPlayerRemovedComponentWireParity` observe both directions and verify the player inventory after each click. `TestPlayerComponentCorrectionWireParity` checks 14 incorrect predictions, cursor and slot destinations, menu revisions and a final authoritative snapshot. `TestSlotPredictionProfiles` and `TestSlotPredictionPresenceAndIdentity` cover protocol selection, explicit zeroes, repeated components, counts, identity and unsupported contents.
 
 Evidence came from 26.2 inventory packets, live player NBT and values returned by the public HashOps CRC32C operations. Scalar tags and map ordering were checked with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Structured text, nested stacks and other patches remain open.
+
+## Slice — Tick rate precision, command results and pending steps (2026-12-23)
+
+- **Measured** Vanilla converted decimal rates to float32 before applying its limits. It accepted 0.99999999 and 10000.0001, rejected +10, 1e2 and NaN without broadcasting, and displayed 17.25 as 17.3. An unfreeze returned zero. A step while running printed an error and still stored one for both result and success. A step stop with no pending steps stored zero and one. A late join received 9,994 steps after six game ticks of a 10,000 tick request.
+- **Implemented** Share decimal scanning with the time-rate command, preserving their different limits and trailing-token errors. Round the single-precision value for display and supply numeric results for rate, query, freeze, step and sprint controls. Keep red feedback separate from callback failure.
+- **Pinned** `TestTickRateBoundaryWireParity` compares state bytes and full feedback trees for 16 rates. `TestTickCommandStoresParity` checks both stores with a sentinel for syntax failure. `TestTickStepBalanceWireParity` verifies the exact paired updates on two clients, repeated rates and freezes, step replacement and cancellation, large counts and conservation of step count plus elapsed world age on join. `TestTickRateGrammarAndPrecision` and `TestTickCommandResultAndFeedback` cover the command handlers.
+
+Evidence came from 26.2 Play packets, command output, scoreboard callbacks and TickCommand return values checked with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. The two tick control packet rows cover payloads and delivery. Simulation fidelity and elapsed-time performance retain separate checks.
