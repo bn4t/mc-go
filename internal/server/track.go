@@ -282,7 +282,7 @@ func (sess *Session) viewBlocks() float64 {
 // packet has gone out. A pending or stale column cannot reveal an entity.
 func (sess *Session) chunkSeen(cx, cz int) bool {
 	x, _, z, _, _, _ := sess.Pos()
-	pcx, pcz := int(x)>>4, int(z)>>4
+	pcx, pcz := chunkCenterAt(x, z)
 	dist := sess.viewRadius(sess.server.currentViewDistance())
 	if !chunkInTrackingView(pcx, pcz, dist, cx, cz) {
 		return false

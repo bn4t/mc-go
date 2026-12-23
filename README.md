@@ -1395,6 +1395,9 @@ The bee debug subscription reports hive and flower positions for tracked
 bees with AI disabled.
 The raid debug subscription reports raid centers by streamed chunk and
 updates the list when a raid starts or ends.
+Raid and hive debug snapshots follow the columns the client has received,
+including the outer row and column at negative fractional positions.
+Moving away and back or resubscribing restores the visible values.
 Server embeddings can update the live chunk and simulation distances with
 `SetViewDistance` and `SetSimulationDistance`. Connected 26.2 clients receive
 distance updates, and joining clients receive the current values in Join Game.

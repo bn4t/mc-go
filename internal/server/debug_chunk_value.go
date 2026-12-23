@@ -37,7 +37,7 @@ func (s *Server) syncDebugRaidValues(sess *Session) {
 		*state = debugRaidValues{dim: d, values: make(map[[2]int][]world.Pos)}
 	}
 	x, _, z, _, _, _ := sess.Pos()
-	cx, cz := int(x)>>4, int(z)>>4
+	cx, cz := chunkCenterAt(x, z)
 	radius := sess.viewRadius(s.currentViewDistance())
 	state.chunks = state.chunks[:0]
 	sess.sentMu.Lock()

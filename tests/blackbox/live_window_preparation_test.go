@@ -146,11 +146,17 @@ func (w *liveWindowTrace) apply(c *conformance.PlayClient, shape conformance.Chu
 	return nil
 }
 func (w *liveWindowTrace) hasWindow(center [2]int32) bool {
+	return w.hasSquare(center, 3)
+}
+
+// A center update may precede the forgets and the first new batch.
+// Equal column counts alone cannot establish that a destination arrived.
+func (w *liveWindowTrace) hasSquare(center [2]int32, radius int32) bool {
 	if w.open || w.center != center {
 		return false
 	}
-	for dx := int32(-3); dx <= 3; dx++ {
-		for dz := int32(-3); dz <= 3; dz++ {
+	for dx := -radius; dx <= radius; dx++ {
+		for dz := -radius; dz <= radius; dz++ {
 			if w.loaded[[2]int32{center[0] + dx, center[1] + dz}] == nil {
 				return false
 			}

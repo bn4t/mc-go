@@ -452,3 +452,28 @@ func TestChunkWindowBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestChunkSeenNegativeFractionalEdges(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.ViewDistance = 2
+	sess := &Session{server: s, sent: map[[2]int]bool{}}
+	sess.setPos(-0.5, -60, -16.5, 0, 0, true)
+	for x := -5; x <= 3; x++ {
+		for z := -6; z <= 2; z++ {
+			key := [2]int{x, z}
+			if sess.chunkSeen(x, z) {
+				t.Fatalf("unsent column %v visible", key)
+			}
+			sess.sent[key] = true
+			want := x >= -4 && x <= 2 && z >= -5 && z <= 1
+			if sess.chunkSeen(x, z) != want {
+				t.Errorf("column %v visibility, want %v", key, want)
+			}
+		}
+	}
+	sess.setPos(0, -60, -16, 0, 0, true)
+	if sess.chunkSeen(-4, -5) || !sess.chunkSeen(3, 2) {
+		t.Fatal("visibility did not move with the exact boundary")
+	}
+}
