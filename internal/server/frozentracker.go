@@ -50,5 +50,6 @@ func (s *Server) frozenTrackerStep() {
 			continue
 		}
 		s.mobSyncFlush(e)
+		s.flushBoatPaddles(e)
 	}
 }

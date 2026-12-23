@@ -1208,28 +1208,7 @@ func (s *Server) handlePaddleBoat(sess *Session, p protocol.Packet) {
 	if !ok || !isBoatEntityName(name) {
 		return
 	}
-	s.setBoatPaddles(ep, left, right)
-}
-
-// Input and automatic release send only the entries that changed.
-func (s *Server) setBoatPaddles(ep *Entity, left, right bool) {
-	var b protocol.Buffer
-	if left != ep.PaddleL {
-		ep.PaddleL = left
-		b.Byte(11)
-		b.Byte(8) // boolean serializer
-		b.Bool(left)
-	}
-	if right != ep.PaddleR {
-		ep.PaddleR = right
-		b.Byte(12)
-		b.Byte(8)
-		b.Bool(right)
-	}
-	if b.Len() > 0 {
-		b.Byte(0xFF)
-		s.broadcastEntityMetadata(ep.ID, b.Bytes())
-	}
+	ep.setBoatPaddles(left, right)
 }
 
 // handleBundleItemSelected changes the selected entry in a bundle on the

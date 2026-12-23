@@ -438,6 +438,9 @@ when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.
 Boats send `Silent` before `NoGravity` when both flags change. A boat
 ignores the mob-only `NoAI` tag.
+If a player changes a paddle several times before the next tracker
+update, the server sends its final state once. A press followed by a
+release still sends the release.
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator

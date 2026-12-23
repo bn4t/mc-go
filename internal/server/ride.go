@@ -1031,11 +1031,14 @@ func (s *Server) vehicleTickStep() {
 					driver, _ = s.entities.GetPtr(ep.Passengers[0])
 				}
 				if driver == nil || driver.Type != mustEntityType("player") {
-					s.setBoatPaddles(ep, false, false)
+					ep.setBoatPaddles(false, false)
 				}
 			}
-			if !ep.Dying && !ep.Dormant && ep.VehHurtTime <= 0 && ep.VehDamage <= 0 {
-				s.mobSyncFlush(ep)
+			if !ep.Dying && !ep.Dormant {
+				if ep.VehHurtTime <= 0 && ep.VehDamage <= 0 {
+					s.mobSyncFlush(ep)
+				}
+				s.flushBoatPaddles(ep)
 			}
 			if d := s.dimensionByName(ep.Dim); d != nil {
 				ep.Grounded = boatGroundedAt(d.w, ep)

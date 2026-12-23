@@ -51,7 +51,7 @@ func TestBoatBaseMetadataLifecycle(t *testing.T) {
 	if boat.NoAI || !boat.hasBaseMetadataChange() || len(boat.dataSync) != 0 {
 		t.Fatalf("boat retained mob state or lost base flags: NoAI=%t data=%x", boat.NoAI, boat.dataSync)
 	}
-	s.setBoatPaddles(boat, true, false)
+	boat.setBoatPaddles(true, false)
 	want := []byte{4, 8, 1, 5, 8, 1, 11, 8, 1, 255}
 	if got := withEntityBaseMetadata(encodeBoatMeta(boat), boat, false); !bytes.Equal(got, want) {
 		t.Fatalf("pairing %x want %x", got, want)

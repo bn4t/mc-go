@@ -438,7 +438,8 @@ type Entity struct {
 	VehAnchor [3]float64
 	// PaddleL/PaddleR are AbstractBoat's DATA_ID_PADDLE_LEFT/RIGHT —
 	// the driver's paddle input as last reported by paddle_boat.
-	PaddleL, PaddleR bool
+	PaddleL, PaddleR           bool
+	paddleLDirty, paddleRDirty bool
 	// VehDamage/VehHurtTime/VehHurtDir are VehicleEntity's
 	// DATA_ID_DAMAGE(10)/DATA_ID_HURT(8)/DATA_ID_HURTDIR(9): damage
 	// accumulates amount*10 per hit and destroys past 40; hurtTime is
@@ -2162,22 +2163,43 @@ func (s *Server) playerAttachMetadata(e *Entity) []byte {
 // — vanilla's sendPairingData ships non-default entries, and a boat
 // paired mid-stroke shows the driver paddling immediately.
 func encodeBoatMeta(e *Entity) []byte {
-	var b protocol.Buffer
-	if e.PaddleL {
-		b.Byte(11)
-		b.Byte(8)
-		b.Bool(true)
-	}
-	if e.PaddleR {
-		b.Byte(12)
-		b.Byte(8)
-		b.Bool(true)
-	}
-	if b.Len() == 0 {
+	return e.paddleMetadata(e.PaddleL, e.PaddleR)
+}
+
+// A changed entry stays dirty until the tracker pass even when another
+// input restores its original value. Pairing reads the live values only.
+func (e *Entity) setBoatPaddles(left, right bool) {
+	e.paddleLDirty = e.paddleLDirty || left != e.PaddleL
+	e.paddleRDirty = e.paddleRDirty || right != e.PaddleR
+	e.PaddleL, e.PaddleR = left, right
+}
+
+func (e *Entity) paddleMetadata(includeLeft, includeRight bool) []byte {
+	if !includeLeft && !includeRight {
 		return nil
 	}
-	b.Byte(0xFF)
+	var b protocol.Buffer
+	if includeLeft {
+		b.Byte(11)
+		b.Byte(8)
+		b.Bool(e.PaddleL)
+	}
+	if includeRight {
+		b.Byte(12)
+		b.Byte(8)
+		b.Bool(e.PaddleR)
+	}
+	b.Byte(0xff)
 	return b.Bytes()
+}
+
+func (s *Server) flushBoatPaddles(e *Entity) {
+	if !e.paddleLDirty && !e.paddleRDirty {
+		return
+	}
+	data := e.paddleMetadata(e.paddleLDirty, e.paddleRDirty)
+	e.paddleLDirty, e.paddleRDirty = false, false
+	s.broadcastEntityMetadata(e.ID, data)
 }
 
 // sendEntityTo writes one entity's pairing stream to a session — the

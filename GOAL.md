@@ -471,6 +471,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       control, dirty paddle entries and the first tick without a player driver.
       `TestBoatBaseFlagsWireParity` checks oak boat `Silent` and `NoGravity`
       updates on summon and live edits, including rejected `NoAI` state.
+      `TestBoatPaddleBurstWireParity` checks same-frame paddle changes
+      from the driver and observer in frozen and running worlds.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
       minecart state, cargo and supported passenger trees survive a vanilla →
       mc-go → vanilla handoff. Chest-boat and chest/hopper-cart shared menus,
@@ -33829,3 +33831,11 @@ The wire comparison uses a default oak boat. Multiple paddle requests within one
 - **Pinned** `TestBoatBaseFlagsWireParity` inspects the exact metadata bytes on a second connection, the typed entity query and subsequent stepped silence. `TestBoatBaseMetadataLifecycle` checks an unchanged reload, flag reset, pairing with paddle state and dirty consumption. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This measurement covers an oak boat. Silent metadata on other entity families and combined changes to additional fields remain unverified.
+
+## Slice — coalescing boat paddle changes between tracker updates (2026-12-23)
+
+- **Measured** On Java 26.2 a left press and release between numbered entity queries in the same player frame produced a single left false entry after both replies. Switching paddles and returning to rest produced a single packet with both false entries. Go sent every intermediate state before the second reply.
+- **Implemented** Latch each changed paddle until the frozen tracker or normal boat pass emits its latest value, even when that value returns to the original state. Pairing continues to send only active paddles and leaves pending changes intact.
+- **Pinned** `TestBoatPaddleBurstWireParity` brackets input with two numbered boat queries on the driver connection, records play_time frames and checks exact metadata on both driver and observer streams. `TestBoatPaddleDirtyEntries` covers pairing mid-change, repeat suppression and release. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The comparison isolates paddle input. Updates coincident with vehicle damage and other metadata changes remain unverified.
