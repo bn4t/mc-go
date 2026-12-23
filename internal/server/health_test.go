@@ -135,6 +135,8 @@ func TestDeathAndRespawnFlow(t *testing.T) {
 		t.Fatalf("respawn data kept = %d, err %v", kept, err)
 	}
 
+	// This pipe has no running game loop. Drive the replacement's first frame.
+	s.playerTick()
 	hp2, err := waitPacket(t, pr, IDPlaySetHealth)
 	if err != nil {
 		t.Fatal(err)

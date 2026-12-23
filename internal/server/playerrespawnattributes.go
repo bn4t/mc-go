@@ -21,6 +21,11 @@ func (s *Server) resetPlayerBodyAttributes(sess *Session) float32 {
 	if player, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
 		// Copied instances belong to a new body and must be projected again,
 		// including base-only instances whose value did not change.
+		if sess.ver.Protocol == ProtocolVersion {
+			for _, name := range playerSaveInitialAttributes {
+				player.markAttrTouched(name)
+			}
+		}
 		for name := range player.AttrTouched {
 			player.markAttrDirty(name)
 		}

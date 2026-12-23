@@ -104,15 +104,25 @@ func updateAttributesMods(eid int32) []byte {
 // send on the real server; mc-go sends entity first and tests compare
 // as sets.
 func updateAttributesMode(eid int32, mode byte) []byte {
+	return updateRangeAttributes(eid, mode, nil)
+}
+
+func updateRangeAttributes(eid int32, mode byte, bases map[string]float64) []byte {
+	base := func(name string) float64 {
+		if v, ok := bases[name]; ok {
+			return v
+		}
+		return playerAttrBases[name]
+	}
 	var b protocol.Buffer
 	b.VarInt(eid)
 	b.VarInt(2)
 	if mode == GameModeCreative {
-		writeAttrEntry(&b, attrEntityInteractionRange, 3.0, attrEntityMod())
-		writeAttrEntry(&b, attrBlockInteractionRange, 4.5, attrBlockMod())
+		writeAttrEntry(&b, attrEntityInteractionRange, base("entity_interaction_range"), attrEntityMod())
+		writeAttrEntry(&b, attrBlockInteractionRange, base("block_interaction_range"), attrBlockMod())
 	} else {
-		writeAttrEntry(&b, attrEntityInteractionRange, 3.0)
-		writeAttrEntry(&b, attrBlockInteractionRange, 4.5)
+		writeAttrEntry(&b, attrEntityInteractionRange, base("entity_interaction_range"))
+		writeAttrEntry(&b, attrBlockInteractionRange, base("block_interaction_range"))
 	}
 	return b.Bytes()
 }

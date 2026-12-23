@@ -2330,7 +2330,9 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	// sendPairingData continues with the attribute table for living
 	// entities — vanilla streams every syncable attribute at pairing,
 	// before equipment and passengers.
-	if e.Living {
+	// A player is tracked separately from living mobs. Its replacement
+	// spawn also carries the copied bases before the first dirty update.
+	if e.Living || (e.javaPlayer != nil && e.javaPlayer.respawnHealthDirty) {
 		if attrs := pairingAttrs(e, s.clock.count); attrs != nil {
 			if err := sess.writeAttributes776(attrs); err != nil && first == nil {
 				first = err

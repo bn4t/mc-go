@@ -52,3 +52,52 @@ func TestPlayerRespawnAttributeNewBody(t *testing.T) {
 		}
 	})
 }
+
+func TestRespawnTrackerStartsFromNewBody(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "NewTracker", .5, 160, .5)
+	e := s.entities.Spawn(&Entity{
+		Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess,
+		X: .5, Y: 160, Z: .5, HeadYaw: 120, Grounded: true,
+		AttrBase: map[string]float64{"movement_speed": .3, "block_interaction_range": 6},
+	})
+	sess.setEntityID(e.ID)
+	s.simulationAction(func() {
+		sess.setMode(GameModeCreative)
+		s.latchSyncBaseline(e)
+		e.SyncCount, e.teleportDelay = 53, 401
+		e.PosDirty, e.NeedsSync, e.dismountPending = true, true, true
+		sess.dead = true
+		s.respawnPlayer(sess)
+		x, y, z, yaw, pitch, _ := sess.Pos()
+		if !e.syncInit || e.syncPX != mobFixed(x) || e.syncPY != mobFixed(y) || e.syncPZ != mobFixed(z) ||
+			e.lastYRotB != angleByte(yaw) || e.lastXRotB != angleByte(pitch) ||
+			e.HeadYaw < 0 || e.HeadYaw > 2*math.Pi || e.lastYHeadB != angleByte(e.HeadYaw) {
+			t.Fatal("tracker did not start at the replacement position and angles")
+		}
+		if e.SyncCount != 0 || e.teleportDelay != 0 || e.Grounded || e.wasOnGround || e.PosDirty || e.NeedsSync || e.dismountPending {
+			t.Fatal("old movement state survived death")
+		}
+		for _, name := range []string{"movement_speed", "block_interaction_range", "entity_interaction_range"} {
+			if !e.AttrTouched[name] || !e.AttrsDirty[name] {
+				t.Errorf("missing initial %s instance", name)
+			}
+		}
+		if !sess.respawnHealthDirty || !sess.healthDirty.Load() || !sess.respawnReachPending {
+			t.Fatal("missing pending replacement updates")
+		}
+		s.playerTickOwned()
+		if e.SyncCount != 1 || e.HeadYaw != yaw || e.AttrDirty || sess.respawnHealthDirty || sess.healthDirty.Load() || !sess.respawnReachPending {
+			t.Fatal("first frame did not flush health and bare attributes before reach")
+		}
+		s.playerTickOwned()
+		if !sess.respawnReachPending {
+			t.Fatal("reach sent before the next tracker interval")
+		}
+		s.playerTickOwned()
+		if sess.respawnReachPending || e.lastYHeadB != angleByte(yaw) {
+			t.Fatal("reach and head did not settle at the next tracker interval")
+		}
+	})
+}

@@ -452,7 +452,11 @@ until there is room to stand.
 
 A death respawn clears held Shift and sprint. The replacement starts
 standing. Nearby viewers see its health in the spawn bundle and again
-with the owner on the first tracking pass.
+with the owner on the first tracking pass. The new body's position updates
+restart at frame zero. Both clients receive the copied attribute bases
+before the owner's health bar refreshes. Creative reach bonuses follow
+at frame two, including when the player has custom interaction ranges.
+This timing has been checked for stationary same-dimension respawns.
 
 A Shift tap within one player frame leaves a rider seated. Holding
 Shift through the frame dismounts the rider. On a stationary oak boat,

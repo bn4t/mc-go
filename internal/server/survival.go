@@ -1429,6 +1429,18 @@ func (s *Server) respawnPlayer(sess *Session) {
 	hardcore := s.hardcore
 	s.rulesMu.RUnlock()
 	sendArrival := func() {
+		if sess.ver.Protocol == ProtocolVersion {
+			// Both arrival paths have installed the new position. The network
+			// ID survives death, but the position baseline and clock do not.
+			if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+				body.SyncCount, body.teleportDelay = 0, 0
+				body.Grounded, body.dismountPending = false, false
+				body.PosDirty, body.NeedsSync = false, false
+				body.HeadYaw = rand.Float32() * (2 * math.Pi)
+				s.latchSyncBaseline(body)
+			}
+			sess.respawnReachPending = sess.mode() == GameModeCreative
+		}
 		_ = s.sendAbilities(sess)
 		if missing {
 			_ = s.sendGameEvent(sess, 0, 0)
@@ -1447,7 +1459,12 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 		_ = s.sendSetExperience(sess, sess.xpProgress, sess.xpLevel, sess.xpTotal)
 		_ = s.sendLevelInfo(sess)
-		_ = s.sendHealth(sess)
+		if sess.ver.Protocol == ProtocolVersion {
+			// The owner's health bar follows the first play-time increment.
+			sess.healthDirty.Store(true)
+		} else {
+			_ = s.sendHealth(sess)
+		}
 	}
 	sendInventoryAndAnchorSound := func() {
 		_ = s.sendContainerContent(sess)

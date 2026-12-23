@@ -561,6 +561,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       with an initial player health query and play-time receipts.
       `TestRespawnHeldInputWireParity` checks held input across death,
       the replacement spawn bundle and the first health update.
+      `TestRespawnTrackerWireParity` follows three successive stationary
+      replacements through frame 65, including custom attribute bases,
+      Creative reach, the head turn and the new position clock.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       `TestInteractShiftWireParity` checks Shift on hits and misses and
@@ -33968,3 +33971,11 @@ This comparison covers a same-dimension Creative death with default health on cl
 - **Pinned** `TestPlayerShiftMetadataWireParity` checks nine sprint and Shift sequences in frozen and running worlds with numbered receipts, actor and observer frame clocks and exact metadata bytes. `TestPlayerShiftTracker` checks the live pairing value before emission. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The comparison covers command-driven sprint and Shift. Other changes to shared flags, including combat and effects in the same frame, remain separate work.
+
+## Slice — Replacement tracking and attribute timing after death (2026-12-23)
+
+- **Measured** On the official 26.2 server with world ticks frozen, a second player tracked three successive same-dimension deaths and replacements. With no movement or Player Loaded sent through 65 player frames, the observer saw removal, a spawn bundle with health and bare attributes, a zero-delta position with ground false, then health and bases again. The owner received health metadata and bases at frame zero and Set Health after one play_time increment. Creative added 0.5 block and 2 entity reach at frame two on both streams, before the observer's head turn to packed yaw 120. Survival omitted the bonus packet. Position refreshed at frame 60. The initial packed head yaw varies from 0 to 4, consistent with the random float scaled by 2π measured in the LivingEntity constructor via javap.
+- **Implemented** Restarted the protocol 776 tracker at the arrival position and reset its movement flags. Materialized the initial player attribute instances and paired the replacement with its copied bases. Ordered the first movement, metadata, attributes and health bar on their measured frames. Creative range updates preserve custom bases. The pipe test drives its first player frame explicitly.
+- **Pinned** `TestRespawnTrackerWireParity` checks both packet streams against vanilla and mc-go in default Creative, modified Creative and modified Survival. It compares attributes by ID, checks the variable spawn angle by range and checks the later turn exactly. `TestRespawnTrackerStartsFromNewBody` seeds old movement state and checks its replacement. Official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The timing evidence covers a stationary forced spawn in the same dimension with an existing observer. A separate probe with a ground-status report exposed additional absolute movement and velocity on vanilla. Matching that transition, late observers, effect and equipment combinations and cross-dimension timing remains open.

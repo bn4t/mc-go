@@ -100,6 +100,10 @@ func (s *Server) broadcastMobAttrs(e *Entity) {
 	}
 	// The dirty set is consumed by the broadcast.
 	e.AttrsDirty = nil
+	s.broadcastAttributeBody(e, body)
+}
+
+func (s *Server) broadcastAttributeBody(e *Entity, body []byte) {
 	cache := javaEntityBodyCache{}
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
@@ -371,6 +375,13 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	} else if p := s.effectParticlesValue(e); !bytesEq(p, e.ParticlesSent) {
 		e.ParticlesSent = p
 		s.broadcastEntityMetadata(e.ID, encodeParticlesEntry(p))
+	}
+	if owner := e.javaPlayer; owner != nil && owner.respawnHealthDirty {
+		// First publish the zero movement against the new spawn, then
+		// health and the bare attribute instances. The next interval
+		// reports the head turn from the constructor angle.
+		s.poseFlush(owner)
+		e.HeadYaw = e.Yaw
 	}
 	if e.dataSyncAttrs && s.gameTime() >= e.dataSyncTick {
 		e.dataSyncAttrs = false

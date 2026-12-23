@@ -192,6 +192,11 @@ func (p *respawnGraceProbe) confirmTarget(stage string, pose [3]float64, x int32
 
 func (p *respawnGraceProbe) respawn(stage string, pose [3]float64) int32 {
 	p.t.Helper()
+	return p.respawnInMode(stage, pose, server.GameModeCreative)
+}
+
+func (p *respawnGraceProbe) respawnInMode(stage string, pose [3]float64, mode byte) int32 {
+	p.t.Helper()
 	if err := p.c.Command("kill @s"); err != nil {
 		p.t.Fatal(err)
 	}
@@ -219,7 +224,7 @@ func (p *respawnGraceProbe) respawn(stage string, pose [3]float64) int32 {
 			p.respawnFrame = p.frame
 			p.column, p.resident = false, false
 			info := decodeRespawnBlackbox(p.t, stage, packet.Data)
-			if respawns != 1 || info.dim != "minecraft:overworld" || info.mode != server.GameModeCreative ||
+			if respawns != 1 || info.dim != "minecraft:overworld" || info.mode != mode ||
 				!info.deathLoc || info.cooldown != 0 || info.dataKept != 0 {
 				p.t.Fatalf("%s unexpected Respawn #%d: %+v", stage, respawns, info)
 			}

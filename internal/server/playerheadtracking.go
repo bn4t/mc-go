@@ -37,6 +37,14 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if !ok || e.presenceOnly {
 		return
 	}
+	// The first regular player interval after the initial base update
+	// restores Creative reach on the owner and all current viewers.
+	if sess.respawnReachPending && e.SyncCount >= s.entitySyncInterval(e) {
+		sess.respawnReachPending = false
+		if sess.mode() == GameModeCreative {
+			s.broadcastAttributeBody(e, updateRangeAttributes(e.ID, GameModeCreative, e.AttrBase))
+		}
+	}
 	// The world tracker normally notices a changed viewer section.
 	// A frozen player can cross one by teleport without sending a move.
 	if sess.deferChunkPairing && s.clock.isFrozen() {
