@@ -621,6 +621,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestBlockHitWireParity` checks all three hit coordinates and exact
   Creative and Survival reach limits. `TestExtendedBlockUseWireParity`
   covers opening a chest and placing on the far face with extended reach.
+  `TestPickAndInteractEntityRangeWireParity` checks entity picks and
+  offhand armor stand interactions at reach and world border limits.
   `TestDigInteractionRangeWireParity` checks Creative and Survival mining
   starts at fixed distances with reduced, default and extended reach.
   `TestDigReachTransitionWireParity` checks remembered Survival targets,
@@ -33677,3 +33679,11 @@ Moving through the surface on the same frame as a dig, swimming poses and reconn
 - **Pinned** `TestMiningEquipmentNativeSaveParity` checks the raw bases, absence of temporary modifiers, exact enchantment maps in the head and hotbar slots and live item conditions and effective attributes after both cold joins. Sources were the Java 26.2 wire and player NBT, JDK 25, official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This covers scripted connections. The graphical client still needs the wider gameplay and restart checks.
+
+## Slice — entity pick and interaction reach (2026-12-23)
+
+- **Measured** Java 26.2 rejected picks and offhand helmet transfers at the exact default limits of six blocks in Survival and eight in Creative. A base of zero reduced these limits to three and five. A base of eight admitted a 9.5-block gap in both modes. A nearby stand outside the border could be picked but could not receive the helmet. The previous Go build disagreed on seven picks and nine transfers.
+- **Implemented** Apply effective entity reach plus three to protocol 776 picks and interactions, measuring from the eyes to the nearest point on the current target box. Check the target block against the border for right-click interactions. Preserve the legacy six-block test.
+- **Pinned** `TestPickAndInteractEntityRangeWireParity` checks 18 paired actions with exact spawn coordinates, numbered entity queries, hotbar selection packets, equipped helmets and retained offhand stacks. `TestEntityInteractionReach` covers strict boundaries, a small stand and modifier order. Sources were the Java 26.2 wire and JDK 25 inspection of the interaction margin and border gates. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Rotated hanging entities and multipart targets still need dedicated comparisons.

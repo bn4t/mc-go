@@ -205,14 +205,17 @@ func (s *Server) vehicleCargoValid(sess *Session, w *openWindow) bool {
 }
 
 // Compare the viewer's eye to the nearest point on the target box.
-// Cargo menus and spectator selections allow different extra distances.
 func withinPlayerEntityRange(sess *Session, x, y, z, width, height, extra float64) bool {
 	bounds := chestBoundsOf(sess)
-	dx := bounds.x - min(max(bounds.x, x-width/2), x+width/2)
-	dy := bounds.eyeY - min(max(bounds.eyeY, y), y+height)
-	dz := bounds.z - min(max(bounds.z, z-width/2), z+width/2)
 	reach := playerEntityInteractionRange(sess) + extra
-	return dx*dx+dy*dy+dz*dz < reach*reach
+	return entityBoxDistanceSquared(bounds.x, bounds.eyeY, bounds.z, x, y, z, width, height) < reach*reach
+}
+
+func entityBoxDistanceSquared(px, py, pz, x, y, z, width, height float64) float64 {
+	dx := px - min(max(px, x-width/2), x+width/2)
+	dy := py - min(max(py, y), y+height)
+	dz := pz - min(max(pz, z-width/2), z+width/2)
+	return dx*dx + dy*dy + dz*dz
 }
 
 func (s *Server) validateVehicleCargo(sess *Session) {

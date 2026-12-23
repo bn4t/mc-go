@@ -1332,7 +1332,7 @@ func (s *Server) handlePickItemFromEntity(sess *Session, p protocol.Packet) {
 		return
 	}
 	e, ok := s.entities.Get(id)
-	if !ok || e.Dim != sess.dimName() || !s.withinInteractRange(sess, id) {
+	if !ok || e.Dim != sess.dimName() || !s.withinInteractRange(sess, &e) {
 		return
 	}
 	if sess.ver.Protocol == ProtocolVersion && !e.FrameItem.Empty() {

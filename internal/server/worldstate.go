@@ -290,9 +290,12 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	if sess.ver.Protocol == ProtocolVersion && (hand < 0 || hand > 1) {
 		hand = 0
 	}
-	// Vanilla drops the interact entirely when the eye-to-entity-box
-	// distance exceeds entity_interaction_range (base 3.0) + 3.0.
-	if !s.withinInteractRange(sess, id) {
+	target, ok := s.entities.Get(id)
+	if !ok || !s.withinInteractRange(sess, &target) {
+		return
+	}
+	// An entity pick can still select a target across the border.
+	if sess.ver.Protocol == ProtocolVersion && !s.borderContainsBlock(sess.dimName(), target.X, target.Z) {
 		return
 	}
 	// Vanilla's Player.interactOn: entity.interact first — sneak
@@ -376,48 +379,28 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	s.interactEntityAdv(sess, id, hand)
 }
 
-// withinInteractRange is ServerGamePacketListenerImpl.handleInteract's
-// isWithinEntityInteractionRange gate: the eye position's distance to
-// the entity's bounding box must be under attribute
-// entity_interaction_range (base 3.0, unmodified here) plus a fixed
-// 3.0 of slack — 6.0 blocks to the nearest box face.
-func (s *Server) withinInteractRange(sess *Session, eid int32) bool {
-	px, py, pz, _, _, _ := sess.Pos()
-	s.entities.mu.RLock()
-	e, ok := s.entities.byID[eid]
-	var t Entity
-	if ok {
-		t = *e
+// Picking and using an entity both require a strictly smaller distance
+// than the effective interaction range plus three blocks.
+func (s *Server) withinInteractRange(sess *Session, target *Entity) bool {
+	if sess.ver.Protocol == ProtocolVersion {
+		if target.Dim != sess.dimName() {
+			return false
+		}
+		dims := entityBBDims(target)
+		x, y, z := target.X, target.Y, target.Z
+		if target.Type == mustEntityType("player") {
+			if other := s.sessionByEntityID(target.ID); other != nil {
+				bounds := chestBoundsOf(other)
+				x, y, z = bounds.x, bounds.y, bounds.z
+				dims = [2]float64{2 * bounds.half, bounds.height}
+			}
+		}
+		return withinPlayerEntityRange(sess, x, y, z, dims[0], dims[1], 3)
 	}
-	s.entities.mu.RUnlock()
-	if !ok {
-		return false
-	}
-	name, _ := EntityTypeName(t.Type)
-	bw, bh := entityBox(name)
-	ex, ey, ez := px-t.X, py+1.62-(t.Y+bh/2), pz-t.Z
-	// Nearest point on the box to the eye: clamp each axis.
-	hw := bw / 2
-	if ex > hw {
-		ex = hw
-	} else if ex < -hw {
-		ex = -hw
-	}
-	hh := bh / 2
-	if ey > hh {
-		ey = hh
-	} else if ey < -hh {
-		ey = -hh
-	}
-	if ez > hw {
-		ez = hw
-	} else if ez < -hw {
-		ez = -hw
-	}
-	dx := px - (t.X + ex)
-	dy := py + 1.62 - (t.Y + bh/2 + ey)
-	dz := pz - (t.Z + ez)
-	return dx*dx+dy*dy+dz*dz < 36
+	name, _ := EntityTypeName(target.Type)
+	width, height := entityBox(name)
+	x, y, z, _, _, _ := sess.Pos()
+	return entityBoxDistanceSquared(x, y+1.62, z, target.X, target.Y, target.Z, width, height) < 36
 }
 
 // handlePlayerCommand processes sprint, leave-bed, mount, and elytra

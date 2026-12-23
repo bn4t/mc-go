@@ -190,6 +190,12 @@ When a survival player takes a written book from page two, the lectern
 clears its book slot, resets the page and closes before the player
 receives the book in the hotbar. Other menu-specific property updates
 need further comparison.
+On protocol 776, picking or right-clicking an entity requires the nearest
+point of its hitbox to be closer than the effective entity interaction
+range plus three blocks. That gives Survival a six-block limit and Creative
+an eight-block limit by default. The border blocks right-clicks on entities
+outside it. A nearby entity across the border can still be picked.
+
 Spectator camera selection on protocol 776 also waits for terrain
 readiness and checks the target's distance against entity interaction
 range plus three blocks. It checks the target's block against the live
