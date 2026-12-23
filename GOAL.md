@@ -614,6 +614,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   The lectern menu covers its one book slot, initial state, silent quick move,
   page property and take-button inventory return. Spectator page and take
   requests leave the open lectern and player inventory unchanged.
+  The survival return checks the placement and return revisions, slot
+  clearing, page reset, close and full written-book payload in order.
   Note-block tuning covers ordinary main-hand use with an empty hand,
   stick and cobblestone, plus offhand and secondary-use controls.
   Registered note playback has instrument, obstruction and frozen-step
@@ -33552,3 +33554,11 @@ Other menu-specific properties during spectator resynchronization still need com
 - **Pinned** `TestSpectatorCameraLoadedWireParity` uses a second connected client and verifies the target's typed position after each selection. The target query also bounds the silent interval. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This comparison covers initial loading and explicit readiness. Post-respawn camera selection and the automatic grace transition need separate coverage.
+
+## Slice — lectern book return packet order (2026-12-23)
+
+- **Measured** For a two-page written book with a stick in the next slot, vanilla sent inventory revision 4 on placement. Taking it from page two cleared lectern slot 0 at menu revision 2, reset property 0, closed the menu, then returned the book to hotbar slot 36 at inventory revision 5. mc-go used revision 3 twice, returned the book before closing and emitted an extra empty cursor packet.
+- **Implemented** Advance the player inventory revision on protocol 776 consumption and return. Send the cleared lectern slot without a cursor update, close the menu, then publish the inventory addition. Keep protocol 775 handling separate.
+- **Pinned** `TestLecternMenuShapeParity` checks the placement update and the four ordered take packets, including the resolved book, filtered title and both page variants. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Full inventories, occupied cursors and concurrent readers still need separate wire comparisons.

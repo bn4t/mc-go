@@ -77,6 +77,9 @@ func (s *Server) lecternPlaceBook(d *dimension, sess *Session, pos world.Pos, cu
 		book = bookResolve(book)
 	}
 	if sess.mode() != GameModeCreative {
+		if sess.ver.Protocol == ProtocolVersion {
+			sess.invState.Store((sess.invState.Load() + 1) & 32767)
+		}
 		sess.consumeSlot(handSlot, 1)
 	}
 	c := s.ensureContainer(d, pos, cur)
@@ -239,14 +242,33 @@ func (s *Server) lecternTakeBook(sess *Session, w *openWindow) {
 		nb, _ = world.WithProperty(nb, "powered", "false")
 		s.lecternWrite(d, w.pos, nb)
 	}
-	remainder, _ := sess.addStack(it)
-	s.setCarriedLocked(sess, remainder)
-	s.syncContainerMenuSlots(sess, w, []int{lecternSlot})
+	current := sess.ver.Protocol == ProtocolVersion
+	if current {
+		// The button clears the book slot without changing the cursor.
+		s.sendContainerMenuSlots(sess, w, []int{lecternSlot})
+	} else {
+		remainder, _ := sess.addStack(it)
+		s.setCarriedLocked(sess, remainder)
+		s.syncContainerMenuSlots(sess, w, []int{lecternSlot})
+	}
 	// LecternMenu.stillValid is hasBook: once the book leaves the
 	// slot the menu stops being valid and vanilla closes it — the
 	// page property resets to 0 on the way out, and removed()
 	// returns the cursor stack to the inventory.
 	s.sendContainerProperty(sess, w.id, 0, 0)
 	s.closeWindow(sess)
+	if current {
+		// The inventory update follows Close. A full inventory emits no
+		// slot update and consumes no revision.
+		state := sess.invState.Load()
+		sess.invState.Store((state + 1) & 32767)
+		remainder, added := sess.addStackToSlots(it, false)
+		if !added {
+			sess.invState.Store(state)
+		}
+		if !remainder.Empty() {
+			s.dropMenuItem(sess, remainder)
+		}
+	}
 	s.menuRemoved(sess, w, false)
 }

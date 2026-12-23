@@ -184,7 +184,10 @@ counts admitted player frames during world freeze. Spectators cannot drop
 items or swap hands. On protocol 776, spectator clicks in the active
 inventory or chest return a fresh snapshot without moving stacks. The
 lectern page and take buttons leave the book and inventory untouched.
-Other menu-specific property updates need further comparison.
+When a survival player takes a written book from page two, the lectern
+clears its book slot, resets the page and closes before the player
+receives the book in the hotbar. Other menu-specific property updates
+need further comparison.
 Spectator camera selection on protocol 776 also waits for terrain
 readiness. Selecting another player then sends the position correction
 before the camera target.

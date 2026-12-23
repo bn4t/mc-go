@@ -62,6 +62,20 @@ func TestLecternMenuShapeParity(t *testing.T) {
 			wire := &lecternShapeWire{t: t}
 			wire.use(ctx, client, pos, 220)
 			placed := wire.query(ctx, client, &pos, 201)
+			if wire.placed == nil {
+				waitNoteUsePacket(t, ctx, client, "lectern placement inventory update", func(p conformance.Packet) bool {
+					wire.read(p)
+					return wire.placed != nil
+				})
+			}
+			var consumed protocol.Buffer
+			consumed.VarInt(0)
+			consumed.VarInt(4) // join, sentinel, book, consumption
+			consumed.Short(seed.menuSlot)
+			consumed.VarInt(0)
+			if !bytes.Equal(wire.placed, consumed.Bytes()) {
+				t.Fatalf("placement inventory update %x, want %x", wire.placed, consumed.Bytes())
+			}
 			placedStack, _ := placed["Book"].(map[string]any)
 			components, _ := placedStack["components"].(map[string]any)
 			placedBook, _ := components["minecraft:written_book_content"].(map[string]any)
@@ -153,10 +167,11 @@ func TestLecternMenuShapeParity(t *testing.T) {
 			t.Logf("page button packets: %v", wire.events)
 
 			wire.events = nil
+			wire.take = make([]conformance.Packet, 0, 4)
 			wire.button(client, window, 3)
-			waitNoteUsePacket(t, ctx, client, "lectern take closes the menu", func(p conformance.Packet) bool {
+			waitNoteUsePacket(t, ctx, client, "lectern close and hotbar return", func(p conformance.Packet) bool {
 				wire.read(p)
-				return wire.closed == window
+				return wire.closed == window && len(wire.take) >= 4
 			})
 			returned := queryWrittenHotbarBook(t, ctx, client, 207, seed, wire.read)
 			empty := wire.query(ctx, client, &pos, 208)
@@ -166,6 +181,7 @@ func TestLecternMenuShapeParity(t *testing.T) {
 			}
 			noteUseCondition(t, &d, "if block 7 162 8 minecraft:lectern[has_book=false,powered=false]")
 			t.Logf("take button packets: %v", wire.events)
+			wire.checkTake(window, seed, pages)
 		})
 	}
 }
@@ -184,6 +200,40 @@ type lecternShapeWire struct {
 	page                     int16
 	firstContent             *lecternShapeContent
 	events                   []string
+	placed                   []byte
+	take                     []conformance.Packet
+}
+
+// The book returns to the inventory only after the lectern closes. The tag
+// replies can interleave with the inventory update, so compare menu traffic.
+func (w *lecternShapeWire) checkTake(window int32, seed dynamicBookSeed, pages []map[string]any) {
+	w.t.Helper()
+	want := []int32{server.IDPlayContainerSlot, server.IDPlayContainerProperty, server.IDPlayContainerClose, server.IDPlayContainerSlot}
+	if len(w.take) != len(want) {
+		w.t.Fatalf("unexpected take packets: %v", w.events)
+	}
+	for i, id := range want {
+		if w.take[i].ID != id {
+			w.t.Fatalf("take packet %d: want %#x, got %v", i, id, w.events)
+		}
+	}
+	var empty, reset, closeMenu, hotbar protocol.Buffer
+	empty.VarInt(window)
+	empty.VarInt(2)
+	empty.Short(0)
+	empty.VarInt(0)
+	reset.VarInt(window)
+	reset.Short(0)
+	reset.Short(0)
+	closeMenu.VarInt(window)
+	hotbar.VarInt(0)
+	hotbar.VarInt(5)
+	hotbar.Short(seed.menuSlot)
+	if !bytes.Equal(w.take[0].Data, empty.Bytes()) || !bytes.Equal(w.take[1].Data, reset.Bytes()) ||
+		!bytes.Equal(w.take[2].Data, closeMenu.Bytes()) || !bytes.HasPrefix(w.take[3].Data, hotbar.Bytes()) {
+		w.t.Fatalf("unexpected take bodies: %v", w.events)
+	}
+	checkDynamicBookSlot(w.t, w.take[3].Data[len(hotbar.Bytes()):], seed, pages)
 }
 
 func (w *lecternShapeWire) use(ctx context.Context, client *conformance.PlayClient, pos [3]int32, seq int32) {
@@ -314,6 +364,9 @@ func (w *lecternShapeWire) read(p conformance.Packet) {
 		if a != nil || b != nil || c != nil {
 			w.t.Fatalf("invalid slot header %x", p.Data)
 		}
+		if window == 0 && w.placed == nil {
+			w.placed = bytes.Clone(p.Data)
+		}
 		if window == w.window && window != 0 {
 			w.state = state
 		}
@@ -333,6 +386,9 @@ func (w *lecternShapeWire) read(p conformance.Packet) {
 		event = fmt.Sprintf("inventory(id=%#x data=%x)", p.ID, p.Data)
 	}
 	if event != "" {
+		if w.take != nil && p.ID != server.IDPlayTagQueryCB && p.ID != server.IDPlayBlockChangedAck {
+			w.take = append(w.take, p)
+		}
 		w.events = append(w.events, event)
 	}
 }
