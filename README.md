@@ -448,6 +448,9 @@ On a clear floor, pressing Shift changes the sneaking flag one player
 frame before the crouching pose. A quick tap within one frame sends
 only the final flag. Under a low ceiling, releasing Shift leaves the
 player crouching or crawling until there is room to stand.
+A death respawn clears held Shift and sprint. The replacement starts
+standing. Nearby viewers see its health in the spawn bundle and again
+with the owner on the first tracking pass.
 
 A Shift tap within one player frame leaves a rider seated. Holding
 Shift through the frame dismounts the rider. On a stationary oak boat,

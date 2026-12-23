@@ -115,6 +115,7 @@ type respawnGraceProbe struct {
 	c                   *conformance.PlayClient
 	frame, respawnFrame int32
 	column, resident    bool
+	onReplacement       func(conformance.Packet)
 }
 
 func (p *respawnGraceProbe) observe(packet conformance.Packet) {
@@ -209,6 +210,9 @@ func (p *respawnGraceProbe) respawn(stage string, pose [3]float64) int32 {
 	var respawns, positions int
 	var health bool
 	p.wait(stage+" replacement body and chunk batch", func(packet conformance.Packet) bool {
+		if respawns > 0 && p.onReplacement != nil {
+			p.onReplacement(packet)
+		}
 		switch packet.ID {
 		case server.IDPlayRespawn:
 			respawns++

@@ -1340,8 +1340,20 @@ func (s *Server) respawnPlayer(sess *Session) {
 	// its constructor bounding box on the next living tick.
 	sess.collisionScale = 1
 	newBodyHealth := s.resetPlayerBodyAttributes(sess)
+	if sess.ver.Protocol == ProtocolVersion {
+		// These keys belong to the old body. Pair the replacement in its
+		// default pose without queuing releases for either connection.
+		sess.sneaking, sess.sprinting = false, false
+		sess.shiftDirty = false
+		sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
+		sess.poseEmit.Store(0)
+		sess.respawnHealthDirty = true
+	}
 	// The replacement starts with fresh movement and no pending hurt sync.
 	if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+		if sess.ver.Protocol == ProtocolVersion {
+			body.Pose = poseStanding
+		}
 		s.entities.SetMotion(body.ID, 0, 0, 0)
 		body.SentMotionX, body.SentMotionY, body.SentMotionZ = 0, 0, 0
 		body.HurtMarked = false

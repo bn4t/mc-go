@@ -110,3 +110,34 @@ func TestInteractShiftAdmissionAndMount(t *testing.T) {
 		}
 	})
 }
+
+func TestRespawnClearsPendingShiftAndPose(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "FreshInput", .5, 160, .5)
+	body := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, X: .5, Y: 160, Z: .5})
+	sess.setEntityID(body.ID)
+	s.simulationAction(func() {
+		sess.sprinting = true
+		sess.setShiftKey(true)
+		s.updatePlayerPose(sess)
+		if body.Pose != poseSneaking || sess.poseEmit.Load() == 0 || !sess.shiftDirty || sess.sharedFlags.Load() != 0x0a {
+			t.Fatal("missing pending sprint and crouch")
+		}
+		sess.dead = true
+		s.respawnPlayer(sess)
+		if sess.sneaking || sess.sprinting || sess.shiftDirty || sess.sharedFlags.Load() != 0 {
+			t.Fatal("old input flags survived respawn")
+		}
+		if body.Pose != poseStanding || sess.poseEmit.Load() != 0 {
+			t.Fatal("old pose or pending update survived respawn")
+		}
+		if !sess.respawnHealthDirty {
+			t.Fatal("missing first health update")
+		}
+		s.poseFlush(sess)
+		if sess.respawnHealthDirty {
+			t.Fatal("first health update remained pending")
+		}
+	})
+}

@@ -148,11 +148,12 @@ func (s *Server) setPlayerPose(sess *Session, actual int32) {
 	sess.poseEmit.Store(actual + 1)
 }
 
-// poseFlush sends dirty shift flags and the last fitted pose to the
-// player and current viewers. A key press does not force a pose change.
+// poseFlush sends pending player metadata to the owner and viewers.
+// The replacement body's pairing snapshot does not consume its first
+// health update. A key press does not force a pose change.
 func (s *Server) poseFlush(sess *Session) {
 	actual := sess.poseEmit.Swap(0) - 1
-	if actual < 0 && !sess.shiftDirty {
+	if actual < 0 && !sess.shiftDirty && !sess.respawnHealthDirty {
 		return
 	}
 	eid := sess.entityID.Load()
@@ -168,6 +169,12 @@ func (s *Server) poseFlush(sess *Session) {
 		b.Byte(metaPoseIndex)
 		b.Byte(metaPoseType)
 		b.VarInt(actual)
+	}
+	if sess.respawnHealthDirty {
+		sess.respawnHealthDirty = false
+		b.Byte(9)   // health
+		b.VarInt(3) // float
+		b.Float(sess.health)
 	}
 	b.Byte(0xFF)
 	body := b.Bytes()

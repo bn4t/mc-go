@@ -557,6 +557,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       taps within one frame and releases on the next frame.
       Shift and sprint after respawn have separate terrain admission tests
       with an initial player health query and play-time receipts.
+      `TestRespawnHeldInputWireParity` checks held input across death,
+      the replacement spawn bundle and the first health update.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       `TestInteractShiftWireParity` checks Shift on hits and misses and
@@ -33948,3 +33950,11 @@ The live comparison covers a bare-handed attack after respawn and explicit Playe
 - **Pinned** `TestRespawnEntityGraceWireParity` compares the original target ID, damage audience, health, metadata bytes, chunk residency and frozen world age against the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This pins the timeout for a stationary replacement in the same dimension. Cross-dimension arrivals and other actions need separate evidence.
+
+## Slice — Held movement keys and replacement health after death (2026-12-23)
+
+- **Measured** A player who died while sprinting and crouching returned standing with both flags clear. Releasing both keys was silent. The observer saw removal, a replacement spawn with health 20 in its bundle and the same health again outside the bundle. The owner got one health metadata update before the next play-time score. mc-go paired the old flags and pose, missed that first update and sent a spurious release.
+- **Implemented** Death respawn discards old Shift and sprint state, queued changes and the previous pose for protocol 776. Pairing reads the replacement state immediately. The first player metadata pass includes the current health for both owner and trackers.
+- **Pinned** `TestRespawnHeldInputWireParity` checks exact metadata on both connections before death, through the chunk batch and after reapplying both keys. `TestRespawnClearsPendingShiftAndPose` covers pending updates. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+This comparison covers a same-dimension Creative death with default health on clear ground. It does not cover every movement state, attribute or effect on respawn.
