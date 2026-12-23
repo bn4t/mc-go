@@ -102,6 +102,15 @@ planks in direct inventory updates. Check the live inventory and stopped
 player file. Load a copy on the official server without repeating setup,
 then compare the initial inventory, rendered menu and next save.
 
+For a result take, start again with just the two plank stacks. Left-click
+36, 1, 37, 3 and 0, then right-click 0. Look for eight sticks on the
+cursor, one plank in slot 3 and a button in the result. Left-click 36,
+right-click 0 and left-click 37. Compare the result predictions and each
+revision against `TestStockPlayerCraftResultWireParity`. Close the menu and
+check the saved stacks and crafted counts. For the reverse handoff, load
+a copy of the vanilla save on mc-go, reconnect and save again. Compare
+advancement IDs, criteria and completion independently of timestamps.
+
 
 ## Scripted test build modes
 

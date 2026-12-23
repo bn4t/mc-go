@@ -184,3 +184,33 @@ func TestPlayerCraftResultWireParity(t *testing.T) {
 		v.stalePlayerPickup(t, 10, empty, slots)
 	})
 }
+
+func TestStockPlayerCraftResultWireParity(t *testing.T) {
+	runEntityReach(t, "StockProbe", func(m *entityReachProbe) {
+		movingBorderReply(m.t, m.command("gamemode survival"), "commands.gamemode.success.self")
+		for _, args := range []string{"0 with oak_planks 2", "1 with oak_planks 3"} {
+			movingBorderReply(m.t, m.command("item replace entity @s hotbar."+args), "commands.item.entity.set.success.single")
+		}
+		v := &crafterMenuViewer{peer: m.client, state: 3}
+		click := playerPickupClicks(m, v)
+		type event = crafterCursorEvent
+		empty := server.ItemStack{}
+		plank := func(n int32) server.ItemStack { return server.ItemStack{ID: world.ItemIDs["oak_planks"], Count: n} }
+		sticks := server.ItemStack{ID: world.ItemIDs["stick"], Count: 4}
+		eight := server.ItemStack{ID: world.ItemIDs["stick"], Count: 8}
+		button := server.ItemStack{ID: world.ItemIDs["oak_button"], Count: 1}
+
+		click(36, 0, plank(2), []event{{36, empty}})
+		click(1, 0, empty, []event{{1, plank(2)}}, event{0, button})
+		click(37, 0, plank(3), []event{{37, empty}})
+		click(3, 0, empty, []event{{3, plank(3)}}, event{0, sticks})
+		// The unmodified client predicts an empty output on every take.
+		// The first two takes need one correction after both previews.
+		click(0, 0, sticks, []event{{0, empty}, {1, plank(1)}, {3, plank(2)}}, event{0, sticks}, event{0, sticks}, event{0, sticks})
+		click(0, 1, eight, []event{{0, empty}, {1, empty}, {3, plank(1)}}, event{0, button}, event{0, button}, event{0, button})
+		click(36, 0, empty, []event{{36, eight}})
+		click(0, 1, button, []event{{0, empty}, {3, empty}}, event{0, empty})
+		click(37, 0, empty, []event{{37, button}})
+		v.stalePlayerPickup(m.t, 9, empty, map[int32]server.ItemStack{36: eight, 37: button})
+	})
+}

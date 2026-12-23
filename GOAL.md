@@ -74,7 +74,9 @@ Player Loaded and the extra position corrections were gone. Other
 destination update schedules and cross-dimension routes remain open.
 On `d0009584` the stock Survival client closed a 2×2 recipe with quartz
 on the cursor. The official server restored the returned quartz and merged
-planks on a cold join from the mc-go save.
+planks on a cold join from the mc-go save. In the reverse direction
+`9ce93e0a` loaded vanilla's crafted sticks and button and retained the
+crafting counts and 20 advancement entries after a stock reconnect.
 
 ## Runtime verification
 
@@ -641,6 +643,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   a stock-client close and cold vanilla handoff verified both returned stacks;
   ordinary 2×2 result takes publish intermediate recipes in input order
   before corrections or a stale snapshot;
+  the stock nine-click replay verified three takes and a vanilla save import;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34214,3 +34217,11 @@ Official 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bu
 - **Pinned** `TestPlayerCraftResultWireParity` checks the individual slot and cursor bodies, silent controls, merging, a deliberately false result prediction, a right-click on the single-log recipe and complete stale snapshots. `TestPlayerCraftResultStateWrap` checks an incompatible named cursor and revision rollover during consumption. These cases leave special-recipe remainder ordering and arbitrary component predictions open.
 
 Evidence came from protocol 776 clicks, menu updates and gameplay queries against the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.
+
+## Slice — Stock result predictions and vanilla crafting save import (2026-12-23)
+
+- **Measured** The unmodified 26.2 client predicted an empty result for all three takes. Vanilla sent two previews and a result correction for each of the first two takes, then a single empty preview after the final plank. On vanilla and `9ce93e0a` the nine clicks used revisions 3, 3, 4, 4, 5, 8, 11, 11 and 12. All 22 inventory, click and close packet bodies matched in order from the initial snapshot to close. Both clients displayed eight sticks on the cursor with a button preview, then eight sticks and one button in the first two hotbar slots.
+- **Implemented** Added a separate test for the three stock result predictions alongside the earlier omitted and incorrect predictions. Recorded the gestures and the vanilla-to-mc-go save procedure in the real-client testing skill.
+- **Pinned** `TestStockPlayerCraftResultWireParity` checks the nine clicks, exact responses and a final full snapshot. Live queries and both native saves contained the two displayed stacks. The fresh spawns had different positions. The stock client rejoined mc-go on a copy of the vanilla save at (5.5, −60, −0.5) without setup commands. After another save, inventory, selected slot, health, dimension, position, rotation, ground flag and data version matched the vanilla readback. All three saves agreed on the crafted counts (eight sticks, one oak button) and the IDs, criteria and completion flags of 20 advancement entries. The comparison excludes advancement timestamps and unrelated statistics.
+
+Sources were stock 26.2 screen observations, protocol 776 traffic, console queries and native files on Temurin 25.0.5+8. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3 executable SHA-256 `5f4ceb108a9faa149a190ecddead008a1939a9836c24fae9b2a7f36c511bbc5e`.

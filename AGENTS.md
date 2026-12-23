@@ -332,6 +332,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   For player inventory clicks compare menu revisions from the initial
   snapshot through the cursor clear. Check intermediate stack counts,
   the reopened menu and a cold join on a copy of the saved world.
+  When taking a recipe, compare each predicted result against the
+  intermediate previews. Check crafted counts and advancement criteria
+  in both saves as well as the stacks displayed on reconnect.
 
 When replacing legacy command-context swaps with explicit source frames, audit
 every spatial consumer for position, dimension and rotation. Pin direct,
