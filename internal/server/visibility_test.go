@@ -109,9 +109,29 @@ func readRemove(t *testing.T, pr *protocol.Reader, who string) []int32 {
 // moves teleport for Bob, and Bob's leave removes his entity for Alice.
 func TestPlayerVisibilityOverWire(t *testing.T) {
 	s := New("unused")
-	_, pra, pwa := joinPlayPipeConn(t, s, "Alice")
-	cb, prb, pwb := joinPlayPipeConn(t, s, "Bob")
+	ready := func(pr *protocol.Reader, pw *protocol.Writer) {
+		t.Helper()
+		sync, err := waitPacket(t, pr, IDPlaySyncPos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := protocol.NewPacketReader(sync.Data).VarInt()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pw.WritePacket(IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := waitPacket(t, pr, IDPlayChunkBatchDone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ca, pra, pwa := joinPlay(t, s, "Alice")
+	defer ca.Close()
+	ready(pra, pwa)
+	cb, prb, pwb := joinPlay(t, s, "Bob")
 	defer cb.Close()
+	ready(prb, pwb)
 
 	// Bob's join announces to Alice: chat, tab-list row, then entity.
 	if text := readChatPipe(t, pra); !containsStr(text, "Bob") {
@@ -131,7 +151,10 @@ func TestPlayerVisibilityOverWire(t *testing.T) {
 		t.Fatalf("bob entity id = %d", bobID)
 	}
 
-	// Bob's burst carries Alice's earlier spawn after his own row.
+	// Bob starts tracking existing players on his first accepted movement.
+	if err := pwb.WritePacket(IDPlayMoveStatusSB, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
 	aliceID, aliceTy, aliceUUID, _, _, _ := readSpawn(t, prb, "bob sees alice")
 	if aliceTy != EntityTypePlayer || aliceUUID != offlineUUID("Alice") {
 		t.Fatalf("alice spawn = type %d uuid %x", aliceTy, aliceUUID)
@@ -157,7 +180,6 @@ func TestPlayerVisibilityOverWire(t *testing.T) {
 	}
 
 	// Bob leaves; Alice's tracker drops his entity.
-	_ = pwb
 	_ = cb.Close()
 	removed := false
 	for i := 0; i < 60 && !removed; i++ {

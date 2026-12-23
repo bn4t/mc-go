@@ -393,6 +393,8 @@ four moving players, and cold four-client joins with exact terrain readback.
 
 ### Entities
 - [~] Entity manager, spawn/remove/teleport
+      `TestPlayerVisibilityOverWire` checks player identity, movement and
+      removal after the new viewer sends a ground status.
       Initial join avoids duplicate pairing; measured NoGravity base metadata
       covers pairing, changes, resets and late observers. Creeper ignition now
       has selected-hand cost, sound and independent metadata-flag controls.
@@ -33891,3 +33893,9 @@ The protocol 776 inventory now has 151 checked and 105 partial entries. The padd
 - **Pinned** `TestPlayerShiftMetadataWireParity` checks exact entries, ordering and consecutive actor frames on both streams. It verifies each roof, repeated inputs, frozen and running worlds, and three trials per tap length and clock mode. `TestPlayerShiftTracker` checks pairing and preservation of the sprint bit. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Player input and entity metadata remain partial. This comparison covers stationary Shift input and roof changes. Moving, mounted and simultaneous effect transitions need separate measurements.
+
+## Slice — First movement in the two-player visibility test (2026-12-23)
+
+- **Measured** The official 26.2 join probes showed existing players enter the new viewer's tracker on accepted movement. The older pipe fixture stopped after the tab-list row and waited for a spawn without sending movement. It stalled at that read on both `7b33897e` and `47a3eab4`.
+- **Implemented** The fixture acknowledges each actual teleport ID and observes completion of the opening chunk batch. Bob sends one ground status before waiting for Alice. Server behavior is unchanged.
+- **Pinned** `TestPlayerVisibilityOverWire` retains the join chat, tab row, player type, profile UUID, distinct IDs, exact movement destination and removal checks. `TestJoinTrackingWireParity` and `TestReturningViewerTrackingWireParity` supply the official-server timing comparisons. Reference server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
