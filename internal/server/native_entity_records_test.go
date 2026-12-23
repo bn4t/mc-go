@@ -333,3 +333,51 @@ func TestNativeEntityCompositeRegistrationBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeEntityUUIDSurvivesRuntimeIDReuse(t *testing.T) {
+	spawn := func(s *Server, x float64) *Entity {
+		t.Helper()
+		e, ok := s.summonMobRaw(s.dims[dimNether], "piglin", x, 1, 0.5, false, false)
+		if !ok {
+			t.Fatal("piglin spawn failed")
+		}
+		return e
+	}
+	seed := nativeSaveTestServer(t)
+	// Only the second entity survives. Its runtime number will be
+	// assigned to the first fresh spawn after reloading the survivor.
+	removed := spawn(seed, 0.5)
+	survivor := spawn(seed, 1.5)
+	seed.entities.Remove(removed.ID)
+	if err := seed.SaveWorld(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := nativeSaveTestServer(t)
+	reopened.WorldDir = seed.WorldDir
+	if err := reopened.LoadWorld(); err != nil {
+		t.Fatal(err)
+	}
+	restored := reopened.entities.All()
+	if len(restored) != 1 || restored[0].UUID != survivor.UUID || restored[0].ID == survivor.ID {
+		t.Fatal("expected the saved piglin under a new runtime ID")
+	}
+	fresh := spawn(reopened, 2.5)
+	if fresh.ID != survivor.ID || fresh.UUID == survivor.UUID {
+		t.Fatalf("runtime IDs %d/%d, UUIDs %x/%x", survivor.ID, fresh.ID, survivor.UUID, fresh.UUID)
+	}
+	if err := reopened.SaveWorld(); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := world.LoadEntityRegions(world.DimensionDir(seed.WorldDir, dimNether))
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("saved %d entities: %v", len(rows), err)
+	}
+	want := map[[16]byte]bool{survivor.UUID: true, fresh.UUID: true}
+	for _, row := range rows {
+		u, ok := row["UUID"].([]int32)
+		if !ok || len(u) != 4 || !want[uuidFromInts(u)] {
+			t.Fatalf("unexpected persisted UUID %v", u)
+		}
+		delete(want, uuidFromInts(u))
+	}
+}

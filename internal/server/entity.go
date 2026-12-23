@@ -1,15 +1,14 @@
 package server
 
 import (
-	"fmt"
 	"math"
-	"mc-go/internal/world"
 	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
 
 	"mc-go/internal/protocol"
+	"mc-go/internal/world"
 )
 
 // Entity is one spawned world entity. Dim is the dimension registry
@@ -1235,12 +1234,13 @@ func NewManager() *Manager {
 }
 
 // Spawn registers an entity and returns it. A preset UUID (players
-// carry their profile id) is kept; zero UUIDs get a synthetic one.
+// carry their profile id) is kept. New UUIDs must be independent of
+// the process-local counter, which restarts even when entities persist.
 // An empty Dim defaults to the overworld.
 func (m *Manager) Spawn(e *Entity) *Entity {
 	e.ID = m.nextID.Add(1) - 1
 	if e.UUID == ([16]byte{}) {
-		e.UUID = offlineUUID(fmt.Sprintf("entity-%d", e.ID))
+		e.UUID = randomUUID()
 	}
 	if name, _ := EntityTypeName(e.Type); name == "item" && e.ItemHP == 0 {
 		e.ItemHP = 5

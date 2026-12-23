@@ -159,6 +159,10 @@ Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
 The lectern menu exposes a single book slot and uses its take button to
 return the book to the player's inventory.
+New entities receive random version 4 UUIDs. Reusing a runtime entity
+number after restart leaves a restored mob's identity intact. Existing
+duplicate UUIDs in old saves are not automatically repaired.
+
 Dying mobs continue to obstruct block placement until their actual removal.
 The tested dying pig also remains visible to nearby and newly arriving observers
 until its 20-tick retirement; other dying-entity tracking cases remain partial.

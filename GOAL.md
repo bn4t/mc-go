@@ -69,9 +69,9 @@ normal-world stock-client coverage remains open. The stock same-tick
 destination-clear control now preserves the pose on both endpoints when
 the client already tracks the destination. The stock Survival replay on
 `20eaf31d` verified a Nether placement, a cold Nether reconnect and an
-Overworld return. The platform arrived after Player Loaded on the initial
-transfer, causing extra position corrections. Other destination update
-schedules and cross-dimension routes remain open.
+Overworld return. On `1bd8e789` the force-loaded platform arrived before
+Player Loaded and the extra position corrections were gone. Other
+destination update schedules and cross-dimension routes remain open.
 
 ## Runtime verification
 
@@ -282,7 +282,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestRegionExternalRecordWrittenByMcGo`). Entity saves
       retain physical-slot ownership, remove retired/moved supported roots and
       preserve opaque passenger composites with failed-write retry controls;
-      full backend and entity eviction remain incomplete. Modeled native item
+      full backend and entity eviction remain incomplete.
+      `TestSpawnEntityUUIDParity` checks generated and assigned UUIDs on
+      the wire. `TestNativeEntityUUIDSurvivesRuntimeIDReuse` checks distinct
+      Piglin identities across a native restart and second save.
+      Modeled native item
       loading and
       stored enchantments, repair costs, maps, colors, banner layers, stew effects
       pot decorations, fireworks, instrument removal and ominous banners have disk/wire controls; arbitrary components remain
@@ -34133,3 +34137,11 @@ Same 26.2 artifacts, flat seed-1 fixture and private display procedure as the pr
 - **Pinned** `TestDedicatedPeriodicSaveOffParity` reads the dedicated logs through exit alongside its player experience, difficulty and region checks. `TestConfiguredServerData` checks native-only operation, an explicit data file, a compact sidecar and a failed write. The scope is dedicated periodic and terminal saves with persistence configured.
 
 The observations used official 26.2 console output, native files and the Go 1.27.3 CLI, with Temurin 25.0.5+8 and official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Fresh entity UUIDs across native restarts (2026-12-23)
+
+- **Measured** All 88 UUID fields sampled in the official stock-client replay's entity regions were distinct version 4 values. In the corresponding `1bd8e789` mc-go flush the 11 values were version 3. Across two cold replays the four duplicate Piglin warnings matched the offline name UUIDs for the incoming runtime numbers 14, 15, 17 and 22. The last stopped world contained 15 UUID fields with only 14 distinct values. In a separate wire comparison, two fresh Piglins and a pig received version 4 UUIDs on vanilla and version 3 on `3b89333a`. Both endpoints preserved the explicit control UUID.
+- **Implemented** The entity manager uses the same random version 4 generator as boss bars when it needs a new UUID. The session's offline name derivation, preset identities and loaded UUIDs remain unchanged. This prevents deterministic identity reuse when a later process allocates the same runtime number. It does not repair duplicates already written to a world.
+- **Pinned** `TestSpawnEntityUUIDParity` checks version and variant, uniqueness, the explicit control and equality between Add Entity and each entity NBT query. `TestNativeEntityUUIDSurvivesRuntimeIDReuse` saves the second of two Piglins, reopens the world, spawns a new Piglin with the survivor's old numeric ID and checks that both UUIDs persist in the next region save.
+
+Official 26.2 evidence came from the console replay's native files, the client log and an independent packet capture on Temurin 25.0.5+8. Server SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Entity populations and behavior remain partial.

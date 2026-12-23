@@ -84,7 +84,7 @@ func (s *Server) loadNativeBossbars() error {
 		b := &bossBar{
 			id: id, name: row["Name"], color: "white", style: "progress",
 			max: nbtNumberOr(row["Max"], 100), value: nbtNumberOr(row["Value"], 0),
-			visible: nbtTruth(row["Visible"]), uuid: newBossbarUUID(), players: map[[16]byte]bool{},
+			visible: nbtTruth(row["Visible"]), uuid: randomUUID(), players: map[[16]byte]bool{},
 		}
 		if c, ok := row["Color"].(string); ok {
 			if _, known := bossBarColors[c]; known {

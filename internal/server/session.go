@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/md5"
+	"crypto/rand"
 	"fmt"
 	"net"
 	"strings"
@@ -947,6 +948,14 @@ func OfflineUUID(name string) [16]byte { return offlineUUID(name) }
 // MD5("OfflinePlayer:"+name) with version/variant bits set.
 func offlineUUID(name string) [16]byte {
 	return nameUUID("OfflinePlayer:" + name)
+}
+
+func randomUUID() [16]byte {
+	var uuid [16]byte
+	_, _ = rand.Read(uuid[:])
+	uuid[6] = (uuid[6] & 0x0f) | 0x40
+	uuid[8] = (uuid[8] & 0x3f) | 0x80
+	return uuid
 }
 
 func nameUUID(name string) [16]byte {

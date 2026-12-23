@@ -2,7 +2,6 @@ package server
 
 import (
 	"bytes"
-	"crypto/rand"
 	"maps"
 	"sort"
 	"strconv"
@@ -252,21 +251,13 @@ func (s *Server) runBossbarAdd(sender *Session, args []string) reply {
 		max:     100,
 		visible: true,
 		players: map[[16]byte]bool{},
-		uuid:    newBossbarUUID(),
+		uuid:    randomUUID(),
 	}
 	s.bossbars[id] = b
 	s.bossbarOrder = append(s.bossbarOrder, id)
 	s.bossbarMu.Unlock()
 	return opsEchoReply(translatable("commands.bossbar.create.success",
 		s.bossBarComp(b)))
-}
-
-func newBossbarUUID() [16]byte {
-	var uuid [16]byte
-	_, _ = rand.Read(uuid[:])
-	uuid[6] = (uuid[6] & 0x0f) | 0x40
-	uuid[8] = (uuid[8] & 0x3f) | 0x80
-	return uuid
 }
 
 func (s *Server) runBossbarRemove(args []string) reply {
