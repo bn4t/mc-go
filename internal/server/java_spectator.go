@@ -99,7 +99,22 @@ func (s *Server) applySpectatorSelectionOwned(sess *Session, selection javaSpect
 	if !selection.present || sess.mode() != GameModeSpectator {
 		return
 	}
-	s.startSpectatingOwned(sess, s.spectatorTarget(selection.entityID))
+	target := s.spectatorTarget(selection.entityID)
+	if target == nil {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		x, y, z, _, _ := target.posRot()
+		width, height := target.aabbDims()
+		if target.sess != nil {
+			body := chestBoundsOf(target.sess)
+			width, height = 2*body.half, body.height
+		}
+		if !withinPlayerEntityRange(sess, x, y, z, width, height, 3) {
+			return
+		}
+	}
+	s.startSpectatingOwned(sess, target)
 }
 
 func (s *Server) spectatorTarget(id int32) *dataEntity {

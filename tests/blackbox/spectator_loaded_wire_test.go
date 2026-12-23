@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -37,9 +38,21 @@ func TestSpectatorCameraLoadedWireParity(t *testing.T) {
 			camera.VarInt(other.EntityID)
 			// Query the selected player after each action. This proves the target
 			// already exists and bounds the interval for a silent refusal.
-			for tx := int32(1); tx <= 2; tx++ {
-				ready := tx == 2
-				if ready {
+			// A random spawn can put the target out of reach. Hold the
+			// target fixed and confirm every viewer position before selecting.
+			for i, x := range []float64{3.5, 11.5, 3.5} {
+				tx := int32(i + 1)
+				ready := i > 0
+				wantCamera := i == 2
+				sendCommand(t, w, fmt.Sprintf("tp @s %.1f -60 5.5 0 0", x))
+				vx, vy, vz := waitTeleportBlackbox(t, c, r, w, tx+1)
+				if vx != x || vy != -60 || vz != 5.5 {
+					t.Fatalf("viewer at %v/%v/%v, want %v/-60/5.5", vx, vy, vz, x)
+				}
+				if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if i == 1 {
 					if err := w.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
 						t.Fatal(err)
 					}
@@ -58,7 +71,7 @@ func TestSpectatorCameraLoadedWireParity(t *testing.T) {
 					switch p.ID {
 					case server.IDPlaySyncPos:
 						x, y, z, ok := parseSyncPos(p.Data)
-						if !ready || moved || !ok || x != 4.5 || y != -60 || z != 5.5 {
+						if !wantCamera || moved || !ok || x != 4.5 || y != -60 || z != 5.5 {
 							t.Fatalf("loaded=%v unexpected camera position %x", ready, p.Data)
 						}
 						moved = true
@@ -78,8 +91,8 @@ func TestSpectatorCameraLoadedWireParity(t *testing.T) {
 				if e1 != nil || got != tx || e2 != nil || !ok || buf.Len() != 0 || !reflect.DeepEqual(m["Pos"], want) {
 					t.Fatalf("target query %d: transaction=%d position=%#v errors=%v/%v", tx, got, m["Pos"], e1, e2)
 				}
-				if attached != ready {
-					t.Fatalf("loaded=%v attached=%v", ready, attached)
+				if attached != wantCamera {
+					t.Fatalf("viewer x=%v loaded=%v attached=%v", x, ready, attached)
 				}
 			}
 		})

@@ -647,7 +647,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSpectatorContainerClickWireParity` covers read-only inventory
   and chest snapshots, stale revisions and inactive-window silence.
   `TestSpectatorCameraLoadedWireParity` checks the same player target
-  before and after the viewer sends Player Loaded.
+  at confirmed near and far positions around Player Loaded.
   Protocol 776 Player Loaded validates the empty body before opening the gate.
   The trailing-byte control checks the typed Play disconnect and peer closure.
   Client Tick End has the same empty-body and disconnect controls alongside
@@ -33562,3 +33562,11 @@ This comparison covers initial loading and explicit readiness. Post-respawn came
 - **Pinned** `TestLecternMenuShapeParity` checks the placement update and the four ordered take packets, including the resolved book, filtered title and both page variants. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Full inventories, occupied cursors and concurrent readers still need separate wire comparisons.
+
+## Slice — spectator camera target reach (2026-12-23)
+
+- **Measured** A repeat of the initial camera test with a random viewer spawn missed the positive selection on vanilla. With the target at (4.5, -60, 5.5), vanilla ignored a loading viewer one block away and a ready viewer seven blocks away. The ready viewer one block away attached. mc-go attached from seven blocks. JDK 25 inspection of the 26.2 spectator action handler identified three blocks of extra entity interaction range.
+- **Implemented** Share the eye-to-box comparison and effective interaction attribute with vehicle cargo. Preserve the cargo allowance of four blocks. Apply the three-block allowance to protocol 776 spectator selections only.
+- **Pinned** `TestSpectatorCameraLoadedWireParity` now confirms each viewer teleport as well as the selected player's position. `TestSpectatorCameraLifecycleWireParity` covers a mob target and subsequent follow and detach. Wire reference was Java 26.2 on Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Other target eligibility rules, including the world border and pickability, still need comparisons.

@@ -189,8 +189,9 @@ clears its book slot, resets the page and closes before the player
 receives the book in the hotbar. Other menu-specific property updates
 need further comparison.
 Spectator camera selection on protocol 776 also waits for terrain
-readiness. Selecting another player then sends the position correction
-before the camera target.
+readiness and checks the target's distance against entity interaction
+range plus three blocks. Selecting a nearby player sends the position
+correction before the camera target.
 Protocol 776 closes the connection with a typed Play disconnect if the
 Player Loaded or Client Tick End report contains trailing data.
 An ordinary same-dimension death respawn begins a fresh grace period.

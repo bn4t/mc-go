@@ -168,7 +168,7 @@ func (s *Server) openVehicleCargo(sess *Session, e *Entity) bool {
 	return true
 }
 
-func vehicleEntityInteractionRange(sess *Session) float64 {
+func playerEntityInteractionRange(sess *Session) float64 {
 	base := 3.0
 	mods := map[string]attrMod{}
 	if player, ok := sess.server.entities.Get(sess.entityID.Load()); ok {
@@ -200,13 +200,18 @@ func (s *Server) vehicleCargoValid(sess *Session, w *openWindow) bool {
 	if !exists || current != e || e.Dying || e.Dim != sess.dimName() || w.dim != sess.dimension() {
 		return false
 	}
-	bounds := chestBoundsOf(sess)
 	size := entityBBDims(e)
-	width, height := size[0], size[1]
-	dx := bounds.x - min(max(bounds.x, e.X-width/2), e.X+width/2)
-	dy := bounds.eyeY - min(max(bounds.eyeY, e.Y), e.Y+height)
-	dz := bounds.z - min(max(bounds.z, e.Z-width/2), e.Z+width/2)
-	reach := vehicleEntityInteractionRange(sess) + 4
+	return withinPlayerEntityRange(sess, e.X, e.Y, e.Z, size[0], size[1], 4)
+}
+
+// Compare the viewer's eye to the nearest point on the target box.
+// Cargo menus and spectator selections allow different extra distances.
+func withinPlayerEntityRange(sess *Session, x, y, z, width, height, extra float64) bool {
+	bounds := chestBoundsOf(sess)
+	dx := bounds.x - min(max(bounds.x, x-width/2), x+width/2)
+	dy := bounds.eyeY - min(max(bounds.eyeY, y), y+height)
+	dz := bounds.z - min(max(bounds.z, z-width/2), z+width/2)
+	reach := playerEntityInteractionRange(sess) + extra
 	return dx*dx+dy*dy+dz*dz < reach*reach
 }
 
