@@ -646,6 +646,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   the stock nine-click replay verified three takes and a vanilla save import;
   2×2 shift-clicks repeat the same output, preserve the cursor and
   drop partial overflow after previews, with forward ingredient returns;
+  ordinary storage shift-clicks handle partial transfers, shields,
+  armor and stacked pumpkins;
   double chests share synchronized 54-slot views and
   trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
   continuous held use; nonempty cursor drag and double-click
@@ -34243,3 +34245,19 @@ The observations used official 26.2 protocol traffic, the rendered Survival inve
 - **Pinned** `TestPlayerInventoryOrderWireParity` checks the typed inventory list on both servers with occupied slots 0, 7, 8, 9 and 35 plus equipped items. `TestPlayerDatSaveParity` now checks the same list on both source files, indexed commands after both cross-server joins and the official resave. `TestPlayerInventoryNativeOrder` checks rewriting a reversed 36-entry list and the native empty-list type.
 
 Sources were official 26.2 packets, rendered menus, console queries and native player, statistics and advancement files. Client and server SHA-1 values were `2dc72797acbc1b63fc16a11c4ac393605f453754` and `823e2250d24b3ddac457a60c92a6a941943fcd6a` on Temurin 25.0.5+8. The Go 1.27.3 executable for the stock comparison had SHA-256 `b9a44ec24d542651729d6f0c7cdba53f3b099125843fe6954fd493b0cce0010b`.
+
+## Slice — Stock shift-click save readback (2026-12-23)
+
+- **Measured** A copy of the stock `c806ccf6` save started with player Inventory slots 9, 7, 8. The `ab4a3a2a` server sent the saved Overworld position (2.5, −60, −4.5) and an initial menu snapshot with 64 planks in slot 9, nine in slot 43 and eight sticks in slot 44. The unmodified client sent Player Loaded, reported ground contact and rendered exactly those stacks before any setup commands.
+- **Implemented** Replayed the inventory-order check using the earlier world, a fresh client process and a native save after reconnect. Compared the list directly against the official shift-click save without sorting.
+- **Pinned** The live Inventory query and the rewritten file both listed 7, 8, 9. The indexed command returned 7b for the first slot. Health, dimension, position, rotation, ground flag, selection and data version retained their input values. The crafted counts, 23 advancement IDs, criterion sets and completion flags matched vanilla. The corresponding automated checks are `TestPlayerInventoryNativeOrder` and `TestPlayerDatSaveParity`.
+
+Official client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` on Temurin 25.0.5+8, Go 1.27.3 executable SHA-256 `ef5c51b984c91f0ec430877cfd5d7214289023c342910d10adea94148f8aa656`. The reference was the earlier native 26.2 save from server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+## Slice — Player storage and equipment shift-clicks (2026-12-23)
+
+- **Measured** The official server merged 52 planks from main storage into a hotbar stack of 56 and placed the remaining 44 in the first empty hotbar cell. With all storage occupied, two stacks of 50 quartz became 36 and 64, a repeated move was silent and the opposite move reversed the counts. An empty chest slot took a diamond chestplate, the next chestplate moved to storage, and a shield used the offhand. Shift-clicking four carved pumpkins sent one to the head and three to main storage, then removing the head merged them again.
+- **Implemented** Use bounded storage ranges for 776 player menu quick moves. Keep excess stacks at the source. Give matching empty equipment slots priority and apply the existing armor removal restriction. Let the player equipment pass handle ordinary moves while retaining the bundle-specific offhand refresh.
+- **Pinned** `TestPlayerStorageQuickMoveWireParity` and `TestPlayerStorageQuickMoveOverflowParity` cover the transfer packets, revision changes, prediction suppression, stale snapshots, equipment, full destinations and a no-drop control. `TestPlayerQuickMoveEquipment` exercises state rollover, a full destination, Curse of Binding and cursor retention. Custom equippable component overrides and general observer timing remain outside these comparisons.
+
+Evidence came from official 26.2 clicks, inventory corrections and snapshots, plus equipment eligibility and removal checks in InventoryMenu and ArmorSlot with Temurin 25.0.5+8 javap. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Go 1.27.3.

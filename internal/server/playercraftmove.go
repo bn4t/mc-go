@@ -1,17 +1,19 @@
 package server
 
-// Storage accepts crafted output from the end of the hotbar backwards,
-// but returns ingredients starting at the first main inventory slot.
-// Merge compatible stacks throughout the range before using empty slots.
+// Move through an inclusive range of storage slots, merging before
+// filling empty slots. Only crafted results use a descending range.
 // Caller holds invMu.
-func (sess *Session) storePlayerCraftLocked(stack ItemStack, reverse bool, touched *[]int) ItemStack {
+func (sess *Session) movePlayerStackLocked(stack ItemStack, first, last int, touched *[]int) ItemStack {
+	if stack.Empty() {
+		return ItemStack{}
+	}
+	step := 1
+	if first > last {
+		step = -1
+	}
 	limit := maxStackOfID(stack.ID)
 	for _, merge := range []bool{true, false} {
-		for i := slotMainStart; i < slotOffhand; i++ {
-			slot := i
-			if reverse {
-				slot = slotOffhand - 1 - (i - slotMainStart)
-			}
+		for slot := first; slot != last+step; slot += step {
 			dst := &sess.inv[slot]
 			if merge {
 				if !dst.Stackable(stack) || dst.Count >= limit {
@@ -34,32 +36,54 @@ func (sess *Session) storePlayerCraftLocked(stack ItemStack, reverse bool, touch
 	return stack
 }
 
-// A partial move changes the stack count without publishing a preview.
-// Emptying the input publishes one, even for a stale click.
-func (sess *Session) shiftPlayerIngredientLocked(slot int, touched *[]int) []ItemStack {
+// An empty equipment slot takes one item first. A stackable wearable
+// can then move the rest of its stack to the other storage section.
+func (sess *Session) shiftPlayerSlotLocked(slot int, touched *[]int) []ItemStack {
 	source := sess.inv[slot]
 	if source.Empty() {
 		return nil
 	}
-	rest := sess.storePlayerCraftLocked(source, false, touched)
+	rest := source
+	first, last := slotMainStart, slotOffhand-1
+	if slot >= slotMainStart && slot < slotOffhand {
+		name, _ := itemNameOf(source.ID)
+		if equip, ok := dispenseEquipSlot[name]; ok {
+			target := slotArmorStart + int(equipHelmet-equip)
+			if equip == equipOffHand {
+				target = slotOffhand
+			}
+			if sess.inv[target].Empty() {
+				sess.inv[target] = source.withCount(1)
+				*touched = append(*touched, target)
+				rest.Count--
+			}
+		}
+		if slot < slotHotbarStart {
+			first = slotHotbarStart
+		} else {
+			last = slotHotbarStart - 1
+		}
+	}
+	rest = sess.movePlayerStackLocked(rest, first, last, touched)
 	if rest.Count == source.Count {
 		return nil
 	}
 	sess.inv[slot] = rest
 	*touched = append(*touched, slot)
-	if !rest.Empty() {
-		return nil
+	// Only emptying an ingredient cell publishes a preview.
+	if slot < slotArmorStart && rest.Empty() {
+		return []ItemStack{sess.refreshPlayerCraftLocked()}
 	}
-	return []ItemStack{sess.refreshPlayerCraftLocked()}
+	return nil
 }
 
 // A result shift-click repeats while the same output is available. The
 // cursor is independent of the move, even if it already holds an item.
-func (s *Server) quickMovePlayerCraft(sess *Session, slot int, prediction *containerClickPrediction, stale bool) {
+func (s *Server) quickMovePlayerSlot(sess *Session, slot int, prediction *containerClickPrediction, stale bool) {
 	var touched []int
 	sess.invMu.Lock()
 	if slot != slotCraftResult {
-		previews := sess.shiftPlayerIngredientLocked(slot, &touched)
+		previews := sess.shiftPlayerSlotLocked(slot, &touched)
 		sess.invMu.Unlock()
 		s.syncPlayerPickup(sess, touched, prediction, stale, previews...)
 		return
@@ -74,7 +98,7 @@ func (s *Server) quickMovePlayerCraft(sess *Session, slot int, prediction *conta
 		if grid[0].Empty() && grid[1].Empty() && grid[3].Empty() && grid[4].Empty() {
 			break
 		}
-		rest := sess.storePlayerCraftLocked(out, true, &touched)
+		rest := sess.movePlayerStackLocked(out, slotOffhand-1, slotMainStart, &touched)
 		moved := out.Count - rest.Count
 		if moved == 0 {
 			break

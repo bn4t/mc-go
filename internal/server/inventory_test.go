@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"mc-go/internal/protocol"
+	"mc-go/internal/world"
 )
 
 func TestSlotCodecRoundTrip(t *testing.T) {
@@ -99,6 +100,33 @@ func TestClickQuickMove(t *testing.T) {
 	}
 	if got := sess.stackAt(slotMainStart + 1); got != (ItemStack{ID: 1, Count: 64}) {
 		t.Fatalf("merge target = %+v", got)
+	}
+}
+
+func TestPlayerQuickMoveEquipment(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "MoveGear", 8.5, -60, 8.5)
+	p.setMode(GameModeSurvival)
+	pumpkin := ItemStack{ID: world.ItemIDs["carved_pumpkin"], Count: 4, Ench: "binding_curse:1"}
+	p.inv[36] = pumpkin
+	p.carried = ItemStack{ID: world.ItemIDs["quartz"], Count: 5}
+	for i := slotMainStart; i < slotHotbarStart; i++ {
+		p.inv[i] = ItemStack{ID: world.ItemIDs["stone"], Count: 64}
+	}
+	p.invState.Store(32766)
+	move := func(slot int16) { s.routeClickContainer(p, clickPacket(t, p, slot, 0, 1)) }
+	move(36)
+	if p.inv[5] != pumpkin.withCount(1) || p.inv[36] != pumpkin.withCount(3) || p.invState.Load() != 0 {
+		t.Fatal("expected one equipped pumpkin and three left in the hotbar")
+	}
+	move(5)
+	if p.inv[5] != pumpkin.withCount(1) || p.invState.Load() != 0 {
+		t.Fatal("Survival shift-click removed bound armor or advanced the state")
+	}
+	p.setMode(GameModeCreative)
+	move(5)
+	if !p.inv[5].Empty() || p.inv[36] != pumpkin || p.invState.Load() != 2 || p.carried != (ItemStack{ID: world.ItemIDs["quartz"], Count: 5}) {
+		t.Fatal("Creative shift-click did not restore the stack with its components and preserve the cursor")
 	}
 }
 

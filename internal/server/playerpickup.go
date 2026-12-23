@@ -13,7 +13,7 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	storage := slot >= slotMainStart && slot < slotOffhand
 	crafting := grid || slot == slotCraftResult
 	pickup := mode == 0 && (crafting || storage)
-	quick := mode == 1 && crafting
+	quick := mode == 1 && slot >= 0 && slot < slotCount
 	if !pickup && !quick {
 		return false
 	}
@@ -23,13 +23,13 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 	}
 	var touched []int
 	var previews []ItemStack
-	if button > 1 {
-		// Invalid buttons can still carry predictions to correct.
+	if button > 1 || (quick && !gestureSlotMayPickup(sess, nil, int(slot))) {
+		// Rejected gestures can still carry predictions to correct.
 		s.syncPlayerPickup(sess, nil, &prediction, stale)
 		return true
 	}
 	if quick {
-		s.quickMovePlayerCraft(sess, int(slot), &prediction, stale)
+		s.quickMovePlayerSlot(sess, int(slot), &prediction, stale)
 		return true
 	}
 	if slot == slotCraftResult {
@@ -69,7 +69,6 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 // Crafting previews precede corrections, even when the preview stayed
 // empty. A stale revision replaces the corrections with a full snapshot.
 func (s *Server) syncPlayerPickup(sess *Session, touched []int, prediction *containerClickPrediction, stale bool, previews ...ItemStack) {
-	offhand := slices.Contains(touched, slotOffhand)
 	for _, preview := range previews {
 		s.sendPlayerPickupSlot(sess, slotCraftResult, preview)
 	}
@@ -82,9 +81,6 @@ func (s *Server) syncPlayerPickup(sess *Session, touched []int, prediction *cont
 			s.sendPlayerPickupSlot(sess, int16(slot), sess.stackAt(int16(slot)))
 		}
 		s.reconcileContainerCursor(sess, &prediction.cursor)
-	}
-	if offhand {
-		s.broadcastEquipment(sess)
 	}
 }
 

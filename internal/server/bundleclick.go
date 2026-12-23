@@ -2,6 +2,7 @@ package server
 
 import (
 	"math/rand/v2"
+	"slices"
 
 	"mc-go/internal/protocol"
 )
@@ -168,7 +169,11 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	}
 	s.setCarriedLocked(sess, cur)
 	if w == nil && prediction != nil {
+		offhand := slices.Contains(changes.slots, slotOffhand)
 		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, sess.stackAt(slotCraftResult))
+		if offhand {
+			s.broadcastEquipment(sess)
+		}
 	} else {
 		s.gestureSync(sess, w, &changes, prediction)
 	}

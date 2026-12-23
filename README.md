@@ -928,6 +928,12 @@ When only part of one result fits, the rest drops at the player. Only
 the stored items count toward the crafting statistic. Shift-clicking
 an ingredient returns it to storage starting at the first main slot.
 
+Shift-clicks between main storage and the hotbar merge compatible stacks
+first. Items that cannot fit stay in their original slot. Armor and
+shields go to an empty matching equipment slot first. For a stack of
+carved pumpkins, one goes on the head and the rest can move to storage.
+Curse of Binding prevents shift-click removal in Survival.
+
 Place a 64 × 64 PNG at `server-icon.png` in `-server-dir` to add a server-list
 icon. If that file is missing, a native world can supply its own `icon.png`.
 mc-go loads the icon at startup. If the icon and other fields make the
