@@ -1327,11 +1327,11 @@ func (m *Manager) Update(id int32, x, y, z float64, yaw, pitch float32, _ bool) 
 
 // updatePlayerPose is the explicit authoritative player-record commit path.
 // Generic world simulation cannot reposition a presence-only incarnation.
-func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackBody, onGround, settleSupport bool, impulse [3]float64) bool {
-	return m.updatePose(id, x, y, z, yaw, pitch, true, trackBody, onGround, settleSupport, impulse)
+func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32, trackBody, onGround, retainMotion bool, impulse [3]float64) bool {
+	return m.updatePose(id, x, y, z, yaw, pitch, true, trackBody, onGround, retainMotion, impulse)
 }
 
-func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackBody, onGround, settleSupport bool, impulse [3]float64) bool {
+func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackBody, onGround, retainMotion bool, impulse [3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1341,7 +1341,7 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, play
 	e.X, e.Y, e.Z = x, y, z
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
 	if owner := e.javaPlayer; owner != nil {
-		keepMotion := trackBody && (!onGround || e.Grounded || settleSupport)
+		keepMotion := trackBody && (!onGround || e.Grounded || retainMotion)
 		e.updatePlayerTakeoffMotion(&owner.travelMotion, impulse, keepMotion)
 	}
 	if trackBody {

@@ -193,6 +193,14 @@ func (s *Server) trackJavaPlayerMotionOwned(sess *Session, from, move frontend.M
 	}
 	sameHeight := from.Y == move.Y
 	if move.OnGround {
+		// A ground report between takeoff and the first tracker pass
+		// changes contact for that pass, even over air. Positive travel
+		// clears contact on the following physics step.
+		if tracked && sess.supportMotionPending == supportMotionOnTakeoff && s.canContinueAirborneMotion(sess, move.X, move.Y, move.Z) {
+			if motion, ok := s.entities.playerTravelMotion(eid); ok && motion[1] > 0 {
+				return true, false
+			}
+		}
 		if sameHeight && from.OnGround {
 			return true, sess.supportMotionPending == supportMotionNextFrame || !tracked
 		}
@@ -732,14 +740,14 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 	if afterPosition != nil {
 		afterPosition()
 	}
-	// More airborne reports before the tracker runs replace the jump
+	// More reports before the tracker runs replace the jump
 	// position without applying the impulse again or consuming its sync.
 	continuedTakeoff := false
 	if p.java != nil {
 		if p.java.dead || p.java.riding.Load() != 0 {
 			trackBody, takeoff, continueDescent = false, playerTakeoff{}, false
 		}
-		continuedTakeoff = !pose.OnGround && p.java.supportMotionPending == supportMotionOnTakeoff
+		continuedTakeoff = trackBody && !settleSupport && p.java.supportMotionPending == supportMotionOnTakeoff
 		p.java.supportMotionPending = supportMotionNone
 		if continueDescent {
 			p.java.supportMotionPending = supportMotionOnDescent
@@ -748,7 +756,8 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 		}
 	}
 	if eid := p.entityID.Load(); eid != 0 {
-		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, settleSupport || continueDescent, takeoff.impulse)
+		retainMotion := settleSupport || continueDescent || continuedTakeoff
+		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, retainMotion, takeoff.impulse)
 		e, ok := s.entities.GetPtr(eid)
 		if p.java == nil && ok {
 			// A neutral avatar has no client-side chunk window. Reevaluate

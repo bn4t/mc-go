@@ -227,6 +227,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       exhaustion, the jump statistic and repeated takeoff velocities.
       `TestCommandTeleportJumpFollowupParity` checks two airborne moves
       in one player frame and the final position seen by other players.
+      `TestCommandTeleportJumpReturnParity` checks the brief ground flag
+      and continuing jump when the second report returns to the start height.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34069,3 +34071,11 @@ These results cover a single move per command in a loaded dry column. Multiple m
 - **Pinned** `TestCommandTeleportJumpFollowupParity` sends numbered tag queries between and after the two moves and brackets both replies with the same player score. Eleven pairs include nine jumps and two controls during descent. Three single grounded reports complete the sequence. The test checks exact observer packets, owner motion and exhaustion, jump counts and fixed world time. `TestTrackedCommandTeleportJumpFollowup` checks both position commits and the next tracker pass at all three input ages. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These comparisons cover short airborne rises in a dry, loaded column. Landing in the takeoff frame, changing flight state and crossing a fluid surface still need separate evidence.
+
+## Slice — Ground contact reported in the takeoff frame (2026-12-23)
+
+- **Measured** On official 26.2, a grounded return to the original height immediately after a 1/16-block rise set the ground flag and kept the jump velocity of 0.41999998688697815. The next player frame cleared contact and had velocity 0.33319999363422365. This occurred both on stone and over air. On 15dcb0c5 the return over air lost the impulse immediately. On stone the following frame settled at −0.0784000015258789. Preserving the jump only at ingress still sent observers the next airborne velocity one gravity step early on all nine returns.
+- **Implemented** When the accepted ground report arrives while an upward jump is pending, carry the tracked motion through the position commit. The tracker samples the reported ground flag before the first upward travel step clears it. Keep sampling before physics on the following intervals through the next support collision.
+- **Pinned** `TestCommandTeleportJumpReturnParity` checks nine returns in a fourteen-command sequence. It records both owner poses in the same player frame, exhaustion and jump counts, the next velocity and exact observer packets on both tracker phases. Two rises during descent and three grounded single reports serve as controls. `TestTrackedCommandTeleportJumpReturn` checks owner contact, takeoff velocity and the observer transitions at both departure and the next support collision. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The return tests use a loaded dry column and zero rotation. A second takeoff within the same frame, changes in flight state and fluid entry still need comparisons.

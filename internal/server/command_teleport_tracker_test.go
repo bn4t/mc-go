@@ -225,3 +225,59 @@ func checkTrackedCommandTeleportRise(t *testing.T, splitRise bool) {
 		})
 	}
 }
+
+func TestTrackedCommandTeleportJumpReturn(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "JumpReturn", .5, 162, .5)
+	s.simulationAction(func() {
+		s.world.SetBlock(world.Pos{X: 1, Y: 165}, world.Stone)
+		sess.setMode(GameModeSurvival)
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5, Grounded: true})
+		sess.setEntityID(e.ID)
+		s.latchSyncBaseline(e)
+		e.SyncCount = 12
+		pose := sess.position()
+		pose.X, pose.Y, pose.OnGround = 1.5, 166, true
+		if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) {
+			t.Fatal("command rejected")
+		}
+		rise := pose
+		rise.Y, rise.OnGround = 166.0625, false
+		if !s.applyPlayerMoveOwned(sess, rise) || !s.applyPlayerMoveOwned(sess, pose) {
+			t.Fatal("jump or return rejected")
+		}
+		const impulse = 0.41999998688697815
+		if sess.position() != pose || !e.Grounded || e.MotionY != impulse || sess.exhaustion != .05 {
+			t.Fatalf("return pose=%+v ground=%t vy=%g exhaustion=%g", sess.position(), e.Grounded, e.MotionY, sess.exhaustion)
+		}
+		s.playerHeadTrackingTick(sess)
+		if !e.wasOnGround || e.SentMotionY != impulse || sess.trackedBodyPosition != [3]float64{1.5, 166, .5} {
+			t.Fatalf("takeoff packet ground=%t vy=%g base=%v", e.wasOnGround, e.SentMotionY, sess.trackedBodyPosition)
+		}
+		if e.Grounded || sess.position().OnGround || e.MotionY != .33319999363422365 {
+			t.Fatalf("after takeoff ground=%t vy=%g", e.Grounded, e.MotionY)
+		}
+		s.playerHeadTrackingTick(sess)
+		if !e.wasOnGround || e.MotionY != .24813599859094576 {
+			t.Fatalf("between intervals ground=%t vy=%g", e.wasOnGround, e.MotionY)
+		}
+		s.playerHeadTrackingTick(sess)
+		if e.wasOnGround || e.MotionY != .16477328182606651 {
+			t.Fatalf("next pass ground=%t vy=%g", e.wasOnGround, e.MotionY)
+		}
+		// The first downward step meets stone at offset six. The tracker
+		// has already sampled the airborne pose for that interval.
+		for range 4 {
+			s.playerHeadTrackingTick(sess)
+		}
+		if !e.Grounded || !sess.position().OnGround || e.wasOnGround {
+			t.Fatalf("contact ground=%t observer ground=%t vy=%g", e.Grounded, e.wasOnGround, e.MotionY)
+		}
+		s.playerHeadTrackingTick(sess)
+		s.playerHeadTrackingTick(sess)
+		if !e.wasOnGround {
+			t.Fatal("ground contact missing on next tracking pass")
+		}
+	})
+}

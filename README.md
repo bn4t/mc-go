@@ -793,6 +793,9 @@ same velocity can omit the separate velocity packet.
 If a second airborne position arrives in the same frame, observers see
 only the final position with the original jump velocity. The server
 counts one jump and charges exhaustion once.
+If that second move returns to the original height and reports ground
+contact, the update includes that ground flag. The upward velocity
+continues and clears the flag on the next player frame.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal

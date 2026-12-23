@@ -22,6 +22,14 @@ func TestCommandTeleportDelayedEchoParity(t *testing.T) {
 	checkCommandTeleportEcho(t, 1, 2)
 }
 
+type teleportMoveSequence uint8
+
+const (
+	singleTeleportMove teleportMoveSequence = iota
+	splitTeleportRise
+	returnAfterJump
+)
+
 type commandTeleportReport struct {
 	x, y       float64
 	ground     bool
@@ -33,25 +41,32 @@ func (r commandTeleportReport) jump() bool {
 	return r.dy > 0 && !r.ground && (r.age < 2 || r.y == 162)
 }
 
+// A second report can return to the original height and set the ground
+// flag. The intervening jump still determines the motion and statistics.
+func (r commandTeleportReport) finalMove(sequence teleportMoveSequence) ([3]float64, bool) {
+	if sequence == returnAfterJump && r.jump() {
+		return [3]float64{r.x + r.dx, r.y, .5}, true
+	}
+	return [3]float64{r.x + r.dx, r.y + r.dy, .5}, r.ground
+}
+
 // Measured from the command receipt on the player clock. A zero vertical
 // step leaves the initial ground flag alone. The first downward step
 // resolves contact at age two unless a new report overrides that frame.
-func (r commandTeleportReport) expected(frame int32) (pos [3]float64, ground bool, vy float64) {
+func (r commandTeleportReport) expected(frame int32, sequence teleportMoveSequence) (pos [3]float64, ground bool, vy float64) {
 	pos = [3]float64{r.x, r.y, .5}
 	if frame < r.age {
 		return pos, true, teleportFallVelocity[frame]
 	}
-	pos[0] += r.dx
-	pos[1] += r.dy
+	pos, ground = r.finalMove(sequence)
 	if r.jump() {
 		vy = 0.41999998688697815
 		for i := r.age; i < frame; i++ {
 			vy = (vy - .08) * float64(float32(.98))
 		}
-		return pos, false, vy
+		return pos, ground && frame == r.age, vy
 	}
 	supported := pos[1] == 162 && pos[0] < 6
-	ground = r.ground
 	if frame >= 2 && frame > r.age {
 		ground = supported
 	}
@@ -68,7 +83,7 @@ func (r commandTeleportReport) expected(frame int32) (pos [3]float64, ground boo
 func TestCommandTeleportDisplacementParity(t *testing.T) {
 	// Move after the sync, either immediately or on the first gravity step.
 	// The platform ends before x=6. The two downward reports stay in air.
-	checkCommandTeleportReports(t, false, []commandTeleportReport{
+	checkCommandTeleportReports(t, singleTeleportMove, []commandTeleportReport{
 		{2.5, 162, true, 1, 0, .125, 0},
 		{3.5, 162, true, 0, 0, -.125, 0},
 		{4.5, 162, false, 1, 0, .125, 0},
@@ -89,18 +104,22 @@ func TestCommandTeleportDisplacementParity(t *testing.T) {
 // Repeat the same impulse from stone and during the brief ground flag
 // after a teleport into air. At age two, only the stone still supports a jump.
 func TestCommandTeleportRiseParity(t *testing.T) {
-	checkCommandTeleportRises(t, false)
+	checkCommandTeleportRises(t, singleTeleportMove)
 }
 
 // Split each airborne rise into two positions. Both queries must land in
 // the same frame and the observer must see the same trace as a single move.
 func TestCommandTeleportJumpFollowupParity(t *testing.T) {
-	checkCommandTeleportRises(t, true)
+	checkCommandTeleportRises(t, splitTeleportRise)
 }
 
-func checkCommandTeleportRises(t *testing.T, splitRise bool) {
+func TestCommandTeleportJumpReturnParity(t *testing.T) {
+	checkCommandTeleportRises(t, returnAfterJump)
+}
+
+func checkCommandTeleportRises(t *testing.T, sequence teleportMoveSequence) {
 	t.Helper()
-	checkCommandTeleportReports(t, splitRise, []commandTeleportReport{
+	checkCommandTeleportReports(t, sequence, []commandTeleportReport{
 		{2.5, 162, true, 0, 0, 0, 0},
 		{3.5, 162, false, 1, 0, .125, .375},
 		{4.5, 162, false, 0, 0, 0, .375},
@@ -135,12 +154,12 @@ func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
 				commandTeleportReport{3.5, 162, false, 0, age, 0, 0})
 		}
 	}
-	checkCommandTeleportReports(t, false, reports)
+	checkCommandTeleportReports(t, singleTeleportMove, reports)
 }
 
 // Observe the same player clock from both clients. A numbered tag response
 // after the move must precede the next score on the owner's connection.
-func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []commandTeleportReport) {
+func checkCommandTeleportReports(t *testing.T, sequence teleportMoveSequence, reports []commandTeleportReport) {
 	t.Helper()
 	const op = "EchoWitness"
 	hosts := requireBlackboxFiles(t,
@@ -212,7 +231,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 			var previousGround bool
 			phases := make(map[int32][2]bool)
 			for _, report := range reports {
-				x, y, ground, parity, echoAt := report.x, report.y, report.ground, report.phase, report.age
+				x, y, parity, echoAt := report.x, report.y, report.phase, report.age
 				dst := [3]float64{x, y, .5}
 				// Avoid the independent 60-frame refresh for the full observation.
 				target := capture.frame + 1
@@ -239,7 +258,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					t.Fatalf("command target %d receipt %d owner %d", target, receipt, owner.tracked.frame)
 				}
 				delay := (receipt - pair) % 2
-				moved := [3]float64{x + report.dx, y + report.dy, .5}
+				moved, ground := report.finalMove(sequence)
 				t.Logf("teleport %v at %d, move %v ground=%t at age %d, next tracking pass in %d", dst, receipt, moved, ground, echoAt, delay)
 				jump := report.jump()
 				firstPos := [3]float64{x, y + .0625, .5}
@@ -247,7 +266,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					owner.waitFrame(receipt + i)
 					var intermediate int32
 					if i == echoAt {
-						if splitRise && report.dy > 0 && !ground {
+						if sequence != singleTeleportMove && report.dy > 0 && !report.ground {
 							airborneFrameMove(t, actor, firstPos, false)
 							intermediate = owner.sendQuery()
 						}
@@ -260,7 +279,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					final := owner.sendQuery()
 					if intermediate != 0 {
 						first := owner.readQuery("first rise", intermediate)
-						_, _, vy := report.expected(i)
+						_, _, vy := report.expected(i, sequence)
 						if first.frame != receipt+i || first.pos != firstPos || first.ground ||
 							first.motion != [3]float64{0, vy, 0} || first.exhaustion != exhaustion {
 							t.Fatalf("first rise %+v want frame %d at %v airborne vy %g exhaustion %g",
@@ -278,7 +297,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					if rising && sample.exhaustion != exhaustion {
 						t.Errorf("owner frame %d exhaustion %g want %g", sample.frame, sample.exhaustion, exhaustion)
 					}
-					wantPos, wantGround, wantVY := report.expected(offset)
+					wantPos, wantGround, wantVY := report.expected(offset, sequence)
 					if sample.pos != wantPos || sample.ground != wantGround || sample.motion != [3]float64{0, wantVY, 0} {
 						t.Errorf("owner after %d frames: %+v want pos %v ground %t vy %.17g", offset, sample, wantPos, wantGround, wantVY)
 					}
@@ -311,7 +330,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					} else if offset%2 != delay {
 						continue
 					}
-					pos, grounded, vy := report.expected(offset)
+					pos, grounded, vy := report.expected(offset, sequence)
 					if pos == previous && grounded == previousGround {
 						continue
 					}
@@ -341,7 +360,7 @@ func checkCommandTeleportReports(t *testing.T, splitRise bool, reports []command
 					t.Errorf("observer at %v after %d: got %+v want %+v", moved, receipt, got, want)
 				}
 				seen := phases[echoAt]
-				if !ground && ((!rising && moved[1] == 162 && moved[0] < 6) || (rising && y > 162)) {
+				if !report.ground && ((!rising && moved[1] == 162 && moved[0] < 6) || (rising && y > 162)) {
 					seen[delay] = true
 				}
 				phases[echoAt] = seen

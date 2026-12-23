@@ -110,6 +110,12 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 		s.mobSyncFlush(e)
 		if takeoff {
 			sess.supportMotionPending = supportMotionNone
+			if e.Grounded {
+				// A same-frame ground report leaves another contact
+				// transition to publish. As for a rebound, sample travel
+				// before physics until the next support collision.
+				sess.supportMotionPending = supportMotionOnDescent
+			}
 		}
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
