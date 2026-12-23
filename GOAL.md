@@ -608,7 +608,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       The stock-client Nether inventory replay on `20eaf31d` checks a
       settled jump, placement and cold return. `TestForcedNetherArrivalParity`
       checks the first player frame and the platform columns with one and
-      two forced tickets. Cold terrain arrival remains partial.
+      two forced tickets. The stock-client replay on `1bd8e789` received
+      the force-loaded platform before Player Loaded with no correction.
+      Cold terrain arrival remains partial.
       `TestDimensionInventoryParity` checks the complete player window and
       hotbar selection across three transfers and a local teleport control.
       `TestMountedVehicleCrossDimensionCommandParity` pins the rider
@@ -34114,3 +34116,11 @@ Open differences include two corrections before the Nether platform arrived on `
 - **Pinned** `TestForcedNetherArrivalParity` checks a single position sync, one player frame, complete framed batches of 9 and 12 distinct columns and the edited platform states across a return and second crossing. `TestForcedNetherArrivalPacingAndRetarget` and `TestForcedNetherArrivalSkipsColdNeighbors` check a withheld acknowledgment, a two-column rate, a superseding move, partial residency and reset.
 
 Wire measurements used Temurin 25.0.5+8 and the official 26.2 server bundle (SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`). The test compares the first column set, leaving tie order, later batches, cold destinations and general terrain timing open.
+
+## Slice — Stock-client force-loaded Nether transfer replay (2026-12-23)
+
+- **Measured** Repeated the Survival fixture with the official client against the immutable `1bd8e789` build. The destination column arrived 40 ms after Sync Position and 41 ms before Player Loaded. The stock client requested about 1.89 columns per tick at the transfer. The first batch contained the platform alone. Both transfers and the cold join had one position sync apiece, matching the official replay.
+- **Implemented** Extended the temporary loopback observer to record batch counts and requested rates. Compared the two new sessions to the reference sessions with the strict arrival check enabled. The unmodified client rendered the gold floor and both stacks, the placed emerald block, the same block on cold reconnect, and the Overworld after returning.
+- **Pinned** The 12 jump moves through ground contact, placement body and acknowledgment 1 matched the reference. Independent readback of each flush copy and each stopped save matched the corresponding official stopped save for the recorded pose, dimension, health, ground, selected slot, two stacks and Nether block at (8, 159, 10). `TestForcedNetherArrivalParity` covers the higher-rate first batch separately.
+
+Same 26.2 artifacts, flat seed-1 fixture and private display procedure as the prior stock-client inventory replay. Go 1.27.3 executable SHA-256 `73c4e9f26149eed47a8842b1c23628f5f867486de17e45bf1534983e0cec7dfa`. This one replay does not establish general arrival latency. Two duplicate Piglin UUID warnings on cold join and the disabled-data warning on both shutdowns reproduced.
