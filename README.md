@@ -692,7 +692,10 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
   spectator).
 - `-frontend` — protocol frontend; `java` accepts Java Edition 26.1 and 26.2.
 - `-rcon-password`, `-enable-query` — vanilla RCON/GameSpy4 surfaces.
-- `-save-interval` — autosave period.
+- `-save-interval` — autosave period. A native world selected through
+  `server.properties` stores player data in the world directory. Autosave
+  and shutdown write a separate JSON data file only when a compact world
+  or explicit data path is configured.
 - `-level-type normal` — generate the vanilla overworld, nether and end
   from `-seed` (the flat preset is the default without a
   server.properties).

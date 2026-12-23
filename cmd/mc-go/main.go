@@ -142,7 +142,7 @@ func main() {
 				if err := s.AutosaveWorld(); err != nil {
 					log.Printf("autosave: %v", err)
 				}
-				if err := s.SaveServerData(); err != nil {
+				if err := saveConfiguredServerData(s); err != nil {
 					log.Printf("autosave data: %v", err)
 				}
 			}
@@ -153,7 +153,7 @@ func main() {
 		if err := s.SaveWorld(); err != nil {
 			log.Printf("save on shutdown: %v", err)
 		}
-		if err := s.SaveServerData(); err != nil {
+		if err := saveConfiguredServerData(s); err != nil {
 			log.Printf("save on shutdown: %v", err)
 		}
 	})
@@ -193,4 +193,13 @@ func main() {
 		log.Fatal(err)
 	}
 	s.Stop()
+}
+
+// Native world saves already include player data. A separate JSON save
+// applies only to a configured data file or the compact world's sidecar.
+func saveConfiguredServerData(s *server.Server) error {
+	if s.DataPath == "" && s.WorldPath == "" {
+		return nil
+	}
+	return s.SaveServerData()
 }

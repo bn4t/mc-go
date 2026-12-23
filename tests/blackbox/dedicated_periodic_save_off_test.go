@@ -4,7 +4,9 @@ package blackbox
 
 import (
 	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -18,6 +20,7 @@ func TestDedicatedPeriodicSaveOffParity(t *testing.T) {
 			props := dedicatedConsoleProperties(rconPort, false)
 			props["pause-when-empty-seconds"] = "0"
 			files := map[string]string{"ops.json": opsJSONFor("PeriodicGuest")}
+			logPath := filepath.Join(dir, "vanilla.log")
 			var addr string
 			var send func(string)
 			var wait func() int
@@ -26,7 +29,7 @@ func TestDedicatedPeriodicSaveOffParity(t *testing.T) {
 			} else {
 				writeVanillaServerDir(t, dir, port, props, files)
 				process := startDedicatedConsole(t, dir, port, "-save-interval", "500ms")
-				addr, wait = process.addr, process.wait
+				addr, wait, logPath = process.addr, process.wait, process.logPath
 				send = func(line string) {
 					if _, err := io.WriteString(process.input, line+"\n"); err != nil {
 						t.Fatal(err)
@@ -93,6 +96,17 @@ func TestDedicatedPeriodicSaveOffParity(t *testing.T) {
 			send("stop")
 			if code := wait(); code != 0 {
 				t.Fatalf("console stop exited with code %d", code)
+			}
+			// Read after process exit so the periodic and terminal saves
+			// are both covered, even if the last log line follows stop.
+			log, err := os.ReadFile(logPath)
+			if err != nil || !strings.Contains(string(log), "Stopping the server") {
+				t.Fatalf("missing dedicated server log: %v", err)
+			}
+			for _, line := range strings.Split(string(log), "\n") {
+				if strings.Contains(line, "data persistence disabled") || strings.Contains(line, "Failed to save") {
+					t.Errorf("unexpected native save diagnostic: %s", line)
+				}
 			}
 		})
 	}

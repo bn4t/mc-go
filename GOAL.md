@@ -1073,7 +1073,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedTickDurationParity` checks tick, second and day suffixes,
       rounding, game-time deltas and malformed duration feedback over RCON.
       `TestDedicatedPeriodicSaveOffParity` checks periodic metadata and player
-      saves under `/save-off` and chunk readback before and after a manual flush.
+      saves under `/save-off`, chunk readback around a manual flush and the
+      absence of a disabled-persistence warning through native shutdown.
       `TestDedicatedRCONStopSaveParity` checks the RCON stop reply, clean exit,
       and final native save with periodic saving disabled.
       `TestConfiguredHardcoreWorldParity` checks initial difficulty and the
@@ -34124,3 +34125,11 @@ Wire measurements used Temurin 25.0.5+8 and the official 26.2 server bundle (SHA
 - **Pinned** The 12 jump moves through ground contact, placement body and acknowledgment 1 matched the reference. Independent readback of each flush copy and each stopped save matched the corresponding official stopped save for the recorded pose, dimension, health, ground, selected slot, two stacks and Nether block at (8, 159, 10). `TestForcedNetherArrivalParity` covers the higher-rate first batch separately.
 
 Same 26.2 artifacts, flat seed-1 fixture and private display procedure as the prior stock-client inventory replay. Go 1.27.3 executable SHA-256 `73c4e9f26149eed47a8842b1c23628f5f867486de17e45bf1534983e0cec7dfa`. This one replay does not establish general arrival latency. Two duplicate Piglin UUID warnings on cold join and the disabled-data warning on both shutdowns reproduced.
+
+## Slice — Native-only dedicated save diagnostics (2026-12-23)
+
+- **Measured** After the Survival transfer replay the official server logged player and dimension saves through completion. The `1bd8e789` CLI saved the same selected native fields but also logged `server: data persistence disabled` at both stops. A 250 ms periodic probe with a properties-selected native world logged it on six autosaves and stop. The extra request targeted an unconfigured JSON file.
+- **Implemented** The CLI requests the separate server-data save only when an explicit data file or compact world path exists. Native snapshots, configured JSON writes, write errors and the public disabled-save behavior remain intact.
+- **Pinned** `TestDedicatedPeriodicSaveOffParity` reads the dedicated logs through exit alongside its player experience, difficulty and region checks. `TestConfiguredServerData` checks native-only operation, an explicit data file, a compact sidecar and a failed write. The scope is dedicated periodic and terminal saves with persistence configured.
+
+The observations used official 26.2 console output, native files and the Go 1.27.3 CLI, with Temurin 25.0.5+8 and official server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
