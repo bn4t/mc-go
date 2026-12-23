@@ -18,6 +18,14 @@ import (
 // can change one tracker pass after the input flag, or stay constrained by
 // the ceiling even as the flag changes.
 func TestPlayerShiftMetadataWireParity(t *testing.T) {
+	runPlayerShiftWire(t, false)
+}
+
+func TestInteractShiftWireParity(t *testing.T) {
+	runPlayerShiftWire(t, true)
+}
+
+func runPlayerShiftWire(t *testing.T, interactions bool) {
 	const actor, viewer = "ShiftActor", "ShiftObserver"
 	hosts := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"}, map[string]string{"ops.json": opsJSONFor(actor, viewer)}, nil)
 	defer hosts.cleanup()
@@ -30,11 +38,18 @@ func TestPlayerShiftMetadataWireParity(t *testing.T) {
 				frame   int32
 				changes []string
 				at      []int32
+				seats   [][]int32
 			}
 			a := &stream{entityReachProbe: joinBoatViewer(t, ctx, host.addr, actor, .5)}
 			w := &stream{entityReachProbe: joinBoatViewer(t, ctx, host.addr, viewer, 4.5)}
 			movingBorderReply(t, a.command("tick freeze"), "commands.tick.status.frozen")
 			age := a.age()
+			var near, far, cart int32
+			if interactions {
+				near = w.spawnAt("cow", 2.5, -60, `["UseNear"]`)
+				far = w.spawnAt("pig", 11.5, -60, `["UseFar"]`)
+				cart = w.spawnAt("minecart", 3.5, -60, `["UseSeat"],Rotation:[0f,0f]`)
+			}
 			a.command("scoreboard objectives add shifts minecraft.custom:minecraft.play_time")
 			a.command("scoreboard objectives setdisplay sidebar shifts")
 			observe := func(m *stream) func(conformance.Packet) {
@@ -53,6 +68,12 @@ func TestPlayerShiftMetadataWireParity(t *testing.T) {
 								t.Fatalf("%s frame %d after %d", m.client.Username(), value, m.frame)
 							}
 							m.frame = value
+						}
+					case server.LatestVersion().IDs.PlaySetPassengers:
+						if interactions {
+							if seats, ok := teleportPassengerList(t, p, cart); ok {
+								m.seats = append(m.seats, seats)
+							}
 						}
 					case server.IDPlayEntityMetadata:
 						id, err := r.VarInt()
@@ -111,6 +132,37 @@ func TestPlayerShiftMetadataWireParity(t *testing.T) {
 			}
 			settle()
 			reset()
+			if interactions {
+				interact := func(label string, id int32, flag byte, want ...string) {
+					t.Helper()
+					sendShiftInteraction(t, a.client, id, flag)
+					settle()
+					check(label, want...)
+				}
+				for _, tc := range []struct {
+					label string
+					id    int32
+				}{{"near", near}, {"missing", 2147483000}, {"far", far}} {
+					interact(tc.label+" shift", tc.id, 0xff, "000002ff", "061405ff")
+					interact(tc.label+" held", tc.id, 1)
+					interact(tc.label+" release", tc.id, 0, "000000ff", "061400ff")
+				}
+				input(0x20, "shift key", "000002ff", "061405ff")
+				interact("mount", cart, 0, "000000061400ff")
+				for _, m := range []*stream{a, w} {
+					if len(m.seats) != 1 || !slices.Equal(m.seats[0], []int32{a.client.EntityID}) {
+						t.Fatalf("%s mount lists %v", m.client.Username(), m.seats)
+					}
+				}
+				interact("shift while riding", near, 1, "000002ff", "061405ff")
+				for _, m := range []*stream{a, w} {
+					if len(m.seats) != 2 || len(m.seats[1]) != 0 {
+						t.Fatalf("%s dismount lists %v", m.client.Username(), m.seats)
+					}
+				}
+				a.expectAge(age)
+				return
+			}
 			input(0x20, "press", "000002ff", "061405ff")
 			input(0xff, "held")
 			input(0xdf, "release", "000000ff", "061400ff")

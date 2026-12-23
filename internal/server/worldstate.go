@@ -287,8 +287,15 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundInteractPacket", err, r.Remaining()) {
 		return
 	}
-	if sess.ver.Protocol == ProtocolVersion && (hand < 0 || hand > 1) {
-		hand = 0
+	if sess.ver.Protocol == ProtocolVersion {
+		if !sess.interactionsOpen(s.TickCount()) {
+			return
+		}
+		// Even a missing or out-of-reach target updates Shift.
+		sess.setShiftKey(sneaking)
+		if hand < 0 || hand > 1 {
+			hand = 0
+		}
 	}
 	target, ok := s.entities.Get(id)
 	if !ok || !s.withinInteractRange(sess, &target) {

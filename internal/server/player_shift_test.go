@@ -64,3 +64,49 @@ func TestPlayerShiftTracker(t *testing.T) {
 		flush()
 	})
 }
+
+func TestInteractShiftAdmissionAndMount(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	rider := entityViewer(t, s, ProtocolVersion, "ShiftUse")
+	cart := s.entities.Spawn(&Entity{Type: mustEntityType("minecart"), Dim: dimOverworld, X: 2.5, Y: -60, Z: .5})
+	interact := func(id int32, secondary byte) {
+		var b protocol.Buffer
+		b.VarInt(id)
+		b.VarInt(0)
+		b.Byte(0)
+		b.Byte(secondary)
+		s.handleInteract(rider, protocol.Packet{ID: IDPlayInteractSB, Data: b.Bytes()})
+	}
+	s.simulationAction(func() {
+		rider.beginTerrainLoad(s.TickCount())
+		interact(cart.ID, 1)
+		interact(cart.ID, 0)
+		if rider.shiftDirty || rider.riding.Load() != 0 || len(cart.Passengers) != 0 {
+			t.Fatal("early interaction changed Shift or occupied the cart")
+		}
+		rider.loaded.Store(true)
+		interact(2147483000, 0xff)
+		if !rider.sneaking || !rider.shiftDirty || rider.sharedFlags.Load() != 2 {
+			t.Fatal("missing target did not set Shift")
+		}
+		s.poseFlush(rider)
+		s.updatePlayerPose(rider)
+		s.poseFlush(rider)
+		e, ok := s.entities.GetPtr(rider.entityID.Load())
+		if !ok || e.Pose != poseSneaking {
+			t.Fatal("missing crouch after Shift")
+		}
+		s.handlePlayerInput(rider, protocol.Packet{ID: IDPlayPlayerInputSB, Data: []byte{0x20}})
+		if rider.shiftDirty {
+			t.Fatal("same key state dirtied flags twice")
+		}
+		interact(cart.ID, 0)
+		if rider.riding.Load() != cart.ID || rider.sneaking || !rider.shiftDirty || rider.sharedFlags.Load() != 0 {
+			t.Fatal("primary action did not release Shift and mount")
+		}
+		if e.Pose != poseStanding || rider.poseEmit.Load() != poseStanding+1 {
+			t.Fatal("mount did not queue standing pose with Shift release")
+		}
+	})
+}

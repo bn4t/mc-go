@@ -128,6 +128,10 @@ func (s *Server) updatePlayerPose(sess *Session) {
 	} else {
 		actual = 3
 	}
+	s.setPlayerPose(sess, actual)
+}
+
+func (s *Server) setPlayerPose(sess *Session, actual int32) {
 	eid := sess.entityID.Load()
 	e, ok := s.entities.GetPtr(eid)
 	if !ok || e.Pose == actual {

@@ -555,6 +555,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       with an initial player health query and play-time receipts.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
+      `TestInteractShiftWireParity` checks Shift on hits and misses and
+      `TestRespawnInteractShiftWireParity` checks minecart interaction
+      before and after Player Loaded.
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
@@ -33917,3 +33920,11 @@ Player input and entity metadata remain partial. This comparison covers stationa
 - **Pinned** `TestRiderShiftWireParity` checks both streams in frozen and running worlds, including repeated input and release. The vehicle update can precede or follow the player position and pose pair. `TestRiderShiftSeatUpdate` checks retention of a second rider, a superseding seat change and removal before the next pass. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The comparison covers stationary, level exits from three vehicle types. Moving and submerged rides, rider effects and more complex passenger trees remain open.
+
+## Slice — Shift state from entity interactions after terrain load (2026-12-23)
+
+- **Measured** A click on a nearby cow, a distant pig or a missing entity set Shift for a nonzero secondary-action byte. Repeating it was silent. A primary minecart click after keyboard crouch released Shift and restored standing in one metadata packet (`000000061400ff`). Ignoring the release made the second cart in `TestMinecartDismountParity` lose its rider at yaw 90. Before Player Loaded on a fresh replacement body, vanilla ignored both clicks while mc-go sent an early seat position.
+- **Implemented** Admitted protocol 776 interactions now update the same Shift state as keyboard input before checking target presence and reach. A successful mount queues the passenger pose for the same tracker update. The terrain and liveness check follows packet decoding.
+- **Pinned** `TestInteractShiftWireParity` checks the rider and observer metadata, seat lists and a secondary click while riding. `TestRespawnInteractShiftWireParity` checks the known cart before the 60-frame timeout and requires position, seat and combined metadata in order after Player Loaded. `TestInteractShiftAdmissionAndMount` checks the pending flags and pose. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The interaction tests cover a stationary cart and empty main hand. Item-specific interactions, moving mounts and other pose transitions still need separate comparisons.

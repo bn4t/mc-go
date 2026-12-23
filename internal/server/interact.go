@@ -814,31 +814,38 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 		}
 	}
 	sess.jumping = jump
-	if sess.ver.Protocol == ProtocolVersion && !sess.interactionsOpen(s.TickCount()) {
+	if sess.ver.Protocol == ProtocolVersion {
+		if sess.interactionsOpen(s.TickCount()) {
+			sess.setShiftKey(sneak)
+		}
 		return
 	}
-	if sess.ver.Protocol != ProtocolVersion && sneak && sess.riding.Load() != 0 {
-		// Older versions retain the immediate dismount. Protocol 776
-		// samples the final shift state on the player frame.
+	if sneak && sess.riding.Load() != 0 {
+		// Older versions retain the immediate dismount.
 		s.dismount(sess)
 	}
 	if sneak == sess.sneaking {
 		return
 	}
 	sess.sneaking = sneak
-	if sess.ver.Protocol == ProtocolVersion {
-		// Pairing sees the current flags immediately. Existing trackers
-		// receive one dirty entry even if shift changes back this frame.
-		sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
-		sess.shiftDirty = true
-		return
-	}
 	pose := int32(poseStanding)
 	if sneak {
 		pose = poseSneaking
 	}
 	s.broadcastPose(sess, pose)
 	s.broadcastSharedFlags(sess)
+}
+
+// Both player input and entity interactions supply the current Shift key.
+// Pairing sees it immediately. Trackers get one dirty entry even if the
+// key changes back before the player frame samples it for dismounting.
+func (sess *Session) setShiftKey(down bool) {
+	if sess.sneaking == down {
+		return
+	}
+	sess.sneaking = down
+	sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
+	sess.shiftDirty = true
 }
 
 // broadcastPose sends the player's pose metadata to every play-stage

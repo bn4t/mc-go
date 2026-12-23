@@ -157,6 +157,11 @@ func (s *Server) rideVehicle(sess *Session, eid int32, sneaking bool) {
 	}
 	sx, sy, sz := playerSeatPos(veh, sess.entityID.Load(), sess.collisionScale)
 	sess.setPos(sx, sy, sz, yaw, pitch, og)
+	if sess.ver.Protocol == ProtocolVersion {
+		// A successful mount commits the passenger pose in time for the
+		// same metadata update as the interaction's Shift release.
+		s.setPlayerPose(sess, playerDesiredPose(sess))
+	}
 	s.sendStartRidingAnswer(sess, veh, sx, sy, sz)
 	s.broadcastSetPassengers(veh)
 	s.fireStartedRiding(sess)
