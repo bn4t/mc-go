@@ -136,6 +136,19 @@ button can generate drag start, selection of slot 36 and drag end.
 Keep that case for `TestPlayerDragWireParity` and use a brief press
 on a fresh run for the ten-click comparison.
 
+For crafting drops, freeze a fresh Survival world and put four oak logs
+and five quartz in the first two hotbar slots. Press 1 over the top left
+grid slot, Q and then Ctrl+Q over the result, then Q over slot 37.
+Close, reopen and close. Compare the four clicks and inventory revisions
+with `TestStockPlayerThrowWireParity`. Ctrl+Q predicts two logs remaining
+but the server consumes all three and corrects slot 1 at revision 10.
+Check the four separate stacks of four planks and one quartz before
+unfreezing. After saving, compare four retained quartz, 13 crafted planks,
+16 dropped planks, one dropped quartz and five drop actions. Compare the
+advancement IDs, criteria and completion flags. A preview alone should
+never unlock the stick recipe. Use a fresh world for every replay so
+previous unlocks cannot mask a false award.
+
 
 ## Scripted test build modes
 

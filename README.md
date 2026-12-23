@@ -519,6 +519,9 @@ remain nonmatching.
 
 An ordinary reconnect restores advancement progress in one initial reset.
 New awards still display their advancement toasts.
+Inventory advancement checks include equipment, storage, the hotbar
+and offhand. Ingredients in the 2×2 grid and items shown in the result
+preview do not count toward inventory criteria.
 
 Registered startup file functions support `/schedule function` with append or
 replace and `/schedule clear`. Duration delimiters and trailing syntax are

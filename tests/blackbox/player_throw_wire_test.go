@@ -131,3 +131,37 @@ func TestPlayerCraftThrowWireParity(t *testing.T) {
 		noteUseCondition(m.t, m.movingBorderDriver, "if score @s times matches 9")
 	})
 }
+
+// The stock 26.2 client predicts only the first craft of a repeated
+// throw. Its next click uses the revision after the ingredient correction.
+func TestStockPlayerThrowWireParity(t *testing.T) {
+	runEntityReach(t, "StockThrow", func(m *entityReachProbe) {
+		v := newPlayerCraftMover(m)
+		type event = crafterCursorEvent
+		empty := server.ItemStack{}
+		log := func(n int32) server.ItemStack { return craftMoveStack("oak_log", n) }
+		planks := craftMoveStack("oak_planks", 4)
+		quartz := func(n int32) server.ItemStack { return craftMoveStack("quartz", n) }
+		v.put("hotbar.0 with oak_log 4")
+		v.put("hotbar.1 with quartz 5")
+		v.swap(1, 0, empty, []event{{1, log(4)}, {36, empty}}, event{0, planks})
+		noteUseCondition(m.t, m.movingBorderDriver, "if entity @s[advancements={minecraft:recipes/misc/stick=false}]")
+		v.toss(0, 0, []event{{0, empty}, {1, log(3)}},
+			event{0, planks}, event{playerDropEvent, planks}, event{0, planks})
+		v.toss(0, 1, []event{{0, empty}, {1, log(2)}},
+			event{0, planks}, event{playerDropEvent, planks},
+			event{0, planks}, event{playerDropEvent, planks},
+			event{0, empty}, event{playerDropEvent, planks}, event{1, empty})
+		v.toss(37, 0, []event{{37, quartz(4)}}, event{playerDropEvent, quartz(1)})
+		v.stalePlayerPickup(m.t, 9, empty, map[int32]server.ItemStack{37: quartz(4)})
+		noteUseCondition(m.t, m.movingBorderDriver, "if entity @s[advancements={minecraft:recipes/misc/stick=false}]")
+
+		// Force an inventory change with a diamond still in the grid,
+		// then acquire one in a real inventory slot as a positive control.
+		v.put("player.crafting.3 with diamond")
+		v.put("weapon.offhand with oak_planks 4")
+		noteUseCondition(m.t, m.movingBorderDriver, "if entity @s[advancements={minecraft:recipes/misc/stick={has_planks=true},minecraft:story/mine_diamond=false}]")
+		v.put("inventory.0 with diamond")
+		noteUseCondition(m.t, m.movingBorderDriver, "if entity @s[advancements={minecraft:story/mine_diamond=true}]")
+	})
+}

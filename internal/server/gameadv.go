@@ -1379,22 +1379,7 @@ func (s *Server) fireSummonedEntity(sess *Session, entityType string) {
 	}
 }
 
-// fireGameInventoryChanged evaluates every game-tree inventory_changed
-// criterion against the session's current inventory — the same shape
-// the recipe-tree listener in advancements.go uses.
-func (s *Server) fireGameInventoryChanged(sess *Session) {
-	sess.invMu.RLock()
-	inv := append([]ItemStack(nil), sess.inv[:]...)
-	sess.invMu.RUnlock()
-	items := map[string]bool{}
-	for _, it := range inv {
-		if it.Empty() {
-			continue
-		}
-		if n, ok := world.ItemName(it.ID); ok {
-			items[n] = true
-		}
-	}
+func (s *Server) fireGameInventoryChanged(sess *Session, items map[string]bool) {
 	for _, meta := range s.gameAdvTable() {
 		for _, ic := range meta.inv {
 			if ic.impossible || len(ic.sets) == 0 {

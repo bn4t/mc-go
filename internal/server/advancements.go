@@ -206,13 +206,12 @@ func (s *Server) awardRecipeAdvancement(sess *Session, adv *data.RecipeAdv) {
 	sess.grantRecipeCriterion(idx)
 }
 
-// fireInventoryChanged is the inventory listener: vanilla attaches a
-// container.changed() hook that evaluates every inventory_changed
-// criterion against the player's whole inventory each time a slot
-// mutates. addStack and the slot setters call this after writing.
+// Only equipment, storage, hotbar and offhand belong to the player
+// inventory. The 2×2 grid and its preview are separate menu containers.
+// Both kinds of advancement must see the same inventory change.
 func (s *Server) fireInventoryChanged(sess *Session) {
 	sess.invMu.RLock()
-	inv := append([]ItemStack(nil), sess.inv[:]...)
+	inv := append([]ItemStack(nil), sess.inv[slotArmorStart:]...)
 	sess.invMu.RUnlock()
 
 	occupied := 0
@@ -266,7 +265,7 @@ func (s *Server) fireInventoryChanged(sess *Session) {
 			}
 		}
 	}
-	s.fireGameInventoryChanged(sess)
+	s.fireGameInventoryChanged(sess, items)
 }
 
 // Recipe criteria keep the generated definition and criterion order.

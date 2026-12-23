@@ -861,6 +861,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   coercion and server-owned completion/criterion selectors have scoped coverage.
   Cold reconnect restores completed Diamonds progress in the initial reset.
   A fresh award still sends the toast-enabled update.
+  Recipe and game inventory checks exclude the 2×2 inputs and result.
+  Offhand planks and stored diamonds count.
   Complete component schemas, pack ordering,
   ZIP/reload and custom loot overlays remain open. Scoreboard teams are
   implemented and parity-tested)
@@ -34319,3 +34321,12 @@ Sources were official 26.2 wire, entity queries, scoreboard values and branch ch
 - **Pinned** `TestPlayerCollectWireParity` checks both scan directions, the offhand, armor, partial and complete ingredient removal, result exclusion and stale recovery. `TestPlayerCloneWireParity` checks Survival, Creative, three buttons, an occupied cursor and the unchanged recipe. `TestPlayerCollectAndCloneStateWrap` checks clone silence for state-bearing packets and wrap on collection.
 
 Sources were official 26.2 inventory and cursor packets, complete menu snapshots and crafting scoreboard queries with Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Go 1.27.3. Component hashes and other menu types remain separate comparisons.
+
+## Slice — Stock crafting drops and inventory advancements (2026-12-23)
+
+- **Measured** On the official server the Survival client pressed 1 over slot 1, Q and Ctrl+Q over the result and Q over slot 37. Starting with four logs and five quartz, it predicted just one craft for Ctrl+Q. The server consumed the last three logs, corrected slot 1 at revision 10 and left four quartz. On `2a5fe940` mc-go matched the clicks, menu updates, drops and counters but saved 21 advancement entries against vanilla's 10. All 11 extras were has_planks awards from the preview.
+- **Implemented** Use one inventory snapshot for recipe and game inventory_changed checks. Count equipment through offhand, excluding the four crafting inputs and result. This also excludes them from occupied-slot counts.
+- **Pinned** `TestStockPlayerThrowWireParity` checks the four predicted clicks, interleaved previews and drops, remaining inventory and absence of the stick unlock. Offhand planks then unlock sticks. A diamond in the grid stays quiet through an inventory write and a stored diamond earns its advancement. `TestInventoryAdvancementExcludesCraftingMenu` reproduced both false grants before the fix.
+- **Replayed** With the fix, the stock client matched the 21 recorded events through the second close. Inventory, click and close bodies matched byte for byte. Item spawns matched by type and order, with separate live queries for four stacks of four planks and one quartz. Both saves recorded 13 crafted planks, 16 dropped planks, one dropped quartz, five drops and identical criteria and completion for ten advancement entries. A fresh mc-go process and client on a copy restored four quartz in the second hotbar slot, the same counters and advancement progress. The ground items had merged to 16 planks and one quartz. Merge timing remains unverified. A run targeting the log input with Q was excluded from the result-click comparison.
+
+Sources were loopback 26.2 packets, live item queries, rendered inventory and hotbar, native player NBT, stats and advancement JSON. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. The fixed stock replay used Go 1.27.3 on an export of `169cd605` with this slice's Go changes, binary SHA-256 `4c3507a6471482c20e461df4b637eae8af0d12b74088f08acf4e5753b5a5578d`. Other criteria, menu types and gameplay flows remain open.

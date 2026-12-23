@@ -341,6 +341,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   displaced equipment. Record repeated preview packets individually
   and check both Inventory and equipment on a cold join. Separate
   one-click and three-packet drag traces before comparing revisions.
+  For recipe drops, freeze before seeding and record each item spawn
+  between previews. Compare both drop counters and crafted counts.
+  Check the saved advancement criteria even when all stacks match.
 
 When replacing legacy command-context swaps with explicit source frames, audit
 every spatial consumer for position, dimension and rotation. Pin direct,
