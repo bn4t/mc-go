@@ -3,7 +3,6 @@
 package blackbox
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 
@@ -21,15 +20,7 @@ func TestHeldBundleSelectionWireParity(t *testing.T) {
 		dirt := server.ItemStack{ID: world.ItemIDs["dirt"], Count: 3}
 		sand := server.ItemStack{ID: world.ItemIDs["sand"], Count: 2}
 		bundle := func(items ...server.ItemStack) server.ItemStack {
-			it := server.ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
-			if len(items) > 0 {
-				data, err := json.Marshal(items)
-				if err != nil {
-					t.Fatal(err)
-				}
-				it.Bundle = string(data)
-			}
-			return it
+			return expectedBundleStack(t, "bundle", items...)
 		}
 		slots := map[int32]server.ItemStack{}
 		for hand, which := range []string{"weapon.mainhand", "weapon.offhand"} {

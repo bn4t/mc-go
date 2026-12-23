@@ -640,6 +640,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestPlayerBundleSelectionWireParity` and `TestChestBundleSelectionWireParity`
   check entry selection, extraction and reinsertion with slot corrections,
   predicted cursors, stale snapshots and ordered revisions.
+  `TestBundleSelectionTransferWireParity` checks whether chest bundle
+  selection survives pickup, hotbar swaps and quick moves.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33779,3 +33781,11 @@ The framing comparison does not cover every menu that can hold a bundle.
 - **Pinned** `TestPlayerBundleSelectionWireParity` and `TestChestBundleSelectionWireParity` verify all eight selections in each menu, complete stack contents, reply order, state increments and silent controls through numbered entity queries. `TestPlayerBundleClickRevisionWrap` exercises current and stale clicks across the 15-bit boundary. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 These comparisons use a bundle in a slot and plain cursor predictions. Carried bundles, nonempty component hashes, crafting inputs and other menu types remain partial.
+
+## Slice — bundle selection through chest transfers (2026-12-23)
+
+- **Measured** Java 26.2 cleared the selected second entry when the player picked a bundle up from a chest and placed it in another chest slot. A number-key swap to slot 54 and a quick move to slot 62 retained that entry. Go matched all three transfers.
+- **Implemented** Added a transfer comparison with fresh bundles and shared the expected-stack and chest-opening checks across the selection tests. The server runtime is unchanged.
+- **Pinned** `TestBundleSelectionTransferWireParity` checks each stale click against one complete 63-slot snapshot and cursor, including the next extraction and reinsertion. Extracting stone after pickup and dirt after the other transfers distinguishes hidden selection state. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The comparison keeps the chest open. Selection after reopening and simultaneous access by another viewer remain unverified.

@@ -330,6 +330,8 @@ trigger a packet decoding disconnect.
 Extracting an entry from a hotbar or chest bundle and putting it back
 uses the client’s cursor prediction. Stale clicks return the updated
 contents. Component hashes and other menu types have partial coverage.
+Picking up a bundle from a chest clears its selection. Hotbar swaps and
+shift-clicking it into the player inventory retain the selected entry.
 Ordinary melee reaches the same distance as entity interaction and accepts
 a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target

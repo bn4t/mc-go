@@ -23,6 +23,36 @@ func TestChestBundleSelectionWireParity(t *testing.T) {
 	runEntityReach(t, "ChestBundle", func(m *entityReachProbe) { checkBundleSelection(m, true) })
 }
 
+func expectedBundleStack(t *testing.T, name string, items ...server.ItemStack) server.ItemStack {
+	t.Helper()
+	it := server.ItemStack{ID: world.ItemIDs[name], Count: 1}
+	if len(items) != 0 {
+		data, err := json.Marshal(items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		it.Bundle = string(data)
+	}
+	return it
+}
+
+func openBundleChest(m *entityReachProbe, slots map[int32]server.ItemStack) *crafterMenuViewer {
+	t, c := m.t, m.client
+	t.Helper()
+	w := &staleCollectWire{t: t}
+	sendHeldNoteHeadUse(t, m.ctx, c, [3]int32{1, -60, 0}, 1, [3]float32{.5, .875, .5}, 103, w.read)
+	m.query(c.EntityID, w.read)
+	if w.menu != 2 || w.window <= 0 || len(w.fullStates) != 1 || w.cursor != "-" {
+		t.Fatal(w.events)
+	}
+	for i, got := range w.slots {
+		if got != stackKey(slots[int32(i)]) {
+			t.Fatalf("initial chest slot %d=%s", i, got)
+		}
+	}
+	return &crafterMenuViewer{peer: c, window: w.window, state: w.state}
+}
+
 func checkBundleSelection(m *entityReachProbe, chest bool) {
 	t, c := m.t, m.client
 	v := &crafterMenuViewer{peer: c}
@@ -37,11 +67,7 @@ func checkBundleSelection(m *entityReachProbe, chest bool) {
 		{ID: world.ItemIDs["sand"], Count: 2},
 	}
 	bundle := func(items []server.ItemStack) server.ItemStack {
-		data, err := json.Marshal(items)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return server.ItemStack{ID: world.ItemIDs["blue_bundle"], Count: 1, Bundle: string(data)}
+		return expectedBundleStack(t, "blue_bundle", items...)
 	}
 	const stack = `minecraft:blue_bundle[bundle_contents=[{id:"minecraft:stone",count:4},{id:"minecraft:dirt",count:3},{id:"minecraft:sand",count:2}]]`
 	cases := []struct {
@@ -71,18 +97,7 @@ func checkBundleSelection(m *entityReachProbe, chest bool) {
 	}
 	empty := server.ItemStack{}
 	if chest {
-		w := &staleCollectWire{t: t}
-		sendHeldNoteHeadUse(t, m.ctx, c, [3]int32{1, -60, 0}, 1, [3]float32{.5, .875, .5}, 103, w.read)
-		m.query(c.EntityID, w.read)
-		if w.menu != 2 || w.window <= 0 || len(w.fullStates) != 1 || w.cursor != "-" {
-			t.Fatal(w.events)
-		}
-		for i, got := range w.slots {
-			if got != stackKey(slots[int32(i)]) {
-				t.Fatalf("initial chest slot %d=%s", i, got)
-			}
-		}
-		v.window, v.state = w.window, w.state
+		v = openBundleChest(m, slots)
 	} else {
 		v.stalePlayerPickup(t, 9, empty, slots)
 	}
