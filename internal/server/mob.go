@@ -2130,6 +2130,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			X:    x, Y: y, Z: z,
 		}
 		if tag != nil {
+			if tags := tag.vals["Tags"]; tags != nil {
+				applySummonTags(e, snbtToValue(tags))
+			}
 			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
 				mx = snbtNum(mv.items[0])
 				my = snbtNum(mv.items[1])

@@ -459,6 +459,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
+      selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
       centers and direct mob hits on either side of a wall.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
@@ -33718,3 +33720,11 @@ Custom additions and removals of the piercing weapon component still need separa
 - **Pinned** `TestEntityActionDimensionWireParity` checks both Respawn destinations, position corrections, destination chunk batches, player readiness and the original targets' live equipment and health from the other connection. Source was the Java 26.2 wire with Temurin 25, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Retained dragon-part IDs and moving player targets still need their own wire checks.
+
+## Slice — scoreboard tags on summoned arrows and tridents (2026-12-23)
+
+- **Measured** An attack fixture found the projectile by spawn packet but failed its selector check on Go. An isolated Java 26.2 comparison supplied First, Second, First to an arrow, a spectral arrow and a trident. Each returned two distinct scoreboard tags, then only Second after one removal, then no Tags field. The original Go server omitted the tags throughout.
+- **Implemented** Share the crystal summon tag reader with the arrow and trident summon path. Keep a distinct list through the existing scoreboard tag writer before spawning each projectile.
+- **Pinned** `TestArrowSummonTagsWireParity` checks exact spawn positions, selectors and typed entity query results at each stage. The source was the Java 26.2 wire on Temurin 25 with server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Other projectile families and cold restoration of tagged arrows remain outside this comparison.

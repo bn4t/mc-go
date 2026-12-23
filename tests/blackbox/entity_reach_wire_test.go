@@ -52,7 +52,15 @@ func (m *entityReachProbe) targetAt(kind string, x, y float64) (int32, string) {
 	m.next++
 	tag := fmt.Sprintf("reach%d", m.next)
 	selector := "@e[tag=" + tag + ",limit=1]"
-	if err := m.client.Command(fmt.Sprintf(`summon minecraft:%s %.16f %g 0.5 {Tags:["%s"],NoAI:1b,NoGravity:1b,Silent:1b}`, kind, x, y, tag)); err != nil {
+	entity := m.spawnAt(kind, x, y, fmt.Sprintf(`["%s"]`, tag))
+	noteUseCondition(t, m.movingBorderDriver, "if entity "+selector)
+	return entity, selector
+}
+
+func (m *entityReachProbe) spawnAt(kind string, x, y float64, tags string) int32 {
+	t := m.t
+	t.Helper()
+	if err := m.client.Command(fmt.Sprintf(`summon minecraft:%s %.16f %g 0.5 {Tags:%s,NoAI:1b,NoGravity:1b,Silent:1b}`, kind, x, y, tags)); err != nil {
 		t.Fatal(err)
 	}
 	typ, ok := server.EntityTypeID(kind)
@@ -83,8 +91,7 @@ func (m *entityReachProbe) targetAt(kind string, x, y float64) (int32, string) {
 		entity = id
 		return true
 	})
-	noteUseCondition(t, m.movingBorderDriver, "if entity "+selector)
-	return entity, selector
+	return entity
 }
 
 // Command execution may overtake entity actions. Use a numbered

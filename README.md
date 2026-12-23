@@ -409,8 +409,10 @@ and without an additional no-blend refresh; its cause remains unverified.
 Native NoGravity projects to client metadata at pairing and on true/false changes
 across measured living, item and boat paths. Crystal reloads retain dirty updates
 even when a flag changes back within one tick. Summoned crystal tags support
-selectors, deduplication and measured data replacement/removal. Vehicle gravity/travel and generic
-entity movement remain partial.
+selectors, deduplication and measured data replacement/removal. Summoned
+arrows, spectral arrows and tridents retain distinct scoreboard tags for
+selectors, entity queries and removal with `/tag`. Vehicle gravity/travel
+and generic entity movement remain partial.
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator

@@ -8,7 +8,7 @@ import (
 
 func TestCrystalSummonTagsSet(t *testing.T) {
 	e := newEndCrystal(dimOverworld, .5, 165, .5)
-	crystalSummonTags(e, map[string]any{"Tags": nbt.List{Elem: nbt.TagString, Items: []any{"first", "second", "first"}}})
+	applySummonTags(e, nbt.List{Elem: nbt.TagString, Items: []any{"first", "second", "first"}})
 	if got := mobTagList(e); !reflect.DeepEqual(got, []string{"first", "second"}) {
 		t.Fatalf("tags%v", got)
 	}
