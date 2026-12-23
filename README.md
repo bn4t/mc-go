@@ -350,6 +350,7 @@ species defaults. Mace waves use effective mob resistance, measured heavy-fall
 strength and fixed additive lift. Spear pushes use effective mob resistance.
 Held spear use tracks either hand and stops on release, swap or replacement.
 Main-hand spear jabs check charge, reach, walls and player eligibility.
+When a spear is selected, the ordinary targeted Attack packet does no damage.
 Measured kinetic damage uses the raw attack-damage base and sampled target
 displacement. Mounted wooden-spear controls and ordinary NPC boat dismounts are pinned,
 including seat placement, blocked escape and cooldown/invulnerability behavior. Pig, minecart and boat exits

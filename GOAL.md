@@ -435,6 +435,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Direct player melee includes the victim’s active travel velocity,
       including first floor contact after a jump.
       Main-hand spear jabs have player and mob contact checks.
+      `TestSpearTargetedAttackWireParity` checks all seven spears against
+      ordinary targeted Attack packets with sword controls.
       `TestArmorAttrParity` checks one normal hurt-motion packet to a
       dismounted victim and the horizontal push with and without netherite.
       `TestPlayerArmorKnockbackParity` covers effective attribute modifiers
@@ -33697,3 +33699,11 @@ Rotated hanging entities and multipart targets still need dedicated comparisons.
 - **Pinned** `TestEntityAttackRangeWireParity` checks 18 golems, each at full health before the packet. It requires one matching damage event and reduced health for a hit, and unchanged health with no event for a rejection. `TestEntityAttackReachBoundary` checks exact distances and the border. Sources were the Java 26.2 wire and JDK 25 inspection of the default attack range, precision and comparison. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Custom attack range components, scaled player victims and attacks on dragon parts remain outside this comparison.
+
+## Slice — ordinary Attack packets with a spear (2026-12-23)
+
+- **Measured** Java 26.2 ignored all fourteen targeted Attack packets sent while holding the seven default spears in Creative and Survival. Wooden and iron swords each damaged a fresh golem in both modes at the same distance. The old Go server applied damage in all fourteen spear cases.
+- **Implemented** Exclude default main-hand spears from protocol 776 targeted attacks after decoding the complete packet. The Player Action jab and held charge still use their existing paths.
+- **Pinned** `TestSpearTargetedAttackWireParity` checks hand identities, exact spawn positions, damage events and authoritative target health for each item. Sources were the Java 26.2 wire and JDK 25 inspection of the piercing weapon exclusion. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Custom additions and removals of the piercing weapon component still need separate checks.

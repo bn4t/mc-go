@@ -217,6 +217,13 @@ func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		// Default spears use a Player Action jab or a held charge.
+		name, _ := itemNameOf(sess.heldStack().ID)
+		if _, spear := kineticWeaponMetadata[name]; spear {
+			return
+		}
+	}
 	s.attackEntity(sess, targetID)
 }
 
