@@ -688,15 +688,15 @@ func (s *Server) commitPlayerPoseOwned(p *playerRecord, pose frontend.Movement) 
 }
 
 func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend.Movement, trackBody, settleSupport bool, takeoff playerTakeoff, afterPosition func()) {
-	// A stationary ground report in mid-descent changes the live flag
-	// without consuming the downward velocity. The regular tracking
-	// pass samples it before the next collision check.
+	// A stationary report can change the ground flag during descent or
+	// briefly clear it on a solid floor. Preserve the downward velocity
+	// so tracking samples the report before the next collision.
 	continueDescent := false
-	if trackBody && pose.OnGround && p.java != nil && p.java.supportMotionPending == supportMotionOnDescent {
+	if trackBody && p.java != nil && (p.java.supportMotionPending == supportMotionOnDescent || !pose.OnGround && settleSupport) {
 		from := p.position()
 		if from.X == pose.X && from.Y == pose.Y && from.Z == pose.Z {
 			motion, ok := s.entities.playerTravelMotion(p.entityID.Load())
-			continueDescent = ok && motion[1] < 0 && !s.playerHasFootSupportAt(p.java, pose.X, pose.Y, pose.Z)
+			continueDescent = ok && motion[1] < 0
 		}
 	}
 	// A tracked teleport and its same-frame echo share one observer

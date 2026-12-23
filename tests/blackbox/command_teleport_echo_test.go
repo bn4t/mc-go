@@ -14,9 +14,18 @@ import (
 	"mc-go/internal/server"
 )
 
+func TestCommandTeleportEchoParity(t *testing.T) {
+	checkCommandTeleportEcho(t, 0)
+}
+
+func TestCommandTeleportDelayedEchoParity(t *testing.T) {
+	checkCommandTeleportEcho(t, 1, 2)
+}
+
 // Observe the same player clock from both clients. A numbered tag response
 // after the echo must precede the next score on the owner's connection.
-func TestCommandTeleportEchoParity(t *testing.T) {
+func checkCommandTeleportEcho(t *testing.T, echoFrames ...int32) {
+	t.Helper()
 	const op = "EchoWitness"
 	hosts := requireBlackboxFiles(t,
 		map[string]string{"view-distance": "2", "simulation-distance": "2", "gamemode": "survival", "command-spam-threshold-seconds": "0"},
@@ -72,8 +81,9 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 				t.Fatalf("missing initial pairing: %+v", capture.body)
 			}
 			pair := capture.body[1].previous
-			var phases [2]bool
-			step := func(x, y float64, ground bool, parity, first int32) {
+			var previous [3]float64
+			var phases [3][2]bool
+			step := func(x, y float64, ground bool, parity, echoAt int32) {
 				t.Helper()
 				dst := [3]float64{x, y, .5}
 				// Avoid the independent 60-frame refresh for the full observation.
@@ -100,10 +110,21 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 				if receipt != owner.tracked.frame || receipt > target+4 {
 					t.Fatalf("command target %d receipt %d owner %d", target, receipt, owner.tracked.frame)
 				}
-				airborneFrameMove(t, actor, dst, ground)
 				delay := (receipt - pair) % 2
-				t.Logf("echo %v ground=%t command at %d, next tracking pass in %d", dst, ground, receipt, delay)
+				t.Logf("echo %v ground=%t at age %d, command at %d, next tracking pass in %d", dst, ground, echoAt, receipt, delay)
 				supported := y == 162
+				// A zero vertical step leaves the initial ground flag alone.
+				// The first downward step resolves contact at age two. A later
+				// report can override that result until the next downward step.
+				groundAt := func(frame int32) bool {
+					if frame < echoAt {
+						return true
+					}
+					if frame == echoAt || frame < 2 {
+						return ground
+					}
+					return supported
+				}
 				velocity := func(frame int32) float64 {
 					if supported && frame > 0 {
 						return teleportFallVelocity[1]
@@ -112,6 +133,9 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 				}
 				for i := int32(0); i <= 3; i++ {
 					owner.waitFrame(receipt + i)
+					if i == echoAt {
+						airborneFrameMove(t, actor, dst, ground)
+					}
 					sample := owner.query("teleport echo")
 					// Pin the ingress and both sides of the contact transition.
 					// The final query can cross one more score boundary. Check
@@ -120,10 +144,7 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 					if offset != i && !(i == 3 && offset == 4) {
 						t.Fatalf("query for frame %d arrived at %d", receipt+i, sample.frame)
 					}
-					wantGround := ground
-					if offset >= 2 {
-						wantGround = supported
-					}
+					wantGround := groundAt(offset)
 					if sample.pos != dst || sample.ground != wantGround || sample.motion != [3]float64{0, velocity(offset), 0} {
 						t.Errorf("owner after %d frames: %+v want pos %v ground %t vy %.17g", offset, sample, dst, wantGround, velocity(offset))
 					}
@@ -144,38 +165,48 @@ func TestCommandTeleportEchoParity(t *testing.T) {
 					b.Bool(grounded)
 					want = append(want, stationaryPlayerBodyFrame{ids.PlayEntityTeleportCB, receipt + offset, b.Bytes()})
 				}
-				if first == ids.PlayMoveEntityPos {
-					// The two relative cases both move east by one block.
+				// The only short moves without a ground transition in this
+				// fixture are one block east on the same level.
+				sentGround := groundAt(delay)
+				if previous == [3]float64{x - 1, y, .5} && sentGround == supported {
 					var b protocol.Buffer
 					b.VarInt(id)
 					b.Short(4096)
 					b.Short(0)
 					b.Short(0)
-					b.Bool(ground)
-					want = append(want, stationaryPlayerBodyFrame{first, receipt + delay, b.Bytes()})
+					b.Bool(sentGround)
+					want = append(want, stationaryPlayerBodyFrame{ids.PlayMoveEntityPos, receipt + delay, b.Bytes()})
 				} else {
-					absolute(delay, ground)
+					absolute(delay, sentGround)
 				}
-				if ground != supported {
-					absolute(delay+2, supported)
+				for offset := delay + 2; offset < 5; offset += 2 {
+					if next := groundAt(offset); next != sentGround {
+						absolute(offset, next)
+						sentGround = next
+					}
 				}
+				previous = dst
 				if got := capture.body[start:]; !reflect.DeepEqual(got, want) {
 					t.Errorf("observer at %v after %d: got %+v want %+v", dst, receipt, got, want)
 				}
 				if !ground && supported {
-					phases[delay] = true
+					phases[echoAt][delay] = true
 				}
 			}
-			step(2.5, 162, true, 0, ids.PlayEntityTeleportCB)
-			step(3.5, 162, false, 1, ids.PlayEntityTeleportCB)
-			step(4.5, 162, true, 0, ids.PlayMoveEntityPos)
-			step(4.5, 172, false, 1, ids.PlayEntityTeleportCB)
-			step(5.5, 172, false, 0, ids.PlayMoveEntityPos)
-			step(3.5, 166, true, 1, ids.PlayEntityTeleportCB)
-			step(2.5, 162, true, 0, ids.PlayEntityTeleportCB)
-			step(3.5, 162, false, 0, ids.PlayEntityTeleportCB)
-			if !phases[0] || !phases[1] {
-				t.Fatalf("missing one stone echo phase: %v", phases)
+			for _, echoAt := range echoFrames {
+				step(2.5, 162, true, 0, echoAt)
+				step(3.5, 162, false, 1, echoAt)
+				step(4.5, 162, echoAt == 0, 0, echoAt)
+				step(4.5, 172, false, 1, echoAt)
+				step(5.5, 172, false, 0, echoAt)
+				step(3.5, 166, true, 1, echoAt)
+				if echoAt == 0 {
+					step(2.5, 162, true, 0, echoAt)
+					step(3.5, 162, false, 0, echoAt)
+				}
+				if phases[echoAt] != [2]bool{true, true} {
+					t.Fatalf("missing stone echo phase at age %d: %v", echoAt, phases[echoAt])
+				}
 			}
 			if end := observer.gameTime(); end != age {
 				t.Fatalf("world time advanced from %d to %d", age, end)

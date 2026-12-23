@@ -219,6 +219,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       unchanged command destination.
       `TestCommandTeleportEchoParity` checks same-frame position reports on
       stone and in open air against owner motion and observer packets.
+      `TestCommandTeleportDelayedEchoParity` checks reports one and two
+      frames later, including a temporary ground change between updates.
       `TestSupportedPlayerJumpVelocityParity` checks effective jump strength,
       owner Motion, observer velocity order and one exhaustion charge on
       supported takeoffs.
@@ -34029,3 +34031,11 @@ These measurements use an existing observer and a stationary owner. They do not 
 - **Pinned** `TestCommandTeleportEchoParity` checks eight teleports, consecutive play_time scores on both clients, the absolute owner sync, four numbered owner queries per teleport, exact observer body packets and unchanged world time. Both tracking phases are exercised on stone. The first three queries must land at ages zero through two. A fourth query arrived at age four on vanilla with vertical motion −0.30431682745754424. Its expected velocity uses the observed score at age three or four. `TestTrackedCommandTeleportEcho` checks that the pending echo preserves the previous observer base and the absolute timer until the next interval. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The owner reports identical coordinates with zero rotation in a loaded column. Displacements before the first tracking pass, delayed reports and other travel modes remain separate cases.
+
+## Slice — Ground reports after the first teleport gravity step (2026-12-23)
+
+- **Measured** Official 26.2 kept vertical motion at −0.0784000015258789 when a Survival player on stone reported the same position as airborne one or two frames after an absolute teleport. The player regained ground contact on the next frame. A tracking pass due at the report sent the airborne position and a grounded position two frames apart. Between passes the observer saw neither transition. On 25861936 a report after the first gravity step could send both positions at the same score. In open air it could send an airborne position one frame early.
+- **Implemented** A stationary report during descent or an airborne report on support preserves the tracked downward velocity. The normal tracking pass samples the live ground flag before the next collision. Position changes and independent impulses retain their existing checks.
+- **Pinned** `TestCommandTeleportDelayedEchoParity` checks twelve teleports at two report ages. The two clients count the same play_time scores, with the owner querying position, ground and motion and the observer checking exact packets through five frames. `TestCommandTeleportEchoParity` runs the original eight immediate reports through the shared fixture. `TestTrackedCommandTeleportDelayedEcho` checks the local observer base and the contact interval at both report ages. The reference was official 26.2 on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+These checks use fixed coordinates and zero rotation in a loaded column. Movement away from the destination, special surfaces and changing dimensions need separate comparisons.

@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"testing"
+
+	"mc-go/internal/world"
+)
 
 func TestTrackedCommandTeleport(t *testing.T) {
 	s := simulationTestServer(t)
@@ -76,4 +80,49 @@ func TestTrackedCommandTeleportEcho(t *testing.T) {
 			t.Fatal("next interval missed the airborne position or interrupted descent")
 		}
 	})
+}
+
+func TestTrackedCommandTeleportDelayedEcho(t *testing.T) {
+	for _, age := range []int64{1, 2} {
+		s := simulationTestServer(t)
+		t.Cleanup(s.Stop)
+		sess := placeSession(t, s, "LateEcho", .5, 162, .5)
+		s.simulationAction(func() {
+			s.world.SetBlock(world.Pos{X: 1, Y: 161}, world.Stone)
+			sess.setMode(GameModeSurvival)
+			e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: sess, X: .5, Y: 162, Z: .5, Grounded: true})
+			sess.setEntityID(e.ID)
+			s.latchSyncBaseline(e)
+			// Put the report on a due interval, before or after first contact.
+			e.SyncCount = 16 - age
+			pose := sess.position()
+			pose.X = 1.5
+			if !s.teleportPlayerRecordWithSyncOwned(&sess.playerRecord, pose, pose, 0, true) {
+				t.Fatal("command rejected")
+			}
+			for range age {
+				s.playerHeadTrackingTick(sess)
+			}
+			const vy = -.0784000015258789
+			if !e.Grounded || !e.wasOnGround || e.MotionY != vy {
+				t.Fatalf("age %d before report: ground=%t sent=%t vy=%v", age, e.Grounded, e.wasOnGround, e.MotionY)
+			}
+			pose.OnGround = false
+			if !s.applyPlayerMoveOwned(sess, pose) || sess.position() != pose || e.Grounded || !e.wasOnGround || e.MotionY != vy {
+				t.Fatalf("age %d report preempted tracking or lost descent", age)
+			}
+			s.playerHeadTrackingTick(sess)
+			if !e.Grounded || !sess.position().OnGround || e.wasOnGround || e.MotionY != vy || e.teleportDelay != 0 {
+				t.Fatalf("age %d contact did not follow the airborne update", age)
+			}
+			s.playerHeadTrackingTick(sess)
+			if e.wasOnGround {
+				t.Fatalf("age %d reported contact before the next interval", age)
+			}
+			s.playerHeadTrackingTick(sess)
+			if !e.wasOnGround || e.teleportDelay != 0 || e.MotionY != vy {
+				t.Fatalf("age %d missing grounded update", age)
+			}
+		})
+	}
 }

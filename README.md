@@ -779,6 +779,9 @@ can update the observer without sending new coordinates.
 If the client immediately reports the destination again, the next tracking
 update uses the reported ground flag. An airborne report on stone lasts
 until the second player frame, when the downward movement meets the floor.
+For airborne reports one or two frames after teleport, an observer sees
+the brief loss of ground contact only if a tracking update falls between
+the report and the next collision.
 
 A command-set personal spawn in ordinary terrain checks the feet and head
 cells on death. Interacting with a usable Overworld bed sets a personal
