@@ -62,7 +62,7 @@ func chestMenuInRange(sess *Session, pos world.Pos) bool {
 	return withinPlayerBlockInteractionRange(sess, pos, 4)
 }
 
-// Block use and block picking allow one extra block of reach.
+// Block use, picking and mining allow one extra block of reach.
 func (sess *Session) withinBlockActionRange(pos world.Pos) bool {
 	if sess.ver.Protocol == ProtocolVersion {
 		return withinPlayerBlockInteractionRange(sess, pos, 1)

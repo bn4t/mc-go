@@ -288,7 +288,7 @@ func (s *Server) handleDigSurvival(sess *Session, pos world.Pos, status int32) {
 		if info.hardness < 0 || blk == world.Air {
 			return
 		}
-		if !withinReach(sess, pos, reachSurvival) {
+		if sess.ver.Protocol != ProtocolVersion && !withinReach(sess, pos, reachSurvival) {
 			return
 		}
 		bname, _ := world.StateOwner(blk)

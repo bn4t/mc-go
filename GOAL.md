@@ -621,6 +621,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestBlockHitWireParity` checks all three hit coordinates and exact
   Creative and Survival reach limits. `TestExtendedBlockUseWireParity`
   covers opening a chest and placing on the far face with extended reach.
+  `TestDigInteractionRangeWireParity` checks Creative and Survival mining
+  starts at fixed distances with reduced, default and extended reach.
   `TestWorldBorderBlockActionParity` checks tuning and Creative mining
   at stationary, growing and shrinking borders, including denied-action
   corrections, successful note update order and Creative finish acknowledgments.
@@ -33621,3 +33623,11 @@ The comparison covers the initial join. It does not measure malformed block use 
 - **Pinned** `TestBlockHitWireParity` compares 24 uses, the requested sequences, block updates and post-action note values. `TestExtendedBlockUseWireParity` checks default and extended use, the placed block, menu type, 63 slots and the retained hotbar stack. `TestBlockHitOffsetBounds` checks combined offsets and non-finite values. The Java 26.2 wire and JDK 25 inspection of the per-axis tolerance (1.0000001) supplied the measurements. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 Custom reach for mining, changes of pose during use and closing an already open menu after a range change need separate comparisons.
+
+## Slice — mining reach in Creative and Survival (2026-12-23)
+
+- **Measured** Java 26.2 acknowledged all 16 starts on a torch. It sent one air update for an accepted start and no block update outside reach. At a 5.5-block gap the minimum tested bases that allowed a break were 4.0001 in Creative and 4.5001 in Survival. The respective exact limits of 4 and 4.5 were refused. At an 8.5-block gap base 8 worked in both modes. The unchanged Go server broke four out-of-range torches and missed two valid Survival breaks.
+- **Implemented** Use the effective block interaction range before dispatching protocol 776 mining actions. Retain the existing prediction acknowledgment for an out-of-range action. Keep the old fixed Survival check for legacy sessions.
+- **Pinned** `TestDigInteractionRangeWireParity` checks the actor position, empty hands, initial torch, exact sequences, updates and final state with the world frozen. The direct dig tests place the player beside the target so a distant refusal cannot mask the action. `TestSurvivalDigBeyondReachIgnored` sends a complete start and checks the acknowledgment, update silence and inactive dig. The sources were the Java 26.2 wire and JDK 25 inspection of reach relative to action dispatch. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Changes of reach between a timed start and a later cancel or finish still need wire evidence.

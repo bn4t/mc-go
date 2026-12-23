@@ -174,7 +174,15 @@ func TestSurvivalDigBeyondReachIgnored(t *testing.T) {
 	pos := world.Pos{X: 12, Y: 0, Z: 12}
 	s.world.SetBlock(pos, world.Dirt)
 
-	s.handleDigSurvival(sess, pos, digStart)
+	var start protocol.Buffer
+	start.VarInt(digStart)
+	start.Position(12, 0, 12)
+	start.Byte(1)
+	start.VarInt(42)
+	s.handleDig(sess, protocol.Packet{ID: IDPlayPlayerActionSB, Data: start.Bytes()})
+	if updates, acks := drainAcks(t, sess); len(updates) != 0 || len(acks) != 1 || acks[0] != 42 {
+		t.Fatalf("distant dig updates=%d acks=%v", len(updates), acks)
+	}
 	if sess.digActive {
 		t.Fatal("started a dig twelve blocks away")
 	}

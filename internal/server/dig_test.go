@@ -93,6 +93,19 @@ func readAck(t *testing.T, s *Server, name string, pr *protocol.Reader) int32 {
 	return seq
 }
 
+// These packet fixtures use fixed blocks above the flat world. Position
+// the digger beside the target so a distance refusal cannot mask the action.
+func positionTestDigger(t *testing.T, s *Server, pos world.Pos) {
+	t.Helper()
+	sess := s.findSessionByName("Digger")
+	if sess == nil {
+		t.Fatal("missing digger")
+	}
+	s.simulationAction(func() {
+		sess.setPos(float64(pos.X)+0.5, float64(pos.Y)+1, float64(pos.Z)+0.5, 0, 90, true)
+	})
+}
+
 func TestDigBreaksBlockToAir(t *testing.T) {
 	s := New("unused")
 	ch, unsub := s.Bus().Subscribe(event.TopicBlockChange, 8)
@@ -103,6 +116,7 @@ func TestDigBreaksBlockToAir(t *testing.T) {
 	drainToQuiet(t, pr)
 
 	pos := world.Pos{X: 2, Y: 70, Z: 2}
+	positionTestDigger(t, s, pos)
 	s.world.SetBlock(pos, world.Stone) // direct: no broadcast
 	sendDig(t, pw, digStart, 2, 70, 2, 7)
 
@@ -142,6 +156,7 @@ func TestDigCreativeFinishIsAckOnly(t *testing.T) {
 	drainToQuiet(t, pr)
 
 	pos := world.Pos{X: 4, Y: 70, Z: -1}
+	positionTestDigger(t, s, pos)
 	s.world.SetBlock(pos, world.Dirt)
 	sendDig(t, pw, digFinish, 4, 70, -1, 11)
 	if seq := readAck(t, s, "Digger", pr); seq != 11 {
@@ -160,6 +175,7 @@ func TestDigCancelChangesNothing(t *testing.T) {
 	drainToQuiet(t, pr)
 
 	pos := world.Pos{X: 2, Y: 70, Z: 2}
+	positionTestDigger(t, s, pos)
 	s.world.SetBlock(pos, world.Stone)
 	sendDig(t, pw, digCancel, 2, 70, 2, 8)
 	if seq := readAck(t, s, "Digger", pr); seq != 8 {
@@ -180,6 +196,7 @@ func TestDigAirIsAckOnly(t *testing.T) {
 	drainToQuiet(t, pr)
 
 	// (5,120,5) is air in the flat world and untouched.
+	positionTestDigger(t, s, world.Pos{X: 5, Y: 120, Z: 5})
 	sendDig(t, pw, digStart, 5, 120, 5, 9)
 	if seq := readAck(t, s, "Digger", pr); seq != 9 {
 		t.Fatalf("ack = %d, want 9", seq)
@@ -220,6 +237,7 @@ func TestDigBroadcastReachesWatcher(t *testing.T) {
 	expectPlayerSpawnAnnouncement(t, pra, "Digger")
 
 	pos := world.Pos{X: 6, Y: 70, Z: 6}
+	positionTestDigger(t, s, pos)
 	s.world.SetBlock(pos, world.Grass)
 	// Drain the direct-set silence: no packets expected. Dig for real.
 	sendDig(t, pwb, digStart, 6, 70, 6, 21)

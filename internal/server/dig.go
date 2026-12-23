@@ -568,16 +568,18 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 		return // inventory statuses: ack only
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
+	native := sess.ver.Protocol == ProtocolVersion
+	if native && !sess.withinBlockActionRange(pos) {
+		// A distant action retires the prediction without a correction.
+		return
+	}
 	if status == digStart {
-		inReach := withinReach(sess, pos, reachSurvival+1.0)
-		if inReach && s.underSpawnProtection(d, pos, sess) {
+		if (native || withinReach(sess, pos, reachSurvival+1)) && s.underSpawnProtection(d, pos, sess) {
 			s.sendSpawnProtectionMessage(sess, pos)
 			return
 		}
-		if sess.ver.Protocol == ProtocolVersion && !withinWorldBorder(s, d, pos) {
-			if inReach {
-				s.sendBlockResync(sess, pos)
-			}
+		if native && !withinWorldBorder(s, d, pos) {
+			s.sendBlockResync(sess, pos)
 			return
 		}
 	}
@@ -585,7 +587,7 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 	case GameModeCreative:
 		// Protocol 776 Creative breaks on start. A later finish must
 		// leave a replacement at the same position intact.
-		if status == digCancel || (sess.ver.Protocol == ProtocolVersion && status == digFinish) {
+		if status == digCancel || (native && status == digFinish) {
 			return
 		}
 		broken := d.w.GetBlock(pos)

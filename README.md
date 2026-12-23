@@ -712,14 +712,15 @@ ticks. `/tick freeze` holds it until the game advances. Border commands accept
 durations such as `15s` or `8t`. With `/execute in`, the command uses the
 selected dimension and resolves relative centers from the transformed origin.
 
-On protocol 776, block use measures from the player's eyes to the nearest
-point of the clicked block. The distance must be less than the effective
-block interaction range plus one block. Extended reach works for chest
-opening and placement on the far face. The server acknowledges an
-out-of-range use or invalid hit coordinate without changing the block.
+On protocol 776, block use and mining measure from the player's eyes to
+the nearest point of the selected block. The distance must be less than
+the effective block interaction range plus one block. Extended reach works
+for chest opening and placement on the far face. If the block is too far
+away or the hit coordinates are invalid, the server acknowledges the
+action without changing the block.
 
-For protocol 776, using a block or starting to mine it checks the target
-block against the dimension's border. When a nearby block lies outside,
+Block use and mining starts also check the dimension's border.
+When a nearby block lies outside,
 the server resends its state before acknowledging the action. A use also
 resends the adjacent block on the clicked face. Creative breaks blocks
 on start. A finish packet leaves a replacement block intact.
