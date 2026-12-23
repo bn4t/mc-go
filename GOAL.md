@@ -633,6 +633,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   covers opening a chest and placing on the far face with extended reach.
   `TestPickAndInteractEntityRangeWireParity` checks entity picks and
   offhand armor stand interactions at reach and world border limits.
+  `TestHeldBundleSelectionWireParity` checks main-hand and offhand
+  selection during continuous use and each inventory revision.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33748,3 +33750,11 @@ Custom redirectable projectile tags and component overrides remain unverified.
 - **Pinned** `TestProjectileDeflectParity` requires the observed counts and each power value alongside the trajectory, ownership, sound and breeze reversal checks. The source was the Java 26.2 wire on Temurin 25 with server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 This covers a resident path. Sample ticks can differ between runs. Initial delivery order and tracking while chunks are still pending remain open.
+
+## Slice — selection during held bundle use (2026-12-23)
+
+- **Measured** On Java 26.2, selecting the second entry before use and selecting again after the first ejection dropped dirt, sand and then stone. Main-hand inventory revisions advanced from 3 through 6 and the offhand also advanced once per ejection. Go sent the first update at the original revision and interrupted use on the second selection.
+- **Implemented** For native clients ignore the transient selection when comparing a held bundle with the one that started use. Apply the live selection at ejection and advance the 15-bit inventory revision for each changed stack.
+- **Pinned** `TestHeldBundleSelectionWireParity` checks the use acknowledgment, contents of both hands, three ordered slot updates and the final inventory after release. `TestBundleUseSelectionRevision` checks wraparound and a component replacement control. Source was the Java 26.2 wire on Temurin 25. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Menu changes during use and replacement by an identical bundle still need separate evidence.

@@ -93,3 +93,36 @@ func TestBundleUseCadenceAndRelease(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleUseSelectionRevision(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	sess := placeSession(t, s, "SelectUser", 2.5, 70, 3.5)
+	bundle := ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
+	stone := ItemStack{ID: world.ItemIDs["stone"], Count: 4}
+	dirt := ItemStack{ID: world.ItemIDs["dirt"], Count: 3}
+	sand := ItemStack{ID: world.ItemIDs["sand"], Count: 2}
+	bundleSetItems(&bundle, []ItemStack{stone, dirt, sand})
+	sess.setStack(slotOffhand, bundle)
+	sess.invState.Store(32767)
+	s.startBundleUse(sess, 1, bundle)
+	s.bundleUseTick(sess)
+	if sess.invState.Load() != 0 {
+		t.Fatal("first ejection did not wrap state")
+	}
+	s.selectBundleItem(sess, slotOffhand, 1)
+	for range 12 {
+		s.bundleUseTick(sess)
+	}
+	left := bundleItems(sess.stackAt(slotOffhand))
+	if len(left) != 1 || left[0] != dirt || sess.invState.Load() != 1 {
+		t.Fatalf("remaining %v, state %d", left, sess.invState.Load())
+	}
+	modified := sess.stackAt(slotOffhand)
+	modified.Name = "replacement"
+	sess.setStack(slotOffhand, modified)
+	s.bundleUseTick(sess)
+	if sess.bundleUseRemaining != 0 || sess.invState.Load() != 1 {
+		t.Fatal("replacement bundle did not interrupt use")
+	}
+}

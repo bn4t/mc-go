@@ -33,7 +33,12 @@ func (s *Server) bundleUseTick(sess *Session) {
 		return
 	}
 	st, slot := sess.stackForHand(sess.useHand())
-	if sess.dead || slot != sess.bundleUseSlot || st != sess.bundleUseItem {
+	expected := sess.bundleUseItem
+	if sess.ver.Protocol == ProtocolVersion {
+		// Changing the selected entry leaves the held bundle in use.
+		expected.BundleSelected = st.BundleSelected
+	}
+	if sess.dead || slot != sess.bundleUseSlot || st != expected {
 		s.stopHeldUse(sess)
 		return
 	}
@@ -43,6 +48,9 @@ func (s *Server) bundleUseTick(sess *Session) {
 		if !dropped.Empty() {
 			sess.setStack(slot, st)
 			sess.bundleUseItem = st
+			if sess.ver.Protocol == ProtocolVersion {
+				sess.invState.Store((sess.invState.Load() + 1) & 32767)
+			}
 			_ = s.sendContainerSlot(sess, slot, st)
 			s.throwPlayerStack(sess, dropped)
 			sess.addItemStat(statUsed, st.ID, 1)

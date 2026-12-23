@@ -323,6 +323,8 @@ Axes, shovels, hoes and honeycomb support measured selected-hand transformations
 costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
+A bundle in either hand keeps emptying when the player changes the selected
+entry. Each ejection advances the inventory revision.
 Ordinary melee reaches the same distance as entity interaction and accepts
 a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target
