@@ -546,6 +546,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       rejection is wire-pinned before authority gates. Player pose and movement use
       positioned collision shapes, measured fit tolerances and effective scale; spectator UUID teleport
       copies target position/orientation and crosses dimensions (wire-pinned).
+      `TestPlayerShiftMetadataWireParity` checks Shift flags and fitted
+      poses on both streams under clear, slab and solid ceilings, plus
+      taps within one frame and releases on the next frame.
       Same-dimension positional commands pin relative position, velocity flags
       and rotation delta encoding against the official server in
       `TestPlayerRelativeTeleportWireParity`. Same-dimension entity-target
@@ -33880,3 +33883,11 @@ The differential test uses a loaded flat-world column, a stationary player and a
 - **Pinned** `TestBoatPaddleFamiliesWireParity` completes the vehicle coverage for `paddle_boat` alongside the existing framing, seat authority, driver transfer, same-frame input and damage tests. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The protocol 776 inventory now has 151 checked and 105 partial entries. The paddle input check covers decoding, driver authority and observed paddle state. Boat physics, rowing sounds and the broader entity metadata stream remain open.
+
+## Slice — Shift input and player pose tracking (2026-12-23)
+
+- **Measured** With clear headroom the official server sent the Shift flag to the player and a viewer one play-time increment before the fitted pose. Under a top slab or solid block, only the flag changed. A press and release within one frame sent just the final flag after both query replies. Releasing one frame later combined the cleared flag and pending crouch in one packet, followed by standing on the next frame. The old mc-go path sent a speculative pose before the flag, repeated the pose in open space and briefly reported standing under both roofs.
+- **Implemented** Protocol 776 updates the pairing flags on input and queues one change for existing viewers. The tracker publishes changes before the play-time increment. Only the existing collision fit decides the next pose. Older protocols retain their existing input path.
+- **Pinned** `TestPlayerShiftMetadataWireParity` checks exact entries, ordering and consecutive actor frames on both streams. It verifies each roof, repeated inputs, frozen and running worlds, and three trials per tap length and clock mode. `TestPlayerShiftTracker` checks pairing and preservation of the sprint bit. The reference was the official 26.2 server on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+Player input and entity metadata remain partial. This comparison covers stationary Shift input and roof changes. Moving, mounted and simultaneous effect transitions need separate measurements.

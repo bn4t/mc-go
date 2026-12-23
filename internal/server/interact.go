@@ -764,9 +764,7 @@ const (
 	inputSneak = 0x20
 )
 
-// Living-entity metadata index for the pose, and the pose values we
-// broadcast. The index is verified against the real server by
-// TestSneakPoseParity.
+// Pose and sleeping position metadata, including the legacy input path.
 const (
 	metaPoseIndex        = 6
 	metaPoseType         = 20
@@ -777,8 +775,8 @@ const (
 	poseSneaking         = 5
 )
 
-// handlePlayerInput tracks the client's movement input flags and
-// broadcasts pose metadata when sneaking starts or stops.
+// handlePlayerInput records movement keys. A shift change alone cannot
+// determine the player's pose, which also depends on headroom and flight.
 func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	if !s.checkFixedPlayBody(sess, p, "ServerboundPlayerInputPacket", 1) {
 		return
@@ -827,6 +825,13 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 		return
 	}
 	sess.sneaking = sneak
+	if sess.ver.Protocol == ProtocolVersion {
+		// Pairing sees the current flags immediately. Existing trackers
+		// receive one dirty entry even if shift changes back this frame.
+		sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
+		sess.shiftDirty = true
+		return
+	}
 	pose := int32(poseStanding)
 	if sneak {
 		pose = poseSneaking
@@ -1288,6 +1293,7 @@ func (s *Server) broadcastSharedFlags(sess *Session) {
 	}
 	flags := playerSharedFlags(sess)
 	sess.sharedFlags.Store(uint32(flags))
+	sess.shiftDirty = false
 	dim := sess.dimName()
 	var b protocol.Buffer
 	b.VarInt(eid)

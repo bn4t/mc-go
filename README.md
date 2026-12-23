@@ -441,6 +441,11 @@ can appear immediately in a delivered chunk. Player spawn bundles carry
 only occupied equipment slots. The same timing applies after reconnecting
 at a saved position or returning to Play from Configuration.
 
+On a clear floor, pressing Shift changes the sneaking flag one player
+frame before the crouching pose. A quick tap within one frame sends
+only the final flag. Under a low ceiling, releasing Shift leaves the
+player crouching or crawling until there is room to stand.
+
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.

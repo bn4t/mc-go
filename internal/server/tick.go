@@ -735,6 +735,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			s.stopFallFlying(sess)
 		}
 		s.playerHeadTrackingAt(sess, effectFrame)
+		if sess.ver.Protocol == ProtocolVersion {
+			// Changes from input and the previous pose fit reach both
+			// streams before this frame's play_time increment.
+			s.poseFlush(sess)
+		}
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)
 		s.syncDebugRaidValues(sess)
@@ -801,7 +806,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		if s.fallFlyingTick(sess, effectFrame) {
 			gliding = append(gliding, playerGlideFrame{sess, effectFrame})
 		}
-		s.poseFlush(sess)
+		if sess.ver.Protocol != ProtocolVersion {
+			s.poseFlush(sess)
+		}
 		s.flushPlayerAppearance(sess)
 		if sess.spawned.Load() && !sess.dead {
 			s.updatePlayerPose(sess)

@@ -98,11 +98,21 @@ func (m *entityReachProbe) spawnAt(kind string, x, y float64, tags string) int32
 // request on the gameplay packet stream as the receipt for each one.
 func (m *entityReachProbe) query(id int32, observe func(conformance.Packet)) map[string]any {
 	m.t.Helper()
+	return m.queryReply(m.requestQuery(id), observe)
+}
+
+func (m *entityReachProbe) requestQuery(id int32) int32 {
+	m.t.Helper()
 	m.tx++
 	var q protocol.Buffer
 	q.VarInt(m.tx)
 	q.VarInt(id)
 	sendChatWirePacket(m.t, m.client, server.IDPlayEntityTagQuerySB, q.Bytes())
+	return m.tx
+}
+
+func (m *entityReachProbe) queryReply(expected int32, observe func(conformance.Packet)) map[string]any {
+	m.t.Helper()
 	p := waitNoteUsePacket(m.t, m.ctx, m.client, "entity query", func(p conformance.Packet) bool {
 		if observe != nil {
 			observe(p)
@@ -113,8 +123,8 @@ func (m *entityReachProbe) query(id int32, observe func(conformance.Packet)) map
 	tx, a := protocol.ReadVarInt(r)
 	raw, b := nbt.ReadUnnamed(r)
 	tag, ok := raw.(map[string]any)
-	if a != nil || b != nil || tx != m.tx || r.Len() != 0 || !ok {
-		m.t.Fatalf("entity %d query %d got %d %T errors %v/%v", id, m.tx, tx, raw, a, b)
+	if a != nil || b != nil || tx != expected || r.Len() != 0 || !ok {
+		m.t.Fatalf("entity query %d got %d %T errors %v/%v", expected, tx, raw, a, b)
 	}
 	return tag
 }

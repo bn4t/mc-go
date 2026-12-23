@@ -144,20 +144,27 @@ func (s *Server) updatePlayerPose(sess *Session) {
 	sess.poseEmit.Store(actual + 1)
 }
 
-// poseFlush emits a deferred DATA_POSE change to the owner and every
-// tracker — vanilla's chunkMap tick sends the dirty entity-data diff
-// a pass after the tick that marked it.
+// poseFlush sends dirty shift flags and the last fitted pose to the
+// player and current viewers. A key press does not force a pose change.
 func (s *Server) poseFlush(sess *Session) {
 	actual := sess.poseEmit.Swap(0) - 1
-	if actual < 0 {
+	if actual < 0 && !sess.shiftDirty {
 		return
 	}
 	eid := sess.entityID.Load()
 	var b protocol.Buffer
 	b.VarInt(eid)
-	b.Byte(6)  // DATA_POSE
-	b.Byte(20) // POSE serializer
-	b.VarInt(actual)
+	if sess.shiftDirty {
+		sess.shiftDirty = false
+		b.Byte(0) // shared flags
+		b.Byte(0) // byte
+		b.Byte(byte(sess.sharedFlags.Load()))
+	}
+	if actual >= 0 {
+		b.Byte(metaPoseIndex)
+		b.Byte(metaPoseType)
+		b.VarInt(actual)
+	}
 	b.Byte(0xFF)
 	body := b.Bytes()
 	cache := javaEntityBodyCache{}

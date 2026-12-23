@@ -157,8 +157,9 @@ type Session struct {
 	effects map[int32]mobEffectInst
 	// effectSharedFlags is the effect-owned part of Entity metadata index zero.
 	effectSharedFlags byte
-	// sharedFlags holds the last published metadata byte for entity pairing.
+	// sharedFlags holds the current metadata byte for entity pairing.
 	sharedFlags atomic.Uint32
+	shiftDirty  bool // simulation owner, pending shared flags for current trackers
 	// effectFrozenTicks separates player effect age from frozen world steps.
 	effectFrozenTicks int64
 	// Last actual/projected entity age consumed by infinite effects.
