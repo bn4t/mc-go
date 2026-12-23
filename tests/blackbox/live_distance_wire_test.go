@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,8 +177,34 @@ func TestLiveDistanceWindowParity(t *testing.T) {
 			if err := c.SendPacket(server.IDPlayClientInfoSB, clientInformationBody(3)); err != nil {
 				t.Fatal(err)
 			}
-			// A client preference of three should cause no growth while the server is at zero.
+			// At a cold edge vanilla can resend a newly generated column during
+			// expansion. Make all 81 columns resident first, keeping the send
+			// radius at two until the server changes it.
+			if err := c.Command("forceload add ~-64 ~-64 ~64 ~64"); err != nil {
+				t.Fatal(err)
+			}
 			liveWindowFence(t, ctx, c, shape, w, "distance-ready")
+			var probe strings.Builder
+			probe.WriteString("execute")
+			for x := center[0] - 4; x <= center[0]+4; x++ {
+				for z := center[1] - 4; z <= center[1]+4; z++ {
+					fmt.Fprintf(&probe, " if loaded %d -60 %d", x*16, z*16)
+				}
+			}
+			probe.WriteString(` run tellraw @s "all-columns-ready"`)
+			for ready := false; !ready; {
+				if err := c.Command(probe.String()); err != nil {
+					t.Fatal(err)
+				}
+				if err := coldJoinToken(ctx, c, "distance-residency", func(p conformance.Packet) error {
+					if p.ID == server.IDPlaySystemChatCB && bytes.Contains(p.Data, []byte("all-columns-ready")) {
+						ready = true
+					}
+					return w.apply(c, shape, p)
+				}); err != nil {
+					t.Fatalf("waiting for 81 resident columns: %v", err)
+				}
+			}
 			check := func(radius int32) {
 				t.Helper()
 				side := 2*radius + 1
@@ -217,7 +244,7 @@ func TestLiveDistanceWindowParity(t *testing.T) {
 						}
 					}
 					if err := w.apply(c, shape, p); err != nil {
-						return err
+						return fmt.Errorf("step %d, setting %d: %w", i, step.value, err)
 					}
 					if updates == 0 && (w.chunks != wasChunks || w.forgets != wasForgets || w.open) {
 						return fmt.Errorf("step %d: chunk traffic preceded distance update", i)

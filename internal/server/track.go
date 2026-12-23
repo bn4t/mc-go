@@ -278,12 +278,8 @@ func (sess *Session) viewBlocks() float64 {
 	return float64(v * 16)
 }
 
-// chunkSeen is mc-go's isChunkTracked: the column is inside the
-// session's CURRENT tracking view around the player's chunk and its
-// chunk packet has gone out (sent) — vanilla's contains(x,z) && !isPending.
-// The view is isWithinDistance with the two-chunk shrink: for view
-// distance 2 that is the 7x7 square centred on the player — the
-// hysteresis ring queued/sent keep past the edge does not count.
+// A column is visible only in the current window and after its chunk
+// packet has gone out. A pending or stale column cannot reveal an entity.
 func (sess *Session) chunkSeen(cx, cz int) bool {
 	x, _, z, _, _, _ := sess.Pos()
 	pcx, pcz := int(x)>>4, int(z)>>4
@@ -297,22 +293,7 @@ func (sess *Session) chunkSeen(cx, cz int) bool {
 }
 
 func chunkInTrackingView(pcx, pcz, dist, cx, cz int) bool {
-	dx, dz := cx-pcx, cz-pcz
-	if dx < 0 {
-		dx = -dx
-	}
-	if dz < 0 {
-		dz = -dz
-	}
-	dx -= 2
-	if dx < 0 {
-		dx = 0
-	}
-	dz -= 2
-	if dz < 0 {
-		dz = 0
-	}
-	return dx*dx+dz*dz < dist*dist
+	return chunkInWindow(dist, cx-pcx, cz-pcz)
 }
 
 // tracksEntity reports whether the session's seenBy set holds id.

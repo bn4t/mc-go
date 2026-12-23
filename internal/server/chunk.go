@@ -425,47 +425,18 @@ func encodeLightFor(d *dimension, cx, cz int) []byte {
 // announced one.
 const minViewDistance = 2
 
-// windowCorner is how far past the player's view distance the circular
-// part of the window reaches, in columns.
-//
-// The window the real server streams is not a square. Measured on 26.2
-// by joining with one view distance after another and listing the
-// columns streamed: it is the square of radius viewDistance+1 with the
-// corners beyond a circle of radius viewDistance+windowCorner cut off.
-// The readings are
-//
-//	view distance 2  ->  49 columns: the whole 7x7 square, corners
-//	                     (3,3) included (squared distance 18)
-//	view distance 3  ->  81 columns: the whole 9x9 square, corners (4,4)
-//	                     included (32)
-//	view distance 4  -> 117 columns: the 11x11 square less its four
-//	                     corners, so (5,4) at 41 is in and (5,5) at 50
-//	                     is out
-//	view distance 6  -> 213 columns: rows dz=-7..7 as 11,13,15,15,15,
-//	                     15,15,15,15,15,15,13,11 columns wide, so
-//	                     (5,7) at 74 is in and (6,7) at 85 is out
-//	view distance 8  -> 329 columns: rows 11,15,17,17,19...19,17,17,15,
-//	                     11, so (8,7) at 113 is in and (9,6) at 117 is
-//	                     out. An integer radius cannot produce this
-//	                     window: radius 10 gives 317 columns.
-//
-// Every reading agrees, and they leave the constant between 2.657 (from
-// the 9x9 square being complete) and 2.817 (from (9,6) being out at
-// view distance 8). 2.75 is the value used; the probe that fits the
-// constant over the view distances 2..32 is what says whether a
-// different one is needed.
-const windowCorner = 2.75
-
-// chunkInWindow reports whether the column (dx, dz) away from the
-// player's own column is inside the streamed window of a player whose
-// view distance is viewDistance.
+// chunkInWindow tests the squared distance from a column to the 5x5
+// square around the center. The boundary itself is outside. For example,
+// at distance 13 the offset (14,7) lies exactly on the boundary.
+// Reject distant columns first so that even a far teleport stays in range.
 func chunkInWindow(viewDistance, dx, dz int) bool {
 	limit := viewDistance + 1
 	if dx > limit || dx < -limit || dz > limit || dz < -limit {
 		return false
 	}
-	reach := float64(viewDistance) + windowCorner
-	return float64(dx*dx+dz*dz) <= reach*reach
+	x := max(0, dx-2, -dx-2)
+	z := max(0, dz-2, -dz-2)
+	return x*x+z*z < viewDistance*viewDistance
 }
 
 // Joining advertises the view distance in Join Game. Changing Client

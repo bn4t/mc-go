@@ -1,6 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
 	"sort"
 	"testing"
 
@@ -394,4 +397,58 @@ func forgotColumns(viewDistance, fromCX, fromCZ, toCX, toCZ int) [][2]int32 {
 		return out[i][1] < out[j][1]
 	})
 	return out
+}
+
+// The digest covers the 26.2 wire sets for distances 2 through 32 in order.
+// Within each distance, sort by relative x then z and concatenate both
+// coordinates as signed big-endian int32s. Counts alone miss changes at 22.
+func TestChunkWindowAllDistances(t *testing.T) {
+	const want = "0c20680e464b705cb89724ad4b9f3a80e772c4cb1f4ffb87a836769af8dd8f28"
+	for _, live := range []bool{false, true} {
+		h := sha256.New()
+		for d := 2; d <= 32; d++ {
+			target := joinPreparationTarget{cx: -7, cz: 4, radius: d}
+			var plan joinPreparationPlan
+			if live {
+				plan = buildLivePreparationPlan(&Session{}, target, false)
+			} else {
+				plan = buildJoinPreparationPlan(target)
+			}
+			sort.Slice(plan.facts, func(i, j int) bool {
+				a, b := plan.facts[i], plan.facts[j]
+				if a[0] != b[0] {
+					return a[0] < b[0]
+				}
+				return a[1] < b[1]
+			})
+			for _, p := range plan.facts {
+				rel := [2]int32{int32(p[0] - target.cx), int32(p[1] - target.cz)}
+				if err := binary.Write(h, binary.BigEndian, rel); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if got := fmt.Sprintf("%x", h.Sum(nil)); got != want {
+			t.Errorf("live=%v window digest %s, want %s", live, got, want)
+		}
+	}
+}
+
+func TestChunkWindowBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		radius, x, z int
+		want         bool
+	}{
+		{13, 14, 6, true}, {13, 14, 7, false}, {17, 14, 14, true}, {17, 18, 8, false},
+		{22, 18, 17, true}, {22, 23, 9, false}, {32, 33, 9, true}, {32, 33, 10, false},
+		{32, 1875000, -1875000, false},
+	} {
+		for _, x := range []int{tc.x, -tc.x} {
+			for _, z := range []int{tc.z, -tc.z} {
+				if got := chunkInWindow(tc.radius, x, z); got != tc.want {
+					t.Errorf("view %d at (%d,%d) = %v, want %v", tc.radius, x, z, got, tc.want)
+				}
+			}
+		}
+	}
 }

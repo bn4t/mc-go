@@ -16,14 +16,9 @@ import (
 // Chunk window parity: how much of the world each server streams, and in
 // what shape.
 //
-// The window is not a square. Measured on 26.2 by joining with one view
-// distance after another and listing every column streamed, it is the
-// square of radius viewDistance+1 with the corners beyond a circle of
-// radius viewDistance+2.75 cut away - 49 columns for the default, 81 for
-// a view distance of 3, 117 for 4, 213 for 6, 329 for 8. A client that
-// announces nothing is read as asking for 2, which is what the real
-// server falls back to; announcing a distance late re-streams the wider
-// window at once.
+// Joining without a preference uses distance two. A late preference
+// expands the window. TestFullChunkWindowParity checks the exact shape
+// at every supported distance, including changes that preserve the count.
 //
 // The column sets below are compared exactly, so a window that is merely
 // the right size is not enough.
