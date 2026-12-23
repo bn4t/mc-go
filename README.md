@@ -335,6 +335,9 @@ shift-clicking it into the player inventory retain the selected entry.
 Reopening a chest preserves the selected entry. Another viewer can take
 that entry or clear the selection by choosing it again. Changes to the
 shared slots leave the other player’s cursor alone.
+When the cursor holds the bundle, a correct prediction can suppress
+the destination slot, the empty bundle on the cursor, or both. The
+player inventory still sends its crafting result first.
 Ordinary melee reaches the same distance as entity interaction and accepts
 a hit exactly at the limit. A larger player presents a wider target.
 Attacks check the block containing the target

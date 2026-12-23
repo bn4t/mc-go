@@ -644,6 +644,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   selection survives pickup, hotbar swaps and quick moves.
   `TestSharedBundleSelectionWireParity` checks selection after reopening,
   cross-player toggles and slot updates with both cursors under observation.
+  `TestCarriedBundleInventoryWireParity` and `TestCarriedBundleChestWireParity`
+  cover extracting and reinserting with a bundle on the cursor.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
   an End transfer, reuse on return and melee reach against a player
   at normal and double scale.
@@ -33799,3 +33801,11 @@ The comparison keeps the chest open. Selection after reopening and simultaneous 
 - **Pinned** `TestSharedBundleSelectionWireParity` observes two clients in a frozen world, a new window ID, slot revisions, exact nested stacks and reinsertion from the held cursor after the command write. `TestMenuPassiveSlotRevisions` checks coalescing, slot order, cursor retention and revision wrap. `TestSharedBundleSameTickClick` forces the two inputs before either viewer flushes. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 
 The selection measurement covers the same live chest. It does not establish retention through world reload or player reconnect.
+
+## Slice — carried bundle predictions in inventory and chest slots (2026-12-23)
+
+- **Measured** Java 26.2 suppressed the slot and cursor corrections independently when extracting four stone from a carried bundle. Predicting both the stone and the empty bundle left the chest revision unchanged. The player inventory still sent slot 0, including before a stale snapshot. Go sent full inventory contents on current clicks, skipped the stale result and sent redundant chest corrections.
+- **Implemented** Use the existing prediction checks for a bundle on either side of a click in ordinary player inventory and chest slots. Share the packet and revision assertions with the slot-held bundle tests.
+- **Pinned** `TestCarriedBundleInventoryWireParity` and `TestCarriedBundleChestWireParity` check current and stale extraction and reinsertion, nested bundle contents, reply order and silence through numbered entity queries. Source was the Java 26.2 wire on Temurin 25.0.5+8. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
+
+The successful predictions cover plain stacks, including a bundle with no entries. Correct hashes for nonempty components and specialized menu behavior remain partial.

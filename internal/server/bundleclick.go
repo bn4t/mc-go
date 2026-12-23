@@ -83,9 +83,9 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	if !isBundle(cur) && !isBundle(target) {
 		return false
 	}
-	// Bundle slots in the player's inventory and chest menus reconcile
-	// plain cursor and slot predictions against the post-click contents.
-	predict := sess.ver.Protocol == ProtocolVersion && isBundle(target) && !isBundle(cur) &&
+	// A bundle can be on either side of the click. Reconcile the
+	// ordinary inventory or chest slot independently of the cursor.
+	predict := sess.ver.Protocol == ProtocolVersion &&
 		(w == nil && slot >= slotMainStart || w != nil && w.chest != nil)
 	if stalePlayer && !predict {
 		return false

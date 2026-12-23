@@ -101,47 +101,9 @@ func checkBundleSelection(m *entityReachProbe, chest bool) {
 	} else {
 		v.stalePlayerPickup(t, 9, empty, slots)
 	}
-	// Observe the complete gameplay stream through a numbered query. A
-	// successful predicted cursor can be silent, and selection itself
-	// must not consume a menu revision.
 	check := func(label string, cursor server.ItemStack, want ...string) {
 		t.Helper()
-		var events []string
-		m.query(c.EntityID, func(p conformance.Packet) {
-			r := protocol.NewPacketReader(p.Data)
-			switch p.ID {
-			case server.IDPlayContainerSlot, server.IDPlayContainerContent:
-				window, err := r.VarInt()
-				if err != nil || window != v.window {
-					t.Fatalf("%s wrong window %d: %v", label, window, err)
-				}
-				if p.ID == server.IDPlayContainerContent {
-					v.readDropMenuSnapshot(t, r, size, cursor, slots)
-					events = append(events, "full")
-					return
-				}
-				next, a := r.VarInt()
-				slot, b := r.Short()
-				item, err := readSlotBB(r)
-				if a != nil || b != nil || err != nil || r.Remaining() != 0 || next != (v.state+1)&32767 || item != slots[int32(slot)] {
-					t.Fatalf("%s state=%d after %d slot=%d stack=%s want %s", label, next, v.state, slot, stackKey(item), stackKey(slots[int32(slot)]))
-				}
-				v.state = next
-				events = append(events, fmt.Sprintf("slot%d", slot))
-			case server.IDPlaySetCursorItem:
-				item, err := readSlotBB(r)
-				if err != nil || r.Remaining() != 0 || item != cursor {
-					t.Fatalf("%s cursor=%s want %s", label, stackKey(item), stackKey(cursor))
-				}
-				events = append(events, "cursor")
-			case server.IDPlaySetPlayerInventory, server.IDPlayContainerClose:
-				t.Fatalf("%s unexpected packet %#x", label, p.ID)
-			}
-		})
-		t.Logf("%s state=%d events=%v", label, v.state, events)
-		if !slices.Equal(events, want) {
-			t.Errorf("%s events=%v want %v", label, events, want)
-		}
+		checkBundleReply(m, v, size, slots, label, cursor, want...)
 	}
 	selectItem := func(slot, index int32) {
 		var b protocol.Buffer
@@ -195,5 +157,49 @@ func checkBundleSelection(m *entityReachProbe, chest bool) {
 		} else {
 			check(tc.label+" insert", empty, "slot0", changed)
 		}
+	}
+}
+
+// Observe the complete gameplay stream through a numbered query. A
+// successful predicted cursor can be silent, and selection itself
+// must not consume a menu revision.
+func checkBundleReply(m *entityReachProbe, v *crafterMenuViewer, size int32, slots map[int32]server.ItemStack, label string, cursor server.ItemStack, want ...string) {
+	t, c := m.t, m.client
+	t.Helper()
+	var events []string
+	m.query(c.EntityID, func(p conformance.Packet) {
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case server.IDPlayContainerSlot, server.IDPlayContainerContent:
+			window, err := r.VarInt()
+			if err != nil || window != v.window {
+				t.Fatalf("%s wrong window %d: %v", label, window, err)
+			}
+			if p.ID == server.IDPlayContainerContent {
+				v.readDropMenuSnapshot(t, r, size, cursor, slots)
+				events = append(events, "full")
+				return
+			}
+			next, a := r.VarInt()
+			slot, b := r.Short()
+			item, err := readSlotBB(r)
+			if a != nil || b != nil || err != nil || r.Remaining() != 0 || next != (v.state+1)&32767 || item != slots[int32(slot)] {
+				t.Fatalf("%s state=%d after %d slot=%d stack=%s want %s", label, next, v.state, slot, stackKey(item), stackKey(slots[int32(slot)]))
+			}
+			v.state = next
+			events = append(events, fmt.Sprintf("slot%d", slot))
+		case server.IDPlaySetCursorItem:
+			item, err := readSlotBB(r)
+			if err != nil || r.Remaining() != 0 || item != cursor {
+				t.Fatalf("%s cursor=%s want %s", label, stackKey(item), stackKey(cursor))
+			}
+			events = append(events, "cursor")
+		case server.IDPlaySetPlayerInventory, server.IDPlayContainerClose:
+			t.Fatalf("%s unexpected packet %#x", label, p.ID)
+		}
+	})
+	t.Logf("%s state=%d events=%v", label, v.state, events)
+	if !slices.Equal(events, want) {
+		t.Errorf("%s events=%v want %v", label, events, want)
 	}
 }
