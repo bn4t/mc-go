@@ -962,7 +962,16 @@ closes that client because omitting ordered game-state packets would make
 its view inconsistent. Cleanup releases queued payloads and wakes readers.
 Compression changes use the same FIFO. The protocol writer serializes
 complete frames, including threshold changes, and rejects short writes.
-Each writer reuses its frame header and sends the raw payload separately.
+A single frame uses a reusable header and a separate payload write.
+For protocol 776, the chunk pump marks the start of a batch. The FIFO
+consumer waits for its columns before exposing that start to the client,
+which times the batch to choose its next rate. It groups at most 64
+columns and two markers. An intervening packet flushes the prefix and
+keeps its own deadline and receipt. All grouped packets remain charged
+until the write completes or the connection closes. The deadline starts
+after snapshot resolution. Each writer allocates a 64 KiB scratch buffer
+on its first group, outside the uncompressed queue budget. An individual
+frame larger than the buffer goes directly through the same output stream.
 When compression applies, the packet ID and payload feed one zlib stream.
 The configured threshold applies after the uncompressed Set Compression
 packet and includes the packet ID in the body length. The serverbound reader

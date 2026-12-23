@@ -169,10 +169,19 @@ func (sess *Session) retireOutbound(pkt sendPkt) {
 func (sess *Session) writeLoop() {
 	defer sess.wg.Done()
 	var halfClosed bool
+	var batch []sendPkt
+	retireBatch := func() {
+		for _, pkt := range batch {
+			sess.retireOutbound(pkt)
+		}
+		clear(batch)
+		batch = batch[:0]
+	}
 	defer func() {
 		if !halfClosed {
 			sess.closeQueue()
 		}
+		retireBatch()
 		for {
 			select {
 			case pkt := <-sess.sendCh:
@@ -193,6 +202,28 @@ func (sess *Session) writeLoop() {
 				return
 			default:
 			}
+			// The client measures from the batch start to its end and
+			// adjusts its next request accordingly. Do not start that
+			// interval while the column encoders are still running.
+			if len(batch) != 0 && pkt.id != sess.ids().PlayChunkData && pkt.id != sess.ids().PlayChunkBatchDone {
+				// An independent producer (e.g. a keepalive) keeps its
+				// FIFO position and its own delivery acknowledgement.
+				if !sess.writeChunkGroup(batch) {
+					sess.retireOutbound(pkt)
+					return
+				}
+				retireBatch()
+			}
+			if pkt.chunkStart || len(batch) != 0 {
+				batch = append(batch, pkt)
+				if pkt.id == sess.ids().PlayChunkBatchDone || len(batch) >= maxChunkBatch+2 {
+					if !sess.writeChunkGroup(batch) {
+						return
+					}
+					retireBatch()
+				}
+				continue
+			}
 			if !sess.applyOne(pkt) {
 				return
 			}
@@ -205,6 +236,45 @@ func (sess *Session) writeLoop() {
 			}
 		}
 	}
+}
+
+// writeChunkGroup keeps all uncompressed packet charges active until the
+// socket write completes. Never hold the writer lock or start the network
+// deadline while waiting for the immutable snapshots.
+func (sess *Session) writeChunkGroup(batch []sendPkt) bool {
+	var frames [maxChunkBatch + 2]protocol.Packet
+	for i, pkt := range batch {
+		data := pkt.data
+		if pkt.future != nil {
+			var err error
+			if data, err = pkt.future.wait(sess.done); err != nil {
+				return false
+			}
+		}
+		frames[i] = protocol.Packet{ID: pkt.id, Data: data}
+	}
+	sess.wmu.Lock()
+	defer sess.wmu.Unlock()
+	started, err := sess.startWrite()
+	if err != nil {
+		return false
+	}
+	if err := sess.pw.WriteBatch(frames[:len(batch)]); err != nil {
+		if !sess.closing.Load() {
+			log.Printf("%s dropped: write chunk batch after %v: %v", sess.getName(), time.Since(started).Round(time.Millisecond), err)
+		}
+		return false
+	}
+	return true
+}
+
+func (sess *Session) startWrite() (time.Time, error) {
+	timeout := sess.writeTimeout
+	if timeout <= 0 {
+		timeout = defaultWriteTimeout
+	}
+	started := time.Now()
+	return started, sess.conn.SetWriteDeadline(started.Add(timeout))
 }
 
 // Closing the whole TCP connection with unread input can reset the stream.
@@ -239,12 +309,8 @@ func (sess *Session) applyOne(pkt sendPkt) bool {
 		sess.pw.SetThreshold(*pkt.setThreshold)
 		return true
 	}
-	timeout := sess.writeTimeout
-	if timeout <= 0 {
-		timeout = defaultWriteTimeout
-	}
-	started := time.Now()
-	if err := sess.conn.SetWriteDeadline(started.Add(timeout)); err != nil {
+	started, err := sess.startWrite()
+	if err != nil {
 		return false
 	}
 	if pkt.probe != nil {

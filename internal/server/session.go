@@ -614,6 +614,8 @@ type sendPkt struct {
 	playOnly bool
 	// closeAfter ends the connection when the terminal packet is written.
 	closeAfter bool
+	// chunkStart marks the pump's opening frame. Packet IDs overlap phases.
+	chunkStart bool
 }
 
 type keepAliveProbe struct {

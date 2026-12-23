@@ -36,6 +36,7 @@ type Writer struct {
 	threshold int32
 	noComp    bool
 	header    [15]byte // length, optional data length, and packet ID
+	batch     []byte   // allocated only for grouped writes
 }
 
 func NewWriter(w io.Writer) *Writer { return &Writer{w: w, threshold: -1, noComp: true} }
@@ -57,9 +58,60 @@ func (pw *Writer) SetThreshold(n int32) {
 func (pw *Writer) WritePacket(id int32, data []byte) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
+	header, body, err := pw.frame(id, data)
+	if err != nil {
+		return err
+	}
+	return pw.writeFrame(header, body)
+}
+
+const batchBufferSize = 64 << 10
+
+// WriteBatch groups consecutive frames into bounded writes. Each packet
+// retains its own length, ID and compression stream. Large frames can go
+// directly to the underlying writer without growing the scratch buffer.
+func (pw *Writer) WriteBatch(packets []Packet) error {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	if len(packets) == 0 {
+		return nil
+	}
+	if pw.batch == nil {
+		pw.batch = make([]byte, 0, batchBufferSize)
+	}
+	buf := pw.batch
+	for _, pkt := range packets {
+		header, body, err := pw.frame(pkt.ID, pkt.Data)
+		if err != nil {
+			return err
+		}
+		size := len(header) + len(body)
+		if len(buf) != 0 && size > cap(buf)-len(buf) {
+			if err := pw.writePart(buf); err != nil {
+				return err
+			}
+			buf = buf[:0]
+		}
+		if size > cap(buf) {
+			if err := pw.writeFrame(header, body); err != nil {
+				return err
+			}
+			continue
+		}
+		buf = append(buf, header...)
+		buf = append(buf, body...)
+	}
+	if len(buf) != 0 {
+		return pw.writePart(buf)
+	}
+	return nil
+}
+
+// The header aliases pw.header until the next call. The caller holds pw.mu.
+func (pw *Writer) frame(id int32, data []byte) ([]byte, []byte, error) {
 	size := VarIntLen(id) + len(data)
 	if size > MaxInflatedLen {
-		return ErrPacketTooLarge
+		return nil, nil, ErrPacketTooLarge
 	}
 	bodyLen := int32(size)
 	if pw.noComp || bodyLen < pw.threshold {
@@ -68,33 +120,34 @@ func (pw *Writer) WritePacket(id int32, data []byte) error {
 			length++ // compression framing adds a one-byte data length of zero
 		}
 		if length > MaxPacketLen {
-			return ErrPacketTooLarge
+			return nil, nil, ErrPacketTooLarge
 		}
 		header := AppendVarInt(pw.header[:0], length)
 		if !pw.noComp {
 			header = append(header, 0)
 		}
 		header = AppendVarInt(header, id)
-		if err := pw.writePart(header); err != nil || len(data) == 0 {
-			return err
-		}
-		return pw.writePart(data)
+		return header, data, nil
 	}
 	packetID := AppendVarInt(pw.header[:0], id)
 	deflated, err := compression.Deflate(packetID, data)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	length := VarIntLen(bodyLen) + len(deflated)
 	if length > MaxPacketLen {
-		return ErrPacketTooLarge
+		return nil, nil, ErrPacketTooLarge
 	}
 	header := AppendVarInt(pw.header[:0], int32(length))
 	header = AppendVarInt(header, bodyLen)
-	if err := pw.writePart(header); err != nil {
+	return header, deflated, nil
+}
+
+func (pw *Writer) writeFrame(header, body []byte) error {
+	if err := pw.writePart(header); err != nil || len(body) == 0 {
 		return err
 	}
-	return pw.writePart(deflated)
+	return pw.writePart(body)
 }
 
 // writePart enforces io.Writer's full-write contract. A truncated frame must

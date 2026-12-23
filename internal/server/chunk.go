@@ -628,7 +628,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 		sess.cool = sess.interval
 	}
 	sess.sentMu.Unlock()
-	if err := sess.write(sess.ids().PlayChunkBatchStart, nil); err != nil {
+	if err := sess.writePacket(sendPkt{id: sess.ids().PlayChunkBatchStart, chunkStart: sess.ver.Protocol == ProtocolVersion}); err != nil {
 		return err
 	}
 	for _, key := range batch {
