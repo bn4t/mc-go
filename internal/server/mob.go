@@ -2741,6 +2741,7 @@ type livingMeta struct {
 	baby       bool
 	waterConv  bool
 	converting bool
+	unhappy    int32
 	villType   int32
 	villProf   int32
 	villLevel  int32
@@ -2808,6 +2809,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		baby:       e.Baby,
 		waterConv:  e.WaterConv,
 		converting: e.Converting,
+		unhappy:    e.unhappyTicks,
 		villType:   e.VillagerTypeID,
 		villProf:   e.VillagerProfID,
 		villLevel:  e.VillagerLevel,
@@ -3223,6 +3225,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Bool(e.VillagerFinalized)
 			}
 		case name == "villager":
+			if e.unhappyTicks != last.unhappy {
+				b.Byte(18)
+				b.Byte(1)
+				b.VarInt(e.unhappyTicks)
+			}
 			if e.VillagerTypeID != last.villType || e.VillagerProfID != last.villProf || e.VillagerLevel != last.villLevel {
 				b.Byte(19)
 				b.Byte(18)
@@ -3617,9 +3624,8 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 // packs converting (19), villagerdata (20 — only when it differs from
 // the per-entity random default), finalized (21); villager packs
 // villagerdata (19) and finalized (20). The armor stand keeps its
-// CLIENT_FLAGS at index 15 instead (it isn't a Mob). Every call also
-// stamps e.metaSent — this is a pack emit, so the dirty baseline
-// becomes exactly what the client was shown.
+// CLIENT_FLAGS at index 15 instead (it isn't a Mob). Sending the initial
+// values to a new viewer leaves the existing dirty baseline intact.
 func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 	var b protocol.Buffer
 	if e.livingFlags != 0 {
@@ -4114,6 +4120,11 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Bool(true)
 			}
 		case "villager":
+			if e.unhappyTicks != 0 {
+				b.Byte(18)
+				b.Byte(1)
+				b.VarInt(e.unhappyTicks)
+			}
 			// A villager's defined default is fixed plains/none/1;
 			// a conversion always carries finalized data.
 			if !villagerDataIsDefault(e, 0) {
@@ -5191,6 +5202,11 @@ func (s *Server) mobTickStep() {
 		// Villager brain: AcquirePoi claims the nearest unclaimed bed
 		// or bell inside 48 blocks — the raid-start precondition.
 		if ambName == "villager" {
+			// The refusal timer advances with the entity even under NoAI.
+			if e.unhappyTicks > 0 {
+				e.unhappyTicks--
+				e.MetaDirty = true
+			}
 			if vd := s.dimensionByName(e.Dim); vd != nil {
 				s.villagerPOIStep(vd, e)
 			}

@@ -606,7 +606,12 @@ collect stacks in a merchant window. Closing the window returns the
 cursor stack and unused payments, with overflow dropped into the world.
 A stock 26.2 client verified purchases, returned inputs and sold-out
 offers after transferring copies of the world between the two servers.
+Hero of the Village discounts the first cost when a villager opens the
+window. The quoted price survives effect removal until the window closes.
 Villager price adjustments clear on close. Wandering traders keep them.
+A villager with no available offers shakes its head on a main-hand
+interaction. Babies refuse either hand. Silent villagers still shake
+their heads.
 Recipes with unsupported item components stay in the save, and their menu
 stays closed to avoid issuing an incomplete trade. Automatic generation,
 restocking and reputation pricing remain partial.

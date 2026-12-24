@@ -600,7 +600,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       costs, purchases, stale clicks, drag distribution, double-click
       restrictions and refunds are pinned for explicit offers. Two buyers
       share stock and XP. Reach changes, merchant teleport, death and
-      disconnect now have menu lifecycle checks. Player-thrown splash/lingering
+      disconnect now have menu lifecycle checks. Refusals and Hero of
+      the Village discounts are also covered. Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
@@ -35121,3 +35122,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantOwnershipParity` follows both buyers across two merchants, duplicate and busy attempts, a replacement, a shift purchase, disconnect and reopening with eleven uses and XP 11. `TestMerchantValidityParity` checks eight frozen-world cases with reach 1, 3 and 5, position changes on both sides, teleport, death, ordered returns and owner revisions. `TestMerchantOwnershipRelease` checks overlapping cleanup and an interrupted offer.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests use explicitly supplied offers. Other merchant interactions, career and pricing behavior remain open.
+
+## Slice — villager refusals and quoted Hero of the Village prices (2026-12-24)
+
+- **Measured** Official wire probes distinguished main-hand conversations from offhand interactions and baby refusals. A refusal sets metadata index 18 to 40. Repeating while frozen can replay the voice without another metadata update. Clearing the effect after opening leaves the adjusted price in place. For a base of 24 and an existing surcharge of 3, Hero I and III cost 20 and 17.
+- **Implemented** Track the refusal counter in full and incremental metadata, including its return to zero, and tick it with NoAI. Initialize empty offers for unemployed villagers and nitwits. Apply the measured first-cost reduction per recipe on opening with a one-unit minimum. Keep the base cost and price change separate.
+- **Pinned** `TestMerchantRefusalParity` checks 20 attempts in 10 scenarios, the conversation score, neutral sound parameters, empty or absent offers and 40 metadata changes across 42 steps. `TestMerchantHeroParity` checks eight quotes including an offhand, a level-256 effect and a wandering trader, with price fields, actual settlement, use count, XP, returns and saved offers. Unit tests cover demand, effect expiry, repeated refusal and a new viewer.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The voice checks compare sound packets. Automatic offer generation, villager egg offspring, reputation and career progression are separate behaviors.

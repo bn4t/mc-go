@@ -777,6 +777,7 @@ type Entity struct {
 	VillagerProfID      int32
 	VillagerLevel       int32
 	VillagerXP          int32
+	unhappyTicks        int32 // tracked while shaking the head, not saved
 	VillagerProfDefault int32
 	VillagerFinalized   bool
 	// MotionX/MotionZ carry a thrown item's horizontal drift, applied

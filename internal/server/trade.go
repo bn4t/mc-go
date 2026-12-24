@@ -61,22 +61,8 @@ func snbtItemCost(v *snbtTag) ItemStack {
 // Both hands can start a trade. The offer owner remains the entity.
 func (s *Server) tradeVillager(sess *Session, eid, hand int32) {
 	e, ok := s.entities.GetPtr(eid)
-	if !ok || e.Dying || e.Dim != sess.dimName() || e.Baby || e.trading != nil || len(e.Offers) == 0 {
+	if !ok || e.Dying || e.Dim != sess.dimName() || e.trading != nil || !s.canStartTrade(sess, e, hand) {
 		return
-	}
-	name, ok := EntityTypeName(e.Type)
-	if !ok || (name != "villager" && name != "wandering_trader") {
-		return
-	}
-	// Do not hand out a cheaper trade or change the indices of its
-	// neighbors by dropping an unrepresentable recipe.
-	for _, o := range e.Offers {
-		if o.unmodeled != nil {
-			return
-		}
-	}
-	if hand == 0 {
-		sess.addCustomStat("talked_to_villager", 1)
 	}
 	id := sess.beginContainer(true)
 	m := &merchantState{entID: eid, sel: merchantOffNone, offhand: sess.stackAt(slotOffhand)}
