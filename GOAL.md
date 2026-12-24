@@ -926,6 +926,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   with generation-fenced IO and full-save/disconnect/shutdown completion controls.
   General unload/ticket lifecycles and native sub-tick ordering remain partial.
   Attribute getters and mutations supply measured typed execute-store results.
+  Public getters cover all 93 attribute suppliers. `TestCamelFallSupplierParity`
+  checks both camel types on landing. `TestArmorStandAttributeWireParity`
+  checks the first movement-speed update and the bundle on return.
   Terminal entity conditions have typed feedback and scoreboard result pins
   for zero, one and two matches on both execution paths in
   `TestExecuteEntityConditionFeedbackParity`.
@@ -34391,3 +34394,11 @@ Evidence came from protocol 776 Play packets with Go 1.27.3 and Temurin 25.0.5+8
 With the transparent recorder and fresh worlds using the distance-22 settings above, the new binary (SHA-256 `8e16456a494499bd7aeac2bec0350aaa0fa588701140c951d25603525d6e26f5`) gave 4.047 and 8.128 seconds. The two runs received 73/73 and 163/163 acknowledgements, median requests 29.12 and 10.27, the same coordinate digest, no duplicates and Player Loaded. The interval from Play to the first column was 4.716 and 4.365 seconds (vanilla 0.834). Cold admission and exact packet order remain open. These loopback samples do not predict remote throughput. Go 1.27.3, two Go processors, Temurin 25.0.5+8, 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` and unmodified client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`.
 
 `go test ./internal/protocol -run '^$' -bench '^BenchmarkChunkBatchLoopback$' -cpu 1,4 -count 5 -benchtime 700ms -benchmem` sends nine synthetic 51,200-byte columns plus markers, threshold 256, to a continuously draining TCP peer. For the individual baseline the same fixture with only its individual arm was overlaid on `5ee9bcbc`. Median time per batch on one processor changed from 1.448 ms to 0.852 ms and on four from 1.185 ms to 1.030 ms. Ranges overlapped. All medians were 27 allocations per operation. The number of underlying writes fell from 21 to one in every sample.
+
+## Slice — Complete living attribute supplier membership (2026-12-24)
+
+- **Measured** Querying the public 26.2 registries and suppliers found 2,619 entity entries and 40 registered defaults. All 2,586 previous rows agreed. The old table omitted 25 entries for the armor stand and 24 each for camel and camel husk. Vanilla sent movement speed 0.7 after the first living tick and on re-pairing. The previous Go wire carried zero. From height −47 onto the surface at −60, both camel types retained 29 health on vanilla and 22 on Go. Setting the safe distance to 3 and the multiplier to 1 gave 22 on both.
+- **Implemented** Extract all 93 suppliers through the public registry and attribute getters. Regenerate the existing base table with the measured inherited and overridden values. This restores the camel defaults of six blocks and 0.5 without special cases in the physics or packet writers.
+- **Pinned** `TestEntityAttributeSupplierMembership` checks all 26 shared members, total counts and specific overrides. `TestArmorStandAttributeWireParity` checks the exact loose and bundled attribute payloads around a distant round trip. `TestCamelFallSupplierParity` checks six queried bases for both types, airborne starting health, 34 measured game ticks, landing and health with and without explicit overrides.
+
+Sources were public DefaultAttributes and AttributeSupplier getters, command replies and protocol 776 Play packets. Go 1.27.3 and Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Two runs of `bash tools/genattrs/extract.sh` gave TSV SHA-256 `fdaca45890843ef58c356ad54a3688e460d475d10fa1a16b3b51e98c596c4515`. Regenerate with `go run ./tools/genattrs`. Complete base membership does not establish every attribute's runtime behavior.

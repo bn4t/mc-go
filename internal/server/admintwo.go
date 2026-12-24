@@ -51,8 +51,8 @@ var livingAttrBases = func() map[string]float64 {
 	return m
 }()
 
-// mobAttrBases is the per-type supplier table — generated from the
-// vanilla jar's DefaultAttributes bytecode (entityattr_gen.go).
+// mobAttrBases contains the per-type bases reported by the public
+// attribute supplier getters (entityattr_gen.go).
 var mobAttrBases = entityAttrBases
 
 func (s *Server) registerAdminTwoCommands() {

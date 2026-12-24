@@ -272,6 +272,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   tables are produced by `tools/gen*` reading jar/datagen/report inputs,
   including bytecode inspection by some generators; regenerate them
   rather than hand-editing. Do not commit raw jar or datagen dumps.
+- Regenerate per-entity attribute membership and bases with the public
+  getter workflow in `tools/genattrs/README.md`. Check every shared
+  living attribute as well as type-specific additions and overrides.
 - Attribute registry metadata is reproduced through `tools/genattrmetadata/README.md`: public Java getters → factual TSV → independent Go generator.
 - Default kinetic component facts use `tools/genkineticmetadata/README.md`.
   Bind public item component initializers through the vanilla lookup; bootstrap
