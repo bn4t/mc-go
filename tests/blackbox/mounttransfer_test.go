@@ -205,6 +205,16 @@ func TestPackTransferParity(t *testing.T) {
 				m.take(32, 0, nil, air)
 				m.take(1, 0, nil, air)
 			})
+		for _, kind := range []string{"nautilus", "zombie_nautilus"} {
+			sea := packStack{"iron_nautilus_armor", 1, 0}
+			run(kind, ",Owner:[I;1,2,3,4]", 0, packCells{29: saddle, 30: sea, 31: armor}, func(m *packInteraction) {
+				m.move(29, packCells{0: saddle, 29: air})
+				m.move(30, packCells{1: sea, 30: air})
+				m.move(31, packCells{2: armor, 31: air})
+				m.move(1, packCells{1: air, 37: sea})
+				m.move(0, packCells{0: air, 36: saddle})
+			})
+		}
 		run("horse", "", 0, packCells{29: {"diamond", 4, 0}, 30: saddle, 31: armor, 32: saddle}, func(m *packInteraction) {
 			m.move(29, packCells{2: {"diamond", 4, 0}, 29: air})
 			m.move(30, packCells{0: saddle, 30: air})

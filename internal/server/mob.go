@@ -1160,7 +1160,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 			// TamableAnimal.readAdditionalSaveData's Sitting byte —
-			// orders the tame sit flag on wolf/cat/parrot.
+			// also sets the pose on load.
 			if v, ok := tag.vals["Sitting"]; ok {
 				e.Sitting = snbtNum(v) > 0
 				// readAdditionalSaveData: setInSittingPose(
@@ -3049,7 +3049,7 @@ func foxFlagsByte(e *Entity) byte {
 }
 
 // tamableFlagsByte is TamableAnimal's DATA_FLAGS_ID byte: 0x01
-// inSittingPose + 0x04 tamed, packed at idx18 on wolf/cat/parrot.
+// inSittingPose + 0x04 tamed, packed at index 18.
 // orderedToSit (e.Sitting) is an NBT-only field in 26.2 — it moves
 // no wire bits; only the sit goal's inSittingPose does.
 func tamableFlagsByte(e *Entity) byte {
@@ -3065,17 +3065,17 @@ func tamableFlagsByte(e *Entity) byte {
 
 // tamableMetaEmit diffs the tamable pair on the dirty path: idx18
 // flags byte + idx19 DATA_OWNERUUID_ID (optional entity reference —
-// present bool then 16-byte uuid). A zero uuid is Optional.empty.
+// present bool then 16-byte uuid). An explicit zero UUID is present.
 func tamableMetaEmit(b *protocol.Buffer, e *Entity, last *livingMeta) {
 	if fl := tamableFlagsByte(e); fl != last.tameFlags {
 		b.Byte(18)
 		b.Byte(0)
 		b.Byte(fl)
 	}
-	if e.ownerUUID != last.ownerUUID {
+	if e.ownerUUID != last.ownerUUID || e.tamed != (last.tameFlags&4 != 0) {
 		b.Byte(19)
 		b.Byte(13)
-		if e.ownerUUID != ([16]byte{}) {
+		if e.tamed {
 			b.Bool(true)
 			b.UUID(e.ownerUUID)
 		} else {
@@ -3092,7 +3092,7 @@ func tamableMetaPack(b *protocol.Buffer, e *Entity) {
 		b.Byte(0)
 		b.Byte(fl)
 	}
-	if e.ownerUUID != ([16]byte{}) {
+	if e.tamed {
 		b.Byte(19)
 		b.Byte(13)
 		b.Bool(true)
@@ -3401,6 +3401,8 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(e.FreezeConv)
 			}
+		case nautilusMount(name):
+			tamableMetaEmit(&b, e, &last)
 		case name == "parrot":
 			tamableMetaEmit(&b, e, &last)
 			// DATA_VARIANT_ID (20, int): 0 red … 4 gray.
@@ -3928,6 +3930,8 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(true)
 			}
+		case "nautilus", "zombie_nautilus":
+			tamableMetaPack(&b, e)
 		case "parrot":
 			tamableMetaPack(&b, e)
 			// Parrot's DATA_VARIANT_ID (20, int): 0 red … 4 gray.

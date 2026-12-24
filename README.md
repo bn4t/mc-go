@@ -106,6 +106,11 @@ the chest clears its contents. Replacing the saved item list with a
 command only overwrites the cells it names. The restart checks include
 a saddle, a damaged tool and cargo edited on Go and reopened on vanilla.
 
+Tamed nautiluses and zombie nautiluses have a two-slot inventory for a
+saddle and nautilus armor. Players can open it while riding or by
+sneaking beside the adult animal. The owner and sitting state survive
+a restart. Removing the owner closes access to future inventory requests.
+
 Shift-clicking an item in a mount menu equips it when compatible, then
 uses available cargo space. Matching stacks fill before empty cells.
 When storage fills, the remaining items move between the hotbar and the

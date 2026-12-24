@@ -395,31 +395,32 @@ func setMountMenuStack(e *Entity, slot int, it ItemStack) {
 	}
 }
 
-// openMountInventory is AbstractHorse.mobInteract's tamed+sneak branch:
-// mount_screen_open carries (containerId, inventoryColumns, entityId
-// as a plain int32) then container_set_content lays out the menu —
-// 2 + 3*columns mount slots plus the 36 player rows.
-func (s *Server) openMountInventory(sess *Session, eid int32, sneaking bool) {
-	if !sneaking {
-		return
-	}
-	s.sendMountMenu(sess, eid)
+func nautilusMount(name string) bool {
+	return name == "nautilus" || name == "zombie_nautilus"
 }
 
-// sendMountMenu is AbstractHorse.openCustomInventoryScreen: the mount
-// screen opens when the entity is tamed AND carries no rider other
-// than the requesting player (vanilla: (!isVehicle ||
-// hasPassenger(player)) && isTamed()). The sneak-interact and the
-// OPEN_INVENTORY player_command both funnel here.
-func (s *Server) sendMountMenu(sess *Session, eid int32) {
+// OPEN_INVENTORY requests the menu from a passenger seat. A side
+// interaction also requires an adult. Both routes use the mount's
+// tame state, regardless of the requesting player's UUID.
+func mountCanOpen(e *Entity, mounted bool) bool {
+	if e.Baby && !mounted {
+		return false
+	}
+	name, _ := EntityTypeName(e.Type)
+	if nautilusMount(name) {
+		return e.tamed
+	}
+	return mountScreenTypes[name] && (e.Tamed || name == "camel" || name == "camel_husk")
+}
+
+// The opening packet carries the window, storage columns and a fixed
+// width entity ID. Two gear slots precede any storage and player rows.
+func (s *Server) sendMountMenu(sess *Session, eid int32, mounted bool) {
 	e, ok := s.entities.GetPtr(eid)
 	if !ok || e == nil || e.Dying || e.Dim != sess.dimName() {
 		return
 	}
-	name, ok := EntityTypeName(e.Type)
-	// Camel.isTamed() is literal true — every camel family member
-	// passes openCustomInventoryScreen's isTamed arm.
-	if !ok || !mountScreenTypes[name] || (!e.Tamed && name != "camel" && name != "camel_husk") {
+	if !mountCanOpen(e, mounted) {
 		return
 	}
 	if len(e.Passengers) > 0 {

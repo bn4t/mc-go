@@ -367,7 +367,9 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	if s.vehicleCargoInteract(sess, id, sneaking) {
 		return
 	}
-	s.openMountInventory(sess, id, sneaking)
+	if sneaking {
+		s.sendMountMenu(sess, id, false)
+	}
 	s.rideVehicle(sess, id, sneaking)
 	s.tradeVillager(sess, id, hand)
 	// Allay.mobInteract's first arm: a dancing allay duplicates on an

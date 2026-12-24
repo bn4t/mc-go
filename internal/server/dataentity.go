@@ -986,13 +986,10 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if typeName == "cat" || typeName == "wolf" {
 			m["CollarColor"] = int8(collarColorValue(e))
 		}
-		// TamableAnimal.addAdditionalSaveData: Sitting writes
-		// unconditionally, Owner as a nullable [I;4] reference —
-		// wolf/cat/parrot share the chain.
-		switch typeName {
-		case "wolf", "cat", "parrot":
+		// Sitting is always present. Only owned animals save a UUID.
+		if hasTamableOwner(typeName) {
 			m["Sitting"] = nbtBool(e.Sitting)
-			if e.ownerUUID != ([16]byte{}) {
+			if e.tamed {
 				m["Owner"] = uuidInts(e.ownerUUID)
 			}
 		}
@@ -1299,6 +1296,10 @@ var patrollingTypes = map[string]bool{
 	"illusioner": true, "witch": true, "ravager": true,
 }
 
+func hasTamableOwner(name string) bool {
+	return name == "wolf" || name == "cat" || name == "parrot" || nautilusMount(name)
+}
+
 // tamableWildHealth is re-asserted by untamed wolf loading after Health
 // was read against the packed attributes. A valid Owner retains the loaded
 // base; active taming side effects are separate from loading a reference.
@@ -1498,11 +1499,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 		e.AttrBase["max_health"] = wild
 		e.markAttrDirty("max_health")
-		// Valid Owner removal reloads an unowned wolf, rather than retaining
-		// its previous reference and tame flag in the next save.
-		e.ownerUUID = [16]byte{}
-		e.owner = ""
-		e.tamed = false
 	}
 	if name == "wolf" {
 		_, validOwner := foxTrustedUUID(save["Owner"])
@@ -1777,7 +1773,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// swaps the inventory in; the llama family's setStrength clamps
 	// [1,5] and its Variant lands the enum id; Horse's Variant int is
 	// the packed type|markings value.
-	if mountScreenTypes[name] || name == "nautilus" || name == "zombie_nautilus" || name == "pig" || name == "strider" {
+	if mountScreenTypes[name] || nautilusMount(name) || name == "pig" || name == "strider" {
 		gear, _ := save["equipment"].(map[string]any)
 		saddle, body := mountEquipment(gear)
 		if !menuRemoteStackEqual(e.SaddleItem, saddle) {
@@ -1909,23 +1905,22 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if name == "cat" {
 		applyCatVariantSave(e, save)
 	}
-	// TamableAnimal.readAdditionalSaveData: a parsed Owner reference
-	// stores the DATA_OWNERUUID slot and flips setTame(true) —
-	// wolf/cat/parrot share the chain. Sitting lands independently.
-	if name == "wolf" || name == "cat" || name == "parrot" {
-		if u, ok := foxTrustedUUID(save["Owner"]); ok {
-			e.ownerUUID = u
-			e.tamed = true
+	if hasTamableOwner(name) {
+		owner, ok := foxTrustedUUID(save["Owner"])
+		sitting := nbtTruth(save["Sitting"])
+		if e.tamed != ok || e.ownerUUID != owner || e.SittingPose != sitting {
+			e.MetaDirty = true
 		}
-		if v, ok := save["Sitting"]; ok {
-			if b := nbtTruth(v); b != e.Sitting {
-				e.Sitting = b
-				e.MetaDirty = true
+		e.tamed, e.ownerUUID = ok, owner
+		e.owner = ""
+		if ok {
+			if player := s.sessionByUUID(owner); player != nil {
+				e.owner = player.getName()
 			}
-			// setInSittingPose(orderedToSit) — the pose mirrors the
-			// field on load.
-			e.SittingPose = e.Sitting
 		}
+		// Loading sets both the ordered state and the visible pose. Deleting
+		// Sitting resets them independently of an owner change.
+		e.Sitting, e.SittingPose = sitting, sitting
 	}
 	if name == "parrot" {
 		if v, ok := nbtInt32(save["Variant"]); ok {

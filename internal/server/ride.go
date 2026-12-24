@@ -1984,5 +1984,5 @@ func (s *Server) vehicleOpenInventory(sess *Session) {
 		s.openVehicleCargo(sess, e)
 		return
 	}
-	s.sendMountMenu(sess, sess.riding.Load())
+	s.sendMountMenu(sess, sess.riding.Load(), true)
 }
