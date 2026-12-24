@@ -34631,3 +34631,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEquinePassiveRecoveryParity` observes 80 bodies across ten species. In the candidate run, all nine eligible groups had healed by step 350 on both servers. It checks the live timers, owner-visible health metadata, the burn and timer removal. `TestEquineRecoveryRange` injects all 900 roll results and checks the cap. `TestEquineRecoveryGuards` and `TestLiveDeathTimeContinuity` check exclusions and a native restart. `TestFrozenMountedAgeParity` and `TestCamelFallSupplierParity` retain exact damage checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks compare eligible bodies, packet contents and state transitions. The two servers do not share a random seed for individual healing events.
+
+## Slice — Synchronize player teardown and resolve each projectile victim (2026-12-24)
+
+- **Measured** The race detector caught the synthetic teleport session retiring its terrain plan while a live preparation worker read it. Production already retires that state in a simulation action. On a vanilla test run both eggs spawned at the expected coordinates and the first hit reported entity 4, while early setup had selected ID 2. A separate teleport command under load arrived five score updates after its target at eight ticks per second.
+- **Implemented** Route both synthetic session cleanup paths through simulation ownership. Complete the thrower’s destination batch before summoning, require the expected coordinates for each of seven villagers and reject a removed first target. The two-client tracker test runs at three ticks per second, retaining its four-frame limit and both exact update phases.
+- **Pinned** `TestTeleportFlushesSeenDestinationChanges` and `TestPlaceStone` passed 25 repetitions each under the race detector. `TestThrownHitParity` identifies each target before checking damage and the attacker references. `TestCommandTeleportTrackerParity` checks silent repeats and the complete observed packet sequence at each command phase.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are fixture changes. They preserve the protocol assertions and leave runtime scheduling unchanged.

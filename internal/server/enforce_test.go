@@ -41,7 +41,7 @@ func enforceSession(t *testing.T, s *Server, name string) (*Session, net.Conn) {
 	t.Cleanup(func() {
 		_ = cc.Close()
 		_ = sc.Close()
-		s.untrack(sess)
+		s.simulationAction(func() { s.untrack(sess) })
 	})
 	return sess, cc
 }

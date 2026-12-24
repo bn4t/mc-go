@@ -77,7 +77,7 @@ func placeSession(t *testing.T, s *Server, name string, x, y, z float64) *Sessio
 	for len(sess.sendCh) > 0 {
 		materializeOutboundPacket(t, sess, <-sess.sendCh)
 	}
-	t.Cleanup(func() { s.untrack(sess) })
+	t.Cleanup(func() { s.simulationAction(func() { s.untrack(sess) }) })
 	return sess
 }
 

@@ -49,7 +49,10 @@ func TestCommandTeleportTrackerParity(t *testing.T) {
 			run("scoreboard objectives setdisplay sidebar "+stationaryTime, "commands.scoreboard.objectives.display.set")
 			run("tick freeze", "commands.tick.status.frozen")
 			run("fill 1 161 0 6 161 0 stone", "commands.fill.success")
-			run("tick rate 8", "commands.tick.rate.success")
+			// A burst of completed frames during terrain preparation can consume
+			// the four-frame ingress window before the observer sees its target.
+			// Keep the same bracket and phase checks on a slower player clock.
+			run("tick rate 3", "commands.tick.rate.success")
 
 			wc, wpr, wpw, id := joinPlayEid(t, host.addr, stationaryPlayer)
 			defer wc.Close()

@@ -33,6 +33,13 @@ func TestThrownHitParity(t *testing.T) {
 			pw := lane.pw
 			sendCommand(t, pw, "gamemode survival @s")
 			sendCommand(t, pw, "tp @s 60.5 -60 60.5 -90 0")
+			// Let the destination column enter the active window before
+			// summoning. A body created during the transfer can be
+			// removed and re-paired under a different runtime ID.
+			lane.after(8)
+			if lane.pos != [3]float64{60.5, -60, 60.5} || !lane.loaded[[2]int32{3, 3}] {
+				t.Fatalf("%s: destination not ready at %v", tc.tag, lane.pos)
+			}
 			// NoAI + NoGravity villager 3 blocks east, floated 0.5 so
 			// its hitbox centers on the eye-line throw (~1.0 margin
 			// both ways — spread misses at the old ~0.4 top margin let
@@ -43,7 +50,12 @@ func TestThrownHitParity(t *testing.T) {
 			if lane.pos != [3]float64{60.5, -60, 60.5} {
 				t.Fatalf("%s: unexpected throw origin %v", tc.tag, lane.pos)
 			}
-			villagerID := findSpawn(t, tc.tag, ev, "villager")
+			villagerID := shotVillager(t, ev, 63.5, -59.5, 60.5)
+			for _, e := range ev {
+				if e.kind == "remove" && e.eid == villagerID {
+					t.Fatalf("%s: target %d retired before the first throw", tc.tag, villagerID)
+				}
+			}
 
 			hurt, _ := server.SoundEventID("entity.villager.hurt")
 			countKind := func(ev []eggEvent, kind string, eid int32) int {
@@ -278,18 +290,12 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:wind_charge 60.5 -58.4 64.5 {Motion:[0.4d,0d,0d]}")
 			sendCommand(t, pw, "summon minecraft:wind_charge 60.5 -58.4 64.5 {Motion:[0.4d,0d,0d]}")
 			ev = lane.after(60)
-			villager2 := int32(0)
+			villager2 := shotVillager(t, ev, 63.5, -59.5, 64.5)
 			var wcIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") && e.eid != villagerID {
-					villager2 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "wind_charge") {
 					wcIDs = append(wcIDs, e.eid)
 				}
-			}
-			if villager2 == 0 {
-				t.Fatalf("%s: second villager never spawned", tc.tag)
 			}
 			if len(wcIDs) != 2 {
 				t.Fatalf("%s: expected 2 wind_charge spawns, got %d", tc.tag, len(wcIDs))
@@ -430,18 +436,12 @@ func TestThrownHitParity(t *testing.T) {
 			if lane.pos != [3]float64{60.5, -60, 64.5} || countKind(ev, "syncpos", 0) != 1 {
 				t.Fatalf("%s: expected one return to the ground after the pearl, got %v", tc.tag, lane.pos)
 			}
-			villager3 := int32(0)
+			villager3 := shotVillager(t, ev, 63.5, -59.5, 68.5)
 			var bwcIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") && e.eid != villagerID && e.eid != villager2 {
-					villager3 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "breeze_wind_charge") {
 					bwcIDs = append(bwcIDs, e.eid)
 				}
-			}
-			if villager3 == 0 {
-				t.Fatalf("%s: third villager never spawned", tc.tag)
 			}
 			if len(bwcIDs) != 2 {
 				t.Fatalf("%s: expected 2 breeze_wind_charge spawns, got %d", tc.tag, len(bwcIDs))
@@ -493,19 +493,12 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:wither_skull 58.0 -59.7 68.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:wither_skull 58.0 -59.7 68.5 {Motion:[1.0d,0.0d,0.0d]}")
 			ev = lane.after(60)
-			var villager4 int32
+			villager4 := shotVillager(t, ev, 59.5, -60, 68.5)
 			var wsIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") &&
-					e.eid != villagerID && e.eid != villager2 && e.eid != villager3 {
-					villager4 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "wither_skull") {
 					wsIDs = append(wsIDs, e.eid)
 				}
-			}
-			if villager4 == 0 {
-				t.Fatalf("%s: fourth villager never spawned", tc.tag)
 			}
 			if len(wsIDs) != 2 {
 				t.Fatalf("%s: expected 2 wither_skull spawns, got %d", tc.tag, len(wsIDs))
@@ -563,19 +556,12 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:fireball 62.0 -59.3 72.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:fireball 60.0 -59.3 72.5 {Motion:[1.0d,0.0d,0.0d]}")
 			ev = lane.after(60)
-			var villager5 int32
+			villager5 := shotVillager(t, ev, 63.5, -60, 72.5)
 			var lfbIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") &&
-					e.eid != villagerID && e.eid != villager2 && e.eid != villager3 && e.eid != villager4 {
-					villager5 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "fireball") {
 					lfbIDs = append(lfbIDs, e.eid)
 				}
-			}
-			if villager5 == 0 {
-				t.Fatalf("%s: fifth villager never spawned", tc.tag)
 			}
 			if len(lfbIDs) != 2 {
 				t.Fatalf("%s: expected 2 fireball spawns, got %d", tc.tag, len(lfbIDs))
@@ -628,22 +614,15 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:dragon_fireball 58.0 -58.6 76.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:dragon_fireball 56.0 -58.6 76.5 {Motion:[1.0d,0.0d,0.0d]}")
 			ev = lane.after(70)
-			var villager6 int32
+			villager6 := shotVillager(t, ev, 59.5, -60, 76.5)
 			var dfIDs, cloudIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") &&
-					e.eid != villagerID && e.eid != villager2 && e.eid != villager3 && e.eid != villager4 && e.eid != villager5 {
-					villager6 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "dragon_fireball") {
 					dfIDs = append(dfIDs, e.eid)
 				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "area_effect_cloud") {
 					cloudIDs = append(cloudIDs, e.eid)
 				}
-			}
-			if villager6 == 0 {
-				t.Fatalf("%s: sixth villager never spawned", tc.tag)
 			}
 			if len(dfIDs) != 2 {
 				t.Fatalf("%s: expected 2 dragon_fireball spawns, got %d", tc.tag, len(dfIDs))
@@ -707,19 +686,12 @@ func TestThrownHitParity(t *testing.T) {
 			// the box produces a degenerate ray and never hits.
 			sendCommand(t, pw, "summon minecraft:shulker_bullet 60.5 -59.5 80.5 {Motion:[-0.5,0.0,0.0]}")
 			ev = lane.after(70)
-			var villager7 int32
+			villager7 := shotVillager(t, ev, 59.5, -60, 80.5)
 			var sbIDs []int32
 			for _, e := range ev {
-				if e.kind == "spawn" && e.etype == mustEType(t, "villager") &&
-					e.eid != villagerID && e.eid != villager2 && e.eid != villager3 && e.eid != villager4 && e.eid != villager5 && e.eid != villager6 {
-					villager7 = e.eid
-				}
 				if e.kind == "spawn" && e.etype == mustEType(t, "shulker_bullet") {
 					sbIDs = append(sbIDs, e.eid)
 				}
-			}
-			if villager7 == 0 {
-				t.Fatalf("%s: seventh villager never spawned", tc.tag)
 			}
 			if len(sbIDs) != 1 {
 				t.Fatalf("%s: expected 1 shulker_bullet spawn, got %d", tc.tag, len(sbIDs))
@@ -764,16 +736,23 @@ func TestThrownHitParity(t *testing.T) {
 
 // findSpawn locates the first spawn_entity of the named type in the
 // collected events (the summon ack always lands inside the drain).
-func findSpawn(t *testing.T, tag string, ev []eggEvent, entName string) int32 {
+func shotVillager(t *testing.T, events []eggEvent, x, y, z float64) int32 {
 	t.Helper()
-	want, _ := server.EntityTypeID(entName)
-	for _, e := range ev {
-		if e.kind == "spawn" && e.etype == want {
-			return e.eid
+	want := mustEType(t, "villager")
+	var id int32
+	for _, e := range events {
+		if e.kind != "spawn" || e.etype != want || e.sx != x || e.sy != y || e.sz != z {
+			continue
 		}
+		if id != 0 {
+			t.Fatalf("multiple villagers at %g,%g,%g: %d and %d", x, y, z, id, e.eid)
+		}
+		id = e.eid
 	}
-	t.Fatalf("%s: no spawn_entity for %s", tag, entName)
-	return 0
+	if id == 0 {
+		t.Fatalf("no villager at %g,%g,%g", x, y, z)
+	}
+	return id
 }
 
 func mustEType(t *testing.T, entName string) int32 {
