@@ -1108,6 +1108,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   order and bounded invalid-number/mixed-syntax controls. The same source-frame
   resolver now covers execute if blocks/items/data and store block blockpos
   arguments plus positioned/facing vec3, with mixed/invalid syntax pinned.
+  `TestDefaultSpawnChangeWireParity` checks the raw spawn update before
+  feedback across 24 commands and two viewers.
   Direct /setblock, /fill, /clone, /data, /item, /spawnpoint,
   /setworldspawn, /place, both /fillbiome corners, and the /loot spawn,
   insert, replace-block, fish and mine positions use the same frame resolver;
@@ -35023,3 +35025,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRosterDepartureParity` checks exact removal bodies, absence of a distant despawn, scoped command feedback and readmission at two distances. `TestKickCommand` checks immediate retirement and retained state before deferred cleanup. The wire inventory now credits `player_info_remove`, including the existing IP-ban and single-disconnect checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks use offline Java players. General tracking, other removal batches and additional login configurations remain separate.
+
+## Slice — default spawn records and signed rotations (2026-12-24)
+
+- **Measured** Of 24 two-viewer 26.2 command receipts, two were missing a packet on Go. Vanilla delivered a new record for a change from positive to negative zero in yaw and again in pitch. Equivalent wrapped yaw and clamped pitch produced no update. Changing Y from −2049 to 2047 still broadcast an update although both encode as the same packed block position.
+- **Implemented** Compare the two floating-point fields by their encoded bits alongside the existing comparison of dimension and full block coordinates. Preserve the stored raw spawn and the separate border-adjusted join and respawn path.
+- **Pinned** `TestDefaultSpawnChangeWireParity` checks both recipients, the complete packet, order before direct or operator feedback, silence, signed coordinates, relative rotation, wrapping and the three standard dimensions. `TestDefaultSpawnRecordChange` checks the change result and stored bits. The inventory now ties `set_default_spawn_position` to the live, join, border and death checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the transmitted record. Terrain search, the player’s actual landing position and nonstandard dimensions have separate requirements.

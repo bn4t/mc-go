@@ -1032,6 +1032,10 @@ dimension's border, the join record uses the border center column and the
 height one block above its highest motion-blocking cell. An unloaded center
 column uses the dimension's minimum height. `/setworldspawn` broadcasts the
 stored coordinates to players already online, and `level.dat` saves them.
+A change to the sign bit of a zero yaw or pitch triggers an update.
+The server compares the full block coordinates before packing the
+12-bit height into a packet, so two distinct heights can send identical
+positions.
 
 Native 26.2 worlds preserve world borders per dimension. The saved settings
 include center, current and target diameters, remaining ticks, warnings and

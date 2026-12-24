@@ -411,7 +411,11 @@ func (s *Server) setWorldSpawnSettings(dim string, pos [3]int, yaw, pitch float3
 	}
 	s.spawnMu.Lock()
 	defer s.spawnMu.Unlock()
-	changed := !s.haveSpawn || s.spawnDimension != dim || s.spawnPos != pos || s.spawnYaw != yaw || s.spawnPitch != pitch
+	// The Java spawn record distinguishes signed zeros. Both rotations
+	// go out as floats, even when the change is only a sign bit.
+	changed := !s.haveSpawn || s.spawnDimension != dim || s.spawnPos != pos ||
+		math.Float32bits(s.spawnYaw) != math.Float32bits(yaw) ||
+		math.Float32bits(s.spawnPitch) != math.Float32bits(pitch)
 	s.spawnDimension = dim
 	s.spawnPos = pos
 	s.spawnYaw, s.spawnPitch = yaw, pitch
