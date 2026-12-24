@@ -621,6 +621,10 @@ Trading can improve the next quote. Several purchases before the next
 AI tick earn one increase. Disabling AI delays that credit. The daily
 reputation clock keeps running, and native worlds retain the records
 and their last update time.
+At 10, 70, 150 and 250 total XP, a qualifying purchase starts a
+40-tick promotion delay. The clock pauses while the villager has a
+buyer or its AI is disabled. On promotion it keeps existing stock,
+adds offers from the next level and gains 200 ticks of regeneration.
 Villager price adjustments clear on close. Wandering traders keep them.
 A villager with no available offers shakes its head on a main-hand
 interaction. Babies refuse either hand. Silent villagers still shake

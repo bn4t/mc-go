@@ -134,6 +134,20 @@ func (e *Entity) decayGossip(now int64) {
 
 func (s *Server) villagerTradeTick(e *Entity) {
 	if !e.NoAI {
+		// Count before releasing an unemployed seller's buyer. A trade
+		// that is still active at the start of this tick pauses promotion.
+		if e.trading == nil && e.promotionTicks > 0 {
+			e.promotionTicks--
+			if e.promotionTicks == 0 {
+				e.VillagerLevel++
+				if extra, ok := s.generateMerchantOffers(e, "villager"); ok {
+					e.Offers = append(e.Offers, extra...)
+				}
+				regen, _ := MobEffectID("regeneration")
+				s.mobGiveEffect(e, regen, 0, 200, false)
+				e.MetaDirty = true
+			}
+		}
 		// A whole batch, including a shift purchase, leaves only the most
 		// recent buyer to credit on the next AI tick.
 		if buyer := e.pendingTrade; buyer != nil {

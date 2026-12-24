@@ -69,6 +69,7 @@ func (s *Server) merchantExperience(e *Entity, o *merchantOffer, buyer [16]byte)
 		e.pendingTrade = &buyer
 		thresholds := [...]int32{0, 10, 70, 150, 250}
 		if e.VillagerLevel > 0 && e.VillagerLevel < int32(len(thresholds)) && e.VillagerXP >= thresholds[e.VillagerLevel] {
+			e.promotionTicks = 40
 			reward += 5
 		}
 	}

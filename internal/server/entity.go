@@ -780,6 +780,7 @@ type Entity struct {
 	gossips             villagerGossips
 	lastGossipDecay     int64
 	pendingTrade        *[16]byte // latest buyer awaiting the next AI tick, not saved
+	promotionTicks      int32     // remaining eligible AI ticks, not saved
 	unhappyTicks        int32     // tracked while shaking the head, not saved
 	VillagerProfDefault int32
 	VillagerFinalized   bool

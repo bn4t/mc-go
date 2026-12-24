@@ -610,6 +610,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       continuation are covered. Generated equipment, books, leather,
       arrows and missing flat-world map destinations have offer, price,
       component and random draw checks. Explorer maps remain partial.
+      Purchases can promote a villager after 40 eligible ticks. XP,
+      metadata, additional offers and regeneration are checked.
       Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
@@ -35189,3 +35191,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Five seeded tests cover 53 profiles with both hands, complete offer fields, saved recipes and next draws. `TestSeededOfferWireComparison` checks the only permitted difference, permutation of complete ID-level pairs in an equipment enchantment map. Mutated prices, keys, levels, duplicates and truncation fail. Separate probe runs compared 76 cases plus the repeated 36-case study.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. A generated world with a valid explorer map destination still needs map allocation, component and terrain verification. Higher-level restocking and custom data packs are separate work.
+
+## Slice — villager promotion and delayed stock additions (2026-12-24)
+
+- **Measured** Vanilla credited XP on purchase. A farmer held the same level for 41 ticks with a buyer, then through tick 39 after closing. Reopening at tick 19 and trading for 21 more ticks left 21 eligible ticks. At tick 40 the entity metadata combined the regeneration particle with the new level. The active effect had 200 ticks left and 199 one tick later.
+- **Implemented** Start a 40-tick promotion delay on a qualifying purchase. Count only AI ticks that begin with no buyer. Preserve used offers, draw additional recipes from the new level’s named pool and merge regeneration into existing effects.
+- **Pinned** `TestVillagerPromotionParity` checks all four transitions, below-threshold XP, max level and disabled AI. It verifies purchases, saved fields, the raw metadata payload, following draw and offers on reopening. It waits for player frames while the world stays frozen because the first age receipt could precede tracker publication. Unit tests exercise all threshold boundaries, resumed countdowns and exclusion of the live timer from saved fields.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Promotion after a native restart during the delay remains unverified on vanilla. Workstation restocking is a separate behavior.
