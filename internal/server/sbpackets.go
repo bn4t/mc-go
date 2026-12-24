@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -769,17 +768,25 @@ func (s *Server) handleSeenAdvancements(sess *Session, p protocol.Packet) {
 	s.advSetSelectedTab(sess, tab)
 }
 
-// advSetSelectedTab mirrors PlayerAdvancements.setSelectedTab: an
-// unknown id leaves the selection alone, a root with a display selects
-// it, anything else clears it — and only a change emits
-// select_advancements_tab (nullable Identifier).
-func (s *Server) advSetSelectedTab(sess *Session, tab string) {
-	if data.AdvDefWire[tab] == nil {
-		return
+// A missing identifier is ignored. A known advancement without a
+// selectable root clears the current tab, including an unattached
+// child. Use the server's definitions even before any progress is
+// visible to this player.
+func (s *Server) resolveAdvancementTab(id string) (selected string, known bool) {
+	def := s.gameAdvTable()[id]
+	if def == nil {
+		return "", false
 	}
-	next := ""
-	if advSelectableTab(tab) {
-		next = tab
+	if def.parent == "" && def.hasDisplay {
+		return id, true
+	}
+	return "", true
+}
+
+func (s *Server) advSetSelectedTab(sess *Session, tab string) {
+	next, known := s.resolveAdvancementTab(tab)
+	if !known {
+		return
 	}
 	sess.bookMu.Lock()
 	if sess.lastAdvTab == next {
@@ -796,27 +803,6 @@ func (s *Server) advSetSelectedTab(sess *Session, tab string) {
 		b.String(next)
 	}
 	_ = sess.write(sess.ids().PlaySelectAdvancementsTab, b.Bytes())
-}
-
-// advSelectableTab reports whether tab is a selectable advancement
-// tab root — vanilla's gate is value().isRoot() && display().isPresent()
-// which on the update_advancements wire is hasParent=false followed by
-// hasDisplay=true.
-func advSelectableTab(tab string) bool {
-	def := data.AdvDefWire[tab]
-	if def == nil {
-		return false
-	}
-	r := protocol.NewPacketReader(def)
-	if _, err := r.String(); err != nil { // own id
-		return false
-	}
-	hasParent, err := r.Bool()
-	if err != nil || hasParent {
-		return false
-	}
-	hasDisplay, err := r.Bool()
-	return err == nil && hasDisplay
 }
 
 // handleRecipeBookChangeSettings stores the recipe-book UI toggles.

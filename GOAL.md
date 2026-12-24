@@ -966,7 +966,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   channel mix) and crafting_imbue (potion ringed by material) all
   measured + pinned). `TestRecipeBookPlacementQuantityParity` checks
   repeat clicks and mixed materials in the crafting-table menu.
-- [~] Advancements (recipe advancements: recipe_unlocked,
+- [~] Advancements (`TestPackAdvancementTabSelectionParity` checks private
+  selection and clearing for startup pack roots, children, missing parents,
+  overrides and unknown IDs across screen closes. Recipe advancements: recipe_unlocked,
   inventory_changed, enter_block and the tick trigger all grant, the
   requirements-group semantics (every group needs one satisfied
   criterion) drive completion + reward unlocks, the deferred per-tick
@@ -35033,3 +35035,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDefaultSpawnChangeWireParity` checks both recipients, the complete packet, order before direct or operator feedback, silence, signed coordinates, relative rotation, wrapping and the three standard dimensions. `TestDefaultSpawnRecordChange` checks the change result and stored bits. The inventory now ties `set_default_spawn_position` to the live, join, border and death checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the transmitted record. Terrain search, the player’s actual landing position and nonstandard dimensions have separate requirements.
+
+## Slice — advancement tab selection from server definitions (2026-12-24)
+
+- **Measured** Across 27 requests with two players and eight startup definitions, the official server selected eight tabs, cleared seven and sent no reply for twelve. It allowed hidden roots before completion and cleared on a known child with a missing parent. Closing the screen and asking for an unknown ID preserved the current tab. The previous built-in lookup differed at eleven steps.
+- **Implemented** Read the root and display flags from the server’s advancement table. Keep selection per player and emit the nullable identifier only on change. Remove the second parser over the built-in wire table.
+- **Pinned** `TestPackAdvancementTabSelectionParity` checks every reply and silence through successive numbered entity receipts, including namespace aliases and overrides in both directions, then checks the observer. `TestAdvancementTabDefaultRegistry` compares every default definition against its wire flags. `TestAdvancementTabsAreServerLocal` checks isolation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers tab selection on startup definitions. Runtime pack replacement and the wider progress and reward matrix remain open.

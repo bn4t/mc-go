@@ -694,7 +694,10 @@ complete vehicle runtime behavior remain in progress.
 Startup folder datapacks can supply displayed and displayless advancement
 definitions with XP, built-in loot, recipe and function rewards. Measured
 display fields, layout, built-in tab overrides and completion announcements
-are supported. Icon counts and reward XP follow measured native JSON integer
+are supported. Tab selection uses the loaded definitions, including hidden
+roots, custom namespaces and built-in overrides. A known child or displayless
+definition clears the selection. Unknown IDs and closing the screen leave it
+unchanged. Icon counts and reward XP follow measured native JSON integer
 coercion, including fractions and overflow wrapping. Custom tick criteria support
 measured player mode/level, flags, NBT, equipment, location/biome and boolean
 conditions, plus advancement completion and individual criterion requirements.
