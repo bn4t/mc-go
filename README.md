@@ -1034,6 +1034,9 @@ shrinks by one and the filled map goes into storage. In Creative the
 original hand stays intact. A fishing rod starts its timer on both
 casting and retrieval. Trying to reel in early leaves the line out.
 
+Ender pearls and wind charges still throw at full hunger. Their timers
+apply independently of the hunger checks for food and drinks.
+
 Food and drinks use the selected hand. Releasing early cancels the
 action. Selecting a different hotbar slot interrupts a main-hand
 drink while an offhand drink continues. Finishing a drink applies

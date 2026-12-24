@@ -10,7 +10,7 @@
 //     use_cooldown seconds and use_remainder (usingConvertsTo) target.
 //   - Potions.<clinit>: each potion's MobEffectInstance list.
 //
-// Usage: go run ./tools/genfoods <vanilla-jar-extract-dir>
+// Usage: go run ./tools/genfoods vanilla/versions/26.2/server-26.2.jar
 // Writes internal/server/foodtable_gen.go.
 package main
 
@@ -462,7 +462,6 @@ type foodConsume struct {
 	// bottle): no FOOD component, so canConsume skips the hunger gate
 	// entirely and they are always consumable.
 	foodless  bool
-	cooldown  int // use_cooldown component, ticks
 	converts  string
 	effects   []consumeEffect
 	remove    []string
@@ -493,7 +492,7 @@ var foodTable = map[string]foodConsume{
 		it := items[n]
 		c, isCons := cons[it.cons]
 		f, isFood := foods[it.food]
-		if !isCons && !isFood && it.cooldownTicks == 0 && it.convertsTo == "" {
+		if !isCons && !isFood {
 			continue
 		}
 		eatTicks := 32
@@ -513,9 +512,6 @@ var foodTable = map[string]foodConsume{
 			n, f.nutrition, f.satMod, f.always, eatTicks, drink)
 		if isCons && !isFood {
 			b.WriteString(", foodless: true")
-		}
-		if it.cooldownTicks > 0 {
-			fmt.Fprintf(&b, ", cooldown: %d", it.cooldownTicks)
 		}
 		if it.convertsTo != "" {
 			fmt.Fprintf(&b, ", converts: %q", it.convertsTo)
@@ -541,6 +537,12 @@ var foodTable = map[string]foodConsume{
 			b.WriteString(", teleport: true")
 		}
 		b.WriteString("},\n")
+	}
+	b.WriteString("}\n\n// Cooldowns also apply to items that never start a consumable use.\nvar defaultUseCooldownTicks = map[string]int32{\n")
+	for _, n := range names {
+		if ticks := items[n].cooldownTicks; ticks > 0 {
+			fmt.Fprintf(&b, "\t%q: %d,\n", n, ticks)
+		}
 	}
 	b.WriteString("}\n\n// potionEffects maps a potion_contents potion id to its\n// MobEffectInstance list (amplifier index 0-based).\nvar potionEffects = map[string][]consumeEffect{\n")
 	pnames := make([]string, 0, len(potions))

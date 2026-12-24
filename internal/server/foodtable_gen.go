@@ -16,7 +16,6 @@ type foodConsume struct {
 	// bottle): no FOOD component, so canConsume skips the hunger gate
 	// entirely and they are always consumable.
 	foodless bool
-	cooldown int // use_cooldown component, ticks
 	converts string
 	effects  []consumeEffect
 	remove   []string
@@ -45,7 +44,7 @@ var foodTable = map[string]foodConsume{
 	"bread":                  {nutrition: 5, satMod: 0.6, always: false, eatTicks: 32, drink: false},
 	"carrot":                 {nutrition: 3, satMod: 0.6, always: false, eatTicks: 32, drink: false},
 	"chicken":                {nutrition: 2, satMod: 0.3, always: false, eatTicks: 32, drink: false, effects: []consumeEffect{{effect: "hunger", duration: 600, amplifier: 0, prob: 0.3}}},
-	"chorus_fruit":           {nutrition: 4, satMod: 0.3, always: true, eatTicks: 32, drink: false, cooldown: 20, teleport: true},
+	"chorus_fruit":           {nutrition: 4, satMod: 0.3, always: true, eatTicks: 32, drink: false, teleport: true},
 	"cod":                    {nutrition: 2, satMod: 0.1, always: false, eatTicks: 32, drink: false},
 	"cooked_beef":            {nutrition: 8, satMod: 0.8, always: false, eatTicks: 32, drink: false},
 	"cooked_chicken":         {nutrition: 6, satMod: 0.6, always: false, eatTicks: 32, drink: false},
@@ -57,7 +56,6 @@ var foodTable = map[string]foodConsume{
 	"cookie":                 {nutrition: 2, satMod: 0.1, always: false, eatTicks: 32, drink: false},
 	"dried_kelp":             {nutrition: 1, satMod: 0.3, always: false, eatTicks: 16, drink: false},
 	"enchanted_golden_apple": {nutrition: 4, satMod: 1.2, always: true, eatTicks: 32, drink: false, effects: []consumeEffect{{effect: "regeneration", duration: 400, amplifier: 1, prob: 1}, {effect: "resistance", duration: 6000, amplifier: 0, prob: 1}, {effect: "fire_resistance", duration: 6000, amplifier: 0, prob: 1}, {effect: "absorption", duration: 2400, amplifier: 3, prob: 1}}},
-	"ender_pearl":            {nutrition: 0, satMod: 0, always: false, eatTicks: 32, drink: false, cooldown: 20},
 	"glow_berries":           {nutrition: 2, satMod: 0.1, always: false, eatTicks: 32, drink: false},
 	"golden_apple":           {nutrition: 4, satMod: 1.2, always: true, eatTicks: 32, drink: false, effects: []consumeEffect{{effect: "regeneration", duration: 100, amplifier: 1, prob: 1}, {effect: "absorption", duration: 2400, amplifier: 0, prob: 1}}},
 	"golden_carrot":          {nutrition: 6, satMod: 1.2, always: false, eatTicks: 32, drink: false},
@@ -81,7 +79,13 @@ var foodTable = map[string]foodConsume{
 	"suspicious_stew":        {nutrition: 6, satMod: 0.6, always: true, eatTicks: 32, drink: false, converts: "bowl"},
 	"sweet_berries":          {nutrition: 2, satMod: 0.1, always: false, eatTicks: 32, drink: false},
 	"tropical_fish":          {nutrition: 1, satMod: 0.1, always: false, eatTicks: 32, drink: false},
-	"wind_charge":            {nutrition: 0, satMod: 0, always: false, eatTicks: 32, drink: false, cooldown: 10},
+}
+
+// Cooldowns also apply to items that never start a consumable use.
+var defaultUseCooldownTicks = map[string]int32{
+	"chorus_fruit": 20,
+	"ender_pearl":  20,
+	"wind_charge":  10,
 }
 
 // potionEffects maps a potion_contents potion id to its

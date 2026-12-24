@@ -34766,3 +34766,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandBurnWireParity` compares visibility, flags, health, timers, the damage reply and packet bodies across direct hits and world ticks. `TestArmorStandBurnLootParity` checks six break or survival cases, bounded item positions, exact first vertical movement, pickup delay, age, slot order and item counts. `TestStandFireSurvival`, `TestStandVisibilitySave` and `TestStandFireBreakThreshold` cover stale snapshots, shared flags, repeated loads and the next representable health above 4.5.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover damage sources and saved burn timers. Block contact timing, other causes of destruction and the full equipment interaction rules remain separate.
+
+## Slice — separate projectile cooldown defaults from food use (2026-12-24)
+
+- **Measured** On 26.2 an ender pearl thrown at a villager from Survival shrank the selected stack, spawned the projectile and played its throw sound. At `f16c9876` Go acknowledged sequence 20 but never threw it. A generated entry for every item with a timer had routed pearls and wind charges through the hunger check.
+- **Implemented** Regenerated the consumable table and a separate default cooldown table from the `Items`, `Foods`, `Consumables` and `Potions` initializer facts. `go run ./tools/genfoods vanilla/versions/26.2/server-26.2.jar` and gofmt use the inner jar with SHA-256 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`. Pearls and chorus fruit have 20 ticks and wind charges have 10. Component normalization and live cooldown lookup share those defaults.
+- **Pinned** `TestCooldownThrowDispatch` exercises both hands at full and reduced hunger. `TestProjectileUseCooldownParity` checks the two timers, early reuse and rearming in Survival and Creative. `TestThrownHitParity` checks the pearl lane’s loaded destination, equip condition, acknowledgment, throw sound and consumed stack in addition to its existing impacts.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover the measured projectiles. Use behavior for arbitrary component combinations remains open.

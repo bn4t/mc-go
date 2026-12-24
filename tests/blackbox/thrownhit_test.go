@@ -19,9 +19,9 @@ import (
 // still ships but no damage_event, no sound, no knockback, no
 // VILLAGER_ANGRY.
 func TestThrownHitParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("ThrownHit"),
-	}, nil)
+	}, func(s *server.Server) { s.ViewDistance = 3 })
 	defer targets.cleanup()
 
 	for _, tc := range []struct{ tag, addr string }{
@@ -351,8 +351,11 @@ func TestThrownHitParity(t *testing.T) {
 			// The pearl discards.
 			sendCommand(t, pw, "tp @s 60.5 -60 64.5 -90 0")
 			sendCommand(t, pw, "clear @s")
-			sendCommand(t, pw, "give @s minecraft:ender_pearl 1")
+			sendCommand(t, pw, "execute if entity @s[gamemode=survival,x=60.5,y=-60,z=64.5,distance=..0.001] run give @s minecraft:ender_pearl 1")
 			lane.await(15, "ender_pearl", 1)
+			if lane.pos != [3]float64{60.5, -60, 64.5} || !lane.loaded[[2]int32{3, 4}] {
+				t.Fatalf("pearl lane %v not loaded", lane.pos)
+			}
 			sendUseItemAim(t, pw, 0, 20, -90, 0)
 			ev = lane.after(60)
 			var pearlID int32
@@ -362,8 +365,16 @@ func TestThrownHitParity(t *testing.T) {
 				}
 			}
 			if pearlID == 0 {
+				for _, event := range ev {
+					if event.kind != "chat" {
+						t.Logf("%s %+v", tc.tag, event)
+					}
+				}
 				t.Fatalf("%s: ender_pearl never spawned", tc.tag)
 			}
+			assertHasAck(t, tc.tag, ev, 20)
+			assertHasSound(t, tc.tag, ev, "entity.ender_pearl.throw")
+			assertHasSlotShrink(t, tc.tag, ev)
 			// The victim's thrown hurt — cause is the player (we
 			// can't name the server-assigned id, but it must be
 			// non-zero) and direct is the pearl.

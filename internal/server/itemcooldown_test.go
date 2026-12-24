@@ -94,6 +94,61 @@ func TestCooldownRearm(t *testing.T) {
 	checkCooldownReceipts(t, p, cooldownReceipt{"minecraft:ender_pearl", 0})
 }
 
+// Exercise the dispatch path. Calling throwHandItem directly misses the
+// case where a cooldown entry mistakenly makes the item edible.
+func TestCooldownThrowDispatch(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		hand, delay int32
+	}{{"ender_pearl", 0, 20}, {"wind_charge", 1, 10}} {
+		if _, edible := foodTable[c.name]; edible {
+			t.Fatalf("%s registered as food", c.name)
+		}
+		for _, hunger := range []int32{defaultFood, 8} {
+			s := simulationTestServer(t)
+			p := entityViewer(t, s, 776, "Throws")
+			p.setMode(GameModeSurvival)
+			p.food = hunger
+			_, slot := p.stackForHand(c.hand)
+			p.inv[slot] = ItemStack{ID: world.ItemIDs[c.name], Count: 3}
+			use := func(seq int32) {
+				var b protocol.Buffer
+				b.VarInt(c.hand)
+				b.VarInt(seq)
+				b.Float(0)
+				b.Float(-35)
+				s.handleUseItemPacket(p, protocol.Packet{ID: IDPlayUseItemSB, Data: b.Bytes()})
+			}
+			use(1)
+			use(2)
+			if p.eatingTicks != 0 || p.food != hunger || p.inv[slot].Count != 2 || p.cooldownReady(c.name) {
+				t.Fatalf("%s hunger %d use %d food %d stack %d", c.name, hunger, p.eatingTicks, p.food, p.inv[slot].Count)
+			}
+			shots := 0
+			for _, e := range s.entities.All() {
+				if e.Type == mustEntityType(c.name) && e.arrowShooter == p.entityID.Load() {
+					shots++
+				}
+			}
+			if shots != 1 {
+				t.Fatalf("%s launches %d", c.name, shots)
+			}
+			checkCooldownReceipts(t, p, cooldownReceipt{"minecraft:" + c.name, c.delay})
+			for range c.delay {
+				p.tickCooldowns()
+			}
+			use(3)
+			if p.inv[slot].Count != 1 {
+				t.Fatalf("%s did not resume at %d ticks", c.name, c.delay)
+			}
+			checkCooldownReceipts(t, p, cooldownReceipt{"minecraft:" + c.name, 0}, cooldownReceipt{"minecraft:" + c.name, c.delay})
+		}
+	}
+	if _, food := foodTable["chorus_fruit"]; !food || defaultUseCooldownTicks["chorus_fruit"] != 20 {
+		t.Fatal("chorus fruit must have both components")
+	}
+}
+
 func TestThrowInventoryWrap(t *testing.T) {
 	s := simulationTestServer(t)
 	p := entityViewer(t, s, 776, "ThrowWrap")

@@ -26,7 +26,7 @@ func (it *ItemStack) normalizeUseCooldown() {
 		return
 	}
 	name, _ := world.ItemName(it.ID)
-	ticks := foodTable[name].cooldown
+	ticks := defaultUseCooldownTicks[name]
 	if p.Removed && ticks == 0 || !p.Removed && p.Group == "" && p.Seconds == float32(ticks)/20 {
 		it.UseCooldown = UseCooldownPatch{}
 	}
@@ -51,8 +51,8 @@ func (it ItemStack) cooldownTicks(name string) (int32, bool) {
 		}
 		return int32(ticks), true
 	}
-	ticks := foodTable[name].cooldown
-	return int32(ticks), ticks > 0
+	ticks := defaultUseCooldownTicks[name]
+	return ticks, ticks > 0
 }
 
 func (s *Server) applyUseCooldown(sess *Session, st ItemStack, name string) {
