@@ -229,7 +229,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	s.sendCenterChunk(sess, scx, scz)
 	syncAbsorptionCap := player.AttrsDirty["max_absorption"]
 	s.sendSavedPlayerEffects(sess)
-	if err := s.sendOpeningInventory(sess); err != nil {
+	if err := s.sendInventorySnapshot(sess); err != nil {
 		return false
 	}
 	if err := s.sendJoinPlayerMetadata(sess, player); err != nil {

@@ -15,10 +15,20 @@ import (
 // cooldownReady reports whether the item's use_cooldown group is free —
 // vanilla's ItemStack.use gates on player.getCooldowns().isOnCooldown
 // before the item even dispatches, so a hot cooldown fails silently.
-func (sess *Session) cooldownReady(group string, now int64) bool {
+func (sess *Session) cooldownReady(group string) bool {
 	sess.cdMu.Lock()
 	defer sess.cdMu.Unlock()
-	return sess.cooldowns[group] <= now
+	for _, current := range sess.cooldowns {
+		if current.group == group {
+			return false
+		}
+	}
+	return true
+}
+
+type itemCooldown struct {
+	group     string
+	remaining int32
 }
 
 // addCooldown is ServerPlayerItemCooldowns.addCooldown: the group is
@@ -26,15 +36,47 @@ func (sess *Session) cooldownReady(group string, now int64) bool {
 // ClientboundCooldownPacket {Identifier, VarInt ticks}.
 func (s *Server) addCooldown(sess *Session, group string, ticks int32) {
 	sess.cdMu.Lock()
-	if sess.cooldowns == nil {
-		sess.cooldowns = map[string]int64{}
+	for i, current := range sess.cooldowns {
+		if current.group == group {
+			sess.cooldowns[i].remaining = ticks
+			sess.cdMu.Unlock()
+			sess.sendCooldown(group, ticks)
+			return
+		}
 	}
-	sess.cooldowns[group] = s.clock.count + int64(ticks)
+	sess.cooldowns = append(sess.cooldowns, itemCooldown{group, ticks})
 	sess.cdMu.Unlock()
+	sess.sendCooldown(group, ticks)
+}
+
+func (sess *Session) sendCooldown(group string, ticks int32) {
 	var b protocol.Buffer
 	b.String("minecraft:" + group)
 	b.VarInt(ticks)
 	_ = sess.write(sess.ids().PlayCooldown, b.Bytes())
+}
+
+// The use frame is the first frame of the countdown. Groups expire in
+// the player pass, even while world time stands still. Remove them before
+// publishing the zero so a follow-up use can be accepted immediately.
+func (sess *Session) tickCooldowns() {
+	sess.cdMu.Lock()
+	var expired []string
+	kept := sess.cooldowns[:0]
+	for _, current := range sess.cooldowns {
+		current.remaining--
+		if current.remaining <= 0 {
+			expired = append(expired, current.group)
+		} else {
+			kept = append(kept, current)
+		}
+	}
+	clear(sess.cooldowns[len(kept):])
+	sess.cooldowns = kept
+	sess.cdMu.Unlock()
+	for _, group := range expired {
+		sess.sendCooldown(group, 0)
+	}
 }
 
 // goatHornSoundIDs maps the instrument name to its sound_event
@@ -57,7 +99,7 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 	}
 	// ItemStack.use's cooldown gate: a hot horn group is a silent
 	// PASS before InstrumentItem.use runs.
-	if !sess.cooldownReady("goat_horn", s.TickCount()) {
+	if !sess.cooldownReady("goat_horn") {
 		return
 	}
 	inst := st.Instrument
@@ -172,13 +214,11 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() {
 		switch un {
 		case "egg", "blue_egg", "brown_egg", "snowball", "experience_bottle", "ender_pearl", "wind_charge", "splash_potion", "lingering_potion":
-			if f := foodTable[un]; f.cooldown > 0 && !sess.cooldownReady(un, s.TickCount()) {
+			ticks := int32(foodTable[un].cooldown)
+			if ticks > 0 && !sess.cooldownReady(un) {
 				return
 			}
-			s.throwHandItem(sess, hand, st, un, yaw, pitch)
-			if f := foodTable[un]; f.cooldown > 0 {
-				s.addCooldown(sess, un, int32(f.cooldown))
-			}
+			s.throwHandItem(sess, hand, st, un, yaw, pitch, ticks)
 			return
 		case "firework_rocket":
 			// FireworkRocketItem.use acts only while the sender is
@@ -249,7 +289,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	// use_cooldown gates before the edible check in ItemStack.use.
-	if f.cooldown > 0 && !sess.cooldownReady(name, s.TickCount()) {
+	if f.cooldown > 0 && !sess.cooldownReady(name) {
 		return
 	}
 	// Consumable.canConsume: the hunger check only runs when the stack

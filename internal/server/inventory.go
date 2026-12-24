@@ -1423,9 +1423,9 @@ func (s *Server) sendCarriedItem(sess *Session, it ItemStack) error {
 	return sess.write(sess.ids().PlaySetCarriedItem, b.Bytes())
 }
 
-// Both joining Play and entering another dimension give the 776 client
-// a new inventory view. Its opening snapshot consumes one window state.
-func (s *Server) sendOpeningInventory(sess *Session) error {
+// Opening a player inventory and refreshing it after a throw both
+// advance the 776 menu state once for the full snapshot.
+func (s *Server) sendInventorySnapshot(sess *Session) error {
 	if sess.ver.Protocol == ProtocolVersion {
 		sess.invState.Store((sess.invState.Load() + 1) & 32767)
 	}

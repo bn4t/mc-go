@@ -524,6 +524,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestProjectileUseCooldownParity` checks hand selection, Survival
+      inventory replacement, Creative use, cooldown expiry in a frozen
+      world, retry acknowledgments and re-use of pearls and wind charges.
       `TestLlamaSpitParity` checks the first living tick, alternating
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
@@ -34503,3 +34506,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSprintPlayerFramesParity` checks every owner score, the exact world age and the first subsequent frozen frame on both servers. `TestSprintOwnsPlayerFrames` checks frozen and running clocks, attack strength, terrain grace and an unadmitted player. `TestSprintPausesWallDriver` checks a stopped leg waiting for the report. `TestTickCountParity` and `TestTickingStateParity` cover step counts and state changes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These counts apply to uninterrupted sprints. The comparisons leave in-flight replacement and stop timing open.
+
+## Slice — thrown item inventory and player cooldown clocks (2026-12-24)
+
+- **Measured** The 26.2 owner received an entity spawn, the applicable cooldown, a full Survival inventory with the next state ID, then the action acknowledgment. Creative throws skipped the inventory packet. The use frame consumed the first tick, so the zero-duration message followed 19 play_time increments for pearls and nine for wind charges. The same group blocked a second throw without consuming the stack. An initial mode-change helper skipped a score while reading command feedback. Keeping the capture active across that command restored contiguous measurements.
+- **Implemented** Count down active groups on admitted player frames. Expiry clears the group and sends its zero duration. Timers no longer mix the local tick counter with saved world age. Advance the 26.2 inventory state once per consumed throw and send the snapshot before the acknowledgment. The earlier protocol retains its slot update.
+- **Pinned** `TestProjectileUseCooldownParity` checks the full menu, empty cursor, hand stacks, projectile owner, numbered acknowledgments and both ends of each cooldown on two servers. The twelve cases include both hands, all three eggs, snowballs, experience bottles, splash and lingering potions, the last item in a stack and Creative controls. `TestCooldownPlayerFrames`, `TestCooldownRearm` and `TestThrowInventoryWrap` check overlapping timers, a sprint after a nonzero world base, replacement and state rollover.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases exercise default item groups. Component overrides, shared groups, use during another open menu and respawn behavior need separate coverage.

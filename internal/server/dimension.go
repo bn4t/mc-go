@@ -386,7 +386,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 			_ = s.sendLevelInfo(sess)
 			// Respawn keeps the player's data on the server, but the
 			// client needs both the contents and the active hotbar slot.
-			_ = s.sendOpeningInventory(sess)
+			_ = s.sendInventorySnapshot(sess)
 			_ = s.sendSetHeldSlot(sess, sess.held.Load())
 		}
 		_ = s.sendHealth(sess)

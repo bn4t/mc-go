@@ -951,6 +951,13 @@ The player’s `Inventory` list uses native slot order in entity queries,
 then main storage slots 9–35. The list skips empty slots. Armor and
 the offhand are stored under `equipment`.
 
+Ender pearls and wind charges cool down for 20 and 10 player ticks,
+respectively. The timers advance even during `/tick freeze`. Using the same
+item before the timer ends still receives an acknowledgment. It consumes
+nothing and spawns no projectile. A successful Survival throw from either
+hand refreshes all 46 inventory slots before the acknowledgment. Creative
+throws leave the inventory unchanged.
+
 Closing the 26.2 player inventory returns the cursor stack first, then
 the inputs from the 2×2 crafting grid. The preview clears without
 crafting the displayed item. Items that cannot fit drop at the player.

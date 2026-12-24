@@ -741,6 +741,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 
 		flushBlockAck(sess)
+		if sess.spawned.Load() {
+			sess.tickCooldowns()
+		}
 		s.followSpectatorCameraOwned(sess)
 		effectFrame := sess.effectNow() + effectTickLead
 		// Invalid gear or an active effect ends flight before travel. The

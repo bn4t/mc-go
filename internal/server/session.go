@@ -297,10 +297,9 @@ type Session struct {
 	eatingTicks int32
 	eatingItem  int32
 
-	// cooldowns is ServerPlayerItemCooldowns: use_cooldown group → the
-	// tick it frees (item id when the component names no group).
+	// Independent use_cooldown groups count admitted player frames.
 	cdMu      sync.Mutex
-	cooldowns map[string]int64
+	cooldowns []itemCooldown
 	// bowStartTick is the server tick a bow draw began on; zero means
 	// not drawing.
 	bowStartTick int64

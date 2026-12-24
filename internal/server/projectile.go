@@ -2085,9 +2085,9 @@ func (s *Server) fireballIgnites(e *Entity) bool {
 // normalize, +triangle(0.0172275*inaccuracy) per axis, *1.5 power — the
 // entity yaw/pitch derived from the resulting motion, the thrown item
 // riding DATA_ITEM_STACK, and one unit consumed unless instabuild.
-// handleUseItemPacket already sent the block-change ack; SUCCESS then
-// swings the arm for the other sessions.
-func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name string, yaw, pitch float32) {
+// The projectile pairs before the cooldown. A changed inventory then
+// reaches the owner before the action acknowledgment.
+func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name string, yaw, pitch float32, cooldown int32) {
 	px, py, pz, _, _, _ := sess.Pos()
 	sndID, src := int32(572), int32(7) // entity.egg.throw, PLAYERS
 	entName := "egg"
@@ -2148,6 +2148,9 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 	e.splashPotion = st.Potion
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(one))
+	if cooldown > 0 {
+		s.addCooldown(sess, name, cooldown)
+	}
 	// ItemStack.consume(1, living) shrinks unless the thrower has
 	// infinite materials (creative/spectator).
 	if m := sess.mode(); m != GameModeCreative && m != GameModeSpectator {
@@ -2167,7 +2170,11 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 			sess.inv[slot] = it
 		}
 		sess.invMu.Unlock()
-		_ = s.sendContainerSlot(sess, slot, it)
+		if sess.ver.Protocol == ProtocolVersion {
+			_ = s.sendInventorySnapshot(sess)
+		} else {
+			_ = s.sendContainerSlot(sess, slot, it)
+		}
 	}
 	anim := byte(animSwingMainArm)
 	if hand == 1 {
