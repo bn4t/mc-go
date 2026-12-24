@@ -90,9 +90,9 @@ func decodeMetaEntries(t *testing.T, body []byte) map[int]metaEnt {
 				u, _ := r.Read(16)
 				e.val = append(e.val, u...)
 			}
-		case 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31:
+		case 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32:
 			// Holder-variant serializers (cat/frog/wolf/pig/cow/
-			// chicken variant + sound_variant registries): a VarInt
+			// chicken/zombie_nautilus and sound variants): a VarInt
 			// registry id on the wire.
 			v, _ := r.VarInt()
 			var vb protocol.Buffer

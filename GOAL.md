@@ -458,6 +458,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       with the resulting saved value and metadata change.
       Goat tests cover all eight flag combinations at spawn and growth,
       the listener for milking and the adult and kid damage voices.
+      `TestAnimalHolderEditParity` checks 12 registry fields across
+      seven species. `TestAnimalTraitNativeHandoff` follows an edited
+      goat, wolf and zombie nautilus through both server restarts.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
       `TestNautilusInteractWireParity` covers 18 attempts to board or
       inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
@@ -34960,3 +34963,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGoatHornMetadataParity` checks both initial packets and the change at adulthood. `TestGoatMilkSoundParity` checks four exchanges including actual stacks and both clients. `TestGoatDamageSoundParity` covers hurt and death on four goats with checked position, volume, source and pitch range. The variant tests add ten summons and twelve edits. Unit tests cover the random thresholds, native flags, voice selection and changed metadata.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This does not certify ambient scheduling, random sequences, feeding, breeding, ramming or horn drops.
+
+## Slice — registered animal appearances, voices and native edits (2026-12-24)
+
+- **Measured** Twelve appearance and sound fields across seven species accepted short names and saved fully qualified ones. A removal, unknown ID, foreign namespace or wrong tag type kept a live value. A fresh invalid summon started with the default. Switching a zombie nautilus to warm sent index 21, serializer 32, ID 1. Temperate is ID 0. The generated spawn condition selects warm only in a warm ocean.
+- **Implemented** Use one validated lookup for summon tags, live merges and native restoration. Include the zombie nautilus variant in initial metadata, updates, native records and biome selection.
+- **Pinned** `TestAnimalHolderEditParity` checks 84 saved values and metadata outcomes. `TestHolderVariantParity` checks both zombie nautilus spawn packets. `TestAnimalTraitNativeHandoff` tracks each UUID from vanilla to Go and back, editing the goat horns and voice, the wolf coat and voice, and the zombie nautilus variant on Go. It compares live records and region files after flush and shutdown. Unit tests verify every mapped registry ID against the configuration packets and check biome selection.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover the built-in names and the recorded transfers. Other voice consumers, modified registries and spawning across biome boundaries need separate evidence.

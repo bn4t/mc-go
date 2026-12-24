@@ -672,7 +672,7 @@ type Entity struct {
 	// the bucket-capture path.
 	FromBucket bool
 	// VariantName/SoundVariant are the registry-holder variant NBT
-	// strings (cat/frog/wolf/pig/cow/chicken `variant`, plus
+	// strings (a registry-backed `variant`, plus
 	// `sound_variant` where the type has one) — stored as the short
 	// registry name ("persian", "warm"); empty means the type's
 	// defined default.

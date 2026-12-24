@@ -973,12 +973,10 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		// the defined default applies when the summon left the key
 		// out. Vanilla emits variant always, sound_variant on the
 		// types that register one (frog has none).
-		switch typeName {
-		case "cat", "frog", "wolf", "pig", "cow", "chicken":
+		if holderVariantIDs[typeName] != nil {
 			m["variant"] = "minecraft:" + orStr(e.VariantName, holderVariantDefault[typeName])
 		}
-		switch typeName {
-		case "cat", "wolf", "pig", "cow", "chicken":
+		if holderSoundVariantIDs[typeName] != nil {
 			m["sound_variant"] = "minecraft:" + orStr(e.SoundVariant, "classic")
 		}
 		// Salmon$Variant serializes its StringRepresentable name.
@@ -1840,9 +1838,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	loadAnimalTraits(e, name, func(key string) any { return save[key] })
-	if name == "cat" {
-		applyCatVariantSave(e, save)
-	}
 	if hasTamableOwner(name) {
 		sitting := nbtTruth(save["Sitting"])
 		if e.SittingPose != sitting {

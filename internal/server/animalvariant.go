@@ -63,6 +63,7 @@ func (fields animalFields) gene(key string) string {
 }
 
 func loadAnimalTraits(e *Entity, name string, fields animalFields) {
+	loadAnimalHolders(e, name, fields)
 	if name == "axolotl" || abstractFishTypes[name] {
 		bucket := nbtTruth(fields("FromBucket"))
 		if bucket != e.FromBucket {

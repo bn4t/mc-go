@@ -1612,21 +1612,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 			// Ghast ExplosionPower / Phantom size (ghast.go).
 			s.flyerSummonNBT(e, name, tag)
-			// Holder-codec variants: cat/frog/wolf/pig/cow/chicken
-			// read a namespaced `variant` key (plus `sound_variant`
-			// where the type registers one — frog has none).
-			switch name {
-			case "cat", "frog", "wolf", "pig", "cow", "chicken":
-				if v, ok := tag.vals["variant"]; ok && v.str != "" {
-					e.VariantName = strings.TrimPrefix(v.str, "minecraft:")
-				}
-			}
-			switch name {
-			case "cat", "wolf", "pig", "cow", "chicken":
-				if v, ok := tag.vals["sound_variant"]; ok && v.str != "" {
-					e.SoundVariant = strings.TrimPrefix(v.str, "minecraft:")
-				}
-			}
 			if name == "cat" || name == "wolf" {
 				if v, ok := tag.vals["CollarColor"]; ok {
 					e.CollarColor = int32(snbtNum(v))
@@ -2958,6 +2943,14 @@ func tamableMetaPack(b *protocol.Buffer, e *Entity) {
 	}
 }
 
+func writeZombieNautilusVariant(b *protocol.Buffer, e *Entity, previous int32) {
+	if current := holderVariantIDOf(e); current != previous {
+		b.Byte(21)
+		b.Byte(32)
+		b.VarInt(current)
+	}
+}
+
 // holderVariantIDOf resolves the entity's holder-variant id with the
 // type's defined default on an empty name.
 func holderVariantIDOf(e *Entity) int32 {
@@ -3265,6 +3258,9 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 			writeGoatMetadata(&b, e.Goat, last.goat)
 		case nautilusMount(name):
 			tamableMetaEmit(&b, e, &last)
+			if name == "zombie_nautilus" {
+				writeZombieNautilusVariant(&b, e, last.hVarID)
+			}
 		case name == "parrot":
 			tamableMetaEmit(&b, e, &last)
 			// DATA_VARIANT_ID (20, int): 0 red … 4 gray.
@@ -3810,6 +3806,9 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 			writeGoatMetadata(&b, e.Goat, goatTraits{})
 		case "nautilus", "zombie_nautilus":
 			tamableMetaPack(&b, e)
+			if name == "zombie_nautilus" {
+				writeZombieNautilusVariant(&b, e, 0)
+			}
 		case "parrot":
 			tamableMetaPack(&b, e)
 			// Parrot's DATA_VARIANT_ID (20, int): 0 red … 4 gray.
@@ -4223,12 +4222,13 @@ func pandaGeneOrdinal(g string) byte {
 // their wire holder ids — the registration order measured off the 26.2
 // jar's datapack registries (alphabetical).
 var holderVariantIDs = map[string]map[string]int32{
-	"cat":     {"all_black": 0, "black": 1, "british_shorthair": 2, "calico": 3, "jellie": 4, "persian": 5, "ragdoll": 6, "red": 7, "siamese": 8, "tabby": 9, "white": 10},
-	"frog":    {"cold": 0, "temperate": 1, "warm": 2},
-	"wolf":    {"ashen": 0, "black": 1, "chestnut": 2, "pale": 3, "rusty": 4, "snowy": 5, "spotted": 6, "striped": 7, "woods": 8},
-	"pig":     {"cold": 0, "temperate": 1, "warm": 2},
-	"cow":     {"cold": 0, "temperate": 1, "warm": 2},
-	"chicken": {"cold": 0, "temperate": 1, "warm": 2},
+	"zombie_nautilus": {"temperate": 0, "warm": 1},
+	"cat":             {"all_black": 0, "black": 1, "british_shorthair": 2, "calico": 3, "jellie": 4, "persian": 5, "ragdoll": 6, "red": 7, "siamese": 8, "tabby": 9, "white": 10},
+	"frog":            {"cold": 0, "temperate": 1, "warm": 2},
+	"wolf":            {"ashen": 0, "black": 1, "chestnut": 2, "pale": 3, "rusty": 4, "snowy": 5, "spotted": 6, "striped": 7, "woods": 8},
+	"pig":             {"cold": 0, "temperate": 1, "warm": 2},
+	"cow":             {"cold": 0, "temperate": 1, "warm": 2},
+	"chicken":         {"cold": 0, "temperate": 1, "warm": 2},
 }
 
 // holderSoundVariantIDs does the same for the sound-variant registries.
@@ -4244,7 +4244,8 @@ var holderSoundVariantIDs = map[string]map[string]int32{
 // the value defineSynchedData registers, which stays unpacked on the
 // wire and is what /data emits for an unmodified summon.
 var holderVariantDefault = map[string]string{
-	"cat": "black", "frog": "temperate", "wolf": "pale",
+	"zombie_nautilus": "temperate",
+	"cat":             "black", "frog": "temperate", "wolf": "pale",
 	"pig": "temperate", "cow": "temperate", "chicken": "temperate",
 	"salmon": "medium",
 }

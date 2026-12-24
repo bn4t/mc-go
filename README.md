@@ -115,6 +115,12 @@ A goat summoned with `{}` has two horns and an ordinary voice.
 Changing the voice also changes the sounds for milking, injury and
 death. Ramming and horn drops remain incomplete.
 
+For cats, wolves, cows, pigs, chickens, frogs and zombie nautiluses,
+`variant` accepts a registered short or namespaced name. The first
+five also have a `sound_variant`. Removing a name or supplying an
+unknown one preserves the last valid choice. A zombie nautilus
+defaults to temperate and can use the warm variant.
+
 Chested donkeys and mules have 15 cargo cells. Llamas and trader llamas
 have three cells per point of strength. Saved cargo starts at slot 0,
 which appears in menu slot 2 after saddle and body equipment. Removing

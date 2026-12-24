@@ -87,6 +87,10 @@ var badlandsBiomes = map[string]bool{
 // spawnVariantTables is each holder-variant registry's spawn
 // conditions, keyed by mc-side type name.
 var spawnVariantTables = map[string][]spawnVariantEntry{
+	"zombie_nautilus": {
+		{name: "temperate"},
+		{name: "warm", pri: 1, biomes: map[string]bool{"warm_ocean": true}},
+	},
 	"cat": {
 		{name: "all_black"}, {name: "black"}, {name: "british_shorthair"},
 		{name: "calico"}, {name: "jellie"}, {name: "persian"},

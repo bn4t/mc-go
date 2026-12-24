@@ -244,6 +244,8 @@ func TestHolderVariantParity(t *testing.T) {
 			// AI-enabled bee: TicksSincePollination counts up only
 			// via customServerAiStep — a NoAI bee freezes it.
 			{"bee", `{TicksSincePollination:0,CropsGrownSincePollination:7}`},
+			{"zombie_nautilus", `{variant:"minecraft:warm",NoAI:1b}`},
+			{"zombie_nautilus", `{variant:"temperate",NoAI:1b}`},
 		}
 		wantMeta := []map[int]string{
 			{9: "3:10", 15: "0:1", 20: "21:5"},            // persian
@@ -266,6 +268,8 @@ func TestHolderVariantParity(t *testing.T) {
 			{9: "3:10", 15: "0:1"},                        // hive-tick ints (no wire)
 			{9: "3:10", 15: "0:1"},                        // hive/flower pos (no wire)
 			{9: "3:10"},                                   // AI bee (flags byte 0 unpacks)
+			{9: "3:15", 15: "0:1", 21: "32:1"},            // warm zombie nautilus
+			{9: "3:15", 15: "0:1"},                        // temperate is the default
 		}
 		// optMeta lists metadata entries the spawn roll MAY pack
 		// beside wantMeta: idx -> {serializer, max registry id}. Every
@@ -288,6 +292,7 @@ func TestHolderVariantParity(t *testing.T) {
 			{24: {26, 6}}, // angry wolf: sound roll ∈ wolf_sound
 			{},
 			{}, {}, {}, {}, {}, {},
+			{}, {}, // both zombie nautilus holders are explicit
 		}
 
 		gotMeta := variantSpawnMetadata(t, addr, pw, sink, summons)
@@ -332,6 +337,8 @@ func TestHolderVariantParity(t *testing.T) {
 			{`@e[type=minecraft:chicken,nbt={variant:"minecraft:warm",sound_variant:"minecraft:picky"}]`, "ZZCHKN"},
 			{`@e[type=minecraft:salmon,nbt={type:"small"}]`, "ZZSLMN"},
 			{`@e[type=minecraft:salmon,nbt={type:"medium"}]`, "ZZSLMD"},
+			{`@e[type=minecraft:zombie_nautilus,nbt={variant:"minecraft:warm"}]`, "ZZNWARM"},
+			{`@e[type=minecraft:zombie_nautilus,nbt={variant:"minecraft:temperate"}]`, "ZZNTEMP"},
 			{`@e[type=minecraft:cat,nbt={CollarColor:5b}]`, "ZZCATC"},
 			{`@e[type=minecraft:wolf,nbt={CollarColor:9b}]`, "ZWOLFC"},
 			{`@e[type=minecraft:cat,nbt={CollarColor:14b}]`, "ZZCATD"},
