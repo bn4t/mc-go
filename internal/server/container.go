@@ -735,7 +735,7 @@ type containerClickPrediction struct {
 const menuOutsideSlot = -999
 
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
-	return sess.readClickPrediction(r, w != nil && w.crafterPreview != nil)
+	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil))
 }
 
 func (sess *Session) readClickPrediction(r *protocol.PacketReader, trackSlots bool) (containerClickPrediction, bool) {
@@ -1426,7 +1426,7 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	reconcilePickup := sess.ver.Protocol == ProtocolVersion && w.kind == menuCartographyTable
-	if !reconcilePickup && !s.checkClickState(sess, w, st) {
+	if !reconcilePickup && (w.mount == nil || sess.ver.Protocol != ProtocolVersion) && !s.checkClickState(sess, w, st) {
 		return
 	}
 	slot, err := r.Short()
@@ -1456,7 +1456,11 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	if w.mount != nil {
-		s.handleMountClick(sess, w, slot, button, mode)
+		var predicted *containerClickPrediction
+		if prediction.slots != nil {
+			predicted = &prediction
+		}
+		s.handleMountClick(sess, w, st, int(slot), button, mode, predicted)
 		return
 	}
 	if openWindowKindAnvil(w) {

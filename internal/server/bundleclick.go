@@ -86,7 +86,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	// A bundle can be on either side of the click. Reconcile the
 	// ordinary inventory or chest slot independently of the cursor.
 	predict := sess.ver.Protocol == ProtocolVersion &&
-		(w == nil && slot >= slotMainStart || w != nil && w.chest != nil)
+		(w == nil && slot >= slotMainStart || w != nil && (w.chest != nil || w.mount != nil))
 	if stalePlayer && !predict {
 		return false
 	}

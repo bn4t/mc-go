@@ -58,7 +58,7 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 	if win != current {
 		return true
 	}
-	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil)
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil)
 	if !ok {
 		return true
 	}

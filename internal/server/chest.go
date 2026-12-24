@@ -337,19 +337,6 @@ func (s *Server) equipMountChest(sess *Session, eid int32, hand int32, sneaking 
 	return true
 }
 
-// mountSaddleable is the entity_type tag can_equip_saddle intersected
-// with the mount-screen family — llama and trader_llama take a carpet
-// in the body slot instead of a saddle.
-var mountSaddleable = map[string]bool{
-	"horse": true, "zombie_horse": true, "skeleton_horse": true,
-	"donkey": true, "mule": true, "camel": true,
-}
-
-// mountBodySlot active-set: can_wear_horse_armor (horse and
-// zombie_horse) plus the llamas, whose body slot takes wool carpets.
-var mountBodyArmorTypes = map[string]bool{
-	"horse": true, "zombie_horse": true,
-}
 var llamaDecorTypes = map[string]bool{
 	"llama": true, "trader_llama": true,
 }
@@ -406,83 +393,6 @@ func setMountMenuStack(e *Entity, slot int, it ItemStack) {
 			e.MountInv[i] = it
 		}
 	}
-}
-
-// mountMayPlace is the menu slot's mayPlace/isActive pair: slot 0
-// takes a saddle on the can_equip_saddle types, slot 1 takes horse
-// armor on can_wear_horse_armor types or a carpet on llamas, chest
-// cells accept anything on a chested animal.
-func mountMayPlace(e *Entity, slot int, it ItemStack) bool {
-	name, _ := EntityTypeName(e.Type)
-	iname, _ := itemNameOf(it.ID)
-	switch {
-	case slot == 0:
-		return mountSaddleable[name] && iname == "saddle"
-	case slot == 1:
-		if mountBodyArmorTypes[name] {
-			return strings.HasSuffix(iname, "_horse_armor")
-		}
-		return llamaDecorTypes[name] && strings.HasSuffix(iname, "_carpet")
-	default:
-		return e.HasChest && slot-2 < len(e.MountInv)
-	}
-}
-
-// handleMountClick applies click modes on a mount screen. Only the
-// pickup/place modes are wired; anything else resyncs the menu.
-func (s *Server) handleMountClick(sess *Session, w *openWindow, slot int16, button byte, mode int32) {
-	if slot < 0 || int(slot) >= w.menuSize() {
-		return
-	}
-	if mode != 0 {
-		s.sendChestContent(sess)
-		return
-	}
-	sess.invMu.RLock()
-	cur := sess.carried
-	sess.invMu.RUnlock()
-
-	e := w.mount
-	mountSide := int(slot) < w.containerSize()
-	target := sess.menuStack(int(slot))
-	switch {
-	case button != 0:
-		ncur, ntgt := clickRight(cur, target, nil, -1)
-		if mountSide && !ntgt.Empty() && ntgt != target && !mountMayPlace(e, int(slot), ntgt) {
-			break
-		}
-		cur, target = ncur, ntgt
-	case cur.Empty():
-		cur, target = target, ItemStack{}
-	case target.Empty():
-		if mountSide && !mountMayPlace(e, int(slot), cur) {
-			break
-		}
-		cur, target = ItemStack{}, cur
-	case !target.Stackable(cur):
-		if mountSide && !mountMayPlace(e, int(slot), cur) {
-			break
-		}
-		cur, target = target, cur
-	default:
-		// Same-stack merge — chest cells only; equipment slots cap at 1.
-		if mountSide && slot < 2 {
-			break
-		}
-		room := maxStackOfID(target.ID) - target.Count
-		move := cur.Count
-		if move > room {
-			move = room
-		}
-		target.Count += move
-		cur.Count -= move
-		if cur.Count <= 0 {
-			cur = ItemStack{}
-		}
-	}
-	sess.setMenuStack(int(slot), target)
-	s.setCarriedLocked(sess, cur)
-	s.syncContainerMenuSlots(sess, w, []int{int(slot)})
 }
 
 // openMountInventory is AbstractHorse.mobInteract's tamed+sneak branch:

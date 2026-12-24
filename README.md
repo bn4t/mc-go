@@ -106,6 +106,13 @@ the chest clears its contents. Replacing the saved item list with a
 command only overwrites the cells it names. The restart checks include
 a saddle, a damaged tool and cargo edited on Go and reopened on vanilla.
 
+Shift-clicking an item in a mount menu equips it when compatible, then
+uses available cargo space. Matching stacks fill before empty cells.
+When storage fills, the remaining items move between the hotbar and the
+main inventory if there is room. Taking cargo uses the player inventory
+from the last hotbar slot backwards. The stock client moved three
+emeralds out of a donkey and back without any slot corrections.
+
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt

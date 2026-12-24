@@ -44,7 +44,7 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePl
 	if !gestureMenuSupported(w) {
 		return false
 	}
-	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil)
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil)
 	if !ok {
 		return true
 	}

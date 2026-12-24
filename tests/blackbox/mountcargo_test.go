@@ -32,15 +32,8 @@ func (v packStack) nbt() map[string]any {
 	return m
 }
 
-func (cells packCells) checkSave(t *testing.T, data map[string]any, cols int) {
+func (cells packCells) checkGear(t *testing.T, data map[string]any) {
 	t.Helper()
-	var chested int8
-	if cols > 0 {
-		chested = 1
-	}
-	if data["ChestedHorse"] != chested {
-		t.Fatalf("ChestedHorse = %#v, columns %d", data["ChestedHorse"], cols)
-	}
 	eq := map[string]any{}
 	for i, key := range []string{"saddle", "body"} {
 		if v, ok := cells[i]; ok {
@@ -50,6 +43,18 @@ func (cells packCells) checkSave(t *testing.T, data map[string]any, cols int) {
 	if got, yes := data["equipment"]; yes != (len(eq) > 0) || yes && !reflect.DeepEqual(got, eq) {
 		t.Fatalf("equipment %#v, want %#v", got, eq)
 	}
+}
+
+func (cells packCells) checkSave(t *testing.T, data map[string]any, cols int) {
+	t.Helper()
+	var chested int8
+	if cols > 0 {
+		chested = 1
+	}
+	if data["ChestedHorse"] != chested {
+		t.Fatalf("ChestedHorse = %#v, columns %d", data["ChestedHorse"], cols)
+	}
+	cells.checkGear(t, data)
 	if cols == 0 {
 		if got, ok := data["Items"]; ok {
 			t.Fatalf("unchested animal saved Items %#v", got)

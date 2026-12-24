@@ -10,7 +10,7 @@ type menuGestureChanges struct {
 }
 
 func gestureMenuSupported(w *openWindow) bool {
-	if w == nil || w.chest != nil || w.ender != nil || w.furnace != nil || w.hopper != nil || w.craft != nil {
+	if w == nil || w.chest != nil || w.ender != nil || w.mount != nil || w.furnace != nil || w.hopper != nil || w.craft != nil {
 		return true
 	}
 	if w.container == nil {
@@ -55,6 +55,9 @@ func gestureSlotMayPlace(sess *Session, w *openWindow, slot int, it ItemStack) b
 	if slot < 0 || slot >= w.menuSize() || w.crafterPreview != nil && slot == crafterPreviewSlot {
 		return false
 	}
+	if w.mount != nil && slot < w.containerSize() {
+		return mountMayPlace(w.mount, slot, it)
+	}
 	if w.craft != nil {
 		return slot != 0
 	}
@@ -70,6 +73,9 @@ func gestureSlotMayPlace(sess *Session, w *openWindow, slot int, it ItemStack) b
 
 func gestureSlotMax(w *openWindow, slot int, it ItemStack) int32 {
 	if w == nil && slot >= slotArmorStart && slot < slotArmorStart+4 {
+		return 1
+	}
+	if w != nil && w.mount != nil && slot < 2 {
 		return 1
 	}
 	if w != nil && w.furnace != nil && slot == furnaceFuel {

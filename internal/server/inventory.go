@@ -1538,7 +1538,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 			s.handleHopperClickPacket(sess, p)
 			return false
 		}
-		if w != nil && w.container != nil {
+		if w != nil && (w.container != nil || w.mount != nil) {
 			s.handleContainerClickPacket(sess, p)
 			return false
 		}

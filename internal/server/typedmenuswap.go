@@ -12,7 +12,7 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 		return nil
 	}
 	c := w.container
-	if c == nil {
+	if c == nil && w.mount == nil {
 		return nil
 	}
 	source := menuSlotForInventory(w, inv)
@@ -23,7 +23,7 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 	if incoming.Empty() && old.Empty() {
 		return nil
 	}
-	if !incoming.Empty() && !c.menuMayPlace(slot, incoming) {
+	if !incoming.Empty() && !gestureSlotMayPlace(sess, w, slot, incoming) {
 		return nil
 	}
 	touched := []int{slot}
@@ -32,17 +32,17 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 	}
 	if incoming.Empty() {
 		taken := old
-		if c.spec.isResult(slot) && c.spec.menu == menuCartographyTable {
+		if c != nil && c.spec.isResult(slot) && c.spec.menu == menuCartographyTable {
 			s.cartographyApplyPost(sess, &taken)
 		}
 		sess.setMenuStack(slot, ItemStack{})
 		sess.setStack(inv, taken)
-		if c.spec.isResult(slot) {
+		if c != nil && c.spec.isResult(slot) {
 			touched = append(touched, s.typedResultTaken(sess, w, taken)...)
 		}
 		return touched
 	}
-	cap := c.spec.slotMax(slot, incoming)
+	cap := gestureSlotMax(w, slot, incoming)
 	if incoming.Count <= cap {
 		sess.setMenuStack(slot, incoming)
 		sess.setStack(inv, old)
