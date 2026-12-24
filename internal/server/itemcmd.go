@@ -490,6 +490,10 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if st.Name != "" {
 		m["minecraft:custom_name"] = componentNBTValue(st.Name, st.NameComp)
 	}
+	if data := st.BlockEntityData.compound(); data != nil {
+		data["id"] = st.BlockEntityData.Type
+		m[blockEntityComponent] = data
+	}
 	if st.BucketEntity != "" {
 		m["minecraft:bucket_entity_data"] = bucketEntityDataNBT(st.BucketEntity)
 	}
@@ -1268,6 +1272,7 @@ func itemEnchantmentMap(tag *snbtTag) (string, bool) {
 // silently shipping a plainer item.
 func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
+	seenBlockEntity := false
 	entryOffset := 0
 	for _, entry := range splitComponents(patch) {
 		start := entryOffset
@@ -1277,8 +1282,14 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 		if entry == "" {
 			continue
 		}
+		k, _, _ := strings.Cut(entry, "=")
+		if strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:") == "block_entity_data" {
+			if seenBlockEntity {
+				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", blockEntityComponent)), false
+			}
+			seenBlockEntity = true
+		}
 		if it.UseCooldown != (UseCooldownPatch{}) {
-			k, _, _ := strings.Cut(entry, "=")
 			if strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:") == "use_cooldown" {
 				// Duplicate keys fail at the component level without a command cursor.
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:use_cooldown")), false
@@ -1300,6 +1311,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.StoredEnch = ""
 			case "bees":
 				it.Bees = 0
+			case "block_entity_data":
+				it.BlockEntityData = itemBlockEntityData{}
 			case "bucket_entity_data":
 				it.BucketEntity = ""
 			case "salmon/size":
@@ -1419,6 +1432,12 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemCustomDataComponent, err.Error()), false
 			}
 			it.CustomData = data
+		case "block_entity_data":
+			data, problem := parseItemBlockEntityData(vtag)
+			if problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, blockEntityComponent, problem), false
+			}
+			it.BlockEntityData = data
 		case "bucket_entity_data":
 			if vtag.kind != snbtCompound {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false

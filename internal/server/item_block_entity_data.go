@@ -10,6 +10,35 @@ import (
 
 const blockEntityTypeRegistry = "minecraft:block_entity_type"
 
+const blockEntityComponent = "minecraft:block_entity_data"
+
+// The command form carries a namespaced id inside the compound.
+// The slot stores the registry holder separately from its payload.
+func parseItemBlockEntityData(tag *snbtTag) (itemBlockEntityData, string) {
+	var empty itemBlockEntityData
+	fields, problem := itemCustomDataValue(tag, false)
+	if problem != "" {
+		return empty, problem
+	}
+	value, present := fields["id"]
+	if !present {
+		return empty, "Expected 'id' field in " + snbtCompact(snbtToValue(tag))
+	}
+	if problem := componentIdentifierFailure(value); problem != "" {
+		return empty, problem
+	}
+	id := componentResourceID(value.(string))
+	if _, ok := builtinDomain(ProtocolVersion, blockEntityTypeRegistry).byName[id]; !ok {
+		return empty, "Unknown registry key in ResourceKey[minecraft:root / " + blockEntityTypeRegistry + "]: " + id
+	}
+	delete(fields, "id")
+	data, err := newItemBlockEntityData(id, fields)
+	if err != nil {
+		return empty, err.Error()
+	}
+	return data, ""
+}
+
 // itemBlockEntityData stores the registered type and canonical compound from
 // the block_entity_data component. Base64 preserves the NBT in JSON player
 // saves and keeps stack values comparable.

@@ -414,6 +414,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       (`TestWorldBlockEntityParity`). Sign editor tests compare 366
       opening views, both sides of an authorized write, a replay, wax
       and 30 frozen or ticking movements at different reach values.
+      Placement tests cover front editors, authorized item data, a
+      deopped creative player and rotation from the offhand.
       `TestHopperTransferParity` covers transfer, hopper and furnace
       sided rules and the smoker and blast furnace fuel rate. The furnace
       family's recipe sets are the data pack's own, and what each of the
@@ -34940,3 +34942,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSignOrientationWireParity` checks the nine editor bytes before the acknowledgment for 40 orientations from nine viewpoints and six wall offsets. `TestSignSubmissionWireParity` reads both sets of four lines and the wax byte after ten submissions and their replays. `TestSignEditRangeWireParity` compares 30 frozen, stepped, return and adjusted-reach cases. `TestSignEditorLockParity` requires an acknowledgment for each allowed or refused click, the written text on both clients and removal of the departing editor. Framing checks cover malformed inputs.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now records a direct sign update exchange. The angle comparison samples exact edges and centers. Arbitrary near-edge floating-point inputs and custom text filtering remain outside this set.
+
+## Slice — sign placement, item data and editor permission (2026-12-24)
+
+- **Measured** A fresh sign opens the front editor in either hand, including on walls and hanging signs. An authorized creative operator placing a matching sign component skips the editor when the submitted data changes the compound, even for an unused key. Default data leaves the editor available. Survival operators and a creative player stripped of operator access placed blank signs with an editor.
+- **Implemented** Parse direct or quoted `block_entity_data`, resolve the registered type, and retain the payload in the item. On sign placement apply permitted changes at the placed position, reset a side with an invalid line count, and grant the editor only on the other path. Read placement properties from the hand actually used.
+- **Pinned** `TestSignPlacementWireParity` compares 50 placements across all six clicked faces, editor openings, text on both sides and wax before and after a proposed write. `TestSignPlacementPermissionParity` changes permissions in a two-player session. `TestOffhandSignRotationWireParity` checks four placed states and subsequent editor clicks. `TestBlockEntityItemArgumentParity` checks feedback, error cursors and saved slots for 28 replacements. `TestSignInteractionParity` now observes updates at both clients and waits for actual chunk, inventory and interaction receipts.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory marks `open_sign_editor` checked for the recorded exchanges. Arbitrary styled text, additional permissions and other block entity types on placement remain open.

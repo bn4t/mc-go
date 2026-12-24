@@ -10,7 +10,7 @@ import (
 )
 
 func TestSignBlockEntityLifecycle(t *testing.T) {
-	s := New("unused")
+	s := simulationTestServer(t)
 	sess := placeSession(t, s, "Signer", 0.5, 0.5, 0.5)
 	pos := world.Pos{X: 4, Y: 4, Z: 4}
 	sign, _ := world.BlockState("oak_sign")
@@ -76,7 +76,7 @@ func TestSignNBTShape(t *testing.T) {
 }
 
 func TestUseItemOnSignOpensEditor(t *testing.T) {
-	s := New("unused")
+	s := simulationTestServer(t)
 	c, pr, _ := joinPlay(t, s, "Signer")
 	defer c.Close()
 	drainJoinBurst(t, pr)
@@ -104,6 +104,73 @@ func TestUseItemOnSignOpensEditor(t *testing.T) {
 	}
 	if front, err := r.Bool(); err != nil || !front {
 		t.Fatalf("editor front = %v, err %v", front, err)
+	}
+}
+
+func TestSignBlockEntityItemComponent(t *testing.T) {
+	for _, arg := range []string{`{id:"sign",extra:{n:2b}}`, `'{id:"minecraft:sign",extra:{n:2b}}'`} {
+		patch, _, ok := parseItemPatch("block_entity_data="+arg, 0)
+		if !ok {
+			t.Fatalf("rejected %s", arg)
+		}
+		data := patch.BlockEntityData.compound()
+		extra, _ := data["extra"].(map[string]any)
+		if patch.BlockEntityData.Type != "minecraft:sign" || data["id"] != nil || extra["n"] != int8(2) {
+			t.Fatalf("%s: %#v", arg, data)
+		}
+		hover, _ := stackHoverComponents(patch)[blockEntityComponent].(map[string]any)
+		if hover["id"] != "minecraft:sign" || patch.BlockEntityData.compound()["id"] != nil {
+			t.Fatalf("%s hover %#v", arg, hover)
+		}
+	}
+	for _, arg := range []string{"{}", "{id:1}", "{id:unknown}", "{id:sign},!minecraft:block_entity_data", "{id:sign},block_entity_data={id:chest}"} {
+		if _, _, ok := parseItemPatch("block_entity_data="+arg, 0); ok {
+			t.Errorf("accepted %s", arg)
+		}
+	}
+}
+
+func TestSignPlacementEditorAccess(t *testing.T) {
+	s := simulationTestServer(t)
+	s.OpsRequired = true
+	d := s.dims[dimOverworld]
+	sess := placeSession(t, s, "Poster", 2.5, 1, 2.5)
+	sign, _ := world.BlockState("oak_sign")
+	spec, _ := signSpecOf(sign)
+	for i, tc := range []struct {
+		level        int
+		creative     bool
+		data         string
+		opens, waxed bool
+	}{
+		{1, true, "{id:sign,is_waxed:1b}", true, false},
+		{2, true, "{id:sign,is_waxed:1b}", false, true},
+		{4, false, "{id:sign,is_waxed:1b}", true, false},
+		{4, true, "{id:sign,is_waxed:0b}", true, false},
+		{4, true, "{id:chest,is_waxed:1b}", true, false},
+		{4, true, "{id:sign,x:5,y:5,z:5}", false, false},
+	} {
+		pos := world.Pos{X: 2 + i, Y: 1, Z: 0}
+		s.SetOpLevel("Poster", tc.level)
+		if tc.creative {
+			sess.setMode(GameModeCreative)
+		} else {
+			sess.setMode(GameModeSurvival)
+		}
+		item, _, ok := parseItemPatch("block_entity_data="+tc.data, 0)
+		if !ok {
+			t.Fatal(tc.data)
+		}
+		s.setBlockAndBroadcast("Poster", pos, sign)
+		s.placeSignEditor(sess, d, pos, spec, item.BlockEntityData)
+		state, ok := s.signAt(d, pos)
+		opens := s.signEditorHolder(d, pos) == sess
+		if !ok || opens != tc.opens || state.waxed != tc.waxed {
+			t.Errorf("%+v: open=%t state=%+v", tc, opens, state)
+		}
+	}
+	if _, ok := s.signAt(d, world.Pos{X: 5, Y: 5, Z: 5}); ok {
+		t.Error("item coordinates redirected sign placement")
 	}
 }
 
@@ -137,7 +204,7 @@ func TestSignEditorGeometry(t *testing.T) {
 }
 
 func TestSignEditOwnership(t *testing.T) {
-	s := New("unused")
+	s := simulationTestServer(t)
 	d := s.dims[dimOverworld]
 	pos := world.Pos{X: 2, Y: 0, Z: 0}
 	a := placeSession(t, s, "Editor", 2.5, 0, 2.5)

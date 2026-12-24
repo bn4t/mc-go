@@ -626,7 +626,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	if bstate(d.w.GetBlock(target)) == bstate(blk) {
 		// updateBlockStateFromTag: the stack's block_state component
 		// rewrites the placed state (flag 2).
-		if nb := blockStateComponentApply(d.w.GetBlock(target), sess.heldStack()); nb != d.w.GetBlock(target) {
+		if nb := blockStateComponentApply(d.w.GetBlock(target), held); nb != d.w.GetBlock(target) {
 			s.setBlockAndBroadcast(sess.getName(), target, nb)
 		}
 		blk = d.w.GetBlock(target)
@@ -634,13 +634,8 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 			s.storePlayerHeadSound(d, target, held.NoteBlockSound, held.NoteBlockSound != "")
 		}
 		s.placedByOtherHalf(sess, d, target, blk)
-		if spec, ok := signSpecOf(blk); ok && spec.name == held.BlockEntityData.Type {
-			if data := held.BlockEntityData.compound(); data != nil {
-				data["id"] = spec.name
-				data["x"], data["y"], data["z"] = int32(target.X), int32(target.Y), int32(target.Z)
-				s.restoreBlockEntity(d, data)
-				s.queueBlockEntityDirty(d, target)
-			}
+		if spec, ok := signSpecOf(blk); ok {
+			s.placeSignEditor(sess, d, target, spec, held.BlockEntityData)
 		}
 	}
 	// The place sound reaches everyone but the placer, whose client

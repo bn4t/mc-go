@@ -327,6 +327,35 @@ func (s *Server) broadcastBlockEntityData(d *dimension, pos world.Pos, beType in
 	})
 }
 
+// Placing a sign opens the front editor unless the player applied
+// changed block entity data. An explicitly empty or default compound
+// still allows editing. Restoring the data requires creative op access.
+func (s *Server) placeSignEditor(sess *Session, d *dimension, pos world.Pos, spec blockEntitySpec, item itemBlockEntityData) {
+	s.ensureSign(d, pos)
+	if item.Type == spec.name && sess.mode() == GameModeCreative && sess.opLevel() >= 2 {
+		fresh, _ := s.signAt(d, pos)
+		data := signData(fresh)
+		if nbtMergeInto(data, item.compound()) {
+			// A sign text record must have four lines. A bad side resets
+			// as a whole and the other side remains independent.
+			for _, key := range [...]string{"front_text", "back_text"} {
+				side, _ := data[key].(map[string]any)
+				lines, _ := side["messages"].(nbt.List)
+				if len(lines.Items) != 4 {
+					delete(data, key)
+				}
+			}
+			data["id"] = spec.name
+			data["x"], data["y"], data["z"] = int32(pos.X), int32(pos.Y), int32(pos.Z)
+			s.restoreBlockEntity(d, data)
+			s.queueBlockEntityDirty(d, pos)
+			return
+		}
+	}
+	s.claimSignEditor(d, pos, sess)
+	s.sendOpenSignEditor(sess, pos, true)
+}
+
 // sendOpenSignEditor opens the sign editor for one session.
 func (s *Server) sendOpenSignEditor(sess *Session, pos world.Pos, front bool) {
 	var b protocol.Buffer

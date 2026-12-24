@@ -3,6 +3,7 @@ package blackbox
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -272,6 +273,10 @@ func signHold(t *testing.T, pw *protocol.Writer, item string) {
 // signUse clicks a sign with whatever is in hand.
 func signUse(t *testing.T, pw *protocol.Writer, pos [3]int, face int32) {
 	t.Helper()
+	signUseSequence(t, pw, pos, face, 1)
+}
+func signUseSequence(t *testing.T, pw *protocol.Writer, pos [3]int, face, seq int32) {
+	t.Helper()
 	var use protocol.Buffer
 	use.VarInt(0)
 	use.Position(int32(pos[0]), int32(pos[1]), int32(pos[2]))
@@ -281,7 +286,7 @@ func signUse(t *testing.T, pw *protocol.Writer, pos [3]int, face int32) {
 	use.Float(0.5)
 	use.Bool(false)
 	use.Bool(false)
-	use.VarInt(1)
+	use.VarInt(seq)
 	if err := pw.WritePacket(server.IDPlayUseItemOnSB, use.Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -320,136 +325,120 @@ func signEditorSide(events []string) (string, bool) {
 // step, which is what the two servers are compared on.
 func signSteps(t *testing.T, tag, addr, name string) (steps []string, observer []string) {
 	t.Helper()
-	join := func(username string) (*signSink, *protocol.Writer, func()) {
-		conn, reader, writer := joinPlayBlackboxView(t, addr, username, 3)
-		if err := conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
-			t.Fatal(err)
+	actor := joinThrowLane(t, addr, name)
+	defer actor.c.Close()
+	watch := joinThrowLane(t, addr, name+"Watch")
+	defer watch.c.Close()
+	watch.seq = 1000
+	for _, l := range []*throwLane{actor, watch} {
+		sendCommand(t, l.pw, "gamemode creative")
+		sendCommand(t, l.pw, "tp @s 14.5 -60 -11.5 0 0")
+		l.after(5)
+	}
+	var seq int32
+	for _, tc := range signCases {
+		x, y, z := int32(tc.pos[0]), int32(tc.pos[1]), int32(tc.pos[2])
+		at := [3]float64{float64(x) + .5 + tc.dx, float64(y), float64(z) + .5 + tc.dz}
+		sendCommand(t, actor.pw, fmt.Sprintf("tp @s %g %g %g %g 10", at[0], at[1], at[2], tc.yaw))
+		actor.after(5)
+		col := [2]int32{x >> 4, z >> 4}
+		if actor.pos != at || !actor.loaded[col] || !watch.loaded[col] {
+			t.Fatalf("%s %s: position %v, chunks %t %t", tag, tc.name, actor.pos, actor.loaded[col], watch.loaded[col])
 		}
-		waitForWirePacket(t, reader, server.IDPlayJoinGame)
-		initial := awaitPlayReadyBlackbox(t, tag, conn, reader, writer)
-		pending := map[[2]int32]bool{}
-		for _, tc := range signCases {
-			pending[[2]int32{int32(tc.pos[0] >> 4), int32(tc.pos[2] >> 4)}] = true
-		}
-		receiveColumn := func(p protocol.Packet) bool {
-			if p.ID == server.IDPlayChunkData {
-				r := protocol.NewPacketReader(p.Data)
-				x, xErr := r.Int()
-				z, zErr := r.Int()
-				if xErr == nil && zErr == nil {
-					delete(pending, [2]int32{x, z})
+		// Observe both streams separately. Only the actor gets editor
+		// packets. The observer must receive the identical block state.
+		action := func(label string, ack bool, send func()) []string {
+			t.Helper()
+			var events, seen []string
+			capture := func(dst *[]string, viewer bool) func(protocol.Packet) {
+				return func(q protocol.Packet) {
+					if q.ID != server.IDPlayOpenSignEditor && q.ID != server.IDPlayBlockEntityData {
+						return
+					}
+					r := protocol.NewPacketReader(q.Data)
+					xx, yy, zz, err := r.Position()
+					if err != nil || xx != x || yy != y || zz != z {
+						t.Fatalf("%s %s: unexpected target %d,%d,%d", tag, label, xx, yy, zz)
+					}
+					if q.ID == server.IDPlayOpenSignEditor {
+						side, err := r.Byte()
+						if viewer || err != nil || side > 1 || r.Remaining() != 0 {
+							t.Fatalf("%s %s unexpected editor %x", tag, label, q.Data)
+						}
+						*dst = append(*dst, fmt.Sprintf("editor(%d,%d,%d) side=%s", x, y, z, []string{"back", "front"}[side]))
+						return
+					}
+					typ, a := r.VarInt()
+					data, b := r.UnnamedTag()
+					if a != nil || b != nil || r.Remaining() != 0 || data == nil {
+						t.Fatalf("%s %s malformed update %x", tag, label, q.Data)
+					}
+					*dst = append(*dst, fmt.Sprintf("be(%d,%d,%d) type=%d %s", x, y, z, typ, renderNBT(data, true)))
 				}
 			}
-			return len(pending) == 0
-		}
-		for _, p := range initial {
-			receiveColumn(p)
-		}
-		if len(pending) > 0 {
-			if err := conn.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
-				t.Fatal(err)
+			actor.observe, watch.observe = capture(&events, false), capture(&seen, true)
+			send()
+			acked := false
+			for _, e := range actor.after(5) {
+				if e.kind == "ack" && e.b0 == seq {
+					acked = true
+				}
 			}
-			readUntil(t, tag, playSession{conn: conn, pr: reader, pw: writer}, receiveColumn)
+			if ack && !acked {
+				t.Fatalf("%s %s %s: missing click acknowledgment %d", tag, tc.name, label, seq)
+			}
+			watch.after(2)
+			actor.observe, watch.observe = nil, nil
+			var broadcast []string
+			for _, e := range events {
+				if strings.HasPrefix(e, "be(") {
+					broadcast = append(broadcast, e)
+				}
+			}
+			if !slices.Equal(dedupe(broadcast), dedupe(seen)) {
+				t.Fatalf("%s %s %s: actor updates %v observer %v", tag, tc.name, label, broadcast, seen)
+			}
+			observer = append(observer, seen...)
+			if len(events) == 0 {
+				events = []string{"none"}
+			}
+			for _, e := range events {
+				steps = append(steps, tc.name+": "+label+": "+e)
+			}
+			return events
 		}
-		_ = conn.SetDeadline(time.Time{})
-		return newSignSink(reader, writer), writer, func() { conn.Close() }
-	}
-	sink, pw, closeActor := join(name)
-	defer closeActor()
-
-	// A second player, who never touches the sign, records what everyone
-	// tracking the chunk is told.
-	watch, _, closeObserver := join(name + "Watch")
-	defer closeObserver()
-
-	// One step is marked, acted, and read back: a use waits long enough
-	// for the reply to arrive, and one that has nothing to send reports
-	// nothing, which is itself compared.
-	observe := func(mark int, label string) []string {
-		time.Sleep(500 * time.Millisecond)
-		events := sink.since(mark)
-		if len(events) == 0 {
-			events = []string{"none"}
+		tap := func(label, item string) []string {
+			t.Helper()
+			// Repeated use of the same ink sac also needs a fresh slot receipt.
+			sendCommand(t, actor.pw, "clear @s")
+			actor.after(2)
+			if item != "" {
+				sendCommand(t, actor.pw, "item replace entity @s hotbar.0 with minecraft:"+item)
+				actor.await(3, item, 1)
+			}
+			seq++
+			return action(label, true, func() { signUseSequence(t, actor.pw, tc.pos, tc.face, seq) })
 		}
-		for _, e := range events {
-			steps = append(steps, label+": "+e)
+		placed := action("setblock", false, func() { sendCommand(t, actor.pw, fmt.Sprintf("setblock %d %d %d %s", x, y, z, tc.block)) })
+		if !sawPrefix(placed, "be(") {
+			t.Fatalf("%s %s: no sign update", tag, tc.name)
 		}
-		return events
-	}
-
-	for _, tc := range signCases {
-		// The bare and rotated signs stand in the air, where setblock
-		// puts them without complaint; the wall sign hangs off nothing,
-		// which the real server allows too.
-		mark := sink.mark()
-		sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d %s", tc.pos[0], tc.pos[1], tc.pos[2], tc.block))
-		prefix := fmt.Sprintf("be(%d,%d,%d)", tc.pos[0], tc.pos[1], tc.pos[2])
-		deadline := time.Now().Add(8 * time.Second)
-		for !sawPrefix(sink.since(mark), prefix) && time.Now().Before(deadline) {
-			time.Sleep(25 * time.Millisecond)
-		}
-		if !sawPrefix(sink.since(mark), prefix) {
-			t.Fatalf("%s/%s: missing sign block entity update after setblock", tag, tc.name)
-		}
-		observe(mark, tc.name+": setblock")
-
-		// The real server ignores everything a player sends until the
-		// teleport it is waiting for has been accepted, so the use has to
-		// wait for the client's own answer to go out.
-		before := sink.syncCount()
-		sendCommand(t, pw, fmt.Sprintf("tp %s %g %g %g %g %v", name,
-			float64(tc.pos[0])+0.5+tc.dx, float64(tc.pos[1]), float64(tc.pos[2])+0.5+tc.dz, tc.yaw, 10.0))
-		if !sink.waitSync(before, 5*time.Second) {
-			t.Errorf("%s/%s: no teleport to accept after /tp", tag, tc.name)
-		}
-		time.Sleep(400 * time.Millisecond)
-
-		// The empty hand opens the editor on the side the player is on.
-		signHold(t, pw, "")
-		mark = sink.mark()
-		signUse(t, pw, tc.pos, tc.face)
-		events := observe(mark, tc.name+": use empty")
-		side, opened := signEditorSide(events)
-		if !opened {
-			t.Errorf("%s/%s: the empty hand did not open an editor: %v", tag, tc.name, events)
-			continue
+		side, ok := signEditorSide(tap("use empty", ""))
+		if !ok {
+			t.Fatalf("%s %s: no editor", tag, tc.name)
 		}
 		steps = append(steps, tc.name+": editor side="+side)
-		near, far := side == "front", side != "front"
-
-		// The first write consumes the editor. A second write to the
-		// opposite side has no editor left and receives no update.
-		mark = sink.mark()
-		signUpdate(t, pw, tc.pos, near, [4]string{"hi", "", "", ""})
-		observe(mark, tc.name+": text near")
-		mark = sink.mark()
-		signUpdate(t, pw, tc.pos, far, [4]string{"ho", "", "", ""})
-		observe(mark, tc.name+": text far")
-
-		if !tc.items {
-			continue
+		action("text near", false, func() { signUpdate(t, actor.pw, tc.pos, side == "front", [4]string{"hi", "", "", ""}) })
+		// The first write consumed the editor. This is a replay.
+		action("text far", false, func() { signUpdate(t, actor.pw, tc.pos, side != "front", [4]string{"ho", "", "", ""}) })
+		if tc.items {
+			for _, item := range signItemScript {
+				tap("use "+item, item)
+			}
+			tap("use empty on waxed", "")
 		}
-		for _, item := range signItemScript {
-			signHold(t, pw, item)
-			mark = sink.mark()
-			signUse(t, pw, tc.pos, tc.face)
-			observe(mark, tc.name+": use "+item)
-		}
-		// A waxed sign refuses the empty hand as well as every item.
-		signHold(t, pw, "")
-		mark = sink.mark()
-		signUse(t, pw, tc.pos, tc.face)
-		observe(mark, tc.name+": use empty on waxed")
 	}
-
-	sink.mu.Lock()
-	streamErr := sink.err
-	sink.mu.Unlock()
-	if streamErr != nil && !strings.Contains(streamErr.Error(), "use of closed") {
-		t.Errorf("%s: client stream: %v", tag, streamErr)
-	}
-	observer = dedupe(watch.all())
-	return steps, observer
+	return steps, dedupe(observer)
 }
 
 // dedupe drops repeats of a packet that arrived twice, which a chunk
@@ -468,7 +457,7 @@ func dedupe(in []string) []string {
 
 // TestSignInteractionParity runs the sign script against both servers.
 func TestSignInteractionParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(signParityName)}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"command-spam-threshold-seconds": "0", "view-distance": "4"}, map[string]string{"ops.json": opsJSONFor(signParityName, signParityName+"Watch")}, func(s *server.Server) { s.ViewDistance = 4 })
 	defer tg.cleanup()
 
 	vSteps, vWatch := signSteps(t, "vanilla", tg.vanilla, signParityName)
@@ -497,8 +486,7 @@ func TestSignInteractionParity(t *testing.T) {
 		// text written on it comes back as type 8, not 7. This case does
 		// not run the item script, so the update is what carries it.
 		{"hanging, player south: text near: ", "be(8,-60,-24) type=8"},
-		// Writing the side the editor did not name is refused, on both
-		// a sign whose text is behind the player and one in front.
+		// After a successful write a replay to the other side is ignored.
 		{"standing r0, player north: text near: ", "be(24,-60,0) type=7"},
 		{"standing r0, player north: text far: ", "none"},
 		{"standing r4, player west: text near: ", "be(8,-60,-8) type=7"},
