@@ -208,7 +208,7 @@ func requireAllayLikedPlayerDelivery(t *testing.T, addr, player string, target [
 	}
 	startDistance := horizontal(delivery.position)
 	launchProjection := (target[0]-delivery.position[0])*delivery.motion[0] + (target[2]-delivery.position[2])*delivery.motion[2]
-	firstMotion := allayDeliveryVector(t, initial, "Motion")
+	firstMotion := entityVectorBB(t, initial, "Motion")
 	t.Logf("unmodified delivery launch from exact one-tick capture: source=%+v output=%+v Allay=%+v typed pose=%v motion=%v delay=%#v projection toward player=%g",
 		source, delivery, launch, allayPickupPos(t, initial), firstMotion, initial["PickupDelay"], launchProjection)
 

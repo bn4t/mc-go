@@ -417,8 +417,15 @@ An untouched living entity reports an empty `attributes` list. Setting a
 base for the first time creates an entry even at its default. Repeating
 that value sends no further update to viewers. Resetting an untouched base
 leaves the list empty. Removing a missing modifier can create the entry.
-A zombie suspended with `NoGravity` keeps its height until release.
-The fall checks cover stone, hay and honey with custom damage thresholds.
+Dry mob travel applies the current velocity before gravity and drag prepare
+the next tick. `NoGravity` preserves carried motion. A native world save
+keeps the remaining motion and distance fallen. A falling pig has resumed
+across vanilla, Go and vanilla again and landed on the expected tick.
+The checks cover stone, hay and honey with custom damage thresholds.
+On grass, armor stands make landing sounds without losing health. Horses
+can make a landing sound on a short drop. Llamas have a separate six-block
+damage threshold. Silent mobs still report damage to nearby clients.
+Fluid transitions, other surfaces and special movement goals remain partial.
 Camel interaction checks cover two cactus feeds, rabbit-foot healing for
 camel husks and the passenger list seen by each of two riders.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save

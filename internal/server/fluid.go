@@ -986,9 +986,9 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 		motion[2] *= drag
 		motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
 	} else {
-		motion[0] *= playerAirHorizontalDrag
+		motion[0] *= livingAirHorizontalDrag
 		motion[1] = forces.airMotion(motion[1])
-		motion[2] *= playerAirHorizontalDrag
+		motion[2] *= livingAirHorizontalDrag
 	}
 	if inColumn {
 		motion[1] = s.playerBubbleVelocity(sess, d, bodyBox, y, motion[1])

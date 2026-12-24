@@ -367,30 +367,6 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 		!playerTouchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
 }
 
-type playerVerticalForces struct {
-	gravity, levitationTarget, drag float64
-	slowFalling                     bool
-}
-
-func (forces playerVerticalForces) effectiveGravity(vy float64) float64 {
-	if forces.slowFalling && vy <= 0 {
-		return min(forces.gravity, 0.01)
-	}
-	return forces.gravity
-}
-
-func (forces playerVerticalForces) airMotion(vy float64) float64 {
-	if forces.levitationTarget > 0 {
-		return (vy + (forces.levitationTarget-vy)*0.2) * forces.drag
-	}
-	return (vy - forces.effectiveGravity(vy)) * forces.drag
-}
-
-func playerAirDrag(retention, modifier float32) float32 {
-	loss := float32((1 - retention) * modifier)
-	return max(0, 1-loss)
-}
-
 // playerTravelEffect reads the effect for the living frame. The world clock
 // can reach expiry before the later notification pass promotes a hidden effect.
 func playerTravelEffect(sess *Session, id int32, now int64) (mobEffectInst, bool) {
@@ -403,8 +379,8 @@ func playerTravelEffect(sess *Session, id int32, now int64) (mobEffectInst, bool
 	return effect, ok && (effect.expiry < 0 || effect.expiry > now)
 }
 
-func (s *Server) playerVerticalForces(sess *Session, body *Entity, effectFrame int64) playerVerticalForces {
-	forces := playerVerticalForces{drag: playerVerticalDrag}
+func (s *Server) playerVerticalForces(sess *Session, body *Entity, effectFrame int64) livingVerticalForces {
+	forces := livingVerticalForces{drag: livingVerticalDrag}
 	if !body.NoGravity {
 		const name = "gravity"
 		forces.gravity = 0.08
@@ -440,17 +416,6 @@ func (s *Server) trackPlayerFallStart(sess *Session) {
 		sess.explodeImpact = nil
 		sess.explodeCause = 0
 	}
-}
-
-// clearSmallPlayerVelocity drops residual motion before living travel.
-func clearSmallPlayerVelocity(motion [3]float64) [3]float64 {
-	if motion[0]*motion[0]+motion[2]*motion[2] < 9e-6 {
-		motion[0], motion[2] = 0, 0
-	}
-	if math.Abs(motion[1]) < 0.003 {
-		motion[1] = 0
-	}
-	return motion
 }
 
 func (s *Server) resetPlayerFallDistance(sess *Session, y float64) {
@@ -574,15 +539,15 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 	x, y, z, _, _, _ := sess.Pos()
 	ordinary := s.canContinueAirborneMotion(sess, x, y, z)
 	pendingDescent := sess.supportMotionPending == supportMotionOnDescent
-	horizontalDrag := float32(playerAirHorizontalDrag)
-	var forces playerVerticalForces
+	horizontalDrag := float32(livingAirHorizontalDrag)
+	var forces livingVerticalForces
 	if ordinary {
 		forces = s.playerVerticalForces(sess, e, effectFrame)
 		const name = "air_drag_modifier"
 		if body, base, ok := s.attrInstance(&dataEntity{sess: sess}, name); ok {
 			modifier := float32(sanitizeAttributeValue(name, attrValue(base, body.AttrMods[name])))
-			forces.drag = float64(playerAirDrag(float32(playerVerticalDrag), modifier))
-			horizontalDrag = playerAirDrag(horizontalDrag, modifier)
+			forces.drag = float64(livingAirDrag(float32(livingVerticalDrag), modifier))
+			horizontalDrag = livingAirDrag(horizontalDrag, modifier)
 		}
 	}
 	advancing := !e.Grounded || pendingDescent || forces.levitationTarget > 0 || e.MotionY > 0
@@ -644,7 +609,7 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		if !sess.sneaking && -moveY >= gravity {
 			if foot, ok := s.findPlayerFootSupportAt(sess, x, y+clippedY, z, true); ok {
 				if bounce := blockBounceOf(sess.world().GetBlock(foot)); bounce > 0 {
-					rebound = verticalReboundVelocity(moveY, clippedY, gravity, playerVerticalDrag, bounce)
+					rebound = verticalReboundVelocity(moveY, clippedY, gravity, livingVerticalDrag, bounce)
 				}
 			}
 		}

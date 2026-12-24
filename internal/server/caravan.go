@@ -307,6 +307,10 @@ func (s *Server) llamaHunterStep(e *Entity, w *world.World) bool {
 		mobTurnToward(e, dx, dz, 90)
 		e.LookYaw = e.Yaw
 		s.mobTravelStep(e, w, speed*1.25)
+	} else {
+		// A target in spit range stops the chase. The llama still
+		// travels with its existing momentum, including a landing.
+		s.mobTravelStep(e, w, 0)
 	}
 	return true
 }

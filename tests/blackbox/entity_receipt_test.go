@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"math"
 	"testing"
 
 	"mc-go/conformance"
@@ -82,4 +83,20 @@ func coldMotionUUIDNBT(uuid [16]byte) []int32 {
 		parts[i] = int32(binary.BigEndian.Uint32(uuid[4*i:]))
 	}
 	return parts
+}
+
+func entityVectorBB(t *testing.T, data map[string]any, key string) [3]float64 {
+	t.Helper()
+	list, ok := data[key].(nbt.List)
+	if !ok || list.Elem != nbt.TagDouble || len(list.Items) != 3 {
+		t.Fatalf("invalid typed %s: %#v", key, data[key])
+	}
+	var out [3]float64
+	for i, raw := range list.Items {
+		out[i], ok = raw.(float64)
+		if !ok || math.IsNaN(out[i]) || math.IsInf(out[i], 0) {
+			t.Fatalf("invalid %s component: %#v", key, raw)
+		}
+	}
+	return out
 }

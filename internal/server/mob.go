@@ -1266,6 +1266,12 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.CustomNameComp = true
 				}
 			}
+			if v := tag.vals["fall_distance"]; v != nil {
+				e.FallDist, _ = nbtDouble(snbtToValue(v))
+			}
+			if v := tag.vals["OnGround"]; v != nil {
+				e.Grounded = entityGroundFlag(snbtToValue(v))
+			}
 			// Health and Motion land like vanilla's Entity.load — the
 			// spawn's dirty pack carries the moved entries after the
 			// summon reply.
@@ -6058,10 +6064,7 @@ func (s *Server) mobMoveStep(e *Entity, w *world.World) {
 	if e.NoJumpDelay > 0 {
 		e.NoJumpDelay--
 	}
-	// shouldTravelInFluid: a mob whose box touches water or lava
-	// travels by the fluid chain regardless of grounded state — the
-	// slow fluid sink replaces the air fall, so mobGrounded never
-	// runs. entityFluidTick already scanned both tags this tick.
+	// Fluid travel can start even when no block supports this mob.
 	if !(inWater && wDepth > 0) && !(inLava && lDepth > 0) && !s.mobGrounded(e, w) {
 		return
 	}
@@ -6360,13 +6363,7 @@ func (s *Server) mobTravelStepPair(e *Entity, w *world.World, speed, zIn, xIn fl
 			return
 		}
 	}
-	// NoGravity still allows existing motion and drag. The air path must
-	// omit the same gravity impulse as the fluid paths, even while AI runs.
-	if e.NoGravity {
-		gravity = 0
-	} else if g, ok := entityAttrBases[name]["gravity"]; ok {
-		gravity = g
-	}
+	e.MotionX, e.MotionY, e.MotionZ = clearSmallComponent(e.MotionX), clearSmallComponent(e.MotionY), clearSmallComponent(e.MotionZ)
 	// travelInAir's friction split: grounded picks up the supporting
 	// block's friction (capped by computeModifiedFriction, identity at
 	// friction_modifier 1.0); airborne legs slide on 1.0 and drive at
@@ -6401,11 +6398,7 @@ func (s *Server) mobTravelStepPair(e *Entity, w *world.World, speed, zIn, xIn fl
 	yr := float64(e.Yaw) * math.Pi / 180
 	e.MotionX += f * (xx*math.Cos(yr) - zx*math.Sin(yr))
 	e.MotionZ += f * (xx*math.Sin(yr) + zx*math.Cos(yr))
-	s.entityMove(e, w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, gravity, 0.98, true)
-	e.MotionY = (e.MotionY - gravity) * 0.98
-	drag := f3 * 0.91
-	e.MotionX *= drag
-	e.MotionZ *= drag
+	s.mobAirTravel(e, w, name, bounds, f3)
 }
 
 // mobHasFloatGoal is the registerGoals set measured off the 26.2
@@ -6910,108 +6903,15 @@ func (s *Server) nearestPlayer(dim string, x, z, maxDist float64) (float64, floa
 	return bx, bz, found
 }
 
-// mobAlwaysFlies is the airborne set: these types never take
-// gravity or wander the ground (the bee's Brain flies it — vanilla
-// gives flying mobs no fall). mobGrounded answers grounded for them.
-var mobAlwaysFlies = map[string]bool{
-	"bee": true,
-}
-
-// mobSlowFalls is Chicken.aiStep's wing-flap glide: while airborne
-// and descending, the stored delta is damped by 0.6 per tick, which
-// settles the fall near -0.12 blocks/tick instead of the -1.0 cap.
-var mobSlowFalls = map[string]bool{
-	"chicken": true,
-	// Blaze.aiStep's identical !onGround && y<0 → y·0.6 arm.
-	"blaze": true,
-}
-
-// mobGrounded is the falling half of a mob tick: gravity until a solid
-// block is underfoot — accumulating fallDistance on every downward
-// step — then Entity.checkFallDamage's landing edge. True once the
-// mob rests on ground — NoGravity mobs hang midair and are treated
-// as grounded so ai keeps running.
+// Preserve the ground goal gate during free fall. A dry airborne body
+// still travels with its current momentum, including the landing frame.
+// NoGravity and flying mobs may keep driving without a supporting block.
 func (s *Server) mobGrounded(e *Entity, w *world.World) bool {
-	if e.NoGravity {
+	if e.NoGravity || e.Grounded || e.Type == mustEntityType("bee") {
 		return true
 	}
-	if kn, _ := EntityTypeName(e.Type); mobAlwaysFlies[kn] {
-		e.Grounded = false
-		return true
-	}
-	// The supporting cell is vanilla's getOnPos(0.500001) — half a block
-	// under the feet — so a mob sunk 1/16 into honey still counts its
-	// honey cell as the support instead of the air below it.
-	below := world.Pos{
-		X: int(math.Floor(e.X)),
-		Y: int(math.Floor(e.Y - 0.500001)),
-		Z: int(math.Floor(e.Z)),
-	}
-	if w.GetBlock(below) == world.Air {
-		e.Grounded = false
-		prevY := e.Y
-		e.MotionY -= 0.08
-		if e.MotionY < -1.0 {
-			e.MotionY = -1.0
-		}
-		// Chicken.aiStep's wing-flap glide damps the stored descent
-		// delta by 0.6 AFTER the air-travel tail's 0.98 drag — the next
-		// descent step is the post-gravity delta scaled by 0.588, so
-		// the glide settles near -0.114 blocks/tick.
-		if e.MotionY < 0 {
-			if kn, _ := EntityTypeName(e.Type); mobSlowFalls[kn] {
-				e.MotionY *= 0.588
-			}
-		}
-		// Entity.move's collide: sweep the foot face against the cells
-		// it crosses — an unchecked += lets a fast fall tunnel through
-		// the floor's collision top and ground the mob a full block
-		// deep inside the floor (the half-below support check then sees
-		// the NEXT solid cell down). clampBoxAxis stops the feet at the
-		// highest collision top in the span, exactly like vanilla.
-		bb := mobBoundsTable[e.Type]
-		half, height := bb[0]/2, bb[1]
-		cy := s.clampBoxAxis(w, [2]float64{e.Y, e.Y + height}, e.MotionY,
-			1, e.X-half, e.X+half, e.Z-half, e.Z+half)
-		e.Y += cy
-		// Entity.updateFallDistance: downward travel accumulates.
-		if dy := prevY - e.Y; dy > 0 {
-			e.FallDist += dy
-		}
-		return false
-	}
-	// Landing edge. Vanilla's fallDistance counts the whole drop —
-	// the residual down to the support collision top is part of the last
-	// tick's travel. Water
-	// contact zeroes it instead (vanilla resets per tick in fluid).
-	if !e.Grounded && e.FallDist > 0 {
-		if _, _, fluid := fluidOf(w.GetBlock(below)); !fluid {
-			// Account only for descent remaining above the support shape.
-			// Honey/soul-sand tops are fractional; floor(feet) would add
-			// almost another block after collision already stopped the fall.
-			if top, ok := collisionTopAt(w, below); ok {
-				if remaining := e.Y - (float64(below.Y) + top); remaining > 0 {
-					e.FallDist += remaining
-				}
-			}
-			s.mobFallDamage(e, s.dims[e.Dim], below)
-		}
-		e.FallDist = 0
-	}
-	// Y and MotionY belong to the travel chain now: entityMove leaves
-	// the feet on the block's collision top (honey −59.0625, soul_sand
-	// −59.125) and the stored gravity pull negative — snapping to the
-	// cell floor or zeroing the delta would fight the next tick's move.
-	// applyEffectsFromBlocks' stepOn arm: the support block's stepOn
-	// runs every grounded tick on the getOnPosLegacy cell (0.2 below
-	// the feet). TurtleEggBlock.stepOn rolls nextInt(100) == 0 —
-	// mobs never step carefully, so the roll always runs.
-	onPos := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y - 0.2)), Z: int(math.Floor(e.Z))}
-	if onName, _ := blockNameAt(s.dims[e.Dim], onPos); onName == "turtle_egg" {
-		s.turtleEggStepOn(s.dims[e.Dim], onPos, e)
-	}
-	e.Grounded = true
-	return true
+	s.mobTravelStep(e, w, 0)
+	return false
 }
 
 // mobIsZombieFamily covers TurtleEggBlock.fallOn's
@@ -7071,15 +6971,12 @@ func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
 	dmgMult := 1.0
 	dmgType := "fall"
 	honeyReplay := false
-	// `below` is the support block — mobGrounded's landing edge fires
-	// the tick floor(feet)-1 is non-air, so feet stop exactly on its
-	// top and vanilla's floor(y-0.2) resolves to the same pos.
 	switch {
 	case landedName == "slime_block":
-		return
+		dmgMult = 0
 	case landedName == "honey_block":
 		if snd, ok := soundEventIDs["block.honey_block.slide"]; ok {
-			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd, mobVoiceOf(e).src(), 1, 1, nil)
+			s.mobPositionedSound(e, snd, mobVoiceOf(e).src(), 1, 1)
 		}
 		dmgMult = 0.2
 		honeyReplay = true
@@ -7099,15 +6996,7 @@ func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
 		}
 	case landedName == "powder_snow":
 		if fallDist >= 4 {
-			small, big := int32(702), int32(694)
-			if mobVoiceOf(e).hostile {
-				small, big = 874, 871
-			}
-			snd := small
-			if fallDist >= 7 {
-				snd = big
-			}
-			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd, mobVoiceOf(e).src(), 1, 1, nil)
+			s.mobPositionedSound(e, mobFallSound(e, fallDist >= 7), mobVoiceOf(e).src(), 1, 1)
 		}
 		return
 	}
@@ -7130,30 +7019,61 @@ func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
 	safe := attrRange("safe_fall_distance", attrValue(base, mods))
 	mult := float64(float32(dmgMult)) * attrRange("fall_damage_multiplier", s.mobAttr(e, name, "fall_damage_multiplier", 1))
 	dmg := int(math.Floor((fallDist + 1e-6 - safe) * mult))
+	// Horses can make a landing sound on a harmless fall or a bounce.
+	// Llamas skip that cue. Equines play the surface sound after the
+	// damage event, other living bodies play it before the hit.
+	equine := isEquineName(name)
+	llama := name == "llama" || name == "trader_llama"
+	src := mobVoiceOf(e).src()
+	if equine && !llama && fallDist > 1 {
+		s.mobPositionedSound(e, soundEventIDs["entity.horse.land"], src, .4, 1)
+	}
 	if dmg <= 0 {
 		return
 	}
-	// LivingEntity.getFallSounds: Monsters get the hostile pair,
-	// everything else the generic one.
-	small, big := int32(702), int32(694) // entity.generic.small/big_fall
-	if mobVoiceOf(e).hostile {
-		small, big = 874, 871 // entity.hostile.small/big_fall
+	if !equine {
+		s.mobPositionedSound(e, mobFallSound(e, dmg > 4), src, 1, 1)
+		s.playBlockFallSound(e, src, below)
 	}
-	snd := small
-	if dmg > 4 {
-		snd = big
+	// Stands still play both fall sounds. A llama's overrides can
+	// make damage positive below its separate six-block threshold.
+	if name != "armor_stand" && (!llama || fallDist >= 6) {
+		s.damageMob(e, float32(dmg), dmgType, nil, &damageInfo{typeName: dmgType})
 	}
-	// Entity.playSound → the positional clientbound sound packet.
-	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd, mobVoiceOf(e).src(), 1, 1, nil)
-	s.playBlockFallSound(e.Dim, e.X, e.Y, e.Z, mobVoiceOf(e).src(), below)
+	if equine {
+		s.playBlockFallSound(e, src, below)
+	}
 	if honeyReplay {
-		// HoneyBlock.fallOn re-plays its SoundType fall sound when
-		// causeFallDamage actually hurt, on top of LivingEntity's.
 		if fsnd, ok := blockFallSounds["honey_block"]; ok {
-			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, fsnd, mobVoiceOf(e).src(), 0.5, 0.75, nil)
+			s.mobPositionedSound(e, fsnd, src, .5, .75)
 		}
 	}
-	s.damageMob(e, float32(dmg), dmgType, nil, &damageInfo{typeName: dmgType})
+}
+
+func mobFallSound(e *Entity, big bool) int32 {
+	if e.Type == mustEntityType("armor_stand") {
+		return soundEventIDs["entity.armor_stand.fall"]
+	}
+	if mobVoiceOf(e).hostile {
+		if big {
+			return soundEventIDs["entity.hostile.big_fall"]
+		}
+		return soundEventIDs["entity.hostile.small_fall"]
+	}
+	if big {
+		return soundEventIDs["entity.generic.big_fall"]
+	}
+	return soundEventIDs["entity.generic.small_fall"]
+}
+
+// These cues use a fresh seed per event. Every listener hears the
+// same sample, and Silent suppresses both impact and hurt voices.
+func (s *Server) mobPositionedSound(e *Entity, id, src int32, volume, pitch float32) {
+	if e.Silent {
+		return
+	}
+	body := registeredSoundBody(id, src, e.X, e.Y, e.Z, volume, pitch, int64(rand.Uint64()))
+	s.broadcastPositionedSound(e.Dim, e.X, e.Y, e.Z, volume, body, nil)
 }
 
 // playBlockFallSound mirrors LivingEntity.playBlockFallSound: the
@@ -7161,8 +7081,8 @@ func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
 // positionally at the entity's coordinates at SoundType volume*0.5,
 // pitch*0.75 (blockFallSoundNames/blockFallSoundScale come from the
 // generated per-block table).
-func (s *Server) playBlockFallSound(dim string, x, y, z float64, src int32, pos world.Pos) {
-	name, ok := blockNameAt(s.dims[dim], pos)
+func (s *Server) playBlockFallSound(e *Entity, src int32, pos world.Pos) {
+	name, ok := blockNameAt(s.dims[e.Dim], pos)
 	if !ok || name == "air" || name == "void_air" || name == "cave_air" {
 		return
 	}
@@ -7174,7 +7094,7 @@ func (s *Server) playBlockFallSound(dim string, x, y, z float64, src int32, pos 
 	if sc, has := blockFallSoundScale[name]; has {
 		vol, pitch = sc[0], sc[1]
 	}
-	s.playSoundSrc(dim, x, y, z, snd, src, vol*0.5, pitch*0.75, nil)
+	s.mobPositionedSound(e, snd, src, vol*.5, pitch*.75)
 }
 
 // mobMeleeTypes are the hostile mobs mc-go's chase-melee AI drives.
@@ -10077,6 +9997,14 @@ var mobVoices = map[string]mobVoice{
 	"sniffer":          {hurt: 1555, death: 1556},
 	"iron_golem":       {hurt: 900, death: 899, secondDeath: 898},
 	"horse":            {hurt: 862, death: 857, vol: 0.8},
+	"camel":            {hurt: 265, death: 263, vol: 0.8},
+	"camel_husk":       {hurt: 254, death: 252, vol: 0.8},
+	"donkey":           {hurt: 534, death: 532, vol: 0.8},
+	"mule":             {hurt: 1025, death: 1023, vol: 0.8},
+	"llama":            {hurt: 944, death: 942, vol: 0.8},
+	"trader_llama":     {hurt: 944, death: 942, vol: 0.8},
+	"skeleton_horse":   {hurt: 1484, death: 1483, vol: 0.8},
+	"zombie_horse":     {hurt: 1880, death: 1878, vol: 0.8},
 	"wolf":             {hurt: 1806, death: 1804, vol: 0.4},
 	"cat":              {hurt: 291, death: 292},
 	"ocelot":           {hurt: 1187, death: 1189},
@@ -10135,8 +10063,7 @@ func mobVoiceOf(e *Entity) mobVoice {
 // hurtServer accepts, so a wolf-armor break is already visible to
 // getHurtSound: an absorb hit with the armor still on plays
 // item.wolf_armor.damage, the breaking hit reads an empty body slot
-// and plays entity.wolf.hurt. Vanilla anchors the sound on the entity
-// (sound_entity), not positionally.
+// and plays entity.wolf.hurt. A hurt voice uses the position at impact.
 func (s *Server) mobHurtSound(e *Entity, res DamageResult) {
 	v := mobVoiceOf(e)
 	// playHurtSound's first act is resetAmbientSoundTime — an ambient
@@ -10155,8 +10082,7 @@ func (s *Server) mobHurtSound(e *Entity, res DamageResult) {
 		res.Absorbed && !res.BodyBroke {
 		snd = sndWolfArmorDamage
 	}
-	// playSound is entity-attached — sound_entity anchored on the mob.
-	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd, v.src(), v.vol, voicePitchE(e), nil)
+	s.mobPositionedSound(e, snd, v.src(), v.vol, voicePitchE(e))
 }
 
 // mobDeathSound is the dying arm of hurt(): makeSound(getDeathSound)
@@ -10168,10 +10094,10 @@ func (s *Server) mobDeathSound(e *Entity) {
 		death = v.deathLand
 	}
 	if death != 0 {
-		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, death, v.src(), v.vol, voicePitchE(e), nil)
+		s.mobPositionedSound(e, death, v.src(), v.vol, voicePitchE(e))
 	}
 	if v.secondDeath != 0 {
-		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, v.secondDeath, v.src(), v.vol, voicePitchE(e), nil)
+		s.mobPositionedSound(e, v.secondDeath, v.src(), v.vol, voicePitchE(e))
 	}
 }
 
@@ -10814,13 +10740,8 @@ func (s *Server) guardianMoveStep(e *Entity, w *world.World) {
 	wDepth, inWater, _, _ := entityFluidTick(w, s.dims[e.Dim], e, bounds[0]/2, bounds[1])
 	if !(inWater && wDepth > 0) {
 		s.guardianSetMoving(e, false)
-		// The same grounded-or-falling chain mobMoveStep runs, minus
-		// the land wander: mobGrounded owns the air fall (arc of the
-		// flop hop), and while grounded a zero-input travel integrates
-		// the flop's XZ delta with friction.
-		if s.mobGrounded(e, w) {
-			s.mobTravelStep(e, w, 0)
-		}
+		// A dry guardian keeps the momentum from its flop.
+		s.mobTravelStep(e, w, 0)
 		return
 	}
 	e.FallDist = 0

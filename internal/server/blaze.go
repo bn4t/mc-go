@@ -45,6 +45,11 @@ import (
 const blazeEyeHeight = 1.53
 
 func (s *Server) blazeStep(e *Entity) bool {
+	// A blaze slows its previous descent before either idle or attack
+	// travel. Its stored velocity already includes the next gravity pull.
+	if !e.Grounded && e.MotionY < 0 {
+		e.MotionY *= 0.6
+	}
 	st := flyerOf(e)
 	follow := s.mobAttr(e, "blaze", "follow_range", 48)
 	t := s.flyerSelectTarget(e, st, follow, blazeEyeHeight, true, true, nil)
@@ -56,18 +61,11 @@ func (s *Server) blazeStep(e *Entity) bool {
 			st.lastSeen = 0
 		}
 		s.blazeHeightRoll(st)
-		// No target: the stroll/look goals and the plain living
-		// travel — the generic wander carries the slow fall
-		// (mobSlowFalls).
 		return false
 	}
 	w := s.dimWorld(e.Dim)
 	if w == nil {
 		return true
-	}
-	// Blaze.aiStep's slow fall precedes the whole living tick.
-	if !e.Grounded && e.MotionY < 0 {
-		e.MotionY *= 0.6
 	}
 	if !st.attackOn {
 		// BlazeAttackGoal.start.

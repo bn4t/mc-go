@@ -572,8 +572,12 @@ func TestMobGravity(t *testing.T) {
 	}
 	before := e.Y
 	s.mobTickStep()
-	if e.Y >= before {
-		t.Fatalf("mob did not fall: %v -> %v", before, e.Y)
+	if e.Y != before || e.MotionY != -0.0784000015258789 || e.Grounded || e.FallDist != 0 {
+		t.Fatalf("first gravity frame: y=%g motion=%g grounded=%t distance=%g", e.Y, e.MotionY, e.Grounded, e.FallDist)
+	}
+	s.mobTickStep()
+	if e.Y != before-0.0784000015258789 || e.MotionY != -0.1552320045166016 || e.Grounded || e.FallDist != 0.07840000092983246 {
+		t.Fatalf("second gravity frame: y=%g motion=%g grounded=%t distance=%g", e.Y, e.MotionY, e.Grounded, e.FallDist)
 	}
 }
 

@@ -667,7 +667,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			int32(e.UUID[8])<<24 | int32(e.UUID[9])<<16 | int32(e.UUID[10])<<8 | int32(e.UUID[11]),
 			int32(e.UUID[12])<<24 | int32(e.UUID[13])<<16 | int32(e.UUID[14])<<8 | int32(e.UUID[15]),
 		},
-		"fall_distance": float64(0),
+		"fall_distance": e.FallDist,
 	}
 	// Entity.save writes TicksFrozen only while above zero.
 	if e.TicksFrozen > 0 {
@@ -1636,7 +1636,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.PosDirty = true
 		e.NeedsSync = true
 	}
-	e.Grounded = nbtTruth(save["OnGround"])
+	e.Grounded = entityGroundFlag(save["OnGround"])
+	e.FallDist, _ = nbtDouble(save["fall_distance"])
 	silent := nbtTruth(save["Silent"])
 	if boat && silent != e.Silent {
 		e.boatSilentDirty = true
@@ -2332,6 +2333,13 @@ func nbtIntVec3(v any) (world.Pos, bool) {
 		return world.Pos{}, false
 	}
 	return world.Pos{X: int(l[0]), Y: int(l[1]), Z: int(l[2])}, true
+}
+
+// Entity ground flags are byte-valued even when edited through a
+// wider numeric tag. Floating values are floored before narrowing.
+func entityGroundFlag(v any) bool {
+	flag, _ := numericNBTElement[byte](v)
+	return flag != 0
 }
 
 // nbtTruth reads a numeric/bool-ish NBT value as a flag.

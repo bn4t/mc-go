@@ -1481,11 +1481,6 @@ func (m *Manager) setPlayerFluidTravelMotion(id int32, before, after [3]float64,
 	owner.trackedBodyEntityID = id
 }
 
-const (
-	playerVerticalDrag      = float64(float32(0.98))
-	playerAirHorizontalDrag = float64(float32(0.91))
-)
-
 // resetPlayerTravelVelocity consumes the momentum held by ordinary travel.
 func (m *Manager) resetPlayerTravelVelocity(id int32) {
 	m.mu.Lock()
@@ -1504,7 +1499,7 @@ func (m *Manager) resetPlayerTravelVelocity(id int32) {
 
 // settlePlayerTravelMotion resolves supported vertical motion without moving
 // the entity. A descending body also finishes that frame's horizontal drag.
-func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces, rebound, horizontalDrag float64, contactMotion *[3]float64) bool {
+func (m *Manager) settlePlayerTravelMotion(id int32, forces livingVerticalForces, rebound, horizontalDrag float64, contactMotion *[3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1535,7 +1530,7 @@ func (m *Manager) settlePlayerTravelMotion(id int32, forces playerVerticalForces
 
 // advancePlayerAirborneMotion applies travel drag and gravity to the server's
 // motion. The player record still takes its position from accepted input.
-func (m *Manager) advancePlayerAirborneMotion(id int32, forces playerVerticalForces, horizontalDrag float64, ordinary, ceiling bool, climbable string, collision playerHorizontalCollision) {
+func (m *Manager) advancePlayerAirborneMotion(id int32, forces livingVerticalForces, horizontalDrag float64, ordinary, ceiling bool, climbable string, collision playerHorizontalCollision) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e := m.byID[id]
@@ -1579,7 +1574,7 @@ func (m *Manager) slidePlayerOnHoney(id int32) bool {
 		return false
 	}
 	const honeyGravity, slideSpeed = 0.08, -0.05
-	incoming := e.MotionY/playerVerticalDrag + honeyGravity
+	incoming := e.MotionY/livingVerticalDrag + honeyGravity
 	if !(incoming < -0.08) {
 		return false
 	}
@@ -1589,7 +1584,7 @@ func (m *Manager) slidePlayerOnHoney(id int32) bool {
 		e.MotionX *= factor
 		e.MotionZ *= factor
 	}
-	e.MotionY = (slideSpeed - honeyGravity) * playerVerticalDrag
+	e.MotionY = (slideSpeed - honeyGravity) * livingVerticalDrag
 	travel := &e.javaPlayer.travelMotion
 	if travel.entityID == id && travel.after == before {
 		travel.after = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
@@ -1924,6 +1919,11 @@ func (m *Manager) TickDeath(id int32) bool {
 	e, ok := m.byID[id]
 	if !ok {
 		return false
+	}
+	// A fatal hit starts the same ten-frame hurt timer as a nonlethal
+	// hit. It keeps advancing while the dying body is still queryable.
+	if e.HurtTime > 0 {
+		e.HurtTime--
 	}
 	e.deathTicks++
 	return e.deathTicks >= 20

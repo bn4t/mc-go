@@ -124,7 +124,7 @@ func runAllayNoteDeliveryLane(t *testing.T, addr, player, side string, note [3]i
 		return queryAllayPickupEntity(t, ctx, actor, entity, expected, tx, observe)
 	}
 	allay := query(id, uuid)
-	if pose := allayDeliveryVector(t, allay, "Pos"); pose != origin {
+	if pose := entityVectorBB(t, allay, "Pos"); pose != origin {
 		t.Fatalf("Allay launch setup position=%v, want %v", pose, origin)
 	}
 	if sample := allayPickupMainHand(allay); !heldNoteHeadStackIs(sample, "minecraft:emerald", 1) {
@@ -187,7 +187,7 @@ func runAllayNoteDeliveryLane(t *testing.T, addr, player, side string, note [3]i
 	}
 	projected := (dx*thrown.motion[0] + dz*thrown.motion[2]) / startDistance
 	first := query(thrown.id, thrown.uuid)
-	initialMotion := allayDeliveryVector(t, first, "Motion")
+	initialMotion := entityVectorBB(t, first, "Motion")
 	liveProjected := (dx*initialMotion[0] + dz*initialMotion[2]) / startDistance
 	var trajectory [][3]float64
 	best := startDistance
@@ -204,7 +204,7 @@ func runAllayNoteDeliveryLane(t *testing.T, addr, player, side string, note [3]i
 		if !heldNoteHeadStackIs(item, "minecraft:emerald", 1) {
 			t.Fatalf("delivery identity %d lost its emerald: %#v", thrown.id, data)
 		}
-		at := allayDeliveryVector(t, data, "Pos")
+		at := entityVectorBB(t, data, "Pos")
 		trajectory = append(trajectory, at)
 		distance := math.Hypot(at[0]-target[0], at[2]-target[2])
 		best = math.Min(best, distance)
@@ -223,20 +223,4 @@ func runAllayNoteDeliveryLane(t *testing.T, addr, player, side string, note [3]i
 		t.Fatalf("delivery did not launch toward and reach the note neighborhood")
 	}
 	d.expectAge(age)
-}
-
-func allayDeliveryVector(t *testing.T, data map[string]any, key string) [3]float64 {
-	t.Helper()
-	list, ok := data[key].(nbt.List)
-	if !ok || list.Elem != nbt.TagDouble || len(list.Items) != 3 {
-		t.Fatalf("invalid typed %s: %#v", key, data[key])
-	}
-	var out [3]float64
-	for i, raw := range list.Items {
-		out[i], ok = raw.(float64)
-		if !ok || math.IsNaN(out[i]) || math.IsInf(out[i], 0) {
-			t.Fatalf("invalid %s component: %#v", key, raw)
-		}
-	}
-	return out
 }

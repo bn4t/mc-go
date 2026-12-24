@@ -238,7 +238,7 @@ func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity floa
 	}
 	const horizontalDrag = float64(float32(0.99))
 	d[0] *= horizontalDrag
-	d[1] *= playerVerticalDrag
+	d[1] *= livingVerticalDrag
 	d[2] *= horizontalDrag
 	return d
 }
