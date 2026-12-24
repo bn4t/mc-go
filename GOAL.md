@@ -35217,3 +35217,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Extend `TestLocateStructureParity` with all ten destination tags and compare the command component trees. `TestExplorerStructureLocations` checks all fourteen coordinates. `TestLocateUsesSavedStarts` covers the full 99-piece village after a lookup, an already referenced start, an empty saved chunk and disabled structures. `TestIndependentPlacements` checks both forms of overlap.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover location selection. Merchant item creation, map rendering and writing new references to disk are separate work. On this machine a cold desert-village search in the same probe fell from about 54 s to 2.2 s. Those timings are individual observations under variable load.
+
+## Slice — Keep the generated-world locate probe connected (2026-12-24)
+
+- **Measured** On seed 12345 the vanilla process wrote a watchdog crash report during the sequence of distant searches. A client waiting only for command replies could also miss play keep-alives.
+- **Implemented** Open an acknowledged conformance connection, keep servicing play traffic and report the endpoint, case index, command and response. Limit simulation and view distance to two in this fixture and allow 240 seconds for the process watchdog with a separate 150-second deadline for each reply.
+- **Pinned** `TestLocateStructureParity` completed all 40 commands against each endpoint, including ten map tags, absent structures and distant biome searches. All corresponding response component trees matched.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only test setup and failure reporting changed. The measurements do not establish a server performance bound.

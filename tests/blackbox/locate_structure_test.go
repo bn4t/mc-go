@@ -3,13 +3,15 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"mc-go/internal/protocol"
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -24,12 +26,18 @@ import (
 // from the source y, the reported y and 3D distance.
 func TestLocateStructureParity(t *testing.T) {
 	const seed = 12345
+	// The watchdog can terminate a busy vanilla process while it
+	// performs this series of synchronous distant searches. Bound each
+	// reply independently below, inside the process watchdog budget.
 	props := map[string]string{
-		"level-type":          "minecraft:normal",
-		"generator-settings":  "{}",
-		"level-seed":          fmt.Sprint(seed),
-		"generate-structures": "true",
-		"view-distance":       "2",
+		"max-tick-time":                  "240000",
+		"level-type":                     "minecraft:normal",
+		"generator-settings":             "{}",
+		"level-seed":                     fmt.Sprint(seed),
+		"generate-structures":            "true",
+		"view-distance":                  "2",
+		"simulation-distance":            "2",
+		"command-spam-threshold-seconds": "0",
 	}
 	files := map[string]string{"ops.json": opsJSONFor("LocateProbe")}
 	tg := requireBlackboxFiles(t, props, files, func(s *server.Server) {
@@ -37,10 +45,9 @@ func TestLocateStructureParity(t *testing.T) {
 		s.WorldSeed = seed
 		s.GenerateStructures = true
 		s.ViewDistance = 2
+		s.SimulationDistance = 2
 	})
 	defer tg.cleanup()
-	defer func(d time.Duration) { clientDeadline = d }(clientDeadline)
-	clientDeadline = 3 * time.Minute
 
 	var cmds []string
 	for _, at := range [][2]int{{0, 0}, {1500, -2200}, {-3100, 700}} {
@@ -72,36 +79,44 @@ func TestLocateStructureParity(t *testing.T) {
 		"locate biome #minecraft:is_nether")
 
 	run := func(addr string) []string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "LocateProbe")
+		if addr == tg.vanilla {
+			defer func() {
+				if t.Failed() {
+					log, _ := os.ReadFile(filepath.Join(vanillaDirForDebug, "vanilla.log"))
+					t.Logf("vanilla locate log: %s", tail(log, 2300))
+				}
+			}()
+		}
+		// Use a play client that confirms the initial teleport and services
+		// keep-alives throughout long generated-world searches.
+		c, err := conformance.OpenPlay(t.Context(), conformance.Config{Endpoint: addr, Protocol: 776, Username: "LocateProbe", Timeout: 3 * time.Minute})
+		if err != nil {
+			t.Fatalf("%s join: %v", addr, err)
+		}
 		defer c.Close()
-		var writes sync.Mutex
-		sink := newChatSinkWriteGuard(pr, pw, false, &writes)
-		sink.setCaptureLimit(1 << 20)
 		var out []string
 		for i, cmd := range cmds {
-			sink.take()
-			var b protocol.Buffer
-			b.String(cmd)
-			writes.Lock()
-			err := pw.WritePacket(server.IDPlayChatCommandSB, b.Bytes())
-			writes.Unlock()
-			if err != nil {
-				t.Fatal(err)
+			if err := c.Command(cmd); err != nil {
+				t.Fatalf("%s case %d %q: %v", addr, i, cmd, err)
 			}
-			// A far search generates structure starts: allow time.
-			deadline := time.Now().Add(150 * time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 			var got string
-			for got == "" && time.Now().Before(deadline) {
-				for _, line := range sink.take() {
-					if tree, ok := componentTree(line, true); ok && strings.Contains(tree, "commands.locate") {
-						got = tree
-					}
+			_, err := c.WaitPacket(ctx, func(packet conformance.Packet) bool {
+				if packet.ID != server.IDPlaySystemChatCB {
+					return false
 				}
-				time.Sleep(50 * time.Millisecond)
+				tree, ok := componentTree(fmt.Sprintf("%#x:%s", packet.ID, packet.Data), true)
+				if !ok || !strings.Contains(tree, "commands.locate") {
+					return false
+				}
+				got = tree
+				return true
+			})
+			cancel()
+			if err != nil {
+				t.Fatalf("%s case %d %q: %v", addr, i, cmd, err)
 			}
-			if got == "" {
-				t.Fatalf("%s: case %d %q: no reply", addr, i, cmd)
-			}
+			t.Logf("%s case %d %q: %s", addr, i, cmd, got)
 			out = append(out, got)
 		}
 		return out
@@ -111,8 +126,6 @@ func TestLocateStructureParity(t *testing.T) {
 	for i := range cmds {
 		if want[i] != got[i] {
 			t.Errorf("%s:\n  vanilla %s\n  mc-go   %s", cmds[i], want[i], got[i])
-		} else {
-			t.Logf("%s: %s", cmds[i], got[i])
 		}
 	}
 }
