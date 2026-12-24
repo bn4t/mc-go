@@ -586,7 +586,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	// RandomizableContainer.unpackLootTable: an armed table fills the
 	// container as its menu opens.
 	s.unpackBlockContainerLoot(sess.dimension(), pos, c.slots, &c.lootTable, &c.lootSeed, sess)
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	w := &openWindow{id: id, pos: pos, dim: sess.dimension(), container: c, kind: c.spec.menu}
 	if c.spec.crafter {
 		w.crafterPreview = &crafterMenuPreview{}

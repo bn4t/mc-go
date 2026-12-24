@@ -680,6 +680,7 @@ func (s *Server) tpMountTeleport(e *Entity, x, y, z float64, yaw, pitch float32,
 // passenger (nested passenger teleports skip the dismount and the
 // rider notifications — those fire once at the outermost mount).
 func (s *Server) tpTeleportTransition(e *Entity, x, y, z float64, yaw, pitch float32, relMask int32, asPassenger bool) {
+	e.stopTrading(e.trading)
 	if !asPassenger {
 		s.tpDismountVehicle(e)
 	}

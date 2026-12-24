@@ -197,7 +197,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 			s.unpackBlockContainerLoot(d, origin, storage.slots[:], &storage.lootTable, &storage.lootSeed, sess)
 		}
 	}
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	kind := int32(menuGeneric9x3)
 	title := "container.chest"
 	if combined {
@@ -444,7 +444,7 @@ func (s *Server) sendMountMenu(sess *Session, eid int32, mounted bool) {
 		copy(next, e.MountInv)
 		e.MountInv = next
 	}
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(&openWindow{id: id, dim: sess.dimension(), mount: e, mountSlots: inv}, 1)
 	sess.windowMu.Unlock()

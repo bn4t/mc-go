@@ -208,6 +208,7 @@ type Entity struct {
 	// name used for zombie conversion. Baby is
 	// Age<0 — babies never trade.
 	Offers     []merchantOffer
+	trading    *merchantState // live window only, never persisted
 	Profession string
 	Baby       bool
 	// Age is AgeableMob.age: babies count up toward 0 (grown at 0),

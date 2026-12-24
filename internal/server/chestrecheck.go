@@ -4,7 +4,6 @@ import (
 	"math"
 	"strings"
 
-	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -208,18 +207,7 @@ func (s *Server) validateChestMenu(sess *Session) {
 	if chestMenuStillValid(sess, w) {
 		return
 	}
-	sess.windowMu.Lock()
-	if sess.window != w {
-		sess.windowMu.Unlock()
-		return
-	}
-	sess.window = nil
-	sess.windowMu.Unlock()
-	sess.quickCraft = quickCraft{}
-	var packet protocol.Buffer
-	packet.VarInt(w.id)
-	_ = sess.write(sess.ids().PlayContainerClose, packet.Bytes())
-	s.menuRemoved(sess, w, false)
+	s.retireMenu(sess, w)
 }
 
 // Compatible copper tool states retain the same live chest entity. Ordinary

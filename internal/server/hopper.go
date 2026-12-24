@@ -86,7 +86,7 @@ func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 // openHopper shows the hopper window and its five slots.
 func (s *Server) openHopper(sess *Session, pos world.Pos) {
 	d := sess.dimension()
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: d, hopper: s.hopperAt(d, pos), kind: menuHopper}, 0)
 	// Hoppers emit no container_open — no ContainerOpenersCounter.

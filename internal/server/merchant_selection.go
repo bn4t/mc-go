@@ -181,8 +181,8 @@ func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
 		return
 	}
 	m := w.merchant
-	e, ok := s.entities.GetPtr(m.entID)
-	if !ok || e.Dying || e.Dim != sess.dimName() {
+	e := s.merchantForMenu(sess, w)
+	if e == nil {
 		return
 	}
 	m.sel = sel

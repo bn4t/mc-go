@@ -786,7 +786,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		if sess.spawned.Load() {
 			sess.tickCooldowns()
 		}
-		s.validateVehicleCargo(sess)
+		s.validateEntityMenu(sess)
 		s.validateChestMenu(sess)
 		s.fireTickAdvancements(sess)
 		s.playerItemTouchTick(sess)

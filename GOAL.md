@@ -598,7 +598,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       checks explicit offers, two hands, titles, inventory order, stock and
       level/XP on villagers and wandering traders. Selection, adjusted
       costs, purchases, stale clicks, drag distribution, double-click
-      restrictions and refunds are pinned for explicit offers. Player-thrown splash/lingering
+      restrictions and refunds are pinned for explicit offers. Two buyers
+      share stock and XP. Reach changes, merchant teleport, death and
+      disconnect now have menu lifecycle checks. Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
@@ -35111,3 +35113,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantPredictionParity` compares two openings, payments, silent predictions, use counters, XP and final native inventory. `TestContainerCloseWindowIDParity` also excludes a close echo. Four fresh, offline, loopback client sessions each reached Player Loaded, rendered the scene and stopped cleanly. After flush and stop, SHA-256 verified copies of 37 vanilla files and 23 Go files loaded on the opposite server. Without repeating setup the title (including UUID), contents and offers matched after changing just the window number. Shift-clicking bought three more batches, reaching four uses and XP 25. Reopening and selecting the crossed-out offer gave three wheat in the input and no result. Both closes left 2 paper, 10 emeralds, 3 wheat and 4 books in slots 0, 1, 2 and 7.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go executable SHA-256 `b277ad2ac66a776e6f2465715452b3e56b824070b3fe2f66c82aa6d7830f296c`. Private X display, software GL, disabled audio, seed 1 flat Survival and frozen explicit offers. Compare interaction, open, contents, offer, selection, click, close, slot, cursor and inventory traffic from first interaction. Normalize only interaction entity IDs and title UUIDs (one zero ID byte, 36 ASCII zeros and 16 binary zero bytes) across independently summoned farmers. Ordered direction, packet name and lowercase body hex separated by spaces with LF yield matching SHA-256 `b5caff37f12ded0d62cd6ff695ef6007bfef3a4ca3b1fb4ce8aaf40b3f6d2a94` (28 bodies, 949 bytes) and `52026917169b315ec53edb57a4af6c09310e63f527ae1e1255893135809bf02f` (22 bodies, 880 bytes after transfer). Local receipt manifest SHA-256 `262edb4bc00ef2deebaf4a2fea5d1156ea6ee2630d84ca1110f40e433251533a`. These comparisons do not establish natural offers or restocking.
+
+## Slice — merchant ownership, interruption and shared stock (2026-12-24)
+
+- **Measured** Two 776 connections saw the conversation score before a main-hand opening. Repeated interactions and the other buyer's attempts were silent. A switch closed the old window, returned cursor and payment and sent new contents without duplicate deltas. An ordinary position edit kept a trade open just inside reach plus four blocks from the hitbox. Even a 0.01-block merchant teleport released it.
+- **Implemented** Bind a live offer list to one menu. Recheck the buyer, dimension, life and current reach for clicks and player ticks. Release the reservation on closure, teleport and removal, and ignore late cleanup from an older menu. Use the same forced-close path for lost merchant, vehicle and chest access. A new opening includes returned storage in its snapshot.
+- **Pinned** `TestMerchantOwnershipParity` follows both buyers across two merchants, duplicate and busy attempts, a replacement, a shift purchase, disconnect and reopening with eleven uses and XP 11. `TestMerchantValidityParity` checks eight frozen-world cases with reach 1, 3 and 5, position changes on both sides, teleport, death, ordered returns and owner revisions. `TestMerchantOwnershipRelease` checks overlapping cleanup and an interrupted offer.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests use explicitly supplied offers. Other merchant interactions, career and pricing behavior remain open.

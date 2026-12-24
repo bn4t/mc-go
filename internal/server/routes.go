@@ -314,6 +314,9 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	if window == nil {
 		current = sess.invState.Load()
 	}
+	if window != nil && window.merchant != nil && s.merchantForMenu(sess, window) == nil {
+		return
+	}
 	sameWindow := (window == nil && windowID == 0) || (window != nil && window.id == windowID)
 	// A spectator receives the current contents even for a matching
 	// revision. No click gesture or client prediction takes effect.

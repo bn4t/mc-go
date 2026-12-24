@@ -140,17 +140,20 @@ func (s *Server) openVehicleCargo(sess *Session, e *Entity) bool {
 	sess.windowMu.Lock()
 	previous := sess.window
 	sess.windowMu.Unlock()
+	denied := sess.mode() == GameModeSpectator && c.lootTable != ""
 	if previous != nil {
-		s.closeWindow(sess)
-		s.menuRemoved(sess, previous, false)
+		if denied {
+			s.retireMenu(sess, previous)
+		} else {
+			s.replaceMenu(sess, previous)
+		}
 	}
-	if sess.mode() == GameModeSpectator && c.lootTable != "" {
+	if denied {
 		s.sendSystemChatComponent(sess, commandError("container.spectatorCantOpen"))
 		return false
 	}
 	s.unpackVehicleCargo(e, c, sess)
-	sess.quickCraft = quickCraft{}
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	w := &openWindow{id: id, dim: s.dimensionByName(e.Dim), container: c, vehicle: e, kind: c.spec.menu}
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(w, 0)
@@ -218,27 +221,6 @@ func entityBoxDistanceSquared(px, py, pz, x, y, z, width, height float64) float6
 	return dx*dx + dy*dy + dz*dz
 }
 
-func (s *Server) validateVehicleCargo(sess *Session) {
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	if w == nil || w.vehicle == nil || s.vehicleCargoValid(sess, w) {
-		return
-	}
-	sess.windowMu.Lock()
-	if sess.window != w {
-		sess.windowMu.Unlock()
-		return
-	}
-	sess.window = nil
-	sess.windowMu.Unlock()
-	sess.quickCraft = quickCraft{}
-	var packet protocol.Buffer
-	packet.VarInt(w.id)
-	_ = sess.write(sess.ids().PlayContainerClose, packet.Bytes())
-	s.menuRemoved(sess, w, false)
-}
-
 func (s *Server) closeVehicleCargo(sess *Session, w *openWindow) {
 	if w.vehicle == nil {
 		return
@@ -264,7 +246,7 @@ func (s *Server) vehicleCargoClickAllowed(sess *Session, p protocol.Packet) bool
 		return true
 	}
 	if !s.vehicleCargoValid(sess, w) {
-		s.validateVehicleCargo(sess)
+		s.validateEntityMenu(sess)
 		return false
 	}
 	if sess.mode() == GameModeSpectator {

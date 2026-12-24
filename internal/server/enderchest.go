@@ -23,7 +23,7 @@ func isEnderChestBlock(b world.Block) bool {
 // clicks run through the chest path: the menu has the chest's shape
 // (27 over 36) and none of the other menus' restrictions.
 func (s *Server) openEnderChest(sess *Session, pos world.Pos) {
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: sess.dimension(), ender: &sess.ender, kind: menuGeneric9x3}, 0)
 	s.emitContainerOpen(sess, pos)

@@ -589,7 +589,11 @@ sniffers at −48000 and tadpoles at 0. Wait 40 world ticks before trying
 again. Locking makes the animal persistent. The lock survives a restart,
 and the 40-tick delay clears. Skeleton horses, zombie horses and villagers
 are excluded. Wandering traders load as adults.
-Either hand opens a merchant with explicit offers. The initial inventory
+Either hand opens a merchant with explicit offers. Only one buyer can trade
+with a merchant at a time. A main-hand opening counts as a conversation.
+Changing merchants, losing reach, or the merchant dying or teleporting
+closes the old window and returns the cursor before the unused payments.
+The initial inventory
 precedes the offers. The screen uses the entity’s display name, and the
 offer packet includes its current level, experience and stock. Native saves
 retain the measured recipe fields, input requirements and result components.

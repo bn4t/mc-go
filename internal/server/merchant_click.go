@@ -94,8 +94,8 @@ func (s *Server) handleMerchantClick(sess *Session, w *openWindow, slot int, but
 	if sess.dead || sess.mode() == GameModeSpectator {
 		return
 	}
-	e, ok := s.entities.GetPtr(w.merchant.entID)
-	if !ok || e.Dying || e.Dim != sess.dimName() {
+	e := s.merchantForMenu(sess, w)
+	if e == nil {
 		return
 	}
 	u := merchantMove{sess: sess, w: w}

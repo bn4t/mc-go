@@ -59,9 +59,9 @@ func snbtItemCost(v *snbtTag) ItemStack {
 }
 
 // Both hands can start a trade. The offer owner remains the entity.
-func (s *Server) tradeVillager(sess *Session, eid int32) {
+func (s *Server) tradeVillager(sess *Session, eid, hand int32) {
 	e, ok := s.entities.GetPtr(eid)
-	if !ok || e.Dying || e.Dim != sess.dimName() || e.Baby || len(e.Offers) == 0 {
+	if !ok || e.Dying || e.Dim != sess.dimName() || e.Baby || e.trading != nil || len(e.Offers) == 0 {
 		return
 	}
 	name, ok := EntityTypeName(e.Type)
@@ -75,16 +75,12 @@ func (s *Server) tradeVillager(sess *Session, eid int32) {
 			return
 		}
 	}
-	// An already-open merchant menu's payment slots go back before the
-	// new window replaces it.
-	sess.windowMu.Lock()
-	prev := sess.window
-	sess.windowMu.Unlock()
-	if prev != nil && prev.merchant != nil {
-		s.menuRemoved(sess, prev, false)
+	if hand == 0 {
+		sess.addCustomStat("talked_to_villager", 1)
 	}
+	id := sess.beginContainer(true)
 	m := &merchantState{entID: eid, sel: merchantOffNone, offhand: sess.stackAt(slotOffhand)}
-	id := sess.nextContainerID()
+	e.trading = m
 	w := &openWindow{id: id, dim: sess.dimension(), merchant: m, kind: menuMerchant}
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(w, 0)
@@ -213,6 +209,34 @@ func (s *Server) sendMerchantContent(sess *Session, w *openWindow) {
 	_ = sess.write(sess.ids().PlayContainerContent, b.Bytes())
 }
 
+// A merchant belongs to one window at a time, including across players.
+// Teleport and removal can end a trade before the old menu is cleaned up.
+// That late cleanup must not release the next buyer or change their price.
+func (e *Entity) stopTrading(m *merchantState) {
+	if m == nil || e.trading != m {
+		return
+	}
+	e.trading = nil
+	if kind, _ := EntityTypeName(e.Type); kind == "villager" {
+		for i := range e.Offers {
+			e.Offers[i].specialPriceDiff = 0
+		}
+	}
+}
+
+func (s *Server) merchantForMenu(sess *Session, w *openWindow) *Entity {
+	m := w.merchant
+	e, ok := s.entities.GetPtr(m.entID)
+	if !ok || e.trading != m || e.Dying || e.Dim != sess.dimName() || w.dim != sess.dimension() {
+		return nil
+	}
+	size := entityBBDims(e)
+	if !withinPlayerEntityRange(sess, e.X, e.Y, e.Z, size[0], size[1], 4) {
+		return nil
+	}
+	return e
+}
+
 // merchantClose returns the payment slots' contents to the player
 // (vanilla MerchantMenu.removed places them back in the inventory).
 func (s *Server) merchantClose(sess *Session, w *openWindow, dropped bool) {
@@ -221,11 +245,7 @@ func (s *Server) merchantClose(sess *Session, w *openWindow, dropped bool) {
 		sess.pendingInventoryChanges.Or(1 << slotOffhand)
 	}
 	if e, ok := s.entities.GetPtr(m.entID); ok {
-		if kind, _ := EntityTypeName(e.Type); kind == "villager" {
-			for i := range e.Offers {
-				e.Offers[i].specialPriceDiff = 0
-			}
-		}
+		e.stopTrading(m)
 	}
 	for i := merchantBuyA; i <= merchantBuyB; i++ {
 		it := m.slots[i]

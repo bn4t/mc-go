@@ -31,7 +31,7 @@ func isCraftingTableBlock(b world.Block) bool {
 
 // openCraftingTable shows the 3x3 crafting menu.
 func (s *Server) openCraftingTable(sess *Session, pos world.Pos) {
-	id := sess.nextContainerID()
+	id := sess.beginContainer(false)
 	table := &craftTable{}
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}, 0)

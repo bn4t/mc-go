@@ -648,7 +648,17 @@ func (sess *Session) interactionsOpen(now int64) bool {
 	return now-sess.terrainLoadTick.Load() >= loadedGraceFrames
 }
 
-func (sess *Session) nextContainerID() int32 {
+// beginContainer reserves the next ID and settles a trade before a
+// replacement menu can build its initial inventory snapshot.
+func (sess *Session) beginContainer(merchant bool) int32 {
+	sess.windowMu.Lock()
+	prev := sess.window
+	sess.windowMu.Unlock()
+	if prev != nil && (merchant || prev.merchant != nil) {
+		sess.server.replaceMenu(sess, prev)
+	}
+	sess.quickCraft = quickCraft{}
+
 	if sess.ver.Protocol != ProtocolVersion {
 		return sess.server.nextWindow.Add(1)
 	}

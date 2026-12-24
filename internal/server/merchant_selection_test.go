@@ -94,6 +94,72 @@ func TestMerchantComponentRequirements(t *testing.T) {
 	}
 }
 
+func TestMerchantOwnershipRelease(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	a := placeSession(t, s, "OldBuyer", 2.5, 70, 3.5)
+	b := placeSession(t, s, "NewBuyer", 4.5, 70, 3.5)
+	wheat := ItemStack{ID: world.ItemIDs["wheat"], Count: 2}
+	emerald := ItemStack{ID: world.ItemIDs["emerald"], Count: 3}
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("villager"), Living: true, Dim: dimOverworld, X: 3.5, Y: 70, Z: 3.5, VillagerLevel: 1, Offers: []merchantOffer{{buy: wheat, sell: emerald, maxUses: 2, specialPriceDiff: 1}}})
+	id, ok := CustomStatID("talked_to_villager")
+	if !ok {
+		t.Fatal("missing conversation statistic")
+	}
+	talks := func(p *Session) int32 { return p.ensureStats().counts[statKey{statCustom, id}] }
+	s.tradeVillager(a, e.ID, 0)
+	first := a.window
+	if first == nil || first.merchant != e.trading || talks(a) != 1 {
+		t.Fatal("first buyer failed to reserve merchant")
+	}
+	first.merchant.slots[0] = wheat.withCount(4)
+	first.merchant.slots[2] = emerald
+	s.tradeVillager(a, e.ID, 0)
+	s.tradeVillager(b, e.ID, 0)
+	if a.window != first || b.window != nil || talks(a) != 1 || talks(b) != 0 {
+		t.Fatal("busy trade was replaced or counted")
+	}
+	// Interrupt the merchant, then let a second buyer open it before
+	// the first player's next menu check.
+	s.tpMountTeleport(e, 3.51, 70, 3.5, 0, 0, 0)
+	if e.trading != nil || e.Offers[0].specialPriceDiff != 0 {
+		t.Fatal("teleport retained the reservation or temporary price")
+	}
+	s.tradeVillager(b, e.ID, 1)
+	if b.window == nil || b.window.merchant != e.trading || talks(b) != 0 {
+		t.Fatal("offhand buyer did not get the released merchant")
+	}
+	e.Offers[0].specialPriceDiff = 2
+	var sel protocol.Buffer
+	sel.VarInt(0)
+	s.handleSelectTrade(a, protocol.Packet{ID: IDPlaySelectTradeSB, Data: sel.Bytes()})
+	if first.merchant.sel != merchantOffNone {
+		t.Fatal("retired window selected an offer")
+	}
+	s.handleMerchantClick(a, first, merchantResult, 0, 0, nil)
+	if e.Offers[0].uses != 0 || !a.carriedBuffer().Empty() {
+		t.Fatal("retired window spent the old payment")
+	}
+	s.validateEntityMenu(a)
+	if a.window != nil || a.stackAt(slotHotbarStart) != wheat.withCount(4) || e.trading != b.window.merchant || e.Offers[0].specialPriceDiff != 2 {
+		t.Fatal("late refund disturbed the second trade")
+	}
+	s.removePlayerMenus(b)
+	if e.trading != nil || e.Offers[0].specialPriceDiff != 0 {
+		t.Fatal("disconnect retained the buyer or price")
+	}
+	s.tradeVillager(a, e.ID, 0)
+	if a.window == nil || a.window.id != 2 || talks(a) != 2 {
+		t.Fatal("busy attempt consumed a window ID or blocked reopening")
+	}
+	a.window.merchant.slots[0] = wheat
+	a.quickCraft.active = true
+	s.openCraftingTable(a, world.Pos{X: 2, Y: 70, Z: 4})
+	if a.window == nil || a.window.craft == nil || e.trading != nil || a.stackAt(slotHotbarStart) != wheat.withCount(6) || a.quickCraft.active {
+		t.Fatal("menu replacement lost an input or retained the old reservation")
+	}
+}
+
 func TestMerchantDragPreview(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
@@ -102,7 +168,8 @@ func TestMerchantDragPreview(t *testing.T) {
 	emerald := ItemStack{ID: world.ItemIDs["emerald"], Count: 3}
 	e := s.entities.Spawn(&Entity{Type: mustEntityType("villager"), Living: true, Dim: dimOverworld, X: 3.5, Y: 70, Z: 3.5, Offers: []merchantOffer{{buy: wheat, sell: emerald, maxUses: 2}}})
 	m := &merchantState{entID: e.ID, sel: merchantOffNone}
-	w := &openWindow{id: 1, kind: menuMerchant, merchant: m}
+	e.trading = m
+	w := &openWindow{id: 1, kind: menuMerchant, dim: p.dimension(), merchant: m}
 	p.initializeWindowLocked(w, 0)
 	p.windowState = 32766
 	p.carried = wheat.withCount(11)

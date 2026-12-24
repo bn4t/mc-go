@@ -135,7 +135,7 @@ func TestVehicleCargoRangeAndRemoval(t *testing.T) {
 	}
 	player.setPos(6.5, -60, 2, 0, 0, true)
 	s.entities.Remove(e.ID)
-	s.validateVehicleCargo(player)
+	s.validateEntityMenu(player)
 	if player.window != nil {
 		t.Fatal("removed cargo vehicle retained its menu")
 	}
