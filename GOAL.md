@@ -500,6 +500,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
+      `TestGoatBreedingParity` checks the birth window, orbs, cooldowns
+      and inherited traits with two, one or zero active parents.
       `TestTadpoleFeedingParity` and `TestTadpoleGrowthParity` check feeding
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
@@ -34982,3 +34984,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestAnimalFeedingParity` checks 38 interactions and `TestAnimalFeedingLimitsParity` adds 35 cases in survival, adventure and creative. Both clients query the animal before and after the action in a frozen world. The actor verifies both held stacks, including an unused sentinel. Check event order, hand, recipient, sound range and seed equality. The tests use the player clock between server swings. Unit tests cover growth boundaries and tag membership.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover feeding in the recorded states. Other interactions, including a panda sitting down with bamboo, pet healing, attraction, mating and later AI behavior remain separate cases.
+
+## Slice — goat courtship and newborn traits (2026-12-24)
+
+- **Measured** In a stepped 26.2 world, eight of nine isolated pairs produced a kid and an orb between ticks 71 and 115. Two inactive parents stayed in love. A single active parent sufficed. All eight kids of hornless screaming parents had both horns and screamed. Go previously spawned ordinary kids on tick 60. JDK 25 `javap` checks of GoatAi, AnimalMakeLove, Sensor, MoveToTargetSink and Goat.getBreedOffspring supplied the scan interval, 60–109 tick delay, distance and inheritance rules.
+- **Implemented** Give each pair a shared target and a single birth deadline. Use the visible nearest mate, follow range and two-block walking target. Check a strict three-block radius at birth. Clear broken pairings, apply the parent cooldown in tick order and choose the kid’s voice from one parent with a 2% chance for an ordinary parent. Horn loss stays with the parent.
+- **Pinned** `TestGoatBreedingParity` captures new goats and XP orbs on both servers. It checks silence through tick 60, assigns each kid by spawn position and compares its age at tick 150 to both parent cooldowns. Unit tests cover the probability threshold, line of sight, sensor refresh, panic, disappearance, expiry and distance boundaries.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The controls isolate pairs on level ground. Multiple suitors, full navigation, ramming, jumping and the distribution of delays during other activities remain open.

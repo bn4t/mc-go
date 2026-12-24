@@ -7664,6 +7664,9 @@ func (s *Server) mobFollowParentStep(e *Entity, name string) bool {
 // the pair breeds once the gap drops under 3 (9.0 dist²); a miss
 // resets the counter like the goal dropping and restarting.
 func (s *Server) mobBreedStep(e *Entity, name string) bool {
+	if name == "goat" {
+		return s.goatBreedStep(e)
+	}
 	if e.InLove <= 0 || e.Baby || e.Age != 0 {
 		e.BreedTime = 0
 		return false

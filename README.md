@@ -578,6 +578,12 @@ Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to
 mc-go and back. Breeding checks cover horses, mules, llamas and camels.
+For goats, a visible pair waits 60–109 ticks after finding each other.
+One active parent can breed with a goat whose AI is off. Kids start
+with both horns. A randomly selected screaming parent passes on its
+voice, and an ordinary parent gives the kid a 2% chance of screaming.
+Goat ramming, long jumps and competition among several mates still
+need separate checks.
 Native player saves retain raw attribute bases, permanent modifiers and active
 effect lifetimes. Effect modifiers expire with the associated effect; command
 modifiers with the same ID remain when no effect owns them. Reload reapplies

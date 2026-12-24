@@ -356,6 +356,9 @@ func (s *Server) breedPair(e, mate *Entity, name string) {
 	if _, eq := equineMates[name]; eq {
 		equineBreedOffspring(e, mate, baby, name, mateName)
 	}
+	if name == "goat" {
+		baby.Goat = goatKidTraits(e.Goat, mate.Goat, rand.Intn(2) == 0, rand.Float64())
+	}
 	if name == "fox" {
 		// FoxBreedGoal.breed(): the offspring trusts the love
 		// causes — the animal's feeder first (slot0), then the
