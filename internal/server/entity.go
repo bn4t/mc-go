@@ -713,6 +713,9 @@ type Entity struct {
 	// bypass in ServerEntity.sendChanges' velocity branch.
 	FallFlying bool
 	SyncCount  int64
+	// A world step paired with a player frame may already have
+	// published this arrow's previous pose before play_time advanced.
+	arrowTracked bool
 	// TicksLived is Entity.tickCount — incremented each projectile
 	// tick. It feeds ProjectileUtil.computeMargin's pick-radius ramp
 	// (margin = min(0.3, max(0, (tickCount-2)/20))) on the swept

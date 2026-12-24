@@ -714,7 +714,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	// Chunk-generation spawns land as chunks generate, frozen or not.
 	s.chunkGenSpawnStep()
 	s.flushSeatChanges()
-	s.frozenTrackerStep()
+	if effectTickLead > 0 {
+		s.trackArrowsBeforePlayers()
+	} else {
+		s.frozenTrackerStep()
+	}
 	s.frozenMountedScaleCallbacksOwned()
 	s.digTickStep()
 	s.hungerTickStep()

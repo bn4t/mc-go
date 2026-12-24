@@ -387,6 +387,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       containers are wire-pinned; animated shulker and moving-piston collision
       consumers now have scoped pins, with remaining physical consumers open.
       Scheduled block/fluid deadlines and repeated intervals are wire-pinned.
+      `TestProjectileSyncParity` checks the arrow tracker through continuous
+      steps, freeze and full position corrections on long displacements.
       `TestArrowStickParity` checks that an arrow samples a fluid gradient on
       the same tick that a scheduled callback creates it. Random ticks cover
       wheat, carrots, potatoes, beetroots, melon and pumpkin stems (attach + fruit on tagged
@@ -34793,3 +34795,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandInteractParity` checks the hand and exact equipment changes, six actor animations, one no-op and the advancement comparison. `TestShootArrowParity` and `TestThrowTridentParity` require target spawns and selected stacks before one fully charged release. The trident uses Survival on both servers. `TestOpsAdminParity` now waits for both players to be ready.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The swap comparison covers spaced interactions. Other interactions and rapid changes in swing duration remain separate cases.
+
+## Slice — align arrow tracking with the player frame and retain correction velocity (2026-12-24)
+
+- **Measured** The 26.2 wire showed updates before the next player score, at frames 20 and 40 after a stationary refresh. Thirty consecutive world steps followed by a freeze isolate both boundaries. On displacement overflow, 0x23 carries the arrow’s actual motion. Go emitted its first update one frame late in this sequence and zeroed the correction velocity.
+- **Implemented** Track arrows, spectral arrows and tridents before the player frame publishes its score. Consume that update once when advancing flight. Standalone world ticks still run the tracker, including a stuck arrow released by a missing block. Keep the measured velocity in absolute corrections.
+- **Pinned** `TestProjectileSyncParity` verifies four trajectories, the exact ordered movement and velocity packet IDs, relative displacement or the complete absolute correction and the final typed pose. `TestArrowFrameTrackerCount` and `TestPacedStepTrackerCount` check running, paced and frozen cadence. Long continuous steps keep packet capture active with a budget scaled to the requested tick count.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The continuous comparison uses arrows. Separate short flight checks cover tridents and other projectiles. Late joins and all collision combinations remain open.

@@ -31,3 +31,54 @@ func TestPacedStepTrackerCount(t *testing.T) {
 		t.Fatal("did not resume frozen cadence")
 	}
 }
+
+// Pair running and paced frames with their world ticks, then exercise an
+// independent tick with no preceding player frame.
+func TestArrowFrameTrackerCount(t *testing.T) {
+	for _, name := range []string{"arrow", "spectral_arrow", "trident"} {
+		t.Run(name, func(t *testing.T) {
+			s := simulationTestServer(t)
+			entityViewer(t, s, 776, "ArrowWatcher")
+			e := s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, X: .5, Y: -32, Z: .5, VX: 2400})
+			check := func(track, age int, pre bool) {
+				t.Helper()
+				if e.SyncCount != int64(track) || int(e.TicksLived) != age || e.arrowTracked != pre {
+					t.Fatalf("tracker %d age %d pretracked %t, want %d %d %t", e.SyncCount, e.TicksLived, e.arrowTracked, track, age, pre)
+				}
+			}
+			s.clock.setFrozen(true)
+			s.playerTickForFrameOwned(0)
+			check(1, 0, false)
+			s.clock.mu.Lock()
+			s.clock.pacedStep = true
+			s.clock.stepRemain = 1
+			s.clock.mu.Unlock()
+			s.playerTickForFrameOwned(0)
+			check(2, 0, true)
+			if !s.runPacedStepOwned() {
+				t.Fatal("missed step")
+			}
+			check(2, 1, false)
+			s.playerTickForFrameOwned(0)
+			check(3, 1, false)
+			s.clock.setFrozen(false)
+			s.playerTickForFrameOwned(1)
+			check(4, 1, true)
+			s.gameTickOwned()
+			check(4, 2, false)
+			s.gameTickOwned()
+			check(5, 3, false)
+
+			// The tip is in air after its old block disappears. Falling
+			// through the stuck and flying branches must still track once.
+			e.arrowStuckBlock = "stone"
+			e.arrowStuck = name != "trident"
+			e.tridentStuck = name == "trident"
+			s.gameTickOwned()
+			check(6, 4, false)
+			if e.arrowStuck || e.tridentStuck {
+				t.Fatal("did not release into air")
+			}
+		})
+	}
+}

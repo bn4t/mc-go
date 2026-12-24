@@ -411,6 +411,11 @@ use the supplied `Rotation` as their initial heading. A projectile
 starting in water uses air drag on its first tick. On later ticks,
 water drag depends on the previous tick’s final position.
 
+For continuously tracked arrows, movement updates follow a 20-frame
+interval. A world freeze stops travel while the tracking clock keeps
+running. If the relative displacement exceeds the packet’s signed
+16-bit range, the full correction includes position, velocity and rotation.
+
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also
 uses player overrides and modifiers, with zero-speed and default-delay controls.

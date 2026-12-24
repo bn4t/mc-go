@@ -431,6 +431,25 @@ func (s *Server) spawnArrow(shooter *Session, x, y, z float64, yaw, pitch float3
 	return e
 }
 
+// The arrow tracker publishes the previous pose before a player
+// receives the play_time score for this frame. Do not advance flight
+// here. A standalone world tick still tracks immediately before travel.
+func (s *Server) trackArrowsBeforePlayers() {
+	arrow, spectral, trident := mustEntityType("arrow"), mustEntityType("spectral_arrow"), mustEntityType("trident")
+	var arrows []*Entity
+	s.entities.mu.RLock()
+	for _, e := range s.entities.byID {
+		if !e.Dying && (e.Type == arrow || e.Type == spectral || e.Type == trident) {
+			arrows = append(arrows, e)
+		}
+	}
+	s.entities.mu.RUnlock()
+	for _, e := range arrows {
+		s.mobSyncFlush(e)
+		e.arrowTracked = true
+	}
+}
+
 // arrowTickStep advances flying arrows and thrown tridents one tick:
 // integrate, apply drag and gravity, then collide against living mobs
 // and players. A struck target takes the projectile's damage; the
@@ -463,6 +482,8 @@ func (s *Server) arrowTickStep() {
 		// Arrows, spectral arrows and tridents stick in the block they
 		// hit; the thrown items and hurting projectiles just despawn.
 		sticks := name == "arrow" || name == "spectral_arrow" || isTrident
+		tracked := e.arrowTracked
+		e.arrowTracked = false
 		if sticks && !e.arrowStuck && !e.tridentStuck {
 			// The embed check runs at the head of AbstractArrow.tick:
 			// a non-air block whose collision shape contains the
@@ -494,7 +515,10 @@ func (s *Server) arrowTickStep() {
 		if e.arrowStuck || e.tridentStuck {
 			// Stuck arrows still run sendChanges — the AbstractArrow
 			// quirk ships a PosRot every gate-open tick even in place.
-			s.mobSyncFlush(e)
+			if !tracked {
+				s.mobSyncFlush(e)
+				tracked = true
+			}
 			// The in-collision arm: lastState no longer matches the
 			// block at the tip AND the arrow is clear of collision —
 			// shouldFall is noCollision(pos±0.06), so a tip resting
@@ -543,7 +567,9 @@ func (s *Server) arrowTickStep() {
 		// the gated motion drift emit — hurting types bundle theirs
 		// with projectile_power. The flush runs at tick head so it
 		// reads last-tick state like vanilla's tracker pass.
-		s.mobSyncFlush(e)
+		if !tracked {
+			s.mobSyncFlush(e)
+		}
 		// ShulkerBullet has no gravity — the wander lerp owns the
 		// whole velocity vector (and must run before the move).
 		if name == "shulker_bullet" {

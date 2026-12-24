@@ -77,8 +77,19 @@ func (p *mobAirProbe) stepWatching(count int, observe func(conformance.Packet)) 
 	p.tick += count
 	notePowerCommand(p.t, p.ctx, p.client, fmt.Sprintf("tick step %d", count), "commands.tick.step.success", fmt.Sprintf("step-%d", p.tick), observe)
 	want := p.start + int64(p.tick)
-	if age := waitNotePlaybackAge(p.t, p.ctx, p.client, want, observe); age != want {
-		p.t.Fatalf("age %d, expected %d", age, want)
+	// A 200-tick step already needs ten seconds at 20 TPS. Give
+	// the requested steps time to run under load, while each individual
+	// query retains its normal timeout. Keep every intervening packet.
+	ctx, cancel := context.WithTimeout(p.ctx, 15*time.Second+time.Duration(count)*100*time.Millisecond)
+	defer cancel()
+	for {
+		age := readNotePlaybackAge(p.t, ctx, p.client, observe)
+		if age > want {
+			p.t.Fatalf("age %d, expected %d", age, want)
+		}
+		if age == want {
+			break
+		}
 	}
 	noteUseFence(p.t, p.ctx, p.client, fmt.Sprintf("step-done-%d", p.tick), observe)
 }
