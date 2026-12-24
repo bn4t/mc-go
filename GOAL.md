@@ -34848,3 +34848,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBrewingSwapRevisions` checks the same sequence starting at state 32766, wrapping to zero and finishing at four. `TestTypedSwapCapacityParity` compares each slot payload, checks for extra cursor and content packets and reads all 46 player slots. `TestTypedResultSwapParity` waits for the station column and inventory, then checks stonecutter, smithing, grindstone, loom, cartography and anvil results. The map case waits for the new map item before moving it.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover specific swaps. Other menu gestures and workstation recipes still need separate coverage.
+
+## Slice — stock client donkey transfer on a committed build (2026-12-24)
+
+- **Measured** The unmodified 26.2 client opened the saved donkey and shift-clicked three emeralds from cargo index 2 into hotbar index 8 and back. Vanilla and Go received identical 19-byte clicks, first `010100040001020004000034019f0703000000` and then `010100340001020004019f0703000000340000`. Neither sent a slot, cursor or player-inventory correction.
+- **Implemented** Replayed the two stock inputs against isolated copies of the same 38-file save on the official server and Go commit `adc8919f`. The Go binary had SHA-256 `56d45d6350c664c43884f2aaf23d8d82970b0055fd0322d18d8024d6f6b1aafd`. The transfer ran with game ticks frozen so the menu changes were independent of vehicle motion.
+- **Pinned** The save manifest had SHA-256 `c83b471a79b2e0e7fc363c0b4387b9b645e677057213a3fdd58b4caaed8004ca`. The first menu on both servers and window 2 reopened on Go had identical 72 bytes after the window ID, SHA-256 `b352168e2e005ea1d7773a62e3e76c16f9b1854f49a4e3ac534394ab70b06313`. `TestStockPackTransfers` retains both input bodies.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The runtime entity IDs differed. This replay covers two predicted transfers on a stationary mount. It leaves ordinary movement and additional player actions for separate sessions.

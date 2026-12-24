@@ -121,6 +121,7 @@ When storage fills, the remaining items move between the hotbar and the
 main inventory if there is room. Taking cargo uses the player inventory
 from the last hotbar slot backwards. The stock client moved three
 emeralds out of a donkey and back without any slot corrections.
+The clicks and the menu contents matched on both servers.
 
 A survival rider on a saddled strider earns the overworld lava distance
 advancement at 50 horizontal blocks. Tests check the boundary and the
