@@ -735,7 +735,7 @@ type containerClickPrediction struct {
 const menuOutsideSlot = -999
 
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
-	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil))
+	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil || w.merchant != nil))
 }
 
 func (sess *Session) readClickPrediction(r *protocol.PacketReader, trackSlots bool) (containerClickPrediction, bool) {
@@ -1452,7 +1452,7 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	if w.merchant != nil {
-		s.handleMerchantClick(sess, w, slot, button, mode)
+		s.handleMerchantClick(sess, w, int(slot), button, mode, &prediction)
 		return
 	}
 	if w.mount != nil {

@@ -50,7 +50,7 @@ func (s *Server) handleMountClick(sess *Session, w *openWindow, state int32, slo
 	} else {
 		switch mode {
 		case 0:
-			if button <= 1 && s.pickupMountSlot(sess, w, slot, button) {
+			if button <= 1 && s.pickupMenuSlot(sess, w, slot, button) {
 				touched = []int{slot}
 			}
 		case 1:
@@ -95,7 +95,7 @@ func mountRemainder(it ItemStack, used int32) ItemStack {
 	return it.withCount(it.Count - used)
 }
 
-func (s *Server) pickupMountSlot(sess *Session, w *openWindow, slot int, button byte) bool {
+func (s *Server) pickupMenuSlot(sess *Session, w *openWindow, slot int, button byte) bool {
 	cur, target := sess.carriedBuffer(), sess.menuStack(slot)
 	old := target
 	switch {

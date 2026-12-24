@@ -1012,12 +1012,17 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 	// return their transient inputs. This also fixes their insertion order.
 	if dropped {
 		s.dropCarried(sess)
+	} else if w.merchant != nil {
+		if carried := sess.carriedBuffer(); !carried.Empty() {
+			sess.carriedMuSet(ItemStack{})
+			sess.pendingInventoryChanges.Or(s.placeBackInInventory(sess, carried))
+		}
 	} else {
 		s.returnCarried(sess)
 	}
 	s.chestViewClose(sess, w)
 	if w.merchant != nil {
-		s.merchantClose(sess, w)
+		s.merchantClose(sess, w, dropped)
 	} else if w.craft != nil {
 		s.closeCraftTable(sess, w.craft, dropped)
 	} else if openWindowKindAnvil(w) {

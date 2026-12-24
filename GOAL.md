@@ -593,7 +593,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       time, with independent frozen-world and stepped-world controls.
 - [~] Projectiles, vehicles, mobs, villagers. `TestMerchantOpeningParity`
       checks explicit offers, two hands, titles, inventory order, stock and
-      level/XP on villagers and wandering traders. Player-thrown splash/lingering
+      level/XP on villagers and wandering traders. Selection, adjusted
+      costs, purchases, stale clicks and refunds are pinned for explicit
+      offers. Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
@@ -35082,3 +35084,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRosterDeparture775Parity` follows a live protocol 775 pair on both servers. `TestRosterDepartureParity` covers 776. `TestSharedAvatarJavaPresenceMovementAndLeave` checks both Java profiles at a neutral frontend boundary and `TestOpsFlowOverWire` checks the operator notice order.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 26.1 bundle SHA-1 is `3872a7f07a1a595e651aef8b058dfc2bb3772f46`. The additional 775 comparison covers a normal close with a nearby observer.
+
+## Slice — merchant payments, actual purchases and return visits (2026-12-24)
+
+- **Measured** Protocol 776 selection gathered matching stacks in storage order. Switching returned old payments through the hotbar in reverse. A zero hint could use another matching offer. Demand and special price affected only the first cost. The three-item result required enough cursor space. A shift-click could charge for one purchase when only one or two more items fit in the last matching inventory stack. Closing sent per-stack refunds before updates to window zero.
+- **Implemented** Route merchant clicks through the active menu. Recheck actual prices, component requirements, both payment orders and stock before settling a purchase. Spend only the required counts, update use counts, trade statistics, advancement criteria, villager XP and eligible orb rewards, then recompute the preview. Track returned payments, cursor, hidden offhand and absolute menu revisions separately.
+- **Pinned** `TestMerchantSelectionParity` checks 40 selections, 103 slot updates, eight silent selections and 27 returns across 21 cases. `TestMerchantClickParity` checks 100 clicks and complete offer records in 22 scenarios, including three stale snapshots. `TestMerchantCapacityParity` checks seven destination limits. `TestVillagerTradeParity` follows payment, reward, refund and reopening. Unit tests check price bounds, stale previews and component matching.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The previous trade test read only one patch count and did not establish a paid transfer. These comparisons cover supplied offers and gameplay packets. Voice feedback, exclusive access, drag and collection gestures, reputation, automatic offers, career progress and restocks remain separate work.

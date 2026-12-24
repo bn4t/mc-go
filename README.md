@@ -593,6 +593,11 @@ Either hand opens a merchant with explicit offers. The initial inventory
 precedes the offers. The screen uses the entity’s display name, and the
 offer packet includes its current level, experience and stock. Native saves
 retain the measured recipe fields, input requirements and result components.
+Selecting an offer gathers matching payments and shows the result when
+the adjusted price and stock allow it. Buying spends the required inputs
+and updates the offer, merchant experience and player trade statistic.
+Shift-clicking can buy several times. Closing the window returns the
+cursor stack and unused payments, with overflow dropped into the world.
 Villager price adjustments clear on close. Wandering traders keep them.
 Recipes with unsupported item components stay in the save, and their menu
 stays closed to avoid issuing an incomplete trade. Automatic generation,
