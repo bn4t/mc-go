@@ -35199,3 +35199,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVillagerPromotionParity` checks all four transitions, below-threshold XP, max level and disabled AI. It verifies purchases, saved fields, the raw metadata payload, following draw and offers on reopening. It waits for player frames while the world stays frozen because the first age receipt could precede tracker publication. Unit tests exercise all threshold boundaries, resumed countdowns and exclusion of the live timer from saved fields.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Promotion after a native restart during the delay remains unverified on vanilla. Workstation restocking is a separate behavior.
+
+## Slice — Loot victim admission under tick backlog (2026-12-24)
+
+- **Measured** Two runs of `TestLootParity` lost the first pig before the loot comparison. The official controller had yet to receive `commands.summon.success` at the 900 ms cutoff during a 47-tick backlog. A separate spawn probe confirmed that the integer z coordinate 4 resolves to 4.5.
+- **Implemented** Serialize controller commands and protocol replies. Wait for both command success and one matching entity type, position and ID on the attacking client, allowing either order. Specify the centered coordinate explicitly, surface attack write errors and retain the observed spawns on timeout. Fail even if both targets violate the same loot predicate.
+- **Pinned** `TestLootParity` covers command kills, player kills, babies, fire aspect, gated zombie and spider drops, looting III and disabled mob drops. Rerun alongside the random sequence and named-loot persistence, block break and TNT checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ten-pig looting check is still statistical. This harness change makes no claim about exact mob drop sequences.

@@ -14,6 +14,7 @@ package blackbox
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,27 +38,62 @@ func TestLootParity(t *testing.T) {
 		defer cc.Close()
 		_ = ca.SetDeadline(time.Now().Add(300 * time.Second))
 		_ = cc.SetDeadline(time.Now().Add(300 * time.Second))
-		_ = newChatSinkTP(prc, pwc)
+		var writes sync.Mutex
+		controller := newChatSinkWriteGuard(prc, pwc, true, &writes)
+		command := func(cmd string) {
+			t.Helper()
+			writes.Lock()
+			defer writes.Unlock()
+			sendCommand(t, pwc, cmd)
+		}
 		var posA [3]float64
 		obsA := wearObs{}
 		drainWear(t, ca, pra, pwa, &posA, 1200*time.Millisecond, &obsA, nil)
-		sendCommand(t, pwc, "tp A 4.5 -60 2.5 -90 0")
+		command("tp A 4.5 -60 2.5 -90 0")
 		drainWear(t, ca, pra, pwa, &posA, 800*time.Millisecond, &obsA, nil)
 
 		attack := func(eid int32) {
 			var atk protocol.Buffer
 			atk.VarInt(eid)
-			_ = pwa.WritePacket(server.IDPlayAttackSB, atk.Bytes())
+			if err := pwa.WritePacket(server.IDPlayAttackSB, atk.Bytes()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		summon := func(mob string, nbt string) int32 {
-			sendCommand(t, pwc, fmt.Sprintf("summon minecraft:%s 6.5 -60 4 %s", mob, nbt))
-			spm := map[int32]int32{}
-			drainWear(t, ca, pra, pwa, &posA, 900*time.Millisecond, &obsA, spm)
-			ty, _ := server.EntityTypeID(mob)
-			if eid := spm[ty]; eid != 0 {
-				return eid
+			t.Helper()
+			controller.take()
+			command(fmt.Sprintf("summon minecraft:%s 6.5 -60 4.5 %s", mob, nbt))
+			ty, ok := server.EntityTypeID(mob)
+			if !ok {
+				t.Fatalf("unknown entity %s", mob)
 			}
-			t.Fatalf("%s: %s never spawned", addr, mob)
+			// A loaded vanilla server can spend more than 900 ms admitting
+			// the first summon. Require the command receipt on C and the
+			// actual matching spawn on A, in either order.
+			var seen wearObs
+			var confirmed bool
+			var match int32
+			deadline := time.Now().Add(15 * time.Second)
+			for window := 900 * time.Millisecond; time.Now().Before(deadline); window = 150 * time.Millisecond {
+				drainWear(t, ca, pra, pwa, &posA, window, &seen, nil)
+				for id, point := range seen.spawnedPos {
+					if point == [4]float64{float64(ty), 6.5, -60, 4.5} {
+						if match != 0 && match != id {
+							t.Fatalf("two %s spawns at the summon position: %d and %d", mob, match, id)
+						}
+						match = id
+					}
+				}
+				for _, line := range controller.take() {
+					if key, _, ok := componentArgs(line); ok && key == "commands.summon.success" {
+						confirmed = true
+					}
+				}
+				if confirmed && match != 0 {
+					return match
+				}
+			}
+			t.Fatalf("%s: %s summon receipt=%v, matching id=%d, seen=%v, observer=%v, controller %s", addr, mob, confirmed, match, seen.spawnedPos, posA, controller.health())
 			return 0
 		}
 		// collectDrops reads A's conn for d and folds item-entity
@@ -134,14 +170,14 @@ func TestLootParity(t *testing.T) {
 			}
 		}
 		equipA := func(item string) {
-			sendCommand(t, pwc, "item replace entity A weapon.mainhand with "+item)
+			command("item replace entity A weapon.mainhand with " + item)
 			drainWear(t, ca, pra, pwa, &posA, 400*time.Millisecond, &obsA, nil)
 		}
 
 		var out []string
 		// /kill pig: drops roll anyway (no player gate), no XP.
 		summon("pig", "{NoAI:1b}")
-		sendCommand(t, pwc, "kill @e[type=minecraft:pig,limit=1]")
+		command("kill @e[type=minecraft:pig,limit=1]")
 		di, orbs := collectDrops(1500 * time.Millisecond)
 		out = append(out, fmt.Sprintf("kill-pig porkchop=%v,orbs=%v",
 			di["porkchop"] >= 1, orbs == 0))
@@ -168,7 +204,7 @@ func TestLootParity(t *testing.T) {
 		// /kill zombie x6: flesh may roll, rares and XP never.
 		for i := 0; i < 6; i++ {
 			summon("zombie", "{NoAI:1b}")
-			sendCommand(t, pwc, "kill @e[type=minecraft:zombie,limit=1]")
+			command("kill @e[type=minecraft:zombie,limit=1]")
 		}
 		di, orbs = collectDrops(1500 * time.Millisecond)
 		out = append(out, fmt.Sprintf("kill-zombie rares=%v,orbs=%v",
@@ -177,7 +213,7 @@ func TestLootParity(t *testing.T) {
 		// /kill spider x4: spider_eye is killed_by_player-gated.
 		for i := 0; i < 4; i++ {
 			summon("spider", "{NoAI:1b}")
-			sendCommand(t, pwc, "kill @e[type=minecraft:spider,limit=1]")
+			command("kill @e[type=minecraft:spider,limit=1]")
 		}
 		di, orbs = collectDrops(1500 * time.Millisecond)
 		out = append(out, fmt.Sprintf("kill-spider eyes=%v,orbs=%v",
@@ -196,13 +232,13 @@ func TestLootParity(t *testing.T) {
 		}
 		out = append(out, fmt.Sprintf("looting3 max=%v", maxSeen >= 4))
 		// mob_drops off: nothing drops at all.
-		sendCommand(t, pwc, "gamerule minecraft:mob_drops false")
+		command("gamerule minecraft:mob_drops false")
 		summon("pig", "{NoAI:1b}")
-		sendCommand(t, pwc, "kill @e[type=minecraft:pig,limit=1]")
+		command("kill @e[type=minecraft:pig,limit=1]")
 		di, orbs = collectDrops(1500 * time.Millisecond)
 		out = append(out, fmt.Sprintf("no-mob-drops items=%v,orbs=%v",
 			len(di) == 0, orbs == 0))
-		sendCommand(t, pwc, "gamerule minecraft:mob_drops true")
+		command("gamerule minecraft:mob_drops true")
 		return out
 	}
 
@@ -211,6 +247,9 @@ func TestLootParity(t *testing.T) {
 	for i := range vanilla {
 		name := strings.Fields(vanilla[i])[0]
 		t.Logf("%-14s vanilla=%s mcgo=%s", name, vanilla[i], mcgo[i])
+		if strings.Contains(vanilla[i], "=false") {
+			t.Errorf("leg %d (%s): vanilla did not meet the loot predicate: %s", i, name, vanilla[i])
+		}
 		if vanilla[i] != mcgo[i] {
 			t.Errorf("leg %d (%s): vanilla %s, mc-go %s", i, name, vanilla[i], mcgo[i])
 		}
