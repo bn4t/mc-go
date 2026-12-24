@@ -69,12 +69,16 @@ func (s *Server) canStartTrade(sess *Session, e *Entity, hand int32) bool {
 		}
 		return false
 	}
-	if len(e.Offers) == 0 {
-		// Unemployed villagers and nitwits have no recipe pool. Even an
-		// offhand request initializes their empty Offers compound.
-		if e.Offers == nil && villager && (e.VillagerProfID == 0 || e.Profession == "nitwit") {
-			e.Offers = []merchantOffer{}
+	// Only a missing field requests generation. Explicit empty
+	// recipes, saved stock and repeated openings retain their state.
+	if e.Offers == nil {
+		offers, ok := s.generateMerchantOffers(e, name)
+		if !ok {
+			return false
 		}
+		e.Offers = offers
+	}
+	if len(e.Offers) == 0 {
 		if hand == 0 {
 			if villager {
 				s.refuseTrade(e)

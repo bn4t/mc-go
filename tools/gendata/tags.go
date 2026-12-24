@@ -67,6 +67,14 @@ func genTags(zr *zip.Reader) []byte {
 // resolveTags flattens #tag references transitively. Cycles are a data
 // pack error; the real server rejects them, so we fail loudly.
 func resolveTags(tags map[string][]string) (map[string][]string, error) {
+	resolved, err := orderedTags(tags)
+	for _, items := range resolved {
+		sort.Strings(items)
+	}
+	return resolved, err
+}
+
+func orderedTags(tags map[string][]string) (map[string][]string, error) {
 	norm := func(s string) string { return name(s) }
 	inProgress := map[string]bool{}
 	out := map[string][]string{}
@@ -102,7 +110,6 @@ func resolveTags(tags map[string][]string) (map[string][]string, error) {
 			add(norm(e))
 		}
 		delete(inProgress, tag)
-		sort.Strings(items)
 		out[tag] = items
 		return items, nil
 	}

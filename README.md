@@ -589,7 +589,12 @@ sniffers at −48000 and tadpoles at 0. Wait 40 world ticks before trying
 again. Locking makes the animal persistent. The lock survives a restart,
 and the 40-tick delay clears. Skeleton horses, zombie horses and villagers
 are excluded. Wandering traders load as adults.
-Either hand opens a merchant with explicit offers. Only one buyer can trade
+Either hand opens a merchant with saved offers. A merchant without
+saved offers draws from its profession and level or from the wandering
+trader’s three pools on the first eligible interaction. Explicit empty
+lists stay empty. Supported draws include regional recipes, secondary
+costs, suspicious stew and potion components. Subsequent openings reuse
+the generated stock. Only one buyer can trade
 with a merchant at a time. A main-hand opening counts as a conversation.
 Changing merchants, losing reach, or the merchant dying or teleporting
 closes the old window and returns the cursor before the unused payments.
@@ -623,8 +628,12 @@ in the same click. A purchase or a response starts a 20-tick quiet period.
 An open trade pauses the wandering trader’s despawn timer. The countdown
 resumes when the window closes, even with AI disabled.
 Recipes with unsupported item components stay in the save, and their menu
-stays closed to avoid issuing an incomplete trade. Automatic generation,
-restocking and reputation from other villager interactions remain partial.
+stays closed to avoid issuing an incomplete trade. Generation is still
+partial for enchanted items, dyed armor, tipped arrows and explorer maps.
+An unsupported draw leaves the stock and random streams unchanged.
+Restocking and other sources of reputation remain partial.
+Regenerate the trade definitions and ordered pools with
+`go run ./tools/gendata -only trades` using the 26.2 server bundle.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to

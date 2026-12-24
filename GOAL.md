@@ -605,6 +605,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       packets and the wandering trader's despawn clock have wire checks.
       Villager quotes use buyer reputation. Trade credit and daily decay
       have tick checks, with reputation verified through a native handoff.
+      First interactions can draw seeded offers. Both hands, regional
+      predicates, stew effects, three trader pools and saved sequence
+      continuation are covered. Some item modifiers remain partial.
       Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
@@ -35158,3 +35161,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVillagerReputationParity` checks 12 quotes, actual bulk costs, XP, event count, saved values and reopens. `TestVillagerGossipTickParity` checks five AI, profession and decay cases, including complete replacement and clearing via data edits. `TestVillagerGossipNativeHandoff` checks two player targets and a 64-bit future timestamp on both cold transfers and verifies the new price on vanilla. Unit tests include rounding, the latest buyer, invalid entries, record expiry and the Hero adjustment.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. List order varies on the official server. The differential compares keyed values and rejects duplicates or wrong NBT types. Sharing gossip, reputation from damage and curing, and other social behavior remain partial.
+
+## Slice — ordered merchant pools and saved random draws (2026-12-24)
+
+- **Measured** Vanilla draws from the profession's current level on the first eligible interaction. It removes tried entries even when a region predicate rejects them. A final single candidate still uses a draw. Traders use buying, uncommon and common sequences in that order. A missing list, explicit empty stock and baby refusal have distinct effects on serialization and the next draw.
+- **Implemented** Extend the Go data generator with 68 trade sets referencing the existing 388 recipes. Preserve declaration order through nested tags. Use the saved sequence for each pool, stage draws until all selected items are representable, and handle primary and secondary costs, variants, potion predicates and timed or instant stew effects. Regenerating twice with `-only tags,recipes,trades` reproduces the checked-in tables and leaves crafting recipes and membership tags byte-identical.
+- **Pinned** Six blackbox tests compare 66 seeded scenarios on both hands, including all seven villager regions, five farmer levels and a nine-offer trader. They check the complete offer body, typed recipes before and after closing, and the next sequence result. `TestMerchantGenerationGuardsParity` checks six empty or ineligible interactions. `TestGeneratedMerchantNativeHandoff` transfers an uninitialized farmer and an unused saved stream to Go, then checks generated stock and the next draw back on vanilla. An unrelated draw makes the initial reset durable. A reset by itself did not survive the first vanilla shutdown.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Explorer maps and generated equipment, book, dye and random potion modifiers remain incomplete. A direct comparison found 11 unsupported cases across 59 initial probes. Those cases are excluded from the passing set and remain open.

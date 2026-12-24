@@ -83,6 +83,7 @@ func main() {
 		emit("recipeadvs_gen.go", genRecipeAdvs(zr))
 	}
 	if sections["trades"] {
+		emit("trade_sets_gen.go", genTradeSets(zr))
 		emit("trades_gen.go", genBlob(zr, blobSpec{
 			dir: "villager_trade", varName: "tradeBlob", funcName: "VillagerTrades",
 			doc: "// VillagerTrades returns the vanilla villager trade tables, keyed by\n// path inside data/minecraft/villager_trade.",
