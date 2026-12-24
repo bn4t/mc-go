@@ -1414,6 +1414,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	prevPumpkin := e.Pumpkin
 	prevBaby := e.Baby
 	prevArmorFlags := encodeArmorStandFlags(e)
+	prevSharedFlags := e.livingFlags
 	if e.crystal != nil {
 		// The crystal's data rides its own dirty flush.
 		applyCrystalSave(e, save, false)
@@ -2124,7 +2125,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		known["DuplicationCooldown"], known["listener"] = true, true
 	}
 	if name == "armor_stand" {
-		for _, k := range []string{"Small", "ShowArms", "DisabledSlots", "Marker"} {
+		for _, k := range []string{"Small", "ShowArms", "DisabledSlots", "Marker", "Invisible"} {
 			known[k] = true
 		}
 	}
@@ -2163,6 +2164,10 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// resends them as a second packet.
 	e.ensureMetaInit()
 	var b protocol.Buffer
+	if name == "armor_stand" && prevSharedFlags != e.livingFlags {
+		// The shared byte must also reach viewers during a tick freeze.
+		e.MetaDirty = true
+	}
 	if name == "armor_stand" && prevArmorFlags != encodeArmorStandFlags(e) {
 		b.Byte(15)
 		b.Byte(0)

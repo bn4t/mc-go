@@ -1499,6 +1499,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 			if name == "armor_stand" {
+				if v := tag.vals["Invisible"]; v != nil {
+					e.setStandInvisible(nbtTruth(snbtToValue(v)))
+				}
 				if v, ok := tag.vals["Marker"]; ok {
 					e.ArmorStandMarker = v.num == "1b" || v.num == "1" || v.str == "true"
 				}
@@ -4803,6 +4806,10 @@ func (s *Server) damageMob(e *Entity, amount float32, typeName string, killer *S
 	if s.mobInvulnerableTo(e, typeName, info) {
 		return 0, true, false
 	}
+	if armorStandFireSource(e, typeName) {
+		// This path never counts as a landed hit, even when it removes the stand.
+		return 0, true, s.burnArmorStand(e.ID, typeName)
+	}
 	if kn, _ := EntityTypeName(e.Type); kn == "enderman" {
 		return s.enderHurtServer(e, amount, typeName, killer, info)
 	}
@@ -5212,8 +5219,8 @@ func (s *Server) mobTickStep() {
 			e.markAttrTouched("movement_speed")
 		}
 		fireName, _ := EntityTypeName(e.Type)
-		if !frozenMounted[e.ID] {
-			s.mobBurnFrame(e, fireName)
+		if !frozenMounted[e.ID] && s.mobBurnFrame(e, fireName) {
+			continue
 		}
 		// The GLOWING instance /raid glow applies expires after its
 		// 1000 ticks — same shared-flags byte, bit 0x40 off.
@@ -11110,14 +11117,19 @@ func (s *Server) convertEntityType(t *Entity, toName string, finalize func(ne *E
 
 // Check damage against the starting count and expose fire only if
 // another tick remains. A one-tick burn never lights the shared bit.
-func (s *Server) mobBurnFrame(e *Entity, name string) {
+// Returns true if the frame removed the body immediately.
+func (s *Server) mobBurnFrame(e *Entity, name string) bool {
 	if e.FireTicks == 0 && e.livingFlags&1 == 0 {
-		return
+		return false
 	}
 	remaining := int32(0)
 	if e.FireTicks > 0 && !mobFireImmune[name] {
-		if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) && !mobHasEffect(s, e, effectFireResistance) {
-			s.damageMob(e, 1, "on_fire", nil, &damageInfo{typeName: "on_fire"})
+		if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) &&
+			(name == "armor_stand" || !mobHasEffect(s, e, effectFireResistance)) {
+			_, _, died := s.damageMob(e, 1, "on_fire", nil, &damageInfo{typeName: "on_fire"})
+			if died && name == "armor_stand" {
+				return true
+			}
 		}
 		remaining = e.FireTicks - 1
 	}
@@ -11130,6 +11142,7 @@ func (s *Server) mobBurnFrame(e *Entity, name string) {
 		e.livingFlags = flags
 		e.MetaDirty = true
 	}
+	return false
 }
 
 // The level and the frozen player riding graph share one living frame.

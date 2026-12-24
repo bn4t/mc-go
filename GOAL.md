@@ -451,6 +451,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       test compares fire, hurt and age on the occupied mounts with three
       unoccupied controls. `TestMobBurnTimersParity` checks signed loads,
       live edits, immunity and health before and after a burn.
+      `TestArmorStandBurnWireParity` and `TestArmorStandBurnLootParity`
+      check the visibility and health bytes, direct fire damage, immediate
+      removal, break sound and the eight ordered equipment drops.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
@@ -34755,3 +34758,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestThrowableFlightParity`, `TestProjectileHeadingParity` and `TestProjectileRestAndExitParity` compare 138 typed position, motion and rotation snapshots in 46 lanes with the official server. These include zero gravity, still water, rotated projectiles at rest, both yaw wrap directions, submerged arrows and tridents, and exits from water. `TestProjectileFlightFrame` isolates first-frame velocity and orientation. `TestProjectileTurnAndWaterDrag` checks the two turn directions and water coefficients. `TestProjectileFlightPacketsParity` checks the ordered motion and pose bodies in 45 single-step windows. `TestXpBottleParity` confirms wall and ground impacts with the selected stack going from eight to seven to six. It now waits for a loaded column, grants bottles only after the wall is present and observes 80 player frames after each throw.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The flight cases use commands in a controlled flat world. Random launch spread, every surface and entity contact, bubble columns and complete tracking during flight require separate evidence. Separate stress runs showed a tracker phase discrepancy across continuous steps, a 200-tick llama receipt timeout and a missing pearl spawn in the multi-hit replay. These are outside the one-step packet checks and still need resolution.
+
+## Slice — Handle burning armor stands and equipment drops (2026-12-24)
+
+- **Measured** On the 26.2 wire, `in_fire` and `campfire` set a 100-tick timer on a fresh stand. A second contact subtracted 0.15 health. `on_fire` took four points immediately, even with a different command amount. The command reported `commands.damage.invulnerable` after a health change. No damage packet or new hurt timer accompanied it. At 4.5 health a burn broke the stand. Even a silent stand played the neutral break sound. With both mob and entity drops off, all eight equipped stacks appeared above the stand in equipment order. Disabling block drops suppressed them.
+- **Implemented** Save and load the `Invisible` byte and publish shared flag edits to frozen viewers. Apply fire damage to the live stand without starting the living hurt timer. Stop its current tick after a break, release passengers and send the sound, equipment spawns and removal. A marker, an invisible stand and an invulnerable stand resist ordinary ignition and burns.
+- **Pinned** `TestArmorStandBurnWireParity` compares visibility, flags, health, timers, the damage reply and packet bodies across direct hits and world ticks. `TestArmorStandBurnLootParity` checks six break or survival cases, bounded item positions, exact first vertical movement, pickup delay, age, slot order and item counts. `TestStandFireSurvival`, `TestStandVisibilitySave` and `TestStandFireBreakThreshold` cover stale snapshots, shared flags, repeated loads and the next representable health above 4.5.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover damage sources and saved burn timers. Block contact timing, other causes of destruction and the full equipment interaction rules remain separate.

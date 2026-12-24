@@ -13,7 +13,15 @@ func armorStandSkipsTravel(e *Entity) bool {
 	return e.Type == mustEntityType("armor_stand") && (e.ArmorStandMarker || e.NoGravity)
 }
 
+func (e *Entity) setStandInvisible(hidden bool) {
+	e.livingFlags &^= 0x20
+	if hidden {
+		e.livingFlags |= 0x20
+	}
+}
+
 func armorStandSavedFields(e *Entity, m map[string]any) {
+	m["Invisible"] = nbtBool(e.livingFlags&0x20 != 0)
 	m["Small"] = nbtBool(e.Small)
 	m["ShowArms"] = nbtBool(e.ShowArms)
 	m["DisabledSlots"] = e.DisabledSlots
@@ -24,6 +32,7 @@ func armorStandSavedFields(e *Entity, m map[string]any) {
 }
 
 func armorStandLoadFields(e *Entity, m map[string]any) {
+	e.setStandInvisible(nbtTruth(m["Invisible"]))
 	e.Small, e.ShowArms, e.ArmorStandMarker = nbtTruth(m["Small"]), nbtTruth(m["ShowArms"]), nbtTruth(m["Marker"])
 	e.DisabledSlots, _ = nbtInt32(m["DisabledSlots"])
 }

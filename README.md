@@ -475,6 +475,10 @@ half height. When a taller neighbor supports the mob, its surface supplies
 the impact block and the particle position follows that block’s edge.
 Jump Boost from `/effect give` raises the safe distance. Loading an effect
 record alone leaves the attribute unchanged.
+Armor stands that catch fire lose four health at each 20-tick burn
+boundary. A stand with half a point of health or less after the burn
+breaks immediately. Its equipment drops above it when `block_drops` is
+enabled. Marker, invisible and invulnerable stands survive ordinary burns.
 On grass, armor stands make landing sounds without losing health. Horses
 can make a landing sound on a short drop. Llamas have a separate six-block
 damage threshold. Silent mobs still report damage to nearby clients.

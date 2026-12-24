@@ -696,8 +696,10 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 		killer = direct.sess
 	}
 	// dealDefaultKnockback runs inside damageMob for the landed hit.
-	_, _, died := s.damageMob(mob, amount, dmgType, killer, info)
-	_ = died
+	s.damageMob(mob, amount, dmgType, killer, info)
+	if armorStandFireSource(mob, dmgType) {
+		return componentReply(commandError("commands.damage.invulnerable"))
+	}
 	return opsEchoReply(translatable("commands.damage.success",
 		nestedCompound{key: "", value: amount}, target.nameComp()))
 }

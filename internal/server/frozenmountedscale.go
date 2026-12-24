@@ -37,7 +37,9 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			}
 		}
 		if e.Living && name != "player" && !e.Dying && e.dragon == nil {
-			s.mobBurnFrame(e, name)
+			if s.mobBurnFrame(e, name) {
+				return
+			}
 			if e.invulnTicks > 0 {
 				e.invulnTicks--
 			}
