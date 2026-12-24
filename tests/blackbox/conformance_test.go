@@ -37,6 +37,11 @@ func TestPortableConformanceVanilla(t *testing.T) {
 // The independent 775 runner profile is also checked against the official
 // oracle. Server admission and mixed gameplay have separate TCP regressions.
 func TestPortableConformanceVanilla775(t *testing.T) {
+	runPortableConformanceOracle(t, blackboxJar775(t), 775, "26.1")
+}
+
+func blackboxJar775(t *testing.T) string {
+	t.Helper()
 	if os.Getenv(enableProp) != "1" {
 		t.Skipf("set %s=1 to run the protocol 775 vanilla oracle", enableProp)
 	}
@@ -54,7 +59,7 @@ func TestPortableConformanceVanilla775(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runPortableConformanceOracle(t, jar, 775, "26.1")
+	return jar
 }
 
 func runPortableConformanceOracle(t *testing.T, jar string, protocol int32, version string) {

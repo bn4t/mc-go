@@ -595,6 +595,9 @@ func TestOpsFlowOverWire(t *testing.T) {
 	}
 
 	sendCmdPipe(t, pwa, "kick Bob griefing")
+	if text := readChatPipe(t, pra); !strings.Contains(text, "multiplayer.player.left Bob") {
+		t.Fatalf("leave before kick feedback = %q", text)
+	}
 	if out := readChatPipe(t, pra); !strings.Contains(out, "commands.kick.success") {
 		t.Fatalf("/kick = %q", out)
 	}
@@ -610,9 +613,6 @@ func TestOpsFlowOverWire(t *testing.T) {
 		if i == 255 {
 			t.Fatalf("bob never kicked, last = %#x", p.ID)
 		}
-	}
-	if text := readChatPipe(t, pra); !strings.Contains(text, "left") {
-		t.Fatalf("leave text = %q", text)
 	}
 
 	sendCmdPipe(t, pwa, "stop")

@@ -709,6 +709,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       copies target position/orientation and crosses dimensions (wire-pinned).
       `TestRosterDepartureParity` compares close, kick and replacement
       from nearby and distant clients, including profile removal order.
+      A tracked peer closing on protocol 775 has the same packet order
+      in `TestRosterDeparture775Parity`.
       `TestPlayerShiftMetadataWireParity` checks Shift flags and fitted
       poses on both streams under clear, slab and solid ceilings, plus
       taps within one frame and releases on the next frame.
@@ -35072,3 +35074,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestInventoryCommandUpdatesParity` compares the 98 slot updates, eight cursor packets, three opening snapshots and silent steps across all 71 actions against both servers. `TestClearInventoryPriorityAndRevision` checks count-only behavior, priority and 15-bit rollover. `TestInventoryCommandHiddenChanges` checks a canceled offhand edit and a surviving helmet edit. The implicit self test checks the executor receives the result on a miss.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Item predicates, command changes in other menu types, nested commands and unrelated cursor operations remain partial.
+
+## Slice — departure order across both Java profiles (2026-12-24)
+
+- **Measured** On the official 26.1 server a viewer that had received the departing player's spawn saw `0x4d` with one entity ID followed by `0x45` with that player's UUID. This matches the 26.2 normal close. The 26.2 kick trace also put the leave notice before the operator's success message.
+- **Implemented** Correct the two scripted expectations that still required reversed order after the roster change. Match exact despawn and list bodies at both shared-avatar viewers and reject duplicate despawns. Share the 775 jar selection with the portable conformance test. Runtime behavior is unchanged.
+- **Pinned** `TestRosterDeparture775Parity` follows a live protocol 775 pair on both servers. `TestRosterDepartureParity` covers 776. `TestSharedAvatarJavaPresenceMovementAndLeave` checks both Java profiles at a neutral frontend boundary and `TestOpsFlowOverWire` checks the operator notice order.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 26.1 bundle SHA-1 is `3872a7f07a1a595e651aef8b058dfc2bb3772f46`. The additional 775 comparison covers a normal close with a nearby observer.

@@ -166,3 +166,62 @@ func TestRosterDepartureParity(t *testing.T) {
 		})
 	}
 }
+
+// Both supported Java profiles use the same tracked-body and list
+// removal order. Observe the older protocol with its own client and jar.
+func TestRosterDeparture775Parity(t *testing.T) {
+	jar := blackboxJar775(t)
+	port, ok := freePort()
+	if !ok {
+		t.Skip("loopback binds blocked in this environment")
+	}
+	oracle, stop := startVanilla(t, jar, port)
+	defer stop()
+	for _, host := range []struct{ name, addr string }{{"vanilla", oracle}, {"mc-go", requireMcGoOnly(t)}} {
+		t.Run(host.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			join := func(name string) *conformance.PlayClient {
+				client, err := conformance.OpenPlay(ctx, conformance.Config{Endpoint: host.addr, Protocol: 775, Version: "26.1", Username: name, Timeout: 30 * time.Second})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { client.Close() })
+				return client
+			}
+			const name = "ProfileAway"
+			viewer, peer := join("RosterLook"), join(name)
+			uuid := server.OfflineUUID(name)
+			var spawn, entity, profile protocol.Buffer
+			spawn.VarInt(peer.EntityID)
+			spawn.UUID(uuid)
+			entity.VarInt(1)
+			entity.VarInt(peer.EntityID)
+			profile.VarInt(1)
+			profile.UUID(uuid)
+			// Wait for this body to be tracked before ending its connection.
+			if _, err := viewer.WaitPacket(ctx, func(q conformance.Packet) bool {
+				return q.ID == 0x01 && bytes.HasPrefix(q.Data, spawn.Bytes())
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := peer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			var trace []int32
+			_, err := viewer.WaitPacket(ctx, func(q conformance.Packet) bool {
+				if q.ID == 0x4d && bytes.Equal(q.Data, entity.Bytes()) {
+					trace = append(trace, q.ID)
+				}
+				if q.ID == 0x45 && bytes.Equal(q.Data, profile.Bytes()) {
+					trace = append(trace, q.ID)
+					return true
+				}
+				return false
+			})
+			if err != nil || !slices.Equal(trace, []int32{0x4d, 0x45}) {
+				t.Fatalf("profile 775 removals %x, want entity then profile, err %v", trace, err)
+			}
+		})
+	}
+}

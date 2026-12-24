@@ -274,26 +274,29 @@ func TestSharedAvatarJavaPresenceMovementAndLeave(t *testing.T) {
 			if err := avatar.Close(); err != nil {
 				t.Fatal(err)
 			}
+			var entity, profile protocol.Buffer
+			entity.VarInt(1)
+			entity.VarInt(state.EntityID)
+			profile.VarInt(1)
+			profile.UUID(state.Profile.UUID)
 			for _, r := range []*protocol.Reader{early, late} {
-				infoRemoved := false
+				removed := false
 				for i := 0; i < 64; i++ {
 					pkt, err := r.ReadPacket()
 					if err != nil {
 						t.Fatal(err)
 					}
-					if pkt.ID == sess.ids().PlayPlayerInfoRem && bytes.Contains(pkt.Data, state.Profile.UUID[:]) {
-						infoRemoved = true
-					}
-					if pkt.ID == sess.ids().PlayRemoveEntity {
-						p := protocol.NewPacketReader(pkt.Data)
-						n, _ := p.VarInt()
-						id, _ := p.VarInt()
-						if n == 1 && id == state.EntityID {
-							if !infoRemoved {
-								t.Fatal("entity removal overtook tab removal")
-							}
-							break
+					if pkt.ID == sess.ids().PlayRemoveEntity && bytes.Equal(pkt.Data, entity.Bytes()) {
+						if removed {
+							t.Fatal("duplicate avatar despawn")
 						}
+						removed = true
+					}
+					if pkt.ID == sess.ids().PlayPlayerInfoRem && bytes.Equal(pkt.Data, profile.Bytes()) {
+						if !removed {
+							t.Fatal("profile removed before avatar despawn")
+						}
+						break
 					}
 					if i == 63 {
 						t.Fatal("avatar removal missing")

@@ -1710,7 +1710,9 @@ On disconnect, nearby viewers see the departing player's entity removed
 before the player-list entry disappears. Distant viewers receive only the
 list removal. This also applies to kicks and to a new login that replaces
 the old connection. A replacement publishes the profile again before
-spawning the new player entity.
+spawning the new player entity. A nearby 26.1 viewer also sees entity
+removal before list removal on a normal disconnect. The 26.2 operator
+who kicks a player sees the leave notice before command success.
 Server embeddings can call `SetPlayerListPresentation` to change a 26.2
 player's list visibility, display name and order for connected and
 newly joining clients.
