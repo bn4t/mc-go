@@ -488,6 +488,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
       fall damage, silence and landing cues. `TestEquineImpactEventParity`
       and `TestEquineLethalImpactEventParity` follow hurt and death events.
+      Damaged equines also verify their saved death counter before
+      and after the two post-impact frames.
       First-hit player XP/value/pickup has a live-oracle pin; broader
       damage, death and drop parity remains incomplete. Live XP-orb counters
       have summon/data codec pins; disk restart and orb health damage remain open.
@@ -34695,3 +34697,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHurtingInertiaParity` now follows six separate lanes over 42 world steps and at least 12 additional frozen player frames. It checks pairing flags, every compact velocity payload for a single consistent ten-frame phase per skull, both stationary controls, the absence of removals and final positions, velocities and flags. `TestPacedStepTrackerCount` checks the transition into and out of the step run. The pig impact sequence also passed with the new tracker cadence.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The summon phase can differ between connections. The test checks every sample against the phase established by the first motion and keeps the final frozen gate in the trace. It covers straight flight without impacts.
+
+## Slice — Separate equine fall damage from passive recovery (2026-12-24)
+
+- **Measured** Live horse relatives with a nonzero saved death counter retain the counter and skip passive recovery. Lethal contact still enters the normal death sequence. Starting from 1, a survivor reports 1 and a fatal lane reports 3 after two additional steps on both servers.
+- **Implemented** Seed only the equine lanes expecting damage with a positive signed short. This keeps the exact HP check independent of the one-in-900 recovery without changing the fall or damage rules. Untouched species and unhurt controls keep the default timer.
+- **Pinned** `TestEquineImpactEventParity`, `TestEquineLethalImpactEventParity`, `TestMobImpactThresholdParity` and `TestMobImpactEventParity` check events, fall state, health, hurt and death counters. `TestEquinePassiveRecoveryParity` separately exercises the random callback.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The extra timer is confined to the test setup. The gameplay path remains eligible for passive healing on ordinary live bodies.

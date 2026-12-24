@@ -29,16 +29,31 @@ func (p *mobAirProbe) impacts(lanes []impactLane, silent uint32, preload []strin
 	ids := map[int32]int{}
 	byX := map[int32]int{}
 	var tags []string
+	initialDeath := make([]int16, len(lanes))
 	for i, lane := range lanes {
 		tag := fmt.Sprintf("land%d", i)
 		tags = append(tags, tag)
 		x := float64(i*3) - 2.5
+		// Prevent a one-in-900 recovery from masking a point of
+		// damage during the three sampled steps. A live body with
+		// positive health keeps its saved timer until actual death.
+		extra := ""
+		switch lane.kind {
+		case "horse", "mule", "donkey", "llama", "trader_llama", "skeleton_horse", "zombie_horse", "camel", "camel_husk":
+			if slices.Contains(lane.events, impactDamage) {
+				extra = "DeathTime:1s"
+				initialDeath[i] = 1
+			}
+		}
 		if preload == nil {
-			p.spawn(tag, lane.kind, x, -52, "")
+			p.spawn(tag, lane.kind, x, -52, extra)
 		} else {
 			// A forced final eighth of a block isolates the distance
 			// threshold from the trajectory used in the free-fall case.
-			p.spawn(tag, lane.kind, x, -59.875, "Motion:[0d,-1d,0d],"+preload[i])
+			if extra != "" {
+				extra += ","
+			}
+			p.spawn(tag, lane.kind, x, -59.875, extra+"Motion:[0d,-1d,0d],"+preload[i])
 		}
 		ids[p.ids[tag]] = i
 		byX[int32(x*8)] = i
@@ -135,9 +150,9 @@ func (p *mobAirProbe) impacts(lanes []impactLane, silent uint32, preload []strin
 		if slices.Contains(lanes[i].events, impactDamage) {
 			hurt = 8
 		}
-		var death int16
+		death := initialDeath[i]
 		if lanes[i].hp == 0 {
-			death = 2
+			death += 2
 		}
 		if data["DeathTime"] != death {
 			t.Errorf("%s death time=%v, want %d", tag, data["DeathTime"], death)
