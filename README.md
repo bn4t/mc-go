@@ -584,6 +584,9 @@ Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to
 mc-go and back. Breeding checks cover horses, mules, llamas and camels.
+When two players feed different fox parents, their baby trusts both
+players. The first two metadata updates carry the UUIDs in the same
+order as the newborn’s `Trusted` list.
 For goats, a visible pair waits 60–109 ticks after finding each other.
 One active parent can breed with a goat whose AI is off. Kids start
 with both horns. A randomly selected screaming parent passes on its

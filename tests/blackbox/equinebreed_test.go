@@ -92,54 +92,7 @@ func checkEquineBreed(t *testing.T, addr string, x float64, lane breedLane) {
 			t.Fatalf("parent %d feed hearts %v", id, hearts)
 		}
 	}
-	// A sprint is asynchronous. Observe the actual report while capturing
-	// spawns and hearts, then check both parents and the specific newborn.
-	age := func() int64 {
-		t.Helper()
-		if err := c.Command("time query gametime"); err != nil {
-			t.Fatal(err)
-		}
-		var tick int64
-		if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
-			trace(p)
-			if p.ID != server.IDPlaySystemChatCB {
-				return false
-			}
-			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
-			if !ok || key != "commands.time.query.gametime" {
-				return false
-			}
-			if len(args) != 1 {
-				t.Fatalf("gametime values %v", args)
-			}
-			tick, ok = args[0].(int64)
-			if !ok {
-				t.Fatalf("gametime %v", args[0])
-			}
-			return true
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return tick
-	}
-	start := age()
-	if err := c.Command("tick sprint 200"); err != nil {
-		t.Fatal(err)
-	}
-	started := false
-	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
-		trace(p)
-		if p.ID != server.IDPlaySystemChatCB {
-			return false
-		}
-		started = started || chatKey(p.Data) == "commands.tick.status.sprinting"
-		return started && copperSprintReport(fmt.Sprintf("%#x:%s", p.ID, p.Data))
-	}); err != nil {
-		t.Fatalf("breed sprint (started=%t): %v", started, err)
-	}
-	if delta := age() - start; delta != 201 {
-		t.Fatalf("sprint advanced %d, want 201", delta)
-	}
+	sprintBreedingWorld(t, c, trace)
 	for _, id := range parents {
 		data := query(id, trace)
 		if cooldown, ok := data["Age"].(int32); !ok || cooldown < 5799 || cooldown > 6000 {
@@ -202,6 +155,59 @@ func TestEquineBreedParity(t *testing.T) {
 			t.Run(tc.tag+"_"+lane.name, func(t *testing.T) { checkEquineBreed(t, tc.addr, 4.5+float64(i)*20, lane) })
 		}
 	}
+}
+
+func sprintBreedingWorld(t *testing.T, c *conformance.PlayClient, trace func(conformance.Packet)) {
+	t.Helper()
+	// A sprint is asynchronous. Observe the actual report while capturing
+	// spawns and hearts, then check both parents and the specific newborn.
+	age := func() int64 {
+		t.Helper()
+		if err := c.Command("time query gametime"); err != nil {
+			t.Fatal(err)
+		}
+		var tick int64
+		if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+			trace(p)
+			if p.ID != server.IDPlaySystemChatCB {
+				return false
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if !ok || key != "commands.time.query.gametime" {
+				return false
+			}
+			if len(args) != 1 {
+				t.Fatalf("gametime values %v", args)
+			}
+			tick, ok = args[0].(int64)
+			if !ok {
+				t.Fatalf("gametime %v", args[0])
+			}
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return tick
+	}
+	start := age()
+	if err := c.Command("tick sprint 200"); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		trace(p)
+		if p.ID != server.IDPlaySystemChatCB {
+			return false
+		}
+		started = started || chatKey(p.Data) == "commands.tick.status.sprinting"
+		return started && copperSprintReport(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+	}); err != nil {
+		t.Fatalf("breed sprint (started=%t): %v", started, err)
+	}
+	if delta := age() - start; delta != 201 {
+		t.Fatalf("sprint advanced %d, want 201", delta)
+	}
+
 }
 
 func holdBreedFood(t *testing.T, c *conformance.PlayClient, food string) {

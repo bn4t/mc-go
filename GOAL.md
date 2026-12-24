@@ -503,6 +503,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
+      `TestFoxTrustedBreedParity` checks both feeders, their foxes’
+      cooldowns and both trusted UUIDs on the same newborn.
       `TestGoatBreedingParity` checks the birth window, orbs, cooldowns
       and inherited traits with two, one or zero active parents.
       `TestTadpoleFeedingParity` and `TestTadpoleGrowthParity` check feeding
@@ -35003,3 +35005,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGoldenDandelionParity` checks 40 interactions, item counts, both viewers’ typed entity data and shared sound bodies. `TestGoldenDandelionTimerParity` checks 32 attempts including the 39/40 boundary on four mobs, metadata index 17, air updates, growth and silence. `TestGoldenDandelionNativeHandoff` follows the same goat and UUID through vanilla → Go → vanilla. It checks both saved regions, the lock, persistence, forced age and immediate use on each restart.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client-side particles, arbitrary data packs, interaction priority with all equipment combinations and every ageable species across disk transfers remain outside this check.
+
+## Slice — fox trust receipts through birth (2026-12-24)
+
+- **Measured** The old two-player test timed out looking for metadata on one Go run and passed on a repeat with the same binary. It could issue feeds before either player confirmed movement and inventory. A 26.2 Play probe with a frozen setup observed two 600-tick love windows. After a 200-tick sprint and its completion tick the official newborn carried a list of two UUIDs. Both initial metadata bodies contained health 10, the baby flag and the same ordered pair of UUIDs at indices 20 and 21.
+- **Implemented** Use absolute position and held-slot receipts for both players. Require each observed parent to accept a feed with the correct UUID while the world is frozen. Share the breeding sprint and game-time receipt with the equine comparisons, and track the newborn by its spawn ID.
+- **Pinned** `TestFoxTrustedBreedParity` checks the two parents’ cooldowns, retained references and typed newborn age. The newborn’s `Trusted` list must contain the two different feeders exactly once. The test compares both metadata bodies byte for byte in the order reported by that list.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the fixture only. It allows either parent to initiate breeding. Trust after removal, a single shared feeder and offline feeders need separate checks.
