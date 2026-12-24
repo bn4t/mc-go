@@ -154,8 +154,7 @@ func (s *Server) restoreVehicleNative(d *dimension, name string, save map[string
 	}
 	s.applyEntitySave(e, save)
 	e.CartYawO = e.Yaw
-	e.dataSync = nil
-	e.MetaDirty = false
+	e.finishNativeMetadata()
 	s.restoreNativePassengers(d, e, save)
 	return e
 }
@@ -208,8 +207,7 @@ func (s *Server) restoreNativePassengers(d *dimension, parent *Entity, save map[
 			s.applyEntitySave(e, child)
 			restoreNativeLivingDeathSave(e, child)
 			e.CartYawO = e.Yaw
-			e.dataSync = nil
-			e.MetaDirty = false
+			e.finishNativeMetadata()
 			e.Riding = node.parent.ID
 			node.parent.Passengers = append(node.parent.Passengers, e.ID)
 			pending = append(pending, treeNode{e, child})

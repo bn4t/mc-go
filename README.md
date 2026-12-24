@@ -118,7 +118,9 @@ through a fall. Both servers retained the pig’s identity, motion and
 fall distance. Three steps after AI resumed, the client saw the pig
 land with five health points. A separate packet test checks the landing
 from the same airborne state, including the full vertical velocity
-in the ground update.
+in the ground update. After a native world reload, the first AI
+reset clears the client’s flag without replaying unchanged health and
+silence values.
 
 When a command teleports a living entity into another player’s view, the
 new viewer first receives the last tracked position. Both viewers then

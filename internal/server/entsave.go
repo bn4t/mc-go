@@ -156,7 +156,18 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 	s.restoreNativePassengers(d, entity, save)
 	// Native pairing alone describes a newly loaded entity; the stored motion
 	// keeps its prior needsSync behavior without a duplicate metadata update.
-	entity.dataSync = nil
-	entity.MetaDirty = false
+	entity.finishNativeMetadata()
 	return entity
+}
+
+// A loaded mob has already advertised its saved values at pairing.
+// Its first live edit must compare against those values, including a
+// transition back to a default such as clearing NoAI.
+func (e *Entity) finishNativeMetadata() {
+	e.dataSync = nil
+	e.MetaDirty = false
+	if e.Living {
+		e.metaInited = true
+		e.metaSent = snapLivingMeta(e)
+	}
 }
