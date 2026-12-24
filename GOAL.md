@@ -933,6 +933,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
   recipient visibility, source names and the numeric stored result.
   Tick controls check decimal syntax, float bounds and command stores.
+  `TestSprintPlayerFramesParity` counts player and world frames through five
+  sprints, including the next frozen player frame after each report.
   A second player verifies ordered state and step broadcasts, including
   the remaining step count in a join snapshot.
   `TestTeamComponentCommandParity` checks styled names
@@ -34493,3 +34495,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobBurnTimersParity` reads typed timers and health for nine entities. `TestFrozenMountedAgeParity` compares atomic snapshots to all three players’ frame counts through seat changes, damage and eight world steps. `TestMobFireNativeHandoff` checks the saved UUID through vanilla, Go and vanilla again, derives elapsed frames from age, and checks the first damaging tick after releasing invulnerability. Unit tests cover a world step before a player callback, duplicate riders, detachment and a saved pig one frame before a hit.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The checks cover the sampled living types in dry air. Armor stand damage, fire flag packets, fire-block contact, lava and overlapping hazards need their own checks.
+
+## Slice — sprint player frames and world time (2026-12-24)
+
+- **Measured** With a frozen 26.2 world, requests for 1, 2, 10, 35 and 100 ticks advanced both the player and the world by 2, 3, 11, 36 and 101 ticks. The wire boundaries are the sprint start and the operator report. An earlier Go run of the same sequence counted zero player frames for a short sprint and 3,745 for the 100-tick request. A separate 35-tick probe recorded 1,344 player frames.
+- **Implemented** Run one admitted player pass with each sprint world tick and finish gliding after travel. Keep the wall clock from advancing players while the sprint owns a frame, including the interval from a stop request through the completion report. Discard the occupied time slots. The console count test now opens only the reference server it queries.
+- **Pinned** `TestSprintPlayerFramesParity` checks every owner score, the exact world age and the first subsequent frozen frame on both servers. `TestSprintOwnsPlayerFrames` checks frozen and running clocks, attack strength, terrain grace and an unadmitted player. `TestSprintPausesWallDriver` checks a stopped leg waiting for the report. `TestTickCountParity` and `TestTickingStateParity` cover step counts and state changes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These counts apply to uninterrupted sprints. The comparisons leave in-flight replacement and stop timing open.

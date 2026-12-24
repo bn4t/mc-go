@@ -52,11 +52,6 @@ var tickCountCases = []struct {
 // same frozen state, and requires the same number of simulated ticks.
 func TestTickCountParity(t *testing.T) {
 	const name = "TickCount"
-	tg := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor(name),
-	}, nil)
-	defer tg.cleanup()
-
 	// The real server is driven through its console, which is the
 	// command surface an operator has and the one the counts above were
 	// measured on.
@@ -68,7 +63,13 @@ func TestTickCountParity(t *testing.T) {
 	_, say, _ := vanillaConsole(t, blackboxJar(t), port, map[string]string{"level-name": "world"}, nil, dir)
 	say("tick freeze")
 
-	c, pr, pw := joinPlayBlackbox(t, tg.mcgo, name)
+	// The console above is the oracle for this test. Start only the
+	// target here so a second, unused server cannot affect tick pacing.
+	goPort, ok := freePort()
+	if !ok {
+		t.Skip("loopback binds blocked in this environment")
+	}
+	c, pr, pw := joinPlayBlackbox(t, startMcGo(t, goPort), name)
 	defer c.Close()
 	_ = c.SetDeadline(time.Time{})
 	sink := newChatSink(pr, pw)

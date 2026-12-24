@@ -891,6 +891,10 @@ at single precision. The reply shows one decimal place and
 `/execute store result` records the integer part of the rate. Players
 joining during a step receive the remaining count. Freezing again cancels
 a pending step and sends a zero count before the frozen state.
+A completed `/tick sprint N` advances the world and each admitted player
+by N + 1 frames, including the request tick. For example, a sprint of 35
+increments `play_time` 36 times between the start and completion messages.
+Starting a sprint while frozen returns the world to that state afterward.
 
 On protocol 776, block use and mining measure from the player's eyes to
 the nearest point of the selected block. The distance must be less than

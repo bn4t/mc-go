@@ -121,7 +121,7 @@ type tickClock struct {
 func (c *tickClock) next(target time.Time) (wait time.Duration, run bool, grid time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.frozen {
+	if c.frozen || c.sprintRunning {
 		return 5 * time.Millisecond, false, target
 	}
 	rate := c.rate
@@ -191,6 +191,14 @@ func (c *tickClock) isSprinting() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.sprinting
+}
+
+// A stopped leg still owns its last frame until it publishes the report
+// and restores the previous clock state.
+func (c *tickClock) sprintOwnsFrames() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sprintRunning
 }
 
 // status is a snapshot for /tick query.
@@ -444,7 +452,12 @@ func (s *Server) sprintRunOwned() {
 			break
 		}
 		start := time.Now()
+		// The request tick and every sprint tick have one connection
+		// pass each. Keep travel and expiry on the upcoming world age,
+		// just as on a normally paced frame.
+		gliding := s.playerTickForFrameOwned(1)
 		s.gameTickOwned()
+		s.finishPlayerGlideFrames(gliding)
 		s.recordTick(time.Since(start))
 		ran++
 		s.yieldSimulationOwned()
@@ -894,6 +907,13 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			return
 		default:
 		}
+		// The sprint runner advances players as well as the world. Drop
+		// occupied wall slots so they cannot replay after it yields.
+		if s.clock.sprintOwnsFrames() {
+			target = time.Now()
+			lastPlayerTick = target
+			continue
+		}
 		period := time.Duration(float64(time.Second) / s.clock.tickRate())
 		playerTickDue := time.Since(lastPlayerTick) >= period
 		if playerTickDue {
@@ -939,12 +959,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		}
 		// A sprint owns its ticks. Recheck after acquiring ownership since a
 		// command may have frozen the world or started a sprint while we waited.
-		if run && !s.clock.isFrozen() && !s.clock.isSprinting() {
+		if run && !s.clock.isFrozen() {
 			ranWorldFrame := false
 			var worldStart time.Time
 			s.clock.runMu.Lock()
 			s.simulationAction(func() {
-				if s.clock.isFrozen() || s.clock.isSprinting() {
+				if s.clock.isFrozen() || s.clock.sprintOwnsFrames() {
 					return
 				}
 				ranWorldFrame = true
@@ -977,8 +997,11 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// Frozen players still get a living pass after the connection pass.
 		// The idle branch drops the grid slot and polls block changes
 		// independently of full player frames.
-		if playerTickDue || s.clock.isFrozen() && !s.clock.isSprinting() {
+		if playerTickDue || s.clock.isFrozen() {
 			s.simulationAction(func() {
+				if s.clock.sprintOwnsFrames() {
+					return
+				}
 				var gliding []playerGlideFrame
 				if playerTickDue {
 					gliding = tickPlayers(0)
