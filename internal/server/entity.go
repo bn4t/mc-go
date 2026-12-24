@@ -363,8 +363,8 @@ type Entity struct {
 	ExplosionPower float32
 	// AccelPower is AbstractHurtingProjectile.accelerationPower —
 	// the power a hurting projectile's motion sync rides on (NBT
-	// acceleration_power, constructor + read default 0.1). Zero is
-	// treated as 0.1 for types that carry the field.
+	// acceleration_power, constructor and load default 0.1). A tag
+	// may set this to zero after construction.
 	AccelPower float64
 	// Dangerous is WitherSkull's DATA_DANGEROUS — the black skull
 	// variant the wither shoots. Reads from the "dangerous" NBT key,

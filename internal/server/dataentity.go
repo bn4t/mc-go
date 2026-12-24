@@ -1676,22 +1676,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 				e.MetaDirty = true
 			}
 		}
-		if v, ok := save["acceleration_power"]; ok {
-			switch f := v.(type) {
-			case float64:
-				e.AccelPower = f
-			case float32:
-				e.AccelPower = float64(f)
-			case int8:
-				e.AccelPower = float64(f)
-			case int16:
-				e.AccelPower = float64(f)
-			case int32:
-				e.AccelPower = float64(f)
-			case int64:
-				e.AccelPower = float64(f)
-			}
-		}
+		e.AccelPower = projectilePower(save["acceleration_power"])
 	}
 	if v, ok := nbtFloat(save["AbsorptionAmount"]); ok {
 		e.AbsorptionAmount = float32(v)
@@ -2101,7 +2086,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"Invulnerable": true, "LeftHanded": true, "Motion": true,
 		"NoAI": true, "OnGround": true, "PersistenceRequired": true,
 		"PortalCooldown": true, "Pos": true, "Rotation": true,
-		"UUID": true, "current_impulse_context_reset_grace_time": true,
+		"acceleration_power": true,
+		"UUID":               true, "current_impulse_context_reset_grace_time": true,
 		"fall_distance": true, "id": true, "equipment": true,
 		"attributes": true, "home_radius": true, "home_pos": true,
 		"NoGravity": true, "Silent": true, "Wave": true,
@@ -2257,6 +2243,15 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	e.dataSyncTick = s.dataSyncReadyTick()
 	e.dataSyncAttrs = true
+}
+
+// Numeric tags keep their original precision, including explicit zero.
+// A missing or nonnumeric value restores the normal acceleration.
+func projectilePower(value any) float64 {
+	if n, ok := nbtDouble(value); ok {
+		return n
+	}
+	return .1
 }
 
 // nbtVec3 reads a double list of at least three elements (Pos,

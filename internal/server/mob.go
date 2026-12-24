@@ -2299,15 +2299,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// sync.
 	if name == "small_fireball" {
 		mx, my, mz := 0.0, 0.0, 0.0
-		accel := 0.1
 		if tag != nil {
 			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
 				mx = snbtNum(mv.items[0])
 				my = snbtNum(mv.items[1])
 				mz = snbtNum(mv.items[2])
-			}
-			if av, ok := tag.vals["acceleration_power"]; ok {
-				accel = snbtNum(av)
 			}
 		}
 		e := s.entities.Spawn(&Entity{
@@ -2316,8 +2312,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			X:    x, Y: y, Z: z,
 			MotionX: mx, MotionY: my, MotionZ: mz,
 			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
-			AccelPower: accel,
 		})
+		e.readSummonPower(tag)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -2351,13 +2347,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		// LargeFireball's ExplosionPower NBT default is the ghast
 		// power 1; acceleration_power's is 0.1.
 		power := float32(1)
-		accel := 0.1
 		if tag != nil {
 			if pv, ok := tag.vals["ExplosionPower"]; ok {
 				power = float32(snbtNum(pv))
-			}
-			if av, ok := tag.vals["acceleration_power"]; ok {
-				accel = snbtNum(av)
 			}
 		}
 		e := s.entities.Spawn(&Entity{
@@ -2369,10 +2361,12 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			MotionX: mx, MotionY: my, MotionZ: mz,
 			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 			ExplosionPower: power,
-			AccelPower:     accel,
 			Dangerous:      dangerous,
 			NoGravity:      noGrav,
 		})
+		if hurtingProjectileTypes[name] {
+			e.readSummonPower(tag)
+		}
 		// Projectile.load's Owner — an EntityReference to the
 		// shooter; mc-go resolves it to a live session player.
 		if tag != nil {
@@ -2450,6 +2444,14 @@ func (s *Server) entityIDByUUID(u [16]byte) int32 {
 		return sess.entityID.Load()
 	}
 	return 0
+}
+
+// Read the override after spawning, since a newly allocated entity
+// receives the normal acceleration when no constructor value was set.
+func (e *Entity) readSummonPower(tag *snbtTag) {
+	if tag != nil && tag.vals["acceleration_power"] != nil {
+		e.AccelPower = projectilePower(snbtToValue(tag.vals["acceleration_power"]))
+	}
 }
 
 // summonMob spawns one living entity at pos in dimension d and fans it

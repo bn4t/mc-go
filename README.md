@@ -391,6 +391,12 @@ longer deflect each other. A punched fireball follows the player's aim. The defl
 checks motion and acceleration after the client receives the flight path's
 chunks. Tracking during the initial chunk stream remains unverified.
 
+Fireballs, wither skulls and both kinds of wind charge preserve explicit
+zero and negative acceleration. A float tag keeps its precision when
+read back as a double. Removing `acceleration_power` restores 0.1.
+Editing power alone leaves the client’s velocity unchanged. The next
+velocity update carries the current power in the same packet bundle.
+
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also
 uses player overrides and modifiers, with zero-speed and default-delay controls.

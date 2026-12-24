@@ -565,6 +565,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       fireball after the client receives the full tracking path.
       `TestHurtingInertiaParity` checks the ten-frame cadence, final
       position, velocity and dangerous flag in six skull lanes.
+      `TestProjectilePowerParity` follows six accelerating types and a
+      snowball through five steps and frozen power and velocity edits.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
@@ -34724,3 +34726,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Compared the two loopback captures for this pig, removing only its assigned ID and idle zero-displacement moves. All twelve packet types and remaining bodies matched in order from Add Entity through the last impact velocity. This includes `0f0000ff`, both falling velocity and displacement pairs, the damage event, full ground position and velocity, and the health change. Capture SHA-256 values were `d2bd60eca14407d0b8231b3ba9daa1510fb689c0ad5cd8843db5fd1931973a0c` for vanilla and `301bcb11b027509b97b20cb807a538f12d1c463ccc6fb30d46764f1b37b86118` for Go. `TestMobAirMotionWireParity` and `TestMobFallNativeHandoff` provide the scripted regressions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This is one offline Survival rejoin on a copied flat world. It covers the pig’s movement and metadata stream. Other actors, general world continuity and full client flows still need evidence.
+
+## Slice — Keep projectile acceleration and motion bundles in sync (2026-12-24)
+
+- **Measured** On the official 26.2 server, a fireball with `acceleration_power:0d` slows down and reports zero. A breeze charge with the same tag holds its speed without a motion update. A small fireball accepts a negative value. A dragon fireball loaded from `0.025f` reports the double 0.02500000037252903. Removing the tag from a wind charge restores 0.1. Editing only power sent no update over 23 frozen player frames. Changing velocity sent the motion and power together.
+- **Implemented** Apply the summon override after the constructor supplies its normal value. Decode numeric tags at their declared precision, keep one live double across edits, and prevent extra saved data from shadowing it. Restore the usual value on removal.
+- **Pinned** `TestProjectilePowerParity` checks entity IDs, 32 compact velocity bodies, the two empty delimiters and exact power doubles on 27 bundles, with a bare snowball control. It follows each world step and frozen edit through consecutive play-time scores, typed entity queries and a final command receipt. `TestProjectilePowerSavedTypes` exercises all numeric tag widths on all six types. The inventory now counts 157 checked and 99 partial packet rows.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the projectile power packet and measured delivery conditions. Other motion sources and arbitrary projectile collisions remain partial.

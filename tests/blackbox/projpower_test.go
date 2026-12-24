@@ -1,139 +1,188 @@
-package blackbox
+//go:build blackbox
 
-// TestProjectilePowerParity covers ServerEntity.sendChanges' bundled
-// motion emit for AbstractHurtingProjectile, measured from 26.2
-// bytecode: when a hurting projectile's delta drifts far enough to
-// re-emit set_entity_motion (0x65), vanilla wraps it in a
-// ClientboundBundlePacket together with projectile_power (0x87):
-// bundle_delimiter (0x00), motion, power, delimiter — every other
-// entity type still ships the bare motion packet.
-// accelerationPower constructs and reads back at 0.1 (NBT
-// acceleration_power overrides it), applyInertia adds
-// normalize(delta)*accelerationPower each tick — wind charges at
-// inertia 1.0, the rest 0.95.
-//
-// Emit counts are inherently jittery across servers: the
-// updateInterval (%10) gate boundaries don't align between two
-// independent tick loops, and live entities can deflect or explode
-// mid-window. The stable pin is the wire SHAPE (each power emit is
-// bundled with a motion emit for the same id) plus the sorted set of
-// power values each window produces.
+package blackbox
 
 import (
 	"fmt"
-	"sort"
-	"strings"
+	"math"
 	"testing"
-	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
-// hurtingWindow inspects one probe window. Only hurting projectiles
-// emit 0x87, wrapped with their motion emit in one bundle — so each
-// 0x87 must sit as {delim, 0x65(id), 0x87(id), delim}; bare 0x65
-// emits belong to other entity types and are ignored. Returns the
-// distinct power values seen this window (sorted, deduped — emit
-// counts and entity-emit order are jittery across servers).
-func hurtingWindow(lines []string) ([]string, string) {
-	powers := map[string]bool{}
-	for i, l := range lines {
-		if !strings.HasPrefix(l, "0x87:") {
-			continue
-		}
-		// Shape: previous a 0x65 for the same id, a delimiter
-		// before that, a delimiter after.
-		if i < 2 || !strings.HasPrefix(lines[i-1], "0x65:") ||
-			!strings.HasPrefix(lines[i-2], "0x0:") ||
-			i+1 >= len(lines) || !strings.HasPrefix(lines[i+1], "0x0:") {
-			return nil, fmt.Sprintf("power emit not bundled as {delim,motion,power,delim} around line %d", i)
-		}
-		r := protocol.NewPacketReader([]byte(l[5:]))
-		id, _ := r.VarInt()
-		p, _ := r.Double()
-		rm := protocol.NewPacketReader([]byte(lines[i-1][5:]))
-		mid, _ := rm.VarInt()
-		if mid != id {
-			return nil, fmt.Sprintf("power packet eid=%d does not match motion eid=%d", id, mid)
-		}
-		powers[fmt.Sprintf("%.4f", p)] = true
-	}
-	var seq []string
-	for p := range powers {
-		seq = append(seq, p)
-	}
-	sort.Strings(seq)
-	return seq, ""
-}
-
+// All six accelerating projectile types plus a bare-motion control.
+// Motion payloads below are the observed 26.2 bytes excluding entity ID.
+// The zero-power breeze charge never changes velocity in these five
+// steps. The zero-power fireball still slows down and reports zero.
 func TestProjectilePowerParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("Prj"),
-	}, nil)
-	defer targets.cleanup()
-
-	// Tiny initial power: applyInertia adds accelerationPower to the
-	// delta each tick, so a hurting projectile accelerates out of the
-	// 64-block tracking range within a couple seconds unless the
-	// initial power is minuscule — the exit boundary itself is
-	// jittery. Keep the wind charge at 0.005 until the merge flips it
-	// to 0.02; the skull's 0.1 stays in range long enough for a couple
-	// of emits. The comparison is the UNION of power values seen
-	// across the whole probe — which window an emit lands in is
-	// jittery, the values are not.
-	steps := []string{
-		"summon minecraft:wind_charge 3 -40 0 {Motion:[0.02,0.0,0.0],acceleration_power:0.005}",
-		"", // let it emit at its initial power
-		// The merged value must hit the wire while the charge is
-		// still alive — hurting projectiles only live a few seconds
-		// before they collide or leave the 64-block tracking range,
-		// so the merge goes early in the probe.
-		"data merge entity @e[type=minecraft:wind_charge,limit=1] {acceleration_power:0.02}",
-		"", // merged power now rides the bundle payload
-		"data merge entity @e[type=minecraft:wind_charge,limit=1] {Motion:[0.05,0.0,0.0]}",
-		"", // needsSync re-emit, power unchanged
-		"summon minecraft:wither_skull 3 -40 5 {Motion:[0.0,0.0,0.02]}",
-		"", // skull emits at default power 0.1
-	}
-
-	run := func(addr string) []string {
-		conn, pr, pw := joinPlayBlackbox(t, addr, "Prj")
-		sink := newChatSinkTP(pr, pw)
-		defer conn.Close()
-		sendCommand(t, pw, "tp @s 0 -58 0 0 0")
-		time.Sleep(400 * time.Millisecond)
-		sink.take()
-		set := map[string]bool{}
-		var got []string
-		for _, c := range steps {
-			if c != "" {
-				sendCommand(t, pw, c)
+	runMobAirProbe(t, "PowerProbe", func(p *mobAirProbe) {
+		t := p.t
+		const wind = 4
+		const breeze = 5
+		const bare = 6
+		lanes := []struct {
+			kind, tag                 string
+			y, power, finalVX, finalX float64
+			motion                    [5]string
+		}{
+			{"fireball", "0d", -54, 0, .1547561777903291, -5.640367593755558, [5]string{"41617ffefffe", "615c7ffefffe", "c1577ffefffe", "61537ffefffe", "314f7ffefffe"}},
+			{"small_fireball", "-0.0125d", -50, -.0125, .10102915240005145, -5.8070540695074895, [5]string{"295b7ffefffe", "89507ffefffe", "69467ffefffe", "d13c7ffefffe", "b1337ffefffe"}},
+			{"dragon_fireball", "0.025f", -46, float64(float32(.025)), .2622102301720745, -5.30699463728405, [5]string{"696d7ffefffe", "19747ffefffe", "717a7ffefffe", "79807ffefffe", "39867ffefffe"}},
+			{"wither_skull", "", -42, .1, .5845723809125504, -4.306875787740103, [5]string{"e1917ffefffe", "39bb7ffefffe", "81e27ffefffe", "d1077ffeffff", "412b7ffeffff"}},
+			{"wind_charge", "0.005d", -38, .005, .27, -5.5600000000000005, [5]string{"f1687ffefffe", "29737ffefffe", "d1237ffefffe", "01577ffefffe", "318a7ffefffe"}},
+			{"breeze_wind_charge", "0d", -34, 0, .2, -5.499999999999999, [5]string{}},
+			{"snowball", "0.02d", -20, 0, 0, 0, [5]string{"59657ffef862", "51647ffef0de", "51637ffee96a", "51627ffee20a", "59617ffedaba"}},
+		}
+		byID := map[int32]int{}
+		for i, lane := range lanes {
+			extra := "Motion:[0.2d,0d,0d]"
+			if lane.tag != "" {
+				extra += ",acceleration_power:" + lane.tag
 			}
-			time.Sleep(1400 * time.Millisecond)
-			seq, viol := hurtingWindow(sink.take())
-			if viol != "" {
-				t.Fatalf("bundle shape violation: %s", viol)
+			p.spawn(lane.kind, lane.kind, -6.5, lane.y, extra)
+			id := p.ids[lane.kind]
+			if _, used := byID[id]; used {
+				t.Fatalf("repeated entity ID %d", id)
 			}
-			for _, p := range seq {
-				if !set[p] {
-					set[p] = true
-					got = append(got, p)
+			byID[id] = i
+		}
+		movingBorderReply(t, p.command("scoreboard objectives add PowerAge minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+		movingBorderReply(t, p.command("scoreboard objectives setdisplay sidebar PowerAge"), "commands.scoreboard.objectives.display.set")
+		ids := server.LatestVersion().IDs
+		var frame, expectPower int32
+		var previousDelimiter, expectClose bool
+		got := map[int]string{}
+		capture := func(q conformance.Packet) {
+			if expectClose && q.ID != ids.PlayBundleDelimiter {
+				t.Fatalf("power followed by %#x", q.ID)
+			}
+			if expectPower != 0 && q.ID != ids.PlayProjectilePower {
+				t.Fatalf("motion of %d followed by %#x", expectPower, q.ID)
+			}
+			wasDelimiter := previousDelimiter
+			previousDelimiter = q.ID == ids.PlayBundleDelimiter
+			r := protocol.NewPacketReader(q.Data)
+			switch q.ID {
+			case server.IDPlayUpdateScore:
+				who, a := r.String()
+				obj, b := r.String()
+				n, c := r.VarInt()
+				if a != nil || b != nil || c != nil {
+					t.Fatalf("invalid score %x", q.Data)
+				}
+				if who == p.client.Username() && obj == "PowerAge" {
+					if frame != 0 && n != frame+1 {
+						t.Fatalf("skipped player score %d to %d", frame, n)
+					}
+					frame = n
+				}
+			case ids.PlayBundleDelimiter:
+				if len(q.Data) > 0 {
+					t.Fatalf("bundle delimiter %x", q.Data)
+				}
+				expectClose = false
+			case ids.PlaySetEntityMotion:
+				id, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
+				}
+				i, tracked := byID[id]
+				if !tracked {
+					return
+				}
+				if _, repeated := got[i]; repeated {
+					t.Fatalf("duplicate motion of %s", lanes[i].kind)
+				}
+				got[i] = fmt.Sprintf("%x", q.Data[len(q.Data)-r.Remaining():])
+				if i != bare {
+					if !wasDelimiter {
+						t.Fatalf("unbundled motion of %s", lanes[i].kind)
+					}
+					expectPower = id
+				}
+			case ids.PlayProjectilePower:
+				id, a := r.VarInt()
+				power, b := r.Double()
+				i, tracked := byID[id]
+				if a != nil || b != nil || !tracked || i == bare || id != expectPower || r.Remaining() != 0 || math.Float64bits(power) != math.Float64bits(lanes[i].power) {
+					t.Fatalf("power %x for %d, pending %d, want %v", q.Data, id, expectPower, lanes[i].power)
+				}
+				expectPower = 0
+				expectClose = true
+			}
+		}
+		check := func(label string, step int, resetLane int) {
+			t.Helper()
+			// Hold world age fixed through more than a full tracker cycle.
+			if frame == 0 {
+				waitNoteUsePacket(t, p.ctx, p.client, "power score", func(q conformance.Packet) bool { capture(q); return frame > 0 })
+			}
+			end := frame + 23
+			waitNoteUsePacket(t, p.ctx, p.client, "power refresh", func(q conformance.Packet) bool { capture(q); return frame >= end })
+			for i, lane := range lanes {
+				tag := p.query(p.ids[lane.kind], capture)
+				power := tag["acceleration_power"]
+				if i == bare && power != nil || i != bare && power != lane.power {
+					t.Errorf("%s %s power %#v want %g", label, lane.kind, power, lane.power)
+				}
+				if i != bare && step == 5 {
+					vx := entityVectorBB(t, tag, "Motion")[0]
+					x := entityVectorBB(t, tag, "Pos")[0]
+					if math.Abs(vx-lane.finalVX) > 1e-14 || math.Abs(x-lane.finalX) > 1e-14 {
+						t.Errorf("%s final x/vx %.17g %.17g want %.17g %.17g", lane.kind, x, vx, lane.finalX, lane.finalVX)
+					}
 				}
 			}
+			noteUseFence(t, p.ctx, p.client, "complete-"+label, capture)
+			if expectPower != 0 || expectClose {
+				t.Fatalf("unfinished power bundle at %s", label)
+			}
+			for i, lane := range lanes {
+				want := ""
+				if step > 0 {
+					want = lane.motion[step-1]
+				} else if i == resetLane {
+					want = "91197ffefffe"
+				}
+				if body, exists := got[i]; body != want || exists != (want != "") {
+					t.Errorf("%s %s got motion %q want %q", label, lane.kind, body, want)
+				}
+			}
+			clear(got)
 		}
-		sort.Strings(got)
-		return got
-	}
-
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
-	if len(want) == 0 {
-		t.Fatalf("vanilla emitted no hurting-projectile motion bundle")
-	}
-	if len(got) == 0 {
-		t.Fatalf("mc-go emitted no hurting-projectile motion bundle")
-	}
-	if fmt.Sprint(want) != fmt.Sprint(got) {
-		t.Fatalf("power union: vanilla %v vs mc-go %v", want, got)
-	}
+		check("initial", 0, -1)
+		for step := 1; step <= 5; step++ {
+			if step >= 2 && step <= 4 {
+				cmd := "data merge entity @e[type=wind_charge,limit=1] "
+				resetLane := -1
+				switch step {
+				case 2:
+					lanes[wind].power = .02
+					cmd += "{acceleration_power:0.02d}"
+				case 3:
+					resetLane = wind
+					cmd += "{Motion:[0.05d,0d,0d]}"
+				case 4:
+					lanes[wind].power = .1
+					cmd = "data remove entity @e[type=wind_charge,limit=1] acceleration_power"
+				}
+				label := fmt.Sprintf("change-%d", step)
+				notePowerCommand(t, p.ctx, p.client, cmd, "commands.data.entity.modified", label, capture)
+				check(label, 0, resetLane)
+			}
+			p.stepWatching(1, capture)
+			check(fmt.Sprintf("flight-%d", step), step, -1)
+		}
+		// A different numeric tag type must not shadow the live Double
+		// in subsequent queries. A power-only change is still silent.
+		lanes[wind].power = float64(float32(.025))
+		notePowerCommand(t, p.ctx, p.client, "data merge entity @e[type=wind_charge,limit=1] {acceleration_power:0.025f}", "commands.data.entity.modified", "float", capture)
+		check("float", 0, -1)
+		// The previously steady breeze charge also emits a bundle on
+		// a changed velocity, with its own explicit zero power.
+		notePowerCommand(t, p.ctx, p.client, "data merge entity @e[type=breeze_wind_charge,limit=1] {Motion:[0.05d,0d,0d]}", "commands.data.entity.modified", "breeze", capture)
+		check("breeze", 0, breeze)
+	})
 }
