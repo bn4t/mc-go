@@ -13,247 +13,200 @@ package blackbox
 // per-server RNG so only the invariants can be byte-compared.
 import (
 	"fmt"
-	"strings"
-	"sync"
 	"testing"
-	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
 
+// The player and command source share a connection. Observe the complete
+// interval from a confirmed summon through removal of that exact victim,
+// including the packets sent during command replies and tick steps.
+type lootWitness struct {
+	t       *testing.T
+	victim  int32
+	removed bool
+	pending map[int32]bool
+	items   map[string]int32
+	orbs    int
+}
+
+func (w *lootWitness) observe(p conformance.Packet) {
+	w.t.Helper()
+	r := protocol.NewPacketReader(p.Data)
+	switch p.ID {
+	case server.IDPlaySpawnEntity:
+		spawn, ok := dfDecodeSpawn(p.Data)
+		if !ok {
+			w.t.Fatalf("invalid loot spawn %x", p.Data)
+		}
+		item, _ := server.EntityTypeID("item")
+		orb, _ := server.EntityTypeID("experience_orb")
+		switch spawn.typ {
+		case item:
+			w.pending[spawn.eid] = true
+		case orb:
+			w.orbs++
+		}
+	case server.IDPlayEntityMetadata:
+		id, err := r.VarInt()
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		if !w.pending[id] {
+			return
+		}
+		for {
+			idx, err := r.Byte()
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			if idx == 0xff {
+				return
+			}
+			ty, err := r.VarInt()
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			if idx == 8 && ty == 7 {
+				st, err := readSlotBB(r)
+				name, ok := world.ItemName(st.ID)
+				if err != nil || !ok || st.Count <= 0 {
+					w.t.Fatalf("invalid drop stack %x: %v", p.Data, err)
+				}
+				w.items[name] += st.Count
+				delete(w.pending, id)
+				return
+			}
+			if ty < 0 || ty > 255 || !skipMetaVal(r, byte(ty)) {
+				w.t.Fatalf("unsupported item metadata %d in %x", ty, p.Data)
+			}
+		}
+	case server.IDPlayRemoveEntity:
+		n, err := r.VarInt()
+		if err != nil || n < 0 {
+			w.t.Fatalf("invalid entity removals %x", p.Data)
+		}
+		for range n {
+			id, err := r.VarInt()
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			if id == w.victim {
+				w.removed = true
+			}
+		}
+	}
+}
+
 func TestLootParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("A", "C")}, nil)
-	defer targets.cleanup()
-
-	itemType, _ := server.EntityTypeID("item")
-	orbType, _ := server.EntityTypeID("experience_orb")
-
-	run := func(addr string) []string {
-		ca, pra, pwa := joinPlayBlackbox(t, addr, "A")
-		defer ca.Close()
-		cc, prc, pwc := joinPlayBlackbox(t, addr, "C")
-		defer cc.Close()
-		_ = ca.SetDeadline(time.Now().Add(300 * time.Second))
-		_ = cc.SetDeadline(time.Now().Add(300 * time.Second))
-		var writes sync.Mutex
-		controller := newChatSinkWriteGuard(prc, pwc, true, &writes)
-		command := func(cmd string) {
+	runMobAirProbe(t, "LootWitness", func(p *mobAirProbe) {
+		t, c := p.t, p.client
+		movingBorderReply(t, p.command("gamemode survival"), "commands.gamemode.success.self")
+		movingBorderReply(t, p.command("scoreboard objectives add CargoAttackTicks minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+		equip := func(item string) {
 			t.Helper()
-			writes.Lock()
-			defer writes.Unlock()
-			sendCommand(t, pwc, cmd)
+			movingBorderReply(t, p.command("item replace entity @s weapon.mainhand with minecraft:"+item), "commands.item.entity.set.success.single")
+			waitNamedLootAttackCharge(t, c)
 		}
-		var posA [3]float64
-		obsA := wearObs{}
-		drainWear(t, ca, pra, pwa, &posA, 1200*time.Millisecond, &obsA, nil)
-		command("tp A 4.5 -60 2.5 -90 0")
-		drainWear(t, ca, pra, pwa, &posA, 800*time.Millisecond, &obsA, nil)
-
-		attack := func(eid int32) {
-			var atk protocol.Buffer
-			atk.VarInt(eid)
-			if err := pwa.WritePacket(server.IDPlayAttackSB, atk.Bytes()); err != nil {
-				t.Fatal(err)
+		serial := 0
+		kill := func(kind, extra string, hits int) *lootWitness {
+			t.Helper()
+			serial++
+			tag := fmt.Sprintf("victim%d", serial)
+			w := &lootWitness{t: t, pending: map[int32]bool{}, items: map[string]int32{}}
+			ty, _ := server.EntityTypeID(kind)
+			notePowerCommand(t, p.ctx, c, fmt.Sprintf(`summon minecraft:%s 8.5 -60 2.5 {Tags:["%s"],NoAI:1b,PersistenceRequired:1b%s}`, kind, tag, extra), "commands.summon.success", "spawn-"+tag, func(frame conformance.Packet) {
+				if frame.ID != server.IDPlaySpawnEntity {
+					return
+				}
+				s, ok := dfDecodeSpawn(frame.Data)
+				if !ok {
+					t.Fatalf("invalid summon %x", frame.Data)
+				}
+				if s.typ == ty && s.x == 8.5 && s.y == -60 && s.z == 2.5 {
+					if w.victim != 0 || s.eid <= 0 {
+						t.Fatalf("unexpected %s spawn %d after %d", tag, s.eid, w.victim)
+					}
+					w.victim = s.eid
+				}
+			})
+			if w.victim == 0 {
+				t.Fatalf("missing %s spawn for %s", kind, tag)
 			}
+			if hits == 0 {
+				notePowerCommand(t, p.ctx, c, "kill @e[tag="+tag+",limit=1]", "commands.kill.success.single", "kill-"+tag, w.observe)
+			} else {
+				var attack protocol.Buffer
+				attack.VarInt(w.victim)
+				for hit := range hits {
+					sendChatWirePacket(t, c, server.IDPlayAttackSB, attack.Bytes())
+					if hit+1 < hits {
+						p.stepWatching(16, w.observe)
+						state := p.query(w.victim, w.observe)
+						if health, ok := state["Health"].(float32); !ok || health <= 0 || health >= 10 {
+							t.Fatalf("%s first strike health %v", tag, state["Health"])
+						}
+					}
+				}
+			}
+			p.stepWatching(22, w.observe)
+			if !w.removed || len(w.pending) != 0 {
+				t.Fatalf("%s %s id %d removed=%t missing item metadata=%v drops=%v orbs=%d", tag, kind, w.victim, w.removed, w.pending, w.items, w.orbs)
+			}
+			t.Logf("%s %s hits=%d drops=%v orbs=%d", tag, kind, hits, w.items, w.orbs)
+			if len(w.items) > 0 {
+				p.command("kill @e[type=item]")
+			}
+			if w.orbs > 0 {
+				p.command("kill @e[type=experience_orb]")
+			}
+			return w
 		}
-		summon := func(mob string, nbt string) int32 {
+		assert := func(ok bool, w *lootWitness) {
 			t.Helper()
-			controller.take()
-			command(fmt.Sprintf("summon minecraft:%s 6.5 -60 4.5 %s", mob, nbt))
-			ty, ok := server.EntityTypeID(mob)
 			if !ok {
-				t.Fatalf("unknown entity %s", mob)
-			}
-			// A loaded vanilla server can spend more than 900 ms admitting
-			// the first summon. Require the command receipt on C and the
-			// actual matching spawn on A, in either order.
-			var seen wearObs
-			var confirmed bool
-			var match int32
-			deadline := time.Now().Add(15 * time.Second)
-			for window := 900 * time.Millisecond; time.Now().Before(deadline); window = 150 * time.Millisecond {
-				drainWear(t, ca, pra, pwa, &posA, window, &seen, nil)
-				for id, point := range seen.spawnedPos {
-					if point == [4]float64{float64(ty), 6.5, -60, 4.5} {
-						if match != 0 && match != id {
-							t.Fatalf("two %s spawns at the summon position: %d and %d", mob, match, id)
-						}
-						match = id
-					}
-				}
-				for _, line := range controller.take() {
-					if key, _, ok := componentArgs(line); ok && key == "commands.summon.success" {
-						confirmed = true
-					}
-				}
-				if confirmed && match != 0 {
-					return match
-				}
-			}
-			t.Fatalf("%s: %s summon receipt=%v, matching id=%d, seen=%v, observer=%v, controller %s", addr, mob, confirmed, match, seen.spawnedPos, posA, controller.health())
-			return 0
-		}
-		// collectDrops reads A's conn for d and folds item-entity
-		// spawns into item-name totals plus an orb spawn count.
-		collectDrops := func(d time.Duration) (items map[string]int32, orbs int) {
-			items = map[string]int32{}
-			pending := map[int32]bool{}
-			deadline := time.Now().Add(d)
-			for time.Now().Before(deadline) {
-				_ = ca.SetReadDeadline(time.Now().Add(120 * time.Millisecond))
-				p, err := pra.ReadPacket()
-				if err != nil {
-					continue
-				}
-				switch p.ID {
-				case server.IDPlayKeepAliveCB:
-					_ = pwa.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-				case server.IDPlaySpawnEntity:
-					r := protocol.NewPacketReader(p.Data)
-					eid, err := r.VarInt()
-					if err != nil {
-						continue
-					}
-					if _, err := r.UUID(); err != nil {
-						continue
-					}
-					ty, _ := r.VarInt()
-					if ty == itemType {
-						pending[eid] = true
-					}
-					if ty == orbType {
-						orbs++
-					}
-				case server.IDPlayEntityMetadata:
-					r := protocol.NewPacketReader(p.Data)
-					eid, err := r.VarInt()
-					if err != nil || !pending[eid] {
-						continue
-					}
-					for {
-						idx, err := r.Byte()
-						if err != nil || idx == 0xFF {
-							break
-						}
-						sty, err := r.Byte()
-						if err != nil {
-							break
-						}
-						if sty == 7 {
-							// slot value — index 8 is the item stack.
-							st, err := readSlotBB(r)
-							if err != nil {
-								break
-							}
-							if idx == 8 && st.ID != 0 {
-								if nm, ok := world.ItemName(st.ID); ok {
-									items[nm] += st.Count
-								}
-							}
-							continue
-						}
-						if !skipMetaVal(r, sty) {
-							break
-						}
-					}
-				}
-			}
-			return items, orbs
-		}
-		killWith := func(eid int32, hits int) {
-			for i := 0; i < hits; i++ {
-				attack(eid)
-				time.Sleep(800 * time.Millisecond)
+				t.Fatalf("victim%d drops=%v orbs=%d", serial, w.items, w.orbs)
 			}
 		}
-		equipA := func(item string) {
-			command("item replace entity A weapon.mainhand with " + item)
-			drainWear(t, ca, pra, pwa, &posA, 400*time.Millisecond, &obsA, nil)
+		w := kill("pig", "", 0)
+		assert(w.items["porkchop"] >= 1 && w.items["porkchop"] <= 3 && w.orbs == 0, w)
+		equip("diamond_sword")
+		// Keep a second hit in range even after the first hit's knockback.
+		const fixed = `,attributes:[{id:"minecraft:knockback_resistance",base:1.0d}]`
+		w = kill("pig", fixed, 2)
+		assert(w.items["porkchop"] >= 1 && w.items["porkchop"] <= 3 && w.orbs >= 1, w)
+		w = kill("pig", fixed+",Age:-24000", 2)
+		assert(len(w.items) == 0 && w.orbs == 0, w)
+		// Lethal in one hit so burning on a previous tick cannot cook the meat.
+		equip("diamond_sword[enchantments={fire_aspect:2}]")
+		w = kill("pig", ",Health:1f", 1)
+		assert(w.items["cooked_porkchop"] >= 1 && w.items["porkchop"] == 0 && w.orbs >= 1, w)
+		for range 6 {
+			w = kill("zombie", "", 0)
+			assert(w.items["iron_ingot"] == 0 && w.items["carrot"] == 0 && w.items["potato"] == 0 && w.orbs == 0, w)
 		}
-
-		var out []string
-		// /kill pig: drops roll anyway (no player gate), no XP.
-		summon("pig", "{NoAI:1b}")
-		command("kill @e[type=minecraft:pig,limit=1]")
-		di, orbs := collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("kill-pig porkchop=%v,orbs=%v",
-			di["porkchop"] >= 1, orbs == 0))
-		// Player-kill pig: porkchop 1-3 + XP.
-		p2 := summon("pig", "{NoAI:1b}")
-		equipA("minecraft:diamond_sword")
-		killWith(p2, 2)
-		di, orbs = collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("melee-pig porkchop=%v,orbs=%v",
-			di["porkchop"] >= 1, orbs >= 1))
-		// Baby pig player-kill: nothing at all.
-		pb := summon("pig", "{NoAI:1b,Age:-24000}")
-		killWith(pb, 2)
-		di, orbs = collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("baby-pig items=%v,orbs=%v",
-			len(di) == 0, orbs == 0))
-		// fire_aspect kill: cooked even though the pig never burned.
-		pf := summon("pig", "{NoAI:1b}")
-		equipA("minecraft:diamond_sword[enchantments={fire_aspect:2}]")
-		killWith(pf, 2)
-		di, _ = collectDrops(1800 * time.Millisecond)
-		out = append(out, fmt.Sprintf("fire-pig cooked=%v,raw=%v",
-			di["cooked_porkchop"] >= 1, di["porkchop"] == 0))
-		// /kill zombie x6: flesh may roll, rares and XP never.
-		for i := 0; i < 6; i++ {
-			summon("zombie", "{NoAI:1b}")
-			command("kill @e[type=minecraft:zombie,limit=1]")
+		for range 4 {
+			w = kill("spider", "", 0)
+			assert(w.items["spider_eye"] == 0 && w.orbs == 0, w)
 		}
-		di, orbs = collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("kill-zombie rares=%v,orbs=%v",
-			di["iron_ingot"] == 0 && di["carrot"] == 0 && di["potato"] == 0,
-			orbs == 0))
-		// /kill spider x4: spider_eye is killed_by_player-gated.
-		for i := 0; i < 4; i++ {
-			summon("spider", "{NoAI:1b}")
-			command("kill @e[type=minecraft:spider,limit=1]")
+		equip("diamond_sword[enchantments={looting:3}]")
+		var most int32
+		for range 10 {
+			w = kill("pig", ",Health:1f", 1)
+			assert(w.items["porkchop"] >= 1 && w.items["porkchop"] <= 6 && w.orbs >= 1, w)
+			most = max(most, w.items["porkchop"])
 		}
-		di, orbs = collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("kill-spider eyes=%v,orbs=%v",
-			di["spider_eye"] == 0, orbs == 0))
-		// looting3 on ten pigs: count = [1,3] + 0-or-3, so at least one
-		// stack must reach ≥4 (per-kill miss chance 0.5 → ~0.001).
-		equipA("minecraft:diamond_sword[enchantments={looting:3}]")
-		var maxSeen int32
-		for i := 0; i < 10; i++ {
-			pl := summon("pig", "{NoAI:1b}")
-			killWith(pl, 2)
-			di, _ = collectDrops(1300 * time.Millisecond)
-			if di["porkchop"] > maxSeen {
-				maxSeen = di["porkchop"]
-			}
+		if most < 4 {
+			t.Fatalf("looting III produced at most %d porkchops", most)
 		}
-		out = append(out, fmt.Sprintf("looting3 max=%v", maxSeen >= 4))
-		// mob_drops off: nothing drops at all.
-		command("gamerule minecraft:mob_drops false")
-		summon("pig", "{NoAI:1b}")
-		command("kill @e[type=minecraft:pig,limit=1]")
-		di, orbs = collectDrops(1500 * time.Millisecond)
-		out = append(out, fmt.Sprintf("no-mob-drops items=%v,orbs=%v",
-			len(di) == 0, orbs == 0))
-		command("gamerule minecraft:mob_drops true")
-		return out
-	}
-
-	vanilla := run(targets.vanilla)
-	mcgo := run(targets.mcgo)
-	for i := range vanilla {
-		name := strings.Fields(vanilla[i])[0]
-		t.Logf("%-14s vanilla=%s mcgo=%s", name, vanilla[i], mcgo[i])
-		if strings.Contains(vanilla[i], "=false") {
-			t.Errorf("leg %d (%s): vanilla did not meet the loot predicate: %s", i, name, vanilla[i])
-		}
-		if vanilla[i] != mcgo[i] {
-			t.Errorf("leg %d (%s): vanilla %s, mc-go %s", i, name, vanilla[i], mcgo[i])
-		}
-	}
+		movingBorderReply(t, p.command("gamerule minecraft:mob_drops false"), "commands.gamerule.set")
+		w = kill("pig", "", 0)
+		assert(len(w.items) == 0 && w.orbs == 0, w)
+		movingBorderReply(t, p.command("gamerule minecraft:mob_drops true"), "commands.gamerule.set")
+	})
 }
 
 // skipMetaVal advances past one entity-data value for the serializer

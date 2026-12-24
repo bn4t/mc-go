@@ -35225,3 +35225,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLocateStructureParity` completed all 40 commands against each endpoint, including ten map tags, absent structures and distant biome searches. All corresponding response component trees matched.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only test setup and failure reporting changed. The measurements do not establish a server performance bound.
+
+## Slice — Observe mob loot through each confirmed death (2026-12-24)
+
+- **Measured** Waiting for a successful summon still occasionally returned no pork of either kind on vanilla. Capturing the full command, attack, tick and removal interval produced item metadata and XP for the fire-aspect kill and plain adult kill on both endpoints.
+- **Implemented** Use one frozen play connection per endpoint and track the exact victim through removal. Require a nonlethal first strike on two-hit pigs, make the fire-aspect hit lethal before a prior burn can cook the drops, and fail on missing item metadata.
+- **Pinned** `TestLootParity` now checks all 25 victims on each endpoint, including adult and baby pigs, XP, cooked meat, command-killed zombies and spiders, looting III and disabled mob drops. Each endpoint must satisfy every predicate.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ten looting rolls still check an observed range and a bonus. This test does not assert identical random sequences.
