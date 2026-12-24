@@ -99,6 +99,10 @@ exports. Nonplayer scale changes
 refresh physical bounds on living frames, with measured collision adjustment and
 movement packets. Selected scaled living mounts have independent saved/live seat
 checks; broader attachment and collision contexts remain partial. Each claim is scoped to the cases recorded in GOAL.md.
+An axolotl starts with 6,000 ticks of air and a dolphin with 4,800.
+An explicit `Air` value on `/summon` takes effect before the first
+tick. A dolphin with `NoAI` returns to full air on that tick.
+
 For horses, llamas, trader llamas, parrots, rabbits, axolotls, salmon,
 tropical fish and pandas, a bare `/summon` rolls the animal’s traits.
 An explicit compound such as `{}` loads saved defaults instead. A

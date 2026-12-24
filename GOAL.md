@@ -511,6 +511,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMobFallNativeHandoff` checks the first AI reset on both
       receiving servers before resuming the fall. A stock-client replay
       also matches twelve packets through impact after the frozen edit.
+      `TestMobSpawnAirWireParity` checks 30 summons for both initial
+      metadata packets, saved air and the first refill or reset.
       `TestMobLandingFrameParity`, `TestMobAirEffectsParity` and
       `TestMobHorizontalMotionParity` cover dry travel and collision.
       `TestMobDescentOrderParity` checks blazes, stands and camels.
@@ -34909,3 +34911,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestAnimalDismountWireParity` compares vehicle unlink order, three doubles and relative flags in 57 scenes. `TestAnimalDismountColumns` covers the same searches in the simulation. `TestDismountShapeParity` and `TestDirectionalDismountWireParity` exercise the shared landing and fallback rules.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons use a player on stationary, command-mounted entities. They do not establish all moving, scaled or non-player cases.
+
+## Slice — air reserves on summon and initial metadata (2026-12-24)
+
+- **Measured** Vanilla omitted index 1 at 6,000 for axolotls, 4,800 for dolphins and 300 for cows and both nautiluses. Setting an explicit value away from that baseline sent it in both initial metadata packets. Frozen queries returned the supplied short before a tick ran. A NoAI dolphin with 7,000 air returned to 4,800 on its first tick.
+- **Implemented** Summons read the Air field. Both initial metadata paths compare against the species maximum. The NoAI dolphin tick restores full air even from above the maximum. Variant checks now use loaded columns and command receipts, match spawn identities and keep the air entry in the comparison.
+- **Pinned** `TestMobSpawnAirWireParity` compares 30 cases per endpoint including a negative reserve, both initial packets, two typed tag replies per case and the first dirty update where applicable. `TestMobAirMetadataBaseline` checks a tracker returning to full. `TestAnimalVariantParity`, `TestVariantParity` and `TestHolderVariantParity` compare metadata with the new defaults.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The spawn comparison uses stationary NoAI mobs in air. It does not cover every AI or fluid transition.

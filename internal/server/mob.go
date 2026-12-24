@@ -1168,6 +1168,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.CustomNameComp = true
 				}
 			}
+			if v := tag.vals["Air"]; v != nil {
+				if air, ok := nbtInt32(snbtToValue(v)); ok {
+					e.AirSupply = int16(air)
+				}
+			}
 			if v := tag.vals["fall_distance"]; v != nil {
 				e.FallDist, _ = nbtDouble(snbtToValue(v))
 			}
@@ -2948,7 +2953,7 @@ func holderSoundVariantIDOf(e *Entity) int32 {
 
 // ensureMetaInit seeds the dirty baseline at the defined defaults the
 // way SynchedEntityData.define does: entries start clean at the define
-// value — air supply 300, health 1.0, a snow golem's pumpkin on, and
+// value — species air supply, health 1.0, a snow golem's pumpkin on, and
 // the type's villagerdata default (zombie villager's is the random
 // defined profession; a villager's is none) — so the first packDirty
 // re-emits exactly the summon-time non-default set like vanilla's
@@ -2958,17 +2963,18 @@ func (e *Entity) ensureMetaInit() {
 		return
 	}
 	e.metaInited = true
-	e.metaSent = livingMeta{air: 300, health: 1.0, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
+	n, _ := EntityTypeName(e.Type)
+	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: 1.0, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
 	e.metaSent.salmonSize = 1
 	e.metaSent.villProf = e.VillagerProfDefault
-	if n, _ := EntityTypeName(e.Type); n == "villager" {
+	if n == "villager" {
 		e.metaSent.villProf = 0
 	}
 	// The wolf/bee baselines are the DEFINE defaults, not the resolved
 	// values: vanilla's dirty flags survive the attach pack, so the
 	// first post-pair sendChanges replays every non-default entry a
 	// second time — matching what the other fields' fixed seeds do.
-	if n, _ := EntityTypeName(e.Type); n != "" {
+	if n != "" {
 		e.metaSent.collar = 14 // COLLAR default: red
 		e.metaSent.angerEnd = -1
 		e.metaSent.beeAnger = -1
@@ -3606,10 +3612,10 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(0)
 		b.Byte(e.livingFlags)
 	}
-	// DATA_AIR_SUPPLY_ID (index 1, int) rides the pack only while the
-	// supply sits off its 300 default — vanilla's attach burst omits
-	// the index; a drain/regen tick dirty-resends it.
-	if e.AirSupply != 300 {
+	// Initial metadata omits the species default. A later change back
+	// to that value still needs a dirty update.
+	name, known := EntityTypeName(e.Type)
+	if e.AirSupply != mobMaxAirSupply(name) {
 		b.Byte(1)
 		b.Byte(1) // type: varint
 		b.VarInt(int32(e.AirSupply))
@@ -3669,7 +3675,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 	}
 	// EnderDragon.DATA_PHASE (16).
 	dragonMetaPairing(e, &b)
-	if name, ok := EntityTypeName(e.Type); ok {
+	if known {
 		// AgeableMob's pair leads every ageable chain — DATA_BABY_ID
 		// (16) then AGE_LOCKED (17); each subtype's own data starts
 		// at 18+ (AbstractHorse's DATA_ID_FLAGS is 18 too), so the
@@ -5152,6 +5158,12 @@ func (s *Server) mobTickStep() {
 			}
 		} else if e.AirSupply < maxAir {
 			e.AirSupply = mobIncreaseAirSupply(ambName, e.AirSupply)
+			e.MetaDirty = true
+		}
+		// A dolphin without AI restores its full reserve on every tick,
+		// even under water or when the saved reserve exceeds its maximum.
+		if ambName == "dolphin" && e.NoAI && e.AirSupply != maxAir {
+			e.AirSupply = maxAir
 			e.MetaDirty = true
 		}
 		// Villager brain: AcquirePoi claims the nearest unclaimed bed

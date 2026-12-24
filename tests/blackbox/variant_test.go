@@ -10,6 +10,78 @@ import (
 	"time"
 )
 
+// Match a spawn by type and coordinates. Read its first metadata
+// packet while frozen, before later tracking can include a dry fish's
+// air loss. Entity IDs are assigned independently on each server.
+func variantSpawnMetadata(t *testing.T, addr string, pw *protocol.Writer, sink *chatSink, summons []struct{ name, nbt string }) map[int]map[int]metaEnt {
+	t.Helper()
+	gotMeta := map[int]map[int]metaEnt{}
+	for i, s := range summons {
+		x, z := float64((i%12)*2)+0.5, float64(3+(i/12)*2)+0.5
+		typ, ok := server.EntityTypeID(s.name)
+		if !ok {
+			t.Fatal("unknown entity type", s.name)
+		}
+		sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s %g -60 %g %s", s.name, x, z, s.nbt))
+		id := int32(-1)
+		deadline := time.Now().Add(20 * time.Second)
+		for gotMeta[i] == nil && time.Now().Before(deadline) {
+			for _, line := range sink.take() {
+				if strings.HasPrefix(line, "0x1:") {
+					r := protocol.NewPacketReader([]byte(line[len("0x1:"):]))
+					eid, e1 := r.VarInt()
+					_, e2 := r.UUID()
+					kind, e3 := r.VarInt()
+					sx, e4 := r.Double()
+					sy, e5 := r.Double()
+					sz, e6 := r.Double()
+					if e1 == nil && e2 == nil && e3 == nil && e4 == nil && e5 == nil && e6 == nil && kind == typ && sx == x && sy == -60 && sz == z {
+						id = eid
+					}
+				}
+				if id >= 0 && gotMeta[i] == nil && strings.HasPrefix(line, "0x63:") {
+					r := protocol.NewPacketReader([]byte(line[len("0x63:"):]))
+					eid, err := r.VarInt()
+					if err != nil || eid != id {
+						continue
+					}
+					rest, err := r.Read(r.Remaining())
+					if err != nil {
+						t.Fatal(err)
+					}
+					gotMeta[i] = decodeMetaEntries(t, rest)
+				}
+			}
+			if gotMeta[i] == nil {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if gotMeta[i] == nil {
+			t.Fatalf("%s: %s paired initial metadata absent (id%d)", addr, s.name, id)
+		}
+	}
+	return gotMeta
+}
+
+func expectVariantSelectors(t *testing.T, addr string, pw *protocol.Writer, sink *chatSink, probes []struct{ sel, mark string }) {
+	t.Helper()
+	for _, p := range probes {
+		sendCommand(t, pw, fmt.Sprintf("execute if entity %s run say %s", p.sel, p.mark))
+	}
+	sendCommand(t, pw, "say VARIANTPROBESEND")
+	lines := waitForExactSayBB(t, sink, "VARIANTPROBESEND", 20*time.Second)
+	hits := map[string]bool{}
+	for _, p := range probes {
+		hits[p.mark] = structureSaidBB(lines, p.mark)
+	}
+
+	for _, p := range probes {
+		if !hits[p.mark] {
+			t.Fatalf("%s: selector probe %s missed (%s)", addr, p.mark, p.sel)
+		}
+	}
+}
+
 // TestVariantParity pins the plain-int variant metadata sweep measured on
 // vanilla 26.2: axolotl DATA_VARIANT (18, int) + DATA_FROM_BUCKET (20,
 // bool), parrot DATA_VARIANT_ID (20, int), rabbit DATA_TYPE_ID (18, int —
@@ -27,13 +99,12 @@ func TestVariantParity(t *testing.T) {
 
 	for _, addr := range []string{targets.vanilla, targets.mcgo} {
 		c, pr, pw := joinPlayBlackbox(t, addr, "Var")
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		time.Sleep(400 * time.Millisecond)
-		sendCommand(t, pw, "gamemode spectator Var")
-		sendCommand(t, pw, "tp @s 0 -60 0")
-		time.Sleep(400 * time.Millisecond)
-		sink.take()
+		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
+		for _, cmd := range []string{"tick freeze", "gamemode spectator Var", "tp @s 0.5 -60 0.5", "say VARIANTSETUP"} {
+			sendCommand(t, pw, cmd)
+		}
+		waitForExactSayBB(t, sink, "VARIANTSETUP", 20*time.Second)
 
 		summons := []struct{ name, nbt string }{
 			{"axolotl", `{Variant:4,FromBucket:1b,NoAI:1b}`},
@@ -67,32 +138,7 @@ func TestVariantParity(t *testing.T) {
 			{9: "3:10", 15: "0:1", 18: "1:1", 20: "13:4"},
 		}
 
-		for i, s := range summons {
-			// eid 1 is the player; summons allocate 2.. in order.
-			sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s %d -60 %d %s", s.name, i*2, 3, s.nbt))
-			time.Sleep(120 * time.Millisecond)
-		}
-		time.Sleep(1200 * time.Millisecond)
-
-		gotMeta := map[int]map[int]metaEnt{}
-		for _, l := range sink.take() {
-			i := strings.IndexByte(l, ':')
-			if i < 0 || l[:i] != "0x63" {
-				continue
-			}
-			r := protocol.NewPacketReader([]byte(l[i+1:]))
-			eid, _ := r.VarInt()
-			slot := int(eid) - 2
-			if slot < 0 || slot >= len(summons) {
-				continue
-			}
-			rest, _ := r.Read(r.Remaining())
-			ents := decodeMetaEntries(t, rest)
-			// Later dirty packs are partial — keep the fullest.
-			if len(ents) > len(gotMeta[slot]) {
-				gotMeta[slot] = ents
-			}
-		}
+		gotMeta := variantSpawnMetadata(t, addr, pw, sink, summons)
 		for i, s := range summons {
 			got := gotMeta[i]
 			if len(got) == 0 {
@@ -134,24 +180,7 @@ func TestVariantParity(t *testing.T) {
 			{`@e[type=minecraft:fox,nbt={Trusted:[[I;1,2,3,4]]}]`, "ZZFTR"},
 			{`@e[type=minecraft:panda,nbt={MainGene:"lazy",HiddenGene:"worried"}]`, "ZZPDG"},
 		}
-		for _, p := range probes {
-			sendCommand(t, pw, fmt.Sprintf("execute if entity %s run say %s", p.sel, p.mark))
-			time.Sleep(120 * time.Millisecond)
-		}
-		time.Sleep(800 * time.Millisecond)
-		hits := map[string]bool{}
-		for _, l := range sink.take() {
-			for _, p := range probes {
-				if strings.Contains(l, p.mark) {
-					hits[p.mark] = true
-				}
-			}
-		}
-		for _, p := range probes {
-			if !hits[p.mark] {
-				t.Fatalf("%s: selector probe %s missed (%s)", addr, p.mark, p.sel)
-			}
-		}
+		expectVariantSelectors(t, addr, pw, sink, probes)
 		c.Close()
 	}
 }
@@ -176,10 +205,10 @@ func TestHolderVariantParity(t *testing.T) {
 		c, pr, pw := joinPlayBlackbox(t, addr, "Var")
 		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
 		sink := newChatSinkResolvedTP(pr, pw)
-		for _, cmd := range []string{"tick freeze", "gamemode spectator Var", "tp @s 0 -60 0", "say HOLDERSETUP"} {
+		for _, cmd := range []string{"tick freeze", "gamemode spectator Var", "tp @s 0.5 -60 0.5", "say VARIANTSETUP"} {
 			sendCommand(t, pw, cmd)
 		}
-		waitForExactSayBB(t, sink, "HOLDERSETUP", 20*time.Second)
+		waitForExactSayBB(t, sink, "VARIANTSETUP", 20*time.Second)
 
 		summons := []struct{ name, nbt string }{
 			{"cat", `{variant:"minecraft:persian",NoAI:1b}`},
@@ -261,52 +290,7 @@ func TestHolderVariantParity(t *testing.T) {
 			{}, {}, {}, {}, {}, {},
 		}
 
-		gotMeta := map[int]map[int]metaEnt{}
-		for i, s := range summons {
-			x, z := float64((i%12)*2)+0.5, float64(3+(i/12)*2)+0.5
-			typ, ok := server.EntityTypeID(s.name)
-			if !ok {
-				t.Fatal("unknown entity type", s.name)
-			}
-			sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s %g -60 %g %s", s.name, x, z, s.nbt))
-			id := int32(-1)
-			deadline := time.Now().Add(20 * time.Second)
-			for gotMeta[i] == nil && time.Now().Before(deadline) {
-				for _, line := range sink.take() {
-					if strings.HasPrefix(line, "0x1:") {
-						r := protocol.NewPacketReader([]byte(line[len("0x1:"):]))
-						eid, e1 := r.VarInt()
-						_, e2 := r.UUID()
-						kind, e3 := r.VarInt()
-						sx, e4 := r.Double()
-						sy, e5 := r.Double()
-						sz, e6 := r.Double()
-						if e1 == nil && e2 == nil && e3 == nil && e4 == nil && e5 == nil && e6 == nil && kind == typ && sx == x && sy == -60 && sz == z {
-							id = eid
-						}
-					}
-					if id >= 0 && gotMeta[i] == nil && strings.HasPrefix(line, "0x63:") {
-						r := protocol.NewPacketReader([]byte(line[len("0x63:"):]))
-						eid, err := r.VarInt()
-						if err != nil || eid != id {
-							continue
-						}
-						rest, err := r.Read(r.Remaining())
-						if err != nil {
-							t.Fatal(err)
-						}
-						gotMeta[i] = decodeMetaEntries(t, rest)
-					}
-				}
-				if gotMeta[i] == nil {
-					time.Sleep(10 * time.Millisecond)
-				}
-			}
-			if gotMeta[i] == nil {
-				t.Fatalf("%s: %s paired initial metadata absent (id%d)", addr, s.name, id)
-			}
-		}
-
+		gotMeta := variantSpawnMetadata(t, addr, pw, sink, summons)
 		for i, s := range summons {
 			got := gotMeta[i]
 			if len(got) == 0 {
@@ -381,21 +365,7 @@ func TestHolderVariantParity(t *testing.T) {
 		// Initial metadata was captured while frozen. Advance a completed exact
 		// window before testing the existing bee AI/counter/hive outcomes.
 		shulkerStepTicks(t, pw, sink, 21)
-		for _, p := range probes {
-			sendCommand(t, pw, fmt.Sprintf("execute if entity %s run say %s", p.sel, p.mark))
-		}
-		sendCommand(t, pw, "say HOLDERPROBESEND")
-		lines := waitForExactSayBB(t, sink, "HOLDERPROBESEND", 20*time.Second)
-		hits := map[string]bool{}
-		for _, p := range probes {
-			hits[p.mark] = structureSaidBB(lines, p.mark)
-		}
-
-		for _, p := range probes {
-			if !hits[p.mark] {
-				t.Fatalf("%s: selector probe %s missed (%s)", addr, p.mark, p.sel)
-			}
-		}
+		expectVariantSelectors(t, addr, pw, sink, probes)
 		c.Close()
 	}
 }

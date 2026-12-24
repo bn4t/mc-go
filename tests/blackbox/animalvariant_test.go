@@ -18,13 +18,14 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 func TestAnimalVariantParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("P"),
-	}, nil)
+	}, func(s *server.Server) { s.ViewDistance = 3 })
 	defer targets.cleanup()
 
 	tag := fmt.Sprintf("av%d", time.Now().UnixNano()%1_000_000)
@@ -90,52 +91,91 @@ func TestAnimalVariantParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		// Ambient spawn cycles keep adding mobs whose metadata
-		// updates would pollute the capture — freeze spawning first.
-		sendCommand(t, pw, "gamerule doMobSpawning false")
-		time.Sleep(200 * time.Millisecond)
-		sendCommand(t, pw, "difficulty peaceful")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(1400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(800 * time.Millisecond)
-		sink.take()
+		lane := joinThrowLane(t, addr, "P")
+		defer lane.c.Close()
+		sendCommand(t, lane.pw, "tick freeze")
+		sendCommand(t, lane.pw, "gamerule minecraft:spawn_mobs false")
+		sendCommand(t, lane.pw, "difficulty peaceful")
+		sendCommand(t, lane.pw, "tp @s 10.5 -60 7.5")
+		lane.after(6)
+		if !lane.loaded[[2]int32{0, 0}] || !lane.loaded[[2]int32{1, 0}] {
+			t.Fatal("missing variant columns")
+		}
+		ids := map[int32]string{}
 		var out [][]string
 		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(550 * time.Millisecond)
 			var evs []string
-			for _, line := range sink.take() {
-				// Only entity-metadata packets compare — ambient
-				// entities' move packets batch into bundles and
-				// carry no variant-parity signal.
-				if strings.HasPrefix(line, "0x63:") {
-					body := stripVarInt(line[5:])
-					// Kill leftovers drop items/orbs whose index-8
-					// metadata is rolled per kill. The air-supply
-					// entry is stripped (ambient ticks and the
-					// fish's drain jitter by a tick or two); a
-					// packet left empty is ambient noise.
-					if strings.HasPrefix(body, "\x08\x01") || strings.HasPrefix(body, "\x08\x07") {
-						continue
-					}
-					if body = stripAirEntry(body); body == "" {
-						continue
-					}
-					evs = append(evs, "pkt "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", body)))
-					continue
+			var kind string
+			summon := strings.HasPrefix(cmd, "summon ")
+			if summon {
+				kind = strings.TrimPrefix(strings.Fields(cmd)[1], "minecraft:")
+			} else {
+				_, suffix, ok := strings.Cut(cmd, "@e[type=minecraft:")
+				if !ok {
+					t.Fatalf("missing subject in %s", cmd)
 				}
-				if tree, ok := componentTree(line, true); ok {
-					evs = append(evs, "chat "+maskUUID(tree))
+				kind, _, _ = strings.Cut(suffix, ",")
+			}
+			var spawned int32
+			var x, z float64
+			if summon {
+				if n, err := fmt.Sscanf(cmd, "summon minecraft:"+kind+" %f -59 %f", &x, &z); err != nil || n != 2 {
+					t.Fatal(cmd, err)
 				}
+			}
+			replies := 0
+			lane.observe = func(pkt protocol.Packet) {
+				switch pkt.ID {
+				case server.IDPlaySpawnEntity:
+					if !summon {
+						return
+					}
+					r := protocol.NewPacketReader(pkt.Data)
+					id, a := r.VarInt()
+					_, b := r.UUID()
+					typ, c := r.VarInt()
+					xx, d := r.Double()
+					yy, e := r.Double()
+					zz, f := r.Double()
+					if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil {
+						t.Fatalf("malformed spawn %x", pkt.Data)
+					}
+					typeID, ok := server.EntityTypeID(kind)
+					if ok && typ == typeID && xx == x && yy == -59 && zz == z {
+						if spawned != 0 {
+							t.Fatalf("duplicate spawn %s", cmd)
+						}
+						ids[id] = kind
+						spawned = id
+					}
+				case server.IDPlayEntityMetadata:
+					r := protocol.NewPacketReader(pkt.Data)
+					id, err := r.VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if ids[id] != kind {
+						return
+					}
+					body, _ := r.Read(r.Remaining())
+					evs = append(evs, "pkt 0x63 "+maskUUID(fmt.Sprintf("%q", string(body))))
+				case server.IDPlaySystemChatCB:
+					line := fmt.Sprintf("%#x:%s", pkt.ID, pkt.Data)
+					if structureSaidBB([]string{line}, fmt.Sprintf("ShotReady%dX", lane.seq)) {
+						return
+					}
+					if tree, ok := componentTree(line, true); ok {
+						replies++
+						evs = append(evs, "chat "+maskUUID(tree))
+					}
+				}
+			}
+			sendCommand(t, lane.pw, cmd)
+			// The first tracker update after the command may arrive after
+			// its chat reply. Observe consecutive frozen player frames too.
+			lane.after(5)
+			if summon && spawned == 0 || replies == 0 {
+				t.Fatalf("%s %q missing spawn or command receipt: %v", addr, cmd, evs)
 			}
 			out = append(out, evs)
 		}
