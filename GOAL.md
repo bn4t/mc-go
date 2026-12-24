@@ -494,6 +494,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestArmorStandBurnWireParity` and `TestArmorStandBurnLootParity`
       check the visibility and health bytes, direct fire damage, immediate
       removal, break sound and the eight ordered equipment drops.
+      `TestAnimalFeedingParity` and `TestAnimalFeedingLimitsParity` check
+      73 hand interactions with a second viewer, including growth,
+      server swings, flower effects and stack-dependent eating sounds.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
@@ -34971,3 +34974,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestAnimalHolderEditParity` checks 84 saved values and metadata outcomes. `TestHolderVariantParity` checks both zombie nautilus spawn packets. `TestAnimalTraitNativeHandoff` tracks each UUID from vanilla to Go and back, editing the goat horns and voice, the wolf coat and voice, and the zombie nautilus variant on Go. It compares live records and region files after flush and shutdown. Unit tests verify every mapped registry ID against the configuration packets and check biome selection.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover the built-in names and the recorded transfers. Other voice consumers, modified registries and spawning across biome boundaries need separate evidence.
+
+## Slice — adult and baby feeding, both hands and nearby listeners (2026-12-24)
+
+- **Measured** On a successful adult feed vanilla sends hearts and a server swing to the actor and observer. Ordinary growth consumes food even at 199 remaining ticks, gains 20 ticks at 200 and carries the gain into `ForcedAge`. A growing panda also sends a swing. Goats play one eating sound for the last wheat, two if wheat remains. Sniffers play two. The two listeners receive identical samples. Open eyeblossoms and wither roses give bees specific effects in place of the normal action.
+- **Implemented** Read foods from the generated item tags. Handle age locks, cooldowns, the feeder UUID and a successful interaction before other item handlers. Share the growth calculation with tadpoles and the server swing with armor stands. Select positional or entity sounds by species, including age and pig voice, and handle axolotl bucket returns and the bee flower effects.
+- **Pinned** `TestAnimalFeedingParity` checks 38 interactions and `TestAnimalFeedingLimitsParity` adds 35 cases in survival, adventure and creative. Both clients query the animal before and after the action in a frozen world. The actor verifies both held stacks, including an unused sentinel. Check event order, hand, recipient, sound range and seed equality. The tests use the player clock between server swings. Unit tests cover growth boundaries and tag membership.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover feeding in the recorded states. Other interactions, including a panda sitting down with bamboo, pet healing, attraction, mating and later AI behavior remain separate cases.

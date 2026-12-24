@@ -67,6 +67,27 @@ func (s *Server) sendEntityAnimation(except *Session, eid int32, anim byte, trac
 	})
 }
 
+// A successful interact starts a server-side swing. The acting client
+// receives it as well as the other players tracking that client.
+func (s *Server) swingAfterEntityInteraction(sess *Session, hand int32) {
+	if sess.ver.Protocol != ProtocolVersion {
+		s.broadcastEntityAnimation(sess, sess.entityID.Load(), handSwingAnimation(hand))
+		return
+	}
+	if sess.beginWireSwing(hand) {
+		s.sendEntityAnimation(nil, sess.entityID.Load(), handSwingAnimation(hand), true)
+	}
+}
+
+// handSwingAnimation is the animate-packet action player.swing sends:
+// 0 for the main hand, 3 for the off hand.
+func handSwingAnimation(hand int32) byte {
+	if hand == 1 {
+		return 3
+	}
+	return 0
+}
+
 func (sess *Session) beginWireSwing(hand int32) bool {
 	if sess.wireSwingActive && sess.wireSwingAge >= 0 && sess.wireSwingAge < sess.wireSwingDuration()/2 {
 		return false

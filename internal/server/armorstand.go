@@ -173,7 +173,7 @@ func (s *Server) armorStandInteract(sess *Session, eid int32, hand int32, clickY
 		has := !e.Equips[target].Empty()
 		s.entities.mu.RUnlock()
 		if has && s.armorStandSwap(sess, e, target, held, hslot) {
-			s.swingAfterStandSwap(sess, hand)
+			s.swingAfterEntityInteraction(sess, hand)
 		}
 		return
 	}
@@ -183,29 +183,8 @@ func (s *Server) armorStandInteract(sess *Session, eid int32, hand int32, clickY
 		return
 	}
 	if s.armorStandSwap(sess, e, wanted, held, hslot) {
-		s.swingAfterStandSwap(sess, hand)
+		s.swingAfterEntityInteraction(sess, hand)
 	}
-}
-
-// A successful interact starts a server-side swing. The acting client
-// receives it as well as the other players tracking that client.
-func (s *Server) swingAfterStandSwap(sess *Session, hand int32) {
-	if sess.ver.Protocol != ProtocolVersion {
-		s.broadcastEntityAnimation(sess, sess.entityID.Load(), armorStandSwing(hand))
-		return
-	}
-	if sess.beginWireSwing(hand) {
-		s.sendEntityAnimation(nil, sess.entityID.Load(), armorStandSwing(hand), true)
-	}
-}
-
-// armorStandSwing is the animate-packet action player.swing sends:
-// 0 for the main hand, 3 for the off hand.
-func armorStandSwing(hand int32) byte {
-	if hand == 1 {
-		return 3
-	}
-	return 0
 }
 
 // armorStandBroadcastEquip sends one slot of the stand's equipment to

@@ -30,9 +30,7 @@ func (s *Server) feedTadpole(sess *Session, eid, hand int32) bool {
 	if held.Empty() || !ok || !itemTagHas("frog_food", name) {
 		return false
 	}
-	// The remaining time and the ten percent gain both round to whole seconds.
-	remainingSeconds := max(0, tadpoleFrogAge-e.Age) / 20
-	e.Age += int32(float32(remainingSeconds)*0.1) * 20
+	e.Age += feedingAgeGain(max(0, tadpoleFrogAge-e.Age))
 	if mode != GameModeCreative {
 		s.consumeHandSlot(sess, slot, 1)
 	}

@@ -7460,7 +7460,7 @@ func temptSet(names ...string) map[int32]bool {
 // bone on top.
 var wolfBegItems = func() map[int32]bool {
 	m := map[int32]bool{}
-	for n := range wolfFoodNames() {
+	for n := range animalFood["wolf"] {
 		if id, ok := world.ItemID(n); ok {
 			m[id] = true
 		}
@@ -7670,7 +7670,7 @@ func (s *Server) mobBreedStep(e *Entity, name string) bool {
 	}
 	mates, equine := equineMates[name]
 	if !equine {
-		if _, breedable := animalFood[name]; !breedable {
+		if _, breedable := animalFood[name]; !breedable || name == "frog" {
 			return false
 		}
 	} else if !equineCanParent(e) {

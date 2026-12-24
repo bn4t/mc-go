@@ -1,52 +1,30 @@
 package server
 
 import (
-	"mc-go/internal/world"
-
 	"math"
 	"math/rand"
+
+	"mc-go/internal/data"
+	"mc-go/internal/world"
 )
 
-// animalFood is the breeding feed each species accepts (vanilla's
-// Animal.isFood — the item right-clicked on it). Love lasts 600 ticks;
-// two animals of the same species in love within ~8 blocks produce a
-// baby, granting bred_animals to the love causes.
-var animalFood = map[string]map[string]bool{
-	"cow":       {"wheat": true},
-	"sheep":     {"wheat": true},
-	"mooshroom": {"wheat": true},
-	"chicken":   {"wheat_seeds": true, "melon_seeds": true, "pumpkin_seeds": true, "beetroot_seeds": true, "torchflower_seeds": true},
-	"pig":       {"carrot": true, "potato": true, "beetroot": true},
-	"rabbit":    {"carrot": true, "dandelion": true, "golden_carrot": true},
-	"horse":     {"wheat": true, "apple": true, "golden_carrot": true, "golden_apple": true, "hay_block": true},
-	"donkey":    {"wheat": true, "apple": true, "golden_carrot": true, "golden_apple": true, "hay_block": true},
-	"llama":     {"wheat": true, "hay_block": true},
-	"wolf":      wolfFoodNames(),
-	"cat":       {"cod": true, "salmon": true},
-	"ocelot":    {"cod": true, "salmon": true},
-	"fox":       {"sweet_berries": true, "glow_berries": true},
-	"panda":     {"bamboo": true},
-	"turtle":    {"seagrass": true},
-	"hoglin":    {"crimson_fungus": true},
-	"strider":   {"warped_fungus": true},
-}
-
-// wolfFoodNames is the wolf_food item tag from the 26.2 jar:
-// the meat tag plus both cods, both salmons, tropical_fish,
-// pufferfish and rabbit_stew. It feeds Animal.isFood for feeding
-// and BegGoal's item predicate (which adds bone on top).
-func wolfFoodNames() map[string]bool {
-	return map[string]bool{
-		"beef": true, "chicken": true, "mutton": true,
-		"porkchop": true, "rabbit": true, "rotten_flesh": true,
-		"cooked_beef": true, "cooked_chicken": true,
-		"cooked_mutton": true, "cooked_porkchop": true,
-		"cooked_rabbit": true, "cod": true, "cooked_cod": true,
-		"salmon": true, "cooked_salmon": true,
-		"tropical_fish": true, "pufferfish": true,
-		"rabbit_stew": true,
+// Equines use their own feeding path. The other foods are item tags
+// from the active version, including the nested meat entries for wolves.
+var animalFood = func() map[string]map[string]bool {
+	foods := map[string]map[string]bool{
+		"horse":  {"wheat": true, "apple": true, "golden_carrot": true, "golden_apple": true, "hay_block": true},
+		"donkey": {"wheat": true, "apple": true, "golden_carrot": true, "golden_apple": true, "hay_block": true},
+		"llama":  {"wheat": true, "hay_block": true},
 	}
-}
+	for _, kind := range []string{"armadillo", "axolotl", "bee", "cat", "chicken", "cow", "fox", "frog", "goat", "hoglin", "ocelot", "panda", "pig", "rabbit", "sheep", "sniffer", "strider", "turtle", "wolf"} {
+		foods[kind] = map[string]bool{}
+		for _, item := range data.ItemTags[kind+"_food"] {
+			foods[kind][item] = true
+		}
+	}
+	foods["mooshroom"] = foods["cow"]
+	return foods
+}()
 
 // Record the same identity that will go into the native entity tag.
 func (s *Server) beginAnimalLove(e *Entity, feeder *Session) {
@@ -63,54 +41,121 @@ func (s *Server) loveFeeder(e *Entity) *Session {
 	return s.sessionByUUID(e.loveCause)
 }
 
-// feedAnimal handles an Interact/Interact-At on a mob: when the held
-// item is that species' food the animal enters love (entity status 18
-// = hearts), the food is consumed in survival, and a partner already
-// in love within reach produces a baby.
-func (s *Server) feedAnimal(sess *Session, eid int32, hand int32) {
-	s.entities.mu.RLock()
-	e, ok := s.entities.byID[eid]
-	s.entities.mu.RUnlock()
-	if !ok || !e.Living {
-		return
+// Animal.mobInteract gives food to a growing baby or an adult ready
+// to breed. A handled interaction cannot also mount, tame or toggle
+// sitting on that click.
+func (s *Server) feedAnimal(sess *Session, eid int32, hand int32) bool {
+	e, ok := s.entities.GetPtr(eid)
+	if !ok || !e.Living || e.Dying || sess.mode() == GameModeSpectator {
+		return false
 	}
-	name, ok := EntityTypeName(e.Type)
-	if !ok {
-		return
+	name, _ := EntityTypeName(e.Type)
+	if isEquineName(name) || name == "cat" && !e.tamed {
+		return false
 	}
-	foods, breedable := animalFood[name]
-	if !breedable {
-		return
+	held, slot := sess.stackForHand(hand)
+	food, ok := itemNameOf(held.ID)
+	if held.Empty() || !ok {
+		return false
 	}
-	// AbstractHorse.mobInteract overrides Animal.mobInteract for the
-	// equine family — feeding is fedFood's arm in equineInteract, so
-	// Animal's generic love path never sees an equine click.
-	if isEquineName(name) {
-		return
+	if name == "happy_ghast" {
+		if !e.Baby || !itemTagHas("happy_ghast_food", food) {
+			return false
+		}
+	} else if !animalFood[name][food] {
+		return false
 	}
-	// Babies and adults still on the 6000-tick breed cooldown can't
-	// love — canMate gates on age == 0.
-	if e.Age != 0 {
-		return
+	// Bee.mobInteract handles flowers with a direct effect before
+	// the normal age, growth lock and breeding checks.
+	if name == "bee" {
+		var effect string
+		var duration int32
+		switch food {
+		case "open_eyeblossom":
+			effect, duration = "poison", 25
+		case "wither_rose":
+			effect, duration = "wither", 40
+		}
+		if effect != "" {
+			if sess.mode() != GameModeCreative {
+				sess.consumeSlot(slot, 1)
+			}
+			id, _ := MobEffectID(effect)
+			s.mobGiveEffect(e, id, 0, duration, false)
+			s.firePlayerInteractedEntity(sess, name, food)
+			return true
+		}
 	}
-	held, hslot := sess.stackForHand(hand)
-	if held.Empty() {
-		return
+	if e.Baby {
+		if e.AgeLocked {
+			return false
+		}
+	} else if e.Age != 0 || e.InLove > 0 || name == "turtle" && e.HasEgg {
+		return false
 	}
-	iname, ok := itemNameOf(held.ID)
-	if !ok || !foods[iname] {
-		return
+	creative := sess.mode() == GameModeCreative
+	if name == "axolotl" {
+		bucket, _ := world.ItemID("water_bucket")
+		s.createFilledResult(sess, slot, ItemStack{ID: bucket, Count: 1}, true)
+	} else if !creative {
+		sess.consumeSlot(slot, 1)
 	}
-	if e.InLove > 0 {
-		return // already in love — extra feeds are no-ops
+	if e.Baby {
+		gain := feedingAgeGain(-e.Age)
+		e.Age += gain
+		e.ForcedAge += gain
+	} else {
+		s.beginAnimalLove(e, sess)
 	}
-	if sess.mode() == GameModeSurvival || sess.mode() == GameModeAdventure {
-		sess.consumeSlot(hslot, 1)
+	if name == "hoglin" {
+		e.PersistenceRequired = true
 	}
-	s.beginAnimalLove(e, sess)
-	s.broadcastEntityAnimation(sess, sess.entityID.Load(), 0)
-	// Breeding itself is BreedGoal's: the pair walks together for
-	// ~60 ticks and the baby spawns on contact — see mobBreedStep.
+	s.animalEatingSounds(e, name, creative || held.Count > 1)
+	s.firePlayerInteractedEntity(sess, name, food)
+	if !e.Baby || name == "panda" {
+		s.swingAfterEntityInteraction(sess, hand)
+	}
+	return true
+}
+
+// AgeableMob.getSpeedUpSecondsWhenFeeding rounds down twice.
+// Both the remaining time and the ten percent gain round down to
+// whole seconds. Even a zero gain still consumes the food.
+func feedingAgeGain(remaining int32) int32 {
+	return int32(float32(remaining/20)*0.1) * 20
+}
+
+func (s *Server) animalEatingSounds(e *Entity, name string, foodRemains bool) {
+	switch name {
+	case "goat", "sniffer":
+		sound := int32(1553)
+		if name == "goat" {
+			sound = 737
+			if e.Goat.Screaming {
+				sound = 746
+			}
+		}
+		// The second goat voice depends on the stack after feeding.
+		n := 1
+		if name == "sniffer" || foodRemains {
+			n++
+		}
+		for range n {
+			s.playSoundEntity(e.Dim, e.ID, sound, 6, 1, 0.8+rand.Float32()*(float32(1.2)-0.8), nil)
+		}
+	case "frog":
+		s.playSoundEntity(e.Dim, e.ID, 682, 6, 2, 1, nil)
+	case "armadillo":
+		s.mobPositionedSound(e, 54, 6, 1, voicePitchE(e))
+	case "pig":
+		if sound, ok := variantVoice(e, name, "eat_sound"); ok {
+			s.mobPositionedSound(e, sound, 6, 1, voicePitchE(e))
+		}
+	case "fox":
+		s.mobPositionedSound(e, 652, 6, 1, 1)
+	case "strider":
+		s.mobPositionedSound(e, 1544, 6, 1, voicePitch())
+	}
 }
 
 // equineMates is the breedable equines' canMate matrix: horses and

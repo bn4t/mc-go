@@ -569,6 +569,11 @@ Against a stationary player in an open lane, the llama fires after 41 or
 Fluid transitions, other surfaces and special movement goals remain partial.
 Camel interaction checks cover two cactus feeds, rabbit-foot healing for
 camel husks and the passenger list seen by each of two riders.
+Feeding an unlocked baby advances its age by ten percent of the
+remaining whole seconds, rounded down to whole seconds. It can still
+eat when the gain is zero. Several species have their own interactions.
+Axolotls return a water bucket. For bees, an open eyeblossom gives
+25 ticks of poison and a wither rose gives 40 ticks of wither.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to

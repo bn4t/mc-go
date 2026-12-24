@@ -678,6 +678,10 @@ func variantAmbientSound(e *Entity, typ string) (int32, bool) {
 	default:
 		return 0, false
 	}
+	return variantVoice(e, typ, "ambient_sound")
+}
+
+func variantVoice(e *Entity, typ, key string) (int32, bool) {
 	v := e.SoundVariant
 	if v == "" {
 		v = "classic"
@@ -688,7 +692,7 @@ func variantAmbientSound(e *Entity, typ string) (int32, bool) {
 		set = "baby_sounds"
 	}
 	sounds, _ := entry[set].(map[string]any)
-	name, _ := sounds["ambient_sound"].(string)
+	name, _ := sounds[key].(string)
 	if name == "" {
 		return 0, false
 	}
