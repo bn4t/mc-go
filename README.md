@@ -113,7 +113,11 @@ its fire flag and health together.
 When a command teleports a living entity into another player’s view, the
 new viewer first receives the last tracked position. Both viewers then
 receive the move and head turn. A two-player test checks the exact
-coordinates and packet order for a frozen armor stand.
+coordinates and packet order for a frozen armor stand. A separate
+check follows a stationary camel and dropped item for over 8,000 player
+ticks with the world frozen. The item sends its first absolute position
+at tick 8,000. Both entities continue sending zero deltas every 60 ticks
+unless an absolute update occupies that tick.
 
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions

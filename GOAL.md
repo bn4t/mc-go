@@ -449,15 +449,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
       chunk-generation creatures: `TestNaturalSpawn*Parity`.
-      Frozen-world tracker cadence is wire-pinned: the sendChanges pass keeps
-      running under /tick freeze for every tracked non-player type, a
-      stationary body answers pairing with tick 0's zero-delta
-      move_entity_pos, then emits one %60 forced periodic per minute and a
-      single teleportDelay absolute at tick 1200 for iv-3 mobs (the iv-20
-      item leg holds no absolute in the same window)
-      (`TestStationaryFrozenTrackerCadenceParity`; wire runs also disprove
-      the 2026-09-27 harness lesson that a frozen summon emits no
-      add_entity — camel and item both pair at the command phase).
+      `TestStationaryFrozenTrackerCadenceParity` checks a stationary
+      camel and item over 8,170 consecutive player frames at fixed world
+      time. Both pair at age zero and send zero deltas every 60 frames.
+      The camel sends its first absolute at 1,200, then every 1,203 frames.
+      The item sends its first absolute at 8,000 and resumes at 8,040.
 - [x] Full entity type registry
 - [~] Physics, collision, AI, pathfinding: positioned player shapes, animated
       shulker/piston collision, Marker and NoGravity armor-stand policies, shulker/piston item
@@ -34596,3 +34592,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Two consecutive race-enabled runs passed `TestEatingRestoresHunger`, `TestGoldenAppleAlwaysEdible` and `TestSprintDrainsHungerOverMovement`. The bread test retains the final food, saturation, consumed slot and health update checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test synchronization only. This does not change the packet or hunger implementation.
+
+## Slice — Measure frozen tracker updates on the owner score stream (2026-12-24)
+
+- **Measured** Under load the arrival-time estimate grouped separate vanilla positions into one slot. The displayed player score instead placed the camel’s absolute updates at ages 1,200, 2,403, 3,606, 4,809, 6,012 and 7,215. The item used an absolute at 8,000 between ordinary moves at 7,980 and 8,040. Both servers produced the same sequence with unchanged world time.
+- **Implemented** Replaced time-based phase fitting for the stationary fixture with a capture on a single observer connection. The display’s initial value seeds the counter before either summon. The delayed command-echo fixture uses one tick per second for its two-client exchanges so the ingress query can finish inside the same exact score bracket.
+- **Pinned** `TestStationaryFrozenTrackerCadenceParity` checks complete relative and absolute bodies, the pairing frame and the absence of extra moves over at least 8,170 frames for each body. `TestCommandTeleportDelayedEchoParity` still requires both tracking phases at each report age, including the transient ground flag and exact motion.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Timing of mounted or moving entities, other intervals and other causes of tracker resets require separate checks.

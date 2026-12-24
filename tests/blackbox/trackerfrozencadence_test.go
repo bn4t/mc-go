@@ -1,329 +1,188 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
-// A frozen world keeps running the tracker pass. Vanilla's ServerLevel.tick
-// runs ServerChunkCache.tick even when the tick rate manager freezes the
-// level, so every tracked entity's ServerEntity.sendChanges keeps firing
-// once per server tick: its own tickCount gate opens every updateInterval,
-// the tickCount%60 forced-position branch emits a zero-delta periodic while
-// the body stays still, and the per-gate teleportDelay promotes to one
-// absolute entity_position_sync after 400 gate-open calls. mc-go ran no
-// tracker pass at all while frozen. This fixture pins the whole cadence
-// through two stationary bodies in one frozen session: a NoAI camel
-// (updateInterval 3 — pairing response at tick 0, periodics every 60
-// ticks, exactly one absolute at tick 1200) and an item (updateInterval 20
-// — the non-living tracker, same zero-delta periodic grid, but the
-// teleportDelay needs 400 gate-open calls = tick 8000, so the window holds
-// no absolute at all and the camel's absolute tick is a plain periodic
-// here). Cadence is normalized by each leg's own measured frame period;
-// the pairing tick's own work is inflated by the summon and the
-// post-teleport chunk stream, so the grid's constant offset from the
-// pairing response is bounded (measured −1.03 and −0.77 frames across two
-// vanilla runs, +0.4..+1.1 on mc-go's rate-managed loop) rather than
-// pinned, while the grid's own spacing — consecutive events exactly 60
-// frames apart — is exact.
+// While /tick freeze holds the world still, the tracker and the owner
+// score continue. Read both from one stream so batching and machine load
+// cannot move an update into a neighboring frame.
 func TestStationaryFrozenTrackerCadenceParity(t *testing.T) {
-	targets := requireBlackboxFiles(t,
-		map[string]string{"view-distance": "2", "command-spam-threshold-seconds": "0"},
-		map[string]string{"ops.json": opsJSONFor("FT_Observer")},
-		nil)
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "command-spam-threshold-seconds": "0"},
+		map[string]string{"ops.json": opsJSONFor(stationaryPlayer)}, nil)
 	defer targets.cleanup()
 
-	const (
-		camelX, camelY, camelZ = 2.5, 162.0, 0.5
-		itemX, itemY, itemZ    = -2.5, 162.0, 0.5
-		// The window must cover the camel's absolute at tick 1200 (60s) plus
-		// the resumed periodic at 1260, and reach the next one at 1320 —
-		// vanilla 66s, mc-go ~70s at its measured ~52.5ms frame — so it
-		// is scaled per leg from the measured frame period, capped for
-		// safety. Slots past 22 are extra periodics, not failures.
-		captureFloor = 20 * time.Second
-		captureCap   = 80 * time.Second
-		capturePad   = 3500 * time.Millisecond
-	)
-
-	// Each leg captures both bodies' tracker grids inside one window.
-	type legData struct {
-		camel, item []ftEvent
-		window      time.Duration
-	}
-
-	run := func(addr string) legData {
-		c, pr, pw, _ := joinPlayEid(t, addr, "FT_Observer")
-		defer c.Close()
-		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
-
-		sink := newFtCadenceSink(pr, pw)
-		camelType := mustEType(t, "camel")
-		itemType := mustEType(t, "item")
-		seq := 0
-		cmd := func(s string) []string {
-			seq++
-			tag := fmt.Sprintf("FT_RECEIPT%d", seq)
-			sendCommand(t, pw, s)
-			sendCommand(t, pw, "say "+tag)
-			return ftWaitSay(t, sink, tag)
-		}
-
-		cmd("tick freeze")
-		cmd("tp @s 0.5 162 -4.5")
-		cmd(fmt.Sprintf("summon camel %g %g %g {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,Age:10000,Tags:[FTCamel]}", camelX, camelY, camelZ))
-		cmd(fmt.Sprintf("summon item %g %g %g {Tags:[FTItem],NoGravity:1b,Motion:[0d,0d,0d],Item:{id:\"minecraft:stone\",count:1b}}", itemX, itemY, itemZ))
-
-		// Latch both entity ids from the spawn packets the summons
-		// produced; every later pos-family packet names those ids.
-		var camel, item int32
-		spawnTypes := map[int32]int32{}
-		deadline := time.Now().Add(10 * time.Second)
-		for (camel == 0 || item == 0) && time.Now().Before(deadline) {
-			for _, ev := range sink.snapshot() {
-				if ev.kind != "spawn" {
-					continue
-				}
-				if _, done := spawnTypes[ev.id]; done {
-					continue
-				}
-				spawnTypes[ev.id] = -1
-				r := protocol.NewPacketReader(ev.raw)
-				id, a := r.VarInt()
-				_, b := r.UUID()
-				typ, d := r.VarInt()
-				if a == nil && b == nil && d == nil {
-					spawnTypes[id] = typ
-					switch typ {
-					case camelType:
-						camel = id
-					case itemType:
-						item = id
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			c, pr, pw, _ := joinPlayEid(t, host.addr, stationaryPlayer)
+			defer c.Close()
+			awaitPlayReadyBlackbox(t, host.addr, c, pr, pw)
+			sink := newFtCadenceSink(pr, pw)
+			seq := 0
+			command := func(s string) []string {
+				seq++
+				tag := fmt.Sprintf("FT_RECEIPT%dX", seq)
+				sendCommand(t, pw, s)
+				sendCommand(t, pw, "say "+tag)
+				return ftWaitSay(t, sink, tag)
+			}
+			gameTime := func() int64 {
+				for _, line := range command("time query gametime") {
+					if key, args, ok := componentArgs(line); ok && key == "commands.time.query.gametime" && len(args) == 1 {
+						if value, ok := args[0].(int64); ok {
+							return value
+						}
 					}
 				}
+				t.Fatal("missing gametime receipt")
+				return 0
 			}
-			if camel == 0 || item == 0 {
-				time.Sleep(20 * time.Millisecond)
+			command("tick freeze")
+			start := gameTime()
+			command("tp @s 0.5 162 -4.5")
+			command("tick rate 160")
+			command("scoreboard objectives add " + stationaryTime + " minecraft.custom:minecraft.play_time")
+			lines := command("scoreboard objectives setdisplay sidebar " + stationaryTime)
+			// Seed the initial total before summoning. The score can
+			// already exceed one by the time the sidebar becomes visible.
+			prefix := fmt.Sprintf("%#x:", server.IDPlayUpdateScore)
+			first := int32(-1)
+			limit := time.Now().Add(15 * time.Second)
+			for first < 0 {
+				for _, line := range lines {
+					body, ok := strings.CutPrefix(line, prefix)
+					if !ok {
+						continue
+					}
+					r := protocol.NewPacketReader([]byte(body))
+					holder, a := r.String()
+					obj, b := r.String()
+					value, d := r.VarInt()
+					if a != nil || b != nil || d != nil {
+						t.Fatalf("bad score %q", line)
+					}
+					if holder == stationaryPlayer && obj == stationaryTime {
+						first = value
+						break
+					}
+				}
+				if first < 0 {
+					if time.Now().After(limit) {
+						t.Fatalf("missing play_time score: %s", sink.health())
+					}
+					time.Sleep(10 * time.Millisecond)
+					lines = append(lines, sink.take()...)
+				}
 			}
-		}
-		if camel == 0 {
-			t.Fatalf("%s camel spawn never arrived; sink %s", addr, sink.health())
-		}
-		if item == 0 {
-			t.Fatalf("%s item spawn never arrived; sink %s", addr, sink.health())
-		}
-
-		// The pairing response: sendChanges call 0 rides the tick-0
-		// forced position and answers the attach burst with a
-		// zero-delta move_entity_pos.
-		deadline = time.Now().Add(10 * time.Second)
-		waitPair := func(id int32, what string) (time.Time, string, []byte) {
+			lines = append(lines, command("summon camel 2.5 162 0.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,Age:10000,Tags:[FTCamel]}")...)
+			lines = append(lines, command("summon item -2.5 162 0.5 {Tags:[FTItem],NoGravity:1b,Motion:[0d,0d,0d],Item:{id:\"minecraft:stone\",count:1b}}")...)
+			camel, item := stationaryPlayerFrames{}, stationaryPlayerFrames{}
+			camelType, itemType := mustEType(t, "camel"), mustEType(t, "item")
+			deadline := time.Now().Add(15 * time.Second)
 			for {
 				for _, ev := range sink.snapshot() {
-					if ev.id == id && ev.kind != "spawn" {
-						return ev.at, ev.kind, ev.raw
+					if ev.kind != "spawn" {
+						continue
+					}
+					r := protocol.NewPacketReader(ev.raw)
+					id, a := r.VarInt()
+					_, b := r.UUID()
+					typ, d := r.VarInt()
+					if a != nil || b != nil || d != nil {
+						t.Fatalf("bad spawn %x", ev.raw)
+					}
+					switch typ {
+					case camelType:
+						camel.id = id
+					case itemType:
+						item.id = id
 					}
 				}
+				if camel.id != 0 && item.id != 0 {
+					break
+				}
 				if time.Now().After(deadline) {
-					t.Fatalf("%s no %s pairing response within 10s of summon; sink %s", addr, what, sink.health())
+					t.Fatalf("missing spawns: %s", sink.health())
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			camel.frame, item.frame = first-1, first-1
+			read := func(lines []string) { camel.read(t, lines); item.read(t, lines) }
+			read(lines)
+			deadline = time.Now().Add(220 * time.Second)
+			for len(camel.body) < 2 || len(item.body) < 2 || camel.frame < max(camel.body[1].previous, item.body[1].previous)+8170 {
+				if time.Now().After(deadline) {
+					t.Fatalf("score %d, camel %d packets, item %d packets: %s", camel.frame, len(camel.body), len(item.body), sink.health())
 				}
 				time.Sleep(20 * time.Millisecond)
+				read(sink.take())
 			}
-		}
-		pairTime, pairKind, pairRaw := waitPair(camel, "camel")
-		if pairKind != "movepos" || !ftZeroDelta(pairRaw) {
-			t.Fatalf("%s camel pairing response was %s, want zero-delta move_entity_pos", addr, pairKind)
-		}
-		spawnAt := sink.spawnTime(camel)
-		if !spawnAt.IsZero() && pairTime.Sub(spawnAt) > 350*time.Millisecond {
-			t.Errorf("%s camel pairing response %v after spawn, want within ~3 frames", addr, pairTime.Sub(spawnAt))
-		}
-		itemPairTime, itemPairKind, itemPairRaw := waitPair(item, "item")
-		if itemPairKind != "movepos" || !ftZeroDelta(itemPairRaw) {
-			t.Fatalf("%s item pairing response was %s, want zero-delta move_entity_pos", addr, itemPairKind)
-		}
-		itemSpawnAt := sink.spawnTime(item)
-		if !itemSpawnAt.IsZero() && itemPairTime.Sub(itemSpawnAt) > 350*time.Millisecond {
-			t.Errorf("%s item pairing response %v after spawn, want within ~3 frames", addr, itemPairTime.Sub(itemSpawnAt))
-		}
-
-		// Passive capture: the sink keeps the session alive while the
-		// frozen tracker emits the camel's cadence. The window is
-		// scaled by the leg's own measured frame period, measured from
-		// the first seconds of periodics, so a slow rate-managed loop
-		// still captures the resumed periodic at multiple 22.
-		time.Sleep(captureFloor)
-		period := ftFramePeriod(ftTrackerEvents(sink, camel, pairTime, captureFloor))
-		window := time.Duration(22*60)*period + capturePad
-		if window > captureCap {
-			window = captureCap
-		}
-		time.Sleep(window - captureFloor)
-
-		events := ftTrackerEvents(sink, camel, pairTime, window)
-		if len(events) == 0 || events[0].at != pairTime {
-			t.Fatalf("%s camel event capture lost the pairing response (%d events)", addr, len(events))
-		}
-		itemEvents := ftTrackerEvents(sink, item, itemPairTime, window)
-		if len(itemEvents) == 0 || itemEvents[0].at != itemPairTime {
-			t.Fatalf("%s item event capture lost the pairing response (%d events)", addr, len(itemEvents))
-		}
-		period = ftFramePeriod(events)
-		t.Logf("%s camel %d spawn→pair %v item %d spawn→pair %v period %.2fms window %v camel events %d item events %d",
-			addr, camel, pairTime.Sub(spawnAt), item, itemPairTime.Sub(itemSpawnAt), float64(period)/1e6, window, len(events), len(itemEvents))
-		return legData{camel: events, item: itemEvents, window: window}
+			if end := gameTime(); end != start {
+				t.Fatalf("world time advanced %d to %d", start, end)
+			}
+			checkFrozenGrid(t, "camel", camel, 2.5, 1200, 1203)
+			checkFrozenGrid(t, "item", item, -2.5, 8000, 8020)
+		})
 	}
+}
 
-	vanillaLeg := run(targets.vanilla)
-	mcgoLeg := run(targets.mcgo)
-
-	// assertGrid pins one body's tracker cadence: the periodics sit on
-	// an exact 60-tick grid with sub-frame residuals around one fitted
-	// phase, exactly one event per 60-tick multiple, and only the
-	// teleportDelay boundary produces an absolute — the camel's slot 20
-	// (updateInterval 3), never the item's (updateInterval 20 needs 400
-	// gate-open calls, tick 8000, far past this window).
-	assertGrid := func(name string, ev []ftEvent, window time.Duration, absoluteSlot int, ax, ay, az float64) {
-		period := ftFramePeriod(ev)
-		if period < 35*time.Millisecond || period > 70*time.Millisecond {
-			t.Errorf("%s frame period %.2fms outside the 20tps band", name, float64(period)/1e6)
-		}
-		frame := period
-		type slot struct {
-			kind string
-			off  float64
-			zero bool
-			raw  []byte
-		}
-		slots := map[int]slot{}
-		var dev []float64
-		for i, e := range ev {
-			if i == 0 {
-				continue // the pairing response itself
-			}
-			off := float64(e.at.Sub(ev[0].at)) / float64(frame)
-			k := int(off/60 + .5)
-			if k < 1 {
-				t.Errorf("%s event %d (%s) at %.2f frames before the first periodic slot", name, i, e.kind, off)
-				continue
-			}
-			dev = append(dev, off-float64(60*k))
-			if prev, dup := slots[k]; dup {
-				t.Errorf("%s two events at multiples slot %d: %s and %s", name, k, prev.kind, e.kind)
-			}
-			slots[k] = slot{e.kind, off, ftZeroDelta(e.raw), e.raw}
-		}
-		// The grid's phase relative to the pairing response is NOT
-		// pinned: the pairing tick's own work is inflated by the
-		// summon and the post-teleport chunk stream, so the response
-		// lags its tick's flush phase by a per-boot margin (measured
-		// −1.03/−0.77 at this pin's recording; −3.18..−12.13 across
-		// four boots on 2026-11-22, each constant within its window)
-		// — vanilla's own unreliable wall-clock timing, not gameplay
-		// structure. What stays pinned: the grid spacing itself is
-		// exact (one event per 60-tick multiple, no slot skipped or
-		// doubled), each event sits on the leg's ONE fitted grid
-		// constant (the wobble bound; one pin-day run sagged 0.53
-		// frames across three consecutive events on both grids at
-		// once, and five 2026-11-22 runs on an exclusive host — HEAD
-		// export and slice tree both — measured up to 2.76, so the
-		// bound sits above the measured host distribution at 3
-		// frames; the frozen pass rides 5ms polls beating against the
-		// wall gate, and poll overshoot under a co-resident JVM
-		// drifts the beat phase in slow waves), plus the slot
-		// completeness, duplicate and count checks below.
-		phase := ftMedian(dev)
-		for i, d := range dev {
-			if d-phase > 3 || d-phase < -3 {
-				t.Errorf("%s event %d sits %.2f frames off its leg's fitted grid", name, i+1, d-phase)
-			}
-		}
-		// Consecutive-gap spacing is deliberately NOT asserted: the
-		// frozen pass rides 5ms polls beating against the wall
-		// gate, so under a co-resident JVM the beat sags in slow
-		// waves — measured 58.66..61.38-frame gaps on the
-		// 2026-11-22 sweep-2 mc-go leg (fitted frame 52.92ms
-		// against vanilla's 50.00) while every structural check
-		// stayed green: one event per 60-tick multiple, every slot
-		// present, no duplicates, zero-delta bodies, each event on
-		// the leg's one fitted grid constant. A missing or doubled
-		// slot fails the completeness check below and the wobble
-		// bound above, which is the gameplay-relevant grid
-		// structure; the raw gap is host sag vanilla's own frozen
-		// loop does not promise either.
-		// Every 60-tick multiple through the window carries exactly one
-		// event; only the absoluteSlot boundary is the teleportDelay>400
-		// absolute. Slots past 22 are extra periodics inside the scaled
-		// window and stay unchecked beyond the duplicate map above.
-		for k := 1; k <= 21; k++ {
-			got, ok := slots[k]
-			if !ok {
-				t.Errorf("%s missing periodic at multiple %d (tick %d)", name, k, 60*k)
-				continue
-			}
-			want := "movepos"
-			if k == absoluteSlot {
-				want = "absolute"
-			}
-			if got.kind != want {
-				t.Errorf("%s multiple %d was %s, want %s", name, k, got.kind, want)
-			}
-			if got.kind == "movepos" && !got.zero {
-				t.Errorf("%s periodic at multiple %d carried a nonzero delta", name, k)
-			}
-		}
-		if got, ok := slots[22]; ok {
-			// Past the camel's absolute the reset teleportDelay leaves
-			// the next forced branch a plain zero-delta movepos again;
-			// for the item slot 22 is just the next periodic.
-			if got.kind != "movepos" || !got.zero {
-				t.Errorf("%s multiple 22 was %s, want zero-delta movepos", name, got.kind)
-			}
-		} else {
-			t.Logf("%s window %v closed before multiple 22 (period %.2fms)", name, window, float64(period)/1e6)
-		}
-		// Exactly the expected absolutes at the teleportDelay boundary,
-		// carrying the summoned position; a stationary body never emits
-		// PosRot.
-		absCount := 0
-		for _, e := range ev[1:] {
-			if e.kind == "absolute" {
-				absCount++
-				x, y, z, ok := ftAbsolutePos(e.raw)
-				if !ok || x != ax || y != ay || z != az {
-					t.Errorf("%s absolute carried (%v,%v,%v), want (%g,%g,%g)", name, x, y, z, ax, ay, az)
-				}
-			}
-			if e.kind == "moveposrot" {
-				t.Errorf("%s move_entity_pos_rot arrived for a stationary body", name)
-			}
-		}
-		wantAbs := 0
-		if absoluteSlot != 0 {
-			wantAbs = 1
-		}
-		if absCount != wantAbs {
-			t.Errorf("%s absolute count %d, want %d", name, absCount, wantAbs)
-		}
+// The first absolute replaces the ordinary update at gate 400.
+// After a reset, 401 further gates are required. An absolute that
+// falls between multiples of 60 leaves that periodic grid intact.
+func checkFrozenGrid(t *testing.T, name string, observed stationaryPlayerFrames, x float64, firstAbsolute, spacing int32) {
+	t.Helper()
+	ids := server.LatestVersion().IDs
+	spawn, pair := observed.body[0], observed.body[1]
+	if spawn.packet != ids.PlaySpawnEntity || spawn.previous != pair.previous {
+		t.Fatalf("%s spawn %#x at %d, pairing at %d", name, spawn.packet, spawn.previous, pair.previous)
 	}
-
-	for _, leg := range []struct {
-		name string
-		data legData
-	}{{"vanilla", vanillaLeg}, {"mc-go", mcgoLeg}} {
-		assertGrid(leg.name+" camel", leg.data.camel, leg.data.window, 20, camelX, camelY, camelZ)
-		// The non-living tracker rides the same pass: every %60
-		// multiple is a gate-open for the item too, so its grid is the
-		// camel's — except no absolute exists anywhere in the window.
-		assertGrid(leg.name+" item", leg.data.item, leg.data.window, 0, itemX, itemY, itemZ)
+	var rel, abs protocol.Buffer
+	rel.VarInt(observed.id)
+	rel.Short(0)
+	rel.Short(0)
+	rel.Short(0)
+	rel.Bool(false)
+	abs.VarInt(observed.id)
+	abs.Double(x)
+	abs.Double(162)
+	abs.Double(.5)
+	abs.Double(0)
+	abs.Double(0)
+	abs.Double(0)
+	abs.Float(0)
+	abs.Float(0)
+	abs.Bool(false)
+	i := 1
+	for age := int32(0); age < observed.frame-pair.previous; age++ {
+		packet, body := ids.PlayMoveEntityPos, rel.Bytes()
+		if age >= firstAbsolute && (age-firstAbsolute)%spacing == 0 {
+			packet, body = ids.PlayEntityTeleportCB, abs.Bytes()
+		} else if age%60 != 0 {
+			continue
+		}
+		if i >= len(observed.body) {
+			t.Fatalf("%s missing %#x at age %d", name, packet, age)
+		}
+		ev := observed.body[i]
+		if ev.packet != packet || ev.previous != pair.previous+age || !bytes.Equal(ev.raw, body) {
+			t.Fatalf("%s update %d: %#x %x at age %d, want %#x %x at %d", name, i, ev.packet, ev.raw, ev.previous-pair.previous, packet, body, age)
+		}
+		i++
 	}
+	if i != len(observed.body) {
+		t.Fatalf("%s: unexpected updates %+v", name, observed.body[i:])
+	}
+	t.Logf("%s %d exact position updates through age %d", name, i-1, observed.frame-pair.previous-1)
 }
 
 // ftWaitSay blocks until the exact /say marker arrives, like
@@ -341,22 +200,6 @@ func ftWaitSay(t *testing.T, sink *ftCadenceSink, marker string) []string {
 	}
 	t.Fatalf("exact /say marker %q never arrived; sink %s", marker, sink.health())
 	return lines
-}
-
-// ftTrackerEvents collects one entity's tracker events after the pairing
-// response within a capture window.
-func ftTrackerEvents(sink *ftCadenceSink, id int32, pairTime time.Time, window time.Duration) []ftEvent {
-	var events []ftEvent
-	for _, ev := range sink.snapshot() {
-		if ev.id != id || ev.kind == "spawn" || ev.at.Before(pairTime) {
-			continue
-		}
-		if ev.at.Sub(pairTime) > window {
-			continue
-		}
-		events = append(events, ev)
-	}
-	return events
 }
 
 // ftMedian returns the median of a float slice, or 0 when empty.

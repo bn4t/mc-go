@@ -174,7 +174,7 @@ func checkCommandTeleportReports(t *testing.T, sequence teleportMoveSequence, re
 	defer hosts.cleanup()
 	for _, host := range []struct{ name, addr string }{{"vanilla", hosts.vanilla}, {"mc-go", hosts.mcgo}} {
 		t.Run(host.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 			defer cancel()
 			observer := airborneFrameObserver{t: t, ctx: ctx, client: compactSaveOpen(t, ctx, host.addr, 776, op)}
 			defer observer.client.Close()
@@ -201,7 +201,17 @@ func checkCommandTeleportReports(t *testing.T, sequence teleportMoveSequence, re
 			if rising {
 				observer.command("scoreboard objectives add RiseJumps minecraft.custom:minecraft.jump", "commands.scoreboard.objectives.add.success")
 			}
-			observer.command("tick rate 2", "commands.tick.rate.success")
+			// The delayed cases sample each pre-move frame as well as the
+			// response to the move on the owner stream. Give the two clients
+			// a full second for each round trip without changing a score bracket.
+			rate := 2
+			for _, report := range reports {
+				if report.age > 0 {
+					rate = 1
+					break
+				}
+			}
+			observer.command(fmt.Sprintf("tick rate %d", rate), "commands.tick.rate.success")
 			actor := compactSaveOpen(t, ctx, host.addr, 776, stationaryPlayer)
 			defer actor.Close()
 			id := actor.EntityID
