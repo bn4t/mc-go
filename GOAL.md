@@ -260,6 +260,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       standing support and recovery from a same-height airborne claim.
       `TestActorMovementStatsParity` checks actor-mode movement exhaustion and
       distance counters against contrasting world defaults.
+      `TestLowDiskWarningWireParity` verifies the empty Play warning,
+      permissions 0 through 4 and changes during the session.
       Operator entity and block tag queries now pin permission, dimension scope, transaction
       echoes and modeled canonical save views. Complete schemas, other environments
       and handler semantics remain partial; routing is not full parity.
@@ -34675,3 +34677,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDrinkUseCooldownParity` follows milk, plain potions and stacked honey in Survival with the full-hunger apple control. `TestDrinkInterruptParity` tests release and changing slots in Creative. `TestFoodUseCooldownParity` verifies exhaustion 4 and food and saturation 11/0 → 12/0.6 → 17/6.6. Local cases cover replacement on the final frame, preferred bottle merges and 15-bit state wrap.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The lifecycle traces cover the listed items. Other components, observer cues during a use, full-inventory drops and simultaneous effects remain separate work.
+
+## Slice — Low-disk warning recipients and threshold (2026-12-24)
+
+- **Measured** Two notifications from the official server on a five-client loopback connection reached permission levels 3 and 4 once each. After the higher operator revoked the other account and promoted the original guest, the next warning reached just the two current administrators. The storage check compares usable space strictly below 67,108,864 bytes. Failure to measure the space is treated as sufficient space.
+- **Implemented** Express the filesystem predicate in whole blocks with an overflow-safe comparison. Keep the live permission lookup and once-per-result notification. Record the protocol 776 warning as checked for its empty body and recipient rules.
+- **Pinned** `TestLowDiskWarningWireParity` triggers the official sender and follows every connection through list receipts before, during and after the role changes. `TestNativeSaveReportsLowDiskSpaceOnce` checks successful and failed jobs, stale reads, configuration and protocol 775. `TestLowWorldSpaceBoundary` covers exact, one-byte and nonaligned limits plus a failed query.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire comparison invokes the native sender over the harness’s local debug connection. The threshold test uses synthetic block counts. No filesystem was filled. Filesystem detection remains specific to Linux and macOS.

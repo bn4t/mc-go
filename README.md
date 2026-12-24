@@ -1365,7 +1365,8 @@ Locked maps send their saved pixels to players carrying them, including in an
 unselected inventory slot. Player markers update as carriers gain or lose copies.
 On Linux and macOS, completed native saves check the world filesystem and
 notify connected 26.2 operators with permission level 3 or higher when
-available space falls below 64 MiB.
+available space falls below 64 MiB. Each notification uses the current operator list,
+including changes made after login.
 Public `SaveServerData` also writes a detached player/block-entity JSON snapshot;
 its schema-three numeric item IDs are unchanged, and remembered offline players
 survive subsequent saves. A committed newer Java session also prevents delayed
