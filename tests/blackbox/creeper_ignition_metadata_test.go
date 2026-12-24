@@ -33,6 +33,19 @@ func TestCreeperIgnitionMetadataParity(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			// Independent random spawn points can put the listener beyond
+			// the ignition sound. Bind the two players to the same lane and
+			// fence the observer's own capture after each batch of uses.
+			p.command("tp @s 0.5 -60 0.5 0 0")
+			p.moveReady(.625, -60, .5)
+			p.command("tp CreepWatch 4.5 -60 0.5 90 0")
+			p.expect("if entity @a[name=CreepWatch,distance=..5]", "CREEPER_WATCH_RANGE")
+			observedThrough := func(tag string) []string {
+				t.Helper()
+				p.command("say " + tag)
+				return waitForExactSayBB(t, watchSink, tag, 10*time.Second)
+			}
+
 			id := int32(-1)
 			paired := false
 			ignited := false
@@ -128,7 +141,7 @@ func TestCreeperIgnitionMetadataParity(t *testing.T) {
 				t.Fatalf("body=%d applied=%v ignited=%v swelling=%v", id, applied, ignited, swelling)
 			}
 			sounds := 0
-			for _, sound := range aniParseSounds(watchSink.take()) {
+			for _, sound := range aniParseSounds(observedThrough("CREEPER_FIRST_SOUND")) {
 				if sound.snd == 642 {
 					t.Logf("igniter observer sound: %+v", sound)
 					if sound.ent || sound.src != 5 || sound.vol != 1 || sound.pitch < 0.8 || sound.pitch > 1.2 {
@@ -143,7 +156,7 @@ func TestCreeperIgnitionMetadataParity(t *testing.T) {
 
 			creeperIgniterCosts(t, p, sink, pw)
 			counts := map[int32]int{}
-			for _, sound := range aniParseSounds(watchSink.take()) {
+			for _, sound := range aniParseSounds(observedThrough("CREEPER_COST_SOUNDS")) {
 				if sound.snd == 642 || sound.snd == 626 {
 					if sound.ent || sound.src != 5 || sound.vol != 1 || sound.pitch < 0.8 || sound.pitch > 1.2 {
 						t.Errorf("cost observer sound shape: %+v", sound)

@@ -427,7 +427,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       removal after the new viewer sends a ground status.
       Initial join avoids duplicate pairing; measured NoGravity base metadata
       covers pairing, changes, resets and late observers. Creeper ignition now
-      has selected-hand cost, sound and independent metadata-flag controls.
+      has selected-hand cost, a nearby observer’s sound receipts and independent
+      metadata-flag controls.
       `TestMobFallAttributesParity` checks suspended zombies before release
       and their health after landing on stone, hay and honey.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
@@ -34538,3 +34539,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobBurnTimersParity` and `TestMobFireNativeHandoff` passed on both servers. Both copies held 38 files. The new transfer kept UUID `[-2047763372,-39237440,-1393308208,-1601196546]` through 20 and 32 elapsed frames. The restored animal lost one point on frame 41 and its hurt timer read nine.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This fixture change isolates two clocks from a random health change. It does not establish passive healing parity.
+
+## Slice — bind the ignition sound observer to the interaction (2026-12-24)
+
+- **Measured** An unfixed vanilla spawn pair missed the flint sound despite successful ignition. With the actor at x 0.625 and the other player at x 4.5, both servers delivered the ignition sound to the other player.
+- **Implemented** Place both players explicitly, check their separation from the actor and read the observer’s packet stream through a separate chat marker after each set of interactions.
+- **Pinned** `TestCreeperIgnitionMetadataParity` passed all seven cases on both servers. The selected hand, costs, pitch bands, sound counts and metadata assertions are unchanged.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The distance check establishes audibility for these uses. It does not measure the outer sound radius.
