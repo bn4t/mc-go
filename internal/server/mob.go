@@ -5202,6 +5202,7 @@ func (s *Server) mobTickStep() {
 		// Villager brain: AcquirePoi claims the nearest unclaimed bed
 		// or bell inside 48 blocks — the raid-start precondition.
 		if ambName == "villager" {
+			s.villagerTradeTick(e)
 			// The refusal timer advances with the entity even under NoAI.
 			if e.unhappyTicks > 0 {
 				e.unhappyTicks--

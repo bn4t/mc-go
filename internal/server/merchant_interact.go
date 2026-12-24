@@ -94,6 +94,7 @@ func (s *Server) canStartTrade(sess *Session, e *Entity, hand int32) bool {
 		sess.addCustomStat("talked_to_villager", 1)
 	}
 	if villager {
+		e.applyReputationPrice(sess.uuid)
 		e.applyHeroDiscount(sess)
 	}
 	return true

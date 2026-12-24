@@ -17,6 +17,7 @@ func TestMerchantSaveDefaults(t *testing.T) {
 	expect := map[string]any{
 		"VillagerData":          map[string]any{"profession": "minecraft:none", "type": "minecraft:plains", "level": int32(1)},
 		"VillagerDataFinalized": int8(0), "Xp": int32(0),
+		"Gossips": nbt.List{}, "LastGossipDecay": int64(0),
 	}
 	if got := save(); e.Offers != nil || !reflect.DeepEqual(got, expect) {
 		t.Fatalf("absent trader data %#v", got)

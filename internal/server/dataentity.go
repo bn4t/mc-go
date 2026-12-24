@@ -2041,6 +2041,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	if name == "villager" {
 		known["VillagerData"], known["VillagerDataFinalized"], known["Xp"] = true, true, true
+		known["Gossips"], known["LastGossipDecay"] = true, true
 	}
 	extras := map[string]any{}
 	for k, v := range save {

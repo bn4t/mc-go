@@ -56,16 +56,17 @@ func (u *merchantMove) purchase(s *Server, e *Entity, button byte, mode int32) b
 	}
 	o.uses++
 	sess.addCustomStat("traded_with_villager", 1)
-	s.merchantExperience(e, o)
+	s.merchantExperience(e, o, sess.uuid)
 	s.fireVillagerTrade(sess, e, result)
 	u.preview(e)
 	return true
 }
 
-func (s *Server) merchantExperience(e *Entity, o *merchantOffer) {
+func (s *Server) merchantExperience(e *Entity, o *merchantOffer, buyer [16]byte) {
 	reward := int32(3 + rand.Intn(4))
 	if name, _ := EntityTypeName(e.Type); name == "villager" {
 		e.VillagerXP += o.xp
+		e.pendingTrade = &buyer
 		thresholds := [...]int32{0, 10, 70, 150, 250}
 		if e.VillagerLevel > 0 && e.VillagerLevel < int32(len(thresholds)) && e.VillagerXP >= thresholds[e.VillagerLevel] {
 			reward += 5

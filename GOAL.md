@@ -603,6 +603,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       disconnect now have menu lifecycle checks. Refusals and Hero of
       the Village discounts are also covered. Payment sounds, shared voice
       packets and the wandering trader's despawn clock have wire checks.
+      Villager quotes use buyer reputation. Trade credit and daily decay
+      have tick checks, with reputation verified through a native handoff.
       Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
@@ -35148,3 +35150,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestAgeableMetaParity` compares pig, cow, sheep, chicken, frog and villager updates. It checks the unchanged frog control and retains the compound age and health merge. The first parallel and isolated runs on `ec0f854c` had mixed command windows. The second isolated run passed, and the clock-based test also passed under concurrent load.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This strengthens the test and packet evidence. Production tracker behavior is unchanged.
+
+## Slice — villager reputation, trade credit and saved decay time (2026-12-24)
+
+- **Measured** Vanilla combines five gossip types for the buyer and rounds down the single-precision product of reputation and the recipe multiplier. Negative reputation can raise the cost. A shift purchase grants one trading increment and event 14 on the next active AI tick. Unemployed villagers end the trade after crediting the buyer. The daily clock advances even under NoAI. A long absence causes one decay on return.
+- **Implemented** Persist typed target UUIDs, gossip types, values and the long LastGossipDecay clock. Reprice on opening alongside Hero of the Village. Credit the latest buyer once, keep the quote stable while the window is open, and age the records every 24,000 world ticks. The menu's validity check follows the villager's AI update on the buyer's own frame.
+- **Pinned** `TestVillagerReputationParity` checks 12 quotes, actual bulk costs, XP, event count, saved values and reopens. `TestVillagerGossipTickParity` checks five AI, profession and decay cases, including complete replacement and clearing via data edits. `TestVillagerGossipNativeHandoff` checks two player targets and a 64-bit future timestamp on both cold transfers and verifies the new price on vanilla. Unit tests include rounding, the latest buyer, invalid entries, record expiry and the Hero adjustment.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. List order varies on the official server. The differential compares keyed values and rejects duplicates or wrong NBT types. Sharing gossip, reputation from damage and curing, and other social behavior remain partial.

@@ -608,6 +608,11 @@ A stock 26.2 client verified purchases, returned inputs and sold-out
 offers after transferring copies of the world between the two servers.
 Hero of the Village discounts the first cost when a villager opens the
 window. The quoted price survives effect removal until the window closes.
+Each villager also uses its reputation records for the current buyer.
+Trading can improve the next quote. Several purchases before the next
+AI tick earn one increase. Disabling AI delays that credit. The daily
+reputation clock keeps running, and native worlds retain the records
+and their last update time.
 Villager price adjustments clear on close. Wandering traders keep them.
 A villager with no available offers shakes its head on a main-hand
 interaction. Babies refuse either hand. Silent villagers still shake
@@ -619,7 +624,7 @@ An open trade pauses the wandering trader’s despawn timer. The countdown
 resumes when the window closes, even with AI disabled.
 Recipes with unsupported item components stay in the save, and their menu
 stays closed to avoid issuing an incomplete trade. Automatic generation,
-restocking and reputation pricing remain partial.
+restocking and reputation from other villager interactions remain partial.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to

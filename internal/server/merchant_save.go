@@ -110,6 +110,8 @@ func loadMerchant(e *Entity, name string, field animalFields) {
 		return
 	}
 	e.VillagerXP = nbtNumberOr(field("Xp"), 0)
+	e.lastGossipDecay, _ = nbtNumber(field("LastGossipDecay"))
+	e.gossips = readVillagerGossips(field("Gossips"))
 	data, hasData := field("VillagerData").(map[string]any)
 	kind, _ := data["type"].(string)
 	profession, _ := data["profession"].(string)
@@ -151,4 +153,6 @@ func merchantSavedFields(e *Entity, name string, save map[string]any) {
 	}
 	save["VillagerDataFinalized"] = nbtBool(e.VillagerFinalized)
 	save["Xp"] = e.VillagerXP
+	save["Gossips"] = e.gossips.saved()
+	save["LastGossipDecay"] = e.lastGossipDecay
 }
