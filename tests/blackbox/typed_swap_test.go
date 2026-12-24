@@ -154,19 +154,7 @@ func TestTypedResultSwapParity(t *testing.T) {
 					if err := d.pw.WritePacket(server.IDPlayUseItemSB, use.Bytes()); err != nil {
 						t.Fatal(err)
 					}
-					// Map updates can follow the statistics packet. Wait for
-					// the new slot in this window without another use request.
-					awaitMapMenuAction(d, "create-map", false)
-					found := int16(-1)
-					d.awaitSnapshot("filled map", func(s clickSnap) bool {
-						for i := int16(3); i < 39; i++ {
-							if strings.HasPrefix(s.menu[int32(i)], "1133#1[mid") {
-								found = i
-								return true
-							}
-						}
-						return false
-					})
+					found := awaitCreatedMap(d, "create-map", 0)
 					clickMapMenu(d, "pick-map", found, 0, 0)
 					clickMapMenu(d, "map-input", 0, 0, 0)
 					clickMapMenu(d, "pick-paper", 3, 0, 0)

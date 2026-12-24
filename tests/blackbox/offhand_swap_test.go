@@ -2,22 +2,40 @@ package blackbox
 
 import (
 	"fmt"
-	"mc-go/internal/server"
-	"mc-go/internal/world"
 	"testing"
 	"time"
+
+	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 func TestOffhandContainerSwapParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("OffVChest", "OffMChest", "OffVBarrel", "OffMBarrel")}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("OffVChest", "OffMChest", "OffVBarrel", "OffMBarrel")}, func(s *server.Server) { s.GameMode = server.GameModeCreative; s.ViewDistance = 3 })
 	defer tg.cleanup()
-	run := func(addr, name, block string) []clickSnap {
-		d := newClickDriverOn(t, addr, name, block, 2, [][2]string{{"hotbar.0", "minecraft:dirt 10"}, {"weapon.offhand", "minecraft:cobblestone 3"}}, nil)
+	run := func(t *testing.T, addr, name, block string) []clickSnap {
+		station := 0
+		if block == "minecraft:barrel" {
+			station = 1
+		}
+		d := newSwapStation(t, addr, name, station, block, 2, [][2]string{{"hotbar.0", "minecraft:dirt 10"}, {"weapon.offhand", "minecraft:cobblestone 3"}})
+		dirt := stackKey(server.ItemStack{ID: world.ItemIDs["dirt"], Count: 10})
 		var snaps []clickSnap
 		// A quiet interval can end before a busy server has handled
 		// the click. Require the changed slot before taking a snapshot.
 		step := func(tag string, slot int16, button byte, mode int32, w0, bad bool, changed ...int16) {
 			d.click(tag, slot, button, mode, w0, bad, changed...)
+			// Do not reuse the window-zero revision until the stale click's
+			// full correction or the previous swap has actually been applied.
+			awaitMenuAction(d, tag, false, nil)
+			if w0 {
+				hotbar, offhand := "-", dirt
+				if tag == "offhand-to-player" {
+					hotbar, offhand = dirt, "-"
+				}
+				d.awaitSnapshot(tag, func(s clickSnap) bool {
+					return len(s.p0) == 46 && s.p0[36] == hotbar && s.p0[45] == offhand
+				})
+			}
 			snaps = append(snaps, snapAnvil(d).snap)
 		}
 		step("pickup", 54, 0, 0, false, false, 54)
@@ -46,8 +64,8 @@ func TestOffhandContainerSwapParity(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, block string }{{"Chest", "minecraft:chest"}, {"Barrel", "minecraft:barrel"}} {
 		t.Run(tc.name, func(t *testing.T) {
-			want := run(tg.vanilla, "OffV"+tc.name, tc.block)
-			got := run(tg.mcgo, "OffM"+tc.name, tc.block)
+			want := run(t, tg.vanilla, "OffV"+tc.name, tc.block)
+			got := run(t, tg.mcgo, "OffM"+tc.name, tc.block)
 			if len(want) != len(got) {
 				t.Fatal("snapshot count")
 			}

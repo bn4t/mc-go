@@ -26,13 +26,13 @@ import (
 )
 
 func TestCartographyParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, nil, map[string]string{
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "command-spam-threshold-seconds": "0", "view-distance": "3"}, map[string]string{
 		"ops.json": opsJSONFor("CartV", "CartM"),
-	}, nil)
+	}, func(s *server.Server) { s.GameMode = server.GameModeCreative; s.ViewDistance = 3 })
 	defer tg.cleanup()
 
 	run := func(addr, name string) (map[string]string, *clickDriver) {
-		d := newClickDriverOn(t, addr, name, "minecraft:cartography_table", 23, [][2]string{
+		d := newSwapStation(t, addr, name, 0, "minecraft:cartography_table", 23, [][2]string{
 			{"hotbar.0", "minecraft:map"},
 			{"hotbar.1", "minecraft:map"},
 			{"hotbar.2", "minecraft:map 4"},
@@ -40,7 +40,7 @@ func TestCartographyParity(t *testing.T) {
 			{"inventory.1", "minecraft:glass_pane 4"},
 			{"inventory.2", "minecraft:map 4"},
 			{"inventory.3", "minecraft:dirt"},
-		}, nil)
+		})
 		ev := map[string]string{}
 		step := func(tag string) {
 			d.fold()
@@ -54,7 +54,7 @@ func TestCartographyParity(t *testing.T) {
 			clickMapMenu(d, tag, slot, btn, mode)
 			step(tag)
 		}
-		useMap := func(tag string, held int16) int16 {
+		useMap := func(tag string, held int16, id int32) int16 {
 			var hb protocol.Buffer
 			hb.Short(held)
 			if err := d.pw.WritePacket(server.IDPlayHeldChangeSB, hb.Bytes()); err != nil {
@@ -68,21 +68,13 @@ func TestCartographyParity(t *testing.T) {
 			if err := d.pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes()); err != nil {
 				t.Fatal(err)
 			}
-			awaitMapMenuAction(d, tag, false)
+			found := awaitCreatedMap(d, tag, id)
 			step(tag)
-			// creative: consume() leaves the hand alone and the filled
-			// map lands via Inventory.add in the first free slot — find it.
-			for i := int16(3); i < 39; i++ {
-				if strings.HasPrefix(d.snap.menu[int32(i)], "1133#") {
-					return i
-				}
-			}
-			t.Fatalf("%s: %s no filled map landed: %v", name, tag, d.snap.menu)
-			return -1
+			return found
 		}
 
 		// 3 container slots: inventory.i = 3+i, hotbar.i = 30+i.
-		mapSlot := useMap("use-map", 0)
+		mapSlot := useMap("use-map", 0, 0)
 		click("map-in", mapSlot, 0, 0)
 		click("map-place", 0, 0, 0)
 		click("paper-pick", 3, 0, 0)
@@ -170,7 +162,7 @@ func TestCartographyParity(t *testing.T) {
 		click("qm-paper", 3, 0, 1)
 		click("qm-dirt", 6, 0, 1)
 		click("qm-emptymap", 32, 0, 1)
-		map2 := useMap("use-map2", 1)
+		map2 := useMap("use-map2", 1, 6)
 		// a filled map under an occupied map slot stays put.
 		click("qm-map2", map2, 0, 1)
 		// close: the two inputs come back to the player.

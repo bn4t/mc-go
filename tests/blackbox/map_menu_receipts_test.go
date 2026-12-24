@@ -79,6 +79,26 @@ func awaitMenuAction(d *clickDriver, tag string, inferEmptyCursor bool, inspect 
 	}
 }
 
+// Map creation can publish its inventory change after the stats
+// reply. Both creative-mode gestures leave the empty map in hand.
+// Require the exact new ID in this window's player slots before use.
+func awaitCreatedMap(d *clickDriver, tag string, id int32) int16 {
+	d.t.Helper()
+	awaitMapMenuAction(d, tag, false)
+	found := int16(-1)
+	want := mapMenuFilled(id)
+	d.awaitSnapshot(tag+" "+want, func(s clickSnap) bool {
+		for i := int16(3); i < 39; i++ {
+			if s.menu[int32(i)] == want {
+				found = i
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
 func mapMenuFilled(id int32) string {
 	return stackKey(server.ItemStack{ID: world.ItemIDs["filled_map"], Count: 1, MapID: id + 1})
 }

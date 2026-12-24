@@ -454,6 +454,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       explicitly present zero UUID and the separate sitting flag.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
       owner and equipment changes in a vanilla → Go → vanilla transfer.
+      `TestCartographyParity` requires map IDs 0 and 6 in player slots.
+      `TestOffhandContainerSwapParity` checks both hands after resync
+      and after each chest or barrel exchange in the player inventory.
       `TestTypedSwapCapacityParity` compares all six slot updates from
       six brewing stand swaps and verifies the final offhand count.
       `TestTypedResultSwapParity` follows six workstation outputs through
@@ -34856,3 +34859,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** The save manifest had SHA-256 `c83b471a79b2e0e7fc363c0b4387b9b645e677057213a3fdd58b4caaed8004ca`. The first menu on both servers and window 2 reopened on Go had identical 72 bytes after the window ID, SHA-256 `b352168e2e005ea1d7773a62e3e76c16f9b1854f49a4e3ac534394ab70b06313`. `TestStockPackTransfers` retains both input bodies.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The runtime entity IDs differed. This replay covers two predicted transfers on a stationary mount. It leaves ordinary movement and additional player actions for separate sessions.
+
+## Slice — inventory receipts after map creation and stale player clicks (2026-12-24)
+
+- **Measured** On the official server a statistics reply can precede the filled map reaching the window. A stale click after closing a barrel can also deliver a full inventory correction after a quiet interval. A following swap using the old revision requests another full correction.
+- **Implemented** The creative cartography and offhand comparisons now enter received station columns. Map gestures wait for the exact created ID in a player slot. Offhand gestures observe command completion and the 46-slot correction before reusing the player inventory revision.
+- **Pinned** `TestCartographyParity` checks the original map and the map created after four scales, a lock and a clone. `TestTypedResultSwapParity` uses the same map check. `TestOffhandContainerSwapParity` checks both hands after valid and rejected swaps through a chest and a barrel.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The changes cover test synchronization. Survival empty-map consumption and additional inventory actions retain separate tests.
