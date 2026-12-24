@@ -128,13 +128,12 @@ func TestProjectileUseCooldownParity(t *testing.T) {
 							t.Fatalf("%s start %d stop %d prior stop %d", name, start, frame, expired)
 						}
 						expired = frame
-						events = append(events, "stop")
 					default:
 						t.Fatalf("%s ticks %d, want %d or zero", name, ticks, lane.ticks)
 					}
 				case server.IDPlayBlockChangedAck:
 					v, e := r.VarInt()
-					if e != nil || v != seq || ack == seq || r.Remaining() != 0 {
+					if e != nil || v != seq || ack == seq || expired != 0 || r.Remaining() != 0 {
 						t.Fatalf("ack for action %d: %x", seq, p.Data)
 					}
 					ack = v
@@ -198,7 +197,11 @@ func TestProjectileUseCooldownParity(t *testing.T) {
 				b.Float(-40)
 				sendChatWirePacket(t, c, server.IDPlayUseItemSB, b.Bytes())
 				wait("exact use ack", func() bool { return ack == seq })
-				held()
+				// Send the hot retry before a command round trip. Expiry
+				// can occur during the following inventory read.
+				if !accepted || lane.ticks == 0 {
+					held()
+				}
 				if !slices.Equal(events, want) {
 					t.Fatalf("%s use %d: %v, want %v", name, seq, events, want)
 				}
@@ -223,8 +226,8 @@ func TestProjectileUseCooldownParity(t *testing.T) {
 				t.Helper()
 				wait("cooldown boundary", func() bool { return frame >= start+lane.ticks+1 })
 				held()
-				if !slices.Equal(events, []string{"stop"}) {
-					t.Fatalf("%s expiry %v at frame %d", name, events, frame)
+				if expired == 0 || len(events) != 0 {
+					t.Fatalf("%s stop %d, additional events %v at frame %d", name, expired, events, frame)
 				}
 				t.Logf("%s creative=%t start %d stop %d", name, creative, start, expired)
 				events = nil
