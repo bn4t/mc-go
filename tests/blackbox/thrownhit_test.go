@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"testing"
-	"time"
 
 	"mc-go/internal/server"
 )
@@ -30,9 +29,8 @@ func TestThrownHitParity(t *testing.T) {
 		{"mc-go", targets.mcgo},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			c, pr, pw := joinPlayBlackbox(t, tc.addr, "ThrownHit")
-			defer c.Close()
-			drainToJoinBlackbox(t, tc.tag, pr)
+			lane := joinThrowLane(t, tc.addr, "ThrownHit")
+			pw := lane.pw
 			sendCommand(t, pw, "gamemode survival @s")
 			sendCommand(t, pw, "tp @s 60.5 -60 60.5 -90 0")
 			// NoAI + NoGravity villager 3 blocks east, floated 0.5 so
@@ -41,7 +39,10 @@ func TestThrownHitParity(t *testing.T) {
 			// a follow-up throw land as a fresh hit on either server).
 			sendCommand(t, pw, "summon minecraft:villager 63.5 -59.5 60.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "give @s minecraft:egg 16")
-			ev := eggDrainFor(t, c, pr, pw, 1200*time.Millisecond)
+			ev := lane.await(24, "egg", 16)
+			if lane.pos != [3]float64{60.5, -60, 60.5} {
+				t.Fatalf("%s: unexpected throw origin %v", tc.tag, lane.pos)
+			}
 			villagerID := findSpawn(t, tc.tag, ev, "villager")
 
 			hurt, _ := server.SoundEventID("entity.villager.hurt")
@@ -79,6 +80,11 @@ func TestThrownHitParity(t *testing.T) {
 					}
 				}
 				if dmgIdx < 0 {
+					for _, event := range ev {
+						if event.kind == "spawn" || event.kind == "event" || event.kind == "dmg" || event.kind == "remove" || event.kind == "syncpos" {
+							t.Logf("%s %s id %d type %d data %d pos %g,%g,%g motion %v", tc.tag, event.kind, event.eid, event.etype, event.data, event.sx, event.sy, event.sz, event.motion)
+						}
+					}
 					t.Fatalf("%s: no damage_event for victim %d on %s hit", tc.tag, villagerID, projName)
 				}
 				dmg := ev[dmgIdx]
@@ -128,7 +134,7 @@ func TestThrownHitParity(t *testing.T) {
 			// no VILLAGER_ANGRY.
 			sendUseItemAim(t, pw, 0, 1, -90, 0)
 			sendUseItemAim(t, pw, 0, 2, -90, 0)
-			ev = eggDrainFor(t, c, pr, pw, 2500*time.Millisecond)
+			ev = lane.after(50)
 			assertAckCovers(t, tc.tag, ev, 1)
 			assertAckCovers(t, tc.tag, ev, 2)
 			var eggIDs []int32
@@ -162,9 +168,9 @@ func TestThrownHitParity(t *testing.T) {
 			// Leg 3 — snowball, after the invulnerability window.
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:snowball 16")
-			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			lane.await(15, "snowball", 16)
 			sendUseItemAim(t, pw, 0, 3, -90, 0)
-			ev = eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			ev = lane.after(30)
 			sbID := assertThrowSpawn(t, tc.tag, ev, "snowball")
 			assertHitWire(ev, "snowball", []int32{sbID}, 3)
 			if !hasEvent3(t, ev, sbID) {
@@ -178,9 +184,9 @@ func TestThrownHitParity(t *testing.T) {
 			// splash + orb award.
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:experience_bottle 16")
-			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			lane.await(15, "experience_bottle", 16)
 			sendUseItemAim(t, pw, 0, 4, -90, 0)
-			ev = eggDrainFor(t, c, pr, pw, 2500*time.Millisecond)
+			ev = lane.after(50)
 			xbID := assertThrowSpawn(t, tc.tag, ev, "experience_bottle")
 			assertAckCovers(t, tc.tag, ev, 4)
 			if n := countKind(ev, "dmg", villagerID); n != 0 {
@@ -204,7 +210,7 @@ func TestThrownHitParity(t *testing.T) {
 			// into the fireball lane and eats a ball — clear any
 			// hatchlings so only the villager can be hit.
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
-			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
+			lane.after(16)
 
 			// Leg 5 — small_fireball entity hit, two back-to-back
 			// summoned shots: SmallFireball.onHitEntity ignites the
@@ -216,7 +222,7 @@ func TestThrownHitParity(t *testing.T) {
 			// damage_event — only the remove. No entity_event ever.
 			sendCommand(t, pw, "summon minecraft:small_fireball 60.5 -58.4 60.5 {Motion:[0.4d,0d,0d]}")
 			sendCommand(t, pw, "summon minecraft:small_fireball 60.5 -58.4 60.5 {Motion:[0.4d,0d,0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 2500*time.Millisecond)
+			ev = lane.after(50)
 			var fbIDs []int32
 			for _, e := range ev {
 				if e.kind == "spawn" && e.etype == mustEType(t, "small_fireball") {
@@ -271,7 +277,7 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 63.5 -59.5 64.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:wind_charge 60.5 -58.4 64.5 {Motion:[0.4d,0d,0d]}")
 			sendCommand(t, pw, "summon minecraft:wind_charge 60.5 -58.4 64.5 {Motion:[0.4d,0d,0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 3000*time.Millisecond)
+			ev = lane.after(60)
 			villager2 := int32(0)
 			var wcIDs []int32
 			for _, e := range ev {
@@ -340,9 +346,9 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "tp @s 60.5 -60 64.5 -90 0")
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:ender_pearl 1")
-			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			lane.await(15, "ender_pearl", 1)
 			sendUseItemAim(t, pw, 0, 20, -90, 0)
-			ev = eggDrainFor(t, c, pr, pw, 3000*time.Millisecond)
+			ev = lane.after(60)
 			var pearlID int32
 			for _, e := range ev {
 				if e.kind == "spawn" && e.etype == mustEType(t, "ender_pearl") {
@@ -408,6 +414,9 @@ func TestThrownHitParity(t *testing.T) {
 				t.Fatalf("%s: %d VILLAGER_ANGRY events — the player-owned pearl must anger the villager", tc.tag, n)
 			}
 			assertRemoved(t, tc.tag, ev, pearlID)
+			// The pearl lands in midair. This client has no gravity loop,
+			// so put it back on solid ground before the remaining shots.
+			sendCommand(t, pw, "tp @s 60.5 -60 64.5 -90 0")
 
 			// Leg 8 — breeze_wind_charge entity hit: same
 			// AbstractWindCharge.onHitEntity (hurt 1.0 wind_charge
@@ -417,7 +426,10 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 63.5 -59.5 68.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:breeze_wind_charge 60.5 -58.4 68.5 {Motion:[0.4d,0d,0d]}")
 			sendCommand(t, pw, "summon minecraft:breeze_wind_charge 60.5 -58.4 68.5 {Motion:[0.4d,0d,0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 3000*time.Millisecond)
+			ev = lane.after(60)
+			if lane.pos != [3]float64{60.5, -60, 64.5} || countKind(ev, "syncpos", 0) != 1 {
+				t.Fatalf("%s: expected one return to the ground after the pearl, got %v", tc.tag, lane.pos)
+			}
 			villager3 := int32(0)
 			var bwcIDs []int32
 			for _, e := range ev {
@@ -480,7 +492,7 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 59.5 -60 68.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:wither_skull 58.0 -59.7 68.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:wither_skull 58.0 -59.7 68.5 {Motion:[1.0d,0.0d,0.0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 3000*time.Millisecond)
+			ev = lane.after(60)
 			var villager4 int32
 			var wsIDs []int32
 			for _, e := range ev {
@@ -550,7 +562,7 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 63.5 -60 72.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:fireball 62.0 -59.3 72.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:fireball 60.0 -59.3 72.5 {Motion:[1.0d,0.0d,0.0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 3000*time.Millisecond)
+			ev = lane.after(60)
 			var villager5 int32
 			var lfbIDs []int32
 			for _, e := range ev {
@@ -615,7 +627,7 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 59.5 -60 76.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:dragon_fireball 58.0 -58.6 76.5 {Motion:[1.0d,0.0d,0.0d]}")
 			sendCommand(t, pw, "summon minecraft:dragon_fireball 56.0 -58.6 76.5 {Motion:[1.0d,0.0d,0.0d]}")
-			ev = eggDrainFor(t, c, pr, pw, 3500*time.Millisecond)
+			ev = lane.after(70)
 			var villager6 int32
 			var dfIDs, cloudIDs []int32
 			for _, e := range ev {
@@ -694,7 +706,7 @@ func TestThrownHitParity(t *testing.T) {
 			// the face crossing, while a bullet spawned already inside
 			// the box produces a degenerate ray and never hits.
 			sendCommand(t, pw, "summon minecraft:shulker_bullet 60.5 -59.5 80.5 {Motion:[-0.5,0.0,0.0]}")
-			ev = eggDrainFor(t, c, pr, pw, 3500*time.Millisecond)
+			ev = lane.after(70)
 			var villager7 int32
 			var sbIDs []int32
 			for _, e := range ev {

@@ -403,8 +403,8 @@ func flyerMetaDirty(b *protocol.Buffer, e *Entity, name string) {
 // DamageSources.fireball(ball, owner): minecraft:fireball credited to
 // the owner, unattributed_fireball (death.attack.onFire) without one.
 // The owner is skipped until the ball has left it.
-func (s *Server) fireballHitPlayers(e *Entity, ox, oy, oz float64, dmg float32, ignite bool) bool {
-	hit := false
+func (s *Server) fireballHitPlayers(e *Entity, ox, oy, oz float64, dmg float32, ignite bool, before float64) bool {
+	var victim *Session
 	var owner *Entity
 	if e.arrowShooter != 0 {
 		owner, _ = s.entities.GetPtr(e.arrowShooter)
@@ -425,38 +425,43 @@ func (s *Server) fireballHitPlayers(e *Entity, ox, oy, oz float64, dmg float32, 
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		if !segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, px, py, pz, 0.6, 1.8, projectilePickMargin(e.TicksLived)) {
-			return true
+		half, height := s.playerCollisionDims(&sess.playerRecord)
+		t, ok := projectileTargetFraction(e, ox, oy, oz, px, py, pz, 2*half, height)
+		if ok && t < before {
+			before, victim = t, sess
 		}
-		hit = true
-		typeName, cause := "fireball", e.arrowShooter
-		var msg component
-		switch {
-		case cause == 0:
-			typeName, cause = "unattributed_fireball", e.ID
-			msg = translatable("death.attack.onFire", literal(sess.getName()))
-		case ownerSess != nil:
-			msg = translatable("death.attack.fireball", literal(sess.getName()), literal(ownerSess.getName()))
-		default:
-			kn := ""
-			if owner != nil {
-				kn, _ = EntityTypeName(owner.Type)
-			}
-			msg = translatable("death.attack.fireball", literal(sess.getName()), literal(mobDisplayName(kn)))
-		}
-		prevFire := sess.fireTicks
-		if ignite && sess.fireTicks < 100 {
-			sess.fireTicks = 100
-		}
-		dealt := s.damageWith(sess, dmg, msg, damageSource{typeName: typeName, cause: cause, direct: e.ID})
-		if ignite && dealt <= 0 {
-			sess.fireTicks = prevFire
-		}
-		if ignite && (prevFire > 0) != (sess.fireTicks > 0) {
-			// The shared-flags byte picks up the on-fire bit.
-			s.broadcastSharedFlags(sess)
-		}
-		return false
+		return true
 	})
-	return hit
+	if victim == nil {
+		return false
+	}
+	sess := victim
+	typeName, cause := "fireball", e.arrowShooter
+	var msg component
+	switch {
+	case cause == 0:
+		typeName, cause = "unattributed_fireball", e.ID
+		msg = translatable("death.attack.onFire", literal(sess.getName()))
+	case ownerSess != nil:
+		msg = translatable("death.attack.fireball", literal(sess.getName()), literal(ownerSess.getName()))
+	default:
+		kn := ""
+		if owner != nil {
+			kn, _ = EntityTypeName(owner.Type)
+		}
+		msg = translatable("death.attack.fireball", literal(sess.getName()), literal(mobDisplayName(kn)))
+	}
+	prevFire := sess.fireTicks
+	if ignite && sess.fireTicks < 100 {
+		sess.fireTicks = 100
+	}
+	dealt := s.damageWith(sess, dmg, msg, damageSource{typeName: typeName, cause: cause, direct: e.ID})
+	if ignite && dealt <= 0 {
+		sess.fireTicks = prevFire
+	}
+	if ignite && (prevFire > 0) != (sess.fireTicks > 0) {
+		// The shared-flags byte picks up the on-fire bit.
+		s.broadcastSharedFlags(sess)
+	}
+	return true
 }

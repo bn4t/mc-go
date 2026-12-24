@@ -110,39 +110,49 @@ func clipShape(boxes []cellBox, from, to [3]float64, p world.Pos) (blockHit, boo
 	for _, b := range boxes {
 		mn := [3]float64{b[0] + float64(p.X), b[1] + float64(p.Y), b[2] + float64(p.Z)}
 		mx := [3]float64{b[3] + float64(p.X), b[4] + float64(p.Y), b[5] + float64(p.Z)}
-		// Each axis tries the face the ray enters through; the other two
-		// coordinates must land within the face, widened by 1e-7.
-		for a, dirs := range [3][2]pdir{{pWest, pEast}, {pDown, pUp}, {pNorth, pSouth}} {
-			var plane float64
-			var dir pdir
-			switch {
-			case d[a] > 1.0e-7:
-				plane, dir = mn[a], dirs[0]
-			case d[a] < -1.0e-7:
-				plane, dir = mx[a], dirs[1]
-			default:
-				continue
-			}
-			t := (plane - from[a]) / d[a]
-			if !(t > 0 && t < minT) {
-				continue
-			}
-			ok := true
-			for _, o := range [2]int{(a + 1) % 3, (a + 2) % 3} {
-				v := from[o] + t*d[o]
-				if !(mn[o]-1.0e-7 < v && v < mx[o]+1.0e-7) {
-					ok = false
-				}
-			}
-			if ok {
-				minT, face = t, dir
-			}
+		if t, dir := boxEntryFace(from, d, mn, mx); dir >= 0 && t < minT {
+			minT, face = t, dir
 		}
 	}
 	if face < 0 {
 		return blockHit{}, false
 	}
 	return blockHit{pos: p, face: face, loc: [3]float64{from[0] + minT*d[0], from[1] + minT*d[1], from[2] + minT*d[2]}}, true
+}
+
+// boxEntryFace returns the first face crossed strictly within a segment.
+// Starting inside is handled separately by the callers that need it.
+func boxEntryFace(from, d, mn, mx [3]float64) (float64, pdir) {
+	minT, face := 1.0, pdir(-1)
+	// Each axis tries the face the ray enters through; the other two
+	// coordinates must land within the face, widened by 1e-7.
+	for a, dirs := range [3][2]pdir{{pWest, pEast}, {pDown, pUp}, {pNorth, pSouth}} {
+		var plane float64
+		var dir pdir
+		switch {
+		case d[a] > 1.0e-7:
+			plane, dir = mn[a], dirs[0]
+		case d[a] < -1.0e-7:
+			plane, dir = mx[a], dirs[1]
+		default:
+			continue
+		}
+		t := (plane - from[a]) / d[a]
+		if !(t > 0 && t < minT) {
+			continue
+		}
+		ok := true
+		for _, o := range [2]int{(a + 1) % 3, (a + 2) % 3} {
+			v := from[o] + t*d[o]
+			if !(mn[o]-1.0e-7 < v && v < mx[o]+1.0e-7) {
+				ok = false
+			}
+		}
+		if ok {
+			minT, face = t, dir
+		}
+	}
+	return minT, face
 }
 
 // approxNearestDir is Direction.getApproximateNearest: the direction

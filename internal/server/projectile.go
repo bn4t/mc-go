@@ -141,6 +141,21 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	e.Yaw += f * (ty - e.Yaw)
 }
 
+// Small fireballs need an entry face strictly ahead of their starting
+// point. A target surrounding the origin does not shield one downrange.
+// The level has already counted this flight frame before the sweep.
+func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height float64) (float64, bool) {
+	if e.Type != mustEntityType("small_fireball") {
+		return segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, x, y, z, width, height, projectilePickMargin(e.TicksLived))
+	}
+	margin := float64(min(float32(.3), max(0, float32(e.TicksLived-2)/20)))
+	half := float64(float32(width)) * .5
+	low := [3]float64{x - half - margin, y - margin, z - half - margin}
+	high := [3]float64{x + half + margin, y + float64(float32(height)) + margin, z + half + margin}
+	t, face := boxEntryFace([3]float64{ox, oy, oz}, [3]float64{e.X - ox, e.Y - oy, e.Z - oz}, low, high)
+	return t, face >= 0
+}
+
 // entitySweepHit clips each pred-matching entity's bounding box
 // against the projectile's tick movement segment and returns the
 // closest hit with its segment t — ProjectileUtil's
@@ -165,7 +180,7 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 			continue
 		}
 		bb := entityBBDims(t)
-		t0, hit := segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived))
+		t0, hit := projectileTargetFraction(e, ox, oy, oz, t.X, t.Y, t.Z, bb[0], bb[1])
 		if !hit || t0 >= bt {
 			continue
 		}
@@ -2006,53 +2021,38 @@ func (s *Server) spitCollide(e *Entity, ox, oy, oz float64) bool {
 // saved remainingFireTicks are restored — the victim doesn't keep
 // the ignition.
 func (s *Server) fireballCollide(e *Entity, ox, oy, oz float64) bool {
+	t, at := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
+		return t.Living && !t.Dying && t.Type != EntityTypePlayer && t.ID != e.arrowShooter
+	})
+	if s.fireballHitPlayers(e, ox, oy, oz, 5, true, at) {
+		return true
+	}
+	if t == nil {
+		return false
+	}
 	shooter := s.sessionByEntityID(e.arrowShooter)
-	hit := false
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
+	prevFire := t.FireTicks
+	// DamageSources.fireball picks unattributed_fireball when
+	// the shot has no owner; the source's entity then reports
+	// as the projectile itself on the wire.
+	typeName := "fireball"
+	cause := e.arrowShooter
+	if cause == 0 {
+		typeName = "unattributed_fireball"
+		cause = e.ID
 	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if hit || !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if !segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			continue
-		}
-		hit = true
-		prevFire := t.FireTicks
-		// DamageSources.fireball picks unattributed_fireball when
-		// the shot has no owner; the source's entity then reports
-		// as the projectile itself on the wire.
-		typeName := "fireball"
-		cause := e.arrowShooter
-		if cause == 0 {
-			typeName = "unattributed_fireball"
-			cause = e.ID
-		}
-		dealt, graced, _ := s.damageMob(t, 5.0, typeName, shooter, &damageInfo{
-			typeName: typeName,
-			cause:    cause,
-			direct:   e.ID,
-		})
-		if dealt > 0 && !graced {
-			s.entities.SetFireTicks(t.ID, 100)
-		} else {
-			s.entities.SetFireTicks(t.ID, prevFire)
-		}
-		s.broadcastMobSharedFlags(t.ID, t.FireTicks > 0, t.GlowUntil > s.gameTime())
+	dealt, graced, _ := s.damageMob(t, 5.0, typeName, shooter, &damageInfo{
+		typeName: typeName,
+		cause:    cause,
+		direct:   e.ID,
+	})
+	if dealt > 0 && !graced {
+		s.entities.SetFireTicks(t.ID, 100)
+	} else {
+		s.entities.SetFireTicks(t.ID, prevFire)
 	}
-	if !hit {
-		// The player victims (flyer.go) — same 5.0 + 5s ignite.
-		hit = s.fireballHitPlayers(e, ox, oy, oz, 5.0, true)
-	}
-	return hit
+	s.broadcastMobSharedFlags(t.ID, t.FireTicks > 0, t.GlowUntil > s.gameTime())
+	return true
 }
 
 // fireballHitDir picks the side of the struck block the hit point
@@ -2436,7 +2436,7 @@ func (s *Server) largeFireballCollide(e *Entity, ox, oy, oz float64) bool {
 		return true
 	}
 	// The player victims (flyer.go) — the same 6.0 hit.
-	return s.fireballHitPlayers(e, ox, oy, oz, 6.0, false)
+	return s.fireballHitPlayers(e, ox, oy, oz, 6.0, false, 2)
 }
 
 // largeFireballExplode is LargeFireball.onHit's tail: explode(

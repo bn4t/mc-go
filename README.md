@@ -373,7 +373,9 @@ against the world border. After a dimension transfer, entity IDs from
 the previous dimension cannot be used to equip or attack targets there.
 Targeting yourself, an arrow, a spectral arrow or a trident with a sword
 inside the world border and in range triggers an invalid-attack disconnect.
-A punched fireball follows the player's aim. The deflection comparison
+A small fireball starting inside a player or villager can hit a second
+target farther along its path. Two wind charges traveling together no
+longer deflect each other. A punched fireball follows the player's aim. The deflection comparison
 checks motion and acceleration after the client receives the flight path's
 chunks. Tracking during the initial chunk stream remains unverified.
 

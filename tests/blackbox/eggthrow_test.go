@@ -1,12 +1,15 @@
 package blackbox
 
 import (
+	"fmt"
+	"math"
 	"net"
 	"testing"
 	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 // TestEggThrowParity exercises the hand-thrown-projectile wire surface:
@@ -27,20 +30,19 @@ func TestEggThrowParity(t *testing.T) {
 		{"mc-go", targets.mcgo},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			c, pr, pw := joinPlayBlackbox(t, tc.addr, "EggWire")
-			defer c.Close()
-			drainToJoinBlackbox(t, tc.tag, pr)
+			lane := joinThrowLane(t, tc.addr, "EggWire")
+			pw := lane.pw
 			sendCommand(t, pw, "gamemode survival @s")
 			sendCommand(t, pw, "tp @s 60.5 -60 60.5 0 -35")
-			drainChunkWindow(t, tc.tag, c, pr, pw, 400*time.Millisecond)
+			lane.after(4)
 			sendCommand(t, pw, "give @s minecraft:egg 64")
 			// Egg in hand = hotbar slot 0.
-			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			lane.await(7, "egg", 16)
 
 			// Leg 1 — a single hand throw: the deterministic packet
 			// set around spawn_entity.
 			sendUseItem(t, pw, 0, 1)
-			ev := eggDrainFor(t, c, pr, pw, 2500*time.Millisecond)
+			ev := lane.after(50)
 			assertHasAck(t, tc.tag, ev, 1)
 			assertHasSound(t, tc.tag, ev, "entity.egg.throw")
 			eggID := assertThrowSpawn(t, tc.tag, ev, "egg")
@@ -51,9 +53,9 @@ func TestEggThrowParity(t *testing.T) {
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:snowball 16")
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
-			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+			lane.await(9, "snowball", 16)
 			sendUseItem(t, pw, 0, 2)
-			ev = eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
+			ev = lane.after(30)
 			assertHasAck(t, tc.tag, ev, 2)
 			assertHasSound(t, tc.tag, ev, "entity.snowball.throw")
 			assertThrowSpawn(t, tc.tag, ev, "snowball")
@@ -65,9 +67,9 @@ func TestEggThrowParity(t *testing.T) {
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:egg 64")
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
-			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+			lane.await(9, "egg", 16)
 			sendUseItem(t, pw, 0, 3)
-			ev = eggDrainFor(t, c, pr, pw, 6*time.Second)
+			ev = lane.after(120)
 			egg2 := assertThrowSpawn(t, tc.tag, ev, "egg")
 			assertNoEntityEvent(t, tc.tag, ev, egg2)
 			assertRemoved(t, tc.tag, ev, egg2)
@@ -80,16 +82,16 @@ func TestEggThrowParity(t *testing.T) {
 			// 16 empties the held stack after 16 throws.
 			sendCommand(t, pw, "tp @s 0.5 -60 0.5 -90 0")
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
-			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+			lane.after(18)
 			flatEv := []eggEvent{}
 			for v := 0; v < 3; v++ {
 				sendCommand(t, pw, "clear @s")
 				sendCommand(t, pw, "give @s minecraft:egg 16")
-				eggDrainFor(t, c, pr, pw, 300*time.Millisecond)
+				lane.await(4, "egg", 16)
 				for i := 0; i < 16; i++ {
 					sendUseItemAim(t, pw, 0, int32(100+v*16+i), -90, -35)
 				}
-				flatEv = append(flatEv, eggDrainFor(t, c, pr, pw, 3500*time.Millisecond)...)
+				flatEv = append(flatEv, lane.after(70)...)
 			}
 			if n := countChickenSpawns(flatEv); n != 0 {
 				t.Fatalf("%s: %d chicks hatched off ground impacts — vanilla vetoes them all (0/64 measured)", tc.tag, n)
@@ -101,16 +103,16 @@ func TestEggThrowParity(t *testing.T) {
 			sendCommand(t, pw, "tp @s 60.5 -60 60.5 -90 0")
 			sendCommand(t, pw, "fill 63 -61 58 63 -58 63 minecraft:stone")
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
-			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+			lane.after(18)
 			wallEv := []eggEvent{}
 			for v := 0; v < 3; v++ {
 				sendCommand(t, pw, "clear @s")
 				sendCommand(t, pw, "give @s minecraft:egg 16")
-				eggDrainFor(t, c, pr, pw, 300*time.Millisecond)
+				lane.await(4, "egg", 16)
 				for i := 0; i < 16; i++ {
 					sendUseItemAim(t, pw, 0, int32(200+v*16+i), -90, 0)
 				}
-				wallEv = append(wallEv, eggDrainFor(t, c, pr, pw, 2500*time.Millisecond)...)
+				wallEv = append(wallEv, lane.after(50)...)
 			}
 			n := countChickenSpawns(wallEv)
 			if n < 1 || n > 16 {
@@ -151,6 +153,134 @@ func eggDrainFor(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Wri
 }
 
 func eggDrainCollect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, quiet, dur time.Duration) []eggEvent {
+	return new(eggPosition).collect(t, c, pr, pw, quiet, dur)
+}
+
+// throwLane keeps the owner position, loaded columns and slot 36 across
+// throws. A command receipt brackets the action before counting frames.
+// Both fixtures run unfrozen at the default rate.
+type throwLane struct {
+	eggPosition
+	t               *testing.T
+	c               net.Conn
+	pr              *protocol.Reader
+	pw              *protocol.Writer
+	name            string
+	seq             int
+	pending, loaded map[[2]int32]bool
+}
+
+func joinThrowLane(t *testing.T, addr, name string) *throwLane {
+	t.Helper()
+	c, pr, pw, _ := joinPlayEid(t, addr, name)
+	t.Cleanup(func() { c.Close() })
+	lane := &throwLane{t: t, c: c, pr: pr, pw: pw, name: name, pending: map[[2]int32]bool{}, loaded: map[[2]int32]bool{}}
+	for _, pkt := range awaitPlayReadyBlackbox(t, name, c, pr, pw) {
+		lane.column(pkt)
+	}
+	sendCommand(t, pw, "scoreboard objectives add ShotTime minecraft.custom:minecraft.play_time")
+	sendCommand(t, pw, "scoreboard objectives setdisplay sidebar ShotTime")
+	return lane
+}
+
+func (l *throwLane) column(p protocol.Packet) {
+	r := protocol.NewPacketReader(p.Data)
+	switch p.ID {
+	case server.IDPlayChunkData:
+		x, a := r.Int()
+		z, b := r.Int()
+		if a != nil || b != nil {
+			l.t.Fatalf("bad chunk header")
+		}
+		l.pending[[2]int32{x, z}] = true
+	case server.IDPlayChunkBatchDone:
+		for key := range l.pending {
+			l.loaded[key] = true
+		}
+		clear(l.pending)
+	case server.IDPlayForgetChunk:
+		z, a := r.Int()
+		x, b := r.Int()
+		if a != nil || b != nil {
+			l.t.Fatalf("bad forget chunk %x", p.Data)
+		}
+		key := [2]int32{x, z}
+		delete(l.pending, key)
+		delete(l.loaded, key)
+	}
+}
+
+func (l *throwLane) after(frames int32) []eggEvent {
+	l.t.Helper()
+	return l.await(frames, "", 0)
+}
+
+func (l *throwLane) await(frames int32, held string, count int32) []eggEvent {
+	t := l.t
+	t.Helper()
+	l.seq++
+	marker := fmt.Sprintf("ShotReady%dX", l.seq)
+	sendCommand(t, l.pw, "say "+marker)
+	id, ok := world.ItemID(held)
+	if held != "" && !ok {
+		t.Fatalf("unknown item %q", held)
+	}
+	var slot server.ItemStack
+	var markerSeen, done bool
+	var first, last int32
+	events := l.collectUntil(t, l.c, l.pr, l.pw, 30*time.Second, 30*time.Second, func(p protocol.Packet) bool {
+		l.column(p)
+		if held != "" {
+			if item, ok := statsSelectedSlot(t, p); ok {
+				slot = item
+			}
+		}
+		if !markerSeen {
+			if p.ID == server.IDPlaySystemChatCB || p.ID == 0x21 {
+				markerSeen = structureSaidBB([]string{fmt.Sprintf("%#x:%s", p.ID, p.Data)}, marker)
+			}
+			return false
+		}
+		if p.ID != server.IDPlayUpdateScore {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		name, a := r.String()
+		objective, b := r.String()
+		value, d := r.VarInt()
+		if a != nil || b != nil || d != nil {
+			t.Fatalf("invalid throw score %x", p.Data)
+		}
+		if name != l.name || objective != "ShotTime" {
+			return false
+		}
+		if first == 0 {
+			first = value
+		} else if value != last+1 {
+			t.Fatalf("throw play_time jumped from %d to %d", last, value)
+		}
+		last = value
+		col := [2]int32{int32(math.Floor(l.pos[0])) >> 4, int32(math.Floor(l.pos[2])) >> 4}
+		done = last-first >= frames && l.known == [3]bool{true, true, true} && l.loaded[col] && (held == "" || slot.ID == id && slot.Count == count)
+		return done
+	})
+	if !done {
+		t.Fatalf("throw fence %s seen=%t frames %d..%d pos %v held %d x%d, want %s x%d", marker, markerSeen, first, last, l.pos, slot.ID, slot.Count, held, count)
+	}
+	return events
+}
+
+type eggPosition struct {
+	pos   [3]float64
+	known [3]bool
+}
+
+func (at *eggPosition) collect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, quiet, dur time.Duration) []eggEvent {
+	t.Helper()
+	return at.collectUntil(t, c, pr, pw, quiet, dur, nil)
+}
+
+func (at *eggPosition) collectUntil(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, quiet, dur time.Duration, stop func(protocol.Packet) bool) []eggEvent {
 	t.Helper()
 	var out []eggEvent
 	deadline := time.Now().Add(dur)
@@ -187,27 +317,30 @@ func eggDrainCollect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol
 		case server.IDPlayChunkBatchDone:
 			_ = ackChunkBatch(pw)
 		case server.IDPlaySyncPos:
-			r := protocol.NewPacketReader(p.Data)
-			id, e1 := r.VarInt()
-			x, e2 := r.Double()
-			y, e3 := r.Double()
-			z, e4 := r.Double()
-			if e1 == nil {
-				var b protocol.Buffer
-				b.VarInt(id)
-				_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-				// Echo the position like a real client; vanilla gates
-				// later block actions on the acknowledged teleport.
-				var mb protocol.Buffer
-				mb.Double(x)
-				mb.Double(y)
-				mb.Double(z)
-				mb.Byte(0)
-				_ = pw.WritePacket(server.IDPlayMovePosSB, mb.Bytes())
+			id, pos, known, ok := resolveSinkTeleport(p.Data, at.pos, at.known)
+			if !ok {
+				t.Fatalf("invalid projectile test teleport %x", p.Data)
 			}
-			if e1 == nil && e2 == nil && e3 == nil && e4 == nil {
-				out = append(out, eggEvent{kind: "syncpos", etype: int32(x * 100), data: int32(y * 100), b0: int32(z * 100)})
+			at.pos, at.known = pos, known
+			var b protocol.Buffer
+			b.VarInt(id)
+			if err := pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes()); err != nil {
+				t.Fatal(err)
 			}
+			// A relative offset without a known origin cannot be echoed as
+			// a world coordinate. Keep the last receipt across multi-leg shots.
+			if known != [3]bool{true, true, true} {
+				continue
+			}
+			var mb protocol.Buffer
+			for _, v := range pos {
+				mb.Double(v)
+			}
+			mb.Byte(0)
+			if err := pw.WritePacket(server.IDPlayMovePosSB, mb.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, eggEvent{kind: "syncpos", etype: int32(pos[0] * 100), data: int32(pos[1] * 100), b0: int32(pos[2] * 100)})
 		case 0x04: // block_changed_ack
 			if seq, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 				out = append(out, eggEvent{kind: "ack", b0: seq})
@@ -375,6 +508,9 @@ func eggDrainCollect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol
 				}
 				out = append(out, eggEvent{kind: "explode", etype: int32(rad * 100), data: cnt, b0: b, oval: snd, hasOval: true})
 			}
+		}
+		if stop != nil && stop(p) {
+			break
 		}
 	}
 	_ = c.SetReadDeadline(time.Time{})

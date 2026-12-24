@@ -525,6 +525,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestSmallFireballEntryParity` checks the first victim and impact
+      frame with eleven starting points. `TestThrownHitParity` checks
+      successive thrown hits, projectiles starting inside a body and
+      paired wind charges after a pearl teleport.
       `TestProjectileUseCooldownParity` checks hand selection, Survival
       inventory replacement, Creative use, cooldown expiry in a frozen
       world, retry acknowledgments and re-use of pearls and wind charges.
@@ -34608,3 +34612,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCommandTeleportDelayedEchoParity` continues through the periodic refresh into the six age-two reports, checking both tracker phases and the final world time.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This change is confined to the command fixture. It changes no server code.
+
+## Slice — Track small fireballs through a containing body and keep wind charges separate (2026-12-24)
+
+- **Measured** An ownerless small fireball at x=8.5 inside a Survival player or villager left that body untouched and struck the farther villager on frame five. At 8.19999998 the near villager took the hit on frame one, but 8.19999999 passed through. Starting at 8.81 gave a fourth-frame hit on the farther villager. Vanilla’s same-origin charge pairs each reached their victim. The prior Go sweep could select the enclosing player, and two charges could redirect one another.
+- **Implemented** The small fireball uses the shared box entry calculation, float dimensions, an age-dependent margin and the earliest entering player or mob. Wind and breeze charges skip both charge types as redirect targets. Projectile clients keep their resolved teleport position, confirm Play admission, verify their held slot and the destination batch and collect through an owner score window. The first egg lane retains 24 setup frames after an earlier 12-frame probe missed a vanilla hit.
+- **Pinned** `TestSmallFireballEntryParity` compares eleven paths, authoritative health and fire, and the complete damage event with both projectile references. `TestSmallFireballTargetFraction` and `TestSmallFireballFirstBody` cover strict faces, edges, margins and target ordering. `TestThrownHitParity` runs the full hit sequence including the pearl and two charge families. `TestEggThrowParity` keeps the 48-egg wall and flat-ground controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other projectile shapes, simultaneous block contacts and arbitrary pose changes are outside the measured entry cases.

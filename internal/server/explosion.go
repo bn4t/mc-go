@@ -68,13 +68,13 @@ func (s *Server) windChargeTickStep() {
 			}
 		}
 		// Projectile.onHit's redirectable arm ahead of the entity
-		// hits: a charge sweeping a fireball/wind_charge/breeze_
-		// wind_charge deflects THAT projectile along the shooter's
+		// hits. The two charge types cannot hit one another. A
+		// fireball is redirected along the shooter's
 		// aim (AIM_DEFLECT, flag=true → accelerationPower 0.1, owner
 		// := the shooter's) — then the charge's own onHitEntity
 		// hurt-fails on it and the charge flies on un-burst.
 		re, rt0 := s.entitySweepHit(e, e.X, e.Y, e.Z, func(t *Entity, tn string) bool {
-			return t.ID != e.arrowShooter && entityTypeInTag(tn, "redirectable_projectile")
+			return t.ID != e.arrowShooter && t.Type != wc && t.Type != bwc && entityTypeInTag(tn, "redirectable_projectile")
 		})
 		_, lt0 := s.entitySweepHit(e, e.X, e.Y, e.Z, func(t *Entity, _ string) bool {
 			return t.Living && !t.Dying && t.ID != e.ID && t.ID != e.arrowShooter
