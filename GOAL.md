@@ -450,6 +450,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and a cow control. `TestLiveDeathTimeContinuity` checks the signed
       saved timer through a Go restart while the body is alive.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
+      `TestNautilusInteractWireParity` covers 18 attempts to board or
+      inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
+      checks the unlink order and exact landings in 24 scenes.
       `TestTamableOwnerWireParity` checks five animals, including an
       explicitly present zero UUID and the separate sitting flag.
       `TestTamableOwnerFormsParity` compares 37 owner inputs and the
@@ -34877,3 +34880,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTamableOwnerFormsParity` follows 37 summons, 37 replacements and 37 live merges on a nautilus. Inputs include short dashed groups, byte and long arrays, long overflow, fractional lists, malformed values and supplementary Unicode characters at the length boundary. `TestTamableLegacyOwner` checks cache hits and expiry, offline fallback, length and online misses. `TestTamableOwnerWireParity` retains the five-species metadata comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The name comparison used the offline server. Live lookup against a remote profile service and migration of historical save versions remain unverified.
+
+## Slice — nautilus passenger admission, steering and exits (2026-12-24)
+
+- **Measured** Both nautilus species took one rider when tamed, including a non-owner. A saddle was needed to direct the animal. In a frozen world, a rider at 121° yaw and 32° pitch brought a saddled mount from zero to 105.875° and 16° after three turns. Crossing the angle boundary to −102° continued along the shorter arc. Without a saddle its facing stayed unchanged. Riders received a position with flags `0x18` before the new seat list. On exit the empty list preceded the landing with flags `0x1f8`.
+- **Implemented** Empty-hand interaction now admits one rider to a tamed adult and keeps secondary menu use separate from commands to sit. Each player frame updates a saddled mount’s head and body yaw and pitch. The command dismount preserves rotation and velocity on protocol 776. Pigs, cows and both aquatic mounts check the cells beside the animal, with its bounding box top as the fallback.
+- **Pinned** `TestNautilusControl` checks the angle sequence and a non-controlling player. `TestNautilusInteractWireParity` checks 18 combinations of taming, ownership, sitting, age and saddle state, including 24 menu openings, 12 attachments and 12 exits. `TestDirectionalDismountWireParity` compares the ordered passenger and position packets for 24 cases covering four headings, walls, slabs and enclosed animals.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measurements used dry, stationary animals with AI disabled. Underwater movement, jumping, AI and other mount families need their own checks.

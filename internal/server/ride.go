@@ -43,7 +43,7 @@ func mountCap(name string) int {
 		return 2 // Boat.canAddPassenger; camel seats two
 	case name == "minecart":
 		return 1 // Minecart.interact -> startRiding; container carts open UI instead
-	case isSteerableName(name), isEquineName(name):
+	case isSteerableName(name), isEquineName(name), nautilusMount(name):
 		return 1
 	}
 	return 0
@@ -77,6 +77,9 @@ func (s *Server) mountAllowed(name string, e *Entity) bool {
 		return true
 	case isSteerableName(name):
 		return !e.SaddleItem.Empty()
+	case nautilusMount(name):
+		// A tame adult accepts any rider, including without a saddle.
+		return e.tamed && !e.Baby
 	case isEquineName(name):
 		// doPlayerRide has no tame gate — an adult mounts bareback
 		// either way and the untamed case feeds the RunAroundLikeCrazy
@@ -98,6 +101,22 @@ func (s *Server) mountAllowed(name string, e *Entity) bool {
 		return !e.Baby && (e.Tamed || name != "skeleton_horse")
 	}
 	return false
+}
+
+// A saddled nautilus turns toward its controlling rider even while
+// game time is frozen. The rider's pitch is halved immediately. Yaw
+// closes half of the remaining distance around the shorter arc.
+func turnNautilus(veh *Entity, rider int32, yaw, pitch float32) {
+	if veh.Dying || !veh.tamed || veh.Baby || veh.SaddleItem.Empty() || len(veh.Passengers) == 0 || veh.Passengers[0] != rider {
+		return
+	}
+	name, _ := EntityTypeName(veh.Type)
+	if !nautilusMount(name) {
+		return
+	}
+	veh.Yaw += .5 * wrapDegreesF(yaw-veh.Yaw)
+	veh.Pitch = pitch * .5
+	veh.HeadYaw = veh.Yaw
 }
 
 // rideVehicle handles an entity Interact on a vehicle (vanilla
@@ -306,7 +325,13 @@ func (s *Server) dismount(sess *Session) {
 		s.latchSyncBaseline(re)
 		re.teleportDelay = 0
 	}
-	_ = s.sendSyncPos(sess, dx, dy, dz)
+	if sess.ver.Protocol == ProtocolVersion {
+		// Dismount restores absolute coordinates but keeps the client's
+		// rotation and velocity, including a command-initiated exit.
+		_ = s.sendSyncPosRelative(sess, dx, dy, dz, 0, 0)
+	} else {
+		_ = s.sendSyncPos(sess, dx, dy, dz)
+	}
 }
 
 // dismountPos is shared by sneak and command dismounts. Boats escape
@@ -319,7 +344,9 @@ func (s *Server) dismountPos(sess *Session, veh *Entity, riderYaw float32) (floa
 	switch {
 	case isMinecartName(name):
 		return s.directionalDismountPos(d, veh, topY, horizClockwise(horizDir(veh.Yaw)), 0, 1, -1)
-	case name == "pig":
+	case name == "pig" || name == "cow" || nautilusMount(name):
+		// An enclosed vehicle falls back to the stored float height.
+		topY = veh.Y + float64(float32(entityBBDims(veh)[1]))
 		return s.directionalDismountPos(d, veh, topY, horizDir(veh.Yaw), 0)
 	case isBoatEntityName(name):
 		pos := s.boatDismountPosition(d, veh, [2]float64{.6, 1.8}, riderYaw)
@@ -750,6 +777,9 @@ func (s *Server) rideTickStep(sess *Session) {
 	// minecart's declared 0.1875 puts the rider at vehY-0.4125.
 	sx, sy, sz := playerSeatPos(veh, sess.entityID.Load(), sess.collisionScale)
 	ox, oy, oz, yaw, pitch, og := sess.Pos()
+	if sess.ver.Protocol == ProtocolVersion {
+		turnNautilus(veh, sess.entityID.Load(), yaw, pitch)
+	}
 	sess.setPos(sx, sy, sz, yaw, pitch, og)
 	// positionRider welds the rider ENTITY's record to the seat every
 	// tick, not just the session — selectors, damage geometry and the

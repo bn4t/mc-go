@@ -598,6 +598,11 @@ func (s *Server) tamableSitToggle(sess *Session, eid int32, hand int32) {
 		return
 	}
 	name, _ := EntityTypeName(e.Type)
+	// A tame mount's primary and secondary interactions select a seat or
+	// inventory. Neither changes the order to sit.
+	if name != "cat" && name != "parrot" && name != "wolf" {
+		return
+	}
 	held, _ := sess.stackForHand(hand)
 	if !held.Empty() {
 		iname, ok := itemNameOf(held.ID)

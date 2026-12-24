@@ -107,9 +107,12 @@ command only overwrites the cells it names. The restart checks include
 a saddle, a damaged tool and cargo edited on Go and reopened on vanilla.
 
 Tamed nautiluses and zombie nautiluses have a two-slot inventory for a
-saddle and nautilus armor. Players can open it while riding or by
-sneaking beside the adult animal. The owner and sitting state survive
-a restart. Removing the owner closes access to future inventory requests.
+saddle and nautilus armor. Sneaking beside a tamed adult opens its
+inventory. With an empty hand, another player can also board it.
+With a saddle, the animal turns toward the rider’s gaze. Without one,
+it keeps its heading. Players can reopen the inventory while riding.
+The owner and sitting state survive a restart. Removing the owner
+blocks future inventory requests.
 The server also reads older owner names and numeric UUID lists on
 summon and live edit. An uncached name in offline mode uses its
 lowercase spelling to derive the owner UUID.
