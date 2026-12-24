@@ -3,11 +3,9 @@ package blackbox
 import (
 	"encoding/binary"
 	"fmt"
-	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -47,81 +45,8 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		defer c.Close()
 		awaitPlayReadyBlackbox(t, addr, c, pr, pw)
 		sink := fmConfirmOnlySink(pr, pw)
-		type spawn struct {
-			id, typ int32
-			uuid    [16]byte
-		}
-		var fresh []spawn
-		phase := "setup"
-		wire := map[string][]string{}
-		watch := map[int32]string{}
-		links := map[int32][]int32{}
-		fold := func(lines []string) []string {
-			for _, line := range lines {
-				prefix, raw, ok := strings.Cut(line, ":")
-				if !ok {
-					continue
-				}
-				id, err := strconv.ParseInt(prefix, 0, 32)
-				if err != nil {
-					continue
-				}
-				r := protocol.NewPacketReader([]byte(raw))
-				switch int32(id) {
-				case server.IDPlaySpawnEntity:
-					e, a := r.VarInt()
-					u, b := r.UUID()
-					typ, c := r.VarInt()
-					if a == nil && b == nil && c == nil {
-						fresh = append(fresh, spawn{e, typ, u})
-					}
-				case server.LatestVersion().IDs.PlayMoveEntityPos, server.LatestVersion().IDs.PlayMoveEntityPosRot:
-					e, a := r.VarInt()
-					x, b := r.Short()
-					y, c := r.Short()
-					z, d := r.Short()
-					if a == nil && b == nil && c == nil && d == nil && watch[e] != "" {
-						wire[phase] = append(wire[phase], fmt.Sprintf("%s move %d %d %d", watch[e], x, y, z))
-					}
-				case server.LatestVersion().IDs.PlayEntityTeleportCB:
-					e, a := r.VarInt()
-					x, b := r.Double()
-					y, c := r.Double()
-					z, d := r.Double()
-					if a == nil && b == nil && c == nil && d == nil && watch[e] != "" {
-						wire[phase] = append(wire[phase], fmt.Sprintf("%s absolute %.12f %.12f %.12f", watch[e], x, y, z))
-					}
-				case server.IDPlayRemoveEntity:
-					n, err := r.VarInt()
-					if err == nil && n >= 0 && n <= 4096 {
-						for i := int32(0); i < n; i++ {
-							eid, err := r.VarInt()
-							if err != nil {
-								t.Fatal(err)
-							}
-							if watch[eid] != "" {
-								t.Logf("TRACK_REMOVE phase%s id%d %s", phase, eid, watch[eid])
-							}
-						}
-					}
-				case server.LatestVersion().IDs.PlaySetPassengers:
-					e, a := r.VarInt()
-					n, b := r.VarInt()
-					if a != nil || b != nil || n < 0 || n > 16 {
-						t.Fatal("bad passengers")
-					}
-					row := make([]int32, n)
-					for i := range row {
-						row[i], err = r.VarInt()
-						if err != nil {
-							t.Fatal(err)
-						}
-					}
-					links[e] = row
-				}
-			}
-			return lines
-		}
+		trace := newFrozenMountTrace(t)
+		fold, links := trace.fold, trace.links
 		seq := 0
 		cmd := func(s string) []string {
 			seq++
@@ -155,24 +80,24 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		cmd("tp FM_A 0.5 162 0.5")
 		cmd("tp FM_B 1.5 162 0.5")
 		setupPlayerTickBarrierBB(t, pw)
-		observed := map[string]spawn{}
+		observed := map[string]frozenMountSpawn{}
 		for i, tag := range []string{"Root", "Child", "Free", "NPCRoot", "NPCChild"} {
 			typ := "cow"
 			if tag == "Root" || tag == "Free" || tag == "Child" {
 				typ = "camel"
 			}
-			fresh = nil
+			trace.fresh = nil
 			cmd(fmt.Sprintf("summon %s %d.5 162 0.5 {Tags:[FM%s],NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Age:10000,Fire:10000s,PortalCooldown:10000}", typ, i*3, tag))
-			for _, e := range fresh {
+			for _, e := range trace.fresh {
 				if e.typ == mustEType(t, typ) {
 					observed[tag] = e
 				}
 			}
 			e, ok := observed[tag]
-			watch[e.id] = tag
 			if !ok {
 				t.Fatal("actual body spawn absent", tag)
 			}
+			trace.observeSummon(e, tag)
 			u := e.uuid
 			n := fmt.Sprintf("UUID:[I;%d,%d,%d,%d]", int32(binary.BigEndian.Uint32(u[0:4])), int32(binary.BigEndian.Uint32(u[4:8])), int32(binary.BigEndian.Uint32(u[8:12])), int32(binary.BigEndian.Uint32(u[12:16])))
 			if !structureSaidBB(cmd("execute if entity @e[tag=FM"+tag+",limit=1,nbt={"+n+"}] run say FM_ID"), "FM_ID") {
@@ -181,55 +106,8 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		}
 		sel := func(tag string) string { return "@e[tag=FM" + tag + ",limit=1]" }
 		cmd("ride " + sel("NPCChild") + " mount " + sel("NPCRoot"))
-		type snapshot struct {
-			nums      map[string]float64
-			positions map[string][3]float64
-		}
-		snap := func(label string) snapshot {
-			lines := cmd("function fm:snapshot")
-			if !structureSaidBB(lines, "FM_SNAPSHOT") {
-				t.Fatal("snapshot receipt absent")
-			}
-			out := snapshot{map[string]float64{}, map[string][3]float64{}}
-			fields := []string{"observer", "playerA", "playerB", "world", "RootWide", "ChildWide", "FreeWide"}
-			for _, tag := range []string{"Root", "Child", "Free", "NPCRoot", "NPCChild"} {
-				for _, f := range []string{"Age", "Fire", "PortalCooldown", "Scale", "Pos", "Live"} {
-					fields = append(fields, tag+f)
-				}
-			}
-			for _, field := range fields {
-				found := false
-				for _, line := range cmd("data get storage fm:probe " + field) {
-					if strings.Contains(line, "data.storage.query") {
-						found = true
-						if strings.HasSuffix(field, "Pos") || strings.HasSuffix(field, "Live") {
-							v, ok := parseSNBT(line)
-							row, yes := v.([]any)
-							if !ok || !yes || len(row) != 3 {
-								t.Fatal("missing position", field)
-							}
-							var pos [3]float64
-							for i := range pos {
-								n, ok := hrNum(row[i])
-								if !ok {
-									t.Fatal("bad coordinate")
-								}
-								pos[i] = n
-							}
-							out.positions[field] = pos
-						} else {
-							n := lastNumber(chatTextPieces(line))
-							if n < 0 {
-								t.Fatal("bad scalar", field)
-							}
-							out.nums[field] = n
-						}
-					}
-				}
-				if !found {
-					t.Fatalf("snapshot %s absent", field)
-				}
-			}
+		snap := func(label string) frozenMountSnapshot {
+			out := readFrozenMountSnapshot(t, cmd, label)
 			t.Logf("%s %s scalars%v positions%v links%v", addr, label, out.nums, out.positions, links)
 			return out
 		}
@@ -239,7 +117,7 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		checkLinks := func(root, child []int32) {
 			for attempt := 0; attempt < 8; attempt++ {
 				cmd("say FM_LINK_BARRIER")
-				if fmt.Sprint(links[observed["Root"].id]) == fmt.Sprint(root) && fmt.Sprint(links[observed["Child"].id]) == fmt.Sprint(child) && fmt.Sprint(links[observed["NPCRoot"].id]) == fmt.Sprint([]int32{observed["NPCChild"].id}) {
+				if fmt.Sprint(links[observed["Root"].eid]) == fmt.Sprint(root) && fmt.Sprint(links[observed["Child"].eid]) == fmt.Sprint(child) && fmt.Sprint(links[observed["NPCRoot"].eid]) == fmt.Sprint([]int32{observed["NPCChild"].eid}) {
 					return
 				}
 
@@ -250,13 +128,13 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 						}
 					}
 				}
-				t.Logf("WAIT root%v child%v want%v/%v authoritativeA%t B%t", links[observed["Root"].id], links[observed["Child"].id], root, child, structureSaidBB(cmd("execute as FM_A on vehicle run say FM_A_VEH"), "FM_A_VEH"), structureSaidBB(cmd("execute as FM_B on vehicle run say FM_B_VEH"), "FM_B_VEH"))
+				t.Logf("WAIT root%v child%v want%v/%v authoritativeA%t B%t", links[observed["Root"].eid], links[observed["Child"].eid], root, child, structureSaidBB(cmd("execute as FM_A on vehicle run say FM_A_VEH"), "FM_A_VEH"), structureSaidBB(cmd("execute as FM_B on vehicle run say FM_B_VEH"), "FM_B_VEH"))
 				frames(fmt.Sprintf("link%d_%d", seq, attempt))
 			}
-			t.Fatalf("ordered links root%v child%v want%v/%v", links[observed["Root"].id], links[observed["Child"].id], root, child)
+			t.Fatalf("ordered links root%v child%v want%v/%v", links[observed["Root"].eid], links[observed["Child"].eid], root, child)
 		}
-		window := func(label string, ticking ...string) snapshot {
-			phase = label
+		window := func(label string, ticking ...string) frozenMountSnapshot {
+			trace.phase = label
 			a := snap(label + "Before")
 			frames(label)
 			b := snap(label + "After")
@@ -295,7 +173,7 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		cmd("ride FM_B mount " + sel("Root"))
 		checkLinks([]int32{actorA, actorB}, nil)
 		window("directTwo", "Root")
-		phase = "scaleCommand"
+		trace.phase = "scaleCommand"
 		cmd("attribute " + sel("Root") + " minecraft:scale base set 1.5")
 		cmd("attribute " + sel("Free") + " minecraft:scale base set 1.5")
 		b := window("directScale", "Root")
@@ -317,20 +195,20 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		window("unlinked")
 		cmd("ride " + sel("Child") + " mount " + sel("Root"))
 		cmd("ride FM_A mount " + sel("Child"))
-		checkLinks([]int32{observed["Child"].id}, []int32{actorA})
+		checkLinks([]int32{observed["Child"].eid}, []int32{actorA})
 		window("indirectOne", "Root", "Child")
 		cmd("ride FM_B mount " + sel("Child"))
-		checkLinks([]int32{observed["Child"].id}, []int32{actorA, actorB})
+		checkLinks([]int32{observed["Child"].eid}, []int32{actorA, actorB})
 		window("indirectTwo", "Root", "Child")
 		cmd("ride FM_A dismount")
 		cmd("ride FM_B dismount")
-		checkLinks([]int32{observed["Child"].id}, nil)
+		checkLinks([]int32{observed["Child"].eid}, nil)
 		cmd("ride " + sel("Child") + " dismount")
 		checkLinks(nil, nil)
 		cmd("ride FM_A mount " + sel("Root"))
 		checkLinks([]int32{actorA}, nil)
 		cmd("ride " + sel("Child") + " mount " + sel("Root"))
-		checkLinks([]int32{actorA, observed["Child"].id}, nil)
+		checkLinks([]int32{actorA, observed["Child"].eid}, nil)
 		window("npcSibling", "Root", "Child")
 		cmd("attribute " + sel("Child") + " minecraft:scale base set 1.5")
 		b = window("npcSiblingScale", "Root", "Child")
@@ -340,11 +218,11 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 		if b.nums["ChildWide"] != 1 {
 			t.Error("NPC sibling scale callback absent")
 		}
-		phase = "step8"
+		trace.phase = "step8"
 		a := snap("stepBefore")
 		cmd("tick step 8")
 		deadline := time.Now().Add(15 * time.Second)
-		var z snapshot
+		var z frozenMountSnapshot
 		for time.Now().Before(deadline) {
 			z = snap("stepPoll")
 			d := z.nums["world"] - a.nums["world"]
@@ -378,73 +256,8 @@ func TestFrozenMountedScaleCallbackParity(t *testing.T) {
 			}
 		}
 
-		t.Logf("%s wire%v", addr, wire)
-		count := 0
-		for phase, events := range wire {
-			for _, event := range events {
-				if !strings.HasPrefix(event, "Root ") {
-					continue
-				}
-				if event == "Root move 0 0 0" {
-					continue
-				}
-				if (phase != "scaleCommand" && phase != "directScale") || event != "Root move 0 -2432 0" {
-					t.Errorf("root callback packet phase%s value%s", phase, event)
-				}
-				count++
-			}
-		}
-		if count != 1 {
-			t.Errorf("root callback nonzero packet count%d want1", count)
-		}
+		trace.checkRoot(addr)
 	}
 	run(targets.vanilla)
 	run(targets.mcgo)
-}
-
-// Vehicle-driven movement does not seed the generic sink's cached teleport
-// coordinates. This observer acknowledges teleports without inventing a
-// client movement echo from a packet-relative coordinate.
-func fmConfirmOnlySink(pr *protocol.Reader, pw *protocol.Writer) *chatSink {
-	s := &chatSink{ids: map[int32]int{}, cap: 4096}
-	go func() {
-		for {
-			p, err := pr.ReadPacket()
-			if err != nil {
-				s.mu.Lock()
-				s.err = err
-				s.mu.Unlock()
-				return
-			}
-			s.mu.Lock()
-			s.total++
-			s.ids[p.ID]++
-			if len(p.Data) < s.cap {
-				s.chat = append(s.chat, fmt.Sprintf("%#x:%s", p.ID, string(p.Data)))
-			}
-			s.mu.Unlock()
-			switch p.ID {
-			case server.IDPlayKeepAliveCB:
-				err = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-			case server.IDPlayChunkBatchDone:
-				err = ackChunkBatch(pw)
-			case server.IDPlaySyncPos:
-				r := protocol.NewPacketReader(p.Data)
-				var id int32
-				id, err = r.VarInt()
-				if err == nil {
-					var b protocol.Buffer
-					b.VarInt(id)
-					err = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-				}
-			}
-			if err != nil {
-				s.mu.Lock()
-				s.err = err
-				s.mu.Unlock()
-				return
-			}
-		}
-	}()
-	return s
 }

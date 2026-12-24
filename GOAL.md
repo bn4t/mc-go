@@ -34522,3 +34522,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLivingBurnWireParity` compares complete metadata bodies and the damage payload at eight entities across 41 stepped frames, including live edits in a frozen world. `TestLivingBurnFlagPack` covers late pairing, unmuting and concurrent glow. `TestFireResistanceOnBurnFrame` checks active, expired and infinite effects.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Armor stands, mixed environmental damage and other sources of shared flags still need separate measurements.
+
+## Slice — Frozen riding graph snapshots and periodic position refreshes (2026-12-24)
+
+- **Measured** A long run of `TestFrozenMountedAgeParity` on the official server produced an absolute position of (0.5, 161.40625, 0.5) during calf growth. The single resize earlier in the capture had already moved the root from 162 down by 2432/4096. Counting the absolute packet as another movement rejected the native run. The existing frozen cadence test measures the camel’s periodic refresh.
+- **Implemented** Read each atomic function snapshot with one storage query and keep the complete system chat reply. Share the packet decoder, passenger order checks, storage checks and observer connection between the age, scale and portal fixtures. Reconstruct the root from its actual spawn and each relative delta. Check the absolute refresh against the immediately preceding coordinates and the observed periodic moves.
+- **Pinned** `TestFrozenMountedAgeParity`, `TestFrozenMountedPortalCooldownParity` and `TestFrozenMountedScaleCallbackParity` still require one nonzero resize in its own phase, the final root coordinates, independent observer and rider clocks, and the sampled seat, scale and timer transitions. The age fixture retains the ordered calf metadata and the damage checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The change concerns test observation. It does not expand which entity systems continue running during a freeze.
