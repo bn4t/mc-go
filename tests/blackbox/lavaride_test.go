@@ -16,83 +16,121 @@ package blackbox
 // carries its passenger along.
 
 import (
+	"slices"
 	"testing"
-	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
+// meetStrider keeps both players in survival. Wait for the destination
+// chunk, the summon and an actual passenger update before driving the
+// vehicle or using the stick.
+func meetStrider(t *testing.T, addr, name string, f *advFlush, lava bool) *throwLane {
+	t.Helper()
+	var strider, rider int32
+	var passengers int
+	lane := joinObservedThrowLane(t, addr, name, func(pkt protocol.Packet) {
+		switch pkt.ID {
+		case server.IDPlayUpdateAdvance:
+			decodeUpdateAdv(t, pkt.Data, f)
+		case server.IDPlaySystemChatCB:
+			f.chats = append(f.chats, chatKey(pkt.Data))
+		case server.LatestVersion().IDs.PlaySetPassengers:
+			r := protocol.NewPacketReader(pkt.Data)
+			id, _ := r.VarInt()
+			if strider != 0 && id == strider {
+				n, err := r.VarInt()
+				who, e := r.VarInt()
+				if err != nil || n != 1 || e != nil || who != rider || r.Remaining() != 0 {
+					t.Fatalf("strider %d seats %x", id, pkt.Data)
+				}
+				passengers++
+			}
+		}
+	})
+	rider = lane.player
+	pw := lane.pw
+	sendCommand(t, pw, "tp @s 3.5 -60 9.5 0 0")
+	lane.after(12)
+	if lane.pos != [3]float64{3.5, -60, 9.5} || !lane.loaded[[2]int32{0, 0}] {
+		t.Fatalf("strider lane at %v", lane.pos)
+	}
+	var events []eggEvent
+	if lava {
+		for i := 0; i < 12 && !lane.loaded[[2]int32{3, 0}]; i++ {
+			lane.after(8)
+		}
+		if !lane.loaded[[2]int32{3, 0}] {
+			t.Fatalf("far lava column not acknowledged, loaded %v", lane.loaded)
+		}
+		sendCommand(t, pw, "fill 3 -61 8 63 -61 8 minecraft:lava")
+		lane.after(5)
+		sendCommand(t, pw, `execute if block 3 -61 8 lava if block 63 -61 8 lava run summon strider 3.5 -60.3 8.5 {Tags:["ride_target"],NoAI:1b,Saddle:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
+		events = lane.after(6)
+	} else {
+		sendCommand(t, pw, `summon strider 3.5 -60 10.5 {Tags:["ride_target"],NoAI:1b,Saddle:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
+		sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:warped_fungus_on_a_stick")
+		events = lane.await(6, "warped_fungus_on_a_stick", 1)
+	}
+	for _, ev := range events {
+		if ev.kind == "spawn" && ev.etype == mustEType(t, "strider") && ev.sx == 3.5 {
+			strider = ev.eid
+		}
+	}
+	if strider == 0 {
+		t.Fatalf("no saddled strider (lava=%v)", lava)
+	}
+	var b protocol.Buffer
+	b.VarInt(strider)
+	b.VarInt(0)
+	b.Byte(0)
+	b.Bool(false)
+	if err := pw.WritePacket(server.IDPlayInteractSB, b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	lane.after(12)
+	if passengers != 1 {
+		t.Fatalf("expected strider carrying the player once, got %d seat packets", passengers)
+	}
+	return lane
+}
+
 func TestRideEntityInLavaParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "view-distance": "5", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("RideLav"),
 	}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 5
 	})
 	defer targets.cleanup()
 
 	run := func(addr string) *advFlush {
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "RideLav")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
-
-		sendCommand(t, pw, "fill 8 -60 9 8 -60 12 minecraft:stone")
-		sendCommand(t, pw, "fill 10 -61 8 75 -61 8 minecraft:lava")
-		sendCommand(t, pw, `summon minecraft:strider 10.5 -60.3 8.5 {NoAI:1b,Saddle:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
-		sendCommand(t, pw, "tp @s 10.5 -59 9.5 0 0")
-
-		// The strider's spawn packet carries its entity id — type 129.
-		var striderID int32
-		end := time.Now().Add(10 * time.Second)
-		for time.Now().Before(end) && striderID == 0 {
-			_ = c.SetReadDeadline(time.Now().Add(time.Until(end)))
-			p, err := pr.ReadPacket()
-			if err != nil {
-				break
+		lane := meetStrider(t, addr, "RideLav", f, true)
+		const goal = "minecraft:nether/ride_strider_in_overworld_lava"
+		if f.prog[goal]["ride_entity_distance"] {
+			t.Fatal("distance unlocked before travel")
+		}
+		// Start at X=3.5. Require all three moves, including the one
+		// just short of the 50-block criterion.
+		for _, step := range []struct {
+			x       string
+			frames  int32
+			granted bool
+		}{
+			{"53.499", 12, false}, {"53.5", 12, true}, {"63.5", 48, true},
+		} {
+			before := len(f.chats)
+			sendCommand(t, lane.pw, "tp @e[type=minecraft:strider,tag=ride_target,limit=1] "+step.x+" -60.3 8.5")
+			lane.after(step.frames)
+			if !slices.Contains(f.chats[before:], "commands.teleport.success.location.single") {
+				t.Fatalf("strider move to %s failed: %v", step.x, f.chats[before:])
 			}
-			switch p.ID {
-			case server.IDPlaySpawnEntity:
-				r := protocol.NewPacketReader(p.Data)
-				id, e1 := r.VarInt()
-				_, e2 := r.Read(16)
-				typ, e3 := r.VarInt()
-				if e1 == nil && e2 == nil && e3 == nil && typ == 129 {
-					striderID = id
-				}
-			case server.IDPlayUpdateAdvance:
-				decodeUpdateAdv(t, p.Data, f)
-			case server.IDPlaySystemChatCB:
-				f.chats = append(f.chats, chatKey(p.Data))
-			case server.IDPlayKeepAliveCB:
-				var kb protocol.Buffer
-				kb.Raw(p.Data)
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, kb.Bytes())
-			case server.IDPlaySyncPos:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					var tb protocol.Buffer
-					tb.VarInt(id)
-					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, tb.Bytes())
-				}
+			if f.prog[goal]["ride_entity_distance"] != step.granted {
+				t.Fatalf("strider at %s, want ride_entity_distance granted=%v", step.x, step.granted)
 			}
 		}
-		if striderID == 0 {
-			t.Fatalf("no strider spawn packet")
-		}
-		var ib protocol.Buffer
-		ib.VarInt(striderID)
-		ib.VarInt(0) // main hand
-		ib.Byte(0)   // LpVec3 zero
-		ib.Bool(false)
-		_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-		// Let the mount and the first in-lava tick latch the entry
-		// position before the vehicle teleports 60 blocks along the
-		// trench.
-		advCollect(t, c, pr, pw, 500*time.Millisecond, f)
-		sendCommand(t, pw, "tp @e[type=minecraft:strider] 70.5 -60.3 8.5")
-		advCollect(t, c, pr, pw, 3*time.Second, f)
 		return f
 	}
 
@@ -112,81 +150,19 @@ func TestRideEntityInLavaParity(t *testing.T) {
 // — nether/ride_strider's criterion matches the item and the strider
 // vehicle.
 func TestItemDurabilityChangedParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "view-distance": "5", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("FungUs"),
 	}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 5
 	})
 	defer targets.cleanup()
 
 	run := func(addr string) *advFlush {
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "FungUs")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
-
-		// Vanilla joins creative by harness default; hurtAndBreak is a
-		// no-op there (creative never wears items), so the durability
-		// trigger needs survival first.
-		sendCommand(t, pw, "gamemode survival @s")
-		sendCommand(t, pw, "fill 8 -60 8 8 -60 12 minecraft:stone")
-		sendCommand(t, pw, `summon minecraft:strider 8.5 -59 10.5 {NoAI:1b,Saddle:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}`)
-		sendCommand(t, pw, "item replace entity @s container.0 with minecraft:warped_fungus_on_a_stick")
-		sendCommand(t, pw, "tp @s 8.5 -59 9.5 0 0")
-
-		var striderID int32
-		end := time.Now().Add(10 * time.Second)
-		for time.Now().Before(end) && striderID == 0 {
-			_ = c.SetReadDeadline(time.Now().Add(time.Until(end)))
-			p, err := pr.ReadPacket()
-			if err != nil {
-				break
-			}
-			switch p.ID {
-			case server.IDPlaySpawnEntity:
-				r := protocol.NewPacketReader(p.Data)
-				id, e1 := r.VarInt()
-				_, e2 := r.Read(16)
-				typ, e3 := r.VarInt()
-				if e1 == nil && e2 == nil && e3 == nil && typ == 129 {
-					striderID = id
-				}
-			case server.IDPlayUpdateAdvance:
-				decodeUpdateAdv(t, p.Data, f)
-			case server.IDPlaySystemChatCB:
-				f.chats = append(f.chats, chatKey(p.Data))
-			case server.IDPlayKeepAliveCB:
-				var kb protocol.Buffer
-				kb.Raw(p.Data)
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, kb.Bytes())
-			case server.IDPlaySyncPos:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					var tb protocol.Buffer
-					tb.VarInt(id)
-					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, tb.Bytes())
-				}
-			}
-		}
-		if striderID == 0 {
-			t.Fatalf("no strider spawn packet")
-		}
-		var ib protocol.Buffer
-		ib.VarInt(striderID)
-		ib.VarInt(0) // main hand
-		ib.Byte(0)   // LpVec3 zero
-		ib.Bool(false)
-		_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-		advCollect(t, c, pr, pw, 500*time.Millisecond, f)
-
-		var ub protocol.Buffer
-		ub.VarInt(0) // main hand
-		ub.VarInt(0) // sequence
-		ub.Float(0)  // yaw
-		ub.Float(0)  // pitch
-		_ = pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-		advCollect(t, c, pr, pw, 3*time.Second, f)
+		lane := meetStrider(t, addr, "FungUs", f, false)
+		sendUseItemAim(t, lane.pw, 0, 1, 0, 0)
+		assertHasAck(t, "boost", lane.after(32), 1)
 		return f
 	}
 

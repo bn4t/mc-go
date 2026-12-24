@@ -1,14 +1,8 @@
 package blackbox
 
-// TestEquineMetaParity pins the AbstractHorse metadata chain on the
-// wire: DATA_ID_FLAGS rides index 20 as a byte on every equine
-// (0x02 TAME — the saddle lives on equipment.saddle instead), Horse
-// adds DATA_TYPE_VARIANT (21, int = type | markings<<8), the llama
-// family adds DATA_STRENGTH_ID (21) + DATA_VARIANT_ID (22), Camel
-// adds DATA_DASH (21) — all measured on 26.2's decompiled
-// defineSynchedData chain. AgeableMob's age_locked (17) rides the
-// inherited slot too. Attach packs and dirty packs compare verbatim
-// with the leading VarInt entity id stripped.
+// Pair each metadata and attribute frame with the runtime entity ID.
+// Initial spawn and dirty metadata replay both precede the first speed
+// update. A command edit packs only the affected field.
 
 import (
 	"fmt"
@@ -22,20 +16,23 @@ import (
 )
 
 func TestEquineMetaParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0", "gamemode": "creative"}, map[string]string{
 		"ops.json": opsJSONFor("P"),
-	}, nil)
+	}, func(s *server.Server) {
+		s.ViewDistance = 3
+		s.GameMode = server.GameModeCreative
+	})
 	defer targets.cleanup()
-
-	tag := fmt.Sprintf("eq%d", time.Now().UnixNano()%1_000_000)
+	tag := "eq1"
 	sel := func(ty string) string {
 		return fmt.Sprintf("@e[type=minecraft:%s,tag=%s,limit=1]", ty, tag)
 	}
 	cmds := []string{
 		// Tamed horse with a packed TypeAndMarking — attach carries
-		// idx20 TAME bit + idx21 variant int.
-		"summon minecraft:horse 9.5 -59 10.5 {NoAI:1b,Tags:[\"" + tag + "\"],Tame:1b,Variant:259}",
-		// Llama family: strength + variant ints at 21/22.
+		// index 18 TAME bit and index 19 variant. A nonzero saved
+		// death timer prevents spontaneous healing in the later health check.
+		"summon minecraft:horse 9.5 -59 10.5 {NoAI:1b,DeathTime:1s,Tags:[\"" + tag + "\"],Tame:1b,Variant:259}",
+		// Llama family: strength and variant ints at 20 and 21.
 		"summon minecraft:llama 11.5 -59 10.5 {NoAI:1b,Tags:[\"" + tag + "\"],Strength:3,Variant:2}",
 		// Camel tamed via NBT — the flags byte alone (Tame opens its
 		// inventory screen on sneak-interact too).
@@ -43,7 +40,7 @@ func TestEquineMetaParity(t *testing.T) {
 		// Age-locked baby donkey — baby at 16 + age_locked at 17.
 		"summon minecraft:donkey 15.5 -59 10.5 {NoAI:1b,Tags:[\"" + tag + "\"],Age:-24000,AgeLocked:1b}",
 		// A data merge that only moves llama strength emits just the
-		// idx21 entry.
+		// index 20 entry.
 		"data merge entity " + sel("llama") + " {Strength:5}",
 		// Health merge on the tamed horse: dirty pack carries health
 		// alone, not the flags replay.
@@ -51,38 +48,77 @@ func TestEquineMetaParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(1400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(800 * time.Millisecond)
-		sink.take()
-		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
-			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if strings.HasPrefix(line, "0x63:") || strings.HasPrefix(line, "0x83:") {
-					body := stripVarInt(line[5:])
-					// Kill leftovers drop items/orbs whose index-8
-					// metadata is rolled per kill.
-					if strings.HasPrefix(body, "\x08\x01") || strings.HasPrefix(body, "\x08\x07") {
-						continue
+		kinds := []string{"horse", "llama", "camel", "donkey", "llama", "horse"}
+		ids := map[string]int32{}
+		var evs []string
+		idx := -1
+		lane := joinObservedThrowLane(t, addr, "P", func(pkt protocol.Packet) {
+			if idx < 0 {
+				return
+			}
+			kind := kinds[idx]
+			switch pkt.ID {
+			case server.IDPlaySpawnEntity:
+				r := protocol.NewPacketReader(pkt.Data)
+				id, _ := r.VarInt()
+				_, _ = r.Read(16)
+				typ, _ := r.VarInt()
+				if typ == mustEType(t, kind) {
+					if idx >= 4 || ids[kind] != 0 {
+						t.Fatalf("duplicate %s pairing", kind)
 					}
-					evs = append(evs, "pkt "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", body)))
-					continue
+					ids[kind] = id
 				}
-				if tree, ok := componentTree(line, true); ok {
+			case server.IDPlayEntityMetadata, server.IDPlayUpdateAttributes:
+				r := protocol.NewPacketReader(pkt.Data)
+				id, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if id != ids[kind] {
+					return
+				}
+				body, err := r.Read(r.Remaining())
+				if err != nil {
+					t.Fatal(err)
+				}
+				evs = append(evs, fmt.Sprintf("pkt %#x %x", pkt.ID, body))
+			case server.IDPlaySystemChatCB:
+				if tree, ok := componentTree(fmt.Sprintf("%#x:%s", pkt.ID, pkt.Data), true); ok {
 					evs = append(evs, "chat "+maskUUID(tree))
 				}
+			}
+		})
+		sendCommand(t, lane.pw, "tp @s 8.5 -60 8.5 0 0")
+		lane.after(8)
+		if lane.pos != [3]float64{8.5, -60, 8.5} || !lane.loaded[[2]int32{0, 0}] {
+			t.Fatalf("equine column not ready at %v", lane.pos)
+		}
+		var out [][]string
+		for i, cmd := range cmds {
+			idx = i
+			evs = nil
+			sendCommand(t, lane.pw, cmd)
+			lane.after(6)
+			if ids[kinds[i]] == 0 || len(evs) < 2 {
+				t.Fatalf("%s missing actor or updates %v", cmd, evs)
+			}
+			expected := [][2]string{
+				{"pkt 0x63 0903425400000f000112000213018302ff", "pkt 0x83 011a3fccccccc000000000"},
+				{"pkt 0x63 0903425400000f0001140103150102ff", "pkt 0x83 011a3fc666666000000000"},
+				{"pkt 0x63 0903420000000f0001120002ff", "pkt 0x83 011a3fb70a3d8000000000"},
+				{"pkt 0x63 0903425400000f0001100801110801ff", "pkt 0x83 011a3fc666666000000000"},
+				{"pkt 0x63 140105ff", "pkt 0x83 011a3fc666666000000000"},
+				{"pkt 0x63 090340a00000ff", "pkt 0x83 011a3fccccccc000000000"},
+			}[i]
+			receipt := 0
+			key := "commands.data.entity.modified"
+			if i < 4 {
+				receipt = 1
+				key = "commands.summon.success"
+			}
+			if len(evs) != receipt+3 || !strings.Contains(evs[receipt], key) || evs[receipt+1] != expected[0] || evs[receipt+2] != expected[1] || i < 4 && evs[0] != expected[0] {
+				t.Fatalf("step %d %s events %v", i, kinds[i], evs)
 			}
 			out = append(out, evs)
 		}

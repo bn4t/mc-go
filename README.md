@@ -113,6 +113,10 @@ main inventory if there is room. Taking cargo uses the player inventory
 from the last hotbar slot backwards. The stock client moved three
 emeralds out of a donkey and back without any slot corrections.
 
+A survival rider on a saddled strider earns the overworld lava distance
+advancement at 50 horizontal blocks. Tests check the boundary and the
+separate boost with a warped fungus on a stick.
+
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt

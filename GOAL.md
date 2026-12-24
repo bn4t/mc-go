@@ -443,6 +443,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and their health after landing on stone, hay and honey.
       `TestMobLandingParticlesParity` checks 45 bodies, including particles
       before damage, floor edges, effect modifiers and immune landings.
+      `TestEquineMetaParity` pins metadata order and movement speed.
+      `TestRideEntityInLavaParity` checks advancement progress just below
+      and at 50 blocks with a confirmed strider passenger.
       `TestEquinePassiveRecoveryParity` checks all nine horse relatives
       and a cow control. `TestLiveDeathTimeContinuity` checks the signed
       saved timer through a Go restart while the body is alive.
@@ -34813,3 +34816,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPackTransferParity` checks eleven menus and 81 actions with complete reopen snapshots. `TestStockPackTransfers` sends the two recorded 19-byte clicks. `TestMountFullAndPartialTransfer` covers revision wrap and full storage. A stock client put the three emeralds back on a Go candidate and reopened the menu. Go and vanilla then each opened a verified 38-file copy of that save. All 72 content bytes after the window ID matched the original vanilla menu. Both servers reported cargo indices 0, 1, 2, 14 and an empty player inventory.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The graphical replay used candidate SHA-256 `67d320ab3cb881e85dff23e2bf5792b5b4763458ac1d1a1decea1696a407fbff` and matching world manifests `c83b471a79b2e0e7fc363c0b4387b9b645e677057213a3fdd58b4caaed8004ca`. The replay covers this nonempty donkey inventory only. Simultaneous mount viewers and every gesture combination remain open.
+
+## Slice — Equine metadata ordering and the overworld strider distance threshold (2026-12-24)
+
+- **Measured** Horse, llama, camel and baby donkey spawns send nondefault metadata at pairing and again after the command receipt, followed by a speed attribute. Llama strength and horse health edits each send one field and the speed. A seated survival player has no lava-distance grant at 49.999 blocks, receives it at 50 and keeps it at 60.
+- **Implemented** Bound each equine observation to the spawned entity and six player frames. The strider lanes now use survival on both servers, acknowledged chunks, a witnessed saddle interaction and one passenger packet. The lava trench stays inside the columns received by the client. The stick case waits for the held item and the use acknowledgement.
+- **Pinned** `TestEquineMetaParity` checks all six packet sequences. `TestRideEntityInLavaParity` and `TestItemDurabilityChangedParity` compare the advancement definitions, progress and removals on both endpoints.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests replace fixed delays. The distance check moves a mounted vehicle by command and does not test steering.
