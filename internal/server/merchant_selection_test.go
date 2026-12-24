@@ -3,6 +3,7 @@ package server
 import (
 	"testing"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -90,6 +91,55 @@ func TestMerchantComponentRequirements(t *testing.T) {
 	item.Name = "Other"
 	if merchantAccepts(cost, item) {
 		t.Fatal("different name matched")
+	}
+}
+
+func TestMerchantDragPreview(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "DragTrade", 2.5, 70, 3.5)
+	wheat := ItemStack{ID: world.ItemIDs["wheat"], Count: 2}
+	emerald := ItemStack{ID: world.ItemIDs["emerald"], Count: 3}
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("villager"), Living: true, Dim: dimOverworld, X: 3.5, Y: 70, Z: 3.5, Offers: []merchantOffer{{buy: wheat, sell: emerald, maxUses: 2}}})
+	m := &merchantState{entID: e.ID, sel: merchantOffNone}
+	w := &openWindow{id: 1, kind: menuMerchant, merchant: m}
+	p.initializeWindowLocked(w, 0)
+	p.windowState = 32766
+	p.carried = wheat.withCount(11)
+	click := func(slot int16, button byte, mode int32) {
+		t.Helper()
+		var b protocol.Buffer
+		b.VarInt(w.id)
+		b.VarInt(p.windowState)
+		b.Short(slot)
+		b.Byte(button)
+		b.VarInt(mode)
+		b.VarInt(0)
+		b.Bool(false)
+		s.routeClickContainer(p, protocol.Packet{ID: IDPlayClickContainerSB, Data: b.Bytes()})
+	}
+	// Repeated targets and the result itself never dilute a drag.
+	click(-999, 0, 5)
+	for _, slot := range []int16{0, 2, 3, 3} {
+		click(slot, 1, 5)
+	}
+	if p.carried.Count != 11 || !m.slots[0].Empty() || p.windowState != 32766 {
+		t.Fatal("a drag changed the payment before release")
+	}
+	click(-999, 2, 5)
+	if p.windowState != 1 || p.invState.Load() != 0 || p.carried.Count != 1 || p.menuStack(3) != wheat.withCount(5) || m.slots != ([3]ItemStack{wheat.withCount(5), {}, emerald}) {
+		t.Fatalf("after split, state %d/%d, storage %d, payments %d/%d, preview %d, carried %d", p.windowState, p.invState.Load(), p.menuStack(3).Count, m.slots[0].Count, m.slots[1].Count, m.slots[2].Count, p.carried.Count)
+	}
+	// Pickup-all is disabled across the entire menu, including storage.
+	click(4, 0, 6)
+	if p.carried.Count != 1 || p.menuStack(3).Count != 5 || p.windowState != 1 {
+		t.Fatal("merchant collected matching stacks")
+	}
+	click(-999, 4, 5)
+	click(1, 5, 5)
+	click(-999, 6, 5)
+	if p.windowState != 3 || !p.carried.Empty() || m.slots[1] != wheat.withCount(1) || !m.slots[2].Empty() || e.Offers[0].uses != 0 {
+		t.Fatalf("second payment, state %d, carried %d, slots %d/%d/%d", p.windowState, p.carried.Count, m.slots[0].Count, m.slots[1].Count, m.slots[2].Count)
 	}
 }
 

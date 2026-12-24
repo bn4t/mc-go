@@ -594,8 +594,8 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Projectiles, vehicles, mobs, villagers. `TestMerchantOpeningParity`
       checks explicit offers, two hands, titles, inventory order, stock and
       level/XP on villagers and wandering traders. Selection, adjusted
-      costs, purchases, stale clicks and refunds are pinned for explicit
-      offers. Player-thrown splash/lingering
+      costs, purchases, stale clicks, drag distribution, double-click
+      restrictions and refunds are pinned for explicit offers. Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
@@ -35092,3 +35092,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantSelectionParity` checks 40 selections, 103 slot updates, eight silent selections and 27 returns across 21 cases. `TestMerchantClickParity` checks 100 clicks and complete offer records in 22 scenarios, including three stale snapshots. `TestMerchantCapacityParity` checks seven destination limits. `TestVillagerTradeParity` follows payment, reward, refund and reopening. Unit tests check price bounds, stale previews and component matching.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The previous trade test read only one patch count and did not establish a paid transfer. These comparisons cover supplied offers and gameplay packets. Voice feedback, exclusive access, drag and collection gestures, reputation, automatic offers, career progress and restocks remain separate work.
+
+## Slice — merchant drag placement and pickup-all restrictions (2026-12-24)
+
+- **Measured** On the 26.2 wire a drag can span payment and storage. The result does not take a share. A single eligible cell still accepts the cursor stack. A second payment can invalidate the preview. Pickup-all moves nothing even from ordinary storage here.
+- **Implemented** Route 776 merchant drag phases through the existing distributor, skip the result, and calculate the preview from the final pair of payments. Keep the player revision independent and apply the usual merchant prediction checks to refused collections.
+- **Pinned** `TestMerchantGesturesParity` checks 126 actions in 22 setups on both servers. These include 52 drag phases, 15 pickup-all attempts and five stale clicks. Check slot and cursor corrections, snapshots, merchant records and returned items. `TestMerchantDragPreview` also checks duplicate destinations and revision wrap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the measured gestures on explicit offers. Bundle overrides, pricing by reputation and automatic stock generation remain separate.

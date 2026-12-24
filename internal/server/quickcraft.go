@@ -58,7 +58,8 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 	if win != current {
 		return true
 	}
-	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil)
+	merchant := w != nil && w.merchant != nil && sess.ver.Protocol == ProtocolVersion
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil || merchant)
 	if !ok {
 		return true
 	}
@@ -70,9 +71,9 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 	} else if !s.checkClickState(sess, w, st) {
 		return true
 	}
-	// Storage and crafting adapters share placement; other action/equipment
-	// menus need their own callbacks before joining this path.
-	if !gestureMenuSupported(w) {
+	// Merchant menus support drag placement independently of pickup-all
+	// and bundle overrides. Keep the result read-only during distribution.
+	if !merchant && !gestureMenuSupported(w) {
 		*q = quickCraft{}
 		return true
 	}
@@ -123,7 +124,9 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 		}
 		s.gestureSetSlot(sess, w, sl, it, &changes)
 	}
-	accepts := func(sl int) bool { return gestureSlotMayPlace(sess, w, sl, cur) }
+	accepts := func(sl int) bool {
+		return (!merchant || sl != merchantResult) && gestureSlotMayPlace(sess, w, sl, cur)
+	}
 	limit := func(sl int) int32 { return gestureSlotMax(w, sl, cur) }
 	eligible := func(sl int) bool {
 		if !accepts(sl) {
@@ -185,6 +188,15 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 	}
 	if len(changes.slots) == 0 {
 		return true
+	}
+	if merchant {
+		// The preview depends on the final pair. Avoid reporting an
+		// intermediate result for the first of two payment placements.
+		if e, ok := s.entities.GetPtr(w.merchant.entID); ok && !e.Dying {
+			u := merchantMove{sess: sess, w: w}
+			u.preview(e)
+			changes.slots = append(changes.slots, u.changed()...)
+		}
 	}
 	if remaining <= 0 {
 		cur = ItemStack{}

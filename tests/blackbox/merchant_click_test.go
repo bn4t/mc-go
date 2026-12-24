@@ -24,6 +24,7 @@ type purchaseClick struct {
 type purchaseTrace struct {
 	name, extra                      string
 	twoCosts, trader, silent, manual bool
+	selection                        []tradeCell
 	steps                            []purchaseClick
 	returns, slots, inventory        []tradeCell
 	offhand                          tradeCell
@@ -70,84 +71,86 @@ func (tc purchaseTrace) setup() (merchantFixture, string, []string, []tradeCell)
 	if tc.extra != "" {
 		items = append(items, tc.extra)
 	}
+	if tc.selection != nil {
+		selectSlots = tc.selection
+	}
 	f.recipes = []merchantExample{merchantExamples()[cost]}
 	return f, extra, items, selectSlots
 }
 
 func TestMerchantClickParity(t *testing.T) {
 	cases := purchaseTraces()
-	for _, batch := range []struct {
-		name   string
-		traces []purchaseTrace
-	}{
-		{"TradeInputs", cases[:11]}, {"TradeOutputs", cases[11:]},
-	} {
-		t.Run(batch.name, func(t *testing.T) {
-			runMobAirProbe(t, batch.name, func(probe *mobAirProbe) {
-				p := probe.entityReachProbe
-				t := p.t
-				p.command("gamemode survival")
-				p.command("gamerule minecraft:spawn_mobs false")
-				enableInventoryClock(p)
-				owner := tradeInventory{state: 1}
-				for i, tc := range batch.traces {
-					t.Log(tc.name)
-					f, extra, items, selection := tc.setup()
-					owner.prepare(p, items)
-					tag := fmt.Sprintf("purchase%d", i)
-					cmd := fmt.Sprintf(`summon %s 10.5 -60 .5 {Tags:[%q],NoAI:1b,NoGravity:1b,%s,%s}`, f.kind, tag, extra, f.source())
-					if err := p.client.Command(cmd); err != nil {
-						t.Fatal(err)
-					}
-					id := waitEntityAtBB(t, p.client, f.kind, 10.5, -60, .5)
-					f.check(t, p.query(id, nil), false)
-					opened := merchantPackets(p, func() { interactEquine(t, p.client, id) })
-					if len(opened) != 3 || opened[0].ID != server.IDPlayOpenScreen || opened[1].ID != server.IDPlayContainerContent || opened[2].ID != server.IDPlayMerchantOffers {
-						t.Fatalf("opening %+v", opened)
-					}
-					win, state := int32(i+1), int32(1)
-					if !bytes.Equal(opened[2].Data, f.wire(t, win)) {
-						t.Fatalf("offers %x want %x", opened[2].Data, f.wire(t, win))
-					}
-					if !tc.manual {
-						got := merchantPackets(p, func() {
-							var b protocol.Buffer
-							b.VarInt(0)
-							sendChatWirePacket(t, p.client, server.IDPlaySelectTradeSB, b.Bytes())
-						})
-						verifyTradePackets(t, tc.name+" select", got, win, &state, nil, selection)
-					}
-					for n, step := range tc.steps {
-						stage := fmt.Sprintf("%s click %d slot %d button %d mode %d", tc.name, n, step.slot, step.button, step.mode)
-						revision := state
-						if step.stale {
-							revision = 0
-						}
-						got := merchantPackets(p, func() { sendTradeClick(p, win, revision, step.slot, step.button, step.mode) })
-						if step.stale {
-							state++
-							want := tradeContent(t, win, state, step.slots, step.cursor)
-							if len(got) != 1 || got[0].ID != server.IDPlayContainerContent || !bytes.Equal(got[0].Data, want) {
-								t.Fatalf("%s received %+v, want full contents %x", stage, got, want)
-							}
-						} else {
-							got = checkTradeCursor(t, got, step.cursor)
-							verifyTradePackets(t, stage, got, win, &state, nil, step.slots)
-						}
-						tc.verifyMerchant(p, id, f, step.uses, false)
-					}
-					closed := merchantPackets(p, func() {
-						var b protocol.Buffer
-						b.VarInt(win)
-						sendChatWirePacket(t, p.client, server.IDPlayCloseContainerSB, b.Bytes())
-					})
-					tc.verifyMerchant(p, id, f, tc.steps[len(tc.steps)-1].uses, true)
-					owner.verifyClose(p, tradePlan{name: tc.name, returns: tc.returns, slots: tc.slots, inventory: tc.inventory, offhand: tc.offhand}, closed)
-					p.command("tp @e[tag=" + tag + ",limit=1] 30.5 -60 20.5")
+	runPurchases(t, "TradeInputs", cases[:11])
+	runPurchases(t, "TradeOutputs", cases[11:])
+}
+
+func runPurchases(t *testing.T, name string, traces []purchaseTrace) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		runMobAirProbe(t, name, func(probe *mobAirProbe) {
+			p := probe.entityReachProbe
+			t := p.t
+			p.command("gamemode survival")
+			p.command("gamerule minecraft:spawn_mobs false")
+			enableInventoryClock(p)
+			owner := tradeInventory{state: 1}
+			for i, tc := range traces {
+				t.Log(tc.name)
+				f, extra, items, selection := tc.setup()
+				owner.prepare(p, items)
+				tag := fmt.Sprintf("purchase%d", i)
+				cmd := fmt.Sprintf(`summon %s 10.5 -60 .5 {Tags:[%q],NoAI:1b,NoGravity:1b,%s,%s}`, f.kind, tag, extra, f.source())
+				if err := p.client.Command(cmd); err != nil {
+					t.Fatal(err)
 				}
-			})
+				id := waitEntityAtBB(t, p.client, f.kind, 10.5, -60, .5)
+				f.check(t, p.query(id, nil), false)
+				opened := merchantPackets(p, func() { interactEquine(t, p.client, id) })
+				if len(opened) != 3 || opened[0].ID != server.IDPlayOpenScreen || opened[1].ID != server.IDPlayContainerContent || opened[2].ID != server.IDPlayMerchantOffers {
+					t.Fatalf("opening %+v", opened)
+				}
+				win, state := int32(i+1), int32(1)
+				if !bytes.Equal(opened[2].Data, f.wire(t, win)) {
+					t.Fatalf("offers %x want %x", opened[2].Data, f.wire(t, win))
+				}
+				if !tc.manual {
+					got := merchantPackets(p, func() {
+						var b protocol.Buffer
+						b.VarInt(0)
+						sendChatWirePacket(t, p.client, server.IDPlaySelectTradeSB, b.Bytes())
+					})
+					verifyTradePackets(t, tc.name+" select", got, win, &state, nil, selection)
+				}
+				for n, step := range tc.steps {
+					stage := fmt.Sprintf("%s click %d slot %d button %d mode %d", tc.name, n, step.slot, step.button, step.mode)
+					revision := state
+					if step.stale {
+						revision = 0
+					}
+					got := merchantPackets(p, func() { sendTradeClick(p, win, revision, step.slot, step.button, step.mode) })
+					if step.stale {
+						state++
+						want := tradeContent(t, win, state, step.slots, step.cursor)
+						if len(got) != 1 || got[0].ID != server.IDPlayContainerContent || !bytes.Equal(got[0].Data, want) {
+							t.Fatalf("%s received %+v, want full contents %x", stage, got, want)
+						}
+					} else {
+						got = checkTradeCursor(t, got, step.cursor)
+						verifyTradePackets(t, stage, got, win, &state, nil, step.slots)
+					}
+					tc.verifyMerchant(p, id, f, step.uses, false)
+				}
+				closed := merchantPackets(p, func() {
+					var b protocol.Buffer
+					b.VarInt(win)
+					sendChatWirePacket(t, p.client, server.IDPlayCloseContainerSB, b.Bytes())
+				})
+				tc.verifyMerchant(p, id, f, tc.steps[len(tc.steps)-1].uses, true)
+				owner.verifyClose(p, tradePlan{name: tc.name, returns: tc.returns, slots: tc.slots, inventory: tc.inventory, offhand: tc.offhand}, closed)
+				p.command("tp @e[tag=" + tag + ",limit=1] 30.5 -60 20.5")
+			}
 		})
-	}
+	})
 }
 
 // Expected slot deltas follow each client action. For stale clicks

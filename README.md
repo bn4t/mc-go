@@ -596,7 +596,9 @@ retain the measured recipe fields, input requirements and result components.
 Selecting an offer gathers matching payments and shows the result when
 the adjusted price and stock allow it. Buying spends the required inputs
 and updates the offer, merchant experience and player trade statistic.
-Shift-clicking can buy several times. Closing the window returns the
+Shift-clicking can buy several times. Dragging distributes items across
+payment and storage slots, skipping the result. Double-clicking does not
+collect stacks in a merchant window. Closing the window returns the
 cursor stack and unused payments, with overflow dropped into the world.
 Villager price adjustments clear on close. Wandering traders keep them.
 Recipes with unsupported item components stay in the save, and their menu
