@@ -325,6 +325,9 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 	if s.creeperIgniterInteract(sess, id, hand) {
 		return
 	}
+	if s.goldenDandelion(sess, id, hand) {
+		return
+	}
 	if s.feedTadpole(sess, id, hand) {
 		return
 	}

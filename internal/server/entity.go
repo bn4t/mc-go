@@ -217,8 +217,9 @@ type Entity struct {
 	Age int32
 	// ForcedAge and AgeLocked accompany the age counter. Tadpoles
 	// use only the lock.
-	ForcedAge int32
-	AgeLocked bool
+	ForcedAge    int32
+	AgeLocked    bool
+	ageLockTicks uint8 // remaining golden dandelion delay, never saved
 	// Animals keep the feeder reference independently of the live
 	// breeding window. A present all-zero UUID differs from no reference.
 	InLove       int32

@@ -1744,7 +1744,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// (breeding cooldown) or a negative one up toward grown.
 	if ageableTypes[name] {
 		if v, ok := nbtFloat(save["Age"]); ok {
-			e.Age = int32(v)
+			e.Age = loadedMobAge(name, int32(v))
 			// setBabyDirty only when the baby flag actually flips —
 			// the save always carries Age, so an unconditional mark
 			// would resend the non-default pack on every /data op.

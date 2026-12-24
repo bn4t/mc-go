@@ -1217,7 +1217,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			// Tadpole has its own age counter, not AgeableMob's baby
 			// state or breeding cooldown. Zombies and piglins ignore Age.
 			if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
-				e.Age = int32(snbtNum(av))
+				e.Age = loadedMobAge(name, int32(snbtNum(av)))
 				if ageableTypes[name] {
 					e.Baby = e.Age < 0
 				}
@@ -5228,11 +5228,13 @@ func (s *Server) mobTickStep() {
 			e.ambientSoundTime++
 			if rand.Int31n(1000) < e.ambientSoundTime {
 				e.ambientSoundTime = -a.interval
-				snd := mobAmbientSoundID(e, ambName)
-				// this.playSound → level.playSound(null, x,y,z,…) —
-				// the positional clientbound sound packet.
-				s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd,
-					mobVoiceOf(e).src(), a.vol, voicePitchE(e), nil)
+				// Silence suppresses the entity's voice, but the interval
+				// still restarts and player item sounds remain independent.
+				if !e.Silent {
+					snd := mobAmbientSoundID(e, ambName)
+					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd,
+						mobVoiceOf(e).src(), a.vol, voicePitchE(e), nil)
+				}
 			}
 		}
 		// Mob.aiStep's daylight burn runs on every living tick too —
@@ -10999,6 +11001,9 @@ func (s *Server) tryEquineRecovery(e *Entity, name string, pick func(int) int) {
 
 // mobAgeFrame is shared by the ordinary body pass and frozen mounted frames.
 func mobAgeFrame(e *Entity, name string) {
+	if e.ageLockTicks > 0 {
+		e.ageLockTicks--
+	}
 	// With AI active the animal checks its age before ageing as well
 	// as after. NoAI can reach adulthood this frame with a live timer.
 	busy := !e.NoAI && e.Age != 0

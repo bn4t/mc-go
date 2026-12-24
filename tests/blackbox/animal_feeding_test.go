@@ -226,6 +226,15 @@ func checkAnimalFeeding(t *testing.T, p, q *entityReachProbe, i int, a animalFee
 
 func runAnimalFeeding(t *testing.T, cases []animalFeeding) {
 	t.Helper()
+	runAnimalViewers(t, func(t *testing.T, p, q *entityReachProbe) {
+		for i, a := range cases {
+			checkAnimalFeeding(t, p, q, i, a)
+		}
+	})
+}
+
+func runAnimalViewers(t *testing.T, run func(*testing.T, *entityReachProbe, *entityReachProbe)) {
+	t.Helper()
 	const actor = "FeedOne"
 	const watcher = "FeedTwo"
 	targets := requireBlackboxFiles(t, map[string]string{"command-spam-threshold-seconds": "0", "view-distance": "3"}, map[string]string{"ops.json": opsJSONFor(actor, watcher)}, func(s *server.Server) { s.ViewDistance = 3 })
@@ -241,9 +250,7 @@ func runAnimalFeeding(t *testing.T, cases []animalFeeding) {
 			p.command("gamerule minecraft:spawn_mobs false")
 			movingBorderReply(t, p.command("scoreboard objectives add HurtClock minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
 			start := p.age()
-			for i, a := range cases {
-				checkAnimalFeeding(t, p, q, i, a)
-			}
+			run(t, p, q)
 			p.expectAge(start)
 		})
 	}

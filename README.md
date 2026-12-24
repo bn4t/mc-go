@@ -574,6 +574,12 @@ remaining whole seconds, rounded down to whole seconds. It can still
 eat when the gain is zero. Several species have their own interactions.
 Axolotls return a water bucket. For bees, an open eyeblossom gives
 25 ticks of poison and a wither rose gives 40 ticks of wither.
+Using a golden dandelion on an eligible baby switches its growth lock.
+Each switch returns it to its starting age. Most babies start at −24000,
+sniffers at −48000 and tadpoles at 0. Wait 40 world ticks before trying
+again. Locking makes the animal persistent. The lock survives a restart,
+and the 40-tick delay clears. Skeleton horses, zombie horses and villagers
+are excluded. Wandering traders load as adults.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to

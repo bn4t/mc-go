@@ -497,6 +497,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestAnimalFeedingParity` and `TestAnimalFeedingLimitsParity` check
       73 hand interactions with a second viewer, including growth,
       server swings, flower effects and stack-dependent eating sounds.
+      `TestGoldenDandelionParity` checks both hands and 32 eligible species.
+      `TestGoldenDandelionTimerParity` and `TestGoldenDandelionNativeHandoff`
+      check the 40-tick delay, client metadata and cold transfers.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
@@ -34992,3 +34995,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGoatBreedingParity` captures new goats and XP orbs on both servers. It checks silence through tick 60, assigns each kid by spawn position and compares its age at tick 150 to both parent cooldowns. Unit tests cover the probability threshold, line of sight, sensor refresh, panic, disappearance, expiry and distance boundaries.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The controls isolate pairs on level ground. Multiple suitors, full navigation, ramming, jumping and the distribution of delays during other activities remain open.
+
+## Slice — golden dandelion growth locks and silent mobs (2026-12-24)
+
+- **Measured** Official 26.2 Play captures accepted 32 species in a two-viewer test. Lock and unlock reset age, keep ForcedAge and emit a player sound at the center of the animal’s block. The actor consumes one item in survival and neither viewer sees a swing. Repeat use is silent through tick 39. In separate timed trials a silent goat in Go still emitted its ambient call. JDK 25 `javap` checks covered AgeableMob, Tadpole, WanderingTrader, Mob.baseTick and Entity.playSound. The generated `cannot_be_age_locked` entity tag has SHA-256 `f4264eae169eabcb8eae573153b1008f63b7145bb8b288b8ef7cfbcb6adbbfe8`.
+- **Implemented** Handle the flower before ordinary animal feeding. Apply the generated exclusions, restart age at −24000, −48000 for sniffers or zero for tadpoles and require 40 world ticks between switches. Only a new lock sets persistence. Keep the delay transient. Clamp a wandering trader’s loaded age at zero on the low side. Preserve ambient voice intervals on silent animals while suppressing the call.
+- **Pinned** `TestGoldenDandelionParity` checks 40 interactions, item counts, both viewers’ typed entity data and shared sound bodies. `TestGoldenDandelionTimerParity` checks 32 attempts including the 39/40 boundary on four mobs, metadata index 17, air updates, growth and silence. `TestGoldenDandelionNativeHandoff` follows the same goat and UUID through vanilla → Go → vanilla. It checks both saved regions, the lock, persistence, forced age and immediate use on each restart.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client-side particles, arbitrary data packs, interaction priority with all equipment combinations and every ageable species across disk transfers remain outside this check.
