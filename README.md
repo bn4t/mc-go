@@ -600,6 +600,8 @@ Shift-clicking can buy several times. Dragging distributes items across
 payment and storage slots, skipping the result. Double-clicking does not
 collect stacks in a merchant window. Closing the window returns the
 cursor stack and unused payments, with overflow dropped into the world.
+A stock 26.2 client verified purchases, returned inputs and sold-out
+offers after transferring copies of the world between the two servers.
 Villager price adjustments clear on close. Wandering traders keep them.
 Recipes with unsupported item components stay in the save, and their menu
 stays closed to avoid issuing an incomplete trade. Automatic generation,

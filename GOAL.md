@@ -81,6 +81,9 @@ The Survival client on `2591cf03` also saved an airborne pig. Separate
 copies of that world opened in Go and vanilla with the same UUID,
 vertical velocity and accumulated distance. The landing after three
 more steps reduced health from 10 to 5 on both servers.
+On `cd39bd36`, stock Survival merchant purchases survived cold transfers
+both ways. The farmer's UUID, inventory, offer uses and XP matched at
+reopening. Repeated purchases sold out the first offer on both servers.
 
 ## Runtime verification
 
@@ -35100,3 +35103,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantGesturesParity` checks 126 actions in 22 setups on both servers. These include 52 drag phases, 15 pickup-all attempts and five stale clicks. Check slot and cursor corrections, snapshots, merchant records and returned items. `TestMerchantDragPreview` also checks duplicate destinations and revision wrap.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the measured gestures on explicit offers. Bundle overrides, pricing by reputation and automatic stock generation remain separate.
+
+## Slice — stock merchant predictions, saved stock and direct inventory returns (2026-12-24)
+
+- **Measured** The unmodified 26.2 client on vanilla and `cd39bd36` issued identical 21-, 16- and 35-byte clicks. Exchanging wheat for emeralds once and paying paper plus emeralds twice took offer uses to 1 and 2, and merchant XP from 11 to 19. No prediction corrections intervened. Closing returned two paper and one emerald to slots 0 and 1. The player also held four books and nine wheat.
+- **Implemented** Added a protocol replay of the measured clicks and a repeatable stock-client procedure. Tightened the wrong-window chest close control after a delayed pickup on vanilla and a delayed inventory update on Go. The original passed in isolation. The test now requires the pickup, direct return and subsequent window-zero snapshot in order.
+- **Pinned** `TestMerchantPredictionParity` compares two openings, payments, silent predictions, use counters, XP and final native inventory. `TestContainerCloseWindowIDParity` also excludes a close echo. Four fresh, offline, loopback client sessions each reached Player Loaded, rendered the scene and stopped cleanly. After flush and stop, SHA-256 verified copies of 37 vanilla files and 23 Go files loaded on the opposite server. Without repeating setup the title (including UUID), contents and offers matched after changing just the window number. Shift-clicking bought three more batches, reaching four uses and XP 25. Reopening and selecting the crossed-out offer gave three wheat in the input and no result. Both closes left 2 paper, 10 emeralds, 3 wheat and 4 books in slots 0, 1, 2 and 7.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, Go executable SHA-256 `b277ad2ac66a776e6f2465715452b3e56b824070b3fe2f66c82aa6d7830f296c`. Private X display, software GL, disabled audio, seed 1 flat Survival and frozen explicit offers. Compare interaction, open, contents, offer, selection, click, close, slot, cursor and inventory traffic from first interaction. Normalize only interaction entity IDs and title UUIDs (one zero ID byte, 36 ASCII zeros and 16 binary zero bytes) across independently summoned farmers. Ordered direction, packet name and lowercase body hex separated by spaces with LF yield matching SHA-256 `b5caff37f12ded0d62cd6ff695ef6007bfef3a4ca3b1fb4ce8aaf40b3f6d2a94` (28 bodies, 949 bytes) and `52026917169b315ec53edb57a4af6c09310e63f527ae1e1255893135809bf02f` (22 bodies, 880 bytes after transfer). Local receipt manifest SHA-256 `262edb4bc00ef2deebaf4a2fea5d1156ea6ee2630d84ca1110f40e433251533a`. These comparisons do not establish natural offers or restocking.

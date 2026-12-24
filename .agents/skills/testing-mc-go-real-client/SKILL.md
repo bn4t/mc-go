@@ -102,6 +102,19 @@ planks in direct inventory updates. Check the live inventory and stopped
 player file. Load a copy on the official server without repeating setup,
 then compare the initial inventory, rendered menu and next save.
 
+For stock trades use the two explicit offers in `TestMerchantPredictionParity`.
+Start in Survival at (8.5, -60, 7.5), looking south with pitch 8, with the
+farmer two blocks ahead. Wait for the rendered client and starting slots.
+Freeze the world, select the first offer, take the result, put it in hotbar
+slot 0, select the second offer and shift-click its result once. Close,
+reopen and close again. Expect uses 1 and 2 and XP 19. Save and stop. Load
+a verified copy on the other endpoint and rejoin without applying setup.
+Compare both menu titles including the UUID, contents and offers, allowing
+the new window number. Shift-click the first result after selecting it.
+Reopen, select that offer again and verify the crossed-out offer, three
+wheat and empty result. Close and check direct returns, four total uses
+on that offer and XP 25. Repeat with the two server roles reversed.
+
 For a result take, start again with just the two plank stacks. Left-click
 36, 1, 37, 3 and 0, then right-click 0. Look for eight sticks on the
 cursor, one plank in slot 3 and a button in the result. Left-click 36,

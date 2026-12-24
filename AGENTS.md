@@ -335,6 +335,8 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   For player inventory clicks compare menu revisions from the initial
   snapshot through the cursor clear. Check intermediate stack counts,
   the reopened menu and a cold join on a copy of the saved world.
+  For trades, compare offer uses, both payments, returned slots and XP.
+  On a cold join retain the merchant UUID when comparing menu titles.
   When taking a recipe, compare each predicted result against the
   intermediate previews. Check crafted counts and advancement criteria
   in both saves as well as the stacks displayed on reconnect. Keep the
