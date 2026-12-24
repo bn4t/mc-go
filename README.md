@@ -631,9 +631,13 @@ in the same click. A purchase or a response starts a 20-tick quiet period.
 An open trade pauses the wandering trader’s despawn timer. The countdown
 resumes when the window closes, even with AI disabled.
 Recipes with unsupported item components stay in the save, and their menu
-stays closed to avoid issuing an incomplete trade. Generation is still
-partial for enchanted items, dyed armor, tipped arrows and explorer maps.
-An unsupported draw leaves the stock and random streams unchanged.
+stays closed to avoid issuing an incomplete trade. Equipment trades roll
+enchantments and include their cost. Book prices include the enchantment
+level, any treasure multiplier and the emerald stack limit. Leather armor
+uses the mixed dye color and tipped arrows retain the selected potion.
+Flat worlds discard explorer maps with no destination. Locating a map
+target in a generated world remains partial. An unsupported draw leaves
+the stock and random streams unchanged.
 Restocking and other sources of reputation remain partial.
 Regenerate the trade definitions and ordered pools with
 `go run ./tools/gendata -only trades` using the 26.2 server bundle.

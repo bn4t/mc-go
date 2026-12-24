@@ -185,8 +185,15 @@ func enchantAvailable(level int, itemName string) []enchantInstance {
 	return out
 }
 
+// Table offers use the player's Java RNG. Equipment trades use the
+// profession's named sequence with the same candidate and weight rules.
+type enchantRandom interface {
+	nextIntN(int32) int32
+	nextFloat() float32
+}
+
 // enchantPick is WeightedRandom.getRandomItem over the candidates.
-func enchantPick(r *javaRand, cands []enchantInstance) (enchantInstance, bool) {
+func enchantPick(r enchantRandom, cands []enchantInstance) (enchantInstance, bool) {
 	total := 0
 	for _, c := range cands {
 		total += data.Enchantments[c.name].Weight
@@ -208,7 +215,7 @@ func enchantPick(r *javaRand, cands []enchantInstance) (enchantInstance, bool) {
 // level is bumped by the item's enchantability and jittered ±15%, the
 // candidate pool is computed once, then weighted picks repeat while a
 // halving coin keeps landing.
-func selectEnchantment(r *javaRand, it ItemStack, level int) []enchantInstance {
+func selectEnchantment(r enchantRandom, it ItemStack, level int) []enchantInstance {
 	enchVal := enchantableOf(it)
 	if enchVal <= 0 {
 		return nil

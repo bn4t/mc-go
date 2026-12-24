@@ -607,7 +607,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       have tick checks, with reputation verified through a native handoff.
       First interactions can draw seeded offers. Both hands, regional
       predicates, stew effects, three trader pools and saved sequence
-      continuation are covered. Some item modifiers remain partial.
+      continuation are covered. Generated equipment, books, leather,
+      arrows and missing flat-world map destinations have offer, price,
+      component and random draw checks. Explorer maps remain partial.
       Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
@@ -35179,3 +35181,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRandomSequenceResetPersistenceParity` checks startup, eleven flushes, command receipts and complete typed NBT on both servers. `TestRandomSequenceLootRegistrationParity` checks chest destruction, direct chest and fish rolls and an unrelated draw. `TestRandomSequenceSaveReceipt` holds the native writer, draws again, fails a second save and retries, then verifies the next draw after reloading.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Unknown loot conditions still use the existing fallback. Random draws from every world simulation source remain outside this proof.
+
+## Slice — generated merchant enchantments, dyes and tipped arrows (2026-12-24)
+
+- **Measured** Recorded normal and doubled book prices, a 64-emerald cap, the count of random dye rolls and the equipment level surcharge. Among 36 repeated cases, 16 vanilla packet bodies differed between JVMs only in enchantment map entry order. Their typed saved offers and following sequence draws agreed.
+- **Implemented** Generate ordered tradeable enchantment, potion and double-price tags. Validate the equipment tag against enchanting-table order, reuse weighted selection with the named generator and preserve the book level and final cost. Draw dye counts before colors. Skip a rejected candidate when a flat world supplies no map destination.
+- **Pinned** Five seeded tests cover 53 profiles with both hands, complete offer fields, saved recipes and next draws. `TestSeededOfferWireComparison` checks the only permitted difference, permutation of complete ID-level pairs in an equipment enchantment map. Mutated prices, keys, levels, duplicates and truncation fail. Separate probe runs compared 76 cases plus the repeated 36-case study.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. A generated world with a valid explorer map destination still needs map allocation, component and terrain verification. Higher-level restocking and custom data packs are separate work.

@@ -11,16 +11,14 @@ import (
 
 // Offers draw an index from the remaining tag members. Flatten nested
 // tags in declaration order, including only the first occurrence of
-// each recipe. Sorting members here would change seeded results.
-func genTradeSets(zr *zip.Reader) []byte {
-	definitions := readJSON(zr, "villager_trade")
-	sets := readJSON(zr, "trade_set")
+// each entry. Sorting members here would change seeded results.
+func orderedTradeTags(zr *zip.Reader, kind string) map[string][]string {
 	tags := map[string][]string{}
-	for id, raw := range readJSON(zr, "tags/villager_trade") {
+	for id, raw := range readJSON(zr, "tags/"+kind) {
 		for _, v := range asList(asMap(raw)["values"]) {
 			entry := asString(v)
 			if entry == "" {
-				log.Fatalf("unsupported trade tag entry %s: %v", id, v)
+				log.Fatalf("unsupported %s tag entry %s: %v", kind, id, v)
 			}
 			tags[id] = append(tags[id], entry)
 		}
@@ -28,6 +26,18 @@ func genTradeSets(zr *zip.Reader) []byte {
 	expanded, err := orderedTags(tags)
 	if err != nil {
 		log.Fatal(err)
+	}
+	return expanded
+}
+
+func genTradeSets(zr *zip.Reader) []byte {
+	definitions := readJSON(zr, "villager_trade")
+	sets := readJSON(zr, "trade_set")
+	expanded := orderedTradeTags(zr, "villager_trade")
+	potions := orderedTradeTags(zr, "potion")
+	enchants := orderedTradeTags(zr, "enchantment")
+	if len(enchants["on_traded_equipment"]) == 0 || !slices.Equal(enchants["on_traded_equipment"], enchants["in_enchanting_table"]) {
+		log.Fatal("traded equipment requires a separate enchantment order")
 	}
 	var b strings.Builder
 	writeHeader(&b, "tools/gendata")
@@ -56,5 +66,22 @@ func genTradeSets(zr *zip.Reader) []byte {
 		b.WriteString("}},\n")
 	}
 	b.WriteString("}\n")
+	for _, opt := range []struct {
+		key string
+		ids []string
+	}{
+		{"TradeablePotions", potions["tradeable"]},
+		{"TradeableEnchantments", enchants["tradeable"]},
+		{"DoubleTradePriceEnchantments", enchants["double_trade_price"]},
+	} {
+		if len(opt.ids) == 0 {
+			log.Fatalf("empty trade options for %s", opt.key)
+		}
+		fmt.Fprintf(&b, "\n// %s lists the built-in tag members in declaration order.\nvar %s = []string{\n", opt.key, opt.key)
+		for _, id := range opt.ids {
+			fmt.Fprintf(&b, "%q,\n", id)
+		}
+		b.WriteString("}\n")
+	}
 	return []byte(b.String())
 }

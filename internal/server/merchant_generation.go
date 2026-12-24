@@ -35,7 +35,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 			rng = &initial
 			streams[pool.Sequence] = rng
 		}
-		offers, ok := drawMerchantOffers(e, pool, rng)
+		offers, ok := s.drawMerchantOffers(e, pool, rng)
 		if !ok {
 			return nil, false
 		}
@@ -47,7 +47,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 	return result, true
 }
 
-func drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen.Xoroshiro) ([]merchantOffer, bool) {
+func (s *Server) drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen.Xoroshiro) ([]merchantOffer, bool) {
 	choices := slices.Clone(pool.Trades)
 	definitions := data.VillagerTrades()
 	offers := make([]merchantOffer, 0, pool.Amount)
@@ -60,11 +60,14 @@ func drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen.Xoroshiro) 
 		if !merchantRegionMatches(e, row["merchant_predicate"]) {
 			continue
 		}
-		o, ok := makeMerchantOffer(row, rng)
+		o, ok := s.makeMerchantOffer(e, row, rng)
 		if !ok {
 			return nil, false
 		}
-		offers = append(offers, o)
+		// A discard filter rejects only this candidate.
+		if !o.sell.Empty() {
+			offers = append(offers, o)
+		}
 	}
 	return offers, true
 }
@@ -109,7 +112,7 @@ func merchantItemSpec(raw any) (ItemStack, bool) {
 	return item, true
 }
 
-func makeMerchantOffer(row map[string]any, rng *worldgen.Xoroshiro) (merchantOffer, bool) {
+func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.Xoroshiro) (merchantOffer, bool) {
 	discount, _ := row["reputation_discount"].(float64)
 	o := merchantOffer{rewardExp: true, maxUses: nbtNumberOr(row["max_uses"], 4), xp: nbtNumberOr(row["xp"], 1), priceMul: float32(discount)}
 	var ok bool
@@ -143,6 +146,43 @@ func makeMerchantOffer(row map[string]any, rng *worldgen.Xoroshiro) (merchantOff
 		case "minecraft:set_potion":
 			name, _ := fn["id"].(string)
 			o.sell.Potion = strings.TrimPrefix(name, "minecraft:")
+		case "minecraft:set_random_dyes":
+			merchantDye(&o.sell, rng)
+		case "minecraft:set_random_potion":
+			if fn["options"] != "#minecraft:tradeable" {
+				return o, false
+			}
+			o.sell.Potion = data.TradeablePotions[rng.NextIntN(int32(len(data.TradeablePotions)))]
+		case "minecraft:enchant_with_levels":
+			if fn["options"] != "#minecraft:on_traded_equipment" || fn["include_additional_cost_component"] != true {
+				return o, false
+			}
+			levels, _ := fn["levels"].(map[string]any)
+			low, high := nbtNumberOr(levels["min"], 0), nbtNumberOr(levels["max"], 0)
+			if levels["type"] != "minecraft:uniform" || low < 1 || high < low {
+				return o, false
+			}
+			merchantEnchantEquipment(&o, rng, low, high)
+		case "minecraft:enchant_randomly":
+			if fn["options"] != "#minecraft:tradeable" || fn["only_compatible"] != false || fn["include_additional_cost_component"] != true || row["double_trade_price_enchantments"] != "#minecraft:double_trade_price" {
+				return o, false
+			}
+			merchantEnchantBook(&o, rng)
+		case "minecraft:exploration_map":
+			// Without a structure generator the map has no destination
+			// and the built-in filter discards the recipe.
+			if d := s.dims[e.Dim]; d == nil || d.terrain == nil || !s.GenerateStructures {
+				return merchantOffer{}, true
+			}
+			return o, false
+		case "minecraft:filtered":
+			matched, supported := merchantResultFilter(o.sell, fn)
+			if !supported {
+				return o, false
+			}
+			if !matched {
+				return merchantOffer{}, true
+			}
 		default:
 			return o, false
 		}

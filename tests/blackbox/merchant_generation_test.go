@@ -10,6 +10,7 @@ import (
 
 	"mc-go/conformance"
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -44,6 +45,88 @@ func stockPatch(offer merchantExample, field, key string, value any) merchantExa
 	return offer
 }
 
+// The same seed on separate JVMs reversed pairs in the enchantment
+// map, including protection and feather falling on the same boots.
+// Compare only these maps without regard to iteration order. Header,
+// offer order, component ids, costs, tail fields and every other byte
+// still have to match the recorded body.
+func sameSeededOffers(t *testing.T, got, want []byte, recipes []merchantExample) bool {
+	t.Helper()
+	if bytes.Equal(got, want) {
+		return true
+	}
+	if len(got) != len(want) {
+		return false
+	}
+	reader := protocol.NewPacketReader(want)
+	_, err := reader.VarInt()
+	count, errCount := reader.VarInt()
+	if err != nil || errCount != nil || int(count) != len(recipes) {
+		t.Fatal("invalid offer fixture header")
+	}
+	offset := len(want) - reader.Remaining()
+	normalized := bytes.Clone(got)
+	for _, r := range recipes {
+		end := offset + len(r.items)/2
+		offset = end + 25 // stock flag and six four-byte fields
+		sell, _ := r.saved["sell"].(map[string]any)
+		components, _ := sell["components"].(map[string]any)
+		levels, _ := components["minecraft:enchantments"].(map[string]any)
+		if len(levels) < 2 {
+			continue
+		}
+		// These equipment fixtures end in the enchantment map followed
+		// by the absent second payment. Each id and level fits one byte.
+		first := end - 1 - 2*len(levels)
+		if first < 2 || end > len(want) || want[end-1] != 0 || want[first-2] != 13 || int(want[first-1]) != len(levels) {
+			t.Fatal("unexpected gear fixture layout")
+		}
+		pending := make(map[byte]byte, len(levels))
+		for i := first; i < end-1; i += 2 {
+			id, level := want[i], want[i+1]
+			if _, dupe := pending[id]; dupe || id >= 128 || level >= 128 {
+				t.Fatal("unexpected enchantment fixture")
+			}
+			pending[id] = level
+		}
+		for i := first; i < end-1; i += 2 {
+			level, ok := pending[got[i]]
+			if !ok || got[i+1] != level {
+				return false
+			}
+			delete(pending, got[i])
+		}
+		copy(normalized[first:end-1], want[first:end-1])
+	}
+	return bytes.Equal(normalized, want)
+}
+
+func TestSeededOfferWireComparison(t *testing.T) {
+	gear := stockPatch(stockOffer("9f07180001e80701000d0228011b0200", "emerald", 24, "diamond_leggings", 1, 3, 15, .2), "sell", "enchantments", map[string]any{"minecraft:unbreaking": int32(1), "minecraft:projectile_protection": int32(2)})
+	f := merchantFixture{kind: "villager", level: 4, recipes: []merchantExample{gear}}
+	raw := f.wire(t, 1)
+	reordered := bytes.Clone(raw)
+	copy(reordered[13:17], []byte{27, 2, 40, 1})
+	if !sameSeededOffers(t, reordered, raw, f.recipes) {
+		t.Fatal("reordered map rejected")
+	}
+	for _, tc := range []struct {
+		pos   int
+		value byte
+	}{{4, 23}, {12, 1}, {13, 40}, {14, 1}, {16, 2}, {17, 1}, {len(raw) - 1, 0}} {
+		edited := bytes.Clone(reordered)
+		edited[tc.pos] = tc.value
+		if sameSeededOffers(t, edited, raw, f.recipes) {
+			t.Errorf("accepted change at %d", tc.pos)
+		}
+	}
+	duplicate := bytes.Clone(reordered)
+	copy(duplicate[13:15], duplicate[15:17])
+	if sameSeededOffers(t, duplicate, raw, f.recipes) || sameSeededOffers(t, reordered[:len(raw)-1], raw, f.recipes) {
+		t.Error("accepted duplicate enchantment or truncated packet")
+	}
+}
+
 func checkSeededMarkets(t *testing.T, name string, cases []seededMarket) {
 	t.Helper()
 	runMobAirProbe(t, name, func(view *mobAirProbe) {
@@ -76,7 +159,7 @@ func checkSeededMarkets(t *testing.T, name string, cases []seededMarket) {
 			for hand := int32(1); hand >= 0; hand-- {
 				win++
 				packets := merchantPackets(p, func() { askMerchant(p, merchant, hand) })
-				if len(packets) != 3 || packets[0].ID != server.IDPlayOpenScreen || packets[1].ID != server.IDPlayContainerContent || packets[2].ID != server.IDPlayMerchantOffers || !bytes.Equal(packets[2].Data, f.wire(t, win)) {
+				if len(packets) != 3 || packets[0].ID != server.IDPlayOpenScreen || packets[1].ID != server.IDPlayContainerContent || packets[2].ID != server.IDPlayMerchantOffers || !sameSeededOffers(t, packets[2].Data, f.wire(t, win), f.recipes) {
 					t.Fatalf("window %d packets %+v, want offers %x", win, packets, f.wire(t, win))
 				}
 				f.check(t, p.query(merchant, nil), false)
@@ -182,7 +265,11 @@ func TestMerchantGenerationGuardsParity(t *testing.T) {
 }
 
 func TestFarmerOfferGenerationParity(t *testing.T) {
-	checkSeededMarkets(t, "GrowMarket", []seededMarket{
+	checkSeededMarkets(t, "GrowMarket", seededFarmerMarkets())
+}
+
+func seededFarmerMarkets() []seededMarket {
+	return []seededMarket{
 		{"farmer", "plains", 1, 0, 152171, []merchantExample{
 			stockOffer("9f07010006d507000000", "emerald", 1, "bread", 6, 16, 1, 0.05),
 			stockOffer("d4071400019f07000000", "wheat", 20, "emerald", 1, 16, 2, 0.05),
@@ -219,7 +306,7 @@ func TestFarmerOfferGenerationParity(t *testing.T) {
 			stockOffer("9f07030003ee09000000", "emerald", 3, "golden_carrot", 3, 12, 30, 0.05),
 			stockOffer("9f070400038609000000", "emerald", 4, "glistering_melon_slice", 3, 12, 30, 0.05),
 		}},
-	})
+	}
 }
 
 func TestMerchantProfessionPoolsParity(t *testing.T) {
