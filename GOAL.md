@@ -432,6 +432,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and their health after landing on stone, hay and honey.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
+      `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
+      `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
+      `TestEquineBreedParity` follows the parents and newborn in four crosses.
       `TestTadpoleFeedingParity` and `TestTadpoleGrowthParity` check feeding
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
@@ -34422,3 +34425,11 @@ Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.2
 - **Pinned** `TestCamelFeedParity` checks the starting state and both feeds independently. `TestCamelRideParity` requires the same vehicle ID on both clients and the exact ordered passenger packet after each click. Both are also compiled in the default test build.
 
 Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Live breeding state still needs a separate check. The first adult feed produced `InLove:600` and a feeder UUID on vanilla while the Go query showed zero with no UUID.
+
+## Slice — animal breeding timers and feeder identity (2026-12-24)
+
+- **Measured** Vanilla reported `InLove:600` and a four-word `LoveCause` immediately after a feed. The reference remained after expiry, damage and successful breeding. A cow with AI disabled still counted down. An age of one on entry cleared a loaded timer with AI on and left it counting down with AI off. Numeric timer tags floor fractions. UUID list entries truncate fractions, accept extra numeric words and reject a nonnumeric tail. The old Go runtime stored a separate unsaved timer and looked the feeder up by name.
+- **Implemented** Use one signed counter for feeding, mate selection, ageing, queries, edits and native reload. Retain a distinct optional profile UUID, including the all-zero value. Resolve a live feeder when assigning credit. Clear the timer on applicable damage or cooldown. Reuse the Allay startup check for a saved camel so its column, spawn UUID, selector and an advancing world tick are observed before freezing.
+- **Pinned** `TestAnimalLoveStateParity` checks ages, damage, expiry, editing, typed values, boundaries and a villager control. `TestAnimalLoveNativeHandoff` verifies both copied trees, the same animal and feeder, typed region records and exact five-step decrements. One run measured 588 to 583 on Go and 567 to 562 on vanilla after admission. `TestCamelFeedParity` checks both post-feed states. `TestEquineBreedParity` verifies a feed on each parent, the measured 201 game ticks of a 200-tick sprint, a third heart event on a parent, both cooldowns and one baby horse, mule, llama or camel. The old enclosure obstructed the camels. Exact decimal spawn positions keep all four pairs in open space. `TestCamelRideParity` waits for both player spawns before testing the exact passenger lists. `TestAnimalLoveNativeContinuity` and `TestAnimalLoveFeedAndDamage` cover repeated saves, graced damage and an identity distinct from the offline name.
+
+Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Additional branch and ordering facts from JDK 25 `javap` inspection of Animal and the fox breeding goal. Other species, disconnected feeders, pathfinding, exact courtship duration and inherited attribute distributions remain open.

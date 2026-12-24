@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	"mc-go/conformance"
 	"mc-go/internal/nbt"
@@ -25,242 +23,218 @@ type breedLane struct {
 	babyType        string
 }
 
-// breedResult is what one leg of the breed probe observed.
-type breedResult struct {
-	babySpawned bool   // add_entity of the baby type near the parents
-	parentHeart int    // entity_event 18 count on the two parent eids
-	babyData    string // the baby's whole-compound data get, as visible text
-}
-
-// equineBreedObserve runs the lane: summon two tamed adults 1.5 blocks
-// apart (NBT summon skips finalizeSpawn, so vanilla leaves health at
-// the 53 supplier base — canParent's health>=max gate passes on both
-// servers), feed each its love item, and tick sprint until the breed
-// contact (~60 ticks of approach). Parents are summoned at 15.5 and
-// 17.0 so the pair sits inside the player's 8-block scan square.
-func equineBreedObserve(t *testing.T, tag, addr string, lane breedLane) breedResult {
+// Keep both parents in open space and verify each feed before the first
+// world step. Different crosses have separate sites and never reuse an ID.
+func checkEquineBreed(t *testing.T, addr string, x float64, lane breedLane) {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, "P")
-	defer c.Close()
-	sink := newChatSinkTP(pr, pw)
-	sink.setCaptureLimit(1 << 20)
-	time.Sleep(400 * time.Millisecond)
-
-	for _, ty := range []string{lane.momType, lane.paType, lane.babyType} {
-		sendCommand(t, pw, "kill @e[type=minecraft:"+ty+"]")
+	waitForNoOnlinePlayers(t, addr)
+	c := equinePlayer(t, addr, "P", x+.75, 7.5)
+	capturePlayCommand(t, c, "clear @s")
+	holdBreedFood(t, c, lane.loveItem)
+	feeder := coldMotionUUIDNBT(server.OfflineUUID(c.Username()))
+	var tx int32 = 1
+	query := func(id int32, observe func(conformance.Packet)) map[string]any {
+		t.Helper()
+		tx++
+		requestEntityDataBB(t, c, tx, id)
+		return readEntityDataBB(t, t.Context(), c, tx, observe)
 	}
-	sendCommand(t, pw, "fill 13 -61 7 18 -59 11 minecraft:glass hollow")
-	nbt := "{Tame:1b,PersistenceRequired:1b}"
-	sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s 15.5 -60 9.5 %s", lane.momType, nbt))
-	sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s 17.0 -60 9.5 %s", lane.paType, nbt))
-	sendCommand(t, pw, "tp @s 16.25 -60 9.5")
-	sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:"+lane.loveItem)
-	time.Sleep(600 * time.Millisecond)
-
-	momT, _ := server.EntityTypeID(lane.momType)
-	paT, _ := server.EntityTypeID(lane.paType)
-	babyT, _ := server.EntityTypeID(lane.babyType)
-	var momEid, paEid int32 = -1, -1
-	var spawnLines []string
-	for i := 0; i < 30 && (momEid <= 0 || paEid <= 0); i++ {
-		spawnLines = append(spawnLines, sink.take()...)
-		// Resolve the two parents disjointly: each parent takes its
-		// nearest add_entity of its own type, excluding the other's
-		// already-assigned eid — one spawn can't fill both slots.
-		momEid = aniSpawnID(spawnLines, momT, 15.5, 9.5)
-		paEid = aniSpawnIDExcept(spawnLines, paT, 17.0, 9.5, momEid)
-		if momEid <= 0 || paEid <= 0 {
-			time.Sleep(100 * time.Millisecond)
+	var parents [2]int32
+	for i, kind := range []string{lane.momType, lane.paType} {
+		px := x + float64(i)*1.5
+		if err := c.Command(fmt.Sprintf("summon %s %.2f -60 9.5 {Tame:1b,PersistenceRequired:1b}", kind, px)); err != nil {
+			t.Fatal(err)
 		}
+		parents[i] = waitEntityAtBB(t, c, kind, px, -60, 9.5)
+		checkAnimalLove(t, query(parents[i], nil), 0, nil)
 	}
-	if momEid <= 0 || paEid <= 0 {
-		t.Fatalf("%s: parent add_entity not observed (mom=%d pa=%d)", tag, momEid, paEid)
+	if parents[0] == parents[1] {
+		t.Fatalf("duplicate parent %v", parents)
 	}
-	// Feed each parent the love item — fedFood's in-love arm fires
-	// entity_event 18 on the fed animal.
-	var res breedResult
-	for _, pid := range []int32{momEid, paEid} {
-		var ib protocol.Buffer
-		ib.VarInt(pid)
-		ib.VarInt(0)
-		ib.VarInt(0)
-		ib.Bool(false)
-		_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-	}
-	time.Sleep(700 * time.Millisecond)
-	fed := sink.take()
-	res.parentHeart = countEntityEvent(fed, momEid, 18) +
-		countEntityEvent(fed, paEid, 18)
-	if res.parentHeart < 2 {
-		t.Fatalf("%s: feeding %s/%s got %d in-love hearts, want 2", tag, lane.momType, lane.paType, res.parentHeart)
-	}
-
-	sendCommand(t, pw, "tick sprint 200")
-	var lines []string
-	for i := 0; i < 8; i++ {
-		time.Sleep(500 * time.Millisecond)
-		lines = append(lines, sink.take()...)
-	}
-	for _, l := range lines {
-		body, ok := packetBody(l)
-		if !ok {
-			continue
-		}
-		switch body[0] {
-		case 0x22:
-			if entityEventOn(body, momEid, 18) || entityEventOn(body, paEid, 18) {
-				res.parentHeart++
+	hearts := map[int32]int{}
+	var baby int32
+	babyType, _ := server.EntityTypeID(lane.babyType)
+	trace := func(p conformance.Packet) {
+		switch p.ID {
+		case server.IDPlayEntityEvent:
+			r := protocol.NewPacketReader(p.Data)
+			id, a := r.Int()
+			code, b := r.Byte()
+			if a != nil || b != nil || r.Remaining() != 0 {
+				t.Fatalf("bad event %x", p.Data)
 			}
-		case 0x01: // add_entity — baby spawns at the parent's position
-			if eid := aniSpawnID([]string{l}, babyT, 15.5, 9.5); eid > 0 {
-				res.babySpawned = true
+			if code == 18 {
+				hearts[id]++
+			}
+		case server.IDPlaySpawnEntity:
+			r := protocol.NewPacketReader(p.Data)
+			id, a := r.VarInt()
+			_, b := r.UUID()
+			kind, d := r.VarInt()
+			px, e := r.Double()
+			_, f := r.Double()
+			pz, g := r.Double()
+			if a != nil || b != nil || d != nil || e != nil || f != nil || g != nil || id <= 0 {
+				t.Fatalf("bad spawn %x", p.Data)
+			}
+			if kind == babyType && math.Abs(px-x)+math.Abs(pz-9.5) < 4 {
+				if id == parents[0] || id == parents[1] || baby != 0 {
+					t.Fatalf("unexpected spawn %d, parents %v and baby %d", id, parents, baby)
+				}
+				baby = id
 			}
 		}
 	}
-	// Each horse replies with its own compound; the baby is the one
-	// with Age:-24000.
-	got := dataGetCompound(t, sink, pw, "@e[type=minecraft:"+lane.babyType+"]")
-	res.babyData = got
-	return res
-}
-
-// aniSpawnIDExcept is aniSpawnID with one eid excluded — used so the
-// two parent slots can never resolve to the same add_entity packet.
-func aniSpawnIDExcept(lines []string, wantType int32, x, z float64, except int32) int32 {
-	best, bestD := int32(-1), 4.0
-	for _, l := range lines {
-		i := strings.IndexByte(l, ':')
-		if i < 0 || l[:i] != "0x1" {
-			continue
-		}
-		r := protocol.NewPacketReader([]byte(l[i+1:]))
-		eid, e1 := r.VarInt()
-		if _, e2 := r.UUID(); e2 != nil {
-			continue
-		}
-		typ, _ := r.VarInt()
-		ex, e4 := r.Double()
-		_, e5 := r.Double()
-		ez, e6 := r.Double()
-		if e1 != nil || e4 != nil || e5 != nil || e6 != nil {
-			continue
-		}
-		if typ != wantType || eid == except {
-			continue
-		}
-		d := math.Abs(ex-x) + math.Abs(ez-z)
-		if d < bestD {
-			best, bestD = eid, d
+	for _, id := range parents {
+		interactEquine(t, c, id)
+		checkAnimalLove(t, query(id, trace), 600, feeder)
+		if hearts[id] != 1 {
+			t.Fatalf("parent %d feed hearts %v", id, hearts)
 		}
 	}
-	return best
-}
-
-// countEntityEvent counts set_entity_event packets on eid with the
-// given status byte inside a sink batch.
-func countEntityEvent(lines []string, eid int32, status byte) int {
-	n := 0
-	for _, l := range lines {
-		body, ok := packetBody(l)
-		if !ok || body[0] != 0x22 {
-			continue
+	// A sprint is asynchronous. Observe the actual report while capturing
+	// spawns and hearts, then check both parents and the specific newborn.
+	age := func() int64 {
+		t.Helper()
+		if err := c.Command("time query gametime"); err != nil {
+			t.Fatal(err)
 		}
-		if entityEventOn(body, eid, status) {
-			n++
+		var tick int64
+		if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+			trace(p)
+			if p.ID != server.IDPlaySystemChatCB {
+				return false
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if !ok || key != "commands.time.query.gametime" {
+				return false
+			}
+			if len(args) != 1 {
+				t.Fatalf("gametime values %v", args)
+			}
+			tick, ok = args[0].(int64)
+			if !ok {
+				t.Fatalf("gametime %v", args[0])
+			}
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return tick
+	}
+	start := age()
+	if err := c.Command("tick sprint 200"); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		trace(p)
+		if p.ID != server.IDPlaySystemChatCB {
+			return false
+		}
+		started = started || chatKey(p.Data) == "commands.tick.status.sprinting"
+		return started && copperSprintReport(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+	}); err != nil {
+		t.Fatalf("breed sprint (started=%t): %v", started, err)
+	}
+	if delta := age() - start; delta != 201 {
+		t.Fatalf("sprint advanced %d, want 201", delta)
+	}
+	for _, id := range parents {
+		data := query(id, trace)
+		if cooldown, ok := data["Age"].(int32); !ok || cooldown < 5799 || cooldown > 6000 {
+			t.Fatalf("parent %d age=%v health=%v love=%v, hearts=%v child=%d", id, data["Age"], data["Health"], data["InLove"], hearts, baby)
+		}
+		checkAnimalLove(t, data, 0, feeder)
+	}
+	if baby == 0 {
+		t.Fatalf("missing %s spawn", lane.babyType)
+	}
+	child := query(baby, trace)
+	if hearts[parents[0]]+hearts[parents[1]] != 3 || hearts[baby] != 0 {
+		t.Fatalf("parents %v and baby %d received hearts %v", parents, baby, hearts)
+	}
+	if age, ok := child["Age"].(int32); !ok || age < -24000 || age > -23799 {
+		t.Fatalf("newborn Age=%v", child["Age"])
+	}
+	checkAnimalLove(t, child, 0, nil)
+	tame := int8(0)
+	if lane.babyType == "camel" {
+		tame = 1
+	}
+	if child["Tame"] != tame {
+		t.Fatalf("newborn Tame=%v want %d", child["Tame"], tame)
+	}
+	if lane.babyType == "camel" {
+		if child["Health"] != float32(32) {
+			t.Fatalf("newborn camel Health=%v", child["Health"])
+		}
+	} else {
+		attrs, _ := child["attributes"].(nbt.List)
+		for _, name := range []string{"jump_strength", "max_health"} {
+			if !slices.ContainsFunc(attrs.Items, func(item any) bool {
+				attr, _ := item.(map[string]any)
+				return attr["id"] == "minecraft:"+name
+			}) {
+				t.Errorf("newborn missing %s in %v", name, attrs)
+			}
 		}
 	}
-	return n
-}
-
-// entityEventOn: entity_event packs Int eid + Byte status.
-func entityEventOn(body []byte, eid int32, status byte) bool {
-	if len(body) < 6 {
-		return false
+	if _, ok := child["Variant"].(int32); lane.babyType == "horse" && !ok {
+		t.Fatalf("newborn horse Variant=%v", child["Variant"])
 	}
-	v := int32(body[1])<<24 | int32(body[2])<<16 | int32(body[3])<<8 | int32(body[4])
-	return v == eid && body[5] == status
+	if _, ok := child["Strength"].(int32); lane.babyType == "llama" && !ok {
+		t.Fatalf("newborn llama Strength=%v", child["Strength"])
+	}
 }
 
-// TestEquineBreedParity pins Animal.spawnChildFromBreeding on the
-// equine family: canParent gates (tamed, full health, no vehicle/
-// passenger), getBreedOffspring's type and rolls — horse×donkey makes
-// a mule, the baby's three attributes blend the parents' bases, the
-// horse baby's Variant packs the skin/marking mix — and the hearts
-// entity_event 18 lands on the parent, not the baby.
 func TestEquineBreedParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("P"),
-	}, nil)
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("P")}, nil)
 	defer targets.cleanup()
-
 	lanes := []breedLane{
 		{"horses", "horse", "horse", "golden_carrot", "horse"},
 		{"mule", "horse", "donkey", "golden_carrot", "mule"},
 		{"llamas", "llama", "llama", "hay_block", "llama"},
 		{"camels", "camel", "camel", "cactus", "camel"},
 	}
-	for _, tc := range []struct{ tag, addr string }{
-		{"vanilla", targets.vanilla},
-		{"mc-go", targets.mcgo},
-	} {
-		for _, lane := range lanes {
-			t.Run(tc.tag+"_"+lane.name, func(t *testing.T) {
-				res := equineBreedObserve(t, tc.tag, tc.addr, lane)
-				if !res.babySpawned {
-					t.Fatalf("%s %s: no %s baby add_entity after breed window", tc.tag, lane.name, lane.babyType)
-				}
-				// 2 feed hearts + 1 breed heart on the parent — the
-				// baby never gets one.
-				if res.parentHeart < 3 {
-					t.Fatalf("%s %s: %d parent hearts, want ≥3 (2 feed + 1 breed)", tc.tag, lane.name, res.parentHeart)
-				}
-				if !strings.Contains(res.babyData, "Age-") {
-					t.Fatalf("%s %s: baby should carry a negative Age, got %q", tc.tag, lane.name, res.babyData)
-				}
-				// Camel.isTamed() is hardcoded true — the baby
-				// writes Tame1b like its parents; every other
-				// equine baby is untamed.
-				wantTame := "Tame0b"
-				if lane.babyType == "camel" {
-					wantTame = "Tame1b"
-				}
-				if !strings.Contains(res.babyData, wantTame) {
-					t.Fatalf("%s %s: baby Tame flag should be %s, got %q", tc.tag, lane.name, wantTame, res.babyData)
-				}
-				// setOffspringAttributes materializes the baby's
-				// blended instances — jump_strength and max_health
-				// only exist in the pack on the bred baby (the
-				// parents' NBT summon never touched them). Camel's
-				// getBreedOffspring skips the blend entirely — the
-				// camel baby keeps the 32 supplier health.
-				if lane.babyType == "camel" {
-					if !strings.Contains(res.babyData, "Health32") {
-						t.Fatalf("%s %s: camel baby keeps supplier health 32, got %q", tc.tag, lane.name, res.babyData)
-					}
-				} else {
-					for _, attr := range []string{"jump_strength", "max_health"} {
-						if !strings.Contains(res.babyData, "idminecraft:"+attr) {
-							t.Fatalf("%s %s: baby missing blended attr %s, got %q", tc.tag, lane.name, attr, res.babyData)
-						}
-					}
-				}
-				if lane.babyType == "horse" && !strings.Contains(res.babyData, "Variant") {
-					t.Fatalf("%s %s: horse baby should carry a Variant int, got %q", tc.tag, lane.name, res.babyData)
-				}
-				if lane.babyType == "llama" && !strings.Contains(res.babyData, "Strength") {
-					t.Fatalf("%s %s: llama baby should carry a Strength int, got %q", tc.tag, lane.name, res.babyData)
-				}
-			})
+	for _, tc := range []struct{ tag, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		for i, lane := range lanes {
+			t.Run(tc.tag+"_"+lane.name, func(t *testing.T) { checkEquineBreed(t, tc.addr, 4.5+float64(i)*20, lane) })
 		}
+	}
+}
+
+func holdBreedFood(t *testing.T, c *conformance.PlayClient, food string) {
+	t.Helper()
+	if err := c.Command("item replace entity @s weapon.mainhand with minecraft:" + food); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		stack, _, ok := openBookHeldSlot(t, p, 0)
+		return ok && stack.ID == world.ItemIDs[food] && stack.Count == 1
+	}); err != nil {
+		t.Fatalf("missing held %s: %v", food, err)
 	}
 }
 
 // Hold the animal still without obstructing the rider. Confirm the absolute
 // teleport and check the server's position before issuing any interactions.
-func camelPlayer(t *testing.T, addr, name string, x, z float64) *conformance.PlayClient {
+func equinePlayer(t *testing.T, addr, name string, x, z float64) *conformance.PlayClient {
 	t.Helper()
 	c := openChatTestPeer(t, addr, name)
-	packets := capturePlayCommand(t, c, "tick freeze")
+	positionEquinePlayer(t, c, x, z)
+	return c
+}
+
+func positionEquinePlayer(t *testing.T, c *conformance.PlayClient, x, z float64) []conformance.Packet {
+	t.Helper()
+	name := c.Username()
+	packets := capturePlayCommand(t, c, "tick freeze", server.IDPlaySpawnEntity)
+	observe := func(p conformance.Packet) {
+		if p.ID == server.IDPlaySpawnEntity {
+			packets = append(packets, p)
+		}
+	}
 	if !slices.ContainsFunc(packets, func(p conformance.Packet) bool {
 		return p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.tick.status.frozen"
 	}) {
@@ -270,6 +244,7 @@ func camelPlayer(t *testing.T, addr, name string, x, z float64) *conformance.Pla
 		t.Fatal(err)
 	}
 	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		observe(p)
 		if p.ID != server.IDPlaySyncPos {
 			return false
 		}
@@ -282,48 +257,15 @@ func camelPlayer(t *testing.T, addr, name string, x, z float64) *conformance.Pla
 		t.Fatal(err)
 	}
 	requestEntityDataBB(t, c, 1, c.EntityID)
-	tag := readEntityDataBB(t, t.Context(), c, 1, nil)
+	tag := readEntityDataBB(t, t.Context(), c, 1, observe)
 	pos, ok := tag["Pos"].(nbt.List)
 	if !ok || pos.Elem != nbt.TagDouble || !slices.Equal(pos.Items, []any{x, float64(-60), z}) {
 		t.Fatalf("%s position %v, want %g -60 %g", name, tag["Pos"], x, z)
 	}
-	return c
+	return packets
 }
 
-func waitCamelSpawn(t *testing.T, c *conformance.PlayClient, kind string, x float64) int32 {
-	t.Helper()
-	typ, ok := server.EntityTypeID(kind)
-	if !ok {
-		t.Fatal(kind)
-	}
-	var id int32
-	_, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
-		if p.ID != server.IDPlaySpawnEntity {
-			return false
-		}
-		r := protocol.NewPacketReader(p.Data)
-		eid, a := r.VarInt()
-		_, b := r.UUID()
-		got, d := r.VarInt()
-		sx, e := r.Double()
-		sy, f := r.Double()
-		sz, g := r.Double()
-		if a != nil || b != nil || d != nil || e != nil || f != nil || g != nil || eid <= 0 {
-			t.Fatalf("invalid spawn %x", p.Data)
-		}
-		if got != typ || sx != x || sy != -60 || sz != 9.5 {
-			return false
-		}
-		id = eid
-		return true
-	})
-	if err != nil {
-		t.Fatalf("%s spawn at %g: %v", kind, x, err)
-	}
-	return id
-}
-
-func interactCamel(t *testing.T, c *conformance.PlayClient, id int32) {
+func interactEquine(t *testing.T, c *conformance.PlayClient, id int32) {
 	t.Helper()
 	var b protocol.Buffer
 	b.VarInt(id)
@@ -352,20 +294,12 @@ func TestCamelFeedParity(t *testing.T) {
 		} {
 			t.Run(tc.tag+"_"+lane.name, func(t *testing.T) {
 				waitForNoOnlinePlayers(t, tc.addr)
-				c := camelPlayer(t, tc.addr, "P", lane.x, 7.5)
-				if err := c.Command("item replace entity @s weapon.mainhand with minecraft:" + lane.food); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
-					stack, _, ok := openBookHeldSlot(t, p, 0)
-					return ok && stack.ID == world.ItemIDs[lane.food] && stack.Count == 1
-				}); err != nil {
-					t.Fatalf("missing held %s: %v", lane.food, err)
-				}
+				c := equinePlayer(t, tc.addr, "P", lane.x, 7.5)
+				holdBreedFood(t, c, lane.food)
 				if err := c.Command(fmt.Sprintf("summon minecraft:%s %g -60 9.5 {PersistenceRequired:1b%s}", lane.kind, lane.x, lane.nbt)); err != nil {
 					t.Fatal(err)
 				}
-				id := waitCamelSpawn(t, c, lane.kind, lane.x)
+				id := waitEntityAtBB(t, c, lane.kind, lane.x, -60, 9.5)
 				checkState := func(tag map[string]any, health float32, age int32) {
 					t.Helper()
 					ageOK := tag["Age"] == age
@@ -383,13 +317,15 @@ func TestCamelFeedParity(t *testing.T) {
 					initialHP = 30
 				}
 				requestEntityDataBB(t, c, 2, id)
-				checkState(readEntityDataBB(t, t.Context(), c, 2, nil), initialHP, lane.age)
+				initial := readEntityDataBB(t, t.Context(), c, 2, nil)
+				checkState(initial, initialHP, lane.age)
+				checkAnimalLove(t, initial, 0, nil)
 				var heart protocol.Buffer
 				heart.Int(id)
 				heart.Byte(18)
 				wantAge, wantHearts := lane.age, lane.hearts
 				for i := int32(1); i <= 2; i++ {
-					interactCamel(t, c, id)
+					interactEquine(t, c, id)
 					requestEntityDataBB(t, c, 2+i, id)
 					hearts := 0
 					tag := readEntityDataBB(t, t.Context(), c, 2+i, func(p conformance.Packet) {
@@ -405,6 +341,11 @@ func TestCamelFeedParity(t *testing.T) {
 						wantAge += 200
 					}
 					checkState(tag, 32, wantAge)
+					if lane.hearts == 1 {
+						checkAnimalLove(t, tag, 600, coldMotionUUIDNBT(server.OfflineUUID(c.Username())))
+					} else {
+						checkAnimalLove(t, tag, 0, nil)
+					}
 				}
 			})
 		}
@@ -417,18 +358,46 @@ func TestCamelRideParity(t *testing.T) {
 	defer targets.cleanup()
 	for _, tc := range []struct{ tag, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(tc.tag, func(t *testing.T) {
-			first := camelPlayer(t, tc.addr, "P1", 16.5, 9.5)
-			second := camelPlayer(t, tc.addr, "P2", 16.5, 8.5)
+			first := equinePlayer(t, tc.addr, "P1", 16.5, 9.5)
+			second := openChatTestPeer(t, tc.addr, "P2")
+			// Pairing a rider after the first mount can replay its vehicle's
+			// seats. Require both player spawns before creating the camel.
+			waitRider := func(viewer, rider *conformance.PlayClient, prior []conformance.Packet) {
+				t.Helper()
+				paired := func(p conformance.Packet) bool {
+					if p.ID != server.IDPlaySpawnEntity {
+						return false
+					}
+					r := protocol.NewPacketReader(p.Data)
+					id, a := r.VarInt()
+					uuid, b := r.UUID()
+					if a != nil || b != nil {
+						t.Fatalf("bad spawn %x", p.Data)
+					}
+					if id == rider.EntityID && uuid != server.OfflineUUID(rider.Username()) {
+						t.Fatalf("wrong rider UUID %x for %s", uuid, rider.Username())
+					}
+					return id == rider.EntityID
+				}
+				if !slices.ContainsFunc(viewer.InitialPackets(), paired) && !slices.ContainsFunc(prior, paired) {
+					if _, err := viewer.WaitPacket(t.Context(), paired); err != nil {
+						t.Fatalf("%s missing rider %s: %v", viewer.Username(), rider.Username(), err)
+					}
+				}
+			}
+			prior := positionEquinePlayer(t, second, 16.5, 8.5)
+			waitRider(second, first, prior)
+			waitRider(first, second, nil)
 			if err := first.Command("summon minecraft:camel 15.5 -60 9.5 {PersistenceRequired:1b}"); err != nil {
 				t.Fatal(err)
 			}
-			id := waitCamelSpawn(t, first, "camel", 15.5)
-			if got := waitCamelSpawn(t, second, "camel", 15.5); got != id {
+			id := waitEntityAtBB(t, first, "camel", 15.5, -60, 9.5)
+			if got := waitEntityAtBB(t, second, "camel", 15.5, -60, 9.5); got != id {
 				t.Fatalf("different vehicle ids %d and %d", id, got)
 			}
 			riders := []*conformance.PlayClient{first, second}
 			for i, rider := range riders {
-				interactCamel(t, rider, id)
+				interactEquine(t, rider, id)
 				var want protocol.Buffer
 				want.VarInt(id)
 				want.VarInt(int32(i + 1))

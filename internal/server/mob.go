@@ -1317,8 +1317,13 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 			// InLove is Animal's key — the non-Animal AgeableMobs
 			// (fish, villagers, cubes) ignore it.
-			if iv, ok := tag.vals["InLove"]; ok && animalTypes[name] {
-				e.InLove = int32(snbtNum(iv))
+			if animalTypes[name] {
+				if iv := tag.vals["InLove"]; iv != nil {
+					e.InLove = animalLoveTime(snbtToValue(iv))
+				}
+				if cause := tag.vals["LoveCause"]; cause != nil {
+					e.loveCause, e.hasLoveCause = animalLoveCause(snbtToValue(cause))
+				}
 			}
 			// Vanilla only reads IsBaby where the class declares the
 			// key — zombie family, piglin family, zoglin. An IsBaby
@@ -5208,9 +5213,6 @@ func (s *Server) mobTickStep() {
 		if e.HurtTime > 0 {
 			e.HurtTime--
 		}
-		if e.loveTicks > 0 {
-			e.loveTicks--
-		}
 		ambName, _ := EntityTypeName(e.Type)
 		// LivingEntity.baseTick's freeze block: an entity out of
 		// powder snow — or one that can't freeze — thaws at two ticks
@@ -7885,7 +7887,7 @@ func (s *Server) mobFollowParentStep(e *Entity, name string) bool {
 // the pair breeds once the gap drops under 3 (9.0 dist²); a miss
 // resets the counter like the goal dropping and restarting.
 func (s *Server) mobBreedStep(e *Entity, name string) bool {
-	if e.loveTicks <= 0 || e.Baby || e.Age != 0 {
+	if e.InLove <= 0 || e.Baby || e.Age != 0 {
 		e.BreedTime = 0
 		return false
 	}
@@ -7908,16 +7910,16 @@ func (s *Server) mobBreedStep(e *Entity, name string) bool {
 		if equine {
 			// canMate: the type pair must mate (horse×donkey is
 			// legal — the baby is a mule) and the partner must pass
-			// canParent; in-love rides the same loveTicks gate.
+			// canParent; in-love rides the same InLove gate.
 			oname, ok := EntityTypeName(o.Type)
-			if !ok || !mates[oname] || o.loveTicks <= 0 || !equineCanParent(&o) {
+			if !ok || !mates[oname] || o.InLove <= 0 || !equineCanParent(&o) {
 				continue
 			}
 		} else {
 			if o.Type != e.Type {
 				continue
 			}
-			if o.loveTicks <= 0 || o.PanicActive || o.Baby || o.Age != 0 {
+			if o.InLove <= 0 || o.PanicActive || o.Baby || o.Age != 0 {
 				continue
 			}
 		}
@@ -7943,7 +7945,7 @@ func (s *Server) mobBreedStep(e *Entity, name string) bool {
 	if e.BreedTime >= 60 {
 		e.BreedTime = 0
 		if dist <= 3.0 {
-			if mp, ok := s.entities.GetPtr(mateID); ok && mp.loveTicks > 0 {
+			if mp, ok := s.entities.GetPtr(mateID); ok && mp.InLove > 0 {
 				s.breedPair(e, mp, name)
 			}
 		}
@@ -11171,17 +11173,26 @@ func (s *Server) convertEntityType(t *Entity, toName string, finalize func(ne *E
 
 // mobAgeFrame is shared by the ordinary body pass and frozen mounted frames.
 func mobAgeFrame(e *Entity, name string) {
-	if !ageableTypes[name] || e.Age == 0 {
-		return
-	}
-	if e.Age < 0 && !e.AgeLocked {
-		e.Age++
-		if e.Age == 0 {
-			e.babyGrowthDirty = e.babyGrowthDirty || e.Baby
-			e.Baby = false
-			e.MetaDirty = true
+	// With AI active the animal checks its age before ageing as well
+	// as after. NoAI can reach adulthood this frame with a live timer.
+	busy := !e.NoAI && e.Age != 0
+	if ageableTypes[name] {
+		if e.Age < 0 && !e.AgeLocked {
+			e.Age++
+			if e.Age == 0 {
+				e.babyGrowthDirty = e.babyGrowthDirty || e.Baby
+				e.Baby = false
+				e.MetaDirty = true
+			}
+		} else if e.Age > 0 {
+			e.Age--
 		}
-	} else if e.Age > 0 {
-		e.Age--
+	}
+	if e.InLove != 0 && animalTypes[name] {
+		if busy || e.Age != 0 {
+			e.InLove = 0
+		} else if e.InLove > 0 {
+			e.InLove--
+		}
 	}
 }

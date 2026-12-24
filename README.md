@@ -414,6 +414,10 @@ A zombie suspended with `NoGravity` keeps its height until release.
 The fall checks cover stone, hay and honey with custom damage thresholds.
 Camel interaction checks cover two cactus feeds, rabbit-foot healing for
 camel husks and the passenger list seen by each of two riders.
+Feeding a breedable adult starts a 600-tick `InLove` window. A native save
+retains its remaining time and the feeder’s `LoveCause` UUID. The reference
+can outlast the timer. The restart checks follow a fed camel from vanilla to
+mc-go and back. Breeding checks cover horses, mules, llamas and camels.
 Native player saves retain raw attribute bases, permanent modifiers and active
 effect lifetimes. Effect modifiers expire with the associated effect; command
 modifiers with the same ID remain when no effect owns them. Reload reapplies

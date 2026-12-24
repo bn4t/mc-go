@@ -147,11 +147,9 @@ func (s *Server) equineInteract(sess *Session, eid int32, hand int32, sneaking b
 // consumed the interact (vanilla's PASS ends entity interactions).
 func (s *Server) equineFeed(sess *Session, e *Entity, name, iname string, hslot int16, row equineFeedEntry, loveItems map[string]bool) {
 	itemUsed := false
-	if loveItems[iname] && e.Tamed && e.Age == 0 && e.loveTicks <= 0 {
+	if loveItems[iname] && e.Tamed && e.Age == 0 && e.InLove <= 0 {
 		itemUsed = true
-		e.loveTicks = 600
-		e.loveCause = sess.getName()
-		s.broadcastEntityEventTo(nil, e.Dim, e.ID, 18) // hearts
+		s.beginAnimalLove(e, sess)
 	}
 	if maxH := mobHealth[name]; e.Health < maxH && row.heal > 0 {
 		e.Health = float32(math.Min(float64(e.Health+row.heal), float64(maxH)))
@@ -377,10 +375,8 @@ func (s *Server) camelFeed(sess *Session, e *Entity, name string, hslot int16) {
 	}
 	// couldSetInLove additionally needs canFallInLove — CamelHusk's
 	// override reports false: rabbit_foot can heal it but never loves.
-	if e.Age == 0 && !e.Baby && e.loveTicks <= 0 && name != "camel_husk" {
-		e.loveTicks = 600
-		e.loveCause = sess.getName()
-		s.broadcastEntityEventTo(nil, e.Dim, e.ID, 18) // hearts
+	if e.Age == 0 && !e.Baby && e.InLove <= 0 && name != "camel_husk" {
+		s.beginAnimalLove(e, sess)
 		itemUsed = true
 	}
 	if e.Baby && !e.AgeLocked {

@@ -215,15 +215,15 @@ type Entity struct {
 	// field for their independent increasing counter. Zombie-family
 	// babies use the IsBaby flag instead and never age.
 	Age int32
-	// ForcedAge/AgeLocked/InLove are AgeableMob's remaining save
-	// triple: forcedAge is the breeder's staged age, ageLocked pins
-	// baby state (a negative Age that never counts up), and inLove
-	// counts Animal's breeding window. Tadpoles also use AgeLocked,
-	// but do not save ForcedAge or InLove. AgeableMob saves the triple
-	// unconditionally, InLove only on Animal subclasses.
+	// ForcedAge and AgeLocked accompany the age counter. Tadpoles
+	// use only the lock.
 	ForcedAge int32
 	AgeLocked bool
-	InLove    int32
+	// Animals keep the feeder reference independently of the live
+	// breeding window. A present all-zero UUID differs from no reference.
+	InLove       int32
+	loveCause    [16]byte
+	hasLoveCause bool
 	// AngryAt/AngryUntil are NeutralMob's persistent anger: AngryAt is
 	// the provoker's uuid (zero when calm), AngryUntil the game time
 	// the anger lapses — 0 means the open-ended HurtByTargetGoal
@@ -1016,10 +1016,6 @@ type Entity struct {
 	// attackCooldown is the hostile-melee swing timer — vanilla's
 	// twenty-tick reset after each landed blow.
 	attackCooldown int32
-	// loveTicks/loveCause are the breeding state: vanilla's Animal
-	// inLove countdown plus the player who fed it last.
-	loveTicks int32
-	loveCause string
 	// BreedTime is BreedGoal's loveTime — ticks the pair has spent
 	// walking toward each other; the goal breeds at 60 when the gap
 	// drops under 3 (9.0 dist²).
@@ -1705,6 +1701,11 @@ func (m *Manager) Damage(id int32, amount float32, typeName string, breachLevel 
 			res.Health = e.Health
 			return res
 		}
+	}
+	// A hit that reaches the animal ends its breeding window. The
+	// feeder reference survives, including on the next save.
+	if e.InLove != 0 && animalTypes[mobName] {
+		e.InLove = 0
 	}
 	if armored && (mobName == "wolf" || mobName == "horse") && !e.BodyItem.Empty() {
 		// Wolf.hurtArmor / Horse.hurtArmor — the only non-player

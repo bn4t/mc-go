@@ -463,6 +463,55 @@ func appendFoxTrusted(sl [][16]byte, u [16]byte) [][16]byte {
 	return sl
 }
 
+// A missing or malformed counter resets on reload. Integral tags
+// do not pass through a float and lose precision.
+func animalLoveTime(v any) int32 {
+	n, _ := numericNBTElement[int32](v)
+	return n
+}
+
+// LoveCause is decoded as a sequence of numeric UUID words. Its
+// floating components truncate toward zero, unlike the timer.
+func animalLoveCause(v any) ([16]byte, bool) {
+	if nbtSequenceLength(v) < 4 {
+		return [16]byte{}, false
+	}
+	var words [4]int32
+	switch list := v.(type) {
+	case []int32:
+		copy(words[:], list)
+	case []byte:
+		for i := range words {
+			words[i] = int32(int8(list[i]))
+		}
+	case []int64:
+		for i := range words {
+			words[i] = int32(list[i])
+		}
+	case nbt.List:
+		for i, value := range nbtListItems(list) {
+			var n int32
+			switch f := value.(type) {
+			case float32:
+				n = int32(dataNumericResult(math.Trunc(float64(f))))
+			case float64:
+				n = int32(dataNumericResult(math.Trunc(f)))
+			default:
+				var ok bool
+				if n, ok = nbtInt32(value); !ok {
+					return [16]byte{}, false
+				}
+			}
+			if i < len(words) {
+				words[i] = n
+			}
+		}
+	default:
+		return [16]byte{}, false
+	}
+	return uuidFromInts(words[:]), true
+}
+
 // foxTrustedUUID decodes one Trusted element — the [I;a,b,c,d]
 // int-array uuid form EntityReference's codec expects.
 func foxTrustedUUID(v any) ([16]byte, bool) {
@@ -721,6 +770,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 		if animalTypes[typeName] {
 			m["InLove"] = e.InLove
+			if e.hasLoveCause {
+				m["LoveCause"] = uuidInts(e.loveCause)
+			}
 		}
 	}
 	if e.CustomName != "" {
@@ -1235,7 +1287,7 @@ var entitySaveSeq = []string{
 	"AbsorptionAmount", "attributes", "active_effects", "Brain",
 	"FallFlying", "PersistenceRequired", "CanPickUpLoot",
 	"LeftHanded", "NoAI", "equipment", "Age", "ForcedAge",
-	"InLove", "AgeLocked", "CollarColor", "variant", "anger_end_time", "angry_at",
+	"InLove", "LoveCause", "AgeLocked", "CollarColor", "variant", "anger_end_time", "angry_at",
 	"sound_variant", "type",
 	"PatrolLeader", "drop_chances", "IsBaby",
 	"IsImmuneToZombification", "TimeInOverworld",
@@ -1737,9 +1789,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	if animalTypes[name] {
-		if v, ok := nbtFloat(save["InLove"]); ok {
-			e.InLove = int32(v)
-		}
+		e.InLove = animalLoveTime(save["InLove"])
+		e.loveCause, e.hasLoveCause = animalLoveCause(save["LoveCause"])
 	}
 	// AbstractHorse.readAdditionalSaveData: Tame flips the
 	// DATA_ID_FLAGS byte; AbstractChestedHorse's ChestedHorse flag
@@ -2056,7 +2107,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"IsBaby": true, "IsImmuneToZombification": true,
 		"TimeInOverworld": true, "StrayConversionTime": true,
 		"TicksFrozen": true,
-		"Age":         true, "ForcedAge": true, "AgeLocked": true, "InLove": true,
+		"Age":         true, "ForcedAge": true, "AgeLocked": true, "InLove": true, "LoveCause": true,
 		"Variant": true, "RabbitType": true, "MoreCarrotTicks": true,
 		"FromBucket": true, "PuffState": true, "Trusted": true, "Sleeping": true,
 		"Sitting": true, "Crouching": true,

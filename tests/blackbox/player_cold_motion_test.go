@@ -7,7 +7,6 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"math"
 	"os"
 	"path/filepath"
@@ -170,14 +169,6 @@ func writeColdMotionSeeds(t *testing.T, worldDir, omittedName string) []coldMoti
 		t.Logf("%s source SHA-256 %x UUID=%v Pos=%v Motion=%v", seed.label, seed.digest, root["UUID"], seed.pos, root["Motion"])
 	}
 	return seeds
-}
-
-func coldMotionUUIDNBT(uuid [16]byte) []int32 {
-	parts := make([]int32, 4)
-	for i := range parts {
-		parts[i] = int32(binary.BigEndian.Uint32(uuid[4*i:]))
-	}
-	return parts
 }
 
 type coldMotionClock struct {

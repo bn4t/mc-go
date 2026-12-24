@@ -3,6 +3,7 @@ package blackbox
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"testing"
 
 	"mc-go/conformance"
@@ -40,4 +41,45 @@ func readEntityDataBB(t *testing.T, ctx context.Context, client *conformance.Pla
 		t.Fatalf("entity query %d got %d %T, %d trailing bytes, errors %v/%v", expected, tx, raw, r.Len(), a, b)
 	}
 	return tag
+}
+
+func waitEntityAtBB(t *testing.T, c *conformance.PlayClient, kind string, x, y, z float64) int32 {
+	t.Helper()
+	typ, ok := server.EntityTypeID(kind)
+	if !ok {
+		t.Fatal(kind)
+	}
+	var id int32
+	_, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		if p.ID != server.IDPlaySpawnEntity {
+			return false
+		}
+		r := protocol.NewPacketReader(p.Data)
+		eid, a := r.VarInt()
+		_, b := r.UUID()
+		got, d := r.VarInt()
+		sx, e := r.Double()
+		sy, f := r.Double()
+		sz, g := r.Double()
+		if a != nil || b != nil || d != nil || e != nil || f != nil || g != nil || eid <= 0 {
+			t.Fatalf("invalid spawn %x", p.Data)
+		}
+		if got != typ || sx != x || sy != y || sz != z {
+			return false
+		}
+		id = eid
+		return true
+	})
+	if err != nil {
+		t.Fatalf("%s spawn at %g %g %g: %v", kind, x, y, z, err)
+	}
+	return id
+}
+
+func coldMotionUUIDNBT(uuid [16]byte) []int32 {
+	parts := make([]int32, 4)
+	for i := range parts {
+		parts[i] = int32(binary.BigEndian.Uint32(uuid[4*i:]))
+	}
+	return parts
 }

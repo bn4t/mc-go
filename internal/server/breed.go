@@ -48,6 +48,21 @@ func wolfFoodNames() map[string]bool {
 	}
 }
 
+// Record the same identity that will go into the native entity tag.
+func (s *Server) beginAnimalLove(e *Entity, feeder *Session) {
+	e.InLove = 600
+	e.loveCause = feeder.getUUID()
+	e.hasLoveCause = true
+	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 18)
+}
+
+func (s *Server) loveFeeder(e *Entity) *Session {
+	if !e.hasLoveCause {
+		return nil
+	}
+	return s.sessionByUUID(e.loveCause)
+}
+
 // feedAnimal handles an Interact/Interact-At on a mob: when the held
 // item is that species' food the animal enters love (entity status 18
 // = hearts), the food is consumed in survival, and a partner already
@@ -86,15 +101,13 @@ func (s *Server) feedAnimal(sess *Session, eid int32, hand int32) {
 	if !ok || !foods[iname] {
 		return
 	}
-	if e.loveTicks > 0 {
+	if e.InLove > 0 {
 		return // already in love — extra feeds are no-ops
 	}
 	if sess.mode() == GameModeSurvival || sess.mode() == GameModeAdventure {
 		sess.consumeSlot(hslot, 1)
 	}
-	e.loveTicks = 600
-	e.loveCause = sess.getName()
-	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 18) // hearts
+	s.beginAnimalLove(e, sess)
 	s.broadcastEntityAnimation(sess, sess.entityID.Load(), 0)
 	// Breeding itself is BreedGoal's: the pair walks together for
 	// ~60 ticks and the baby spawns on contact — see mobBreedStep.
@@ -114,7 +127,7 @@ var equineMates = map[string]map[string]bool{
 
 // equineCanParent is AbstractHorse.canParent: not a vehicle, not a
 // passenger, tamed (Camel.isTamed reports true always), adult, and at
-// full health. The isInLove half rides the caller's loveTicks gate.
+// full health. The isInLove half rides the caller's InLove gate.
 func equineCanParent(e *Entity) bool {
 	name, _ := EntityTypeName(e.Type)
 	if len(e.Passengers) > 0 || e.Riding != 0 || e.Baby {
@@ -270,10 +283,8 @@ func equineBreedOffspring(e, mate, baby *Entity, name, mateName string) {
 // their species spawns at the breeder, 1-7 xp drops at the pair, and
 // the last feeder earns bred_animals criteria.
 func (s *Server) breedPair(e, mate *Entity, name string) {
-	causer := e.loveCause
-	partnerCauser := mate.loveCause
-	e.loveTicks, mate.loveTicks = 0, 0
-	e.loveCause, mate.loveCause = "", ""
+	causer, partnerCauser := s.loveFeeder(e), s.loveFeeder(mate)
+	e.InLove, mate.InLove = 0, 0
 	e.Age, mate.Age = 6000, 6000
 	e.BreedTime, mate.BreedTime = 0, 0
 	mateName, _ := EntityTypeName(mate.Type)
@@ -306,14 +317,11 @@ func (s *Server) breedPair(e, mate *Entity, name string) {
 		// partner's when it is a different player (addTrustedEntity
 		// fills slot0 then slot1, two max). EntityReference.of is
 		// the feeder's uuid.
-		for _, c := range []string{causer, partnerCauser} {
-			if c == "" || len(baby.FoxTrusted) == 2 {
+		for _, feeder := range []*Session{causer, partnerCauser} {
+			if feeder == nil {
 				continue
 			}
-			u := offlineUUID(c)
-			if sess := s.sessionByName(c); sess != nil {
-				u = sess.getUUID()
-			}
+			u := feeder.getUUID()
 			dup := false
 			for _, ex := range baby.FoxTrusted {
 				if ex == u {
@@ -333,13 +341,15 @@ func (s *Server) breedPair(e, mate *Entity, name string) {
 	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 18)
 	// ExperienceOrb.award: one orb worth 1-7.
 	s.spawnXPOrb(e.Dim, e.X, e.Y, e.Z, int32(1+rand.Intn(7)))
-	if sess := s.sessionByName(causer); sess != nil {
-		s.fireBredAnimal(sess, name)
+	if causer == nil {
+		causer = partnerCauser
+	}
+	if causer != nil {
+		s.fireBredAnimal(causer, name)
 	}
 }
 
-// sessionByName finds the play-state session with that name — the
-// loveCause bookkeeping stores names, not entity ids.
+// sessionByName finds the play-state session with that name.
 func (s *Server) sessionByName(name string) *Session {
 	var out *Session
 	s.sessions.Range(func(_, v any) bool {
