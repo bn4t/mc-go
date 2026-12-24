@@ -34588,3 +34588,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestUseCooldownHornParity` compares complete timelines on four frozen-world lanes against the owner’s play-time score. `TestGoatHornParity` checks the second player’s sound, range, instrument removal and reuse. `TestHornPlayerFrames` and `TestHornInterrupted` verify expiry and removal alongside the spear and bundle controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured horn durations are for the built-in instruments. Other continuous-use items and custom instrument definitions remain partial.
+
+## Slice — synchronize movement and food test inputs (2026-12-24)
+
+- **Measured** The race detector caught a test reading the eating timer while the connection handler set it, and advancing the food simulation while that handler was still checking hunger. The sprint test polled exhaustion in the same way.
+- **Implemented** Send a Play ping after the test input and wait for the exact long value in the pong. Serialize test setup and direct consumption work with simulation actions. Verify the active item and the full 32 remaining ticks before advancing the bread or golden-apple check.
+- **Pinned** Two consecutive race-enabled runs passed `TestEatingRestoresHunger`, `TestGoldenAppleAlwaysEdible` and `TestSprintDrainsHungerOverMovement`. The bread test retains the final food, saturation, consumed slot and health update checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test synchronization only. This does not change the packet or hunger implementation.

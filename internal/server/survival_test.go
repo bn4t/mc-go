@@ -873,20 +873,19 @@ func TestSprintDrainsHungerOverMovement(t *testing.T) {
 	drainJoinBurst(t, pr)
 	drainToQuiet(t, pr)
 	sess := s.findSessionByName("Sprinter")
-	sess.sprinting = true
-	sess.saturation = 0
-	sess.food = 20
-	sess.exhaustion = 3.5
+	s.simulationAction(func() {
+		sess.sprinting = true
+		sess.saturation = 0
+		sess.food = 20
+		sess.exhaustion = 3.5
+	})
 
 	// Sprint far enough to drain one food point (0.1 per block); the
 	// spend happens on the food tick, not inside the move handler.
 	for i := 0; i < 6; i++ {
 		sendPosRot(t, pw, float64(10+i), -60, 0.5, 0, 0, true)
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for sess.exhaustion < 4 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitForHungerActions(t, pr, pw)
 	s.playerTick()
 	if sess.food != 19 {
 		t.Fatalf("food = %d, want 19 after sprinting", sess.food)
@@ -905,6 +904,26 @@ func sendUseItem(t *testing.T, pw *protocol.Writer) {
 	}
 }
 
+// A matching pong shows that the reader has finished all prior movement
+// or use handlers before the test advances the next player frame.
+func waitForHungerActions(t *testing.T, pr *protocol.Reader, pw *protocol.Writer) {
+	t.Helper()
+	const request = 0x4561746572
+	var b protocol.Buffer
+	b.Long(request)
+	if err := pw.WritePacket(IDPlayPingRequestSB, b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	p, err := waitPacket(t, pr, IDPlayPongResponseCB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := protocol.NewPacketReader(p.Data)
+	if got, err := r.Long(); err != nil || got != request || r.Remaining() != 0 {
+		t.Fatalf("pong %x", p.Data)
+	}
+}
+
 func TestEatingRestoresHunger(t *testing.T) {
 	s := New("unused")
 	s.GameMode = GameModeSurvival
@@ -913,31 +932,31 @@ func TestEatingRestoresHunger(t *testing.T) {
 	drainJoinBurst(t, pr)
 	drainToQuiet(t, pr)
 	sess := s.findSessionByName("Eater")
-	sess.health = 20
-	sess.food = 10
-	sess.saturation = 0
-	sess.setStack(invSlotForHotbar(0), ItemStack{ID: world.ItemIDs["bread"], Count: 1})
-
+	s.simulationAction(func() {
+		sess.health = 20
+		sess.food = 10
+		sess.saturation = 0
+		sess.setStack(invSlotForHotbar(0), ItemStack{ID: world.ItemIDs["bread"], Count: 1})
+	})
 	sendUseItem(t, pw)
-	deadline := time.Now().Add(time.Second)
-	for sess.eatingTicks == 0 && time.Now().Before(deadline) {
-		time.Sleep(2 * time.Millisecond)
-	}
-	if sess.eatingTicks == 0 {
-		t.Fatal("eating did not start")
-	}
-	for i := 0; i < 32; i++ {
-		s.eatTickStep()
-	}
-	if sess.food != 15 {
-		t.Fatalf("food = %d, want 15", sess.food)
-	}
-	if sess.saturation != 6 {
-		t.Fatalf("saturation = %v, want 6", sess.saturation)
-	}
-	if !sess.stackAt(invSlotForHotbar(0)).Empty() {
-		t.Fatal("bread not consumed")
-	}
+	waitForHungerActions(t, pr, pw)
+	s.simulationAction(func() {
+		if sess.eatingTicks != 32 || sess.eatingItem != world.ItemIDs["bread"] {
+			t.Fatalf("bread use did not start: item %d ticks %d", sess.eatingItem, sess.eatingTicks)
+		}
+		for i := 0; i < 32; i++ {
+			s.eatTickStep()
+		}
+		if sess.food != 15 {
+			t.Fatalf("food = %d, want 15", sess.food)
+		}
+		if sess.saturation != 6 {
+			t.Fatalf("saturation = %v, want 6", sess.saturation)
+		}
+		if !sess.stackAt(invSlotForHotbar(0)).Empty() {
+			t.Fatal("bread not consumed")
+		}
+	})
 	// The health sync lands on the player tick after the flag is set.
 	s.playerTick()
 	if _, err := waitPacket(t, pr, IDPlaySetHealth); err != nil {
@@ -953,16 +972,16 @@ func TestGoldenAppleAlwaysEdible(t *testing.T) {
 	drainJoinBurst(t, pr)
 	drainToQuiet(t, pr)
 	sess := s.findSessionByName("Eater")
-	sess.food = 20
-	sess.saturation = 5
-	sess.setStack(invSlotForHotbar(0), ItemStack{ID: world.ItemIDs["golden_apple"], Count: 1})
-
+	s.simulationAction(func() {
+		sess.food = 20
+		sess.saturation = 5
+		sess.setStack(invSlotForHotbar(0), ItemStack{ID: world.ItemIDs["golden_apple"], Count: 1})
+	})
 	sendUseItem(t, pw)
-	deadline := time.Now().Add(time.Second)
-	for sess.eatingTicks == 0 && time.Now().Before(deadline) {
-		time.Sleep(2 * time.Millisecond)
-	}
-	if sess.eatingTicks == 0 {
-		t.Fatal("golden apple not edible at full hunger")
-	}
+	waitForHungerActions(t, pr, pw)
+	s.simulationAction(func() {
+		if sess.eatingTicks != 32 || sess.eatingItem != world.ItemIDs["golden_apple"] {
+			t.Fatalf("golden_apple use did not start: item %d ticks %d", sess.eatingItem, sess.eatingTicks)
+		}
+	})
 }
