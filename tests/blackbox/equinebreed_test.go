@@ -1,14 +1,19 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
 // breedLane is one equine breeding lane: the two parents' types, the
@@ -250,242 +255,201 @@ func TestEquineBreedParity(t *testing.T) {
 	}
 }
 
-// camelFeedLane is Camel.handleEating's three arms probed per type:
-// the love arm fires on any adult camel (isTamed is always true, but
-// camel_husk's canFallInLove is false — rabbit_foot heals it only),
-// the ageUp arm grows a baby 10 seconds (+200 ticks), and a second
-// feed while all arms are inapplicable returns PASS — no hearts.
-// summonX spaces the lanes so a previous lane's lingering corpse
-// (killed entities still re-emit add_entity into a fresh session for
-// their death-anim window) can't collide on the eid scan.
-type camelFeedLane struct {
-	name      string
-	camelType string
-	food      string
-	summonX   float64
-	nbt       string // extra summon NBT merged into the parents' tag
-	wantHeart int    // expected event-18 count on the fed eid
-	wantAgeGT int32  // Age must read above this (0 = skip the check)
-	wantData  string // substring the fed camel's data get must show
-}
-
-func camelFeedObserve(t *testing.T, tag, addr string, lane camelFeedLane) (hearts int, age int32, data string) {
+// Hold the animal still without obstructing the rider. Confirm the absolute
+// teleport and check the server's position before issuing any interactions.
+func camelPlayer(t *testing.T, addr, name string, x, z float64) *conformance.PlayClient {
 	t.Helper()
-	c, pr, pw := joinPlayBlackbox(t, addr, "P")
-	defer c.Close()
-	sink := newChatSinkTP(pr, pw)
-	sink.setCaptureLimit(1 << 20)
-	time.Sleep(400 * time.Millisecond)
-
-	for _, ty := range []string{"camel", "camel_husk"} {
-		sendCommand(t, pw, "kill @e[type=minecraft:"+ty+"]")
+	c := openChatTestPeer(t, addr, name)
+	packets := capturePlayCommand(t, c, "tick freeze")
+	if !slices.ContainsFunc(packets, func(p conformance.Packet) bool {
+		return p.ID == server.IDPlaySystemChatCB && chatKey(p.Data) == "commands.tick.status.frozen"
+	}) {
+		t.Fatal("missing tick freeze receipt")
 	}
-	sendCommand(t, pw, "fill 13 -61 7 22 -59 11 minecraft:glass hollow")
-	nbt := "{PersistenceRequired:1b" + lane.nbt + "}"
-	sx := fmt.Sprintf("%.1f", lane.summonX)
-	sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s %s -60 9.5 %s", lane.camelType, sx, nbt))
-	sendCommand(t, pw, "tp @s "+sx+" -60 7.5")
-	sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:"+lane.food)
-	time.Sleep(600 * time.Millisecond)
-
-	camelT, _ := server.EntityTypeID(lane.camelType)
-	var eid int32 = -1
-	var spawnLines []string
-	for i := 0; i < 30 && eid <= 0; i++ {
-		spawnLines = append(spawnLines, sink.take()...)
-		eid = aniSpawnID(spawnLines, camelT, lane.summonX, 9.5)
-		if eid <= 0 {
-			time.Sleep(100 * time.Millisecond)
+	if err := c.Command(fmt.Sprintf("tp @s %g -60 %g 0 0", x, z)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		if p.ID != server.IDPlaySyncPos {
+			return false
 		}
+		sx, sy, sz, ok := parseSyncPos(p.Data)
+		return ok && sx == x && sy == -60 && sz == z
+	}); err != nil {
+		t.Fatalf("%s teleport: %v", name, err)
 	}
-	if eid <= 0 {
-		t.Fatalf("%s: camel add_entity not observed", tag)
+	if err := c.Move(x, -60, z, 0, 0, true); err != nil {
+		t.Fatal(err)
 	}
-	// Feed twice — the second feed's PASS arm (nothing applicable)
-	// must not emit another heart.
-	for i := 0; i < 2; i++ {
-		var ib protocol.Buffer
-		ib.VarInt(eid)
-		ib.VarInt(0)
-		ib.VarInt(0)
-		ib.Bool(false)
-		_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-		time.Sleep(400 * time.Millisecond)
+	requestEntityDataBB(t, c, 1, c.EntityID)
+	tag := readEntityDataBB(t, t.Context(), c, 1, nil)
+	pos, ok := tag["Pos"].(nbt.List)
+	if !ok || pos.Elem != nbt.TagDouble || !slices.Equal(pos.Items, []any{x, float64(-60), z}) {
+		t.Fatalf("%s position %v, want %g -60 %g", name, tag["Pos"], x, z)
 	}
-	hearts = countEntityEvent(sink.take(), eid, 18)
-	data = dataGetCompound(t, sink, pw, "@e[type=minecraft:"+lane.camelType+"]")
-	age = parseAgeField(data)
-	return hearts, age, data
+	return c
 }
 
-// parseAgeField reads the Age int out of a flattened data-get reply:
-// the visible text carries `Age-1973` (or `Age6000` on a cooldown).
-// AgeLocked/AgeKey-like keys sort first, so scan for Age followed by
-// a digit or a minus sign.
-func parseAgeField(data string) int32 {
-	i, off := -1, 0
-	for {
-		k := strings.Index(data[off:], "Age")
-		if k < 0 {
-			return 0
+func waitCamelSpawn(t *testing.T, c *conformance.PlayClient, kind string, x float64) int32 {
+	t.Helper()
+	typ, ok := server.EntityTypeID(kind)
+	if !ok {
+		t.Fatal(kind)
+	}
+	var id int32
+	_, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+		if p.ID != server.IDPlaySpawnEntity {
+			return false
 		}
-		i = off + k
-		j := i + 3
-		if j < len(data) && (data[j] == '-' || (data[j] >= '0' && data[j] <= '9')) {
-			break
+		r := protocol.NewPacketReader(p.Data)
+		eid, a := r.VarInt()
+		_, b := r.UUID()
+		got, d := r.VarInt()
+		sx, e := r.Double()
+		sy, f := r.Double()
+		sz, g := r.Double()
+		if a != nil || b != nil || d != nil || e != nil || f != nil || g != nil || eid <= 0 {
+			t.Fatalf("invalid spawn %x", p.Data)
 		}
-		off = i + 3
+		if got != typ || sx != x || sy != -60 || sz != 9.5 {
+			return false
+		}
+		id = eid
+		return true
+	})
+	if err != nil {
+		t.Fatalf("%s spawn at %g: %v", kind, x, err)
 	}
-	j := i + 3
-	neg := false
-	if j < len(data) && data[j] == '-' {
-		neg = true
-		j++
-	}
-	var v int32
-	for ; j < len(data) && data[j] >= '0' && data[j] <= '9'; j++ {
-		v = v*10 + int32(data[j]-'0')
-	}
-	if neg {
-		return -v
-	}
-	return v
+	return id
 }
 
-// TestCamelFeedParity pins Camel.mobInteract's fedFood arm: cactus
-// for camels, rabbit_foot for camel_husk. The love arm needs no tame
-// (Camel.isTamed is always true); the second feed on an already-loved,
-// full-health adult is a PASS — no hearts, no consume.
+func interactCamel(t *testing.T, c *conformance.PlayClient, id int32) {
+	t.Helper()
+	var b protocol.Buffer
+	b.VarInt(id)
+	b.VarInt(0) // main hand
+	b.Byte(0)   // zero hit vector
+	b.Bool(false)
+	sendChatWirePacket(t, c, server.IDPlayInteractSB, b.Bytes())
+}
+
+// Each feed has its own action receipt. A second click on a full-health
+// adult produces no extra hearts. Both baby feeds must advance Age by 200.
 func TestCamelFeedParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("P"),
-	}, nil)
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("P")}, nil)
 	defer targets.cleanup()
-
-	lanes := []camelFeedLane{
-		// camel_love: any adult camel loves (no tame needed). The
-		// second feed is a PASS — the heart count stays 1.
-		{"camel_love", "camel", "cactus", 14.5, "", 1, 0, ""},
-		// camel_husk can't fall in love (canFallInLove false) — the
-		// only applicable arm is heal: 30+2 hits the 32 max.
-		{"husk_heal", "camel_husk", "rabbit_foot", 17.5, ",Health:30f", 0, 0, "Health32"},
-		// Two feeds each ageUp(10)=+200 ticks — from -2000 the Age
-		// reads around -1560..-1600 (plus passive +1/tick).
-		{"baby_ageup", "camel", "cactus", 20.5, ",Age:-2000", 0, -1700, ""},
-	}
-	for _, tc := range []struct{ tag, addr string }{
-		{"vanilla", targets.vanilla},
-		{"mc-go", targets.mcgo},
-	} {
-		for _, lane := range lanes {
+	for _, tc := range []struct{ tag, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		for _, lane := range []struct {
+			name, kind, food string
+			x                float64
+			nbt              string
+			hearts           int
+			age              int32
+		}{
+			{"camel_love", "camel", "cactus", 14.5, "", 1, 0},
+			{"husk_heal", "camel_husk", "rabbit_foot", 17.5, ",Health:30f", 0, 0},
+			{"baby_ageup", "camel", "cactus", 20.5, ",Age:-2000", 0, -2000},
+		} {
 			t.Run(tc.tag+"_"+lane.name, func(t *testing.T) {
-				hearts, age, data := camelFeedObserve(t, tc.tag, tc.addr, lane)
-				if hearts != lane.wantHeart {
-					t.Fatalf("%s %s: got %d in-love hearts, want %d", tc.tag, lane.name, hearts, lane.wantHeart)
+				waitForNoOnlinePlayers(t, tc.addr)
+				c := camelPlayer(t, tc.addr, "P", lane.x, 7.5)
+				if err := c.Command("item replace entity @s weapon.mainhand with minecraft:" + lane.food); err != nil {
+					t.Fatal(err)
 				}
-				if lane.wantAgeGT != 0 && age <= lane.wantAgeGT {
-					t.Fatalf("%s %s: baby Age %d should have grown past %d (two ageUp(10) feeds), got %q", tc.tag, lane.name, age, lane.wantAgeGT, data)
+				if _, err := c.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+					stack, _, ok := openBookHeldSlot(t, p, 0)
+					return ok && stack.ID == world.ItemIDs[lane.food] && stack.Count == 1
+				}); err != nil {
+					t.Fatalf("missing held %s: %v", lane.food, err)
 				}
-				if lane.wantData != "" && !strings.Contains(data, lane.wantData) {
-					t.Fatalf("%s %s: data get missing %q, got %q", tc.tag, lane.name, lane.wantData, data)
+				if err := c.Command(fmt.Sprintf("summon minecraft:%s %g -60 9.5 {PersistenceRequired:1b%s}", lane.kind, lane.x, lane.nbt)); err != nil {
+					t.Fatal(err)
+				}
+				id := waitCamelSpawn(t, c, lane.kind, lane.x)
+				checkState := func(tag map[string]any, health float32, age int32) {
+					t.Helper()
+					ageOK := tag["Age"] == age
+					if lane.kind == "camel_husk" {
+						// The adult-only husk omits the age fields.
+						_, present := tag["Age"]
+						ageOK = !present
+					}
+					if tag["Health"] != health || !ageOK {
+						t.Fatalf("%s health=%v age=%v, want health %g, age %d (absent for husks)", lane.kind, tag["Health"], tag["Age"], health, age)
+					}
+				}
+				initialHP := float32(32)
+				if lane.kind == "camel_husk" {
+					initialHP = 30
+				}
+				requestEntityDataBB(t, c, 2, id)
+				checkState(readEntityDataBB(t, t.Context(), c, 2, nil), initialHP, lane.age)
+				var heart protocol.Buffer
+				heart.Int(id)
+				heart.Byte(18)
+				wantAge, wantHearts := lane.age, lane.hearts
+				for i := int32(1); i <= 2; i++ {
+					interactCamel(t, c, id)
+					requestEntityDataBB(t, c, 2+i, id)
+					hearts := 0
+					tag := readEntityDataBB(t, t.Context(), c, 2+i, func(p conformance.Packet) {
+						if p.ID == server.IDPlayEntityEvent && bytes.Equal(p.Data, heart.Bytes()) {
+							hearts++
+						}
+					})
+					if hearts != wantHearts {
+						t.Errorf("feed %d got %d in-love hearts, want %d", i, hearts, wantHearts)
+					}
+					wantHearts = 0
+					if wantAge < 0 {
+						wantAge += 200
+					}
+					checkState(tag, 32, wantAge)
 				}
 			})
 		}
 	}
 }
 
-// passengersCount decodes a set_passengers body (VarInt vehicle,
-// VarInt count, VarInt ids) — returns the vehicle eid + seat count.
-func passengersCount(body []byte) (veh int32, n int, ok bool) {
-	r := protocol.NewPacketReader(body[1:])
-	v, err := r.VarInt()
-	if err != nil {
-		return 0, 0, false
-	}
-	c, err := r.VarInt()
-	if err != nil || c < 0 || c > 8 {
-		return 0, 0, false
-	}
-	return v, int(c), true
-}
-
-// lastPassengerCount scans a batch for the newest set_passengers on
-// vehEid and returns its seat count (-1 = none seen).
-func lastPassengerCount(lines []string, vehEid int32) int {
-	got := -1
-	for _, l := range lines {
-		body, ok := packetBody(l)
-		if !ok || body[0] != 0x6B {
-			continue
-		}
-		v, n, ok := passengersCount(body)
-		if ok && v == vehEid {
-			got = n
-		}
-	}
-	return got
-}
-
-// TestCamelRideParity pins Camel.mobInteract's two-seat mount:
-// getPassengers().size()<2 lets a second player board — each
-// interact re-emits set_passengers with the grown passenger array.
+// Check the exact, ordered passenger IDs on both clients after each mount.
 func TestCamelRideParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("P1", "P2"),
-	}, nil)
+	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("P1", "P2")}, nil)
 	defer targets.cleanup()
-
-	for _, tc := range []struct{ tag, addr string }{
-		{"vanilla", targets.vanilla},
-		{"mc-go", targets.mcgo},
-	} {
+	for _, tc := range []struct{ tag, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(tc.tag, func(t *testing.T) {
-			c1, pr1, pw1 := joinPlayBlackbox(t, tc.addr, "P1")
-			defer c1.Close()
-			sink1 := newChatSinkTP(pr1, pw1)
-			c2, pr2, pw2 := joinPlayBlackbox(t, tc.addr, "P2")
-			defer c2.Close()
-			_ = newChatSinkTP(pr2, pw2)
-			time.Sleep(500 * time.Millisecond)
-
-			sendCommand(t, pw1, "kill @e[type=minecraft:camel]")
-			sendCommand(t, pw1, "fill 13 -61 7 18 -59 11 minecraft:glass hollow")
-			sendCommand(t, pw1, "summon minecraft:camel 15.5 -60 9.5 {PersistenceRequired:1b}")
-			sendCommand(t, pw1, "tp @s 16.5 -60 9.5")
-			sendCommand(t, pw2, "tp @s 16.5 -60 8.5")
-			time.Sleep(600 * time.Millisecond)
-
-			camelT, _ := server.EntityTypeID("camel")
-			var eid int32 = -1
-			var spawnLines []string
-			for i := 0; i < 30 && eid <= 0; i++ {
-				spawnLines = append(spawnLines, sink1.take()...)
-				eid = aniSpawnID(spawnLines, camelT, 15.5, 9.5)
-				if eid <= 0 {
-					time.Sleep(100 * time.Millisecond)
+			first := camelPlayer(t, tc.addr, "P1", 16.5, 9.5)
+			second := camelPlayer(t, tc.addr, "P2", 16.5, 8.5)
+			if err := first.Command("summon minecraft:camel 15.5 -60 9.5 {PersistenceRequired:1b}"); err != nil {
+				t.Fatal(err)
+			}
+			id := waitCamelSpawn(t, first, "camel", 15.5)
+			if got := waitCamelSpawn(t, second, "camel", 15.5); got != id {
+				t.Fatalf("different vehicle ids %d and %d", id, got)
+			}
+			riders := []*conformance.PlayClient{first, second}
+			for i, rider := range riders {
+				interactCamel(t, rider, id)
+				var want protocol.Buffer
+				want.VarInt(id)
+				want.VarInt(int32(i + 1))
+				for _, r := range riders[:i+1] {
+					want.VarInt(r.EntityID)
 				}
-			}
-			if eid <= 0 {
-				t.Fatalf("%s: camel add_entity not observed", tc.tag)
-			}
-			// P1 boards, then P2 — the second mount must land in
-			// seat two, not be refused.
-			var seatCounts []int
-			for _, pw := range []*protocol.Writer{pw1, pw2} {
-				var ib protocol.Buffer
-				ib.VarInt(eid)
-				ib.VarInt(0)
-				ib.VarInt(0)
-				ib.Bool(false)
-				_ = pw.WritePacket(server.IDPlayInteractSB, ib.Bytes())
-				time.Sleep(500 * time.Millisecond)
-				seatCounts = append(seatCounts, lastPassengerCount(sink1.take(), eid))
-			}
-			if seatCounts[0] != 1 {
-				t.Fatalf("%s: after P1 mounts, set_passengers should list 1 rider, got %d", tc.tag, seatCounts[0])
-			}
-			if seatCounts[1] != 2 {
-				t.Fatalf("%s: camel seats two — after P2 mounts, set_passengers should list 2 riders, got %d", tc.tag, seatCounts[1])
+				for _, peer := range riders {
+					p, err := peer.WaitPacket(t.Context(), func(p conformance.Packet) bool {
+						if p.ID != server.LatestVersion().IDs.PlaySetPassengers {
+							return false
+						}
+						vehicle, err := protocol.NewPacketReader(p.Data).VarInt()
+						if err != nil {
+							t.Fatal(err)
+						}
+						return vehicle == id
+					})
+					if err != nil || !bytes.Equal(p.Data, want.Bytes()) {
+						t.Fatalf("%s after %s mounts: got %x, want %x, error %v", peer.Username(), rider.Username(), p.Data, want.Bytes(), err)
+					}
+				}
 			}
 		})
 	}

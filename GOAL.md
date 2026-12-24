@@ -430,6 +430,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       has selected-hand cost, sound and independent metadata-flag controls.
       `TestMobFallAttributesParity` checks suspended zombies before release
       and their health after landing on stone, hay and honey.
+      `TestCamelFeedParity` counts hearts per click and checks health and age.
+      `TestCamelRideParity` checks both riders see seats fill in the same order.
       `TestTadpoleFeedingParity` and `TestTadpoleGrowthParity` check feeding
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
@@ -34412,3 +34414,11 @@ Sources were public DefaultAttributes and AttributeSupplier getters, command rep
 - **Pinned** `TestMobNoGravityHoldAndRelease` varies the length of the hold. `TestMobFallAttributesParity` checks all seven positions after five live ticks, restores gravity and verifies landing and health after 34 steps. The expected health values stay 13, 15, 17, 18, 18, 19 and 16 for the original safe-distance, multiplier, jump and block cases.
 
 Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Ordinary free-fall velocity, timing and saved distance require separate coverage.
+
+## Slice — camel feeding and two-seat receipts (2026-12-24)
+
+- **Measured** The first two camel checks in supplier verification could miss the first interaction. The previous commit also missed the mount. Packet traces and local diagnostics showed that a join teleport could leave the first player at spawn with the intended item already equipped. In reach, both servers emitted one event 18 on the first cactus feed and none on the next. Frozen baby ages changed from −2000 to −1800 to −1600. Camel husks had no Age key and healed from 30 to 32.
+- **Implemented** Replace fixed delays and the obstructing glass enclosure with completed Play admission, an absolute teleport, server-side position queries and the exact item slot update. Keep each feed's event capture active through its own numbered entity-tag response. Use the same request and decoder for the existing entity reach checks.
+- **Pinned** `TestCamelFeedParity` checks the starting state and both feeds independently. `TestCamelRideParity` requires the same vehicle ID on both clients and the exact ordered passenger packet after each click. Both are also compiled in the default test build.
+
+Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Live breeding state still needs a separate check. The first adult feed produced `InLove:600` and a feeder UUID on vanilla while the Go query showed zero with no UUID.

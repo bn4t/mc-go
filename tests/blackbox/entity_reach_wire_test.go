@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"mc-go/conformance"
-	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -104,29 +103,13 @@ func (m *entityReachProbe) query(id int32, observe func(conformance.Packet)) map
 func (m *entityReachProbe) requestQuery(id int32) int32 {
 	m.t.Helper()
 	m.tx++
-	var q protocol.Buffer
-	q.VarInt(m.tx)
-	q.VarInt(id)
-	sendChatWirePacket(m.t, m.client, server.IDPlayEntityTagQuerySB, q.Bytes())
+	requestEntityDataBB(m.t, m.client, m.tx, id)
 	return m.tx
 }
 
 func (m *entityReachProbe) queryReply(expected int32, observe func(conformance.Packet)) map[string]any {
 	m.t.Helper()
-	p := waitNoteUsePacket(m.t, m.ctx, m.client, "entity query", func(p conformance.Packet) bool {
-		if observe != nil {
-			observe(p)
-		}
-		return p.ID == server.IDPlayTagQueryCB
-	})
-	r := bytes.NewReader(p.Data)
-	tx, a := protocol.ReadVarInt(r)
-	raw, b := nbt.ReadUnnamed(r)
-	tag, ok := raw.(map[string]any)
-	if a != nil || b != nil || tx != expected || r.Len() != 0 || !ok {
-		m.t.Fatalf("entity query %d got %d %T errors %v/%v", expected, tx, raw, a, b)
-	}
-	return tag
+	return readEntityDataBB(m.t, m.ctx, m.client, expected, observe)
 }
 
 func (m *entityReachProbe) witness(condition string) bool {
