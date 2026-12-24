@@ -56,9 +56,10 @@ func (s *Server) milkInteract(sess *Session, eid int32, hand int32) bool {
 	case "cow", "mooshroom":
 		snd = 449 // entity.cow.milk
 	case "goat":
-		// Goat.getMilkingSound selects by isScreamingGoat — the
-		// screaming field is untracked, so only the plain arm emits.
 		snd = 740 // entity.goat.milk
+		if e.Goat.Screaming {
+			snd = 749 // entity.goat.screaming.milk
+		}
 	default:
 		return false
 	}

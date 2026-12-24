@@ -454,8 +454,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       and a cow control. `TestLiveDeathTimeContinuity` checks the signed
       saved timer through a Go restart while the body is alive.
       `TestSummonVariantDefaultsParity` checks bare and tagged commands
-      for nine species. `TestAnimalVariantEditParity` pairs 56 live edits
+      for ten species. `TestAnimalVariantEditParity` pairs 68 live edits
       with the resulting saved value and metadata change.
+      Goat tests cover all eight flag combinations at spawn and growth,
+      the listener for milking and the adult and kid damage voices.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
       `TestNautilusInteractWireParity` covers 18 attempts to board or
       inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
@@ -34950,3 +34952,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSignPlacementWireParity` compares 50 placements across all six clicked faces, editor openings, text on both sides and wax before and after a proposed write. `TestSignPlacementPermissionParity` changes permissions in a two-player session. `TestOffhandSignRotationWireParity` checks four placed states and subsequent editor clicks. `TestBlockEntityItemArgumentParity` checks feedback, error cursors and saved slots for 28 replacements. `TestSignInteractionParity` now observes updates at both clients and waits for actual chunk, inventory and interaction receipts.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory marks `open_sign_editor` checked for the recorded exchanges. Arbitrary styled text, additional permissions and other block entity types on placement remain open.
+
+## Slice — goat horns and ordinary or screaming voices (2026-12-24)
+
+- **Measured** All eight combinations of screaming status and horns remained unchanged while kids grew up. Removing these fields restored an ordinary voice and both horns. Floating inputs are floored and numeric flags narrow to a byte. Of 128 bare adult summons, 15 had one horn and two screamed. The server’s spawn thresholds are 2% for screaming and 10% for losing one horn on adults. Milking sends a sound only to the other player. Hurt and death use separate sounds at the animal’s position.
+- **Implemented** Keep the three flags in the entity and its metadata snapshot, restore them from typed tags or saved compounds, and write canonical bytes. Use the measured initial and changed values at indices 18–20. Share the trait rolls across bare creation paths. Choose the ambient, milking, hurt and death event IDs from the screaming flag.
+- **Pinned** `TestGoatHornMetadataParity` checks both initial packets and the change at adulthood. `TestGoatMilkSoundParity` checks four exchanges including actual stacks and both clients. `TestGoatDamageSoundParity` covers hurt and death on four goats with checked position, volume, source and pitch range. The variant tests add ten summons and twelve edits. Unit tests cover the random thresholds, native flags, voice selection and changed metadata.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This does not certify ambient scheduling, random sequences, feeding, breeding, ramming or horn drops.

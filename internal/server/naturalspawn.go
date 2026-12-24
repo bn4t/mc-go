@@ -1257,10 +1257,7 @@ func (s *Server) naturalSpawnMob(d *dimension, name string, x, y, z float64, yaw
 	e.HeadYaw, e.LookYaw = yaw, yaw
 	pos := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
 	biome := strings.TrimPrefix(s.spawnBiomeAt(d, pos), "minecraft:")
-	if v := rollSpawnVariant(name, biome); v != "" {
-		e.VariantName = v
-	}
-	e.SoundVariant = rollSoundVariant(name)
+	rollSpawnAppearance(e, name, biome)
 	s.mobDefaultEquip(e)
 	if raidRaiderType(name) {
 		// Raider.finalizeSpawn: canJoinRaid = !isWitch || reason !=

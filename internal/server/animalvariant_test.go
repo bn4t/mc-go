@@ -53,6 +53,7 @@ func TestAnimalVariantResetMetadata(t *testing.T) {
 		{"llama", map[string]any{"Variant": int32(8), "Strength": int32(10)}, []byte{20, 1, 5, 21, 1, 3, 255}, []byte{20, 1, 1, 21, 1, 0, 255}},
 		{"salmon", map[string]any{"type": "small", "FromBucket": int8(1)}, []byte{16, 8, 1, 17, 1, 0, 255}, []byte{16, 8, 0, 17, 1, 1, 255}},
 		{"panda", map[string]any{"MainGene": "aggressive", "HiddenGene": "lazy"}, []byte{21, 0, 6, 22, 0, 1, 255}, []byte{21, 0, 0, 22, 0, 0, 255}},
+		{"goat", map[string]any{"IsScreamingGoat": int8(1), "HasLeftHorn": int8(0), "HasRightHorn": int8(0)}, []byte{18, 8, 1, 19, 8, 0, 20, 8, 0, 255}, []byte{18, 8, 0, 19, 8, 1, 20, 8, 1, 255}},
 		{"parrot", map[string]any{"Variant": int32(6)}, []byte{20, 1, 4, 255}, []byte{20, 1, 0, 255}},
 		{"axolotl", map[string]any{"Variant": int32(4), "FromBucket": int8(1)}, []byte{18, 1, 4, 20, 8, 1, 255}, []byte{18, 1, 0, 20, 8, 0, 255}},
 	} {

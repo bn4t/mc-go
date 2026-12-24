@@ -20,7 +20,7 @@ func TestSummonVariantDefaultsParity(t *testing.T) {
 		t, c := p.t, p.client
 		p.command("gamerule minecraft:spawn_mobs false")
 		p.command("difficulty normal")
-		for _, kind := range []string{"parrot", "axolotl", "rabbit", "tropical_fish", "llama", "trader_llama", "horse", "panda", "salmon"} {
+		for _, kind := range []string{"parrot", "axolotl", "rabbit", "tropical_fish", "llama", "trader_llama", "horse", "panda", "salmon", "goat"} {
 			for j := 0; j < 10; j++ {
 				tag := " {}"
 				if j >= 2 {
@@ -45,6 +45,16 @@ func TestSummonVariantDefaultsParity(t *testing.T) {
 				}
 				var valid bool
 				switch kind {
+				case "goat":
+					scream, left, right := d["IsScreamingGoat"], d["HasLeftHorn"], d["HasRightHorn"]
+					if !bare {
+						valid = scream == int8(0) && left == int8(1) && right == int8(1)
+					} else {
+						valid = (scream == int8(0) || scream == int8(1)) && (left == int8(0) || left == int8(1)) && (right == int8(0) || right == int8(1)) && (left == int8(1) || right == int8(1))
+					}
+					if !valid {
+						t.Fatalf("goat %q scream=%v horns=%v/%v", tag, scream, left, right)
+					}
 				case "llama", "trader_llama":
 					strength, skin := number("Strength", 1), number("Variant", 0)
 					valid = strength >= 1 && strength <= 5 && skin >= 0 && skin <= 3
@@ -126,6 +136,9 @@ func TestAnimalVariantEditParity(t *testing.T) {
 			{"panda", "MainGene", `"lazy"`, `"test"`, "normal", "lazy", "normal", 21, "0:0", "0:1", "0:0"},
 			{"panda", "HiddenGene", `"weak"`, `"Weak"`, "normal", "weak", "normal", 22, "0:0", "0:5", "0:0"},
 			{"axolotl", "FromBucket", "1b", "-1b", int8(0), int8(1), int8(1), 20, "8:0", "8:1", ""},
+			{"goat", "IsScreamingGoat", "-0.5d", `"true"`, int8(0), int8(1), int8(0), 18, "8:0", "8:1", "8:0"},
+			{"goat", "HasLeftHorn", "0b", "-1b", int8(1), int8(0), int8(1), 19, "8:1", "8:0", "8:1"},
+			{"goat", "HasRightHorn", "256", "0.7f", int8(1), int8(0), int8(0), 20, "8:1", "8:0", ""},
 			{"pufferfish", "PuffState", "2", "-3", int32(0), int32(2), int32(-3), 17, "1:0", "1:2", "1:-3"},
 		} {
 			tag := fmt.Sprintf("morph%d", i)

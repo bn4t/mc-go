@@ -2773,6 +2773,7 @@ type livingMeta struct {
 	angerEnd   int64
 	beeFlags   byte
 	beeAnger   int64
+	goat       goatTraits
 	hVarID     int32
 	hSoundID   int32
 	boost      int32
@@ -2838,6 +2839,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		angerEnd:   angerEndSynced(e),
 		beeFlags:   beeFlagsValue(e),
 		beeAnger:   angerEndSynced(e),
+		goat:       e.Goat,
 		hVarID:     holderVariantIDOf(e),
 		hSoundID:   holderSoundVariantIDOf(e),
 		boost:      int32(e.BoostTimeTotal),
@@ -2919,6 +2921,24 @@ func tamableMetaEmit(b *protocol.Buffer, e *Entity, last *livingMeta) {
 		} else {
 			b.Bool(false)
 		}
+	}
+}
+
+func writeGoatMetadata(b *protocol.Buffer, current, previous goatTraits) {
+	if current.Screaming != previous.Screaming {
+		b.Byte(18)
+		b.Byte(8)
+		b.Bool(current.Screaming)
+	}
+	if current.MissingLeft != previous.MissingLeft {
+		b.Byte(19)
+		b.Byte(8)
+		b.Bool(!current.MissingLeft)
+	}
+	if current.MissingRight != previous.MissingRight {
+		b.Byte(20)
+		b.Byte(8)
+		b.Bool(!current.MissingRight)
 	}
 }
 
@@ -3241,6 +3261,8 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(e.FreezeConv)
 			}
+		case name == "goat":
+			writeGoatMetadata(&b, e.Goat, last.goat)
 		case nautilusMount(name):
 			tamableMetaEmit(&b, e, &last)
 		case name == "parrot":
@@ -3784,6 +3806,8 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(true)
 			}
+		case "goat":
+			writeGoatMetadata(&b, e.Goat, goatTraits{})
 		case "nautilus", "zombie_nautilus":
 			tamableMetaPack(&b, e)
 		case "parrot":
@@ -9884,6 +9908,9 @@ func (v mobVoice) src() int32 {
 func mobVoiceOf(e *Entity) mobVoice {
 	name, _ := EntityTypeName(e.Type)
 	v := mobVoices[name]
+	if name == "goat" && e.Goat.Screaming {
+		v.hurt, v.death = 747, 745
+	}
 	if v.vol == 0 {
 		v.vol = 1
 	}

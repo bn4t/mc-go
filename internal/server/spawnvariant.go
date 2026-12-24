@@ -175,13 +175,29 @@ func rollSoundVariant(typ string) string {
 	return names[rand.Intn(len(names))]
 }
 
-// Each command creates the first member of a new spawn group. Tagged
-// summons (including an empty compound) load fields instead of rolling.
-func rollCommandVariant(e *Entity, name, biome string) {
+func goatSpawnTraits(baby bool, scream float64, horn float32, left bool) goatTraits {
+	traits := goatTraits{Screaming: scream < 0.02}
+	if !baby && horn < 0.1 {
+		traits.MissingLeft = left
+		traits.MissingRight = !left
+	}
+	return traits
+}
+
+func rollSpawnAppearance(e *Entity, name, biome string) {
 	if v := rollSpawnVariant(name, biome); v != "" {
 		e.VariantName = v
 	}
 	e.SoundVariant = rollSoundVariant(name)
+	if name == "goat" {
+		e.Goat = goatSpawnTraits(e.Baby, rand.Float64(), rand.Float32(), rand.Intn(2) == 0)
+	}
+}
+
+// Each command creates the first member of a new spawn group. Tagged
+// summons (including an empty compound) load fields instead of rolling.
+func rollCommandVariant(e *Entity, name, biome string) {
+	rollSpawnAppearance(e, name, biome)
 	switch name {
 	case "horse":
 		e.Variant = rand.Int31n(7) | rand.Int31n(5)<<8

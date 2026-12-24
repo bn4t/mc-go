@@ -104,11 +104,16 @@ An explicit `Air` value on `/summon` takes effect before the first
 tick. A dolphin with `NoAI` returns to full air on that tick.
 
 For horses, llamas, trader llamas, parrots, rabbits, axolotls, salmon,
-tropical fish and pandas, a bare `/summon` rolls the animal’s traits.
+tropical fish, pandas and goats, a bare `/summon` rolls the animal’s traits.
 An explicit compound such as `{}` loads saved defaults instead. A
 chested llama summoned this way starts with one column unless
 `Strength` specifies more. Removing a panda gene or a salmon’s `type`
 restores the default and updates the client.
+
+A goat summoned with `{}` has two horns and an ordinary voice.
+`HasLeftHorn`, `HasRightHorn` and `IsScreamingGoat` survive growth.
+Changing the voice also changes the sounds for milking, injury and
+death. Ramming and horn drops remain incomplete.
 
 Chested donkeys and mules have 15 cargo cells. Llamas and trader llamas
 have three cells per point of strength. Saved cargo starts at slot 0,

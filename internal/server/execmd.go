@@ -2052,10 +2052,7 @@ func (s *Server) executeSummon(ctx *executeContext, player string, args []string
 	}
 	// The execute form always summons without NBT (initialize=true),
 	// so Mob.finalizeSpawn's variant rolls run like a bare /summon.
-	if v := rollSpawnVariant(name, strings.TrimPrefix(ctx.dim.w.Biome(), "minecraft:")); v != "" {
-		e.VariantName = v
-	}
-	e.SoundVariant = rollSoundVariant(name)
+	rollSpawnAppearance(e, name, strings.TrimPrefix(ctx.dim.w.Biome(), "minecraft:"))
 	if !ctx.alive || sess == nil && s.commandFrame(player) == nil {
 		return reply{}
 	}

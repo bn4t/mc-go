@@ -134,10 +134,7 @@ func (s *Server) spawnEggMob(sess *Session, d *dimension, held ItemStack, ent st
 	// Mob.finalizeSpawn(SPAWN_ITEM_USE): the same rolls the bare
 	// summon's finalizeSpawn makes.
 	if e.Living && ent != "armor_stand" {
-		if v := rollSpawnVariant(ent, strings.TrimPrefix(d.w.Biome(), "minecraft:")); v != "" {
-			e.VariantName = v
-		}
-		e.SoundVariant = rollSoundVariant(ent)
+		rollSpawnAppearance(e, ent, strings.TrimPrefix(d.w.Biome(), "minecraft:"))
 		s.mobDefaultEquip(e)
 		if raidRaiderType(ent) {
 			e.CanJoinRaid = true
@@ -702,6 +699,9 @@ func variantAmbientSound(e *Entity, typ string) (int32, bool) {
 // variant's own ambient where the type has one, else the mobAmbient
 // table's adult/baby sound.
 func mobAmbientSoundID(e *Entity, typ string) int32 {
+	if typ == "goat" && e.Goat.Screaming {
+		return 744 // entity.goat.screaming.ambient
+	}
 	if id, ok := variantAmbientSound(e, typ); ok {
 		return id
 	}

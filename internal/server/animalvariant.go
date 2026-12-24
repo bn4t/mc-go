@@ -18,6 +18,33 @@ func (fields animalFields) number(key string) int32 {
 	return v
 }
 
+// The default goat has two horns, including when a tagged summon
+// sets a negative Age. Losing a horn is independent of aging.
+type goatTraits struct {
+	Screaming, MissingLeft, MissingRight bool
+}
+
+func (fields animalFields) flag(key string, fallback bool) bool {
+	// Numeric flag tags floor a floating point operand before
+	// narrowing it to a byte.
+	value := fields(key)
+	v, ok := nbtCodecInt(value)
+	switch n := value.(type) {
+	case float64:
+		if n < float64(v) {
+			v--
+		}
+	case float32:
+		if n < float32(v) {
+			v--
+		}
+	}
+	if !ok {
+		return fallback
+	}
+	return int8(v) != 0
+}
+
 func loadLlamaTraits(e *Entity, fields animalFields) {
 	strength := max(1, min(5, fields.number("Strength")))
 	skin := max(0, min(3, fields.number("Variant")))
@@ -45,6 +72,17 @@ func loadAnimalTraits(e *Entity, name string, fields animalFields) {
 	}
 	var variant int32
 	switch name {
+	case "goat":
+		goat := goatTraits{
+			Screaming:    fields.flag("IsScreamingGoat", false),
+			MissingLeft:  !fields.flag("HasLeftHorn", true),
+			MissingRight: !fields.flag("HasRightHorn", true),
+		}
+		if goat != e.Goat {
+			e.Goat = goat
+			e.MetaDirty = true
+		}
+		return
 	case "pufferfish":
 		// Negative values survive. Only the upper limit is enforced.
 		if puff := min(2, fields.number("PuffState")); puff != e.PuffState {

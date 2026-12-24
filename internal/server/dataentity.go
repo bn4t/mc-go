@@ -959,6 +959,11 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["Sitting"] = nbtBool(e.Sitting)
 			m["Crouching"] = nbtBool(e.Crouching)
 		}
+		if typeName == "goat" {
+			m["IsScreamingGoat"] = nbtBool(e.Goat.Screaming)
+			m["HasLeftHorn"] = nbtBool(!e.Goat.MissingLeft)
+			m["HasRightHorn"] = nbtBool(!e.Goat.MissingRight)
+		}
 		// Panda's gene pair writes as strings.
 		if typeName == "panda" {
 			m["MainGene"] = orStr(e.GeneMain, "normal")
@@ -1278,6 +1283,7 @@ var entitySaveSeq = []string{
 	"Variant", "RabbitType", "MoreCarrotTicks", "FromBucket",
 	"Trusted", "Sleeping", "Sitting", "Crouching",
 	"MainGene", "HiddenGene",
+	"IsScreamingGoat", "HasLeftHorn", "HasRightHorn",
 	"hive_pos", "flower_pos", "HasNectar", "HasStung",
 	"TicksSincePollination", "CannotEnterHiveTicks",
 	"CropsGrownSincePollination", "DespawnDelay",
@@ -1985,6 +1991,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"FromBucket": true, "PuffState": true, "Trusted": true, "Sleeping": true,
 		"Sitting": true, "Crouching": true,
 		"MainGene": true, "HiddenGene": true,
+		"IsScreamingGoat": true, "HasLeftHorn": true, "HasRightHorn": true,
 		"variant": true, "sound_variant": true, "type": true,
 		"CollarColor": true,
 		"Tame":        true, "ChestedHorse": true, "Strength": true,

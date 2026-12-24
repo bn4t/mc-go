@@ -667,6 +667,7 @@ type Entity struct {
 	// strings (normal, lazy, worried, playful, brown, weak,
 	// aggressive).
 	GeneMain, GeneHidden string
+	Goat                 goatTraits
 	// FromBucket is Axolotl's FromBucket NBT + synced flag — set by
 	// the bucket-capture path.
 	FromBucket bool
