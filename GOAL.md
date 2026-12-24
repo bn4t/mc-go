@@ -705,6 +705,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       rejection is wire-pinned before authority gates. Player pose and movement use
       positioned collision shapes, measured fit tolerances and effective scale; spectator UUID teleport
       copies target position/orientation and crosses dimensions (wire-pinned).
+      `TestRosterDepartureParity` compares close, kick and replacement
+      from nearby and distant clients, including profile removal order.
       `TestPlayerShiftMetadataWireParity` checks Shift flags and fitted
       poses on both streams under clear, slab and solid ceilings, plus
       taps within one frame and releases on the next frame.
@@ -35013,3 +35015,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFoxTrustedBreedParity` checks the two parents’ cooldowns, retained references and typed newborn age. The newborn’s `Trusted` list must contain the two different feeders exactly once. The test compares both metadata bodies byte for byte in the order reported by that list.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the fixture only. It allows either parent to initiate breeding. Trust after removal, a single shared feeder and offline feeders need separate checks.
+
+## Slice — player departure order and replacement logins (2026-12-24)
+
+- **Measured** With a viewer two blocks away and one 318 blocks away, 26.2 sent a leave message, removed the body from the nearby viewer and then removed the UUID from both player lists. A kick sent command feedback after removal. On a second login with the same identity, both clients first lost the prior player-list entry. Go sent removals in reverse order, retained the UUID on replacement and acknowledged kicks before retirement.
+- **Implemented** Retire an operator kick on the simulation owner before replying, using the existing terminal disconnect and save path. Keep the deferred transport cleanup idempotent. Remove the tracked body before the global row and republish the profile during replacement. Preserve the successor's protection against old teardown. Synchronize the command target with admission, and follow the destination chunk’s actual coordinates in the viewer fixture.
+- **Pinned** `TestRosterDepartureParity` checks exact removal bodies, absence of a distant despawn, scoped command feedback and readmission at two distances. `TestKickCommand` checks immediate retirement and retained state before deferred cleanup. The wire inventory now credits `player_info_remove`, including the existing IP-ban and single-disconnect checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks use offline Java players. General tracking, other removal batches and additional login configurations remain separate.

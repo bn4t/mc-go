@@ -94,12 +94,11 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		_ = waitForMarker(t, sink, "AdminTagIssuerReady", 15*time.Second)
 		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
 		defer c2.Close()
+		awaitPlayReadyBlackbox(t, "admin target", c2, pr2, pw2)
 		_ = c2.SetDeadline(time.Time{})
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSink(pr2, pw2)
 		sink2.setCaptureLimit(1 << 20)
-		sendCommand(t, pw, `tellraw Q "AdminTagTargetReady"`)
-		_ = waitForMarker(t, sink2, "AdminTagTargetReady", 15*time.Second)
 		joinDeadline := time.Now().Add(15 * time.Second)
 		var targetJoined bool
 		for !targetJoined && time.Now().Before(joinDeadline) {
@@ -117,6 +116,10 @@ func testAdminTagParity(t *testing.T, storeVariant, operatorTarget bool) {
 		if !targetJoined {
 			t.Fatalf("issuer did not receive Q's join announcement: %s", sink.health())
 		}
+		// A completed configuration does not yet make Q a selector target.
+		// Wait for its published join on P before the first targeted command.
+		sendCommand(t, pw, `tellraw Q "AdminTagTargetReady"`)
+		_ = waitForMarker(t, sink2, "AdminTagTargetReady", 15*time.Second)
 		sendCommand(t, pw, `tellraw P "AdminTagReady"`)
 		_ = waitForMarker(t, sink, "AdminTagReady", 15*time.Second)
 		if operatorTarget {

@@ -122,7 +122,9 @@ func (s *Server) runKickCmd(player string, args []string) reply {
 		return componentReply(commandError("argument.entity.notfound.player"))
 	}
 	reason := kickReason(args)
-	s.disconnectWithComponent(target, reason)
+	// Finish the departure before publishing the command result. The
+	// transport flushes its final packet independently of retirement.
+	s.disconnectPlayOwned(target, reason, "Disconnected")
 	// The reply echoes the reason as an empty-key compound when typed.
 	reasonArg := any(reason)
 	if len(args) > 1 {

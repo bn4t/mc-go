@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -186,8 +187,10 @@ func noteUseCondition(t *testing.T, d *movingBorderDriver, condition string) {
 
 func placeNoteUsePlayer(t *testing.T, ctx context.Context, c *conformance.PlayClient, pos [3]float64) {
 	t.Helper()
-	// Both positions are in column (0,0). Initial packets and subsequent
-	// teleport traffic share one residency check, including batch completion.
+	// The destination can be outside the login window. Follow its
+	// column through the initial packets, forgets and completed batches.
+	wantX, wantZ := int32(math.Floor(pos[0]/16)), int32(math.Floor(pos[2]/16))
+	destination := int64(uint32(wantX)) | int64(wantZ)<<32
 	var carriesColumn, resident bool
 	observe := func(p conformance.Packet) {
 		r := protocol.NewPacketReader(p.Data)
@@ -198,7 +201,7 @@ func placeNoteUsePlayer(t *testing.T, ctx context.Context, c *conformance.PlayCl
 			if a != nil || b != nil {
 				t.Fatalf("malformed chunk coordinates: %v/%v", a, b)
 			}
-			carriesColumn = carriesColumn || (x == 0 && z == 0)
+			carriesColumn = carriesColumn || (x == wantX && z == wantZ)
 		case server.IDPlayChunkBatchDone:
 			if carriesColumn {
 				resident, carriesColumn = true, false
@@ -208,7 +211,7 @@ func placeNoteUsePlayer(t *testing.T, ctx context.Context, c *conformance.PlayCl
 			if err != nil || r.Remaining() != 0 {
 				t.Fatalf("malformed forgotten chunk %x", p.Data)
 			}
-			if key == 0 {
+			if key == destination {
 				resident, carriesColumn = false, false
 			}
 		}

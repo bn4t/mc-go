@@ -100,7 +100,13 @@ func TestKickCommand(t *testing.T) {
 			if out := s.runKickCmd(issuer, []string{"Ghost"}); out.comp.translate != "" {
 				t.Fatalf("kick ghost = %+v", out)
 			}
-			out := s.runKickCmd(issuer, []string{"Warden", "griefing"})
+			var out reply
+			s.simulationAction(func() {
+				out = s.runKickCmd(issuer, []string{"Warden", "griefing"})
+				if !sess.playerRecord.left || sess.playerRecord.active.Load() || sess.disconnectSnapshot == nil || s.findPlayerByNameOwned("Warden") != nil || s.online.Load() != 0 {
+					t.Error("kick returned before retiring the player and remembering its state")
+				}
+			})
 			if out.comp.translate != "commands.kick.success" || out.omitFeedbackFor != sess || out.outcome != commandSucceeded {
 				t.Fatalf("kick = %+v", out)
 			}

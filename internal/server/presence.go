@@ -244,10 +244,11 @@ func (s *Server) announcePlayerPresenceOwned(p *playerRecord) {
 }
 
 func (s *Server) removePlayerPresenceOwned(p *playerRecord) {
-	if !p.replacement {
-		s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
-	}
+	// The tracker drops the old body first. Every viewer then loses
+	// its tab entry, including on a duplicate login. Admission publishes
+	// the successor's profile before its new entity.
 	s.broadcastEntityRemoveIn(p.dimName(), p.java, []int32{p.entityID.Load()})
+	s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
 }
 
 // sendPlayerInfoTo sends rows for all existing players to one session.
