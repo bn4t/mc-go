@@ -301,6 +301,10 @@ Protocol 776 Swing sends hand animations to observers tracking the player.
 Repeat timing accounts for Haste, Conduit Power and Mining Fatigue.
 The held item supplies the base duration. Custom swing animation additions
 and removals survive creative slot updates and player saves.
+Sign editors open on the side visible from the player’s position. An
+editor can write either side once. Recognized section-sign formatting
+codes are removed. Waxing the sign blocks further edits. A world tick
+releases an editor beyond block interaction range plus four blocks.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock

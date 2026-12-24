@@ -417,8 +417,8 @@ func signSteps(t *testing.T, tag, addr, name string) (steps []string, observer [
 		steps = append(steps, tc.name+": editor side="+side)
 		near, far := side == "front", side != "front"
 
-		// Writing the side the editor named is taken and broadcast; the
-		// other side is not, and is answered with nothing at all.
+		// The first write consumes the editor. A second write to the
+		// opposite side has no editor left and receives no update.
 		mark = sink.mark()
 		signUpdate(t, pw, tc.pos, near, [4]string{"hi", "", "", ""})
 		observe(mark, tc.name+": text near")
@@ -442,8 +442,11 @@ func signSteps(t *testing.T, tag, addr, name string) (steps []string, observer [
 		observe(mark, tc.name+": use empty on waxed")
 	}
 
-	if sink.err != nil && !strings.Contains(sink.err.Error(), "use of closed") {
-		t.Errorf("%s: client stream: %v", tag, sink.err)
+	sink.mu.Lock()
+	streamErr := sink.err
+	sink.mu.Unlock()
+	if streamErr != nil && !strings.Contains(streamErr.Error(), "use of closed") {
+		t.Errorf("%s: client stream: %v", tag, streamErr)
 	}
 	observer = dedupe(watch.all())
 	return steps, observer

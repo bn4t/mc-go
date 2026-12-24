@@ -411,9 +411,11 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Block entities (chests, furnaces, signs, hoppers, barrels, ...):
       saved and loaded in the real server's own chunk format, compared
       block entity for block entity both ways
-      (`TestWorldBlockEntityParity`), with hopper transfer, hopper and
-      furnace sided rules, and the smoker/blast-furnace fuel rate
-      measured and matched (`TestHopperTransferParity`). The furnace
+      (`TestWorldBlockEntityParity`). Sign editor tests compare 366
+      opening views, both sides of an authorized write, a replay, wax
+      and 30 frozen or ticking movements at different reach values.
+      `TestHopperTransferParity` covers transfer, hopper and furnace
+      sided rules and the smoker and blast furnace fuel rate. The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
       recipe id each counts it under, are compared against the real
@@ -34930,3 +34932,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBucketEntityDataParity` checks source removal, a typed bucket component, held stack, release cell, different spawn ID, restored fields and the returned bucket. `TestRiderShiftWireParity` retains the actor and observer frame assertions across frozen and running ticks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test setup and evidence only. The bucket comparison uses a survival main hand.
+
+## Slice — sign viewing angles, submissions and distance (2026-12-24)
+
+- **Measured** Of 360 sampled views, 33 gave a different editor side under the old dot product. For a south-facing wall sign, the pivot was 1/16 block from its north edge. A wall hanging sign used the center. The owner could write either side once, even after moving to the other side. Wax denied the update. Frozen movement preserved the editor. A level tick released it using eye distance to the block, interaction range and four extra blocks.
+- **Implemented** The server compares the bearing with the sign’s yaw at float precision and accounts for the regular wall sign’s offset. A submission strips recognized formatting codes and uses its own side bit. The wax and owner checks and consumption of the editor share one lock. The active level tick checks expiry using the player’s actual reach.
+- **Pinned** `TestSignOrientationWireParity` checks the nine editor bytes before the acknowledgment for 40 orientations from nine viewpoints and six wall offsets. `TestSignSubmissionWireParity` reads both sets of four lines and the wax byte after ten submissions and their replays. `TestSignEditRangeWireParity` compares 30 frozen, stepped, return and adjusted-reach cases. `TestSignEditorLockParity` requires an acknowledgment for each allowed or refused click, the written text on both clients and removal of the departing editor. Framing checks cover malformed inputs.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now records a direct sign update exchange. The angle comparison samples exact edges and centers. Arbitrary near-edge floating-point inputs and custom text filtering remain outside this set.

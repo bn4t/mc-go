@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -88,62 +89,48 @@ func isSignLikeBlock(b world.Block) bool {
 	return ok && strings.HasSuffix(name, "_sign")
 }
 
-// signFrontDir is the direction a sign's front faces, as a unit vector
-// in the xz plane with x pointing east and z pointing south, which is
-// the frame the measurements in signSideFor are in.
-//
-// A wall sign says it outright: the front faces its facing. A standing
-// sign has only a rotation, and the mapping from that number to a
-// direction was measured on 26.2 rather than assumed - a player south of
-// a sign of rotation 0 sees its front, one west of rotation 4, one north
-// of rotation 8 and one east of rotation 12, so the front turns a
-// sixteenth of a turn south to west to north to east for every step of
-// rotation.
-func signFrontDir(b world.Block) (fx, fz float64, ok bool) {
-	if f, ok := world.StateProperty(b, "facing"); ok {
-		switch f {
-		case "north":
-			return 0, -1, true
-		case "south":
-			return 0, 1, true
-		case "west":
-			return -1, 0, true
-		case "east":
-			return 1, 0, true
+// A sign presents its front within 90 degrees of its yaw. Standing
+// rotations use signed angles. Wall facings use 0 through 270. These
+// differ at exact edges because the bearing is rounded before subtraction.
+func signSideFor(px, pz float64, pos world.Pos, b world.Block) (front, ok bool) {
+	cx, cz := .5, .5
+	var yaw float32
+	if facing, wall := world.StateProperty(b, "facing"); wall {
+		// A wall sign is two pixels deep. Wall hanging signs instead
+		// share the centered pivot used by the two rotating variants.
+		inset := 0.0
+		if isSignBlock(b) {
+			inset = 7.0 / 16
 		}
-		return 0, 0, false
+		switch facing {
+		case "south":
+			cz -= inset
+		case "north":
+			yaw = 180
+			cz += inset
+		case "west":
+			yaw = 90
+			cx += inset
+		case "east":
+			yaw = 270
+			cx -= inset
+		default:
+			return true, false
+		}
+	} else {
+		rotation, present := world.StateProperty(b, "rotation")
+		n, err := strconv.Atoi(rotation)
+		if !present || err != nil || n < 0 || n >= 16 {
+			return true, false
+		}
+		yaw = wrapDegreesF(float32(n) * 22.5)
 	}
-	r, ok := world.StateProperty(b, "rotation")
-	if !ok {
-		return 0, 0, false
-	}
-	n, err := strconv.Atoi(r)
-	if err != nil {
-		return 0, 0, false
-	}
-	angle := float64(n) * math.Pi / 8
-	return -math.Sin(angle), math.Cos(angle), true
-}
-
-// signSideFor is which of a sign's two sides a player at (px, pz) is on:
-// the side the front of the sign faces, or the one behind it. The whole
-// measured table agrees with it - a player is on the front when the
-// vector from the sign's centre to the player has a positive dot product
-// with the direction the front faces, for the sixteen standing rotations
-// and the four wall facings alike.
-//
-// A player exactly on the line between the two sides - square on to a
-// sign's edge - is a case the real server settles with floating-point
-// noise, and the readings there disagree between geometries; the sign is
-// treated as front from there, which is what most of them say.
-func signSideFor(px, pz float64, pos world.Pos, b world.Block) (front bool, ok bool) {
-	fx, fz, ok := signFrontDir(b)
-	if !ok {
-		return true, false
-	}
-	vx := px - (float64(pos.X) + 0.5)
-	vz := pz - (float64(pos.Z) + 0.5)
-	return vx*fx+vz*fz >= 0, true
+	dx := px - float64(pos.X) - cx
+	dz := pz - float64(pos.Z) - cz
+	const toDegrees = float64(float32(180) / float32(math.Pi))
+	bearing := float32(math.Atan2(dz, dx)*toDegrees) - 90
+	delta := wrapDegreesF(yaw - bearing)
+	return delta >= -90 && delta <= 90, true
 }
 
 // signSideStyled is one side's lines, colour and glow, as one value.
@@ -221,29 +208,31 @@ func (s *Server) clearSign(d *dimension, pos world.Pos) {
 	d.signs.mu.Unlock()
 }
 
-// signEditReach is the squared distance the player holding a sign's
-// editor may reach before the sign is free for someone else. Measured on
-// 26.2 by walking the holder away from the sign it had open: 9 blocks
-// out another player is still answered with nothing, 10 blocks out it is
-// given the editor. The distance is taken from the player's feet to the
-// centre of the sign's block, which is what the readings fit.
-const signEditReach = 100.0
+// A sign loses its editor on a world tick or disconnect. A frozen
+// world keeps the editor while the player moves.
+func (s *Server) tickSignEditors() {
+	for _, d := range s.dims {
+		d.signs.mu.Lock()
+		if len(d.signs.editors) == 0 {
+			d.signs.mu.Unlock()
+			continue
+		}
+		// Reading an avatar's position and attributes can take other locks.
+		owners := maps.Clone(d.signs.editors)
+		d.signs.mu.Unlock()
+		for pos, holder := range owners {
+			if holder.state.Load() != StatePlay || holder.dimension() != d || !withinPlayerBlockInteractionRange(holder, pos, 4) {
+				s.releaseSignEditor(d, pos, holder)
+			}
+		}
+	}
+}
 
-// signEditorHolder returns the session whose editor is open on this
-// sign, or nil when nobody's is. A holder that has left the game, or
-// walked more than signEditReach away, has let go.
 func (s *Server) signEditorHolder(d *dimension, pos world.Pos) *Session {
 	d.signs.mu.Lock()
 	holder := d.signs.editors[pos]
 	d.signs.mu.Unlock()
 	if holder == nil || holder.state.Load() != StatePlay {
-		return nil
-	}
-	hx, hy, hz, _, _, _ := holder.Pos()
-	dx := hx - (float64(pos.X) + 0.5)
-	dy := hy - (float64(pos.Y) + 0.5)
-	dz := hz - (float64(pos.Z) + 0.5)
-	if dx*dx+dy*dy+dz*dz > signEditReach {
 		return nil
 	}
 	return holder
@@ -420,21 +409,9 @@ func (s *Server) useSignInHand(sess *Session, d *dimension, pos world.Pos, b wor
 	return true
 }
 
-// handleUpdateSign stores edited sign text and fans the block entity
-// data out to tracking sessions.
-//
-// The packet names the side it writes, and the real server keeps only a
-// write that names the side the player is standing on: measured on
-// 26.2, a player in front of a sign who writes its back changes nothing
-// and is answered with nothing, and the same the other way round. That
-// is the same side test the editor opens by, so a client that writes
-// the side it was given always matches.
-//
-// It is also only the player whose editor is open who may write at all.
-// Measured by reading the sign back with the real server's own /data
-// after a scripted client that was never given the editor sent the
-// packet: nothing is stored, and nothing is sent - whether or not
-// another player was editing the sign at the time.
+// The editor packet suggests which side to show. An authorized
+// submission explicitly chooses the side to write and consumes the
+// edit once. Wax prevents submission even if applied after opening.
 func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 	const maxLineLength = 384
 	r := protocol.NewPacketReader(p.Data)
@@ -466,16 +443,16 @@ func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 	if !isSignLikeBlock(blk) {
 		return
 	}
-	px, _, pz, _, _, _ := sess.Pos()
-	if near, ok := signSideFor(px, pz, pos, blk); ok && near != front {
-		return
+	for i, line := range lines {
+		lines[i] = legacyFormatCodes.ReplaceAllString(line, "")
 	}
-	if s.signEditorHolder(d, pos) != sess {
-		return
-	}
-	s.ensureSign(d, pos)
 	d.signs.mu.Lock()
 	st := d.signs.signs[pos]
+	if st == nil || st.waxed || d.signs.editors[pos] != sess {
+		d.signs.mu.Unlock()
+		return
+	}
+	delete(d.signs.editors, pos)
 	if front {
 		st.Front = lines
 	} else {
@@ -486,7 +463,4 @@ func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 	if spec, ok := signSpecOf(blk); ok {
 		s.broadcastBlockEntityData(d, pos, spec.id, signNBT(snapshot))
 	}
-	// Writing the sign is what the editor was open for, so it ends there:
-	// the real server lets another player edit the sign straight after.
-	s.releaseSignEditor(d, pos, sess)
 }

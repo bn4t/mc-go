@@ -11,7 +11,7 @@ import (
 	"mc-go/internal/protocol"
 )
 
-var conductFormatting = regexp.MustCompile(`§[0-9A-Fa-fK-Ok-oRr]`)
+var legacyFormatCodes = regexp.MustCompile(`§[0-9A-Fa-fK-Ok-oRr]`)
 var conductLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 type codeOfConductTexts struct {
@@ -93,7 +93,7 @@ func readCodeOfConductFile(dir, name string) ([]byte, error) {
 		return nil, fmt.Errorf("code-of-conduct file %q is not UTF-8", name)
 	}
 	text := conductLineEndings.Replace(string(raw))
-	text = conductFormatting.ReplaceAllString(strings.TrimSuffix(text, "\n"), "")
+	text = legacyFormatCodes.ReplaceAllString(strings.TrimSuffix(text, "\n"), "")
 	return protocol.EncodeJavaString([]byte(text)), nil
 }
 

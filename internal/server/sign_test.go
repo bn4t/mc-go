@@ -106,3 +106,73 @@ func TestUseItemOnSignOpensEditor(t *testing.T) {
 		t.Fatalf("editor front = %v, err %v", front, err)
 	}
 }
+
+func TestSignEditorGeometry(t *testing.T) {
+	pos := world.Pos{X: -14, Y: 6, Z: -32}
+	for _, tc := range []struct {
+		name, key, value string
+		x, z             float64
+		front            bool
+	}{
+		{"oak_sign", "rotation", "1", .5, .5, false},
+		{"spruce_sign", "rotation", "0", .5, .5, true},
+		{"spruce_sign", "rotation", "8", -1.5, .5, true},
+		{"bamboo_hanging_sign", "rotation", "4", .5, 2.5, false},
+		{"birch_wall_hanging_sign", "facing", "north", -1.5, .5, false},
+		{"acacia_wall_sign", "facing", "south", 1.5, .0625, true},
+		{"acacia_wall_sign", "facing", "south", 1.5, .0624, false},
+		{"acacia_wall_sign", "facing", "west", .9376, .5, false},
+		{"acacia_wall_sign", "facing", "west", .9374, .5, true},
+		{"oak_wall_hanging_sign", "facing", "south", 1.5, .4999, false},
+	} {
+		b, ok := world.BlockState(tc.name)
+		if !ok {
+			t.Fatal(tc.name)
+		}
+		got, ok := signSideFor(float64(pos.X)+tc.x, float64(pos.Z)+tc.z, pos, with(b, tc.key, tc.value))
+		if !ok || got != tc.front {
+			t.Errorf("%+v: front=%t ok=%t", tc, got, ok)
+		}
+	}
+}
+
+func TestSignEditOwnership(t *testing.T) {
+	s := New("unused")
+	d := s.dims[dimOverworld]
+	pos := world.Pos{X: 2, Y: 0, Z: 0}
+	a := placeSession(t, s, "Editor", 2.5, 0, 2.5)
+	b := placeSession(t, s, "Other", 2.5, 0, 2.5)
+	block, _ := world.BlockState("oak_sign")
+	s.setBlockAndBroadcast("Editor", pos, block)
+	write := func(actor *Session, line string) {
+		var body protocol.Buffer
+		body.Position(2, 0, 0)
+		body.Bool(false)
+		for _, text := range []string{line, "", "", ""} {
+			body.String(text)
+		}
+		s.handleUpdateSign(actor, protocol.Packet{ID: IDPlayUpdateSignSB, Data: body.Bytes()})
+	}
+	s.claimSignEditor(d, pos, a)
+	write(b, "intruder")
+	if s.signEditorHolder(d, pos) != a {
+		t.Fatal("another writer consumed the editor")
+	}
+	s.tickSignEditors()
+	if s.signEditorHolder(d, pos) != a {
+		t.Fatal("nearby editor expired")
+	}
+	a.setPos(2.5, 0, 25.5, 0, 0, true)
+	write(a, "§kA§r§GB§oC")
+	write(a, "replay")
+	if text, _ := s.signAt(d, pos); text.Front[0] != "" || text.Back[0] != "A§GBC" || s.signEditorHolder(d, pos) != nil {
+		t.Fatalf("text=%+v", text)
+	}
+	s.claimSignEditor(d, pos, a)
+	s.tickSignEditors()
+	a.setPos(2.5, 0, 2.5, 0, 0, true)
+	write(a, "expired")
+	if text, _ := s.signAt(d, pos); text.Back[0] != "A§GBC" || s.signEditorHolder(d, pos) != nil {
+		t.Fatalf("expired edit: %+v", text)
+	}
+}

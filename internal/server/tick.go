@@ -626,6 +626,7 @@ func (s *Server) gameTickOwned() {
 	s.ephemeralTickStep()
 	s.fishTickStep()
 	s.sleepTickStep()
+	s.tickSignEditors()
 	s.furnaceTickStep()
 	s.containerTickStep()
 	s.hopperTickStep()
