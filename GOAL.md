@@ -435,6 +435,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and their health after landing on stone, hay and honey.
       `TestMobLandingParticlesParity` checks 45 bodies, including particles
       before damage, floor edges, effect modifiers and immune landings.
+      `TestEquinePassiveRecoveryParity` checks all nine horse relatives
+      and a cow control. `TestLiveDeathTimeContinuity` checks the signed
+      saved timer through a Go restart while the body is alive.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
       `TestFrozenMountedAgeParity` tracks the full seat order through a
@@ -34620,3 +34623,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSmallFireballEntryParity` compares eleven paths, authoritative health and fire, and the complete damage event with both projectile references. `TestSmallFireballTargetFraction` and `TestSmallFireballFirstBody` cover strict faces, edges, margins and target ordering. `TestThrownHitParity` runs the full hit sequence including the pearl and two charge families. `TestEggThrowParity` keeps the 48-egg wall and flat-ground controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other projectile shapes, simultaneous block contacts and arbitrary pose changes are outside the measured entry cases.
+
+## Slice — Recover equine health on living frames and retain signed DeathTime (2026-12-24)
+
+- **Measured** The official server healed injured horses, donkeys, mules, skeleton and zombie horses, both llamas and both camels even with NoAI and Invulnerable. The cow controls did not recover. The equine AI step has one winning value in 900 and restores one point. A live body with nonzero DeathTime kept that signed short and did not heal. A camel at 32 health with DeathTime 56 and Fire 40 lost exactly two health points in 42 steps.
+- **Implemented** Ordinary bodies and player-linked frozen mounts share the same recovery gate. Summoning, live edits and native reads load DeathTime as a signed short independently of health. A positive timer isolates the existing camel fall and nested burn checks from random regeneration.
+- **Pinned** `TestEquinePassiveRecoveryParity` observes 80 bodies across ten species. In the candidate run, all nine eligible groups had healed by step 350 on both servers. It checks the live timers, owner-visible health metadata, the burn and timer removal. `TestEquineRecoveryRange` injects all 900 roll results and checks the cap. `TestEquineRecoveryGuards` and `TestLiveDeathTimeContinuity` check exclusions and a native restart. `TestFrozenMountedAgeParity` and `TestCamelFallSupplierParity` retain exact damage checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks compare eligible bodies, packet contents and state transitions. The two servers do not share a random seed for individual healing events.

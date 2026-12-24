@@ -18,7 +18,7 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 	dir := t.TempDir()
 	body := ""
 	for _, tag := range []string{"Root", "Child", "Free", "NPCRoot", "NPCChild"} {
-		for _, field := range []string{"Age", "Fire", "PortalCooldown", "Health", "HurtTime", "Pos", "UUID"} {
+		for _, field := range []string{"Age", "Fire", "PortalCooldown", "Health", "HurtTime", "DeathTime", "Pos", "UUID"} {
 			body += fmt.Sprintf("data modify storage fm:probe %s%s set from entity @e[tag=FM%s,limit=1] %s\n", tag, field, tag, field)
 		}
 	}
@@ -109,7 +109,7 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 		sel := func(tag string) string { return "@e[tag=FM" + tag + ",limit=1]" }
 		cmd("ride " + sel("NPCChild") + " mount " + sel("NPCRoot"))
 		snap := func(label string) frozenMountSnapshot {
-			out := readFrozenMountSnapshot(t, cmd, label, "Health", "HurtTime")
+			out := readFrozenMountSnapshot(t, cmd, label, "Health", "HurtTime", "DeathTime")
 			t.Logf("%s %s scalars%v positions%v links%v", addr, label, out.nums, out.positions, links)
 			return out
 		}
@@ -167,6 +167,9 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 					// The same frame ends with 9,999 fire and 9 hurt ticks.
 					hp := 32 - (10000/20 - fire/20)
 					hurt := max(0, fire%20-10)
+					if got := sample.nums["ChildDeathTime"]; got != 1 {
+						t.Errorf("%s lost the passive healing control, DeathTime %g", label, got)
+					}
 					if fire <= 0 || sample.nums["ChildHealth"] != float64(hp) || sample.nums["ChildHurtTime"] != float64(hurt) || sample.nums["RootHealth"] != 32 {
 						t.Errorf("%s fire %d, health %g hurt %g, want %d and %d, root %g", label, fire, sample.nums["ChildHealth"], sample.nums["ChildHurtTime"], hp, hurt, sample.nums["RootHealth"])
 					}
@@ -208,13 +211,15 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 		cmd("ride " + sel("Child") + " mount " + sel("Root"))
 		cmd("ride FM_A mount " + sel("Child"))
 		checkLinks([]int32{observed["Child"].eid}, []int32{actorA})
-		// Only the child can take damage in these two windows.
-		cmd("data merge entity " + sel("Child") + " {Invulnerable:0b,Fire:10000s}")
+		// Only the child can take damage in these two windows. A live
+		// camel with a nonzero DeathTime keeps ticking without the
+		// ordinary one-in-900 passive healing roll.
+		cmd("data merge entity " + sel("Child") + " {Invulnerable:0b,Fire:10000s,DeathTime:1s}")
 		window("indirectOne", "Root", "Child")
 		cmd("ride FM_B mount " + sel("Child"))
 		checkLinks([]int32{observed["Child"].eid}, []int32{actorA, actorB})
 		window("indirectTwo", "Root", "Child")
-		cmd("data merge entity " + sel("Child") + " {Invulnerable:1b}")
+		cmd("data merge entity " + sel("Child") + " {Invulnerable:1b,DeathTime:0s}")
 		cmd("ride FM_A dismount")
 		cmd("ride FM_B dismount")
 		checkLinks([]int32{observed["Child"].eid}, nil)

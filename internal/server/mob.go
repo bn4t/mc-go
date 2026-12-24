@@ -1391,6 +1391,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if pv, ok := tag.vals["PortalCooldown"]; ok {
 				e.PortalCooldown = int32(snbtNum(pv))
 			}
+			if fv, ok := tag.vals["DeathTime"]; ok {
+				e.deathTicks = int32(itemSavedShort(snbtToValue(fv), 0))
+			}
 			// HurtTime is LivingEntity.load's hurt flash countdown.
 			if fv, ok := tag.vals["HurtTime"]; ok {
 				e.HurtTime = itemSavedShort(snbtToValue(fv), 0)
@@ -5363,7 +5366,7 @@ func (s *Server) mobTickStep() {
 			}
 		}
 		if !frozenMounted[e.ID] {
-			mobAgeFrame(e, ambName)
+			s.mobAgeAndRecovery(e, ambName)
 			// Tadpole maturation uses its own world-step age even with NoAI.
 			if ambName == "tadpole" && !e.AgeLocked {
 				e.Age++
@@ -11122,6 +11125,19 @@ func (s *Server) mobBurnFrame(e *Entity, name string) {
 	if flags != e.livingFlags {
 		e.livingFlags = flags
 		e.MetaDirty = true
+	}
+}
+
+// The level and the frozen player riding graph share one living frame.
+// A living horse relative can heal even with NoAI or Invulnerable set.
+func (s *Server) mobAgeAndRecovery(e *Entity, name string) {
+	mobAgeFrame(e, name)
+	s.tryEquineRecovery(e, name, rand.Intn)
+}
+
+func (s *Server) tryEquineRecovery(e *Entity, name string, pick func(int) int) {
+	if isEquineName(name) && !e.Dying && e.Health > 0 && e.deathTicks == 0 && pick(900) == 0 {
+		s.entities.Heal(e.ID, 1)
 	}
 }
 

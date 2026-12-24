@@ -1479,6 +1479,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if e.Living {
 		e.FireTicks = int32(itemSavedShort(save["Fire"], 0))
 		e.HurtTime = itemSavedShort(save["HurtTime"], 0)
+		e.deathTicks = int32(itemSavedShort(save["DeathTime"], 0))
 		e.Effects = mobEffectsFromNBT(save["active_effects"], s.clock.count)
 		e.MetaDirty = true
 		e.AttrDirty = true

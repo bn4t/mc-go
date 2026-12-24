@@ -50,7 +50,9 @@ func TestFrozenMountedFireFrame(t *testing.T) {
 		return s.entities.Spawn(&Entity{
 			Type: mustEntityType("camel"), Dim: dimOverworld, Living: true, Y: 162,
 			NoAI: true, NoGravity: true, Silent: true, Age: 1000, FireTicks: fire,
-			Health: 32, AirSupply: 300,
+			// A nonzero DeathTime suppresses random healing without
+			// changing this healthy camel's fire and hurt clocks.
+			Health: 32, AirSupply: 300, deathTicks: 1,
 		})
 	}
 	root, child, sibling, free := animal(41), animal(40), animal(1), animal(40)

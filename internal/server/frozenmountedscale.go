@@ -48,7 +48,7 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 				return
 			}
 			wasBaby := e.Baby
-			mobAgeFrame(e, name)
+			s.mobAgeAndRecovery(e, name)
 			if wasBaby && !e.Baby && packsBabyAt16(name) && len(e.dataSync) == 0 {
 				s.broadcastEntityMetadata(e.ID, []byte{16, 8, 0, 0xff})
 				e.metaSent.baby = false

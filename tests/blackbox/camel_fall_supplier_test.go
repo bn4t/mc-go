@@ -31,7 +31,8 @@ func TestCamelFallSupplierParity(t *testing.T) {
 			for i, name := range []string{"camel", "camel_husk", "camel", "camel_husk"} {
 				tag := fmt.Sprintf("fall%d", i)
 				sel := "@e[tag=" + tag + ",limit=1]"
-				summon := fmt.Sprintf("summon %s %d.5 -47 8.5 {Tags:[%q],PersistenceRequired:1b,Silent:1b}", name, 2+i*3, tag)
+				// Keep passive healing out of the post-impact health sample.
+				summon := fmt.Sprintf("summon %s %d.5 -47 8.5 {Tags:[%q],PersistenceRequired:1b,Silent:1b,DeathTime:1s}", name, 2+i*3, tag)
 				movingBorderReply(t, d.command(summon), "commands.summon.success")
 				if i < 2 {
 					for _, attr := range []struct {
@@ -56,7 +57,7 @@ func TestCamelFallSupplierParity(t *testing.T) {
 						movingBorderReply(t, d.command("attribute "+sel+" minecraft:"+change), "commands.attribute.base_value.set.success")
 					}
 				}
-				if !d.witness("if data entity " + sel + " {Health:32.0f,OnGround:0b}") {
+				if !d.witness("if data entity " + sel + " {Health:32.0f,OnGround:0b,DeathTime:1s}") {
 					t.Fatalf("%s did not start airborne at full health", tag)
 				}
 			}
@@ -64,7 +65,7 @@ func TestCamelFallSupplierParity(t *testing.T) {
 			d.step(start, 34)
 			for i, health := range []int{29, 29, 22, 22} {
 				sel := fmt.Sprintf("@e[tag=fall%d,limit=1]", i)
-				if !d.witness(fmt.Sprintf("if data entity %s {OnGround:1b,Health:%d.0f}", sel, health)) {
+				if !d.witness(fmt.Sprintf("if data entity %s {OnGround:1b,Health:%d.0f,DeathTime:1s}", sel, health)) {
 					t.Errorf("fall%d did not land with %d health", i, health)
 				}
 			}

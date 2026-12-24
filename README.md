@@ -105,7 +105,10 @@ position changes through a scale adjustment and world steps. Fire and hurt
 timers on the mounted animals follow player ticks through a world freeze.
 Living entities load both counters as signed shorts. The cold restart test follows a cow’s
 countdowns through a vanilla → Go → vanilla world transfer. Using a cow
-keeps passive equine healing out of the damage check. Pigs and blazes
+keeps passive equine healing out of the damage check. Each living
+horse, donkey, mule, llama or camel variant has a 1 in 900 chance per
+living tick of recovering one health point, including with AI disabled.
+A nonzero saved `DeathTime` prevents this heal even on a living animal. Pigs and blazes
 also have packet checks for silent pairing and dry burns. A pig that starts
 a tick with one fire tick left never lights up. A longer burn can update
 its fire flag and health together.

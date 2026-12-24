@@ -14,9 +14,6 @@ func restoreNativeLivingDeathSave(e *Entity, save map[string]any) {
 	if e == nil || !e.Living || e.dragon != nil {
 		return
 	}
-	e.deathTicks = 0
-	if age, ok := nbtInt32(save["DeathTime"]); ok {
-		e.deathTicks = int32(int16(age))
-	}
+	e.deathTicks = int32(itemSavedShort(save["DeathTime"], 0))
 	e.Dying = e.Health <= 0
 }
