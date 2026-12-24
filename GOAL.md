@@ -428,6 +428,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Initial join avoids duplicate pairing; measured NoGravity base metadata
       covers pairing, changes, resets and late observers. Creeper ignition now
       has selected-hand cost, sound and independent metadata-flag controls.
+      `TestMobFallAttributesParity` checks suspended zombies before release
+      and their health after landing on stone, hay and honey.
       `TestTadpoleFeedingParity` and `TestTadpoleGrowthParity` check feeding
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
@@ -34402,3 +34404,11 @@ With the transparent recorder and fresh worlds using the distance-22 settings ab
 - **Pinned** `TestEntityAttributeSupplierMembership` checks all 26 shared members, total counts and specific overrides. `TestArmorStandAttributeWireParity` checks the exact loose and bundled attribute payloads around a distant round trip. `TestCamelFallSupplierParity` checks six queried bases for both types, airborne starting health, 34 measured game ticks, landing and health with and without explicit overrides.
 
 Sources were public DefaultAttributes and AttributeSupplier getters, command replies and protocol 776 Play packets. Go 1.27.3 and Temurin 25.0.5+8, server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Two runs of `bash tools/genattrs/extract.sh` gave TSV SHA-256 `fdaca45890843ef58c356ad54a3688e460d475d10fa1a16b3b51e98c596c4515`. Regenerate with `go run ./tools/genattrs`. Complete base membership does not establish every attribute's runtime behavior.
+
+## Slice — gravity suppression before a mob fall (2026-12-24)
+
+- **Measured** The supplier verification exposed intermittent one-point differences in zombie health. Freezing setup and advancing five ticks with `NoGravity:1b` kept every zombie at −48 with zero vertical motion on vanilla. Go dropped the same zombies by 0.7684761728 blocks. That descent preceded the start of fall-distance tracking and reduced damage in six of seven cases.
+- **Implemented** Suppress the air travel gravity impulse for a mob with gravity disabled. Keep the motion it entered the step with. Check the ground surface, starting state and elapsed game time before judging damage.
+- **Pinned** `TestMobNoGravityHoldAndRelease` varies the length of the hold. `TestMobFallAttributesParity` checks all seven positions after five live ticks, restores gravity and verifies landing and health after 34 steps. The expected health values stay 13, 15, 17, 18, 18, 19 and 16 for the original safe-distance, multiplier, jump and block cases.
+
+Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Ordinary free-fall velocity, timing and saved distance require separate coverage.

@@ -410,6 +410,8 @@ The [attribute supplier table](tools/genattrs/README.md) includes inherited
 bases for all 93 living types in 26.2. Armor stands report a default
 movement speed of 0.7 to viewers. Camels and camel husks use a safe fall
 distance of six blocks and a fall damage multiplier of 0.5.
+A zombie suspended with `NoGravity` keeps its height until release.
+The fall checks cover stone, hay and honey with custom damage thresholds.
 Native player saves retain raw attribute bases, permanent modifiers and active
 effect lifetimes. Effect modifiers expire with the associated effect; command
 modifiers with the same ID remain when no effect owns them. Reload reapplies

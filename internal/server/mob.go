@@ -6358,7 +6358,11 @@ func (s *Server) mobTravelStepPair(e *Entity, w *world.World, speed, zIn, xIn fl
 			return
 		}
 	}
-	if g, ok := entityAttrBases[name]["gravity"]; ok {
+	// NoGravity still allows existing motion and drag. The air path must
+	// omit the same gravity impulse as the fluid paths, even while AI runs.
+	if e.NoGravity {
+		gravity = 0
+	} else if g, ok := entityAttrBases[name]["gravity"]; ok {
 		gravity = g
 	}
 	// travelInAir's friction split: grounded picks up the supporting
