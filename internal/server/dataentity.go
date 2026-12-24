@@ -961,8 +961,8 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 		// Panda's gene pair writes as strings.
 		if typeName == "panda" {
-			m["MainGene"] = e.GeneMain
-			m["HiddenGene"] = e.GeneHidden
+			m["MainGene"] = orStr(e.GeneMain, "normal")
+			m["HiddenGene"] = orStr(e.GeneHidden, "normal")
 		}
 		// Holder-codec variants write the namespaced registry name;
 		// the defined default applies when the summon left the key
@@ -1810,14 +1810,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		if v, ok := nbtInt32(save["Temper"]); ok {
 			e.Temper = v
 		}
-		// Horse.readAdditionalSaveData's Variant int — the packed
-		// type|markings value riding DATA_TYPE_VARIANT (idx19).
-		if name == "horse" {
-			if v, ok := nbtInt32(save["Variant"]); ok && v != e.Variant {
-				e.Variant = v
-				e.MetaDirty = true
-			}
-		}
 		// Owner is an EntityReference — a stored [I;4] uuid with no
 		// wire slot of its own.
 		if u, ok := foxTrustedUUID(save["Owner"]); ok {
@@ -1825,21 +1817,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	if llamaDecorTypes[name] {
-		if v, ok := nbtInt32(save["Strength"]); ok {
-			if st := int32(max(1, min(5, int(v)))); st != e.Strength {
-				e.Strength = st
-				e.MetaDirty = true
-			}
-		}
-		if v, ok := nbtInt32(save["Variant"]); ok {
-			if vv := v & 3; vv != e.LlamaVariant {
-				e.LlamaVariant = vv
-				e.MetaDirty = true
-			}
-		}
+		loadLlamaTraits(e, func(key string) any { return save[key] })
 	}
-	// Llama strength sets the size of the new chest. Rebuild after it
-	// has been loaded, even when a command removed the old Items list.
 	if chestedMountTypes[name] {
 		chest := nbtTruth(save["ChestedHorse"])
 		if chest != e.HasChest {
@@ -1854,55 +1833,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			e.DespawnDelay = v
 		}
 	}
-	if name == "horse" {
-		if v, ok := nbtInt32(save["Variant"]); ok {
-			if v != e.Variant {
-				e.Variant = v
-				e.MetaDirty = true
-			}
-		}
-	}
-	// Axolotl's Variant: LEGACY_CODEC's continuous-ZERO decode drops
-	// out-of-range ids to LUCY (0); Parrot's CLAMPs to [0,4]; the
-	// tropical fish's Variant repacks through the (pattern|base|
-	// patternColor) codec — invalid patterns fall to KOB.
-	if name == "axolotl" {
-		if v, ok := nbtInt32(save["Variant"]); ok {
-			if v < 0 || v > 4 {
-				v = 0
-			}
-			if v != e.Variant {
-				e.Variant = v
-				e.MetaDirty = true
-			}
-		}
-		if v, ok := save["FromBucket"]; ok {
-			if b := nbtTruth(v); b != e.FromBucket {
-				e.FromBucket = b
-				e.MetaDirty = true
-			}
-		}
-	}
-	if abstractFishTypes[name] && name != "axolotl" {
-		if v, ok := save["FromBucket"]; ok {
-			if b := nbtTruth(v); b != e.FromBucket {
-				e.FromBucket = b
-				e.MetaDirty = true
-			}
-		}
-	}
-	if name == "pufferfish" {
-		// readAdditionalSaveData: getIntOr clamped to ≤2.
-		if v, ok := nbtInt32(save["PuffState"]); ok {
-			if v > 2 {
-				v = 2
-			}
-			if v != e.PuffState {
-				e.PuffState = v
-				e.MetaDirty = true
-			}
-		}
-	}
+	loadAnimalTraits(e, name, func(key string) any { return save[key] })
 	if name == "cat" {
 		applyCatVariantSave(e, save)
 	}
@@ -1915,50 +1846,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// Sitting resets them independently of an owner change.
 		e.Sitting, e.SittingPose = sitting, sitting
 	}
-	if name == "parrot" {
-		if v, ok := nbtInt32(save["Variant"]); ok {
-			v = max(0, min(4, v))
-			if v != e.Variant {
-				e.Variant = v
-				e.MetaDirty = true
-			}
-		}
-	}
-	if name == "tropical_fish" {
-		if v, ok := nbtInt32(save["Variant"]); ok {
-			if vv := repackTropicalVariant(v); vv != e.Variant {
-				e.Variant = vv
-				e.MetaDirty = true
-			}
-		}
-	}
-	// Rabbit's RabbitType (LEGACY_CODEC int; 99 renames the entity
-	// the way setRabbitType auto-names the evil morph) +
-	// MoreCarrotTicks.
-	if name == "rabbit" {
-		if v, ok := nbtInt32(save["RabbitType"]); ok {
-			// ByIdMap.sparse on {0..5, 99} — unknown ids fall to
-			// DEFAULT (BROWN).
-			switch v {
-			case 0, 1, 2, 3, 4, 5, 99:
-			default:
-				v = 0
-			}
-			if v != e.Variant {
-				e.Variant = v
-				e.MetaDirty = true
-			}
-			if v == 99 {
-				e.CustomName = `{"translate":"entity.minecraft.killer_bunny"}`
-				e.CustomNameComp = true
-			}
-		}
-		if v, ok := nbtInt32(save["MoreCarrotTicks"]); ok {
-			e.MoreCarrotTicks = v
-		}
-	}
-	// Fox's Type serializes the enum NAME ("red"/"snow") and the
-	// three pose bools flip its DATA_FLAGS_ID byte.
 	if name == "fox" {
 		if v, ok := save["Type"]; ok {
 			if s, ok2 := v.(string); ok2 {

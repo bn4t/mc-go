@@ -916,18 +916,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
 	if e, ok := s.summonMobRaw(d, name, x, y, z, noAI, tag == nil); ok {
-		// The variant rolls live in Mob.finalizeSpawn, which the
-		// summon command only calls for the no-NBT overload
-		// (initialize=true): a bare summon rolls the biome-eligible
-		// variant (highest spawn_conditions priority, uniform within
-		// the tier) and a uniform sound_variant; a tagged summon
-		// keeps its define defaults unless the NBT keys below set
-		// them explicitly.
 		if tag == nil {
-			if v := rollSpawnVariant(name, strings.TrimPrefix(d.w.Biome(), "minecraft:")); v != "" {
-				e.VariantName = v
-			}
-			e.SoundVariant = rollSoundVariant(name)
+			rollCommandVariant(e, name, strings.TrimPrefix(d.w.Biome(), "minecraft:"))
 		}
 		if tag != nil {
 			loadedAttributes := applyRawLivingSummonAttributes(e, tag)
@@ -1011,11 +1001,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					}
 				}
 			}
-			// The llama family's Strength (setStrength clamps [1,5])
-			// and Variant enum id; finalizeSpawn runs on /summon too,
-			// so absent keys randomize: strength is 1+nextInt(3) 96%
-			// of the time and 1+nextInt(5) on the 0.04 tail, variant
-			// a uniform pick of the four.
 			if name == "trader_llama" || name == "wandering_trader" {
 				// TraderLlama/WanderingTrader.readAdditionalSaveData —
 				// a tagged summon overrides the type's countdown init.
@@ -1026,29 +1011,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 			if llamaDecorTypes[name] {
-				hasStr, hasVar := false, false
-				if v, ok := tag.vals["Strength"]; ok {
-					if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
-						e.Strength = int32(max(1, min(5, n)))
-						hasStr = true
-					}
-				}
-				if v, ok := tag.vals["Variant"]; ok {
-					if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
-						e.LlamaVariant = int32(n & 3)
-						hasVar = true
-					}
-				}
-				if !hasStr {
-					maxS := int32(3)
-					if rand.Float64() < 0.04 {
-						maxS = 5
-					}
-					e.Strength = 1 + rand.Int31n(maxS)
-				}
-				if !hasVar {
-					e.LlamaVariant = rand.Int31n(4)
-				}
+				// Strength determines how much of Items will fit below.
+				loadLlamaTraits(e, summonFields(tag))
 			}
 			if chestedMountTypes[name] {
 				var items any
@@ -1569,70 +1533,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.Pumpkin = snbtNum(v) > 0
 				}
 			}
-			// Axolotl/Parrot/Rabbit/TropicalFish readAdditionalSaveData:
-			// each decodes its variant via the enum's LEGACY_CODEC —
-			// axolotl's continuous-ZERO drops out-of-range ids to LUCY,
-			// parrot's CLAMPs to [0,4], the fish's repacks through the
-			// (pattern|base|patternColor) codec.
-			if name == "axolotl" || name == "parrot" || name == "tropical_fish" {
-				if v, ok := tag.vals["Variant"]; ok {
-					e.Variant = int32(snbtNum(v))
-					if name == "axolotl" && (e.Variant < 0 || e.Variant > 4) {
-						e.Variant = 0
-					}
-					if name == "parrot" {
-						e.Variant = max(0, min(4, e.Variant))
-					}
-					if name == "tropical_fish" {
-						e.Variant = repackTropicalVariant(e.Variant)
-					}
-				}
-			}
-			// Horse.readAdditionalSaveData's Variant int — the packed
-			// TypeAndMarking value (type | markings<<8) that rides
-			// DATA_TYPE_VARIANT (idx21) on the wire.
-			if name == "horse" {
-				if v, ok := tag.vals["Variant"]; ok {
-					e.Variant = int32(snbtNum(v))
-				}
-			}
-			if name == "axolotl" || abstractFishTypes[name] {
-				if v, ok := tag.vals["FromBucket"]; ok {
-					e.FromBucket = snbtNum(v) > 0
-				}
-			}
-			if name == "pufferfish" {
-				if v, ok := tag.vals["PuffState"]; ok {
-					// readAdditionalSaveData clamps the read at 2 —
-					// negatives pass through.
-					if n := snbtNum(v); n < 2 {
-						e.PuffState = int32(n)
-					} else {
-						e.PuffState = 2
-					}
-				}
-			}
-			if name == "rabbit" {
-				if v, ok := tag.vals["RabbitType"]; ok {
-					e.Variant = int32(snbtNum(v))
-					// ByIdMap.sparse on {0..5, 99} — unknown ids
-					// fall to DEFAULT (BROWN).
-					switch e.Variant {
-					case 0, 1, 2, 3, 4, 5, 99:
-					default:
-						e.Variant = 0
-					}
-					if e.Variant == 99 {
-						// setRabbitType auto-names the evil morph
-						// with a translate component.
-						e.CustomName = `{"translate":"entity.minecraft.killer_bunny"}`
-						e.CustomNameComp = true
-					}
-				}
-				if v, ok := tag.vals["MoreCarrotTicks"]; ok {
-					e.MoreCarrotTicks = int32(snbtNum(v))
-				}
-			}
+			loadAnimalTraits(e, name, summonFields(tag))
 			// Fox's Type serializes the enum NAME via Variant.CODEC —
 			// "red"/"snow", not the id — plus its three pose bools.
 			if name == "fox" {
@@ -1706,20 +1607,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 			// Ghast ExplosionPower / Phantom size (ghast.go).
 			s.flyerSummonNBT(e, name, tag)
-			// Panda's genes write as strings via Gene.CODEC.
-			if name == "panda" {
-				if v, ok := tag.vals["MainGene"]; ok {
-					e.GeneMain = v.str
-				}
-				if v, ok := tag.vals["HiddenGene"]; ok {
-					e.GeneHidden = v.str
-				}
-			}
 			// Holder-codec variants: cat/frog/wolf/pig/cow/chicken
 			// read a namespaced `variant` key (plus `sound_variant`
-			// where the type registers one — frog has none);
-			// salmon's `type` is a StringRepresentable name sharing
-			// the same field.
+			// where the type registers one — frog has none).
 			switch name {
 			case "cat", "frog", "wolf", "pig", "cow", "chicken":
 				if v, ok := tag.vals["variant"]; ok && v.str != "" {
@@ -1732,15 +1622,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.SoundVariant = strings.TrimPrefix(v.str, "minecraft:")
 				}
 			}
-			if name == "salmon" {
-				if v, ok := tag.vals["type"]; ok && v.str != "" {
-					e.VariantName = v.str
-				}
-			}
-			// Cat and Wolf read CollarColor as a dye legacy-id byte
-			// (DyeColor.LEGACY_ID_CODEC); absent means RED(14) —
-			// the defined default — so the set bit only flips on
-			// an explicit key.
 			if name == "cat" || name == "wolf" {
 				if v, ok := tag.vals["CollarColor"]; ok {
 					e.CollarColor = int32(snbtNum(v))
@@ -1796,52 +1677,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 						e.BeeFlowerPos[i] = int32(snbtNum(v.items[i]))
 					}
 					e.BeeFlowerPosSet = true
-				}
-			}
-			// Variant defaults when the summon NBT left the key out —
-			// each type's own spawn roll: axolotl uniform common +
-			// 1/1200 rare, parrot uniform, rabbit's biome roll
-			// (plains → brown/salt/black), tropical fish a
-			// COMMON_VARIANTS pick (packed), fox red (snow in
-			// snowy biomes), panda NORMAL/NORMAL.
-			switch name {
-			case "axolotl":
-				if _, ok := tag.vals["Variant"]; !ok {
-					e.Variant = rand.Int31n(4)
-					if rand.Float64() < 1.0/1200 {
-						e.Variant = 4 // blue — the rare morph
-					}
-				}
-			case "parrot":
-				if _, ok := tag.vals["Variant"]; !ok {
-					e.Variant = rand.Int31n(5)
-				}
-			case "rabbit":
-				if _, ok := tag.vals["RabbitType"]; !ok {
-					// getRandomRabbitVariant's default branch:
-					// i<3 → BROWN/SALT/BLACK.
-					switch rand.Int31n(3) {
-					case 0:
-						e.Variant = 0 // BROWN
-					case 1:
-						e.Variant = 5 // SALT
-					default:
-						e.Variant = 2 // BLACK
-					}
-				}
-			case "tropical_fish":
-				if _, ok := tag.vals["Variant"]; !ok {
-					// COMMON_VARIANTS is a fixed table of packed
-					// (pattern|base|patternColor) ids — any valid
-					// packed value keeps the wire/NBT shape.
-					e.Variant = 917505 // kob/orange/white packed
-				}
-			case "panda":
-				if e.GeneMain == "" {
-					e.GeneMain = "normal"
-				}
-				if e.GeneHidden == "" {
-					e.GeneHidden = "normal"
 				}
 			}
 			// Chicken.readAdditionalSaveData: IsChickenJockey gates the
@@ -2954,6 +2789,8 @@ type livingMeta struct {
 	ageLock    bool
 	bucket     bool
 	puff       int32
+	salmonSize int32
+	genes      [2]byte
 	foxFlags   byte
 	foxTrusted [][16]byte
 	poseTick   int64
@@ -3017,6 +2854,8 @@ func snapLivingMeta(e *Entity) livingMeta {
 		ageLock:    e.AgeLocked,
 		bucket:     e.FromBucket,
 		puff:       e.PuffState,
+		salmonSize: salmonVariantID(e.VariantName),
+		genes:      [2]byte{pandaGeneOrdinal(e.GeneMain), pandaGeneOrdinal(e.GeneHidden)},
 		foxFlags:   foxFlagsByte(e),
 		foxTrusted: append([][16]byte{}, e.FoxTrusted...),
 		poseTick:   e.LastPoseTick,
@@ -3120,6 +2959,7 @@ func (e *Entity) ensureMetaInit() {
 	}
 	e.metaInited = true
 	e.metaSent = livingMeta{air: 300, health: 1.0, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
+	e.metaSent.salmonSize = 1
 	e.metaSent.villProf = e.VillagerProfDefault
 	if n, _ := EntityTypeName(e.Type); n == "villager" {
 		e.metaSent.villProf = 0
@@ -3673,6 +3513,20 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Byte(18)
 				b.Byte(1)
 				b.VarInt(e.Variant)
+			}
+		case name == "panda":
+			for i, g := range [...]string{e.GeneMain, e.GeneHidden} {
+				if id := pandaGeneOrdinal(g); id != last.genes[i] {
+					b.Byte(byte(21 + i))
+					b.Byte(0)
+					b.Byte(id)
+				}
+			}
+		case name == "salmon":
+			if id := salmonVariantID(e.VariantName); id != last.salmonSize {
+				b.Byte(17)
+				b.Byte(1)
+				b.VarInt(id)
 			}
 		case name == "tropical_fish":
 			// DATA_ID_TYPE_VARIANT (17, int) — the packed

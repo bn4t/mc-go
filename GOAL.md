@@ -449,6 +449,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquinePassiveRecoveryParity` checks all nine horse relatives
       and a cow control. `TestLiveDeathTimeContinuity` checks the signed
       saved timer through a Go restart while the body is alive.
+      `TestSummonVariantDefaultsParity` checks bare and tagged commands
+      for nine species. `TestAnimalVariantEditParity` pairs 56 live edits
+      with the resulting saved value and metadata change.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
       `TestNautilusInteractWireParity` covers 18 attempts to board or
       inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
@@ -34888,3 +34891,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNautilusControl` checks the angle sequence and a non-controlling player. `TestNautilusInteractWireParity` checks 18 combinations of taming, ownership, sitting, age and saddle state, including 24 menu openings, 12 attachments and 12 exits. `TestDirectionalDismountWireParity` compares the ordered passenger and position packets for 24 cases covering four headings, walls, slabs and enclosed animals.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measurements used dry, stationary animals with AI disabled. Underwater movement, jumping, AI and other mount families need their own checks.
+
+## Slice — spawn rolls, saved animal traits and live variant changes (2026-12-24)
+
+- **Measured** On the official server an empty summon compound selected the saved defaults. A tagged llama or trader llama started at strength 1 and variant 0. Bare summons selected different skins, strengths, genes and sizes. The 26.2 animal spawn methods and biome tags supplied the distributions. The 16 panda draws give normal and weak five each, brown two and the others one each. Salmon small, medium and large have weights 30, 50 and 15. Common axolotl spawns exclude blue.
+- **Implemented** The command now separates random initialization from field loading. Tagged summons and live changes share the trait readers. Llama strength loads before cargo. Llama and parrot skin IDs clamp, invalid axolotl and rabbit IDs fall back to zero, and removing a variant restores the species default. Panda genes and salmon size produce metadata updates when changed or reset.
+- **Pinned** `TestSummonVariantDefaultsParity` checks 90 summons and two one-column menus per endpoint. `TestAnimalVariantEditParity` exercises 14 fields through set, removal, replacement and alternate input. `TestAnimalVariantWeights` enumerates the discrete panda, salmon and rabbit choices. `TestAnimalVariantResetMetadata` compares combined fields, repeated loads and returns to defaults.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire checks cover the default flat world. Biome choices use the server’s available biome lookup. Natural groups, breeding inheritance and equivalence of random sequences are outside these checks.

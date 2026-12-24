@@ -12,9 +12,8 @@ import "math/rand"
 // sound-variant registry (Cat/Cow/Pig/Chicken/Wolf only; frog has no
 // sound registry, salmon none at all).
 //
-// The roll runs inside EntityType.spawn for every Mob — /summon
-// included — before the custom-NBT load, so an explicit variant /
-// sound_variant / type key always overrides the rolled value.
+// Bare /summon commands roll these values. Supplying a compound uses
+// the load path, including the default values for fields left out.
 
 // spawnVariantEntry is one registry entry's spawn condition row.
 type spawnVariantEntry struct {
@@ -174,4 +173,89 @@ func rollSoundVariant(typ string) string {
 		return ""
 	}
 	return names[rand.Intn(len(names))]
+}
+
+// Each command creates the first member of a new spawn group. Tagged
+// summons (including an empty compound) load fields instead of rolling.
+func rollCommandVariant(e *Entity, name, biome string) {
+	if v := rollSpawnVariant(name, biome); v != "" {
+		e.VariantName = v
+	}
+	e.SoundVariant = rollSoundVariant(name)
+	switch name {
+	case "horse":
+		e.Variant = rand.Int31n(7) | rand.Int31n(5)<<8
+	case "llama", "trader_llama":
+		maxStrength := int32(3)
+		if rand.Float32() < 0.04 {
+			maxStrength = 5
+		}
+		e.Strength = 1 + rand.Int31n(maxStrength)
+		e.LlamaVariant = rand.Int31n(4)
+	case "axolotl":
+		// The blue morph is absent from the common spawn group.
+		e.Variant = rand.Int31n(4)
+	case "parrot":
+		e.Variant = rand.Int31n(5)
+	case "panda":
+		e.GeneMain = pandaSpawnGene(rand.Intn(16))
+		e.GeneHidden = pandaSpawnGene(rand.Intn(16))
+	case "rabbit":
+		e.Variant = rabbitSpawnType(biome, rand.Intn(100))
+	case "salmon":
+		e.VariantName = salmonSpawnSize(rand.Intn(95))
+	case "tropical_fish":
+		e.Variant = randomTropicalBucketVariant()
+	}
+}
+
+func salmonSpawnSize(roll int) string {
+	switch {
+	case roll < 30:
+		return "small"
+	case roll < 80:
+		return "medium"
+	default:
+		return "large"
+	}
+}
+
+func pandaSpawnGene(roll int) string {
+	switch roll {
+	case 0:
+		return "lazy"
+	case 1:
+		return "worried"
+	case 2:
+		return "playful"
+	case 4:
+		return "aggressive"
+	case 3, 5, 6, 7, 8:
+		return "weak"
+	case 9, 10:
+		return "brown"
+	default:
+		return "normal"
+	}
+}
+
+// 26.2 spawns_white_rabbits and spawns_gold_rabbits biome tags.
+func rabbitSpawnType(biome string, roll int) int32 {
+	switch biome {
+	case "desert":
+		return 4
+	case "snowy_plains", "ice_spikes", "frozen_ocean", "snowy_taiga", "frozen_river", "snowy_beach", "frozen_peaks", "jagged_peaks", "snowy_slopes", "grove":
+		if roll < 80 {
+			return 1
+		}
+		return 3
+	}
+	switch {
+	case roll < 50:
+		return 0
+	case roll < 90:
+		return 5
+	default:
+		return 2
+	}
 }
