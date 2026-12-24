@@ -16,8 +16,9 @@ import (
 // Use delay follows admitted player ticks; remembered contacts follow level
 // game time. Keep both clocks observable instead of assuming one advances the other.
 func TestSpearUseAndContactClocksParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "allow-flight": "true"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) {
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "allow-flight": "true", "view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 3
 		s.OpsRequired = true
 		s.SetOpLevel("P", 4)
 	})
@@ -164,6 +165,9 @@ func TestSpearUseAndContactClocksParity(t *testing.T) {
 			marker := fmt.Sprintf("SPEARCLOCK_LINK_%d", serial)
 			return structureSaidBB(command("execute if data entity "+vehicle+" Passengers run say "+marker), marker)
 		}
+		// Keep the same use window in player frames, with room for
+		// both observers to receive each command and movement receipt.
+		command("tick rate 8")
 		command("tick freeze")
 		setupPlayerTickBarrierBB(t, w)
 		barrier()
@@ -255,7 +259,12 @@ func TestSpearUseAndContactClocksParity(t *testing.T) {
 				refresh()
 				step(10)
 				waitPlayerTicksBB(t, w, collect, "SpearContactAfterStep", 1)
-				witness("if score @s BBPlayerTick <= @s SpearUseLimit")
+				// Once the upper bound has passed it cannot become true
+				// again. Test it once at the observed contact.
+				const limitMarker = "SPEAR_WITHIN_LIMIT"
+				if !structureSaidBB(command("execute if score @s BBPlayerTick <= @s SpearUseLimit run say "+limitMarker), limitMarker) {
+					t.Fatal("contact check exceeded 100 player frames", leg.name)
+				}
 				if mounted(mount) || health(victim) != 78 {
 					t.Fatal("simulation contact cooldown did not expire", leg.name, health(victim))
 				}

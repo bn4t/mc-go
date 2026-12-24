@@ -419,6 +419,8 @@ Ordinary mob damage and melee pushes use effective resistance and generated
 species defaults. Mace waves use effective mob resistance, measured heavy-fall
 strength and fixed additive lift. Spear pushes use effective mob resistance.
 Held spear use tracks either hand and stops on release, swap or replacement.
+The two-player spear replay checks that frozen player frames advance use,
+while the contact cooldown advances with world ticks.
 Main-hand spear jabs check charge, reach, walls and player eligibility.
 When a spear is selected, the ordinary targeted Attack packet does no damage.
 After respawn, targeted attacks have no effect until the player reports
@@ -1148,6 +1150,8 @@ IPv4 bans at that boundary before capacity. A matching ban sends the Play
 Disconnect with its custom or default reason. A configured operator UUID
 passes the whitelist check. Other profiles removed from the whitelist
 receive the not-whitelisted Play Disconnect.
+The operator command replay checks the banned player's Play disconnect
+and connection closure together with the other player's departure notice.
 
 Profile bans use the custom text or translated default at Login, including
 after restart. The ban file omits the reason for a default ban. A player

@@ -1,23 +1,29 @@
 package blackbox
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 func TestOpsAdminParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"command-spam-threshold-seconds": "0", "view-distance": "3"}, map[string]string{
 		"ops.json": opsJSONFor("P", "Q"),
 	}, func(s *server.Server) {
 		// Vanilla's ops.json grants P and Q level 4; seed mc-go's
 		// table the same way so /op and /deop see the state.
+		s.ViewDistance = 3
 		s.SetOpLevel("P", 4)
 		s.SetOpLevel("Q", 4)
 	})
@@ -99,7 +105,8 @@ func TestOpsAdminParity(t *testing.T) {
 		_ = c.SetDeadline(time.Time{})
 		sendClientInformation(t, pw)
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
+		var writeP, writeQ sync.Mutex
+		sink := newChatSinkWriteGuard(pr, pw, true, &writeP)
 		sink.setCaptureLimit(1 << 20)
 
 		c2, pr2, pw2 := joinPlayQuiet(t, addr, "Q")
@@ -107,59 +114,105 @@ func TestOpsAdminParity(t *testing.T) {
 		_ = c2.SetDeadline(time.Time{})
 		sendClientInformation(t, pw2)
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink2 := newChatSink(pr2, pw2)
+		sink2 := newChatSinkWriteGuard(pr2, pw2, true, &writeQ)
 		sink2.setCaptureLimit(1 << 20)
 
-		time.Sleep(4 * time.Second)
+		// Require both players to see Q's marker. The first ban of Q
+		// closes that stream, so later commands can only fence on P.
+		const timeout = 20 * time.Second
+		send := func(p *sync.Mutex, w *protocol.Writer, cmd string) {
+			p.Lock()
+			defer p.Unlock()
+			sendCommand(t, w, cmd)
+		}
+		send(&writeQ, pw2, "say ADMIN_READY")
+		waitForExactSayBB(t, sink, "ADMIN_READY", timeout)
+		waitForExactSayBB(t, sink2, "ADMIN_READY", timeout)
+
+		qOnline := true
 		var out [][]string
 		for i, cmd := range cmds {
-			sink.take()
-			sink2.take()
-			t.Logf("send %d %q", i, cmd)
-			func() { defer func() { recover() }(); sendCommand(t, pw, cmd) }()
-			marker := fmt.Sprintf("ZMK%d", i)
-			func() { defer func() { recover() }(); sendCommand(t, pw, "say "+marker) }()
-			var evs []string
-			deadline := time.Now().Add(3 * time.Second)
-			gotP, gotQ := false, false
-			quietUntil := time.Now()
-			for {
-				collect := func(who string, sn *chatSink, seen *bool) {
-					for _, line := range sn.take() {
-						if strings.Contains(line, marker) {
-							*seen = true
-							continue
+			marker := fmt.Sprintf("ADMIN_DONE_%d", i)
+			send(&writeP, pw, cmd)
+			send(&writeP, pw, "say "+marker)
+			linesP := waitForExactSayBB(t, sink, marker, timeout)
+			var linesQ []string
+			banning := qOnline && cmd == "ban Q"
+			if banning {
+				// Accept closure only after the full typed disconnect has
+				// arrived. The remaining observer must also see Q leave.
+				deadline := time.Now().Add(timeout)
+				for {
+					sink2.mu.Lock()
+					err := sink2.err
+					sink2.mu.Unlock()
+					if err != nil {
+						if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+							t.Fatalf("Q ban ended with %v", err)
 						}
-						if strings.Contains(line, "chat.type.advancement") {
-							continue
-						}
-						if strings.HasPrefix(line, "0x21:") {
-							i2 := strings.Index(line, ":")
-							if root, err := nbt.ReadUnnamed(strings.NewReader(line[i2+1:])); err == nil {
-								evs = append(evs, who+":dis "+norm(numRe.ReplaceAllString(maskUUID(renderNBT(root, true)), "N")))
-							}
-							continue
-						}
-						if tree, ok := componentTree(line, true); ok {
-							evs = append(evs, who+":chat "+norm(numRe.ReplaceAllString(maskUUID(tree), "N")))
-						} else if strings.HasPrefix(line, "0x79:") {
-							i2 := strings.Index(line, ":")
-							if root, err := nbt.ReadUnnamed(strings.NewReader(line[i2+1:])); err == nil {
-								evs = append(evs, who+":chat "+norm(numRe.ReplaceAllString(maskUUID(renderNBT(root, true)), "N")))
-							}
-						}
+						break
 					}
+					if time.Now().After(deadline) {
+						t.Fatal("Q stayed connected after ban", sink2.health())
+					}
+					time.Sleep(10 * time.Millisecond)
 				}
-				before := len(evs)
-				collect("P", sink, &gotP)
-				collect("Q", sink2, &gotQ)
-				if len(evs) != before {
-					quietUntil = time.Now().Add(150 * time.Millisecond)
+				linesQ = sink2.take()
+				qOnline = false
+				send(&writeP, pw, "say ADMIN_AFTER_BAN")
+				linesP = append(linesP, waitForExactSayBB(t, sink, "ADMIN_AFTER_BAN", timeout)...)
+			} else if qOnline {
+				linesQ = waitForExactSayBB(t, sink2, marker, timeout)
+			}
+			var evs []string
+			var disconnects int
+			left := false
+			collect := func(who string, lines []string) {
+				for _, line := range lines {
+					prefix, body, ok := strings.Cut(line, ":")
+					if !ok {
+						continue
+					}
+					var kind string
+					switch prefix {
+					case "0x20":
+						kind = "disconnect"
+					case "0x21":
+						if structureSaidBB([]string{line}, marker) || structureSaidBB([]string{line}, "ADMIN_AFTER_BAN") {
+							continue
+						}
+						kind = "disguised"
+					case "0x79":
+						kind = "chat"
+					default:
+						continue
+					}
+					buf := strings.NewReader(body)
+					root, err := nbt.ReadUnnamed(buf)
+					if err != nil {
+						t.Fatalf("%s %q %s: %v", who, cmd, kind, err)
+					}
+					component, _ := root.(map[string]any)
+					key, _ := component["translate"].(string)
+					if kind == "disconnect" {
+						if !banning || who != "Q" || key != "multiplayer.disconnect.banned" || buf.Len() != 0 {
+							t.Fatalf("unexpected %s disconnect after %q: %#v", who, cmd, root)
+						}
+						disconnects++
+					}
+					if kind == "chat" && strings.HasPrefix(key, "chat.type.advancement") {
+						continue
+					}
+					if who == "P" && key == "multiplayer.player.left" {
+						left = true
+					}
+					evs = append(evs, who+":"+kind+" "+norm(numRe.ReplaceAllString(maskUUID(renderNBT(root, true)), "N")))
 				}
-				if time.Now().After(deadline) || (gotP && gotQ && time.Now().After(quietUntil)) {
-					break
-				}
-				time.Sleep(30 * time.Millisecond)
+			}
+			collect("P", linesP)
+			collect("Q", linesQ)
+			if banning && (disconnects != 1 || !left) {
+				t.Fatalf("ban Q disconnects=%d leave=%v %v", disconnects, left, evs)
 			}
 			out = append(out, evs)
 		}
