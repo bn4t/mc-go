@@ -260,6 +260,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			it.CustomData = ""
 		case compInstrument:
 			it.InstrumentRemoved = true
+		case compUseCooldown:
+			it.UseCooldown = UseCooldownPatch{Removed: true}
 		case compSwingAnimation:
 			it.SwingRemoved = true
 		default:
@@ -282,6 +284,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		it.BannerPatterns = ""
 	}
 	it.normalizeSwingAnimation()
+	it.normalizeUseCooldown()
 	return it, nil
 }
 func readCanonicalBook(r *protocol.PacketReader, written bool) (map[string]any, error) {

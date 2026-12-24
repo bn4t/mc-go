@@ -69,6 +69,9 @@ func TestPlayerComponentPredictionWireParity(t *testing.T) {
 			{"ominous_bottle", "ominous_bottle_amplifier=3", patch{{63, -499649379}}},
 			{"potion", "potion_duration_scale=0.75f", patch{{52, 1641025901}}},
 			{"quartz", "custom_name=''", patch{{6, 1615905556}}},
+			{"egg", "use_cooldown={seconds:0.001f}", patch{{26, -1923388253}}},
+			{"snowball", "use_cooldown={seconds:0.4f,cooldown_group:'suite:test'}", patch{{26, 496422780}}},
+			{"wind_charge", "use_cooldown={seconds:0.5f,cooldown_group:'wind_charge'}", patch{{26, -576510849}}},
 			{"goat_horn", "instrument=sing_goat_horn", patch{{61, -1298604852}}},
 			{"player_head", "note_block_sound=sing_goat_horn", patch{{71, -1298604852}}},
 			{"leather_helmet", "dyed_color=123456789", patch{{44, 1030852774}}},
@@ -147,6 +150,8 @@ func TestPlayerRemovedComponentWireParity(t *testing.T) {
 			removed    []int32
 		}{
 			{"goat_horn", "!instrument", nil, []int32{61}},
+			{"ender_pearl", "!use_cooldown", nil, []int32{26}},
+			{"wind_charge", "custom_name='Pick',!use_cooldown", []predictedComponent{{6, -1797795331}}, []int32{26}},
 			{"wooden_spear", "!swing_animation", nil, []int32{40}},
 			{"iron_spear", "damage=153,!swing_animation", []predictedComponent{{3, 282119416}}, []int32{40}},
 			{"goat_horn", "custom_name='Pick',!instrument,!swing_animation", []predictedComponent{{6, -1797795331}}, []int32{40, 61}},

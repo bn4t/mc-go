@@ -40,8 +40,9 @@ type ItemStack struct {
 	// Both are plain values so ItemStack stays comparable with ==,
 	// which the inventory tests and the change-detection paths rely
 	// on.
-	Damage     int32 `json:"damage,omitempty"`
-	RepairCost int32 `json:"repair_cost,omitempty"`
+	Damage      int32            `json:"damage,omitempty"`
+	RepairCost  int32            `json:"repair_cost,omitempty"`
+	UseCooldown UseCooldownPatch `json:"use_cooldown,omitzero"`
 	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
 	SwingType     int32 `json:"swing_type,omitempty"`
 	SwingDuration int32 `json:"swing_duration,omitempty"`
@@ -241,6 +242,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
+		it.UseCooldown == other.UseCooldown &&
 		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.CustomData == other.CustomData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
 		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
@@ -549,12 +551,18 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if blockEntityData != nil {
 		add++
 	}
+	if it.UseCooldown.Seconds > 0 {
+		add++
+	}
 	if it.SwingSet {
 		add++
 	}
 	b.VarInt(add)
 	var removed int32
 	if it.InstrumentRemoved {
+		removed++
+	}
+	if it.UseCooldown.Removed {
 		removed++
 	}
 	if it.SwingRemoved {
@@ -837,10 +845,17 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compDyedColor)
 		b.Int(it.DyedColor)
 	}
+	if it.UseCooldown.Seconds > 0 {
+		b.VarInt(compUseCooldown)
+		it.UseCooldown.write(b)
+	}
 	if it.SwingSet {
 		b.VarInt(compSwingAnimation)
 		b.VarInt(it.SwingType)
 		b.VarInt(it.SwingDuration)
+	}
+	if it.UseCooldown.Removed {
+		b.VarInt(compUseCooldown)
 	}
 	if it.InstrumentRemoved {
 		b.VarInt(compInstrument)
@@ -952,6 +967,9 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return fmt.Errorf("slot: custom data is not a compound")
 		}
 		it.CustomData, err = newItemCustomData(data)
+		return err
+	case compUseCooldown:
+		it.UseCooldown, err = readUseCooldown(r)
 		return err
 	case compSwingAnimation:
 		kind, duration, err := readItemSwingAnimation(r)

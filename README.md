@@ -968,6 +968,14 @@ nothing and spawns no projectile. A successful Survival throw from either
 hand refreshes all 46 inventory slots before the acknowledgment. Creative
 throws leave the inventory unchanged.
 
+The `minecraft:use_cooldown` component can override a throw’s duration,
+remove a default or share a timer between stacks. For example,
+`/give @s egg[use_cooldown={seconds:1.5f,cooldown_group:'demo:throw'}] 4`
+sets a 30-tick timer. A snowball in the other hand with the same group
+must wait for it. The server checks the active key even when the stack
+has no cooldown of its own. Custom components on every type of item
+interaction have yet to be verified.
+
 Closing the 26.2 player inventory returns the cursor stack first, then
 the inputs from the 2×2 crafting grid. The preview clears without
 crafting the displayed item. Items that cannot fit drop at the player.

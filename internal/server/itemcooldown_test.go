@@ -100,7 +100,7 @@ func TestThrowInventoryWrap(t *testing.T) {
 	p.setMode(GameModeSurvival)
 	p.invState.Store(32767)
 	p.inv[slotOffhand] = ItemStack{ID: world.ItemIDs["wind_charge"], Count: 1}
-	s.throwHandItem(p, 1, p.inv[slotOffhand], "wind_charge", 0, -30, 10)
+	s.throwHandItem(p, 1, p.inv[slotOffhand], "wind_charge", 0, -30)
 	if !p.inv[slotOffhand].Empty() || p.invState.Load() != 0 {
 		t.Fatalf("last charge count %d state %d", p.inv[slotOffhand].Count, p.invState.Load())
 	}

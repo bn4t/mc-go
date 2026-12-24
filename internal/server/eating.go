@@ -16,10 +16,11 @@ import (
 // vanilla's ItemStack.use gates on player.getCooldowns().isOnCooldown
 // before the item even dispatches, so a hot cooldown fails silently.
 func (sess *Session) cooldownReady(group string) bool {
+	group = normalizeID(group)
 	sess.cdMu.Lock()
 	defer sess.cdMu.Unlock()
 	for _, current := range sess.cooldowns {
-		if current.group == group {
+		if current.group == group && current.remaining > 0 {
 			return false
 		}
 	}
@@ -35,6 +36,7 @@ type itemCooldown struct {
 // use_cooldown's cooldownGroup (or the item id), the wire packet is
 // ClientboundCooldownPacket {Identifier, VarInt ticks}.
 func (s *Server) addCooldown(sess *Session, group string, ticks int32) {
+	group = normalizeID(group)
 	sess.cdMu.Lock()
 	for i, current := range sess.cooldowns {
 		if current.group == group {
@@ -51,7 +53,7 @@ func (s *Server) addCooldown(sess *Session, group string, ticks int32) {
 
 func (sess *Session) sendCooldown(group string, ticks int32) {
 	var b protocol.Buffer
-	b.String("minecraft:" + group)
+	b.String(group)
 	b.VarInt(ticks)
 	_ = sess.write(sess.ids().PlayCooldown, b.Bytes())
 }
@@ -97,11 +99,6 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 	if st.InstrumentRemoved {
 		return
 	}
-	// ItemStack.use's cooldown gate: a hot horn group is a silent
-	// PASS before InstrumentItem.use runs.
-	if !sess.cooldownReady("goat_horn") {
-		return
-	}
 	inst := st.Instrument
 	if inst == "" {
 		inst = "ponder_goat_horn" // goat_horn's default component
@@ -116,7 +113,7 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 	// entity-anchored to the tooter, broadcast at 16*16=256 blocks,
 	// the tooter excluded (the client plays it locally).
 	s.playSoundEntity(sess.dimName(), sess.entityID.Load(), snd, 2, 16.0, 1.0, sess)
-	s.addCooldown(sess, "goat_horn", 140)
+	s.addCooldown(sess, st.cooldownGroup("goat_horn"), 140)
 }
 
 // handleUseItem processes Use Item: food begins eating; everything else
@@ -149,6 +146,11 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	// until the release_use_item action. Vanilla reads the hand the
 	// packet asked for — an offhand use ignores the main hand stack.
 	st, heldSlot := sess.stackForHand(hand)
+	// A different item can own the timer, even if this stack has
+	// no cooldown component of its own.
+	if un, ok := world.ItemName(st.ID); ok && !st.Empty() && !sess.cooldownReady(st.cooldownGroup(un)) {
+		return
+	}
 	if isBundle(st) {
 		s.startBundleUse(sess, hand, st)
 		return
@@ -214,11 +216,10 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	if un, ok := itemNameOf(st.ID); ok && !st.Empty() {
 		switch un {
 		case "egg", "blue_egg", "brown_egg", "snowball", "experience_bottle", "ender_pearl", "wind_charge", "splash_potion", "lingering_potion":
-			ticks := int32(foodTable[un].cooldown)
-			if ticks > 0 && !sess.cooldownReady(un) {
-				return
-			}
-			s.throwHandItem(sess, hand, st, un, yaw, pitch, ticks)
+			s.throwHandItem(sess, hand, st, un, yaw, pitch)
+			return
+		case "goat_horn":
+			s.useGoatHorn(sess, st, hand)
 			return
 		case "firework_rocket":
 			// FireworkRocketItem.use acts only while the sender is
@@ -280,16 +281,8 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		sess.usingItemOffhand = false
 		return
 	}
-	if name == "goat_horn" {
-		s.useGoatHorn(sess, st, hand)
-		return
-	}
 	f, ok := foodTable[name]
 	if !ok {
-		return
-	}
-	// use_cooldown gates before the edible check in ItemStack.use.
-	if f.cooldown > 0 && !sess.cooldownReady(name) {
 		return
 	}
 	// Consumable.canConsume: the hunger check only runs when the stack
@@ -481,9 +474,7 @@ func (s *Server) finishConsume(sess *Session, held ItemStack, name string, f foo
 		}
 		_ = preCount
 	}
-	if f.cooldown > 0 {
-		s.addCooldown(sess, name, int32(f.cooldown))
-	}
+	s.applyUseCooldown(sess, held, name)
 }
 
 // chorusTeleport is TeleportRandomlyConsumeEffect.apply +

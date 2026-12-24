@@ -278,7 +278,7 @@ func componentInvalid(value any) *componentFailure {
 			}
 		}
 		if font, present := v["font"]; present {
-			if message := componentFontFailure(font); message != "" {
+			if message := componentIdentifierFailure(font); message != "" {
 				return &componentFailure{message: message}
 			}
 		}
@@ -362,9 +362,9 @@ func componentColorFailure(value any) string {
 	return ""
 }
 
-// Font identifiers permit an empty path and default an empty namespace to
+// Component identifiers permit an empty path and default an empty namespace to
 // minecraft. Report namespace and path failures in the measured codec form.
-func componentFontFailure(value any) string {
+func componentIdentifierFailure(value any) string {
 	font, ok := value.(string)
 	if !ok {
 		return "Not a string"
@@ -408,7 +408,7 @@ func entityComponentPartialStyles(value any) any {
 				delete(result, "shadow_color")
 			}
 		}
-		if font, present := v["font"]; present && componentFontFailure(font) != "" {
+		if font, present := v["font"]; present && componentIdentifierFailure(font) != "" {
 			delete(result, "font")
 		}
 		for _, field := range componentStyleFlags {

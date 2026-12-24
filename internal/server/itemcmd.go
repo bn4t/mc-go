@@ -1233,6 +1233,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.ID = id
 	patch.Count = count
 	patch.normalizeSwingAnimation()
+	patch.normalizeUseCooldown()
 	return patch, reply{}, true
 }
 
@@ -1275,6 +1276,13 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
+		}
+		if it.UseCooldown != (UseCooldownPatch{}) {
+			k, _, _ := strings.Cut(entry, "=")
+			if strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:") == "use_cooldown" {
+				// Duplicate keys fail at the component level without a command cursor.
+				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:use_cooldown")), false
+			}
 		}
 		if strings.HasPrefix(entry, "!") {
 			switch strings.TrimPrefix(strings.TrimPrefix(entry, "!"), "minecraft:") {
@@ -1343,6 +1351,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "instrument":
 				it.Instrument = ""
 				it.InstrumentRemoved = true
+			case "use_cooldown":
+				it.UseCooldown = UseCooldownPatch{Removed: true}
 			case "swing_animation":
 				it.SwingType, it.SwingDuration, it.SwingSet, it.SwingRemoved = 0, 0, false, true
 			case "ominous_bottle_amplifier":
@@ -1699,6 +1709,10 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			}
 			it.Instrument = strings.TrimPrefix(vtag.str, "minecraft:")
 			it.InstrumentRemoved = false
+		case "use_cooldown":
+			if message := it.setUseCooldown(vtag); message != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:use_cooldown", message), false
+			}
 		case "swing_animation":
 			if !it.setSwingAnimation(snbtToValue(vtag)) {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false

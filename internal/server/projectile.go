@@ -2087,7 +2087,7 @@ func (s *Server) fireballIgnites(e *Entity) bool {
 // riding DATA_ITEM_STACK, and one unit consumed unless instabuild.
 // The projectile pairs before the cooldown. A changed inventory then
 // reaches the owner before the action acknowledgment.
-func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name string, yaw, pitch float32, cooldown int32) {
+func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name string, yaw, pitch float32) {
 	px, py, pz, _, _, _ := sess.Pos()
 	sndID, src := int32(572), int32(7) // entity.egg.throw, PLAYERS
 	entName := "egg"
@@ -2148,9 +2148,7 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 	e.splashPotion = st.Potion
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(one))
-	if cooldown > 0 {
-		s.addCooldown(sess, name, cooldown)
-	}
+	s.applyUseCooldown(sess, st, name)
 	// ItemStack.consume(1, living) shrinks unless the thrower has
 	// infinite materials (creative/spectator).
 	if m := sess.mode(); m != GameModeCreative && m != GameModeSpectator {

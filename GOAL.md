@@ -530,6 +530,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestProjectileUseCooldownParity` checks hand selection, Survival
       inventory replacement, Creative use, cooldown expiry in a frozen
       world, retry acknowledgments and re-use of pearls and wind charges.
+      `TestUseCooldownComponentParity` checks component 26, removals and
+      shared hand timers. `TestUseCooldownErrorParity` checks failures
+      and unchanged inventory. Click checks include the component hashes.
       `TestLlamaSpitParity` checks the first living tick, alternating
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
@@ -34557,3 +34560,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLateLivingTeleportPairParity` waits for the destination column and completed batch, verifies both streams through a final fence, and compares UUID, position, rotation and ground state to live data at unchanged world age. `TestLateLivingPairKeepsPendingMove` and `TestFrozenLivingTeleportPairAndRemove` cover pending movement and removal.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two-viewer comparison covers same-dimension teleport of a stationary living body. Flight, cross-dimension pairing and moving passenger graphs need separate checks.
+
+## Slice — stack cooldown keys, duration codec and click prediction (2026-12-24)
+
+- **Measured** The official server sent component 26 as a float and an optional identifier. It omitted a pearl’s default second, retained an explicit group matching the item ID, and rounded 0.0499 and 0.075 seconds down to zero and one tick respectively. An egg locked an offhand snowball sharing its group. A duplicate key returned one error with no cursor, while malformed values also returned a cursor.
+- **Implemented** Carry the patch through command parsing, slot and NBT codecs, stack equality and click prediction. Check the selected stack’s normalized key before dispatch. Use its effective duration when consuming or throwing, including a zero-length timer for a positive sub-tick value. Preserve a removed default on readback.
+- **Pinned** `TestUseCooldownComponentParity` verifies slot bytes, both hands, inventory snapshots, projectile spawns, acknowledgments and expiry against play time. `TestUseCooldownErrorParity` checks 14 error cases and an unchanged three-stone sentinel. `TestPlayerComponentPredictionWireParity` and `TestPlayerRemovedComponentWireParity` check added and removed hashes. The official checksum for 0.4 seconds and `suite:test` was 496422780.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measured primarily on projectiles under protocol 776. Completion of long uses, item-specific success branches, container contexts, other protocols and restart behavior need distinct coverage.

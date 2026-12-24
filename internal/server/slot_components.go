@@ -99,6 +99,13 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
+	case compUseCooldown:
+		p, err := readUseCooldown(r)
+		if err != nil {
+			return err
+		}
+		p.write(b)
+		return nil
 	case compSwingAnimation:
 		kind, duration, err := readItemSwingAnimation(r)
 		if err != nil {

@@ -52,6 +52,11 @@ func slotEnchantmentChecksum(value string) (uint32, bool) {
 		key := slotStringChecksum("minecraft:" + name)
 		pairs = append(pairs, uint64(key)<<32|uint64(slotIntChecksum(int32(level))))
 	}
+	return slotMapChecksum(pairs), true
+}
+
+// Component maps sort by unsigned key checksum, then value checksum.
+func slotMapChecksum(pairs []uint64) uint32 {
 	slices.Sort(pairs)
 	raw := make([]byte, 1, 2+8*len(pairs))
 	raw[0] = 2
@@ -59,7 +64,7 @@ func slotEnchantmentChecksum(value string) (uint32, bool) {
 		raw = binary.LittleEndian.AppendUint32(raw, uint32(pair>>32))
 		raw = binary.LittleEndian.AppendUint32(raw, uint32(pair))
 	}
-	return crc32.Checksum(append(raw, 3), slotChecksumTable), true
+	return crc32.Checksum(append(raw, 3), slotChecksumTable)
 }
 
 // Consume each prediction from a local copy. Leftover fields mean the
@@ -85,6 +90,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 		switch {
 		case kind == compInstrument && actual.InstrumentRemoved:
 			actual.InstrumentRemoved = false
+		case kind == compUseCooldown && actual.UseCooldown.Removed:
+			actual.UseCooldown = UseCooldownPatch{}
 		case kind == compSwingAnimation && actual.SwingRemoved:
 			actual.SwingRemoved = false
 		default:
@@ -116,6 +123,17 @@ func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
 		n, set := it.BottleAmp, it.BottleAmpSet
 		it.BottleAmp, it.BottleAmpSet = 0, false
 		return slotIntChecksum(n), set
+	case compUseCooldown:
+		p := it.UseCooldown
+		if p.Seconds <= 0 {
+			return 0, false
+		}
+		pairs := []uint64{uint64(slotStringChecksum("seconds"))<<32 | uint64(slotNumberChecksum(10, math.Float32bits(p.Seconds)))}
+		if p.Group != "" {
+			pairs = append(pairs, uint64(slotStringChecksum("cooldown_group"))<<32|uint64(slotStringChecksum(p.Group)))
+		}
+		it.UseCooldown = UseCooldownPatch{}
+		return slotMapChecksum(pairs), true
 	case compPotionDurationScale:
 		n, set := it.PotionScale, it.PotionScaleSet
 		it.PotionScale, it.PotionScaleSet = 0, false
