@@ -35233,3 +35233,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLootParity` now checks all 25 victims on each endpoint, including adult and baby pigs, XP, cooked meat, command-killed zombies and spiders, looting III and disabled mob drops. Each endpoint must satisfy every predicate.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ten looting rolls still check an observed range and a bonus. This test does not assert identical random sequences.
+
+## Slice — Register the live loot test in the tagged suite (2026-12-24)
+
+- **Measured** The blackbox-tagged loot comparison ran successfully while the default vet run could not resolve helpers that exist only in the tagged suite. Other untagged tests still rely on the metadata decoder.
+- **Implemented** Apply the blackbox build constraint to the live probe and move the unchanged metadata decoder to a shared untagged test file.
+- **Pinned** Exercise `TestLootParity` with the tagged helpers and `TestFrozenItemPickupParity` as a second decoder consumer. Check both the default build and the tagged test package.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. No gameplay code or loot assertions changed.
