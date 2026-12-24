@@ -100,20 +100,16 @@ func TestOpsAdminParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayQuiet(t, addr, "P")
+		c, pr, pw, _ := joinPlayEid(t, addr, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		sendClientInformation(t, pw)
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "P", c, pr, pw)
 		var writeP, writeQ sync.Mutex
 		sink := newChatSinkWriteGuard(pr, pw, true, &writeP)
 		sink.setCaptureLimit(1 << 20)
 
-		c2, pr2, pw2 := joinPlayQuiet(t, addr, "Q")
+		c2, pr2, pw2, _ := joinPlayEid(t, addr, "Q")
 		defer c2.Close()
-		_ = c2.SetDeadline(time.Time{})
-		sendClientInformation(t, pw2)
-		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
+		awaitPlayReadyBlackbox(t, "Q", c2, pr2, pw2)
 		sink2 := newChatSinkWriteGuard(pr2, pw2, true, &writeQ)
 		sink2.setCaptureLimit(1 << 20)
 

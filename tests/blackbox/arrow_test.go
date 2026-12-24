@@ -7,80 +7,88 @@ package blackbox
 
 import (
 	"testing"
-	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
+func joinAdvancementShot(t *testing.T, addr, name string, f *advFlush) *throwLane {
+	t.Helper()
+	return joinObservedThrowLane(t, addr, name, func(p protocol.Packet) {
+		switch p.ID {
+		case server.IDPlayUpdateAdvance:
+			decodeUpdateAdv(t, p.Data, f)
+		case server.IDPlaySystemChatCB:
+			f.chats = append(f.chats, chatKey(p.Data))
+		}
+	})
+}
+
+func checkChargedRelease(t *testing.T, lane *throwLane, events []eggEvent, kind string) {
+	t.Helper()
+	count := 0
+	for _, ev := range events {
+		if ev.kind == "ack" {
+			t.Fatalf("%s release received ack %d", kind, ev.b0)
+		}
+		if ev.kind == "spawn" && ev.etype == mustEType(t, kind) {
+			count++
+			if ev.data != lane.player {
+				t.Fatalf("%s owner %d, want %d", kind, ev.data, lane.player)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("%s release spawned %d projectiles", kind, count)
+	}
+}
+
 func TestShootArrowParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("Arrow"),
 	}, func(s *server.Server) {
 		s.GameMode = server.GameModeCreative
+		s.ViewDistance = 3
 	})
 	defer targets.cleanup()
 
 	run := func(addr string) *advFlush {
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "Arrow")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
+		lane := joinAdvancementShot(t, addr, "Arrow", f)
+		pw := lane.pw
 		// A zombie in survival draws aggro (and melee AI would chase);
 		// NoAI keeps the geometry fixed for the shot. Creative mode on
 		// the player avoids the survival arrow consumption check.
-		sendCommand(t, pw, "tp @s 4 -60 2 0 0")
-		sendCommand(t, pw, "summon minecraft:zombie 4 -60 12 {NoAI:1b}")
+		sendCommand(t, pw, "tp @s 4.5 -60 2.5 0 0")
+		lane.after(8)
+		if lane.pos != [3]float64{4.5, -60, 2.5} {
+			t.Fatalf("shot position %v", lane.pos)
+		}
+		sendCommand(t, pw, "summon minecraft:zombie 4.5 -60 12.5 {NoAI:1b}")
 		sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:bow")
-		advCollect(t, c, pr, pw, 900*time.Millisecond, f)
-
-		drain := func(d time.Duration) {
-			end := time.Now().Add(d)
-			for time.Now().Before(end) {
-				_ = c.SetReadDeadline(time.Now().Add(time.Until(end)))
-				p, err := pr.ReadPacket()
-				if err != nil {
-					return
-				}
-				switch p.ID {
-				case server.IDPlayKeepAliveCB:
-					var kb protocol.Buffer
-					kb.Raw(p.Data)
-					_ = pw.WritePacket(server.IDPlayKeepAliveSB, kb.Bytes())
-				case server.IDPlaySyncPos:
-					r := protocol.NewPacketReader(p.Data)
-					if id, err := r.VarInt(); err == nil {
-						var b protocol.Buffer
-						b.VarInt(id)
-						_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-					}
-				case server.IDPlayUpdateAdvance:
-					decodeUpdateAdv(t, p.Data, f)
-				case server.IDPlaySystemChatCB:
-					f.chats = append(f.chats, chatKey(p.Data))
-				}
+		events := lane.await(12, "bow", 1)
+		var target int32
+		for _, event := range events {
+			if event.kind == "spawn" && event.etype == mustEType(t, "zombie") && event.sx == 4.5 && event.sy == -60 && event.sz == 12.5 {
+				target = event.eid
 			}
 		}
-
-		// Use Item (hand 0) begins the draw; Player Action status 5 is
-		// the release. Hold ~1.4s — past the 20-tick full-charge mark.
-		var ub protocol.Buffer
-		ub.VarInt(0) // main hand
-		ub.VarInt(0) // sequence
-		ub.Float(0)  // yaw
-		ub.Float(0)  // pitch
-		_ = pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-		drain(1400 * time.Millisecond)
+		if target == 0 {
+			t.Fatal("no zombie at the target")
+		}
+		// Keep the bow drawn past full charge using consecutive player frames.
+		sendUseItemAim(t, pw, 0, 1, 0, 0)
+		assertHasAck(t, "draw", lane.after(28), 1)
 		var ab protocol.Buffer
 		ab.VarInt(5) // RELEASE_USE_ITEM
 		ab.Position(0, 0, 0)
-		ab.Byte(0)   // face (unused)
-		ab.VarInt(0) // sequence
-		_ = pw.WritePacket(server.IDPlayPlayerActionSB, ab.Bytes())
-		// The arrow needs ~5 ticks to cover 10 blocks plus the tick-end
-		// flush; leave generous drain room for scheduling jitter.
-		drain(3 * time.Second)
+		ab.Byte(0) // face (unused)
+		ab.VarInt(2)
+		if err := pw.WritePacket(server.IDPlayPlayerActionSB, ab.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		events = lane.after(60)
+		checkChargedRelease(t, lane, events, "arrow")
 		return f
 	}
 

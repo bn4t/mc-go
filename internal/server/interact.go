@@ -59,7 +59,7 @@ func (s *Server) sendEntityAnimation(except *Session, eid int32, anim byte, trac
 		if sess.dimName() != dim {
 			return true
 		}
-		if trackersOnly && !sess.tracksEntity(eid) {
+		if trackersOnly && sess.entityID.Load() != eid && !sess.tracksEntity(eid) {
 			return true
 		}
 		_ = sess.write(sess.ids().PlayEntityAnimation, body)

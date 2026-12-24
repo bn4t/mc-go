@@ -669,6 +669,13 @@ func drainChunkWindow(t *testing.T, tag string, c net.Conn, pr *protocol.Reader,
 // initial chunks let streaming assertions account for every observed column.
 func awaitPlayReadyBlackbox(t *testing.T, tag string, c net.Conn, pr *protocol.Reader, pw *protocol.Writer) []protocol.Packet {
 	t.Helper()
+	return observePlayReadyBB(t, tag, c, pr, pw, nil)
+}
+
+// A test comparing the full advancement stream must also see packets
+// delivered before the client can interact with the world.
+func observePlayReadyBB(t *testing.T, tag string, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, observe func(protocol.Packet)) []protocol.Packet {
+	t.Helper()
 	start := time.Now()
 	_ = c.SetDeadline(start.Add(60 * time.Second))
 	defer c.SetDeadline(time.Time{})
@@ -680,6 +687,9 @@ func awaitPlayReadyBlackbox(t *testing.T, tag string, c net.Conn, pr *protocol.R
 			t.Fatalf("%s join readiness after %v (%d packets, last ID %#x): %v", tag, time.Since(start), count, lastID, err)
 		}
 		lastID = p.ID
+		if observe != nil {
+			observe(p)
+		}
 		switch p.ID {
 		case server.IDPlayChunkData:
 			chunks = append(chunks, p)

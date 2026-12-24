@@ -34785,3 +34785,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPackCargoParity` checks 28 full openings. `TestPackEquipmentParity` checks 11 more with unusual stacks and command edits. `TestPackCargoNativeHandoff` verifies one mule UUID through two 38-file transfers and every cell before and after a Go edit. `TestPackCargoCells` and `TestPackCargoNative` cover four types, strengths 1–5, damage and saddle repair cost.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the listed native and wire fields. Other component combinations, concurrent viewers and menu clicks are separate cases.
+
+## Slice — show the acting player armor stand swaps and verify charged releases (2026-12-24)
+
+- **Measured** On the official server each of four main-hand swaps produced animation 0 on the acting player and the two offhand swaps produced animation 3. Touching the empty head slot with the empty offhand produced neither animation nor gear. Go previously sent every swing only to other viewers. Bow and trident uses acknowledged the draw, then spawned a projectile with the shooter’s ID on release without acknowledging the release a second time.
+- **Implemented** Use the measured swing clock for successful stand swaps on 776. Send to the actor and tracking players. Leave direct client swings on their existing observer path. Route the join capture through the Play readiness observer so advancement comparisons include the initial definitions. Gate operator sessions on admission too.
+- **Pinned** `TestArmorStandInteractParity` checks the hand and exact equipment changes, six actor animations, one no-op and the advancement comparison. `TestShootArrowParity` and `TestThrowTridentParity` require target spawns and selected stacks before one fully charged release. The trident uses Survival on both servers. `TestOpsAdminParity` now waits for both players to be ready.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The swap comparison covers spaced interactions. Other interactions and rapid changes in swing duration remain separate cases.

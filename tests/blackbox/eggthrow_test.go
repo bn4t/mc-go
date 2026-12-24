@@ -161,6 +161,8 @@ func eggDrainCollect(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol
 // Both fixtures run unfrozen at the default rate.
 type throwLane struct {
 	eggPosition
+	observe         func(protocol.Packet)
+	player          int32
 	t               *testing.T
 	c               net.Conn
 	pr              *protocol.Reader
@@ -172,10 +174,17 @@ type throwLane struct {
 
 func joinThrowLane(t *testing.T, addr, name string) *throwLane {
 	t.Helper()
-	c, pr, pw, _ := joinPlayEid(t, addr, name)
+	return joinObservedThrowLane(t, addr, name, nil)
+}
+
+func joinObservedThrowLane(t *testing.T, addr, name string, observe func(protocol.Packet)) *throwLane {
+	t.Helper()
+	c, pr, pw, player := joinPlayEid(t, addr, name)
 	t.Cleanup(func() { c.Close() })
 	lane := &throwLane{t: t, c: c, pr: pr, pw: pw, name: name, pending: map[[2]int32]bool{}, loaded: map[[2]int32]bool{}}
-	for _, pkt := range awaitPlayReadyBlackbox(t, name, c, pr, pw) {
+	lane.observe = observe
+	lane.player = player
+	for _, pkt := range observePlayReadyBB(t, name, c, pr, pw, observe) {
 		lane.column(pkt)
 	}
 	sendCommand(t, pw, "scoreboard objectives add ShotTime minecraft.custom:minecraft.play_time")
@@ -230,6 +239,9 @@ func (l *throwLane) await(frames int32, held string, count int32) []eggEvent {
 	var first, last int32
 	events := l.collectUntil(t, l.c, l.pr, l.pw, 30*time.Second, 30*time.Second, func(p protocol.Packet) bool {
 		l.column(p)
+		if l.observe != nil {
+			l.observe(p)
+		}
 		if held != "" {
 			if item, ok := statsSelectedSlot(t, p); ok {
 				slot = item

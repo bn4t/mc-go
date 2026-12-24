@@ -9,89 +9,59 @@ package blackbox
 //
 // Geometry: pig stands 9 blocks north of the player; pitch 8 down
 // lands the bolt inside the pig's box (0.9 high, inflated 0.3).
-// A fresh trident is equipped each attempt since survival consumes it.
+// Both players start in Survival and release one fully charged trident.
 
 import (
 	"testing"
-	"time"
 
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 func TestThrowTridentParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("Trident"),
 	}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 3
 	})
 	defer targets.cleanup()
 
 	run := func(addr string) *advFlush {
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
-		c, pr, pw := joinPlayBlackbox(t, addr, "Trident")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		advCollect(t, c, pr, pw, 1200*time.Millisecond, f)
-
+		lane := joinAdvancementShot(t, addr, "Trident", f)
+		pw := lane.pw
 		sendCommand(t, pw, "advancement grant @s only minecraft:adventure/kill_a_mob")
-		sendCommand(t, pw, "tp @s 8 -60 14 180 8")
-		sendCommand(t, pw, "summon minecraft:pig 8 -60 5 {NoAI:1b}")
-		advCollect(t, c, pr, pw, 900*time.Millisecond, f)
-
-		drain := func(d time.Duration) {
-			end := time.Now().Add(d)
-			for time.Now().Before(end) {
-				_ = c.SetReadDeadline(time.Now().Add(time.Until(end)))
-				p, err := pr.ReadPacket()
-				if err != nil {
-					return
-				}
-				switch p.ID {
-				case server.IDPlayKeepAliveCB:
-					var kb protocol.Buffer
-					kb.Raw(p.Data)
-					_ = pw.WritePacket(server.IDPlayKeepAliveSB, kb.Bytes())
-				case server.IDPlaySyncPos:
-					r := protocol.NewPacketReader(p.Data)
-					if id, err := r.VarInt(); err == nil {
-						var b protocol.Buffer
-						b.VarInt(id)
-						_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-					}
-				case server.IDPlayUpdateAdvance:
-					decodeUpdateAdv(t, p.Data, f)
-				case server.IDPlaySystemChatCB:
-					f.chats = append(f.chats, chatKey(p.Data))
-				}
+		sendCommand(t, pw, "tp @s 8.5 -60 14.5 180 8")
+		lane.after(8)
+		if lane.pos != [3]float64{8.5, -60, 14.5} {
+			t.Fatalf("throw position %v", lane.pos)
+		}
+		sendCommand(t, pw, "summon minecraft:pig 8.5 -60 5.5 {NoAI:1b}")
+		sendCommand(t, pw, "execute if entity @s[gamemode=survival] run item replace entity @s weapon.mainhand with minecraft:trident")
+		var target int32
+		for _, event := range lane.await(12, "trident", 1) {
+			if event.kind == "spawn" && event.etype == mustEType(t, "pig") && event.sx == 8.5 && event.sy == -60 && event.sz == 5.5 {
+				target = event.eid
 			}
 		}
-
-		thrown := func() bool {
-			return f.prog["minecraft:adventure/throw_trident"]["shot_trident"]
+		if target == 0 {
+			t.Fatal("no pig at target")
 		}
-
-		for attempt := 0; attempt < 3; attempt++ {
-			if thrown() {
-				break
-			}
-			sendCommand(t, pw, "item replace entity @s weapon.mainhand with minecraft:trident")
-			drain(400 * time.Millisecond)
-			var ub protocol.Buffer
-			ub.VarInt(0) // main hand
-			ub.VarInt(0) // sequence
-			ub.Float(180)
-			ub.Float(8)
-			_ = pw.WritePacket(server.IDPlayUseItemSB, ub.Bytes())
-			drain(800 * time.Millisecond) // past the 10-tick floor
-			var ab protocol.Buffer
-			ab.VarInt(5) // RELEASE_USE_ITEM
-			ab.Position(0, 0, 0)
-			ab.Byte(0)
-			ab.VarInt(0)
-			_ = pw.WritePacket(server.IDPlayPlayerActionSB, ab.Bytes())
-			drain(3 * time.Second)
+		sendUseItemAim(t, pw, 0, 1, 180, 8)
+		assertHasAck(t, "charge", lane.after(16), 1)
+		var ab protocol.Buffer
+		ab.VarInt(5)
+		ab.Position(0, 0, 0)
+		ab.Byte(0)
+		ab.VarInt(2)
+		if err := pw.WritePacket(server.IDPlayPlayerActionSB, ab.Bytes()); err != nil {
+			t.Fatal(err)
 		}
+		events := lane.after(60)
+		checkChargedRelease(t, lane, events, "trident")
+		assertHasSlotShrink(t, "throw", events)
+
 		return f
 	}
 
