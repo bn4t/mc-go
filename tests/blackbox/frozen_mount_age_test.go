@@ -3,14 +3,16 @@ package blackbox
 import (
 	"encoding/binary"
 	"fmt"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 func TestFrozenMountedAgeParity(t *testing.T) {
@@ -129,6 +131,9 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
+					}
+					if r.Remaining() != 0 {
+						t.Fatalf("trailing passenger data for %d: %d bytes", e, r.Remaining())
 					}
 					links[e] = row
 				}
@@ -252,7 +257,9 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 		checkLinks := func(root, child []int32) {
 			for attempt := 0; attempt < 8; attempt++ {
 				cmd("say FM_LINK_BARRIER")
-				if fmt.Sprint(links[observed["Root"].id]) == fmt.Sprint(root) && fmt.Sprint(links[observed["Child"].id]) == fmt.Sprint(child) && fmt.Sprint(links[observed["NPCRoot"].id]) == fmt.Sprint([]int32{observed["NPCChild"].id}) {
+				if slices.Equal(links[observed["Root"].id], root) &&
+					slices.Equal(links[observed["Child"].id], child) &&
+					slices.Equal(links[observed["NPCRoot"].id], []int32{observed["NPCChild"].id}) {
 					return
 				}
 
@@ -362,10 +369,9 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 			t.Fatal("baby spawn absent")
 		}
 		cmd("ride @e[tag=FMBaby,limit=1] mount " + sel("Child"))
-		cmd("say FM_BABY_LINK")
-		if fmt.Sprint(links[observed["Child"].id]) != fmt.Sprint([]int32{babyID}) {
-			t.Fatalf("baby passenger link missing: %v", links[observed["Child"].id])
-		}
+		// A command receipt can precede the tracker's passenger update.
+		// Keep folding metadata while waiting for the whole riding tree.
+		checkLinks([]int32{actorA, observed["Child"].id}, []int32{babyID})
 		waitPlayerTicksBB(t, pw, func(tag string) []string { return fold(waitForExactSayBB(t, sink, tag, 30*time.Second)) }, "babyGrow", 140)
 		if !structureSaidBB(cmd("execute if entity @e[tag=FMBaby,limit=1,nbt={Age:0}] run say FM_ADULT"), "FM_ADULT") {
 			t.Error("mounted baby did not become adult")

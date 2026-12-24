@@ -98,6 +98,9 @@ exports. Nonplayer scale changes
 refresh physical bounds on living frames, with measured collision adjustment and
 movement packets. Selected scaled living mounts have independent saved/live seat
 checks; broader attachment and collision contexts remain partial. Each claim is scoped to the cases recorded in GOAL.md.
+The frozen-world age checks follow a calf riding a second camel on a
+player’s mount. They verify the ordered seats, growth metadata and
+position changes through a scale adjustment and world steps.
 
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions

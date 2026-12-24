@@ -432,6 +432,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and their health after landing on stone, hay and honey.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
+      `TestFrozenMountedAgeParity` tracks the full seat order through a
+      nested mount and the passenger’s transition to adulthood.
       `TestAnimalLoveStateParity` checks the live breeding timer and feeder.
       `TestAnimalLoveNativeHandoff` checks a fed camel through both restarts.
       `TestEquineBreedParity` follows the parents and newborn in four crosses.
@@ -34433,3 +34435,11 @@ Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.2
 - **Pinned** `TestAnimalLoveStateParity` checks ages, damage, expiry, editing, typed values, boundaries and a villager control. `TestAnimalLoveNativeHandoff` verifies both copied trees, the same animal and feeder, typed region records and exact five-step decrements. One run measured 588 to 583 on Go and 567 to 562 on vanilla after admission. `TestCamelFeedParity` checks both post-feed states. `TestEquineBreedParity` verifies a feed on each parent, the measured 201 game ticks of a 200-tick sprint, a third heart event on a parent, both cooldowns and one baby horse, mule, llama or camel. The old enclosure obstructed the camels. Exact decimal spawn positions keep all four pairs in open space. `TestCamelRideParity` waits for both player spawns before testing the exact passenger lists. `TestAnimalLoveNativeContinuity` and `TestAnimalLoveFeedAndDamage` cover repeated saves, graced damage and an identity distinct from the offline name.
 
 Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Additional branch and ordering facts from JDK 25 `javap` inspection of Animal and the fox breeding goal. Other species, disconnected feeders, pathfinding, exact courtship duration and inherited attribute distributions remain open.
+
+## Slice — passenger delivery during frozen growth (2026-12-24)
+
+- **Measured** On a vanilla run of `TestFrozenMountedAgeParity` the observer received ride success and the next chat marker before the child camel’s new passenger list. The previous test read the empty list from the earlier dismount.
+- **Implemented** Use the same player-frame and ordered-link check for the new calf as for every preceding phase. Keep the metadata capture active throughout. Require the complete root, child and independent control lists and reject trailing passenger bytes.
+- **Pinned** `TestFrozenMountedAgeParity` still requires the calf’s spawn, baby and adult metadata, age zero, frozen and stepped counter deltas, and exactly one nonzero root movement during the scale adjustment. This changes the test only.
+
+Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other rider trees and observer changes remain open.
