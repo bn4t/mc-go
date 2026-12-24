@@ -20,7 +20,7 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 	dir := t.TempDir()
 	body := ""
 	for _, tag := range []string{"Root", "Child", "Free", "NPCRoot", "NPCChild"} {
-		for _, field := range []string{"Age", "Fire", "PortalCooldown", "Pos", "UUID"} {
+		for _, field := range []string{"Age", "Fire", "PortalCooldown", "Health", "HurtTime", "Pos", "UUID"} {
 			body += fmt.Sprintf("data modify storage fm:probe %s%s set from entity @e[tag=FM%s,limit=1] %s\n", tag, field, tag, field)
 		}
 	}
@@ -211,7 +211,7 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 			out := snapshot{map[string]float64{}, map[string][3]float64{}}
 			fields := []string{"observer", "playerA", "playerB", "world", "RootWide", "ChildWide", "FreeWide"}
 			for _, tag := range []string{"Root", "Child", "Free", "NPCRoot", "NPCChild"} {
-				for _, f := range []string{"Age", "Fire", "PortalCooldown", "Scale", "Pos", "Live"} {
+				for _, f := range []string{"Age", "Fire", "PortalCooldown", "Health", "HurtTime", "Scale", "Pos", "Live"} {
 					fields = append(fields, tag+f)
 				}
 			}
@@ -291,10 +291,22 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 						want = -d
 					}
 				}
-				for _, f := range []string{"Age"} {
+				for _, f := range []string{"Age", "Fire", "PortalCooldown"} {
 					got := b.nums[tag+f] - a.nums[tag+f]
 					if got != want {
 						t.Errorf("%s %s %s delta%g want%g in%g ownerframes", addr, label, tag+f, got, want, d)
+					}
+				}
+			}
+			if label == "indirectOne" || label == "indirectTwo" {
+				for _, sample := range []snapshot{a, b} {
+					fire := int(sample.nums["ChildFire"])
+					// A tick starting at 10,000 deals one point of damage.
+					// The same frame ends with 9,999 fire and 9 hurt ticks.
+					hp := 32 - (10000/20 - fire/20)
+					hurt := max(0, fire%20-10)
+					if fire <= 0 || sample.nums["ChildHealth"] != float64(hp) || sample.nums["ChildHurtTime"] != float64(hurt) || sample.nums["RootHealth"] != 32 {
+						t.Errorf("%s fire %d, health %g hurt %g, want %d and %d, root %g", label, fire, sample.nums["ChildHealth"], sample.nums["ChildHurtTime"], hp, hurt, sample.nums["RootHealth"])
 					}
 				}
 			}
@@ -334,10 +346,13 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 		cmd("ride " + sel("Child") + " mount " + sel("Root"))
 		cmd("ride FM_A mount " + sel("Child"))
 		checkLinks([]int32{observed["Child"].id}, []int32{actorA})
+		// Only the child can take damage in these two windows.
+		cmd("data merge entity " + sel("Child") + " {Invulnerable:0b,Fire:10000s}")
 		window("indirectOne", "Root", "Child")
 		cmd("ride FM_B mount " + sel("Child"))
 		checkLinks([]int32{observed["Child"].id}, []int32{actorA, actorB})
 		window("indirectTwo", "Root", "Child")
+		cmd("data merge entity " + sel("Child") + " {Invulnerable:1b}")
 		cmd("ride FM_A dismount")
 		cmd("ride FM_B dismount")
 		checkLinks([]int32{observed["Child"].id}, nil)
@@ -415,7 +430,7 @@ func TestFrozenMountedAgeParity(t *testing.T) {
 			if tag == "Root" || tag == "Child" {
 				want = -d
 			}
-			for _, f := range []string{"Age"} {
+			for _, f := range []string{"Age", "Fire", "PortalCooldown"} {
 				if got := z.nums[tag+f] - a.nums[tag+f]; got != want {
 					t.Errorf("step8 %s delta%g want%g owner%g", tag+f, got, want, d)
 				}

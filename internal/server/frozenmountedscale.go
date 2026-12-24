@@ -3,7 +3,7 @@ package server
 import "sort"
 
 // Frozen owner frames still consume dimensions in a player-mounted graph.
-// This callback advances age, boat damage and portal cooldown.
+// This callback advances age, fire, hurt timers, boat damage and portal cooldown.
 // It runs once globally, before the existing per-player seating consumers.
 func (s *Server) frozenMountedScaleCallbacksOwned() {
 	if !s.clock.isFrozen() || s.clock.isSprinting() {
@@ -37,7 +37,16 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			}
 		}
 		if e.Living && name != "player" && !e.Dying && e.dragon == nil {
-
+			s.mobBurnFrame(e, name)
+			if e.invulnTicks > 0 {
+				e.invulnTicks--
+			}
+			if e.HurtTime > 0 {
+				e.HurtTime--
+			}
+			if e.Dying {
+				return
+			}
 			wasBaby := e.Baby
 			mobAgeFrame(e, name)
 			if wasBaby && !e.Baby && packsBabyAt16(name) && len(e.dataSync) == 0 {

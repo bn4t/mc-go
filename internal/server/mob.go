@@ -1378,10 +1378,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.ConversionTime = int32(snbtNum(bv))
 				e.MetaDirty = true
 			}
-			// Fire is Entity.load's remaining burn ticks — a
-			// burning mob ignites on the next baseTick.
+			// Both timers load as signed shorts, even on a raw summon.
 			if fv, ok := tag.vals["Fire"]; ok {
-				e.FireTicks = int32(snbtNum(fv))
+				e.FireTicks = int32(itemSavedShort(snbtToValue(fv), 0))
 			}
 			// TicksFrozen is Entity.load's DATA_TICKS_FROZEN read.
 			if fv, ok := tag.vals["TicksFrozen"]; ok {
@@ -1394,7 +1393,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 			// HurtTime is LivingEntity.load's hurt flash countdown.
 			if fv, ok := tag.vals["HurtTime"]; ok {
-				e.HurtTime = int16(snbtNum(fv))
+				e.HurtTime = itemSavedShort(snbtToValue(fv), 0)
 			}
 			// Tagged summons skip finalizeSpawn, so an explicit
 			// PatrolLeader flag loads the flag without the banner the
@@ -5165,26 +5164,9 @@ func (s *Server) mobTickStep() {
 		if !e.firstTick {
 			e.markAttrTouched("movement_speed")
 		}
-		// Entity.baseTick's fire pass: a fire-immune entity clearFire()s
-		// instead of burning; otherwise the multiples of twenty each
-		// deal a point of on_fire damage — skipped while the entity is
-		// in lava — and the counter decrements; reaching zero relights
-		// the shared flags byte without the on-fire bit.
 		fireName, _ := EntityTypeName(e.Type)
-		if e.FireTicks > 0 {
-			if mobFireImmune[fireName] {
-				e.FireTicks = 0
-				s.broadcastMobSharedFlags(e.ID, false, e.GlowUntil > s.gameTime())
-			} else {
-				if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) {
-					s.damageMob(e, 1, "on_fire", nil, &damageInfo{typeName: "on_fire"})
-				}
-				ticks := e.FireTicks - 1
-				s.entities.SetFireTicks(e.ID, ticks)
-				if ticks <= 0 {
-					s.broadcastMobSharedFlags(e.ID, false, e.GlowUntil > s.gameTime())
-				}
-			}
+		if !frozenMounted[e.ID] {
+			s.mobBurnFrame(e, fireName)
 		}
 		// The GLOWING instance /raid glow applies expires after its
 		// 1000 ticks — same shared-flags byte, bit 0x40 off.
@@ -5204,7 +5186,7 @@ func (s *Server) mobTickStep() {
 			s.entities.SetFireTicks(e.ID, 300)
 			s.damageMob(e, 4, "lava", nil, &damageInfo{typeName: "lava"})
 		}
-		if e.invulnTicks > 0 {
+		if !frozenMounted[e.ID] && e.invulnTicks > 0 {
 			e.invulnTicks--
 		}
 		// LivingEntity.baseTick's isAlive block opens with the
@@ -5215,7 +5197,7 @@ func (s *Server) mobTickStep() {
 			s.damageMob(e, 1, "in_wall", nil, &damageInfo{typeName: "in_wall"})
 		}
 		// LivingEntity.baseTick's hurtTime countdown.
-		if e.HurtTime > 0 {
+		if !frozenMounted[e.ID] && e.HurtTime > 0 {
 			e.HurtTime--
 		}
 		ambName, _ := EntityTypeName(e.Type)
@@ -11088,6 +11070,29 @@ func (s *Server) convertEntityType(t *Entity, toName string, finalize func(ne *E
 	s.broadcastEntitySpawnIn(t.Dim, nil, *ne)
 	s.entities.Remove(t.ID)
 	s.broadcastEntityRemoveIn(t.Dim, nil, []int32{t.ID})
+}
+
+// Check damage against the positive count at the start of this
+// frame. Expiration publishes the remaining flags, including glow.
+func (s *Server) mobBurnFrame(e *Entity, name string) {
+	// Negative loaded values are visible until the first living frame.
+	if e.FireTicks < 0 {
+		e.FireTicks = 0
+	}
+	if e.FireTicks == 0 {
+		return
+	}
+	remaining := int32(0)
+	if !mobFireImmune[name] {
+		if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) {
+			s.damageMob(e, 1, "on_fire", nil, &damageInfo{typeName: "on_fire"})
+		}
+		remaining = e.FireTicks - 1
+	}
+	s.entities.SetFireTicks(e.ID, remaining)
+	if remaining == 0 {
+		s.broadcastMobSharedFlags(e.ID, false, e.GlowUntil > s.gameTime())
+	}
 }
 
 // mobAgeFrame is shared by the ordinary body pass and frozen mounted frames.
