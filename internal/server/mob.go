@@ -2136,7 +2136,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// Non-living summons the command still accepts: projectiles take
 	// their Motion list and fly like a bow release.
 	if name == "arrow" || name == "spectral_arrow" || name == "trident" {
-		mx, my, mz := 0.0, -0.1, 0.0
+		var mx, my, mz float64
 		e := &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
@@ -2157,6 +2157,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 		}
+		e.readFlightRotation(tag)
 		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
 		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
 		// Owner:[I;a,b,c,d] stores an EntityReference to the shooter —
@@ -2229,6 +2230,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 		}
+		e.readFlightRotation(tag)
 		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
 		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
 		s.entities.Spawn(e)

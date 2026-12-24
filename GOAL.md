@@ -567,6 +567,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       position, velocity and dangerous flag in six skull lanes.
       `TestProjectilePowerParity` follows six accelerating types and a
       snowball through five steps and frozen power and velocity edits.
+      `TestThrowableFlightParity`, `TestProjectileHeadingParity` and
+      `TestProjectileRestAndExitParity` check all three motion and
+      position components and both angles for ten projectile types.
+      `TestProjectileFlightPacketsParity` checks 45 per-step updates for
+      nine tracked types, including stationary turns and shaft refreshes.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
@@ -34742,3 +34747,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestOpsAdminParity` compares all 45 commands, including the first ban, a repeat ban and follow-up administration. `TestSpearUseAndContactClocksParity` checks two frozen players, health 100 → 89 → 78 with ten separating world ticks and the untouched 100-health control after an empty frame.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These changes affect the tests only. The spear replay covers the measured timing window and does not assert arbitrary command latency.
+
+## Slice — Match the first flight tick, heading and water transitions (2026-12-24)
+
+- **Measured** Typed 26.2 entity queries at ticks 1, 2 and 5 distinguished two movement orders. With initial motion (0.25, 0.125, −0.0625), an egg moved 0.2475000023841858 horizontally and 0.0940500009059906 vertically on tick one. An arrow moved 0.25 and 0.125 before its speed changed. A fresh underwater projectile still used air drag. A horizontal shot crossing the edge of a pool used liquid drag on tick two only. Arrows without a Motion list started at rest. A turning arrow with initial yaw 144.5 reported −201.66199 after the first step.
+- **Implemented** Integrate the six thrown items before collision checks, using the preceding fluid scan. Move shafts and spit at their incoming velocity and then apply drag and gravity. Preserve single-precision drag coefficients, the distinct trident water drag, and starting rotation. For flight angles, use an independently implemented sine-grid approximation and cross-product correction with constants checked against the 26.2 utility methods. Ease the previous heading along the short turn. The resting arrow no longer starts with downward speed.
+- **Pinned** `TestThrowableFlightParity`, `TestProjectileHeadingParity` and `TestProjectileRestAndExitParity` compare 138 typed position, motion and rotation snapshots in 46 lanes with the official server. These include zero gravity, still water, rotated projectiles at rest, both yaw wrap directions, submerged arrows and tridents, and exits from water. `TestProjectileFlightFrame` isolates first-frame velocity and orientation. `TestProjectileTurnAndWaterDrag` checks the two turn directions and water coefficients. `TestProjectileFlightPacketsParity` checks the ordered motion and pose bodies in 45 single-step windows. `TestXpBottleParity` confirms wall and ground impacts with the selected stack going from eight to seven to six. It now waits for a loaded column, grants bottles only after the wall is present and observes 80 player frames after each throw.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The flight cases use commands in a controlled flat world. Random launch spread, every surface and entity contact, bubble columns and complete tracking during flight require separate evidence. Separate stress runs showed a tracker phase discrepancy across continuous steps, a 200-tick llama receipt timeout and a missing pearl spawn in the multi-hit replay. These are outside the one-step packet checks and still need resolution.

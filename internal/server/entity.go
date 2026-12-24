@@ -1164,8 +1164,8 @@ type Entity struct {
 	arrowShake      int32
 	arrowStuckBlock string
 	// arrowInWater is the isInWater flag Entity.tick latches one tick
-	// behind the fluid scan — read by arrows for the water arm and by
-	// hurting projectiles for applyInertia's liquid inertia.
+	// after the post-move fluid scan. Arrows, thrown items and
+	// accelerating projectiles use it to choose drag.
 	// arrowInWaterWas is the flag used the PREVIOUS tick — vanilla's
 	// flow push gates on it, landing a tick after the flag does.
 	arrowInWater    bool

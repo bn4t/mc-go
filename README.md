@@ -397,6 +397,13 @@ read back as a double. Removing `acceleration_power` restores 0.1.
 Editing power alone leaves the client’s velocity unchanged. The next
 velocity update carries the current power in the same packet bundle.
 
+Eggs, snowballs, pearls, experience bottles and potions apply gravity
+and drag before moving. Arrows, tridents and llama spit move first.
+An arrow summoned without `Motion` starts at rest. Summoned projectiles
+use the supplied `Rotation` as their initial heading. A projectile
+starting in water uses air drag on its first tick. On later ticks,
+water drag depends on the previous tick’s final position.
+
 Player melee damage combines attack-damage overrides and modifiers with
 generated weapon values, including measured copper weapons. Attack speed also
 uses player overrides and modifiers, with zero-speed and default-delay controls.

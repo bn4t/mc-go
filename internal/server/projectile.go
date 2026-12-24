@@ -19,13 +19,6 @@ import (
 // BowItem.getPowerForTime discounts releases under 3 ticks to a dud.
 const bowUseTicks = 3
 
-// arrowGravity / arrowAirDrag are vanilla AbstractArrow's per-tick
-// physics: Y slows 0.05 then every axis scales 0.99.
-const (
-	arrowGravity = 0.05
-	arrowAirDrag = 0.99
-)
-
 // projectileTickTypes — the entity names arrowTickStep integrates:
 // player-fired plus dispenser-spawned projectiles. Wind charges run
 // their own step (windChargeTickStep) because they burst, not stick.
@@ -578,41 +571,11 @@ func (s *Server) arrowTickStep() {
 				continue
 			}
 		}
-		// AbstractArrow.tick captures `movement` at the tick head — the
-		// pre-move applyInertia(0.6) mutates only the delta FIELD, so
-		// the displacement uses the pre-inertia value and the 0.6
-		// reaches the flight one tick late. arrowInWater is isInWater —
-		// latched by the rescan at this tick's tail, matching where
-		// Entity.tick's water update runs after the arrow's physics.
-		// ThrowableProjectile.tick applies gravity and inertia before tracing
-		// and moving. Potions use .05 gravity (26.2 bytecode measurement).
-		if isPotion {
-			if !e.NoGravity {
-				e.MotionY -= 0.05
-			}
-			drag := float64(float32(0.99))
-			if w := s.dimWorld(e.Dim); w != nil {
-				_, wet, _, _, _, _ := entityFluidScan(w, e.X, e.Y, e.Z, 0.125, 0.25, fluidWater)
-				if wet {
-					drag = float64(float32(0.8))
-				}
-			}
-			e.MotionX *= drag
-			e.MotionY *= drag
-			e.MotionZ *= drag
+		thrown := isPotion || name == "egg" || name == "snowball" || name == "ender_pearl" || name == "experience_bottle"
+		if thrown {
+			e.advanceThrow(name)
 		}
 		mvx, mvy, mvz := e.MotionX, e.MotionY, e.MotionZ
-		prevInWater := e.arrowInWater
-		if sticks {
-			if prevInWater {
-				e.MotionX *= 0.6
-				e.MotionY *= 0.6
-				e.MotionZ *= 0.6
-				// isInWaterOrRain → clearFire: a wet arrow stops
-				// burning on the tick that finds it submerged.
-				e.FireTicks = 0
-			}
-		}
 		ox, oy, oz := e.X, e.Y, e.Z
 		e.X += mvx
 		e.Y += mvy
@@ -626,50 +589,16 @@ func (s *Server) arrowTickStep() {
 		} else if name == "shulker_bullet" {
 			rotateTowardsMovement(e, mvx, mvy, mvz, 0.5)
 		}
-		// ThrowableProjectile's default gravity is 0.03 vs the
-		// arrow's 0.05; hurting projectiles and rockets fly flat
-		// (no gravity). The 0.99 air drag is shared and applies even
-		// to NoGravity entities.
-		if sticks {
-			// AbstractArrow's post-move tail applies drag THEN
-			// gravity — (v·0.99) − 0.05, and a submerged arrow
-			// already paid its 0.6 above so skips the 0.99.
-			if !prevInWater {
-				e.MotionX *= arrowAirDrag
-				e.MotionY *= arrowAirDrag
-				e.MotionZ *= arrowAirDrag
+		if thrown || sticks || name == "llama_spit" {
+			e.faceFlight(mvx, mvy, mvz)
+			if !thrown {
+				e.advanceShaft(name)
 			}
+		} else if name == "shulker_bullet" {
 			if !e.NoGravity {
-				e.MotionY -= arrowGravity
+				e.MotionY -= .04
 			}
-		} else if !isPotion {
-			grav := arrowGravity
-			switch name {
-			case "egg", "snowball", "ender_pearl":
-				grav = 0.03
-			case "llama_spit":
-				// LlamaSpit.getDefaultGravity — heavier than the other
-				// thrown items.
-				grav = 0.06
-			case "experience_bottle":
-				// ThrownExperienceBottle.getDefaultGravity — the bottle
-				// arcs down harder than the other thrown items.
-				grav = 0.07
-			case "small_fireball", "wind_charge", "wither_skull", "fireball", "dragon_fireball":
-				grav = 0
-			case "shulker_bullet":
-				// ShulkerBullet.getDefaultGravity — the wander lerp rides
-				// on top of a real gravity pull.
-				grav = 0.04
-			}
-			if !e.NoGravity {
-				e.MotionY -= grav
-			}
-			if !hurtingProjectileTypes[name] {
-				e.MotionX *= arrowAirDrag
-				e.MotionY *= arrowAirDrag
-				e.MotionZ *= arrowAirDrag
-			}
+			e.dragFlight(.99)
 		}
 		// Projectile.tick's head runs after setPos: the first tick
 		// latches hasBeenShot (vanilla also fires a projectile_shoot
@@ -1024,7 +953,7 @@ func (s *Server) arrowTickStep() {
 				}
 			}
 		}
-		if sticks || hurtingProjectileTypes[name] {
+		if sticks || thrown || hurtingProjectileTypes[name] {
 			// Entity.tick's tail — updateInWaterStateAndDoFluidPushing —
 			// scans the post-move box: the flow push gates on the flag
 			// used the PREVIOUS tick (measured: the first push lands a
@@ -1034,7 +963,9 @@ func (s *Server) arrowTickStep() {
 			// latched flag is what next tick's applyInertia reads.
 			if w := s.dimWorld(e.Dim); w != nil {
 				hw, hh := 0.25, 0.5
-				if hurtingProjectileTypes[name] {
+				if thrown {
+					hw, hh = .125, .25
+				} else if hurtingProjectileTypes[name] {
 					hw, hh = hurtingProjectileDims(name)
 				}
 				_, inW, ax, ay, az, ac := entityFluidScan(w, e.X, e.Y, e.Z, hw, hh, fluidWater)

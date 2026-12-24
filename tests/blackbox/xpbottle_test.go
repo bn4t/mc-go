@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"testing"
-	"time"
 
 	"mc-go/internal/server"
 )
@@ -27,20 +26,24 @@ func TestXpBottleParity(t *testing.T) {
 		{"mc-go", targets.mcgo},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			c, pr, pw := joinPlayBlackbox(t, tc.addr, "XpBottle")
-			defer c.Close()
-			drainToJoinBlackbox(t, tc.tag, pr)
+			lane := joinThrowLane(t, tc.addr, "XpBottle")
+			pw := lane.pw
 			sendCommand(t, pw, "gamemode survival @s")
 
 			// Leg 1 — side-face hit: bottle into a wall like the egg
 			// volley. Block-hit direction = the face's unit normal.
 			sendCommand(t, pw, "tp @s 60.5 -60 60.5 -90 0")
+			lane.after(9)
+			if lane.pos != [3]float64{60.5, -60, 60.5} {
+				t.Fatalf("side hit position=%v", lane.pos)
+			}
+			// Only grant the stack when the wall exists in the loaded
+			// target column. A slot receipt proves both setup conditions.
 			sendCommand(t, pw, "fill 63 -61 58 63 -58 63 minecraft:stone")
-			drainChunkWindow(t, tc.tag, c, pr, pw, 400*time.Millisecond)
-			sendCommand(t, pw, "give @s minecraft:experience_bottle 8")
-			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			sendCommand(t, pw, "execute if block 63 -59 60 minecraft:stone run give @s minecraft:experience_bottle 8")
+			lane.await(9, "experience_bottle", 8)
 			sendUseItemAim(t, pw, 0, 1, -90, 0)
-			ev := eggDrainFor(t, c, pr, pw, 4*time.Second)
+			ev := lane.await(80, "experience_bottle", 7)
 			assertHasAck(t, tc.tag, ev, 1)
 			assertHasSound(t, tc.tag, ev, "entity.experience_bottle.throw")
 			bottleID := assertThrowSpawn(t, tc.tag, ev, "experience_bottle")
@@ -54,11 +57,18 @@ func TestXpBottleParity(t *testing.T) {
 			// Leg 2 — top-face hit: lob onto flat ground (pitch up so
 			// the -20 offset arcs it back down onto the floor).
 			sendCommand(t, pw, "tp @s 0.5 -60 0.5 0 -60")
-			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			lane.after(9)
+			if lane.pos != [3]float64{.5, -60, .5} {
+				t.Fatalf("top hit position=%v", lane.pos)
+			}
 			sendUseItemAim(t, pw, 0, 2, 0, -60)
-			ev = eggDrainFor(t, c, pr, pw, 4*time.Second)
+			ev = lane.await(80, "experience_bottle", 6)
 			assertHasAck(t, tc.tag, ev, 2)
+			assertHasSound(t, tc.tag, ev, "entity.experience_bottle.throw")
 			bottleID = assertThrowSpawn(t, tc.tag, ev, "experience_bottle")
+			assertHasMeta(t, tc.tag, ev, bottleID)
+			assertHasSlotShrink(t, tc.tag, ev)
+			assertNoEntityEvent(t, tc.tag, ev, bottleID)
 			assertRemoved(t, tc.tag, ev, bottleID)
 			assertXpSplash(t, tc.tag, ev)
 			assertXpOrbs(t, tc.tag, ev)
