@@ -924,6 +924,9 @@ at single precision. The reply shows one decimal place and
 `/execute store result` records the integer part of the rate. Players
 joining during a step receive the remaining count. Freezing again cancels
 a pending step and sends a zero count before the frozen state.
+During `/tick step` a projectile uses one tracking pass per frame.
+After the last step, players continue receiving due motion updates
+while the projectile stays at its final position.
 A completed `/tick sprint N` advances the world and each admitted player
 by N + 1 frames, including the request tick. For example, a sprint of 35
 increments `play_time` 36 times between the start and completion messages.

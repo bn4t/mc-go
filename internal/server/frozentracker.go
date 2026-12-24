@@ -25,6 +25,14 @@ func (s *Server) frozenTrackerStep() {
 	if !s.clock.isFrozen() || s.clock.isSprinting() {
 		return
 	}
+	// A paced /tick step runs the normal world passes on this frame.
+	// Incrementing the same trackers here too halves their intervals.
+	s.clock.mu.Lock()
+	stepping := s.clock.pacedStep
+	s.clock.mu.Unlock()
+	if stepping {
+		return
+	}
 	playerType := mustEntityType("player")
 	s.entities.mu.RLock()
 	ents := make([]*Entity, 0, len(s.entities.byID))

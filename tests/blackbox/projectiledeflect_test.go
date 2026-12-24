@@ -70,6 +70,13 @@ func awaitDeflectionLane(t *testing.T, peer playSession) {
 	}
 }
 
+// motionSample is one decoded set_entity_motion delta for a hurting
+// projectile (blocks/tick). 26.2 ships deltas as LpVec3 — decoded by
+// the shared decodeLpVec3 in wear_parity_test.go.
+type motionSample struct {
+	x, y, z float64
+}
+
 func TestProjectileDeflectParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil, map[string]string{
 		"ops.json": opsJSONFor("Defl"),

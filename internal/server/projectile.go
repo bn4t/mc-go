@@ -80,9 +80,10 @@ func hurtingInertia(e *Entity, name string) float64 {
 		return 1.0
 	}
 	if name == "wither_skull" && e.Dangerous {
-		return 0.73
+		return float64(float32(.73))
 	}
-	return 0.95
+	// Drag is promoted from single to double precision before use.
+	return float64(float32(.95))
 }
 
 // hurtingLiquidInertia is getLiquidInertia: the 0.8 base —
@@ -91,7 +92,7 @@ func hurtingLiquidInertia(name string) float64 {
 	if name == "wind_charge" || name == "breeze_wind_charge" {
 		return 1.0
 	}
-	return 0.8
+	return float64(float32(.8))
 }
 
 // hurtingProjectileDims is the entity-type AABB the isInWater scan

@@ -558,6 +558,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
       fireball after the client receives the full tracking path.
+      `TestHurtingInertiaParity` checks the ten-frame cadence, final
+      position, velocity and dangerous flag in six skull lanes.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
@@ -34685,3 +34687,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLowDiskWarningWireParity` triggers the official sender and follows every connection through list receipts before, during and after the role changes. `TestNativeSaveReportsLowDiskSpaceOnce` checks successful and failed jobs, stale reads, configuration and protocol 775. `TestLowWorldSpaceBoundary` covers exact, one-byte and nonaligned limits plus a failed query.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire comparison invokes the native sender over the harness’s local debug connection. The threshold test uses synthetic block counts. No filesystem was filled. Filesystem detection remains specific to Linux and macOS.
+
+## Slice — One tracker pass per paced world step and precise skull flight (2026-12-24)
+
+- **Measured** A fixed 42-step window exposed a second tracker advance on Go’s paced steps. The old wall-clock fixture could also run beyond its water pool. Vanilla reported final X values 2.489985007815629 and 3.149928807550331 in water, −2.5235940047296865 and 41.785119344037504 in air, starting at −14.5. Only the first wet tick uses dry drag. Widening the single-precision 0.73, 0.95 and 0.8 drag factors reproduces those positions.
+- **Implemented** Skip the additional frozen tracking pass when the same frame has a paced world step. Preserve ordinary frozen refreshes after the final step. Apply the measured drag precision before integrating velocity.
+- **Pinned** `TestHurtingInertiaParity` now follows six separate lanes over 42 world steps and at least 12 additional frozen player frames. It checks pairing flags, every compact velocity payload for a single consistent ten-frame phase per skull, both stationary controls, the absence of removals and final positions, velocities and flags. `TestPacedStepTrackerCount` checks the transition into and out of the step run. The pig impact sequence also passed with the new tracker cadence.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The summon phase can differ between connections. The test checks every sample against the phase established by the first motion and keeps the final frozen gate in the trace. It covers straight flight without impacts.
