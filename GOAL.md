@@ -347,7 +347,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       does - `TestStructureServerSaveParity`. Documented legacy-structure pins
       also cover ocean/nether/end structures and overworld land structures,
       including fortresses, monuments, strongholds and mansions (see the two
-      legacy-structure slices dated2026-10-29). Natural swamp-hut witch/cat residents
+      legacy-structure slices dated 2026-10-29). The ten explorer map tags have
+      generated-world command checks, plus first and repeated destinations in
+      `TestExplorerStructureLocations`. Natural swamp-hut witch/cat residents
       and mineshaft chest carts have dedicated save/restart controls; generated
       mineshaft cargo also has exact seeded loot and real menu/restart checks;
       explicit
@@ -35207,3 +35209,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLootParity` covers command kills, player kills, babies, fire aspect, gated zombie and spider drops, looting III and disabled mob drops. Rerun alongside the random sequence and named-loot persistence, block break and TNT checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ten-pig looting check is still statistical. This harness change makes no claim about exact mob drop sequences.
+
+## Slice — Generated structure searches and unused explorer targets (2026-12-24)
+
+- **Measured** Nine generated-world cartographers at (10.5, 240, 0.5) on seed 12345 yielded fourteen saved destinations across ten structure tags. Repeating the same trade seeds moved the savanna village from (−1056, −1568) to (−2560, 16), the monument from (1760, −1360) to (608, −1840), the trial chambers from (0, 224) to (−480, −304) and the mansion from (4656, 7056) to (4224, 8272).
+- **Implemented** Share weighted set selection and biome admission between full starts and searches. For independent sets, check only the relevant placement and stop after a valid first jigsaw piece. Keep empty-builder checks for other structures and defer to full starts for shared placements or existing chunk data. An unused-target query respects both supplied reservations and saved start counts. Ordinary searches include referenced locations.
+- **Pinned** Extend `TestLocateStructureParity` with all ten destination tags and compare the command component trees. `TestExplorerStructureLocations` checks all fourteen coordinates. `TestLocateUsesSavedStarts` covers the full 99-piece village after a lookup, an already referenced start, an empty saved chunk and disabled structures. `TestIndependentPlacements` checks both forms of overlap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover location selection. Merchant item creation, map rendering and writing new references to disk are separate work. On this machine a cold desert-village search in the same probe fell from about 54 s to 2.2 s. Those timings are individual observations under variable load.

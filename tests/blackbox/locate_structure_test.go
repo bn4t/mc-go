@@ -5,6 +5,7 @@ package blackbox
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,8 +18,8 @@ import (
 // ring search (first hit per placement ring, nearest across
 // placements), structure tags printed with the found member, the locate
 // position (start chunk corner, y "~") and the floored horizontal
-// distance, from several sources via execute positioned. Only the
-// jigsaw structures mc-go generates are located. /locate biome runs
+// distance, from several sources via execute positioned. Cover jigsaws
+// and the cartographer's map tags, including non-jigsaw targets. /locate biome runs
 // findClosestBiome3d: the spiral of 32-block columns, the heights out
 // from the source y, the reported y and 3D distance.
 func TestLocateStructureParity(t *testing.T) {
@@ -51,6 +52,13 @@ func TestLocateStructureParity(t *testing.T) {
 			cmds = append(cmds, fmt.Sprintf("execute positioned %d 70 %d run locate structure %s", at[0], at[1], st))
 		}
 	}
+	for _, target := range []string{
+		"savanna_village", "ocean_explorer", "trial_chambers", "woodland_explorer",
+		"snowy_village", "taiga_village", "desert_village", "jungle_explorer",
+		"plains_village", "swamp_explorer",
+	} {
+		cmds = append(cmds, "execute positioned 10.5 240 0.5 run locate structure #minecraft:on_"+target+"_maps")
+	}
 	// A joining player lands at a random spot near spawn, so every
 	// search names its source.
 	cmds = append(cmds, "execute positioned 37 64 -12 run locate structure minecraft:village_desert",
@@ -66,14 +74,18 @@ func TestLocateStructureParity(t *testing.T) {
 	run := func(addr string) []string {
 		c, pr, pw := joinPlayBlackbox(t, addr, "LocateProbe")
 		defer c.Close()
-		sink := newChatSink(pr, pw)
+		var writes sync.Mutex
+		sink := newChatSinkWriteGuard(pr, pw, false, &writes)
 		sink.setCaptureLimit(1 << 20)
 		var out []string
 		for i, cmd := range cmds {
 			sink.take()
 			var b protocol.Buffer
 			b.String(cmd)
-			if err := pw.WritePacket(server.IDPlayChatCommandSB, b.Bytes()); err != nil {
+			writes.Lock()
+			err := pw.WritePacket(server.IDPlayChatCommandSB, b.Bytes())
+			writes.Unlock()
+			if err != nil {
 				t.Fatal(err)
 			}
 			// A far search generates structure starts: allow time.

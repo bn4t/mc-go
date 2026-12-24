@@ -253,67 +253,87 @@ func (g *Generator) createStructures(cx, cz int32) []*StructureStart {
 		if skip || !g.isStructureChunk(set.placement, cx, cz) {
 			continue
 		}
-		if len(set.entries) == 1 {
-			if s := g.tryGenerateStructure(set.entries[0].Structure, cx, cz); s != nil {
-				out = append(out, s)
-				have[s.Structure] = true
-			}
-			continue
-		}
-		// Weighted selection without replacement until one generates.
-		list := append([]StructureSetEntry(nil), set.entries...)
-		r := NewLegacy(0)
-		setLargeFeatureSeed(r, g.RS.Seed, cx, cz)
-		total := int32(0)
-		for _, e := range list {
-			total += e.Weight
-		}
-		for len(list) > 0 {
-			n := r.NextIntN(total)
-			i := 0
-			for ; i < len(list); i++ {
-				n -= list[i].Weight
-				if n < 0 {
-					break
-				}
-			}
-			e := list[i]
-			if g.structure(e.Structure).find == nil {
-				// A type without a builder would have been tried here;
-				// falling through to the next entry would place a
-				// structure vanilla does not, so the set stops.
-				break
-			}
-			if s := g.tryGenerateStructure(e.Structure, cx, cz); s != nil {
-				out = append(out, s)
-				have[s.Structure] = true
-				break
-			}
-			list = append(list[:i], list[i+1:]...)
-			total -= e.Weight
+		var start *StructureStart
+		name := g.chooseStructure(set, cx, cz, func(name string) bool {
+			start = g.tryGenerateStructure(name, cx, cz)
+			return start != nil
+		})
+		if name != "" {
+			out = append(out, start)
+			have[name] = true
 		}
 	}
 	return out
 }
 
-// tryGenerateStructure is ChunkGenerator.tryGenerateStructure +
-// Structure.generate: the generation point, its biome check at the
-// stub position's quart (uncached biome source, no y clamp), then the
-// pieces; a start with no pieces is invalid.
-func (g *Generator) tryGenerateStructure(name string, cx, cz int32) *StructureStart {
+// chooseStructure shares the placement set's weighted selection between
+// a location query and a full chunk build. Each attempt has its own
+// generation RNG, independent of the one choosing the set entry.
+func (g *Generator) chooseStructure(set *structureSet, cx, cz int32, yieldsStart func(string) bool) string {
+	if len(set.entries) == 1 {
+		name := set.entries[0].Structure
+		if yieldsStart(name) {
+			return name
+		}
+		return ""
+	}
+	// Weighted selection without replacement until one generates.
+	list := append([]StructureSetEntry(nil), set.entries...)
+	r := NewLegacy(0)
+	setLargeFeatureSeed(r, g.RS.Seed, cx, cz)
+	total := int32(0)
+	for _, e := range list {
+		total += e.Weight
+	}
+	for len(list) > 0 {
+		n := r.NextIntN(total)
+		i := 0
+		for ; i < len(list); i++ {
+			n -= list[i].Weight
+			if n < 0 {
+				break
+			}
+		}
+		e := list[i]
+		if g.structure(e.Structure).find == nil {
+			// A type without a builder would have been tried here;
+			// falling through to the next entry would place a
+			// structure vanilla does not, so the set stops.
+			break
+		}
+		if yieldsStart(e.Structure) {
+			return e.Structure
+		}
+		list = append(list[:i], list[i+1:]...)
+		total -= e.Weight
+	}
+	return ""
+}
+
+// structurePoint checks the generation position and biome before expanding
+// any pieces. The biome comes from the unbounded quart at the stub.
+func (g *Generator) structurePoint(name string, cx, cz int32) (*structureDef, *GenerationStub) {
 	d := g.structure(name)
 	if d.find == nil {
-		return nil
+		return nil, nil
 	}
 	r := NewLegacy(0)
 	setLargeFeatureSeed(r, g.RS.Seed, cx, cz)
 	c := &GenContext{G: g, Random: r, ChunkX: cx, ChunkZ: cz, Seed: g.RS.Seed, Def: d}
 	stub, ok := d.find(c)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	b := g.Biomes.Biome(g.RS, nil, quartFromBlock(stub.Pos[0]), quartFromBlock(stub.Pos[1]), quartFromBlock(stub.Pos[2]))
 	if !d.biomes[b] {
+		return nil, nil
+	}
+	return d, stub
+}
+
+func (g *Generator) tryGenerateStructure(name string, cx, cz int32) *StructureStart {
+	d, stub := g.structurePoint(name, cx, cz)
+	if stub == nil {
 		return nil
 	}
 	s := &StructureStart{Structure: name, ChunkX: cx, ChunkZ: cz, def: d}

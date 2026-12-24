@@ -169,10 +169,11 @@ func (o obj) optI32(k string, def int32) int32 {
 // structState is ChunkGeneratorStructureState plus the generator's
 // structure start and piece caches.
 type structState struct {
-	once       sync.Once
-	sets       []*structureSet // possible sets, registry (id) order
-	setByName  map[string]*structureSet
-	structures map[string]*structureDef
+	once        sync.Once
+	sets        []*structureSet // possible sets, registry (id) order
+	setByName   map[string]*structureSet
+	independent map[*structPlacement]*structureSet
+	structures  map[string]*structureDef
 	// structOrder is the structure registry order (by id).
 	structOrder []string
 
@@ -220,6 +221,7 @@ func (g *Generator) structureState() *structState {
 				st.sets = append(st.sets, set)
 			}
 		}
+		st.independent = independentPlacements(st.sets)
 		st.starts = map[[2]int32]*chunkStarts{}
 		st.refs = map[[2]int32][]StructureRef{}
 	})

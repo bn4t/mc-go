@@ -35,6 +35,26 @@ import "strings"
 // (holder-set order, namespace trimmed) to pos within radius placement
 // cells, its locate position and which structure it is.
 func (g *Generator) FindNearestMapStructure(structures []string, pos BlockPos, radius int32) (BlockPos, string, bool) {
+	return g.findNearestStructure(structures, pos, radius, nil)
+}
+
+// StructureLocation identifies a structure by its name and locate point
+// in a single dimension.
+type StructureLocation struct {
+	Name string
+	At   BlockPos
+}
+
+// FindUnreferencedStructure searches past starts already referenced in
+// saved chunks or used for earlier explorer maps in this dimension.
+func (g *Generator) FindUnreferencedStructure(structures []string, pos BlockPos, radius int32, used map[StructureLocation]bool) (BlockPos, string, bool) {
+	if used == nil {
+		used = map[StructureLocation]bool{}
+	}
+	return g.findNearestStructure(structures, pos, radius, used)
+}
+
+func (g *Generator) findNearestStructure(structures []string, pos BlockPos, radius int32, used map[StructureLocation]bool) (BlockPos, string, bool) {
 	if !g.Structures {
 		return BlockPos{}, "", false
 	}
@@ -82,7 +102,7 @@ func (g *Generator) FindNearestMapStructure(structures []string, pos BlockPos, r
 	for _, gr := range groups {
 		switch gr.p.kind {
 		case placeConcentricRings:
-			if at, name, ok := g.nearestRingStructure(gr.names, gr.p, pos); ok {
+			if at, name, ok := g.nearestRingStructure(gr.names, gr.p, pos, used); ok {
 				if d := distSqr(at); d < bestDist {
 					bestDist, best, bestName, found = d, at, name, true
 				}
@@ -98,7 +118,7 @@ func (g *Generator) FindNearestMapStructure(structures []string, pos BlockPos, r
 	for r := int32(0); r <= radius; r++ {
 		any := false
 		for _, gr := range spread {
-			at, name, ok := g.spreadRingStructure(gr.names, gr.p, cx, cz, r)
+			at, name, ok := g.spreadRingStructure(gr.names, gr.p, cx, cz, r, used)
 			if !ok {
 				continue
 			}
@@ -116,7 +136,7 @@ func (g *Generator) FindNearestMapStructure(structures []string, pos BlockPos, r
 
 // nearestRingStructure is the concentric-rings
 // getNearestGeneratedStructure.
-func (g *Generator) nearestRingStructure(names []string, p *structPlacement, pos BlockPos) (BlockPos, string, bool) {
+func (g *Generator) nearestRingStructure(names []string, p *structPlacement, pos BlockPos, used map[StructureLocation]bool) (BlockPos, string, bool) {
 	g.ringPositions(p)
 	var best BlockPos
 	bestName := ""
@@ -128,7 +148,7 @@ func (g *Generator) nearestRingStructure(names []string, p *structPlacement, pos
 		if found && !(d < bestDist) {
 			continue
 		}
-		if at, name, ok := g.structureGeneratingAt(names, p, c); ok {
+		if at, name, ok := g.structureGeneratingAt(names, p, c, used); ok {
 			best, bestName, found, bestDist = at, name, true, d
 		}
 	}
@@ -137,7 +157,7 @@ func (g *Generator) nearestRingStructure(names []string, p *structPlacement, pos
 
 // spreadRingStructure is the random-spread
 // getNearestGeneratedStructure for ring r around chunk (cx, cz).
-func (g *Generator) spreadRingStructure(names []string, p *structPlacement, cx, cz, r int32) (BlockPos, string, bool) {
+func (g *Generator) spreadRingStructure(names []string, p *structPlacement, cx, cz, r int32, used map[StructureLocation]bool) (BlockPos, string, bool) {
 	for dx := -r; dx <= r; dx++ {
 		edgeX := dx == -r || dx == r
 		for dz := -r; dz <= r; dz++ {
@@ -145,7 +165,7 @@ func (g *Generator) spreadRingStructure(names []string, p *structPlacement, cx, 
 				continue
 			}
 			c := p.potentialChunk(g.RS.Seed, cx+p.spacing*dx, cz+p.spacing*dz)
-			if at, name, ok := g.structureGeneratingAt(names, p, c); ok {
+			if at, name, ok := g.structureGeneratingAt(names, p, c, used); ok {
 				return at, name, true
 			}
 		}
@@ -153,14 +173,77 @@ func (g *Generator) spreadRingStructure(names []string, p *structPlacement, cx, 
 	return BlockPos{}, "", false
 }
 
+// A shared entry makes the winning structure depend on earlier
+// placements in the chunk. Use the full generation path for such sets.
+func independentPlacements(sets []*structureSet) map[*structPlacement]*structureSet {
+	uses := map[string]int{}
+	placements := map[*structPlacement]int{}
+	for _, set := range sets {
+		placements[set.placement]++
+		for _, entry := range set.entries {
+			uses[entry.Structure]++
+		}
+	}
+	out := make(map[*structPlacement]*structureSet)
+	for _, set := range sets {
+		unique := placements[set.placement] == 1
+		for _, entry := range set.entries {
+			unique = unique && uses[entry.Structure] == 1
+		}
+		if unique {
+			out[set.placement] = set
+		}
+	}
+	return out
+}
+
+// A jigsaw generation point already contains its first piece. No child
+// can change whether this start exists. Other builders can yield zero
+// pieces even after finding a position, so let those builders finish.
+func (g *Generator) hasStructureStart(name string, cx, cz int32) bool {
+	def, stub := g.structurePoint(name, cx, cz)
+	if stub == nil {
+		return false
+	}
+	if def.typ == "jigsaw" {
+		return true
+	}
+	anyPiece := false
+	stub.Generate(func(StructurePiece) { anyPiece = true })
+	return anyPiece
+}
+
 // structureGeneratingAt is ChunkGenerator.getStructureGeneratingAt:
 // the first of names with a start in chunk c, at its locate position.
-func (g *Generator) structureGeneratingAt(names []string, p *structPlacement, c [2]int32) (BlockPos, string, bool) {
+func (g *Generator) structureGeneratingAt(names []string, p *structPlacement, c [2]int32, used map[StructureLocation]bool) (BlockPos, string, bool) {
+	at := BlockPos{c[0]*16 + p.locateOffset[0], p.locateOffset[1], c[1]*16 + p.locateOffset[2]}
+	state := g.structureState()
+	state.mu.Lock()
+	cached := state.starts[c]
+	state.mu.Unlock()
+	if set := state.independent[p]; set != nil && cached == nil {
+		if !g.isStructureChunk(p, c[0], c[1]) {
+			return BlockPos{}, "", false
+		}
+		selected := g.chooseStructure(set, c[0], c[1], func(key string) bool {
+			return g.hasStructureStart(key, c[0], c[1])
+		})
+		for _, name := range names {
+			if name == selected && !used[StructureLocation{name, at}] {
+				return at, name, true
+			}
+		}
+		return BlockPos{}, "", false
+	}
 	starts := g.StructureStarts(c[0], c[1])
 	for _, name := range names {
 		for _, s := range starts {
 			if s.Structure == name && len(s.Pieces) > 0 {
-				return BlockPos{s.ChunkX*16 + p.locateOffset[0], p.locateOffset[1], s.ChunkZ*16 + p.locateOffset[2]}, name, true
+				loc := BlockPos{s.ChunkX*16 + p.locateOffset[0], p.locateOffset[1], s.ChunkZ*16 + p.locateOffset[2]}
+				if used != nil && (s.References > 0 || used[StructureLocation{name, loc}]) {
+					continue
+				}
+				return loc, name, true
 			}
 		}
 	}

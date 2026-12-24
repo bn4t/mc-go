@@ -1784,6 +1784,10 @@ For playtesting mc-go with a real (unmodified, offline-mode) 26.2
 client see `.agents/skills/testing-mc-go-real-client/SKILL.md`.
 
 
+In generated worlds with structures enabled, `/locate structure` also handles
+the ten destination tags for cartographer maps. It reports the selected
+structure and coordinates even after an explorer search has used that location.
+
 Recent bounded gameplay support includes persistent natural swamp-hut residents,
 `/place structure` for swamp huts, desert pyramids (cellar, chests and
 suspicious sand), jungle pyramids (moss selector, traps, chests and
