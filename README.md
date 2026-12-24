@@ -1010,6 +1010,12 @@ shrinks by one and the filled map goes into storage. In Creative the
 original hand stays intact. A fishing rod starts its timer on both
 casting and retrieval. Trying to reel in early leaves the line out.
 
+Food and drinks use the selected hand. Releasing early cancels the
+action. Selecting a different hotbar slot interrupts a main-hand
+drink while an offhand drink continues. Finishing a drink applies
+its custom cooldown even in Creative. In Survival the player sees
+the resulting bucket or bottle on the next player frame.
+
 Closing the 26.2 player inventory returns the cursor stack first, then
 the inputs from the 2×2 crafting grid. The preview clears without
 crafting the displayed item. Items that cannot fit drop at the player.

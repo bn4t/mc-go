@@ -295,7 +295,6 @@ type Session struct {
 	combatStart, combatLastDamage int64
 	// eatingTicks counts down an in-progress food use.
 	eatingTicks int32
-	eatingItem  int32
 
 	// Independent use_cooldown groups count admitted player frames.
 	cdMu      sync.Mutex

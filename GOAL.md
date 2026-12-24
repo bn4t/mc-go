@@ -549,6 +549,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEmptyMapUseCooldownParity` checks both hands and map stack
       sizes. `TestFishingRodUseCooldownParity` checks both ends of the
       line and a blocked second use in Survival and Creative.
+      `TestDrinkUseCooldownParity`, `TestDrinkInterruptParity` and
+      `TestFoodUseCooldownParity` cover meal timing, full hunger, both
+      hands, interruption, food pools and empty containers.
       `TestLlamaSpitParity` checks the first living tick, alternating
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
@@ -34664,3 +34667,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEmptyMapUseCooldownParity` covers eight hand, count and mode combinations. `TestFishingRodUseCooldownParity` covers four cast, blocked retry and retrieval sequences. Both compare ordered packet bodies and cooldowns against contiguous play-time scores with frozen world age. Local tests check slot ownership, wraparound and sound seeds across profiles.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Scope is the player inventory with available storage and a frozen line for these use traces. The loot roll, full inventory overflow, menu variants and other handlers need separate evidence.
+
+## Slice — Meal durations, both hands and empty containers (2026-12-24)
+
+- **Measured** Official 26.2 with frozen game time and an advancing play-time scoreboard showed the hand before the use acknowledgment. Finishing occurs at offsets 15 (dried kelp), 31 (bread, milk, potion) and 39 (honey). Owner event 9 precedes food and burp sounds, then the stack’s custom timer. Milk and plain potions omit those sounds. The next player frame clears active use before the final inventory slots. A second use of the same drink leaves its finish frame unchanged. FoodProperties sound parameters agree with the wire.
+- **Implemented** Route consumables through the active hand and use its player clock. Apply food pools and cues only for food. Merge or replace the container in one inventory operation and publish changed slots together in menu order. Release, switching the main hand and losing the held stack clear the use. Creative retains the stack and still receives the timer.
+- **Pinned** `TestDrinkUseCooldownParity` follows milk, plain potions and stacked honey in Survival with the full-hunger apple control. `TestDrinkInterruptParity` tests release and changing slots in Creative. `TestFoodUseCooldownParity` verifies exhaustion 4 and food and saturation 11/0 → 12/0.6 → 17/6.6. Local cases cover replacement on the final frame, preferred bottle merges and 15-bit state wrap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The lifecycle traces cover the listed items. Other components, observer cues during a use, full-inventory drops and simultaneous effects remain separate work.

@@ -136,8 +136,7 @@ func (s *Server) tickHorn(sess *Session) {
 	s.stopHeldUse(sess)
 }
 
-// handleUseItem processes Use Item: food begins eating; everything else
-// is acknowledged by coverage only for now. Like a use on a block it is
+// handleUseItemPacket dispatches a use in air. Like a use on a block it is
 // dropped until the client reports its terrain loaded.
 func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	const packetType = "ServerboundUseItemPacket"
@@ -186,6 +185,14 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		}
 		if strings.HasSuffix(un, "_spear") {
 			s.spearStart(sess, hand, st.ID, un)
+			return
+		}
+		if f, ok := foodTable[un]; ok {
+			// Only food checks the hunger cap. Milk and potions can be
+			// used with a full bar. A repeated use leaves the clock intact.
+			if (f.foodless || f.always || sess.food < defaultFood) && s.startHeldUse(sess, hand, st.ID) {
+				sess.eatingTicks = f.eatTicks
+			}
 			return
 		}
 		if un == "fishing_rod" {
@@ -296,31 +303,17 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 		// tick in between.
 		sess.usingItemID = held.ID
 		sess.usingItemOffhand = false
-		return
 	}
-	f, ok := foodTable[name]
-	if !ok {
-		return
-	}
-	// Consumable.canConsume: the hunger check only runs when the stack
-	// carries a FOOD component — consumable-only items (milk, potions,
-	// ominous bottle) are always consumable regardless of hunger.
-	if !f.foodless && !f.always && sess.food >= defaultFood {
-		return
-	}
-	sess.eatingTicks = f.eatTicks
-	sess.eatingItem = held.ID
 }
 
 // A different hotbar slot ends the old main-hand action without releasing a
 // charged item. Offhand hold actions remain active across the selection.
 func (s *Server) cancelMainHandUse(sess *Session) {
-	if sess.bowStartTick != 0 || sess.tridentStartTick != 0 || sess.crossbowStartTick != 0 || sess.eatingTicks > 0 {
+	if sess.bowStartTick != 0 || sess.tridentStartTick != 0 || sess.crossbowStartTick != 0 {
 		x, y, z, _, _, _ := sess.Pos()
 		s.emitGameEvent(sess.dimension(), "item_interact_finish", x, y, z, sess, "")
 	}
 	sess.bowStartTick, sess.tridentStartTick, sess.crossbowStartTick = 0, 0, 0
-	sess.eatingTicks, sess.eatingItem = 0, 0
 	if !sess.shieldOffhand {
 		sess.blocking.Store(false)
 	}
@@ -329,34 +322,24 @@ func (s *Server) cancelMainHandUse(sess *Session) {
 	}
 }
 
-// eatTickStep advances eating; finishing restores hunger and consumes
-// the item.
-func (s *Server) eatTickStep() {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if !sess.gameplayTickReady() || sess.eatingTicks <= 0 {
-			return true
+// The active hand is validated on the tracking pass. Stop the use on
+// completion so the next pass publishes the idle hand before the menu.
+func (s *Server) tickConsume(sess *Session) {
+	if sess.eatingTicks <= 0 {
+		return
+	}
+	sess.eatingTicks--
+	if sess.eatingTicks != 0 {
+		return
+	}
+	held, slot := sess.stackForHand(sess.useHand())
+	if name, ok := world.ItemName(held.ID); ok && !held.Empty() && held.ID == sess.usingItemID {
+		if f, ok := foodTable[name]; ok {
+			_ = s.sendEntityEvent(sess, sess.entityID.Load(), 9)
+			s.finishConsume(sess, held, slot, name, f)
 		}
-		held := sess.heldStack()
-		if held.Empty() || held.ID != sess.eatingItem {
-			sess.eatingTicks = 0
-			return true
-		}
-		sess.eatingTicks--
-		if sess.eatingTicks > 0 {
-			return true
-		}
-		name, ok := itemNameOf(held.ID)
-		if !ok {
-			return true
-		}
-		f, ok := foodTable[name]
-		if !ok {
-			return true
-		}
-		s.finishConsume(sess, held, name, f)
-		return true
-	})
+	}
+	s.stopHeldUse(sess)
 }
 
 // addFood updates the food pools and queues their ordinary vitals receipt.
@@ -372,16 +355,24 @@ func (sess *Session) addFood(nutrition int32, saturation float32) {
 // own effect list; consume(1) shrinks the stack; afterwards
 // applyAfterUseComponentSideEffects handles use_remainder and
 // use_cooldown.
-func (s *Server) finishConsume(sess *Session, held ItemStack, name string, f foodConsume) {
-	slot := invSlotForHotbar(sess.held.Load())
+func (s *Server) finishConsume(sess *Session, held ItemStack, slot int16, name string, f foodConsume) {
 	sess.addItemStat(statUsed, held.ID, 1)
 	s.fireConsumeItem(sess, name)
 
-	// FoodProperties.onConsume: hunger/saturation plus the PLAYER_BURP
-	// broadcast (PLAYERS 0.5, pitch uniform 0.9-1.0).
-	sess.addFood(int32(f.nutrition), float32(f.nutrition)*float32(f.satMod)*2)
 	x, y, z, _, _, _ := sess.Pos()
-	s.playSoundSrc(sess.dimName(), x, y, z, 1310, 7, 0.5, 0.9+rand.Float32()*0.1, nil) // entity.player.burp
+	if !f.foodless {
+		// The food component supplies these cues even when the user
+		// drinks the item. A foodless drink leaves both hunger pools alone.
+		cue := "entity.generic.eat"
+		if name == "honey_bottle" {
+			cue = "item.honey_bottle.drink"
+		}
+		if sound, ok := SoundEventID(cue); ok {
+			s.playSoundSrc(sess.dimName(), x, y, z, sound, 6, 1, 1+.4*(rand.Float32()-rand.Float32()), nil)
+		}
+		sess.addFood(int32(f.nutrition), float32(f.nutrition)*float32(f.satMod)*2)
+		s.playSoundSrc(sess.dimName(), x, y, z, 1310, 7, .5, .9+rand.Float32()*.1, nil) // entity.player.burp
+	}
 	// LivingEntity.stopUsingItem's finishUsingItem posts EAT or DRINK
 	// at the eater's feet — foodConsume.drink splits them.
 	if f.drink {
@@ -457,41 +448,42 @@ func (s *Server) finishConsume(sess *Session, held ItemStack, name string, f foo
 		s.chorusTeleport(sess)
 	}
 
-	// stack.consume(1, entity): shrinks unless the eater has infinite
-	// materials (creative/spectator).
-	creative := sess.mode() == GameModeCreative || sess.mode() == GameModeSpectator
-	preCount := held.Count
-	if !creative {
-		sess.consumeHeld(1)
-	}
-
-	// applyAfterUseComponentSideEffects: use_remainder converts, then
-	// use_cooldown. Infinite-material players get neither.
-	if f.converts != "" && !creative {
-		if rid, ok := world.ItemID(f.converts); ok {
-			rem := ItemStack{ID: rid, Count: 1}
-			// convertIntoRemainder: an emptied slot swaps in the
-			// remainder; a still-full one adds the remainder to the
-			// inventory, spilling to a drop when full.
-			sess.invMu.Lock()
-			cur := sess.inv[slot]
-			sess.invMu.Unlock()
-			if cur.Empty() || cur.Count <= 0 {
-				sess.invMu.Lock()
-				sess.inv[slot] = rem
-				sess.invMu.Unlock()
-				_ = s.sendContainerSlot(sess, slot, rem)
-			} else {
-				left, _ := sess.addStack(rem)
-				_ = s.sendContainerContent(sess)
-				if !left.Empty() {
-					s.dropItemLocked(sess, left)
-				}
-			}
-		}
-		_ = preCount
+	if sess.mode() != GameModeCreative && sess.mode() != GameModeSpectator {
+		s.consumeWithRemainder(sess, slot, held, f.converts)
 	}
 	s.applyUseCooldown(sess, held, name)
+}
+
+// Publish only the resulting stacks. In particular, a single drink
+// becomes an empty container without an intervening empty hand.
+func (s *Server) consumeWithRemainder(sess *Session, slot int16, held ItemStack, converts string) {
+	var rest ItemStack
+	if converts != "" {
+		if id, ok := world.ItemID(converts); ok {
+			rest = ItemStack{ID: id, Count: 1}
+		}
+	}
+	changed := uint64(1) << slot
+	sess.invMu.Lock()
+	held.Count--
+	if held.Empty() {
+		sess.inv[slot] = rest
+		rest = ItemStack{}
+	} else {
+		sess.inv[slot] = held
+		if !rest.Empty() {
+			var updates []pickupSlotUpdate
+			rest, updates = sess.mergePickupStackLocked(rest)
+			for _, u := range updates {
+				changed |= 1 << u.slot
+			}
+		}
+	}
+	sess.invMu.Unlock()
+	sess.pendingInventoryChanges.Or(changed)
+	if !rest.Empty() {
+		s.dropItemLocked(sess, rest)
+	}
 }
 
 // chorusTeleport is TeleportRandomlyConsumeEffect.apply +

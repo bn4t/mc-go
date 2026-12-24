@@ -941,11 +941,11 @@ func TestEatingRestoresHunger(t *testing.T) {
 	sendUseItem(t, pw)
 	waitForHungerActions(t, pr, pw)
 	s.simulationAction(func() {
-		if sess.eatingTicks != 32 || sess.eatingItem != world.ItemIDs["bread"] {
-			t.Fatalf("bread use did not start: item %d ticks %d", sess.eatingItem, sess.eatingTicks)
+		if sess.eatingTicks != 32 || sess.usingItemID != world.ItemIDs["bread"] {
+			t.Fatalf("bread use did not start: item %d ticks %d", sess.usingItemID, sess.eatingTicks)
 		}
 		for i := 0; i < 32; i++ {
-			s.eatTickStep()
+			s.tickConsume(sess)
 		}
 		if sess.food != 15 {
 			t.Fatalf("food = %d, want 15", sess.food)
@@ -980,8 +980,8 @@ func TestGoldenAppleAlwaysEdible(t *testing.T) {
 	sendUseItem(t, pw)
 	waitForHungerActions(t, pr, pw)
 	s.simulationAction(func() {
-		if sess.eatingTicks != 32 || sess.eatingItem != world.ItemIDs["golden_apple"] {
-			t.Fatalf("golden_apple use did not start: item %d ticks %d", sess.eatingItem, sess.eatingTicks)
+		if sess.eatingTicks != 32 || sess.usingItemID != world.ItemIDs["golden_apple"] {
+			t.Fatalf("golden_apple use did not start: item %d ticks %d", sess.usingItemID, sess.eatingTicks)
 		}
 	})
 }

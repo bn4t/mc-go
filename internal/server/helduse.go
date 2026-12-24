@@ -38,6 +38,7 @@ func (s *Server) stopHeldUse(sess *Session) {
 	sess.useDirty = true
 	sess.usingItemID = 0
 	sess.usingItemOffhand = false
+	sess.eatingTicks = 0
 	sess.hornUseRemaining = 0
 	sess.bundleUseRemaining = 0
 	sess.bundleUseItem = ItemStack{}

@@ -31,7 +31,7 @@ func TestPlayerTickSkipsUnpublishedSessions(t *testing.T) {
 			sess.eatingTicks = 1
 			sess.food, sess.saturation, sess.takeXpDelay = 10, 0, 3
 			bread := ItemStack{ID: world.ItemIDs["bread"], Count: 1}
-			sess.inv[slotHotbarStart], sess.eatingItem = bread, bread.ID
+			sess.inv[slotHotbarStart], sess.usingItemID, sess.useFlags = bread, bread.ID, useActive
 			sess.healthDirty.Store(true)
 			s.playerTick()
 			if sess.attackTicker != 7 || sess.locTicks != 19 || sess.eatingTicks != 1 ||

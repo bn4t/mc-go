@@ -718,7 +718,6 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	s.frozenMountedScaleCallbacksOwned()
 	s.digTickStep()
 	s.hungerTickStep()
-	s.eatTickStep()
 	s.portalTickStep()
 	idleTimeoutMinutes := time.Duration(s.idleTimeoutMinutes.Load())
 	var now time.Time
@@ -746,7 +745,6 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		flushBlockAck(sess)
 		if sess.spawned.Load() {
 			s.tickHorn(sess)
-			sess.tickCooldowns()
 		}
 		s.followSpectatorCameraOwned(sess)
 		effectFrame := sess.effectNow() + effectTickLead
@@ -779,6 +777,10 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		s.flushMenuCommandUpdates(sess)
 		s.flushInventoryChanges(sess)
 		s.flushPendingBookSlots(sess)
+		s.tickConsume(sess)
+		if sess.spawned.Load() {
+			sess.tickCooldowns()
+		}
 		s.validateVehicleCargo(sess)
 		s.validateChestMenu(sess)
 		s.fireTickAdvancements(sess)
