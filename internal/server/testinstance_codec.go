@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"math"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -73,30 +72,6 @@ func testInstanceComponent(value any) (any, bool) {
 	return nil, false
 }
 
-// These fields use DFU's numeric codecs, not ValueInput.getIntOr: floating
-// numbers truncate toward zero before Java's saturated int conversion.
-func testInstanceCodecInt(value any) (int32, bool) {
-	switch n := value.(type) {
-	case float32:
-		return testInstanceFloatInt(float64(n)), true
-	case float64:
-		return testInstanceFloatInt(n), true
-	default:
-		return nbtInt32(value)
-	}
-}
-func testInstanceFloatInt(value float64) int32 {
-	if math.IsNaN(value) {
-		return 0
-	}
-	if value >= math.MaxInt32 {
-		return math.MaxInt32
-	}
-	if value <= math.MinInt32 {
-		return math.MinInt32
-	}
-	return int32(value)
-}
 func testInstanceCodecBool(value any) (bool, bool) {
 	switch n := value.(type) {
 	case bool:
@@ -142,7 +117,7 @@ func testInstanceVector(value any) ([3]int32, bool) {
 	}
 	for i, n := range values {
 		var ok bool
-		out[i], ok = testInstanceCodecInt(n)
+		out[i], ok = nbtCodecInt(n)
 		if !ok {
 			return out, false
 		}

@@ -452,6 +452,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
       `TestTamableOwnerWireParity` checks five animals, including an
       explicitly present zero UUID and the separate sitting flag.
+      `TestTamableOwnerFormsParity` compares 37 owner inputs and the
+      canonical UUID or missing field after replacement and live edits.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
       owner and equipment changes in a vanilla → Go → vanilla transfer.
       `TestCartographyParity` requires map IDs 0 and 6 in player slots.
@@ -34867,3 +34869,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCartographyParity` checks the original map and the map created after four scales, a lock and a clone. `TestTypedResultSwapParity` uses the same map check. `TestOffhandContainerSwapParity` checks both hands after valid and rejected swaps through a chest and a barrel.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The changes cover test synchronization. Survival empty-map consumption and additional inventory actions retain separate tests.
+
+## Slice — legacy owner forms on tame animals (2026-12-24)
+
+- **Measured** The official server accepted numeric lists and typed arrays with at least four entries and used the first four. A name up to 16 UTF-16 code units used the cached profile across case changes or a lowercase offline identity. Longer strings had to parse as dashed UUIDs. An explicitly present zero UUID stayed present. Invalid replacements cleared the old owner.
+- **Implemented** Summon and live reload now share the owner decoder. Rejected data cannot return via an unknown-field copy. Numeric UUID components share the existing NBT codec conversion used by test instances, including truncation of fractional values. Unknown names in online mode receive no fabricated offline profile.
+- **Pinned** `TestTamableOwnerFormsParity` follows 37 summons, 37 replacements and 37 live merges on a nautilus. Inputs include short dashed groups, byte and long arrays, long overflow, fractional lists, malformed values and supplementary Unicode characters at the length boundary. `TestTamableLegacyOwner` checks cache hits and expiry, offline fallback, length and online misses. `TestTamableOwnerWireParity` retains the five-species metadata comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The name comparison used the offline server. Live lookup against a remote profile service and migration of historical save versions remain unverified.

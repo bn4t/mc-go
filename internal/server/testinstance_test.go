@@ -59,11 +59,11 @@ func TestTestInstanceNativeRecordRetainsOnInvalid(t *testing.T) {
 		t.Fatal("native numeric codecs", record, ok)
 	}
 	for value, want := range map[float64]int32{math.Inf(1): math.MaxInt32, math.Inf(-1): math.MinInt32, 1.9: 1, -.9: 0} {
-		if got := testInstanceFloatInt(value); got != want {
+		if got := nbtFloatInt(value); got != want {
 			t.Fatal("codec integer", value, got, want)
 		}
 	}
-	if testInstanceFloatInt(math.NaN()) != 0 {
+	if nbtFloatInt(math.NaN()) != 0 {
 		t.Fatal("NaN codec integer")
 	}
 	if b, ok := testInstanceCodecBool(math.NaN()); !ok || !b {

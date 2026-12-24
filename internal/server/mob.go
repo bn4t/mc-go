@@ -1149,15 +1149,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					}
 				}
 			}
-			// Owner on a tameable marks it tamed by that player —
-			// TamableAnimal reads the same EntityReference, and
-			// Wolf.canShearEquipment checks ownership through it.
-			if u, ok := snbtUUID(tag, "Owner"); ok {
-				e.tamed = true
-				e.ownerUUID = u
-				if ownerSess := s.sessionByUUID(u); ownerSess != nil {
-					e.owner = ownerSess.getName()
-				}
+			if v, ok := tag.vals["Owner"]; ok && hasTamableOwner(name) {
+				owner, present := s.tamableOwner(snbtToValue(v))
+				s.assignTamableOwner(e, owner, present)
 			}
 			// TamableAnimal.readAdditionalSaveData's Sitting byte —
 			// also sets the pose on load.

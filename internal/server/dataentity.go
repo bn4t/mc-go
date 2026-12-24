@@ -1490,6 +1490,10 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// non-living entities carry no health semantic at all.
 		e.Health = float32(attrValue(mobAttrBase(e, "max_health"), e.AttrMods["max_health"]))
 	}
+	if hasTamableOwner(name) {
+		owner, present := s.tamableOwner(save["Owner"])
+		s.assignTamableOwner(e, owner, present)
+	}
 	// Frozen raw/live/cold wolf probes read Health against loaded attributes
 	// before the untamed class reset: max40/Health100 initially becomes
 	// Health40 with effective max8, then an admitted frame caps it to8.
@@ -1500,11 +1504,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.AttrBase["max_health"] = wild
 		e.markAttrDirty("max_health")
 	}
-	if name == "wolf" {
-		_, validOwner := foxTrustedUUID(save["Owner"])
-		if save["Owner"] == nil || validOwner {
-			e.MaxHealth = effectiveMobAttributeMaxHealth(e)
-		}
+	if name == "wolf" && (save["Owner"] == nil || e.tamed) {
+		e.MaxHealth = effectiveMobAttributeMaxHealth(e)
 	}
 	if v, ok := save["CustomName"]; ok && v != nil {
 		var cs string
@@ -1906,17 +1907,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		applyCatVariantSave(e, save)
 	}
 	if hasTamableOwner(name) {
-		owner, ok := foxTrustedUUID(save["Owner"])
 		sitting := nbtTruth(save["Sitting"])
-		if e.tamed != ok || e.ownerUUID != owner || e.SittingPose != sitting {
+		if e.SittingPose != sitting {
 			e.MetaDirty = true
-		}
-		e.tamed, e.ownerUUID = ok, owner
-		e.owner = ""
-		if ok {
-			if player := s.sessionByUUID(owner); player != nil {
-				e.owner = player.getName()
-			}
 		}
 		// Loading sets both the ordered state and the visible pose. Deleting
 		// Sitting resets them independently of an owner change.
@@ -2117,6 +2110,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if chestedMountTypes[name] {
 		known["Items"] = true
 	}
+	if hasTamableOwner(name) {
+		// The canonical owner is the parsed UUID. The original text or
+		// malformed list must not overwrite that value on the next save.
+		known["Owner"] = true
+	}
 	if extra, ok := entitySaveExtras[name]; ok {
 		for k := range extra {
 			known[k] = true
@@ -2313,6 +2311,31 @@ func nbtFloat(v any) (float32, bool) {
 		return float32(n), true
 	}
 	return 0, false
+}
+
+// NBT numeric codecs narrow long values and truncate floating point
+// numbers toward zero with Java's saturated int conversion.
+func nbtCodecInt(value any) (int32, bool) {
+	switch n := value.(type) {
+	case float32:
+		return nbtFloatInt(float64(n)), true
+	case float64:
+		return nbtFloatInt(n), true
+	default:
+		return nbtInt32(value)
+	}
+}
+func nbtFloatInt(value float64) int32 {
+	if math.IsNaN(value) {
+		return 0
+	}
+	if value >= math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if value <= math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(value)
 }
 
 // nbtInt32 reads an NBT number as an int32.

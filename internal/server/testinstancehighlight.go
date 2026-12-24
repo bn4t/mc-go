@@ -67,7 +67,7 @@ func (s *Server) containingTestInstance(d *dimension, hit world.Pos) (origin wor
 			continue
 		}
 		definition := s.testInstanceDefinition(data.test)
-		padding, _ := testInstanceCodecInt(definition["padding"])
+		padding, _ := nbtCodecInt(definition["padding"])
 		for rotation, name := range testInstanceRotations {
 			if definition["rotation"] == name {
 				data.rotation = (data.rotation + int32(rotation)) % 4

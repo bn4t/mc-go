@@ -86,7 +86,7 @@ func (s *Server) activateTestEnvironment(d *dimension, definition map[string]any
 			return func() {}
 		}
 		previous := s.worldClockTotal(id)
-		value, _ := testInstanceCodecInt(definition["time"])
+		value, _ := nbtCodecInt(definition["time"])
 		s.setWorldClockTotal(id, int64(value))
 		return func() { s.setWorldClockTotal(id, previous) }
 	case "minecraft:weather":

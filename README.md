@@ -110,6 +110,9 @@ Tamed nautiluses and zombie nautiluses have a two-slot inventory for a
 saddle and nautilus armor. Players can open it while riding or by
 sneaking beside the adult animal. The owner and sitting state survive
 a restart. Removing the owner closes access to future inventory requests.
+The server also reads older owner names and numeric UUID lists on
+summon and live edit. An uncached name in offline mode uses its
+lowercase spelling to derive the owner UUID.
 
 Swapping a stack of bottles into a brewing stand places one bottle.
 If the displaced bottle fits back in the same stack, the repeated
