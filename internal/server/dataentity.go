@@ -1643,6 +1643,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	silent := nbtTruth(save["Silent"])
 	if boat && silent != e.Silent {
 		e.boatSilentDirty = true
+	} else if e.Living && silent != e.Silent {
+		e.MetaDirty = true
 	}
 	e.Silent = silent
 	e.setNoGravity(nbtTruth(save["NoGravity"]))

@@ -858,6 +858,9 @@ type Entity struct {
 	// decrements every tick and burns for one on_fire damage at each
 	// multiple of twenty. Zero is unlit.
 	FireTicks int32
+	// The live shared byte can differ from a freshly loaded timer.
+	// The fire bit is decided after the first living frame.
+	livingFlags byte
 	// HurtTime is vanilla's LivingEntity.hurtTime: set to 10 on every
 	// landed hit (hurt flash duration), counted down in the living
 	// baseTick, and saved as the HurtTime NBT key.

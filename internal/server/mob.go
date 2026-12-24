@@ -2954,6 +2954,8 @@ func encodeArmorStandFlags(e *Entity) byte {
 // like before. Either way the emitted state is stamped back into
 // e.metaSent so the next diff measures from what the client saw.
 type livingMeta struct {
+	flags      byte
+	silent     bool
 	air        int16
 	name       string
 	nameVis    bool
@@ -3016,6 +3018,8 @@ type livingMeta struct {
 // encode — the post-emit baseline the next dirty diff compares to.
 func snapLivingMeta(e *Entity) livingMeta {
 	return livingMeta{
+		flags:      e.livingFlags,
+		silent:     e.Silent,
 		air:        e.AirSupply,
 		name:       e.CustomName,
 		nameVis:    e.CustomNameVisible,
@@ -3239,6 +3243,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 	var b protocol.Buffer
 	e.ensureMetaInit()
 	last := e.metaSent
+	if e.livingFlags != last.flags {
+		b.Byte(0)
+		b.Byte(0)
+		b.Byte(e.livingFlags)
+	}
 	if e.AirSupply != last.air {
 		b.Byte(1)
 		b.Byte(1) // type: varint
@@ -3258,6 +3267,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 		b.Byte(3)
 		b.Byte(8) // type: boolean
 		b.Bool(e.CustomNameVisible)
+	}
+	if e.Silent != last.silent {
+		b.Byte(4)
+		b.Byte(8)
+		b.Bool(e.Silent)
 	}
 	entityNoGravityDirty(&b, e)
 	// DATA_POSE (6, pose serializer) — shared base-entity slot; it
@@ -3783,6 +3797,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 // becomes exactly what the client was shown.
 func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 	var b protocol.Buffer
+	if e.livingFlags != 0 {
+		b.Byte(0)
+		b.Byte(0)
+		b.Byte(e.livingFlags)
+	}
 	// DATA_AIR_SUPPLY_ID (index 1, int) rides the pack only while the
 	// supply sits off its 300 default — vanilla's attach burst omits
 	// the index; a drain/regen tick dirty-resends it.
@@ -3801,6 +3820,11 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(3) // index: custom_name_visible
 		b.Byte(8) // type: boolean
 		b.Byte(1)
+	}
+	if e.Silent {
+		b.Byte(4)
+		b.Byte(8)
+		b.Bool(true)
 	}
 	entityNoGravityPack(&b, e)
 	// DATA_POSE (6) — emitted when the pose sits off STANDING(0):
@@ -4701,13 +4725,23 @@ func (s *Server) igniteMob(e *Entity, ticks int32) {
 // bits vanilla's setSharedFlag flips: 0x01 on_fire, 0x40 glowing — to
 // every session tracking the mob's dimension.
 func (s *Server) broadcastMobSharedFlags(eid int32, onFire, glowing bool) {
-	flags := byte(0)
+	e, ok := s.entities.GetPtr(eid)
+	if !ok {
+		return
+	}
+	flags := e.livingFlags &^ (0x01 | 0x40)
 	if onFire {
 		flags |= 0x01
 	}
 	if glowing {
 		flags |= 0x40
 	}
+	e.livingFlags = flags
+	e.ensureMetaInit()
+	if e.metaSent.flags == flags {
+		return
+	}
+	e.metaSent.flags = flags
 	var b protocol.Buffer
 	b.Byte(0) // index: shared flags
 	b.Byte(0) // type: byte
@@ -4940,6 +4974,12 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	}
 	// The dragon's health rides its own tracker flush (enderdragon.go).
 	if d > 0 && e.dragon == nil {
+		if typeName == "on_fire" {
+			// A burn can change health and the shared fire bit together.
+			// Let the tracker emit the two entries in index order.
+			e.MetaDirty = true
+			return d, res.Graced, false
+		}
 		s.broadcastEntityMetadata(e.ID, encodeLivingHealth(health))
 		e.ensureMetaInit()
 		e.metaSent.health = health
@@ -11072,26 +11112,27 @@ func (s *Server) convertEntityType(t *Entity, toName string, finalize func(ne *E
 	s.broadcastEntityRemoveIn(t.Dim, nil, []int32{t.ID})
 }
 
-// Check damage against the positive count at the start of this
-// frame. Expiration publishes the remaining flags, including glow.
+// Check damage against the starting count and expose fire only if
+// another tick remains. A one-tick burn never lights the shared bit.
 func (s *Server) mobBurnFrame(e *Entity, name string) {
-	// Negative loaded values are visible until the first living frame.
-	if e.FireTicks < 0 {
-		e.FireTicks = 0
-	}
-	if e.FireTicks == 0 {
+	if e.FireTicks == 0 && e.livingFlags&1 == 0 {
 		return
 	}
 	remaining := int32(0)
-	if !mobFireImmune[name] {
-		if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) {
+	if e.FireTicks > 0 && !mobFireImmune[name] {
+		if e.FireTicks%20 == 0 && !entityInLavaWorld(s.dimWorld(e.Dim), e) && !mobHasEffect(s, e, effectFireResistance) {
 			s.damageMob(e, 1, "on_fire", nil, &damageInfo{typeName: "on_fire"})
 		}
 		remaining = e.FireTicks - 1
 	}
 	s.entities.SetFireTicks(e.ID, remaining)
-	if remaining == 0 {
-		s.broadcastMobSharedFlags(e.ID, false, e.GlowUntil > s.gameTime())
+	flags := e.livingFlags &^ 1
+	if remaining > 0 {
+		flags |= 1
+	}
+	if flags != e.livingFlags {
+		e.livingFlags = flags
+		e.MetaDirty = true
 	}
 }
 
