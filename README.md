@@ -102,8 +102,9 @@ The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt
 timers on the mounted animals follow player ticks through a world freeze.
-Living entities load both counters as signed shorts. A camel keeps both
-countdowns through a vanilla → Go → vanilla world transfer. Pigs and blazes
+Living entities load both counters as signed shorts. The cold restart test follows a cow’s
+countdowns through a vanilla → Go → vanilla world transfer. Using a cow
+keeps passive equine healing out of the damage check. Pigs and blazes
 also have packet checks for silent pairing and dry burns. A pig that starts
 a tick with one fire tick left never lights up. A longer burn can update
 its fire flag and health together.
