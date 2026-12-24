@@ -251,6 +251,14 @@ func checkCommandTeleportReports(t *testing.T, sequence teleportMoveSequence, re
 				if (target-pair)%2 != parity {
 					target++
 				}
+				// Skipping the periodic refresh can leave more than twelve
+				// seconds between reports at 1 TPS. Keep both clients reading
+				// scores and keepalives during that quiet interval.
+				for capture.frame+4 < target {
+					next := capture.frame + 4
+					observer.waitFrame(next)
+					owner.waitFrame(next)
+				}
 				observer.waitFrame(target)
 				start, ownerStart := len(capture.body), len(owner.tracked.body)
 				observer.command(fmt.Sprintf("tp %s %.1f %.1f 0.5 0 0", stationaryPlayer, x, y), success)

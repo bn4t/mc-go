@@ -34600,3 +34600,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStationaryFrozenTrackerCadenceParity` checks complete relative and absolute bodies, the pairing frame and the absence of extra moves over at least 8,170 frames for each body. `TestCommandTeleportDelayedEchoParity` still requires both tracking phases at each report age, including the transient ground flag and exact motion.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Timing of mounted or moving entities, other intervals and other causes of tracker resets require separate checks.
+
+## Slice — Keep both clients active through the delayed teleport gap (2026-12-24)
+
+- **Measured** At one tick per second the observer waited from frame 47 to frame 62 to avoid the 60-frame refresh. On both endpoints the 12-second read deadline expired at frame 59, after six complete teleports and 24 exact owner samples.
+- **Implemented** Read both clients through the quiet interval in groups of at most four observed player frames. The final observer target still selects the required tracking phase, and neither the query deadline nor the allowed score brackets changed.
+- **Pinned** `TestCommandTeleportDelayedEchoParity` continues through the periodic refresh into the six age-two reports, checking both tracker phases and the final world time.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This change is confined to the command fixture. It changes no server code.
