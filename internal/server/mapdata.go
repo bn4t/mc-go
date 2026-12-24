@@ -154,9 +154,37 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 	if id, ok := SoundEventID("ui.cartography_table.take_result"); ok {
 		s.playSoundEntity(d.name, sess.entityID.Load(), id, 7, 1, 1, nil)
 	}
+	s.applyUseCooldown(sess, st, "map")
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
+	if w == nil && sess.ver.Protocol == ProtocolVersion {
+		// A changed hand triggers one full refresh, including the filled
+		// map in storage if a stack of empty maps remains. In Creative
+		// the hand is unchanged and only the new storage slot is sent.
+		creative := sess.mode() == GameModeCreative
+		if st.Empty() {
+			sess.setStack(slot, filled)
+		} else {
+			if !creative {
+				sess.setStack(slot, st)
+			}
+			rest, updates := sess.mergePickupStack(filled)
+			if !rest.Empty() {
+				s.dropItemLocked(sess, rest)
+			}
+			if creative {
+				for _, u := range updates {
+					s.sendPlayerPickupSlot(sess, u.slot, u.stack)
+				}
+			}
+		}
+		if !creative {
+			_ = s.sendInventorySnapshot(sess)
+		}
+		s.fireInventoryChanged(sess)
+		return
+	}
 	if st.Empty() {
 		// heldItemTransformedTo: the filled map lands in the hand slot.
 		s.syncInventorySlot(sess, slot, filled)

@@ -546,6 +546,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       and unchanged inventory. Click checks include the component hashes.
       `TestUseCooldownHornParity` follows completed and interrupted horn
       uses, including both hands and replacement of the active timer.
+      `TestEmptyMapUseCooldownParity` checks both hands and map stack
+      sizes. `TestFishingRodUseCooldownParity` checks both ends of the
+      line and a blocked second use in Survival and Creative.
       `TestLlamaSpitParity` checks the first living tick, alternating
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
@@ -34653,3 +34656,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobAirMotionWireParity` restores the exact tick-13 state, observes the NoAI release before advancing world time, then checks the two descending updates, particles, damage, movement, health, repeated velocity and a quiet fourth step. `TestLivingMotionAcrossPairing` covers early and late viewers around a three-axis update. `TestMobFallNativeHandoff` covers the on-disk transfer.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The graphical runs establish recovery and the visible landing on the earlier build. The precise packet comparison uses a scripted client on the revised code. Fluids, mounted landings and other surfaces require additional coverage.
+
+## Slice — Empty map and fishing rod use in both hands (2026-12-24)
+
+- **Measured** With a 0.8 second group on 26.2, empty map use sends the cartography cue on the user, starts the 16-tick group, reports the changed inventory and acknowledges the action. A Survival use produces one full snapshot while Creative reports the new storage slot alone. Fishing starts with a sound at the player’s feet before pairing the hook. Retrieval removes the hook before the cue. Both use the group. An immediate retry yields just its acknowledgment. Expiry follows 15 player frames after the start receipt. Level sound calls sample one long per event.
+- **Implemented** Dispatch fishing by the requested hand and retain the line while either hand holds a rod. Use the casting stack for enchantments and the retrieving slot for wear. Send map snapshots with the next 15-bit inventory state and share each sound seed across listeners.
+- **Pinned** `TestEmptyMapUseCooldownParity` covers eight hand, count and mode combinations. `TestFishingRodUseCooldownParity` covers four cast, blocked retry and retrieval sequences. Both compare ordered packet bodies and cooldowns against contiguous play-time scores with frozen world age. Local tests check slot ownership, wraparound and sound seeds across profiles.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Scope is the player inventory with available storage and a frozen line for these use traces. The loot roll, full inventory overflow, menu variants and other handlers need separate evidence.

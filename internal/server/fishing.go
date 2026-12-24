@@ -72,21 +72,22 @@ const (
 // retrieve the running one otherwise. The cast's rotation comes from
 // the use packet's floats (ServerGamePacketListenerImpl.handleUseItem
 // applies them before the item dispatch), not the tracked position.
-func (s *Server) useFishingRod(sess *Session, yaw, pitch float32) {
+func (s *Server) useFishingRod(sess *Session, rod ItemStack, slot int16, yaw, pitch float32) {
 	if sess.fishingBobber != 0 {
-		s.retrieveBobber(sess)
-		return
+		s.retrieveBobber(sess, slot)
+	} else {
+		x, y, z, _, _, _ := sess.Pos()
+		s.playSoundAt(sess.dimName(), x, y, z, sndBobberThrow, .5, .4/(rand.Float32()*.4+.8))
+		s.castBobber(sess, rod, x, y, z, yaw, pitch)
+		sess.addItemStat(statUsed, fishingRodItemID, 1)
 	}
-	x, y, z, _, _, _ := sess.Pos()
-	s.castBobber(sess, x, y, z, yaw, pitch)
-	sess.addItemStat(statUsed, fishingRodItemID, 1)
+	s.applyUseCooldown(sess, rod, "fishing_rod")
 }
 
 // castBobber spawns the bobber on the vanilla spawn point — the eye
 // point shifted -0.3 on the pure-yaw horizontal components — with the
-// ctor's per-component triangle-scaled throw vector, and plays
-// entity.fishing_bobber.throw.
-func (s *Server) castBobber(sess *Session, x, y, z float64, yaw, pitch float32) {
+// cast's per-component triangle-scaled throw vector.
+func (s *Server) castBobber(sess *Session, rod ItemStack, x, y, z float64, yaw, pitch float32) {
 	yawR := float64(yaw) * math.Pi / 180
 	pitchR := float64(pitch) * math.Pi / 180
 	// FishingHook's ctor: the throw vector is pure-yaw x/z plus the
@@ -120,7 +121,6 @@ func (s *Server) castBobber(sess *Session, x, y, z float64, yaw, pitch float32) 
 		VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 		Data: sess.entityID.Load(), // spawn packet owner field
 	})
-	rod := sess.heldStack()
 	fb := &fishBobber{
 		owner:     sess,
 		lureSpeed: enchLevel(rod.Ench, "lure") * 5,
@@ -130,7 +130,6 @@ func (s *Server) castBobber(sess *Session, x, y, z float64, yaw, pitch float32) 
 	e.fishing = fb
 	sess.fishingBobber = e.ID
 	s.broadcastEntitySpawn(nil, *e)
-	s.playSoundAt(e.Dim, e.X, e.Y, e.Z, sndBobberThrow, 0.5, 0.4/(0.4*float32(rand.Float64())+0.8))
 }
 
 // randTriangle draws from vanilla RandomSource.triangle(center, spread):
@@ -215,7 +214,8 @@ func writePositionedSoundFields(b *protocol.Buffer, src int32, x, y, z float64, 
 // optional exclusion — vanilla's playSound(except, ...) leaves the
 // causer's own client to play the sound locally.
 func (s *Server) playSoundSrc(dim string, x, y, z float64, soundID, src int32, vol, pitch float32, except *Session) {
-	body := registeredSoundBody(soundID, src, x, y, z, vol, pitch, 0)
+	// Sample once for the event. Every recipient gets the same seed.
+	body := registeredSoundBody(soundID, src, x, y, z, vol, pitch, int64(rand.Uint64()))
 	s.broadcastPositionedSound(dim, x, y, z, vol, body, except)
 }
 
@@ -252,7 +252,7 @@ func (s *Server) playSoundEntity(dim string, entityID int32, soundID, src int32,
 	b.VarInt(entityID)
 	b.Float(vol)
 	b.Float(pitch)
-	b.Long(0)
+	b.Long(int64(rand.Uint64()))
 	body := b.Bytes()
 	x, y, z := float64(0), float64(0), float64(0)
 	if e, ok := s.entities.Get(entityID); ok {
@@ -327,8 +327,13 @@ func (s *Server) fishTickStep() {
 
 // bobberHeldBy reports whether the owner still holds a fishing_rod.
 func bobberHeldBy(sess *Session) bool {
-	held := sess.heldStack()
-	return held.ID == fishingRodItemID && !held.Empty()
+	for hand := range int32(2) {
+		st, _ := sess.stackForHand(hand)
+		if st.ID == fishingRodItemID && !st.Empty() {
+			return true
+		}
+	}
+	return false
 }
 
 // fishHookedTick is FishingHook.FishHookState.HOOKED_IN_ENTITY: the
@@ -645,9 +650,9 @@ func bobberSeesSky(d *dimension, p world.Pos) bool {
 // retrieveBobber runs FishingHook.retrieve: entity-hooked pulls cost
 // 3/5 durability, a biting bobber rolls the fishing loot table and
 // fires fishing_rod_hooked per caught stack, then the bobber discards
-// with the retrieve sound. Returns nothing; the wear lands via
-// wearHeld like every other tool.
-func (s *Server) retrieveBobber(sess *Session) {
+// with the retrieval sound. Wear goes to the rod used to
+// retrieve the line, which may differ from the rod used to cast.
+func (s *Server) retrieveBobber(sess *Session, slot int16) {
 	e, ok := s.entities.GetPtr(sess.fishingBobber)
 	if !ok || e.fishing == nil {
 		sess.fishingBobber = 0
@@ -692,12 +697,12 @@ func (s *Server) retrieveBobber(sess *Session) {
 	if fb.grounded {
 		cost = 2 // vanilla's onGround arm overrides the roll
 	}
-	s.playSoundAt(e.Dim, e.X, e.Y, e.Z, sndBobberRetrieve, 1.0,
-		0.4/(0.4*float32(rand.Float64())+0.8))
 	s.discardBobber(e)
 	if cost > 0 && sess.mode() == GameModeSurvival {
-		s.wearHeld(sess, int32(cost))
+		s.wearSlot(sess, slot, int32(cost))
 	}
+	x, y, z, _, _, _ := sess.Pos()
+	s.playSoundAt(sess.dimName(), x, y, z, sndBobberRetrieve, 1, .4/(rand.Float32()*.4+.8))
 }
 
 // fishingCaughtFish is the fishing pool's share of ItemTags.FISHES —

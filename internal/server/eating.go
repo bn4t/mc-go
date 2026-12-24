@@ -188,6 +188,10 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 			s.spearStart(sess, hand, st.ID, un)
 			return
 		}
+		if un == "fishing_rod" {
+			s.useFishingRod(sess, st, heldSlot, yaw, pitch)
+			return
+		}
 		if un == "ender_eye" {
 			s.throwEnderEye(sess, hand, yaw, pitch)
 			return
@@ -264,13 +268,6 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	}
 	name, ok := itemNameOf(held.ID)
 	if !ok {
-		return
-	}
-	if name == "fishing_rod" {
-		// FishingRodItem.use is not a hold-use: each use either casts
-		// a new bobber or retrieves the live one. Vanilla casts from
-		// the use packet's own rotation floats.
-		s.useFishingRod(sess, yaw, pitch)
 		return
 	}
 	if name == "bow" {
