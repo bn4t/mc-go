@@ -1,164 +1,180 @@
-// Blackbox parity pin for LlamaFollowCaravanGoal (goal priority 2 on
-// llama + trader_llama — it outranks the family's PanicGoal(3),
-// BreedGoal(4), TemptGoal(5) and the WaterAvoidingRandomStroll(7)).
-// Measured off the 26.2 decompile (goal/LlamaFollowCaravanGoal.java):
-//
-//	canUse: an unleashed, un-caravanned llama scans a 9×4×9 box —
-//	prefers the closest caravan member with no tail of its own (the
-//	chain end), else the closest leashed llama with no tail; a join
-//	is refused under dist²=4 or when the candidate's head-chain
-//	never reaches a leashed llama within 8 hops.
-//
-//	tick: the follower paths to a point trailing its head by two
-//	blocks at speedModifier×movement_speed (2.1 base, ×1.2 ramps to
-//	a 3.0 cap past 26 blocks, 40 ticks at the cap drops the link).
-//
-//	stop/leave: firstIsLeashed fails — the chain dissolves, and the
-//	ex-follower falls back to idle goals where it stands.
+//go:build blackbox
+
 package blackbox
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
-	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 func TestLlamaCaravanParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("BOATA", "BOATB", "BOATC"),
-	}, nil)
-	defer targets.cleanup()
-
-	type obs struct {
-		bA   float64 // B's final distance to the leashed head A
-		cB   float64 // C's final distance to its head B
-		bNet float64 // B's net travel during the join window
-		bFar float64 // B's distance to A's tp'd cell after the break
-		aA   float64 // A's leash drift from its summon cell (info)
-	}
-
-	// runLeg drives one server: leash llama A to a fence, summon B
-	// and C nearby — B joins A's caravan, C joins behind B. After
-	// convergence, kill the knot and teleport A far away: with the
-	// chain's leash gone firstIsLeashed fails and B stays put.
-	run := func(t *testing.T, name, addr string) obs {
-		t.Helper()
-		o := obs{}
-		v := joinVehPair(t, addr)
-		defer v.ca.Close()
-		defer v.cb.Close()
-		cc, _, _ := joinPlayBlackbox(t, addr, "BOATC")
-		defer cc.Close()
-		drainChunkWindow(t, name, v.ca, v.pra, v.pwa, 0)
-
-		sendCommand(t, v.pwa, "gamemode spectator BOATC")
-		sendCommand(t, v.pwa, "gamerule do_mob_spawning false")
-		sendCommand(t, v.pwa, "gamerule randomtickspeed 0")
-		sendCommand(t, v.pwa, "kill @e[type=minecraft:llama]")
-		sendCommand(t, v.pwa, "kill @e[type=minecraft:trader_llama]")
-		sendCommand(t, v.pwa, "kill @e[type=minecraft:leash_knot]")
-		sendCommand(t, v.pwa, "gamemode survival BOATA")
-		sendCommand(t, v.pwa, "gamemode survival BOATB")
-		// The knot needs a real fence to survive; A's leash hangs on
-		// it for the whole join window.
-		sendCommand(t, v.pwa, "setblock 40 -60 41 minecraft:oak_fence")
-		// BOATA stands just south of A: near enough to track every
-		// llama, and the distance=..2 selector below singles out A.
-		sendCommand(t, v.pwa, "tp BOATA 40.5 -60 39.0")
-		sendCommand(t, v.pwa, "tp BOATB 30.5 -60 30.5")
-
-		a := summonTrackedNBT(t, v.ca, v.pra, v.pwa, v.pwa,
-			"llama", 40.5, -60, 40.0, "{leash:[I;40,-60,41]}")
-		b := summonTrackedNBT(t, v.ca, v.pra, v.pwa, v.pwa,
-			"llama", 44.5, -60, 44.5, "{}")
-		c := summonTrackedNBT(t, v.ca, v.pra, v.pwa, v.pwa,
-			"llama", 47.5, -60, 47.5, "{}")
-		if a == 0 || b == 0 || c == 0 {
-			t.Fatalf("%s: summon eids a=%d b=%d c=%d", name, a, b, c)
+	var lengths []float64
+	runMobAirProbe(t, "CaravanOwner", func(p *mobAirProbe) {
+		t, c := p.t, p.client
+		// Stay within tracking range of the head at both ends of the teleport.
+		movingBorderReply(t, p.command("tp @s 14.5 -60 14.5 180 0"), "commands.teleport.success.location.single")
+		if err := c.Move(14.5, -60, 14.5, 180, 0, true); err != nil {
+			t.Fatal(err)
 		}
-
-		// Absolute xz = spawn + Σ posTrail deltas (summonTrackedNBT
-		// consumed each add_entity, so lastPos has no base).
-		merged := vehObs{
-			posNet:   map[int32]float64{},
-			posTrail: map[int32][][2]float64{},
-		}
-		watch := func(dur time.Duration) {
-			deadline := time.Now().Add(dur)
-			for time.Now().Before(deadline) {
-				wo := vehWatch(t, v, false, b, 400*time.Millisecond)
-				for eid, d := range wo.posNet {
-					merged.posNet[eid] += d
+		noteUseCondition(t, p.movingBorderDriver, "if entity @s[x=14.5,y=-60,z=14.5,distance=..0.001]")
+		movingBorderReply(t, p.command("scoreboard objectives add LinkTime minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+		movingBorderReply(t, p.command("scoreboard objectives setdisplay sidebar LinkTime"), "commands.scoreboard.objectives.display.set")
+		var frame int32
+		type point struct{ x, z float64 }
+		distance := func(a, b point) float64 { return math.Hypot(a.x-b.x, a.z-b.z) }
+		loc := map[int32]point{}
+		travel := map[int32]float64{}
+		absolute := map[int32]int{}
+		ids := server.LatestVersion().IDs
+		observe := func(q conformance.Packet) {
+			if q.ID == server.IDPlayUpdateScore {
+				r := protocol.NewPacketReader(q.Data)
+				who, a := r.String()
+				obj, b := r.String()
+				score, d := r.VarInt()
+				if a != nil || b != nil || d != nil {
+					t.Fatalf("invalid score %x", q.Data)
 				}
-				for eid, tr := range wo.posTrail {
-					merged.posTrail[eid] = append(merged.posTrail[eid], tr...)
+				if who == c.Username() && obj == "LinkTime" {
+					frame = score
+				}
+				return
+			}
+			if q.ID == server.IDPlayRemoveEntity {
+				r := protocol.NewPacketReader(q.Data)
+				n, err := r.VarInt()
+				if err != nil || n < 0 || int(n) > r.Remaining() {
+					t.Fatal("invalid removal")
+				}
+				for range n {
+					id, err := r.VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, ok := loc[id]; ok {
+						t.Fatalf("lost sight of llama %d during tick interval ending at %d", id, p.tick)
+					}
 				}
 			}
-		}
-		absXZ := func(eid int32, sx, sz float64) [2]float64 {
-			p := [2]float64{sx, sz}
-			for _, d := range merged.posTrail[eid] {
-				p[0] += d[0]
-				p[1] += d[1]
+			if q.ID != ids.PlayMoveEntityPos && q.ID != ids.PlayMoveEntityPosRot && q.ID != server.IDPlayEntityTeleportCB && q.ID != ids.PlayTeleportEntity {
+				return
 			}
-			return p
+			r := protocol.NewPacketReader(q.Data)
+			id, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			from, tracked := loc[id]
+			if !tracked {
+				return
+			}
+			to := from
+			switch q.ID {
+			case server.IDPlayEntityTeleportCB:
+				x, a := r.Double()
+				_, b := r.Double()
+				z, e := r.Double()
+				if a != nil || b != nil || e != nil || r.Remaining() != 33 {
+					t.Fatalf("bad absolute move %x", q.Data)
+				}
+				to = point{x, z}
+				absolute[id]++
+			case ids.PlayTeleportEntity:
+				t.Fatalf("unexpected teleport with relative flags: %x", q.Data)
+			default:
+				dx, a := r.Short()
+				_, b := r.Short()
+				dz, e := r.Short()
+				tail := 1
+				if q.ID == ids.PlayMoveEntityPosRot {
+					tail = 3
+				}
+				if a != nil || b != nil || e != nil || r.Remaining() != tail {
+					t.Fatalf("bad relative move %x", q.Data)
+				}
+				if dx != 0 {
+					to.x = (math.Floor(from.x*4096+.5) + float64(dx)) / 4096
+				}
+				if dz != 0 {
+					to.z = (math.Floor(from.z*4096+.5) + float64(dz)) / 4096
+				}
+			}
+			travel[id] += distance(from, to)
+			loc[id] = to
 		}
-		dist := func(p, q [2]float64) float64 {
-			return math.Hypot(p[0]-q[0], p[1]-q[1])
+		advance := func(n int) {
+			t.Helper()
+			p.stepWatching(n, observe)
+			// Give the tracker's next scheduled position update a full interval
+			// without advancing travel. This matters after a follower breaks away.
+			next := frame + 5
+			waitNoteUsePacket(t, p.ctx, c, "settled tracker", func(q conformance.Packet) bool { observe(q); return frame >= next })
 		}
-
-		// Join window: 10s is dozens of converge ticks at the 2.1×
-		// speed ramp — B trails A by ~2, C trails B by ~2.
-		watch(10 * time.Second)
-		aPos := absXZ(a, 40.5, 40.0)
-		bPos := absXZ(b, 44.5, 44.5)
-		cPos := absXZ(c, 47.5, 47.5)
-		o.aA = dist(aPos, [2]float64{40.5, 40.0})
-		o.bA = dist(bPos, aPos)
-		o.cB = dist(cPos, bPos)
-		o.bNet = merged.posNet[b]
-		t.Logf("%s: join a=%v b=%v c=%v bA=%.2f cB=%.2f bNet=%.2f",
-			name, aPos, bPos, cPos, o.bA, o.cB, o.bNet)
-
-		// Break: kill the knot → A's leash drops → firstIsLeashed
-		// fails up the chain → B and C leave their caravans. Then
-		// teleport A far away; a still-linked B would chase the head
-		// at the 1.2× ramp, a freed one stays put.
-		sendCommand(t, v.pwa, "kill @e[type=minecraft:leash_knot]")
-		time.Sleep(300 * time.Millisecond)
-		sendCommand(t, v.pwa,
-			"tp @e[type=minecraft:llama,distance=..2,sort=nearest,limit=1] 75.5 -60 75.5")
-		watch(10 * time.Second)
-		bAfter := absXZ(b, 44.5, 44.5)
-		o.bFar = math.Hypot(bAfter[0]-75.5, bAfter[1]-75.5)
-		t.Logf("%s: break bAfter=%v bFar=%.2f", name, bAfter, o.bFar)
-		return o
-	}
-
-	want := run(t, "vanilla", targets.vanilla)
-	got := run(t, "mc-go", targets.mcgo)
-
-	// Join asserts are side-agnostic: the caravan goal runs on both
-	// servers, so each leg must show the same convergence shape.
-	for _, o := range []struct {
-		name string
-		o    obs
-	}{{"vanilla", want}, {"mc-go", got}} {
-		if o.o.bA > 4.5 {
-			t.Errorf("%s: follower B ended %.2f from head (want ≤4.5)", o.name, o.o.bA)
+		spawn := func(tag string, x, z float64, extra string) int32 {
+			t.Helper()
+			if err := c.Command(fmt.Sprintf(`summon llama %.1f -60 %.1f {PersistenceRequired:1b,Tags:["%s"]%s}`, x, z, tag, extra)); err != nil {
+				t.Fatal(err)
+			}
+			id := waitEntityAtBB(t, c, "llama", x, -60, z)
+			loc[id] = point{x, z}
+			return id
 		}
-		if o.o.cB > 4.5 {
-			t.Errorf("%s: chain link C ended %.2f from B (want ≤4.5)", o.name, o.o.cB)
+		check := func(id int32, leashed bool) point {
+			t.Helper()
+			row := p.query(id, observe)
+			pos := entityVectorBB(t, row, "Pos")
+			live := point{pos[0], pos[2]}
+			leash, has := row["leash"]
+			holder, _ := leash.([]int32)
+			if has != leashed || leashed && !slices.Equal(holder, []int32{4, -60, 5}) {
+				t.Fatalf("tick %d llama %d leash=%v expected attached=%t", p.tick, id, leash, leashed)
+			}
+			if diff := distance(live, loc[id]); !(diff < .01) {
+				t.Errorf("tick %d llama %d wire %v live %v offset %g", p.tick, id, loc[id], live, diff)
+			}
+			return live
 		}
-		if o.o.bNet < 3 {
-			t.Errorf("%s: B traveled only %.2f joining the caravan (want ≥3)", o.name, o.o.bNet)
+		movingBorderReply(t, p.command("setblock 4 -60 5 minecraft:oak_fence"), "commands.setblock.success")
+		// Immobilize only the leader to avoid measuring its random stroll.
+		// Give the first follower a head start to make the join order unambiguous.
+		a := spawn("chain_head", 4.5, 4, ",NoAI:1b,leash:[I;4,-60,5]")
+		b := spawn("chain_first", 8.5, 8.5, "")
+		advance(8)
+		check(a, true)
+		third := spawn("chain_second", 11.5, 11.5, "")
+		advance(192)
+		head, first, second := check(a, true), check(b, false), check(third, false)
+		ba, cb := distance(first, head), distance(second, first)
+		t.Logf("join positions %v %v %v, lengths %.3f %.3f, travel %v, absolute updates %v", head, first, second, ba, cb, travel, absolute)
+		if !(ba <= 4.5 && cb <= 4.5 && travel[b] >= 3 && travel[third] >= 3) {
+			t.Errorf("caravan did not converge")
 		}
-		if o.o.bFar < 15 {
-			t.Errorf("%s: after the leash break B chased the head %.2f blocks off (want ≥15 clear)", o.name, o.o.bFar)
+		lengths = append(lengths, ba)
+		notePowerCommand(t, p.ctx, c, "kill @e[type=leash_knot]", "commands.kill.success.single", "knot-removed", observe)
+		advance(6)
+		check(a, false)
+		notePowerCommand(t, p.ctx, c, "tp @e[tag=chain_head,limit=1] 29.5 -60 29.5", "commands.teleport.success.location.single", "head-moved", observe)
+		advance(200)
+		dest := point{29.5, 29.5}
+		if got := check(a, false); got != dest {
+			t.Fatalf("leader ended at %v, want %v", got, dest)
 		}
-	}
-	// Cross-leg sanity on the measured values.
-	if math.Abs(want.bA-got.bA) > 2 {
-		t.Errorf("bA divergence vanilla=%.2f mc-go=%.2f", want.bA, got.bA)
+		if absolute[a] == 0 {
+			t.Fatal("missing absolute update after leader teleport")
+		}
+		far := distance(check(b, false), dest)
+		t.Logf("first follower %.3f blocks from moved head", far)
+		if !(far >= 15) {
+			t.Errorf("first follower chased detached head, distance %.3f", far)
+		}
+	})
+	if len(lengths) == 2 && math.Abs(lengths[0]-lengths[1]) > 2 {
+		t.Fatalf("first link lengths diverged: %v", lengths)
 	}
 }

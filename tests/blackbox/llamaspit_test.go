@@ -1,187 +1,187 @@
-// Blackbox parity pin for the llama-spit retaliation on the 26.2
-// decompile. LlamaHurtByTargetGoal (targetSelector 1) re-aims the hurt
-// llama at its attacker; RangedAttackGoal(this, 1.25, 40, 20) ticks
-// attackTime 40→0 — attackTime lerps dist/radius into [min,max] and
-// min==max here — then performRangedAttack → spit() launches the one
-// LlamaSpit (add_entity type 79 + entity.llama.spit positioned sound,
-// registry 945 → wire 946). didSpit then fails the target goal's
-// canContinueToUse, so each injury arms exactly one shot.
+//go:build blackbox
+
 package blackbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
+// Both viewers must have the same llama before the punch. Keep the
+// listener's stream intact, including the stepped ticks and queries.
 func TestLlamaSpitParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("BOATA", "BOATB", "BOATC"),
-	}, func(s *server.Server) {
-		s.GameMode = server.GameModeSurvival
-	})
-	defer targets.cleanup()
-
-	type spitObs struct {
-		spits       int
-		sounds      int
-		hpEnd       float64
-		spitHit     bool  // damage_event: BOATA hit by llama's spit
-		spitDmgType int32 // damage_type id on that event
-		boataEid    int32
-		spitEid     int32
+	for _, tc := range []struct {
+		name          string
+		age           int
+		nbt           string
+		shots, sounds int
+	}{
+		{"before_first_tick", 0, "", 0, 0},
+		{"silent", 1, ",Silent:1b", 1, 0},
+		{"retaliation", 10, "", 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const actor, listener = "SpitOwner", "SpitListener"
+			targets := requireBlackboxFiles(t, map[string]string{"command-spam-threshold-seconds": "0", "view-distance": "3"}, map[string]string{"ops.json": opsJSONFor(actor, listener)}, func(s *server.Server) { s.ViewDistance = 3 })
+			defer targets.cleanup()
+			for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+				t.Run(host.name, func(t *testing.T) {
+					ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+					defer cancel()
+					join := func(name string, pos [3]float64) *entityReachProbe {
+						t.Helper()
+						c := compactSaveOpen(t, ctx, host.addr, 776, name)
+						placeNoteUsePlayer(t, ctx, c, pos)
+						return &entityReachProbe{movingBorderDriver: &movingBorderDriver{t: t, ctx: ctx, client: c}}
+					}
+					owner := join(actor, [3]float64{9.5, -60, 12.25})
+					other := join(listener, [3]float64{11.5, -60, 10.5})
+					movingBorderReply(t, owner.command("tick freeze"), "commands.tick.status.frozen")
+					movingBorderReply(t, owner.command("gamemode survival"), "commands.gamemode.success.self")
+					movingBorderReply(t, other.command("gamemode survival"), "commands.gamemode.success.self")
+					// Glass confines the animal, the top slab keeps the line of sight open.
+					for _, args := range []string{
+						"8 -61 8 8 -58 13 glass", "10 -61 8 10 -58 13 glass",
+						"8 -61 8 10 -58 8 glass", "8 -61 13 10 -58 13 glass",
+						"9 -60 11 9 -60 11 smooth_stone_slab[type=top]",
+					} {
+						movingBorderReply(t, owner.command("fill "+args), "commands.fill.success")
+					}
+					noteUseCondition(t, owner.movingBorderDriver, "if entity @s[x=9.5,y=-60,z=12.25,distance=..0.001,gamemode=survival]")
+					noteUseCondition(t, other.movingBorderDriver, "if entity @s[x=11.5,y=-60,z=10.5,distance=..0.001,gamemode=survival]")
+					p := &mobAirProbe{entityReachProbe: other, start: other.age()}
+					if err := owner.client.Command("summon llama 9.5 -60 9.5 {PersistenceRequired:1b" + tc.nbt + "}"); err != nil {
+						t.Fatal(err)
+					}
+					llama := waitEntityAtBB(t, owner.client, "llama", 9.5, -60, 9.5)
+					if got := waitEntityAtBB(t, other.client, "llama", 9.5, -60, 9.5); got != llama {
+						t.Fatalf("listener saw %d, actor saw %d", got, llama)
+					}
+					var spit int32
+					var origin [3]float64
+					var shots, sounds, punches, hits, removals int
+					shooter, victim := llama, owner.client.EntityID
+					observe := func(q conformance.Packet) {
+						r := protocol.NewPacketReader(q.Data)
+						switch q.ID {
+						case server.IDPlaySpawnEntity:
+							sp, ok := dfDecodeSpawn(q.Data)
+							if !ok {
+								t.Fatalf("bad spawn %x", q.Data)
+							}
+							if sp.typ == mustEType(t, "llama_spit") {
+								t.Logf("spit id %d data %d at %g %g %g", sp.eid, sp.data, sp.x, sp.y, sp.z)
+								if sp.eid <= 0 || sp.data != llama || !(sp.x >= 8.9 && sp.x <= 10.1 && sp.z >= 10 && sp.z <= 11.6 && sp.y == -58.32350001484156) {
+									t.Fatalf("unexpected llama spit %x", q.Data)
+								}
+								spit = sp.eid
+								origin = [3]float64{sp.x, sp.y, sp.z}
+								shots++
+							}
+						case server.LatestVersion().IDs.PlaySound:
+							id, err := r.VarInt()
+							if err != nil {
+								t.Fatal(err)
+							}
+							if id != 946 {
+								return
+							}
+							src, a := r.VarInt()
+							x, b := r.Int()
+							y, d := r.Int()
+							z, e := r.Int()
+							vol, f := r.Float()
+							pitch, g := r.Float()
+							seed, h := r.Long()
+							t.Logf("spit sound source %d at %d %d %d volume %g pitch %g seed %d", src, x, y, z, vol, pitch, seed)
+							if a != nil || b != nil || d != nil || e != nil || f != nil || g != nil || h != nil || r.Remaining() != 0 || src != 6 || vol != 1 || seed == 0 || y != -480 || !(pitch >= .8 && pitch <= 1.2) || x < 72 || x > 80 || z < 72 || z > 88 {
+								t.Errorf("unexpected spit sound %x", q.Data)
+							}
+							sounds++
+						case server.IDPlayDamageEvent:
+							who, a := r.VarInt()
+							kind, b := r.VarInt()
+							cause, d := r.VarInt()
+							direct, e := r.VarInt()
+							pos, f := r.Bool()
+							t.Logf("damage target=%d kind=%d cause=%d direct=%d", who, kind, cause, direct)
+							if a != nil || b != nil || d != nil || e != nil || f != nil || pos || r.Remaining() != 0 {
+								t.Fatalf("invalid damage %x", q.Data)
+							}
+							switch {
+							case who == llama && kind == 34 && cause == victim+1 && direct == victim+1:
+								punches++
+							case who == victim && kind == 38 && cause == shooter+1 && spit > 0 && direct == spit+1:
+								hits++
+							default:
+								t.Errorf("unexpected damage %x", q.Data)
+							}
+						case server.IDPlayRemoveEntity:
+							n, err := r.VarInt()
+							if err != nil || n < 0 || int(n) > r.Remaining() {
+								t.Fatal("invalid removal")
+							}
+							for range n {
+								id, err := r.VarInt()
+								if err != nil {
+									t.Fatal(err)
+								}
+								if id == spit && spit > 0 {
+									removals++
+								}
+							}
+						}
+					}
+					if tc.age > 0 {
+						p.stepWatching(tc.age, observe)
+					}
+					before := other.query(llama, observe)
+					hp, ok := before["Health"].(float32)
+					if !ok || hp <= 0 {
+						t.Fatalf("initial health %v", before["Health"])
+					}
+					sendChatWirePacket(t, owner.client, server.IDPlayAttackSB, protocol.AppendVarInt(nil, llama))
+					after := owner.query(llama, nil)
+					if health, ok := after["Health"].(float32); !ok || !(health > 0 && health < hp) {
+						t.Fatalf("punch did not land: %v to %v", hp, after["Health"])
+					}
+					other.query(llama, observe)
+					if punches != 1 || shots != 0 || sounds != 0 {
+						t.Fatalf("before step: punches=%d shots=%d sounds=%d", punches, shots, sounds)
+					}
+					// The target scan runs on alternate living ticks. Its phase flips
+					// with the entity ID. A projectile starts moving the tick after
+					// launch, regardless of how soon it hits.
+					elapsed := 0
+					if tc.shots != 0 {
+						elapsed = 42 - (tc.age+int(llama))%2
+						p.stepWatching(elapsed-1, observe)
+						other.query(llama, observe)
+						if shots != 0 || sounds != 0 || hits != 0 {
+							t.Fatalf("early retaliation at tick %d", elapsed-1)
+						}
+						p.stepWatching(1, observe)
+						other.query(llama, observe)
+						if shots != 1 || sounds != tc.sounds || hits != 0 || removals != 0 {
+							t.Fatalf("launch at %d: shots=%d sounds=%d hits=%d removals=%d", elapsed, shots, sounds, hits, removals)
+						}
+						if pos := entityVectorBB(t, other.query(spit, observe), "Pos"); pos != origin {
+							t.Fatalf("launch position %v moved to %v on the same tick", origin, pos)
+						}
+					}
+					p.stepWatching(200-elapsed, observe)
+					live := other.query(victim, observe)
+					t.Logf("after 200 ticks: health %v, spawn=%d sound=%d hit=%d removal=%d", live["Health"], shots, sounds, hits, removals)
+					if punches != 1 || shots != tc.shots || sounds != tc.sounds || hits != tc.shots || removals != tc.shots {
+						t.Fatalf("punch, spit, sound, hit and removal = %d %d %d %d %d, want 1 %d %d %d %d", punches, shots, sounds, hits, removals, tc.shots, tc.sounds, tc.shots, tc.shots)
+					}
+				})
+			}
+		})
 	}
-
-	run := func(t *testing.T, name, addr string) spitObs {
-		o := spitObs{}
-		v := joinVehPair(t, addr)
-		defer v.ca.Close()
-		defer v.cb.Close()
-		cc, prc, pwc := joinPlayBlackbox(t, addr, "BOATC")
-		defer cc.Close()
-		drainChunkWindow(t, name, v.ca, v.pra, v.pwa, 0)
-		sink := newChatSinkTP(prc, pwc)
-
-		sendCommand(t, v.pwa, "gamemode spectator BOATC")
-		sendCommand(t, v.pwa, "gamerule do_mob_spawning false")
-		sendCommand(t, v.pwa, "kill @e[type=minecraft:llama]")
-		// BOATB stands adjacent in survival: the spit aims at the
-		// puncher but the 10-divergence spray lands on either box —
-		// two adjacent targets double the effective hit width.
-		sendCommand(t, v.pwa, "gamemode survival BOATA")
-		sendCommand(t, v.pwa, "gamemode survival BOATB")
-		// A 1-wide corridor with a top-half-slab divider at z=11: the
-		// 0.5-gap beneath the slab blocks the llama's entry, while the
-		// eye-line (~-58.7) passes above its top (-59) — vanilla's
-		// hasLineOfSight clips COLLIDER shapes, so a solid wall would
-		// stop the spit from ever arming. Deterministic 1.7-2.7
-		// separation: the 0.95-forward spawn lands outside the box
-		// (a clip from inside misses) and the segment crosses it.
-		sendCommand(t, v.pwa, "fill 8 -61 8 8 -58 13 minecraft:glass")
-		sendCommand(t, v.pwa, "fill 10 -61 8 10 -58 13 minecraft:glass")
-		sendCommand(t, v.pwa, "fill 8 -61 8 10 -58 8 minecraft:glass")
-		sendCommand(t, v.pwa, "fill 8 -61 13 10 -58 13 minecraft:glass")
-		sendCommand(t, v.pwa, "fill 9 -60 11 9 -60 11 minecraft:smooth_stone_slab[type=top]")
-		sendCommand(t, v.pwa, "tp BOATA 9.4 -60 12.0")
-		// The sound observer shares the target cell inside the
-		// 16-block hear radius.
-		sendCommand(t, v.pwa, "tp BOATB 9.9 -60 12.4")
-		sendCommand(t, v.pwa, "effect clear BOATA")
-		llama := summonTrackedNBT(t, v.ca, v.pra, v.pwa, v.pwa,
-			"llama", 9.5, -60, 9.5, "{}")
-		if llama == 0 {
-			t.Fatalf("%s: no llama spawn packet", name)
-		}
-
-		// Provoke with a real punch. ~40 ticks out the llama launches
-		// its single LlamaSpit; the sound rides the same tick.
-		_, pre := dataGetSel(t, sink, pwc, "@e[type=minecraft:llama,limit=1]", "Health")
-		sendAttackEntity(v.pwa, llama)
-		time.Sleep(300 * time.Millisecond)
-		_, post := dataGetSel(t, sink, pwc, "@e[type=minecraft:llama,limit=1]", "Health")
-		t.Logf("%s: llama health pre=%v post=%v llamaPos=%v", name, pre, post,
-			dataGetFloats(t, sink, pwc, "@e[type=llama,limit=1]", "Pos"))
-		// The panic flee can steal the MOVE flag until its walk ends —
-		// RangedAttackGoal only starts counting once it's done, so the
-		// spit can land seconds late. Watch long enough for both arms.
-		deadline := time.Now().Add(10 * time.Second)
-		var addsAll map[string]int
-		var posNet float64
-		spitPos := map[int32][3]float64{}
-		spitVel := map[int32][3]float64{}
-		var spitRemoved bool
-		entEvAll := map[int32][]byte{}
-		dmgEvAll := map[int32][][4]int32{}
-		var players []int32
-		fold := func(wo vehObs) {
-			o.spits += wo.adds["llama_spit"]
-			posNet += wo.posNet[llama]
-			for _, se := range wo.spitEIDs {
-				spitPos[se] = wo.lastPos[se]
-				spitVel[se] = wo.addVel[se]
-			}
-			players = append(players, wo.playerEIDs...)
-			for e, sts := range wo.entEvAll {
-				entEvAll[e] = append(entEvAll[e], sts...)
-			}
-			for e, ds := range wo.dmgEv {
-				dmgEvAll[e] = append(dmgEvAll[e], ds...)
-			}
-			for _, sid := range wo.soundIds {
-				if sid == 946 {
-					o.sounds++
-				}
-			}
-			for k, n := range wo.adds {
-				if addsAll == nil {
-					addsAll = map[string]int{}
-				}
-				addsAll[k] += n
-			}
-			for se := range spitPos {
-				if wo.removed[se] {
-					spitRemoved = true
-				}
-				if p, ok := wo.lastPos[se]; ok {
-					spitPos[se] = p
-				}
-			}
-		}
-		for time.Now().Before(deadline) && o.spits == 0 {
-			fold(vehWatch(t, v, true, llama, 800*time.Millisecond))
-		}
-		if o.spits > 0 {
-			// Keep watching — trace the spit's flight and removal.
-			fold(vehWatch(t, v, true, llama, 1500*time.Millisecond))
-		}
-		// BOATA's eid: the punch's damage_event on the llama carries
-		// cause=BOATA+1 / direct=BOATA+1. The spit hit is the event on
-		// BOATA with cause=llama+1 and direct=spit+1.
-		if evs := dmgEvAll[llama]; len(evs) > 0 {
-			o.boataEid = evs[0][1] - 1
-		}
-		for se := range spitPos {
-			o.spitEid = se
-		}
-		for victim, evs := range dmgEvAll {
-			if victim == llama {
-				continue
-			}
-			for _, ev := range evs {
-				if ev[1] == llama+1 && ev[2] == o.spitEid+1 {
-					o.spitHit = true
-					o.spitDmgType = ev[0]
-				}
-			}
-		}
-		t.Logf("%s: 10s obs adds=%v posNet=%.1f sounds=%d spitPos=%v spitVel=%v removed=%v entEv=%v dmgEv=%v players=%v",
-			name, addsAll, posNet, o.sounds, spitPos, spitVel, spitRemoved, entEvAll, dmgEvAll, players)
-		t.Logf("%s: BOATA Pos=%v", name, dataGetFloats(t, sink, pwc, "BOATA", "Pos"))
-		_, o.hpEnd = dataGetSel(t, sink, pwc, "BOATA", "Health")
-		return o
-	}
-
-	vo := run(t, "vanilla", targets.vanilla)
-	mo := run(t, "mc-go", targets.mcgo)
-	check := func(name string, o spitObs) {
-		t.Helper()
-		if o.spits != 1 {
-			t.Fatalf("%s: llama_spit spawns = %d, want 1", name, o.spits)
-		}
-		if o.sounds != 1 {
-			t.Fatalf("%s: entity.llama.spit sounds = %d, want 1", name, o.sounds)
-		}
-		if !o.spitHit {
-			t.Fatalf("%s: no spit damage_event on BOATA (boata=%d spit=%d)",
-				name, o.boataEid, o.spitEid)
-		}
-	}
-	check("vanilla", vo)
-	check("mc-go", mo)
-	if vo.spitDmgType != mo.spitDmgType {
-		t.Fatalf("spit damage_type id: vanilla=%d mc-go=%d", vo.spitDmgType, mo.spitDmgType)
-	}
-	t.Logf("parity: 1 spit + 1 sound + spit damage_event (type %d) both legs",
-		vo.spitDmgType)
 }

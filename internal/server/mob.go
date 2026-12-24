@@ -4888,18 +4888,17 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 			if neutralAngryTypes[kn] && !ep.NoAI {
 				ep.AngryUntil = s.gameTime() + 400 + rand.Int63n(381)
 			}
-			// LlamaHurtByTargetGoal → RangedAttackGoal(this,1.25,40,20):
-			// the attacker becomes the target for one spit 40 ticks
-			// out (attackTime lerps dist/radius into [min,max] —
-			// min==max here); didSpit drops the target afterward, so
-			// each injury arms exactly one shot. TamableAnimal's
-			// isOwnedBy gate spares a tamed llama's owner, and a
-			// targetless goal never starts (NoAI).
-			if (kn == "llama" || kn == "trader_llama") && !ep.NoAI && d > 0 &&
+			// LlamaHurtByTargetGoal needs a new hurt timestamp. Before the
+			// first living tick a punch still deals damage, but its time is
+			// indistinguishable from the initial zero. A later hit can arm
+			// one shot. NoAI and the tamed animal's owner stay exempt.
+			if (kn == "llama" || kn == "trader_llama") && ep.TickCount != 0 && !ep.NoAI && d > 0 &&
 				!(ep.Tamed && ep.ownerUUID == killer.uuid) {
 				ep.LlamaSpitTarget = killer.uuid
 				if ep.LlamaSpitTicks == 0 {
-					ep.LlamaSpitTicks = 40
+					// The next full target scan starts the 40-tick windup.
+					// Its phase alternates with entity ID and living age.
+					ep.LlamaSpitTicks = 41 + ((ep.TickCount + ep.ID + 1) & 1)
 				}
 			}
 			// DATA_ANGER_END_TIME arms on the provoke — the idx19
@@ -5549,8 +5548,8 @@ func (s *Server) mobTickStep() {
 				}
 			}
 		}
-		// RangedAttackGoal.tick's attackTime countdown for the llama
-		// family: armed to 40 by the hurt retaliation, it fires the
+		// The llama family waits for the target scan and the ranged
+		// attack countdown. At the end of that interval it fires the
 		// lone LlamaSpit at 0 — LlamaHurtByTargetGoal.canContinueToUse
 		// then sees didSpit and drops the target, so no second shot
 		// follows. A target that left the session just un-arms.
@@ -9809,13 +9808,13 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 	// over the 40-tick arm), so the step lands along the target
 	// direction; e.Yaw itself may lag or be stolen by other goals.
 	dims := entityBBDims(e)
-	half := (dims[0] + 1.0) * 0.5
+	half := float64((float32(dims[0]) + 1) * .5)
 	horiz := math.Hypot(dx, dz)
 	if horiz < 1e-6 {
 		return
 	}
 	sx := e.X + half*(dx/horiz)
-	sy := e.Y + dims[1]*0.95 - 0.1
+	sy := e.Y + float64(float32(dims[1])*.95) - float64(float32(.1))
 	sz := e.Z + half*(dz/horiz)
 	dy := (py + targetH/3) - sy // target.getY(1/3) of its box
 	dy += horiz * 0.2
@@ -9845,8 +9844,7 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 	})
 	sp.arrowShooter = e.ID
 	s.broadcastEntitySpawn(nil, *sp)
-	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, sndLlamaSpit, srcNeutral,
-		1.0, 1.0+float32((rand.Float64()+rand.Float64()-1)*0.2), nil)
+	s.mobPositionedSound(e, sndLlamaSpit, srcNeutral, 1, 1+(rand.Float32()-rand.Float32())*.2)
 }
 
 // arrowEffectColor is PotionContents.getColor — with a single custom

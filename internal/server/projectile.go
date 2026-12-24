@@ -440,6 +440,12 @@ func (s *Server) arrowTickStep() {
 	s.entities.mu.RUnlock()
 	for _, e := range arrows {
 		name, _ := EntityTypeName(e.Type)
+		// A llama can launch during the mob pass of this same tick.
+		// Its projectile pairs at the muzzle and first travels on the
+		// next tick. A command-summoned spit has no shooter.
+		if name == "llama_spit" && e.firstTick && e.arrowShooter != 0 {
+			continue
+		}
 		// Entity.tick's tickCount++ — feeds computeMargin's pick
 		// ramp on the swept entity scan below.
 		e.TicksLived++

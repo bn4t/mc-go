@@ -463,6 +463,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMobHorizontalMotionParity` cover dry travel and collision.
       `TestMobDescentOrderParity` checks blazes, stands and camels.
       The landing frame test also follows a chicken's descent.
+      `TestLlamaCaravanParity` reconciles absolute and relative positions
+      with live entity data as two followers converge and the leash breaks.
       `TestMobFallDataParity` covers live edits of the fall and ground fields.
       `TestBoatCakeCollisionParity` checks both sides of the last cake slice,
       with air and intact cake as controls. Mounted attachment scaling and
@@ -519,6 +521,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
       live hidden effects and initial/update effect flags now wire-pinned.
+      `TestLlamaSpitParity` checks the first living tick, alternating
+      launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
       fireball after the client receives the full tracking path.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
@@ -34470,3 +34474,11 @@ Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.2
 - **Pinned** Five comparisons in `mob_air_wire_test.go` read typed positions, motion, distance, ground state and health with exact world steps. Four impact comparisons check event order, target IDs, damage source, volume, pitch, distinct seeds and the fatal and silent cases. `TestMobFallNativeHandoff` follows a pig for 13 steps on vanilla, one on Go and two on vanilla. The same UUID, velocity and fall distance survive both transfers, including the paused intervals and stopped saves. Its landing costs five health. `TestMobFallNativeContinuity` also reopens the Go save after landing. `TestLlamaAttackLandingAndHurtTime` checks the live targeting branch and the full death countdown.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Live wire and native save observations supplied the expected frames. JDK 25 inspection confirmed the one-block horse cue and six-block llama threshold. Other collision shapes, specialized goals and fluid boundaries remain open.
+
+## Slice — llama target timing, spit launch and caravan tracking (2026-12-24)
+
+- **Measured** On the 26.2 wire, a Survival punch before the first living tick reduced health without a spit. With llama ID 3, attacks at ages 1, 2, 9 and 10 produced a spit after 42, 41, 42 and 41 ticks. ID 4 at ages 10, 11 and 12 gave 42, 41 and 42. The silence flag suppressed the sound while preserving the hit. The old caravan observer added absolute positions to its running total. An initial replacement lost sight of the teleported leader on vanilla. The final route keeps the three animals in view and moves the detached leader over 35 blocks.
+- **Implemented** Wait for the next full target scan before the 40-tick attack delay. A spit appears at the eye offset computed with single-precision dimensions and starts traveling on the next tick. Give the sound a fresh seed and honor silence. The caravan check now decodes both forms of movement against confirmed spawns and compares the result with typed positions and leash data.
+- **Pinned** `TestLlamaFirstHurtRetaliation` covers ordinary and trader llamas, including owners and disabled AI. `TestLlamaSpitParity` tracks a punch, launch and hit with two admitted viewers for 200 ticks. `TestLlamaCaravanParity` follows both links for 200 ticks, removes the knot, checks the leash and moves the leader for a second 200-tick observation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases use flat ground and a stationary attacker. They leave moving targets, interrupted goals, long chains and obstacles open.

@@ -425,6 +425,10 @@ The checks cover stone, hay and honey with custom damage thresholds.
 On grass, armor stands make landing sounds without losing health. Horses
 can make a landing sound on a short drop. Llamas have a separate six-block
 damage threshold. Silent mobs still report damage to nearby clients.
+A punch before a llama's first living tick hurts it without provoking a shot.
+After that first tick, a nearby Survival attacker can trigger one spit.
+Against a stationary player in an open lane, the llama fires after 41 or
+42 ticks. A silent llama launches the projectile without the spit sound.
 Fluid transitions, other surfaces and special movement goals remain partial.
 Camel interaction checks cover two cactus feeds, rabbit-foot healing for
 camel husks and the passenger list seen by each of two riders.

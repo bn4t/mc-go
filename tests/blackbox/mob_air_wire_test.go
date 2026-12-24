@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/server"
 )
 
@@ -67,6 +68,19 @@ func (p *mobAirProbe) spawn(tag, kind string, x, y float64, extra string) {
 		p.t.Fatal(err)
 	}
 	p.ids[tag] = waitEntityAtBB(p.t, p.client, kind, x, y, 6.5)
+}
+
+// Keep the wire capture live through all commands and the final query.
+// Stepping can produce tracking and inventory packets before the reply.
+func (p *mobAirProbe) stepWatching(count int, observe func(conformance.Packet)) {
+	p.t.Helper()
+	p.tick += count
+	notePowerCommand(p.t, p.ctx, p.client, fmt.Sprintf("tick step %d", count), "commands.tick.step.success", fmt.Sprintf("step-%d", p.tick), observe)
+	want := p.start + int64(p.tick)
+	if age := waitNotePlaybackAge(p.t, p.ctx, p.client, want, observe); age != want {
+		p.t.Fatalf("age %d, expected %d", age, want)
+	}
+	noteUseFence(p.t, p.ctx, p.client, fmt.Sprintf("step-done-%d", p.tick), observe)
 }
 
 func (p *mobAirProbe) at(tick int) {
