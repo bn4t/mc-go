@@ -454,6 +454,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       explicitly present zero UUID and the separate sitting flag.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
       owner and equipment changes in a vanilla → Go → vanilla transfer.
+      `TestTypedSwapCapacityParity` compares all six slot updates from
+      six brewing stand swaps and verifies the final offhand count.
+      `TestTypedResultSwapParity` follows six workstation outputs through
+      a hotbar or offhand exchange and the final inventory refresh.
       `TestPackTransferParity` checks 91 clicks, menu predictions, stale
       revisions and the complete contents after reopening.
       `TestPackCargoNativeHandoff` verifies the saved mule and menu after
@@ -34836,3 +34840,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMountOpeningWireParity` compares opening bytes and complete contents or verifies silence without consuming a window. `TestPackTransferParity` adds ten aquatic transfers with incompatible horse armor controls. `TestTamableOwnerWireParity` checks typed entity queries and precise metadata on five animals. `TestNautilusNativeHandoff` changes owner, sitting and body armor on Go and reopens the same saved UUID on vanilla.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Packet 0x29 is checked for the recorded opening paths. The wire inventory has 158 checked and 98 partial entries. Vehicle steering, taming attempts and all other click paths remain separate checks.
+
+## Slice — brewing stand revisions and workstation result swaps (2026-12-24)
+
+- **Measured** The official server sent two slot updates for the first stack of eight bottles, none for a second identical swap and two for a different hotbar stack. Two offhand swaps changed one visible slot each. A bottle offered to the fuel slot changed nothing. All six actions kept the empty cursor and the player finished with nine, three and three bottles in the original stacks.
+- **Implemented** The filtered swap path now checks the final contents of a capped slot and the source after returning displaced items. It skips unchanged values and uses the protocol 776 cursor prediction even when the predicted slot list is empty.
+- **Pinned** `TestBrewingSwapRevisions` checks the same sequence starting at state 32766, wrapping to zero and finishing at four. `TestTypedSwapCapacityParity` compares each slot payload, checks for extra cursor and content packets and reads all 46 player slots. `TestTypedResultSwapParity` waits for the station column and inventory, then checks stonecutter, smithing, grindstone, loom, cartography and anvil results. The map case waits for the new map item before moving it.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover specific swaps. Other menu gestures and workstation recipes still need separate coverage.

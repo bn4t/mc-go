@@ -10,21 +10,90 @@ import (
 	"mc-go/internal/server"
 )
 
+// Move to a fresh station in a received column. The server may acknowledge
+// a block use while the player is still loading without opening its menu.
+func newSwapStation(t *testing.T, addr, name string, station int, block string, menu int32, gives [][2]string) *clickDriver {
+	t.Helper()
+	lane := joinThrowLane(t, addr, name)
+	x := int32(6 + station*32)
+	sendCommand(t, lane.pw, fmt.Sprintf("tp @s %d.5 -60 2.5 0 0", x))
+	lane.after(6)
+	if lane.pos != [3]float64{float64(x) + .5, -60, 2.5} || !lane.loaded[[2]int32{(x + 2) >> 4, 0}] {
+		t.Fatalf("%s station %d not ready at %v", name, station, lane.pos)
+	}
+	sendCommand(t, lane.pw, fmt.Sprintf("setblock %d -61 0 %s", x+2, block))
+	for _, give := range gives {
+		sendCommand(t, lane.pw, "item replace entity @s "+give[0]+" with "+give[1])
+	}
+	lane.after(5)
+	d := &clickDriver{
+		t: t, name: name, pw: lane.pw, stationX: x + 2, sink: newUseClient(lane.pr, lane.pw, true),
+		snap: clickSnap{carried: "-", menu: map[int32]string{}, p0: map[int32]string{}},
+	}
+	d.reopen(x+2, -61, 0, 11, "swap-station")
+	if v := judgeUse(d.opened); !v.open || v.menu != menu {
+		t.Fatalf("%s %s menu %v", name, block, v)
+	}
+	d.awaitSnapshot("initial content", func(s clickSnap) bool { return d.state > 0 && len(s.menu) > 0 })
+	return d
+}
+
 func TestTypedSwapCapacityParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("TSCV", "TSCM")}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0", "gamemode": "creative"}, map[string]string{"ops.json": opsJSONFor("TSCV", "TSCM")}, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.ViewDistance = 3
+	})
 	defer tg.cleanup()
 	run := func(addr, name string) []clickSnap {
-		d := newClickDriverOn(t, addr, name, "minecraft:brewing_stand", 11, [][2]string{{"hotbar.0", "minecraft:glass_bottle 8"}, {"hotbar.1", "minecraft:glass_bottle 4"}, {"weapon.offhand", "minecraft:glass_bottle 5"}}, nil)
+		d := newSwapStation(t, addr, name, 0, "minecraft:brewing_stand", 11, [][2]string{{"hotbar.0", "minecraft:glass_bottle 8"}, {"hotbar.1", "minecraft:glass_bottle 4"}, {"weapon.offhand", "minecraft:glass_bottle 5"}})
 		var out []clickSnap
-		for _, c := range []struct {
+		if d.win != 1 || d.state != 1 {
+			t.Fatalf("%s opening %d state %d", name, d.win, d.state)
+		}
+		for i, c := range []struct {
 			slot   int16
 			button byte
-		}{{0, 0}, {0, 1}, {1, 40}, {1, 40}, {4, 40}} {
-			d.click("typed-swap", c.slot, c.button, 2, false, false)
+			slots  string
+		}{
+			{0, 0, "0102000001fd080000 0103002007fd080000"},
+			// The displaced bottle merges back into the very same hotbar stack.
+			{0, 0, ""},
+			{0, 1, "0104002008fd080000 0105002103fd080000"},
+			{1, 40, "0106000101fd080000"},
+			{1, 40, "0107002009fd080000"},
+			{4, 40, ""},
+		} {
+			var click protocol.Buffer
+			click.VarInt(d.win)
+			click.VarInt(d.state)
+			click.Short(c.slot)
+			click.Byte(c.button)
+			click.VarInt(2)
+			click.VarInt(0)
+			click.VarInt(0)
+			if err := d.pw.WritePacket(server.IDPlayClickContainerSB, click.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			var slots []string
+			awaitMenuAction(d, "typed-swap", true, func(p usePkt) {
+				switch p.id {
+				case server.IDPlayContainerSlot:
+					slots = append(slots, fmt.Sprintf("%x", p.data))
+				case server.IDPlaySetCarriedItem, server.IDPlayContainerContent:
+					t.Fatalf("%s step %d unexpected correction %#x %x", name, i, p.id, p.data)
+				}
+			})
+			if strings.Join(slots, " ") != c.slots {
+				t.Fatalf("%s swap %d slots %v, want %q", name, i, slots, c.slots)
+			}
 			out = append(out, snapAnvil(d).snap)
 		}
 		d.close()
 		d.click("sync-offhand", 9, 0, 0, true, true)
+		d.awaitSnapshot("full inventory after offhand swaps", func(s clickSnap) bool { return len(s.p0) == 46 })
+		if d.snap.p0[36] != "1149#9" || d.snap.p0[37] != "1149#3" || d.snap.p0[45] != "1149#3" {
+			t.Fatalf("%s final bottles %v", name, d.snap.p0)
+		}
 		out = append(out, snapAnvil(d).snap)
 		return out
 	}
@@ -40,7 +109,10 @@ func TestTypedSwapCapacityParity(t *testing.T) {
 
 func TestTypedResultSwapParity(t *testing.T) {
 	names := []string{"TR0V", "TR0M", "TR1V", "TR1M", "TR2V", "TR2M", "TR3V", "TR3M", "TR4V", "TR4M", "TR5V", "TR5M"}
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(names...)}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0", "gamemode": "creative"}, map[string]string{"ops.json": opsJSONFor(names...)}, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.ViewDistance = 3
+	})
 	defer tg.cleanup()
 	cases := []struct {
 		block    string
@@ -62,7 +134,7 @@ func TestTypedResultSwapParity(t *testing.T) {
 	for n, tc := range cases {
 		t.Run(tc.block, func(t *testing.T) {
 			run := func(addr, name string) []string {
-				d := newClickDriverOn(t, addr, name, "minecraft:"+tc.block, tc.menu, tc.gives, nil)
+				d := newSwapStation(t, addr, name, n, "minecraft:"+tc.block, tc.menu, tc.gives)
 				if tc.block == "anvil" {
 					sendCommand(t, d.pw, "gamemode survival @s")
 					sendCommand(t, d.pw, "experience add @s 5 levels")
@@ -70,32 +142,35 @@ func TestTypedResultSwapParity(t *testing.T) {
 				}
 				for _, place := range tc.places {
 					d.click("sync-input-state", int16(tc.size), 0, 0, false, true)
-					d.click("input-hotbar-swap", place[1], byte(place[0]), 2, false, false)
+					awaitMapMenuAction(d, "sync-input-state", true)
+					clickMapMenu(d, "input-hotbar-swap", place[1], byte(place[0]), 2)
 				}
 				if tc.block == "cartography_table" {
 					var use protocol.Buffer
 					use.VarInt(0)
-					use.VarInt(0)
+					use.VarInt(12)
 					use.Float(0)
 					use.Float(0)
 					if err := d.pw.WritePacket(server.IDPlayUseItemSB, use.Bytes()); err != nil {
 						t.Fatal(err)
 					}
-					settleUse(t, d.sink, func(packets []usePkt) { d.foldPkts(packets) }, "create-map")
+					// Map updates can follow the statistics packet. Wait for
+					// the new slot in this window without another use request.
+					awaitMapMenuAction(d, "create-map", false)
 					found := int16(-1)
-					for sl := int16(3); sl < 39; sl++ {
-						if strings.HasPrefix(d.snap.menu[int32(sl)], "1133#") {
-							found = sl
-							break
+					d.awaitSnapshot("filled map", func(s clickSnap) bool {
+						for i := int16(3); i < 39; i++ {
+							if strings.HasPrefix(s.menu[int32(i)], "1133#1[mid") {
+								found = i
+								return true
+							}
 						}
-					}
-					if found < 0 {
-						t.Fatalf("%s map creation failed: %v", name, d.snap.menu)
-					}
-					d.click("pick-map", found, 0, 0, false, false)
-					d.click("map-input", 0, 0, 0, false, false)
-					d.click("pick-paper", 3, 0, 0, false, false)
-					d.click("paper-input", 1, 0, 0, false, false)
+						return false
+					})
+					clickMapMenu(d, "pick-map", found, 0, 0)
+					clickMapMenu(d, "map-input", 0, 0, 0)
+					clickMapMenu(d, "pick-paper", 3, 0, 0)
+					clickMapMenu(d, "paper-input", 1, 0, 0)
 				}
 				if tc.block == "anvil" {
 					d.rename("rename-output", "Swap")
@@ -103,9 +178,7 @@ func TestTypedResultSwapParity(t *testing.T) {
 				if tc.selectID >= 0 {
 					d.button("select-result", tc.selectID)
 				}
-				if d.snap.menu[int32(tc.result)] == "-" {
-					t.Fatalf("%s no result: %v", name, d.snap.menu)
-				}
+				d.awaitSnapshot("output ready", func(s clickSnap) bool { item := s.menu[int32(tc.result)]; return item != "" && item != "-" })
 				var resultID, resultCount int32
 				if _, err := fmt.Sscanf(d.snap.menu[int32(tc.result)], "%d#%d", &resultID, &resultCount); err != nil {
 					t.Fatal(err)
@@ -136,14 +209,35 @@ func TestTypedResultSwapParity(t *testing.T) {
 					t.Fatal(err)
 				}
 				var recipeAdds []byte
-				settleUse(t, d.sink, func(packets []usePkt) {
-					d.foldPkts(packets)
-					for _, p := range packets {
-						if p.id == server.IDPlayRecipeBookAdd {
-							recipeAdds = append(recipeAdds, p.data...)
+				// Statistics are deltas. Read the crafted count from the very
+				// receipt used to finish the result swap.
+				crafted := int32(0)
+				awaitMenuAction(d, "swap-result", false, func(p usePkt) {
+					switch p.id {
+					case server.IDPlayRecipeBookAdd:
+						recipeAdds = append(recipeAdds, p.data...)
+					case server.LatestVersion().IDs.PlayAwardStats:
+						r := protocol.NewPacketReader(p.data)
+						n, err := r.VarInt()
+						if err != nil || n < 0 {
+							t.Fatalf("%s invalid statistic count %d", name, n)
+						}
+						for j := int32(0); j < n; j++ {
+							cat, x := r.VarInt()
+							id, y := r.VarInt()
+							value, z := r.VarInt()
+							if x != nil || y != nil || z != nil {
+								t.Fatalf("%s invalid statistic %d", name, j)
+							}
+							if cat == 1 && id == resultID {
+								crafted = value
+							}
+						}
+						if r.Remaining() != 0 {
+							t.Fatalf("%s statistic tail %d", name, r.Remaining())
 						}
 					}
-				}, "swap-result")
+				})
 				if recipe != "" && len(recipeAdds) == 0 {
 					t.Errorf("%s result did not unlock recipe", name)
 				}
@@ -153,29 +247,6 @@ func TestTypedResultSwapParity(t *testing.T) {
 				if tc.block == "grindstone" && d.orbSpawns == 0 {
 					t.Errorf("%s grindstone swap spawned no XP", name)
 				}
-				var request protocol.Buffer
-				request.VarInt(1)
-				if err := d.pw.WritePacket(server.IDPlayClientStatusSB, request.Bytes()); err != nil {
-					t.Fatal(err)
-				}
-				crafted := int32(0)
-				settleUse(t, d.sink, func(packets []usePkt) {
-					d.foldPkts(packets)
-					for _, p := range packets {
-						if p.id == 0x03 {
-							r := protocol.NewPacketReader(p.data)
-							n, _ := r.VarInt()
-							for j := int32(0); j < n; j++ {
-								cat, _ := r.VarInt()
-								id, _ := r.VarInt()
-								value, _ := r.VarInt()
-								if cat == 1 && id == resultID {
-									crafted = value
-								}
-							}
-						}
-					}
-				}, "result-crafted-stat")
 				expected := int32(0)
 				if tc.block == "stonecutter" || tc.block == "smithing_table" {
 					expected = resultCount
@@ -186,6 +257,7 @@ func TestTypedResultSwapParity(t *testing.T) {
 				out := []string{fmt.Sprintf("menu=%v cursor=%s sounds=%v grind=%d announce=%d level=%d xp-orbs=%v crafted=%d recipes=%x", d.snap.menu, d.snap.carried, d.soundIDs, d.grindSounds, d.announce, d.xpLevel, d.orbSpawns > 0, crafted, recipeAdds)}
 				d.close()
 				d.click("sync-result-inventory", 9, 0, 0, true, true)
+				d.awaitSnapshot("full inventory after result", func(s clickSnap) bool { return len(s.p0) == 46 })
 				out = append(out, fmt.Sprintf("p0=%v cursor=%s", d.snap.p0, d.snap.carried))
 				return out
 			}

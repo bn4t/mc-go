@@ -111,6 +111,10 @@ saddle and nautilus armor. Players can open it while riding or by
 sneaking beside the adult animal. The owner and sitting state survive
 a restart. Removing the owner closes access to future inventory requests.
 
+Swapping a stack of bottles into a brewing stand places one bottle.
+If the displaced bottle fits back in the same stack, the repeated
+swap leaves both slots and the menu revision unchanged.
+
 Shift-clicking an item in a mount menu equips it when compatible, then
 uses available cargo space. Matching stacks fill before empty cells.
 When storage fills, the remaining items move between the hotbar and the

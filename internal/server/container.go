@@ -1457,7 +1457,7 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	}
 	if w.mount != nil {
 		var predicted *containerClickPrediction
-		if prediction.slots != nil {
+		if prediction.slots != nil || sess.ver.Protocol == ProtocolVersion && mode == 2 {
 			predicted = &prediction
 		}
 		s.handleMountClick(sess, w, st, int(slot), button, mode, predicted)
@@ -1468,7 +1468,9 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	var applyPrediction *containerClickPrediction
-	if prediction.slots != nil || sess.ver.Protocol == ProtocolVersion && w.vehicle != nil && mode == 0 && !prediction.cursor.present {
+	// SWAP leaves the cursor alone. Its hash also matters when the client
+	// predicts no changed slots, as in an offhand exchange.
+	if prediction.slots != nil || sess.ver.Protocol == ProtocolVersion && (mode == 2 || w.vehicle != nil && mode == 0 && !prediction.cursor.present) {
 		applyPrediction = &prediction
 	}
 	s.handleContainerClick(sess, w, w.container, slot, button, mode, applyPrediction)

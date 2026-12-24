@@ -1,6 +1,10 @@
 package server
 
-import "mc-go/internal/data"
+import (
+	"slices"
+
+	"mc-go/internal/data"
+)
 
 // typedMenuSwap handles hotbar/offhand exchanges for filtered menu slots.
 // Measured on 26.2 AbstractContainerMenu SWAP: oversized incoming stacks
@@ -44,6 +48,9 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 	}
 	cap := gestureSlotMax(w, slot, incoming)
 	if incoming.Count <= cap {
+		if incoming == old {
+			return nil
+		}
 		sess.setMenuStack(slot, incoming)
 		sess.setStack(inv, old)
 		return touched
@@ -53,7 +60,12 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 	if !old.Empty() {
 		touched = append(touched, s.returnSwapDisplaced(sess, w, old)...)
 	}
-	return touched
+	// A capacity-one slot can receive the same bottle again. The displaced
+	// stack can even merge back into the source. Neither unchanged value
+	// consumes a menu state ID, though a bad prediction still gets corrected.
+	return slices.DeleteFunc(touched, func(i int) bool {
+		return i == slot && sess.menuStack(slot) == old || i == source && sess.stackAt(inv) == incoming
+	})
 }
 
 func menuSlotForInventory(w *openWindow, slot int16) int {

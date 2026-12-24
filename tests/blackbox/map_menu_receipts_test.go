@@ -34,6 +34,13 @@ func clickMapMenu(d *clickDriver, tag string, slot int16, button byte, mode int3
 
 func awaitMapMenuAction(d *clickDriver, tag string, inferEmptyCursor bool) {
 	d.t.Helper()
+	awaitMenuAction(d, tag, inferEmptyCursor, nil)
+}
+
+// The statistics reply follows the click in the play queue, even when
+// there are no changed slots. Keep intermediate packets for wire checks.
+func awaitMenuAction(d *clickDriver, tag string, inferEmptyCursor bool, inspect func(usePkt)) {
+	d.t.Helper()
 	if err := d.pw.WritePacket(server.IDPlayClientStatusSB, []byte{1}); err != nil {
 		d.t.Fatal(err)
 	}
@@ -43,6 +50,9 @@ func awaitMapMenuAction(d *clickDriver, tag string, inferEmptyCursor bool) {
 		mt, sc := d.foldPkts(pkts)
 		touched, carried = touched || mt, carried || sc
 		for _, p := range pkts {
+			if inspect != nil {
+				inspect(p)
+			}
 			if p.id == server.LatestVersion().IDs.PlayAwardStats {
 				receipts++
 			}
