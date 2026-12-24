@@ -42,7 +42,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 		result = append(result, offers...)
 	}
 	for id, stream := range streams {
-		s.randomSequences.set(id, stream)
+		s.commitRandomSequence(id, stream)
 	}
 	return result, true
 }

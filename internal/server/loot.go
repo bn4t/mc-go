@@ -54,7 +54,7 @@ func (s *Server) openContainerBlockResourceStream(block string, table map[string
 		return
 	}
 	if id, _ := table["random_sequence"].(string); id != "" && s.randomSequences.streams[id] == nil {
-		s.randomSequences.set(id, s.randomSequence(id))
+		s.randomSequences.register(id, s.randomSequence(id))
 	}
 }
 
@@ -86,7 +86,7 @@ func (s *Server) rollExplosionLoot(src *Entity, table string, state world.Block,
 		loot := data.LootTables()[table]
 		if id, _ := loot["random_sequence"].(string); id != "" {
 			s.openContainerBlockResourceStream(block, loot)
-			if radius > 0 && s.gameRuleBool("minecraft:tnt_explosion_drop_decay") && s.randomSequence(id).NextFloat() > 1/radius {
+			if radius > 0 && s.gameRuleBool("minecraft:tnt_explosion_drop_decay") && s.randomSequenceForDraw(id).NextFloat() > 1/radius {
 				return nil
 			}
 			radius = 0

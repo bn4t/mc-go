@@ -121,7 +121,7 @@ func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool
 	pools, _ := lt["pools"].([]any)
 	for _, pv := range pools {
 		pool, _ := pv.(map[string]any)
-		if pool == nil || pool["conditions"] != nil {
+		if pool == nil || !nonExplosionLootConditions(pool["conditions"]) {
 			return nil, false
 		}
 		poolFns, _ := pool["functions"].([]any)
@@ -206,6 +206,25 @@ func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool
 		}
 	}
 	return items, true
+}
+
+// The exact table evaluator handles container fills and direct commands.
+// Neither supplies an explosion radius, so this condition needs no draw.
+func nonExplosionLootConditions(raw any) bool {
+	if raw == nil {
+		return true
+	}
+	conditions, ok := raw.([]any)
+	if !ok {
+		return false
+	}
+	for _, value := range conditions {
+		test, _ := value.(map[string]any)
+		if len(test) != 1 || test["condition"] != "minecraft:survives_explosion" {
+			return false
+		}
+	}
+	return true
 }
 
 // Datapack location_check with a single biome id needs no random draw.
@@ -366,6 +385,11 @@ func (c *lootFillCtx) applyFns(fns []any, st ItemStack) (ItemStack, bool) {
 			return st, false
 		}
 		switch f["function"] {
+		case "minecraft:copy_components":
+			// Direct table rolls and fills have no source block entity.
+			if f["source"] != "block_entity" {
+				return st, false
+			}
 		case "minecraft:set_count":
 			base := int32(0)
 			if add, _ := f["add"].(bool); add {
@@ -482,7 +506,7 @@ func (s *Server) fillNamedContainerLoot(slots []ItemStack, table, biome string) 
 	for slot, stack := range fill {
 		slots[slot] = stack
 	}
-	s.randomSequences.set(id, rng)
+	s.commitRandomSequence(id, rng)
 	return true
 }
 

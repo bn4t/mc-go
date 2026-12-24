@@ -27,17 +27,19 @@ func (seed randomSequenceSeed) stream(worldSeed int64, id string) *worldgen.Xoro
 
 // Named streams and their defaults belong to the simulation owner.
 type randomSequenceState struct {
-	defaults    randomSequenceSeed
-	streams     map[string]*worldgen.Xoroshiro
-	savePresent bool
+	defaults randomSequenceSeed
+	streams  map[string]*worldgen.Xoroshiro
+	// Revision zero means no save was loaded or created. Only a draw
+	// makes an existing file dirty. Resets change the next snapshot
+	// without scheduling one or canceling a pending write.
+	revision, savedRevision uint64
 }
 
-func (state *randomSequenceState) set(id string, rng *worldgen.Xoroshiro) {
+func (state *randomSequenceState) register(id string, rng *worldgen.Xoroshiro) {
 	if state.streams == nil {
 		state.streams = make(map[string]*worldgen.Xoroshiro)
 	}
 	state.streams[id] = rng
-	state.savePresent = true
 }
 
 func (s *Server) randomSequence(id string) *worldgen.Xoroshiro {
@@ -47,10 +49,26 @@ func (s *Server) randomSequence(id string) *worldgen.Xoroshiro {
 	return s.randomSequences.defaults.stream(s.WorldSeed, id)
 }
 
-func (s *Server) drawRandomSequence(id string, bound int32) int32 {
+// randomSequenceForDraw is for a draw that will be made immediately.
+func (s *Server) randomSequenceForDraw(id string) *worldgen.Xoroshiro {
 	rng := s.randomSequence(id)
-	s.randomSequences.set(id, rng)
-	return rng.NextIntN(bound)
+	s.randomSequences.register(id, rng)
+	s.randomSequences.revision++
+	return rng
+}
+
+func (s *Server) drawRandomSequence(id string, bound int32) int32 {
+	return s.randomSequenceForDraw(id).NextIntN(bound)
+}
+
+// A detached trial can finish without drawing, e.g. a single-entry
+// block loot table. Register its name either way for /random suggestions.
+func (s *Server) commitRandomSequence(id string, trial *worldgen.Xoroshiro) {
+	lo, hi := s.randomSequence(id).State()
+	if a, b := trial.State(); a != lo || b != hi {
+		s.randomSequences.revision++
+	}
+	s.randomSequences.register(id, trial)
 }
 
 func (s *Server) runRandomReset(player string, args []string) reply {
@@ -92,10 +110,9 @@ func (s *Server) runRandomReset(player string, args []string) reply {
 		count := len(state.streams)
 		clear(state.streams)
 		state.defaults = seed
-		state.savePresent = true
 		return randomCommandResult(translatable("commands.random.reset.all.success", int32(count)), count)
 	}
-	state.set(id, seed.stream(s.WorldSeed, id))
+	state.register(id, seed.stream(s.WorldSeed, id))
 	return randomCommandResult(translatable("commands.random.reset.success", id), 1)
 }
 
@@ -110,7 +127,7 @@ func nativeRandomSequencesPath(worldDir string) string {
 }
 
 func (state *randomSequenceState) capture() map[string]any {
-	if !state.savePresent {
+	if state.revision == state.savedRevision {
 		return nil
 	}
 	streams := make(map[string]any, len(state.streams))
@@ -132,6 +149,8 @@ func (s *Server) loadNativeRandomSequences() error {
 	path := nativeRandomSequencesPath(s.WorldDir)
 	data, err := readNativeSavedDataPayload(path)
 	if errors.Is(err, os.ErrNotExist) {
+		// The first save creates the empty sequence file, even before a draw.
+		s.randomSequences.revision++
 		return nil
 	}
 	if err != nil {
@@ -148,7 +167,7 @@ func (s *Server) loadNativeRandomSequences() error {
 			omitWorldSeed: nbtNumberOr(data["include_world_seed"], 1) == 0,
 			omitID:        nbtNumberOr(data["include_sequence_id"], 1) == 0,
 		},
-		savePresent: true,
+		revision: 1, savedRevision: 1,
 	}
 	for id, raw := range streams {
 		row, _ := raw.(map[string]any)
@@ -157,9 +176,24 @@ func (s *Server) loadNativeRandomSequences() error {
 		if !valid || !ok || len(words) != 2 {
 			return fmt.Errorf("load random sequences %s: invalid stream %q", path, id)
 		}
-		state.set(id, worldgen.NewXoroshiro128(words[0], words[1]))
+		state.register(id, worldgen.NewXoroshiro128(words[0], words[1]))
 	}
 	s.randomSequences = state
+	return nil
+}
+
+// Vanilla initializes a missing file before the first join. Keep LoadWorld
+// read-only and publish it during startup, before admitting connections.
+func (s *Server) initializeRandomSequencesOwned() error {
+	state := &s.randomSequences
+	if state.savedRevision != 0 {
+		return nil
+	}
+	s.waitNativeWriteLaneOwned()
+	if err := writeNativeRandomSequences(s.WorldDir, state.capture()); err != nil {
+		return err
+	}
+	state.savedRevision = state.revision
 	return nil
 }
 

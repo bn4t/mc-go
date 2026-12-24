@@ -1058,6 +1058,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and the whole modifier grammar is pinned case for case
   (`TestItemSNBTParity`). `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
+  Named draws, resets and loot rolls check the typed native sequence file
+  across clean saves, resets before a pending save and cold handoffs.
   `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
   recipient visibility, source names and the numeric stored result.
   Tick controls check decimal syntax, float bounds and command stores.
@@ -35169,3 +35171,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Six blackbox tests compare 66 seeded scenarios on both hands, including all seven villager regions, five farmer levels and a nine-offer trader. They check the complete offer body, typed recipes before and after closing, and the next sequence result. `TestMerchantGenerationGuardsParity` checks six empty or ineligible interactions. `TestGeneratedMerchantNativeHandoff` transfers an uninitialized farmer and an unused saved stream to Go, then checks generated stock and the next draw back on vanilla. An unrelated draw makes the initial reset durable. A reset by itself did not survive the first vanilla shutdown.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Explorer maps and generated equipment, book, dye and random potion modifiers remain incomplete. A direct comparison found 11 unsupported cases across 59 initial probes. Those cases are excluded from the passing set and remain open.
+
+## Slice — native random sequence writes after resets and loot rolls (2026-12-24)
+
+- **Measured** Vanilla publishes empty defaults by the first play connection. Resetting one stream or all defaults changes live state, but a flush leaves clean disk contents intact. A draw makes every stream eligible for the next save, including later resets. Destroying a chest or directly rolling its single-entry table registers a name without advancing the stream. A fishing roll advances it.
+- **Implemented** Distinguish registration from a draw, compare trial generator words before committing, and track the latest successfully saved revision. Initialize missing data on startup. Support explosion survival without a radius and block-entity component copies without a source in the direct loot evaluator. The detached writer receives only captured values.
+- **Pinned** `TestRandomSequenceResetPersistenceParity` checks startup, eleven flushes, command receipts and complete typed NBT on both servers. `TestRandomSequenceLootRegistrationParity` checks chest destruction, direct chest and fish rolls and an unrelated draw. `TestRandomSequenceSaveReceipt` holds the native writer, draws again, fails a second save and retries, then verifies the next draw after reloading.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Unknown loot conditions still use the existing fallback. Random draws from every world simulation source remain outside this proof.

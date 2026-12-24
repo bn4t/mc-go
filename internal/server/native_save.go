@@ -13,13 +13,14 @@ import (
 // nativeWorldSaveJob is published before capture. Closing done publishes the
 // write results; its worker never reads live gameplay state or acquires ownership.
 type nativeWorldSaveJob struct {
-	done            chan struct{}
-	err             error
-	playerErr       error
-	entityOwnership map[string]nativeEntityOwnership
-	recorded        bool
-	mapSaveThrough  int64
-	lowDiskSpace    bool
+	done                chan struct{}
+	err                 error
+	playerErr           error
+	entityOwnership     map[string]nativeEntityOwnership
+	recorded            bool
+	mapSaveThrough      int64
+	sequenceSaveThrough uint64
+	lowDiskSpace        bool
 }
 
 type nativeDimensionSave struct {
@@ -124,6 +125,7 @@ func (s *Server) recordNativeSaveOwned(job *nativeWorldSaveJob) {
 		if job.err == nil {
 			s.completeNativeEntityWritesOwned(job.entityOwnership)
 			s.maps.completeNativeSave(job.mapSaveThrough)
+			s.randomSequences.savedRevision = max(s.randomSequences.savedRevision, job.sequenceSaveThrough)
 		}
 		job.recorded = true
 		if job.lowDiskSpace {
@@ -182,6 +184,7 @@ func (s *Server) startNativeWorldSaveOwned(full bool) (*nativeWorldSaveJob, erro
 	}
 	job.entityOwnership = snapshot.entityOwnership
 	job.mapSaveThrough = snapshot.maps.next
+	job.sequenceSaveThrough = s.randomSequences.revision
 	if snapshot.captureErr == nil {
 		s.beginNativeEntityWritesOwned(job.entityOwnership)
 	}

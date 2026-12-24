@@ -489,7 +489,7 @@ func (s *Server) rollCommandLootTable(table string) []ItemStack {
 	if id, rng := s.namedLootTrial(lt); rng != nil {
 		ctx := lootFillCtx{r: rng}
 		if items, exact := ctx.roll(lt, ""); exact {
-			s.randomSequences.set(id, rng)
+			s.commitRandomSequence(id, rng)
 			return items
 		}
 	}

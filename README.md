@@ -52,8 +52,11 @@ team settings and membership and send the team state to joining clients.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.
-Named `/random` command sequences retain their generator state and reset
-defaults across native restarts. The 26.2 command tree includes named draws and
+A native world starts with a saved random sequence file. Named `/random`
+draws mark it for saving. A reset changes the live generator or defaults
+immediately. A save includes the reset only if a draw from any named
+sequence is pending. Registering a chest loot stream without drawing
+follows the same rule. The 26.2 command tree includes named draws and
 resets for operators. Sequence suggestions reflect the currently registered names.
 A roll sends System Chat using the executing entity's display name and
 respects each recipient's chat visibility. Value draws reply to the source.

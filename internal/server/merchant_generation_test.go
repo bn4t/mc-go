@@ -68,7 +68,7 @@ func TestMerchantNamedDraws(t *testing.T) {
 	if !slices.Equal(original, pool.Trades) {
 		t.Fatal("drawing mutated shared tag members")
 	}
-	if len(s.randomSequences.streams) != 1 || !s.randomSequences.savePresent || s.drawRandomSequence(seq, 1000000) != 169076 {
+	if len(s.randomSequences.streams) != 1 || s.randomSequences.revision == 0 || s.drawRandomSequence(seq, 1000000) != 169076 {
 		t.Fatal("draw count or named sequence changed")
 	}
 	if s.drawRandomSequence("minecraft:trade_set/farmer/level_2", 1000000) != 14165 {
