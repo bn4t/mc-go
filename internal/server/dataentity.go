@@ -1629,14 +1629,18 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.VX = int16(mot[0] * 8000)
 		e.VY = int16(mot[1] * 8000)
 		e.VZ = int16(mot[2] * 8000)
-		// Entity.load sets needsSync after reading Motion — the stored
-		// velocity re-emits at the next sendChanges gate.
-		e.PosDirty = true
+		// Loading opens the motion gate. A stationary living entity
+		// still measures its position against the existing tracker.
+		if !e.Living {
+			e.PosDirty = true
+		}
 		e.NeedsSync = true
 	}
 	if rot, ok := nbtVec2f(save["Rotation"]); ok {
 		e.Yaw, e.Pitch = rot[0], rot[1]
-		e.PosDirty = true
+		if !e.Living {
+			e.PosDirty = true
+		}
 		e.NeedsSync = true
 	}
 	e.Grounded = entityGroundFlag(save["OnGround"])
@@ -2239,10 +2243,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.metaSent.baby = e.Baby
 	}
 	if prevNoAI != e.NoAI {
-		b.Byte(15)
-		b.Byte(0)
-		b.Byte(mobFlagsByte(e))
-		e.metaSent.mobFlags = mobFlagsByte(e)
+		// The tracker is still running under /tick freeze, even though
+		// the next world tick may be arbitrarily far in the future.
+		e.MetaDirty = true
 	}
 	if name == "experience_orb" && prevOrbValue != e.OrbValue {
 		b.Byte(8)

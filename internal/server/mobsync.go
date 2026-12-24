@@ -555,6 +555,8 @@ func (s *Server) mobMoveSync(e *Entity) {
 			var motion [3]float64
 			if e.playerBodyTracker() != nil {
 				motion, _ = s.entities.playerTravelMotion(e.ID)
+			} else if e.Living && e.Type != EntityTypePlayer {
+				motion = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 			}
 			s.broadcastEntityPositionSync(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded, motion, false)
 		}

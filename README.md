@@ -113,6 +113,13 @@ also have packet checks for silent pairing and dry burns. A pig that starts
 a tick with one fire tick left never lights up. A longer burn can update
 its fire flag and health together.
 
+A stock 26.2 client also rejoined a world saved with a pig partway
+through a fall. Both servers retained the pig’s identity, motion and
+fall distance. Three steps after AI resumed, the client saw the pig
+land with five health points. A separate packet test checks the landing
+from the same airborne state, including the full vertical velocity
+in the ground update.
+
 When a command teleports a living entity into another player’s view, the
 new viewer first receives the last tracked position. Both viewers then
 receive the move and head turn. A two-player test checks the exact

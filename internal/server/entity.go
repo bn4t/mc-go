@@ -1951,9 +1951,17 @@ func encodeSpawn(e *Entity) []byte {
 		x, y, z = base[0], base[1], base[2]
 		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
 		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
-	} else if e.syncInit && e.Living && e.Type != EntityTypePlayer {
-		x, y, z = e.syncPos[0], e.syncPos[1], e.syncPos[2]
-		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
+	} else if e.Living && e.Type != EntityTypePlayer {
+		// LpVec3 uses the original velocity. Truncating to the old
+		// 1/8000 representation first changes the packed bits.
+		vx, vy, vz = e.MotionX, e.MotionY, e.MotionZ
+		if e.syncInit {
+			x, y, z = e.syncPos[0], e.syncPos[1], e.syncPos[2]
+			xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
+			if e.SentMotionSet {
+				vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
+			}
+		}
 	}
 	if e.HangSet {
 		// Painting/ItemFrame.getAddEntityPacket: the (entity, data,

@@ -77,6 +77,10 @@ on the cursor. The official server restored the returned quartz and merged
 planks on a cold join from the mc-go save. In the reverse direction
 `9ce93e0a` loaded vanilla's crafted sticks and button and retained the
 crafting counts and 20 advancement entries after a stock reconnect.
+The Survival client on `2591cf03` also saved an airborne pig. Separate
+copies of that world opened in Go and vanilla with the same UUID,
+vertical velocity and accumulated distance. The landing after three
+more steps reduced health from 10 to 5 on both servers.
 
 ## Runtime verification
 
@@ -466,6 +470,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       scaled-player attraction have scoped native pins; general physical pushing
       and broader orb trajectories remain incomplete. Nonplayer scale refresh now
       has next-frame box, collision-adjustment and exact movement-packet pins.
+      `TestMobAirMotionWireParity` checks precise spawn velocity, NoAI
+      release and the impact packet sequence through a quiet frame.
       `TestMobLandingFrameParity`, `TestMobAirEffectsParity` and
       `TestMobHorizontalMotionParity` cover dry travel and collision.
       `TestMobDescentOrderParity` checks blazes, stands and camels.
@@ -34639,3 +34645,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTeleportFlushesSeenDestinationChanges` and `TestPlaceStone` passed 25 repetitions each under the race detector. `TestThrownHitParity` identifies each target before checking damage and the attacker references. `TestCommandTeleportTrackerParity` checks silent repeats and the complete observed packet sequence at each command phase.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are fixture changes. They preserve the protocol assertions and leave runtime scheduling unchanged.
+
+## Slice — Preserve living movement on the wire through a saved fall (2026-12-24)
+
+- **Measured** On the unmodified 26.2 Java client (jar SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`), ProbeOwner joined offline Survival on `2591cf03` (binary SHA-256 `7ddf15efbf0fdbe698ad083787dfa4333a8ff799a21197e3f5b23319a2157aeb`). After respawn, freeze, disable spawning and set day. Teleport to 8.5 −60 7.5, summon a silent persistent pig at 8.5 −52 12.5, step 13, set NoAI, save and stop. Two SHA-256 checked copies of the 25-file world cold-opened separately in Go and the official server. Both clients completed Player Loaded and received 157 columns. The same pig `e8a7d5fd-094c-412d-aaf2-8127959d1670` resumed at Y −57.68838879282739, velocity −0.9054323524772837, fall distance 5.688388764858246 and health 10. Clearing NoAI and stepping twice gave Y −59.55954486952804. One more step showed a hurt flash, Y −60, velocity −0.0784000015258789, zero distance, ground true and health 5 on both. Health stayed at 5 for twelve more steps. Wire captures exposed rounding at pairing, extra motion on the AI edit and a missing velocity in the prior Go ground update.
+- **Implemented** Use the last tracked living velocity when pairing, preserving the original precision before LpVec3 packing. Send the body’s full motion on absolute ground updates. A stationary live edit can open the tracker gate without forcing a zero move. NoAI reaches the tracker during a freeze. The landing health change follows the motion and ground correction.
+- **Pinned** `TestMobAirMotionWireParity` restores the exact tick-13 state, observes the NoAI release before advancing world time, then checks the two descending updates, particles, damage, movement, health, repeated velocity and a quiet fourth step. `TestLivingMotionAcrossPairing` covers early and late viewers around a three-axis update. `TestMobFallNativeHandoff` covers the on-disk transfer.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The graphical runs establish recovery and the visible landing on the earlier build. The precise packet comparison uses a scripted client on the revised code. Fluids, mounted landings and other surfaces require additional coverage.

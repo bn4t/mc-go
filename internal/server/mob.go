@@ -4977,9 +4977,9 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	}
 	// The dragon's health rides its own tracker flush (enderdragon.go).
 	if d > 0 && e.dragon == nil {
-		if typeName == "on_fire" {
-			// A burn can change health and the shared fire bit together.
-			// Let the tracker emit the two entries in index order.
+		if typeName == "on_fire" || typeName == "fall" {
+			// The tracker sends health after landing motion and packs
+			// it with a simultaneous burn flag change.
 			e.MetaDirty = true
 			return d, res.Graced, false
 		}
