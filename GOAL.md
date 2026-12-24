@@ -425,6 +425,8 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Entity manager, spawn/remove/teleport
       `TestPlayerVisibilityOverWire` checks player identity, movement and
       removal after the new viewer sends a ground status.
+      `TestLateLivingTeleportPairParity` checks both viewers’ exact spawn,
+      position and head packets across a frozen command teleport.
       Initial join avoids duplicate pairing; measured NoGravity base metadata
       covers pairing, changes, resets and late observers. Creeper ignition now
       has selected-hand cost, a nearby observer’s sound receipts and independent
@@ -34547,3 +34549,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCreeperIgnitionMetadataParity` passed all seven cases on both servers. The selected hand, costs, pitch bands, sound counts and metadata assertions are unchanged.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The distance check establishes audibility for these uses. It does not measure the outer sound radius.
+
+## Slice — shared living position across a change of viewers (2026-12-24)
+
+- **Measured** A frozen armor stand at x 0.50006 moved to x 32.50006. The observer entering range received its original UUID and unrounded pose. Both observers received the destination with zero motion, yaw 90, pitch 30 and ground true, followed by head byte 64. The original Go observer received ground false.
+- **Implemented** Keep the last sent double coordinates for pairing and quantize only the relative deltas. Reevaluate observers on a teleport across sections before sending the correction. A fresh viewer no longer resets movement for the other viewers. Reset the baseline on a dimension change.
+- **Pinned** `TestLateLivingTeleportPairParity` waits for the destination column and completed batch, verifies both streams through a final fence, and compares UUID, position, rotation and ground state to live data at unchanged world age. `TestLateLivingPairKeepsPendingMove` and `TestFrozenLivingTeleportPairAndRemove` cover pending movement and removal.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two-viewer comparison covers same-dimension teleport of a stationary living body. Flight, cross-dimension pairing and moving passenger graphs need separate checks.

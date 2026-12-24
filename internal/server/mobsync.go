@@ -298,7 +298,7 @@ func cloudParticleARGB(effects map[int32]mobEffectInst) int32 {
 // spawned position, not the already-moved one.
 func (s *Server) latchSyncBaseline(e *Entity) {
 	e.syncInit = true
-	e.syncPX, e.syncPY, e.syncPZ = mobFixed(e.X), mobFixed(e.Y), mobFixed(e.Z)
+	e.syncPos = [3]float64{e.X, e.Y, e.Z}
 	e.lastYRotB = angleByte(e.Yaw)
 	e.lastXRotB = angleByte(e.Pitch)
 	e.lastYHeadB = angleByte(e.HeadYaw)
@@ -328,6 +328,17 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	// the cadence phase restarts a full interval later. PosDirty is
 	// mc-go's needsSync; the >400 teleportDelay is the same latch.
 	if e.teleportDelay == 401 {
+		// Pair against the destination before sending the correction.
+		// In a frozen world there is no later entityTrackStep.
+		if e.Living && e.Type != EntityTypePlayer {
+			if sec := sectOf(e.X, e.Y, e.Z); sec != e.lastSect {
+				e.lastSect = sec
+				s.sessions.Range(func(_, v any) bool {
+					s.evalPair(v.(*Session), e)
+					return true
+				})
+			}
+		}
 		iv := s.entitySyncInterval(e)
 		e.SyncCount = (e.SyncCount/iv)*iv + iv
 	}
@@ -508,7 +519,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 	rotChanged := mobByteDiff(yRotB, e.lastYRotB) >= 1 || mobByteDiff(xRotB, e.lastXRotB) >= 1
 	e.teleportDelay++
 	sx, sy, sz := mobFixed(e.X), mobFixed(e.Y), mobFixed(e.Z)
-	dx, dy, dz := sx-e.syncPX, sy-e.syncPY, sz-e.syncPZ
+	dx, dy, dz := sx-mobFixed(e.syncPos[0]), sy-mobFixed(e.syncPos[1]), sz-mobFixed(e.syncPos[2])
 	// TrackedPosition.delta().lengthSqr() threshold, block space.
 	posChanged := float64(dx*dx+dy*dy+dz*dz)/(4096.0*4096.0) >= 7.62939453125e-6
 	// Vanilla's periodic-resync (ServerEntity.sendChanges bytecode offsets
@@ -578,7 +589,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		sentRot = true
 	}
 	if sentPos {
-		e.syncPX, e.syncPY, e.syncPZ = sx, sy, sz
+		e.syncPos = [3]float64{e.X, e.Y, e.Z}
 		if owner := e.playerBodyTracker(); owner != nil {
 			owner.trackedBodyPosition = [3]float64{e.X, e.Y, e.Z}
 		}

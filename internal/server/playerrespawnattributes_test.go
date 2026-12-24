@@ -71,7 +71,7 @@ func TestRespawnTrackerStartsFromNewBody(t *testing.T) {
 		sess.dead = true
 		s.respawnPlayer(sess)
 		x, y, z, yaw, pitch, _ := sess.Pos()
-		if !e.syncInit || e.syncPX != mobFixed(x) || e.syncPY != mobFixed(y) || e.syncPZ != mobFixed(z) ||
+		if !e.syncInit || e.syncPos != [3]float64{x, y, z} ||
 			e.lastYRotB != angleByte(yaw) || e.lastXRotB != angleByte(pitch) ||
 			e.HeadYaw < 0 || e.HeadYaw > 2*math.Pi || e.lastYHeadB != angleByte(e.HeadYaw) {
 			t.Fatal("tracker did not start at the replacement position and angles")

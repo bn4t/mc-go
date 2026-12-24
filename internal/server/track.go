@@ -368,17 +368,13 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 func (s *Server) pairEnt(sess *Session, e *Entity) {
 	sess.setTracked(e.ID, true)
 	_ = s.sendEntityTo(sess, e)
-	if e.playerBodyTracker() != nil {
-		// The new observer receives the last sent tracker pose and will
-		// see the next delta from that base alongside existing viewers.
+	// Adding an observer must not consume a pending move. The pairing
+	// uses the existing shared tracker for a living body. sendEntityTo
+	// initializes the baseline if this is the first pairing.
+	if e.playerBodyTracker() != nil || (e.Living && e.Type != EntityTypePlayer) {
 		return
 	}
-	// The pairing add_entity carries the current position, so the
-	// shared send baseline re-latches here like vanilla's
-	// VecDeltaCodec on re-add — otherwise the next flush emits a
-	// residual move/sync to the fresh tracker.
-	e.syncInit = true
-	e.syncPX, e.syncPY, e.syncPZ = mobFixed(e.X), mobFixed(e.Y), mobFixed(e.Z)
+	e.syncPos = [3]float64{e.X, e.Y, e.Z}
 	e.lastYRotB = angleByte(e.Yaw)
 	e.lastXRotB = angleByte(e.Pitch)
 	e.lastYHeadB = angleByte(e.HeadYaw)

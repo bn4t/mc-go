@@ -110,6 +110,11 @@ also have packet checks for silent pairing and dry burns. A pig that starts
 a tick with one fire tick left never lights up. A longer burn can update
 its fire flag and health together.
 
+When a command teleports a living entity into another player’s view, the
+new viewer first receives the last tracked position. Both viewers then
+receive the move and head turn. A two-player test checks the exact
+coordinates and packet order for a frozen armor stand.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

@@ -738,12 +738,10 @@ type Entity struct {
 	// Entity base-tick displacement cache; velocity alone is not known speed.
 	knownSpeed, knownSpeedPosition [3]float64
 	knownSpeedInit                 bool
-	// ServerEntity position/rotation send state: the fixed-point
-	// (1/4096) base the last position packet was computed from, the
-	// last packed rotation bytes, ticks since the last
-	// entity_position_sync, and the previous onGround flag.
+	// Pairing sends full coordinates. Relative movement uses the
+	// quantized difference from this same last sent position.
 	syncInit                         bool
-	syncPX, syncPY, syncPZ           int64
+	syncPos                          [3]float64
 	lastYRotB, lastXRotB, lastYHeadB byte
 	teleportDelay                    int
 	wasOnGround                      bool
@@ -1952,6 +1950,9 @@ func encodeSpawn(e *Entity) []byte {
 		base := owner.trackedBodyPosition
 		x, y, z = base[0], base[1], base[2]
 		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
+		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
+	} else if e.syncInit && e.Living && e.Type != EntityTypePlayer {
+		x, y, z = e.syncPos[0], e.syncPos[1], e.syncPos[2]
 		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
 	}
 	if e.HangSet {

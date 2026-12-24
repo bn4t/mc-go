@@ -762,7 +762,7 @@ func (s *Server) rideTickStep(sess *Session) {
 	if re, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
 		if re.X != sx || re.Y != sy || re.Z != sz {
 			re.X, re.Y, re.Z = sx, sy, sz
-			re.syncPX, re.syncPY, re.syncPZ = mobFixed(sx), mobFixed(sy), mobFixed(sz)
+			re.syncPos = [3]float64{sx, sy, sz}
 			re.syncInit = true
 		}
 	}

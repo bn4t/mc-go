@@ -1,0 +1,163 @@
+package server
+
+import (
+	"bytes"
+	"testing"
+
+	"mc-go/internal/protocol"
+)
+
+// The new viewer must be able to consume the same next movement as a
+// viewer who stayed in range. Only the movement pass advances that base.
+func TestLateLivingPairKeepsPendingMove(t *testing.T) {
+	for _, absolute := range []bool{false, true} {
+		name := "relative"
+		if absolute {
+			name = "absolute"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := New("unused")
+			t.Cleanup(s.Stop)
+			viewer := func(name string) *Session {
+				c := entityViewer(t, s, 776, name)
+				c.sent = map[[2]int]bool{{0, 0}: true}
+				return c
+			}
+			first, next, last := viewer("StayInRange"), viewer("EnterLate"), viewer("AfterMove")
+			e := s.entities.Spawn(&Entity{
+				Type: mustEntityType("armor_stand"), Dim: dimOverworld, Living: true, NoGravity: true,
+				X: .50006, Y: -60, Z: .50009, Yaw: 45, Pitch: -15, HeadYaw: 45, Health: 20, AirSupply: 300,
+			})
+			pair := func(v *Session) []byte {
+				t.Helper()
+				s.pairEnt(v, e)
+				return entityPacketOf(t, entityPackets(t, v), v.ids().PlaySpawnEntity)
+			}
+			start := pair(first)
+			e.SyncCount, e.teleportDelay = 13, 35
+			e.X += 2
+			e.Z += .125
+			e.PosDirty = true
+			var want protocol.Buffer
+			moveID := first.ids().PlayMoveEntityPos
+			if absolute {
+				e.Grounded = true
+				e.Yaw, e.Pitch, e.HeadYaw = 90, 30, 90
+				e.teleportDelay = 401
+				moveID = first.ids().PlayEntityTeleportCB
+				want.Raw(encodeEntityTeleport(e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, true))
+			} else {
+				want.VarInt(e.ID)
+				want.Short(8192)
+				want.Short(0)
+				want.Short(512)
+				want.Bool(false)
+			}
+			delay := e.teleportDelay
+			if got := pair(next); !bytes.Equal(got, start) {
+				t.Errorf("late spawn %x, original %x", got, start)
+			}
+			if !e.PosDirty || e.teleportDelay != delay || e.SyncCount != 13 || e.wasOnGround {
+				t.Fatal("pairing consumed the pending frame")
+			}
+			if got := entityPackets(t, first); len(got) != 0 {
+				t.Fatalf("pairing sent %d packets to first viewer", len(got))
+			}
+			s.mobMoveSync(e)
+			for _, v := range []*Session{first, next} {
+				packets := entityPackets(t, v)
+				if len(packets) == 0 || packets[0].id != moveID || !bytes.Equal(packets[0].data, want.Bytes()) {
+					t.Fatalf("%s next movement %v expected %#x %x", v.getName(), packets, moveID, want.Bytes())
+				}
+				if absolute {
+					var head protocol.Buffer
+					head.VarInt(e.ID)
+					head.Byte(64)
+					if len(packets) != 2 || packets[1].id != v.ids().PlayRotateHead || !bytes.Equal(packets[1].data, head.Bytes()) {
+						t.Fatalf("%s head correction %v", v.getName(), packets)
+					}
+				} else if len(packets) != 1 {
+					t.Fatal("relative move repeated")
+				}
+			}
+			// Take the new body's current raw position as an independent
+			// expectation for the first spawn after the pending movement.
+			current := *e
+			current.syncInit = false
+			if got := pair(last); !bytes.Equal(got, encodeSpawn(&current)) {
+				t.Fatalf("post-correction spawn %x, want %x", got, encodeSpawn(&current))
+			}
+			s.mobMoveSync(e)
+			for _, v := range []*Session{first, next, last} {
+				if got := entityPackets(t, v); len(got) != 0 {
+					t.Fatalf("repeated movement to %s: %v", v.getName(), got)
+				}
+			}
+		})
+	}
+}
+func TestFrozenLivingTeleportPairAndRemove(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.SetFrozen(true)
+	viewer := func(name string, x float64) *Session {
+		v := entityViewer(t, s, 776, name)
+		v.setPos(x, -60, 8.5, 0, 0, true)
+		v.sent = map[[2]int]bool{{0, 0}: true, {2, 0}: true}
+		v.info.ViewDistance = 3
+		return v
+	}
+	stay, arrive, leave := viewer("Stay", 8.5), viewer("Arrive", 60.5), viewer("Leave", -29.5)
+	e := s.entities.Spawn(&Entity{
+		Type: mustEntityType("armor_stand"), Dim: dimOverworld, Living: true, NoGravity: true,
+		X: .50006, Y: -60, Z: 8.50009, Health: 20, AirSupply: 300,
+	})
+	s.broadcastEntitySpawn(nil, *e)
+	spawn := entityPacketOf(t, entityPackets(t, stay), stay.ids().PlaySpawnEntity)
+	if !bytes.Equal(entityPacketOf(t, entityPackets(t, leave), leave.ids().PlaySpawnEntity), spawn) || len(entityPackets(t, arrive)) != 0 {
+		t.Fatal("bad initial pairing")
+	}
+	s.frozenTrackerStep()
+	for _, viewer := range []*Session{stay, leave} {
+		entityPacketOf(t, entityPackets(t, viewer), viewer.ids().PlayMoveEntityPos)
+	}
+	rotate := func(yaw, pitch float32) ([2]float32, [2]float32) { return [2]float32{90, 30}, [2]float32{} }
+	s.tpMove(&dataEntity{mob: e}, 32.50006, -60, 8.50009, rotate, dimOverworld, 0)
+	for _, viewer := range []*Session{stay, arrive, leave} {
+		if p := entityPackets(t, viewer); len(p) != 0 {
+			t.Fatalf("command sent packets before tracker frame: %v", p)
+		}
+	}
+	s.frozenTrackerStep()
+	if leave.tracksEntity(e.ID) || !stay.tracksEntity(e.ID) || !arrive.tracksEntity(e.ID) {
+		t.Fatal("wrong viewers after teleport")
+	}
+	if p := entityPackets(t, leave); len(p) != 1 || p[0].id != leave.ids().PlayRemoveEntity || !bytes.Equal(p[0].data, encodeRemove(e.ID)) {
+		t.Fatalf("exiting viewer %v", p)
+	}
+	var head protocol.Buffer
+	head.VarInt(e.ID)
+	head.Byte(64)
+	want := encodeEntityTeleport(e.ID, 32.50006, -60, 8.50009, 90, 30, true)
+	for _, viewer := range []*Session{stay, arrive} {
+		p := entityPackets(t, viewer)
+		if viewer == arrive {
+			if len(p) < 5 || p[0].id != viewer.ids().PlayBundleDelimiter || p[1].id != viewer.ids().PlaySpawnEntity || !bytes.Equal(p[1].data, spawn) || p[len(p)-3].id != viewer.ids().PlayBundleDelimiter {
+				t.Fatalf("late viewer spawn did not precede movement: %v", p)
+			}
+			p = p[len(p)-2:]
+		}
+		if len(p) != 2 || p[0].id != viewer.ids().PlayEntityTeleportCB || !bytes.Equal(p[0].data, want) || p[1].id != viewer.ids().PlayRotateHead || !bytes.Equal(p[1].data, head.Bytes()) {
+			t.Fatalf("viewer %s received %v", viewer.getName(), p)
+		}
+	}
+	if e.TickCount != 0 || e.teleportDelay != 0 || e.lastSect != sectOf(e.X, e.Y, e.Z) {
+		t.Fatal("frozen teleport disturbed simulation or pending section")
+	}
+	s.frozenTrackerStep()
+	for _, v := range []*Session{stay, arrive, leave} {
+		if p := entityPackets(t, v); len(p) != 0 {
+			t.Fatalf("repeated update to %s: %v", v.getName(), p)
+		}
+	}
+}

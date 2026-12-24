@@ -27,7 +27,7 @@ func TestTrackedCommandTeleport(t *testing.T) {
 		teleport(1.5)
 		teleport(2.5)
 		old := [3]float64{.5, 162, .5}
-		if sess.trackedBodyPosition != old || e.wasOnGround || e.teleportDelay != 7 || e.syncPX != mobFixed(.5) {
+		if sess.trackedBodyPosition != old || e.wasOnGround || e.teleportDelay != 7 || e.syncPos[0] != .5 {
 			t.Fatal("command changed observer state before the interval")
 		}
 		s.playerHeadTrackingTick(sess)
@@ -35,7 +35,7 @@ func TestTrackedCommandTeleport(t *testing.T) {
 			t.Fatalf("first frame base=%v sent ground=%t vy=%v delay=%d", sess.trackedBodyPosition, e.wasOnGround, e.MotionY, e.teleportDelay)
 		}
 		s.playerHeadTrackingTick(sess)
-		if sess.trackedBodyPosition != [3]float64{2.5, 162, .5} || !e.wasOnGround || e.Grounded || e.teleportDelay != 0 || e.syncPX != mobFixed(2.5) {
+		if sess.trackedBodyPosition != [3]float64{2.5, 162, .5} || !e.wasOnGround || e.Grounded || e.teleportDelay != 0 || e.syncPos[0] != 2.5 {
 			t.Fatal("next interval did not publish the final grounded destination before descent")
 		}
 		s.playerHeadTrackingTick(sess)

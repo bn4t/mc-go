@@ -652,7 +652,16 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		s.tpCrossDimension(e, tdim, x, y, z, yaw, pitch)
 		return
 	}
+	if e.Living && !e.syncInit {
+		s.latchSyncBaseline(e)
+	}
 	s.tpMountTeleport(e, x, y, z, yaw, pitch, relMask)
+	if e.Living {
+		e.HeadYaw = yaw
+		if !e.FallFlying {
+			e.Grounded = true
+		}
+	}
 }
 
 // tpMountTeleport is Entity.teleport's same-dimension branch: a mount
@@ -936,6 +945,14 @@ func (s *Server) moveCommandEntityAcrossDimensions(e *Entity, tdim string, x, y,
 	oldDim := e.Dim
 	e.Dim = tdim
 	e.X, e.Y, e.Z, e.Yaw, e.Pitch = x, y, z, yaw, pitch
+	if e.Living {
+		// The destination pairs a fresh tracker. It must never
+		// advertise the previous dimension's coordinates.
+		e.syncInit = false
+		e.teleportDelay = 0
+		e.lastSect = sectOf(x, y, z)
+		e.HeadYaw = yaw
+	}
 	e.Dormant = s.shouldPark(tdim)
 	s.broadcastEntityRemoveIn(oldDim, nil, []int32{e.ID})
 }
