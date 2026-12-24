@@ -413,6 +413,10 @@ The [attribute supplier table](tools/genattrs/README.md) includes inherited
 bases for all 93 living types in 26.2. Armor stands report a default
 movement speed of 0.7 to viewers. Camels and camel husks use a safe fall
 distance of six blocks and a fall damage multiplier of 0.5.
+An untouched living entity reports an empty `attributes` list. Setting a
+base for the first time creates an entry even at its default. Repeating
+that value sends no further update to viewers. Resetting an untouched base
+leaves the list empty. Removing a missing modifier can create the entry.
 A zombie suspended with `NoGravity` keeps its height until release.
 The fall checks cover stone, hay and honey with custom damage thresholds.
 Camel interaction checks cover two cactus feeds, rabbit-foot healing for

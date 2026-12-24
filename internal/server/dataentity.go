@@ -1151,9 +1151,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if typeName != "armor_stand" {
 			m["Brain"] = map[string]any{"memories": map[string]any{}}
 		}
-		if items := mobAttrPack(e, typeName); len(items) > 0 {
-			m["attributes"] = nbt.List{Elem: nbt.TagCompound, Items: items}
-		}
+		m["attributes"] = mobAttrPack(e, typeName)
 		// LivingEntity.save adds active_effects after attributes; it
 		// is absent entirely when the effect map is empty.
 		if len(e.Effects) > 0 {

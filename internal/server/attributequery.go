@@ -1,6 +1,45 @@
 package server
 
-import "math"
+import (
+	"math"
+	"strings"
+)
+
+// Parse the complete argument before requesting a writable instance.
+// The command reader accepts decimal numbers without exponent notation.
+func attributeNumber(token string, at int) (float64, *reply) {
+	v, end, bad := readCommandDouble(token, at, 0)
+	if bad == nil && end != len(token) {
+		bad = errp(errTokenOff("command.expected.separator", at, end))
+	}
+	return v, bad
+}
+
+func attributeScale(args []string, index int) (float64, *reply) {
+	if len(args) <= index {
+		return 1, nil
+	}
+	v, bad := attributeNumber(args[index], index+1)
+	if bad == nil && len(args) > index+1 {
+		bad = errp(errToken("command.unknown.argument", index+2))
+	}
+	return v, bad
+}
+
+func attributeModifierID(token string, at int) (string, *reply) {
+	end := reslocRead(token)
+	id, ok := reslocID(token[:end])
+	if !ok {
+		return "", errp(errToken("argument.id.invalid", at))
+	}
+	if end != len(token) {
+		return "", errp(errTokenOff("command.expected.separator", at, end))
+	}
+	if strings.HasPrefix(id, ":") {
+		id = "minecraft" + id
+	}
+	return id, nil
+}
 
 // AttributeCommand getters multiply in double precision, then use Java's
 // narrowing int conversion: truncate toward zero, saturate, NaN becomes zero.

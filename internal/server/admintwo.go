@@ -433,68 +433,67 @@ func (s *Server) runAttribute(player string, args []string) (out reply) {
 	sub := args[2]
 	switch sub {
 	case "get":
-		scale := 1.0
-		if len(args) > 3 {
-			parsed, err := strconv.ParseFloat(args[3], 64)
-			if err != nil {
-				return errToken("parsing.double.expected", 4)
-			}
-			scale = parsed
-			if len(args) > 4 {
-				return errToken("command.unknown.argument", 5)
-			}
+		scale, bad := attributeScale(args, 3)
+		if bad != nil {
+			return *bad
 		}
 		value := sanitizeAttributeValue(short, attrValue(base, e.AttrMods[short]))
 		return attributeQueryReply(translatable("commands.attribute.value.get.success",
-			attrComp, nameArg, nestedCompound{key: "", value: value}), value, scale)
+			attrComp, nameArg, nestedCompound{key: "", value: attributeTagDouble(value)}), value, scale)
 	case "base":
 		if len(args) < 4 {
 			return errTokenEnd("command.unknown.command", 4)
 		}
 		switch args[3] {
 		case "get":
-			scale := 1.0
-			if len(args) > 4 {
-				parsed, err := strconv.ParseFloat(args[4], 64)
-				if err != nil {
-					return errToken("parsing.double.expected", 5)
-				}
-				scale = parsed
-				if len(args) > 5 {
-					return errToken("command.unknown.argument", 6)
-				}
+			scale, bad := attributeScale(args, 4)
+			if bad != nil {
+				return *bad
 			}
 			return attributeQueryReply(translatable("commands.attribute.base_value.get.success",
-				attrComp, nameArg, nestedCompound{key: "", value: base}), base, scale)
+				attrComp, nameArg, nestedCompound{key: "", value: attributeTagDouble(base)}), base, scale)
 		case "set":
 			if len(args) < 5 {
 				return errTokenEnd("command.unknown.command", 5)
 			}
-			v, err := strconv.ParseFloat(args[4], 64)
-			if err != nil {
-				return errToken("parsing.double.expected", 5)
+			v, bad := attributeNumber(args[4], 5)
+			if bad != nil {
+				return *bad
 			}
 			if len(args) > 5 {
 				return errToken("command.unknown.argument", 6)
 			}
-			if e.AttrBase == nil {
-				e.AttrBase = map[string]float64{}
+			// Setting even the default creates the instance. A later equal
+			// value leaves both the raw base (including its sign) and the
+			// current set of pending updates alone.
+			if v == base {
+				e.markAttrTouched(short)
+			} else {
+				if e.AttrBase == nil {
+					e.AttrBase = map[string]float64{}
+				}
+				e.AttrBase[short] = v
+				e.markAttrDirty(short)
 			}
-			e.AttrBase[short] = v
-			e.markAttrDirty(short)
 			return opsEchoReply(translatable("commands.attribute.base_value.set.success",
-				attrComp, nameArg, nestedCompound{key: "", value: v}))
+				attrComp, nameArg, nestedCompound{key: "", value: attributeTagDouble(v)}))
 		case "reset":
-			delete(e.AttrBase, short)
-			e.markAttrDirty(short)
+			if len(args) > 4 {
+				return errToken("command.unknown.argument", 5)
+			}
 			def := base
 			if t.sess != nil {
 				def = playerAttrBases[short]
 			} else if n, ok := EntityTypeName(e.Type); ok {
 				def = mobAttrBases[n][short]
 			}
+			// Reset never creates a new instance.
+			if base != def {
+				delete(e.AttrBase, short)
+				e.markAttrDirty(short)
+			}
 			return opsEchoReply(translatable("commands.attribute.base_value.reset.success",
-				attrComp, nameArg, nestedCompound{key: "", value: def}))
+				attrComp, nameArg, nestedCompound{key: "", value: attributeTagDouble(def)}))
 		}
 		return errToken("command.unknown.argument", 4)
 	case "modifier":
@@ -506,10 +505,13 @@ func (s *Server) runAttribute(player string, args []string) (out reply) {
 			if len(args) < 7 {
 				return errTokenEnd("command.unknown.command", len(args)+1)
 			}
-			id := normalizeID(args[4])
-			v, err := strconv.ParseFloat(args[5], 64)
-			if err != nil {
-				return errToken("parsing.double.expected", 6)
+			id, bad := attributeModifierID(args[4], 5)
+			if bad != nil {
+				return *bad
+			}
+			v, bad := attributeNumber(args[5], 6)
+			if bad != nil {
+				return *bad
 			}
 			var op int
 			switch args[6] {
@@ -545,7 +547,16 @@ func (s *Server) runAttribute(player string, args []string) (out reply) {
 			if len(args) < 5 {
 				return errTokenEnd("command.unknown.command", 5)
 			}
-			id := normalizeID(args[4])
+			id, bad := attributeModifierID(args[4], 5)
+			if bad != nil {
+				return *bad
+			}
+			if len(args) > 5 {
+				return errToken("command.unknown.argument", 6)
+			}
+			// Removal requests a writable instance before testing for the
+			// modifier. A failed read-only lookup does not.
+			e.markAttrTouched(short)
 			mods := e.AttrMods[short]
 			if _, ok := mods[id]; !ok {
 				return componentReply(commandError("commands.attribute.failed.no_modifier",
@@ -562,26 +573,22 @@ func (s *Server) runAttribute(player string, args []string) (out reply) {
 				}
 				return errTokenEnd("command.unknown.command", len(args)+1)
 			}
-			id := normalizeID(args[5])
+			id, bad := attributeModifierID(args[5], 6)
+			if bad != nil {
+				return *bad
+			}
+			scale, bad := attributeScale(args, 6)
+			if bad != nil {
+				return *bad
+			}
 			m, ok := e.AttrMods[short][id]
 			if !ok {
 				return componentReply(commandError("commands.attribute.failed.no_modifier",
 					attrComp, nameArg, nestedCompound{key: "", value: id}))
 			}
-			scale := 1.0
-			if len(args) > 6 {
-				parsed, err := strconv.ParseFloat(args[6], 64)
-				if err != nil {
-					return errToken("parsing.double.expected", 7)
-				}
-				scale = parsed
-				if len(args) > 7 {
-					return errToken("command.unknown.argument", 8)
-				}
-			}
 			return attributeQueryReply(translatable("commands.attribute.modifier.value.get.success",
 				nestedCompound{key: "", value: id}, attrComp, nameArg,
-				nestedCompound{key: "", value: m.value}), m.value, scale)
+				nestedCompound{key: "", value: attributeTagDouble(m.value)}), m.value, scale)
 		}
 		return errToken("command.unknown.argument", 4)
 	}

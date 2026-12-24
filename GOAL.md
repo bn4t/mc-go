@@ -938,6 +938,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   Public getters cover all 93 attribute suppliers. `TestCamelFallSupplierParity`
   checks both camel types on landing. `TestArmorStandAttributeWireParity`
   checks the first movement-speed update and the bundle on return.
+  `TestAttributeWriteWireParity` checks instance creation, changes, rejected
+  writes and silent repeats. `TestFrozenAttributeListsParity` distinguishes
+  untouched living entities from a vehicle before and after one step.
   Terminal entity conditions have typed feedback and scoreboard result pins
   for zero, one and two matches on both execution paths in
   `TestExecuteEntityConditionFeedbackParity`.
@@ -34443,3 +34446,11 @@ Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.2
 - **Pinned** `TestFrozenMountedAgeParity` still requires the calf’s spawn, baby and adult metadata, age zero, frozen and stepped counter deltas, and exactly one nonzero root movement during the scale adjustment. This changes the test only.
 
 Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Other rider trees and observer changes remain open.
+
+## Slice — first attribute writes and silent repeats (2026-12-24)
+
+- **Measured** Seven frozen living entities returned an empty `attributes` list with element type TAG_End. All seven acquired movement speed after one step. A zombie already had speed, and a boat omitted the list on both reads. Resetting untouched gravity on a marker stand left it untouched. Setting its default for the first time, or requesting a writable instance to remove a missing modifier, emitted an Update Attributes packet. Repeating an equal set, resetting a default and adding a duplicate modifier were silent. A negative zero movement speed retained its sign on the update. Entity tags and command components carried positive zero.
+- **Implemented** Separate first access, changed values and unchanged instances. Preserve pending writes and the sign of an equal base. Check decimal tokens, modifier identifiers and trailing arguments before mutation. Give an empty namespace the default `minecraft` namespace. Share attribute entry encoding for living entity queries, including permanent modifiers, and write the empty list when no instances exist.
+- **Pinned** `TestAttributeWriteWireParity` checks the untouched stand and 43 commands. It requires the command replies, exact attribute membership and bases, modifier state, 12 exact updates and silence for the other 31 commands. It follows each viewer query with five server timing samples at constant game time. `TestFrozenAttributeListsParity` checks all nine entity controls, exact speed doubles and a player’s signed-zero tag conversion. `TestAttributeWriteLifecycle` checks coalesced updates and actual tracker flushes.
+
+Wire observations from the official 26.2 server with Temurin 25.0.5+8 and Go 1.27.3. Server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`. Additional numeric facts from JDK 25 `javap` inspection of DoubleTag. These checks cover direct commands and entity tags. Parser precedence across multiple errors, all player save encodings and other sources of attribute mutation remain open.

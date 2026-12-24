@@ -167,60 +167,73 @@ func mobAttrSupplierBase(name, attr string) float64 {
 
 var attrOpNames = []string{"add_value", "add_multiplied_base", "add_multiplied_total"}
 
+// The NBT codec canonicalizes both signs of zero. The live attribute
+// and its Update Attributes packet retain the original double.
+func attributeTagDouble(v float64) float64 {
+	if v == 0 {
+		return 0
+	}
+	return v
+}
+
 // mobAttrPack serializes the attributes save list — one packed
 // instance per touched attribute: {id, base, modifiers?}. Vanilla's
 // iteration order is the fastutil identity-hash bucket order, which
 // varies run to run; the emitted order here is sorted for stability
 // and tests compare the pack as a set.
-func mobAttrPack(e *Entity, name string) []any {
+func mobAttrPack(e *Entity, name string) nbt.List {
 	if len(e.AttrTouched) == 0 {
-		return nil
+		// Even an untouched living entity saves the empty TAG_End list.
+		return nbt.List{}
 	}
 	names := make([]string, 0, len(e.AttrTouched))
 	for a := range e.AttrTouched {
 		names = append(names, a)
 	}
 	sort.Strings(names)
-	var items []any
+	items := nbt.List{Elem: nbt.TagCompound}
 	for _, a := range names {
-		base, has := e.AttrBase[a]
-		if !has {
-			base = mobAttrSupplierBase(name, a)
-		}
-		ent := map[string]any{
-			"id":   "minecraft:" + a,
-			"base": base,
-		}
-		if mods := e.AttrMods[a]; len(mods) > 0 {
-			// The save pack serializes the permanent modifier set
-			// only — transient mods (frost, drinking) never appear.
-			ids := make([]string, 0, len(mods))
-			for id, m := range mods {
-				if m.permanent {
-					ids = append(ids, id)
-				}
-			}
-			sort.Strings(ids)
-			var list []any
-			for _, id := range ids {
-				m := mods[id]
-				op := "add_value"
-				if m.op >= 0 && m.op < len(attrOpNames) {
-					op = attrOpNames[m.op]
-				}
-				list = append(list, map[string]any{
-					"amount":    m.value,
-					"id":        id,
-					"operation": op,
-				})
-			}
-			if len(list) > 0 {
-				ent["modifiers"] = nbt.List{Elem: nbt.TagCompound, Items: list}
-			}
-		}
-		items = append(items, ent)
+		items.Items = append(items.Items, packedAttribute(e, a, mobAttrSupplierBase(name, a)))
 	}
 	return items
+}
+
+// Entity queries contain the raw base and permanent modifiers. Transient
+// modifiers still participate in updates to viewers and effective values.
+func packedAttribute(e *Entity, name string, base float64) map[string]any {
+	var mods map[string]attrMod
+	if e != nil {
+		if v, ok := e.AttrBase[name]; ok {
+			base = v
+		}
+		mods = e.AttrMods[name]
+	}
+	row := map[string]any{"id": "minecraft:" + name, "base": attributeTagDouble(base)}
+	var ids []string
+	for id, m := range mods {
+		if m.permanent {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return row
+	}
+	sort.Strings(ids)
+	list := nbt.List{Elem: nbt.TagCompound}
+	for _, id := range ids {
+		m := mods[id]
+		op := "add_value"
+		if m.op >= 0 && m.op < len(attrOpNames) {
+			op = attrOpNames[m.op]
+		}
+		list.Items = append(list.Items, map[string]any{
+			"amount":    attributeTagDouble(m.value),
+			"id":        id,
+			"operation": op,
+		})
+	}
+	row["modifiers"] = list
+	return row
 }
 
 // playerAttrPack is the player save's attributes list, measured on
@@ -262,44 +275,7 @@ func playerAttrPack(sess *Session, ents *Manager) nbt.List {
 	}
 	sort.Strings(names)
 	for _, a := range names {
-		base := float64(playerAttrBases[a])
-		if e != nil {
-			if v, has := e.AttrBase[a]; has {
-				base = v
-			}
-		}
-		ent := map[string]any{
-			"id":   "minecraft:" + a,
-			"base": base,
-		}
-		if e != nil {
-			if mods := e.AttrMods[a]; len(mods) > 0 {
-				ids := make([]string, 0, len(mods))
-				for id, m := range mods {
-					if m.permanent {
-						ids = append(ids, id)
-					}
-				}
-				sort.Strings(ids)
-				var list []any
-				for _, id := range ids {
-					m := mods[id]
-					op := "add_value"
-					if m.op >= 0 && m.op < len(attrOpNames) {
-						op = attrOpNames[m.op]
-					}
-					list = append(list, map[string]any{
-						"amount":    m.value,
-						"id":        id,
-						"operation": op,
-					})
-				}
-				if len(list) > 0 {
-					ent["modifiers"] = nbt.List{Elem: nbt.TagCompound, Items: list}
-				}
-			}
-		}
-		items.Items = append(items.Items, ent)
+		items.Items = append(items.Items, packedAttribute(e, a, playerAttrBases[a]))
 	}
 	return items
 }
