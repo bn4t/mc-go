@@ -1137,7 +1137,7 @@ func vehicleClientDriven(name string, e *Entity) bool {
 		"horse", "zombie_horse", "skeleton_horse",
 		"donkey", "mule", "llama", "trader_llama",
 		"camel", "camel_husk":
-		return e.Saddle
+		return !e.SaddleItem.Empty()
 	}
 	return false
 }

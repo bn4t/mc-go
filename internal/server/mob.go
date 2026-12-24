@@ -271,10 +271,8 @@ func (s *Server) spawnMobLoot(e *Entity, killer *Session) {
 	// AbstractChestedHorse then drops the chest block itself and
 	// clears the flag.
 	if mountScreenTypes[name] {
-		if e.Saddle {
-			if sid, ok := world.ItemID("saddle"); ok {
-				s.spawnMobStack(e, ItemStack{ID: sid, Count: 1})
-			}
+		if !e.SaddleItem.Empty() {
+			s.spawnMobStack(e, e.SaddleItem)
 		}
 		if !e.BodyItem.Empty() {
 			s.spawnMobStack(e, e.BodyItem)
@@ -1052,52 +1050,12 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.LlamaVariant = rand.Int31n(4)
 				}
 			}
-			// A chested mount's Items list is the flat
-			// ItemStackWithSlot form ({Slot:N,id,count}): slot 0 is
-			// the saddle cell, slot 1 the body cell, 2.. the chest
-			// cells. Applied only when ChestedHorse, matching
-			// readAdditionalSaveData's hasChest gate.
-			if e.HasChest {
-				if cells := 3 * mountInventoryColumns(e); len(e.MountInv) != cells {
-					e.MountInv = make([]ItemStack, cells)
+			if chestedMountTypes[name] {
+				var items any
+				if l := tag.vals["Items"]; l != nil {
+					items = snbtToValue(l)
 				}
-				if l, ok := tag.vals["Items"]; ok {
-					for _, it := range l.items {
-						if it.vals == nil {
-							continue
-						}
-						slot := -1
-						if sv, ok := it.vals["Slot"]; ok {
-							if n, err := strconv.Atoi(strings.TrimRight(sv.num, "bBsSiIlLfFdD")); err == nil {
-								slot = n
-							}
-						}
-						idv, ok := it.vals["id"]
-						if !ok || idv.str == "" {
-							continue
-						}
-						iid, ok := world.ItemID(strings.TrimPrefix(idv.str, "minecraft:"))
-						if !ok {
-							continue
-						}
-						cnt := int32(1)
-						if cv, ok := it.vals["count"]; ok {
-							if n, err := strconv.Atoi(strings.TrimRight(cv.num, "bBsSiIlLfFdD")); err == nil {
-								cnt = int32(n)
-							}
-						}
-						switch {
-						case slot == 0:
-							if iname, _ := itemNameOf(iid); iname == "saddle" {
-								e.Saddle = true
-							}
-						case slot == 1:
-							e.BodyItem = ItemStack{ID: iid, Count: cnt}
-						case slot >= 2 && slot-2 < len(e.MountInv):
-							e.MountInv[slot-2] = ItemStack{ID: iid, Count: cnt}
-						}
-					}
-				}
+				loadMountCargo(e, items)
 			}
 			// The legacy Saddle flag is NOT read on summon: 26.2 moves
 			// it to equipment.saddle only through EntityHorseSaddleFix's
@@ -1115,9 +1073,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 			if eq, ok := tag.vals["equipment"]; ok {
-				if sd, ok := eq.vals["saddle"]; ok && sd.vals["id"].str != "" {
-					e.Saddle = true
-				}
+				gear, _ := snbtToValue(eq).(map[string]any)
+				e.SaddleItem, e.BodyItem = mountEquipment(gear)
 				// equipment.<slot> {id,count} fills the armor stand's
 				// (and any mob's) shared equipment table.
 				for slot, key := range map[int32]string{
@@ -1180,19 +1137,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 						}
 					}
 					e.Equips[slot] = it
-				}
-				if bd, ok := eq.vals["body"]; ok {
-					if idv, ok := bd.vals["id"]; ok && idv.str != "" {
-						if iid, ok := world.ItemID(strings.TrimPrefix(idv.str, "minecraft:")); ok {
-							cnt := int32(1)
-							if cv, ok := bd.vals["count"]; ok {
-								if n, err := strconv.Atoi(strings.TrimRight(cv.num, "bBsSiIlLfFdD")); err == nil && n > 0 {
-									cnt = int32(n)
-								}
-							}
-							e.BodyItem = ItemStack{ID: iid, Count: cnt}
-						}
-					}
 				}
 			}
 			if dc, ok := tag.vals["drop_chances"]; ok && e.Living {

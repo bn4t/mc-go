@@ -793,18 +793,16 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if !e.BodyItem.Empty() {
 			equipMob["body"] = itemNBT(e.BodyItem)
 		}
-		if e.Saddle {
-			equipMob["saddle"] = map[string]any{"id": "minecraft:saddle", "count": int32(1)}
+		if !e.SaddleItem.Empty() {
+			equipMob["saddle"] = itemNBT(e.SaddleItem)
 		}
 		if len(equipMob) > 0 {
 			m["equipment"] = equipMob
 		}
 	}
 	if e.Living {
-		// AbstractHorse writes Tame; AbstractChestedHorse writes
-		// ChestedHorse always and the flat Items list when chested —
-		// every non-empty inventory cell (saddle slot 0, body slot 1,
-		// chest cells 2..). The llama family adds Strength and Variant.
+		// The two equipment slots only precede the cargo in the menu.
+		// Saved Items start at zero, independently of saddle and body armor.
 		if mountScreenTypes[typeName] {
 			// Camel.isTamed() is hardcoded true — camel and
 			// camel_husk write 1b unconditionally; the rest take
@@ -828,23 +826,11 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if chestedMountTypes[typeName] {
 			m["ChestedHorse"] = nbtBool(e.HasChest)
 			if e.HasChest {
-				var items []any
-				if e.Saddle {
-					if sid, ok := world.ItemID("saddle"); ok {
-						items = append(items, itemNBTSlotted(ItemStack{ID: sid, Count: 1}, 0))
-					}
+				items := itemsNBT(e.MountInv)
+				if len(items.Items) == 0 {
+					items.Elem = nbt.TagEnd
 				}
-				if !e.BodyItem.Empty() {
-					items = append(items, itemNBTSlotted(e.BodyItem, 1))
-				}
-				for i, st := range e.MountInv {
-					if !st.Empty() {
-						items = append(items, itemNBTSlotted(st, int8(i+2)))
-					}
-				}
-				if len(items) > 0 {
-					m["Items"] = nbt.List{Elem: nbt.TagCompound, Items: items}
-				}
+				m["Items"] = items
 			}
 		}
 		if llamaDecorTypes[typeName] {
@@ -1791,6 +1777,18 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// swaps the inventory in; the llama family's setStrength clamps
 	// [1,5] and its Variant lands the enum id; Horse's Variant int is
 	// the packed type|markings value.
+	if mountScreenTypes[name] || name == "nautilus" || name == "zombie_nautilus" || name == "pig" || name == "strider" {
+		gear, _ := save["equipment"].(map[string]any)
+		saddle, body := mountEquipment(gear)
+		if !menuRemoteStackEqual(e.SaddleItem, saddle) {
+			e.SaddleItem = saddle
+			e.markEquipDelta(7)
+		}
+		if !menuRemoteStackEqual(e.BodyItem, body) {
+			e.BodyItem = body
+			e.markEquipDelta(6)
+		}
+	}
 	if mountScreenTypes[name] {
 		// AbstractHorse.readAdditionalSaveData — each set latches
 		// the DATA_ID_FLAGS byte dirty on a value change.
@@ -1829,11 +1827,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			e.ownerUUID = u
 		}
 	}
-	if chestedMountTypes[name] {
-		if v, ok := save["ChestedHorse"]; ok {
-			e.HasChest = nbtTruth(v)
-		}
-	}
 	if llamaDecorTypes[name] {
 		if v, ok := nbtInt32(save["Strength"]); ok {
 			if st := int32(max(1, min(5, int(v)))); st != e.Strength {
@@ -1847,6 +1840,16 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 				e.MetaDirty = true
 			}
 		}
+	}
+	// Llama strength sets the size of the new chest. Rebuild after it
+	// has been loaded, even when a command removed the old Items list.
+	if chestedMountTypes[name] {
+		chest := nbtTruth(save["ChestedHorse"])
+		if chest != e.HasChest {
+			e.HasChest = chest
+			e.MetaDirty = true
+		}
+		loadMountCargo(e, save["Items"])
 	}
 	if name == "trader_llama" || name == "wandering_trader" {
 		// readAdditionalSaveData — the trader-family countdown.
@@ -2115,6 +2118,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"TicksSincePollination": true, "CannotEnterHiveTicks": true,
 		"CropsGrownSincePollination": true,
 		"hive_pos":                   true, "flower_pos": true,
+	}
+	if chestedMountTypes[name] {
+		known["Items"] = true
 	}
 	if extra, ok := entitySaveExtras[name]; ok {
 		for k := range extra {

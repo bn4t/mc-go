@@ -444,6 +444,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquinePassiveRecoveryParity` checks all nine horse relatives
       and a cow control. `TestLiveDeathTimeContinuity` checks the signed
       saved timer through a Go restart while the body is alive.
+      `TestPackCargoParity` covers zero-based pack storage and live edits.
+      `TestPackCargoNativeHandoff` verifies the saved mule and menu after
+      each restart, including a Go cargo change loaded on vanilla.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
       `TestFrozenMountedAgeParity` tracks the full seat order through a
@@ -34774,3 +34777,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCooldownThrowDispatch` exercises both hands at full and reduced hunger. `TestProjectileUseCooldownParity` checks the two timers, early reuse and rearming in Survival and Creative. `TestThrownHitParity` checks the pearl lane’s loaded destination, equip condition, acknowledgment, throw sound and consumed stack in addition to its existing impacts.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover the measured projectiles. Use behavior for arbitrary component combinations remains open.
+
+## Slice — preserve pack animal cargo and equipment through native handoffs (2026-12-24)
+
+- **Measured** Official 26.2 menu payloads and typed entity queries correct the earlier chested-mount entry. Saved `Items` slot 0 is the first cargo cell. The menu adds two equipment cells at the front. Even commands that put two apples in `equipment.saddle` preserve that actual stack. Out-of-range cargo is ignored. A live reload retains cells not named in the new list until the chest is removed or strength shrinks. A chested but empty container emits a list with element type 0.
+- **Implemented** Raw summons, live loads and native restores size storage after reading chest presence and llama strength. Write sparse cargo independently of equipment and retain the full saddle stack through reads, commands, pairing and saving. Clear equipment on removal and tolerate an empty saddle compound.
+- **Pinned** `TestPackCargoParity` checks 28 full openings. `TestPackEquipmentParity` checks 11 more with unusual stacks and command edits. `TestPackCargoNativeHandoff` verifies one mule UUID through two 38-file transfers and every cell before and after a Go edit. `TestPackCargoCells` and `TestPackCargoNative` cover four types, strengths 1–5, damage and saddle repair cost.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the listed native and wire fields. Other component combinations, concurrent viewers and menu clicks are separate cases.

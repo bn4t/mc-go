@@ -2045,11 +2045,7 @@ func readMobSlot(e *Entity, id int32) ItemStack {
 	case itemSlotBody:
 		return e.BodyItem
 	case itemSlotSaddle:
-		if e.Saddle {
-			if sid, ok := world.ItemID("saddle"); ok {
-				return ItemStack{ID: sid, Count: 1}
-			}
-		}
+		return e.SaddleItem
 	}
 	return ItemStack{}
 }
@@ -2074,7 +2070,7 @@ func (s *Server) writeMobSlot(e *Entity, id int32, st ItemStack) {
 	case itemSlotBody:
 		e.BodyItem = st
 	case itemSlotSaddle:
-		e.Saddle = !st.Empty()
+		e.SaddleItem = st
 	}
 	// detectChanges only marks slots that actually changed — a noop
 	// write emits no set_equipment packet at all.

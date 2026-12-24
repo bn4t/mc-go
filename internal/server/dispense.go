@@ -552,8 +552,8 @@ func (s *Server) dispenseFrom(d *dimension, pos world.Pos, blk world.Block) {
 		// Saddle via EquippableComponent(slot=saddle): the first
 		// saddleable mount in the mouth cell takes it (pig, strider,
 		// the horse family). Already-saddled or non-mounts → throw.
-		if m := s.livingAtMouthPred(d, front, dispenseSaddleable); m != nil && !m.Saddle {
-			m.Saddle = true
+		if m := s.livingAtMouthPred(d, front, dispenseSaddleable); m != nil && m.SaddleItem.Empty() {
+			m.SaddleItem = st.withCount(1)
 			s.dispenseConsume(d, pos, c, slot)
 			s.broadcastLevelEvent(d.name, 1000, pos, 0)
 			s.broadcastLevelEvent(d.name, 2000, pos, int32(facing))

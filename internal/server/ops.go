@@ -834,25 +834,25 @@ func (s *Server) tpControllingPassenger(veh *Entity) int32 {
 	}
 	switch {
 	case name == "pig":
-		if veh.Saddle && sessHoldsItem(psess, "carrot_on_a_stick") {
+		if !veh.SaddleItem.Empty() && sessHoldsItem(psess, "carrot_on_a_stick") {
 			return first
 		}
 	case name == "strider":
-		if veh.Saddle && sessHoldsItem(psess, "warped_fungus_on_a_stick") {
+		if !veh.SaddleItem.Empty() && sessHoldsItem(psess, "warped_fungus_on_a_stick") {
 			return first
 		}
 	case name == "happy_ghast":
 		// isWearingBodyArmor + !isOnStillTimeout — mc-go latches the
 		// harness on Saddle and does not model the still timeout.
-		if veh.Saddle {
+		if !veh.SaddleItem.Empty() {
 			return first
 		}
 	case name == "nautilus" || name == "zombie_nautilus":
-		if veh.Saddle {
+		if !veh.SaddleItem.Empty() {
 			return first
 		}
 	case horseVehicleNames[name]:
-		if veh.Saddle {
+		if !veh.SaddleItem.Empty() {
 			return first
 		}
 	}

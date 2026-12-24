@@ -99,6 +99,13 @@ exports. Nonplayer scale changes
 refresh physical bounds on living frames, with measured collision adjustment and
 movement packets. Selected scaled living mounts have independent saved/live seat
 checks; broader attachment and collision contexts remain partial. Each claim is scoped to the cases recorded in GOAL.md.
+Chested donkeys and mules have 15 cargo cells. Llamas and trader llamas
+have three cells per point of strength. Saved cargo starts at slot 0,
+which appears in menu slot 2 after saddle and body equipment. Removing
+the chest clears its contents. Replacing the saved item list with a
+command only overwrites the cells it names. The restart checks include
+a saddle, a damaged tool and cargo edited on Go and reopened on vanilla.
+
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt

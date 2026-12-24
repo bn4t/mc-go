@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
@@ -256,6 +257,42 @@ func mountInventoryColumns(e *Entity) int {
 	return 5
 }
 
+// A raw summon, a command edit and a native load must all present
+// the same stacks when the menu is opened or the animal is saved.
+func loadMountCargo(e *Entity, items any) {
+	// New entities start empty. A live reload copies the cells that fit,
+	// then replaces just those named by the incoming list.
+	n := 3 * mountInventoryColumns(e)
+	if n == 0 {
+		e.MountInv = nil
+		return
+	}
+	if len(e.MountInv) != n {
+		next := make([]ItemStack, n)
+		copy(next, e.MountInv)
+		e.MountInv = next
+	}
+	list, _ := items.(nbt.List)
+	for _, entry := range list.Items {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		slot, _ := nbtNumber(m["Slot"])
+		if slot < 0 || slot >= int64(n) {
+			continue
+		}
+		stack := itemFromNBT(m)
+		if stack.ID == 0 {
+			continue
+		}
+		if stack.Count <= 0 {
+			stack.Count = 1
+		}
+		e.MountInv[slot] = stack
+	}
+}
+
 // equipMountChest is AbstractChestedHorse.mobInteract's chest branch:
 // tamed, not sneaking, not already chested, held chest → the flag
 // flips, DONKEY_CHEST/LLAMA_CHEST plays, the stack consumes one (not
@@ -317,16 +354,32 @@ var llamaDecorTypes = map[string]bool{
 	"llama": true, "trader_llama": true,
 }
 
+// Command and native equipment can include stacks which a player
+// could not have placed through the two filtered menu cells.
+func mountEquipment(gear map[string]any) (saddle, body ItemStack) {
+	read := func(key string) ItemStack {
+		m, _ := gear[key].(map[string]any)
+		if len(m) == 0 {
+			return ItemStack{}
+		}
+		it := itemFromNBT(m)
+		if it.ID == 0 {
+			return ItemStack{}
+		}
+		if it.Count <= 0 {
+			it.Count = 1
+		}
+		return it
+	}
+	return read("saddle"), read("body")
+}
+
 // mountMenuStack reads one mount-menu cell: slot 0 the saddle, slot 1
 // the body slot, 2.. the chest cells on a chested pack animal.
 func mountMenuStack(e *Entity, slot int) ItemStack {
 	switch {
 	case slot == 0:
-		if e.Saddle {
-			if sid, ok := world.ItemID("saddle"); ok {
-				return ItemStack{ID: sid, Count: 1}
-			}
-		}
+		return e.SaddleItem
 	case slot == 1:
 		return e.BodyItem
 	default:
@@ -343,7 +396,7 @@ func mountMenuStack(e *Entity, slot int) ItemStack {
 func setMountMenuStack(e *Entity, slot int, it ItemStack) {
 	switch {
 	case slot == 0:
-		e.Saddle = !it.Empty()
+		e.SaddleItem = it
 		e.markEquipDelta(7)
 	case slot == 1:
 		e.BodyItem = it

@@ -76,7 +76,7 @@ func (s *Server) mountAllowed(name string, e *Entity) bool {
 	case isBoatEntityName(name) || name == "minecart":
 		return true
 	case isSteerableName(name):
-		return e.Saddle
+		return !e.SaddleItem.Empty()
 	case isEquineName(name):
 		// doPlayerRide has no tame gate — an adult mounts bareback
 		// either way and the untamed case feeds the RunAroundLikeCrazy
@@ -873,7 +873,7 @@ func (s *Server) useFoodOnAStick(sess *Session, hand int32) {
 	s.entities.mu.RLock()
 	veh, ok := s.entities.byID[vid]
 	s.entities.mu.RUnlock()
-	if !ok || veh.Dying || !veh.Saddle {
+	if !ok || veh.Dying || veh.SaddleItem.Empty() {
 		pass()
 		return
 	}
@@ -1127,7 +1127,7 @@ var steerableStick = map[string]string{
 func (s *Server) mobRiddenStep(e *Entity, w *world.World) bool {
 	name, _ := EntityTypeName(e.Type)
 	stick, ok := steerableStick[name]
-	if !ok || !e.Saddle || len(e.Passengers) == 0 || e.Dying {
+	if !ok || e.SaddleItem.Empty() || len(e.Passengers) == 0 || e.Dying {
 		return false
 	}
 	rs := s.sessionByEntityID(e.Passengers[0])
@@ -1920,7 +1920,7 @@ func (s *Server) vehicleStartJump(sess *Session, data int32) {
 		return
 	}
 	e, ok := s.entities.GetPtr(sess.riding.Load())
-	if !ok || e == nil || e.Dying || !e.Saddle {
+	if !ok || e == nil || e.Dying || e.SaddleItem.Empty() {
 		return
 	}
 	name, ok := EntityTypeName(e.Type)

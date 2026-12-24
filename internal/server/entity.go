@@ -453,9 +453,8 @@ type Entity struct {
 	// tick's yaw the delta is measured against.
 	CartFlipped bool
 	CartYawO    float32
-	// Saddle is the equipment.saddle slot on saddleable mounts
-	// (strider, pig, horse family): vanilla gates mounting on it.
-	Saddle bool
+	// Keep the full saddle stack for equipment, menus and native saves.
+	SaddleItem ItemStack
 	// BoostTimeTotal is ItemBasedSteering's synced DATA_BOOST_TIME —
 	// set once per boost to rand(841)+140 and read back as
 	// boostTimeTotal; the accessor keeps its last value after the
@@ -508,11 +507,11 @@ type Entity struct {
 	PuffState      int32
 	inflateCounter int
 	deflateTimer   int
-	// HasChest is AbstractChestedHorse's ChestedHorse flag — a chested
-	// donkey/mule/llama's mount inventory gains 15 slots (5 columns).
+	// HasChest enables three rows. Donkeys and mules have five
+	// columns, llamas have one column per point of strength.
 	HasChest bool
-	// MountInv is the chested mount's cell contents — mount window
-	// slots 2..2+3*columns, sized at window open.
+	// MountInv uses the saved cargo indices. In the menu, saddle
+	// and body equipment precede cargo by two slots.
 	MountInv []ItemStack
 	// Strength is the llama family's NBT key (1-5) — a chested
 	// llama's inventory columns equal it (donkey/mule are 5).
@@ -1845,12 +1844,7 @@ func mobSlotStack(e *Entity, slot byte) ItemStack {
 	case 6:
 		return e.BodyItem
 	case 7:
-		if e.Saddle {
-			if sid, ok := world.ItemID("saddle"); ok {
-				return ItemStack{ID: sid, Count: 1}
-			}
-		}
-		return ItemStack{}
+		return e.SaddleItem
 	}
 	return e.Equips[int32(slot)]
 }
