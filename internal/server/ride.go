@@ -334,23 +334,24 @@ func (s *Server) dismount(sess *Session) {
 	}
 }
 
-// dismountPos is shared by sneak and command dismounts. Boats escape
-// along the rider's facing. Pigs and minecarts search neighboring cells
-// relative to the vehicle. The fallback is the top of its bounding box.
+// Dismount positions are shared by input and command exits. Animal
+// families use different reference directions and floor searches.
 func (s *Server) dismountPos(sess *Session, veh *Entity, riderYaw float32) (float64, float64, float64) {
 	name, _ := EntityTypeName(veh.Type)
-	topY := veh.Y + entityBBDims(veh)[1]
+	topY := veh.Y + float64(float32(entityBBDims(veh)[1]))
 	d := sess.dimension()
 	switch {
 	case isMinecartName(name):
 		return s.directionalDismountPos(d, veh, topY, horizClockwise(horizDir(veh.Yaw)), 0, 1, -1)
-	case name == "pig" || name == "cow" || nautilusMount(name):
-		// An enclosed vehicle falls back to the stored float height.
-		topY = veh.Y + float64(float32(entityBBDims(veh)[1]))
-		return s.directionalDismountPos(d, veh, topY, horizDir(veh.Yaw), 0)
 	case isBoatEntityName(name):
 		pos := s.boatDismountPosition(d, veh, [2]float64{.6, 1.8}, riderYaw)
 		return pos[0], pos[1], pos[2]
+	case isEquineName(name):
+		return s.equineExit(sess, veh)
+	case name == "strider":
+		return s.striderExit(sess, veh, riderYaw)
+	case animalTypes[name]:
+		return s.directionalDismountPos(d, veh, topY, horizDir(veh.Yaw), 0)
 	}
 	return veh.X, topY, veh.Z
 }

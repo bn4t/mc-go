@@ -10,7 +10,13 @@ import (
 // the clearance and normalization then use doubles.
 func boatMobEscape(boatWidth, riderWidth float64, yaw float32) (float64, float64) {
 	boatDiagonal := float64(float32(boatWidth) * float32(math.Sqrt2))
-	clearance := (boatDiagonal + float64(float32(riderWidth)) + float64(float32(1e-5))) / 2
+	return horizontalEscape(boatDiagonal, riderWidth, yaw)
+}
+
+// The combined half-width is measured along the larger horizontal
+// component. Boats supply their diagonal here, mounts their width.
+func horizontalEscape(width, riderWidth float64, yaw float32) (float64, float64) {
+	clearance := (width + float64(float32(riderWidth)) + float64(float32(1e-5))) / 2
 	angle := float64(yaw * float32(math.Pi/180))
 	x, z := -float64(mthSin(angle)), float64(mthCos(angle))
 	largest := math.Max(math.Abs(x), math.Abs(z))

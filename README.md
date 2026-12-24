@@ -136,6 +136,11 @@ from the last hotbar slot backwards. The stock client moved three
 emeralds out of a donkey and back without any slot corrections.
 The clicks and the menu contents matched on both servers.
 
+Horses, llamas and camels try to let you off on your main-hand side.
+They can step onto slabs or higher floors and try the other side if
+the way is blocked. Striders look for a landing in the direction
+you face and skip lava.
+
 A survival rider on a saddled strider earns the overworld lava distance
 advancement at 50 horizontal blocks. Tests check the boundary and the
 separate boost with a warped fungus on a stick.

@@ -456,6 +456,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestNautilusInteractWireParity` covers 18 attempts to board or
       inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
       checks the unlink order and exact landings in 24 scenes.
+      `TestAnimalDismountWireParity` compares 57 more landings across
+      rider hand, mount and rider yaw, floor shapes and blocked exits.
       `TestTamableOwnerWireParity` checks five animals, including an
       explicitly present zero UUID and the separate sitting flag.
       `TestTamableOwnerFormsParity` compares 37 owner inputs and the
@@ -34899,3 +34901,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonVariantDefaultsParity` checks 90 summons and two one-column menus per endpoint. `TestAnimalVariantEditParity` exercises 14 fields through set, removal, replacement and alternate input. `TestAnimalVariantWeights` enumerates the discrete panda, salmon and rabbit choices. `TestAnimalVariantResetMetadata` compares combined fields, repeated loads and returns to defaults.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire checks cover the default flat world. Biome choices use the server’s available biome lookup. Natural groups, breeding inheritance and equivalence of random sequences are outside these checks.
+
+## Slice — animal dismounts, main hand and landing height (2026-12-24)
+
+- **Measured** In the same column with its floor three blocks up, a horse used the other side and a camel landed on top. Switching the main hand reversed the preferred side for horses, llamas and camels. Blocking both exits put a horse rider at the mount’s feet. A strider skipped lava ahead of the rider and landed in the adjacent clear cell.
+- **Implemented** Equine exits now use mount yaw, main hand, the two widths and the available standing, crouching or crawling space on each side. Striders search successive columns around rider yaw. Other animals share the directional search. Vehicle height uses the stored float precision for a fallback position.
+- **Pinned** `TestAnimalDismountWireParity` compares vehicle unlink order, three doubles and relative flags in 57 scenes. `TestAnimalDismountColumns` covers the same searches in the simulation. `TestDismountShapeParity` and `TestDirectionalDismountWireParity` exercise the shared landing and fallback rules.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons use a player on stationary, command-mounted entities. They do not establish all moving, scaled or non-player cases.
