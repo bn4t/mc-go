@@ -22,17 +22,15 @@ func errUnknownComponent(typ, id int32) error {
 	return fmt.Errorf("server: unknown data component type %d on item %d", typ, id)
 }
 
-// ItemStack is one inventory slot value. Count<=0 means empty. Data
-// components are mostly not modeled yet; every stack is sent with an
-// empty component patch, which is what vanilla does for plain items.
-// The exception is a shulker box's contents (vanilla's
-// minecraft:container component), which has to survive the box being
-// broken, dropped, and picked up.
+// ItemStack is one inventory slot value. Count<=0 means empty. A plain
+// stack has an empty component patch. Modeled components can carry
+// additional values such as the stored items inside a shulker box.
 // ID is a catalog-local canonical item handle, initially in776 registration
 // order for existing behavior tables. It must be projected at every wire boundary.
 type ItemStack struct {
-	ID    int32
-	Count int32
+	ID         int32
+	Count      int32
+	patchOrder string // canonical component IDs for ordered wire additions
 	// Damage is the minecraft:damage component value (the max wears
 	// the item to nothing), absent when zero: vanilla omits
 	// damage:0, so a fresh tool reads back bare. RepairCost is the
@@ -436,10 +434,10 @@ func writeSlot(b *protocol.Buffer, it ItemStack) {
 	writeSlotPatch(b, it)
 }
 
-// writeSlotPatch writes the add/remove component patch of a slot (and,
+// writeDefaultSlotPatch writes the add/remove component patch of a slot (and,
 // recursively, of each ItemStackTemplate inside a container component —
 // the nested template is id + count + this same patch shape).
-func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
+func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	var add int32
 	customData := it.CustomData.wire()
 	if customData != nil {

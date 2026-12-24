@@ -63,6 +63,7 @@ func equipMatch(a, b ItemStack) bool {
 		b = ItemStack{}
 	}
 	a.Count, b.Count = 0, 0
+	a.patchOrder, b.patchOrder = "", ""
 	if a.Contents != nil && b.Contents != nil {
 		if *a.Contents != *b.Contents {
 			return false

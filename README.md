@@ -435,6 +435,10 @@ Axes, shovels, hoes and honeycomb support measured selected-hand transformations
 costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
+Item commands retain the order of custom data, name, damage and repair cost
+on the wire. A chest uses the saved compound’s key order for the tested
+swords and named fish buckets. Reordering components leaves stack matching
+unchanged.
 A bundle in either hand keeps emptying when the player changes the selected
 entry. Each ejection advances the inventory revision.
 The selection packet accepts `-1` to clear the entry. Lower indices

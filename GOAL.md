@@ -758,7 +758,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       in normal and frozen worlds.
       Later same-dimension End return pins positive cooldown during held
       contact, expiry off the portal and transfer on renewed contact.
-- [~] Full inventory + container protocol (pick-block hotbar selection and
+- [~] Full inventory + container protocol (direct item component order and
+  chest compound order on named buckets and swords, pick-block hotbar selection and
   creative insertion; 26.2 `/give` updates the active player or chest menu
   per stack and defers partial Survival inserts to the player pass;
   ground pickups update visible slots between animation and removal;
@@ -35053,3 +35054,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantOpeningParity` checks 15 interactions including offhand and secondary use, a second payment, custom names, structured data, a two-component predicate, a cost of 290, out-of-stock and blocked controls. `TestMerchantRecipeNativeHandoff` edits a cold villager, opens and closes its windows, saves and reopens the same UUID on vanilla. `TestMerchantComponentNativeHandoff` checks a tooltip style after an XP edit and both transfers. Each transfer verifies 38 files. `TestMerchantSaveDefaults` and `TestMerchantRecipeEncoding` cover missing fields, fallback, omission and snapshot isolation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This measures explicit recipes and the opening sequence. It does not establish trade execution, generated offers, refusal metadata, customer ownership, inventory selection, or all item components.
+
+## Slice — item patch ordering through commands and chest transfers (2026-12-24)
+
+- **Measured** Protocol 776 sent the four tested sword additions in the order supplied by `/item replace`. Nine of sixteen direct placements differed from the old fixed order. Reading a chest instead produced the same name before custom data for either input order. In the six chest transfers the three species placed their bucket data last, with tropical fish colors preceding the custom name.
+- **Implemented** Remember a nondefault addition order on a stack from commands, slots and native component compounds. Split the canonical patch at validated field boundaries before profile projection. Preserve payloads and removals, append new additions and ignore ordering in equipment and stack matching.
+- **Pinned** `TestItemComponentOrderParity` and `TestItemNativeComponentOrderParity` compare every byte of 22 slot packets on both servers, including item IDs, revisions and payload boundaries. `TestItemPatchOrderRoundTrip` checks re-encoding, mutation and equality. The three named bucket tests also pin the native sequences independently of the ordinary and untrusted slot paths.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other item types, component combinations, removal ordering and same-bucket NBT key ties need separate evidence. The inventory matrix stays partial.

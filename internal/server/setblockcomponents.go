@@ -1,19 +1,16 @@
 package server
 
 import (
-	"sort"
 	"strings"
+
+	"mc-go/internal/nbt"
 )
 
 // modeledItemComponents reuses the modeled component decoder used by item
 // commands. Unknown component models retain the loader's existing fallback;
 // they do not prevent an independently modeled component from being restored.
 func modeledItemComponents(base ItemStack, components map[string]any) ItemStack {
-	keys := make([]string, 0, len(components))
-	for key := range components {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := nbt.OrderedKeys(components)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		if strings.TrimPrefix(key, "minecraft:") == "custom_data" {
@@ -50,5 +47,6 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	patch.CustomData = base.CustomData
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
+	patch.rememberComponentKeys(keys)
 	return patch
 }

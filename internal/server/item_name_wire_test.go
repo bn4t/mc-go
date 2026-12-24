@@ -155,8 +155,12 @@ func TestNamedSalmonBucketSizeSlotAndNativeNBT(t *testing.T) {
 		if present != (size != "") || (present && value != size) {
 			t.Fatalf("size=%q saved component=%#v present=%t", size, value, present)
 		}
-		if decoded := itemFromNBT(itemNBT(original)); decoded != original {
-			t.Fatalf("size=%q native item=%+v want=%+v", size, decoded, original)
+		want := original
+		if size != "" {
+			want.patchOrder = "\x06\x57\x3b"
+		}
+		if decoded := itemFromNBT(itemNBT(original)); decoded != want {
+			t.Fatalf("size=%q native item=%+v want=%+v", size, decoded, want)
 		}
 		other := original
 		other.SalmonSize = "small"
@@ -192,8 +196,12 @@ func TestNamedAxolotlBucketVariantSlotAndNativeNBT(t *testing.T) {
 		if present != (variant != "") || (present && value != variant) {
 			t.Fatalf("variant=%q saved component=%#v present=%t", variant, value, present)
 		}
-		if decoded := itemFromNBT(itemNBT(original)); decoded != original {
-			t.Fatalf("variant=%q native item=%+v want=%+v", variant, decoded, original)
+		want := original
+		if variant != "" {
+			want.patchOrder = "\x06\x69\x3b"
+		}
+		if decoded := itemFromNBT(itemNBT(original)); decoded != want {
+			t.Fatalf("variant=%q native item=%+v want=%+v", variant, decoded, want)
 		}
 		other := original
 		other.AxolotlVariant = "lucy"
@@ -248,8 +256,22 @@ func TestNamedTropicalBucketComponentsSlotAndNativeNBT(t *testing.T) {
 				t.Fatalf("%s=%#v present=%t, want %q", field.key, value, present, field.want)
 			}
 		}
-		if decoded := itemFromNBT(itemNBT(original)); decoded != original {
-			t.Fatalf("native item=%+v want=%+v", decoded, original)
+		want := original
+		if original.TropicalPatternColor != "" {
+			want.patchOrder += "\x5b"
+		}
+		if original.TropicalBaseColor != "" {
+			want.patchOrder += "\x5a"
+		}
+		if want.patchOrder != "" || original.TropicalPattern != "" {
+			want.patchOrder += "\x06"
+			if original.TropicalPattern != "" {
+				want.patchOrder += "\x59"
+			}
+			want.patchOrder += "\x3b"
+		}
+		if decoded := itemFromNBT(itemNBT(original)); decoded != want {
+			t.Fatalf("native item=%+v want=%+v", decoded, want)
 		}
 		other := original
 		other.TropicalPatternColor = "white"

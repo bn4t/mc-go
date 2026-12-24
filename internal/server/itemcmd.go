@@ -1274,7 +1274,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
 	seenBlockEntity := false
 	entryOffset := 0
-	for _, entry := range splitComponents(patch) {
+	entries := splitComponents(patch)
+	for _, entry := range entries {
 		start := entryOffset
 		entryOffset += len(entry) + 1
 		start += len(entry) - len(strings.TrimLeft(entry, " \t\r\n"))
@@ -1816,6 +1817,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			return ItemStack{}, errToken("argument.item.components.unknown", tokNum), false
 		}
 	}
+	it.rememberComponentKeys(entries)
 	return it, reply{}, true
 }
 

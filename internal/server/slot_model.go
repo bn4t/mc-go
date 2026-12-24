@@ -35,10 +35,14 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		return ItemStack{}, err
 	}
 	var itemName, tooltip, rarity bool
+	var order []byte
 	for i := int32(0); i < added; i++ {
 		typ, err := r.VarInt()
 		if err != nil {
 			return ItemStack{}, err
+		}
+		if added > 1 && typ >= 0 && typ <= 255 {
+			order = append(order, byte(typ))
 		}
 		switch typ {
 		case compInstrument:
@@ -285,6 +289,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 	}
 	it.normalizeSwingAnimation()
 	it.normalizeUseCooldown()
+	it.rememberPatchOrder(string(order))
 	return it, nil
 }
 func readCanonicalBook(r *protocol.PacketReader, written bool) (map[string]any, error) {
