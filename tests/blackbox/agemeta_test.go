@@ -13,17 +13,19 @@ package blackbox
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
 func TestAgeableMetaParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"command-spam-threshold-seconds": "0", "view-distance": "3"}, map[string]string{
 		"ops.json": opsJSONFor("P"),
-	}, nil)
+	}, func(s *server.Server) { s.ViewDistance = 3 })
 	defer targets.cleanup()
 
 	tag := fmt.Sprintf("am%d", time.Now().UnixNano()%1_000_000)
@@ -64,32 +66,114 @@ func TestAgeableMetaParity(t *testing.T) {
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(1400 * time.Millisecond)
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(800 * time.Millisecond)
-		sink.take()
-		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
+		// Leave the simulation running. The reply to /data can be sent
+		// before the tracker's dirty update. Observe both through six more
+		// simulation ticks, covering two tracking intervals. Preserve
+		// packet order across the clock queries.
+		capture := func(cmd string, ticks int64) []string {
+			t.Helper()
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			var evs []string
-			for _, line := range sink.take() {
-				if strings.HasPrefix(line, "0x63:") || strings.HasPrefix(line, "0x83:") {
-					body := stripVarInt(line[5:])
-					// Kill leftovers drop items/orbs whose index-8
-					// metadata is rolled per kill.
-					if strings.HasPrefix(body, "\x08\x01") || strings.HasPrefix(body, "\x08\x07") {
+			var events []string
+			start := int64(-1)
+			deadline := time.Now().Add(15 * time.Second)
+			waiting := false
+			for time.Now().Before(deadline) {
+				if !waiting {
+					sendCommand(t, pw, "time query gametime")
+					waiting = true
+				}
+				now := int64(-1)
+				for _, line := range sink.take() {
+					if key, args, ok := componentArgs(line); ok && key == "commands.time.query.gametime" {
+						if len(args) != 1 {
+							t.Fatalf("clock args %#v", args)
+						}
+						n, ok := args[0].(int64)
+						if !ok || !waiting {
+							t.Fatalf("unexpected clock reply %#v", args)
+						}
+						if start < 0 {
+							start = n
+						}
+						now = n
+						waiting = false
 						continue
 					}
-					evs = append(evs, "pkt "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", body)))
+					events = append(events, line)
+				}
+				if start >= 0 && now >= start+ticks {
+					return events
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			t.Fatalf("no tick boundary after %q: %s", cmd, sink.health())
+			return nil
+		}
+		capture("gamerule minecraft:spawn_mobs false", 2)
+		capture("kill @e[type=!minecraft:player]", 25)
+		capture("kill @e[type=!minecraft:player]", 5)
+		type mob struct {
+			kind string
+			x    float64
+		}
+		mobs := []mob{{"pig", 9.5}, {"cow", 11.5}, {"sheep", 13.5}, {"chicken", 15.5}, {"frog", 17.5}, {"villager", 19.5}}
+		ids := map[int32]string{}
+		var out [][]string
+		for _, cmd := range cmds {
+			var evs []string
+			replies, spawns, updates := 0, 0, 0
+			for _, line := range capture(cmd, 6) {
+				if strings.HasPrefix(line, "0x1:") {
+					r := protocol.NewPacketReader([]byte(line[4:]))
+					eid, a := r.VarInt()
+					_, b := r.UUID()
+					typ, c := r.VarInt()
+					x, d := r.Double()
+					y, e := r.Double()
+					z, f := r.Double()
+					if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || eid <= 0 {
+						t.Fatalf("bad spawn %x", line[4:])
+					}
+					for _, m := range mobs {
+						want, ok := server.EntityTypeID(m.kind)
+						if ok && typ == want && x == m.x && y == -59 && z == 10.5 {
+							ids[eid] = m.kind
+							spawns++
+						}
+					}
+					continue
+				}
+				if strings.HasPrefix(line, "0x63:") || strings.HasPrefix(line, "0x83:") {
+					r := protocol.NewPacketReader([]byte(line[5:]))
+					eid, err := r.VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					kind, ok := ids[eid]
+					if !ok {
+						continue
+					}
+					if line[:4] == "0x63" {
+						updates++
+					}
+					evs = append(evs, "pkt "+kind+" "+line[:4]+" "+maskUUID(fmt.Sprintf("%q", stripVarInt(line[5:]))))
 					continue
 				}
 				if tree, ok := componentTree(line, true); ok {
+					replies++
 					evs = append(evs, "chat "+maskUUID(tree))
 				}
+			}
+			summon := strings.HasPrefix(cmd, "summon ")
+			// A frog has no baby transition. Setting Age on it changes no
+			// synchronized data, unlike the other merges in this sequence.
+			changes := summon || strings.HasPrefix(cmd, "data merge ") && !strings.Contains(cmd, "minecraft:frog")
+			wantSpawns := 0
+			if summon {
+				wantSpawns = 1
+			}
+			if replies != 1 || spawns != wantSpawns || (updates > 0) != changes {
+				t.Fatalf("%s: %d replies, %d spawns, %d metadata packets: %v", cmd, replies, spawns, updates, evs)
 			}
 			out = append(out, evs)
 		}
@@ -99,7 +183,7 @@ func TestAgeableMetaParity(t *testing.T) {
 	want := run(targets.vanilla)
 	got := run(targets.mcgo)
 	for i, cmd := range cmds {
-		if fmt.Sprintf("%v", want[i]) != fmt.Sprintf("%v", got[i]) {
+		if !slices.Equal(want[i], got[i]) {
 			t.Errorf("cmd %q:\n  vanilla %v\n  mc-go   %v", cmd, want[i], got[i])
 		}
 	}

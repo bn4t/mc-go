@@ -35140,3 +35140,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantFeedbackParity` covers 16 menu sequences including one- and two-input offers, split stacks, manual input, slot gestures, withdrawal, sold-out and silent merchants, normal, shift and swap purchases. `TestMerchantOwnershipParity` compares the positional packet across both connections. `TestMerchantDespawnParity` checks both the removal packet and selector absence. `TestMerchantFeedbackClock` and `TestWanderingTraderDelay` cover clock and ownership transitions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Random ambient sound selection and lifetime behavior outside the measured interactions remain partial.
+
+## Slice — age metadata and attribute capture across tracking ticks (2026-12-24)
+
+- **Measured** During the merchant regression run, a fixed 450 ms capture could lose a reply or assign a delayed entity update to the next command on either server. A two-tick window could still separate a spawn from the corresponding attribute update.
+- **Implemented** Keep the existing summon, age and health sequence in a running world. Match spawns to the expected species and coordinates, bind subsequent packets to those entity IDs, and capture through six further game ticks per command. Require a command response and the expected presence or absence of synchronized metadata. Compare the full ordered chat, metadata and attribute bodies with runtime IDs normalized.
+- **Pinned** `TestAgeableMetaParity` compares pig, cow, sheep, chicken, frog and villager updates. It checks the unchanged frog control and retains the compound age and health merge. The first parallel and isolated runs on `ec0f854c` had mixed command windows. The second isolated run passed, and the clock-based test also passed under concurrent load.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This strengthens the test and packet evidence. Production tracker behavior is unchanged.
