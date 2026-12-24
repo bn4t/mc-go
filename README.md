@@ -399,6 +399,8 @@ blue variants. Selected named tropical fish retain pattern and both colors as
 independent components through pickup and player release. Command and creative-slot
 inputs retain each tested component independently; absent components use the
 spawned fish's variant.
+Catching a cod preserves its health, `NoAI` and `Silent` in the bucket.
+Releasing it places water and a new fish with those values and `FromBucket`.
 Anvil renames preserve bucket data and replace or clear the name as measured.
 Creative pickup uses a free hotbar slot before the main inventory, even when an
 identical named cod bucket is already held; with full storage it removes the fish

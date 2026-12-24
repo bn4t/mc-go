@@ -702,6 +702,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       and ground reports on alternating frames at a forced spawn.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
+      Both viewers must have the same vehicle and passenger before input.
       `TestInteractShiftWireParity` checks Shift on hits and misses and
       `TestRespawnInteractShiftWireParity` checks minecart interaction
       before and after Player Loaded.
@@ -787,7 +788,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestLecternParity; empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
-  block drop rule settings in `TestBucketBlockDropsParity`. Named and unnamed cod
+  block drop rule settings in `TestBucketBlockDropsParity`.
+  `TestBucketEntityDataParity` follows a cod from its source tag through
+  the hotbar component to the new fish and water. Named and unnamed cod
   pickup/release, offhand and creative inventory order are pinned by
   `TestBucketMobNameParity`; full-storage creative cod pickup is pinned by
   `TestCreativeFullMobBucketParity`. Selected structured names are pinned on
@@ -34919,3 +34922,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobSpawnAirWireParity` compares 30 cases per endpoint including a negative reserve, both initial packets, two typed tag replies per case and the first dirty update where applicable. `TestMobAirMetadataBaseline` checks a tracker returning to full. `TestAnimalVariantParity`, `TestVariantParity` and `TestHolderVariantParity` compare metadata with the new defaults.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The spawn comparison uses stationary NoAI mobs in air. It does not cover every AI or fluid transition.
+
+## Slice — cod bucket and two-client mount test setup (2026-12-24)
+
+- **Measured** In a survival catch the official server removed the source cod, sent a cod bucket in slot 36 and restored its float health and byte flags on a new entity after release. An inventory chat search missed the component on both servers. A separate two-player run observed a passenger list on one connection before it was visible on the other.
+- **Implemented** The bucket comparison now waits for loaded terrain, selected stacks and consecutive player frames. It decodes the slot and queries the actual fish instead of searching inventory text. The rider test requires both players to see the same vehicle ID and passenger list before starting its input checks.
+- **Pinned** `TestBucketEntityDataParity` checks source removal, a typed bucket component, held stack, release cell, different spawn ID, restored fields and the returned bucket. `TestRiderShiftWireParity` retains the actor and observer frame assertions across frozen and running ticks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test setup and evidence only. The bucket comparison uses a survival main hand.

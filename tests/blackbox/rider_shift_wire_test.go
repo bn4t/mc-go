@@ -130,6 +130,9 @@ func TestRiderShiftWireParity(t *testing.T) {
 				for _, m := range []*stream{a, w} {
 					observe := read(m)
 					m.query(a.client.EntityID, observe)
+					if mounting && !m.seated {
+						waitNoteUsePacket(t, ctx, m.client, "mount passenger list", func(p conformance.Packet) bool { observe(p); return m.seated })
+					}
 					until := m.frame + 4
 					waitNoteUsePacket(t, ctx, m.client, "seat frames", func(p conformance.Packet) bool { observe(p); return m.frame >= until })
 				}
@@ -142,7 +145,14 @@ func TestRiderShiftWireParity(t *testing.T) {
 				}
 				for i, kind := range []string{"oak_boat", "minecart", "pig"} {
 					tag := fmt.Sprintf("Seat%d%d", phase, i)
-					vehicle = w.spawnAt(kind, 2.5+float64(i)*4, -60, fmt.Sprintf(`["%s"],Rotation:[0f,0f]`, tag))
+					x := 2.5 + float64(i)*4
+					vehicle = w.spawnAt(kind, x, -60, fmt.Sprintf(`["%s"],Rotation:[0f,0f]`, tag))
+					// The summoning observer can see the new vehicle a frame
+					// before the rider. Require both to be tracking the same ID
+					// before measuring any change to the passenger list.
+					if seen := waitEntityAtBB(t, a.client, kind, x, -60, .5); seen != vehicle {
+						t.Fatalf("%s rider saw %d, observer saw %d", kind, seen, vehicle)
+					}
 					a.frame = 0
 					w.frame = 0
 					landing = [][3]float64{{2.5, -60, 1.7722768119620014}, {6.5, -60, -.5}, {9.5, -60, .5}}[i]

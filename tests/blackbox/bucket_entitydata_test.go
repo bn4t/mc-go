@@ -2,134 +2,153 @@ package blackbox
 
 import (
 	"fmt"
-	"strings"
 	"testing"
-	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
+	"mc-go/internal/world"
 )
 
-// TestBucketEntityDataParity carries a caught mob's state through the
-// bucket: a cod summoned with Health 2, NoAI and Silent is bucketed
-// (Bucketable.saveDefaultDataToBucketTag), the held cod_bucket shows
-// the minecraft:bucket_entity_data component, and releasing it spawns
-// a cod with the same health and flags (loadDefaultDataFromBucketTag).
+// Check the original and released fish by distinct spawn IDs. The
+// pickup's window-zero slot is the actual component sent to the client.
 func TestBucketEntityDataParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, map[string]string{
-		"gamemode": "survival",
-	}, map[string]string{
-		"ops.json": opsJSONFor("BE"),
-	}, func(s *server.Server) { s.GameMode = server.GameModeSurvival })
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("BE")}, func(s *server.Server) { s.GameMode = server.GameModeSurvival; s.ViewDistance = 3 })
 	defer tg.cleanup()
-
-	codType, _ := server.EntityTypeID("cod")
-
-	run := func(addr string) map[string]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "BE")
-		defer c.Close()
-		_ = c.SetDeadline(time.Now().Add(120 * time.Second))
-		sink := newChatSinkTP(pr, pw)
-		sink.setCaptureLimit(1 << 16)
-		var lines []string
-		collect := func() { lines = append(lines, sink.take()...) }
-		waitFor := func(sel, marker string) string {
-			end := time.Now().Add(20 * time.Second)
-			for time.Now().Before(end) {
-				sendCommand(t, pw, fmt.Sprintf("execute if %s run say %s", sel, marker))
-				deadline := time.Now().Add(700 * time.Millisecond)
-				for time.Now().Before(deadline) {
-					for _, l := range sink.take() {
-						lines = append(lines, l)
-						if strings.Contains(l, marker) {
-							return "hit"
-						}
+	cod, _ := server.EntityTypeID("cod")
+	bucket, _ := world.ItemID("cod_bucket")
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			l := joinThrowLane(t, host.addr, "BE")
+			defer l.c.Close()
+			cmd := func(s string) { sendCommand(t, l.pw, s) }
+			cmd("tick freeze")
+			cmd("gamerule minecraft:spawn_mobs false")
+			cmd("tp @s 8.5 -60 8.5 90 0")
+			l.after(4)
+			if l.pos != [3]float64{8.5, -60, 8.5} || !l.loaded[[2]int32{0, 0}] {
+				t.Fatalf("position %v or unloaded pond", l.pos)
+			}
+			cmd("setblock 9 -60 8 minecraft:water")
+			cmd("setblock 8 -60 8 air")
+			cmd("item replace entity @s hotbar.0 with minecraft:water_bucket")
+			l.await(3, "water_bucket", 1)
+			fish := func(events []eggEvent, x float64) int32 {
+				t.Helper()
+				id := int32(-1)
+				for _, e := range events {
+					if e.kind != "spawn" || e.etype != cod {
+						continue
 					}
-					time.Sleep(20 * time.Millisecond)
+					if id >= 0 || e.sx != x || e.sy != -60 || e.sz != 8.5 {
+						t.Fatalf("unexpected cod spawn %+v, want x=%g", e, x)
+					}
+					id = e.eid
+				}
+				if id < 0 {
+					t.Fatalf("no cod at %g -60 8.5", x)
+				}
+				return id
+			}
+			check := func(stage string, data map[string]any) {
+				t.Helper()
+				if data["Health"] != float32(2) || data["NoAI"] != int8(1) || data["Silent"] != int8(1) {
+					t.Fatalf("%s data %#v", stage, data)
 				}
 			}
-			return "miss"
-		}
-		out := map[string]string{}
-		if waitFor("entity @s", "BEREADY") != "hit" {
-			t.Fatalf("%s: commands never answered", addr)
-		}
-		for _, cmd := range []string{
-			"gamerule doMobSpawning false",
-
-			"setblock 32 -60 32 minecraft:water",
-			"tp @s 31.5 -60 32.5 90 0",
-			"item replace entity @s hotbar.0 with minecraft:water_bucket",
-		} {
-			sendCommand(t, pw, cmd)
-		}
-		// The teleport command has to land before the client's own move
-		// packet, or the server sees a 31-block movement jump and kicks.
-		sendCommand(t, pw, "say BESETUP")
-		deadline := time.Now().Add(10 * time.Second)
-		for !strings.Contains(strings.Join(sink.take(), ""), "BESETUP") {
-			if time.Now().After(deadline) {
-				t.Fatalf("%s: setup commands never drained", addr)
+			query := func(id, tx int32) map[string]any {
+				t.Helper()
+				var root map[string]any
+				l.observe = func(p protocol.Packet) {
+					if p.ID != server.IDPlayTagQueryCB {
+						return
+					}
+					r := protocol.NewPacketReader(p.Data)
+					got, err := r.VarInt()
+					if err != nil || got != tx || root != nil {
+						t.Fatalf("transaction %d want %d: %v", got, tx, err)
+					}
+					value, err := nbt.ReadUnnamed(bucketNameReader{r})
+					root, _ = value.(map[string]any)
+					if err != nil || root == nil || r.Remaining() != 0 {
+						t.Fatalf("cod tag %#v trailing %d: %v", value, r.Remaining(), err)
+					}
+				}
+				var q protocol.Buffer
+				q.VarInt(tx)
+				q.VarInt(id)
+				if err := l.pw.WritePacket(server.IDPlayEntityTagQuerySB, q.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+				l.after(2)
+				l.observe = nil
+				if root == nil {
+					t.Fatalf("missing cod query %d", tx)
+				}
+				return root
 			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		_ = sendMovePosRotPitch(pw, 31.5, -60, 32.5, 90, 0)
-		time.Sleep(300 * time.Millisecond)
-		collect()
-		sendCommand(t, pw, `summon minecraft:cod 32.5 -60 32.5 {Health:2.0f,NoAI:1b,Silent:1b}`)
-		codID := int32(-1)
-		for try := 0; try < 25 && codID < 0; try++ {
-			collect()
-			codID = aniSpawnID(lines, codType, 32.5, 32.5)
-			time.Sleep(100 * time.Millisecond)
-		}
-		if codID < 0 {
-			t.Fatalf("%s: summed cod never paired", addr)
-		}
-		// The real client's interact shape: a nonzero LpVec3 hit point.
-		var ib protocol.Buffer
-		ib.VarInt(codID)
-		ib.VarInt(0) // hand: main
-		ib.Raw([]byte{0xf9, 0xff, 0x5f, 0xff, 0x2b, 0x81})
-		ib.Bool(false)
-		if err := pw.WritePacket(server.IDPlayInteractSB, ib.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(700 * time.Millisecond)
-		collect()
-		out["caught"] = waitFor("items entity @s weapon.mainhand minecraft:cod_bucket", "BECAUGHT")
+			cmd("summon minecraft:cod 9.5 -60 8.5 {Health:2.0f,NoAI:1b,Silent:1b}")
+			source := fish(l.after(5), 9.5)
+			check("summoned", query(source, 301))
+			var data map[string]any
+			l.observe = func(p protocol.Packet) {
+				if p.ID != server.IDPlayContainerSlot {
+					return
+				}
+				slot, ok, err := bucketNamePacket(fmt.Sprintf("%#x:%s", p.ID, p.Data), 36, bucket)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if ok {
+					check("held", slot.data)
+					data = slot.data
+				}
+			}
+			var ib protocol.Buffer
+			ib.VarInt(source)
+			ib.VarInt(0)
+			ib.Raw([]byte{0xf9, 0xff, 0x5f, 0xff, 0x2b, 0x81})
+			ib.Bool(false)
+			if err := l.pw.WritePacket(server.IDPlayInteractSB, ib.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			caught := l.after(4)
+			l.observe = nil
+			assertRemoved(t, "caught cod", caught, source)
+			if data == nil {
+				t.Fatal("no cod bucket in hotbar slot 0")
+			}
+			requireResult := func(condition, marker string) {
+				t.Helper()
+				cmd("execute if " + condition + " run say " + marker)
+				var lines []string
+				for _, e := range l.after(2) {
+					if e.kind == "chat" {
+						lines = append(lines, fmt.Sprintf("%#x:%s", e.data, e.chat))
+					}
+				}
 
-		// The bucket stack itself carries the payload; /data get prints
-		// the component and its typed fields.
-		sendCommand(t, pw, "data get entity @s Inventory")
-		time.Sleep(600 * time.Millisecond)
-		collect()
-		joined := strings.Join(lines, "")
-		if strings.Contains(joined, "bucket_entity_data") && strings.Contains(joined, "Health") {
-			out["itemData"] = "hit"
-		} else {
-			out["itemData"] = "miss"
-		}
-
-		// Release the held cod bucket into the cell at our feet.
-		sendUseItemAim(t, pw, 0, 3001, 0, 90)
-		time.Sleep(600 * time.Millisecond)
-		collect()
-		out["released"] = waitFor(`entity @e[type=minecraft:cod,nbt={NoAI:1b,Silent:1b,Health:2.0f}]`, "BERELEASED")
-		out["water"] = waitFor("block 31 -60 32 minecraft:water", "BEWATER")
-		return out
-	}
-
-	van := run(tg.vanilla)
-	mc := run(tg.mcgo)
-	t.Logf("vanilla %v", van)
-	t.Logf("mc-go   %v", mc)
-	for _, k := range []string{"caught", "itemData", "released", "water"} {
-		if van[k] != "hit" {
-			t.Errorf("vanilla %s=%s, want hit", k, van[k])
-		}
-		if mc[k] != "hit" {
-			t.Errorf("mc-go %s=%s, want hit", k, mc[k])
-		}
+				if !structureSaidBB(lines, marker) {
+					t.Fatalf("missing %s", marker)
+				}
+			}
+			requireResult("items entity @s weapon.mainhand minecraft:cod_bucket", "HeldFish")
+			if err := sendMovePosRotPitch(l.pw, 8.5, -60, 8.5, 0, 90); err != nil {
+				t.Fatal(err)
+			}
+			l.after(2)
+			sendUseItemAim(t, l.pw, 0, 3001, 0, 90)
+			released := l.await(5, "bucket", 1)
+			dest := fish(released, 8.5)
+			requireResult("block 8 -60 8 minecraft:water", "ReleasedWater")
+			if dest == source {
+				t.Fatal("reused original cod")
+			}
+			tag := query(dest, 302)
+			check("released", tag)
+			if tag["FromBucket"] != int8(1) {
+				t.Fatalf("released cod FromBucket=%#v", tag["FromBucket"])
+			}
+		})
 	}
 }
