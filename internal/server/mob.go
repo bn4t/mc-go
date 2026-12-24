@@ -1125,32 +1125,34 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				// orderedToSit) — pose mirrors the field on load.
 				e.SittingPose = e.Sitting
 			}
-			// VillagerData.profession + Offers.Recipes drive the
-			// merchant menu; Age<0 marks a baby (no trading). The
-			// registry-id trio also packs into entity metadata —
-			// presence of VillagerData (or VillagerDataFinalized) sets
-			// the finalized flag per VillagerDataHolder's NBT read.
-			if vd, ok := tag.vals["VillagerData"]; ok {
-				if pv, ok := vd.vals["profession"]; ok && pv.str != "" {
-					e.Profession = strings.TrimPrefix(pv.str, "minecraft:")
-					if id, ok2 := VillagerProfessionID(e.Profession); ok2 {
-						e.VillagerProfID = id
-					}
-					e.VillagerFinalized = true
-				}
-				if tv, ok := vd.vals["type"]; ok && tv.str != "" {
-					if id, ok2 := VillagerTypeID(strings.TrimPrefix(tv.str, "minecraft:")); ok2 {
-						e.VillagerTypeID = id
-					}
-					e.VillagerFinalized = true
-				}
-				if lv, ok := vd.vals["level"]; ok {
-					e.VillagerLevel = int32(snbtNum(lv))
-					e.VillagerFinalized = true
-				}
+			if name == "villager" || name == "wandering_trader" {
+				loadMerchant(e, name, summonFields(tag))
 			}
-			if fv, ok := tag.vals["VillagerDataFinalized"]; ok && (fv.num == "1b" || fv.num == "1" || fv.str == "true") {
-				e.VillagerFinalized = true
+			if name == "zombie_villager" {
+				if vd, ok := tag.vals["VillagerData"]; ok {
+					if pv, ok := vd.vals["profession"]; ok && pv.str != "" {
+						e.Profession = strings.TrimPrefix(pv.str, "minecraft:")
+						if id, ok2 := VillagerProfessionID(e.Profession); ok2 {
+							e.VillagerProfID = id
+						}
+						e.VillagerFinalized = true
+					}
+					if tv, ok := vd.vals["type"]; ok && tv.str != "" {
+						if id, ok2 := VillagerTypeID(strings.TrimPrefix(tv.str, "minecraft:")); ok2 {
+							e.VillagerTypeID = id
+						}
+						e.VillagerFinalized = true
+					}
+					if lv, ok := vd.vals["level"]; ok {
+						e.VillagerLevel = int32(snbtNum(lv))
+						e.VillagerFinalized = true
+					}
+				}
+				if fv, ok := tag.vals["VillagerDataFinalized"]; ok && (fv.num == "1b" || fv.num == "1" || fv.str == "true") {
+					e.VillagerFinalized = true
+				}
+
+				e.Offers = readMerchantRecipes(summonFields(tag)("Offers"))
 			}
 			// CustomName decodes through ComponentSerialization's
 			// CODEC: a STRING tag lands as Component.literal text
@@ -1207,11 +1209,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 						e.ExtraNBT = map[string]any{}
 					}
 					e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-				}
-			}
-			if ov, ok := tag.vals["Offers"]; ok {
-				if rc, ok := ov.vals["Recipes"]; ok {
-					e.Offers = parseMerchantOffers(rc.items)
 				}
 			}
 			// Tadpole has its own age counter, not AgeableMob's baby

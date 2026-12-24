@@ -204,8 +204,8 @@ type Entity struct {
 	// treats an expired-but-unflushed entry as gone.
 	Effects map[int32]mobEffectInst
 	// Offers is the merchant recipe list on traders (villager,
-	// wandering_trader) from summon NBT Offers.Recipes. Profession is
-	// VillagerData.profession (names the open screen's title). Baby is
+	// wandering_trader) from Offers.Recipes. Profession is the registry
+	// name used for zombie conversion. Baby is
 	// Age<0 — babies never trade.
 	Offers     []merchantOffer
 	Profession string
@@ -775,6 +775,7 @@ type Entity struct {
 	VillagerTypeID      int32
 	VillagerProfID      int32
 	VillagerLevel       int32
+	VillagerXP          int32
 	VillagerProfDefault int32
 	VillagerFinalized   bool
 	// MotionX/MotionZ carry a thrown item's horizontal drift, applied

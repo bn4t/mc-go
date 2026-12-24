@@ -1173,6 +1173,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if typeName == "armor_stand" {
 		armorStandSavedFields(e, m)
 	}
+	if typeName == "villager" || typeName == "wandering_trader" {
+		merchantSavedFields(e, typeName, m)
+	}
 	vehicleSavedFields(e, typeName, m)
 	if typeName == "experience_orb" {
 		orbSavedFields(e, m)
@@ -1837,6 +1840,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			e.DespawnDelay = v
 		}
 	}
+	if name == "villager" || name == "wandering_trader" {
+		loadMerchant(e, name, func(key string) any { return save[key] })
+	}
 	loadAnimalTraits(e, name, func(key string) any { return save[key] })
 	if hasTamableOwner(name) {
 		sitting := nbtTruth(save["Sitting"])
@@ -2029,6 +2035,12 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if name == "creeper" {
 		known["Fuse"] = true
 		known["powered"], known["ignited"] = true, true
+	}
+	if name == "villager" || name == "wandering_trader" {
+		known["Offers"] = true
+	}
+	if name == "villager" {
+		known["VillagerData"], known["VillagerDataFinalized"], known["Xp"] = true, true, true
 	}
 	extras := map[string]any{}
 	for k, v := range save {

@@ -376,7 +376,7 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 		s.sendMountMenu(sess, id, false)
 	}
 	s.rideVehicle(sess, id, sneaking)
-	s.tradeVillager(sess, id, hand)
+	s.tradeVillager(sess, id)
 	// Allay.mobInteract's first arm: a dancing allay duplicates on an
 	// amethyst shard while DATA_CAN_DUPLICATE holds — before the item
 	// hand-off.

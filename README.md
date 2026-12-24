@@ -580,6 +580,14 @@ sniffers at −48000 and tadpoles at 0. Wait 40 world ticks before trying
 again. Locking makes the animal persistent. The lock survives a restart,
 and the 40-tick delay clears. Skeleton horses, zombie horses and villagers
 are excluded. Wandering traders load as adults.
+Either hand opens a merchant with explicit offers. The initial inventory
+precedes the offers. The screen uses the entity’s display name, and the
+offer packet includes its current level, experience and stock. Native saves
+retain the measured recipe fields, input requirements and result components.
+Villager price adjustments clear on close. Wandering traders keep them.
+Recipes with unsupported item components stay in the save, and their menu
+stays closed to avoid issuing an incomplete trade. Automatic generation,
+restocking and reputation pricing remain partial.
 Feeding a breedable adult starts a 600-tick `InLove` window. A native save
 retains its remaining time and the feeder’s `LoveCause` UUID. The reference
 can outlast the timer. The restart checks follow a fed camel from vanilla to

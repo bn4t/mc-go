@@ -1,24 +1,13 @@
 package server
 
-// Villager trading: the merchant menu. Measured on vanilla 26.2:
-// Villager.mobInteract -> startTrading -> ServerPlayer sends
-// open_screen (menu type 19, title = the villager's display name,
-// entity.minecraft.villager.<profession>) followed by
-// merchant_offers (container id, offer list, villager level/xp,
-// showProgress, canRestock) and a container_content sync of the
-// menu's three slots plus the player inventory.
-//
-// MerchantMenu mechanics modeled: select_trade (0x33 serverbound)
-// sets the selected offer and tryMoveItems pulls the cost items out
-// of the player inventory into the two payment slots; the result
-// slot shows the sell stack while the inputs cover it; taking the
-// result consumes the costs, increases the offer's use count, spawns
-// the xp orbs vanilla's rewardTradeXp throws, and fires
-// villager_trade.
+// Merchant menus share the player inventory and three local slots. The
+// initial content snapshot precedes the offer list. The two cost stacks
+// use exact component predicates, while the result is an ordinary slot.
 
 import (
 	"strings"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
@@ -33,6 +22,7 @@ type merchantOffer struct {
 	specialPriceDiff int32
 	priceMul         float32
 	demand           int32
+	unmodeled        map[string]any // native record retained until all stack fields are supported
 }
 
 // merchantState is the per-window merchant menu state.
@@ -49,48 +39,6 @@ const (
 	merchantResult  = 2
 	merchantOffNone = -1
 )
-
-// parseMerchantOffers reads the Recipes list of a summon Offers tag.
-// Each entry: buy{buyB?} ItemCost compounds (id + count) and sell,
-// with uses/maxUses/xp/rewardExp.
-func parseMerchantOffers(items []*snbtTag) []merchantOffer {
-	var out []merchantOffer
-	for _, rc := range items {
-		var o merchantOffer
-		o.maxUses = 12
-		o.rewardExp = true
-		o.xp = 1
-		for key, v := range rc.vals {
-			switch key {
-			case "buy":
-				o.buy = snbtItemCost(v)
-			case "buyB":
-				o.buyB = snbtItemCost(v)
-			case "sell":
-				o.sell = snbtItemCost(v)
-			case "uses":
-				o.uses = int32(snbtNum(v))
-			case "maxUses":
-				o.maxUses = int32(snbtNum(v))
-			case "xp":
-				o.xp = int32(snbtNum(v))
-			case "rewardExp":
-				o.rewardExp = v.num == "1b" || v.num == "1" || v.str == "true"
-			case "specialPrice":
-				o.specialPriceDiff = int32(snbtNum(v))
-			case "priceMultiplier":
-				o.priceMul = float32(snbtNum(v))
-			case "demand":
-				o.demand = int32(snbtNum(v))
-			}
-		}
-		if o.buy.Empty() || o.sell.Empty() {
-			continue
-		}
-		out = append(out, o)
-	}
-	return out
-}
 
 // snbtItemCost reads an ItemCost/ItemStack compound {id, count}.
 func snbtItemCost(v *snbtTag) ItemStack {
@@ -109,21 +57,22 @@ func snbtItemCost(v *snbtTag) ItemStack {
 	return it
 }
 
-// tradeVillager is Villager.mobInteract's trade branch: a right-click
-// on a living, adult trader with a non-empty offer list opens the
-// merchant screen. Babies and offer-less villagers (nitwit, no
-// profession) don't trade; vanilla plays an unhappy sound there.
-func (s *Server) tradeVillager(sess *Session, eid int32, hand int32) {
-	if hand != 0 {
-		return
-	}
+// Both hands can start a trade. The offer owner remains the entity.
+func (s *Server) tradeVillager(sess *Session, eid int32) {
 	e, ok := s.entities.GetPtr(eid)
-	if !ok || e.Dying || e.Baby || len(e.Offers) == 0 {
+	if !ok || e.Dying || e.Dim != sess.dimName() || e.Baby || len(e.Offers) == 0 {
 		return
 	}
 	name, ok := EntityTypeName(e.Type)
 	if !ok || (name != "villager" && name != "wandering_trader") {
 		return
+	}
+	// Do not hand out a cheaper trade or change the indices of its
+	// neighbors by dropping an unrepresentable recipe.
+	for _, o := range e.Offers {
+		if o.unmodeled != nil {
+			return
+		}
 	}
 	// An already-open merchant menu's payment slots go back before the
 	// new window replaces it.
@@ -143,15 +92,10 @@ func (s *Server) tradeVillager(sess *Session, eid int32, hand int32) {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.VarInt(menuMerchant)
-	prof := e.Profession
-	if prof == "" || prof == "none" || prof == "nitwit" {
-		b.Raw(menuTitle("entity.minecraft.villager"))
-	} else {
-		b.Raw(menuTitle("entity.minecraft.villager." + prof))
-	}
+	b.Raw(entityDisplayName(e).content())
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
-	s.sendMerchantOffers(sess, w, e)
 	s.sendMerchantContent(sess, w)
+	s.sendMerchantOffers(sess, w, e)
 }
 
 // sendMerchantOffers emits the merchant_offers packet for an open
@@ -161,8 +105,6 @@ func (s *Server) sendMerchantOffers(sess *Session, w *openWindow, e *Entity) {
 	b.VarInt(w.id)
 	b.VarInt(int32(len(e.Offers)))
 	for _, o := range e.Offers {
-		// ItemCost: item id varint, count varint, empty
-		// DataComponentExactPredicate.
 		if !sess.writeMerchantCost(&b, o.buy) {
 			return
 		}
@@ -183,29 +125,73 @@ func (s *Server) sendMerchantOffers(sess *Session, w *openWindow, e *Entity) {
 		b.Float(o.priceMul)
 		b.Int(o.demand)
 	}
-	b.VarInt(1) // villagerLevel: summoned traders are novices
-	b.VarInt(0) // villagerXp
-	b.Bool(true)
-	b.Bool(true)
+	name, _ := EntityTypeName(e.Type)
+	progress := name == "villager"
+	if progress {
+		b.VarInt(e.VillagerLevel)
+		b.VarInt(e.VillagerXP)
+	} else {
+		b.VarInt(1)
+		b.VarInt(0)
+	}
+	b.Bool(progress)
+	b.Bool(progress)
 	_ = sess.write(sess.ids().PlayMerchantOffers, b.Bytes())
 }
 
-// ItemCost contains an item holder and an exact-component predicate rather
-// than a Slot. The currently modeled empty predicate still needs the target
-// profile's item holder; authoritative merchant costs remain canonical.
+// Project the cost through the same item and component registries as
+// slots. An exact predicate has additions only. The item holder comes
+// before the count and there is no removed-component count.
 func (sess *Session) writeMerchantCost(b *protocol.Buffer, it ItemStack) bool {
 	p, err := sess.javaProfile()
-	id := int32(-1)
-	if err == nil {
-		id, err = p.projectBuiltinRegistryID("minecraft:item", it.ID)
+	var slot protocol.Buffer
+	// Costs carry a positive VarInt, independent of the slot count limit.
+	projected := it
+	projected.Count = 1
+	if err != nil || it.Empty() || p.writeSlot(&slot, projected) != nil {
+		sess.closeQueue()
+		return false
 	}
-	if err != nil {
+	r := protocol.NewPacketReader(slot.Bytes())
+	_, _ = r.VarInt() // synthetic slot count
+	id, _ := r.VarInt()
+	added, _ := r.VarInt()
+	removed, err := r.VarInt()
+	if err != nil || removed != 0 {
 		sess.closeQueue()
 		return false
 	}
 	b.VarInt(id)
 	b.VarInt(it.Count)
-	b.VarInt(0)
+	b.VarInt(added)
+	if added < 2 {
+		b.Raw(slot.Bytes()[slot.Len()-r.Remaining():])
+		return true
+	}
+	// Predicate entries follow the component compound's key order.
+	// Reuse the dialect's payload reader to split the already projected
+	// bytes, including any nested stacks, without sorting ordinary slots.
+	dialect, err := slotDialectFor(p)
+	if err != nil {
+		sess.closeQueue()
+		return false
+	}
+	domain := dialect.builtin[slotComponentDomain]
+	projector := slotProjector{source: dialect, target: dialect}
+	entries := make(map[string]any, added)
+	var scratch protocol.Buffer
+	for range added {
+		start := slot.Len() - r.Remaining()
+		typ, err := r.VarInt()
+		if err != nil || typ < 0 || int(typ) >= len(domain.names) || projector.component(r, &scratch, domain.to776[typ], 0) != nil {
+			sess.closeQueue()
+			return false
+		}
+		entries[domain.names[typ]] = slot.Bytes()[start : slot.Len()-r.Remaining()]
+	}
+	for _, key := range nbt.OrderedKeys(entries) {
+		b.Raw(entries[key].([]byte))
+	}
 	return true
 }
 
@@ -403,6 +389,13 @@ func (s *Server) merchantTake(sess *Session, w *openWindow, m *merchantState, e 
 // (vanilla MerchantMenu.removed places them back in the inventory).
 func (s *Server) merchantClose(sess *Session, w *openWindow) {
 	m := w.merchant
+	if e, ok := s.entities.GetPtr(m.entID); ok {
+		if kind, _ := EntityTypeName(e.Type); kind == "villager" {
+			for i := range e.Offers {
+				e.Offers[i].specialPriceDiff = 0
+			}
+		}
+	}
 	for i := merchantBuyA; i <= merchantBuyB; i++ {
 		it := m.slots[i]
 		if it.Empty() {
