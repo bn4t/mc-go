@@ -983,6 +983,11 @@ must wait for it. The server checks the active key even when the stack
 has no cooldown of its own. Custom components on every type of item
 interaction have yet to be verified.
 
+A goat horn starts a 140-tick timer on its group. Finishing the use starts
+the stack’s custom cooldown, if present. Releasing early keeps the original
+timer running. The client sees the active hand and the completion event
+even while world time is frozen.
+
 Closing the 26.2 player inventory returns the cursor stack first, then
 the inputs from the 2×2 crafting grid. The preview clears without
 crafting the displayed item. Items that cannot fit drop at the player.

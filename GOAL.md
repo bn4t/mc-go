@@ -535,6 +535,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestUseCooldownComponentParity` checks component 26, removals and
       shared hand timers. `TestUseCooldownErrorParity` checks failures
       and unchanged inventory. Click checks include the component hashes.
+      `TestUseCooldownHornParity` follows completed and interrupted horn
+      uses, including both hands and replacement of the active timer.
       `TestLlamaSpitParity` checks the first living tick, alternating
       launch timing, silence, attacker and projectile IDs, hit and removal.
       `TestProjectileDeflectParity` checks motion and power for a punched
@@ -34578,3 +34580,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobLandingParticlesParity` passed 45 cases with 39 distinct particle bodies on both servers. It checks exact positions, block states, count, speed and spread, rejects duplicates and late dust, and reads each body’s health. `TestMobLandingFrameParity` and `TestMobFallAttributesParity` passed. Local tests include three slab materials in all three states and Jump Boost replacement, removal and expiry.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Dry contact only. The movement sweep still approximates some multi-part blocks. Complex swept contacts, player fall visuals and all fluid transitions remain partial.
+
+## Slice — horn completion and interrupted uses (2026-12-24)
+
+- **Measured** A horn sent a 140-tick timer, active hand metadata and the use acknowledgment in that order. On the 140th frame the owner received event 9 and either expiry or the stack’s duration. The hand flag cleared on the next frame, leaving the offhand bit intact. With 0.4 seconds the replacement expired seven frames after it began. Early release sent neither event 9 nor a fresh timer.
+- **Implemented** Use the held-item lifecycle and count down only on admitted player frames. Validate the hand before acknowledging the input. Finish before the cooldown pass so an active group can be replaced without an intervening zero. Reset the use clock on release, slot change or loss of the horn.
+- **Pinned** `TestUseCooldownHornParity` compares complete timelines on four frozen-world lanes against the owner’s play-time score. `TestGoatHornParity` checks the second player’s sound, range, instrument removal and reuse. `TestHornPlayerFrames` and `TestHornInterrupted` verify expiry and removal alongside the spear and bundle controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured horn durations are for the built-in instruments. Other continuous-use items and custom instrument definitions remain partial.

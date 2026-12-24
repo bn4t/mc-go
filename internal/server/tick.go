@@ -740,8 +740,12 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			sess.terrainGraceFrames++
 		}
 
+		// Use metadata precedes the action receipt. A finish during this
+		// player frame clears the hand flag on the next tracker pass.
+		s.heldUseTick(sess)
 		flushBlockAck(sess)
 		if sess.spawned.Load() {
+			s.tickHorn(sess)
 			sess.tickCooldowns()
 		}
 		s.followSpectatorCameraOwned(sess)
@@ -780,7 +784,6 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		s.fireTickAdvancements(sess)
 		s.playerItemTouchTick(sess)
 		s.validateChestMenu(sess)
-		s.heldUseTick(sess)
 		if sess.usingItemID != 0 {
 			s.fireUsingItem(sess)
 			s.spearJabTick(sess)

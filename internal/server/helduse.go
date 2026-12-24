@@ -38,6 +38,7 @@ func (s *Server) stopHeldUse(sess *Session) {
 	sess.useDirty = true
 	sess.usingItemID = 0
 	sess.usingItemOffhand = false
+	sess.hornUseRemaining = 0
 	sess.bundleUseRemaining = 0
 	sess.bundleUseItem = ItemStack{}
 	x, y, z, _, _, _ := sess.Pos()

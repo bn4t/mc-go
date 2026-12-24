@@ -107,13 +107,33 @@ func (s *Server) useGoatHorn(sess *Session, st ItemStack, hand int32) {
 	if !ok {
 		return
 	}
-	sess.usingItemID = st.ID
-	sess.usingItemOffhand = hand == 1
+	if !s.startHeldUse(sess, hand, st.ID) {
+		return
+	}
+	sess.hornUseRemaining = 140
 	// Level.playSound(player, player, event, RECORDS, range/16, 1):
 	// entity-anchored to the tooter, broadcast at 16*16=256 blocks,
 	// the tooter excluded (the client plays it locally).
 	s.playSoundEntity(sess.dimName(), sess.entityID.Load(), snd, 2, 16.0, 1.0, sess)
-	s.addCooldown(sess, st.cooldownGroup("goat_horn"), 140)
+	s.addCooldown(sess, st.cooldownGroup("goat_horn"), sess.hornUseRemaining)
+	sess.addItemStat(statUsed, st.ID, 1)
+}
+
+// The instrument timer runs independently of its cooldown. A completed
+// use applies the stack's component before the old timer can expire.
+// An interrupted use leaves the instrument cooldown running.
+func (s *Server) tickHorn(sess *Session) {
+	if sess.hornUseRemaining == 0 {
+		return
+	}
+	sess.hornUseRemaining--
+	if sess.hornUseRemaining != 0 {
+		return
+	}
+	st, _ := sess.stackForHand(sess.useHand())
+	_ = s.sendEntityEvent(sess, sess.entityID.Load(), 9)
+	s.applyUseCooldown(sess, st, "goat_horn")
+	s.stopHeldUse(sess)
 }
 
 // handleUseItem processes Use Item: food begins eating; everything else

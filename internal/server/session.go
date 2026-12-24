@@ -321,9 +321,10 @@ type Session struct {
 	usingItemID      int32
 	usingItemOffhand bool
 	shieldOffhand    bool
-	// Hand metadata for spears, Ender Eyes and bundles.
+	// Hand metadata for spears, Ender Eyes, horns and bundles.
 	useFlags           byte
 	useDirty           bool
+	hornUseRemaining   int32
 	bundleUseRemaining int32
 	bundleUseSlot      int16
 	bundleUseItem      ItemStack
