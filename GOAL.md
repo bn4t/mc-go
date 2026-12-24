@@ -601,7 +601,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       restrictions and refunds are pinned for explicit offers. Two buyers
       share stock and XP. Reach changes, merchant teleport, death and
       disconnect now have menu lifecycle checks. Refusals and Hero of
-      the Village discounts are also covered. Player-thrown splash/lingering
+      the Village discounts are also covered. Payment sounds, shared voice
+      packets and the wandering trader's despawn clock have wire checks.
+      Player-thrown splash/lingering
       potions, registered variants, measured cloud doses and Ender Eye
       flight/use metadata now wire-pinned;
       splash query bounds and impact geometry, custom payloads/scales,
@@ -35130,3 +35132,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantRefusalParity` checks 20 attempts in 10 scenarios, the conversation score, neutral sound parameters, empty or absent offers and 40 metadata changes across 42 steps. `TestMerchantHeroParity` checks eight quotes including an offhand, a level-256 effect and a wandering trader, with price fields, actual settlement, use count, XP, returns and saved offers. Unit tests cover demand, effect expiry, repeated refusal and a new viewer.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The voice checks compare sound packets. Automatic offer generation, villager egg offspring, reputation and career progression are separate behaviors.
+
+## Slice — merchant payment feedback and wandering trader expiry (2026-12-24)
+
+- **Measured** On protocol 776 the first partial stack can produce a negative response even if the whole selection succeeds. Payment responses use a neutral positional sound before menu updates, with identical pitch and seed for both viewers. Ticks 19 and 20 stay quiet and tick 21 can respond. A trader with five ticks of life survived seven ticks with a buyer, then disappeared on the fifth tick after closing. Both AI states behaved alike.
+- **Implemented** Check the offer as each stack arrives and before a successful purchase consumes payment. Share the ambient voice clock with these responses, use the trading voice during an open menu and suppress audible feedback for silent merchants. Count down wandering trader life independently of AI while no buyer holds the menu.
+- **Pinned** `TestMerchantFeedbackParity` covers 16 menu sequences including one- and two-input offers, split stacks, manual input, slot gestures, withdrawal, sold-out and silent merchants, normal, shift and swap purchases. `TestMerchantOwnershipParity` compares the positional packet across both connections. `TestMerchantDespawnParity` checks both the removal packet and selector absence. `TestMerchantFeedbackClock` and `TestWanderingTraderDelay` cover clock and ownership transitions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Random ambient sound selection and lifetime behavior outside the measured interactions remain partial.

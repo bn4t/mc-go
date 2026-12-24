@@ -612,6 +612,11 @@ Villager price adjustments clear on close. Wandering traders keep them.
 A villager with no available offers shakes its head on a main-hand
 interaction. Babies refuse either hand. Silent villagers still shake
 their heads.
+Merchants respond to the first nonempty payment they see. A partial
+payment can prompt a negative response even if the remaining items arrive
+in the same click. A purchase or a response starts a 20-tick quiet period.
+An open trade pauses the wandering trader’s despawn timer. The countdown
+resumes when the window closes, even with AI disabled.
 Recipes with unsupported item components stay in the save, and their menu
 stays closed to avoid issuing an incomplete trade. Automatic generation,
 restocking and reputation pricing remain partial.

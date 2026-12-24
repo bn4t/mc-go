@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
@@ -74,10 +75,25 @@ func TestMerchantOwnershipParity(t *testing.T) {
 			actors := []*entityReachProbe{a, b}
 			check := func(label, first, second string) {
 				t.Helper()
+				var sharedVoice []byte
 				for i, p := range actors {
 					var got []string
 					waitInventoryFrames(p, func(q conformance.Packet) {
 						switch q.ID {
+						case server.LatestVersion().IDs.PlaySound, server.LatestVersion().IDs.PlaySoundEntity:
+							z := int32(4)
+							if label == "trader payment" {
+								z = 12
+							}
+							if sound := tradeVoiceAt(t, q, false, z); sound != 0 {
+								if i == 0 {
+									sharedVoice = q.Data
+								} else if !bytes.Equal(q.Data, sharedVoice) {
+									t.Fatalf("%s voice changed across viewers %x vs %x", label, sharedVoice, q.Data)
+								}
+								got = append(got, fmt.Sprintf("voice%d", sound))
+							}
+							return
 						case server.IDPlayOpenScreen:
 							r := protocol.NewPacketReader(q.Data)
 							win, err := r.VarInt()
@@ -112,7 +128,7 @@ func TestMerchantOwnershipParity(t *testing.T) {
 			check("other buyer", "", "")
 			selectFirst(a)
 			const pay = "14.0102000020d4070000 14.01030002019f070000 14.0104000300"
-			check("first payment", pay, "")
+			check("first payment", "voice1701 "+pay, "voice1701")
 			sendTradeClick(a, 1, 4, 2, 0, 0)
 			check("first result", "14.010500001dd4070000 60.019f070000", "")
 
@@ -125,7 +141,7 @@ func TestMerchantOwnershipParity(t *testing.T) {
 			b1 := score("PaperBuy", 1)
 			check("second buyer", b1, b1+" "+opening(1, initial, once))
 			selectFirst(a)
-			check("trader payment", "14.020200001dd4070000 14.0203000201a2080000 14.0204001f00", "")
+			check("trader payment", "voice1734 14.020200001dd4070000 14.0203000201a2080000 14.0204001f00", "voice1734")
 			use(a, id)
 			check("first merchant occupied", "", "")
 			use(b, other)

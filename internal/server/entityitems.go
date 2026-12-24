@@ -703,6 +703,9 @@ func variantVoice(e *Entity, typ, key string) (int32, bool) {
 // variant's own ambient where the type has one, else the mobAmbient
 // table's adult/baby sound.
 func mobAmbientSoundID(e *Entity, typ string) int32 {
+	if e.trading != nil && (typ == "villager" || typ == "wandering_trader") {
+		return soundEventIDs["entity."+typ+".trade"]
+	}
 	if typ == "goat" && e.Goat.Screaming {
 		return 744 // entity.goat.screaming.ambient
 	}

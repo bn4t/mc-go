@@ -42,6 +42,10 @@ func (u *merchantMove) purchase(s *Server, e *Entity, button byte, mode int32) b
 	default:
 		return false
 	}
+	// Taking the result checks the still-valid payment before consuming it.
+	s.merchantFeedback(e)
+	name, _ := EntityTypeName(e.Type)
+	e.ambientSoundTime = -mobAmbient[name].interval
 	costs := [2]int32{o.firstPrice(), o.buyB.Count}
 	for i, n := range costs {
 		if n > 0 {
@@ -123,6 +127,7 @@ func (s *Server) handleMerchantClick(sess *Session, w *openWindow, slot int, but
 			}
 		}
 	default:
+		before := sess.menuStack(slot)
 		switch mode {
 		case 0:
 			if button <= 1 && s.pickupMenuSlot(sess, w, slot, button) {
@@ -146,6 +151,11 @@ func (s *Server) handleMerchantClick(sess *Session, w *openWindow, slot int, but
 			}
 		}
 		if slot < merchantResult {
+			// A normal pickup checks the slot even when both cursor and
+			// slot are empty. Other gestures need an actual input change.
+			if (mode == 0 && button <= 1) || before != sess.menuStack(slot) {
+				s.merchantFeedback(e)
+			}
 			u.preview(e)
 		}
 	}

@@ -129,7 +129,7 @@ func (u *merchantMove) transfer(it ItemStack, first, end int, backward bool) Ite
 	return it
 }
 
-func (u *merchantMove) fill(slot int, cost ItemStack) {
+func (u *merchantMove) fill(e *Entity, slot int, cost ItemStack) {
 	if cost.Empty() {
 		return
 	}
@@ -146,14 +146,17 @@ func (u *merchantMove) fill(slot int, cost ItemStack) {
 		}
 		paid = stack.withCount(paid.Count + n)
 		u.put(i, stack.withCount(stack.Count-n))
+		// Each contributing stack changes the payment independently. The
+		// first can be too small even when the final stack covers the cost.
+		u.put(slot, paid)
+		u.sess.server.merchantFeedback(e)
 		if paid.Count >= limit {
 			break
 		}
 	}
-	u.put(slot, paid)
 }
 
-func (u *merchantMove) selectOffer(o *merchantOffer) {
+func (u *merchantMove) selectOffer(e *Entity, o *merchantOffer) {
 	for i := merchantBuyA; i <= merchantBuyB; i++ {
 		paid := u.sess.menuStack(i)
 		if paid.Empty() {
@@ -165,8 +168,8 @@ func (u *merchantMove) selectOffer(o *merchantOffer) {
 			return
 		}
 	}
-	u.fill(merchantBuyA, o.buy)
-	u.fill(merchantBuyB, o.buyB)
+	u.fill(e, merchantBuyA, o.buy)
+	u.fill(e, merchantBuyB, o.buyB)
 }
 
 func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
@@ -186,9 +189,10 @@ func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
 		return
 	}
 	m.sel = sel
+	s.merchantFeedback(e)
 	u := merchantMove{sess: sess, w: w}
 	if sel >= 0 && int(sel) < len(e.Offers) {
-		u.selectOffer(&e.Offers[sel])
+		u.selectOffer(e, &e.Offers[sel])
 	}
 	u.preview(e)
 	s.sendContainerMenuSlots(sess, w, u.changed())

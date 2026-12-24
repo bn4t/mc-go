@@ -28,6 +28,10 @@ func askMerchant(p *entityReachProbe, id, hand int32) {
 // these holders, at the summoned merchant, enter the comparison.
 func tradeVoice(t *testing.T, pkt conformance.Packet, baby bool) int32 {
 	t.Helper()
+	return tradeVoiceAt(t, pkt, baby, 4)
+}
+func tradeVoiceAt(t *testing.T, pkt conformance.Packet, baby bool, wantZ int32) int32 {
+	t.Helper()
 	if pkt.ID != server.LatestVersion().IDs.PlaySound && pkt.ID != server.LatestVersion().IDs.PlaySoundEntity {
 		return 0
 	}
@@ -54,7 +58,7 @@ func tradeVoice(t *testing.T, pkt conformance.Packet, baby bool) int32 {
 	if baby {
 		center = 1.5
 	}
-	if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || g != nil || r.Remaining() != 0 || source != 6 || x != 84 || y != -480 || z != 4 || vol != 1 || !(math.Abs(float64(pitch)-center) <= .200001) {
+	if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || g != nil || r.Remaining() != 0 || source != 6 || x != 84 || y != -480 || z != wantZ || vol != 1 || !(math.Abs(float64(pitch)-center) <= .200001) {
 		t.Fatalf("invalid merchant voice %x", pkt.Data)
 	}
 	return sound

@@ -16,6 +16,28 @@ func (s *Server) refuseTrade(e *Entity) {
 	s.mobPositionedSound(e, soundEventIDs["entity.villager.no"], srcNeutral, 1, voicePitchE(e))
 }
 
+// Payment feedback is tied to the merchant's ambient voice clock. The
+// first twenty ticks after a voice or a purchase are quiet. A selection
+// can update the inputs one at a time, so the first nonempty payment
+// can be audible even if the finished pair will give another result.
+func (s *Server) merchantFeedback(e *Entity) {
+	m := e.trading
+	if m == nil || m.slots[merchantBuyA].Empty() && m.slots[merchantBuyB].Empty() {
+		return
+	}
+	kind, _ := EntityTypeName(e.Type)
+	interval := mobAmbient[kind].interval
+	if e.ambientSoundTime <= 20-interval {
+		return
+	}
+	e.ambientSoundTime = -interval
+	response := ".no"
+	if offer, _ := m.matchingOffer(e); offer != nil {
+		response = ".yes"
+	}
+	s.mobPositionedSound(e, soundEventIDs["entity."+kind+response], srcNeutral, 1, voicePitchE(e))
+}
+
 // The temporary discount uses the base price of the first ingredient.
 // Each offer gets at least one unit off before the final cost is clamped.
 // The discount stays in place if the effect expires during the trade.

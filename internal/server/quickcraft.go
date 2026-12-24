@@ -123,6 +123,11 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 			return
 		}
 		s.gestureSetSlot(sess, w, sl, it, &changes)
+		if merchant && sl < merchantResult {
+			if e, ok := s.entities.GetPtr(w.merchant.entID); ok && e.trading == w.merchant {
+				s.merchantFeedback(e)
+			}
+		}
 	}
 	accepts := func(sl int) bool {
 		return (!merchant || sl != merchantResult) && gestureSlotMayPlace(sess, w, sl, cur)

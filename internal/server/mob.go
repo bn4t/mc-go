@@ -5549,6 +5549,11 @@ func (s *Server) mobTickStep() {
 		if !e.NoAI && mobWaterSensitive[ambName] && s.mobInWaterOrRain(e) {
 			s.damageMob(e, 1, "drown", nil, &damageInfo{typeName: "drown"})
 		}
+		// WanderingTrader's despawn clock runs with the entity even under
+		// NoAI. Trading pauses it independently of movement and goal selection.
+		if ambName == "wandering_trader" && s.traderDespawn(e) {
+			continue
+		}
 		if !e.NoAI && e.Riding == 0 && !nonMobLiving[ambName] {
 			// Pufferfish.tick's inflate/deflate walk runs on the
 			// counters the puff goal set last tick (isEffectiveAi
@@ -5562,12 +5567,8 @@ func (s *Server) mobTickStep() {
 			if s.mobConvertTick(e, s.dims[e.Dim], ambName) {
 				continue
 			}
-			// TraderLlama/WanderingTrader.maybeDespawn (aiStep level) —
-			// the countdown discard; runs beside the goal chain.
-			if ambName == "trader_llama" || ambName == "wandering_trader" {
-				if s.traderDespawn(e) {
-					continue
-				}
+			if ambName == "trader_llama" && s.traderDespawn(e) {
+				continue
 			}
 			// LlamaFollowCaravanGoal (priority 2) — outranks even the
 			// family's PanicGoal(3).

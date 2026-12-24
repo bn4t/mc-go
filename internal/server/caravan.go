@@ -198,10 +198,8 @@ func (s *Server) traderDespawn(e *Entity) bool {
 	name, _ := EntityTypeName(e.Type)
 	switch name {
 	case "wandering_trader":
-		// isTrading — a trade session open on the trader — pauses
-		// the countdown; mc-go has no trade sessions yet, so the
-		// arm is unconditional past the delay sign.
-		if e.DespawnDelay > 0 {
+		// A current buyer pauses the timer without resetting it.
+		if e.DespawnDelay > 0 && e.trading == nil {
 			e.DespawnDelay--
 			if e.DespawnDelay == 0 {
 				s.mobRemovedPassengerCleanup(e)

@@ -7,6 +7,67 @@ import (
 	"mc-go/internal/world"
 )
 
+func TestMerchantFeedbackClock(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, tc := range []struct {
+		kind         string
+		idle, active int32
+	}{{"villager", 1695, 1700}, {"wandering_trader", 1725, 1733}} {
+		e := &Entity{Type: mustEntityType(tc.kind), Silent: true}
+		if got := mobAmbientSoundID(e, tc.kind); got != tc.idle {
+			t.Errorf("%s idle = %d", tc.kind, got)
+		}
+		m := &merchantState{sel: merchantOffNone}
+		e.trading = m
+		if got := mobAmbientSoundID(e, tc.kind); got != tc.active {
+			t.Errorf("%s trading = %d", tc.kind, got)
+		}
+		s.merchantFeedback(e)
+		if e.ambientSoundTime != 0 {
+			t.Fatal("empty inputs restarted voice timer")
+		}
+		m.slots[merchantBuyB] = ItemStack{ID: world.ItemIDs["wheat"], Count: 1}
+		for _, t0 := range []int32{-80, -61, -60, -59, 0} {
+			e.ambientSoundTime = t0
+			s.merchantFeedback(e)
+			want := t0
+			if t0 > -60 {
+				want = -80
+			}
+			if e.ambientSoundTime != want {
+				t.Errorf("%s timer after %d = %d, want %d", tc.kind, t0, e.ambientSoundTime, want)
+			}
+		}
+		e.trading = nil
+		e.ambientSoundTime = 0
+		s.merchantFeedback(e)
+		if e.ambientSoundTime != 0 || mobAmbientSoundID(e, tc.kind) != tc.idle {
+			t.Error("closed menu left active feedback")
+		}
+	}
+}
+
+func TestWanderingTraderDelay(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("wandering_trader"), Living: true, NoAI: true, Dim: dimOverworld})
+	for _, delay := range []int32{-1, 0, 1, 2} {
+		e.DespawnDelay = delay
+		e.trading = &merchantState{}
+		if s.traderDespawn(e) || e.DespawnDelay != delay {
+			t.Fatalf("active buyer changed delay %d", delay)
+		}
+	}
+	e.trading = nil
+	if s.traderDespawn(e) || e.DespawnDelay != 1 {
+		t.Fatal("countdown failed to resume")
+	}
+	if !s.traderDespawn(e) || e.DespawnDelay != 0 {
+		t.Fatal("trader stayed past deadline")
+	}
+}
+
 func TestMerchantHeroPrices(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
