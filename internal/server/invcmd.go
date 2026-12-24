@@ -246,48 +246,9 @@ func (s *Server) runClear(player string, args []string) reply {
 	if len(args) > 3 {
 		return errToken("command.unknown.argument", 4)
 	}
-	// Vanilla's clear walks the inventory container — the 36 main
-	// slots, armor, and offhand; the crafting grid is not part of it.
 	total := 0
 	for _, sess := range targets {
-		remaining := maxCount
-		for slot := int16(slotMainStart); slot < slotCount; slot++ {
-			it := sess.stackAt(slot)
-			if it.Empty() {
-				continue
-			}
-			nm, ok := itemNameOf(it.ID)
-			if !ok || (itemName != "" && nm != itemName) {
-				continue
-			}
-			matched := it.Count
-			if !testOnly && remaining >= 0 && matched > remaining {
-				matched = remaining
-			}
-			total += int(matched)
-			if testOnly {
-				continue
-			}
-			remove := it.Count
-			if remaining >= 0 && it.Count > remaining {
-				remove = remaining
-			}
-			if remove >= it.Count {
-				it = ItemStack{}
-			} else {
-				it.Count -= remove
-			}
-			if remaining >= 0 {
-				remaining -= remove
-			}
-			sess.invMu.Lock()
-			sess.inv[slot] = it
-			sess.invMu.Unlock()
-			_ = s.sendContainerSlot(sess, slot, it)
-			if remaining == 0 && maxCount >= 0 {
-				break
-			}
-		}
+		total += s.clearPlayerInventory(sess, itemName, maxCount)
 	}
 	result := func(r reply) reply { r.result, r.hasResult = total, true; return r }
 

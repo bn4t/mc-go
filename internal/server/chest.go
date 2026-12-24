@@ -125,6 +125,7 @@ type openWindow struct {
 	smithingError     int32
 	smithingErrorSent bool
 	commandUpdates    *menuCommandUpdates
+	hiddenInventory   map[int16]ItemStack
 	crafterPreview    *crafterMenuPreview
 	// ench is the enchantment menu's offer state for this open window,
 	// nil until the menu is an enchanting table.
@@ -1004,6 +1005,9 @@ func (s *Server) handleCloseContainer(sess *Session, p protocol.Packet) {
 // client close.
 func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 	s.emitContainerClose(sess, w)
+	if !dropped {
+		w.restoreCommandInventory(sess)
+	}
 	// AbstractContainerMenu.removed returns the cursor before subclasses
 	// return their transient inputs. This also fixes their insertion order.
 	if dropped {

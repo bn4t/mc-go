@@ -435,6 +435,11 @@ Axes, shovels, hoes and honeycomb support measured selected-hand transformations
 costs and effect recipients. Copper chest menus preserve named cargo and stay
 usable while another player waxes or scrapes the same live chest. Mixed copper
 double-chest variants, arbitrary item overrides and styled names remain partial.
+`/clear` takes items from the hotbar before main storage, then checks
+worn gear, the offhand, crafting inputs and the cursor. Even counting items
+or finding no match refreshes the crafting result. During a trade, commands
+update visible storage in the merchant window. Changes to hidden equipment
+appear when the window closes.
 Item commands retain the order of custom data, name, damage and repair cost
 on the wire. A chest uses the saved compound’s key order for the tested
 swords and named fish buckets. Reordering components leaves stack matching

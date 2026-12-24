@@ -762,6 +762,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   chest compound order on named buckets and swords, pick-block hotbar selection and
   creative insertion; 26.2 `/give` updates the active player or chest menu
   per stack and defers partial Survival inserts to the player pass;
+  `/clear` and `/item replace` track independent player and merchant
+  revisions, including hidden equipment, 2×2 preview and cursor updates.
   ground pickups update visible slots between animation and removal;
   player inventory close returns the cursor and 2×2 inputs, clears the
   preview, merges into the offhand and drops overflow;
@@ -35062,3 +35064,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemComponentOrderParity` and `TestItemNativeComponentOrderParity` compare every byte of 22 slot packets on both servers, including item IDs, revisions and payload boundaries. `TestItemPatchOrderRoundTrip` checks re-encoding, mutation and equality. The three named bucket tests also pin the native sequences independently of the ordinary and untrusted slot paths.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other item types, component combinations, removal ordering and same-bucket NBT key ties need separate evidence. The inventory matrix stays partial.
+
+## Slice — inventory command broadcasts and crafting results (2026-12-24)
+
+- **Measured** Official 26.2 wire traces covered 28 clears, 37 replacements and three merchant open/close pairs. Removal starts at hotbar zero, but the broadcast sends changed slots in menu order. Even a miss or count-only clear ends with a window-zero result. Full grid removals also sent intermediate previews. Direct grid writes sent two previews, including a repeated value. Cursor packets consumed no window revision.
+- **Implemented** Use one mapping for command reads, writes and removals. Count and remove across the inventory, equipment, crafting inputs and carried stack, omitting the derived result. Broadcast visible changes on the active menu, remember the original hidden equipment and grid values until close, and send the measured player previews separately.
+- **Pinned** `TestInventoryCommandUpdatesParity` compares the 98 slot updates, eight cursor packets, three opening snapshots and silent steps across all 71 actions against both servers. `TestClearInventoryPriorityAndRevision` checks count-only behavior, priority and 15-bit rollover. `TestInventoryCommandHiddenChanges` checks a canceled offhand edit and a surviving helmet edit. The implicit self test checks the executor receives the result on a miss.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Item predicates, command changes in other menu types, nested commands and unrelated cursor operations remain partial.

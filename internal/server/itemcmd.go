@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"mc-go/internal/nbt"
-	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -242,145 +241,71 @@ func entityMainSlot(id int32) int16 {
 	return int16(id)
 }
 
-// readEntitySlot reads one of a player's global slots.
+// commandSlotLocked maps a player's command index to storage and, if
+// visible there, the corresponding inventory menu slot. The caller holds
+// invMu for the lifetime of the returned pointer.
+func (sess *Session) commandSlotLocked(id int32) (*ItemStack, int16) {
+	var slot int16
+	switch {
+	case id >= 0 && id <= 35:
+		slot = entityMainSlot(id)
+	case id == itemSlotMainhand:
+		slot = invSlotForHotbar(sess.held.Load())
+	case id == itemSlotOffhand:
+		slot = slotOffhand
+	case id >= itemSlotFeet && id <= itemSlotHead:
+		slot = slotArmorStart + int16(itemSlotHead-id)
+	case id == itemSlotBody:
+		return &sess.bodyArmor, -1
+	case id >= 200 && id <= 226:
+		return &sess.ender[id-200], -1
+	case id == itemSlotCursor:
+		return &sess.carried, -1
+	case id >= 500 && id <= 503:
+		slot = slotCraftStart + int16(id-500)
+	default:
+		return nil, -1
+	}
+	return &sess.inv[slot], slot
+}
+
 func readEntitySlot(sess *Session, id int32) (ItemStack, bool) {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
-	switch {
-	case id >= 0 && id <= 35:
-		return sess.inv[entityMainSlot(id)], true
-	case id == itemSlotMainhand:
-		return sess.inv[invSlotForHotbar(sess.held.Load())], true
-	case id == itemSlotOffhand:
-		return sess.inv[slotOffhand], true
-	case id == itemSlotHead:
-		return sess.inv[slotArmorStart], true
-	case id == itemSlotChest:
-		return sess.inv[slotArmorStart+1], true
-	case id == itemSlotLegs:
-		return sess.inv[slotArmorStart+2], true
-	case id == itemSlotFeet:
-		return sess.inv[slotArmorStart+3], true
-	case id == itemSlotBody:
-		return sess.bodyArmor, true
-	case id >= 200 && id <= 226:
-		return sess.ender[id-200], true
-	case id == itemSlotCursor:
-		return sess.carried, true
-	case id >= 500 && id <= 503:
-		return sess.inv[slotCraftStart+(id-500)], true
+	if item, _ := sess.commandSlotLocked(id); item != nil {
+		return *item, true
 	}
 	return ItemStack{}, false
 }
 
-// writeEntitySlot writes one of a player's global slots; an
-// equipment-carrying slot emits through the tick-time
-// detectEquipmentUpdates like a menu click.
+// Report whether the write targeted the player's own inventory. Equipment
+// changes seen by other players still use the regular equipment broadcast.
 func (s *Server) writeEntitySlot(sess *Session, id int32, st ItemStack) bool {
-	inventory := false
+	var updates inventoryCommandUpdates
 	sess.invMu.Lock()
-	switch {
-	case id >= 0 && id <= 35:
-		sess.inv[entityMainSlot(id)] = st
-		inventory = true
-	case id == itemSlotMainhand:
-		sess.inv[invSlotForHotbar(sess.held.Load())] = st
-		inventory = true
-	case id == itemSlotOffhand:
-		sess.inv[slotOffhand] = st
-		inventory = true
-	case id == itemSlotHead:
-		sess.inv[slotArmorStart] = st
-		inventory = true
-	case id == itemSlotChest:
-		sess.inv[slotArmorStart+1] = st
-		inventory = true
-	case id == itemSlotLegs:
-		sess.inv[slotArmorStart+2] = st
-		inventory = true
-	case id == itemSlotFeet:
-		sess.inv[slotArmorStart+3] = st
-		inventory = true
-	case id == itemSlotBody:
-		sess.bodyArmor = st
-	case id >= 200 && id <= 226:
-		sess.ender[id-200] = st
-	case id == itemSlotCursor:
-		sess.carried = st
-	case id >= 500 && id <= 503:
-		sess.inv[slotCraftStart+(id-500)] = st
+	item, slot := sess.commandSlotLocked(id)
+	if item == nil {
+		sess.invMu.Unlock()
+		return false
+	}
+	old := *item
+	*item = st
+	if !menuRemoteStackEqual(old, st) {
+		updates.record(id, slot, old)
+	}
+	if slot >= slotCraftStart && slot < slotArmorStart {
+		// A direct grid assignment refreshes the result on both the
+		// grid write and its changed notification, even on a repeat.
+		result := sess.refreshPlayerCraftLocked()
+		updates.previews = []ItemStack{result, result}
 	}
 	sess.invMu.Unlock()
-	if id >= 500 && id <= 503 {
-		// The grid is the menu's grid, so its result follows the write.
-		s.refreshCraftResult(sess)
-	}
-	s.syncItemSlot(sess, id)
+	s.broadcastCommandInventory(sess, updates)
+	inventory := slot >= slotArmorStart
 	if inventory {
-		// Vanilla attaches the inventory_changed listener to the
-		// player inventory's changed callback, which /item replace
-		// also ticks; the ender chest, cursor, and craft grid are
-		// different containers and stay quiet.
 		s.fireInventoryChanged(sess)
 	}
 	return inventory
-}
-
-// syncItemSlot pushes an /item write on a player slot to that player's
-// client: a window-0 slot update, or a cursor update for the cursor.
-func (s *Server) syncItemSlot(sess *Session, id int32) {
-	state := sess.invState.Add(1)
-	switch {
-	case id == itemSlotCursor:
-		sess.invMu.RLock()
-		it := sess.carried
-		sess.invMu.RUnlock()
-		_ = s.sendCarriedItem(sess, it)
-		return
-	case id == itemSlotMainhand:
-		sess.invMu.RLock()
-		it := sess.inv[invSlotForHotbar(sess.held.Load())]
-		sess.invMu.RUnlock()
-		var b protocol.Buffer
-		b.VarInt(0)
-		b.VarInt(state)
-		b.Short(invSlotForHotbar(sess.held.Load()))
-		sess.writeSlot(&b, it)
-		_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
-		return
-	}
-	var slot int16 = -1
-	switch {
-	case id >= 0 && id <= 35:
-		slot = entityMainSlot(id)
-	case id == itemSlotOffhand:
-		slot = slotOffhand
-	case id == itemSlotHead:
-		slot = slotArmorStart
-	case id == itemSlotChest:
-		slot = slotArmorStart + 1
-	case id == itemSlotLegs:
-		slot = slotArmorStart + 2
-	case id == itemSlotFeet:
-		slot = slotArmorStart + 3
-	case id >= 200 && id <= 226:
-		// The ender chest has no open menu to sync to.
-		return
-	case id >= 500 && id <= 503:
-		slot = slotCraftStart + int16(id-500)
-	}
-	if slot < 0 {
-		return
-	}
-	sess.invMu.RLock()
-	it := sess.inv[slot]
-	sess.invMu.RUnlock()
-	var b protocol.Buffer
-	b.VarInt(0)
-	b.VarInt(state)
-	b.Short(slot)
-	sess.writeSlot(&b, it)
-	_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
 }
 
 // itemDisplayKey is the translation key an item's brackets name it by:
