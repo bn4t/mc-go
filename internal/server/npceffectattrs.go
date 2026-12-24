@@ -3,7 +3,7 @@ package server
 // npcMovementEffectTemplate restricts this lifecycle to measured movement effects.
 func npcMovementEffectTemplate(id int32) (playerEffectAttributeTemplate, bool) {
 	name, ok := MobEffectName(id)
-	if !ok || (name != "speed" && name != "slowness") {
+	if !ok || (name != "speed" && name != "slowness" && name != "jump_boost") {
 		return playerEffectAttributeTemplate{}, false
 	}
 	ts := playerEffectAttributeTemplates[name]

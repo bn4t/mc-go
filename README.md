@@ -435,6 +435,13 @@ the next tick. `NoGravity` preserves carried motion. A native world save
 keeps the remaining motion and distance fallen. A falling pig has resumed
 across vanilla, Go and vanilla again and landed on the expected tick.
 The checks cover stone, hay and honey with custom damage thresholds.
+Living mobs kick up block particles when a fall exceeds their safe distance
+by at least one whole block before the last downward move. A cushioned or
+immune landing can still produce particles. Bottom slabs stop a fall at
+half height. When a taller neighbor supports the mob, its surface supplies
+the impact block and the particle position follows that block’s edge.
+Jump Boost from `/effect give` raises the safe distance. Loading an effect
+record alone leaves the attribute unchanged.
 On grass, armor stands make landing sounds without losing health. Horses
 can make a landing sound on a short drop. Llamas have a separate six-block
 damage threshold. Silent mobs still report damage to nearby clients.

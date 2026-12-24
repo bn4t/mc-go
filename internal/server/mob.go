@@ -6959,8 +6959,14 @@ var mobFallDamageImmune = map[string]bool{
 // fall_damage_multiplier), plays the type's Fallsounds pair (damage
 // >4 picks big), then runs the normal hurt tail (damage_event, hurt
 // voice, death on a lethal landing).
-func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
+func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos, beforeDescent float64) {
 	name, _ := EntityTypeName(e.Type)
+	safe := sanitizeAttributeValue("safe_fall_distance", s.mobAttr(e, name, "safe_fall_distance", 3))
+	if count := mobLandingDustCount(beforeDescent, safe); count != 0 {
+		if state := dm.w.GetBlock(below); state != 0 {
+			s.sendFallParticles(dm, state, mobLandingDustPosition(e, below), 0, count)
+		}
+	}
 	landedName, _ := blockNameAt(dm, below)
 	// checkFallDamage dispatches state.fallOn BEFORE causeFallDamage —
 	// a fall-immune mob (iron golem, 5.29 volume) still runs
@@ -7021,24 +7027,7 @@ func (s *Server) mobFallDamage(e *Entity, dm *dimension, below world.Pos) {
 		}
 		return
 	}
-	base := 3.0
-	if value, ok := entityAttrBases[name]["safe_fall_distance"]; ok {
-		base = value
-	}
-	if value, ok := e.AttrBase["safe_fall_distance"]; ok {
-		base = value
-	}
-	mods := map[string]attrMod{}
-	for id, modifier := range e.AttrMods["safe_fall_distance"] {
-		mods[id] = modifier
-	}
-	if id, ok := MobEffectID("jump_boost"); ok {
-		if effect, active := e.Effects[id]; active {
-			mods["minecraft:effect.jump_boost"] = attrMod{value: float64(effect.amplifier + 1)}
-		}
-	}
-	safe := attrRange("safe_fall_distance", attrValue(base, mods))
-	mult := float64(float32(dmgMult)) * attrRange("fall_damage_multiplier", s.mobAttr(e, name, "fall_damage_multiplier", 1))
+	mult := float64(float32(dmgMult)) * sanitizeAttributeValue("fall_damage_multiplier", s.mobAttr(e, name, "fall_damage_multiplier", 1))
 	dmg := int(math.Floor((fallDist + 1e-6 - safe) * mult))
 	// Horses can make a landing sound on a harmless fall or a bounce.
 	// Llamas skip that cue. Equines play the surface sound after the

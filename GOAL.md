@@ -433,6 +433,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       metadata-flag controls.
       `TestMobFallAttributesParity` checks suspended zombies before release
       and their health after landing on stone, hay and honey.
+      `TestMobLandingParticlesParity` checks 45 bodies, including particles
+      before damage, floor edges, effect modifiers and immune landings.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
       `TestFrozenMountedAgeParity` tracks the full seat order through a
@@ -34568,3 +34570,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestUseCooldownComponentParity` verifies slot bytes, both hands, inventory snapshots, projectile spawns, acknowledgments and expiry against play time. `TestUseCooldownErrorParity` checks 14 error cases and an unchanged three-stone sentinel. `TestPlayerComponentPredictionWireParity` and `TestPlayerRemovedComponentWireParity` check added and removed hashes. The official checksum for 0.4 seconds and `suite:test` was 496422780.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measured primarily on projectiles under protocol 776. Completion of long uses, item-specific success branches, container contexts, other protocols and restart behavior need distinct coverage.
+
+## Slice — living landing particles and support at block edges (2026-12-24)
+
+- **Measured** Vanilla emitted no dust at distance 3.999998999 and 40 particles at 3.999999. Both landings cost the pig one health point after the last eighth of a block. Counts reached 370 at 37 blocks and 375 at 38. Above honey with grass under the edge of the feet, damage and dust used grass. A centered bottom slab stopped the pig at −60.5. Go initially emitted those particles at −60. Jump Boost II applied by command set safe distance to five. A raw effect, a data merge or explicit removal of the command modifier left it at three.
+- **Implemented** Keep the distance entering the final downward step. Resolve the nearest supporting collision surface under the foot box and project dust to its edge when necessary. Share the block particle encoder with extra player effects, preserving each spread and count. Use the actual safe-distance attribute for both dust and damage and the existing modifier lifecycle for Jump Boost. Resolve the half-height top of bottom slabs.
+- **Pinned** `TestMobLandingParticlesParity` passed 45 cases with 39 distinct particle bodies on both servers. It checks exact positions, block states, count, speed and spread, rejects duplicates and late dust, and reads each body’s health. `TestMobLandingFrameParity` and `TestMobFallAttributesParity` passed. Local tests include three slab materials in all three states and Jump Boost replacement, removal and expiry.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Dry contact only. The movement sweep still approximates some multi-part blocks. Complex swept contacts, player fall visuals and all fluid transitions remain partial.

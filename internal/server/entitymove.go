@@ -205,7 +205,12 @@ func collisionTopOf(blk world.Block) float64 {
 		}
 		return 0.4375
 	}
-	if strings.HasSuffix(strings.TrimPrefix(name, "minecraft:"), "_bed") {
+	if strings.HasSuffix(name, "_slab") {
+		if kind, _ := world.StateProperty(blk, "type"); kind == "bottom" {
+			return .5
+		}
+	}
+	if strings.HasSuffix(name, "_bed") {
 		return 0.5625
 	}
 	return 1.0

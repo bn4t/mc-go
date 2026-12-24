@@ -59,12 +59,16 @@ func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
 }
 
 func (s *Server) findPlayerFootSupportAt(sess *Session, x, y, z float64, nearest bool) (world.Pos, bool) {
-	const epsilon = float64(float32(1e-5))
 	half, _ := s.playerCollisionDims(&sess.playerRecord)
+	return s.findFootSupportAt(sess.dimension(), x, y, z, half, playerPoseContext(sess), nearest)
+}
+
+// Choose among the collision surfaces under the foot box. The block at
+// its center can be lower than a neighboring surface that stopped the fall.
+func (s *Server) findFootSupportAt(d *dimension, x, y, z, half float64, context playerShapeContext, nearest bool) (world.Pos, bool) {
+	const epsilon = float64(float32(1e-5))
 	feet := aabb{x - half + epsilon, y - epsilon, z - half + epsilon, x + half - epsilon, y + epsilon, z + half - epsilon}
-	context := playerPoseContext(sess)
 	context.feet = y
-	d := sess.dimension()
 	floor := int(math.Floor(feet[1]))
 	var support world.Pos
 	bestDistance := math.Inf(1)

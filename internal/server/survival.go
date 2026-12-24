@@ -1533,6 +1533,10 @@ func (s *Server) emitExtraFallParticles(sess *Session, x, y, z float64) {
 	support := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y - 0.2)), Z: int(math.Floor(z))}
 	dim := sess.dimension()
 	pos := [3]float64{float64(support.X) + 0.5, float64(support.Y) + 1, float64(support.Z) + 0.5}
+	s.sendFallParticles(dim, dim.w.GetBlock(support), pos, .3, int32(min(sess.fallDistance*50, 200)))
+}
+
+func (s *Server) sendFallParticles(dim *dimension, state world.Block, pos [3]float64, spread float32, count int32) {
 	particle, _ := ParticleTypeID("block")
 	var b protocol.Buffer
 	b.Byte(0)
@@ -1541,12 +1545,12 @@ func (s *Server) emitExtraFallParticles(sess *Session, x, y, z float64) {
 		b.Double(coordinate)
 	}
 	for range 3 {
-		b.Float(0.3)
+		b.Float(spread)
 	}
 	b.Float(0.15)
-	b.Int(int32(min(sess.fallDistance*50, 200)))
+	b.Int(count)
 	b.VarInt(particle)
-	b.VarInt(int32(dim.w.GetBlock(support)))
+	b.VarInt(int32(state))
 	body := b.Bytes()
 	s.sessions.Range(func(_, v any) bool {
 		viewer := v.(*Session)

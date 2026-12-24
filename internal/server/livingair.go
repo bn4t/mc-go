@@ -78,7 +78,7 @@ func (s *Server) mobAirTravel(e *Entity, w *world.World, name string, bounds [2]
 	if forces.slowFalling || forces.levitationTarget > 0 {
 		e.FallDist = 0
 	}
-	previousY := e.Y
+	previousY, beforeDescent := e.Y, e.FallDist
 	dy := e.MotionY
 	half, height := float64(float32(bounds[0]))/2, float64(float32(bounds[1]))
 	e.Grounded = s.entityMove(e, w, half, height, e.MotionX, dy, e.MotionZ, forces.effectiveGravity(dy), livingVerticalDrag, true)
@@ -91,7 +91,7 @@ func (s *Server) mobAirTravel(e *Entity, w *world.World, name string, bounds [2]
 		e.FallDist += float64(float32(-dy))
 	}
 	if e.Grounded {
-		s.mobGroundContact(e)
+		s.mobGroundContact(e, half, beforeDescent)
 	}
 	e.MotionY = forces.airMotion(e.MotionY)
 	if !e.Grounded && e.MotionY < 0 && name == "chicken" {
@@ -101,11 +101,37 @@ func (s *Server) mobAirTravel(e *Entity, w *world.World, name string, bounds [2]
 	e.MotionZ *= float64(horizontal)
 }
 
-func (s *Server) mobGroundContact(e *Entity) {
+// Dust uses the pre-impact distance, including the safe-distance modifier
+// but independent of damage immunity, block cushioning and damage scaling.
+func mobLandingDustCount(distance, safe float64) int32 {
+	power := math.Floor(distance + 1e-6 - safe)
+	if !(power > 0) {
+		return 0
+	}
+	return int32(min(375, 30+10*power))
+}
+
+// On a neighboring support, project the body's center onto that block's
+// edge. The vertical coordinate remains the actual landing height.
+func mobLandingDustPosition(e *Entity, support world.Pos) [3]float64 {
+	if int(math.Floor(e.X)) == support.X && int(math.Floor(e.Z)) == support.Z {
+		return [3]float64{e.X, e.Y, e.Z}
+	}
+	x, z := float64(support.X)+.5, float64(support.Z)+.5
+	dx, dz := e.X-x, e.Z-z
+	size := max(math.Abs(dx), math.Abs(dz))
+	return [3]float64{x + .5*dx/size, e.Y, z + .5*dz/size}
+}
+
+func (s *Server) mobGroundContact(e *Entity, half, beforeDescent float64) {
 	d := s.dims[e.Dim]
 	foot := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y - float64(float32(.2)))), Z: int(math.Floor(e.Z))}
 	if e.FallDist > 0 {
-		s.mobFallDamage(e, d, foot)
+		context := playerShapeContext{fallDistance: e.FallDist}
+		if support, ok := s.findFootSupportAt(d, e.X, e.Y, e.Z, half, context, true); ok {
+			foot = support
+		}
+		s.mobFallDamage(e, d, foot, beforeDescent)
 	}
 	e.FallDist = 0
 	if name, _ := blockNameAt(d, foot); name == "turtle_egg" {
