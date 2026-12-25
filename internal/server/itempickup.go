@@ -1,6 +1,8 @@
 package server
 
 import (
+	"math/rand"
+
 	"mc-go/internal/data"
 	"mc-go/internal/world"
 )
@@ -49,8 +51,8 @@ func (s *Server) mobCanPickUpLoot(e *Entity) bool {
 	return e.CanPickUpLoot
 }
 
-// Piglins admire loved items one at a time. Sulfur cubes can
-// swallow a tagged block once the growth and pickup timers allow it.
+// Piglins collect nuggets in bulk and admire loved items one at a time.
+// Sulfur cubes can swallow a tagged block once their timers allow it.
 func (s *Server) mobWantsItem(m *Entity, it ItemStack) bool {
 	name, ok := EntityTypeName(m.Type)
 	if !ok {
@@ -62,6 +64,9 @@ func (s *Server) mobWantsItem(m *Entity, it ItemStack) bool {
 	}
 	switch name {
 	case "piglin":
+		if iname == "gold_nugget" {
+			return m.canStorePiglinStack(it)
+		}
 		held := m.Equips[equipOffHand]
 		previous, _ := world.ItemName(held.ID)
 		return itemTagHas("piglin_loved", iname) && (held.Empty() || !itemTagHas("piglin_loved", previous))
@@ -88,6 +93,10 @@ func (s *Server) mobPickUpItem(m, it *Entity) {
 	if sess := s.sessionByEntityID(s.itemThrowerID(it)); sess != nil {
 		s.fireThrownItemPickedUp(sess, it.Item, name)
 	}
+	if name == "piglin" && mustItemName(it.Item.ID) == "gold_nugget" {
+		s.pickUpPiglinNuggets(m, it)
+		return
+	}
 	taken := it.Item.withCount(1)
 	s.broadcastTakeItem(m.Dim, it.ID, m.ID, taken.Count)
 	switch name {
@@ -102,12 +111,8 @@ func (s *Server) mobPickUpItem(m, it *Entity) {
 				d.PickupDelay = 10
 			}
 		}
-		if m.Equips == nil {
-			m.Equips = map[int32]ItemStack{}
-		}
-		m.Equips[equipOffHand] = taken
+		m.setMobEquipment(equipOffHand, taken)
 		m.setGuaranteedDrop("offhand")
-		m.markEquipDelta(equipOffHand)
 	}
 	it.Item.Count -= taken.Count
 	if it.Item.Count == 0 {
@@ -121,5 +126,47 @@ func (s *Server) mobPickUpItem(m, it *Entity) {
 		s.broadcastEntityRemoveIn(it.Dim, nil, []int32{it.ID})
 		return
 	}
-	s.broadcastEntityMetadata(it.ID, encodeItemMetadata(it.Item))
+	// Taking one admired item shrinks the original stack in place.
+	// The take packet already accounts for it on the client.
+	if name != "piglin" {
+		s.broadcastEntityMetadata(it.ID, encodeItemMetadata(it.Item))
+	}
+}
+
+// The pickup covers the entire original drop, even when just one
+// nugget fits. The client sees that entity leave before any remainder.
+func (s *Server) pickUpPiglinNuggets(m, it *Entity) {
+	taken := it.Item
+	s.broadcastTakeItem(m.Dim, it.ID, m.ID, taken.Count)
+	it.Item = ItemStack{}
+	s.entities.Remove(it.ID)
+	s.broadcastEntityRemoveIn(it.Dim, nil, []int32{it.ID})
+	if m.Equips[equipMainHand].Empty() {
+		m.setMobEquipment(equipMainHand, taken)
+		m.setGuaranteedDrop("mainhand")
+		m.PersistenceRequired = true
+		return
+	}
+	s.throwPiglinRemainder(m, m.storePiglinStack(taken))
+}
+
+// Successful storage still creates a short-lived drop. An empty
+// remainder pairs without a slot and disappears on its first tick.
+func (s *Server) throwPiglinRemainder(m *Entity, stack ItemStack) {
+	eye := commandTypeEyes["piglin"]
+	if m.Baby {
+		eye = commandBabyEyes["piglin"]
+	}
+	const lift = float64(float32(.3))
+	y := m.Y + float64(eye*float32(entityAttachmentScale(m))) - lift
+	e := s.entities.Spawn(&Entity{
+		Type: mustEntityType("item"), Dim: m.Dim, X: m.X, Y: y, Z: m.Z,
+		MotionY: lift, Yaw: rand.Float32() * 360, Item: stack, PickupDelay: 10,
+		Thrower: m.ID, ThrowerUUID: m.UUID, HasThrowerUUID: true,
+	})
+	s.broadcastEntitySpawn(nil, *e)
+	if !stack.Empty() {
+		e.dataSync = encodeItemMetadata(stack)
+		e.dataSyncTick = s.gameTime()
+	}
 }

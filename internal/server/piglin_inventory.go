@@ -22,6 +22,21 @@ func (e *Entity) loadPiglinInventory(cannotHunt, inventory any) {
 	}
 }
 
+// Even a piglin with a free main hand needs room for at least one
+// matching nugget before it can pick up the stack.
+func (e *Entity) canStorePiglinStack(in ItemStack) bool {
+	if len(e.PiglinInventory) < piglinInventorySize {
+		return true
+	}
+	limit := maxStackOfID(in.ID)
+	for _, cur := range e.PiglinInventory {
+		if cur.Count < limit && cur.Stackable(in) {
+			return true
+		}
+	}
+	return false
+}
+
 // Piglin uses SimpleContainer insertion order. Fill matching stacks
 // before allocating a new slot. A single oversized entry occupies one
 // vacant slot and is clamped to its item limit.

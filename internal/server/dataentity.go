@@ -1078,12 +1078,14 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["drop_chances"] = chances
 		}
 	}
-	if typeName == "item" && !e.Item.Empty() {
+	if typeName == "item" {
 		// ItemEntity.addAdditionalSaveData: the carried stack and the
 		// pickup-delay countdown; Owner/Thrower only serialize when set.
 		m["Health"] = int16(e.ItemHP)
 		m["Age"] = int16(e.ItemAge)
-		m["Item"] = itemNBT(e.Item)
+		if !e.Item.Empty() {
+			m["Item"] = itemNBT(e.Item)
+		}
 		m["PickupDelay"] = int16(e.PickupDelay)
 		if e.HasOwner {
 			m["Owner"] = uuidInts(e.Owner)

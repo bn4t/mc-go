@@ -128,7 +128,10 @@ clock follows your player ticks. If it converts, you move to the new
 mount and see its remaining effects and 200 ticks of nausea. Dismounting
 leaves the effects paused until the next world step.
 
-Piglins that can pick up loot take one loved item into the offhand. A
+Piglins that can pick up loot take one loved item into the offhand.
+Gold nuggets follow a separate rule. A piglin needs storage space for
+at least one nugget, then takes the whole stack. It equips the stack
+in an empty main hand or stores it and tosses back any excess. A
 nearby piglin or sulfur cube checks a moving drop at its own point in the
 tick. A mob that existed before the player dropped an item sees the last
 tick of pickup delay before the item clears it. The next tick can award

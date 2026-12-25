@@ -633,6 +633,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMobPickupOrderParity` follows moving and delayed drops in both
       spawn orders. `TestThrownItemPickupParity` traces both player drops
       through tick 41 and compares the resulting advancement flushes.
+      `TestPiglinNuggetPickupParity` checks 16 piglins and their drops
+      across the first eligible step and the next equipment update.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
@@ -35717,3 +35719,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDroppedStackVelocityParity` binds 44 spawns to exact positions, checks all velocity bytes, rotation fields and data, and reads back each saved vector. Every replacement edit starts from an observed nonzero baseline. `TestItemMotionInputs` and `TestItemMotionPairing` guard typed input, large values and the short-vector cutoff.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the initial pairing of stationary summons and their saved motion after edits. Other entity classes and late tracking of moving items remain partial.
+
+## Slice — Piglin gold nugget pickup and storage overflow (2026-12-25)
+
+- **Measured** A full inventory prevented a piglin with a free main hand from taking four nuggets. With room for one it picked up all four. Equipping set persistence and a guaranteed drop. Storage left persistence unchanged and spawned a new item with a 10-tick delay and the piglin as thrower. Even an empty remainder appeared for one tick. A partly consumed ingot stack sent no extra slot update.
+- **Implemented** Check available slots and matching stack components before taking nuggets. Retire the original drop before creating the remainder. Use the scaled eye height and an upward velocity of 0.3. Keep the item fields on empty transient drops and omit the stack. Leave ingot collection at one item.
+- **Pinned** `TestPiglinNuggetPickupParity` checks 16 adult and baby scenarios through a mob-griefing change, including both hand policies, the eight slots, delayed equipment, signed thrower UUIDs and exact events for an empty or three-nugget return. `TestPiglinNuggetStorageGate` and `TestPiglinNuggetDrops` check component admission and overflow.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire probe uses stationary piglins with AI disabled. Pursuit, admiration memories, bartering and other equipment choices remain partial.
