@@ -1000,7 +1000,7 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 	// return their transient inputs. This also fixes their insertion order.
 	if dropped {
 		s.dropCarried(sess)
-	} else if w.merchant != nil || w.kind == menuBeacon {
+	} else if w.merchant != nil || w.kind == menuBeacon || (sess.ver.Protocol == ProtocolVersion && isWorkstationMenu(w.kind)) {
 		if carried := sess.carriedBuffer(); !carried.Empty() {
 			sess.carriedMuSet(ItemStack{})
 			sess.pendingInventoryChanges.Or(s.placeBackInInventory(sess, carried))
@@ -1031,6 +1031,15 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 		s.transientMenuReturn(sess, w, w.container, []int{cartographyMap, cartographyAdditional}, dropped)
 	} else if w.container != nil && w.container.spec.menu == menuEnchantment {
 		s.transientMenuReturn(sess, w, w.container, []int{enchantItem, enchantLapis}, dropped)
+	}
+}
+
+// Placement supplies the immediate Set Player Inventory packet. The
+// owning inventory menu also reports changed slots on the player tick.
+func (s *Server) returnWorkstationInput(sess *Session, stack ItemStack) {
+	changed := s.placeBackInInventory(sess, stack)
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.pendingInventoryChanges.Or(changed)
 	}
 }
 

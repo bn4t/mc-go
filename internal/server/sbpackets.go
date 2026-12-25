@@ -619,6 +619,9 @@ func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 	if w == nil || w.container == nil || w.id != win {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && !blockMenuStillValid(sess, w) {
+		return
+	}
 	if w.container.spec.menu == menuEnchantment {
 		s.enchantButton(sess, w, button)
 		return
@@ -915,13 +918,17 @@ func (s *Server) handleRenameItem(sess *Session, p protocol.Packet) {
 	}
 	sess.windowMu.Lock()
 	w := sess.window
-	if openWindowKindAnvil(w) {
-		w.pendingName = name
-	}
 	sess.windowMu.Unlock()
-	if !openWindowKindAnvil(w) {
+	if !openWindowKindAnvil(w) || sess.ver.Protocol == ProtocolVersion && !blockMenuStillValid(sess, w) {
 		return
 	}
+	sess.windowMu.Lock()
+	if sess.window != w {
+		sess.windowMu.Unlock()
+		return
+	}
+	w.pendingName = name
+	sess.windowMu.Unlock()
 	s.anvilSyncResult(sess, w, w.container)
 }
 

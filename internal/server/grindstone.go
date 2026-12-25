@@ -233,7 +233,7 @@ func (s *Server) transientMenuReturn(sess *Session, w *openWindow, c *containerD
 		if dropped {
 			s.dropMenuItem(sess, st)
 		} else {
-			s.placeBackInInventory(sess, st)
+			s.returnWorkstationInput(sess, st)
 		}
 	}
 	w.dim.containers.mu.Lock()

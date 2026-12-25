@@ -201,19 +201,42 @@ func (s *Server) validateBlockMenu(sess *Session) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w == nil {
-		return
+	if w != nil && !blockMenuStillValid(sess, w) {
+		s.retireMenu(sess, w)
 	}
+}
+
+// The packet handlers can run between a block change and the next player
+// tick. Reject late input immediately and leave cleanup to the tick.
+func blockMenuStillValid(sess *Session, w *openWindow) bool {
 	switch {
 	case w.chest != nil:
-		if !chestMenuStillValid(sess, w) {
-			s.retireMenu(sess, w)
-		}
+		return chestMenuStillValid(sess, w)
 	case w.kind == menuBeacon:
-		if !beaconMenuStillValid(sess, w) {
-			s.retireMenu(sess, w)
+		return beaconMenuStillValid(sess, w)
+	case sess.ver.Protocol == ProtocolVersion && isWorkstationMenu(w.kind):
+		if w.dim != sess.dimension() || !withinPlayerBlockInteractionRange(sess, w.pos, 4) {
+			return false
+		}
+		blk := w.dim.w.GetBlock(w.pos)
+		switch w.kind {
+		case menuCrafting:
+			return isCraftingTableBlock(blk)
+		case menuAnvil:
+			return blockTagHas("anvil", blockName(blk))
+		default:
+			return w.container != nil && isBlockNamed(blk, w.container.block)
 		}
 	}
+	return true
+}
+
+func isWorkstationMenu(kind int32) bool {
+	switch kind {
+	case menuCrafting, menuAnvil, menuSmithing, menuGrindstone, menuStonecutter, menuCartographyTable, menuLoom, menuEnchantment:
+		return true
+	}
+	return false
 }
 
 // Compatible copper tool states retain the same live chest entity. Ordinary

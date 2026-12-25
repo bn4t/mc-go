@@ -34,7 +34,7 @@ func (s *Server) openCraftingTable(sess *Session, pos world.Pos) {
 	id := sess.beginContainer(false)
 	table := &craftTable{}
 	sess.windowMu.Lock()
-	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, craft: table, kind: menuCrafting}, 0)
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: sess.dimension(), craft: table, kind: menuCrafting}, 0)
 	sess.windowMu.Unlock()
 
 	var b protocol.Buffer
@@ -104,7 +104,7 @@ func (s *Server) closeCraftTable(sess *Session, table *craftTable, dropped bool)
 		if dropped {
 			s.dropMenuItem(sess, st)
 		} else {
-			s.placeBackInInventory(sess, st)
+			s.returnWorkstationInput(sess, st)
 		}
 	}
 	table.slots[craftTableResult] = ItemStack{}
@@ -448,17 +448,28 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	if _, ok := sess.readChangedSlots(r); !ok {
-		return
-	}
-	prediction, ok := sess.readHashedSlot(r)
-	if !ok || r.Remaining() != 0 {
+	prediction, ok := sess.readClickPrediction(r, reconcilePickup && mode == 0)
+	if !ok {
 		return
 	}
 	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
 		return
 	}
-	if s.handleOutsidePickup(sess, slot, button, mode, &prediction) {
+	if s.handleOutsidePickup(sess, slot, button, mode, &prediction.cursor) {
+		return
+	}
+	if reconcilePickup && mode == 0 && slot > craftTableResult && int(slot) < craftTableSlots {
+		var touched []int
+		if s.pickupCraftTableSlot(sess, w.craft, int(slot), button) {
+			if slot < craftTableGridOff+craftTableGrid {
+				// The table publishes its result as the grid changes,
+				// before reconciling the client's slot predictions.
+				s.refreshTableResult(sess, w.craft)
+				s.sendContainerMenuSlots(sess, w, []int{craftTableResult})
+			}
+			touched = []int{int(slot)}
+		}
+		s.reconcileContainerClick(sess, w, touched, &prediction)
 		return
 	}
 	s.handleCraftTableClick(sess, w, w.craft, slot, button, mode)

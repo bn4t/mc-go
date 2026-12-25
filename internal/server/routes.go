@@ -326,6 +326,9 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 		}
 		return
 	}
+	if sameWindow && window != nil && !blockMenuStillValid(sess, window) {
+		return
+	}
 	if !sameWindow || clientState == current {
 		s.handleClickContainer(sess, p)
 		return

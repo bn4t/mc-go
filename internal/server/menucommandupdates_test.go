@@ -93,10 +93,20 @@ func TestSharedBundleSameTickClick(t *testing.T) {
 	// first viewer its own key after the second has taken that slot.
 	a.id = 1
 	s.track(a)
-	chest := &chestData{}
+	pos := world.Pos{X: 3, Y: 70, Z: 3}
+	block, ok := world.BlockState("chest")
+	if !ok {
+		t.Fatal("missing chest state")
+	}
+	d := a.dimension()
+	d.w.SetBlock(pos, block)
+	d.w.SetBlock(world.Pos{X: 3, Y: 71, Z: 3}, world.Air)
+	chest := s.chestAt(d, pos)
 	for _, sess := range []*Session{a, b} {
-		sess.window = &openWindow{id: 1, kind: menuGeneric9x3, dim: s.dims[dimOverworld], pos: world.Pos{X: 3, Y: 70, Z: 3}, chest: chest}
-		sess.windowState = 1
+		s.openChest(sess, pos)
+		if sess.window == nil || sess.window.chest != chest || sess.window.id != 1 || sess.windowState != 1 || !blockMenuStillValid(sess, sess.window) {
+			t.Fatal("expected a live shared chest")
+		}
 		for len(sess.sendCh) > 0 {
 			materializeOutboundPacket(t, sess, <-sess.sendCh)
 		}

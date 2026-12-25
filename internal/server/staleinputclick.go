@@ -8,24 +8,17 @@ func (s *Server) handleStaleInputPickup(sess *Session, w *openWindow, revision i
 	if mode != 0 || button != 0 || revision < 0 || revision > 32767 {
 		return false
 	}
-	block := "crafting_table"
 	if w.craft != nil {
 		if slot < craftTableGridOff || slot >= craftTableGridOff+craftTableGrid {
 			return false
 		}
-	} else if w.kind == menuCartographyTable && w.container != nil && slot == cartographyAdditional {
-		block = "cartography_table"
-	} else {
+	} else if w.kind != menuCartographyTable || w.container == nil || slot != cartographyAdditional {
 		return false
 	}
 	sess.windowMu.Lock()
 	stale := sess.window == w && sess.windowState != revision
 	sess.windowMu.Unlock()
-	if !stale || sess.dead || sess.mode() == GameModeSpectator || !containerStillValid(sess, w.pos) {
-		return false
-	}
-	dim := sess.dimension()
-	if (w.dim != nil && w.dim != dim) || !isBlockNamed(dim.w.GetBlock(w.pos), block) {
+	if !stale || sess.dead || sess.mode() == GameModeSpectator || !blockMenuStillValid(sess, w) {
 		return false
 	}
 

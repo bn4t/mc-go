@@ -300,6 +300,14 @@ cursor after reopening a chest or returning to the player inventory. The scripte
 client keeps its remote chest column loaded throughout. In the menu
 removal comparison, the observer waits for its destination chunk and
 reports its position before checking the other player's spawn.
+
+Crafting tables, anvils, smithing tables, stonecutters, grindstones,
+looms, cartography tables and enchanting tables keep each player's inputs
+and previews private. Walking out of range or replacing the work block
+closes the screen, even with the world clock frozen. The owner gets the
+original inputs back. A second player opening and closing the same
+station cannot collect them. Anvils remain usable as they wear down.
+
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.

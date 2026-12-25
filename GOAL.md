@@ -952,6 +952,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
   grid-return, survival click restrictions, /gamemode command parity;
+  TestWorkstationValidityParity covers range and replacement at ten
+  blocks including all three anvil conditions. TestWorkstationOwnershipParity
+  checks private inputs, previews and returns for two players at eight
+  workstation types, including crafting result and grid revision order.
   recipe book ghost previews have table and 2×2 storage controls;
   anvil parity: menu 8 + title + cost property, combine arithmetic,
   material/unit repair (generated materials table), rename incl.
@@ -35949,3 +35953,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestMenuRemovalLifecycleParity follows four cases across eight observer arrivals. TestInventoryCommandResultsParity compares 20 scores, including empty results and repeat recipe changes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The station fixture verifies menu removal in a loaded column. Initial delivery of arbitrary remote columns during a freeze remains a separate tracking question.
+
+## Slice — Workstation ownership, reach and replacement (2026-12-25)
+
+- **Measured** On the official server ten workstation blocks stayed open at X 17.975 and closed at 17.99 with a creative player and a block at X 8. Replacement also closed each screen while frozen. With two players, each visitor saw empty inputs. In the original Go run seven visitors saw and received the first player's input, including the original pickaxe behind an anvil rename preview.
+- **Implemented** Give each viewer private inputs and previews. Use the eye-to-block reach and live block for menu validity, preserving anvils across damage states. Check for invalid input before the next player tick, then close and report returned items to the owner. Reconcile cursor predictions and publish the crafting result before the grid update using separate revisions.
+- **Pinned** TestWorkstationValidityParity checks 20 openings, acknowledgments and closures. TestWorkstationOwnershipParity follows eight two-player exchanges through the final inventories. TestWorkstationLateInput and TestPrivateWorkstationStorage cover late clicks and renames, anvil wear and one return. TestCraftingStationValidity and TestCraftingStationPickupRevisions cover mode, dimension and revision wrap. TestSharedBundleSameTickClick opens a live chest for both viewers and requires the same selection, extraction, revision and packet counts after input validation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ownership runs exercise pickup and placement with one item per workstation. Wider recipe, gesture and shared storage coverage is tracked separately.

@@ -592,9 +592,9 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	if c.lootTable != "" && s.denySpectatorLoot(sess) {
 		return
 	}
-	if c.spec.menu == menuBeacon {
-		// Only levels and selected powers belong to the block. The
-		// payment is held by the particular viewer until commit or close.
+	if c.spec.menu == menuBeacon || (sess.ver.Protocol == ProtocolVersion && isWorkstationMenu(c.spec.menu)) {
+		// Inputs and previews are private to this window. A second player
+		// opening the same block must start with an empty set of slots.
 		c = &containerData{spec: c.spec, block: c.block, item: c.item, slots: make([]ItemStack, c.spec.slots)}
 	} else {
 		// An armed loot table fills the container as its menu opens.
@@ -748,7 +748,7 @@ type containerClickPrediction struct {
 const menuOutsideSlot = -999
 
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
-	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil || w.merchant != nil || w.kind == menuBeacon))
+	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil || w.merchant != nil || w.kind == menuBeacon || isWorkstationMenu(w.kind)))
 }
 
 func (sess *Session) readClickPrediction(r *protocol.PacketReader, trackSlots bool) (containerClickPrediction, bool) {
@@ -848,7 +848,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			break
 		}
 		changed := s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
-		if changed || prediction == nil || w.crafterPreview == nil && w.kind != menuBeacon {
+		if changed || prediction == nil || w.crafterPreview == nil && w.kind != menuBeacon && !isWorkstationMenu(w.kind) {
 			touched = append(touched, int(slot))
 		}
 	case 1:
@@ -1433,7 +1433,7 @@ func (s *Server) sendContainerMenuSlots(sess *Session, w *openWindow, touched []
 		b.VarInt(w.id)
 		b.VarInt(state)
 		b.Short(int16(slot))
-		sess.writeSlot(&b, sess.menuStack(slot))
+		sess.writeSlot(&b, gestureSlotStack(sess, w, slot))
 		_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
 	}
 }
@@ -1611,18 +1611,6 @@ func brewable(c *containerData, ingredient ItemStack) bool {
 		}
 	}
 	return false
-}
-
-// containerStillValid mirrors AbstractContainerMenu.stillValid: the
-// menu's packets are honored only while the player stays within 8
-// blocks of the block the menu opened on (measured from the player's
-// feet, not eye height).
-func containerStillValid(sess *Session, pos world.Pos) bool {
-	x, y, z, _, _, _ := sess.Pos()
-	dx := x - (float64(pos.X) + 0.5)
-	dy := y - (float64(pos.Y) + 0.5)
-	dz := z - (float64(pos.Z) + 0.5)
-	return dx*dx+dy*dy+dz*dz <= 64
 }
 
 // containerTickStep advances every brewing stand one tick, in every

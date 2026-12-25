@@ -30,7 +30,7 @@ func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, make
 	sess.windowMu.Unlock()
 	side := 2
 	if w != nil {
-		if w.id != windowID || w.craft == nil {
+		if w.id != windowID || w.craft == nil || sess.ver.Protocol == ProtocolVersion && !blockMenuStillValid(sess, w) {
 			return
 		}
 		side = 3
