@@ -1222,14 +1222,6 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	sess.addCustomStat("deaths", 1)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_death"]), 0)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
-	// Equipped and stored stacks drop at death. Cursor and menu inputs
-	// stay attached to the body until removal, even with keep_inventory.
-	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
-		s.dropInventory(sess)
-		x, y, z, _, _, _ := sess.Pos()
-		s.awardExperience(sess.physicalDimName(), x, y, z, min(sess.xpLevel*7, 100))
-	}
-	_ = s.sendHealth(sess)
 	showMessage := s.gameRuleBool("minecraft:show_death_messages")
 	var b protocol.Buffer
 	b.VarInt(sess.entityID.Load())
@@ -1242,8 +1234,21 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	if showMessage {
 		s.broadcastSystemChatComponent(message)
 	}
+	// Equipped and stored stacks drop at death. Cursor and menu inputs
+	// stay attached to the body until removal, even with keep_inventory.
+	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
+		s.dropInventory(sess)
+		x, y, z, _, _, _ := sess.Pos()
+		s.awardExperience(sess.physicalDimName(), x, y, z, min(sess.xpLevel*7, 100))
+	}
 	s.broadcastEntityEventTo(nil, sess.dimName(), sess.entityID.Load(), 3)
 	s.endCombat(sess)
+	if s.ticking.Load() {
+		sess.healthDirty.Store(true)
+	} else {
+		s.flushInventoryChanges(sess)
+		_ = s.sendHealth(sess)
+	}
 }
 
 const playerDeathTrackingAge = 20
@@ -1280,30 +1285,40 @@ func (s *Server) retireDeadPlayerTracking(sess *Session) {
 // dropInventory scatters every item stack at the player's death spot
 // and clears the inventory, syncing the client.
 func (s *Server) dropInventory(sess *Session) {
-	x, y, z, _, _, _ := sess.Pos()
-	sess.invMu.Lock()
 	var stacks []ItemStack
-	for i := slotArmorStart; i < slotCount; i++ {
-		if !sess.inv[i].Empty() {
-			stacks = append(stacks, sess.inv[i])
-			sess.inv[i] = ItemStack{}
+	var changed uint64
+	sess.invMu.Lock()
+	// Drops use native storage order. The owner's slot updates are
+	// independently ordered by the menu that is still open at death.
+	take := func(id int32) {
+		stack, slot := sess.commandSlotLocked(id)
+		if stack == nil || stack.Empty() {
+			return
+		}
+		if stack.enchLevel("vanishing_curse") == 0 {
+			stacks = append(stacks, *stack)
+		}
+		*stack = ItemStack{}
+		if slot >= 0 {
+			changed |= 1 << slot
 		}
 	}
-	sess.invMu.Unlock()
-	for _, stack := range stacks {
-		e := s.entities.Spawn(&Entity{
-			Type:        mustEntityType("item"),
-			Dim:         sess.dimName(),
-			X:           x,
-			Y:           y + 0.25,
-			Z:           z,
-			Item:        stack,
-			PickupDelay: 40, // vanilla's death-drop pickup delay
-		})
-		s.broadcastEntitySpawn(nil, *e)
-		s.broadcastEntityMetadata(e.ID, encodeItemMetadata(e.Item))
+	for i := int32(0); i < slotHotbarStart; i++ {
+		take(i)
 	}
-	_ = s.sendContainerContent(sess)
+	take(itemSlotOffhand)
+	for i := int32(itemSlotFeet); i <= itemSlotHead; i++ {
+		take(i)
+	}
+	take(itemSlotBody)
+	take(itemSlotSaddle)
+	sess.invMu.Unlock()
+	sess.pendingInventoryChanges.Or(changed)
+	for _, stack := range stacks {
+		item := s.newPlayerDrop(sess, stack, true)
+		item.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
+		s.spawnPlayerToss(item)
+	}
 }
 
 // possibleToRespawnIn checks one cell of a generic forced respawn point.

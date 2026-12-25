@@ -835,6 +835,10 @@ Dying with an open menu keeps the cursor and temporary inputs on the
 old body. They drop when the body disappears on player frame 20, or
 sooner if you respawn early. This also happens with `keep_inventory`
 enabled. The stored inventory follows the game rule separately.
+With the rule off, stored items and equipment scatter from just below
+eye height at death. Items with Curse of Vanishing disappear. Open
+screens clear only the slots they display. With the rule on, even
+cursed equipment stays with you.
 
 A death respawn clears held Shift and sprint. The replacement starts
 standing. Nearby viewers see its health in the spawn bundle and again

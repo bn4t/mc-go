@@ -2148,26 +2148,22 @@ func (s *Server) newPlayerThrownItem(sess *Session, it ItemStack) *Entity {
 
 // Command grants use the same trajectory without a voluntary thrower.
 func (s *Server) newPlayerToss(sess *Session, it ItemStack) *Entity {
+	return s.newPlayerDrop(sess, it, false)
+}
+
+func (s *Server) newPlayerDrop(sess *Session, it ItemStack, scatter bool) *Entity {
 	x, y, z, yaw, pitch, _ := sess.Pos()
 	thrower := sess.entityID.Load()
 	pose := playerDesiredPose(sess)
 	if player, ok := s.entities.Get(thrower); ok {
 		pose = player.Pose
 	}
-	rad := float32(0.017453292)
-	sy, cy := mthSin(float64(yaw*rad)), mthCos(float64(yaw*rad))
-	sp, cp := mthSin(float64(pitch*rad)), mthCos(float64(pitch*rad))
-	randomFloat := func() float32 { return float32(s.rng.next()>>40) * (1.0 / 16777216.0) }
-	jitterAngle := float64(randomFloat() * float32(6.2831855))
-	jitter := float64(float32(0.02) * randomFloat())
-	vx := float64(-sy*cp*float32(0.3)) + math.Cos(jitterAngle)*jitter
-	vz := float64(cy*cp*float32(0.3)) + math.Sin(jitterAngle)*jitter
-	vy := float64(-sp*float32(0.3) + float32(0.1) + (randomFloat()-randomFloat())*float32(0.1))
+	vx, vy, vz := s.playerDropVelocity(yaw, pitch, scatter)
 	return &Entity{
 		Type:        mustEntityType("item"),
 		Dim:         sess.dimName(),
 		X:           x,
-		Y:           y + playerPoseEyeHeight(pose) - float64(float32(0.3)),
+		Y:           y + sess.eyeHeightAtPose(pose) - float64(float32(0.3)),
 		Z:           z,
 		MotionX:     vx,
 		MotionY:     vy,
@@ -2178,4 +2174,24 @@ func (s *Server) newPlayerToss(sess *Session, it ItemStack) *Entity {
 		Item:        it,
 		PickupDelay: 40,
 	}
+}
+
+// Death scatters stored items in a horizontal disk independently of
+// where the player looked. Hand and menu throws use the look direction.
+func (s *Server) playerDropVelocity(yaw, pitch float32, scatter bool) (float64, float64, float64) {
+	randomFloat := func() float32 { return float32(s.rng.next()>>40) * (1.0 / 16777216.0) }
+	if scatter {
+		speed := randomFloat() * .5
+		angle := float64(randomFloat() * float32(6.2831855))
+		return float64(-mthSin(angle) * speed), float64(float32(.2)), float64(mthCos(angle) * speed)
+	}
+	rad := float32(0.017453292)
+	sy, cy := mthSin(float64(yaw*rad)), mthCos(float64(yaw*rad))
+	sp, cp := mthSin(float64(pitch*rad)), mthCos(float64(pitch*rad))
+	jitterAngle := float64(randomFloat() * float32(6.2831855))
+	jitter := float64(float32(0.02) * randomFloat())
+	vx := float64(-sy*cp*float32(0.3)) + math.Cos(jitterAngle)*jitter
+	vz := float64(cy*cp*float32(0.3)) + math.Sin(jitterAngle)*jitter
+	vy := float64(-sp*float32(0.3) + float32(0.1) + (randomFloat()-randomFloat())*float32(0.1))
+	return vx, vy, vz
 }

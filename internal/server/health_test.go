@@ -62,14 +62,7 @@ func TestDeathAndRespawnFlow(t *testing.T) {
 		t.Fatal("player not marked dead")
 	}
 
-	// Health 0, then Combat Death with the message component.
-	hp, err := waitPacket(t, pr, IDPlaySetHealth)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h, _ := protocol.NewPacketReader(hp.Data).Float(); h != 0 {
-		t.Fatalf("death health = %v, want 0", h)
-	}
+	// Combat Death precedes the death animation and health update.
 	cd, err := waitPacket(t, pr, IDPlayCombatDeath)
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +75,24 @@ func TestDeathAndRespawnFlow(t *testing.T) {
 	root, err := readComponent(r)
 	if err != nil || root != "Died for science" {
 		t.Fatalf("combat death message = %q, err %v", root, err)
+	}
+
+	event, err := waitPacket(t, pr, IDPlayEntityEvent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := protocol.NewPacketReader(event.Data)
+	subject, e := body.Int()
+	code, f := body.Byte()
+	if e != nil || f != nil || subject != sess.entityID.Load() || code != 3 || body.Remaining() != 0 {
+		t.Fatalf("death event %x", event.Data)
+	}
+	hp, err := waitPacket(t, pr, IDPlaySetHealth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := protocol.NewPacketReader(hp.Data).Float(); h != 0 {
+		t.Fatalf("death health = %v, want 0", h)
 	}
 
 	// Client Command 0 performs the respawn.
