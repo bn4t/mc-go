@@ -38,8 +38,8 @@ import (
 //     blockPosition becomes the block (setBlock flag 3) and the
 //     entity discards — or drops its item when the cell can't be
 //     placed.
-//   - item: ItemEntity — the existing itemTickStep ages it to the
-//     6000-tick despawn like any drop.
+//   - item: the item pass alone discards empty stacks and expires
+//     drops. A later mob can empty one after its turn has passed.
 //   - marker-lite types (block_display, item_display, text_display,
 //     interaction, end_crystal): summoned, live, and inert.
 
@@ -71,14 +71,6 @@ func (s *Server) ephemeralTickStep() {
 			continue
 		}
 		switch name {
-		case "item":
-			// ItemEntity.tick discards the entity when its stack is
-			// empty — a bare /summon item carries air.
-			if snap.Item.Empty() {
-				if e, ok := s.entities.GetPtr(snap.ID); ok {
-					s.ephemeralDiscard(e)
-				}
-			}
 		case "fishing_bobber":
 			if snap.fishing == nil {
 				if e, ok := s.entities.GetPtr(snap.ID); ok {

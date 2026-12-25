@@ -593,6 +593,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       vanilla to Go to vanilla restart.
       `TestSulfurCubePickupParity` checks 20 item contacts, body changes,
       equipment timing, collect animation, sound and removal over five ticks.
+      `TestMobPickupOrderParity` follows moving and delayed drops in both
+      spawn orders. `TestThrownItemPickupParity` traces both player drops
+      through tick 41 and compares the resulting advancement flushes.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
@@ -35503,3 +35506,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPatrolRouteParity` then requires all four clock spawns, concurrent age increments and all eight paired raiders. Both servers again produced all 1,204 matching observations from the starting frame through the waypoint changes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This is a fixture change. Entity tracking under other streaming and view-distance transitions remains a separate comparison.
+
+## Slice — Mob pickup order and attribution for player drops (2026-12-25)
+
+- **Measured** On 26.2 each mob checked ground items on its own turn. With one tick of delay left, a mob created after the drop took one on the first tick. A mob created earlier waited another tick. A stack entering reach horizontally showed the same split. Both sent equipment on the next step. An empty item left by a sulfur cube after the item's turn was removed one tick later, while a piglin removed the exhausted stack immediately.
+- **Implemented** Interleave potentially collectible items with the living actors in entity order. Keep the merge candidates visible across the two passes and filter out projectile display stacks. Let the item step discard an empty stack once. Piglins hold one loved item in the offhand with a guaranteed equipment drop, release a displaced item and retain the rest of the ground stack. Credit a real player throw before changing its count.
+- **Pinned** `TestMobPickupOrderParity` follows sixteen pairs for four steps, checking the equipment, remaining count, age, delay, take and removal frames in both orders. `TestThrownItemPickupParity` waits for the two actual hotbar and spawn receipts before leaving each pen. It verifies the drops at ages 0, 39 and 40, both collections on tick 41, both advancement criteria and the full advancement comparison. `TestMobPickupOrder` and `TestPiglinPickupPriority` check the simulation passes and candidate filtering.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons use NoAI mobs and local item contacts. Transfers between ticking regions, other loot choices, full piglin inventory, bartering and all tracker timing are separate work.

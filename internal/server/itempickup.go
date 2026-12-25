@@ -16,11 +16,16 @@ func (s *Server) mobItemPickup(m *Entity, items []*Entity) {
 	half := dims[0]*.5 + 1
 	reach := aabb{m.X - half, m.Y, m.Z - half, m.X + half, m.Y + dims[1], m.Z + half}
 	for _, it := range items {
-		if it.Item.Empty() || it.Dim != m.Dim || it.PickupDelay > 0 || it.Dormant {
+		if it.Type != mustEntityType("item") || it.Item.Empty() || it.Dim != m.Dim || it.PickupDelay > 0 || it.Dormant {
 			continue
 		}
 		box := aabb{it.X - .125, it.Y, it.Z - .125, it.X + .125, it.Y + .25, it.Z + .125}
 		if !reach.intersects(box) || !s.mobWantsItem(m, it.Item) {
+			continue
+		}
+		// A previous actor may have removed this item after the
+		// candidate list was taken, for example through a merge.
+		if live, ok := s.entities.GetPtr(it.ID); !ok || live != it {
 			continue
 		}
 		s.mobPickUpItem(m, it)
@@ -44,11 +49,8 @@ func (s *Server) mobCanPickUpLoot(e *Entity) bool {
 	return e.CanPickUpLoot
 }
 
-// mobWantsItem is the wantsToPickUp predicate: piglins take
-// #piglin_loved stacks (adult behavior — babies and the repellent/
-// holding subtleties of PiglinAi are not modeled), sulfur cubes
-// swallow one #sulfur_cube_swallowable item, everything else takes
-// nothing for now (generic equipToSlot pickup is unmodeled).
+// Piglins admire loved items one at a time. Sulfur cubes can
+// swallow a tagged block once the growth and pickup timers allow it.
 func (s *Server) mobWantsItem(m *Entity, it ItemStack) bool {
 	name, ok := EntityTypeName(m.Type)
 	if !ok {
@@ -60,7 +62,9 @@ func (s *Server) mobWantsItem(m *Entity, it ItemStack) bool {
 	}
 	switch name {
 	case "piglin":
-		return itemTagHas("piglin_loved", iname)
+		held := m.Equips[equipOffHand]
+		previous, _ := world.ItemName(held.ID)
+		return itemTagHas("piglin_loved", iname) && (held.Empty() || !itemTagHas("piglin_loved", previous))
 	case "sulfur_cube":
 		return !m.Baby && m.sulfur.pickup <= 0 && itemTagHas("sulfur_cube_swallowable", iname)
 	}
@@ -77,28 +81,42 @@ func itemTagHas(tag, name string) bool {
 	return false
 }
 
-// mobPickUpItem is Mob.pickUpItem plus LivingEntity.onItemPickup:
-// the mob claims the stack, the item entity shrinks/discards, and a
-// player-thrown item fires thrown_item_picked_up_by_entity for the
-// thrower. Sulfur cubes take a single item into BODY (vanilla's
-// split(1)); a piglin takes the whole stack into its inventory.
-func (s *Server) mobPickUpItem(m *Entity, it *Entity) {
+// Credit the original throw before the remaining ground stack changes.
+// Equipment publication belongs to the mob's next frame.
+func (s *Server) mobPickUpItem(m, it *Entity) {
 	name, _ := EntityTypeName(m.Type)
 	if sess := s.sessionByEntityID(s.itemThrowerID(it)); sess != nil {
 		s.fireThrownItemPickedUp(sess, it.Item, name)
 	}
-	take := it.Item.Count
-	if name == "sulfur_cube" {
-		take = 1
-		m.BodyItem = it.Item.withCount(1)
+	taken := it.Item.withCount(1)
+	s.broadcastTakeItem(m.Dim, it.ID, m.ID, taken.Count)
+	switch name {
+	case "sulfur_cube":
+		m.BodyItem = taken
 		m.setGuaranteedDrop("body")
 		m.markEquipDelta(6)
 		s.mobPositionedSound(m, soundEventIDs["entity.sulfur_cube.absorb"], 6, 1, 1)
-		s.broadcastTakeItem(m.Dim, it.ID, m.ID, take)
+	case "piglin":
+		if old := m.Equips[equipOffHand]; !old.Empty() {
+			if d := s.spawnItemDropAt(m.Dim, m.X, m.Y, m.Z, old); d != nil {
+				d.PickupDelay = 10
+			}
+		}
+		if m.Equips == nil {
+			m.Equips = map[int32]ItemStack{}
+		}
+		m.Equips[equipOffHand] = taken
+		m.setGuaranteedDrop("offhand")
+		m.markEquipDelta(equipOffHand)
 	}
-	it.Item.Count -= take
-	if it.Item.Count <= 0 {
+	it.Item.Count -= taken.Count
+	if it.Item.Count == 0 {
 		it.Item = ItemStack{}
+		// A cube leaves an empty stack for the item's turn. If that
+		// turn has already passed it disappears on the next world tick.
+		if name == "sulfur_cube" && m.ID > it.ID {
+			return
+		}
 		s.entities.Remove(it.ID)
 		s.broadcastEntityRemoveIn(it.Dim, nil, []int32{it.ID})
 		return

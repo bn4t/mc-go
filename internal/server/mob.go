@@ -4569,6 +4569,10 @@ var nonMobLiving = map[string]bool{
 }
 
 func (s *Server) mobTickStep() {
+	s.mobTickWithItems(nil)
+}
+
+func (s *Server) mobTickWithItems(pending []*Entity) {
 	// World steps can precede the next player frame; take a fresh graph
 	// selection now instead of relying on the previous callback.
 	frozenMounted := map[int32]bool{}
@@ -4576,9 +4580,10 @@ func (s *Server) mobTickStep() {
 	s.entities.mu.RLock()
 	mobs := make([]*Entity, 0, len(s.entities.byID))
 	var items []*Entity
+	itemType := mustEntityType("item")
 	var patrol bool
 	for _, e := range s.entities.byID {
-		if !e.Item.Empty() {
+		if e.Type == itemType && !e.Item.Empty() {
 			items = append(items, e)
 		}
 		// The ender dragon runs its own tick (enderdragon.go).
@@ -4588,13 +4593,30 @@ func (s *Server) mobTickStep() {
 		}
 	}
 	s.entities.mu.RUnlock()
-	if patrol {
+	if len(pending) > 0 {
+		// Visit each collectible stack exactly once, before the first
+		// later mob. This also preserves patrol and pickup priority.
+		byID := func(group []*Entity) {
+			sort.Slice(group, func(i, j int) bool { return group[i].ID < group[j].ID })
+		}
+		byID(mobs)
+		byID(items)
+		byID(pending)
+	} else if patrol {
 		orderPatrolMembers(mobs)
 	}
 	if len(items) > 0 && !s.gameRuleBool("minecraft:mob_griefing") {
 		items = nil
 	}
 	for _, e := range mobs {
+		if len(pending) > 0 && pending[0].ID < e.ID {
+			n := 1
+			for n < len(pending) && pending[n].ID < e.ID {
+				n++
+			}
+			s.tickItemBatch(pending[:n], items)
+			pending = pending[n:]
+		}
 		// Entities outside a non-spectator's simulation-distance chunk
 		// window are never ticked on vanilla — gravity, fire, the
 		// invulnerability countdown and the death linger all pause.
@@ -5443,6 +5465,9 @@ func (s *Server) mobTickStep() {
 			e.CubeWasGround = e.Grounded
 		}
 		finishFrame()
+	}
+	if len(pending) > 0 {
+		s.tickItemBatch(pending, items)
 	}
 	for _, e := range mobs {
 		s.positionMobPassengers(e)

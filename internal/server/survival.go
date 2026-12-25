@@ -675,6 +675,16 @@ func (s *Server) broadcastEntityMetadata(eid int32, payload []byte) {
 // experience-orb pickup, and position sync. Regular item touches run
 // on the player connection tick, including while the world is frozen.
 func (s *Server) itemTickStep() {
+	s.itemTickBeforeMobs(false)
+}
+
+// On the step a dropped stack becomes collectible, the mob must see
+// the delay and position for its own place in the entity tick order.
+// Keep the usual item pass for orbs, longer delays and worlds without
+// these collectors. The two batches still share one merge candidate set.
+func (s *Server) itemTickBeforeMobs(interleave bool) []*Entity {
+	cube, piglin := mustEntityType("sulfur_cube"), mustEntityType("piglin")
+	collector := false
 	orbType := mustEntityType("experience_orb")
 	itemType := mustEntityType("item")
 	s.entities.mu.RLock()
@@ -685,10 +695,29 @@ func (s *Server) itemTickStep() {
 		// Item field for rendering but flies on projectile rules.
 		if e.Type == itemType || e.Type == orbType {
 			items = append(items, e)
+		} else if interleave && !e.Dormant && (e.Type == cube || e.Type == piglin && e.CanPickUpLoot) {
+			collector = true
 		}
 	}
 	s.entities.mu.RUnlock()
-	for _, e := range items {
+	split := len(items)
+	if collector && s.gameRuleBool("minecraft:mob_griefing") {
+		split = 0
+		for i, e := range items {
+			if e.Type == itemType && e.PickupDelay <= 1 && !e.Item.Empty() {
+				continue
+			}
+			items[i], items[split] = items[split], items[i]
+			split++
+		}
+	}
+	s.tickItemBatch(items[:split], items)
+	return items[split:]
+}
+
+func (s *Server) tickItemBatch(batch, items []*Entity) {
+	orbType := mustEntityType("experience_orb")
+	for _, e := range batch {
 		if _, ok := s.entities.GetPtr(e.ID); !ok {
 			continue // removed earlier in this pass (merge victim)
 		}
@@ -697,6 +726,12 @@ func (s *Server) itemTickStep() {
 			continue
 		}
 		orb := e.Type == orbType
+		// A sulfur cube can empty the stack during its own turn.
+		if !orb && e.Item.Empty() {
+			s.entities.Remove(e.ID)
+			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
+			continue
+		}
 		if !orb {
 			e.TickCount++
 			if e.FireTicks > 0 {
@@ -876,15 +911,7 @@ func (s *Server) itemTickStep() {
 		s.mobSyncFlush(e)
 		// ItemEntity.mergeWithNeighbours: every 2 ticks when the item
 		// crossed a block boundary this tick, else every 40 — the
-		// bigger stack absorbs the smaller into its own entity. An
-		// empty stack is discarded outright (ItemEntity.tick's
-		// isEmpty -> discard) — continuing here would leave a ghost
-		// entity that never ages and never despawns.
-		if !orb && e.Item.Empty() {
-			s.entities.Remove(e.ID)
-			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
-			continue
-		}
+		// bigger stack absorbs the smaller into its own entity.
 		if !orb && itemMergable(e) {
 			interval := int32(40)
 			if int(math.Floor(e.X)) != int(math.Floor(prevX)) ||

@@ -87,3 +87,91 @@ func TestSulfurCubePickupEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestMobPickupOrder(t *testing.T) {
+	s := nativeSaveTestServer(t)
+	s.difficulty = DifficultyNormal
+	s.gameRules["minecraft:mob_griefing"] = "true"
+	type pair struct{ mob, item *Entity }
+	var pairs [4]pair
+	for i := range pairs {
+		name, stack := "sulfur_cube", "stone"
+		if i >= 2 {
+			name, stack = "piglin", "gold_ingot"
+		}
+		id, _ := world.ItemID(stack)
+		x := float64(i * 6)
+		m := &Entity{Dim: dimOverworld, Type: mustEntityType(name), Living: true, Health: 10, NoAI: true, NoGravity: true, CanPickUpLoot: true, PersistenceRequired: true, X: x, Y: 2}
+		it := &Entity{Dim: dimOverworld, Type: mustEntityType("item"), Item: ItemStack{ID: id, Count: 1, RepairCost: 3}, PickupDelay: 1, NoGravity: true, X: x, Y: 2}
+		if i%2 == 0 {
+			s.entities.Spawn(m)
+			s.entities.Spawn(it)
+		} else {
+			s.entities.Spawn(it)
+			s.entities.Spawn(m)
+		}
+		pairs[i] = pair{m, it}
+	}
+	for step := 1; step <= 3; step++ {
+		s.mobTickWithItems(s.itemTickBeforeMobs(true))
+		s.ephemeralTickStep()
+		for i, p := range pairs {
+			take := 2 - i%2
+			slot := byte(6)
+			if i >= 2 {
+				slot = equipOffHand
+			}
+			held := mobSlotStack(p.mob, slot)
+			if step < take {
+				if !held.Empty() || p.item.PickupDelay != 0 || p.item.ItemAge != 1 {
+					t.Fatalf("case %d: early pickup or missed item step", i)
+				}
+			} else if held.Count != 1 || held.RepairCost != 3 || !p.item.Item.Empty() {
+				t.Fatalf("case %d at %d got %+v", i, step, held)
+			}
+			_, exists := s.entities.GetPtr(p.item.ID)
+			if exists != (step < take || i == 1 && step == take) {
+				t.Fatalf("case %d at %d present=%v", i, step, exists)
+			}
+			if p.mob.EquipDelta[slot] != (step == take) {
+				t.Fatalf("case %d step %d equipment delta %v", i, step, p.mob.EquipDelta)
+			}
+		}
+	}
+}
+
+func TestPiglinPickupPriority(t *testing.T) {
+	s := nativeSaveTestServer(t)
+	s.difficulty = DifficultyNormal
+	s.gameRules["minecraft:mob_griefing"] = "true"
+	gold, _ := world.ItemID("gold_ingot")
+	stack := ItemStack{ID: gold, Count: 3, RepairCost: 4}
+	add := func(name string) *Entity {
+		return s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, NoGravity: true, Y: 2})
+	}
+	p := add("piglin")
+	p.Living, p.CanPickUpLoot, p.NoAI, p.Health = true, true, true, 10
+	projectile := add("snowball")
+	projectile.Item = stack
+	expired := add("item")
+	expired.Item = stack
+	s.entities.Remove(expired.ID)
+	s.mobItemPickup(p, []*Entity{projectile, expired})
+	if !p.Equips[equipOffHand].Empty() || projectile.Item != stack || expired.Item != stack {
+		t.Fatal("picked up a projectile or removed stack")
+	}
+	a, b := add("item"), add("item")
+	a.Item, b.Item = stack, stack
+	b.X = 1 // in reach, outside the two stacks' merge distance
+	s.mobTickWithItems(s.itemTickBeforeMobs(true))
+	if p.Equips[equipOffHand] != stack.withCount(1) || mobDropChance(p, "offhand") != 2 || a.Item.Count != 2 || b.Item.Count != 3 {
+		t.Fatalf("wrong selection or count %v %v %v", p.Equips, a.Item, b.Item)
+	}
+	if a.ItemAge != 1 || b.ItemAge != 1 {
+		t.Fatal("remaining items missed their turn")
+	}
+	s.mobTickWithItems(s.itemTickBeforeMobs(true))
+	if a.Item.Count != 2 || b.Item.Count != 3 || len(p.EquipDelta) != 0 {
+		t.Fatal("collected more while already holding gold")
+	}
+}

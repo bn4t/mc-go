@@ -596,7 +596,7 @@ func (s *Server) gameTickOwned() {
 	// them, and players are exempt from /tick freeze so the loop
 	// still calls this step on frozen wall ticks.
 	s.playerFluidTickStep()
-	s.itemTickStep()
+	pendingItems := s.itemTickBeforeMobs(true)
 	s.cloudTickStep()
 	s.tntTickStep()
 	// ServerChunkCache.tickChunks runs the natural spawner before the
@@ -607,7 +607,7 @@ func (s *Server) gameTickOwned() {
 	// the End's entities tick.
 	s.crystalSyncStep()
 	s.dragonFightTickStep()
-	s.mobTickStep()
+	s.mobTickWithItems(pendingItems)
 	s.dragonTickStep()
 	s.crystalTickStep()
 	// Entity.baseTick's handlePortal opens with

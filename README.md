@@ -89,6 +89,13 @@ keeps any remaining items on the ground and shows the new body item
 on the next game tick. The fuse continues counting down even with AI
 disabled. Ignition and explosion behavior still need separate verification.
 
+Piglins that can pick up loot take one loved item into the offhand. A
+nearby piglin or sulfur cube checks a moving drop at its own point in the
+tick. A mob that existed before the player dropped an item sees the last
+tick of pickup delay before the item clears it. The next tick can award
+the thrower’s advancement. Full piglin inventory and barter behavior
+remain open.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus
