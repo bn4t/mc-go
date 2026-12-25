@@ -29,6 +29,10 @@ func TestPlayerBodyEquipmentParity(t *testing.T) {
 			a.command("scoreboard objectives add GearFrame minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 			a.waitForEntityTicks([2]int32{0, 0})
 			b := join("Tailor", 10.5)
+			// A new observer may not have a play-time score until the
+			// first player tick. Count that tick on the established peer
+			// before requiring three measured observer ticks.
+			a.waitPlayerFrames("GearFrame", 1)
 			b.waitPlayerFrames("GearFrame", 3)
 			a.now()
 			var packets []string

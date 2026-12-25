@@ -615,6 +615,8 @@ accepts wolf, horse and nautilus armor, wool carpets and harnesses. These
 slots are absent from the inventory screen. Nearby players see equipment
 updates, including changes in stack count. Both slots persist under
 `equipment` in the native player file.
+The two-player test waits for the new observer's play-time counter
+to start before checking those updates.
 
 Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
