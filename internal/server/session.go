@@ -645,13 +645,14 @@ func (sess *Session) interactionsOpen(now int64) bool {
 	return now-sess.terrainLoadTick.Load() >= loadedGraceFrames
 }
 
-// beginContainer reserves the next ID and settles a trade before a
-// replacement menu can build its initial inventory snapshot.
+// A second open request can arrive before the client closes its
+// previous screen. Settle the old menu before building the new
+// inventory snapshot, even when both requests target the same block.
 func (sess *Session) beginContainer(merchant bool) int32 {
 	sess.windowMu.Lock()
 	prev := sess.window
 	sess.windowMu.Unlock()
-	if prev != nil && (merchant || prev.merchant != nil) {
+	if prev != nil && (sess.ver.Protocol == ProtocolVersion || merchant || prev.merchant != nil) {
 		sess.server.replaceMenu(sess, prev)
 	}
 	sess.quickCraft = quickCraft{}

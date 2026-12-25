@@ -942,6 +942,10 @@ An unpaid or invalid choice disconnects the player. At level four a paid
 request to boost a missing primary power leaves the menu and payment intact.
 On disconnect, nearby players see the player disappear, then the cursor
 stack and unspent payment drop separately.
+If another open request arrives before the player closes the first screen,
+the server closes the old menu before sending the new contents. Reopening
+a beacon returns the cursor stack and drops an unspent payment once.
+Other viewers keep their own payments.
 Beacons scan ten cells per tick. Clear glass, stained glass and bedrock
 let the beam through. Stone and tinted glass block it. An obstruction
 suspends effects and sound while keeping the last pyramid level. The

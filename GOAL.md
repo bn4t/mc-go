@@ -959,6 +959,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   on two players at tiers 0 through 4. TestBeaconCloseParity and
   TestBeaconReachParity trace the cursor, unspent payment and forced
   screen close through movement and backing block changes.
+  TestBeaconReplacementParity follows an interrupted payment through a
+  second open request, a chest transition and another player's choice.
   TestBeaconLivePowersParity and TestBeaconDataParity cover formatted
   names, power edits, operator queries and a joining player's chunk.
   TestBeaconRejectionParity covers ignored requests outside the menu,
@@ -35834,3 +35836,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Verified SHA-256 equality of the 19 world files copied into a fresh directory, excluding the session lock. Rejoin with the same player, open the beacon, freeze the world, pay as above and cancel. Verify one ingot in slot 9 and one as an item entity. Unfreeze and walk forward. The capture shows the one-item pickup, slot 9 returning to two ingots and removal of that same entity. The local evidence includes 20 screenshots, both packet traces, launch and console logs, saves, test inputs and the checker. `TestBeaconBeamCoverParity`, `TestBeaconCloseParity` and `TestBeaconNativeHandoff` provide separate official-server comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server executable SHA-256 `e7da5b032aab452b53bc2ddb012a105c6e99be7ad11f6a3f1f5b823e8200961a`, world hash list SHA-256 `8422efe739a91b2d353cfcbccc32825b18e791b397639f234a26bb488fa5d619`, local 73-file manifest SHA-256 `aff5a642a5388d954be5ccd283909f666a3bd45def70b1609c5d88d586f8754d`. The GUI connected to mc-go over loopback with offline identity. The custom title is verified on the wire. The client shows power headings. Online services, audio and other client flows remain outside this check.
+
+## Slice — Menu replacement during a pending beacon payment (2026-12-25)
+
+- **Measured** The stock client sent three separate use requests while reopening a beacon. In a controlled two-player replay without an intervening client close, vanilla closed menu 1, returned the four cursor ingots to hotbar slot 0, dropped the single payment and sent menu 2 with an empty cursor. The old Go server opened menu 2 with four ingots still on the cursor and lost the payment. An empty reopen and both directions between a beacon and a chest also included a close on vanilla.
+- **Implemented** Every new protocol 776 menu now retires an existing window before reserving the next ID. This uses the same cleanup as a trade interruption and keeps the new content snapshot from duplicating pending inventory updates. Legacy trade handling remains in place.
+- **Pinned** `TestBeaconReplacementParity` checks the paid and empty opens, item tracking on both clients, the new hotbar contents, chest lid sounds, acknowledgments, menu IDs and successful use of the other viewer's payment. `TestPaidMenuReplacement` checks the old slot, new snapshot, stale close and preservation of an unrelated queued offhand update.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The initial real-client observation involved an empty menu. The paid interruption and cross-menu requests use scripted clients. Other menu combinations still need individual evidence.

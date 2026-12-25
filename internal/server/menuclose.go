@@ -34,9 +34,8 @@ func (s *Server) retireMenu(sess *Session, w *openWindow) bool {
 	return true
 }
 
-// Starting another trade can replace a different kind of menu, and
-// opening another menu can interrupt a trade. The new content packet
-// already includes any returned items in storage and the hotbar.
+// The new content packet already includes any returned items in
+// storage and the hotbar. Avoid sending them a second time.
 func (s *Server) replaceMenu(sess *Session, w *openWindow) {
 	if !s.retireMenu(sess, w) {
 		return

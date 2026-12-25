@@ -165,7 +165,12 @@ func (v *beaconViewerBB) record(p conformance.Packet) {
 		vol, d := r.Float()
 		pitch, e := r.Float()
 		seed, f := r.Long()
-		if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || x != 68 || y != -476 || z != 68 || category != 4 || vol != 1 || pitch != 1 {
+		valid := z == 68 && vol == 1 && pitch == 1
+		if id == 350 || id == 348 {
+			// The replacement fixture also opens the chest one block north.
+			valid = z == 60 && vol == .5 && pitch >= .9 && pitch < 1
+		}
+		if a != nil || b != nil || c != nil || d != nil || e != nil || f != nil || x != 68 || y != -476 || category != 4 || !valid {
 			t.Fatalf("unexpected sound %x", p.Data)
 		}
 		v.seeds = append(v.seeds, seed)
@@ -210,11 +215,11 @@ func (p *beaconPairBB) open(v *beaconViewerBB, seq, levels int32) {
 	p.openPowers(v, seq, levels, 0, 0)
 }
 
-func (p *beaconPairBB) openPowers(v *beaconViewerBB, seq, levels, primary, secondary int32) {
+func sendBeaconUseBB(v *combatClock, z, hand, seq int32) {
 	v.t.Helper()
 	var b protocol.Buffer
-	b.VarInt(0)
-	b.Position(8, -60, 8)
+	b.VarInt(hand)
+	b.Position(8, -60, z)
 	b.VarInt(1)
 	b.Float(.5)
 	b.Float(1)
@@ -223,6 +228,11 @@ func (p *beaconPairBB) openPowers(v *beaconViewerBB, seq, levels, primary, secon
 	b.Bool(false)
 	b.VarInt(seq)
 	sendChatWirePacket(v.t, v.peer, server.IDPlayUseItemOnSB, b.Bytes())
+}
+
+func (p *beaconPairBB) openPowers(v *beaconViewerBB, seq, levels, primary, secondary int32) {
+	v.t.Helper()
+	sendBeaconUseBB(v.combatClock, 8, 0, seq)
 	events := []string{"open", "content", fmt.Sprintf("p0=%d", levels), fmt.Sprintf("p1=%d", primary), fmt.Sprintf("p2=%d", secondary), fmt.Sprintf("ack=%d", seq)}
 	if v == p.a {
 		p.expect("open first", events, nil)
