@@ -61,7 +61,10 @@ resets for operators. Sequence suggestions reflect the currently registered name
 A roll sends System Chat using the executing entity's display name and
 respects each recipient's chat visibility. Value draws reply to the source.
 Direct `/loot` and `/loot … fish` commands share named streams with
-`/random` for tables handled by the exact loot evaluator. Supported block
+`/random` for tables handled by the exact loot evaluator. Mob drops use
+their species’ named sequence. For example, `/random reset minecraft:entities/pig`
+resets the stream used to roll porkchops. Looting III can add zero, one,
+two or three to an eligible stack. Supported block
 and vehicle containers with a zero loot seed use the same stream for both
 rolling items and assigning slots.
 

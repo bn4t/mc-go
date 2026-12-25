@@ -1075,6 +1075,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
   across clean saves, resets before a pending save and cold handoffs.
+  `TestLootParity` checks exact item counts and a subsequent named draw
+  after each of 25 pig, spider and zombie deaths.
   `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
   recipient visibility, source names and the numeric stored result.
   Tick controls check decimal syntax, float bounds and command stores.
@@ -35282,3 +35284,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCartographerExplorerRestartParity` copies stopped worlds in both directions, compares offer bodies, saved stock, the index and all six map records, and compares the structure columns after validating and excluding their world-age stamps. `TestReferencedStructureColdPromotion`, `TestReferencedStructureCounts` and `TestEmptyStructureRegion` check later terrain generation, detached snapshots, selective writes and malformed regions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison covers two cartographers on one normal-world seed. Other structure generation stages and map rendering have separate coverage.
+
+## Slice — Named mob loot draws and Looting counts (2026-12-25)
+
+- **Measured** After `/random reset * -17 false false`, command-killing an adult pig produced one porkchop and left 773369 as the next `0..999999` sample for `minecraft:entities/pig`. A player kill produced three and left 844966. A baby contributed no draw. In ten Looting III trials the measured bonuses included every value from zero to three.
+- **Implemented** Roll counts, pool choices, enchanted bonuses, rare chances and bottle amplifiers with the named trial for each supported species. Round the uniformly sampled bonus after multiplying by the enchantment level. Register an eligible table without dirtying saved data if no draw occurred.
+- **Pinned** `TestLootParity` observes item metadata, XP eligibility and the exact next sample for each confirmed victim. `TestMobLootNamedDraws` replays the interleaving and checks save revisions. `TestMobLootSequenceRegistration` includes a noncaptain pillager with no active pool.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The differential count checks cover pigs, spiders and zombies. Additional entry conditions, equipment drops and other mob tables remain partial.

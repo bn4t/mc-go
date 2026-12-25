@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -302,8 +303,21 @@ func (s *Server) spawnMobLootPools(e *Entity, killer *Session, name string, byPl
 		looting = held.enchLevel("looting")
 		smelts = held.enchLevel("fire_aspect") > 0
 	}
-	spawnItem := func(item string, count int32) {
-		s.spawnMobItem(e, item, count)
+	for _, stack := range s.rollMobLoot(e, name, byPlayer, looting, smelts) {
+		s.spawnMobStack(e, stack)
+	}
+}
+
+// Every modeled table owns its server-wide named stream. Keep random
+// equipment damage, drop motion and XP independent of the table draws.
+func (s *Server) rollMobLoot(e *Entity, name string, byPlayer bool, looting int32, smelts bool) []ItemStack {
+	pools := mobLoot[name]
+	if len(pools) == 0 {
+		return nil
+	}
+	id, rng := s.namedLootTrial(data.LootTables()["entities/"+name])
+	if rng == nil {
+		return nil
 	}
 	// damage_source_properties.source_entity resolves through
 	// lastDamageSource's responsible entity — the frog behind an
@@ -318,7 +332,8 @@ func (s *Server) spawnMobLootPools(e *Entity, killer *Session, name string, byPl
 		killerName, _ = EntityTypeName(killerEnt.Type)
 		killerVariant = killerEnt.VariantName
 	}
-	for _, p := range mobLoot[name] {
+	var out []ItemStack
+	for _, p := range pools {
 		if p.playerKill && !byPlayer {
 			continue
 		}
@@ -332,11 +347,11 @@ func (s *Server) spawnMobLootPools(e *Entity, killer *Session, name string, byPl
 			continue
 		}
 		if p.rare {
-			ch := p.rareUnenchanted
+			ch := float32(p.rareUnenchanted)
 			if looting > 0 {
-				ch = p.rareBase + float64(looting-1)*p.rarePer
+				ch = float32(p.rareBase) + float32(looting-1)*float32(p.rarePer)
 			}
-			if rand.Float64() >= ch {
+			if rng.NextFloat() >= ch {
 				continue
 			}
 		}
@@ -362,37 +377,39 @@ func (s *Server) spawnMobLootPools(e *Entity, killer *Session, name string, byPl
 		if len(valid) == 0 {
 			continue
 		}
-		rolls := p.rollsMin
-		if p.rollsMax > p.rollsMin {
-			rolls += int32(rand.Intn(int(p.rollsMax-p.rollsMin) + 1))
-		}
-		for i := int32(0); i < rolls; i++ {
-			ent := valid[rand.Intn(len(valid))]
-			count := ent.min
-			if ent.max > ent.min {
-				count += int32(rand.Intn(int(ent.max-ent.min) + 1))
+
+		for range mthNextInt(rng, p.rollsMin, p.rollsMax) {
+			ent := valid[0]
+			if len(valid) > 1 {
+				ent = valid[rng.NextIntN(int32(len(valid)))]
 			}
+			count := mthNextInt(rng, ent.min, ent.max)
 			if ent.looting && looting > 0 {
-				count += int32(rand.Intn(2)) * looting
+				// Growing a stack reads zero for an already empty count. The
+				// uniform bonus is a float even for an integer enchantment level.
+				count = max(count, 0) + int32(math.Floor(float64(rng.NextFloat()*float32(looting))+.5))
+			}
+			if count <= 0 {
+				continue
 			}
 			item := ent.item
 			if ent.smeltTo != "" && (e.FireTicks > 0 || smelts) {
 				item = ent.smeltTo
 			}
-			if ent.bottleAmp {
-				if id, ok := world.ItemID(item); ok && count > 0 {
-					s.spawnMobStack(e, ItemStack{
-						ID:           id,
-						Count:        count,
-						BottleAmpSet: true,
-						BottleAmp:    int32(rand.Intn(5)),
-					})
-				}
+			itemID, ok := world.ItemID(item)
+			if !ok {
 				continue
 			}
-			spawnItem(item, count)
+			stack := ItemStack{ID: itemID, Count: count}
+			if ent.bottleAmp {
+				stack.BottleAmpSet = true
+				stack.BottleAmp = rng.NextIntN(5)
+			}
+			out = append(out, stack)
 		}
 	}
+	s.commitRandomSequence(id, rng)
+	return out
 }
 
 // mobIsCaptain is Raider.isCaptain: the head slot carries the ominous

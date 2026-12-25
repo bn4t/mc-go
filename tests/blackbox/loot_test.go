@@ -11,8 +11,8 @@ package blackbox
 // victim burned OR the killer's mainhand carries #smelts_loot
 // (fire_aspect); enchanted_count_increase adds round(uniform[0,1]·l).
 //
-// The legs report predicate outcomes, not raw counts — drop rolls are
-// per-server RNG so only the invariants can be byte-compared.
+// Reset all loot tables to the same seed, then check their independent
+// progression through each death, even when no item is created.
 import (
 	"fmt"
 	"testing"
@@ -113,6 +113,37 @@ func TestLootParity(t *testing.T) {
 			movingBorderReply(t, p.command("item replace entity @s weapon.mainhand with minecraft:"+item), "commands.item.entity.set.success.single")
 			waitNamedLootAttackCharge(t, c)
 		}
+		movingBorderReply(t, p.command("random reset * -17 false false"), "commands.random.reset.all.success")
+		expected := [...]struct {
+			kind, item  string
+			count, next int32
+		}{
+			{"pig", "porkchop", 1, 773369},
+			{"pig", "porkchop", 3, 844966},
+			{"pig", "", 0, 799312},
+			{"pig", "cooked_porkchop", 1, 412649},
+			{"zombie", "", 0, 773369},
+			{"zombie", "rotten_flesh", 2, 844966},
+			{"zombie", "rotten_flesh", 2, 305450},
+			{"zombie", "rotten_flesh", 1, 817064},
+			{"zombie", "rotten_flesh", 2, 594850},
+			{"zombie", "rotten_flesh", 2, 417551},
+			{"spider", "", 0, 773369},
+			{"spider", "string", 2, 844966},
+			{"spider", "string", 2, 305450},
+			{"spider", "string", 1, 817064},
+			{"pig", "porkchop", 3, 594850},
+			{"pig", "porkchop", 4, 722458},
+			{"pig", "porkchop", 6, 678601},
+			{"pig", "porkchop", 4, 808486},
+			{"pig", "porkchop", 2, 215793},
+			{"pig", "porkchop", 5, 870472},
+			{"pig", "porkchop", 5, 41379},
+			{"pig", "porkchop", 2, 612186},
+			{"pig", "porkchop", 6, 792613},
+			{"pig", "porkchop", 4, 665625},
+			{"pig", "", 0, 472965},
+		}
 		serial := 0
 		kill := func(kind, extra string, hits int) *lootWitness {
 			t.Helper()
@@ -158,7 +189,12 @@ func TestLootParity(t *testing.T) {
 			if !w.removed || len(w.pending) != 0 {
 				t.Fatalf("%s %s id %d removed=%t missing item metadata=%v drops=%v orbs=%d", tag, kind, w.victim, w.removed, w.pending, w.items, w.orbs)
 			}
-			t.Logf("%s %s hits=%d drops=%v orbs=%d", tag, kind, hits, w.items, w.orbs)
+			want := expected[serial-1]
+			if kind != want.kind || len(w.items) > 1 || w.items[want.item] != want.count || (want.count == 0 && len(w.items) != 0) {
+				t.Fatalf("%s %s dropped %v, expected %s %d on %s", tag, kind, w.items, want.item, want.count, want.kind)
+			}
+			checkRandomSequenceCommand(t, c, "random value 0..999999 minecraft:entities/"+kind, "commands.random.sample.success", want.next)
+			t.Logf("%s %s hits=%d drops=%v orbs=%d next=%d", tag, kind, hits, w.items, w.orbs, want.next)
 			if len(w.items) > 0 {
 				p.command("kill @e[type=item]")
 			}
@@ -208,5 +244,8 @@ func TestLootParity(t *testing.T) {
 		w = kill("pig", "", 0)
 		assert(len(w.items) == 0 && w.orbs == 0, w)
 		movingBorderReply(t, p.command("gamerule minecraft:mob_drops true"), "commands.gamerule.set")
+		if serial != len(expected) {
+			t.Fatalf("checked %d of %d victims", serial, len(expected))
+		}
 	})
 }
