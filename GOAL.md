@@ -948,7 +948,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   (TestEnchantParity, TestBrewPotionParity, TestBeaconEffectsParity,
   TestLecternParity). TestBeaconPrivatePaymentParity and TestBeaconTierEffectsParity
   track separate payments, shared power and level updates, sounds and effects
-  on two players at tiers 0 through 4. Empty, fluid and mob buckets share one measured use path,
+  on two players at tiers 0 through 4. TestBeaconCloseParity and
+  TestBeaconReachParity trace the cursor, unspent payment and forced
+  screen close through movement and backing block changes.
+  Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
   block drop rule settings in `TestBucketBlockDropsParity`.
@@ -35737,3 +35740,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBeaconPrivatePaymentParity` and `TestBeaconTierEffectsParity` compare all opening slots, cursor and payment corrections, both listeners' sound parameters and seeds, property changes, NBT, and fresh and refreshed effects across level changes. `TestBeaconPaymentMenuOwnership` and `TestBeaconAllowedPairs` check ownership and the complete registry pair table in Go.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The paired tests cover exposed beacons. They leave forced closure, rejection, obstructed beams and cold saves open.
+
+## Slice — Beacon reach, removal and unused payments (2026-12-25)
+
+- **Measured** A creative viewer at Y −60 and Z 8.5 could pay at X 17.975 for the beacon at (8, −60, 8). At 17.99 the server closed the window. Both a client close and a forced close returned the cursor, paired the payment item and refreshed its stack after its first frozen move. Block removal played deactivation even for an unlit beacon.
+- **Implemented** Use eye distance to the nearest block face, the effective interaction attribute and four blocks of menu allowance. Validate the backing block on player frames and on clicks and choices. Share the tracked forward toss with other player drops, retain the anonymous payment and queue the returned hotbar correction after pairing.
+- **Pinned** `TestBeaconCloseParity` and `TestBeaconReachParity` check each player's ordered events, drop position, motion envelope, metadata and anonymous item NBT across voluntary closure, both sides of the distance edge, removal and replacement. `TestBeaconMenuRemoval` guards the one-time debit and cursor return.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover an upright creative player, active and inactive blocks, and a frozen world. They leave disconnect cleanup and beam scanning open.

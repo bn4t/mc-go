@@ -197,17 +197,23 @@ func chestMenuStillValid(sess *Session, w *openWindow) bool {
 
 // ServerPlayer validates its open menu on player ticks, also while frozen.
 // Broadcast queued slot changes first, then retire invalid backing storage.
-func (s *Server) validateChestMenu(sess *Session) {
+func (s *Server) validateBlockMenu(sess *Session) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w == nil || w.chest == nil {
+	if w == nil {
 		return
 	}
-	if chestMenuStillValid(sess, w) {
-		return
+	switch {
+	case w.chest != nil:
+		if !chestMenuStillValid(sess, w) {
+			s.retireMenu(sess, w)
+		}
+	case w.kind == menuBeacon:
+		if !beaconMenuStillValid(sess, w) {
+			s.retireMenu(sess, w)
+		}
 	}
-	s.retireMenu(sess, w)
 }
 
 // Compatible copper tool states retain the same live chest entity. Ordinary

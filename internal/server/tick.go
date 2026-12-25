@@ -786,10 +786,10 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			sess.tickCooldowns()
 		}
 		s.validateEntityMenu(sess)
-		s.validateChestMenu(sess)
+		s.validateBlockMenu(sess)
 		s.fireTickAdvancements(sess)
 		s.playerItemTouchTick(sess)
-		s.validateChestMenu(sess)
+		s.validateBlockMenu(sess)
 		if sess.usingItemID != 0 {
 			s.fireUsingItem(sess)
 			s.spearJabTick(sess)

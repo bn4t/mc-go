@@ -1426,6 +1426,9 @@ func (s *Server) handleContainerClickPacket(sess *Session, p protocol.Packet) {
 	if w == nil || (w.container == nil && w.merchant == nil && w.mount == nil) || w.id != win {
 		return
 	}
+	if w.kind == menuBeacon && !beaconMenuStillValid(sess, w) {
+		return
+	}
 	st, err := r.VarInt() // state id
 	if err != nil {
 		return

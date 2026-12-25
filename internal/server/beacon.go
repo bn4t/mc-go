@@ -96,7 +96,10 @@ func (s *Server) syncBeacon(d *dimension, pos world.Pos, blk world.Block) {
 		}
 		return
 	}
-	delete(d.beacons, pos)
+	if _, ok := d.beacons[pos]; ok {
+		delete(d.beacons, pos)
+		s.blockSoundAt(d, pos, "block.beacon.deactivate", 1, 1)
+	}
 }
 
 // beaconTickStep is the per-tick beacon pass. Vanilla gates the base
@@ -233,22 +236,20 @@ func (s *Server) sendBeaconProperties(sess *Session, w *openWindow) {
 	*w.beaconProperties = props
 }
 
-// closeBeaconMenu is BeaconMenu.removed: the carried stack goes back
-// first — dropped when the menu died with the session, placed back in
-// the inventory on a client close — and the payment slot's whole
-// stack is dropped at the player either way.
-func (s *Server) closeBeaconMenu(sess *Session, w *openWindow, c *containerData, dropped bool) {
-	if dropped {
-		s.dropCarried(sess)
-	} else {
-		s.returnCarried(sess)
-	}
+func beaconMenuStillValid(sess *Session, w *openWindow) bool {
+	return w.dim == sess.dimension() && withinPlayerBlockInteractionRange(sess, w.pos, 4) &&
+		isBlockNamed(w.dim.w.GetBlock(w.pos), "beacon")
+}
+
+// The common menu cleanup already handled the cursor. An unused
+// payment always leaves as an item, including a normal client close.
+func (s *Server) closeBeaconMenu(sess *Session, w *openWindow) {
 	w.dim.containers.mu.Lock()
-	st := c.slots[beaconPayment]
-	c.slots[beaconPayment] = ItemStack{}
+	st := w.container.slots[beaconPayment]
+	w.container.slots[beaconPayment] = ItemStack{}
 	w.dim.containers.mu.Unlock()
 	if !st.Empty() {
-		s.dropMenuItem(sess, st)
+		s.tossMenuRemainder(sess, st)
 	}
 }
 

@@ -925,7 +925,11 @@ slots use the same resolved membership, including a pack's replacement for
 looking at the same beacon hear the selection sound and see changed powers
 and pyramid levels. The two-player checks cover exposed beacons through all
 four levels, including repeated choices, cleared powers and effect refreshes.
-Beam obstruction and menu rejection are separate checks.
+The open screen follows the player's block interaction range. Closing the
+screen or moving out of reach returns the cursor and drops an unused payment
+at the player's eye height minus 0.3 blocks. Breaking the beacon also closes
+the screen, even when the world clock is frozen. Beam obstruction and
+rejected selections need separate verification.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source

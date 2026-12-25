@@ -995,7 +995,7 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 	// return their transient inputs. This also fixes their insertion order.
 	if dropped {
 		s.dropCarried(sess)
-	} else if w.merchant != nil {
+	} else if w.merchant != nil || w.kind == menuBeacon {
 		if carried := sess.carriedBuffer(); !carried.Empty() {
 			sess.carriedMuSet(ItemStack{})
 			sess.pendingInventoryChanges.Or(s.placeBackInInventory(sess, carried))
@@ -1013,7 +1013,7 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 		// player; the cursor was returned by the common removal above.
 		s.closeAnvil(sess, w, w.container, dropped)
 	} else if w.container != nil && w.container.spec.menu == menuBeacon {
-		s.closeBeaconMenu(sess, w, w.container, dropped)
+		s.closeBeaconMenu(sess, w)
 	} else if w.container != nil && w.container.spec.menu == menuStonecutter {
 		s.closeStonecutter(sess, w, w.container, dropped)
 	} else if w.container != nil && w.container.spec.menu == menuGrindstone {

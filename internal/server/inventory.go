@@ -1419,8 +1419,7 @@ func (s *Server) placeBackInInventory(sess *Session, it ItemStack) uint64 {
 func (s *Server) tossMenuRemainder(sess *Session, stack ItemStack) {
 	drop := s.newPlayerToss(sess, stack)
 	drop.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
-	s.entities.Spawn(drop)
-	s.broadcastEntitySpawn(nil, *drop)
+	s.spawnPlayerToss(drop)
 }
 
 // sendContainerSlot syncs one inventory slot to the client.
@@ -2100,13 +2099,17 @@ func (sess *Session) recordStackDrop(it ItemStack) {
 }
 
 func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
-	e := s.entities.Spawn(s.newPlayerThrownItem(sess, it))
+	s.spawnPlayerToss(s.newPlayerThrownItem(sess, it))
+	sess.recordStackDrop(it)
+}
+
+func (s *Server) spawnPlayerToss(e *Entity) {
+	s.entities.Spawn(e)
 	s.broadcastEntitySpawn(nil, *e)
 	// Pairing already sent the initial stack. The tracker publishes
 	// the dirty stack after its first position update, even while frozen.
-	e.dataSync = encodeItemMetadata(it)
+	e.dataSync = encodeItemMetadata(e.Item)
 	e.dataSyncTick = s.gameTime()
-	sess.recordStackDrop(it)
 }
 
 func (s *Server) handleOutsidePickup(sess *Session, slot int16, button byte, mode int32, prediction *hashedSlotPrediction) bool {

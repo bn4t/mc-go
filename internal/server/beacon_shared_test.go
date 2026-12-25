@@ -54,6 +54,46 @@ func TestBeaconPaymentMenuOwnership(t *testing.T) {
 	}
 }
 
+func TestBeaconMenuRemoval(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	player := placeSession(t, s, "Closer", 6.5, 4, 8.5)
+	player.setMode(GameModeCreative)
+	pos := world.Pos{X: 8, Y: 4, Z: 8}
+	containerPlace(t, s, "beacon", pos)
+	s.openContainer(player, pos)
+	menu := player.window
+	if menu == nil {
+		t.Fatal("no menu")
+	}
+	payment := ItemStack{ID: world.ItemIDs["diamond"], Count: 1}
+	menu.container.slots[0] = payment
+	player.carriedMuSet(ItemStack{ID: world.ItemIDs["iron_ingot"], Count: 4})
+	player.setPos(17.975, 4, 8.5, 0, 0, true)
+	s.validateBlockMenu(player)
+	if player.window != menu || menu.container.slots[0] != payment {
+		t.Fatal("premature close")
+	}
+	player.setPos(17.99, 4, 8.5, 0, 0, true)
+	s.validateBlockMenu(player)
+	if player.window != nil || !menu.container.slots[0].Empty() || !player.carriedBuffer().Empty() {
+		t.Fatal("window, payment or cursor survived")
+	}
+	if got := player.stackAt(slotHotbarStart); got != (ItemStack{ID: world.ItemIDs["iron_ingot"], Count: 4}) || player.pendingInventoryChanges.Load() != 1<<slotHotbarStart {
+		t.Fatalf("inventory %+v pending %b", got, player.pendingInventoryChanges.Load())
+	}
+	if s.retireMenu(player, menu) {
+		t.Fatal("second retirement succeeded")
+	}
+	player.setPos(6.5, 4, 8.5, 0, 0, true)
+	s.openContainer(player, pos)
+	player.dimension().w.SetBlock(pos, world.Air)
+	s.validateBlockMenu(player)
+	if player.window != nil {
+		t.Fatal("removed backing block retained its window")
+	}
+}
+
 func TestBeaconAllowedPairs(t *testing.T) {
 	// Cover all registry effects, including those not on the beacon screen.
 	effects := []string{""}

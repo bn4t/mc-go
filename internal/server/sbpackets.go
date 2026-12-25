@@ -971,7 +971,7 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 	if w == nil || w.container == nil || w.container.spec.menu != menuBeacon {
 		return
 	}
-	if !containerStillValid(sess, w.pos) {
+	if !beaconMenuStillValid(sess, w) {
 		return
 	}
 	c := w.container
