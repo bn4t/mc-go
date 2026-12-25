@@ -294,7 +294,9 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	if name, _ := world.StateOwner(blk); name == "test_instance_block" {
 		s.testInstanceAt(d, pos)
 	}
-	if tag != nil {
+	// The lectern loaded Book and Page above. Its single menu slot
+	// does not accept the inventory tag of a storage block.
+	if tag != nil && !isBlockNamed(blk, "lectern") {
 		if name, ok := tag.vals["CustomName"]; ok {
 			restoreContainerName(d, pos, snbtToValue(name))
 		}

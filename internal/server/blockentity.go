@@ -200,6 +200,10 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 			continue
 		}
 		spec, _ := blockEntityOf(d.w.GetBlock(pos))
+		if spec.name == "minecraft:lectern" {
+			add(pos, lecternNBT(pos, spec, c))
+			continue
+		}
 		slots := make([]ItemStack, len(c.slots))
 		copy(slots, c.slots[:])
 		brew, fuel, disabled := c.brewTime, c.fuel, c.disabled
@@ -305,22 +309,9 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			extra["OutputSignal"] = int32(d.comparatorOut[pos])
 		}), true
 	case "minecraft:lectern":
-		// A lectern owns its block entity empty or full: the tag is
-		// the position frame alone until a Book is stored, then Book +
-		// Page under LecternBlockEntity.saveAdditional's !book.isEmpty().
 		d.containers.mu.Lock()
 		defer d.containers.mu.Unlock()
-		var book ItemStack
-		var pg int32
-		if c := d.containers.containers[pos]; c != nil {
-			book, pg = c.slots[lecternSlot], c.page
-		}
-		return blockEntityNBT(pos, spec, func(extra map[string]any) {
-			if !book.Empty() {
-				extra["Book"] = itemNBT(book)
-				extra["Page"] = pg
-			}
-		}), true
+		return lecternNBT(pos, spec, d.containers.containers[pos]), true
 	case "minecraft:sign", "minecraft:hanging_sign":
 		d.signs.mu.Lock()
 		defer d.signs.mu.Unlock()
@@ -560,6 +551,18 @@ func blockEntityNBT(pos world.Pos, spec blockEntitySpec, fill func(map[string]an
 	}
 	fill(m)
 	return m
+}
+
+// lecternNBT serves both live queries and region saves. The menu's
+// one slot is stored as an unslotted Book with its current Page. Caller
+// holds the container lock.
+func lecternNBT(pos world.Pos, spec blockEntitySpec, c *containerData) map[string]any {
+	return blockEntityNBT(pos, spec, func(extra map[string]any) {
+		if c != nil && !c.slots[lecternSlot].Empty() {
+			extra["Book"] = itemNBT(c.slots[lecternSlot])
+			extra["Page"] = c.page
+		}
+	})
 }
 
 // signTextNBT renders one side of a sign the way the real server stores

@@ -1070,6 +1070,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   requests leave the open lectern and player inventory unchanged.
   TestLecternStorageValidityParity checks seven combinations of book
   item, components and page, including removal through block data.
+  `TestLecternNativeHandoff` checks five lecterns in both directions,
+  including a signed book on page two, clamped pages and book removal.
+  Older mc-go region files that used `Items` have no saved page.
   The survival return checks the placement and return revisions, slot
   clearing, page reset, close and full written-book payload in order.
   Note-block tuning covers ordinary main-hand use with an empty hand,
@@ -36079,3 +36082,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBookEditBoundariesParity` checks the full editable string and signed component packets, including embedded NUL, quotes and line break. `TestBookEditsNativeHandoff` compares the live inventory and typed saved slots on each server. `TestPlayerBodyNativeHandoff` retains its existing equipment checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Edit Book is now checked. The inventory has 169 checked and 87 partial entries. These measurements use the default offline text settings.
+
+## Slice — Preserve lectern books and pages in region files (2026-12-25)
+
+- **Measured** The stock client signed a two-page book, placed it on a lectern and turned to page two. On restart mc-go sent an empty slot, page −1 and a close. The region stored an inventory list even though the live query reported `Book` and `Page`. Vanilla saved the book without a slot number and the page as an Int. A three-page draft clamped 80 to 2. A blank book had page −1. Without a book both fields were absent. Vanilla also ignored a supplied `Items` list.
+- **Implemented** Give chunk saves and live queries one lectern writer. Exclude the lectern from generic storage tag processing after `/setblock` has loaded its book. Preserve the existing native reader. Vanilla also opened the old inventory-only record as an empty lectern.
+- **Pinned** `TestLecternNativeHandoff` compares five full live records and typed region records from vanilla, the running and stopped Go server and a second vanilla process. It carries a signed book both ways, clamps a negative page, removes a blank book and checks the non-native inventory field on each server. `TestLecternPageRoundTrip` turns a page and restarts twice, including after emptying the lectern.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes future writes. It cannot reconstruct an index omitted from an older file. Other block entity types need separate evidence.

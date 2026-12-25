@@ -325,7 +325,12 @@ the server returns the stack on your cursor and reports its new slot.
 Lecterns placed with `/setblock` read their book and page. The block
 state controls whether the menu opens. The stack needs a readable book
 component to keep it open. Removing the book with `/data` updates the
-slot and any changed page before the menu closes.
+slot and any changed page before the menu closes. Region saves keep the
+book and its current page when you restart or hand the world back to
+vanilla. A lectern ignores an `Items` list. If you have an older mc-go
+world with books stored that way, keep a backup. Those files lack the
+selected page, and loading the lectern as empty can lose the old stack
+on the next save.
 
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
