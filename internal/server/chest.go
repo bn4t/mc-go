@@ -186,10 +186,24 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	if blocked {
 		return
 	}
+	positions := []world.Pos{first}
+	kind := int32(menuGeneric9x3)
+	title := "container.chest"
+	if combined {
+		positions = append(positions, second)
+		kind = 5
+		title = "container.chestDouble"
+	}
+	if s.containerLocked(sess, d, title, positions...) {
+		return
+	}
 	ch := s.chestAt(d, first)
 	var other *chestData
 	if combined {
 		other = s.chestAt(d, second)
+	}
+	if (ch.lootTable != "" || other != nil && other.lootTable != "") && s.denySpectatorLoot(sess) {
+		return
 	}
 	for index, storage := range []*chestData{ch, other} {
 		if storage != nil {
@@ -201,12 +215,6 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 		}
 	}
 	id := sess.beginContainer(false)
-	kind := int32(menuGeneric9x3)
-	title := "container.chest"
-	if combined {
-		kind = 5
-		title = "container.chestDouble"
-	}
 	blockName, _ := world.StateOwner(d.w.GetBlock(pos))
 	w := &openWindow{chestBlockName: blockName, id: id, pos: pos, dim: d, chest: ch, chestOther: other, chestFirstPos: first, chestOtherPos: second, kind: kind}
 	sess.windowMu.Lock()
@@ -216,10 +224,7 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.VarInt(kind)
-	customName := d.beNames[first]
-	if combined && customName == nil {
-		customName = d.beNames[second]
-	}
+	customName := d.containerCustomName(positions...)
 	b.Raw(namedMenuTitle(title, customName))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
 	s.sendChestContent(sess)

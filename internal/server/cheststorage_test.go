@@ -14,7 +14,7 @@ func TestChestStorageFamilyNativePersistence(t *testing.T) {
 			s := nativeSaveTestServer(t)
 			s.SetFrozen(true)
 			pos := world.Pos{X: 1, Y: 0, Z: 1}
-			s.runSetblock("P", []string{"1", "0", "1", name + `{CustomName:"Cargo",Items:[{Slot:0b,id:"minecraft:diamond",count:7}]}`})
+			s.runSetblock("P", []string{"1", "0", "1", name + `{CustomName:"Cargo",lock:{items:"stick"},Items:[{Slot:0b,id:"minecraft:diamond",count:7}]}`})
 			assertStorage := func(core *Server, phase string) {
 				d := core.dims[dimOverworld]
 				c := core.peekChest(d, pos)
@@ -22,7 +22,7 @@ func TestChestStorageFamilyNativePersistence(t *testing.T) {
 					t.Fatalf("%s %s stored=%v name=%q", name, phase, c != nil, d.beNames[pos])
 				}
 				fields, ok := core.blockEntitySaveMap(d, pos)
-				if !ok || fields["CustomName"] != "Cargo" {
+				if !ok || fields["CustomName"] != "Cargo" || !reflect.DeepEqual(fields["lock"], map[string]any{"items": "minecraft:stick"}) {
 					t.Fatalf("saved fields=%#v", fields)
 				}
 			}

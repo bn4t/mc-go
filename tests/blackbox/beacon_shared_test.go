@@ -217,9 +217,14 @@ func (p *beaconPairBB) open(v *beaconViewerBB, seq, levels int32) {
 
 func sendBeaconUseBB(v *combatClock, z, hand, seq int32) {
 	v.t.Helper()
+	sendMenuUseBB(v, 8, z, hand, seq)
+}
+
+func sendMenuUseBB(v *combatClock, x, z, hand, seq int32) {
+	v.t.Helper()
 	var b protocol.Buffer
 	b.VarInt(hand)
-	b.Position(8, -60, z)
+	b.Position(x, -60, z)
 	b.VarInt(1)
 	b.Float(.5)
 	b.Float(1)

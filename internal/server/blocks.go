@@ -236,6 +236,9 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	s.commandBlockLoadTag(d, pos, tag)
 	s.emitLightUpdate(d, pos)
 	if tag != nil && hasChestStorage(blk) {
+		if lock := tag.vals["lock"]; lock != nil {
+			s.restoreContainerLock(d, pos, snbtToValue(lock))
+		}
 		c := s.chestAt(d, pos)
 		if lt, ok := tag.vals["LootTable"]; ok && lt.kind == snbtString {
 			c.lootTable = lt.str
@@ -301,6 +304,9 @@ func (s *Server) runSetblock(player string, args []string) reply {
 			s.restoreBeacon(d, pos, snbtToValue(tag).(map[string]any))
 		} else if _, ok := containerSpecFor(blk); ok {
 			if c := s.containerAt(d, pos); c != nil {
+				if lock := tag.vals["lock"]; lock != nil && c.spec.acceptsLock() {
+					s.restoreContainerLock(d, pos, snbtToValue(lock))
+				}
 				if lt, ok := tag.vals["LootTable"]; ok && lt.kind == snbtString {
 					c.lootTable = lt.str
 				}

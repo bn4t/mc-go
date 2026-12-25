@@ -140,9 +140,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		copy(slots, c.slots[:])
 		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			if name := d.beNames[pos]; name != nil {
-				extra["CustomName"] = name
-			}
+			d.writeContainerFields(pos, extra)
 			blockEntityContainerContents(extra, slots, lt, seed)
 		}))
 	}
@@ -160,9 +158,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
 			extra["Items"] = itemsNBT(slots)
 			extra["TransferCooldown"] = cooldown
-			if name := d.beNames[pos]; name != nil {
-				extra["CustomName"] = name
-			}
+			d.writeContainerFields(pos, extra)
 		}))
 	}
 	d.hoppers.mu.Unlock()
@@ -193,9 +189,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 			// smoker's beef is counted under cooked_beef_from_smoking
 			// while a furnace's is counted under cooked_beef.
 			extra["RecipesUsed"] = used
-			if name := d.beNames[pos]; name != nil {
-				extra["CustomName"] = name
-			}
+			d.writeContainerFields(pos, extra)
 		}))
 	}
 	d.furnaces.mu.Unlock()
@@ -216,9 +210,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 				writeBeaconFields(extra, d, pos)
 				return
 			}
-			if name := d.beNames[pos]; name != nil {
-				extra["CustomName"] = name
-			}
+			d.writeContainerFields(pos, extra)
 			blockEntityContainerContents(extra, slots, lt, seed)
 			if spec.name == "minecraft:brewing_stand" {
 				extra["BrewTime"] = int16(brew)
@@ -349,9 +341,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			lt, seed := c.lootTable, c.lootSeed
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
 				blockEntityContainerContents(extra, slots, lt, seed)
-				if n := d.beNames[pos]; n != nil {
-					extra["CustomName"] = n
-				}
+				d.writeContainerFields(pos, extra)
 			}), true
 		}
 		return nil, false
@@ -374,9 +364,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
 				extra["Items"] = itemsNBT(slots)
 				extra["TransferCooldown"] = cooldown
-				if n := d.beNames[pos]; n != nil {
-					extra["CustomName"] = n
-				}
+				d.writeContainerFields(pos, extra)
 			}), true
 		}
 		return nil, false
@@ -398,9 +386,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 				extra["cooking_time_spent"] = int16(cook)
 				extra["cooking_total_time"] = int16(cookTotal)
 				extra["RecipesUsed"] = used
-				if n := d.beNames[pos]; n != nil {
-					extra["CustomName"] = n
-				}
+				d.writeContainerFields(pos, extra)
 			}), true
 		}
 		return nil, false
@@ -426,9 +412,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 				crafterNBTExtra(extra, disabled, trg, ctr)
 			}
 			blockEntityContainerContents(extra, slots, lt, seed)
-			if n := d.beNames[pos]; n != nil {
-				extra["CustomName"] = n
-			}
+			d.writeContainerFields(pos, extra)
 		}), true
 	}
 	return nil, false
@@ -886,7 +870,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	case "minecraft:jukebox":
 		s.restoreJukebox(d, pos, be)
 	case "minecraft:chest", "minecraft:trapped_chest":
-		restoreContainerName(d, pos, be["CustomName"])
+		s.restoreContainerFields(d, pos, be)
 		c := s.chestAt(d, pos)
 		d.chests.mu.Lock()
 		clear(c.slots[:])
@@ -912,7 +896,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		}
 		d.signs.mu.Unlock()
 	case "minecraft:hopper":
-		restoreContainerName(d, pos, be["CustomName"])
+		s.restoreContainerFields(d, pos, be)
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
 		clear(h.slots[:])
@@ -924,7 +908,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	case "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker":
 		// The block decides the menu and the cook time, so the store
 		// is created from the world rather than from the saved id.
-		restoreContainerName(d, pos, be["CustomName"])
+		s.restoreContainerFields(d, pos, be)
 		f := s.furnaceAt(d, pos)
 		d.furnaces.mu.Lock()
 		clear(f.slots[:])
@@ -988,7 +972,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		d.containers.mu.Lock()
 		clear(c.slots)
 		itemsInto(be["Items"], c.slots)
-		restoreContainerName(d, pos, be["CustomName"])
+		s.restoreContainerFields(d, pos, be)
 		if bt, ok := nbtNumber(be["BrewTime"]); ok {
 			c.brewTime = int32(bt)
 		}

@@ -962,6 +962,13 @@ Checks cover item lists, startup item tags, counts, custom names, damage
 and custom data. Some component predicates still lack matchers. These
 deny access until the lock is removed or replaced.
 
+The same keys work on storage blocks. Both locks on a double chest must
+accept the held item. Joining or splitting the chest keeps each half's
+name and key. Spectators can inspect locked items once loot has been
+generated. A spectator or a failed key leaves unopened loot untouched.
+Closed shulker boxes check the half block in front of the lid before
+trying the key.
+
 Beacons scan ten cells per tick. Clear glass, stained glass and bedrock
 let the beam through. Stone and tinted glass block it. An obstruction
 suspends effects and sound while keeping the last pyramid level. The

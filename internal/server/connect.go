@@ -612,13 +612,15 @@ func (s *Server) chestNeighborUpdate(d *dimension, pos, changed world.Pos, b wor
 	nname = strings.TrimPrefix(nname, "minecraft:")
 	dx, dz := changed.X-pos.X, changed.Z-pos.Z
 	dir := dirName(dx, dz)
+	// Joining and splitting only change the shape. Keep the name and
+	// key predicate with each half's stored items.
 	if nname == selfName && connHorizontal(pos, changed) {
 		nt, _ := world.StateProperty(nb, "type")
 		nf, _ := world.StateProperty(nb, "facing")
 		if typ == "single" && nt != "single" && facing == nf &&
 			chestConnDir(nt, nf) == dirOpposite(dir) {
 			if nb, ok := world.WithProperty(b, "type", dirOpposite2(nt)); ok {
-				s.setSilentBlock(d, pos, nb)
+				s.setSilentBlockWithEntityPolicy(d, pos, nb, false, true, true)
 				s.connectionCascade(d, pos)
 			}
 		}
@@ -626,7 +628,7 @@ func (s *Server) chestNeighborUpdate(d *dimension, pos, changed world.Pos, b wor
 	}
 	if chestConnDir(typ, facing) == dir && connHorizontal(pos, changed) {
 		if nb, ok := world.WithProperty(b, "type", "single"); ok {
-			s.setSilentBlock(d, pos, nb)
+			s.setSilentBlockWithEntityPolicy(d, pos, nb, false, true, true)
 			s.connectionCascade(d, pos)
 		}
 	}

@@ -249,6 +249,9 @@ func (s *Server) removeFurnace(d *dimension, pos world.Pos) {
 func (s *Server) openFurnace(sess *Session, pos world.Pos) {
 	d := sess.dimension()
 	f := s.furnaceAt(d, pos)
+	if s.containerLocked(sess, d, f.title, pos) {
+		return
+	}
 	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: d, furnace: f, kind: f.kind}, 0)

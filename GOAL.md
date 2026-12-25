@@ -965,6 +965,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestBeaconLockParity and TestBeaconLockItemsParity cover main-hand
   keys, names, denial recipients, window numbers and spectator use.
   TestBeaconNativeHandoff includes a custom key tag and a stock tag.
+  TestStorageLockParity checks 15 storage variants. TestDoubleChestLockParity
+  covers both keys, the shared title and sound. TestStorageLootLockParity
+  checks unopened loot and spectator access. TestShulkerLockClearanceParity
+  checks six lid directions and both slab positions.
   TestBeaconLivePowersParity and TestBeaconDataParity cover formatted
   names, power edits, operator queries and a joining player's chunk.
   TestBeaconRejectionParity covers ignored requests outside the menu,
@@ -35872,3 +35876,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestContainerClickParity covers the empty-slot resynchronization, creative clone and cursor return with free and full inventories. TestStaleContainerClickWireParity and TestSpectatorContainerClickWireParity retain explicit state and silent-action checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the comparison and its documentation change. The wait deadline is a test liveness bound.
+
+## Slice — Storage keys, guarded loot and lid clearance (2026-12-25)
+
+- **Measured** Two clients tried locked containers in vanilla. Double chests checked both keys and sent one denial with the first named half in slot order. Both players heard the latch halfway between the blocks. A blocked lid skipped the key check. Spectators could bypass the key on filled storage, while a pending loot table gave them a red refusal with no latch.
+- **Implemented** Stored typed keys alongside names and items on chests, barrels, dispensers, droppers, shulker boxes, hoppers, brewing stands, furnace variants and crafters. Preserved per-half data across chest shape changes. Checked clearance and authorization before generating loot or sharing a menu.
+- **Pinned** Four paired tests cover 15 storage variants, opening from both halves, menu numbers, overlay and sound recipients, six shulker facings, slab geometry and operator tag queries before and after authorized loot generation. Unit probes cover storage round trips and pair identity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Unimplemented component predicates still deny access. The clearance probes use block shapes. Other obstruction sources and the full range of loot tables remain open.

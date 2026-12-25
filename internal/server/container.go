@@ -233,7 +233,7 @@ const shulkerSlots = 27
 // shulkerSpec is shared by all 17 shulker box colors; the block name
 // only decides which item the broken box drops.
 var shulkerSpec = &containerSpec{
-	menu: menuShulkerBox, slots: shulkerSlots, title: "block.minecraft.shulker_box",
+	menu: menuShulkerBox, slots: shulkerSlots, title: "container.shulkerBox",
 	shulker: true, inputs: slotsUpTo(shulkerSlots),
 }
 
@@ -583,10 +583,16 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	if c == nil {
 		return
 	}
+	if c.spec.shulker && s.shulkerLidBlocked(sess.dimension(), pos, c) {
+		return
+	}
+	if c.spec.acceptsLock() && s.containerLocked(sess, sess.dimension(), c.spec.title, pos) {
+		return
+	}
+	if c.lootTable != "" && s.denySpectatorLoot(sess) {
+		return
+	}
 	if c.spec.menu == menuBeacon {
-		if s.containerLocked(sess, sess.dimension(), pos, c.spec.title) {
-			return
-		}
 		// Only levels and selected powers belong to the block. The
 		// payment is held by the particular viewer until commit or close.
 		c = &containerData{spec: c.spec, block: c.block, item: c.item, slots: make([]ItemStack, c.spec.slots)}
@@ -620,8 +626,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	b.VarInt(id)
 	b.VarInt(c.spec.menu)
 	var customName any
-	switch c.spec.menu {
-	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuCrafter3x3, menuBeacon:
+	if c.spec.acceptsLock() {
 		customName = w.dim.beNames[pos]
 	}
 	b.Raw(namedMenuTitle(c.spec.title, customName))

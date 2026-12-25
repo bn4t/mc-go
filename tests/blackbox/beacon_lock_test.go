@@ -14,15 +14,16 @@ import (
 // Observe both the actor and a nearby player. An action bar belongs
 // only to the actor, while the sound and its seed reach both players.
 type lockProbeBB struct {
-	p           *beaconPairBB
-	seq, window int32
-	title       any
-	kind        int32
-	tag         map[string]any
+	unopened     bool
+	p            *beaconPairBB
+	seq, window  int32
+	title        any
+	kind, soundX int32
+	tag          map[string]any
 }
 
 func newLockProbeBB(p *beaconPairBB) *lockProbeBB {
-	l := &lockProbeBB{p: p, kind: 9}
+	l := &lockProbeBB{p: p, kind: 9, soundX: 68}
 	for _, v := range []*beaconViewerBB{p.a, p.b} {
 		v.extra = append(v.extra, server.IDPlayBlockEntityData, server.LatestVersion().IDs.PlayActionBarText)
 		v.observe = func(q conformance.Packet) { l.record(v, q) }
@@ -57,6 +58,11 @@ func (l *lockProbeBB) record(v *beaconViewerBB, q conformance.Packet) {
 		if len(q.Data) == 0 || q.Data[len(q.Data)-1] != 1 {
 			return
 		}
+		if l.unopened {
+			checkBeaconTagBB(t, protocol.NewPacketReader(q.Data[:len(q.Data)-1]), map[string]any{"translate": "container.spectatorCantOpen", "color": "red"})
+			emit("unopened")
+			return
+		}
 		typ := byte(nbt.TagCompound)
 		if _, ok := l.title.(string); ok {
 			typ = nbt.TagString
@@ -74,7 +80,7 @@ func (l *lockProbeBB) record(v *beaconViewerBB, q conformance.Packet) {
 		if number() != 4 {
 			t.Fatalf("lock sound category %x", q.Data)
 		}
-		for _, want := range []int32{68, -476, 68} {
+		for _, want := range []int32{l.soundX, -476, 68} {
 			if n, err := r.Int(); err != nil || n != want {
 				t.Fatalf("lock sound source %x", q.Data)
 			}
@@ -140,13 +146,18 @@ func (l *lockProbeBB) key(item string) {
 }
 
 func (l *lockProbeBB) use(label string, hand int32, allow bool) {
+	l.p.a.t.Helper()
+	l.useAt(label, 8, hand, allow)
+}
+
+func (l *lockProbeBB) useAt(label string, x, hand int32, allow bool) {
 	a := l.p.a
 	a.t.Helper()
 	if hand == 0 {
 		l.window++
 	}
 	l.seq++
-	sendBeaconUseBB(a.combatClock, 8, hand, l.seq)
+	sendMenuUseBB(a.combatClock, x, 8, hand, l.seq)
 	if hand != 0 {
 		l.p.expect(label, []string{"ack"}, nil)
 	} else if allow {

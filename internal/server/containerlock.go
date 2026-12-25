@@ -10,6 +10,16 @@ import (
 	"mc-go/internal/world"
 )
 
+// Among the shared container specifications, only persistent storage
+// and beacons have native key predicates and custom menu titles.
+func (spec *containerSpec) acceptsLock() bool {
+	switch spec.menu {
+	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuCrafter3x3, menuBeacon:
+		return true
+	}
+	return false
+}
+
 // A native lock is an item predicate. Keep its normalized fields so
 // that /data, block updates and region saves agree. Missing, empty
 // and explicitly empty item lists have different meanings.
@@ -27,7 +37,15 @@ func (s *Server) restoreContainerLock(d *dimension, pos world.Pos, value any) {
 	d.beLocks[pos] = s.decodeContainerLock(fields)
 }
 
-func (d *dimension) writeContainerLock(pos world.Pos, fields map[string]any) {
+func (s *Server) restoreContainerFields(d *dimension, pos world.Pos, fields map[string]any) {
+	restoreContainerName(d, pos, fields["CustomName"])
+	s.restoreContainerLock(d, pos, fields["lock"])
+}
+
+func (d *dimension) writeContainerFields(pos world.Pos, fields map[string]any) {
+	if name := d.beNames[pos]; name != nil {
+		fields["CustomName"] = name
+	}
 	if lock := d.beLocks[pos]; lock != nil {
 		// A command can modify the query result in place before applying it.
 		fields["lock"] = nbtDeepCopy(map[string]any(lock))
@@ -306,19 +324,53 @@ func (lock containerLock) matches(s *Server, held ItemStack) bool {
 	return true
 }
 
-// A denial consumes a menu ID but never opens a screen. Only the
-// player sees the overlay, while nearby listeners hear the latch.
-func (s *Server) containerLocked(sess *Session, d *dimension, pos world.Pos, title string) bool {
-	lock := d.beLocks[pos]
-	if lock == nil || sess.mode() == GameModeSpectator || lock.matches(s, sess.heldStack()) {
+// A spectator can inspect a locked container, but must never generate
+// loot for it. This refusal also consumes a menu number, without a sound.
+func (s *Server) denySpectatorLoot(sess *Session) bool {
+	if sess.mode() != GameModeSpectator {
 		return false
 	}
 	sess.beginContainer(false)
-	name := d.beNames[pos]
-	if name == nil {
-		name = translatable(title)
-	}
-	s.sendActionBar(sess, translatable("container.isLocked", name))
-	s.blockSoundAt(d, pos, "block.chest.locked", 1, 1)
+	msg := translatable("container.spectatorCantOpen")
+	msg.color = "red"
+	s.sendActionBar(sess, msg)
 	return true
+}
+
+// Combined chest titles use the first named half in slot order, even
+// when it is the other half's lock that denied the request.
+func (d *dimension) containerCustomName(positions ...world.Pos) any {
+	for _, pos := range positions {
+		if value := d.beNames[pos]; value != nil {
+			return value
+		}
+	}
+	return nil
+}
+
+// A denial consumes one menu ID, regardless of how many locks fail.
+// The actor receives the title and everyone nearby hears one sound,
+// centered between both halves for a double chest.
+func (s *Server) containerLocked(sess *Session, d *dimension, title string, positions ...world.Pos) bool {
+	if sess.mode() == GameModeSpectator {
+		return false
+	}
+	for _, pos := range positions {
+		lock := d.beLocks[pos]
+		if lock == nil || lock.matches(s, sess.heldStack()) {
+			continue
+		}
+		sess.beginContainer(false)
+		name := d.containerCustomName(positions...)
+		if name == nil {
+			name = translatable(title)
+		}
+		s.sendActionBar(sess, translatable("container.isLocked", name))
+		first, last := positions[0], positions[len(positions)-1]
+		x := float64(first.X+last.X+1) / 2
+		z := float64(first.Z+last.Z+1) / 2
+		s.playSoundSrc(d.name, x, float64(first.Y)+.5, z, soundEventIDs["block.chest.locked"], srcBlocks, 1, 1, nil)
+		return true
+	}
+	return false
 }

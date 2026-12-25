@@ -1,6 +1,10 @@
 package server
 
-import "mc-go/internal/world"
+import (
+	"math"
+
+	"mc-go/internal/world"
+)
 
 // worldCollisionShapeAt supplies block-entity-dependent shapes when that
 // block has live animation state, then falls back to the static report.
@@ -17,6 +21,40 @@ func (s *Server) worldCollisionShapeAt(d *dimension, state world.Block, pos worl
 		return nil // An orphan moving block has no block-entity collision.
 	}
 	return measuredCollisionShapeAt(state, pos)
+}
+
+// Check the positioned shapes, including live pistons and open lids.
+func (s *Server) intersectsWorldCollision(d *dimension, box cellBox) bool {
+	for cx := int(math.Floor(box[0])) - 1; cx <= int(math.Floor(box[3]))+1; cx++ {
+		for cy := int(math.Floor(box[1])) - 1; cy <= int(math.Floor(box[4]))+1; cy++ {
+			for cz := int(math.Floor(box[2])) - 1; cz <= int(math.Floor(box[5]))+1; cz++ {
+				p := world.Pos{X: cx, Y: cy, Z: cz}
+				for _, b := range s.worldCollisionShapeAt(d, d.w.GetBlock(p), p) {
+					if box[0] < float64(cx)+b[3] && box[3] > float64(cx)+b[0] && box[1] < float64(cy)+b[4] && box[4] > float64(cy)+b[1] && box[2] < float64(cz)+b[5] && box[5] > float64(cz)+b[2] {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Only a closed lid needs free space to open. The opening test uses
+// the outer half-block along its facing, inset to exclude face contact.
+func (s *Server) shulkerLidBlocked(d *dimension, pos world.Pos, c *containerData) bool {
+	d.containers.mu.Lock()
+	closed := c.shulkerOpeners == 0 && c.shulkerProgress == 0
+	d.containers.mu.Unlock()
+	if !closed {
+		return false
+	}
+	slab, _, _ := shulkerOpeningSweep(d.w.GetBlock(pos), 0, .5)
+	for axis, base := range []int{pos.X, pos.Y, pos.Z} {
+		slab[axis] = float64(base) + slab[axis] + 1e-6
+		slab[axis+3] = float64(base) + slab[axis+3] - 1e-6
+	}
+	return s.intersectsWorldCollision(d, slab)
 }
 
 // A shulker lid adds half its current progress along its facing direction.
