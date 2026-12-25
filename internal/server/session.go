@@ -282,6 +282,8 @@ type Session struct {
 	takeXpDelay int
 	sprinting   bool
 	jumping     bool
+	// Last seven key states, including opposing keys and the sprint key.
+	lastPlayerInput byte
 	// moveInputX/Z are the lastClientInput WASD axes: x is +1 left,
 	// -1 right; z is +1 forward, -1 backward; both-or-neither keys
 	// leave 0. Feeds ServerPlayer.getLastClientMoveIntent.

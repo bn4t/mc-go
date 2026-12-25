@@ -1198,6 +1198,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   completion XP/loot/recipe/function rewards and unattached-resource command
   traversal are now pinned. Custom tick player predicates, exact JSON integer
   coercion and server-owned completion/criterion selectors have scoped coverage.
+  `TestHeldKeyPredicatesParity` checks all seven player input predicates
+  across all 256 packet values, sprint commands, interactions and respawn.
   Cold reconnect restores completed Diamonds progress in the initial reset.
   A fresh award still sends the toast-enabled update.
   Recipe and game inventory checks exclude the 2×2 inputs and result.
@@ -36028,3 +36030,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMerchantBundleSelectionWireParity` checks all 39 slots and the cursor, both player rows, invalid bounds, a spectator toggle and three subsequent click exchanges. `TestBundleFurnaceSelectionParity` compares the complete block data and checks for unexpected updates after choosing, toggling, overshooting and clearing. `TestBundleSelectionPreservesCookTotal` checks the transient selection too.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now has 167 checked and 89 partial entries. The coverage applies to selection. It does not establish every menu’s click behavior.
+
+## Slice — Player input conditions in custom tick advancements (2026-12-25)
+
+- **Measured** On 26.2, one tick criterion per key and its negation distinguished held keys from player flags. Active sprinting with a released key gave a different result from a held key while standing still. The original Go server failed even the seven released-key conditions. Opposite directions remained independently visible. A replacement player started with no keys and recorded new input before Player Loaded.
+- **Implemented** Remember the seven defined bits of a successfully decoded input. Compile the specified key conditions into a mask and expected values. Respawn clears the previous body’s keys, jump and movement axes.
+- **Pinned** `TestHeldKeyPredicatesParity` uses 17 advancement rewards and player-frame receipts in a frozen world. It checks all 256 bytes, a separate Shift interaction, sprint commands, respawn and terrain acknowledgement. `TestAdvancementInputFlags` tests both states for every key on each byte. `TestLastInputRequiresCompletePacket` checks malformed packets and the terrain gate.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the input field of the player predicate. Other player conditions, including looking at a target, remain separate.

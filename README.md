@@ -930,6 +930,9 @@ unchanged. Icon counts and reward XP follow measured native JSON integer
 coercion, including fractions and overflow wrapping. Custom tick criteria support
 measured player mode/level, flags, NBT, equipment, location/biome and boolean
 conditions, plus advancement completion and individual criterion requirements.
+The player `input` predicate reads forward, backward, left, right, jump,
+sneak and sprint keys separately. Opposite keys can both match. Changing
+the player’s sprinting state does not change which keys match.
 Rewards fire once per completion; startup recipe replacements use
 their own progress and rewards. Advancement selector IDs default to
 `minecraft`. Selectors query custom advancement completion

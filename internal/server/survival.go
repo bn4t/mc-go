@@ -1398,6 +1398,8 @@ func (s *Server) respawnPlayer(sess *Session) {
 		// These keys belong to the old body. Pair the replacement in its
 		// default pose without queuing releases for either connection.
 		sess.sneaking, sess.sprinting = false, false
+		sess.lastPlayerInput, sess.jumping = 0, false
+		sess.moveInputX, sess.moveInputZ = 0, 0
 		sess.sharedFlagsDirty = false
 		sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
 		sess.poseEmit.Store(0)

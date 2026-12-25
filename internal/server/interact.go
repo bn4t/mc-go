@@ -819,6 +819,7 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
+	sess.lastPlayerInput = flags & 0x7f
 	sneak := flags&inputSneak != 0
 	jump := flags&0x10 != 0
 	// lastClientInput WASD axes (Input record): x +1 left/-1 right,

@@ -364,6 +364,12 @@ func compileAdvancementPlayerTypePredicate(raw any) (advancementPlayerPredicate,
 			parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
 				return advancementPredicateBool(allowed[gamemodeNameOf(p)])
 			})
+		case "input":
+			part, err := compileAdvancementInputPredicate(value)
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, part)
 		case "advancements":
 			part, err := compileAdvancementProgressPredicate(value)
 			if err != nil {
@@ -383,6 +389,34 @@ func compileAdvancementPlayerTypePredicate(raw any) (advancementPlayerPredicate,
 		}
 	}
 	return advancementPredicateAll(parts), nil
+}
+
+// The input predicate reads the last complete Player Input packet. The
+// movement axes lose opposite keys, and a sprint command can change the
+// entity flag independently of the sprint key.
+func compileAdvancementInputPredicate(raw any) (advancementPlayerPredicate, error) {
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid input predicate")
+	}
+	var mask, want byte
+	for i, key := range [...]string{"forward", "backward", "left", "right", "jump", "sneak", "sprint"} {
+		value := object[key]
+		if value == nil {
+			continue
+		}
+		down, ok := value.(bool)
+		if !ok {
+			return nil, fmt.Errorf("invalid input predicate for %s", key)
+		}
+		mask |= 1 << i
+		if down {
+			want |= 1 << i
+		}
+	}
+	return func(_ *Server, p *Session) advancementPredicateResult {
+		return advancementPredicateBool(p.lastPlayerInput&mask == want)
+	}, nil
 }
 
 // Identifier.CODEC accepts an empty path and defaults an empty namespace;
