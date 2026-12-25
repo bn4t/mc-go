@@ -67,6 +67,36 @@ func (e *Entity) setMobEquipment(slot byte, it ItemStack) {
 	e.markEquipDelta(slot)
 }
 
+// The first living tick repeats the occupied equipment after spawn.
+// Subsequent ticks send just the edited slots, including removals.
+// An occupied mount also takes living ticks while the world is frozen.
+func (s *Server) flushMobEquipment(e *Entity) {
+	if !e.EquipDirty && len(e.EquipDelta) == 0 {
+		return
+	}
+	var slots []struct {
+		slot  byte
+		stack ItemStack
+	}
+	if e.EquipDirty {
+		slots = armorStandEquipAll(e)
+		e.EquipDirty = false
+	} else {
+		for slot := byte(0); slot <= equipSaddle; slot++ {
+			if e.EquipDelta[slot] {
+				slots = append(slots, struct {
+					slot  byte
+					stack ItemStack
+				}{slot, mobSlotStack(e, slot)})
+			}
+		}
+	}
+	e.EquipDelta = nil
+	if len(slots) > 0 {
+		s.broadcastToTrackers(e, encodeEquipment(e.ID, slots), func(ids idSet) int32 { return ids.PlaySetEquipment })
+	}
+}
+
 // playerEquipment snapshots a player's visible equipment: main hand,
 // off hand, the four armor slots and both command-only slots.
 func playerEquipment(sess *Session) []struct {

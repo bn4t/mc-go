@@ -230,8 +230,14 @@ mules rear for 20 ticks. Camels and camel husks dash after standing up.
 Their ready sound plays on tick 55. A nautilus or zombie nautilus ends
 its visible dash after seven ticks and sounds ready on tick 40. The jump
 and recovery sounds change underwater. These timers keep running while
-a player rides the animal in a frozen world. Custom replacements of the
-equippable item component still need support.
+a player rides the animal in a frozen world. A custom saddle works for
+jumps when its `equippable` component names the saddle slot and permits
+the animal. Removing that component disables the saddle.
+
+Mount inventories use the item's slot and allowed entities for both
+saddles and body gear. While ticks are frozen, the rider and nearby
+viewers see changes on the next rider tick. After dismount, a change
+made from beside the animal reaches viewers on the next world tick.
 
 Swapping a stack of bottles into a brewing stand places one bottle.
 If the displaced bottle fits back in the same stack, the repeated

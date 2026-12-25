@@ -70,11 +70,38 @@ func TestMountEquipmentLimits(t *testing.T) {
 		{"horse", true, true, false}, {"zombie_horse", true, true, false}, {"llama", false, false, false}, {"trader_llama", false, false, false},
 		{"nautilus", true, false, true}, {"zombie_nautilus", true, false, true},
 	} {
-		e := &Entity{Type: mustEntityType(tc.kind)}
+		e := &Entity{Type: mustEntityType(tc.kind), Tamed: true, tamed: true}
 		if mountMayPlace(e, 0, ItemStack{ID: world.ItemIDs["saddle"], Count: 1}) != tc.saddle ||
 			mountMayPlace(e, 1, ItemStack{ID: world.ItemIDs["iron_horse_armor"], Count: 1}) != tc.horse ||
 			mountMayPlace(e, 1, ItemStack{ID: world.ItemIDs["iron_nautilus_armor"], Count: 1}) != tc.sea {
 			t.Fatalf("%s equipment filters", tc.kind)
+		}
+	}
+}
+
+func TestCustomMountEquipmentSlots(t *testing.T) {
+	saddle := ItemStack{ID: world.ItemIDs["stone"], Count: 1, Equippable: equipmentSpec{Slot: "saddle"}.patch()}
+	body := saddle
+	body.Equippable = equipmentSpec{Slot: "body"}.patch()
+	for _, tc := range []struct {
+		kind                   string
+		youngSaddle, youngBody bool
+	}{
+		{"horse", true, true}, {"skeleton_horse", true, true}, {"zombie_horse", true, true},
+		{"llama", true, true}, {"trader_llama", true, true}, {"donkey", false, true},
+		{"mule", false, true}, {"camel", false, true}, {"nautilus", false, false},
+	} {
+		e := &Entity{Type: mustEntityType(tc.kind), Tamed: true, tamed: true, Baby: true, SaddleItem: saddle}
+		if mountMayPlace(e, 0, saddle) != tc.youngSaddle || mountMayPlace(e, 1, body) != tc.youngBody {
+			t.Errorf("%s young equipment slots", tc.kind)
+		}
+		e.Baby = false
+		if !e.hasValidSaddle() || !mountMayPlace(e, 0, saddle) || !mountMayPlace(e, 1, body) || mountMayPlace(e, 0, body) || mountMayPlace(e, 1, saddle) {
+			t.Errorf("%s equipment override", tc.kind)
+		}
+		e.SaddleItem.Equippable = equipmentSpec{Slot: "saddle", Entities: []string{}}.patch()
+		if e.hasValidSaddle() || mountMayPlace(e, 0, e.SaddleItem) {
+			t.Errorf("%s accepted empty entity set", tc.kind)
 		}
 	}
 }

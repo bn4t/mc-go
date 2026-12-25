@@ -5,7 +5,6 @@ import (
 	"math"
 	"math/rand"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -4619,50 +4618,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 		// Leashable.tickLeash: holder liveness → snap >12 → elastic
 		// pull >6. Runs inside aiStep for every living mob.
 		s.tickLeash(e)
-		// detectEquipmentUpdates: a loaded-from-NBT set replays whole
-		// (EquipDirty) once after the tracker-attach burst; after that
-		// only the slots marked by a write or wear go out.
-		if e.EquipDirty {
-			e.EquipDirty = false
-			e.EquipDelta = nil
-			if slots := armorStandEquipAll(e); len(slots) > 0 {
-				body := encodeEquipment(e.ID, slots)
-				s.sessions.Range(func(_, v any) bool {
-					other := v.(*Session)
-					if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != e.Dim {
-						return true
-					}
-					_ = other.write(other.ids().PlaySetEquipment, body)
-					return true
-				})
-			}
-		} else if len(e.EquipDelta) > 0 {
-			wires := make([]byte, 0, len(e.EquipDelta))
-			for slot := range e.EquipDelta {
-				wires = append(wires, slot)
-			}
-			sort.Slice(wires, func(i, j int) bool { return wires[i] < wires[j] })
-			e.EquipDelta = nil
-			var slots []struct {
-				slot  byte
-				stack ItemStack
-			}
-			for _, w := range wires {
-				slots = append(slots, struct {
-					slot  byte
-					stack ItemStack
-				}{w, mobSlotStack(e, w)})
-			}
-			body := encodeEquipment(e.ID, slots)
-			s.sessions.Range(func(_, v any) bool {
-				other := v.(*Session)
-				if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != e.Dim {
-					return true
-				}
-				_ = other.write(other.ids().PlaySetEquipment, body)
-				return true
-			})
-		}
+		s.flushMobEquipment(e)
 		refreshMaterializedMobMaxHealth(e)
 		// LivingEntity.travel reads movement_speed every living tick —
 		// the lazy AttributeMap instantiates it on that first read, so

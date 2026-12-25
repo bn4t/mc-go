@@ -1,33 +1,31 @@
 package server
 
-import (
-	"slices"
-	"strings"
-
-	"mc-go/internal/data"
-)
-
-// The same two menu cells appear even on animals with inactive equipment
-// slots. They are never general purpose storage.
+// Equipment cells exist even on mounts with no default item for that
+// slot. Check the effective component, including its entity filter.
 func mountMayPlace(e *Entity, slot int, it ItemStack) bool {
+	if slot >= 2 {
+		return e.HasChest && slot-2 < len(e.MountInv)
+	}
 	kind, _ := EntityTypeName(e.Type)
-	item, _ := itemNameOf(it.ID)
+	// Only some species restrict their equipment slots to tame adults.
+	// A rider can request the inventory of a young mount.
+	switch kind {
+	case "nautilus", "zombie_nautilus":
+		if !mountCanOpen(e, false) {
+			return false
+		}
+	case "donkey", "mule", "camel", "camel_husk":
+		if slot == 0 && !mountCanOpen(e, false) {
+			return false
+		}
+	}
 	switch slot {
 	case 0:
-		return item == "saddle" && slices.Contains(data.EntityTypeTags["can_equip_saddle"], kind)
+		return e.acceptsEquipment("saddle", it)
 	case 1:
-		switch {
-		case llamaDecorTypes[kind]:
-			return data.HasItemTag("wool_carpets", item)
-		case strings.HasSuffix(item, "_horse_armor"):
-			return slices.Contains(data.EntityTypeTags["can_wear_horse_armor"], kind)
-		case strings.HasSuffix(item, "_nautilus_armor"):
-			return slices.Contains(data.EntityTypeTags["can_wear_nautilus_armor"], kind)
-		}
-		return false
-	default:
-		return slot >= 2 && e.HasChest && slot-2 < len(e.MountInv)
+		return e.acceptsEquipment("body", it)
 	}
+	return false
 }
 
 // Reconcile against the state the client predicted. A stale revision still

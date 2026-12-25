@@ -12,7 +12,7 @@ func (s *Server) vehicleStartJump(sess *Session, power int32) {
 	if !ok || e.Dying || len(e.Passengers) == 0 || e.Passengers[0] != sess.entityID.Load() {
 		return
 	}
-	if e.SaddleItem.Empty() || !mountMayPlace(e, 0, e.SaddleItem) {
+	if !e.hasValidSaddle() {
 		return
 	}
 	kind, _ := EntityTypeName(e.Type)
