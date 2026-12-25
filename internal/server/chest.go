@@ -342,26 +342,6 @@ var llamaDecorTypes = map[string]bool{
 	"llama": true, "trader_llama": true,
 }
 
-// Command and native equipment can include stacks which a player
-// could not have placed through the two filtered menu cells.
-func mountEquipment(gear map[string]any) (saddle, body ItemStack) {
-	read := func(key string) ItemStack {
-		m, _ := gear[key].(map[string]any)
-		if len(m) == 0 {
-			return ItemStack{}
-		}
-		it := itemFromNBT(m)
-		if it.ID == 0 {
-			return ItemStack{}
-		}
-		if it.Count <= 0 {
-			it.Count = 1
-		}
-		return it
-	}
-	return read("saddle"), read("body")
-}
-
 // mountMenuStack reads one mount-menu cell: slot 0 the saddle, slot 1
 // the body slot, 2.. the chest cells on a chested pack animal.
 func mountMenuStack(e *Entity, slot int) ItemStack {

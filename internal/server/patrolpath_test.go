@@ -45,7 +45,7 @@ func TestPatrolDriveFrames(t *testing.T) {
 	}
 	a, b := add(4.5, .5, true), add(.5, 4.5, false)
 	mobs := []*Entity{b, a}
-	orderPatrolMembers(mobs)
+	orderEntityTicks(mobs)
 	if mobs[0] != a {
 		t.Fatal("leader must move before this companion")
 	}

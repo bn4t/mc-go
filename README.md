@@ -89,6 +89,12 @@ keeps any remaining items on the ground and shows the new body item
 on the next game tick. The fuse continues counting down even with AI
 disabled. Ignition and explosion behavior still need separate verification.
 
+Living entities read both hands, all four armor slots, body and saddle
+from `equipment` on summon, data edits and native reload. A cleared
+slot disappears from the entity data. Drop chances are independent. A
+piglin that picked up an ingot keeps it in the offhand across a restart.
+Item components outside the modeled set still need separate coverage.
+
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling
 AI holds the saved counter. An immune mob with active AI clears it on

@@ -1,8 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"math"
 	"math/rand"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -703,73 +705,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.DupCooldown = int64(n)
 				}
 			}
-			if eq, ok := tag.vals["equipment"]; ok {
-				gear, _ := snbtToValue(eq).(map[string]any)
-				e.SaddleItem, e.BodyItem = mountEquipment(gear)
-				// equipment.<slot> {id,count} fills the armor stand's
-				// (and any mob's) shared equipment table.
-				for slot, key := range map[int32]string{
-					equipMainHand: "mainhand", equipOffHand: "offhand",
-					equipBoots: "feet", equipLegs: "legs",
-					equipChest: "chest", equipHelmet: "head",
-				} {
-					sd, ok := eq.vals[key]
-					if !ok {
-						continue
-					}
-					idv, ok := sd.vals["id"]
-					if !ok || idv.str == "" {
-						continue
-					}
-					iid, ok := world.ItemID(strings.TrimPrefix(idv.str, "minecraft:"))
-					if !ok {
-						continue
-					}
-					cnt := int32(1)
-					if cv, ok := sd.vals["count"]; ok {
-						if n, err := strconv.Atoi(strings.TrimRight(cv.num, "bBsSiIlLfFdD")); err == nil && n > 0 {
-							cnt = int32(n)
-						}
-					}
-					if e.Equips == nil {
-						e.Equips = map[int32]ItemStack{}
-					}
-					it := ItemStack{ID: iid, Count: cnt}
-					// components.minecraft:enchantments rides as either
-					// the bare level map or wrapped under "levels" —
-					// accept both NBT spellings.
-					if comps, ok := sd.vals["components"]; ok {
-						// A white_banner head carrying banner_patterns +
-						// item_name block.minecraft.ominous_banner is the
-						// captain patch — Raider.isCaptain matches on it.
-						if slot == equipHelmet {
-							_, pat := comps.vals["minecraft:banner_patterns"]
-							nm := comps.vals["minecraft:item_name"].vals["translate"].str
-							if pat && nm == "block.minecraft.ominous_banner" &&
-								strings.TrimPrefix(idv.str, "minecraft:") == "white_banner" {
-								it.Ominous = true
-							}
-						}
-						if en, ok := comps.vals["minecraft:enchantments"]; ok {
-							lvls := en.vals
-							if lm, ok := en.vals["levels"]; ok {
-								lvls = lm.vals
-							}
-							parts := make([]string, 0, len(lvls))
-							for ename, lv := range lvls {
-								if n, err := strconv.Atoi(strings.TrimRight(lv.num, "bBsSiIlLfFdD")); err == nil && n > 0 {
-									parts = append(parts, strings.TrimPrefix(ename, "minecraft:")+":"+strconv.Itoa(n))
-								}
-							}
-							if len(parts) > 0 {
-								sort.Strings(parts)
-								it.Ench = strings.Join(parts, ",")
-							}
-						}
-					}
-					e.Equips[slot] = it
-				}
-			}
+			e.loadLivingEquipment(tag.fieldValue("equipment"))
 			if dc := tag.vals["drop_chances"]; dc != nil {
 				loadMobDropChances(e, snbtToValue(dc))
 			}
@@ -2054,6 +1990,7 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		if patrollingTypes[pname] {
 			readPatrolTags(g, sub)
 		}
+		g.loadLivingEquipment(sub.fieldValue("equipment"))
 		if dc := sub.vals["drop_chances"]; dc != nil {
 			loadMobDropChances(g, snbtToValue(dc))
 		}
@@ -4570,6 +4507,13 @@ func (s *Server) mobTickStep() {
 	s.mobTickWithItems(nil)
 }
 
+// Tracker deltas leave in entity tick order, even with no dropped
+// items or patrol members present. Use the manager's allocation order
+// for both the mob pass and the interleaved item batches.
+func orderEntityTicks(group []*Entity) {
+	slices.SortFunc(group, func(a, b *Entity) int { return cmp.Compare(a.ID, b.ID) })
+}
+
 func (s *Server) mobTickWithItems(pending []*Entity) {
 	// World steps can precede the next player frame; take a fresh graph
 	// selection now instead of relying on the previous callback.
@@ -4579,29 +4523,21 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 	mobs := make([]*Entity, 0, len(s.entities.byID))
 	var items []*Entity
 	itemType := mustEntityType("item")
-	var patrol bool
 	for _, e := range s.entities.byID {
 		if !e.Dormant && e.Type == itemType && !e.Item.Empty() {
 			items = append(items, e)
 		}
 		// The ender dragon runs its own tick (enderdragon.go).
 		if e.Living && e.dragon == nil {
-			patrol = patrol || e.Patrolling
 			mobs = append(mobs, e)
 		}
 	}
 	s.entities.mu.RUnlock()
+	orderEntityTicks(mobs)
 	if len(pending) > 0 {
-		// Visit each collectible stack exactly once, before the first
-		// later mob. This also preserves patrol and pickup priority.
-		byID := func(group []*Entity) {
-			sort.Slice(group, func(i, j int) bool { return group[i].ID < group[j].ID })
-		}
-		byID(mobs)
-		byID(items)
-		byID(pending)
-	} else if patrol {
-		orderPatrolMembers(mobs)
+		// Visit each collectible stack once, before the first later mob.
+		orderEntityTicks(items)
+		orderEntityTicks(pending)
 	}
 	if len(items) > 0 && !s.gameRuleBool("minecraft:mob_griefing") {
 		items = nil

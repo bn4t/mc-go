@@ -780,21 +780,10 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	}
 	if e.Living {
 		equipMob := map[string]any{}
-		for slot, name := range map[int32]string{
-			equipMainHand: "mainhand", equipOffHand: "offhand",
-			equipBoots: "feet", equipLegs: "legs",
-			equipChest: "chest", equipHelmet: "head",
-		} {
-			if it := e.Equips[slot]; !it.Empty() {
+		for slot, name := range equipSlotNames {
+			if it := mobSlotStack(e, byte(slot)); !it.Empty() {
 				equipMob[name] = itemNBT(it)
 			}
-		}
-		// EquipmentSlot order: BODY after HEAD, SADDLE last.
-		if !e.BodyItem.Empty() {
-			equipMob["body"] = itemNBT(e.BodyItem)
-		}
-		if !e.SaddleItem.Empty() {
-			equipMob["saddle"] = itemNBT(e.SaddleItem)
 		}
 		if len(equipMob) > 0 {
 			m["equipment"] = equipMob
@@ -1578,6 +1567,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	boat := isBoatEntityName(name)
 	e.NoAI = !boat && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
+	e.loadLivingEquipment(save["equipment"])
 	loadMobDropChances(e, save["drop_chances"])
 	if overworldZombifyTypes[name] {
 		loadZombificationFields(e, save["IsImmuneToZombification"], save["TimeInOverworld"])
@@ -1814,18 +1804,6 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// swaps the inventory in; the llama family's setStrength clamps
 	// [1,5] and its Variant lands the enum id; Horse's Variant int is
 	// the packed type|markings value.
-	if mountScreenTypes[name] || nautilusMount(name) || name == "pig" || name == "strider" || name == "sulfur_cube" {
-		gear, _ := save["equipment"].(map[string]any)
-		saddle, body := mountEquipment(gear)
-		if !menuRemoteStackEqual(e.SaddleItem, saddle) {
-			e.SaddleItem = saddle
-			e.markEquipDelta(7)
-		}
-		if !menuRemoteStackEqual(e.BodyItem, body) {
-			e.BodyItem = body
-			e.markEquipDelta(6)
-		}
-	}
 	if mountScreenTypes[name] {
 		// AbstractHorse.readAdditionalSaveData — each set latches
 		// the DATA_ID_FLAGS byte dirty on a value change.

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"container/heap"
 	"math"
 	"slices"
@@ -111,25 +110,6 @@ func (s *Server) patrolGroundRoute(e *Entity, w *world.World, goal world.Pos) []
 		cache[p] = ok
 		return ok
 	})
-}
-
-// World iteration uses a map. Keep the raiders' relative spawn order
-// so a target assigned this step reaches later companions before they
-// plan. Other mobs keep their own positions in the tick sequence.
-func orderPatrolMembers(mobs []*Entity) {
-	var indices []int
-	var members []*Entity
-	for i, e := range mobs {
-		name, _ := EntityTypeName(e.Type)
-		if patrollingTypes[name] {
-			indices = append(indices, i)
-			members = append(members, e)
-		}
-	}
-	slices.SortFunc(members, func(a, b *Entity) int { return cmp.Compare(a.ID, b.ID) })
-	for i, idx := range indices {
-		mobs[idx] = members[i]
-	}
 }
 
 // The pillager's nearby-player look goal checks its radius on selector

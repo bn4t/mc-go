@@ -155,19 +155,6 @@ func (e *Entity) loadAllaySavedFields(tag map[string]any) {
 	if e.HasLikedPlayer {
 		e.LikedPlayer = uuidFromInts(words)
 	}
-
-	equipment, _ := tag["equipment"].(map[string]any)
-	mainHand, _ := equipment["mainhand"].(map[string]any)
-	sample := itemFromNBT(mainHand)
-	if sample.Empty() {
-		sample = ItemStack{}
-	}
-	if sample != e.Equips[equipMainHand] {
-		e.setAllaySample(sample)
-		if e.syncInit {
-			e.markEquipDelta(equipMainHand)
-		}
-	}
 }
 
 func (e *Entity) setAllaySample(sample ItemStack) {

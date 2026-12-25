@@ -12,6 +12,56 @@ const (
 	equipHelmet   = 5
 )
 
+// Living entities save all eight slots, even if a player could not
+// put the item there through the usual equipment or mount menu.
+func (e *Entity) loadLivingEquipment(value any) {
+	if !e.Living {
+		return
+	}
+	gear, _ := value.(map[string]any)
+	for slot, key := range equipSlotNames {
+		e.setMobEquipment(byte(slot), savedEquipmentStack(gear[key]))
+	}
+}
+
+func savedEquipmentStack(value any) ItemStack {
+	m, _ := value.(map[string]any)
+	if len(m) == 0 {
+		return ItemStack{}
+	}
+	it := itemFromNBT(m)
+	if it.ID == 0 {
+		return ItemStack{}
+	}
+	// The saved count has a fixed range, independent of max_stack_size.
+	if it.Count < 1 || it.Count > 99 {
+		it.Count = 1
+	}
+	return it
+}
+
+func (e *Entity) setMobEquipment(slot byte, it ItemStack) {
+	if menuRemoteStackEqual(mobSlotStack(e, slot), it) {
+		return
+	}
+	switch slot {
+	case 6:
+		e.BodyItem = it
+	case 7:
+		e.SaddleItem = it
+	default:
+		if it.Empty() {
+			delete(e.Equips, int32(slot))
+		} else {
+			if e.Equips == nil {
+				e.Equips = make(map[int32]ItemStack)
+			}
+			e.Equips[int32(slot)] = it
+		}
+	}
+	e.markEquipDelta(slot)
+}
+
 // playerEquipment snapshots a player's visible equipment: main hand,
 // off hand, and the four armor slots.
 func playerEquipment(sess *Session) []struct {
