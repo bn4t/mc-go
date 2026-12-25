@@ -137,6 +137,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestConfigurationClientInformationParity` and
       `TestClientInformationPhaseRejectionParity` check Client Information
       codec errors, exact trailing byte counts and closure after Finish.
+      `TestPlayPreferencesParity` checks styled chat, normal and forced
+      particles, and signed books across four settings on one connection.
+      Play rejects malformed enum values and overlong locales with the
+      measured disconnect detail.
       `TestEarlyConfigurationFinishFramingParity` checks malformed Finish
       replies before Known Packs, conduct and resource-pack tasks complete.
       `TestConfigurationConductAcceptanceFramingParity` checks acknowledgment
@@ -36123,3 +36127,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSignStyledTextParity` checks eleven cases on both servers, including emphasis, font, shadow color, hover text, suggestions and alternative lines. `TestSignLineTypesRoundTrip` distinguishes formatted text from a literal containing the same markup. `TestSignStyledNativeHandoff` checks the live and saved records of a waxed, two-sided hanging sign after vanilla writes it, Go changes the reverse and removes the wax, and vanilla reloads it.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Resolving dynamic text and executing commands from a sign need separate checks.
+
+## Slice — Play client preferences and decoder boundaries (2026-12-25)
+
+- **Measured** Changed Client Information four times after login. Vanilla kept the color and bold tag on a literal, sent normal and forced smoke at close range for every particle setting, and signed books without adding filtered versions. It accepted a locale of eight supplementary characters. A seventeenth UTF-16 unit, a 49-byte locale, invalid visibility, hand or particle ordinals, and an omitted particle field all caused a decoder error.
+- **Implemented** Extend the Play and late Configuration rejection cases. Keep the existing decoder and preference handling. Link the Play packet to the live listing changes in `TestStatusSampleParity` and the new display and book checks.
+- **Pinned** `TestPlayPreferencesParity` compares the whole chat component and overlay flag, eight particle bodies and slot revisions 2 through 9 across settings on both servers. `TestClientInformationPhaseRejectionParity` checks the exact Play disconnect reason and connection closure for eleven bodies and verifies closure during the phase transition.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Play Client Information is checked. The inventory has 170 checked and 86 partial entries. These checks cover the offline server. They do not measure third-party text moderation or the client's own rendering.

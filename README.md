@@ -2057,6 +2057,11 @@ rejected for commands reached through a redirect to the command root.
 Client Information controls player chat visibility. Full mode receives player
 chat. System-only mode can send it. Hidden mode returns a chat-disabled
 message when the player tries to send chat.
+With chat colors disabled the server still sends color and emphasis.
+All three particle settings receive nearby normal and forced smoke. In
+offline play, switching the text filter changes which sign lines players
+can edit. Signing a book still sends a single version of its title and pages.
+
 Play Ping Requests and Keep Alive replies must contain exactly one eight-byte
 value. The server keeps one Play Keep Alive challenge outstanding at a time.
 By default it sends challenges 15 seconds apart and allows 15 seconds from

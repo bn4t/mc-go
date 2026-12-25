@@ -113,6 +113,15 @@ func TestClientInformationPhaseRejectionParity(t *testing.T) {
 				extra int
 			}{
 				{"incomplete", nil, 0},
+				{"locale past limit", clientInformationWire{locale: strings.Repeat("🙂", 8) + "x", view: 2}.encode(), 0},
+				{"encoded locale past limit", clientInformationWire{locale: strings.Repeat("x", 49), view: 2}.encode(), 0},
+				{"negative visibility", clientInformationWire{view: 2, visibility: -1}.encode(), 0},
+				{"invalid visibility", clientInformationWire{view: 2, visibility: 3}.encode(), 0},
+				{"negative hand", clientInformationWire{view: 2, hand: -1}.encode(), 0},
+				{"invalid hand", clientInformationWire{view: 2, hand: 2}.encode(), 0},
+				{"negative particles", clientInformationWire{view: 2, particles: -1}.encode(), 0},
+				{"invalid particles", clientInformationWire{view: 2, particles: 3}.encode(), 0},
+				{"missing particles", clientInformationWire{view: 2, omitParticles: true}.encode(), 0},
 				{"trailing", append(info.encode(), 0, 0), 2},
 			} {
 				t.Run("after finish/"+probe.name, func(t *testing.T) {
