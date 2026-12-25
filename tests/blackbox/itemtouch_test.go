@@ -3,185 +3,159 @@ package blackbox
 import (
 	"encoding/binary"
 	"fmt"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
 	"reflect"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 // Player.aiStep touches nearby items on connection ticks, even under freeze.
 // Counts/removal/metadata are wire observations, not server internals.
 func TestFrozenItemPickupParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("ItemTouch")}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "4", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("ItemTouch")}, func(s *server.Server) { s.ViewDistance = 4 })
 	defer tg.cleanup()
 	run := func(addr string) [][]float64 {
-		c, pr, pw := joinPlayBlackbox(t, addr, "ItemTouch")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSinkTP(pr, pw)
-		serial := 0
+		peer := openChatTestPeer(t, addr, "ItemTouch")
+		c := &combatClock{t: t, peer: peer}
+		c.freezeAt(4, .5, 70, .5, map[[2]int32]bool{{0, 0}: true})
+		c.command("gamerule minecraft:keep_inventory true", "commands.gamerule.set")
+		c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+		c.command("setblock 0 69 0 stone", "commands.setblock.success")
+		c.command("scoreboard objectives add TouchClock minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+		c.waitForEntityTicks([2]int32{0, 0})
 		var source, takes, removes, meta int32
 		invSlots := map[int16]int32{}
-		pump := func() []string {
-			lines := sink.take()
-			for _, line := range lines {
-				prefix, data, ok := strings.Cut(line, ":")
-				if !ok {
-					continue
+		c.extra = []int32{server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetPlayerInventory}
+		c.observe = func(p conformance.Packet) {
+			r := protocol.NewPacketReader(p.Data)
+			switch p.ID {
+			case server.IDPlayContainerSlot:
+				wid, e := r.VarInt()
+				_, _ = r.VarInt()
+				slot, e2 := r.Short()
+				it, e3 := readSlotBB(r)
+				if e == nil && e2 == nil && e3 == nil && wid == 0 {
+					invSlots[slot] = it.Count
 				}
-				id, err := strconv.ParseInt(prefix, 0, 32)
-				if err != nil {
-					continue
-				}
-				r := protocol.NewPacketReader([]byte(data))
-				switch int32(id) {
-				case server.IDPlayContainerSlot:
-					wid, e := r.VarInt()
-					_, _ = r.VarInt()
-					slot, e2 := r.Short()
-					it, e3 := readSlotBB(r)
-					if e == nil && e2 == nil && e3 == nil && wid == 0 {
-						invSlots[slot] = it.Count
-					}
-				case server.IDPlayContainerContent:
-					wid, e := r.VarInt()
-					_, _ = r.VarInt()
-					n, e2 := r.VarInt()
-					if e == nil && e2 == nil && wid == 0 {
-						for i := int32(0); i < n; i++ {
-							it, e := readSlotBB(r)
-							if e != nil {
-								break
-							}
-							invSlots[int16(i)] = it.Count
-						}
-					}
-				case server.IDPlaySetPlayerInventory:
-					slot, e := r.VarInt()
-					it, e2 := readSlotBB(r)
-					if e == nil && e2 == nil {
-						if slot < 9 {
-							slot += 36
-						} else if slot == 40 {
-							slot = 45
-						}
-						invSlots[int16(slot)] = it.Count
-					}
-				case server.IDPlaySpawnEntity:
-					eid, e := r.VarInt()
-					if e != nil {
-						continue
-					}
-					_, _ = r.UUID()
-					typ, e := r.VarInt()
-					if e == nil {
-						if n, ok := server.EntityTypeName(typ); ok && n == "item" {
-							source = eid
-						}
-					}
-				case server.IDPlayTakeItem:
-					eid, e := r.VarInt()
-					_, _ = r.VarInt()
-					n, e2 := r.VarInt()
-					if e == nil && e2 == nil && eid == source {
-						takes += n
-					}
-				case server.IDPlayRemoveEntity:
-					n, e := r.VarInt()
-					if e == nil {
-						for range n {
-							eid, e := r.VarInt()
-							if e == nil && eid == source {
-								removes++
-							}
-						}
-					}
-				case server.IDPlayEntityMetadata:
-					eid, e := r.VarInt()
-					if e != nil || eid != source {
-						continue
-					}
-					for {
-						idx, e := r.Byte()
-						if e != nil || idx == 255 {
-							break
-						}
-						ser, e := r.Byte()
+			case server.IDPlayContainerContent:
+				wid, e := r.VarInt()
+				_, _ = r.VarInt()
+				n, e2 := r.VarInt()
+				if e == nil && e2 == nil && wid == 0 {
+					for i := int32(0); i < n; i++ {
+						it, e := readSlotBB(r)
 						if e != nil {
 							break
 						}
-						if idx == 8 && ser == 7 {
-							it, e := readSlotBB(r)
-							if e == nil {
-								meta = it.Count
-							}
-							break
-						}
-						if !skipMetaVal(r, ser) {
-							break
+						invSlots[int16(i)] = it.Count
+					}
+				}
+			case server.IDPlaySetPlayerInventory:
+				slot, e := r.VarInt()
+				it, e2 := readSlotBB(r)
+				if e == nil && e2 == nil {
+					if slot < 9 {
+						slot += 36
+					} else if slot == 40 {
+						slot = 45
+					}
+					invSlots[int16(slot)] = it.Count
+				}
+			case server.IDPlaySpawnEntity:
+				eid, e := r.VarInt()
+				if e != nil {
+					return
+				}
+				_, _ = r.UUID()
+				typ, e := r.VarInt()
+				if e == nil {
+					if n, ok := server.EntityTypeName(typ); ok && n == "item" {
+						source = eid
+					}
+				}
+			case server.IDPlayTakeItem:
+				eid, e := r.VarInt()
+				_, _ = r.VarInt()
+				n, e2 := r.VarInt()
+				if e == nil && e2 == nil && eid == source {
+					takes += n
+				}
+			case server.IDPlayRemoveEntity:
+				n, e := r.VarInt()
+				if e == nil {
+					for range n {
+						eid, e := r.VarInt()
+						if e == nil && eid == source {
+							removes++
 						}
 					}
 				}
-			}
-			return lines
-		}
-		command := func(cmd string) {
-			sendCommand(t, pw, cmd)
-			serial++
-			marker := fmt.Sprintf("TOUCH_BARRIER_%d", serial)
-			sendCommand(t, pw, "say "+marker)
-			deadline := time.Now().Add(15 * time.Second)
-			for time.Now().Before(deadline) {
-				for _, line := range pump() {
-					if strings.Contains(line, marker) {
-						return
+			case server.IDPlayEntityMetadata:
+				eid, e := r.VarInt()
+				if e != nil || eid != source {
+					return
+				}
+				for {
+					idx, e := r.Byte()
+					if e != nil || idx == 255 {
+						break
+					}
+					ser, e := r.Byte()
+					if e != nil {
+						break
+					}
+					if idx == 8 && ser == 7 {
+						it, e := readSlotBB(r)
+						if e == nil {
+							meta = it.Count
+						}
+						break
+					}
+					if !skipMetaVal(r, ser) {
+						break
 					}
 				}
-				time.Sleep(10 * time.Millisecond)
 			}
-			t.Fatalf("command timeout %s", cmd)
+
 		}
-		get := func(target, path string) float64 {
-			serial++
-			marker := fmt.Sprintf("TOUCH_QUERY_%d", serial)
-			sendCommand(t, pw, "data get entity "+target+" "+path)
-			sendCommand(t, pw, "say "+marker)
+		command := func(cmd string) { c.command(cmd, "") }
+		// Pickup runs on admitted player frames, even with the world frozen.
+		// Pin both clocks and drain the slot update before taking any snapshot.
+		frame := func() int64 {
+			args := c.command("scoreboard players get @s TouchClock", "commands.scoreboard.players.get.success")
+			if len(args) >= 2 {
+				if m, ok := args[1].(map[string]any); ok {
+					if v, ok := m[""].(int32); ok {
+						return int64(v)
+					}
+				}
+				if v, err := strconv.ParseInt(playerRotationTextBB(args[1]), 10, 32); err == nil {
+					return v
+				}
+			}
+			t.Fatalf("missing player frame %v", args)
+			return 0
+		}
+		settle := func() {
 			deadline := time.Now().Add(10 * time.Second)
-			reply := ""
-			for time.Now().Before(deadline) {
-				ended := false
-				for _, line := range pump() {
-					if strings.Contains(line, "data.entity.query") {
-						reply = line
-					}
-					if strings.Contains(line, marker) {
-						ended = true
-					}
+			target := frame() + 3
+			for frame() < target {
+				if time.Now().After(deadline) {
+					t.Fatalf("player clock did not reach %d", target)
 				}
-				if ended {
-					if i := strings.Index(reply, "data.entity.query"); i >= 0 {
-						return lastNumberSigned(reply[:i])
-					}
-					return -1
-				}
-				time.Sleep(10 * time.Millisecond)
 			}
-			t.Fatalf("query timeout %s %s", target, path)
-			return -1
+			if c.now() != c.age {
+				t.Fatal("world advanced during player frames")
+			}
 		}
-		command("tick freeze")
-		command("gamerule minecraft:keep_inventory true")
-		command("setblock 0 69 0 stone")
-		command("tp @s 0.5 70 0.5")
 		reset := func(mode string) {
 			command("kill @e[type=item]")
 			command("gamemode " + mode)
 			command("clear @s")
-			pump()
 			invSlots = map[int16]int32{}
 			source = 0
 			takes = 0
@@ -189,24 +163,42 @@ func TestFrozenItemPickupParity(t *testing.T) {
 			meta = -1
 		}
 		spawn := func(count int, extra string) {
-			pump()
 			source = 0
 			takes = 0
 			removes = 0
 			meta = -1
 			command(fmt.Sprintf(`summon item 0.5 70.1 0.5 {Tags:["touchcase"],NoGravity:1b,Motion:[0d,0d,0d],Item:{id:"minecraft:stone",count:%d}%s}`, count, extra))
-			time.Sleep(350 * time.Millisecond)
-			pump()
 		}
-		step := func() { command("tick step 1"); time.Sleep(200 * time.Millisecond); pump() }
+		step := func() { c.advance(1) }
 		snap := func() []float64 {
+			settle()
+			if source == 0 || meta < 1 {
+				t.Fatalf("unpaired item %d count %d", source, meta)
+			}
+			const sel = "@e[tag=touchcase,limit=1]"
+			left, delay, age := -1., -1., -1.
+			if removes == 0 {
+				args := c.command("data get entity "+sel, "commands.data.entity.query")
+				if len(args) != 2 {
+					t.Fatalf("missing item %v", args)
+				}
+				reader := snbtReader{s: mobKBComponentTextBB(args[1])}
+				data, _ := reader.value().(map[string]any)
+				item, _ := data["Item"].(map[string]any)
+				var countOK, delayOK, ageOK bool
+				left, countOK = item["count"].(float64)
+				delay, delayOK = data["PickupDelay"].(float64)
+				age, ageOK = data["Age"].(float64)
+				if reader.truncated || !countOK || !delayOK || !ageOK {
+					t.Fatalf("invalid dropped item %v", data)
+				}
+			} else {
+				c.command("execute if entity "+sel, "commands.execute.conditional.fail")
+			}
 			inv := float64(invSlots[36])
 			if inv == 0 {
 				inv = -1
 			}
-			left := get("@e[tag=touchcase,limit=1]", "Item.count")
-			delay := get("@e[tag=touchcase,limit=1]", "PickupDelay")
-			age := get("@e[tag=touchcase,limit=1]", "Age")
 			off := float64(invSlots[45])
 			if off == 0 {
 				off = -1

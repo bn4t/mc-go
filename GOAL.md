@@ -624,6 +624,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerActionDropParity` checks single and whole-stack hotbar
       drops at five aim angles, including slot prediction, item metadata,
       pickup delay and the remaining inventory.
+      `TestFrozenItemPickupParity` checks 13 snapshots against both
+      game time and player play time, including a partial pickup and
+      the first collection after a two-tick delay.
       `TestDroppedStackDataParity` checks 16 stack edits, including
       immediate discard during a freeze. `TestItemNeedsSyncParity` checks
       a resting item's edited velocity, correction and flight through landing.
@@ -35607,3 +35610,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRestingItemPhaseParity` checks position, motion and age through tick 13. `TestItemMergeTickParity` compares both subjects at ticks 0, 1, 2, 3, 39, 40 and 41, including the later survivor on ties, age and delay inheritance, exact removal order and stack metadata bodies. `TestRestingItemTickCount` and `TestItemMergeSchedule` cover local phase, merge and owner rules.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These pairs use identical stone stacks in a single active chunk. They leave larger clusters, cross-chunk searches and arbitrary component combinations open.
+
+## Slice — player pickup across a world freeze (2026-12-25)
+
+- **Measured** An overloaded run of `TestFrozenItemPickupParity` recorded a take of three and one removal with an empty first hotbar slot after the second step. The fixture sampled the slot before processing the packets for its item queries. Both servers showed three stones with an observed player clock and the world stopped at that step.
+- **Implemented** Replace fixed sleeps and the asynchronous text sink with the command client. Check the loaded column and first item tick, wait for the commanded world age and allow three additional `play_time` increments at that age. Sample the inventory after querying the complete remaining stack or confirming its absence. Server behavior is unchanged.
+- **Pinned** `TestFrozenItemPickupParity` compares the original 13 expected rows on both servers. It checks counts, age, delay, collect and remove events, displayed ground stack and offhand across full and partial inventory, Creative, Survival, owner, negative delay, spectator and death cases.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The samples describe settled inventory outcomes. They do not determine the exact within-frame order of individual inventory packets.
