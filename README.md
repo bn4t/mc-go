@@ -379,6 +379,9 @@ hotbar. Repeating the same pages leaves the menu revision unchanged.
 Removing `writable_book_content` from a writable book disables edits and
 signing. A lectern containing that book closes immediately. An empty list
 of pages retains the normal editing behavior.
+A book can hold 100 pages of up to 1,024 UTF-16 units each and a title
+of up to 32 units. Drafts, signatures and explicit removal of the writable
+component survive a native save exchange with the official server.
 Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
 The lectern menu exposes a single book slot and uses its take button to

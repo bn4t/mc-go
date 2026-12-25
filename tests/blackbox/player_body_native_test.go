@@ -4,42 +4,14 @@ package blackbox
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"mc-go/internal/server"
 )
 
 // Each reader sees the other server's native player file. Change both
 // slots on Go, then clear them independently on the official readback.
 func TestPlayerBodyNativeHandoff(t *testing.T) {
 	const name = "GearKeeper"
-	jar := blackboxJar(t)
-	port := func() int {
-		t.Helper()
-		p, ok := freePort()
-		if !ok {
-			t.Fatal("loopback unavailable")
-		}
-		return p
-	}
-	java := func(dir string) (string, func()) {
-		t.Helper()
-		addr, say, wait := vanillaConsole(t, jar, port(), map[string]string{"view-distance": "3", "simulation-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor(name)}, dir)
-		return addr, func() {
-			say("stop")
-			if code := wait(); code != 0 {
-				t.Fatalf("official exit %d %s", code, vanillaLogTailText(dir))
-			}
-		}
-	}
-	join := func(addr string) *combatClock {
-		t.Helper()
-		c := &combatClock{t: t, peer: openChatTestPeer(t, addr, name)}
-		c.freezeAt(3, 8.5, -60, 6.5, map[[2]int32]bool{{0, 0}: true})
-		return c
-	}
 	type gear struct {
 		body        string
 		count, mark int32
@@ -106,45 +78,18 @@ func TestPlayerBodyNativeHandoff(t *testing.T) {
 	}
 	first := gear{"red_carpet", 6, 731}
 	second := gear{"diamond_nautilus_armor", 1, 947}
-	source := t.TempDir()
-	addr, finish := java(source)
-	writer := join(addr)
-	set(writer, first)
-	finish()
-	_ = writer.peer.Close()
-	original := filepath.Join(source, "world")
-	saved(original, first)
-	world := filepath.Join(t.TempDir(), "world")
-	copyVerifiedNormalColdWorld(t, original, world, "player body into Go")
-	var runtime *server.Server
-	goAddr := startMcGoCfg(t, port(), func(s *server.Server) {
-		s.WorldDir = world
-		s.ViewDistance, s.SimulationDistance = 3, 3
-		s.OpsRequired = true
-		s.SetOpLevel(name, 4)
-		runtime = s
+	exchangePlayerFileBB(t, name, [3]playerFilePassBB{
+		{play: func(c *combatClock) { set(c, first) }, saved: func(world string) { saved(world, first) }},
+		{play: func(c *combatClock) {
+			live(c, first)
+			set(c, second)
+		}, saved: func(world string) { saved(world, second) }},
+		{play: func(last *combatClock) {
+			live(last, second)
+			last.command("clear @s saddle", "commands.clear.success.single")
+			live(last, gear{body: second.body, count: 1})
+			last.command("clear @s diamond_nautilus_armor", "commands.clear.success.single")
+			live(last, gear{})
+		}, saved: func(world string) { saved(world, gear{}) }},
 	})
-	g := join(goAddr)
-	live(g, first)
-	set(g, second)
-	if err := runtime.SaveWorld(); err != nil {
-		t.Fatal(err)
-	}
-	saved(world, second)
-	dest := t.TempDir()
-	out := filepath.Join(dest, "world")
-	copyVerifiedNormalColdWorld(t, world, out, "player body back to vanilla")
-	_ = g.peer.Close()
-	runtime.Stop()
-	saved(world, second)
-	addr, finish = java(dest)
-	last := join(addr)
-	live(last, second)
-	last.command("clear @s saddle", "commands.clear.success.single")
-	live(last, gear{body: second.body, count: 1})
-	last.command("clear @s diamond_nautilus_armor", "commands.clear.success.single")
-	live(last, gear{})
-	finish()
-	_ = last.peer.Close()
-	saved(out, gear{})
 }
