@@ -54,7 +54,7 @@ func expectBeaconDisconnectBB(v *beaconViewerBB) {
 
 // The observer's remove, cursor, payment and player-list events have
 // distinct positions in the stream. Tie each item update to its spawn ID.
-func watchBeaconRemovalBB(viewer, leaver *beaconViewerBB) {
+func watchBeaconRemovalBB(viewer, leaver *beaconViewerBB, x float64) {
 	drops := make(map[int32]*beaconTossBB)
 	viewer.observe = func(p conformance.Packet) {
 		t := viewer.t
@@ -80,7 +80,7 @@ func watchBeaconRemovalBB(viewer, leaver *beaconViewerBB) {
 			if len(drops) > 0 {
 				count = 1
 			}
-			q := &beaconTossBB{viewer: viewer, x: 10.5, amount: count}
+			q := &beaconTossBB{viewer: viewer, x: x, amount: count}
 			q.record(p)
 			if q.item == 0 || drops[q.item] != nil {
 				t.Fatalf("unexpected drop %x", p.Data)
@@ -99,6 +99,20 @@ func watchBeaconRemovalBB(viewer, leaver *beaconViewerBB) {
 			viewer.record(p)
 		}
 	}
+}
+
+func appendBeaconUpdatesBB(want, events []string) []string {
+	// The two initial spawns are ordered. On the next
+	// tracker pass either entity can be visited first,
+	// with its position followed by its dirty stack.
+	order := [2]string{"4", "1"}
+	if len(events) > len(want) && events[len(want)] == "move=1" {
+		order = [2]string{"1", "4"}
+	}
+	for _, count := range order {
+		want = append(want, "move="+count, "stack="+count)
+	}
+	return want
 }
 
 func TestBeaconRejectionParity(t *testing.T) {
@@ -163,23 +177,14 @@ func TestBeaconRejectionParity(t *testing.T) {
 					p.take()
 					p.pay(4)
 				}
-				watchBeaconRemovalBB(observer, a)
+				watchBeaconRemovalBB(observer, a, 10.5)
 				a.submit(tc.primary, tc.secondary)
 				expectBeaconDisconnectBB(a)
 				observer.waitPlayerFrames("BeaconTicks", 5)
 				want := []string{"remove", "tab"}
 				if tc.paid {
 					want = []string{"remove", "item", "stack=4", "item", "stack=1", "tab"}
-					// The two initial spawns are ordered. On the next
-					// tracker pass either entity can be visited first,
-					// with its position followed by its dirty stack.
-					order := [2]string{"4", "1"}
-					if len(observer.events) > len(want) && observer.events[len(want)] == "move=1" {
-						order = [2]string{"1", "4"}
-					}
-					for _, count := range order {
-						want = append(want, "move="+count, "stack="+count)
-					}
+					want = appendBeaconUpdatesBB(want, observer.events)
 				}
 				if !slices.Equal(observer.events, want) {
 					t.Fatalf("choice %+v removal %v want %v", tc, observer.events, want)

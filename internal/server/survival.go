@@ -1222,9 +1222,8 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	sess.addCustomStat("deaths", 1)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_death"]), 0)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
-	// Menus remain attached until player removal on respawn. Only the
-	// equipped and stored inventory drops at death; cursor and menu inputs
-	// retire later, even when keep_inventory preserves the inventory.
+	// Equipped and stored stacks drop at death. Cursor and menu inputs
+	// stay attached to the body until removal, even with keep_inventory.
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {
 		s.dropInventory(sess)
 		x, y, z, _, _, _ := sess.Pos()
@@ -1243,6 +1242,7 @@ func (s *Server) killPlayer(sess *Session, message component) {
 	if showMessage {
 		s.broadcastSystemChatComponent(message)
 	}
+	s.broadcastEntityEventTo(nil, sess.dimName(), sess.entityID.Load(), 3)
 	s.endCombat(sess)
 }
 
@@ -1260,6 +1260,8 @@ func (s *Server) tickDeadPlayer(sess *Session) {
 	}
 }
 
+// Both death timeout and early respawn remove the old body before its
+// menu drops. Only a completed animation sends the final particle event.
 func (s *Server) retireDeadPlayerTracking(sess *Session) {
 	if sess.deathTrackingRetired {
 		return
@@ -1267,9 +1269,12 @@ func (s *Server) retireDeadPlayerTracking(sess *Session) {
 	sess.deathTrackingRetired = true
 	id := sess.entityID.Load()
 	dim := sess.dimName()
-	s.broadcastEntityEventTo(nil, dim, id, 60)
+	if sess.deathTicks >= playerDeathTrackingAge {
+		s.broadcastEntityEventTo(nil, dim, id, 60)
+	}
 	s.broadcastEntityRemoveIn(dim, sess, []int32{id})
 	s.untrackAll(sess)
+	s.removePlayerMenus(sess)
 }
 
 // dropInventory scatters every item stack at the player's death spot
@@ -1367,13 +1372,9 @@ func (s *Server) personalDeathRespawn(d *dimension, point playerRespawnPoint) (p
 // Respawn packet, a fresh position, health, inventory, and the chunk
 // window around the personal or default world spawn.
 func (s *Server) respawnPlayer(sess *Session) {
-	// A restored dead body can already be due for retirement when its
-	// first respawn request arrives.
-	if sess.deathTicks >= playerDeathTrackingAge {
-		s.retireDeadPlayerTracking(sess)
-	}
-	trackingRetired := sess.deathTrackingRetired
-	earlyDeath := !trackingRetired && sess.deathTicks < playerDeathTrackingAge
+	// Retire before resetting the body's pose, position or dimension.
+	// A restored body may already be past the end of the animation.
+	s.retireDeadPlayerTracking(sess)
 	// Respawn creates a fresh ServerPlayer; copied scale attributes refresh
 	// its constructor bounding box on the next living tick.
 	sess.collisionScale = 1
@@ -1399,7 +1400,6 @@ func (s *Server) respawnPlayer(sess *Session) {
 		body.setNoGravity(false)
 	}
 	sess.supportMotionPending = supportMotionNone
-	s.removePlayerMenus(sess)
 	// The replacement starts its own terrain-load grace period.
 	sess.loaded.Store(false)
 	sess.terrainGraceFrames = 0
@@ -1511,20 +1511,11 @@ func (s *Server) respawnPlayer(sess *Session) {
 		}
 	}
 	if sess.dimension() != dest {
-		if earlyDeath {
-			s.untrackAll(sess)
-		}
-		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, false, earlyDeath || trackingRetired, sendArrival)
+		s.moveToDimension(sess, dest, x, y, z, yaw, pitch, false, true, sendArrival)
 		sendInventoryAndAnchorSound()
 		return
 	}
 
-	// An early return replaces a body that still has tracking pairs.
-	// Remove those pairs before sending the new body's arrival packets.
-	if !trackingRetired {
-		s.broadcastEntityRemoveIn(dest.name, sess, []int32{sess.entityID.Load()})
-		s.untrackAll(sess)
-	}
 	sess.setPos(x, y, z, yaw, pitch, false)
 	s.entities.Update(sess.entityID.Load(), x, y, z, yaw, pitch, false)
 	sess.trackMu.Lock()

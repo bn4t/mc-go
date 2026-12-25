@@ -44,24 +44,25 @@ func (s *Server) replaceMenu(sess *Session, w *openWindow) {
 	sess.pendingInventoryChanges.And(^uint64(storage))
 }
 
-// Removing a player retires both its persistent inventory crafting grid
-// and any open menu. This happens on disconnect or old-player removal at
-// respawn, before the position changes; death itself leaves the menu live.
+// A disconnected or dead player loses the inventory grid and the active
+// menu at body removal. The cursor belongs to the active menu, so it
+// precedes that menu's inputs. An open window has a separate grid.
 func (s *Server) removePlayerMenus(sess *Session) {
+	sess.windowMu.Lock()
+	w := sess.window
+	sess.window = nil
+	sess.windowMu.Unlock()
+	sess.quickCraft = quickCraft{}
+	if w == nil {
+		s.dropCarried(sess)
+	}
 	for slot := int16(slotCraftStart); slot < slotCraftStart+4; slot++ {
 		st := sess.stackAt(slot)
 		sess.setStack(slot, ItemStack{})
 		s.dropMenuItem(sess, st)
 	}
 	sess.setStack(slotCraftResult, ItemStack{})
-	sess.windowMu.Lock()
-	w := sess.window
-	sess.window = nil
-	sess.windowMu.Unlock()
-	sess.quickCraft = quickCraft{}
 	if w != nil {
 		s.menuRemoved(sess, w, true)
-	} else {
-		s.dropCarried(sess)
 	}
 }

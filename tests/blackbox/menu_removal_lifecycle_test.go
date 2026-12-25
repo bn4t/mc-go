@@ -89,18 +89,46 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 					d.click("input1", 1, 1, 2, false, false)
 					d.click("cursor", 32, 0, 0, false, false)
 				}
-				var observer *clickDriver
-				if action == "death-inventory" {
-					observer = newMenuLifecycleObserver(t, addr, watchName)
-				} else {
-					observer = newClickDriverOn(t, addr, watchName, "minecraft:chest", 2, nil, nil)
-					observer.close()
-				}
-				command := func(text string) {
-					sendCommand(t, observer.pw, text)
-					if !digSentinel(t, observer.pw, observer.sink, "MENU-CMD", 10*time.Second) {
-						t.Fatal("menu command barrier")
+				observer := connectMenuObserver(t, addr, watchName)
+				// Keep tracking receipts that arrive while commands are in flight.
+				// The actor can pair at login or after the observer teleports.
+				paired := int32(-1)
+				fold := func(packets []usePkt) {
+					for _, pkt := range packets {
+						r := protocol.NewPacketReader(pkt.data)
+						switch pkt.id {
+						case server.IDPlaySpawnEntity:
+							id, e := r.VarInt()
+							uuid, f := r.UUID()
+							if e != nil || f != nil {
+								t.Fatalf("bad pair %x", pkt.data)
+							}
+							if uuid == server.OfflineUUID(name) {
+								paired = id
+							}
+						case server.IDPlayRemoveEntity:
+							for _, id := range menuRemovedIDs(t, pkt) {
+								if id == paired {
+									paired = -1
+								}
+							}
+						}
 					}
+				}
+				seq := 0
+				command := func(cmd string) {
+					t.Helper()
+					seq++
+					marker := fmt.Sprintf("MENU-CMD-%s-%d-END", watchName, seq)
+					if cmd != "" {
+						sendCommand(t, observer.pw, cmd)
+					}
+					sendCommand(t, observer.pw, "say "+marker)
+					fold(collectToolUseMarkerBB(t, observer.sink, marker))
+				}
+				command("")
+				if err := observer.pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+					t.Fatal(err)
 				}
 				if action == "death-inventory" {
 					command("gamemode spectator @s")
@@ -117,13 +145,20 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 					watchY = -57
 				}
 				command(fmt.Sprintf("tp @s %d %d 2 0 0", 6+32*off, watchY))
-				settleUse(t, observer.sink, func([]usePkt) {}, "observer-ready")
+				deadline := time.Now().Add(20 * time.Second)
+				for paired < 0 && time.Now().Before(deadline) {
+					time.Sleep(10 * time.Millisecond)
+					fold(observer.sink.take())
+				}
+				if paired < 0 {
+					t.Fatalf("%s never paired %s", watchName, name)
+				}
+				t.Logf("%s paired %s as %d", watchName, name, paired)
 				drops := newMenuDropProbe()
 				var out []string
 				if action != "disconnect" {
 					sendCommand(t, observer.pw, "kill "+name)
-					settleUse(t, observer.sink, drops.fold, "menu-death")
-					settleUse(t, d.sink, func(ps []usePkt) { d.foldPkts(ps) }, "actor-death")
+					waitMenuRetirement(t, d, observer, drops, paired)
 					t.Logf("%s death entities=%v", name, drops.stacks)
 					out = append(out, fmt.Sprintf("death drops=%s closed=%v cursor=%s", drops.snapshot(), d.sawClose, d.snap.carried))
 					var req protocol.Buffer
@@ -154,18 +189,111 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 	}
 }
 
-// An observer needs no menu or block placement. Its initial chunk window
-// remains loaded throughout the nearby inventory-grid removal probe.
-func newMenuLifecycleObserver(t *testing.T, addr, name string) *clickDriver {
+// The lifecycle test needs the initial pairing packets too.
+func connectMenuObserver(t *testing.T, addr, name string) *clickDriver {
 	t.Helper()
 	conn, pr, pw := joinPlayBlackbox(t, addr, name)
 	t.Cleanup(func() { conn.Close() })
 	_ = conn.SetDeadline(time.Time{})
 	d := &clickDriver{t: t, name: name, pw: pw, sink: newUseClient(pr, pw, true), snap: clickSnap{carried: "-", menu: map[int32]string{}, p0: map[int32]string{}}}
 	sendClientInformation(t, pw)
+	return d
+}
+func newMenuLifecycleObserver(t *testing.T, addr, name string) *clickDriver {
+	t.Helper()
+	d := connectMenuObserver(t, addr, name)
+	pw := d.pw
 	if !digSentinel(t, pw, d.sink, "MENU-OBSERVER-READY", 30*time.Second) {
 		t.Fatal("observer ready")
 	}
 	_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 	return d
+}
+
+func menuRemovedIDs(t *testing.T, p usePkt) []int32 {
+	t.Helper()
+	r := protocol.NewPacketReader(p.data)
+	count, e := r.VarInt()
+	if e != nil || count < 0 || int(count) > r.Remaining() {
+		t.Fatalf("invalid removals %x", p.data)
+	}
+	ids := make([]int32, count)
+	for i := range ids {
+		id, err := r.VarInt()
+		if err != nil {
+			t.Fatalf("invalid body in %x", p.data)
+		}
+		ids[i] = id
+	}
+	if r.Remaining() != 0 {
+		t.Fatalf("trailing removals %x", p.data)
+	}
+	return ids
+}
+
+// Wait through the end of the death animation, even with world time
+// frozen. A quiet container may still be open when the player is killed.
+func waitMenuRetirement(t *testing.T, player, witness *clickDriver, drops *menuDropProbe, paired int32) {
+	t.Helper()
+	id := int32(-1)
+	deadline := time.Now().Add(20 * time.Second)
+	for id < 0 && time.Now().Before(deadline) {
+		ps := player.sink.take()
+		player.foldPkts(ps)
+		for _, p := range ps {
+			if p.id == server.IDPlayCombatDeath {
+				var err error
+				id, err = protocol.NewPacketReader(p.data).VarInt()
+				if err != nil || id < 0 {
+					t.Fatalf("invalid death packet %x", p.data)
+				}
+			}
+		}
+		if id < 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if id != paired {
+		t.Fatalf("Combat Death id %d, paired %d", id, paired)
+	}
+	event, removed := false, false
+	for !removed && time.Now().Before(deadline) {
+		events := witness.sink.take()
+		drops.fold(events)
+		for _, p := range events {
+			r := protocol.NewPacketReader(p.data)
+			switch p.id {
+			case server.IDPlayEntityEvent:
+				body, e1 := r.Int()
+				code, e2 := r.Byte()
+				if e1 != nil || e2 != nil || r.Remaining() != 0 {
+					t.Fatalf("invalid entity event %x", p.data)
+				}
+				if body == id && code == 60 {
+					event = true
+				}
+			case server.IDPlayRemoveEntity:
+				for _, body := range menuRemovedIDs(t, p) {
+					if body == id {
+						if !event {
+							t.Fatalf("player %d removed before event 60", id)
+						}
+						removed = true
+					}
+				}
+			}
+		}
+		if !removed {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if !removed {
+		t.Fatalf("missing retirement of player %d (event 60=%v, drops=%s)", id, event, drops.snapshot())
+	}
+	// Collect both connections through a command following removal. The
+	// marker must not consume the item spawns or their first metadata.
+	marker := "MENU-RETIRED-" + player.name
+	sendCommand(t, witness.pw, "say "+marker)
+	drops.fold(collectToolUseMarkerBB(t, witness.sink, marker))
+	player.foldPkts(collectToolUseMarkerBB(t, player.sink, marker))
 }

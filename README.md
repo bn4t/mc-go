@@ -820,6 +820,11 @@ one frame send a single update with the final flags. Under a low
 ceiling, releasing Shift leaves the player crouching or crawling
 until there is room to stand.
 
+Dying with an open menu keeps the cursor and temporary inputs on the
+old body. They drop when the body disappears on player frame 20, or
+sooner if you respawn early. This also happens with `keep_inventory`
+enabled. The stored inventory follows the game rule separately.
+
 A death respawn clears held Shift and sprint. The replacement starts
 standing. Nearby viewers see its health in the spawn bundle and again
 with the owner on the first tracking pass. The new body's position updates
