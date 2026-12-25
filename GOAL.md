@@ -588,6 +588,9 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Damage, health, death, drops, XP
       `TestOverworldZombifyParity` follows all three unmounted conversions
       through step 360, including replacement health and nausea duration.
+      `TestMountedZombificationParity`, `TestRiderConversionCapacityParity`
+      and `TestConvertedVehicleSeatsParity` check rider timers, replacement
+      bundles, seat capacity, competing riders and passenger transfers.
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
       ghast hits. `TestGhastShootParity` and `TestGhastDiagonalParity` check
@@ -35629,3 +35632,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonedLivingPassengerPairingParity` matches six add identities and coordinates, bundle boundaries, exact passenger bodies, stone equipment and repeats. It checks 18 saved positions across ticks zero through two. `TestLivingSummonSeatAdmission` checks links and pending lists before and after a tracker pass.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Order across independent loose lists is variable. This case checks living mounts created within tracking range. Other passenger types, late joins and unloaded vehicle trees need separate evidence.
+
+## Slice — mounted conversions and passenger transfer (2026-12-25)
+
+- **Measured** On vanilla 26.2, pigs carrying a piglin, brute or hoglin advanced active rider counters from 299 to 300 and converted them on the next step. Go’s riders stayed at 299. Active immune riders cleared a saved counter, while disabled AI held it. When two riders converted on one pig, only the second replacement could reboard. When the mount converted, reversing chicken and piglin passengers still transferred just the first. For one tick it appeared at the old body’s upper edge. Checked first-passenger selection and the ordering of riding changes in `ConversionType` with `javap`.
+- **Implemented** Advance the Overworld timer independently of unmounted navigation. Release the old seat before checking capacity and attach the new rider before pairing it. Carry a converting vehicle’s first rider, release the other passengers and publish the new lists. Wait for the new rider’s own simulation tick before positioning it at the seat.
+- **Pinned** `TestMountedZombificationParity` checks three replacements, original tags, gear and the first two nausea durations. `TestRiderConversionCapacityParity` checks 11 original bodies and four replacements, including a converting rider that carries another mob. `TestConvertedVehicleSeatsParity` checks all three mount types and both seat orders. The tests compare add, equipment, passenger and removal events against the official server. `TestConversionSeatReplacement` and `TestConversionSeatCapacity` check the clocks and links directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The fixtures use ordinary living riders and stationary mounts. Player-controlled mounts, nonstandard seat policies and obstructed dismounts remain separate.

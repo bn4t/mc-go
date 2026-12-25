@@ -5191,6 +5191,11 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 		if ambName == "wandering_trader" && s.traderDespawn(e) {
 			continue
 		}
+		// Zombification is an AI timer even when the rider cannot
+		// navigate independently. NoAI pauses both the increment and reset.
+		if !e.NoAI && s.overworldZombificationTick(e, ambName) {
+			continue
+		}
 		if !e.NoAI && e.Riding == 0 && !nonMobLiving[ambName] {
 			// Pufferfish.tick's inflate/deflate walk runs on the
 			// counters the puff goal set last tick (isEffectiveAi
@@ -5408,7 +5413,9 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 func (s *Server) positionMobPassengers(e *Entity) {
 	for _, pid := range e.Passengers {
 		rp, ok := s.entities.GetPtr(pid)
-		if !ok || rp.Dying {
+		// A newly converted rider joined after the frame began.
+		// Its add position survives until its first simulation tick.
+		if !ok || rp.Dying || (e.Living && rp.TickCount == 0) {
 			continue
 		}
 		if rname, _ := EntityTypeName(rp.Type); rname == "player" {
@@ -7690,28 +7697,6 @@ func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
 			}
 		}
 	}
-	// AbstractPiglin/Hoglin.customServerAiStep: a zombifiable mob in
-	// the overworld (PIGLINS_ZOMBIFY/HOGLINS_ZOMBIFY are set there)
-	// ticks TimeInOverworld toward 300, then converts keeping
-	// equipment; a non-converting tick resets the counter to 0.
-	if conv, ok := mobOverworldZombifies[ambName]; ok {
-		if e.Dim == dimOverworld && !e.ImmuneToZombification && !e.NoAI {
-			e.TimeInOverworld++
-			if e.TimeInOverworld > 300 {
-				if !e.Silent {
-					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, conv.snd, 5, 1, 1, nil)
-				}
-				if ne := s.mobConvert(e, conv.dst, mobConversion{keepEquipment: true}); ne != nil {
-					if nid, ok := MobEffectID("nausea"); ok {
-						mobAddEffect(ne, nid, 0, s.clock.count+200, s.clock.count)
-					}
-				}
-				return true
-			}
-		} else {
-			e.TimeInOverworld = 0
-		}
-	}
 	if dst, ok := mobFreezeConverts[ambName]; ok {
 		w := s.dimWorld(e.Dim)
 		feet := world.Pos{
@@ -8201,6 +8186,56 @@ type mobConversion struct {
 	beforeSpawn   func(*Entity)
 }
 
+// During a conversion, only the first passenger of the old body
+// carries over. Its dismount point lasts until the replacement's first
+// tick. A sibling instead leaves at its last riding position.
+func (s *Server) convertPassengers(old, mount *Entity) {
+	for i, id := range old.Passengers {
+		p, ok := s.entities.GetPtr(id)
+		if !ok || p.Riding != old.ID {
+			continue
+		}
+		p.Riding = 0
+		p.BoardingCooldown = 60
+		if i == 0 {
+			p.Riding = mount.ID
+			p.BoardingCooldown = 0
+			p.X, p.Y, p.Z = old.X, old.Y+float64(float32(entityBBDims(old)[1])), old.Z
+			p.WeldedPos = nil
+			mount.Passengers = []int32{p.ID}
+			s.queuePassengerList(mount)
+		}
+		if p.Type == EntityTypePlayer {
+			if sess := s.sessionByEntityID(p.ID); sess != nil {
+				sess.riding.CompareAndSwap(old.ID, p.Riding)
+			}
+		}
+	}
+	old.Passengers = nil
+}
+
+// Conversion releases the old rider before the new one tries to board.
+// Summon NBT can overfill a seat, so a surviving sibling can prevent the
+// replacement from getting back on. Defer the final list to the tracker.
+func (s *Server) convertRider(old, rider *Entity) {
+	mount, ok := s.entities.GetPtr(old.Riding)
+	old.Riding = 0
+	if !ok {
+		return
+	}
+	i := slices.Index(mount.Passengers, old.ID)
+	if i < 0 {
+		return
+	}
+	mount.Passengers = slices.Delete(mount.Passengers, i, i+1)
+	kind, _ := EntityTypeName(mount.Type)
+	if len(mount.Passengers) < max(1, mountCap(kind)) {
+		rider.Riding = mount.ID
+		mount.Passengers = append(mount.Passengers, rider.ID)
+	}
+	s.queuePassengerList(mount)
+}
+
 // mobConvert creates a fresh body before retiring the old one. The
 // optional level event is suppressed if the source is silent.
 func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversion) *Entity {
@@ -8264,12 +8299,6 @@ func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversi
 	}
 	ne.Age = e.Age
 	ne.LeashHolder = e.LeashHolder
-	// convert() re-rides every passenger onto the new entity — the
-	// ids move over; each passenger's Riding repoints below once
-	// Spawn assigns the new id.
-	if len(e.Passengers) > 0 {
-		ne.Passengers = append([]int32(nil), e.Passengers...)
-	}
 	if len(e.Effects) > 0 {
 		ne.Effects = make(map[int32]mobEffectInst, len(e.Effects))
 		for k, v := range e.Effects {
@@ -8289,10 +8318,11 @@ func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversi
 		conversion.beforeSpawn(ne)
 	}
 	s.entities.Spawn(ne)
-	for _, pid := range ne.Passengers {
-		if p, ok := s.entities.GetPtr(pid); ok {
-			p.Riding = ne.ID
-		}
+	if e.Riding != 0 {
+		s.convertRider(e, ne)
+	}
+	if len(e.Passengers) > 0 {
+		s.convertPassengers(e, ne)
 	}
 	s.entities.Remove(e.ID)
 	s.broadcastFreshMob(ne)
@@ -8303,6 +8333,34 @@ func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversi
 		}, 0)
 	}
 	return ne
+}
+
+// AbstractPiglin and Hoglin advance their clock on eligible AI ticks.
+// The mob remains in its original form through tick 300.
+func (s *Server) overworldZombificationTick(e *Entity, name string) bool {
+	conv, ok := mobOverworldZombifies[name]
+	if !ok {
+		return false
+	}
+	if e.Dim != dimOverworld || e.ImmuneToZombification {
+		e.TimeInOverworld = 0
+		return false
+	}
+	e.TimeInOverworld++
+	if e.TimeInOverworld <= 300 {
+		return false
+	}
+	if !e.Silent {
+		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, conv.snd, 5, 1, 1, nil)
+	}
+	ne := s.mobConvert(e, conv.dst, mobConversion{keepEquipment: true})
+	if ne == nil {
+		return false
+	}
+	if id, ok := MobEffectID("nausea"); ok {
+		mobAddEffect(ne, id, 0, s.clock.count+200, s.clock.count)
+	}
+	return true
 }
 
 // mobOverworldZombifies maps the overworld-timer mob to its

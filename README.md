@@ -101,10 +101,13 @@ step. The equipment test removes those items before it summons the mobs.
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling
 AI holds the saved counter. An immune mob with active AI clears it on
-its next step. In the Overworld, an unmounted piglin or piglin brute
+its next step. In the Overworld, a piglin or piglin brute
 starting at zero becomes a 20-health zombified piglin on tick 301.
 A hoglin becomes a 40-health zoglin at the same point. The new mob
-gets 200 ticks of nausea.
+gets 200 ticks of nausea. The timer also runs when the mob is a rider.
+Its replacement can take the vacated seat if there’s room. If a
+converting mount has several forced passengers, the first moves to the
+new mount and the others dismount.
 
 Piglins that can pick up loot take one loved item into the offhand. A
 nearby piglin or sulfur cube checks a moving drop at its own point in the

@@ -44,8 +44,7 @@ func TestLivingSummonSeatAdmission(t *testing.T) {
 	if len(s.pendingSeatChanges) > 0 || r.Y != -50 || leaf.Y != -50 {
 		t.Fatal("flushing attachments moved passengers or left duplicates")
 	}
-	s.positionMobPassengers(root)
-	s.positionMobPassengers(r)
+	s.mobTickStep()
 	if r.Y != -49.83125001192093 || other.Y != -49.13125002384186 || leaf.Y <= r.Y || !slices.Equal(root.Passengers, []int32{r.ID, other.ID}) {
 		t.Fatalf("seated piglin %g hoglin %g leaf %g, root order %v", r.Y, other.Y, leaf.Y, root.Passengers)
 	}
