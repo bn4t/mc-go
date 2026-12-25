@@ -133,7 +133,7 @@ func TestFrozenItemPickupParity(t *testing.T) {
 						return int64(v)
 					}
 				}
-				if v, err := strconv.ParseInt(playerRotationTextBB(args[1]), 10, 32); err == nil {
+				if v, err := strconv.ParseInt(mobKBComponentTextBB(args[1]), 10, 32); err == nil {
 					return v
 				}
 			}

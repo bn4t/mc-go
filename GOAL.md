@@ -35620,7 +35620,7 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Implemented** Replace fixed sleeps and the asynchronous text sink with the command client. Check the loaded column and first item tick, wait for the commanded world age and allow three additional `play_time` increments at that age. Sample the inventory after querying the complete remaining stack or confirming its absence. Server behavior is unchanged.
 - **Pinned** `TestFrozenItemPickupParity` compares the original 13 expected rows on both servers. It checks counts, age, delay, collect and remove events, displayed ground stack and offhand across full and partial inventory, Creative, Survival, owner, negative delay, spectator and death cases.
 
-Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The samples describe settled inventory outcomes. They do not determine the exact within-frame order of individual inventory packets.
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The samples describe settled inventory outcomes. They do not determine the exact within-frame order of individual inventory packets. The first tagged run used a text reader available only in the blackbox build. The scoreboard fallback now uses the same shared text reader as the item query so the default test package can compile too.
 
 ## Slice — living summon order and the first riding tick (2026-12-25)
 
