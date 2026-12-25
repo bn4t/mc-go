@@ -486,7 +486,11 @@ A sign can keep different ordinary and filtered lines on each side.
 Dyes and both ink sacs use the clicking player's text filter. When
 that version is blank, the main hand opens the editor. Honeycomb
 still waxes the sign. Editing a side replaces its two text versions
-and preserves the opposite side.
+and preserves the opposite side. Each new line keeps the style of
+the text the editor saw, including its color and emphasis. Translation
+and keybind lines prevent opening the editor on that side. Ordinary
+strings that look like formatting instructions still display literally.
+
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock

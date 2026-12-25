@@ -559,16 +559,14 @@ func lecternNBT(pos world.Pos, spec blockEntitySpec, c *containerData) map[strin
 // Sign text always has four lines. The alternate rendering only travels
 // when it differs from the original, even if all four alternatives are blank.
 func (side signSideStyled) nbt() map[string]any {
-	lines := func(text [4]string) nbt.List {
-		return nbt.List{Elem: nbt.TagString, Items: []any{text[0], text[1], text[2], text[3]}}
-	}
+	raw := side.selected(false)
 	data := map[string]any{
-		"messages":         lines(side.lines),
+		"messages":         raw.nbt(),
 		"color":            signColor(side.color),
 		"has_glowing_text": boolByte(side.glowing),
 	}
-	if side.filtered != nil && *side.filtered != side.lines {
-		data["filtered_messages"] = lines(*side.filtered)
+	if alternate := side.selected(true); alternate != raw {
+		data["filtered_messages"] = alternate.nbt()
 	}
 	return data
 }
@@ -1139,29 +1137,16 @@ func shulkerContentsFromNBT(comps map[string]any) *[shulkerSlots]ItemStack {
 // Invalid required lines reset a whole side. Invalid optional lines
 // fall back to the ordinary messages on that side.
 func signSideFromNBT(v any) signSideStyled {
-	read := func(v any) ([4]string, bool) {
-		var lines [4]string
-		list, ok := v.(nbt.List)
-		if !ok || len(list.Items) != len(lines) {
-			return lines, false
-		}
-		for i, m := range list.Items {
-			line, ok := nbtListItem(m).(string)
-			if !ok {
-				return lines, false
-			}
-			lines[i] = line
-		}
-		return lines, true
-	}
 	side, _ := v.(map[string]any)
-	lines, ok := read(side["messages"])
+	lines, ok := signLinesFromNBT(side["messages"])
 	if !ok {
 		return signSideStyled{}
 	}
-	s := signSideStyled{lines: lines}
-	if filtered, ok := read(side["filtered_messages"]); ok && filtered != lines {
-		s.filtered = &filtered
+	s := signSideStyled{lines: lines.text}
+	s.types.Original = lines.structured
+	if filtered, ok := signLinesFromNBT(side["filtered_messages"]); ok && filtered != lines {
+		s.filtered = &filtered.text
+		s.types.Filtered = filtered.structured
 	}
 	if c, ok := side["color"].(string); ok && isDyeItem(c+"_dye") {
 		s.color = c

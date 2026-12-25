@@ -27,6 +27,7 @@ type signText struct {
 	// Alternate lines are immutable once installed. A nil set uses
 	// the ordinary text on that side.
 	frontFiltered, backFiltered *[4]string
+	frontTypes, backTypes       signLineTypes
 	// frontColor and backColor name the dye colour of each side.
 	frontColor string
 	backColor  string
@@ -140,41 +141,25 @@ func signSideFor(px, pz float64, pos world.Pos, b world.Block) (front, ok bool) 
 type signSideStyled struct {
 	lines    [4]string
 	filtered *[4]string
+	types    signLineTypes
 	color    string
 	glowing  bool
 }
 
 func signSideOf(st signText, front bool) signSideStyled {
 	if front {
-		return signSideStyled{st.Front, st.frontFiltered, st.frontColor, st.frontGlowing}
+		return signSideStyled{st.Front, st.frontFiltered, st.frontTypes, st.frontColor, st.frontGlowing}
 	}
-	return signSideStyled{st.Back, st.backFiltered, st.backColor, st.backGlowing}
+	return signSideStyled{st.Back, st.backFiltered, st.backTypes, st.backColor, st.backGlowing}
 }
 
 // setSignSide writes one side's lines, colour and glow back into st.
 func setSignSide(st *signText, front bool, s signSideStyled) {
 	if front {
-		st.Front, st.frontFiltered, st.frontColor, st.frontGlowing = s.lines, s.filtered, s.color, s.glowing
+		st.Front, st.frontFiltered, st.frontTypes, st.frontColor, st.frontGlowing = s.lines, s.filtered, s.types, s.color, s.glowing
 		return
 	}
-	st.Back, st.backFiltered, st.backColor, st.backGlowing = s.lines, s.filtered, s.color, s.glowing
-}
-
-// signSideHasText reports whether a side holds anything the client can
-// see, which is what a dye and a glow ink sac need before they apply:
-// measured on 26.2, both take on a side that has visible text and neither does
-// on one that has none, where the use opens the editor instead.
-func signSideHasText(s signSideStyled, filtered bool) bool {
-	text := s.lines
-	if filtered && s.filtered != nil {
-		text = *s.filtered
-	}
-	for _, l := range text {
-		if l != "" {
-			return true
-		}
-	}
-	return false
+	st.Back, st.backFiltered, st.backTypes, st.backColor, st.backGlowing = s.lines, s.filtered, s.types, s.color, s.glowing
 }
 
 // dyeColor is the colour a dye item paints with, if the item is a dye.
@@ -413,7 +398,8 @@ func (s *Server) useSignInHand(sess *Session, d *dimension, pos world.Pos, b wor
 	d.signs.mu.Unlock()
 
 	side := signSideOf(st, front)
-	visible := signSideHasText(side, sess.clientSettings().TextFiltering)
+	filtered := sess.clientSettings().TextFiltering
+	visible := signSideHasText(side, filtered)
 	changed := false
 	switch {
 	case name == "glow_ink_sac" && visible && !side.glowing:
@@ -429,6 +415,9 @@ func (s *Server) useSignInHand(sess *Session, d *dimension, pos world.Pos, b wor
 	}
 	if !changed {
 		if hand != 0 {
+			return false
+		}
+		if !side.selected(filtered).editable() {
 			return false
 		}
 		s.claimSignEditor(d, pos, sess)
@@ -489,6 +478,7 @@ func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 	for i, line := range lines {
 		lines[i] = legacyFormatCodes.ReplaceAllString(line, "")
 	}
+	filtered := sess.clientSettings().TextFiltering
 	d.signs.mu.Lock()
 	st := d.signs.signs[pos]
 	if st == nil || st.waxed || d.signs.editors[pos] != sess {
@@ -496,11 +486,7 @@ func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 		return
 	}
 	delete(d.signs.editors, pos)
-	if front {
-		st.Front, st.frontFiltered = lines, nil
-	} else {
-		st.Back, st.backFiltered = lines, nil
-	}
+	setSignSide(st, front, signSideOf(*st, front).edited(lines, filtered))
 	snapshot := *st
 	d.signs.mu.Unlock()
 	if spec, ok := signSpecOf(blk); ok {

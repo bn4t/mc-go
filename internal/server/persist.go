@@ -122,15 +122,17 @@ type savedAdv struct {
 type signPersist struct {
 	Dim           string `json:"dim,omitempty"`
 	X, Y, Z       int
-	Front         [4]string  `json:"front"`
-	Back          [4]string  `json:"back"`
-	FrontFiltered *[4]string `json:"frontFiltered,omitempty"`
-	BackFiltered  *[4]string `json:"backFiltered,omitempty"`
-	FrontColor    string     `json:"frontColor,omitempty"`
-	BackColor     string     `json:"backColor,omitempty"`
-	FrontGlowing  bool       `json:"frontGlowing,omitempty"`
-	BackGlowing   bool       `json:"backGlowing,omitempty"`
-	Waxed         bool       `json:"waxed,omitempty"`
+	Front         [4]string     `json:"front"`
+	Back          [4]string     `json:"back"`
+	FrontFiltered *[4]string    `json:"frontFiltered,omitempty"`
+	BackFiltered  *[4]string    `json:"backFiltered,omitempty"`
+	FrontTypes    signLineTypes `json:"frontTypes,omitzero"`
+	BackTypes     signLineTypes `json:"backTypes,omitzero"`
+	FrontColor    string        `json:"frontColor,omitempty"`
+	BackColor     string        `json:"backColor,omitempty"`
+	FrontGlowing  bool          `json:"frontGlowing,omitempty"`
+	BackGlowing   bool          `json:"backGlowing,omitempty"`
+	Waxed         bool          `json:"waxed,omitempty"`
 }
 
 type chestPersist struct {
@@ -366,6 +368,7 @@ func (s *Server) LoadServerData() error {
 		st := signText{
 			Front: sp.Front, Back: sp.Back,
 			frontFiltered: sp.FrontFiltered, backFiltered: sp.BackFiltered,
+			frontTypes: sp.FrontTypes, backTypes: sp.BackTypes,
 			frontColor: sp.FrontColor, backColor: sp.BackColor,
 			frontGlowing: sp.FrontGlowing, backGlowing: sp.BackGlowing,
 			waxed: sp.Waxed,

@@ -2292,6 +2292,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   step. `TestSignFilteredTextParity` checks which version of each sign a
   player can dye, change with ink, wax or edit. Each click has an exact
   editor and acknowledgment trace and a two-sided block tag check.
+  `TestSignStyledTextParity` covers editor access and style inheritance
+  under both filter settings. `TestSignStyledNativeHandoff` exchanges a
+  styled hanging sign between vanilla, Go and vanilla.
   (3) The chunk window. It is not a square: it is the square of radius
   viewDistance+1 with the corners beyond a circle of radius
   viewDistance+2.75 cut away. Measured by joining with one view distance
@@ -36112,3 +36115,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSignFilteredTextParity` covers 16 combinations with exact editor positions, side, acknowledgment order, NBT before and after each use and six edits. It uses filter bytes 0 and 2, both `/setblock` and `/data merge`, and a distinct reverse side. `TestSignFilteredTextSaves` checks a hanging sign in native and JSON saves. `TestSignFilteredTextDefaults` covers identical and malformed alternatives.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases exercise plain text and the offline server's filtering preference. Rich components and external moderation require separate checks.
+
+## Slice — Styled sign lines and editor access (2026-12-25)
+
+- **Measured** On 26.2 a translation or keybind at the root of a selected line blocked editing. A literal root with appended text opened the editor, and its appended text counted for ink. Edits retained the selected line's styling and removed its previous contents and siblings. Selecting a filtered alternative could change both editor access and the resulting styles.
+- **Implemented** Preserve the distinction between literal strings and structured components per line in native and compact saves. Read mixed lists and carry the selected style through submission. Check each line's root before opening the editor and include appended text in visibility checks.
+- **Pinned** `TestSignStyledTextParity` checks eleven cases on both servers, including emphasis, font, shadow color, hover text, suggestions and alternative lines. `TestSignLineTypesRoundTrip` distinguishes formatted text from a literal containing the same markup. `TestSignStyledNativeHandoff` checks the live and saved records of a waxed, two-sided hanging sign after vanilla writes it, Go changes the reverse and removes the wax, and vanilla reloads it.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Resolving dynamic text and executing commands from a sign need separate checks.

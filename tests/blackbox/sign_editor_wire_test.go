@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -121,13 +122,17 @@ func TestSignOrientationWireParity(t *testing.T) {
 }
 
 func signRecordBB(p *mobAirProbe, pos [3]int32, seq int32) map[string]any {
-	t, c := p.t, p.client
+	p.t.Helper()
+	return readSignRecordBB(p.t, p.ctx, p.client, pos, seq)
+}
+
+func readSignRecordBB(t *testing.T, ctx context.Context, c *conformance.PlayClient, pos [3]int32, seq int32) map[string]any {
 	t.Helper()
 	var b protocol.Buffer
 	b.VarInt(seq)
 	b.Position(pos[0], pos[1], pos[2])
 	sendChatWirePacket(t, c, server.IDPlayBlockEntityTagQuerySB, b.Bytes())
-	q := waitNoteUsePacket(t, p.ctx, c, "sign tag", func(q conformance.Packet) bool { return q.ID == server.IDPlayTagQueryCB })
+	q := waitNoteUsePacket(t, ctx, c, "sign tag", func(q conformance.Packet) bool { return q.ID == server.IDPlayTagQueryCB })
 	r := protocol.NewPacketReader(q.Data)
 	got, a := r.VarInt()
 	value, e := r.UnnamedTag()
