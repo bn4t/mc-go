@@ -72,7 +72,7 @@ func (w *openWindow) restoreCommandInventory(sess *Session) {
 }
 
 // /clear takes hotbar items before main storage, then worn items in
-// boots-to-helmet order, offhand, body, the crafting inputs and cursor.
+// boots-to-helmet order, offhand, body, saddle, the crafting inputs and cursor.
 // The result slot is derived and cannot be consumed by this command.
 func (s *Server) clearPlayerInventory(sess *Session, name string, limit int32) int {
 	var updates inventoryCommandUpdates
@@ -116,6 +116,7 @@ func (s *Server) clearPlayerInventory(sess *Session, name string, limit int32) i
 	}
 	visit(itemSlotOffhand)
 	visit(itemSlotBody)
+	visit(itemSlotSaddle)
 	for id := int32(500); id <= 503; id++ {
 		visit(id)
 	}

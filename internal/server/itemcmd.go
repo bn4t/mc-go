@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
@@ -189,12 +190,10 @@ func parseItemCount(tok string) (int32, bool) {
 	return int32(n), true
 }
 
-// armorSlotAccepts is the equipment filter the real server applies to
-// /item writes on a player: the head takes anything, the other armor
-// slots only their own piece (and the chest an elytra), and the body
-// only wolf armor. The elytra is vanilla's own exception, measured with
-// the rest of the filter table.
-func armorSlotAccepts(id int32, name string) bool {
+// A player command can put anything on the head. The other slots
+// require an item whose default equipment slot matches, even if the
+// item's normal use is restricted to a different kind of entity.
+func playerEquipmentAccepts(id int32, name string) bool {
 	switch id {
 	case itemSlotHead:
 		return true
@@ -204,14 +203,23 @@ func armorSlotAccepts(id int32, name string) bool {
 		return strings.HasSuffix(name, "_leggings")
 	case itemSlotFeet:
 		return strings.HasSuffix(name, "_boots")
+	case itemSlotSaddle:
+		return name == "saddle"
 	case itemSlotBody:
-		return name == "wolf_armor"
+		// The armor reports cover the protective pieces. Wool carpets
+		// and harnesses also equip on the body without adding armor.
+		for _, mod := range itemArmorAttributes[name] {
+			if mod.slot == "body" {
+				return true
+			}
+		}
+		return data.HasItemTag("wool_carpets", name) || data.HasItemTag("harnesses", name)
 	}
 	return true
 }
 
 // playerSlotValid reports whether a global index names a slot the player
-// has: 0-35 (hotbar and main), hands and armor, the ender chest, the
+// has: 0-35 (hotbar and main), hands, armor, saddle, the ender chest, the
 // cursor, and the 2x2 grid aliased as horse.0-3.
 func playerSlotValid(id int32) bool {
 	switch {
@@ -219,7 +227,7 @@ func playerSlotValid(id int32) bool {
 		return true
 	case id >= itemSlotMainhand && id <= itemSlotHead:
 		return true
-	case id == itemSlotBody:
+	case id == itemSlotBody || id == itemSlotSaddle:
 		return true
 	case id >= 200 && id <= 226:
 		return true
@@ -257,6 +265,8 @@ func (sess *Session) commandSlotLocked(id int32) (*ItemStack, int16) {
 		slot = slotArmorStart + int16(itemSlotHead-id)
 	case id == itemSlotBody:
 		return &sess.bodyArmor, -1
+	case id == itemSlotSaddle:
+		return &sess.saddle, -1
 	case id >= 200 && id <= 226:
 		return &sess.ender[id-200], -1
 	case id == itemSlotCursor:
@@ -2061,11 +2071,8 @@ func (s *Server) itemAccepts(d *dataEntity, id int32, st ItemStack) bool {
 		if !playerSlotValid(id) {
 			return false
 		}
-		if !st.Empty() {
-			name := mustItemName(st.ID)
-			if (id >= itemSlotFeet && id <= itemSlotHead || id == itemSlotBody) && !armorSlotAccepts(id, name) {
-				return false
-			}
+		if !st.Empty() && !playerEquipmentAccepts(id, mustItemName(st.ID)) {
+			return false
 		}
 		return true
 	}

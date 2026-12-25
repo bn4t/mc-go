@@ -147,10 +147,10 @@ type Session struct {
 	// ender is the player's ender chest (27 slots), which /item addresses
 	// as enderchest.N and which persists with the player.
 	ender [27]ItemStack
-	// bodyArmor is the body equipment slot /item addresses as
-	// armor.body. A player never equips it through a menu, but the
-	// command writes it like the real server's does.
+	// Commands address both of these equipment slots, even though
+	// neither has a corresponding slot in the inventory screen.
 	bodyArmor ItemStack
+	saddle    ItemStack
 	// effects is the active mob-effect map (totem pops apply the
 	// death_protection component's death effects).
 	effMu   sync.Mutex
@@ -177,11 +177,9 @@ type Session struct {
 	pendingBookSlots map[int16]ItemStack
 	held             atomic.Int32
 	// lastEquip is the player's equipment baseline — the stack
-	// detectEquipmentUpdates last sent per wire slot (0-5). Vanilla's
-	// LivingEntity keeps lastEquipmentItems for the same purpose: only
-	// slots whose stack fails ItemStack.matches (item + components,
-	// count-insensitive) join the next set_equipment.
-	lastEquip [6]ItemStack
+	// detectEquipmentUpdates last sent per wire slot (0-7). Count-only
+	// changes also produce equipment updates.
+	lastEquip [playerEquipmentCount]ItemStack
 	equipInit bool
 	// riding is the entity id of the vehicle this player mounted
 	// (boat etc.) — zero when on foot.

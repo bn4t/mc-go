@@ -610,6 +610,12 @@ Generated main-hand damage/speed modifiers now participate in attribute queries
 and are reapplied to retained weapons after respawn.
 Explicit removal survives an identical stack rewrite; renaming or re-equipping
 reapplies them. Attack-speed updates reach the owner and tracked observers.
+Commands can equip a player in `armor.body` and `saddle`. The body slot
+accepts wolf, horse and nautilus armor, wool carpets and harnesses. These
+slots are absent from the inventory screen. Nearby players see equipment
+updates, including changes in stack count. Both slots persist under
+`equipment` in the native player file.
+
 Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained

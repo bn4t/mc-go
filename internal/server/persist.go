@@ -27,6 +27,7 @@ type playerPersist struct {
 	Carried    ItemStack                  `json:"carried"`
 	Ender      [27]ItemStack              `json:"ender"`
 	Body       ItemStack                  `json:"body"`
+	Saddle     ItemStack                  `json:"saddle"`
 	XPTotal    int32                      `json:"xp_total"`
 	XPLevel    int32                      `json:"xp_level"`
 	XPProgress float32                    `json:"xp_progress"`
@@ -175,7 +176,7 @@ func (s *Server) dataPath() string {
 // snapshotPlayer captures a session's persistent state.
 func snapshotPlayer(sess *Session) playerPersist {
 	sess.invMu.RLock()
-	p := playerPersist{Inv: sess.inv, Carried: sess.carried, Ender: sess.ender, Body: sess.bodyArmor}
+	p := playerPersist{Inv: sess.inv, Carried: sess.carried, Ender: sess.ender, Body: sess.bodyArmor, Saddle: sess.saddle}
 	sess.invMu.RUnlock()
 	walkSpeed := playerAttributeJSONNumber(sess.playerWalkingSpeed())
 	p.WalkSpeed = &walkSpeed
@@ -502,6 +503,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 	sess.carried = p.Carried
 	sess.ender = p.Ender
 	sess.bodyArmor = p.Body
+	sess.saddle = p.Saddle
 	sess.invMu.Unlock()
 	if p.WalkSpeed != nil {
 		sess.walkingSpeed, sess.walkingSpeedSet = p.savedWalkingSpeed(), true

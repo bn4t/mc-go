@@ -591,23 +591,6 @@ func expandSlotRange(tok string) ([]int32, bool) {
 	if id, ok := parseItemSlot(tok); ok {
 		return []int32{id}, true
 	}
-	if tok == "*" {
-		// Every index a player answers.
-		var out []int32
-		for i := int32(0); i <= 35; i++ {
-			out = append(out, i)
-		}
-		out = append(out, itemSlotMainhand, itemSlotOffhand,
-			itemSlotFeet, itemSlotLegs, itemSlotChest, itemSlotHead,
-			itemSlotBody, itemSlotCursor)
-		for i := int32(0); i <= 26; i++ {
-			out = append(out, 200+i)
-		}
-		for i := int32(0); i <= 3; i++ {
-			out = append(out, 500+i)
-		}
-		return out, true
-	}
 	prefix, ok := strings.CutSuffix(tok, ".*")
 	if !ok {
 		return nil, false

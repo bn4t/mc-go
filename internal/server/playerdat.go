@@ -207,7 +207,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		it   ItemStack
 	}{
 		{"head", p.Inv[5]}, {"chest", p.Inv[6]}, {"legs", p.Inv[7]},
-		{"feet", p.Inv[8]}, {"offhand", p.Inv[45]}, {"body", p.Body},
+		{"feet", p.Inv[8]}, {"offhand", p.Inv[45]}, {"body", p.Body}, {"saddle", p.Saddle},
 	} {
 		if !slot.it.Empty() {
 			equip[slot.name] = itemNBT(slot.it)
@@ -437,6 +437,9 @@ func playerFromDat(root map[string]any) playerPersist {
 		}
 		if entry, ok := equip["body"].(map[string]any); ok {
 			p.Body = itemFromNBT(entry)
+		}
+		if entry, ok := equip["saddle"].(map[string]any); ok {
+			p.Saddle = itemFromNBT(entry)
 		}
 	}
 	if cur, ok := root["cursor"].(map[string]any); ok {

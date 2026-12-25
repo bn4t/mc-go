@@ -2,15 +2,15 @@
 // measured on the vanilla 26.2 jar (LivingEntity.java):
 //
 //   - each slot's stack is diffed against lastEquipmentItems with
-//     ItemStack.matches (item + components, count-insensitive); only
+//     ItemStack.matches (item, components and count); only
 //     changed slots pack into ONE ClientboundSetEquipmentPacket, in
 //     slot-ordinal order.
 //   - handleHandSwap: when mainhand AND offhand both changed and each
 //     new stack matches the other's previous, the two entries leave
 //     changedItems and tracking players get entity_event 55
 //     (SWAP_HANDS) instead — no set_equipment at all.
-//   - a count-only change (eat, pickup) or a switch between like
-//     stacks emits nothing.
+//   - a change in count also updates a slot. Switching between
+//     identical stacks emits nothing.
 //
 // Pinned here: player A mutates equipment while player B watches A's
 // entity — held-slot switches emit a one-entry delta, an

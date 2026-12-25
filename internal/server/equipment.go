@@ -4,12 +4,15 @@ import "mc-go/internal/protocol"
 
 // Equipment slot ids for Set Equipment.
 const (
-	equipMainHand = 0
-	equipOffHand  = 1
-	equipBoots    = 2
-	equipLegs     = 3
-	equipChest    = 4
-	equipHelmet   = 5
+	equipMainHand        = 0
+	equipOffHand         = 1
+	equipBoots           = 2
+	equipLegs            = 3
+	equipChest           = 4
+	equipHelmet          = 5
+	equipBody            = 6
+	equipSaddle          = 7
+	playerEquipmentCount = equipSaddle + 1
 )
 
 // Living entities save all eight slots, even if a player could not
@@ -65,23 +68,29 @@ func (e *Entity) setMobEquipment(slot byte, it ItemStack) {
 }
 
 // playerEquipment snapshots a player's visible equipment: main hand,
-// off hand, and the four armor slots.
+// off hand, the four armor slots and both command-only slots.
 func playerEquipment(sess *Session) []struct {
 	slot  byte
 	stack ItemStack
 } {
-	held := sess.held.Load()
-	main := sess.stackAt(invSlotForHotbar(held))
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	var main ItemStack
+	if held := sess.held.Load(); held >= 0 && held < 9 {
+		main = sess.inv[invSlotForHotbar(held)]
+	}
 	return []struct {
 		slot  byte
 		stack ItemStack
 	}{
 		{equipMainHand, main},
-		{equipOffHand, sess.stackAt(slotOffhand)},
-		{equipBoots, sess.stackAt(slotArmorStart + 3)},
-		{equipLegs, sess.stackAt(slotArmorStart + 2)},
-		{equipChest, sess.stackAt(slotArmorStart + 1)},
-		{equipHelmet, sess.stackAt(slotArmorStart)},
+		{equipOffHand, sess.inv[slotOffhand]},
+		{equipBoots, sess.inv[slotArmorStart+3]},
+		{equipLegs, sess.inv[slotArmorStart+2]},
+		{equipChest, sess.inv[slotArmorStart+1]},
+		{equipHelmet, sess.inv[slotArmorStart]},
+		{equipBody, sess.bodyArmor},
+		{equipSaddle, sess.saddle},
 	}
 }
 
@@ -104,9 +113,8 @@ func encodeEquipment(eid int32, entries []struct {
 	return b.Bytes()
 }
 
-// equipMatch is ItemStack.matches: same item + same components,
-// ignoring count — a stack that only changes count does not trigger
-// an equipment update on vanilla either.
+// Equipment updates and hand swaps compare the full stack, including
+// the count. Patch serialization order is independent of its value.
 func equipMatch(a, b ItemStack) bool {
 	if a.Empty() {
 		a = ItemStack{}
@@ -114,7 +122,6 @@ func equipMatch(a, b ItemStack) bool {
 	if b.Empty() {
 		b = ItemStack{}
 	}
-	a.Count, b.Count = 0, 0
 	a.patchOrder, b.patchOrder = "", ""
 	if a.Contents != nil && b.Contents != nil {
 		if *a.Contents != *b.Contents {
@@ -200,7 +207,7 @@ func (s *Server) detectEquipmentUpdates(sess *Session) {
 		sess.equipInit = true
 		return
 	}
-	var changed [6]bool
+	var changed [playerEquipmentCount]bool
 	nchg := 0
 	for _, c := range cur {
 		if !equipMatch(sess.lastEquip[c.slot], c.stack) {

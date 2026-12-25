@@ -220,6 +220,7 @@ func (clone *dataSaveCloner) player(p playerPersist) playerPersist {
 		p.Ender[i] = clone.item(item)
 	}
 	p.Body = clone.item(p.Body)
+	p.Saddle = clone.item(p.Saddle)
 	if from := p.Stats; from != nil {
 		p.Stats = make(map[string]int32, len(from))
 		for key, value := range from {

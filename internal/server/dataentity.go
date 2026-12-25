@@ -2551,6 +2551,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	add("chest", sess.inv[slotArmorStart+1])
 	add("head", sess.inv[slotArmorStart])
 	add("body", sess.bodyArmor)
+	add("saddle", sess.saddle)
 	if len(equip) > 0 {
 		m["equipment"] = equip
 	}
