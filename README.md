@@ -1389,6 +1389,9 @@ while the projectile stays at its final position.
 A completed `/tick sprint N` advances the world and each admitted player
 by N + 1 frames, including the request tick. For example, a sprint of 35
 increments `play_time` 36 times between the start and completion messages.
+Resuming after a freeze advances the world once per player frame.
+Players keep earning play time while frozen, and those elapsed frames
+do not advance the world on resume.
 Starting a sprint while frozen returns the world to that state afterward.
 
 The overworld patrol timer pauses while any of `spawn_mobs`,

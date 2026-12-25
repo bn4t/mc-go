@@ -92,8 +92,8 @@ type tickClock struct {
 // next decides what the game loop should do now. wait is how long to
 // sleep before acting; run reports whether a tick should then be
 // advanced; grid is the advanced grid slot for the caller to arm.
-// A frozen clock returns run=false, so the loop keeps sleeping
-// without touching the simulation.
+// A frozen clock requests a short poll. The caller still schedules
+// admitted players and paced steps during these polls.
 //
 // The wait is measured against an absolute grid the caller arms once
 // before the loop and passes back in: each running call advances the
@@ -110,8 +110,8 @@ type tickClock struct {
 // cost 11ms of the 50ms budget; vanilla held 20.01), where the
 // absolute grid refunds a noisy iteration through the next wait.
 //
-// A grid that fell more than a second plus twenty periods behind — a
-// long freeze, a sprint, or a saturated stretch — is snapped forward
+// If a slow running loop falls more than a second plus twenty periods
+// behind, the schedule is snapped forward
 // by whole periods first, vanilla's own catch-up (offsets 108-183,
 // OVERLOADED_THRESHOLD_NANOS = 20s/20 = 1s, OVERLOADED_TICKS_THRESHOLD
 // = 20): inside that window the loop runs flat-out until the grid is
@@ -875,33 +875,16 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	return gliding
 }
 
-// runGameLoop drives GameTick on the clock's schedule until stop
-// closes. The loop arms one absolute grid at start — vanilla arms
-// nextTickTimeNanos before its loop (runServer offset 11) — and each
-// running iteration advances it by exactly one period inside next(),
-// sleeping to that slot. Delays are recomputed every iteration so
-// /tick rate takes effect on the next tick, and a frozen clock simply
-// never advances: the idle branch drops the computed slot so a
-// freeze/step/sprint pause leaves the armed grid in place, and the
-// next running call catches the missed periods up (flat-out within
-// vanilla's one-second-plus-twenty catch-up window, snapped whole
-// past it — see tickClock.next).
-// Each sleep is what is left of the grid slot once the iteration's
-// own work has run, so a slow tick eats into its own slot rather than
-// adding to it, and work the slot's arithmetic never measured (the
-// player tick, ownership acquisition) is refunded by the next wait
-// instead of accumulating. The player tick rides the slot the same way
-// — its due clock is stamped with the slot it consumed, so it fires
-// once per running iteration like vanilla's in-tick player pass — and
-// on the idle path it falls back to elapsed wall time, so it also
-// runs while frozen.
+// runGameLoop uses one absolute schedule. Each running frame consumes
+// one slot, including catch-up frames. Frozen players also consume slots
+// as their frames run, so a resume cannot replay the frozen interval.
+// Short frozen polls continue to service block changes between frames.
 func (s *Server) runGameLoop(stop chan struct{}) {
 	s.ticking.Store(true)
 	defer s.ticking.Store(false)
 	var since time.Duration
-	lastPlayerTick := time.Now()
 	target := time.Now()
-	sampleStart := lastPlayerTick
+	sampleStart := target
 	var sampleWork, sampleIdle time.Duration
 	for {
 		wait, run, grid := s.clock.next(target)
@@ -925,41 +908,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// occupied wall slots so they cannot replay after it yields.
 		if s.clock.sprintOwnsFrames() {
 			target = time.Now()
-			lastPlayerTick = target
 			continue
-		}
-		period := time.Duration(float64(time.Second) / s.clock.tickRate())
-		playerTickDue := time.Since(lastPlayerTick) >= period
-		if playerTickDue {
-			if run {
-				// The player pass is stamped with the slot it
-				// consumed, not the post-wake wall time. Vanilla
-				// ticks players inside every server tick, and a
-				// slot-stamped due clock fires once per running
-				// iteration however timer jitter splits the gap
-				// around the period — a wall stamp on the exact
-				// grid straddles the boundary (gaps half under,
-				// half over the period) and skips ~a third of
-				// the passes: measured 12.9/s while the loop and
-				// the game tick held 20.03 TPS, starving every
-				// wall-tick rider (the stationary-player tracker
-				// periodics, ridden-entity sync counts). The old
-				// refund pacing's ~52ms gaps fired the pass every
-				// iteration by accident. The idle path keeps the
-				// wall stamp: its slot is dropped, and the pass
-				// stays on the frozen 5ms poll's own cadence.
-				lastPlayerTick = grid
-			} else {
-				lastPlayerTick = time.Now()
-			}
 		}
 		emptyPaused := false
 		tickPlayers := func(effectTickLead int64) []playerGlideFrame {
 			workStart := time.Now()
 			emptyPaused = s.emptyPauseTickOwned()
-			if !playerTickDue {
-				return nil
-			}
 			if emptyPaused {
 				s.prepareForcedTerrainOwned()
 				return nil
@@ -982,13 +936,8 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 					return
 				}
 				ranWorldFrame = true
-				var gliding []playerGlideFrame
-				if playerTickDue || s.PauseWhenEmptySeconds > 0 {
-					// The running frame publishes its counter, travel and
-					// effect expiry together. Player travel reads effects at
-					// the world age that this frame is about to consume.
-					gliding = tickPlayers(1)
-				}
+				// Player travel reads effects at the age this frame will consume.
+				gliding := tickPlayers(1)
 				if !emptyPaused {
 					worldStart = time.Now()
 					s.gameTickOwned()
@@ -1008,16 +957,19 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 			}
 		}
 
-		// Frozen players still get a living pass after the connection pass.
-		// The idle branch drops the grid slot and polls block changes
-		// independently of full player frames.
-		if playerTickDue || s.clock.isFrozen() {
+		// A poll can wake as an unfreeze takes effect. Recheck under
+		// the owner before advancing either side of a frozen frame.
+		if s.clock.isFrozen() {
 			s.simulationAction(func() {
-				if s.clock.sprintOwnsFrames() {
+				if !s.clock.isFrozen() || s.clock.sprintOwnsFrames() {
 					return
 				}
 				var gliding []playerGlideFrame
+				now := time.Now()
+				period := time.Duration(float64(time.Second) / s.clock.tickRate())
+				playerTickDue := now.Sub(target) >= period
 				if playerTickDue {
+					target = now
 					gliding = tickPlayers(0)
 				}
 				workStart := time.Now()

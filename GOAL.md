@@ -1276,6 +1276,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Tick controls check decimal syntax, float bounds and command stores.
   `TestSprintPlayerFramesParity` counts player and world frames through five
   sprints, including the next frozen player frame after each report.
+  `TestResumePlayerFramesParity` compares every play-time score between
+  unfreeze and freeze replies with the game age across five cycles.
   `TestNaturalSpawnArenaParity` requires a decoded completion message
   and a world clock check for each of four longer sprints.
   A second player verifies ordered state and step broadcasts, including
@@ -36143,3 +36145,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRidingJumpWireParity` checks 28 combinations of species, equipment, age, pose and silence. `TestRidingJumpClockParity` compares nine dry and wet sequences against consecutive play-time scores. `TestRidingJumpPassengerParity` checks a rear rider, two driver requests at maximum charge and a third viewer entering range. `TestJumpSeatAndCooldown` and `TestNautilusDashTracking` check the shared clock, a late landing and dirty versus initial metadata.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers server responses to jump requests. Custom equippable components, the separate rider breathing effect and client movement simulation remain outside these checks. The tracking fixture starts the observer three chunks away. A longer teleport needs separate chunk delivery measurements.
+
+## Slice — player frames when the world resumes (2026-12-25)
+
+- **Measured** The 26.2 server advanced 32 world ticks for 32 player ticks in five runs separated by 5, 18, 8, 45 and 2 frozen player frames. In the same test the previous Go loop advanced 36, 33, 41, 33 and 35 world ticks. It kept an old world deadline during freezes, then skipped some player passes as it caught up.
+- **Implemented** Running frames advance players and the world together. Frozen players update the same schedule when they tick. The loop checks the frozen state again under simulation ownership so an idle poll cannot deliver an extra player tick at the transition.
+- **Pinned** `TestResumePlayerFramesParity` checks contiguous sidebar scores, both command receipts in each cycle and frozen world ages between runs. `TestResumedPlayerFrames` samples living, base and world counters from the simulation owner.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison measures tick counts. Real-time spacing under load and timing of simultaneous clock commands from multiple players remain separate checks.
