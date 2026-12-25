@@ -210,29 +210,17 @@ func (s *Server) ghastCanReach(e *Entity, w *world.World, vx, vy, vz float64) bo
 	return true
 }
 
-// largeFireballDamage is the LargeFireball.onHitEntity hurt amount as
-// the victim's hurtServer sees it: 6.0, except a ghast struck by a
-// player-owned (reflected) ball takes 1000 (Ghast.isReflectedFireball).
-func (s *Server) largeFireballDamage(e, victim *Entity) float32 {
-	if vn, ok := EntityTypeName(victim.Type); ok && vn == "ghast" {
-		if s.sessionByEntityID(e.arrowShooter) != nil || (e.HasProjOwner && s.sessionByUUID(e.ProjOwner) != nil) {
-			return ghastReflectedDamage
-		}
+// A reflected hit depends on both source entities. This also applies to
+// a /damage source with an explicit projectile and responsible player.
+func (s *Server) ghastReflectedHit(victim *Entity, src *damageInfo) bool {
+	if src == nil || src.cause == 0 || src.direct == 0 || src.direct == src.cause || victim.Type != mustEntityType("ghast") {
+		return false
 	}
-	return 6.0
+	direct, ok := s.entities.GetPtr(src.direct)
+	return ok && direct.Type == mustEntityType("fireball") && s.sessionByEntityID(src.cause) != nil
 }
 
-// ghastReflectedDamage is Ghast.hurtServer's isReflectedFireball arm:
-// a LargeFireball owned by a Player hurts the ghast for 1000.
 const ghastReflectedDamage = 1000
-
-// ghastReflectedHit reports the reflected-fireball hit, which
-// Ghast.isInvulnerableTo exempts from the fireImmune is_fire veto —
-// the only source of a 1000 fireball hit on a ghast is
-// largeFireballDamage's reflected arm.
-func ghastReflectedHit(name, typeName string, amount float32) bool {
-	return name == "ghast" && typeName == "fireball" && amount == ghastReflectedDamage
-}
 
 // flyerSummonNBT reads the flyer types' own summon keys: Ghast's
 // ExplosionPower (getByteOr, default 1) and Phantom's size.

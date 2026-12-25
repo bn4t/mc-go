@@ -1058,6 +1058,8 @@ type Entity struct {
 	// damage_source_properties source_entity gates in mob loot
 	// tables read it (frog-kill → froglight).
 	LastDamageCause int32
+	// A direct hit may come from a projectile owned by the responsible entity.
+	LastDamageDirect int32
 	// CanPickUpLoot mirrors vanilla's Mob.CanPickUpLoot flag — the
 	// /summon NBT that arms the aiStep item pickup scan. Sulfur
 	// cubes ignore it (their override is "body slot empty").
@@ -1634,6 +1636,10 @@ type DamageResult struct {
 }
 
 func (m *Manager) Damage(id int32, amount float32, typeName string, breachLevel float32) DamageResult {
+	return m.damageWithSource(id, amount, typeName, breachLevel, false)
+}
+
+func (m *Manager) damageWithSource(id int32, amount float32, typeName string, breachLevel float32, reflected bool) DamageResult {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.byID[id]
@@ -1649,7 +1655,7 @@ func (m *Manager) Damage(id int32, amount float32, typeName string, breachLevel 
 	// to every is_fire-tagged source — the hit never lands (no
 	// damage event, knockback, or sound).
 	if name, _ := EntityTypeName(e.Type); mobFireImmune[name] && isFireDamageType[typeName] &&
-		!ghastReflectedHit(name, typeName, amount) {
+		!reflected {
 		res.Health = e.Health
 		res.Graced = true
 		return res

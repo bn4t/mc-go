@@ -2,6 +2,9 @@
 
 package data
 
+// CreeperLootDiscs lists the expanded loot choices in data-pack order.
+var CreeperLootDiscs = []string{"music_disc_13", "music_disc_cat", "music_disc_blocks", "music_disc_chirp", "music_disc_far", "music_disc_mall", "music_disc_mellohi", "music_disc_stal", "music_disc_strad", "music_disc_ward", "music_disc_11", "music_disc_wait"}
+
 // ItemTags maps a tag name (minecraft namespace implied, prefix
 // dropped) to the item names it contains, with nested #tag entries
 // expanded. Generated from the bundled data pack.

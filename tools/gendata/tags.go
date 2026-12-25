@@ -36,6 +36,20 @@ func genTags(zr *zip.Reader) []byte {
 			}
 			tags[k] = out
 		}
+		// The membership maps are sorted. An expanded tag in a weighted
+		// draw instead selects by its position in the data pack.
+		if kind == "item" {
+			order, err := orderedTags(tags)
+			if err != nil {
+				log.Fatalf("loot tag order: %v", err)
+			}
+			discs := order["creeper_drop_music_discs"]
+			if len(discs) == 0 {
+				log.Fatal("missing creeper loot tag")
+			}
+			b.WriteString("// CreeperLootDiscs lists the expanded loot choices in data-pack order.\n")
+			fmt.Fprintf(&b, "var CreeperLootDiscs = %s\n\n", goStrSlice(discs))
+		}
 		resolved, err := resolveTags(tags)
 		if err != nil {
 			log.Fatalf("resolve %s tags: %v", kind, err)

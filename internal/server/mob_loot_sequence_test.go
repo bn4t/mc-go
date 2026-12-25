@@ -1,6 +1,7 @@
 package server
 
 import (
+	"strings"
 	"testing"
 
 	"mc-go/internal/data"
@@ -68,11 +69,22 @@ func TestMobLootNamedDraws(t *testing.T) {
 func TestMobLootSequenceRegistration(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
-	for name := range mobLoot {
-		table := "entities/" + name
-		if got := data.LootTables()[table]["random_sequence"]; got != "minecraft:"+table {
+	var species, nonempty int
+	for table, def := range data.LootTables() {
+		name, found := strings.CutPrefix(table, "entities/")
+		if !found || strings.Contains(name, "/") {
+			continue
+		}
+		species++
+		if len(asList(def["pools"])) != 0 {
+			nonempty++
+		}
+		if got := def["random_sequence"]; got != "minecraft:"+table {
 			t.Errorf("%s sequence %v", name, got)
 		}
+	}
+	if species != 93 || nonempty != 63 {
+		t.Fatalf("entity table inventory: %d roots, %d with pools", species, nonempty)
 	}
 	// An ordinary pillager does not qualify for the captain pool.
 	e := &Entity{Type: mustEntityType("pillager")}

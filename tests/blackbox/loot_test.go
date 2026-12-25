@@ -4,7 +4,7 @@ package blackbox
 
 // TestLootParity pins vanilla 26.2's entity-loot context gating
 // (measured from the datapack tables + javap): drops roll whenever
-// shouldDropLoot (!baby && mob_drops) — no player needed — while XP
+// shouldDropLoot allows them, even without a player. XP
 // orbs additionally require the lastHurtByPlayer window live.
 // killed_by_player pools (spider_eye, zombie rares) only open inside
 // that window; furnace_smelt converts to the cooked variant when the
@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"mc-go/conformance"
+	"mc-go/internal/data"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
@@ -78,6 +79,19 @@ func (w *lootWitness) observe(p conformance.Packet) {
 				if err != nil || !ok || st.Count <= 0 {
 					w.t.Fatalf("invalid drop stack %x: %v", p.Data, err)
 				}
+				if st.Potion != "" {
+					var effect string
+					for key, id := range data.PotionIDs {
+						if st.Potion == fmt.Sprintf("h%d", id) {
+							effect = key
+							break
+						}
+					}
+					if effect == "" {
+						w.t.Fatalf("unknown potion on %s: %q", name, st.Potion)
+					}
+					name += "/" + effect
+				}
 				w.items[name] += st.Count
 				delete(w.pending, id)
 				return
@@ -103,16 +117,103 @@ func (w *lootWitness) observe(p conformance.Packet) {
 	}
 }
 
+// Follow one victim through death and removal, even if items arrive
+// before the command reply. The caller owns the random sequence check.
+func observeLootDeath(p *mobAirProbe, serial int, kind, extra string, hits int, damage string, rejected ...string) *lootWitness {
+	t, c := p.t, p.client
+	t.Helper()
+	tag := fmt.Sprintf("victim%d", serial)
+	w := &lootWitness{t: t, pending: map[int32]bool{}, items: map[string]int32{}}
+	ty, _ := server.EntityTypeID(kind)
+	notePowerCommand(t, p.ctx, c, fmt.Sprintf(`summon minecraft:%s 8.5 -60 2.5 {Tags:["%s"],NoAI:1b,PersistenceRequired:1b%s}`, kind, tag, extra), "commands.summon.success", "spawn-"+tag, func(frame conformance.Packet) {
+		if frame.ID != server.IDPlaySpawnEntity {
+			return
+		}
+		s, ok := dfDecodeSpawn(frame.Data)
+		if !ok {
+			t.Fatalf("invalid summon %x", frame.Data)
+		}
+		if s.typ == ty && s.x == 8.5 && s.y == -60 && s.z == 2.5 {
+			if w.victim != 0 || s.eid <= 0 {
+				t.Fatalf("unexpected %s spawn %d after %d", tag, s.eid, w.victim)
+			}
+			w.victim = s.eid
+		}
+	})
+	if w.victim == 0 {
+		t.Fatalf("missing %s spawn for %s", kind, tag)
+	}
+	for _, attempt := range rejected {
+		if attempt == "" {
+			continue
+		}
+		before := p.query(w.victim, w.observe)["Health"]
+		notePowerCommand(t, p.ctx, c, "damage @e[tag="+tag+",limit=1] "+attempt, "commands.damage.invulnerable", "reject-"+tag, w.observe)
+		if after := p.query(w.victim, w.observe)["Health"]; before == nil || after != before {
+			t.Fatalf("%s rejected damage changed health from %v to %v", tag, before, after)
+		}
+	}
+	if damage != "" {
+		notePowerCommand(t, p.ctx, c, "damage @e[tag="+tag+",limit=1] "+damage, "commands.damage.success", "damage-"+tag, w.observe)
+	} else if hits == 0 {
+		notePowerCommand(t, p.ctx, c, "kill @e[tag="+tag+",limit=1]", "commands.kill.success.single", "kill-"+tag, w.observe)
+	} else {
+		var attack protocol.Buffer
+		attack.VarInt(w.victim)
+		for hit := range hits {
+			sendChatWirePacket(t, c, server.IDPlayAttackSB, attack.Bytes())
+			if hit+1 < hits {
+				p.stepWatching(16, w.observe)
+				state := p.query(w.victim, w.observe)
+				if health, ok := state["Health"].(float32); !ok || health <= 0 || health >= 10 {
+					t.Fatalf("%s first strike health %v", tag, state["Health"])
+				}
+			}
+		}
+	}
+	p.stepWatching(22, w.observe)
+	if !w.removed || len(w.pending) != 0 {
+		t.Fatalf("%s %s id %d removed=%t missing item metadata=%v drops=%v orbs=%d", tag, kind, w.victim, w.removed, w.pending, w.items, w.orbs)
+	}
+
+	return w
+}
+
+func (w *lootWitness) clear(p *mobAirProbe) {
+	w.t.Helper()
+	if len(w.items) > 0 {
+		p.command("kill @e[type=item]")
+	}
+	if w.orbs > 0 {
+		p.command("kill @e[type=experience_orb]")
+	}
+
+}
+
+func prepareLootWeapon(p *mobAirProbe) func(string) {
+	t, c := p.t, p.client
+	t.Helper()
+	movingBorderReply(t, p.command("scoreboard objectives add CargoAttackTicks minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
+	// An objective created mid-frame has no score until the first player tick.
+	for ready := false; !ready; {
+		for _, packet := range p.command(`execute if score @s CargoAttackTicks matches 0.. run tellraw @s "attack-clock-ready"`) {
+			if compactSaveLiteralToken(packet, "attack-clock-ready") {
+				ready = true
+			}
+		}
+	}
+	return func(item string) {
+		t.Helper()
+		movingBorderReply(t, p.command("item replace entity @s weapon.mainhand with minecraft:"+item), "commands.item.entity.set.success.single")
+		waitNamedLootAttackCharge(t, c)
+	}
+}
+
 func TestLootParity(t *testing.T) {
 	runMobAirProbe(t, "LootWitness", func(p *mobAirProbe) {
 		t, c := p.t, p.client
 		movingBorderReply(t, p.command("gamemode survival"), "commands.gamemode.success.self")
-		movingBorderReply(t, p.command("scoreboard objectives add CargoAttackTicks minecraft.custom:minecraft.play_time"), "commands.scoreboard.objectives.add.success")
-		equip := func(item string) {
-			t.Helper()
-			movingBorderReply(t, p.command("item replace entity @s weapon.mainhand with minecraft:"+item), "commands.item.entity.set.success.single")
-			waitNamedLootAttackCharge(t, c)
-		}
+		equip := prepareLootWeapon(p)
 		movingBorderReply(t, p.command("random reset * -17 false false"), "commands.random.reset.all.success")
 		expected := [...]struct {
 			kind, item  string
@@ -149,58 +250,14 @@ func TestLootParity(t *testing.T) {
 			t.Helper()
 			serial++
 			tag := fmt.Sprintf("victim%d", serial)
-			w := &lootWitness{t: t, pending: map[int32]bool{}, items: map[string]int32{}}
-			ty, _ := server.EntityTypeID(kind)
-			notePowerCommand(t, p.ctx, c, fmt.Sprintf(`summon minecraft:%s 8.5 -60 2.5 {Tags:["%s"],NoAI:1b,PersistenceRequired:1b%s}`, kind, tag, extra), "commands.summon.success", "spawn-"+tag, func(frame conformance.Packet) {
-				if frame.ID != server.IDPlaySpawnEntity {
-					return
-				}
-				s, ok := dfDecodeSpawn(frame.Data)
-				if !ok {
-					t.Fatalf("invalid summon %x", frame.Data)
-				}
-				if s.typ == ty && s.x == 8.5 && s.y == -60 && s.z == 2.5 {
-					if w.victim != 0 || s.eid <= 0 {
-						t.Fatalf("unexpected %s spawn %d after %d", tag, s.eid, w.victim)
-					}
-					w.victim = s.eid
-				}
-			})
-			if w.victim == 0 {
-				t.Fatalf("missing %s spawn for %s", kind, tag)
-			}
-			if hits == 0 {
-				notePowerCommand(t, p.ctx, c, "kill @e[tag="+tag+",limit=1]", "commands.kill.success.single", "kill-"+tag, w.observe)
-			} else {
-				var attack protocol.Buffer
-				attack.VarInt(w.victim)
-				for hit := range hits {
-					sendChatWirePacket(t, c, server.IDPlayAttackSB, attack.Bytes())
-					if hit+1 < hits {
-						p.stepWatching(16, w.observe)
-						state := p.query(w.victim, w.observe)
-						if health, ok := state["Health"].(float32); !ok || health <= 0 || health >= 10 {
-							t.Fatalf("%s first strike health %v", tag, state["Health"])
-						}
-					}
-				}
-			}
-			p.stepWatching(22, w.observe)
-			if !w.removed || len(w.pending) != 0 {
-				t.Fatalf("%s %s id %d removed=%t missing item metadata=%v drops=%v orbs=%d", tag, kind, w.victim, w.removed, w.pending, w.items, w.orbs)
-			}
+			w := observeLootDeath(p, serial, kind, extra, hits, "")
 			want := expected[serial-1]
 			if kind != want.kind || len(w.items) > 1 || w.items[want.item] != want.count || (want.count == 0 && len(w.items) != 0) {
 				t.Fatalf("%s %s dropped %v, expected %s %d on %s", tag, kind, w.items, want.item, want.count, want.kind)
 			}
 			checkRandomSequenceCommand(t, c, "random value 0..999999 minecraft:entities/"+kind, "commands.random.sample.success", want.next)
 			t.Logf("%s %s hits=%d drops=%v orbs=%d next=%d", tag, kind, hits, w.items, w.orbs, want.next)
-			if len(w.items) > 0 {
-				p.command("kill @e[type=item]")
-			}
-			if w.orbs > 0 {
-				p.command("kill @e[type=experience_orb]")
-			}
+			w.clear(p)
 			return w
 		}
 		assert := func(ok bool, w *lootWitness) {

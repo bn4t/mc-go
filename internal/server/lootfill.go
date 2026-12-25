@@ -46,7 +46,8 @@ import (
 // types report false and the caller falls back to the approximate roll.
 
 type lootFillCtx struct {
-	r worldgen.Random
+	r   worldgen.Random
+	mob *mobLootContext
 }
 
 // lootFillExact fills a container of size slots (occupied reports the
@@ -100,6 +101,15 @@ func (ctx *lootFillCtx) fill(lt map[string]any, size int, occupied func(int) boo
 
 // roll evaluates the table before any container-specific slot shuffling.
 func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool) {
+	return ctx.rollNested(lt, biome, 0)
+}
+
+// The built-in entity tables reference one further table for sheep wool
+// or fish. The reference keeps the original source and random stream.
+func (ctx *lootFillCtx) rollNested(lt map[string]any, biome string, depth int) ([]ItemStack, bool) {
+	if depth > 1 || lt == nil {
+		return nil, false
+	}
 	tableFns, _ := lt["functions"].([]any)
 	var items []ItemStack
 	emit := func(st ItemStack) {
@@ -121,7 +131,18 @@ func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool
 	pools, _ := lt["pools"].([]any)
 	for _, pv := range pools {
 		pool, _ := pv.(map[string]any)
-		if pool == nil || !nonExplosionLootConditions(pool["conditions"]) {
+		if pool == nil {
+			return nil, false
+		}
+		if ctx.mob != nil {
+			matches, ok := ctx.mobConditions(pool["conditions"])
+			if !ok {
+				return nil, false
+			}
+			if !matches {
+				continue
+			}
+		} else if !nonExplosionLootConditions(pool["conditions"]) {
 			return nil, false
 		}
 		poolFns, _ := pool["functions"].([]any)
@@ -149,19 +170,28 @@ func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool
 				if e == nil {
 					return nil, false
 				}
-				if conditions, present := e["conditions"]; present {
-					matches, supported := lootBiomeConditions(conditions, biome)
-					if !supported {
+				if ctx.mob != nil {
+					eligible, ok := ctx.mobEntry(e)
+					if !ok {
 						return nil, false
 					}
-					if !matches {
+					if eligible == nil {
 						continue
 					}
-				}
-				switch e["type"] {
-				case "minecraft:item", "minecraft:empty":
-				default:
-					return nil, false
+					e = eligible
+				} else {
+					if conditions, present := e["conditions"]; present {
+						matches, supported := lootBiomeConditions(conditions, biome)
+						if !supported {
+							return nil, false
+						}
+						if !matches {
+							continue
+						}
+					}
+					if e["type"] != "minecraft:item" && e["type"] != "minecraft:empty" {
+						return nil, false
+					}
 				}
 				w := int32(1)
 				if v, ok := e["weight"].(float64); ok {
@@ -191,18 +221,38 @@ func (ctx *lootFillCtx) roll(lt map[string]any, biome string) ([]ItemStack, bool
 			if pick["type"] == "minecraft:empty" {
 				continue
 			}
-			name, _ := pick["name"].(string)
-			id, ok := world.ItemID(strings.TrimPrefix(name, "minecraft:"))
-			if !ok {
-				return nil, false
-			}
-			st := ItemStack{ID: id, Count: 1}
-			for _, fns := range [][]any{asList(pick["functions"]), poolFns, tableFns} {
-				if st, ok = ctx.applyFns(fns, st); !ok {
+			var stacks []ItemStack
+			if pick["type"] == "minecraft:loot_table" {
+				nested := data.LootTables()[lootShortName(pick["value"])]
+				stacks, ok = ctx.rollNested(nested, biome, depth+1)
+				if !ok {
 					return nil, false
 				}
+			} else {
+				name := lootShortName(pick["name"])
+				if pick["type"] == "minecraft:tag" {
+					// The only expanded tag is the sole entry of the disc pool.
+					// Treat every member as one candidate in its original order.
+					if len(entries) != 1 || pick["expand"] != true || name != "creeper_drop_music_discs" {
+						return nil, false
+					}
+					discs := data.CreeperLootDiscs
+					name = discs[mthNextInt(ctx.r, 0, int32(len(discs))-1)]
+				}
+				id, found := world.ItemID(name)
+				if !found {
+					return nil, false
+				}
+				stacks = []ItemStack{{ID: id, Count: 1}}
 			}
-			emit(st)
+			for _, st := range stacks {
+				for _, fns := range [][]any{asList(pick["functions"]), poolFns, tableFns} {
+					if st, ok = ctx.applyFns(fns, st); !ok {
+						return nil, false
+					}
+				}
+				emit(st)
+			}
 		}
 	}
 	return items, true
@@ -381,8 +431,20 @@ func (c *lootFillCtx) numFloat(v any) (float32, bool) {
 func (c *lootFillCtx) applyFns(fns []any, st ItemStack) (ItemStack, bool) {
 	for _, fv := range fns {
 		f, _ := fv.(map[string]any)
-		if f == nil || f["conditions"] != nil {
+		if f == nil {
 			return st, false
+		}
+		if conditions := f["conditions"]; conditions != nil {
+			if c.mob == nil {
+				return st, false
+			}
+			matches, ok := c.mobConditions(conditions)
+			if !ok {
+				return st, false
+			}
+			if !matches {
+				continue
+			}
 		}
 		switch f["function"] {
 		case "minecraft:copy_components":
@@ -400,7 +462,8 @@ func (c *lootFillCtx) applyFns(fns []any, st ItemStack) (ItemStack, bool) {
 				return st, false
 			}
 			st.Count = base + n
-			if st.Count <= 0 {
+			// An entity entry can grow again in a later Looting modifier.
+			if st.Count <= 0 && c.mob == nil {
 				st = ItemStack{}
 			}
 		case "minecraft:enchant_randomly":
@@ -409,7 +472,9 @@ func (c *lootFillCtx) applyFns(fns []any, st ItemStack) (ItemStack, bool) {
 				return st, false
 			}
 		default:
-			return st, false
+			if c.mob == nil || !c.mobFunction(&st, f) {
+				return st, false
+			}
 		}
 	}
 	return st, true

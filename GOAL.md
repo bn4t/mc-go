@@ -556,6 +556,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       with air and intact cake as controls. Mounted attachment scaling and
       dynamic collision shapes remain partial.
 - [~] Damage, health, death, drops, XP
+      Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
+      separates attacker and projectile and checks both accepted and rejected
+      ghast hits. Equipment and XP distribution still need separate coverage.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
       fall damage, silence and landing cues. `TestEquineImpactEventParity`
       and `TestEquineLethalImpactEventParity` follow hurt and death events.
@@ -1079,7 +1082,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   Named draws, resets and loot rolls check the typed native sequence file
   across clean saves, resets before a pending save and cold handoffs.
   `TestLootParity` checks exact item counts and a subsequent named draw
-  after each of 25 pig, spider and zombie deaths.
+  after each of 25 pig, spider and zombie deaths. Entity loot comparisons
+  also cover all 63 tables with pools on command kills and targeted
+  Looting, smelting, source, projectile and juvenile cases.
   `TestRandomRollBroadcastWireParity` checks public rolls, private draws,
   recipient visibility, source names and the numeric stored result.
   Tick controls check decimal syntax, float bounds and command stores.
@@ -35303,3 +35308,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** the full first and remaining packet hashes, five 16,384-byte color planes, edits to stone, wool, glass, water and slabs, the silent inventory interval and native saves in `TestHeldMapTerrainParity` and `TestHeldMapScaleParity`. `TestMapPixelSaveRevisions` checks overlapping writes. `TestReadColumnMatchesBox` and `TestMapAndSpawnShareTerrain` check generated and edited cells, negative chunk edges and restores. A diagnostic `BenchmarkHeldMap` run on this shared host (GOMAXPROCS=2, 16 sweeps per scale) changed first-sweep allocation at scales 0, 2 and 4 from 32.9, 69.7 and 74.8 MB to 0.49, 1.05 and 0.98 MB. Time fell from 402, 649 and 736 ms to 125, 192 and 199 ms under variable load. Unchanged scans allocated zero bytes in both trials.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These witnesses cover flat Overworld terrain. Ceiling shading, End terrain, multiple concurrent carriers, banner toggles and framed maps need separate evidence.
+
+## Slice — roll the bundled entity loot tables on death (2026-12-25)
+
+- **Measured** the 26.2 server with a fresh named stream per species and a command sample after every kill. The observations cover all 63 roots with pools, including zero drops, then player attacks and selected seeds for rare choices. Six arrow hits attributed to a skeleton drew discs in order. A hit attributed to a player drew none. A large fireball attributed to a player killed a ghast from one point of requested damage. Setting the damage amount to 1,000 without that projectile left another ghast at ten health. The same projectile with generic damage killed a third ghast without the disc. The entity data and tag files supply weights, conditions, item functions and tag order. Class measurements distinguish the Monster juvenile rule, the usual age gate and the direct and responsible damage entities.
+- **Implemented** an entity context for the existing loot evaluator. Nested wool and fish rolls keep the parent random stream. Conditional entries, ordered disc selection, weighted rolls, equipment and source predicates, potion and bottle components, smelting, count bonuses and limits share one trial. A failed trial does not commit advances. Projectile summons retain selector tags, and ghasts check source identities for reflected damage. The equipment drop pass remains separate.
+- **Pinned** 137 deaths with exact item totals and the next number from each named stream in `TestEntityLootCommandParity`, `TestEntityLootWildlifeParity`, `TestEntityLootCreatureParity`, `TestEntityLootingParity`, `TestEntityLootBonusesParity`, `TestEntitySmeltedLootParity` and `TestEntityLootSourceParity`. The witness also checks all three tipped-arrow effects and the rejected ghast hit. `TestSummonedProjectileTagsParity` queries tags on eight projectile types. Unit checks evaluate all 93 roots, verify all sixteen wool colors and check the generated disc order.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Command kills used seed −17 with world and sequence ID mixing disabled. Additional player samples used seeds 8, 10, 18 and 130. These checks do not cover every equipment roll, arbitrary data packs, every attacker combination or complete experience awards.

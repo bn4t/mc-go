@@ -1,10 +1,17 @@
 package server
 
-// mobInvulnerableTo handles the saved Entity flag for the ordinary server
+// mobInvulnerableTo handles saved invulnerability and the ghast fire
+// exception before answering a command or applying the ordinary server
 // damage path. Creative bypass belongs to the responsible damage source,
 // independently of which player would receive kill credit.
 func (s *Server) mobInvulnerableTo(e *Entity, kind string, info *damageInfo) bool {
-	if !e.Living || !e.Invulnerable {
+	if !e.Living {
+		return false
+	}
+	if e.Type == mustEntityType("ghast") && isFireDamageType[kind] && !s.ghastReflectedHit(e, info) {
+		return true
+	}
+	if !e.Invulnerable {
 		return false
 	}
 	if info == nil {

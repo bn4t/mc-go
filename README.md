@@ -64,7 +64,12 @@ Direct `/loot` and `/loot … fish` commands share named streams with
 `/random` for tables handled by the exact loot evaluator. Mob drops use
 their species’ named sequence. For example, `/random reset minecraft:entities/pig`
 resets the stream used to roll porkchops. Looting III can add zero, one,
-two or three to an eligible stack. Supported block
+two or three to an eligible stack. Entity loot reads the bundled drop
+tables, including wool colors, cooked meat and fish, potion arrows,
+rare drops and the ordered disc choices for skeleton kills. Baby zombies
+still roll their table. A reflected large fireball must have a player
+as its responsible attacker to trigger the ghast's special hit.
+Supported block
 and vehicle containers with a zero loot seed use the same stream for both
 rolling items and assigning slots.
 

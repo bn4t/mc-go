@@ -2384,11 +2384,18 @@ func (s *Server) largeFireballCollide(e *Entity, ox, oy, oz float64) bool {
 		// as the projectile itself on the wire.
 		typeName := "fireball"
 		cause := e.arrowShooter
+		owner := s.sessionByEntityID(cause)
+		if e.HasProjOwner {
+			if current := s.sessionByUUID(e.ProjOwner); current != nil {
+				owner = current
+				cause = current.entityID.Load()
+			}
+		}
 		if cause == 0 {
 			typeName = "unattributed_fireball"
 			cause = e.ID
 		}
-		s.damageMob(t, s.largeFireballDamage(e, t), typeName, s.sessionByEntityID(e.arrowShooter), &damageInfo{
+		s.damageMob(t, 6, typeName, owner, &damageInfo{
 			typeName: typeName, cause: cause, direct: e.ID,
 		})
 		return true

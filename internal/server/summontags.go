@@ -2,7 +2,7 @@ package server
 
 import "mc-go/internal/nbt"
 
-// Crystals and arrow projectiles bypass the mob loader. Their scoreboard
+// Crystals and projectiles bypass the mob loader. Their scoreboard
 // tags also form a set used by selectors and saved entity data.
 func applySummonTags(e *Entity, raw any) {
 	list, ok := raw.(nbt.List)
@@ -19,4 +19,12 @@ func applySummonTags(e *Entity, raw any) {
 		}
 	}
 	setMobTagList(e, tags)
+}
+
+func (e *Entity) readSummonTags(tag *snbtTag) {
+	if tag != nil {
+		if tags := tag.vals["Tags"]; tags != nil {
+			applySummonTags(e, snbtToValue(tags))
+		}
+	}
 }

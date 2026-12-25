@@ -7,212 +7,13 @@ import (
 	"strconv"
 	"strings"
 
-	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
-// lootEntry is one item outcome inside a pool; a multi-entry pool
-// rolls a single entry uniformly per roll.
-type lootEntry struct {
-	item     string
-	min, max int32
-	// smeltTo is the furnace_smelt result when the victim was burning
-	// or the killer's mainhand carries a #smelts_loot enchantment
-	// (fire_aspect).
-	smeltTo string
-	// looting flags the entry carrying enchanted_count_increase —
-	// round(uniform[0,1] * level) is added to the rolled count.
-	looting bool
-	// bottleAmp is set_ominous_bottle_amplifier — the drop rolls a
-	// uniform 0-4 amplifier into an ominous_bottle stack.
-	bottleAmp bool
-	// killerType/killerVariant carry
-	// damage_source_properties.source_entity — the entity_type
-	// sub-predicate plus the frog/variant component. killerNot
-	// inverts the entity_type half alone (magma_cream drops on
-	// every non-frog kill, and on kills with no source entity).
-	killerType, killerVariant, killerNot string
-	// minCubeSize carries entity_properties(this)'s
-	// type_specific/cube_mob {size:{min:N}} predicate.
-	minCubeSize int32
-}
-
-// lootPool is one roll group of a mob's entity loot table.
-type lootPool struct {
-	rollsMin, rollsMax int32
-	// playerKill gates pools carrying killed_by_player: the victim's
-	// lastHurtByPlayer window must be live.
-	playerKill bool
-	// captain gates the type_specific/raider {is_captain:true} pools —
-	// vanilla's Raider.isCaptain reads the head slot matching the
-	// ominous banner, so the check here is Equips[head].Ominous.
-	captain bool
-	// rare gates pools carrying random_chance_with_enchanted_bonus:
-	// rareUnenchanted at looting 0, else rareBase + rarePer·(l-1).
-	rare              bool
-	rareUnenchanted   float64
-	rareBase, rarePer float64
-	// noSheared gates the wool pool: every color entry carries
-	// type_specific/sheep {sheared:false}, so a shorn sheep drops
-	// no wool.
-	noSheared bool
-	// cubeSizeExact is the pool-level entity_properties(this)
-	// type_specific/cube_mob {size:N} exact-size gate (slime).
-	cubeSizeExact int32
-	entries       []lootEntry
-}
-
-// mobLoot transcribes the 26.2 datapack entity tables for the mobs
-// mc-go can summon. Entries without enchanted_count_increase (the
-// iron_golem) simply carry looting:false.
-var mobLoot = map[string][]lootPool{
-	"pig": {{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-		{item: "porkchop", min: 1, max: 3, smeltTo: "cooked_porkchop", looting: true}}}},
-	"cow": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "leather", min: 0, max: 2, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "beef", min: 1, max: 3, smeltTo: "cooked_beef", looting: true}}},
-	},
-	"chicken": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "feather", min: 0, max: 2, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "chicken", min: 1, max: 1, smeltTo: "cooked_chicken", looting: true}}},
-	},
-	"sheep": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "mutton", min: 1, max: 2, smeltTo: "cooked_mutton", looting: true}}},
-		{rollsMin: 1, rollsMax: 1, noSheared: true, entries: []lootEntry{
-			{item: "white_wool", min: 1, max: 1}}},
-	},
-	"zombie": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "rotten_flesh", min: 0, max: 2, looting: true}}},
-		{playerKill: true, rare: true, rareUnenchanted: 0.025, rareBase: 0.035, rarePer: 0.01,
-			rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-				{item: "iron_ingot", min: 1, max: 1},
-				{item: "carrot", min: 1, max: 1},
-				{item: "potato", min: 1, max: 1, smeltTo: "baked_potato"}}},
-	},
-	"skeleton": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "arrow", min: 0, max: 2, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "bone", min: 0, max: 2, looting: true}}},
-	},
-	"creeper": {{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-		{item: "gunpowder", min: 0, max: 2, looting: true}}}},
-	// slime.json: the whole pool is entity_properties(this)
-	// type_specific/cube_mob {size:1} — bigger cubes drop nothing.
-	// The entries split on the killer: a non-frog cause rolls
-	// slime_ball 0-2 + looting; a frog kill deterministically
-	// drops exactly one (the inverted frog gate kills the first
-	// entry, leaving the unconditional-by-variant second).
-	"slime": {{rollsMin: 1, rollsMax: 1, cubeSizeExact: 1, entries: []lootEntry{
-		{item: "slime_ball", min: 0, max: 2, killerNot: "frog", looting: true},
-		{item: "slime_ball", min: 1, max: 1, killerType: "frog"}}}},
-	// magma_cube.json: one pool whose four entries each try the
-	// draw — on a frog kill exactly one froglight matches the
-	// variant component and drops deterministically; on any other
-	// cause only magma_cream is valid (and only for size ≥2
-	// cubes), rolling a uniform −2..1 that is usually nothing.
-	"magma_cube": {{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-		{item: "magma_cream", min: -2, max: 1, killerNot: "frog", minCubeSize: 2, looting: true},
-		{item: "pearlescent_froglight", min: 1, max: 1, killerType: "frog", killerVariant: "warm"},
-		{item: "verdant_froglight", min: 1, max: 1, killerType: "frog", killerVariant: "cold"},
-		{item: "ochre_froglight", min: 1, max: 1, killerType: "frog", killerVariant: "temperate"}}}},
-	"spider": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "string", min: 0, max: 2, looting: true}}},
-		{playerKill: true, rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "spider_eye", min: -1, max: 1, looting: true}}},
-	},
-	"cave_spider": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "string", min: 0, max: 2, looting: true}}},
-		{playerKill: true, rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "spider_eye", min: -1, max: 1, looting: true}}},
-	},
-	"drowned": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "rotten_flesh", min: 0, max: 2, looting: true}}},
-		{playerKill: true, rare: true, rareUnenchanted: 0.11, rareBase: 0.13, rarePer: 0.02,
-			rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-				{item: "copper_ingot", min: 1, max: 1}}},
-	},
-	"husk": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "rotten_flesh", min: 0, max: 2, looting: true}}},
-		// rabbit_foot only drops while riding a camel_husk — a bare
-		// summon never meets the vehicle predicate.
-		{playerKill: true, rare: true, rareUnenchanted: 0.025, rareBase: 0.035, rarePer: 0.01,
-			rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-				{item: "iron_ingot", min: 1, max: 1},
-				{item: "carrot", min: 1, max: 1},
-				{item: "potato", min: 1, max: 1, smeltTo: "baked_potato"}}},
-	},
-	"stray": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "arrow", min: 0, max: 2, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "bone", min: 0, max: 2, looting: true}}},
-		// tipped_arrow keeps its set_potion function — slowness.
-		{playerKill: true, rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "tipped_arrow", min: 0, max: 1, looting: true}}},
-	},
-	"wither_skeleton": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "coal", min: -1, max: 1, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "bone", min: 0, max: 2, looting: true}}},
-		{playerKill: true, rare: true, rareUnenchanted: 0.025, rareBase: 0.035, rarePer: 0.01,
-			rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-				{item: "wither_skeleton_skull", min: 1, max: 1}}},
-	},
-	"enderman": {{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-		{item: "ender_pearl", min: 0, max: 1, looting: true}}}},
-	"blaze": {{playerKill: true, rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-		{item: "blaze_rod", min: 0, max: 1, looting: true}}}},
-	"witch": {
-		// rolls 1-3 over six entries, then a redstone pool.
-		{rollsMin: 1, rollsMax: 3, entries: []lootEntry{
-			{item: "glowstone_dust", min: 0, max: 2, looting: true},
-			{item: "sugar", min: 0, max: 2, looting: true},
-			{item: "spider_eye", min: 0, max: 2, looting: true},
-			{item: "glass_bottle", min: 0, max: 2, looting: true},
-			{item: "gunpowder", min: 0, max: 2, looting: true},
-			{item: "stick", min: 0, max: 2, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "redstone", min: 4, max: 8, looting: true}}},
-	},
-	"zombified_piglin": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "rotten_flesh", min: 0, max: 1, looting: true}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "gold_nugget", min: 0, max: 1, looting: true}}},
-		{playerKill: true, rare: true, rareUnenchanted: 0.025, rareBase: 0.035, rarePer: 0.01,
-			rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-				{item: "gold_ingot", min: 1, max: 1}}},
-	},
-	"iron_golem": {
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "poppy", min: 0, max: 2}}},
-		{rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "iron_ingot", min: 3, max: 5}}},
-	},
-	// pillager carries only the captain pool — no killed_by_player
-	// gate, one bottle, amplifier uniform 0-4.
-	"pillager": {
-		{captain: true, rollsMin: 1, rollsMax: 1, entries: []lootEntry{
-			{item: "ominous_bottle", min: 1, max: 1, bottleAmp: true}}},
-	},
-}
-
 // spawnMobLoot rolls the mob's drops at its position. Vanilla's
-// gates: shouldDropLoot is !baby && mob_drops; a pool's
+// gates include mob_drops and the victim's class. A pool's
 // killed_by_player reads the lastHurtByPlayer window; furnace_smelt
 // fires on a burning victim or a #smelts_loot weapon;
 // enchanted_count_increase adds round(uniform[0,1]·looting);
@@ -223,9 +24,10 @@ func (s *Server) spawnMobLoot(e *Entity, killer *Session) {
 		return
 	}
 	byPlayer := e.LastHurtByPlayerTicks > 0
-	// dropFromLootTable is gated by shouldDropLoot (not-baby) and the
-	// mob_drops gamerule; the equipment pass below is not.
-	if !e.Baby && s.gameRuleBool("minecraft:mob_drops") {
+	// Monster overrides the juvenile exclusion. The monster types
+	// that can be babies use IsBaby. Ageable mobs use Age instead.
+	// Equipment rolls are independent of the table gate.
+	if (!e.Baby || isBabyTypes[name]) && s.gameRuleBool("minecraft:mob_drops") {
 		s.spawnMobLootPools(e, killer, name, byPlayer)
 	}
 	// dropCustomDeathLoot rolls every equipment slot by its
@@ -306,110 +108,6 @@ func (s *Server) spawnMobLootPools(e *Entity, killer *Session, name string, byPl
 	for _, stack := range s.rollMobLoot(e, name, byPlayer, looting, smelts) {
 		s.spawnMobStack(e, stack)
 	}
-}
-
-// Every modeled table owns its server-wide named stream. Keep random
-// equipment damage, drop motion and XP independent of the table draws.
-func (s *Server) rollMobLoot(e *Entity, name string, byPlayer bool, looting int32, smelts bool) []ItemStack {
-	pools := mobLoot[name]
-	if len(pools) == 0 {
-		return nil
-	}
-	id, rng := s.namedLootTrial(data.LootTables()["entities/"+name])
-	if rng == nil {
-		return nil
-	}
-	// damage_source_properties.source_entity resolves through
-	// lastDamageSource's responsible entity — the frog behind an
-	// eat-kill, or empty when nothing caused the last hurt.
-	var killerEnt *Entity
-	if e.LastDamageCause != 0 {
-		killerEnt, _ = s.entities.GetPtr(e.LastDamageCause)
-	}
-	killerName := ""
-	killerVariant := ""
-	if killerEnt != nil {
-		killerName, _ = EntityTypeName(killerEnt.Type)
-		killerVariant = killerEnt.VariantName
-	}
-	var out []ItemStack
-	for _, p := range pools {
-		if p.playerKill && !byPlayer {
-			continue
-		}
-		if p.captain && !mobIsCaptain(e) {
-			continue
-		}
-		if p.noSheared && e.Sheared {
-			continue
-		}
-		if p.cubeSizeExact > 0 && cubeSizeOf(e) != p.cubeSizeExact {
-			continue
-		}
-		if p.rare {
-			ch := float32(p.rareUnenchanted)
-			if looting > 0 {
-				ch = float32(p.rareBase) + float32(looting-1)*float32(p.rarePer)
-			}
-			if rng.NextFloat() >= ch {
-				continue
-			}
-		}
-		// LootPool.addRandomItem filters every entry's conditions
-		// before the weighted pick — a conditioned entry that
-		// fails simply isn't in the draw.
-		valid := make([]lootEntry, 0, len(p.entries))
-		for _, ent := range p.entries {
-			if ent.killerType != "" && killerName != ent.killerType {
-				continue
-			}
-			if ent.killerNot != "" && killerName == ent.killerNot {
-				continue
-			}
-			if ent.killerVariant != "" && killerVariant != ent.killerVariant {
-				continue
-			}
-			if ent.minCubeSize > 0 && cubeSizeOf(e) < ent.minCubeSize {
-				continue
-			}
-			valid = append(valid, ent)
-		}
-		if len(valid) == 0 {
-			continue
-		}
-
-		for range mthNextInt(rng, p.rollsMin, p.rollsMax) {
-			ent := valid[0]
-			if len(valid) > 1 {
-				ent = valid[rng.NextIntN(int32(len(valid)))]
-			}
-			count := mthNextInt(rng, ent.min, ent.max)
-			if ent.looting && looting > 0 {
-				// Growing a stack reads zero for an already empty count. The
-				// uniform bonus is a float even for an integer enchantment level.
-				count = max(count, 0) + int32(math.Floor(float64(rng.NextFloat()*float32(looting))+.5))
-			}
-			if count <= 0 {
-				continue
-			}
-			item := ent.item
-			if ent.smeltTo != "" && (e.FireTicks > 0 || smelts) {
-				item = ent.smeltTo
-			}
-			itemID, ok := world.ItemID(item)
-			if !ok {
-				continue
-			}
-			stack := ItemStack{ID: itemID, Count: count}
-			if ent.bottleAmp {
-				stack.BottleAmpSet = true
-				stack.BottleAmp = rng.NextIntN(5)
-			}
-			out = append(out, stack)
-		}
-	}
-	s.commitRandomSequence(id, rng)
-	return out
 }
 
 // mobIsCaptain is Raider.isCaptain: the head slot carries the ominous
@@ -1922,10 +1620,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		}
+		e.readSummonTags(tag)
 		if tag != nil {
-			if tags := tag.vals["Tags"]; tags != nil {
-				applySummonTags(e, snbtToValue(tags))
-			}
 			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
 				mx = snbtNum(mv.items[0])
 				my = snbtNum(mv.items[1])
@@ -2095,12 +1791,13 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			MotionX: mx, MotionY: my, MotionZ: mz,
 			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 		})
+		e.readSummonTags(tag)
 		e.readSummonPower(tag)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
 	// Wind charges fly straight (no gravity) and burst on contact.
-	if name == "wind_charge" || name == "breeze_wind_charge" || name == "wither_skull" || name == "fireball" || name == "dragon_fireball" || name == "small_fireball" || name == "shulker_bullet" {
+	if name == "wind_charge" || name == "breeze_wind_charge" || name == "wither_skull" || name == "fireball" || name == "dragon_fireball" || name == "shulker_bullet" {
 		mx, my, mz := 0.0, 0.0, 0.0
 		dangerous := false
 		noGrav := false
@@ -2146,6 +1843,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Dangerous:      dangerous,
 			NoGravity:      noGrav,
 		})
+		e.readSummonTags(tag)
 		if hurtingProjectileTypes[name] {
 			e.readSummonPower(tag)
 		}
@@ -4678,7 +4376,11 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	if info != nil {
 		breach = s.weaponBreach(info.direct)
 	}
-	res := s.entities.Damage(e.ID, amount, typeName, breach)
+	reflected := s.ghastReflectedHit(e, info)
+	if reflected {
+		amount = ghastReflectedDamage
+	}
+	res := s.entities.damageWithSource(e.ID, amount, typeName, breach, reflected)
 	s.mobHurtWireFX(e, res)
 	// A graced hit whose excess is zero returns false in vanilla's
 	// hurt — none of the hurt tail (event, sound, retaliation) runs.
@@ -4712,8 +4414,10 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	if ep, ok := s.entities.GetPtr(e.ID); ok {
 		ep.LastDamageType = typeName
 		ep.LastDamageCause = 0
+		ep.LastDamageDirect = 0
 		if info != nil {
 			ep.LastDamageCause = info.cause
+			ep.LastDamageDirect = info.direct
 		}
 	}
 	s.markHurt(e, typeName)
