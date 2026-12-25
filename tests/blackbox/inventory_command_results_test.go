@@ -3,8 +3,6 @@
 package blackbox
 
 import (
-	"bytes"
-	"fmt"
 	"testing"
 )
 
@@ -13,11 +11,8 @@ func TestInventoryCommandResultsParity(t *testing.T) {
 	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(names...)}, nil)
 	defer tg.cleanup()
 	run := func(addr, name string) {
-		d := newMenuLifecycleObserver(t, addr, name)
-		command := func(c string) {
-			sendCommand(t, d.pw, c)
-			settleUse(t, d.sink, func([]usePkt) {}, "inventory-result-command")
-		}
+		d := &combatClock{t: t, peer: openChatTestPeer(t, addr, name)}
+		command := func(c string) { d.command(c, "") }
 		command("scoreboard objectives add native_result dummy")
 		command("scoreboard objectives add native_success dummy")
 		command("give @s minecraft:stone 8")
@@ -45,19 +40,10 @@ func TestInventoryCommandResultsParity(t *testing.T) {
 				objective string
 				want      int
 			}{{"native_result", c.result}, {"native_success", c.success}} {
-				yes := fmt.Sprintf("INV_RESULT_Y_%d_%s", i, probe.objective)
-				sendCommand(t, d.pw, fmt.Sprintf("execute if score @s %s matches %d run say %s", probe.objective, probe.want, yes))
-				sendCommand(t, d.pw, fmt.Sprintf("execute unless score @s %s matches %d run say INV_RESULT_NO", probe.objective, probe.want))
-				got := false
-				settleUse(t, d.sink, func(ps []usePkt) {
-					for _, p := range ps {
-						if bytes.Contains(p.data, []byte(yes)) {
-							got = true
-						}
-					}
-				}, "inventory-result-probe")
-				if !got {
-					t.Errorf("%s %s: %s wanted%d", name, c.command, probe.objective, probe.want)
+				// Read the stored values themselves. A quiet container stream
+				// does not establish that a scoreboard command has run.
+				if got := d.playerScore(probe.objective); got != int64(probe.want) {
+					t.Errorf("%s case %d %q: %s got %d want %d", name, i, c.command, probe.objective, got, probe.want)
 				}
 			}
 		}

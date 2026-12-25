@@ -1376,6 +1376,8 @@ admission. On 26.2 each fully granted stack produces a visual toss and
 pickup sound, followed by changed slots in the active menu. In Survival,
 excess items drop for the recipient. If part of that stack fit, its slot
 updates follow the command feedback on the next player tick.
+The inventory command tests read back both scores written by
+`execute store result` and `execute store success` for `clear` and `recipe`.
 
 On 26.2, dropping one item or a whole stack from the hotbar uses the
 player's position, eye height and aim. The client predicts the hotbar

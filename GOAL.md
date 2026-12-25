@@ -945,7 +945,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   a full resync. TestContainerClickParity requires the requested full
   snapshot after each chest reopen and inventory return, with a loaded
   chest column and an acknowledged open. TestMenuRemovalLifecycleParity
-  verifies the observer's destination and player pairing. Menu titles, ender
+  verifies the observer's destination and player pairing. The station
+  stays loaded through both players' joins. TestInventoryCommandResultsParity
+  reads the stored result and success scores for ten commands. Menu titles, ender
   chest over shared player storage with close/reopen/break persistence;
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
@@ -35939,3 +35941,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestMovingPistonCollisionParity keeps the original eight scenarios, five phases, two targets per phase and all block predicates. TestPistonItemPushParity covers the dropped item control.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The world clock advances only by the original piston steps. The extra player frames are for admitting movement and do not change any expected coordinate.
+
+## Slice — Loaded menu stations and explicit inventory scores (2026-12-25)
+
+- **Measured** Two vanilla observers received their teleports to X 326.5 and 390.5 without the destination column. In a separate inventory check an 800 ms window missed the result marker for clearing five stone. Direct scoreboard replies on both servers confirmed the stored result of five and success of one.
+- **Implemented** Keep each isolated station loaded through the observer’s arrival. Retain the exact teleport, completed column batch, reported movement, pairing and removal checks. Read the stored result and success of every command using the same numeric score decoder as the player clock.
+- **Pinned** TestMenuRemovalLifecycleParity follows four cases across eight observer arrivals. TestInventoryCommandResultsParity compares 20 scores, including empty results and repeat recipe changes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The station fixture verifies menu removal in a loaded column. Initial delivery of arbitrary remote columns during a freeze remains a separate tracking question.

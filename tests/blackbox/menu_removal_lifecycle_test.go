@@ -77,7 +77,9 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 	for n, action := range []string{"death-respawn", "disconnect", "death-keep", "death-inventory"} {
 		t.Run(action, func(t *testing.T) {
 			run := func(addr, name, watchName string) []string {
-				d := newClickDriverOn(t, addr, name, "minecraft:grindstone", 15, [][2]string{{"hotbar.0", "minecraft:iron_ingot[enchantments={sharpness:1}] 8"}, {"hotbar.1", "minecraft:gold_ingot[enchantments={sharpness:1}] 3"}, {"hotbar.2", "minecraft:stone 5"}, {"hotbar.3", "minecraft:diamond 2"}}, nil)
+				// Keep the remote station loaded through the observer's
+				// initial chunk batches, even when all players are frozen.
+				d := newClickDriverAt(t, addr, name, "minecraft:grindstone", 15, [][2]string{{"hotbar.0", "minecraft:iron_ingot[enchantments={sharpness:1}] 8"}, {"hotbar.1", "minecraft:gold_ingot[enchantments={sharpness:1}] 3"}, {"hotbar.2", "minecraft:stone 5"}, {"hotbar.3", "minecraft:diamond 2"}}, nil, true)
 				if action == "death-inventory" {
 					d.close()
 					d.click("player-resync", 9, 0, 6, true, true)

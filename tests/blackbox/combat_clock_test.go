@@ -128,27 +128,32 @@ func (c *combatClock) waitForEntityTicks(columns ...[2]int32) {
 	c.t.Fatalf("missing ticking columns %v, paired %v ages %v", columns, paired, ages)
 }
 
+// Read a player score only after the server reports a successful query.
+// A score that has not been created yet is different from a stored zero.
+func (c *combatClock) playerScore(objective string) int64 {
+	c.t.Helper()
+	args := c.command("scoreboard players get @s "+objective, "commands.scoreboard.players.get.success")
+	if len(args) >= 2 {
+		if m, ok := args[1].(map[string]any); ok {
+			if v, ok := m[""].(int32); ok {
+				return int64(v)
+			}
+		}
+		if v, err := strconv.ParseInt(mobKBComponentTextBB(args[1]), 10, 32); err == nil {
+			return v
+		}
+	}
+	c.t.Fatalf("missing score for %s in %v", objective, args)
+	return 0
+}
+
 // waitPlayerFrames holds the world clock still while a tracker gets
 // another pass. Observe every packet before and during the wait. The
 // fixture must have installed a minecraft.custom:minecraft.play_time
 // objective for this player before the action.
 func (c *combatClock) waitPlayerFrames(objective string, n int64) {
 	c.t.Helper()
-	frame := func() int64 {
-		args := c.command("scoreboard players get @s "+objective, "commands.scoreboard.players.get.success")
-		if len(args) >= 2 {
-			if m, ok := args[1].(map[string]any); ok {
-				if v, ok := m[""].(int32); ok {
-					return int64(v)
-				}
-			}
-			if v, err := strconv.ParseInt(mobKBComponentTextBB(args[1]), 10, 32); err == nil {
-				return v
-			}
-		}
-		c.t.Fatalf("missing player frame %v", args)
-		return 0
-	}
+	frame := func() int64 { return c.playerScore(objective) }
 	deadline := time.Now().Add(10 * time.Second)
 	target := frame() + n
 	for frame() < target {

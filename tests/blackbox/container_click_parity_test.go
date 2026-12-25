@@ -222,9 +222,9 @@ func newClickDriverAt(t *testing.T, addr, name, block string, wantMenu int32, gi
 	x0 := int32(6 + 32*off)
 	d.stationX = x0 + 2
 	if keepLoaded {
-		// The long close/reopen script needs one live chest throughout.
-		// A remote column can lose its block entity between the use and
-		// the first validity check, even with the player still in range.
+		// A remote station may lose its backing block between opening
+		// and the first validity check. A second observer also needs
+		// the destination column in its completed chunk batches.
 		sendCommand(t, pw, fmt.Sprintf("forceload add %d 0", d.stationX))
 		loaded := false
 		deadline := time.Now().Add(15 * time.Second)
