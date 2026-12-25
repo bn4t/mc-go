@@ -1083,6 +1083,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   selection survives pickup, hotbar swaps and quick moves.
   `TestSharedBundleSelectionWireParity` checks selection after reopening,
   cross-player toggles and slot updates with both cursors under observation.
+  `TestMerchantBundleSelectionWireParity` covers merchant player rows,
+  spectator toggling and extraction after close. `TestBundleFurnaceSelectionParity`
+  checks unchanged block data and silent slot and property channels.
   `TestCarriedBundleInventoryWireParity` and `TestCarriedBundleChestWireParity`
   cover extracting and reinserting with a bundle on the cursor.
   `TestEntityActionDimensionWireParity` checks stale entity IDs across
@@ -36017,3 +36020,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestAnvilDefaultHoverNameWireParity passed with the location and revision checks on both targets, including the return to the default name. TestAnvilNameLifetimeParity independently checks the preview bytes and mode switches.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison still requires an uninterrupted open menu and the original costs and results.
+
+## Slice — Bundle selection through merchants and furnace inputs (2026-12-25)
+
+- **Measured** With a merchant open, selecting entry 1 in slot 31 and extracting from player slot 37 after closing gave three dirt on 26.2. Go gave four stone. Selecting slot 0 of a frozen furnace kept its 47-tick cook total in vanilla with both iron ore and a filled blue bundle. Go reset it to 200.
+- **Implemented** Use the active menu’s slot bounds for selection independently of click gestures. Skip unchanged stacks and update a furnace’s selected index in place under its lock so selecting an entry does not place new input.
+- **Pinned** `TestMerchantBundleSelectionWireParity` checks all 39 slots and the cursor, both player rows, invalid bounds, a spectator toggle and three subsequent click exchanges. `TestBundleFurnaceSelectionParity` compares the complete block data and checks for unexpected updates after choosing, toggling, overshooting and clearing. `TestBundleSelectionPreservesCookTotal` checks the transient selection too.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now has 167 checked and 89 partial entries. The coverage applies to selection. It does not establish every menu’s click behavior.

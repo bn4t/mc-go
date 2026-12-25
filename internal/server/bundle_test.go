@@ -204,3 +204,43 @@ func TestPlayerBundleClickRevisionWrap(t *testing.T) {
 		}
 	}
 }
+
+// Selection is local to a stack, including an input that normally
+// recomputes cooking duration when a player places a different stack.
+func TestBundleSelectionPreservesCookTotal(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	pl := placeSession(t, s, "Smelter", 6.5, 4, 8.5)
+	pos := world.Pos{X: 8, Y: 4, Z: 8}
+	blk, _ := world.BlockState("furnace")
+	d := pl.dimension()
+	d.w.SetBlock(pos, blk)
+	f := s.furnaceAt(d, pos)
+	f.cookTotal, f.cook = 47, 9
+	f.slots[furnaceInput] = ItemStack{ID: world.ItemIDs["iron_ore"], Count: 2}
+	s.openFurnace(pl, pos)
+	w := pl.window
+	if w == nil || w.furnace != f {
+		t.Fatal("no furnace")
+	}
+	initial := len(pl.sendCh)
+	check := func(index, selected int32) {
+		t.Helper()
+		want := f.slots[furnaceInput]
+		want.BundleSelected = selected
+		s.selectBundleItem(pl, furnaceInput, index)
+		if f.slots[furnaceInput] != want || f.cookTotal != 47 || f.cook != 9 || pl.windowState != 1 || len(pl.sendCh) != initial {
+			t.Fatalf("index %d changed contents, timer or viewer", index)
+		}
+	}
+	check(1, 0)
+	box := ItemStack{ID: world.ItemIDs["blue_bundle"], Count: 1}
+	bundleSetItems(&box, []ItemStack{{ID: world.ItemIDs["stone"], Count: 4}, {ID: world.ItemIDs["dirt"], Count: 3}})
+	f.slots[furnaceInput] = box
+	check(1, 2)
+	check(1, 0)
+	check(0, 1)
+	check(2, 0)
+	check(1, 2)
+	check(-1, 0)
+}

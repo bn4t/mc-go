@@ -35,12 +35,30 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
+	// Selection addresses a menu slot independently of which click
+	// gestures that menu supports. In particular merchant windows expose
+	// all 36 player slots. A non-bundle must not be written back.
+	size := slotCount
+	if w != nil {
+		size = w.menuSize()
+	}
+	if slot < 0 || int(slot) >= size {
+		return
+	}
+	// A furnace recalculates cooking time when its input is placed.
+	// A selection mutates only the index on the existing stack.
+	if w != nil && w.furnace != nil && int(slot) < furnaceSlots {
+		w.dim.furnaces.mu.Lock()
+		bundleToggle(&w.furnace.slots[slot], index)
+		w.dim.furnaces.mu.Unlock()
 		return
 	}
 	it := bundleMenuGet(sess, w, int(slot))
+	before := it.BundleSelected
 	bundleToggle(&it, index)
-	bundleMenuPut(sess, w, int(slot), it)
+	if before != it.BundleSelected {
+		bundleMenuPut(sess, w, int(slot), it)
+	}
 }
 
 // handleBundleClickPacket applies 26.2's bundle item click overrides before

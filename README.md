@@ -593,6 +593,8 @@ uses the client’s cursor prediction. Stale clicks return the updated
 contents. Component hashes and other menu types have partial coverage.
 Picking up a bundle from a chest clears its selection. Hotbar swaps and
 shift-clicking it into the player inventory retain the selected entry.
+Selection from the player rows of a trading screen survives closing the
+screen. Selecting a furnace input leaves its cooking time unchanged.
 Reopening a chest preserves the selected entry. Another viewer can take
 that entry or clear the selection by choosing it again. Changes to the
 shared slots leave the other player’s cursor alone.
