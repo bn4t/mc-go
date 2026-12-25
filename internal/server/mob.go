@@ -4588,13 +4588,20 @@ func (s *Server) mobTickStep() {
 	s.forEachFrozenMountedEntityOwned(func(e *Entity) { frozenMounted[e.ID] = true })
 	s.entities.mu.RLock()
 	mobs := make([]*Entity, 0, len(s.entities.byID))
+	var items []*Entity
 	for _, e := range s.entities.byID {
+		if !e.Item.Empty() {
+			items = append(items, e)
+		}
 		// The ender dragon runs its own tick (enderdragon.go).
 		if e.Living && e.dragon == nil {
 			mobs = append(mobs, e)
 		}
 	}
 	s.entities.mu.RUnlock()
+	if len(items) > 0 && !s.gameRuleBool("minecraft:mob_griefing") {
+		items = nil
+	}
 	for _, e := range mobs {
 		// Entities outside a non-spectator's simulation-distance chunk
 		// window are never ticked on vanilla — gravity, fire, the
@@ -4892,6 +4899,12 @@ func (s *Server) mobTickStep() {
 			}
 		}
 		if !frozenMounted[e.ID] {
+			// The pickup scan follows equipment publication and precedes
+			// maturation. NoAI freezes the delay but still allows pickup.
+			if !e.NoAI && e.sulfur.pickup > 0 {
+				e.sulfur.pickup--
+			}
+			s.mobItemPickup(e, items)
 			s.mobAgeAndRecovery(e, ambName)
 			// Tadpole maturation uses its own world-step age even with NoAI.
 			if ambName == "tadpole" && !e.AgeLocked {
@@ -5222,9 +5235,6 @@ func (s *Server) mobTickStep() {
 		// NoAI. Trading pauses it independently of movement and goal selection.
 		if ambName == "wandering_trader" && s.traderDespawn(e) {
 			continue
-		}
-		if !e.NoAI && e.sulfur.pickup > 0 {
-			e.sulfur.pickup--
 		}
 		if !e.NoAI && e.Riding == 0 && !nonMobLiving[ambName] {
 			// Pufferfish.tick's inflate/deflate walk runs on the

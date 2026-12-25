@@ -1,53 +1,31 @@
 package server
 
 import (
-	"math"
-
 	"mc-go/internal/data"
 	"mc-go/internal/world"
 )
 
-// mobItemPickupStep is vanilla's Mob.aiStep item scan: every living
-// mob with pickup ability sweeps item entities inside its bounding
-// box inflated by the pickup reach (Mob.getPickupReach = 1,0,1) and
-// takes the first stack it wants, provided the item's pickup delay
-// has expired and mobGriefing is on (mc-go doesn't model the rule —
-// its default is on).
-func (s *Server) mobItemPickupStep() {
-	s.entities.mu.RLock()
-	var mobs, items []*Entity
-	for _, e := range s.entities.byID {
-		if e.Item.ID != 0 {
-			items = append(items, e)
-			continue
-		}
-		if e.Living && s.mobCanPickUpLoot(e) {
-			mobs = append(mobs, e)
-		}
+// Pickup uses open box intersections. The mob's reach grows by one
+// block horizontally and the ground item's own quarter-block size
+// counts on all axes, including contact just below the mob's feet.
+func (s *Server) mobItemPickup(m *Entity, items []*Entity) {
+	if len(items) == 0 || m.Dying || m.Health <= 0 || !s.mobCanPickUpLoot(m) {
+		return
 	}
-	s.entities.mu.RUnlock()
-	for _, m := range mobs {
-		if m.Dying {
+	dims := entityBBDims(m)
+	half := dims[0]*.5 + 1
+	reach := aabb{m.X - half, m.Y, m.Z - half, m.X + half, m.Y + dims[1], m.Z + half}
+	for _, it := range items {
+		if it.Item.Empty() || it.Dim != m.Dim || it.PickupDelay > 0 || it.Dormant {
 			continue
 		}
-		bb := entityBBDims(m)
-		half := bb[0]/2 + 1 // inflate(1,0,1) reach, vanilla default
-		for _, it := range items {
-			if it.Item.ID == 0 || it.Dim != m.Dim || it.PickupDelay > 0 {
-				continue
-			}
-			dx := it.X - m.X
-			dz := it.Z - m.Z
-			if math.Abs(dx) > half || math.Abs(dz) > half {
-				continue
-			}
-			if it.Y < m.Y || it.Y > m.Y+bb[1] {
-				continue
-			}
-			if !s.mobWantsItem(m, it.Item) {
-				continue
-			}
-			s.mobPickUpItem(m, it)
+		box := aabb{it.X - .125, it.Y, it.Z - .125, it.X + .125, it.Y + .25, it.Z + .125}
+		if !reach.intersects(box) || !s.mobWantsItem(m, it.Item) {
+			continue
+		}
+		s.mobPickUpItem(m, it)
+		if !s.mobCanPickUpLoot(m) {
+			return
 		}
 	}
 }
@@ -84,7 +62,7 @@ func (s *Server) mobWantsItem(m *Entity, it ItemStack) bool {
 	case "piglin":
 		return itemTagHas("piglin_loved", iname)
 	case "sulfur_cube":
-		return itemTagHas("sulfur_cube_swallowable", iname)
+		return !m.Baby && m.sulfur.pickup <= 0 && itemTagHas("sulfur_cube_swallowable", iname)
 	}
 	return false
 }
@@ -106,13 +84,17 @@ func itemTagHas(tag, name string) bool {
 // split(1)); a piglin takes the whole stack into its inventory.
 func (s *Server) mobPickUpItem(m *Entity, it *Entity) {
 	name, _ := EntityTypeName(m.Type)
+	if sess := s.sessionByEntityID(s.itemThrowerID(it)); sess != nil {
+		s.fireThrownItemPickedUp(sess, it.Item, name)
+	}
 	take := it.Item.Count
 	if name == "sulfur_cube" {
 		take = 1
 		m.BodyItem = it.Item.withCount(1)
-	}
-	if sess := s.sessionByEntityID(s.itemThrowerID(it)); sess != nil {
-		s.fireThrownItemPickedUp(sess, it.Item, name)
+		m.setGuaranteedDrop("body")
+		m.markEquipDelta(6)
+		s.mobPositionedSound(m, soundEventIDs["entity.sulfur_cube.absorb"], 6, 1, 1)
+		s.broadcastTakeItem(m.Dim, it.ID, m.ID, take)
 	}
 	it.Item.Count -= take
 	if it.Item.Count <= 0 {

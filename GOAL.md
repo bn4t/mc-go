@@ -584,6 +584,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       initial fuse sent to trackers. `TestSulfurCubeNativeHandoff` checks
       a locked baby, its body item, timers and bucket flag across a native
       vanilla to Go to vanilla restart.
+      `TestSulfurCubePickupParity` checks 20 item contacts, body changes,
+      equipment timing, collect animation, sound and removal over five ticks.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
@@ -35443,3 +35445,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEquipmentDropDataParity` compares 16 summons, one world step, 14 replacements and removal of remaining overrides. `TestEquipmentDropChanceNativeHandoff` follows a tagged pig through vanilla, Go and vanilla with typed main hand, head and feet chances. Unit checks include nested passengers and explicit resets.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Randomized drop distributions and the full set of equipment effects remain open.
+
+## Slice — Sulfur cube ground pickups (2026-12-25)
+
+- **Measured** Twenty official cube and item pairs distinguish contact from overlap, including the item’s lower edge a quarter block below the cube. An unlocked baby that matures on step three first eats on step four. A timer of three permits pickup on step three with AI. The collect packet names one item and its collector. The body slot update follows a step later.
+- **Implemented** Check the mob griefing rule, both bounding boxes, item delay, body slot, age and pickup timer on the mob’s world step. Preserve the unconsumed stack and thrower credit, set the body drop chance to 2, play the absorb sound unless silent and publish the equipment delta on the next tick.
+- **Pinned** `TestSulfurCubePickupParity` checks 100 entity snapshots, remaining item counts, spawn and collection identities, sound body except random seed, equipment bytes and removal timing. Unit cases include component retention, item availability, death and non-player equipment drops. `TestThrownItemPickupParity` covers the piglin and sulfur cube advancement paths.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Ordering among competing mobs and multiple nearby stacks, direct hand feeding and priming remain open.

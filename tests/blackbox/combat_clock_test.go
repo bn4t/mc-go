@@ -22,7 +22,7 @@ func (c *combatClock) command(command, key string) []any {
 	c.t.Helper()
 	var result []any
 	found := false
-	for _, f := range capturePlayCommand(c.t, c.peer, command, server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment) {
+	for _, f := range capturePlayCommand(c.t, c.peer, command, server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound) {
 		if c.observe != nil {
 			c.observe(f)
 		}
