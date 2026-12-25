@@ -5,10 +5,9 @@ import (
 	"math"
 	"slices"
 	"testing"
-	"time"
 
 	"mc-go/conformance"
-	"mc-go/internal/protocol"
+
 	"mc-go/internal/server"
 )
 
@@ -34,57 +33,16 @@ func TestPatrolRouteParity(t *testing.T) {
 	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(host.name, func(t *testing.T) {
 			peer := openChatTestPeer(t, host.addr, "Cap2")
-			// Complete the destination batches first. A ticking column may
-			// still be waiting to enter the observer's tracking window.
-			c := &combatClock{t: t, peer: peer, extra: []int32{server.IDPlayChunkData, server.IDPlayChunkBatchDone, server.IDPlaySyncPos}}
+			c := &combatClock{t: t, peer: peer}
 			needed := map[[2]int32]bool{}
 			for _, p := range pairs {
 				needed[[2]int32{int32(p.x >> 4), int32(p.z >> 4)}] = true
 				needed[[2]int32{int32(p.u >> 4), int32(p.v >> 4)}] = true
 			}
-			var complete, synced bool
-			c.observe = func(p conformance.Packet) {
-				switch p.ID {
-				case server.IDPlayChunkData:
-					r := protocol.NewPacketReader(p.Data)
-					x, a := r.Int()
-					z, b := r.Int()
-					if a != nil || b != nil {
-						t.Fatal("short patrol column")
-					}
-					delete(needed, [2]int32{x, z})
-				case server.IDPlayChunkBatchDone:
-					complete = len(needed) == 0
-				case server.IDPlaySyncPos:
-					synced = true
-				}
-			}
-			for _, p := range peer.InitialPackets() {
-				c.observe(p)
-			}
-			if err := peer.SendPacket(server.IDPlayClientInfoSB, clientInformationBody(5)); err != nil {
-				t.Fatal(err)
-			}
-			c.freeze()
+			c.freezeAt(5, .5, -60, .5, needed)
 			c.command("time set 6000", "commands.time.set.absolute")
 			c.command("gamerule minecraft:spawn_patrols false", "commands.gamerule.set")
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
-			synced = false
-			c.command("tp @s 0.5 -60 0.5", "commands.teleport.success.location.single")
-			deadline := time.Now().Add(20 * time.Second)
-			for !complete || !synced {
-				if time.Now().After(deadline) {
-					t.Fatalf("missing patrol columns %v, completed batch %v, position %v", needed, complete, synced)
-				}
-				if got := c.now(); got != c.age {
-					t.Fatalf("time changed while loading columns: %d", got)
-				}
-			}
-			if err := peer.Move(.5, -60, .5, 0, 0, true); err != nil {
-				t.Fatal(err)
-			}
-			c.extra = nil
-			c.observe = nil
 
 			read := func(tag string) map[string]any {
 				t.Helper()

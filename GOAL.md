@@ -35514,3 +35514,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobPickupOrderParity` follows sixteen pairs for four steps, checking the equipment, remaining count, age, delay, take and removal frames in both orders. `TestThrownItemPickupParity` waits for the two actual hotbar and spawn receipts before leaving each pen. It verifies the drops at ages 0, 39 and 40, both collections on tick 41, both advancement criteria and the full advancement comparison. `TestMobPickupOrder` and `TestPiglinPickupPriority` check the simulation passes and candidate filtering.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons use NoAI mobs and local item contacts. Transfers between ticking regions, other loot choices, full piglin inventory, bartering and all tracker timing are separate work.
+
+## Slice — Observe complete destination batches before pairing pickup trials (2026-12-25)
+
+- **Measured** In a fresh four-column pickup run, command receipts covered all 32 summons while the Go observer had paired only eight mobs and eight items at frozen game time. The paired vanilla run saw all 32.
+- **Implemented** Shared the patrol fixture’s admission checks across both pickup arenas. Follow the initial join packets, request the fixture view distance, freeze time, require the destination teleport and completed chunk batches, then echo the absolute position. The order observer stands between the two rows of columns, outside every pickup box.
+- **Pinned** `TestMobPickupOrderParity` retained all 16 pairs, both ID orders, four stepped frames and exact event timing in six consecutive Go runs. `TestSulfurCubePickupParity` and `TestPatrolRouteParity` use the same admission helper for their own destination columns.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test setup only. The pickup and route assertions still run against each server independently.

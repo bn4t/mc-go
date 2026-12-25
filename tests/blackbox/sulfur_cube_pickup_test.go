@@ -19,8 +19,7 @@ func TestSulfurCubePickupParity(t *testing.T) {
 		t.Run(host.name, func(t *testing.T) {
 			peer := openChatTestPeer(t, host.addr, "P")
 			c := &combatClock{t: t, peer: peer}
-			c.freeze()
-			c.command("tp @s 0.5 -50 0.5", "commands.teleport.success.location.single")
+			c.freezeAt(4, .5, -50, .5, map[[2]int32]bool{{-1, 0}: true, {0, 0}: true, {1, 0}: true, {-1, 1}: true, {0, 1}: true, {1, 1}: true})
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 			c.command("gamerule minecraft:mob_griefing false", "commands.gamerule.set")
 			c.command("difficulty normal", "")

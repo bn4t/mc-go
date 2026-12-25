@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
@@ -17,6 +18,54 @@ type combatClock struct {
 	age     int64
 	observe func(conformance.Packet)
 	extra   []int32
+}
+
+// freezeAt waits for all requested columns in completed batches, including
+// those already received at login. A summon receipt alone does not establish
+// that the observer can see an entity in the destination chunk.
+func (c *combatClock) freezeAt(view byte, x, y, z float64, needed map[[2]int32]bool) {
+	c.t.Helper()
+	c.extra = []int32{server.IDPlayChunkData, server.IDPlayChunkBatchDone, server.IDPlaySyncPos}
+	var complete, synced bool
+	c.observe = func(p conformance.Packet) {
+		switch p.ID {
+		case server.IDPlayChunkData:
+			r := protocol.NewPacketReader(p.Data)
+			cx, a := r.Int()
+			cz, b := r.Int()
+			if a != nil || b != nil {
+				c.t.Fatal("short chunk coordinates")
+			}
+			delete(needed, [2]int32{cx, cz})
+		case server.IDPlayChunkBatchDone:
+			complete = len(needed) == 0
+		case server.IDPlaySyncPos:
+			synced = true
+		}
+	}
+	for _, p := range c.peer.InitialPackets() {
+		c.observe(p)
+	}
+	if err := c.peer.SendPacket(server.IDPlayClientInfoSB, clientInformationBody(view)); err != nil {
+		c.t.Fatal(err)
+	}
+	c.freeze()
+	synced = false
+	c.command(fmt.Sprintf("tp @s %g %g %g 0 0", x, y, z), "commands.teleport.success.location.single")
+	deadline := time.Now().Add(20 * time.Second)
+	for !complete || !synced {
+		if time.Now().After(deadline) {
+			c.t.Fatalf("missing columns %v, completed batch %v, position %v", needed, complete, synced)
+		}
+		if got := c.now(); got != c.age {
+			c.t.Fatalf("time changed while loading columns: %d, want %d", got, c.age)
+		}
+	}
+	if err := c.peer.Move(x, y, z, 0, 0, true); err != nil {
+		c.t.Fatal(err)
+	}
+	c.extra = nil
+	c.observe = nil
 }
 
 func (c *combatClock) command(command, key string) []any {
