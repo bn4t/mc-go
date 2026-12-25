@@ -101,9 +101,11 @@ func (s *Server) restoreBeacon(d *dimension, pos world.Pos, fields map[string]an
 	be.primary = effect(fields["primary_effect"])
 	be.secondary = effect(fields["secondary_effect"])
 	restoreContainerName(d, pos, fields["CustomName"])
+	s.restoreContainerLock(d, pos, fields["lock"])
 }
 
 func writeBeaconFields(m map[string]any, d *dimension, pos world.Pos) {
+	d.writeContainerLock(pos, m)
 	m["Levels"] = int32(0)
 	if be := d.beacons[pos]; be != nil {
 		m["Levels"] = int32(be.levels)

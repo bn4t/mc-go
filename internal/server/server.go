@@ -131,6 +131,7 @@ type Server struct {
 	serverLinks      *serverLinks        // initialized by ApplyProperties before startup
 	biomeProfile     *javaProfile        // world-specific 776 biome registry, immutable after startup
 	configTagBodies  map[int32][]byte    // world-specific Configuration bodies, initialized before sessions
+	configItemTags   map[string][]string // resolved item names when folder packs replace or add tags
 	beaconSpec       containerSpec       // owns this world's startup beacon payment filter
 
 	// NetworkCompressionThreshold is the minimum packet body size for

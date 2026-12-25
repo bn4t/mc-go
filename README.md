@@ -946,6 +946,15 @@ If another open request arrives before the player closes the first screen,
 the server closes the old menu before sending the new contents. Reopening
 a beacon returns the cursor stack and drops an unspent payment once.
 Other viewers keep their own payments.
+
+Beacons accept a native `lock` item predicate. For example,
+`/setblock ~ ~ ~ beacon{lock:{items:"stick"}}` requires a stick in the
+main hand. Spectators can inspect the beacon without a key. Nearby players
+hear a locked chest sound on denial and only the user sees the message.
+Checks cover item lists, startup item tags, counts, custom names, damage
+and custom data. Some component predicates still lack matchers. These
+deny access until the lock is removed or replaced.
+
 Beacons scan ten cells per tick. Clear glass, stained glass and bedrock
 let the beam through. Stone and tinted glass block it. An obstruction
 suspends effects and sound while keeping the last pyramid level. The

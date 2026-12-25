@@ -961,6 +961,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   screen close through movement and backing block changes.
   TestBeaconReplacementParity follows an interrupted payment through a
   second open request, a chest transition and another player's choice.
+  TestBeaconLockParity and TestBeaconLockItemsParity cover main-hand
+  keys, names, denial recipients, window numbers and spectator use.
+  TestBeaconNativeHandoff includes a custom key tag and a stock tag.
   TestBeaconLivePowersParity and TestBeaconDataParity cover formatted
   names, power edits, operator queries and a joining player's chunk.
   TestBeaconRejectionParity covers ignored requests outside the menu,
@@ -35844,3 +35847,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBeaconReplacementParity` checks the paid and empty opens, item tracking on both clients, the new hotbar contents, chest lid sounds, acknowledgments, menu IDs and successful use of the other viewer's payment. `TestPaidMenuReplacement` checks the old slot, new snapshot, stale close and preservation of an unrelated queued offhand update.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The initial real-client observation involved an empty menu. The paid interruption and cross-menu requests use scripted clients. Other menu combinations still need individual evidence.
+
+## Slice — Beacon item locks and startup key tags (2026-12-25)
+
+- **Measured** A locked beacon checks the main hand. A denial consumes one menu number, sends the translated message to the user and plays the chest latch sound for both nearby players before the use acknowledgment. Offhand use alone only acknowledges. A spectator can inspect a locked beacon. Empty, missing and single-item lists serialize differently.
+- **Implemented** Store normalized lock fields alongside block names, resolve stock and startup pack keys before native restore, and apply item, count, component and subpredicate checks before opening the beacon. Carry locks through queries, client updates and region saves. Clean them up on removal.
+- **Pinned** TestBeaconLockParity and TestBeaconLockItemsParity compare access and packet order for two clients, including formatted names, damage, custom data, empty hands and malformed fields. TestBeaconNativeHandoff follows a folder-pack item tag from vanilla into Go, replaces it with a stock tag and loads the copied world in vanilla. Unit tests check normalization, independent copies and tag replacements.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers beacon locks. Other block types, additional exact components and unimplemented registered predicates still need comparison.

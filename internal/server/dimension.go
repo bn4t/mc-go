@@ -104,6 +104,7 @@ type dimension struct {
 	// beNames stores native text components for named block entities.
 	// Loot and /data share this value until the block entity retires.
 	beNames map[world.Pos]any
+	beLocks map[world.Pos]containerLock
 	// claimedPOIs is the PoiManager's occupied set — village POI
 	// positions (beds, bells) a villager claimed, keyed to the
 	// claimant's entity id. Raids require occupied POIs nearby.

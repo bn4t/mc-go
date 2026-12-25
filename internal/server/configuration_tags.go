@@ -17,6 +17,7 @@ func (s *Server) loadConfigurationItemTags() error {
 	}
 	bodies := make(map[int32][]byte)
 	var beaconPayments map[int32]bool
+	var itemTags map[string][]string
 	for _, version := range SupportedVersions() {
 		profile, ok := s.javaProfileFor(version.Protocol)
 		if !ok {
@@ -30,6 +31,7 @@ func (s *Server) loadConfigurationItemTags() error {
 		bodies[version.Protocol] = body
 		if version.Protocol == ProtocolVersion {
 			// The canonical 776 item handles are the ones used by ItemStack.
+			itemTags = resolved
 			members := resolved[beaconPaymentTag]
 			beaconPayments = make(map[int32]bool, len(members))
 			for _, name := range members {
@@ -38,6 +40,7 @@ func (s *Server) loadConfigurationItemTags() error {
 		}
 	}
 	s.configTagBodies = bodies
+	s.configItemTags = itemTags
 	s.beaconSpec.beaconPayments = beaconPayments
 	return nil
 }

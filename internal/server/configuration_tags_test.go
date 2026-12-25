@@ -63,6 +63,10 @@ func TestConfigurationItemTagsStartupBodies(t *testing.T) {
 	if !beacon.spec.accepts(beaconPayment, stone) || beacon.spec.accepts(beaconPayment, iron) {
 		t.Fatal("existing beacon did not update to the canonical startup payment tag")
 	}
+	lock := s.decodeContainerLock(map[string]any{"items": "#beacon_payment_items"})
+	if !lock.matches(s, stone) || lock.matches(s, iron) {
+		t.Fatal("lock did not use the configured item tag")
+	}
 	defaultSpec := containerSpecs["beacon"]
 	if defaultSpec.accepts(beaconPayment, stone) || !defaultSpec.accepts(beaconPayment, iron) {
 		t.Fatal("world-specific payment tag modified the global beacon defaults")

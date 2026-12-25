@@ -397,6 +397,7 @@ func (s *Server) syncBlockEntitiesWithEntityPolicy(d *dimension, pos world.Pos, 
 	// copy a broken shulker's name onto the dropped box item).
 	if !skipSideEffects && !preserveEntity {
 		delete(d.beNames, pos)
+		delete(d.beLocks, pos)
 	}
 	s.ensureCopperStatueEntity(d, pos, blk)
 	if isBeeNestBlock(blk) {

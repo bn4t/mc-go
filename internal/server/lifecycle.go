@@ -288,6 +288,10 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 		d.biomes = d.w.TakeSavedFlatBiomes()
 		s.loadNativeForcedChunks(name)
 	}
+	// Native container locks can refer to a tag from a world pack.
+	if err := s.loadConfigurationItemTags(); err != nil {
+		return err
+	}
 	s.rebuildForcedTerrainOwned()
 	// The chunks brought their block entities with them; without this a
 	// loaded chest would stand there open and empty.
@@ -320,9 +324,6 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 	s.loadWorldClocks()
 	s.loadAdvancementPacks()
 	if err := s.loadTestInstancePacks(); err != nil {
-		return err
-	}
-	if err := s.loadConfigurationItemTags(); err != nil {
 		return err
 	}
 	// Publish cold weather after all required world resources have loaded.

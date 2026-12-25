@@ -3,10 +3,12 @@
 package blackbox
 
 import (
-	"mc-go/internal/nbt"
-	"mc-go/internal/server"
+	"os"
 	"path/filepath"
 	"testing"
+
+	"mc-go/internal/nbt"
+	"mc-go/internal/server"
 )
 
 func TestBeaconNativeHandoff(t *testing.T) {
@@ -37,7 +39,14 @@ func TestBeaconNativeHandoff(t *testing.T) {
 		c.waitForEntityTicks([2]int32{0, 0})
 		return c
 	}
-	saved := func(dir, title, primary, secondary string) {
+	checkLock := func(m map[string]any, key string) {
+		t.Helper()
+		lock, ok := m["lock"].(map[string]any)
+		if !ok || len(lock) != 1 || lock["items"] != key {
+			t.Fatalf("lock %#v want %s", m["lock"], key)
+		}
+	}
+	saved := func(dir, title, primary, secondary, key string) {
 		t.Helper()
 		chunk := readChunkAt(t, dir, 0, 0)
 		list, ok := chunk["block_entities"].(nbt.List)
@@ -51,6 +60,7 @@ func TestBeaconNativeHandoff(t *testing.T) {
 				continue
 			}
 			count++
+			checkLock(m, key)
 			if m["id"] != "minecraft:beacon" || m["Levels"] != int32(4) || m["CustomName"] != title || m["primary_effect"] != "minecraft:"+primary || m["secondary_effect"] != "minecraft:"+secondary || m["Items"] != nil {
 				t.Fatalf("unexpected saved beacon %#v", m)
 			}
@@ -59,7 +69,7 @@ func TestBeaconNativeHandoff(t *testing.T) {
 			t.Fatalf("got %d block entities at beacon", count)
 		}
 	}
-	check := func(c *combatClock, title, primary, secondary string) {
+	check := func(c *combatClock, title, primary, secondary, key string) {
 		t.Helper()
 		args := c.command("data get block 8 -60 8", "commands.data.block.query")
 		if len(args) != 4 {
@@ -67,28 +77,42 @@ func TestBeaconNativeHandoff(t *testing.T) {
 		}
 		r := snbtReader{s: mobKBComponentTextBB(args[3])}
 		m, _ := r.value().(map[string]any)
+		checkLock(m, key)
 		if r.truncated || m["id"] != "minecraft:beacon" || m["Levels"] != float64(4) || m["CustomName"] != title || m["primary_effect"] != "minecraft:"+primary || m["secondary_effect"] != "minecraft:"+secondary || m["Items"] != nil {
 			t.Fatalf("unexpected live beacon %v", m)
 		}
 	}
 	src := t.TempDir()
 	firstWorld := filepath.Join(src, "world")
+	// Resolve the custom tag before restoring the lock on the Go leg.
+	// Both subsequent worlds get their pack through the verified copy.
+	pack := filepath.Join(firstWorld, "datapacks", "keys")
+	tags := filepath.Join(pack, "data", "test", "tags", "item")
+	if err := os.MkdirAll(tags, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pack, "pack.mcmeta"), []byte(`{"pack":{"description":"beacon keys","min_format":107,"max_format":107}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tags, "keys.json"), []byte(`{"values":["minecraft:stick"]}`), 0644); err != nil {
+		t.Fatal(err)
+	}
 	addr, stop := java(src)
 	a := join(addr)
 	a.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 	a.command("fill 4 -64 4 12 -61 12 iron_block", "commands.fill.success")
-	a.command(`setblock 8 -60 8 beacon{CustomName:"Base",Levels:1,primary_effect:"haste",secondary_effect:"regeneration",Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}`, "commands.setblock.success")
+	a.command(`setblock 8 -60 8 beacon{CustomName:"Base",lock:{items:"#test:keys"},Levels:1,primary_effect:"haste",secondary_effect:"regeneration",Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}`, "commands.setblock.success")
 	a.advance(81)
-	check(a, "Base", "haste", "regeneration")
+	check(a, "Base", "haste", "regeneration", "#test:keys")
 	// A rescan need not dirty a column already saved at level zero.
 	// Give both native writers a fresh post-scan change before the flush.
 	a.command(`data merge block 8 -60 8 {CustomName:"Lamp"}`, "commands.data.block.modified")
-	check(a, "Lamp", "haste", "regeneration")
+	check(a, "Lamp", "haste", "regeneration", "#test:keys")
 	a.command("save-all flush", "commands.save.success")
-	saved(firstWorld, "Lamp", "haste", "regeneration")
+	saved(firstWorld, "Lamp", "haste", "regeneration", "#test:keys")
 	stop()
 	_ = a.peer.Close()
-	saved(firstWorld, "Lamp", "haste", "regeneration")
+	saved(firstWorld, "Lamp", "haste", "regeneration", "#test:keys")
 	goWorld := filepath.Join(t.TempDir(), "world")
 	copyVerifiedNormalColdWorld(t, firstWorld, goWorld, "beacon to Go")
 	var runtime *server.Server
@@ -101,26 +125,26 @@ func TestBeaconNativeHandoff(t *testing.T) {
 	})
 	g := join(goAddr)
 	g.advance(81)
-	check(g, "Lamp", "haste", "regeneration")
-	g.command(`data merge block 8 -60 8 {CustomName:"Torch",Levels:0,primary_effect:"speed",secondary_effect:"speed"}`, "commands.data.block.modified")
-	check(g, "Torch", "speed", "speed")
+	check(g, "Lamp", "haste", "regeneration", "#test:keys")
+	g.command(`data merge block 8 -60 8 {CustomName:"Torch",lock:{items:"#planks"},Levels:0,primary_effect:"speed",secondary_effect:"speed"}`, "commands.data.block.modified")
+	check(g, "Torch", "speed", "speed", "#minecraft:planks")
 	if err := runtime.SaveWorld(); err != nil {
 		t.Fatal(err)
 	}
-	saved(goWorld, "Torch", "speed", "speed")
+	saved(goWorld, "Torch", "speed", "speed", "#minecraft:planks")
 	_ = g.peer.Close()
 	runtime.Stop()
-	saved(goWorld, "Torch", "speed", "speed")
+	saved(goWorld, "Torch", "speed", "speed", "#minecraft:planks")
 	dst := t.TempDir()
 	finalWorld := filepath.Join(dst, "world")
 	copyVerifiedNormalColdWorld(t, goWorld, finalWorld, "beacon back to vanilla")
 	final, finish := java(dst)
 	last := join(final)
 	last.advance(81)
-	check(last, "Torch", "speed", "speed")
+	check(last, "Torch", "speed", "speed", "#minecraft:planks")
 	last.command(`data merge block 8 -60 8 {CustomName:"Lantern"}`, "commands.data.block.modified")
-	check(last, "Lantern", "speed", "speed")
+	check(last, "Lantern", "speed", "speed", "#minecraft:planks")
 	finish()
 	_ = last.peer.Close()
-	saved(finalWorld, "Lantern", "speed", "speed")
+	saved(finalWorld, "Lantern", "speed", "speed", "#minecraft:planks")
 }

@@ -42,6 +42,7 @@ func (s *Server) structureRetireBlockEntity(d *dimension, pos world.Pos, old, ne
 	delete(d.containers.containers, pos)
 	d.containers.mu.Unlock()
 	delete(d.beNames, pos)
+	delete(d.beLocks, pos)
 }
 func (s *Server) structureRestorePendingWater(d *dimension, pending []world.Pos, introduced map[world.Pos]bool) {
 	for changed := true; changed && len(pending) > 0; {

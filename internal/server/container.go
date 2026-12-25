@@ -584,6 +584,9 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 		return
 	}
 	if c.spec.menu == menuBeacon {
+		if s.containerLocked(sess, sess.dimension(), pos, c.spec.title) {
+			return
+		}
 		// Only levels and selected powers belong to the block. The
 		// payment is held by the particular viewer until commit or close.
 		c = &containerData{spec: c.spec, block: c.block, item: c.item, slots: make([]ItemStack, c.spec.slots)}
