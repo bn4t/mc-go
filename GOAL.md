@@ -2289,7 +2289,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   clients through the whole rule (refusal, the per-sign control, the
   released-by-write hand-off, the five-block/ twelve-block edges, the
   disconnect) and requires the same answer from both servers at every
-  step.
+  step. `TestSignFilteredTextParity` checks which version of each sign a
+  player can dye, change with ink, wax or edit. Each click has an exact
+  editor and acknowledgment trace and a two-sided block tag check.
   (3) The chunk window. It is not a square: it is the square of radius
   viewDistance+1 with the corners beyond a circle of radius
   viewDistance+2.75 cut away. Measured by joining with one view distance
@@ -36102,3 +36104,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** On mc-go reopen page two, turn back and forward, then take the book. Try slot 1, which sends no edit. Repeat the writing and placement sequence with slot 2, “Harbor notes 17”, “Copper lanterns” and title “Harbor Log”. Restart mc-go and check page two, both arrows and the saved inventory. Return to vanilla and repeat those checks. Take the book and read both originals in hand. Each of the three copies matched all 37 source files. The final live inventory and slot packets agree on slots 0, 1 and 2. `TestLecternNativeHandoff`, `TestBookEditsNativeHandoff` and `TestLecternPageRoundTrip` cover these formats independently.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Stock client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, mc-go binary SHA-256 `7b7b97393b21b69ed8ef85c8ac77a6f4cee00e0957a9f4a5837dd50819ec3f1a`. The local 298-file manifest has SHA-256 `10bec5803622cd28e98620964ca933a8a513d113a192d8c3b44901511b559bfc`. It includes both regression sessions, four successful sessions, 82 screenshots, 2,413 selected packet records, logs, saves, inputs and a checker. The client was muted. Offline service and X11 cursor warnings occurred. This covers the exercised paths only.
+
+## Slice — Filtered sign text and visible ink targets (2026-12-25)
+
+- **Measured** Set one ordinary line and a blank filter on a sign, then reverse them. On 26.2 the filter byte in Client Information selects which text counts for dye, glow ink and ordinary ink. Each application on blank text opened the editor. Honeycomb worked in both cases. A successful plain edit removed the alternate version of the edited side. A short optional list fell back to ordinary text. A short required list reset the side.
+- **Implemented** Keep the filter flag on the session and retain distinct alternate lines in both save formats. Apply sign tags on placement by command. Use the same rendering of each side in chunks, queries, saved records and block updates. Editing a side discards its stale alternatives.
+- **Pinned** `TestSignFilteredTextParity` covers 16 combinations with exact editor positions, side, acknowledgment order, NBT before and after each use and six edits. It uses filter bytes 0 and 2, both `/setblock` and `/data merge`, and a distinct reverse side. `TestSignFilteredTextSaves` checks a hanging sign in native and JSON saves. `TestSignFilteredTextDefaults` covers identical and malformed alternatives.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases exercise plain text and the offline server's filtering preference. Rich components and external moderation require separate checks.

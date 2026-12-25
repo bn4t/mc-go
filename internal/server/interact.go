@@ -988,6 +988,7 @@ type clientInfo struct {
 	ViewDistance        byte
 	ChatVisibility      chatVisibility
 	ChatColors          bool
+	TextFiltering       bool
 	SkinParts           byte
 	MainHand            int32
 	AllowServerListings bool
@@ -1095,7 +1096,8 @@ func parseClientInfo(data []byte, latest bool) (clientInfo, int, bool) {
 	if err != nil || (latest && (main < 0 || main > 1)) {
 		return clientInfo{}, 0, false
 	}
-	if _, err := readBool(); err != nil { // text filtering
+	textFiltering, err := readBool()
+	if err != nil {
 		return clientInfo{}, 0, false
 	}
 	allowListing, err := readBool()
@@ -1115,6 +1117,7 @@ func parseClientInfo(data []byte, latest bool) (clientInfo, int, bool) {
 		ViewDistance:        view,
 		ChatVisibility:      chatVisibility(chatMode),
 		ChatColors:          chatColors,
+		TextFiltering:       textFiltering,
 		SkinParts:           skin,
 		MainHand:            main,
 		AllowServerListings: allowListing,

@@ -103,6 +103,7 @@ func (s *Server) captureServerDataOwned() *serverDataSnapshot {
 			f.Signs = append(f.Signs, signPersist{
 				Dim: name, X: pos.X, Y: pos.Y, Z: pos.Z,
 				Front: st.Front, Back: st.Back,
+				FrontFiltered: st.frontFiltered, BackFiltered: st.backFiltered,
 				FrontColor: st.frontColor, BackColor: st.backColor,
 				FrontGlowing: st.frontGlowing, BackGlowing: st.backGlowing,
 				Waxed: st.waxed,

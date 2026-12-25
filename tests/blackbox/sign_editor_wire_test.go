@@ -120,7 +120,7 @@ func TestSignOrientationWireParity(t *testing.T) {
 	})
 }
 
-func signTextReceipt(p *mobAirProbe, pos [3]int32, seq int32, front, back [4]string, waxed bool) {
+func signRecordBB(p *mobAirProbe, pos [3]int32, seq int32) map[string]any {
 	t, c := p.t, p.client
 	t.Helper()
 	var b protocol.Buffer
@@ -135,6 +135,13 @@ func signTextReceipt(p *mobAirProbe, pos [3]int32, seq int32, front, back [4]str
 	if a != nil || got != seq || e != nil || !ok || r.Remaining() != 0 {
 		t.Fatalf("sign tag %d at %v: %x", seq, pos, q.Data)
 	}
+	return tag
+}
+
+func signTextReceipt(p *mobAirProbe, pos [3]int32, seq int32, front, back [4]string, waxed bool) {
+	t := p.t
+	t.Helper()
+	tag := signRecordBB(p, pos, seq)
 	wantWaxed := int8(0)
 	if waxed {
 		wantWaxed = 1

@@ -120,15 +120,17 @@ type savedAdv struct {
 // lose them on the next load - and change what a joining client is sent.
 // An unstyled side stores nothing and reads back as black, unglowing.
 type signPersist struct {
-	Dim          string `json:"dim,omitempty"`
-	X, Y, Z      int
-	Front        [4]string `json:"front"`
-	Back         [4]string `json:"back"`
-	FrontColor   string    `json:"frontColor,omitempty"`
-	BackColor    string    `json:"backColor,omitempty"`
-	FrontGlowing bool      `json:"frontGlowing,omitempty"`
-	BackGlowing  bool      `json:"backGlowing,omitempty"`
-	Waxed        bool      `json:"waxed,omitempty"`
+	Dim           string `json:"dim,omitempty"`
+	X, Y, Z       int
+	Front         [4]string  `json:"front"`
+	Back          [4]string  `json:"back"`
+	FrontFiltered *[4]string `json:"frontFiltered,omitempty"`
+	BackFiltered  *[4]string `json:"backFiltered,omitempty"`
+	FrontColor    string     `json:"frontColor,omitempty"`
+	BackColor     string     `json:"backColor,omitempty"`
+	FrontGlowing  bool       `json:"frontGlowing,omitempty"`
+	BackGlowing   bool       `json:"backGlowing,omitempty"`
+	Waxed         bool       `json:"waxed,omitempty"`
 }
 
 type chestPersist struct {
@@ -363,6 +365,7 @@ func (s *Server) LoadServerData() error {
 		}
 		st := signText{
 			Front: sp.Front, Back: sp.Back,
+			frontFiltered: sp.FrontFiltered, backFiltered: sp.BackFiltered,
 			frontColor: sp.FrontColor, backColor: sp.BackColor,
 			frontGlowing: sp.FrontGlowing, backGlowing: sp.BackGlowing,
 			waxed: sp.Waxed,

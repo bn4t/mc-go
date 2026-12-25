@@ -122,11 +122,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 			continue
 		}
 		spec, _ := blockEntityOf(d.w.GetBlock(pos))
-		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			extra["front_text"] = signTextNBT(st.Front, st.frontColor, st.frontGlowing)
-			extra["back_text"] = signTextNBT(st.Back, st.backColor, st.backGlowing)
-			extra["is_waxed"] = boolByte(st.waxed)
-		}))
+		add(pos, blockEntityNBT(pos, spec, st.writeFields))
 	}
 	d.signs.mu.Unlock()
 
@@ -319,12 +315,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 		if !ok {
 			return nil, false
 		}
-		snap := *st
-		return blockEntityNBT(pos, spec, func(extra map[string]any) {
-			extra["front_text"] = signTextNBT(snap.Front, snap.frontColor, snap.frontGlowing)
-			extra["back_text"] = signTextNBT(snap.Back, snap.backColor, snap.backGlowing)
-			extra["is_waxed"] = boolByte(snap.waxed)
-		}), true
+		return blockEntityNBT(pos, spec, st.writeFields), true
 	case "minecraft:chest", "minecraft:trapped_chest":
 		if c := s.peekChest(d, pos); c != nil {
 			slots := make([]ItemStack, len(c.slots))
@@ -565,20 +556,21 @@ func lecternNBT(pos world.Pos, spec blockEntitySpec, c *containerData) map[strin
 	})
 }
 
-// signTextNBT renders one side of a sign the way the real server stores
-// it and sends it. The four lines are the text components the client
-// sent, held verbatim as strings; the colour and the glow are the side's
-// own styling, and a side that has never been dyed is black.
-func signTextNBT(lines [4]string, color string, glowing bool) map[string]any {
-	msgs := nbt.List{Elem: nbt.TagString, Items: make([]any, 0, 4)}
-	for _, l := range lines {
-		msgs.Items = append(msgs.Items, l)
+// Sign text always has four lines. The alternate rendering only travels
+// when it differs from the original, even if all four alternatives are blank.
+func (side signSideStyled) nbt() map[string]any {
+	lines := func(text [4]string) nbt.List {
+		return nbt.List{Elem: nbt.TagString, Items: []any{text[0], text[1], text[2], text[3]}}
 	}
-	return map[string]any{
-		"messages":         msgs,
-		"color":            signColor(color),
-		"has_glowing_text": boolByte(glowing),
+	data := map[string]any{
+		"messages":         lines(side.lines),
+		"color":            signColor(side.color),
+		"has_glowing_text": boolByte(side.glowing),
 	}
+	if side.filtered != nil && *side.filtered != side.lines {
+		data["filtered_messages"] = lines(*side.filtered)
+	}
+	return data
 }
 
 // blockEntityContainerContents encodes either an armed loot table or the
@@ -895,11 +887,9 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		s.ensureSign(d, pos)
 		d.signs.mu.Lock()
 		st := d.signs.signs[pos]
-		st.Front, st.frontColor, st.frontGlowing = signSideFromNBT(be["front_text"])
-		st.Back, st.backColor, st.backGlowing = signSideFromNBT(be["back_text"])
-		if w, ok := nbtNumber(be["is_waxed"]); ok {
-			st.waxed = w != 0
-		}
+		setSignSide(st, true, signSideFromNBT(be["front_text"]))
+		setSignSide(st, false, signSideFromNBT(be["back_text"]))
+		st.waxed = nbtNumberOr(be["is_waxed"], 0) != 0
 		d.signs.mu.Unlock()
 	case "minecraft:hopper":
 		s.restoreContainerFields(d, pos, be)
@@ -1146,37 +1136,40 @@ func shulkerContentsFromNBT(comps map[string]any) *[shulkerSlots]ItemStack {
 	return &box
 }
 
-// signSideFromNBT reads one side of a saved or transmitted sign: its
-// lines, which are the text components the client typed, held as strings,
-// and its styling. A sign with no side at all, or fewer lines than a sign
-// shows, reads as blank.
-func signSideFromNBT(v any) ([4]string, string, bool) {
-	var lines [4]string
-	var color string
-	var glowing bool
-	side, ok := v.(map[string]any)
-	if !ok {
-		return lines, color, glowing
-	}
-	if c, ok := side["color"].(string); ok {
-		color = c
-	}
-	if g, ok := nbtNumber(side["has_glowing_text"]); ok {
-		glowing = g != 0
-	}
-	msgs, ok := side["messages"].(nbt.List)
-	if !ok {
-		return lines, color, glowing
-	}
-	for i, m := range msgs.Items {
-		if i >= len(lines) {
-			break
+// Invalid required lines reset a whole side. Invalid optional lines
+// fall back to the ordinary messages on that side.
+func signSideFromNBT(v any) signSideStyled {
+	read := func(v any) ([4]string, bool) {
+		var lines [4]string
+		list, ok := v.(nbt.List)
+		if !ok || len(list.Items) != len(lines) {
+			return lines, false
 		}
-		if s, ok := m.(string); ok {
-			lines[i] = s
+		for i, m := range list.Items {
+			line, ok := nbtListItem(m).(string)
+			if !ok {
+				return lines, false
+			}
+			lines[i] = line
 		}
+		return lines, true
 	}
-	return lines, color, glowing
+	side, _ := v.(map[string]any)
+	lines, ok := read(side["messages"])
+	if !ok {
+		return signSideStyled{}
+	}
+	s := signSideStyled{lines: lines}
+	if filtered, ok := read(side["filtered_messages"]); ok && filtered != lines {
+		s.filtered = &filtered
+	}
+	if c, ok := side["color"].(string); ok && isDyeItem(c+"_dye") {
+		s.color = c
+	}
+	if glow, ok := nbtNumber(side["has_glowing_text"]); ok {
+		s.glowing = glow != 0
+	}
+	return s
 }
 
 // nbtNumber reads any of the integer tags a saved field may carry.

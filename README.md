@@ -481,6 +481,12 @@ Clicking an existing sign opens the side visible from the player’s position. A
 editor can write either side once. Recognized section-sign formatting
 codes are removed. Waxing the sign blocks further edits. A world tick
 releases an editor beyond block interaction range plus four blocks.
+
+A sign can keep different ordinary and filtered lines on each side.
+Dyes and both ink sacs use the clicking player's text filter. When
+that version is blank, the main hand opens the editor. Honeycomb
+still waxes the sign. Editing a side replaces its two text versions
+and preserves the opposite side.
 Selected-hand interactions include signs, hive harvesting, ignition, growth,
 end items and disc insertion. Jukebox command, disk and interaction paths share
 typed records with measured component, count/default and playback-clock
