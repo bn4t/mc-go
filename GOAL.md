@@ -63,6 +63,10 @@ and a cold reconnect to the same native world at `896d3ae`. The graphical
 verification entry below records the restored block and inventory witnesses.
 The `ec0c6da` run also witnessed the first Diamonds toast and its absence
 after reconnect, with the saved advancement still present.
+On `b1eac69c`, the stock Survival client spent one ingot, reopened a
+level-four beacon, rejoined from a complete world copy and recovered
+a cancelled payment. Both beacon advancements, the powers, the two
+remaining ingots and the stained glass survived the restart.
 A generated seed-1 Overworld replay also verified Survival placement and a
 cold reconnect at a controlled save position against both servers. Wider
 normal-world stock-client coverage remains open. The stock same-tick
@@ -35822,3 +35826,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBeaconEffectRadiusParity` checks 11 actual positions, including opposite sides, a corner, below the base and high overhead. `TestBeaconConstructRadiusParity` rebuilds the beacon for 15 activations, comparing advancement progress with Speed packets at both scales. `TestBeaconBodyOverlap` and `TestCellBoxTouchingFaces` exercise the geometry directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first unsupported survival control tripped vanilla's flying check. The corrected case supplies solid footing before the 80-tick step. These comparisons cover standing players at two scales, not every pose or dimension.
+
+## Slice — Survival beacon payment and cold reconnect in the stock client (2026-12-25)
+
+- **Measured** The official 26.2 client sent three predicted clicks and `01 00 01 00` for Speed II. Its inventory went from three ingots to two. Removing and restoring one base block changed the open menu from four to three and back. Stone stopped the beam and Speed expired. Red stained glass restored the beam and Speed II. After restart the server sent the title `Sunrise`, menu properties 4/1/1 and both beacon advancement keys. Cancelling a second payment sent a close without a selection.
+- **Implemented** Recorded an offline check of `b1eac69c` with no runtime changes. Start a fresh flat Survival world. Place iron blocks from (4, −64, 4) through (12, −61, 12), stand at (8.5, −60, 5.5) facing south and give the first main inventory slot three iron ingots. Place the beacon at (8, −60, 8), wait for both advancements, then click the stack, payment slot and original slot. Choose Speed twice and confirm. Reopen, swap (4, −64, 4) to stone and back, then close. Put stone above the beacon, wait for effect removal and replace the stone with red stained glass. Run `data merge block 8 -60 8 {CustomName:"Sunrise"}`, save, disconnect and stop.
+- **Pinned** Verified SHA-256 equality of the 19 world files copied into a fresh directory, excluding the session lock. Rejoin with the same player, open the beacon, freeze the world, pay as above and cancel. Verify one ingot in slot 9 and one as an item entity. Unfreeze and walk forward. The capture shows the one-item pickup, slot 9 returning to two ingots and removal of that same entity. The local evidence includes 20 screenshots, both packet traces, launch and console logs, saves, test inputs and the checker. `TestBeaconBeamCoverParity`, `TestBeaconCloseParity` and `TestBeaconNativeHandoff` provide separate official-server comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, server executable SHA-256 `e7da5b032aab452b53bc2ddb012a105c6e99be7ad11f6a3f1f5b823e8200961a`, world hash list SHA-256 `8422efe739a91b2d353cfcbccc32825b18e791b397639f234a26bb488fa5d619`, local 73-file manifest SHA-256 `aff5a642a5388d954be5ccd283909f666a3bd45def70b1609c5d88d586f8754d`. The GUI connected to mc-go over loopback with offline identity. The custom title is verified on the wire. The client shows power headings. Online services, audio and other client flows remain outside this check.

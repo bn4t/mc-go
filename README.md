@@ -953,6 +953,13 @@ The construction area extends ten blocks horizontally, nine below and five
 above the beacon's block coordinates. Effects reach farther and extend up
 through the dimension. Spectators receive neither.
 
+The stock 26.2 client verified a Survival payment, live level changes and
+the return of a blocked beam through red glass. After a cold restart the
+same player reopened the beacon with Speed II and two of the original three
+ingots. Cancelling a new payment dropped one ingot, which the player walked
+over and recovered. See [the beacon client check](GOAL.md#slice--survival-beacon-payment-and-cold-reconnect-in-the-stock-client-2026-12-25)
+for reproduction steps and build hashes.
+
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source
 dimension's default clock; Nether has none, and day markers belong to Overworld.
