@@ -96,6 +96,7 @@ func TestCartographerMapAllocationFailure(t *testing.T) {
 	if len(s.maps.dirty) != 0 || len(s.maps.data) != 0 || s.maps.next != math.MaxInt32-1 || len(d.terrain.mapTargets) != 0 || s.randomSequences.revision != 0 || len(s.randomSequences.streams) != 0 {
 		t.Fatal("failed allocation consumed state")
 	}
+	d.w.ForEachReferencedStructure(func(x, z int32, id string) { t.Errorf("failed allocation referenced %s at %d,%d", id, x, z) })
 	s.maps.next = 37
 	offers, ok := s.generateMerchantOffers(e, "villager")
 	if !ok || len(offers) != 2 || offers[0].sell.MapID != 38 || offers[1].sell.MapID != 39 || s.maps.next != 39 {

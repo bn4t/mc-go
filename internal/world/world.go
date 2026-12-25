@@ -45,7 +45,8 @@ type World struct {
 	blockEntities []map[string]any
 	// Native pending records stay separate from terrain until the server restores
 	// its queues. Duplicate entries and their list order are significant.
-	savedChunkTicks map[[2]int32]SavedChunkTicks
+	savedChunkTicks  map[[2]int32]SavedChunkTicks
+	referencedStarts map[chunkKey]*referencedChunk
 	// Saved flat columns keep only the cells that differ from the generator.
 	// The server takes ownership when it restores the dimension.
 	savedFlatBiomes map[[3]int]string

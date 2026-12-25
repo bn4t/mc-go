@@ -42,7 +42,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 		}
 		result = append(result, offers...)
 	}
-	if !targets.publish(&s.maps, result) {
+	if !targets.publish(&s.maps, result, s.gameTime()) {
 		return nil, false
 	}
 	for id, stream := range streams {

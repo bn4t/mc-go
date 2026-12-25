@@ -642,7 +642,10 @@ uses the mixed dye color and tipped arrows retain the selected potion.
 Cartographers in generated worlds can sell explorer maps. Offers point to
 villages, monuments, mansions, trial chambers, jungle temples or swamp huts.
 The maps show water and shoreline outlines. Reopening a trade keeps the
-same map IDs. Flat worlds discard offers with no destination. A failed draw
+same map IDs. After a restart, new offers skip destinations used by earlier
+maps. Each destination keeps its reference count in the native structure
+start, even if the player has never visited the chunk. Flat worlds discard
+offers with no destination. A failed draw
 leaves stock, map IDs and random streams unchanged.
 Restocking and other sources of reputation remain partial.
 Regenerate the trade definitions and ordered pools with

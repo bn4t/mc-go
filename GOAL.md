@@ -618,7 +618,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       arrows and missing flat-world map destinations have offer, price,
       component and random draw checks. `TestCartographerExplorerMapParity`
       compares 18 openings, 14 map records and the shared index in a normal
-      world. Reuse of destinations across restarts remains partial.
+      world. `TestCartographerExplorerRestartParity` checks the saved starts,
+      existing map data and three new destinations after cold handoffs in
+      both directions. Other seeds and complete structure generation remain partial.
       Purchases can promote a villager after 40 eligible ticks. XP,
       metadata, additional offers and regeneration are checked.
       Player-thrown splash/lingering
@@ -35272,3 +35274,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExplorerMapInventoryWireParity` compares every byte of all four packets and checks the frozen world age. `TestExplorerMapCraftingParity` places the ingredients on both workstations with an undecorated input and another copy still in inventory. `TestCarriedMapDeliveryClock` and `TestCarriedMapTargets` cover independent viewers, retry, duplicate keys and detached updates.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Held terrain rendering, map frames and arbitrary ordering among several viewers and pins remain partial.
+
+## Slice — Explorer destinations after cross-server restarts (2026-12-25)
+
+- **Measured** On a generated seed 12345 world, the first two merchants issued map IDs 0–2. The corresponding terrain records had status `minecraft:structure_starts`, one used start with `references=1` and nonempty children. Vanilla also left unused region files at zero bytes. After restart the same merchant inputs produced IDs 3–5 at (-2560, 16), (608, -1840) and (-480, -304).
+- **Implemented** Record remote starts without loading their placeholder sections into terrain. Restore prior uses before creating offers. Save the counts on detached partial or generated records, retaining placed pieces. Empty terrain regions can receive a first write. Nonempty short headers still fail.
+- **Pinned** `TestCartographerExplorerRestartParity` copies stopped worlds in both directions, compares offer bodies, saved stock, the index and all six map records, and compares the structure columns after validating and excluding their world-age stamps. `TestReferencedStructureColdPromotion`, `TestReferencedStructureCounts` and `TestEmptyStructureRegion` check later terrain generation, detached snapshots, selective writes and malformed regions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison covers two cartographers on one normal-world seed. Other structure generation stages and map rendering have separate coverage.

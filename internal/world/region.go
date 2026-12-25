@@ -647,11 +647,14 @@ func (s *DimensionSaveSnapshot) encodeChunkPayloads(chunks []chunkKey) (map[chun
 	for _, c := range chunks {
 		var raw bytes.Buffer
 		chunk := s.chunks[c]
-		compound := capturedChunkNBT(int(c.X), int(c.Z), s.minY, s.height, chunk.blocks, s.biome, chunk.biomes, chunk.entities, chunk.light)
-		compound["block_ticks"] = savedTickList(chunk.ticks.Blocks)
-		compound["fluid_ticks"] = savedTickList(chunk.ticks.Fluids)
-		if chunk.structures != nil {
-			compound["structures"] = chunk.structures
+		compound := chunk.partial
+		if compound == nil {
+			compound = capturedChunkNBT(int(c.X), int(c.Z), s.minY, s.height, chunk.blocks, s.biome, chunk.biomes, chunk.entities, chunk.light)
+			compound["block_ticks"] = savedTickList(chunk.ticks.Blocks)
+			compound["fluid_ticks"] = savedTickList(chunk.ticks.Fluids)
+			if chunk.structures != nil {
+				compound["structures"] = chunk.structures
+			}
 		}
 		if err := nbt.WriteNamed(&raw, "", compound); err != nil {
 			return nil, err
@@ -699,6 +702,11 @@ func readRegionFile(path string) (map[chunkKey]map[string]any, error) {
 }
 
 func decodeRegionFile(path string, raw []byte, rx, rz int) (map[chunkKey]map[string]any, error) {
+	// Vanilla opens zero-byte region files during remote structure
+	// searches even when it never writes a column there.
+	if len(raw) == 0 {
+		return map[chunkKey]map[string]any{}, nil
+	}
 	if len(raw) < 2*regionSectors {
 		return nil, fmt.Errorf("region %s: truncated header", path)
 	}
@@ -843,6 +851,7 @@ func (w *World) loadRegion(dir string, minY, height int, resolveBiome func(strin
 	}()
 	w.blockEntities = nil
 	w.savedChunkTicks = nil
+	w.referencedStarts = nil
 	w.savedFlatBiomes = nil
 	regionDir := filepath.Join(dir, "region")
 	files, err := filepath.Glob(filepath.Join(regionDir, "r.*.*.mca"))
@@ -865,6 +874,7 @@ func (w *World) loadRegion(dir string, minY, height int, resolveBiome func(strin
 				w.savedChunkTicks[[2]int32{int32(cx), int32(cz)}] = DecodeSavedChunkTicks(compound, cx, cz)
 			}
 			if w.base != nil {
+				w.readStructureReferences(cx, cz, compound)
 				w.installBaseChunk(compound, cx, cz, minY, height, resolveBiome)
 				continue
 			}

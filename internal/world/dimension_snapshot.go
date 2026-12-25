@@ -30,6 +30,7 @@ func (s *DimensionSaveSnapshot) SetRegionCompression(c RegionCodec) {
 }
 
 type dimensionSaveChunk struct {
+	partial  map[string]any
 	blocks   []Block
 	biomes   []string
 	entities []map[string]any
@@ -58,7 +59,11 @@ func (w *World) captureDimensionSave(minY, height int, entities func(cx, cz int)
 			s.includeChunk(chunkKey{int32(k[0]), int32(k[1])})
 		}
 	}
-	return w.captureDimensionColumns(s, entities, lights)
+	w.captureDimensionColumns(s, entities, lights)
+	if s.err == nil {
+		s.captureUnloadedStarts(w)
+	}
+	return s
 }
 
 func (w *World) captureDimensionColumns(s *DimensionSaveSnapshot, entities func(cx, cz int) []map[string]any, lights func(cx, cz int) *ChunkLight) *DimensionSaveSnapshot {
@@ -93,6 +98,15 @@ func (w *World) captureDimensionColumns(s *DimensionSaveSnapshot, entities func(
 						return s
 					}
 					c.structures = st.(map[string]any)
+				}
+			}
+			if r := w.referencedStarts[key]; r != nil {
+				if c.structures == nil {
+					c.structures = map[string]any{"References": map[string]any{}}
+				}
+				if err := r.apply(c.structures); err != nil {
+					s.err = err
+					return s
 				}
 			}
 			s.chunks[key] = c

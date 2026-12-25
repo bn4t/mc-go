@@ -52,7 +52,7 @@ func (s *DimensionSaveSnapshot) WriteMerged(worldDir, dimension string) error {
 		}
 		path := regionFileName(dir, int(region.X), int(region.Z))
 		raw, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || err == nil && len(raw) == 0 {
 			raw, err = make([]byte, 8192), nil
 		}
 		if err != nil {

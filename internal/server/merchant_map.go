@@ -84,12 +84,22 @@ func explorerMarkerColor(marker string) (int32, bool) {
 	return color, true
 }
 
-func (m *merchantMaps) publish(ms *mapStore, offers []merchantOffer) bool {
+func (m *merchantMaps) publish(ms *mapStore, offers []merchantOffer, now int64) bool {
 	if len(m.targets) == 0 {
 		return true
 	}
 	records := make([]mapData, len(m.targets))
+	// Build private, undecorated start records along with the color planes.
+	// A missing start must fail before any ID or reference is published.
+	starts := make(map[[2]int32]map[string]any)
 	for i, target := range m.targets {
+		pos := [2]int32{target.At[0] >> 4, target.At[2] >> 4}
+		if starts[pos] == nil {
+			starts[pos] = m.dim.terrain.g.UnplacedStructureStarts(pos[0], pos[1])
+		}
+		if starts[pos]["minecraft:"+target.Name] == nil {
+			return false
+		}
 		records[i] = explorerMapData(m.dim.terrain.g, m.dim.name, target.At, 2)
 	}
 	ms.mu.Lock()
@@ -105,6 +115,10 @@ func (m *merchantMaps) publish(ms *mapStore, offers []merchantOffer) bool {
 		if offers[i].sell.MapID > 0 {
 			offers[i].sell.MapID += base
 		}
+	}
+	for _, target := range m.targets {
+		x, z := target.At[0]>>4, target.At[2]>>4
+		m.dim.w.ReferenceStructure(x, z, "minecraft:"+target.Name, starts[[2]int32{x, z}], now)
 	}
 	m.dim.terrain.mapTargets = m.used
 	return true

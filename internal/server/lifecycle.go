@@ -284,6 +284,7 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 		if err := d.w.LoadDimensionWithBiomeResolver(s.WorldDir, name, d.minY, d.height, s.resolveSavedBiome); err != nil {
 			return err
 		}
+		d.restoreExplorerDestinations()
 		d.biomes = d.w.TakeSavedFlatBiomes()
 		s.loadNativeForcedChunks(name)
 	}
