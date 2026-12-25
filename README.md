@@ -295,6 +295,8 @@ and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Double-click collection in an ordinary Java 26.2 chest uses live slots and
 returns a full inventory view when the click carries an older menu state.
+The chest comparison waits for the requested window's full slot list and
+cursor after reopening a chest or returning to the player inventory.
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.

@@ -796,7 +796,7 @@ func TestContainerClickParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			fresh := false
-			settleUse(t, d.sink, func(pkts []usePkt) {
+			fold := func(pkts []usePkt) {
 				for _, p := range pkts {
 					if p.id != server.IDPlayContainerContent {
 						continue
@@ -826,10 +826,22 @@ func TestContainerClickParity(t *testing.T) {
 					if _, err := readSlotBB(r); err != nil {
 						t.Fatalf("%s: %s window %d cursor: %v", name, tag, win, err)
 					}
+					if r.Remaining() != 0 {
+						t.Fatalf("%s: %s window %d has %d trailing bytes", name, tag, win, r.Remaining())
+					}
 					fresh = true
 				}
 				d.foldPkts(pkts)
-			}, tag+"-sync")
+			}
+			// The stale click requests a full snapshot. A quiet interval
+			// before that packet says nothing about the server's reply.
+			deadline := time.Now().Add(20 * time.Second)
+			for !fresh && time.Now().Before(deadline) {
+				fold(d.sink.take())
+				if !fresh {
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
 			if !fresh {
 				t.Fatalf("%s: %s had no fresh window %d content", name, tag, win)
 			}

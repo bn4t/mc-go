@@ -940,7 +940,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   result callbacks and transient-menu cursor returns; furnace/hopper/brewing gestures, bottle/fuel caps and
   furnace output XP/recipe/stat settlement; chest + window-0 click
   parity scripted step by step, and stale single-chest collect applied before
-  a full resync; menu titles, ender
+  a full resync. TestContainerClickParity requires the requested full
+  snapshot after each chest reopen and inventory return. Menu titles, ender
   chest over shared player storage with close/reopen/break persistence;
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
@@ -35863,3 +35864,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestBeaconDeathPaymentParity follows both clients through each respawn path in a frozen world, checking player identity, drop coordinates, velocities, counts and tracker updates. TestMenuRemovalLifecycleParity synchronizes with body pairing, Combat Death, event 60 and removal before comparing both inventory policies and the crafting grid. TestPlayerDeathMenuRemoval covers ordinary, early and restored bodies and repeat cleanup.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These observations cover the specified menu and death cases. The positions and motion of ordinary stored inventory drops need separate checks.
+
+## Slice — Fresh inventory snapshots after chest reopen (2026-12-25)
+
+- **Measured** During the vanilla side of the ordinary chest comparison the old 800 ms quiet window ended before the expected window 2 response. An interval without container traffic cannot establish that the click has been processed.
+- **Implemented** Keep listening to the original request through its matching full content packet. Parse the entire inventory or chest, including the cursor, and reject trailing bytes. Preserve the existing slot, cursor, state and close-return checks.
+- **Pinned** TestContainerClickParity covers the empty-slot resynchronization, creative clone and cursor return with free and full inventories. TestStaleContainerClickWireParity and TestSpectatorContainerClickWireParity retain explicit state and silent-action checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the comparison and its documentation change. The wait deadline is a test liveness bound.
