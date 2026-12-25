@@ -275,6 +275,9 @@ func (p *javaProfile) writeSlot(b *protocol.Buffer, it ItemStack) error {
 		b.VarInt(0)
 		return nil
 	}
+	if it.BookWritableRemoved && it.BookWritable != "" {
+		return fmt.Errorf("slot: writable book content both added and removed")
+	}
 	if it.InstrumentRemoved && it.Instrument != "" {
 		return fmt.Errorf("slot: instrument both added and removed")
 	}

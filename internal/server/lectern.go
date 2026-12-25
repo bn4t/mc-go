@@ -26,7 +26,7 @@ type lecternMenuState struct {
 func readableLecternBook(book ItemStack) bool {
 	// Only the writable book has a default content component. Other
 	// stacks can supply either component explicitly.
-	return !book.Empty() && (book.BookWritable != "" || book.BookWritten != "" || book.ID == world.ItemIDs["writable_book"])
+	return !book.Empty() && (book.hasWritableBookContent() || book.BookWritten != "")
 }
 
 func (s *Server) flushLecternMenu(sess *Session, w *openWindow) {

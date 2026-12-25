@@ -20,6 +20,25 @@ import (
 // wire shape wherever it re-emits: the slot patch, the lectern's
 // Book tag, and the show_item hover.
 
+func (it ItemStack) hasWritableBookContent() bool {
+	return !it.BookWritableRemoved && (it.ID == world.ItemIDs["writable_book"] || it.BookWritable != "")
+}
+
+// Component patches store differences from the item's defaults. An empty
+// page list is implicit on a writable book, but meaningful on other items.
+func (it *ItemStack) normalizeWritableBook() {
+	if it.ID != world.ItemIDs["writable_book"] {
+		it.BookWritableRemoved = false
+		return
+	}
+	if it.BookWritable == "" {
+		return
+	}
+	if pages, ok := bookContentValue(*it, false)["pages"].(nbt.List); ok && len(pages.Items) == 0 {
+		it.BookWritable = ""
+	}
+}
+
 // bookContentValue unpacks one of the stack's stored book payloads —
 // the writable component or the written one — or nil when it carries
 // neither.

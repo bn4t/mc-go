@@ -141,6 +141,9 @@ type ItemStack struct {
 	// what makes use FAIL instead of falling back to the default.
 	Instrument        string `json:"instrument,omitempty"`
 	InstrumentRemoved bool   `json:"instrument_removed,omitempty"`
+	// Writable books usually inherit an empty page list. An explicit
+	// removal suppresses that default and disables editing.
+	BookWritableRemoved bool `json:"book_writable_removed,omitempty"`
 	// NoteBlockSound is a namespaced Identifier. Empty denotes absence.
 	NoteBlockSound string `json:"note_block_sound,omitempty"`
 	// LootTable/LootSeed are minecraft:container_loot — the ungenerated
@@ -153,7 +156,7 @@ type ItemStack struct {
 	// and minecraft:written_book_content components' canonical SNBT —
 	// {pages:[...]} and {author,generation,pages,resolved,title}. A
 	// component patch applies to any item, so a stack may carry both;
-	// empty means the holder lacks that component.
+	// empty means there is no positive patch for that component.
 	BookWritable string `json:"book_writable,omitempty"`
 	BookWritten  string `json:"book_written,omitempty"`
 	// MapID is the minecraft:map_id component's MapId — stored as the
@@ -254,6 +257,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.Instrument == other.Instrument && it.InstrumentRemoved == other.InstrumentRemoved &&
 		it.NoteBlockSound == other.NoteBlockSound &&
 		it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
+		it.BookWritableRemoved == other.BookWritableRemoved &&
 		it.BookWritable == other.BookWritable && it.BookWritten == other.BookWritten &&
 		it.Trim == other.Trim &&
 		it.MapID == other.MapID && it.MapPost == other.MapPost && it.MapPatch == other.MapPatch &&
@@ -561,6 +565,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	b.VarInt(add)
 	var removed int32
+	if it.BookWritableRemoved {
+		removed++
+	}
 	if it.InstrumentRemoved {
 		removed++
 	}
@@ -859,6 +866,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.UseCooldown.Removed {
 		b.VarInt(compUseCooldown)
+	}
+	if it.BookWritableRemoved {
+		b.VarInt(compWritableBook)
 	}
 	if it.InstrumentRemoved {
 		b.VarInt(compInstrument)

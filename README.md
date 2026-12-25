@@ -376,6 +376,9 @@ An oversized expansion keeps the original pages and refreshes the slot after ope
 Book edits update the visible hotbar slot in a chest or crafting screen.
 An offhand edit waits until the chest closes. A lectern hides the whole
 hotbar. Repeating the same pages leaves the menu revision unchanged.
+Removing `writable_book_content` from a writable book disables edits and
+signing. A lectern containing that book closes immediately. An empty list
+of pages retains the normal editing behavior.
 Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
 The lectern menu exposes a single book slot and uses its take button to

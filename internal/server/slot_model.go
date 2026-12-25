@@ -282,6 +282,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		switch typ {
 		case compCustomData:
 			it.CustomData = ""
+		case compWritableBook:
+			it.BookWritableRemoved = true
 		case compInstrument:
 			it.InstrumentRemoved = true
 		case compUseCooldown:
@@ -307,6 +309,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		it.Ominous = true
 		it.BannerPatterns = ""
 	}
+	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()
 	it.normalizeUseCooldown()
 	it.normalizeMapDecorations()

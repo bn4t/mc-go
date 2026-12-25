@@ -34,7 +34,7 @@ func (s *Server) applyBookEdit(sess *Session, slot int32, pages []string, title 
 	it := sess.inv[index]
 	before := it
 	name, _ := world.ItemName(it.ID)
-	if it.Empty() || name != "writable_book" && it.BookWritable == "" {
+	if it.Empty() || !it.hasWritableBookContent() {
 		sess.invMu.Unlock()
 		return false
 	}

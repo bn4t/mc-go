@@ -45,6 +45,7 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	}
 	patch.ID, patch.Count = base.ID, base.Count
 	patch.CustomData = base.CustomData
+	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
 	patch.normalizeMapDecorations()

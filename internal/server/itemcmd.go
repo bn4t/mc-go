@@ -474,6 +474,9 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if st.Potion != "" || st.PotionExtra != "" {
 		m["minecraft:potion_contents"] = potionContentsValue(st)
 	}
+	if st.BookWritableRemoved {
+		m["!minecraft:writable_book_content"] = map[string]any{}
+	}
 	if v := bookContentNBT(st, false); v != nil {
 		m["minecraft:writable_book_content"] = v
 	}
@@ -1171,6 +1174,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	}
 	patch.ID = id
 	patch.Count = count
+	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
 	patch.normalizeMapDecorations()
@@ -1220,14 +1224,18 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			continue
 		}
 		k, _, _ := strings.Cut(entry, "=")
-		if strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:") == "block_entity_data" {
+		component := strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:")
+		if component == "writable_book_content" && (it.BookWritable != "" || it.BookWritableRemoved) {
+			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:writable_book_content")), false
+		}
+		if component == "block_entity_data" {
 			if seenBlockEntity {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", blockEntityComponent)), false
 			}
 			seenBlockEntity = true
 		}
 		if it.UseCooldown != (UseCooldownPatch{}) {
-			if strings.TrimPrefix(strings.TrimPrefix(k, "!"), "minecraft:") == "use_cooldown" {
+			if component == "use_cooldown" {
 				// Duplicate keys fail at the component level without a command cursor.
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:use_cooldown")), false
 			}
@@ -1277,6 +1285,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.Potion, it.PotionExtra = "", ""
 			case "writable_book_content":
 				it.BookWritable = ""
+				it.BookWritableRemoved = true
 			case "written_book_content":
 				it.BookWritten = ""
 			case "map_color":

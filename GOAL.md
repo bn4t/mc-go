@@ -1055,6 +1055,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   and menus remain partial.
   `TestBookEditMenuWireParity` checks player, chest and crafting slot
   revisions, hidden offhand signing, unchanged pages and lectern closure.
+  `TestRemovedBookComponentParity` distinguishes an empty list of pages
+  from explicit removal in commands, creative slots, chests and lecterns.
+  `TestBookPatchDuplicateParity` covers duplicate additions and removals.
   Entity NBT selection covers a valid empty result, one tagged mob, and
   multiple mob values with distance order, same-chunk arbitrary order,
   authored separators, the default comma and interpreted Float results.
@@ -36058,3 +36061,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBookEditMenuWireParity` checks 14 complete slot updates including the four setup items, silent controls and close order. `TestBookEditMenuRevisions` checks two wraparounds, a replacement and multiple edits within a frame. `TestBookEditHiddenNetChange` checks restoration of the initial offhand before close.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Explicit removal of the default writable component is a separate item representation case.
+
+## Slice — Default and removed writable book content (2026-12-25)
+
+- **Measured** 26.2 emitted a single removed component with ID 54 for a stripped writable book. An explicit empty page list and removing the same component from stone both emitted an empty patch. Go lost the removal, allowed signing and kept the unreadable lectern open. The official server also rejected four repeated key forms without changing the held stack.
+- **Implemented** Track removal independently from an empty page list. Normalize differences against the item default and preserve removals in command, slot, hover, prediction and native data paths. Check component availability before an edit and when deciding whether the lectern is readable.
+- **Pinned** `TestRemovedBookComponentParity` compares the full inventory after each command or packet stage, exact chest and lectern contents, rejected edits and signing after creative restoration. `TestBookPatchDuplicateParity` checks the translated error, argument and unmodified inventory. `TestWritableBookRemoval` covers both creative profiles, stack matching, native save round trips and predicted removal.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The creative comparison exercises a specific component. Other item component schemas and combinations remain open.

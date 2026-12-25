@@ -791,6 +791,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	}
 	// The book-content components emit in their save shape — the
 	// codec's omitted-at-default fields are already stripped.
+	if it.BookWritableRemoved {
+		comps["!minecraft:writable_book_content"] = map[string]any{}
+	}
 	if v := bookContentNBT(it, false); v != nil {
 		comps["minecraft:writable_book_content"] = v
 	}
@@ -1086,6 +1089,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 		decoded.Contents, decoded.Bundle = it.Contents, it.Bundle
 		decoded.Trim = it.Trim
 		decoded.BookWritable, decoded.BookWritten = it.BookWritable, it.BookWritten
+		decoded.normalizeWritableBook()
 		if data, ok := comps["minecraft:block_entity_data"].(map[string]any); ok {
 			if kind, ok := data["id"].(string); ok {
 				payload := make(map[string]any, len(data)-1)
