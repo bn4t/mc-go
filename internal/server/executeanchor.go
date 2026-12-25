@@ -26,19 +26,15 @@ func (s *Server) commandSourceEyeHeight(entity *dataEntity) float64 {
 	// Interaction runtime dimensions and unmodeled pose/size overrides remain
 	// outside the registry baseline projected here.
 	eye := commandTypeEyes[name]
+	if isCubeMob(name) {
+		return float64(eye * float32(cubeSizeOf(e)))
+	}
 	if e.Baby {
 		if value, ok := commandBabyEyes[name]; ok {
 			eye = value
 		} else {
 			eye *= .5
 		}
-	}
-	if name == "slime" || name == "magma_cube" {
-		size := e.CubeSize
-		if size < 1 {
-			size = 1
-		}
-		eye *= float32(size)
 	}
 	return float64(eye)
 }

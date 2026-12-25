@@ -77,8 +77,9 @@ Supported block and vehicle containers with a zero loot seed use the same stream
 rolling items and assigning slots.
 
 Slimes, magma cubes and sulfur cubes read a zero-based `Size` from
-entity data. It sets their initial health and movement speed, and explicit
-attribute entries can override those values. A growing sulfur cube becomes
+entity data. The collision box and eye height use the resulting size,
+including for baby sulfur cubes. Size also sets initial health and movement
+speed. Explicit attributes can override both. A growing sulfur cube becomes
 size two and heals to its new maximum. A locked baby keeps its age and size
 across a native save and reload.
 

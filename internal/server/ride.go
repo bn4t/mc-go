@@ -454,9 +454,15 @@ func entityBBDims(e *Entity) [2]float64 {
 	return dims
 }
 
-// entityBaseBBDims retains the existing type, age and armor-stand policies.
+// entityBaseBBDims computes the size before the cached attribute scale.
 func entityBaseBBDims(e *Entity) [2]float64 {
 	b := mobBounds(e.Type)
+	// Cube dimensions use the runtime size, including for baby sulfur
+	// cubes. The age multiplier would shrink the same body twice.
+	if e.CubeSize > 0 || e.Baby && e.Type == mustEntityType("sulfur_cube") {
+		size := float32(cubeSizeOf(e))
+		return [2]float64{float64(float32(b[0]) * size), float64(float32(b[1]) * size)}
+	}
 	if e.Type == mustEntityType("armor_stand") {
 		if e.ArmorStandMarker {
 			return [2]float64{}

@@ -406,10 +406,8 @@ func (s *Server) cubeMobSplit(e *Entity) {
 		return
 	}
 	half := size / 2
-	// xd/zd = (i%2-0.5)·scaledWidth/2 — the table's 1.04 is the
-	// size-2 box, so scaledWidth = mobBounds·size/2 and the grid
-	// half-step is another /2: size 4 → ±0.52, size 2 → ±0.26.
-	off := mobBounds(e.Type)[0] * float64(size) / 4
+	// The two columns are half a body width apart.
+	off := entityBBDims(e)[0] * .5
 	count := 2 + rand.Intn(3)
 	for i := 0; i < count; i++ {
 		ne := &Entity{

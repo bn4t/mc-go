@@ -545,6 +545,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       scaled-player attraction have scoped native pins; general physical pushing
       and broader orb trajectories remain incomplete. Nonplayer scale refresh now
       has next-frame box, collision-adjustment and exact movement-packet pins.
+      `TestCubeBoundsParity` checks the three positive collision faces and
+      eye heights of slimes, magma cubes and sulfur cubes at ten sizes
+      and ages, including a baby with a custom size.
       `TestMobAirMotionWireParity` checks precise spawn velocity, NoAI
       release and the impact packet sequence through a quiet frame.
       `TestMobFallNativeHandoff` checks the first AI reset on both
@@ -35411,3 +35414,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGrindstoneParity` exercises 43 clicks, sixteen menu checkpoints and six takes with a complete 1042 event body at the grindstone. XP ranges cover both picks, the book, plain tools, enchanted sticks and the named pick.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This strengthens the test. Exact random draws and other grindstone click modes remain outside this comparison.
+
+## Slice — cube selection bounds, split spacing and eye anchors (2026-12-25)
+
+- **Measured** 26.2 selector and teleport replies for ten frozen actors. Slime and magma side length is 0.52 times size and sulfur side length is 0.49 times size. Eye factors are 0.325 and 0.175 respectively. The measurements agree with the entity type registry and the single-precision dimension product in AbstractCubeMob. The sulfur baby flag leaves these products intact.
+- **Implemented** the measured registry dimensions in place of fixed size-two boxes. Apply size to width, height and eye offset before any separate collision scale. The gap between split columns now uses half the actual body width.
+- **Pinned** `TestCubeBoundsParity` makes 60 selector checks one billionth of a block on either side of each positive face. It also teleports a marker from ten eye anchors and compares the three resulting coordinates. `TestCubeDimensions` covers all three types through size 127, spawn envelopes and a second collision scale.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Mounted boxes, all scale-dependent eye updates and general movement remain partial.
