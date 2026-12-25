@@ -923,7 +923,11 @@ are not implemented for these registry overlays.
 
 Startup folder-pack item tags feed Configuration Update Tags. Beacon payment
 slots use the same resolved membership, including a pack's replacement for
-`minecraft:beacon_payment_items`. Each viewer holds a private payment slot. Players
+`minecraft:beacon_payment_items`. Each viewer holds a private payment slot
+that accepts one item. Shift-click a single eligible item to pay. Larger
+stacks, ineligible items and items offered to an occupied slot move between
+the main inventory and hotbar. Shift-clicking the payment returns it to the
+player, searching from the end of the hotbar for room. Players
 looking at the same beacon hear the selection sound and see changed powers
 and pyramid levels. The two-player checks cover exposed beacons through all
 four levels, including repeated choices, cleared powers and effect refreshes.

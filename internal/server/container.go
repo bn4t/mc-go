@@ -318,7 +318,7 @@ var containerSpecs = map[string]*containerSpec{
 		menu: menuLectern, slots: 1, title: "container.lectern", inputs: []int{lecternBook},
 	},
 	"beacon": {
-		menu: menuBeacon, slots: 1, title: "container.beacon", inputs: []int{beaconPayment},
+		menu: menuBeacon, slots: 1, title: "container.beacon", inputs: []int{beaconPayment}, reloc: true,
 	},
 	"crafter": {
 		menu: menuCrafter3x3, slots: 9, title: "container.crafter",
@@ -840,7 +840,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 			break
 		}
 		changed := s.pickupContainerSlot(sess, c.spec, int(slot), button, cur)
-		if changed || w.crafterPreview == nil || prediction == nil {
+		if changed || prediction == nil || w.crafterPreview == nil && w.kind != menuBeacon {
 			touched = append(touched, int(slot))
 		}
 	case 1:
@@ -864,7 +864,7 @@ func (s *Server) handleContainerClick(sess *Session, w *openWindow, c *container
 		} else {
 			quickMoveIntoContainer(sess, c, &moving, &touched, int(slot))
 		}
-		if c.spec.crafter && moving.Count == originalCount {
+		if (c.spec.crafter || w.kind == menuBeacon) && moving.Count == originalCount {
 			touched = nil
 			break
 		}
@@ -1092,7 +1092,7 @@ func clickLeft(cur, target ItemStack, spec *containerSpec, slot int) (carried, p
 		}
 		return cur, placed
 	case target.Stackable(cur):
-		room := spec.slotMax(slot, target) - target.Count
+		room := max(0, spec.slotMax(slot, target)-target.Count)
 		move := cur.Count
 		if move > room {
 			move = room
@@ -1103,7 +1103,8 @@ func clickLeft(cur, target ItemStack, spec *containerSpec, slot int) (carried, p
 			cur = ItemStack{}
 		}
 		return cur, target
-	case !menuAccepts(spec, slot, cur):
+	case cur.Count > spec.slotMax(slot, cur) || !menuAccepts(spec, slot, cur):
+		// A stack cannot replace an occupied slot unless it fits.
 		// A typed slot (lapis, blaze powder, a beacon payment) refuses
 		// the swap rather than taking the wrong item.
 		return cur, target
@@ -1138,7 +1139,11 @@ func clickRight(cur, target ItemStack, spec *containerSpec, slot int) (carried, 
 			cur = ItemStack{}
 		}
 		return cur, target
-	case target.Stackable(cur) && target.Count < maxStackOfID(target.ID):
+	case !target.Stackable(cur):
+		// Either button exchanges unlike stacks when the incoming
+		// stack is allowed and fits in its entirety.
+		return clickLeft(cur, target, spec, slot)
+	case target.Count < spec.slotMax(slot, target):
 		if !menuAccepts(spec, slot, cur) {
 			return cur, target
 		}
@@ -1164,6 +1169,9 @@ func quickMoveIntoPlayer(sess *Session, c *containerData, moving *ItemStack, tou
 			continue
 		}
 		room := maxStackOfID(other.ID) - other.Count
+		if room <= 0 {
+			continue
+		}
 		move := moving.Count
 		if move > room {
 			move = room
@@ -1188,7 +1196,14 @@ func quickMoveIntoPlayer(sess *Session, c *containerData, moving *ItemStack, tou
 // sections — quickMoveStack's inv→hotbar / hotbar→inv ending.
 func quickMoveIntoContainer(sess *Session, c *containerData, moving *ItemStack, touched *[]int, slot int) {
 	var dests []int
-	if c.spec.menu == menuEnchantment {
+	if c.spec.menu == menuBeacon {
+		// Only a single accepted item can pay, and only while the
+		// private payment slot is empty. Everything else moves between
+		// the player's main inventory and hotbar.
+		if moving.Count == 1 && c.menuMayPlace(beaconPayment, *moving) && sess.menuStack(beaconPayment).Empty() {
+			dests = c.spec.inputs
+		}
+	} else if c.spec.menu == menuEnchantment {
 		// EnchantmentMenu.quickMoveStack: lapis always targets slot 1;
 		// any other stack moves a single item into slot 0 but only
 		// while that slot is empty (its mayPlace is the default true);
@@ -1253,6 +1268,9 @@ func relocatePlayerSlots(sess *Session, c *containerData, moving *ItemStack, lo,
 			continue
 		}
 		room := maxStackOfID(other.ID) - other.Count
+		if room <= 0 {
+			continue
+		}
 		move := moving.Count
 		if move > room {
 			move = room

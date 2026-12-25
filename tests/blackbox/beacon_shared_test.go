@@ -20,6 +20,7 @@ type beaconViewerBB struct {
 	window, state int32
 	events        []string
 	seeds         []int64
+	initial       map[int]string
 }
 type beaconPairBB struct {
 	a, b *beaconViewerBB
@@ -74,19 +75,24 @@ func (v *beaconViewerBB) record(p conformance.Packet) {
 			t.Fatalf("unexpected window %d want %d on %s", id, v.window, v.peer.Username())
 		}
 	}
-	ingots := func() int32 {
+	// Existing cases use bare counts for iron ingots. Name other
+	// stacks explicitly so swaps between payment types stay visible.
+	stackLabel := func() string {
 		stack, err := readSlotBB(r)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if stack.Empty() {
-			return 0
+			return "0"
 		}
-		id, ok := world.ItemID("iron_ingot")
-		if !ok || stack != (server.ItemStack{ID: id, Count: stack.Count}) {
+		name, ok := world.ItemName(stack.ID)
+		if !ok || stack != (server.ItemStack{ID: stack.ID, Count: stack.Count}) {
 			t.Fatalf("unexpected stack %+v", stack)
 		}
-		return stack.Count
+		if name == "iron_ingot" {
+			return fmt.Sprint(stack.Count)
+		}
+		return fmt.Sprintf("%s*%d", name, stack.Count)
 	}
 	switch p.ID {
 	case server.IDPlayOpenScreen:
@@ -104,15 +110,18 @@ func (v *beaconViewerBB) record(p conformance.Packet) {
 			t.Fatalf("unexpected full content %x", p.Data)
 		}
 		for i := 0; i < 37; i++ {
-			want := int32(0)
-			if i == 1 {
-				want = 5
+			want := v.initial[i]
+			if want == "" {
+				want = "0"
+				if i == 1 {
+					want = "5"
+				}
 			}
-			if n := ingots(); n != want {
-				t.Fatalf("%s initial slot %d has %d ingots want %d", v.peer.Username(), i, n, want)
+			if got := stackLabel(); got != want {
+				t.Fatalf("%s initial slot %d has %s want %s", v.peer.Username(), i, got, want)
 			}
 		}
-		if ingots() != 0 {
+		if stackLabel() != "0" {
 			t.Fatal("nonempty cursor on open")
 		}
 		emit("content")
@@ -132,9 +141,9 @@ func (v *beaconViewerBB) record(p conformance.Packet) {
 			t.Fatalf("slot at state %d after %d: %x", state, v.state, p.Data)
 		}
 		v.state = state
-		emit("s%d=%d", slot, ingots())
+		emit("s%d=%s", slot, stackLabel())
 	case server.IDPlaySetCursorItem:
-		emit("cursor=%d", ingots())
+		emit("cursor=%s", stackLabel())
 	case server.IDPlayBlockChangedAck:
 		emit("ack=%d", number())
 	case server.IDPlayUpdateMobEffect:

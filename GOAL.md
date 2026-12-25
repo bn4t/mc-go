@@ -962,6 +962,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestBeaconBeamScanParity, TestBeaconBeamCoverParity and
   TestBeaconBeamSelectionParity check the scan budget, obstructions,
   stored level, selection sound and effect resumption.
+  TestBeaconPaymentClicksParity and TestBeaconPaymentRoutesParity
+  compare 51 clicks against private slots and both inventory sections.
+  TestBeaconValidChoicesParity pays for all 32 accepted combinations
+  across levels zero through four and compares both menus.
   Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
@@ -35799,3 +35803,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestFrozenMountedEffectsClocks and TestFrozenMountedEffectPulseBounds check exact changes and expiry. TestEquineRecoveryRange and TestEquineRecoveryGuards separately check the recovery draw and eligibility. TestFrozenMountedEffectsParity and TestFrozenMountedInfiniteParity provide the comparison against the official server.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This test-only change leaves live mount recovery and rider behavior unchanged.
+
+## Slice — Beacon payment capacity and all accepted power combinations (2026-12-25)
+
+- **Measured** Both buttons exchange unlike payments only if the whole incoming stack fits and the item qualifies. Shift-clicking a stack of five ingots put all five in the first hotbar slot. A single accepted item filled an empty payment slot from either inventory section. Returning the payment merged in reverse order. On the official server the numbers of accepted choices at successive levels were 1, 3, 5, 6 and 17. These include clearing both powers and selecting regeneration alone at level four.
+- **Implemented** Enforced the destination slot's capacity on right-click merges and stack exchanges. Beacon quick moves route nonpayments to the opposite player section and skip full stacks during returns. A refused click leaves the slot revision alone while an incorrect cursor prediction still gets corrected.
+- **Pinned** `TestBeaconPaymentClicksParity` and `TestBeaconPaymentRoutesParity` trace 51 left, right, shift and hotbar clicks with two viewers, exact stacks, cursor corrections and menu revisions. `TestBeaconValidChoicesParity` spends 32 ingots and checks payment consumption, selection sounds and just the changed power values for both viewers across five levels. `TestBeaconPaymentCapacity` and `TestBeaconQuickMoveDestinations` cover the inventory rules directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases do not establish drag distribution, every custom item component or all other menus.
