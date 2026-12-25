@@ -1087,6 +1087,11 @@ type Entity struct {
 	// the leader has one from spawn; companions only get theirs when
 	// the leader's LongDistancePatrolGoal pushes its waypoint over.
 	HasPatrolTarget bool
+	// Walking the intermediate route is transient. Only the shared
+	// patrol target persists in the entity save.
+	patrolPath []world.Pos
+	patrolWait int64
+	patrolLook int32
 	// HomePos / HomeRadius / HasHome mirror Mob's homePosition /
 	// homeRadius pair — hasHome() is homeRadius != -1. The elder
 	// guardian's first customServerAiStep plants its home at its

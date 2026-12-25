@@ -172,18 +172,6 @@ func (d *dimension) patrolNearVillage(pos world.Pos) bool {
 	return false
 }
 
-// patrolClass is the PatrollingMonster hierarchy — the class filter of
-// findPatrolCompanions' getEntitiesOfClass. Every subclass returns true
-// from canJoinPatrol, so membership alone is the predicate.
-var patrolClass = map[string]bool{
-	"pillager":   true,
-	"vindicator": true,
-	"evoker":     true,
-	"illusioner": true,
-	"witch":      true,
-	"ravager":    true,
-}
-
 // patrolFindTarget is PatrollingMonster.findPatrolTarget: patrolTarget
 // lands up to ±500 blocks out on each axis at the mob's own y, and the
 // mob is patrolling from now on.
@@ -197,22 +185,25 @@ func (s *Server) patrolFindTarget(e *Entity) {
 	e.HasPatrolTarget = true
 }
 
-// patrolCompanions is LongDistancePatrolGoal.findPatrolCompanions:
-// every PatrollingMonster-class mob whose bounding box sits inside the
-// walker's, inflated by 16 — mc-go's ±16 position box is the same
-// window up to half a mob width.
+// Companions need only overlap the search volume. Measure both
+// bounding boxes so that a raider's center can be just outside it.
 func (s *Server) patrolCompanions(e *Entity) []*Entity {
+	dims := entityBBDims(e)
+	half := dims[0]*.5 + 16
+	area := aabb{e.X - half, e.Y - 16, e.Z - half, e.X + half, e.Y + dims[1] + 16, e.Z + half}
 	var out []*Entity
 	s.entities.mu.RLock()
 	for _, o := range s.entities.byID {
-		if o == e || o.Dim != e.Dim {
+		if o == e || o.Dim != e.Dim || o.Dormant || o.Dying {
 			continue
 		}
-		kn, _ := EntityTypeName(o.Type)
-		if !patrolClass[kn] {
+		name, _ := EntityTypeName(o.Type)
+		if !patrollingTypes[name] || o.Raid != nil {
 			continue
 		}
-		if math.Abs(o.X-e.X) <= 16 && math.Abs(o.Y-e.Y) <= 16 && math.Abs(o.Z-e.Z) <= 16 {
+		sz := entityBBDims(o)
+		h := sz[0] * .5
+		if area.intersects(aabb{o.X - h, o.Y, o.Z - h, o.X + h, o.Y + sz[1], o.Z + h}) {
 			out = append(out, o)
 		}
 	}
@@ -220,70 +211,77 @@ func (s *Server) patrolCompanions(e *Entity) []*Entity {
 	return out
 }
 
-// mobPatrolStep is PatrollingMonster.LongDistancePatrolGoal (goal
-// priority 4 — it only owns the tick once every combat goal above it
-// has declined, so it sits between them and the ambient wander).
-// canUse: patrolling, a live patrolTarget, no controlling passenger
-// (Riding is vetted by the caller). tick: vanilla runs the body when
-// navigation reports done; mc-go's walk is stepwise, so the body runs
-// every tick. A patrol alone in its companion box stops patrolling; a
-// leader within 10 of the target's center re-rolls it ±500 via
-// findPatrolTarget. Otherwise the step heads for a waypoint pushed 10
-// blocks toward the target with the rotated 0.4 skew — yRot(90) is
-// radians in vanilla (a ~117° sweep, not the 90° the literal suggests)
-// — at 0.595 for the leader and 0.7 for companions, each scaled by
-// movement_speed. Every leader step writes the waypoint block back to
-// each companion's patrolTarget. Vanilla's moveRandomly fallback and
-// its 200-tick cooldown have no analogue: this walk can't fail.
+// The lateral offset uses a rotation in radians. Project the resulting
+// direction ten blocks, then use the surface that excludes leaf cover.
+func (s *Server) patrolWaypoint(e *Entity, d *dimension) world.Pos {
+	dx := float64(e.PatrolTarget.X) + .5 - e.X
+	dy := float64(e.PatrolTarget.Y) - e.Y
+	dz := float64(e.PatrolTarget.Z) + .5 - e.Z
+	cs, sn := float64(mthCos(90)), float64(mthSin(90))
+	x := dx - .4*(dx*cs+dz*sn)
+	y := dy * .6
+	z := dz - .4*(dz*cs-dx*sn)
+	if n := math.Sqrt(x*x + y*y + z*z); n >= 1e-5 {
+		x, z = x/n*10, z/n*10
+	} else {
+		x, z = 0, 0
+	}
+	p := world.Pos{X: int(math.Floor(e.X + x)), Z: int(math.Floor(e.Z + z))}
+	_, _, p.Y = s.spawnColumnHeights(d, p.X, p.Z)
+	return p
+}
+
 func (s *Server) mobPatrolStep(e *Entity, d *dimension, w *world.World) bool {
 	if !e.Patrolling || !e.HasPatrolTarget {
 		return false
 	}
-	companions := s.patrolCompanions(e)
-	if len(companions) == 0 {
+	s.patrolPitch(e)
+	if len(e.patrolPath) > 0 {
+		s.followPatrolPath(e, w)
+		return true
+	}
+	if s.clock.count < e.patrolWait {
+		return false
+	}
+	if e.TickCount > 1 && (e.TickCount+e.ID)%2 != 0 {
+		s.mobTravelStep(e, w, 0)
+		return true
+	}
+	party := s.patrolCompanions(e)
+	if len(party) == 0 {
 		e.Patrolling = false
+		s.mobTravelStep(e, w, 0)
 		return true
 	}
-	if !s.mobGrounded(e, w) {
-		return true
-	}
-	// atBottomCenterOf: x/z get +0.5, y stays the block's own y.
-	pvx, pvy, pvz := float64(e.PatrolTarget.X)+0.5, float64(e.PatrolTarget.Y), float64(e.PatrolTarget.Z)+0.5
 	if e.PatrolLeader {
-		dx, dy, dz := pvx-e.X, pvy+0.5-e.Y, pvz-e.Z
+		dx, dy, dz := float64(e.PatrolTarget.X)+.5-e.X, float64(e.PatrolTarget.Y)+.5-e.Y, float64(e.PatrolTarget.Z)+.5-e.Z
 		if dx*dx+dy*dy+dz*dz < 100 {
 			s.patrolFindTarget(e)
+			s.mobTravelStep(e, w, 0)
 			return true
 		}
 	}
-	dirx, diry, dirz := e.X-pvx, e.Y-pvy, e.Z-pvz
-	c, sn := math.Cos(90.0), math.Sin(90.0)
-	wx := pvx + (dirx*c+dirz*sn)*0.4
-	wy := pvy + diry*0.4
-	wz := pvz + (dirz*c-dirx*sn)*0.4
-	tx, ty, tz := wx-e.X, wy-e.Y, wz-e.Z
-	if n := math.Sqrt(tx*tx + ty*ty + tz*tz); n > 0 {
-		tx, ty, tz = e.X+tx/n*10, e.Y+ty/n*10, e.Z+tz/n*10
-	} else {
-		tx, ty, tz = e.X, e.Y, e.Z
+	// Planning happens on goal frames. Each member finishes its current
+	// route even if a leader shares a new destination in the meantime.
+	waypoint := s.patrolWaypoint(e, d)
+	if e.Grounded {
+		e.patrolPath = s.patrolGroundRoute(e, w, waypoint)
 	}
-	bp := world.Pos{X: int(math.Floor(tx)), Y: int(math.Floor(ty)), Z: int(math.Floor(tz))}
-	bp.Y = d.w.TopMotionBlocking(bp.X, bp.Z, d.minY, d.minY+d.height) + 1
-	speed := 0.7
-	if e.PatrolLeader {
-		speed = 0.595
-	}
-	kn, _ := EntityTypeName(e.Type)
-	if mv, ok := entityAttrBases[kn]["movement_speed"]; ok {
-		speed *= mv
-	}
-	s.mobWalkToSpeed(e, float64(bp.X)+0.5, float64(bp.Z)+0.5, speed)
-	if e.PatrolLeader {
-		for _, o := range companions {
-			o.PatrolTarget = bp
+	if len(e.patrolPath) == 0 {
+		e.patrolWait = s.clock.count + 200
+		if e.Grounded {
+			alt := world.Pos{X: int(math.Floor(e.X)) + rand.Intn(16) - 8, Z: int(math.Floor(e.Z)) + rand.Intn(16) - 8}
+			_, _, alt.Y = s.spawnColumnHeights(d, alt.X, alt.Z)
+			e.patrolPath = s.patrolGroundRoute(e, w, alt)
+		}
+	} else if e.PatrolLeader {
+		for _, o := range party {
+			o.PatrolTarget = waypoint
 			o.HasPatrolTarget = true
+			o.Patrolling = true
 		}
 	}
+	s.followPatrolPath(e, w)
 	return true
 }
 

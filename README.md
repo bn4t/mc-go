@@ -1170,7 +1170,11 @@ The overworld patrol timer pauses while any of `spawn_mobs`,
 the countdown. The flat-world test checks the first patrol's crossbows
 and leader banner. The raider flags `PatrolLeader` and `Patrolling` and
 the optional `patrol_target` survive saves and can be edited independently.
-Later patrol routes can still differ from vanilla.
+On level, dry ground pillagers follow paths through block centers. Leaders
+share each new waypoint with nearby raiders, who finish their current
+paths before turning. The flat-world checks include a pair that bump
+into each other. Routes over uneven ground, recovery after a blocked
+path and movement during combat can still differ from vanilla.
 
 On protocol 776, block use and mining measure from the player's eyes to
 the nearest point of the selected block. The distance must be less than

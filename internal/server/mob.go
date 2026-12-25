@@ -445,7 +445,8 @@ func (s *Server) mobPushStep(e *Entity) {
 		if inv > 1 {
 			inv = 1
 		}
-		dx, dz = dx*inv*0.05, dz*inv*0.05
+		const impulse = float64(float32(.05))
+		dx, dz = dx*inv*impulse, dz*inv*impulse
 		// push(DDD) lands on deltaMovement only — the position moves
 		// when travel's move() integrates it, which NoAI mobs never
 		// run: overlapping NoAI entities sit forever while their
@@ -4575,16 +4576,21 @@ func (s *Server) mobTickStep() {
 	s.entities.mu.RLock()
 	mobs := make([]*Entity, 0, len(s.entities.byID))
 	var items []*Entity
+	var patrol bool
 	for _, e := range s.entities.byID {
 		if !e.Item.Empty() {
 			items = append(items, e)
 		}
 		// The ender dragon runs its own tick (enderdragon.go).
 		if e.Living && e.dragon == nil {
+			patrol = patrol || e.Patrolling
 			mobs = append(mobs, e)
 		}
 	}
 	s.entities.mu.RUnlock()
+	if patrol {
+		orderPatrolMembers(mobs)
+	}
 	if len(items) > 0 && !s.gameRuleBool("minecraft:mob_griefing") {
 		items = nil
 	}
@@ -4928,12 +4934,24 @@ func (s *Server) mobTickStep() {
 		if ambName == "snow_golem" {
 			s.snowGolemStep(e, s.dims[e.Dim], s.dimWorld(e.Dim))
 		}
-		// LivingEntity.pushEntities runs every living tick regardless
-		// of NoAI: the physical separation first, then the cramming
-		// damage roll on the same overlap list.
-		s.mobPushStep(e)
-		if mc := s.gameRuleInt("minecraft:max_entity_cramming"); mc > 0 {
-			s.mobCrammingStep(e, mc)
+		// A walking patrol checks overlap at its new position. The
+		// other participant may still have its previous position until
+		// its own step. Keep both separation and cramming on that frame.
+		afterTravel := e.Patrolling && e.HasPatrolTarget && !e.NoAI && e.Riding == 0
+		contacts := func() {
+			s.mobPushStep(e)
+			if mc := s.gameRuleInt("minecraft:max_entity_cramming"); mc > 0 {
+				s.mobCrammingStep(e, mc)
+			}
+		}
+		if !afterTravel {
+			contacts()
+		}
+		finishFrame := func() {
+			if afterTravel {
+				contacts()
+			}
+			s.mobSyncLivingFrame(e)
 		}
 		// NeutralMob anger bookkeeping: a zombified piglin's
 		// persistentAngerEndTime lapses and clears the anger; a
@@ -5199,7 +5217,7 @@ func (s *Server) mobTickStep() {
 		// and its own navigation/goal travel is bypassed outright.
 		if e.Riding == 0 {
 			if w := s.dimWorld(e.Dim); w != nil && s.mobRiddenStep(e, w) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 		}
@@ -5242,7 +5260,7 @@ func (s *Server) mobTickStep() {
 			// family's PanicGoal(3).
 			if ambName == "llama" || ambName == "trader_llama" {
 				if w := s.dimWorld(e.Dim); w != nil && s.llamaCaravanStep(e, w) {
-					s.mobSyncLivingFrame(e)
+					finishFrame()
 					continue
 				}
 				// The mob-hunt targetSelector (llama→untamed wolf at 4,
@@ -5250,14 +5268,14 @@ func (s *Server) mobTickStep() {
 				// — its MOVE flag loses to a live caravan, so this arm
 				// only runs when the caravan link is off.
 				if w := s.dimWorld(e.Dim); w != nil && s.llamaHunterStep(e, w) {
-					s.mobSyncLivingFrame(e)
+					finishFrame()
 					continue
 				}
 			}
 			// PanicGoal (priority 1) outranks every goal below —
 			// including sheep eat — while the panic run is live.
 			if s.mobPanicStep(e, ambName) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// SitWhenOrderedToGoal (priority 2 on wolf/cat/parrot).
@@ -5269,19 +5287,19 @@ func (s *Server) mobTickStep() {
 			// follows its owner and teleports past 12 blocks on the
 			// 10-tick recalc cadence.
 			if followOwnerTypes[ambName] && s.followOwnerStep(e, ambName) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// BreedGoal (priority 2-3): animals in love walk to their
 			// mate and breed on contact.
 			if s.mobBreedStep(e, ambName) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// CatRelaxOnOwnerGoal (priority 3) — a tamed cat lying on
 			// its sleeping owner's bed outranks tempt/follow.
 			if ambName == "cat" && s.catRelaxStep(e) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// FrogAi's IDLE RunOne keeps a running Croak: 60 ticks at
@@ -5290,19 +5308,19 @@ func (s *Server) mobTickStep() {
 			// tongue until it lapses.
 			if ambName == "frog" && e.Pose == 8 {
 				s.frogCroakStep(e)
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// FrogAi's TONGUE activity (ShootTongue) — the frog yanks
 			// a FROG_FOOD cube mob in and eats it.
 			if ambName == "frog" && s.frogTongueStep(e) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// TemptGoal (priority 3-4) outranks eat/stroll: a player
 			// holding the mob's food pulls it to 2.5 blocks.
 			if s.mobTemptStep(e, ambName) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// BegGoal runs on full selector ticks. Its accessor is
@@ -5313,13 +5331,13 @@ func (s *Server) mobTickStep() {
 			// FollowParentGoal (priority 4-5): babies trail the
 			// nearest same-type adult at 3-16 blocks.
 			if s.mobFollowParentStep(e, ambName) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// Sheep's EatBlockGoal (priority 5) — while the eat
 			// animation runs the sheep stands still.
 			if ambName == "sheep" && s.sheepEatTick(e, s.dims[e.Dim]) {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			// A passenger stays put — vanilla's entity rider has no
@@ -5382,7 +5400,7 @@ func (s *Server) mobTickStep() {
 				goalActed = s.mobMeleeStep(e)
 			}
 			if goalActed {
-				s.mobSyncLivingFrame(e)
+				finishFrame()
 				continue
 			}
 			w := s.dimWorld(e.Dim)
@@ -5424,7 +5442,7 @@ func (s *Server) mobTickStep() {
 		if isCubeMob(ambName) {
 			e.CubeWasGround = e.Grounded
 		}
-		s.mobSyncLivingFrame(e)
+		finishFrame()
 	}
 	for _, e := range mobs {
 		s.positionMobPassengers(e)
@@ -5808,6 +5826,13 @@ func (s *Server) mobTravelStep(e *Entity, w *world.World, speed float64) {
 // input pair; the pair is length-capped at 1 the way vanilla's
 // inputDirectionVector normalizes, then rotated by the body yaw.
 func (s *Server) mobTravelStepPair(e *Entity, w *world.World, speed, zIn, xIn float64) {
+	s.mobTravelInput(e, w, speed, zIn, xIn, false)
+}
+
+// Path following produces a float speed and rotates a float radian
+// angle through the game's direction table. Other controllers still
+// supply their existing continuous steering inputs.
+func (s *Server) mobTravelInput(e *Entity, w *world.World, speed, zIn, xIn float64, pathDrive bool) {
 	if w == nil {
 		return
 	}
@@ -5950,9 +5975,17 @@ func (s *Server) mobTravelStepPair(e *Entity, w *world.World, speed, zIn, xIn fl
 		zx /= l
 		xx /= l
 	}
-	yr := float64(e.Yaw) * math.Pi / 180
-	e.MotionX += f * (xx*math.Cos(yr) - zx*math.Sin(yr))
-	e.MotionZ += f * (xx*math.Sin(yr) + zx*math.Cos(yr))
+	if pathDrive {
+		yr := float64(e.Yaw * float32(math.Pi/180))
+		sn, cs := float64(mthSin(yr)), float64(mthCos(yr))
+		f = float64(float32(f))
+		e.MotionX += f * (xx*cs - zx*sn)
+		e.MotionZ += f * (xx*sn + zx*cs)
+	} else {
+		yr := float64(e.Yaw) * math.Pi / 180
+		e.MotionX += f * (xx*math.Cos(yr) - zx*math.Sin(yr))
+		e.MotionZ += f * (xx*math.Sin(yr) + zx*math.Cos(yr))
+	}
 	s.mobAirTravel(e, w, name, bounds, f3)
 }
 

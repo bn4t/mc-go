@@ -533,7 +533,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPatrolSpawnParity` checks the first natural patrol against
       the world census, including equipment and a single leader.
       `TestPatrolMoveParity` checks the first shared waypoint and the
-      pair after 200 ticks. Subsequent routes still differ.
+      pair after 200 ticks. `TestPatrolRouteParity` compares 1,204 snapshots
+      from four pairs on level ground, including waypoint changes, turning
+      and contact. Uneven terrain and recovery paths remain open.
       `TestStationaryFrozenTrackerCadenceParity` checks a stationary
       camel and item over 8,170 consecutive player frames at fixed world
       time. Both pair at age zero and send zero deltas every 60 frames.
@@ -35474,3 +35476,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPatrolDataParity` checks fresh and replaced data plus removal on the 16 raiders. `TestPatrolDataNativeHandoff` matches a saved pillager by UUID, checking the target and both flags before and after two steps with AI disabled. The unit round trip includes a mounted pillager.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Route navigation, active raids and arbitrary terrain require separate checks.
+
+## Slice — Grounded pillager patrol paths and movement (2026-12-25)
+
+- **Measured** Four pairs of grounded pillagers on a flat world shared the first waypoint on tick one. Leaders next updated companions on ticks 102, 102, 104 and 98 respectively. The first pair updated again on tick 198. The southwest pair crossed close enough to push each other. Observations included forward and lateral velocity, pitch toward a nearby player and coasting after reaching the final path node.
+- **Implemented** Plan walks over dry, level supports, keeping both cardinal directions clear on a diagonal. Follow successive node centers with the measured steering precision and leader or follower speed. Decide on the appropriate selector frames in entity order, share a reachable waypoint within the inflated companion box, and resolve walking contact after each actor travels. Dropping a target clears the transient path.
+- **Pinned** `TestPatrolRouteParity` observes all four ticking columns before summoning. It compares the position, motion, orientation, ground flag, patrol flags and destination on every step for 220 ticks on one pair and 126 ticks on three others, including their starting states. `TestPatrolDriveFrames`, `TestPatrolRouteBounds` and `TestPatrolCompanionRange` cover replan cadence, a wall opening, corner clearance, range and companion boundaries.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This comparison covers grounded starts on a flat world. Changes of elevation, fluid paths, ungrounded starts, randomized fallback choices, other goals and full tracker packet timing still need comparison.

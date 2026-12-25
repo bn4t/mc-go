@@ -23,6 +23,10 @@ func loadPatrolFields(e *Entity, leader, active, target any) {
 	e.PatrolLeader = l != 0
 	e.Patrolling = a != 0
 	e.PatrolTarget, e.HasPatrolTarget = patrolBlockPos(target)
+	if !e.Patrolling || !e.HasPatrolTarget {
+		e.patrolPath = nil
+		e.patrolLook, e.patrolWait = 0, 0
+	}
 }
 
 // Block coordinates take the first three numeric values. List elements
