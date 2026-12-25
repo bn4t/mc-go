@@ -187,6 +187,11 @@ func noteUseCondition(t *testing.T, d *movingBorderDriver, condition string) {
 
 func placeNoteUsePlayer(t *testing.T, ctx context.Context, c *conformance.PlayClient, pos [3]float64) {
 	t.Helper()
+	placePlayerWithColumnTimeout(t, ctx, c, pos, 15*time.Second)
+}
+
+func placePlayerWithColumnTimeout(t *testing.T, ctx context.Context, c *conformance.PlayClient, pos [3]float64, columnTimeout time.Duration) {
+	t.Helper()
 	// The destination can be outside the login window. Follow its
 	// column through the initial packets, forgets and completed batches.
 	wantX, wantZ := int32(math.Floor(pos[0]/16)), int32(math.Floor(pos[2]/16))
@@ -235,10 +240,14 @@ func placeNoteUsePlayer(t *testing.T, ctx context.Context, c *conformance.PlayCl
 	}
 	noteUseFence(t, ctx, c, "note-arena-position", observe)
 	if !resident {
-		waitNoteUsePacket(t, ctx, c, "completed arena column batch", func(p conformance.Packet) bool {
+		ready, cancel := context.WithTimeout(ctx, columnTimeout)
+		defer cancel()
+		if _, err := c.WaitPacket(ready, func(p conformance.Packet) bool {
 			observe(p)
 			return resident
-		})
+		}); err != nil {
+			t.Fatalf("%s waiting for completed arena column batch (%d,%d): %v", c.Username(), wantX, wantZ, err)
+		}
 	}
 	d := movingBorderDriver{t: t, ctx: ctx, client: c}
 	noteUseCondition(t, &d, fmt.Sprintf("if entity @s[x=%g,y=%g,z=%g,distance=..0.001]", pos[0], pos[1], pos[2]))

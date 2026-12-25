@@ -34,7 +34,9 @@ const (
 // parallel. Decoration writes across chunk borders and runs one chunk
 // at a time.
 type terrainSource struct {
-	g               *worldgen.Generator
+	g *worldgen.Generator
+	// Explorer targets selected by the simulation owner for this level.
+	mapTargets      map[worldgen.StructureLocation]bool
 	workers         int
 	prefetchRadius  int32
 	detachJoinFacts bool

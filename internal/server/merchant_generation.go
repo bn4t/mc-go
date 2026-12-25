@@ -23,6 +23,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 		keys = []string{fmt.Sprintf("%s/level_%d", job, e.VillagerLevel)}
 	}
 	result := []merchantOffer{}
+	targets := merchantMaps{dim: s.dims[e.Dim]}
 	streams := make(map[string]*worldgen.Xoroshiro, len(keys))
 	for _, key := range keys {
 		pool, ok := data.TradeSets[key]
@@ -35,11 +36,14 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 			rng = &initial
 			streams[pool.Sequence] = rng
 		}
-		offers, ok := s.drawMerchantOffers(e, pool, rng)
+		offers, ok := s.drawMerchantOffers(e, pool, rng, &targets)
 		if !ok {
 			return nil, false
 		}
 		result = append(result, offers...)
+	}
+	if !targets.publish(&s.maps, result) {
+		return nil, false
 	}
 	for id, stream := range streams {
 		s.commitRandomSequence(id, stream)
@@ -47,7 +51,7 @@ func (s *Server) generateMerchantOffers(e *Entity, kind string) ([]merchantOffer
 	return result, true
 }
 
-func (s *Server) drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen.Xoroshiro) ([]merchantOffer, bool) {
+func (s *Server) drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen.Xoroshiro, targets *merchantMaps) ([]merchantOffer, bool) {
 	choices := slices.Clone(pool.Trades)
 	definitions := data.VillagerTrades()
 	offers := make([]merchantOffer, 0, pool.Amount)
@@ -60,7 +64,7 @@ func (s *Server) drawMerchantOffers(e *Entity, pool data.TradeSet, rng *worldgen
 		if !merchantRegionMatches(e, row["merchant_predicate"]) {
 			continue
 		}
-		o, ok := s.makeMerchantOffer(e, row, rng)
+		o, ok := s.makeMerchantOffer(e, row, rng, targets)
 		if !ok {
 			return nil, false
 		}
@@ -112,7 +116,7 @@ func merchantItemSpec(raw any) (ItemStack, bool) {
 	return item, true
 }
 
-func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.Xoroshiro) (merchantOffer, bool) {
+func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.Xoroshiro, targets *merchantMaps) (merchantOffer, bool) {
 	discount, _ := row["reputation_discount"].(float64)
 	o := merchantOffer{rewardExp: true, maxUses: nbtNumberOr(row["max_uses"], 4), xp: nbtNumberOr(row["xp"], 1), priceMul: float32(discount)}
 	var ok bool
@@ -127,6 +131,7 @@ func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.
 	if o.sell, ok = merchantItemSpec(row["gives"]); !ok {
 		return o, false
 	}
+	var target worldgen.StructureLocation
 	modifiers, _ := row["given_item_modifiers"].([]any)
 	for _, modifier := range modifiers {
 		fn, _ := modifier.(map[string]any)
@@ -169,12 +174,22 @@ func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.
 			}
 			merchantEnchantBook(&o, rng)
 		case "minecraft:exploration_map":
-			// Without a structure generator the map has no destination
-			// and the built-in filter discards the recipe.
-			if d := s.dims[e.Dim]; d == nil || d.terrain == nil || !s.GenerateStructures {
+			if o.sell.ID != world.ItemIDs["map"] || target.Name != "" {
+				return o, false
+			}
+			o.sell, target, ok = targets.prepare(e, fn)
+			if !ok {
+				return o, false
+			}
+			if o.sell.Empty() {
 				return merchantOffer{}, true
 			}
-			return o, false
+		case "minecraft:set_name":
+			name, valid := mapTranslation(fn["name"])
+			if !valid || fn["target"] != "item_name" || target.Name == "" {
+				return o, false
+			}
+			o.sell.MapPatch.Translation = name
 		case "minecraft:filtered":
 			matched, supported := merchantResultFilter(o.sell, fn)
 			if !supported {
@@ -186,6 +201,10 @@ func (s *Server) makeMerchantOffer(e *Entity, row map[string]any, rng *worldgen.
 		default:
 			return o, false
 		}
+	}
+	if target.Name != "" {
+		targets.targets = append(targets.targets, target)
+		targets.used[target] = true
 	}
 	return o, true
 }

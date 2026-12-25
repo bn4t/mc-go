@@ -613,7 +613,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       predicates, stew effects, three trader pools and saved sequence
       continuation are covered. Generated equipment, books, leather,
       arrows and missing flat-world map destinations have offer, price,
-      component and random draw checks. Explorer maps remain partial.
+      component and random draw checks. `TestCartographerExplorerMapParity`
+      compares 18 openings, 14 map records and the shared index in a normal
+      world. Reuse of destinations across restarts remains partial.
       Purchases can promote a villager after 40 eligible ticks. XP,
       metadata, additional offers and regeneration are checked.
       Player-thrown splash/lingering
@@ -35251,3 +35253,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExplorerMapComponentParity` checks three complete slot packets, the inventory compounds, predicted pickup and placement, and the absence of corrections. Unit controls round-trip the 136-byte offer item and reject each missing or incorrect checksum.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The translated name support here covers a single filled-map key. General styled translations and arbitrary item component combinations remain partial.
+
+## Slice — Cartographer destinations and explorer map previews (2026-12-25)
+
+- **Measured** Nine cartographers on seed 12345 drew fourteen maps. Opening the same offers with the other hand kept the map IDs and the recipes. The fourteen native maps store scale 2, unlimited tracking and a 128 × 128 color plane, including one entirely blank plane.
+- **Implemented** Stage unused destinations with the trade draw. Fill the water and shore pattern from a local biome scan, then publish the maps together with their IDs and reservations after the whole offer batch succeeds. Keep map targets separate from saved pixels.
+- **Pinned** `TestCartographerExplorerMapParity` compares both hands, all offer bodies, saved recipes, subsequent named draws, the fourteen native records and the ID counter. Unit controls cover 229,376 pixels and failure when only one ID remains for two offers. The normal-world probe waits for the completed destination batch on a separate two-minute budget.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison covers seed 12345, the measured professions and trade levels. It does not yet verify cold reuse of target structures or held terrain changes.

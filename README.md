@@ -639,9 +639,11 @@ stays closed to avoid issuing an incomplete trade. Equipment trades roll
 enchantments and include their cost. Book prices include the enchantment
 level, any treasure multiplier and the emerald stack limit. Leather armor
 uses the mixed dye color and tipped arrows retain the selected potion.
-Flat worlds discard explorer maps with no destination. Locating a map
-target in a generated world remains partial. An unsupported draw leaves
-the stock and random streams unchanged.
+Cartographers in generated worlds can sell explorer maps. Offers point to
+villages, monuments, mansions, trial chambers, jungle temples or swamp huts.
+The maps show water and shoreline outlines. Reopening a trade keeps the
+same map IDs. Flat worlds discard offers with no destination. A failed draw
+leaves stock, map IDs and random streams unchanged.
 Restocking and other sources of reputation remain partial.
 Regenerate the trade definitions and ordered pools with
 `go run ./tools/gendata -only trades` using the 26.2 server bundle.

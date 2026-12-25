@@ -78,6 +78,9 @@ func merchantResultFilter(it ItemStack, fn map[string]any) (matched, supported b
 				return it.StoredEnch != "", true
 			}
 			return it.Ench != "", true
+		case "minecraft:map_id":
+			entry, ok := rule.(map[string]any)
+			return it.MapID > 0, ok && len(entry) == 0
 		case "minecraft:dyed_color":
 			entry, ok := rule.(map[string]any)
 			return it.hasDyedColor(), ok && len(entry) == 0
