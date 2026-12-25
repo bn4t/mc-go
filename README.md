@@ -224,6 +224,11 @@ parent before its riders. During a freeze they start at the summon
 coordinates. The first simulation step places the riders on their seats,
 including a rider on another passenger.
 
+While the world is frozen, status effects on a player’s mount still
+advance once per player tick. Hidden effects keep counting down and
+infinite regeneration follows the mount’s age. Once the last rider
+leaves, the mount’s effects wait for world ticks again.
+
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt

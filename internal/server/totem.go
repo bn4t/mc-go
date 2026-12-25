@@ -709,36 +709,65 @@ func (s *Server) mobEffectTickStep() {
 		if !ok {
 			continue
 		}
-		entityTick := s.consumeInfiniteMobTick(ep)
-		for id, inst := range ep.Effects {
-			remaining := inst.expiry - s.clock.count
-			if (inst.expiry < 0 && !entityTick) || (inst.expiry >= 0 && (remaining < 0 || (remaining == 0 && !entityTick))) {
+		s.tickMobEffects(ep)
+	}
+}
+
+// While the world is frozen, a player can still give a whole riding
+// graph a living tick. Move its local effect deadlines back one step,
+// including hidden durations. Keep infinity distinct from an already
+// spent zero at game time zero.
+func (s *Server) frozenMountedEffects(e *Entity) {
+	e.TickCount++
+	e.livingEffectTickSerial++
+	if len(e.Effects) == 0 {
+		return
+	}
+	for id, inst := range e.Effects {
+		for p := &inst; p != nil; p = p.hidden {
+			if p.expiry == 0 {
 				continue
 			}
-			s.applyEffectTickEntity(ep, id, inst)
-		}
-		changed := false
-		for id, inst := range ep.Effects {
-			// A freshly created body has not had a living tick yet. Keep
-			// even a zero-duration instance until its first tick can
-			// remove it; it must not produce an effect pulse.
-			if inst.expiry >= 0 && s.clock.count >= inst.expiry && (entityTick || s.clock.count > inst.born) {
-				if inst.hidden != nil {
-					ep.Effects[id] = *inst.hidden
-					setNPCMovementEffectAttribute(ep, id, *inst.hidden)
-					s.sendMobEffectToRiders(ep, id, *inst.hidden, false)
-				} else {
-					removeNPCMovementEffectAttribute(ep, id)
-					delete(ep.Effects, id)
-					s.sendMobEffectToRiders(ep, id, inst, true)
-				}
-				changed = true
+			if p.expiry > 0 {
+				p.expiry--
 			}
+			p.born--
 		}
-		if changed {
-			ep.MetaDirty = true
-			ep.AttrDirty = true
+		e.Effects[id] = inst
+	}
+	s.tickMobEffects(e)
+}
+
+func (s *Server) tickMobEffects(ep *Entity) {
+	entityTick := s.consumeInfiniteMobTick(ep)
+	for id, inst := range ep.Effects {
+		remaining := inst.expiry - s.clock.count
+		if (inst.expiry < 0 && !entityTick) || (inst.expiry >= 0 && (remaining < 0 || (remaining == 0 && !entityTick))) {
+			continue
 		}
+		s.applyEffectTickEntity(ep, id, inst)
+	}
+	changed := false
+	for id, inst := range ep.Effects {
+		// A freshly created body has not had a living tick yet. Keep
+		// even a zero-duration instance until its first tick can
+		// remove it; it must not produce an effect pulse.
+		if inst.expiry >= 0 && s.clock.count >= inst.expiry && (entityTick || s.clock.count > inst.born) {
+			if inst.hidden != nil {
+				ep.Effects[id] = *inst.hidden
+				setNPCMovementEffectAttribute(ep, id, *inst.hidden)
+				s.sendMobEffectToRiders(ep, id, *inst.hidden, false)
+			} else {
+				removeNPCMovementEffectAttribute(ep, id)
+				delete(ep.Effects, id)
+				s.sendMobEffectToRiders(ep, id, inst, true)
+			}
+			changed = true
+		}
+	}
+	if changed {
+		ep.MetaDirty = true
+		ep.AttrDirty = true
 	}
 }
 

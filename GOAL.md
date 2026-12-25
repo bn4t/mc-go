@@ -517,6 +517,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       each restart, including a Go cargo change loaded on vanilla.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
       `TestCamelRideParity` checks both riders see seats fill in the same order.
+      `TestFrozenMountedEffectsParity` and `TestFrozenMountedInfiniteParity`
+      compare a piglin’s regeneration, hidden speed and rider packets against
+      player frames, world steps and a free piglin through dismount.
       `TestFrozenMountedAgeParity` tracks the full seat order through a
       nested mount and the passenger’s transition to adulthood. The same
       test compares fire, hurt and age on the occupied mounts with three
@@ -35650,3 +35653,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPiglinInventoryParity` compares 16 summons, 16 controlled starting states and 16 edits on both servers. `TestPiglinInventoryNativeHandoff` compares the typed flag, all eight stacks and component types through a vanilla → Go → vanilla round trip with six simulation steps per resumed server and verified 38-file copies on each leg. `TestPiglinInventorySlots` and `TestPiglinInventoryPassengerReload` exercise full storage and a saved rider.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the storage representation. Loot selection, hunting decisions and barter outcomes need their own comparisons.
+
+## Slice — Living effects on a frozen player mount (2026-12-25)
+
+- **Measured** In 26.2 a ridden piglin with AI disabled continued to heal while game time stood still. Regeneration II with 113 ticks left first healed on player tick 14. Speed II expired at 22 and exposed 28 more ticks of speed I. Infinite regeneration III used a 12-tick period. A dismount removed the rider’s effect display and held the piglin’s timers until a world step.
+- **Implemented** Give each admitted living member of the riding graph one effect tick on a frozen player frame. Rebase the visible and hidden deadlines together and use the existing expiration, attribute and rider updates. When a world step follows immediately, that step owns the effect tick.
+- **Pinned** `TestFrozenMountedEffectsParity` and `TestFrozenMountedInfiniteParity` run the mounting action and the first snapshot in one function. Later snapshots tie health and duration to actual play time, game time and an unmounted control. Both check the effect bodies and seat lists, including expiry and removal. `TestFrozenMountedEffectsClocks` and `TestFrozenMountedEffectPulseBounds` cover shared seats, a sibling, a broken link and zero to two pulses at two world ages.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks use a stationary, gravity-free piglin. They do not establish general movement or AI behavior under a freeze.

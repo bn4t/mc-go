@@ -3,14 +3,14 @@ package server
 import "sort"
 
 // Frozen owner frames still consume dimensions in a player-mounted graph.
-// This callback advances age, fire, hurt timers, boat damage and portal cooldown.
+// This callback advances age, effects, fire, hurt timers, boat damage and portal cooldown.
 // It runs once globally, before the existing per-player seating consumers.
 func (s *Server) frozenMountedScaleCallbacksOwned() {
 	if !s.clock.isFrozen() || s.clock.isSprinting() {
 		return
 	}
-	// The paced world step follows this player frame and owns the boat
-	// countdown when both run together.
+	// A paced world step follows this player frame. It owns the effect
+	// and boat countdowns when both run together.
 	s.clock.mu.Lock()
 	stepping := s.clock.pacedStep
 	s.clock.mu.Unlock()
@@ -48,6 +48,12 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			}
 			if e.Dying {
 				return
+			}
+			if !stepping {
+				s.frozenMountedEffects(e)
+				if e.Dying {
+					return
+				}
 			}
 			wasBaby := e.Baby
 			s.mobAgeAndRecovery(e, name)
