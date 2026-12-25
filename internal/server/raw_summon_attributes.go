@@ -7,17 +7,28 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 	if e == nil || !e.Living || tag == nil {
 		return false
 	}
-	list, present := tag.vals["attributes"]
-	if !present || list == nil || list.kind != snbtList {
+	name, _ := EntityTypeName(e.Type)
+	cube := isCubeMob(name)
+	if cube {
+		var size, ground any
+		if v := tag.vals["Size"]; v != nil {
+			size = snbtToValue(v)
+		}
+		if v := tag.vals["wasOnGround"]; v != nil {
+			ground = snbtToValue(v)
+		}
+		loadCubeFields(e, name, size, ground)
+	}
+	if list := tag.vals["attributes"]; list != nil && list.kind == snbtList {
+		applyPackedAttrs(e, snbtToValue(list))
+	} else if !cube {
 		return false
 	}
-	applyPackedAttrs(e, snbtToValue(list))
 	loadedMax := effectiveMobAttributeMaxHealth(e)
 	e.Health = loadedMax
 	if health, present := tag.vals["Health"]; present {
 		e.Health = max(float32(0), min(float32(snbtNum(health)), loadedMax))
 	}
-	name, _ := EntityTypeName(e.Type)
 	// Tamable class loading follows LivingEntity's Health read: a wild wolf
 	// can initially retain Health40 while its effective maximum is already8.
 	if wild, ok := tamableWildHealth[name]; ok && tag.vals["Owner"] == nil {

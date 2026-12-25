@@ -568,6 +568,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       and equipment cases. `TestMobExperienceMergeParity` covers seven
       award placements with all forty ID residues represented.
       Custom gear effects and complete equipment drop coverage remain open.
+      `TestCubeDataParity` checks size, health, saved attributes,
+      ground state and age through pairing, edits and growth.
+      `TestSulfurCubeNativeHandoff` checks a locked baby across a native
+      vanilla to Go to vanilla restart.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
@@ -35377,3 +35381,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGhastShootParity` and `TestGhastDiagonalParity` check three cycles each, matching the 33 bytes of origin, velocity and rotation plus the paired owner, and require a separate ownerless projectile to kill its target after a player attack. `TestGhastShotFrame` and `TestGhastChargeFrame` isolate encoding and the tracker handoff.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The time of initial target acquisition is random. Moving targets, obstacles during charge and other projectile types remain separate coverage.
+
+## Slice — cube attributes, growth and native size state (2026-12-25)
+
+- **Measured** 26.2 command replies, metadata and saved entities for slimes, magma cubes and sulfur cubes. Their saved size is one less than the runtime size. Explicit attribute bases load after size, including the saved bases present during a live merge. The initial dirty list can include health one even when pairing omitted it. The cube class measurements also distinguish ordinary and locked growth.
+- **Implemented** size decoding in signed 32-bit precision and clamping to 1 through 127. Size sets health and movement bases, slime and magma attack, and magma armor. Health uses the effective maximum after attribute load. Save and restore the previous ground flag and size. A sulfur cube leaving infancy takes size two, resets its size-derived bases and heals.
+- **Pinned** `TestCubeDataParity` checks fourteen tagged summons, six frozen edits and two growth transitions, comparing 36 ordered metadata bodies together with saved fields and bases. `TestSulfurCubeNativeHandoff` follows the same UUID through both native transfers, checking age, lock, forced age, size, fractional health, ground state and attributes. Server tests cover numeric boundaries, load order, age and disk restoration.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Natural selection of size, complete collision geometry, splitting, equipment and sulfur interactions need separate coverage.

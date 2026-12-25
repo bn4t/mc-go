@@ -1167,6 +1167,10 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	for k, v := range e.ExtraNBT {
 		m[k] = v
 	}
+	if isCubeMob(typeName) {
+		m["Size"] = cubeSizeOf(e) - 1
+		m["wasOnGround"] = nbtBool(e.CubeWasGround)
+	}
 	if typeName == "command_block_minecart" {
 		commandMinecartSavedFields(e, m)
 	}
@@ -1470,6 +1474,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// writes baseValue directly (no clamp, no dirty) and replaces the
 	// permanent modifier set outright; each entry also creates the
 	// instance, so it joins the touched set.
+	if isCubeMob(name) {
+		loadCubeFields(e, name, save["Size"], save["wasOnGround"])
+	}
 	applyPackedAttrs(e, save["attributes"])
 	if e.Living {
 		e.FireTicks = int32(itemSavedShort(save["Fire"], 0))
@@ -1479,7 +1486,13 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.MetaDirty = true
 		e.AttrDirty = true
 	}
-	if v, ok := nbtFloat(save["Health"]); ok && name != "experience_orb" {
+	if isCubeMob(name) {
+		e.MaxHealth = effectiveMobAttributeMaxHealth(e)
+		e.Health = e.MaxHealth
+		if v, ok := nbtFloat(save["Health"]); ok {
+			e.Health = max(float32(0), min(v, e.MaxHealth))
+		}
+	} else if v, ok := nbtFloat(save["Health"]); ok && name != "experience_orb" {
 		// setHealth clamps to [0, getMaxHealth] — the attribute's
 		// effective value — so a merged {Health:0f} marks the mob
 		// dead and {Health:100f} lands at max, not over it.
@@ -1753,6 +1766,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			// would resend the non-default pack on every /data op.
 			if baby := e.Age < 0; baby != e.Baby {
 				e.Baby = baby
+				if name == "sulfur_cube" && !baby {
+					growSulfurCube(e)
+				}
 				e.MetaDirty = true
 			}
 		}
@@ -2023,6 +2039,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			known[k] = true
 		}
 	}
+	if isCubeMob(name) {
+		known["Size"], known["wasOnGround"] = true, true
+	}
 	if name == "experience_orb" {
 		known["Value"], known["Count"] = true, true
 	}
@@ -2058,6 +2077,16 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	vehicleLoadFields(e, name, save)
 	s.vehicleCargoReload(e)
+
+	if isCubeMob(name) {
+		// Age, health and size are one tracker change. Leave them on
+		// the normal dirty path so a frozen frame can deliver them
+		// together before a baby grows on the next world tick.
+		e.MetaDirty = true
+		e.dataSyncAttrs = true
+		e.dataSyncTick = s.gameTime()
+		return
+	}
 
 	// Dirty pack: only the entries whose tracked value moved, like
 	// SynchedEntityData.packDirty() after Entity.load. The emitted

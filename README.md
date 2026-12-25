@@ -76,6 +76,12 @@ and the original projectile velocity.
 Supported block and vehicle containers with a zero loot seed use the same stream for both
 rolling items and assigning slots.
 
+Slimes, magma cubes and sulfur cubes read a zero-based `Size` from
+entity data. It sets their initial health and movement speed, and explicit
+attribute entries can override those values. A growing sulfur cube becomes
+size two and heals to its new maximum. A locked baby keeps its age and size
+across a native save and reload.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus

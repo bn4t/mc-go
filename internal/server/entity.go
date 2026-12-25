@@ -619,7 +619,7 @@ type Entity struct {
 	// Runtime-only receipt for once-per-living-tick infinite effect dispatch.
 	livingEffectTickSerial   uint64
 	infiniteEffectTickSerial uint64
-	// CubeSize is the slime/magma_cube DATA_SIZE (metadata 16) —
+	// CubeSize is the cube family's DATA_SIZE (metadata 18) —
 	// vanilla's internal getSize() (NBT Size+1); 0 means the
 	// defined default 1.
 	CubeSize int32

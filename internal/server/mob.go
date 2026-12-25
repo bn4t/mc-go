@@ -1284,26 +1284,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					}
 				}
 			}
-			// AbstractCubeMob.readAdditionalSaveData: Size is
-			// getSize()-1 (NBT 0 = the small edible slime) — health
-			// follows setcubeMobHealth's size² max.
-			if name == "slime" || name == "magma_cube" {
-				e.CubeSize = 1
-				if v, ok := tag.vals["Size"]; ok {
-					e.CubeSize = int32(snbtNum(v)) + 1
-					if e.CubeSize < 1 {
-						e.CubeSize = 1
-					}
-					if e.CubeSize > 127 {
-						e.CubeSize = 127
-					}
-				}
-				if e.AttrBase == nil {
-					e.AttrBase = map[string]float64{}
-				}
-				e.AttrBase["max_health"] = float64(e.CubeSize * e.CubeSize)
-				e.Health = float32(e.CubeSize * e.CubeSize)
-			}
 			// Ghast ExplosionPower / Phantom size (ghast.go).
 			s.flyerSummonNBT(e, name, tag)
 			if name == "cat" || name == "wolf" {
@@ -2674,6 +2654,12 @@ func (e *Entity) ensureMetaInit() {
 	e.metaInited = true
 	n, _ := EntityTypeName(e.Type)
 	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: 1.0, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
+	if isCubeMob(n) {
+		// Construction changes health before the final load. Even a one-HP
+		// cube returns to its defined value with the entry still dirty.
+		e.metaSent.health = -1
+		e.metaSent.cubeSize = 1
+	}
 	e.metaSent.salmonSize = 1
 	e.metaSent.villProf = e.VillagerProfDefault
 	if n == "villager" {
@@ -3082,7 +3068,7 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 			// Evoker DATA_SPELL_CASTING_ID (17) / vex and spider
 			// DATA_FLAGS_ID (16) — hostile.go.
 			hostileMetaDirty(&b, e, name)
-		case name == "slime" || name == "magma_cube":
+		case isCubeMob(name):
 			// AbstractCubeMob's DATA_SIZE (18, int) — emits only
 			// when it moves off the defined 1.
 			if cs := cubeSizeOf(e); cs != last.cubeSize {
@@ -3367,9 +3353,13 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(1) // type: varint
 		b.VarInt(e.TicksFrozen)
 	}
-	b.Byte(9) // index: health
-	b.Byte(3) // type: float
-	b.Float(e.Health)
+	// Pairing omits the defined health of 1. The first dirty pack can
+	// still carry it when construction set and then restored the value.
+	if !isCubeMob(name) || e.Health != 1 {
+		b.Byte(9)
+		b.Byte(3)
+		b.Float(e.Health)
+	}
 	if e.Type == mustEntityType("armor_stand") {
 		// Pairing ships only non-default entries: a flagless stand
 		// (the item-placed one) leaves DATA_CLIENT_FLAGS out.
@@ -3660,7 +3650,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(true)
 			}
-		case "slime", "magma_cube":
+		case "slime", "magma_cube", "sulfur_cube":
 			// AbstractCubeMob's DATA_SIZE (18) — the defined 1 packs
 			// only when the summon grew it.
 			if cs := cubeSizeOf(e); cs != 1 {
@@ -5454,6 +5444,9 @@ func (s *Server) mobTickStep() {
 				e.NeedsSync = true
 				s.mobTravelStep(e, w, 0)
 			}
+		}
+		if isCubeMob(ambName) {
+			e.CubeWasGround = e.Grounded
 		}
 		s.mobSyncLivingFrame(e)
 	}
@@ -10729,6 +10722,9 @@ func mobAgeFrame(e *Entity, name string) {
 			if e.Age == 0 {
 				e.babyGrowthDirty = e.babyGrowthDirty || e.Baby
 				e.Baby = false
+				if name == "sulfur_cube" {
+					growSulfurCube(e)
+				}
 				e.MetaDirty = true
 			}
 		} else if e.Age > 0 {
