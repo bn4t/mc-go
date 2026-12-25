@@ -618,7 +618,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	b.VarInt(c.spec.menu)
 	var customName any
 	switch c.spec.menu {
-	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuCrafter3x3:
+	case menuGeneric9x3, menuGeneric3x3, menuShulkerBox, menuBrewingStand, menuCrafter3x3, menuBeacon:
 		customName = w.dim.beNames[pos]
 	}
 	b.Raw(namedMenuTitle(c.spec.title, customName))

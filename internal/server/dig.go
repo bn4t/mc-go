@@ -220,6 +220,11 @@ func (s *Server) piggybackBlockEntity(d *dimension, pos world.Pos) {
 	s.broadcastLegacyBedData(d, pos, d.w.GetBlock(pos))
 	if spec, payload, ok := s.blockEntityUpdateAt(d, pos); ok {
 		s.broadcastBlockEntityData(d, pos, spec.id, payload)
+		// A live power edit reaches block trackers first. Viewers
+		// then receive just the menu properties that changed.
+		if spec.name == "minecraft:beacon" {
+			s.beaconPropsChanged(d, pos)
+		}
 	}
 }
 

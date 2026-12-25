@@ -198,6 +198,11 @@ func (p *beaconPairBB) expect(label string, first, second []string) {
 
 func (p *beaconPairBB) open(v *beaconViewerBB, seq, levels int32) {
 	v.t.Helper()
+	p.openPowers(v, seq, levels, 0, 0)
+}
+
+func (p *beaconPairBB) openPowers(v *beaconViewerBB, seq, levels, primary, secondary int32) {
+	v.t.Helper()
 	var b protocol.Buffer
 	b.VarInt(0)
 	b.Position(8, -60, 8)
@@ -209,7 +214,7 @@ func (p *beaconPairBB) open(v *beaconViewerBB, seq, levels int32) {
 	b.Bool(false)
 	b.VarInt(seq)
 	sendChatWirePacket(v.t, v.peer, server.IDPlayUseItemOnSB, b.Bytes())
-	events := []string{"open", "content", fmt.Sprintf("p0=%d", levels), "p1=0", "p2=0", fmt.Sprintf("ack=%d", seq)}
+	events := []string{"open", "content", fmt.Sprintf("p0=%d", levels), fmt.Sprintf("p1=%d", primary), fmt.Sprintf("p2=%d", secondary), fmt.Sprintf("ack=%d", seq)}
 	if v == p.a {
 		p.expect("open first", events, nil)
 	} else {

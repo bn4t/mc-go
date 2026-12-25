@@ -928,8 +928,11 @@ four levels, including repeated choices, cleared powers and effect refreshes.
 The open screen follows the player's block interaction range. Closing the
 screen or moving out of reach returns the cursor and drops an unused payment
 at the player's eye height minus 0.3 blocks. Breaking the beacon also closes
-the screen, even when the world clock is frozen. Beam obstruction and
-rejected selections need separate verification.
+the screen, even when the world clock is frozen. Beacon names and powers
+survive native world transfers. A loaded beacon recomputes its level from
+the pyramid. Commands can set either power independently and ignore
+unsupported effects. Open menus and joining clients see the edited fields.
+Beam obstruction and rejected selections need separate verification.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source

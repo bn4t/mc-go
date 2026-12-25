@@ -212,6 +212,10 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		trg, ctr := c.triggered, c.craftingTicks
 		lt, seed := c.lootTable, c.lootSeed
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
+			if spec.name == "minecraft:beacon" {
+				writeBeaconFields(extra, d, pos)
+				return
+			}
 			if name := d.beNames[pos]; name != nil {
 				extra["CustomName"] = name
 			}
@@ -411,24 +415,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 		lt, seed := c.lootTable, c.lootSeed
 		return blockEntityNBT(pos, spec, func(extra map[string]any) {
 			if spec.name == "minecraft:beacon" {
-				// A beacon has no Items: its payment slot lives on the
-				// menu, and the block entity saves only its pyramid
-				// level and chosen powers.
-				be := d.beacons[pos]
-				levels := int32(0)
-				if be != nil {
-					levels = int32(be.levels)
-					if be.primary != "" {
-						extra["primary_effect"] = "minecraft:" + be.primary
-					}
-					if be.secondary != "" {
-						extra["secondary_effect"] = "minecraft:" + be.secondary
-					}
-				}
-				extra["Levels"] = levels
-				if n := d.beNames[pos]; n != nil {
-					extra["CustomName"] = n
-				}
+				writeBeaconFields(extra, d, pos)
 				return
 			}
 			if spec.name == "minecraft:brewing_stand" {
@@ -521,7 +508,16 @@ func (s *Server) chunkClientBlockEntities(d *dimension, cx, cz int) []clientBloc
 	d.hoppers.mu.Unlock()
 
 	d.containers.mu.Lock()
-	for pos := range d.containers.containers {
+	for pos, c := range d.containers.containers {
+		if pos.X>>4 != cx || pos.Z>>4 != cz {
+			continue
+		}
+		if c.spec.menu == menuBeacon {
+			fields := map[string]any{}
+			writeBeaconFields(fields, d, pos)
+			add(pos, blockEntityUpdateTag("beacon", fields))
+			continue
+		}
 		add(pos, nil)
 	}
 	d.containers.mu.Unlock()
@@ -885,6 +881,8 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
 
 	switch id {
+	case "minecraft:beacon":
+		s.restoreBeacon(d, pos, be)
 	case "minecraft:jukebox":
 		s.restoreJukebox(d, pos, be)
 	case "minecraft:chest", "minecraft:trapped_chest":

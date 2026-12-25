@@ -198,20 +198,7 @@ func containerNBT(id string, slots []ItemStack, customName any, lootTable string
 // lives on the menu container, so the block entity never carries Items.
 func beaconNBT(id string, d *dimension, pos world.Pos) []byte {
 	m := map[string]any{"id": id}
-	levels := int32(0)
-	if be := d.beacons[pos]; be != nil {
-		levels = int32(be.levels)
-		if be.primary != "" {
-			m["primary_effect"] = "minecraft:" + be.primary
-		}
-		if be.secondary != "" {
-			m["secondary_effect"] = "minecraft:" + be.secondary
-		}
-	}
-	m["Levels"] = levels
-	if n := d.beNames[pos]; n != nil {
-		m["CustomName"] = n
-	}
+	writeBeaconFields(m, d, pos)
 	var buf bytes.Buffer
 	_ = nbt.WriteUnnamed(&buf, m)
 	return buf.Bytes()

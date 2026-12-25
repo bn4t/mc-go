@@ -132,7 +132,7 @@ var typedBlockEntityIDs = map[string]bool{
 	"minecraft:comparator": true, "minecraft:sculk_sensor": true,
 	"minecraft:calibrated_sculk_sensor": true, "minecraft:barrel": true,
 	"minecraft:dispenser": true, "minecraft:dropper": true, "minecraft:shulker_box": true,
-	"minecraft:brewing_stand": true, "minecraft:crafter": true,
+	"minecraft:brewing_stand": true, "minecraft:crafter": true, "minecraft:beacon": true,
 }
 
 // idleListenerNBT is VibrationSystem.Data with nothing selected or

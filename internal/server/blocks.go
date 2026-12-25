@@ -295,9 +295,11 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		if name, ok := tag.vals["CustomName"]; ok {
 			restoreContainerName(d, pos, snbtToValue(name))
 		}
-		// The same tag feeds the generic container store's loot fields
-		// (the isChestBlock branch above covered the chest store).
-		if _, ok := containerSpecFor(blk); ok {
+		// The beacon has no inventory. Its power fields also use the
+		// native load path for live edits and cold starts.
+		if isBlockNamed(blk, "beacon") {
+			s.restoreBeacon(d, pos, snbtToValue(tag).(map[string]any))
+		} else if _, ok := containerSpecFor(blk); ok {
 			if c := s.containerAt(d, pos); c != nil {
 				if lt, ok := tag.vals["LootTable"]; ok && lt.kind == snbtString {
 					c.lootTable = lt.str
@@ -318,20 +320,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 				}
 			}
 		}
-		// A beacon block entity's own fields: the chosen powers land on
-		// beaconEnt (loadAdditional reads primary_effect/secondary_effect
-		// as resource locations; the payment slot is menu state, so an
-		// Items list on a beacon tag is ignored).
-		if name, _ := world.StateOwner(blk); name == "beacon" {
-			if be := d.beacons[pos]; be != nil {
-				if e, ok := tag.vals["primary_effect"]; ok && e.kind == snbtString {
-					be.primary = strings.TrimPrefix(e.str, "minecraft:")
-				}
-				if e, ok := tag.vals["secondary_effect"]; ok && e.kind == snbtString {
-					be.secondary = strings.TrimPrefix(e.str, "minecraft:")
-				}
-			}
-		}
+
 	}
 	if name, _ := world.StateOwner(blk); name == "spawner" {
 		// A placed spawner's block entity starts at BaseSpawner's
