@@ -142,35 +142,6 @@ var equipDropSlots = []struct {
 	{equipChest, "chest"}, {equipHelmet, "head"},
 }
 
-const mobDefaultDropChance = 0.085
-
-// mobDropChance is DropChances.byEquipment: the summon override when
-// present, else the patrol captain's guaranteed head drop, else the
-// 0.085 default.
-func mobDropChance(e *Entity, name string) float64 {
-	if e.DropChances != nil {
-		if v, ok := e.DropChances[name]; ok {
-			return v
-		}
-	}
-	if name == "head" && e.PatrolLeader {
-		return 2.0
-	}
-	return mobDefaultDropChance
-}
-
-// mobDropChancesOverridden reports whether any slot's chance differs
-// from DEFAULT — vanilla emits drop_chances only then (DropChances
-// equals check before the codec put).
-func mobDropChancesOverridden(e *Entity) bool {
-	for _, name := range equipSlotNames {
-		if mobDropChance(e, name) != mobDefaultDropChance {
-			return true
-		}
-	}
-	return false
-}
-
 // spawnMobItem drops one item stack at the mob's position — vanilla's
 // spawnAtLocation: the entity lands 0.25 above the feet with the
 // standard 10-tick pickup delay.
@@ -798,15 +769,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					e.Equips[slot] = it
 				}
 			}
-			if dc, ok := tag.vals["drop_chances"]; ok && e.Living {
-				for _, slot := range equipSlotNames {
-					if v, ok := dc.vals[slot]; ok {
-						if e.DropChances == nil {
-							e.DropChances = map[string]float64{}
-						}
-						e.DropChances[slot] = snbtNum(v)
-					}
-				}
+			if dc := tag.vals["drop_chances"]; dc != nil {
+				loadMobDropChances(e, snbtToValue(dc))
 			}
 			if v, ok := tag.vals["Owner"]; ok && hasTamableOwner(name) {
 				owner, present := s.tamableOwner(snbtToValue(v))
@@ -2105,6 +2069,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
+		if dc := sub.vals["drop_chances"]; dc != nil {
+			loadMobDropChances(g, snbtToValue(dc))
+		}
 		// The passenger key set mirrors the rider-load keys vanilla's
 		// Entity.load passes through: IsBaby where the class reads it,
 		// Age/InLove on AgeableMobs, Health, Motion, Rotation, Silent,
@@ -8984,12 +8951,7 @@ func (s *Server) mobDefaultEquipReason(e *Entity, reason spawnKind) {
 	// drop chance — this runs for forced leaders too (PatrolSpawner's
 	// first member, raid setLeader), not only the roll's winners.
 	if e.PatrolLeader {
-		if wb, ok := world.ItemID("white_banner"); ok {
-			if e.Equips == nil {
-				e.Equips = map[int32]ItemStack{}
-			}
-			e.Equips[equipHelmet] = ItemStack{ID: wb, Count: 1, Ominous: true}
-		}
+		equipPatrolBanner(e)
 	}
 	if reason == spawnPatrol {
 		e.Patrolling = true

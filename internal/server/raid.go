@@ -604,12 +604,7 @@ func (s *Server) spawnRaidGroup(d *dimension, r *raid, pos world.Pos) {
 // from the tooltip (getBannerComponentPatch).
 func (s *Server) raidSetLeader(r *raid, wave int32, e *Entity) {
 	r.leaders[wave] = e.ID
-	if wb, ok := world.ItemID("white_banner"); ok {
-		if e.Equips == nil {
-			e.Equips = map[int32]ItemStack{}
-		}
-		e.Equips[equipHelmet] = ItemStack{ID: wb, Count: 1, Ominous: true}
-	}
+	equipPatrolBanner(e)
 }
 
 func raidCanBeLeader(name string) bool {
@@ -1086,12 +1081,7 @@ func (s *Server) runRaid(player string, args []string) reply {
 				commandError("Pillager failed to spawn"))
 		}
 		e.PatrolLeader = true
-		if wb, ok := world.ItemID("white_banner"); ok {
-			if e.Equips == nil {
-				e.Equips = map[int32]ItemStack{}
-			}
-			e.Equips[equipHelmet] = ItemStack{ID: wb, Count: 1, Ominous: true}
-		}
+		equipPatrolBanner(e)
 		s.broadcastFreshMob(e)
 		return replyErr
 	case "setomen":

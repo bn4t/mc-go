@@ -1002,8 +1002,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["TimeInOverworld"] = e.TimeInOverworld
 		}
 		// PatrollingMonster declares PatrolLeader/Patrolling and the
-		// nullable patrol_target BlockPos; the leader head slot's 2.0 drop
-		// chance writes a drop_chances override compound.
+		// nullable patrol_target BlockPos.
 		if patrollingTypes[typeName] {
 			m["PatrolLeader"] = nbtBool(e.PatrolLeader)
 			m["Patrolling"] = nbtBool(e.Patrolling)
@@ -1074,15 +1073,8 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 				m["RaidId"] = int32(e.Raid.id)
 			}
 		}
-		// Mob.saveAdditional writes drop_chances only while the table
-		// differs from DEFAULT — the codec then encodes the full
-		// eight-slot map, not just the overridden keys.
-		if mobDropChancesOverridden(e) {
-			dc := make(map[string]any, len(equipSlotNames))
-			for _, name := range equipSlotNames {
-				dc[name] = float32(mobDropChance(e, name))
-			}
-			m["drop_chances"] = dc
+		if chances := savedDropChances(e); len(chances) > 0 {
+			m["drop_chances"] = chances
 		}
 	}
 	if typeName == "item" && !e.Item.Empty() {
@@ -1578,6 +1570,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	boat := isBoatEntityName(name)
 	e.NoAI = !boat && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
+	loadMobDropChances(e, save["drop_chances"])
 	e.PersistenceRequired = nbtTruth(save["PersistenceRequired"])
 	e.Invulnerable = nbtTruth(save["Invulnerable"])
 	e.CustomNameVisible = nbtTruth(save["CustomNameVisible"])
@@ -1992,7 +1985,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 
 	known := map[string]bool{
-		"AbsorptionAmount": true, "Air": true, "CanPickUpLoot": true, "active_effects": true,
+		"AbsorptionAmount": true, "Air": true, "CanPickUpLoot": true, "active_effects": true, "drop_chances": true,
 		"CustomName": true, "DeathTime": true, "FallFlying": true,
 		"Fire": true, "Health": true, "HurtTime": true,
 		"Invulnerable": true, "LeftHanded": true, "Motion": true,

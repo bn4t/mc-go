@@ -574,6 +574,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Mob reward tests check 148 deaths, including juvenile
       and equipment cases. `TestMobExperienceMergeParity` covers seven
       award placements with all forty ID residues represented.
+      `TestEquipmentDropDataParity` checks sparse equipment chances,
+      invalid entries and live edits. `TestEquipmentDropChanceNativeHandoff`
+      checks three float overrides by UUID across a native save and reload.
       Custom gear effects and complete equipment drop coverage remain open.
       `TestCubeDataParity` checks size, health, saved attributes,
       ground state and age through pairing, edits and growth.
@@ -35432,3 +35435,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSulfurCubeTimerParity` checks 14 summons including negative, fractional, oversized and incorrectly typed tags, three frozen edits and nine world steps. `TestSulfurCubeNativeHandoff` follows the body stack and typed counters across both transfers. `TestSulfurCubeTimerReload` saves a running fuse at 27 and checks it after restart.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers timer state and ordinary countdowns. Explosive body contents at detonation, ignition, bucket interactions and pickup transitions remain separate.
+
+## Slice — Mob equipment drop chance overrides (2026-12-25)
+
+- **Measured** Official `/data get entity` reports only nondefault nonnegative float values under `drop_chances`. Unknown slots, strings and negative values disappear independently. A double just above 1 rounds to 1. Setting `PatrolLeader` alone leaves the head chance at its default unless supplied. Equipping the captain banner sets it to 2.
+- **Implemented** Decode overrides on summon, passenger load and full entity reload. Replace the previous map on reload and omit defaults from saves. Keep guaranteed drops with the equipment change, including raid and patrol captain equipment.
+- **Pinned** `TestEquipmentDropDataParity` compares 16 summons, one world step, 14 replacements and removal of remaining overrides. `TestEquipmentDropChanceNativeHandoff` follows a tagged pig through vanilla, Go and vanilla with typed main hand, head and feet chances. Unit checks include nested passengers and explicit resets.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Randomized drop distributions and the full set of equipment effects remain open.

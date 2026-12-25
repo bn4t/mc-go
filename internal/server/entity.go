@@ -1108,9 +1108,7 @@ type Entity struct {
 	// DropChances is Mob.dropChances: per-equipment-slot drop chance
 	// overrides keyed by slot name (mainhand..saddle). Absent slots
 	// default to 0.085; a chance over 1.0 preserves the item (it
-	// drops unconditionally, undamaged). Parsed from the summon
-	// drop_chances compound and re-emitted whole when any slot
-	// differs from the default.
+	// drops unconditionally, undamaged). Only overrides are saved.
 	DropChances map[string]float64
 	// ImmuneToZombification / TimeInOverworld are the
 	// AbstractPiglin+Hoglin zombification pair: a converting mob

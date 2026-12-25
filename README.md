@@ -296,6 +296,10 @@ victim's species, age, cube size and remaining equipment. A new award
 splits into orb values. If a nearby orb of the same value passes the ID
 check, it gains another payout and its age resets. Body armor can add XP
 when retained. Saddles don't add XP.
+Mob equipment drop chances save only the slots that differ from 8.5%.
+You can edit or clear them with `/data`. Equipping a patrol captain
+with its banner sets a guaranteed helmet drop. Setting the leader flag
+alone leaves the helmet chance unchanged.
 On 26.2 a ground item pickup updates the active player or chest menu
 between the collect animation and item removal. If only part fits,
 the remaining items stay on the ground. The order of simultaneous
