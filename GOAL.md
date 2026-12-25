@@ -35495,3 +35495,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerActionDropParity` waits for the actual hotbar receipt and item spawn, then checks the release point, encoded velocity bounds, duplicate metadata, owner fields, authoritative inventory and silence through two world steps. `TestPredictedDropHeld` also checks a named stack, the maximum revision and an empty-hand repeat.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The differential samples standing Survival players. Random velocity samples are checked against the launch envelope. Other poses and spectators still require separate confirmation.
+
+## Slice — Patrol observer readiness (2026-12-25)
+
+- **Measured** A clean rerun advanced all four item clocks for 60 ticks while the observer received only the central clock spawn. Server-side item ages alone cannot establish whether the client received the terrain.
+- **Implemented** Keep the opening packets and watch all eight starting positions through Chunk Data and a completed batch. Confirm the absolute teleport on that connection before placing the clocks.
+- **Pinned** `TestPatrolRouteParity` then requires all four clock spawns, concurrent age increments and all eight paired raiders. Both servers again produced all 1,204 matching observations from the starting frame through the waypoint changes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This is a fixture change. Entity tracking under other streaming and view-distance transitions remains a separate comparison.
