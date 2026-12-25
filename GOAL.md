@@ -584,6 +584,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       with air and intact cake as controls. Mounted attachment scaling and
       dynamic collision shapes remain partial.
 - [~] Damage, health, death, drops, XP
+      `TestOverworldZombifyParity` follows all three unmounted conversions
+      through step 360, including replacement health and nausea duration.
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
       ghast hits. `TestGhastShootParity` and `TestGhastDiagonalParity` check
@@ -35565,3 +35567,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLivingEquipmentParity` checks each subject’s compound on summon, after edits and after another step. It compares 16 pairing bodies, 16 first-step bodies, 15 exact deltas and silence during the frozen edits and third step. `TestLivingEquipmentNativeHandoff` keeps a damaged sword, one offhand ingot and the guaranteed drop across both 38-file transfers. Unit controls include a saddled parent and equipped rider, named items, repair cost, invalid slots and no-op reloads.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Stock Java client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` verified the previous tracker fix on `0540d11d` using new Survival Q and Ctrl+Q actions and a cold join after 168 unattended ticks. Four runs with the vanilla controls gave 16 screenshots and 42 hashed inputs and results. Both fresh runs showed stack, position, stack for each key. Pickup, removal, the 572-byte advancement and the next offhand update agreed. Display Y, progress map order and earned time varied. The saved award matched to the second. The equipment controls cover modeled components, ordinary entity order and the tested passenger tree. Other component models and simultaneous equipment changes remain open.
+
+## Slice — Apply the species maximum when a hoglin becomes a zoglin (2026-12-25)
+
+- **Measured** A sleep after a tick sprint could miss even the vanilla conversion. Using a frozen clock with five separate pens, both servers instead reached 300 with the original subjects. At step 301 the Go test lost its zoglin. Vanilla reported health 40, two zombified piglins at 20 and 200 ticks of nausea on all three. Immune and NoAI controls remained piglins.
+- **Implemented** Use the same initial health lookup for fresh summons and conversions. A zoglin’s maximum comes from the attribute supplier. The shorter list of explicit overrides had left it at zero. Replace the sprint-and-sleep probe with a completed column check and game-time receipts on the observation connection.
+- **Pinned** `TestOverworldZombifyParity` checks all five tags at 0, 200, 300, 301, 310 and 360. It checks the old types are gone, verifies health and counter presence and follows nausea down to 141 ticks. `TestOverworldConversionHealth` exercises replacements of wounded entities and checks new runtime IDs and UUIDs.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The preceding equipment fix also passed the original stock throw’s post-collection restart on `57e90739`. Vanilla and Go read identical 37-file copies, forced column (0,0), and retained the same UUID, one offhand ingot, chance 2 and immunity before and after two steps. Vanilla then reopened Go’s 37-file save with the ticket intact and repeated the checks. These last reloads used console queries. Converted riders, independent passengers and other AI behavior need separate comparisons.

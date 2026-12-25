@@ -98,7 +98,10 @@ Item components outside the modeled set still need separate coverage.
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling
 AI holds the saved counter. An immune mob with active AI clears it on
-its next step.
+its next step. In the Overworld, an unmounted piglin or piglin brute
+starting at zero becomes a 20-health zombified piglin on tick 301.
+A hoglin becomes a 40-health zoglin at the same point. The new mob
+gets 200 ticks of nausea.
 
 Piglins that can pick up loot take one loved item into the offhand. A
 nearby piglin or sulfur cube checks a moving drop at its own point in the

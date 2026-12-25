@@ -1796,22 +1796,24 @@ func (s *Server) summonMobInit(d *dimension, name string, x, y, z float64, noAI,
 	return e, true
 }
 
+// freshMobHealth is shared by summons and type changes. Many
+// living types only declare their maximum in the attribute supplier.
+func freshMobHealth(name string) (float32, bool) {
+	if hp, ok := mobHealth[name]; ok {
+		return hp, true
+	}
+	hp := entityAttrBases[name]["max_health"]
+	return float32(hp), hp > 0
+}
+
 func (s *Server) summonMobInitSpawn(d *dimension, name string, x, y, z float64, noAI, init bool) (*Entity, bool) {
 	id, ok := EntityTypeID(name)
 	if !ok {
 		return nil, false
 	}
-	health, known := mobHealth[name]
+	health, known := freshMobHealth(name)
 	if !known {
-		// Supplier-carried max_health doubles as the summon gate:
-		// any type with a generated attribute supplier spawns at the
-		// supplier's base. mobHealth only overrides where spawn
-		// health differs (horse rolls 15-30, sulfur_cube 4*size).
-		b, ok := entityAttrBases[name]["max_health"]
-		if !ok || b <= 0 {
-			return nil, false
-		}
-		health = float32(b)
+		return nil, false
 	}
 	e := s.entities.Spawn(&Entity{
 		Type:      id,
@@ -1902,17 +1904,9 @@ func (s *Server) summonMobRawSpawn(d *dimension, name string, x, y, z float64, n
 		e := s.entities.Spawn(&Entity{Type: id, Dim: d.name, X: x, Y: y, Z: z, Fuse: tntFuseTicks})
 		return e, true
 	}
-	health, known := mobHealth[name]
+	health, known := freshMobHealth(name)
 	if !known {
-		// Supplier-carried max_health doubles as the summon gate:
-		// any type with a generated attribute supplier spawns at the
-		// supplier's base. mobHealth only overrides where spawn
-		// health differs (horse rolls 15-30, sulfur_cube 4*size).
-		b, ok := entityAttrBases[name]["max_health"]
-		if !ok || b <= 0 {
-			return nil, false
-		}
-		health = float32(b)
+		return nil, false
 	}
 	e := s.entities.Spawn(&Entity{
 		Type:      id,
@@ -8210,7 +8204,8 @@ type mobConversion struct {
 // optional level event is suppressed if the source is silent.
 func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversion) *Entity {
 	nt, ok := EntityTypeID(targetName)
-	if !ok {
+	hp, living := freshMobHealth(targetName)
+	if !ok || !living {
 		return nil
 	}
 	// ConversionType.convert (vanilla bytecode): the new entity
@@ -8229,8 +8224,8 @@ func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversi
 		Yaw: e.Yaw, Pitch: e.Pitch, HeadYaw: e.HeadYaw,
 		MotionX: e.MotionX, MotionY: e.MotionY, MotionZ: e.MotionZ,
 		Living:    e.Living,
-		Health:    mobHealth[targetName],
-		MaxHealth: mobHealth[targetName],
+		Health:    hp,
+		MaxHealth: hp,
 	}
 	s.mobFinalizeAttributes(ne)
 	ne.Baby = e.Baby
