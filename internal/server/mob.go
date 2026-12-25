@@ -1000,12 +1000,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 			if overworldZombifyTypes[name] {
-				if bv, ok := tag.vals["IsImmuneToZombification"]; ok && snbtNum(bv) > 0 {
-					e.ImmuneToZombification = true
-				}
-				if bv, ok := tag.vals["TimeInOverworld"]; ok {
-					e.TimeInOverworld = int32(snbtNum(bv))
-				}
+				loadZombificationFields(e, tag.fieldValue("IsImmuneToZombification"), tag.fieldValue("TimeInOverworld"))
 			}
 			// active_effects loads the mob's live status effects —
 			// {id, duration (ticks; -1 infinite), amplifier}; lazily
@@ -2053,6 +2048,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
+		if overworldZombifyTypes[pname] {
+			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))
+		}
 		if patrollingTypes[pname] {
 			readPatrolTags(g, sub)
 		}

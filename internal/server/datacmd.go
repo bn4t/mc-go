@@ -875,6 +875,15 @@ func dataWriteSuccess(message component, count int) reply {
 	return r
 }
 
+// fieldValue preserves a supplied numeric tag's NBT width. An absent
+// key is nil, as it would be in a decoded native compound.
+func (t *snbtTag) fieldValue(key string) any {
+	if v := t.vals[key]; v != nil {
+		return snbtToValue(v)
+	}
+	return nil
+}
+
 // snbtToValue converts a parsed SNBT tag to the value form the block
 // entity stores carry: compounds to maps, lists to nbt.List (or the
 // typed Go slices for [B;]/[I;]/[L;] arrays), numbers to the suffix's

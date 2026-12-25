@@ -6,13 +6,7 @@ import (
 )
 
 func readPatrolTags(e *Entity, tag *snbtTag) {
-	get := func(key string) any {
-		if v := tag.vals[key]; v != nil {
-			return snbtToValue(v)
-		}
-		return nil
-	}
-	loadPatrolFields(e, get("PatrolLeader"), get("Patrolling"), get("patrol_target"))
+	loadPatrolFields(e, tag.fieldValue("PatrolLeader"), tag.fieldValue("Patrolling"), tag.fieldValue("patrol_target"))
 }
 
 // Saving a flag does not confer the other flag, a banner or a destination.

@@ -1299,6 +1299,14 @@ var overworldZombifyTypes = map[string]bool{
 	"piglin": true, "piglin_brute": true, "hoglin": true,
 }
 
+// Immunity is a numeric byte flag. TimeInOverworld is a signed int,
+// independent of immunity until the next effective AI step.
+func loadZombificationFields(e *Entity, immune, elapsed any) {
+	flag, _ := numericNBTElement[byte](immune)
+	e.ImmuneToZombification = flag != 0
+	e.TimeInOverworld, _ = numericNBTElement[int32](elapsed)
+}
+
 // patrollingTypes are PatrollingMonster's mc-side summonable types —
 // the PatrolLeader save key only exists on that hierarchy.
 var patrollingTypes = map[string]bool{
@@ -1571,6 +1579,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.NoAI = !boat && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
 	loadMobDropChances(e, save["drop_chances"])
+	if overworldZombifyTypes[name] {
+		loadZombificationFields(e, save["IsImmuneToZombification"], save["TimeInOverworld"])
+	}
 	if patrollingTypes[name] {
 		loadPatrolFields(e, save["PatrolLeader"], save["Patrolling"], save["patrol_target"])
 	}
