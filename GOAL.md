@@ -627,6 +627,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDroppedStackDataParity` checks 16 stack edits, including
       immediate discard during a freeze. `TestItemNeedsSyncParity` checks
       a resting item's edited velocity, correction and flight through landing.
+      `TestRestingItemPhaseParity` follows four grounded items through an
+      age edit. `TestItemMergeTickParity` checks 16 pairs through tick 41,
+      including the surviving stack, counters and ordered removal packets.
       `TestColdItemThrowerNativeSaveParity` checks the original thrower UUID
       and pickup criterion after both directions of native world handoff.
       Mob falls now use
@@ -35596,3 +35599,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDroppedStackDataParity` checks per-ID metadata on both sides of the first move, all 16 edited records, ten stack updates, six individual removals and two subsequent steps. `TestItemNeedsSyncParity` replaces wall-time buckets and a broad landing box with the three packet bodies and sampled positions through step 80. Unit coverage checks component damage, age and pickup-delay changes through a cold save.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first live fix decoded an invalid count as one internally but returned the raw 100 on readback. The integrated check requires the normalized value and advancing counters. These controls cover modeled stacks, one grounded launch and forced clock steps. Concurrent collectors and arbitrary components require separate comparisons.
+
+## Slice — dropped item movement and merge timing (2026-12-25)
+
+- **Measured** Vanilla wire and command queries on 32 stones showed ten merges. Two happened on the second tick after horizontal or vertical motion crossed a block boundary. The other eight happened on tick 40, even for an initial age of 39. Exact gaps of 0.75 horizontally or 0.25 vertically kept stacks separate. Editing age on four grounded items left their four-tick motion cycles unchanged. Checked the movement threshold, phase and eligibility branches of `ItemEntity` with `javap`.
+- **Implemented** Use the live tick count and runtime ID for resting motion, and the live tick count for merge checks. Include vertical crossings, require strict overlap and exclude never-aging stacks. Process items in entity order and send pending tracker updates before physics. Each merge removes the absorbed item immediately and queues the surviving stack for the next tracker pass.
+- **Pinned** `TestRestingItemPhaseParity` checks position, motion and age through tick 13. `TestItemMergeTickParity` compares both subjects at ticks 0, 1, 2, 3, 39, 40 and 41, including the later survivor on ties, age and delay inheritance, exact removal order and stack metadata bodies. `TestRestingItemTickCount` and `TestItemMergeSchedule` cover local phase, merge and owner rules.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These pairs use identical stone stacks in a single active chunk. They leave larger clusters, cross-chunk searches and arbitrary component combinations open.

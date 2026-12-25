@@ -703,6 +703,15 @@ func (s *Server) itemTickBeforeMobs(interleave bool) []*Entity {
 		}
 	}
 	s.entities.mu.RUnlock()
+	// A tracker observes the item at the start of its frame. Complete
+	// this pass before simulating any stack, so a later entity in this
+	// slice cannot publish a merge before its neighbors have ticked.
+	orderEntityTicks(items)
+	for _, e := range items {
+		if e.Type == itemType && !e.Item.Empty() {
+			s.mobSyncFlush(e)
+		}
+	}
 	split := len(items)
 	if collector && s.gameRuleBool("minecraft:mob_griefing") {
 		split = 0
@@ -765,7 +774,7 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 		// ItemEntity.tick snapshots getDeltaMovement at the head of the
 		// tick; the tail flags needsSync when the net change exceeds 0.1.
 		preDX, preDY, preDZ := e.MotionX, e.MotionY, e.MotionZ
-		prevX, prevZ := e.X, e.Z
+		prevX, prevY, prevZ := e.X, e.Y, e.Z
 		// ItemEntity.tick's noPhysics branch: when the entity box —
 		// shrunk by 1e-7 — overlaps a collision shape, vanilla calls
 		// moveTowardsClosestSpace on the box center (not the feet cell)
@@ -866,9 +875,11 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			if inside {
 				s.setEmbeddedWorldEscapeVelocity(s.dims[e.Dim], e, heightBox)
 			}
+			// Despawn age can be edited or pinned. Rest and merge
+			// phases use the number of physics ticks since creation.
 			resting := e.Grounded &&
-				e.MotionX*e.MotionX+e.MotionZ*e.MotionZ <= 1e-5 &&
-				(e.ItemAge+e.ID)%4 != 0
+				e.MotionX*e.MotionX+e.MotionZ*e.MotionZ <= float64(float32(1e-5)) &&
+				(e.TickCount+e.ID)%4 != 0
 			if !resting {
 				if inside {
 					// Entity.move's noPhysics path advances without collision.
@@ -897,31 +908,27 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			_, inW2, _, inL2 := entityFluidTick(
 				w, s.dims[e.Dim], e, 0.125, 0.25)
 			if inW2 || inL2 {
-				e.PosDirty = true
 				e.NeedsSync = true
 			}
 			// ItemEntity.tick's intra-tick needsSync: a >0.1 net delta
-			// change bypasses the updateInterval gate and emits now.
+			// change opens the next tracker pass without forcing a
+			// relative position update at an unchanged location.
 			ddx, ddy, ddz := e.MotionX-preDX, e.MotionY-preDY, e.MotionZ-preDZ
 			if ddx*ddx+ddy*ddy+ddz*ddz > 0.01 {
-				e.PosDirty = true
 				e.NeedsSync = true
 			}
+		} else {
+			s.mobSyncFlush(e)
 		}
-		// Item entities and XP orbs sync through the same ServerEntity
-		// pipeline as mobs — updateInterval 20 — not a teleport every
-		// moved tick.
-		s.mobSyncFlush(e)
 		// ItemEntity.mergeWithNeighbours: every 2 ticks when the item
 		// crossed a block boundary this tick, else every 40 — the
 		// bigger stack absorbs the smaller into its own entity.
 		if !orb && itemMergable(e) {
 			interval := int32(40)
-			if int(math.Floor(e.X)) != int(math.Floor(prevX)) ||
-				int(math.Floor(e.Z)) != int(math.Floor(prevZ)) {
+			if math.Floor(e.X) != math.Floor(prevX) || math.Floor(e.Y) != math.Floor(prevY) || math.Floor(e.Z) != math.Floor(prevZ) {
 				interval = 2
 			}
-			if e.ItemAge%interval == 0 {
+			if e.TickCount%interval == 0 {
 				s.itemMergeWithNeighbours(e, items)
 				if e.Item.Empty() {
 					continue // absorbed into a neighbour
@@ -945,7 +952,7 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 // under the despawn age, and the stack has room.
 func itemMergable(e *Entity) bool {
 	return !e.Item.Empty() && e.PickupDelay != 32767 &&
-		e.ItemAge < 6000 && e.Item.Count < maxStackOfID(e.Item.ID)
+		e.ItemAge != -32768 && e.ItemAge < 6000 && e.Item.Count < maxStackOfID(e.Item.ID)
 }
 
 // itemMergeWithNeighbours is ItemEntity.mergeWithNeighbours: every
@@ -959,9 +966,9 @@ func (s *Server) itemMergeWithNeighbours(e *Entity, items []*Entity) {
 		if o == e || !itemMergable(o) || o.Dim != e.Dim {
 			continue
 		}
-		// inflate(0.5,0,0.5) on the 0.25-wide/tall item box reaches
-		// neighbours ~0.75 across and half a block vertically.
-		if math.Abs(o.X-e.X) > 0.75 || math.Abs(o.Z-e.Z) > 0.75 || math.Abs(o.Y-e.Y) > 0.5 {
+		// Only horizontal extents are inflated. Touching an edge
+		// without overlap is insufficient on any of the three axes.
+		if math.Abs(o.X-e.X) >= 0.75 || math.Abs(o.Z-e.Z) >= 0.75 || math.Abs(o.Y-e.Y) >= 0.25 {
 			continue
 		}
 		if o.HasOwner != e.HasOwner || o.Owner != e.Owner {
@@ -971,9 +978,7 @@ func (s *Server) itemMergeWithNeighbours(e *Entity, items []*Entity) {
 			continue
 		}
 		keep, gone := e, o
-		if o.Item.Count < e.Item.Count {
-			keep, gone = e, o
-		} else {
+		if o.Item.Count >= e.Item.Count {
 			keep, gone = o, e
 		}
 		keep.Item.Count += gone.Item.Count
@@ -982,7 +987,10 @@ func (s *Server) itemMergeWithNeighbours(e *Entity, items []*Entity) {
 		keep.ItemAge = min(keep.ItemAge, gone.ItemAge)
 		s.entities.Remove(gone.ID)
 		s.broadcastEntityRemoveIn(e.Dim, nil, []int32{gone.ID})
-		s.broadcastEntityMetadata(keep.ID, encodeItemMetadata(keep.Item))
+		// The removal precedes the next dirty stack update, which
+		// can include additional merges made during this frame.
+		keep.dataSync = encodeItemMetadata(keep.Item)
+		keep.dataSyncTick = s.gameTime()
 		if gone == e {
 			return // self absorbed — this entity is gone
 		}

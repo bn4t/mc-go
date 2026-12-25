@@ -1260,7 +1260,10 @@ On a dropped item, `/data` can replace the stack, edit its count or
 change the saved age and pickup delay. Removing `Item` or setting an
 invalid item ID discards the entity even during a tick freeze. Editing
 a resting item’s motion can send its new velocity, absolute position
-and stack before you resume simulation.
+and stack before you resume simulation. Editing an item’s age changes its
+despawn time without resetting its movement or merge schedule. Nearby
+stacks check for merges every 40 ticks, or every two ticks when crossing
+a block boundary. Items with permanent age or pickup delay stay separate.
 
 When a server restarts, dropped items and unmounted ordinary mobs in a
 native save wait for their chunk to load. Their timers stay at the saved
