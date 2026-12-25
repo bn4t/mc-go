@@ -4,48 +4,59 @@ import (
 	"cmp"
 	"slices"
 
-	"mc-go/internal/protocol"
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
-type lockedMapPlayerMarker struct {
-	x, z, rotation byte
+// Each viewer has a separate delivery clock. Sessions with the same
+// visible decorations can share a read-only slice, including across ticks.
+type carriedMapView struct {
+	markers   []mapInventoryMarker
+	fullSent  bool
+	dirty     bool
+	dirtyTick uint8
 }
 
-// A receipt is the immutable marker list last queued for a map carrier.
-// Carriers share the list when they have seen the same update.
-type lockedMapReceipt struct {
-	markers []lockedMapPlayerMarker
-}
-
-func (s *Server) refreshLockedMapMembership(sess *Session, inv *[slotCount]ItemStack) {
-	var membership map[int32]*lockedMapReceipt
-	filledMap := world.ItemIDs["filled_map"]
-	for _, item := range inv[slotArmorStart:] {
-		if item.ID != filledMap || item.Count <= 0 || item.MapID <= 0 {
-			continue
-		}
-		id := item.MapID - 1
-		if _, exists := membership[id]; exists {
-			continue
-		}
-		receipt, alreadyHeld := sess.lockedMapMembership[id]
-		if !alreadyHeld {
-			if md, ok := s.maps.get(id); !ok || !md.locked {
-				continue
-			}
-		}
-		if membership == nil {
-			membership = make(map[int32]*lockedMapReceipt)
-		}
-		membership[id] = receipt
+// The first update includes pixels. After that the decoration counter
+// advances only on ticks with a pending change, even if the player stops.
+func (v *carriedMapView) due(markers []mapInventoryMarker) bool {
+	if !slices.Equal(v.markers, markers) {
+		v.markers = markers
+		v.dirty = true
 	}
-	sess.lockedMapMembership = membership
+	if !v.fullSent {
+		return true
+	}
+	if !v.dirty {
+		return false
+	}
+	if v.dirtyTick == 0 {
+		return true
+	}
+	v.dirtyTick = (v.dirtyTick + 1) % 5
+	return false
 }
 
-// updateLockedMapCarriers runs on the simulation owner after inventory
+func (v *carriedMapView) delivered() {
+	v.fullSent = true
+	v.dirty = false
+	v.dirtyTick = 1
+}
+
+// Inspect each decorated copy on inventory changes, including a second
+// copy of the same ID with a different set of keys.
+func (s *Server) applyMapDecorations(inv *[slotCount]ItemStack) {
+	filled := world.ItemIDs["filled_map"]
+	for _, item := range inv[slotArmorStart:] {
+		if item.ID == filled && item.Count > 0 && item.MapID > 0 && item.MapPatch.Decorations != "" {
+			s.maps.addItemMarkers(item.MapID-1, item.MapPatch.Decorations)
+		}
+	}
+}
+
+// updateMapCarriers runs on the simulation owner after inventory
 // snapshots. A map is sent only to a player carrying its ID.
-func (s *Server) updateLockedMapCarriers(carriers map[int32][]*Session) {
+func (s *Server) updateMapCarriers(carriers map[int32][]*Session) {
 	if len(carriers) == 0 {
 		return
 	}
@@ -58,133 +69,177 @@ func (s *Server) updateLockedMapCarriers(carriers map[int32][]*Session) {
 		slices.SortFunc(sessions, func(a, b *Session) int {
 			return cmp.Compare(a.entityID.Load(), b.entityID.Load())
 		})
-		var small [4]lockedMapPlayerMarker
+		var small [4]mapInventoryMarker
 		markers := small[:0]
 		if md.tracking {
 			for _, sess := range sessions {
 				if sess.dimName() == md.dimension {
-					if marker, ok := lockedMapMarker(sess, md, gameTime); ok {
+					if marker, ok := mapPlayerMarker(sess, md.dimension, float64(md.centerX), float64(md.centerZ), md.scale, md.unlimited, gameTime); ok {
 						markers = append(markers, marker)
 					}
 				}
 			}
 		}
 
-		var current *lockedMapReceipt
+		for _, target := range md.targets {
+			markers = append(markers, target.marker)
+		}
+		var current []mapInventoryMarker
 		for _, sess := range sessions {
-			receipt := sess.lockedMapMembership[id]
-			if receipt != nil && slices.Equal(receipt.markers, markers) {
-				current = receipt
+			if v := sess.carriedMaps[id]; v != nil && slices.Equal(v.markers, markers) {
+				current = v.markers
 				break
 			}
 		}
-		if current == nil {
-			current = &lockedMapReceipt{markers: slices.Clone(markers)}
+		if current == nil && len(markers) > 0 {
+			current = slices.Clone(markers)
 		}
 
 		// A body is shared only for this update. The outbound queues
-		// account for it independently, and receipts retain only markers.
+		// account for it independently, and views retain only markers and clocks.
 		type packetKind struct {
 			gameProtocol int32
 			full         bool
 		}
 		var bodies map[packetKind][]byte
 		for _, sess := range sessions {
-			old := sess.lockedMapMembership[id]
-			if old != nil && (old == current || slices.Equal(old.markers, markers)) {
-				sess.lockedMapMembership[id] = current
+			view := sess.carriedMaps[id]
+			if view == nil {
+				view = &carriedMapView{}
+				sess.carriedMaps[id] = view
+			}
+			if !view.due(current) {
 				continue
 			}
-			kind := packetKind{gameProtocol: sess.ver.Protocol, full: old == nil}
+			kind := packetKind{gameProtocol: sess.ver.Protocol, full: !view.fullSent}
 			body := bodies[kind]
 			if body == nil {
 				profile, err := sess.javaProfile()
 				if err != nil {
 					continue
 				}
-				playerKind, err := profile.builtinRegistryID("minecraft:map_decoration_type", "minecraft:player")
+				body, err = mapCarrierPacket(profile, id, md, markers, kind.full)
 				if err != nil {
 					continue
 				}
-				body = lockedMapPacket(id, md, markers, playerKind, kind.full)
 				if bodies == nil {
 					bodies = make(map[packetKind][]byte, 4)
 				}
 				bodies[kind] = body
 			}
 			if err := sess.writePlayOnly(sess.ids().PlayMapItemData, body); err == nil {
-				sess.lockedMapMembership[id] = current
+				view.delivered()
 			}
 		}
 	}
 }
 
-func lockedMapMarker(sess *Session, md mapData, gameTime int64) (lockedMapPlayerMarker, bool) {
-	x, _, z, yaw, _, _ := sess.Pos()
-	cellWidth := float32(int32(1) << md.scale)
-	dx := float32(x-float64(md.centerX)) / cellWidth
-	dz := float32(z-float64(md.centerZ)) / cellWidth
-	if dx < -63 || dx > 63 || dz < -63 || dz > 63 {
-		return lockedMapPlayerMarker{}, false
+// Item markers are added when a copy is carried. They are shared by
+// map ID for the lifetime of the loaded record, but stay on the item in
+// native saves. Keep published slices immutable for concurrent snapshots.
+type mapTarget struct {
+	key    string
+	marker mapInventoryMarker
+}
+
+func (ms *mapStore) addItemMarkers(id int32, encoded itemCustomData) {
+	decorations := encoded.compound()
+	if len(decorations) == 0 {
+		return
 	}
-	var facing byte
-	if md.dimension == "minecraft:the_nether" {
-		step := int32(gameTime / 10)
-		facing = byte((step*step*34187121 + step*121) >> 15 & 15)
-	} else {
-		rotation := float64(yaw)
-		if yaw < 0 {
-			rotation -= 8
-		} else {
-			rotation += 8
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	md, ok := ms.data[id]
+	if !ok {
+		return
+	}
+	seen := make(map[string]bool, len(md.targets))
+	for _, target := range md.targets {
+		seen[target.key] = true
+	}
+	var added []mapTarget
+	for _, key := range nbt.OrderedKeys(decorations) {
+		if seen[key] {
+			continue
 		}
-		facing = byte(int32(rotation * 16 / 360))
+		v, _ := decorations[key].(map[string]any)
+		kind, k := v["type"].(string)
+		x, xOK := v["x"].(float64)
+		z, zOK := v["z"].(float64)
+		heading, h := v["rotation"].(float32)
+		if !k || !xOK || !zOK || !h {
+			continue
+		}
+		dx, dz := mapOffsets(x, z, float64(md.centerX), float64(md.centerZ), md.scale)
+		if outsideMap(dx, dz) && !md.unlimited {
+			continue
+		}
+		added = append(added, mapTarget{key, mapInventoryMarker{kind, mapMarkerCoordinate(dx), mapMarkerCoordinate(dz), mapRotation(float64(heading))}})
 	}
-	// MapDecoration stores the direction as a four-bit turn, even for
-	// negative headings returned by the movement path.
-	return lockedMapPlayerMarker{x: lockedMapCoordinate(dx), z: lockedMapCoordinate(dz), rotation: facing & 15}, true
+	if len(added) != 0 {
+		md.targets = append(slices.Clip(md.targets), added...)
+		ms.data[id] = md
+	}
 }
 
-func lockedMapCoordinate(offset float32) byte {
-	if offset <= -63 {
-		return 128
+func (md mapData) isExplorationMap() bool {
+	for _, pin := range md.targets {
+		if _, explorer := explorerMarkerColor(pin.marker.kind); explorer {
+			return true
+		}
 	}
-	if offset >= 63 {
-		return 127
-	}
-	return byte(int32(float64(offset*2) + 0.5))
+	return false
 }
 
-func lockedMapPacket(id int32, md mapData, markers []lockedMapPlayerMarker, playerKind int32, full bool) []byte {
-	var b protocol.Buffer
+func mapOffsets(x, z, cx, cz float64, scale int32) (float32, float32) {
+	width := float32(int32(1) << scale)
+	return float32(x-cx) / width, float32(z-cz) / width
+}
+
+func outsideMap(dx, dz float32) bool { return dx < -63 || dx > 63 || dz < -63 || dz > 63 }
+
+func mapRotation(heading float64) byte {
+	if heading < 0 {
+		heading -= 8
+	} else {
+		heading += 8
+	}
+	return byte(int32(heading*16/360)) & 15
+}
+
+func mapPlayerMarker(sess *Session, dimension string, cx, cz float64, scale int32, unlimited bool, gameTime int64) (mapInventoryMarker, bool) {
+	x, _, z, yaw, _, _ := sess.Pos()
+	dx, dz := mapOffsets(x, z, cx, cz, scale)
+	kind := "minecraft:player"
+	var rotation byte
+	switch {
+	case abs(float64(dx)) >= 320 || abs(float64(dz)) >= 320:
+		if !unlimited {
+			return mapInventoryMarker{}, false
+		}
+		kind = "minecraft:player_off_limits"
+	case outsideMap(dx, dz):
+		kind = "minecraft:player_off_map"
+	case dimension == dimNether:
+		step := int32(gameTime / 10)
+		rotation = byte((step*step*34187121 + step*121) >> 15 & 15)
+	default:
+		rotation = mapRotation(float64(yaw))
+	}
+	return mapInventoryMarker{kind, mapMarkerCoordinate(dx), mapMarkerCoordinate(dz), rotation}, true
+}
+
+func mapCarrierPacket(profile *javaProfile, id int32, md mapData, markers []mapInventoryMarker, full bool) ([]byte, error) {
+	update := ClientMapUpdate{ID: id, Scale: byte(md.scale), Locked: md.locked, Decorations: make([]ClientMapDecoration, len(markers))}
+	for i, m := range markers {
+		update.Decorations[i] = ClientMapDecoration{Type: m.kind, X: int8(m.x), Y: int8(m.z), Rotation: m.rotation}
+	}
 	if full {
-		b.Grow(mapColorCount + 16 + len(markers)*5)
+		colors := md.colors
+		if colors == nil {
+			colors = blankMapColors[:]
+		}
+		update.Patch = &ClientMapPatch{Width: mapSide, Height: mapSide, Colors: colors}
 	}
-	b.VarInt(id)
-	b.Byte(byte(md.scale))
-	b.Bool(true)
-	b.Bool(true) // A present empty list clears the previous decorations.
-	b.VarInt(int32(len(markers)))
-	for _, marker := range markers {
-		b.VarInt(playerKind)
-		b.Byte(marker.x)
-		b.Byte(marker.z)
-		b.Byte(marker.rotation)
-		b.Bool(false)
-	}
-	if !full {
-		b.Byte(0)
-		return b.Bytes()
-	}
-	colors := md.colors
-	if colors == nil {
-		colors = blankMapColors[:]
-	}
-	b.Byte(128)
-	b.Byte(128)
-	b.Byte(0)
-	b.Byte(0)
-	b.VarInt(mapColorCount)
-	b.Raw(colors)
-	return b.Bytes()
+	return encodeClientMapUpdate(profile, update)
 }

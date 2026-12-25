@@ -13,6 +13,7 @@ import (
 // dimension. Published records are immutable so a save worker and a
 // derived map may share their pixel and marker values.
 type mapData struct {
+	targets                     []mapTarget
 	dimension                   string
 	centerX, centerZ            int32
 	scale                       int32
@@ -88,17 +89,18 @@ func (ms *mapStore) putLocked(md mapData) int32 {
 	return id
 }
 
-func (ms *mapStore) takeInitialSnapshot(id int32, owner int64) *initialMapSnapshot {
+func (ms *mapStore) inventorySnapshot(id int32, owner int64) (*initialMapSnapshot, bool) {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
 	data := ms.data[id]
+	shared := data.locked || len(data.targets) != 0
 	first := data.first
 	if first == nil || first.owner != owner {
-		return nil
+		return nil, shared
 	}
 	data.first = nil
 	ms.data[id] = data
-	return first
+	return first, shared
 }
 
 func (ms *mapStore) create(dimension string, x, z int32, owner int64) int32 {
@@ -206,9 +208,10 @@ func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
 	offHandID := inv[slotOffhand].MapID
 	var ids [slotCount]int32
 	var count int
-	for slot := slotMainStart; slot <= slotOffhand; slot++ {
+	filled := world.ItemIDs["filled_map"]
+	for slot := slotArmorStart; slot <= slotOffhand; slot++ {
 		it := &inv[slot]
-		if it.Empty() || it.MapID == 0 {
+		if it.ID != filled || it.Count <= 0 || it.MapID <= 0 {
 			continue
 		}
 		id := it.MapID - 1
@@ -218,7 +221,17 @@ func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
 		ids[count] = id
 		count++
 		key := mapInventoryKey{d, id}
-		first := s.maps.takeInitialSnapshot(id, sess.id)
+		first, shared := s.maps.inventorySnapshot(id, sess.id)
+		if shared {
+			if sess.carriedMaps == nil {
+				sess.carriedMaps = make(map[int32]*carriedMapView)
+			}
+			if _, exists := sess.carriedMaps[id]; !exists {
+				sess.carriedMaps[id] = nil
+			}
+			delete(sess.inventoryMaps, key)
+			continue
+		}
 		if it.MapID == mainHandID || it.MapID == offHandID {
 			continue
 		}
@@ -248,6 +261,11 @@ func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
 			}
 		}
 	}
+	for id := range sess.carriedMaps {
+		if !slices.Contains(ids[:count], id) {
+			delete(sess.carriedMaps, id)
+		}
+	}
 	for key := range sess.inventoryMaps {
 		if key.dimension != d || !slices.Contains(ids[:count], key.id) {
 			delete(sess.inventoryMaps, key)
@@ -256,22 +274,8 @@ func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
 }
 
 func (s *Server) inventoryMapMarker(sess *Session, d *dimension, first *initialMapSnapshot) mapInventoryMarker {
-	x, _, z, yaw, _, _ := sess.Pos()
-	dx, dz := float32(x-first.centerX), float32(z-first.centerZ)
-	if abs(float64(dx)) >= 320 || abs(float64(dz)) >= 320 {
-		return mapInventoryMarker{}
-	}
-	kind := "minecraft:player"
-	var rotation byte
-	if dx < -63 || dx > 63 || dz < -63 || dz > 63 {
-		kind = "minecraft:player_off_map"
-	} else if d.name == dimNether {
-		time := int32(s.gameTime() / 10)
-		rotation = byte((time*time*34187121 + time*121) >> 15 & 15)
-	} else {
-		rotation = byte(int((float64(yaw)+math.Copysign(8, float64(yaw)))*16/360) & 15)
-	}
-	return mapInventoryMarker{kind, mapMarkerCoordinate(dx), mapMarkerCoordinate(dz), rotation}
+	marker, _ := mapPlayerMarker(sess, d.name, first.centerX, first.centerZ, 0, false, s.gameTime())
+	return marker
 }
 
 func (s *Server) sendInventoryMap(sess *Session, id int32, marker mapInventoryMarker, initial bool) {

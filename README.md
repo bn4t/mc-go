@@ -1565,8 +1565,11 @@ initial chunk stream.
 Filled maps share one ID sequence across dimensions. Native world saves
 preserve the sequence and newly created map records across restarts and between
 mc-go and official 26.2, including maps created by cartography and crafting.
-Locked maps send their saved pixels to players carrying them, including in an
-unselected inventory slot. Player markers update as carriers gain or lose copies.
+Locked and decorated maps send their saved pixels even in an unselected
+inventory slot. Explorer maps show the destination and track the player
+beyond the map edge. An active explorer marker prevents scaling a copy
+with a ring of paper. A cartography table still offers scaling. Terrain
+updates while exploring with a map in hand remain partial.
 On Linux and macOS, completed native saves check the world filesystem and
 notify connected 26.2 operators with permission level 3 or higher when
 available space falls below 64 MiB. Each notification uses the current operator list,

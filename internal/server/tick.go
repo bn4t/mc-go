@@ -825,13 +825,13 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		sess.invMu.RLock()
 		inv := sess.inv
 		sess.invMu.RUnlock()
-		s.syncInventoryMaps(sess, &inv)
 		if !sess.invSnapOK || inv != sess.invSnap {
 			sess.invSnap = inv
 			sess.invSnapOK = true
 			s.fireInventoryChanged(sess)
-			s.refreshLockedMapMembership(sess, &inv)
+			s.applyMapDecorations(&inv)
 		}
+		s.syncInventoryMaps(sess, &inv)
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
 		if s.fallFlyingTick(sess, effectFrame) {
@@ -851,9 +851,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		if sess.spawned.Load() {
 			s.detectEquipmentUpdates(sess)
 		}
-		for id := range sess.lockedMapMembership {
+		for id := range sess.carriedMaps {
 			if !sess.spawned.Load() || sess.dead {
-				sess.lockedMapMembership[id] = nil
+				sess.carriedMaps[id] = nil
 				continue
 			}
 			if mapCarriers == nil {
@@ -863,7 +863,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 		return true
 	})
-	s.updateLockedMapCarriers(mapCarriers)
+	s.updateMapCarriers(mapCarriers)
 	s.playerCollisionScaleTick()
 	s.playerHealthAttributeTick()
 	if s.EnableStatus {

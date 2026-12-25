@@ -481,6 +481,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
       owner and equipment changes in a vanilla → Go → vanilla transfer.
       `TestCartographyParity` requires map IDs 0 and 6 in player slots.
+      `TestExplorerMapCraftingParity` checks paper ring and table previews
+      with two marker types shared across copies. `TestExplorerMapInventoryWireParity`
+      checks a saved pixel plane, marker types, offsets and rotation.
       `TestOffhandContainerSwapParity` checks both hands after resync
       and after each chest or barrel exchange in the player inventory.
       `TestTypedSwapCapacityParity` compares all six slot updates from
@@ -35261,3 +35264,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCartographerExplorerMapParity` compares both hands, all offer bodies, saved recipes, subsequent named draws, the fourteen native records and the ID counter. Unit controls cover 229,376 pixels and failure when only one ID remains for two offers. The normal-world probe waits for the completed destination batch on a separate two-minute budget.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison covers seed 12345, the measured professions and trade levels. It does not yet verify cold reuse of target structures or held terrain changes.
+
+## Slice — Explorer map inventory updates and scaling (2026-12-25)
+
+- **Measured** A scale-two inventory copy at (8.5, 0.5) displayed the saved 16,384 pixels, player heading and trial chambers pin in a 16,406-byte update. Crossing the map edge, moving beyond tracking range and returning gave three 16-byte updates. A mansion marker on a second copy blocked a paper ring but allowed the cartography table preview. A target marker allowed both.
+- **Implemented** Add item targets to the loaded map by key on inventory changes, use shared immutable marker lists and count pending changes on each carrier’s delivery clock. Send full pixels on first delivery and mark the view delivered only after enqueue. Test active exploration markers when matching the paper ring.
+- **Pinned** `TestExplorerMapInventoryWireParity` compares every byte of all four packets and checks the frozen world age. `TestExplorerMapCraftingParity` places the ingredients on both workstations with an undecorated input and another copy still in inventory. `TestCarriedMapDeliveryClock` and `TestCarriedMapTargets` cover independent viewers, retry, duplicate keys and detached updates.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Held terrain rendering, map frames and arbitrary ordering among several viewers and pins remain partial.

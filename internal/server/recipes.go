@@ -487,8 +487,8 @@ func bannerLayerCount(st ItemStack) int {
 // matchMapExtending handles crafting_special_mapextending: a fixed
 // ShapedRecipePattern ### / #x# / ### — eight paper around a center
 // filled_map — then the saved-data gates from MapItemSavedData:
-// getSavedData non-null (a map_id pointing at real data — exploration
-// maps are never minted here so they need no check) and scale < 4.
+// getSavedData must resolve to a record below scale 4 with no active
+// exploration marker. The cartography table has a separate check.
 // Assemble keeps the map's patch and sets MAP_POST_PROCESSING=SCALE;
 // the post-processing itself mints the scale+1 id at take time.
 func matchMapExtending(g craftGrid, filled []bool, ms *mapStore) (ItemStack, bool) {
@@ -513,7 +513,7 @@ func matchMapExtending(g craftGrid, filled []bool, ms *mapStore) (ItemStack, boo
 		return ItemStack{}, false
 	}
 	md, ok := ms.get(center.MapID - 1)
-	if !ok || md.scale >= 4 {
+	if !ok || md.scale >= 4 || md.isExplorationMap() {
 		return ItemStack{}, false
 	}
 	out := center

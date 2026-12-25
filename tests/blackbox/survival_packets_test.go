@@ -2421,6 +2421,14 @@ func readSlotBBTail(r *protocol.PacketReader, count, id int32) (server.ItemStack
 			}
 			it.BottleAmpSet = true
 			it.BottleAmp = amp
+		case 47: // minecraft:map_decorations is one unnamed compound.
+			value, err := nbt.ReadUnnamed(pktReader{r})
+			if err != nil {
+				return server.ItemStack{}, 0, false, nil, err
+			}
+			if _, ok := value.(map[string]any); !ok {
+				return server.ItemStack{}, 0, false, nil, fmt.Errorf("map decorations: %T", value)
+			}
 		case 46: // minecraft:map_id: a bare VarInt MapId — stored +1
 			// internally so 0 keeps meaning absent.
 			id, err := r.VarInt()
