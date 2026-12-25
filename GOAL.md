@@ -821,6 +821,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   per stack and defers partial Survival inserts to the player pass;
   `/clear` and `/item replace` track independent player and merchant
   revisions, including hidden equipment, 2×2 preview and cursor updates.
+  `TestGrindstoneParity` checks all 43 clicks, cursor corrections and
+  six takes with event position and actual XP paid.
   ground pickups update visible slots between animation and removal;
   player inventory close returns the cursor and 2×2 inputs, clears the
   preview, merges into the offhand and drops overflow;
@@ -35401,3 +35403,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPatrolCountdownRules` checks that each disabled rule independently freezes the timer and that the timer resumes and rearms in range. `TestPatrolSpawnParity` covers 26,510 disabled ticks, then checks the first group against the census, the crossbows, four banner components and the leader count. `TestPatrolMoveParity` checks both roles, starting and updated targets, exact first waypoint, forward movement and group proximity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The later path, random countdown draws, full biome and lighting rules and exact inhabited-time difficulty remain open.
+
+## Slice — grindstone cursor receipts and complete payouts (2026-12-25)
+
+- **Measured** a vanilla replay where the old quiet-period check reached the book assertion before either the input or output appeared. A deliberately incorrect cursor prediction returns a correction on both accepted and refused actions. The two singly enchanted sticks merge with an XP payout of five through nine, while the plain iron tools give zero.
+- **Implemented** a test driver that observes the player's position and keeps every menu and level event through each wait. A click needs the correct cursor, all 39 expected slots and the revised active window state when contents change. XP uses a world orb census followed by the typed XpTotal value.
+- **Pinned** `TestGrindstoneParity` exercises 43 clicks, sixteen menu checkpoints and six takes with a complete 1042 event body at the grindstone. XP ranges cover both picks, the book, plain tools, enchanted sticks and the named pick.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This strengthens the test. Exact random draws and other grindstone click modes remain outside this comparison.

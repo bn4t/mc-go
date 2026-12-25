@@ -1,60 +1,154 @@
 package blackbox
 
 import (
+	"bytes"
 	"fmt"
-	"strings"
+	"maps"
+	"strconv"
 	"testing"
 	"time"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
-// xpProbe reads the player's XpTotal via /data get, scanning raw
-// packet bytes for the data.entity.query translate key.
-func xpProbe(t *testing.T, d *clickDriver) float64 {
-	sendCommand(t, d.pw, "data get entity @s XpTotal")
-	sendCommand(t, d.pw, "say ZXPEND")
-	dl := time.Now().Add(8 * time.Second)
-	for time.Now().Before(dl) {
-		end := false
+// Keep the complete menu and event stream through each receipt.
+func grindWait(d *clickDriver, tag string, seen func(usePkt) bool) {
+	d.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		done := false
 		for _, p := range d.sink.take() {
-			if strings.Contains(string(p.data), "data.entity.query") {
-				return lastNumber(chatTextPieces(string(p.data)))
-			}
-			if strings.Contains(string(p.data), "ZXPEND") {
-				end = true
+			d.foldPkts([]usePkt{p})
+			if seen(p) {
+				done = true
 			}
 		}
-		if end {
-			break
+		d.sink.mu.Lock()
+		err := d.sink.err
+		d.sink.mu.Unlock()
+		if err != nil || d.sawClose {
+			d.t.Fatalf("%s %s: window closed=%v read=%v", d.name, tag, d.sawClose, err)
 		}
-		time.Sleep(50 * time.Millisecond)
+		if done {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	t.Log("xpProbe: no reply")
-	return -2
+	d.t.Fatalf("%s %s: no receipt, window %d/%d cursor=%s menu=%v events=%d", d.name, tag, d.win, d.state, d.snap.carried, d.snap.menu, d.grindSounds)
 }
 
-// xpProbeStable samples XpTotal until two consecutive reads agree:
-// orbs take a few hundred ms to fly to the player and pay out at
-// one orb per two ticks.
-func xpProbeStable(t *testing.T, d *clickDriver) float64 {
-	t.Helper()
-	last := -2.0
-	for i := 0; i < 16; i++ {
-		v := xpProbe(t, d)
-		if v >= 0 && v == last {
-			return v
-		}
-		last = v
-		time.Sleep(300 * time.Millisecond)
+// All actions move a whole stack between an occupied and an empty
+// cell, except for the deliberately refused stone. Predict 64 stone
+// on the cursor so even an empty or unchanged cursor needs a receipt.
+func grindClick(d *clickDriver, tag string, slot int32, result string, refused bool) {
+	d.t.Helper()
+	win, st := d.win, d.state
+	if win <= 0 || len(d.snap.menu) != 39 || d.snap.menu[slot] == "" {
+		d.t.Fatalf("%s %s: missing menu %d %v", d.name, tag, win, d.snap.menu)
 	}
-	return last
+	menu := maps.Clone(d.snap.menu)
+	cursor, sounds := d.snap.carried, d.grindSounds
+	if (menu[slot] == "-") == (cursor == "-") {
+		d.t.Fatalf("%s %s: slot %d=%s cursor=%s", d.name, tag, slot, menu[slot], cursor)
+	}
+	if !refused {
+		menu[slot], cursor = cursor, menu[slot]
+	}
+	if slot < 2 {
+		menu[2] = result
+	}
+	if slot == 2 {
+		menu[0], menu[1] = "-", "-"
+		sounds++
+	}
+	var b protocol.Buffer
+	b.VarInt(win)
+	b.VarInt(st)
+	b.Short(int16(slot))
+	b.Byte(0)
+	b.VarInt(0)
+	b.VarInt(0) // no slot predictions
+	b.Bool(true)
+	b.VarInt(1)
+	b.VarInt(64)
+	b.VarInt(0)
+	b.VarInt(0)
+	if err := d.pw.WritePacket(server.IDPlayClickContainerSB, b.Bytes()); err != nil {
+		d.t.Fatal(err)
+	}
+	carried := false
+	matches := func() bool {
+		return d.win == win && (refused || d.state != st) && carried && cursor == d.snap.carried && maps.Equal(menu, d.snap.menu) && sounds == d.grindSounds
+	}
+	grindWait(d, fmt.Sprintf("%s from %d/%d want slot %d=%s result=%s cursor=%s events=%d", tag, win, st, slot, menu[slot], menu[2], cursor, sounds), func(p usePkt) bool {
+		if p.id == server.IDPlaySetCarriedItem {
+			r := protocol.NewPacketReader(p.data)
+			st, err := readSlotBB(r)
+			if err != nil || r.Remaining() != 0 || stackKey(st) != cursor {
+				d.t.Fatalf("%s %s: cursor %x want %s", d.name, tag, p.data, cursor)
+			}
+			carried = true
+		}
+		return matches()
+	})
+	if !matches() {
+		d.t.Fatalf("%s %s: extra updates: %v, cursor=%s sounds=%d", d.name, tag, d.snap.menu, d.snap.carried, d.grindSounds)
+	}
+}
+
+// Wait for all of this take's orbs to leave the world before
+// sampling XpTotal. A pair of equal samples can precede a pickup.
+func grindXP(d *clickDriver) int {
+	d.t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); ; {
+		sendCommand(d.t, d.pw, "execute if entity @e[type=minecraft:experience_orb]")
+		empty := false
+		grindWait(d, "orb census", func(p usePkt) bool {
+			if p.id != server.IDPlaySystemChatCB {
+				return false
+			}
+			key, _, ok := componentArgs(":" + string(p.data))
+			if !ok {
+				return false
+			}
+			empty = key == "commands.execute.conditional.fail"
+			return empty || key == "commands.execute.conditional.pass_count"
+		})
+		if empty {
+			break
+		}
+		if time.Now().After(deadline) {
+			d.t.Fatalf("%s: uncollected grindstone orbs", d.name)
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	sendCommand(d.t, d.pw, "data get entity @s XpTotal")
+	var total int
+	grindWait(d, "XpTotal", func(p usePkt) bool {
+		if p.id != server.IDPlaySystemChatCB {
+			return false
+		}
+		key, args, ok := componentArgs(":" + string(p.data))
+		if !ok || key != "commands.data.entity.query" || len(args) != 2 {
+			return false
+		}
+		v, err := strconv.Atoi(mobKBComponentTextBB(args[1]))
+		if err != nil || v < 0 {
+			d.t.Fatalf("%s: invalid XpTotal %v", d.name, args[1])
+		}
+		total = v
+		return true
+	})
+	return total
 }
 
 // TestGrindstoneParity pins the measured 26.2 grindstone behaviour.
-// Inputs take only a damageable item or one carrying enchantments
-// (GrindstoneMenu$2/$3.mayPlace) — a plain stone stays on the cursor,
-// which makes mergeItems' non-damageable count-2 branch unreachable.
+// Inputs take only a damageable item or one carrying enchantments.
+// A plain stone stays on the cursor. Two singly enchanted sticks
+// can enter separately and merge into a plain two-stack.
 // A lone enchanted item grinds to the same item minus non-curse
-// enchantments (a drained enchanted_book transmutes to book); a pair
+// enchantments. A drained enchanted_book turns into a book. A pair
 // of the same damageable item merges remaining durability plus 5% of
 // max. Taking pays getExperienceAmount XP — i3=ceil(x/2) plus a
 // random [0,i3) — as orbs at the block, and sounds event 1042.
@@ -63,7 +157,7 @@ func TestGrindstoneParity(t *testing.T) {
 		"ops.json": opsJSONFor("GrinV", "GrinM"),
 	}, nil)
 
-	run := func(addr, name string) (map[string]string, map[string]float64) {
+	run := func(addr, name string) (map[string]string, map[string]int) {
 		d := newClickDriverOn(t, addr, name, "minecraft:grindstone", 15, [][2]string{
 			{"hotbar.0", `minecraft:diamond_pickaxe[minecraft:enchantments={sharpness:5,unbreaking:3}] 1`},
 			{"hotbar.1", `minecraft:diamond_pickaxe[minecraft:enchantments={binding_curse:1,sharpness:5}] 1`},
@@ -78,141 +172,129 @@ func TestGrindstoneParity(t *testing.T) {
 			{"inventory.1", `minecraft:stick[minecraft:enchantments={knockback:1}] 1`},
 			{"inventory.2", `minecraft:stick[minecraft:enchantments={knockback:1}] 1`},
 		}, nil)
+		var use protocol.Buffer
+		use.Int(1042)
+		use.Position(d.stationX, -61, 0)
+		use.Int(0)
+		use.Bool(false)
+		d.observe = func(p usePkt) {
+			if p.id != server.IDPlayLevelEvent {
+				return
+			}
+			if id, err := protocol.NewPacketReader(p.data).Int(); err == nil && id == 1042 && !bytes.Equal(p.data, use.Bytes()) {
+				t.Fatalf("%s grindstone use %x, want %x", name, p.data, use.Bytes())
+			}
+		}
 		ev := map[string]string{}
-		xps := map[string]float64{}
+		xps := map[string]int{}
 		// Grindstone orbs spawn at the block's center — inside the
 		// block's own collision shape — and on both servers they can
 		// never move out; they only pay when a player touches them.
 		// Stand on the block so each take's orbs pay on spawn.
-		sendCommand(t, d.pw, "tp @s ~2.5 ~0 ~-1.5")
-		time.Sleep(300 * time.Millisecond)
+		sendCommand(t, d.pw, fmt.Sprintf("tp @s %d.5 -60 0.5", d.stationX))
+		grindWait(d, "on grindstone", func(p usePkt) bool {
+			if p.id != server.IDPlaySyncPos {
+				return false
+			}
+			r := protocol.NewPacketReader(p.data)
+			_, a := r.VarInt()
+			x, b := r.Double()
+			y, c := r.Double()
+			z, e := r.Double()
+			return a == nil && b == nil && c == nil && e == nil && x == float64(d.stationX)+0.5 && y == -60 && z == 0.5
+		})
+		xp0 := grindXP(d)
+		click := func(tag string, slot int32) { t.Helper(); grindClick(d, tag, slot, "-", false) }
 		step := func(tag string) {
-			d.fold()
 			ev[tag] = fmt.Sprintf("menu=%v|car=%q|grind=%d", d.snap.menu, d.snap.carried, d.grindSounds)
+		}
+		take := func(tag string) {
+			t.Helper()
+			click(tag, 2)
+			step(tag)
+			xp := grindXP(d)
+			xps[tag] = xp - xp0
+			xp0 = xp
 		}
 		// hotbar.i sits at menu slot 30+i (3 container + 27 main);
 		// inventory.i at menu slot 3+i. Taken results park at
 		// distinct main slots 29,28,... so they never swap-chain.
-		d.click("p1", 30, 0, 0, false, false)
-		d.click("i1", 0, 0, 0, false, false)
+		click("p1", 30)
+		grindClick(d, "i1", 0, "966#1", false)
 		step("single")
-		if got := d.snap.menu[2]; got != "966#1" {
-			t.Fatalf("%s: single result=%s want bare pick: %v", name, got, d.snap.menu)
-		}
-		xp0 := xpProbeStable(t, d)
-		d.click("tk", 2, 0, 0, false, false)
-		step("take1")
-		xps["take1"] = xpProbeStable(t, d) - xp0
-		d.click("out1", 29, 0, 0, false, false)
+		take("take1")
+		click("out1", 29)
 
-		d.click("p2", 31, 0, 0, false, false)
-		d.click("i2", 0, 0, 0, false, false)
+		click("p2", 31)
+		grindClick(d, "i2", 0, "966#1[rc1][e2:1]", false)
 		step("curse")
-		if got := d.snap.menu[2]; got != "966#1[rc1][e2:1]" {
-			t.Fatalf("%s: curse result=%s want rc1+curse kept: %v", name, got, d.snap.menu)
-		}
-		xp0 = xpProbeStable(t, d)
-		d.click("tk", 2, 0, 0, false, false)
-		step("take2")
-		xps["take2"] = xpProbeStable(t, d) - xp0
-		d.click("out2", 28, 0, 0, false, false)
+		take("take2")
+		click("out2", 28)
 
-		d.click("p3", 32, 0, 0, false, false)
-		d.click("i3", 0, 0, 0, false, false)
+		click("p3", 32)
+		grindClick(d, "i3", 0, "1058#1", false)
 		step("book")
-		if got := d.snap.menu[2]; got != "1058#1" {
-			t.Fatalf("%s: book result=%s want plain book: %v", name, got, d.snap.menu)
-		}
-		xp0 = xpProbeStable(t, d)
-		d.click("tk", 2, 0, 0, false, false)
-		step("take3")
-		xps["take3"] = xpProbeStable(t, d) - xp0
-		d.click("out3", 27, 0, 0, false, false)
+		take("take3")
+		click("out3", 27)
 
-		d.click("p4", 33, 0, 0, false, false)
-		d.click("i4", 0, 0, 0, false, false)
-		d.click("p5", 34, 0, 0, false, false)
-		d.click("i5", 1, 0, 0, false, false)
+		click("p4", 33)
+		click("i4", 0)
+		click("p5", 34)
+		grindClick(d, "i5", 1, "961#1[d138]", false)
 		step("pair")
-		if got := d.snap.menu[2]; got != "961#1[d138]" {
-			t.Fatalf("%s: pair result=%s want merged dmg: %v", name, got, d.snap.menu)
-		}
-		d.click("tk", 2, 0, 0, false, false)
-		step("take4")
-		d.click("out4", 26, 0, 0, false, false)
+		take("take4")
+		click("out4", 26)
 
 		// mayPlace refuses the stone: it stays on the cursor and the
 		// input stays empty. An enchanted stick 2-stack enters
 		// (hasAnyEnchantments) but a count>1 input never produces
 		// output.
-		d.click("p6", 35, 0, 0, false, false)
-		d.click("i6", 0, 0, 0, false, false)
+		click("p6", 35)
+		grindClick(d, "i6", 0, "-", true)
 		step("refused")
 		if d.snap.carried != "1#2" {
 			t.Fatalf("%s: stone carried=%s want it refused back: %v", name, d.snap.carried, d.snap.menu)
 		}
-		d.click("drop6", 35, 0, 0, false, false)
-		d.click("p7", 36, 0, 0, false, false)
-		d.click("i7", 0, 0, 0, false, false)
+		click("drop6", 35)
+		click("p7", 36)
+		click("i7", 0)
 		step("count2")
-		if got := d.snap.menu[2]; got != "-" && got != "" {
-			t.Fatalf("%s: count-2 result=%s want empty: %v", name, got, d.snap.menu)
-		}
-		d.click("back7", 0, 0, 0, false, false)
-		d.click("drop7", 36, 0, 0, false, false)
+		click("back7", 0)
+		click("drop7", 36)
 
 		// Two enchanted sticks merge through the non-damageable
 		// branch: same id, stackable, matching components -> count-2
 		// with every enchantment stripped.
-		d.click("ps1", 4, 0, 0, false, false)
-		d.click("is1", 0, 0, 0, false, false)
-		d.click("ps2", 5, 0, 0, false, false)
-		d.click("is2", 1, 0, 0, false, false)
+		click("ps1", 4)
+		grindClick(d, "is1", 0, "974#1", false)
+		click("ps2", 5)
+		grindClick(d, "is2", 1, "974#2", false)
 		step("sticks")
-		if got := d.snap.menu[2]; got != "974#2" {
-			t.Fatalf("%s: stick merge result=%s want 974#2: %v", name, got, d.snap.menu)
-		}
-		d.click("tk", 2, 0, 0, false, false)
-		step("take5")
-		d.click("out5", 25, 0, 0, false, false)
+		take("take5")
+		click("out5", 25)
 
 		// An unenchanted damaged item enters (damageable) but has
 		// nothing to strip.
-		d.click("p8", 38, 0, 0, false, false)
-		d.click("i8", 0, 0, 0, false, false)
+		click("p8", 38)
+		click("i8", 0)
 		step("noench")
-		if got := d.snap.menu[2]; got != "-" && got != "" {
-			t.Fatalf("%s: no-ench result=%s want empty: %v", name, got, d.snap.menu)
-		}
-		d.click("back8", 0, 0, 0, false, false)
-		d.click("drop8", 38, 0, 0, false, false)
+		click("back8", 0)
+		click("drop8", 38)
 
 		// Named+damaged+repair_cost pick: enchants strip, name and
 		// damage stay, and the folded repair_cost drops to absent.
-		d.click("p9", 3, 0, 0, false, false)
-		d.click("i9", 0, 0, 0, false, false)
+		click("p9", 3)
+		grindClick(d, "i9", 0, `966#1[d100][n"{\"text\":\"APick\"}"]`, false)
 		step("named")
-		want := `966#1[d100][n"{\"text\":\"APick\"}"]`
-		if got := d.snap.menu[2]; got != want {
-			t.Fatalf("%s: named result=%s want %s: %v", name, got, want, d.snap.menu)
-		}
-		xp0 = xpProbeStable(t, d)
-		d.click("tk", 2, 0, 0, false, false)
-		step("take6")
-		xps["take6"] = xpProbeStable(t, d) - xp0
-		d.click("out6", 24, 0, 0, false, false)
+		take("take6")
+		click("out6", 24)
 
 		// Mismatched ids never merge.
-		d.click("p10", 37, 0, 0, false, false)
-		d.click("i10", 0, 0, 0, false, false)
-		d.click("p11", 29, 0, 0, false, false)
-		d.click("i11", 1, 0, 0, false, false)
+		click("p10", 37)
+		click("i10", 0)
+		click("p11", 29)
+		click("i11", 1)
 		step("mismatch")
-		if got := d.snap.menu[2]; got != "-" && got != "" {
-			t.Fatalf("%s: mismatch result=%s want empty: %v", name, got, d.snap.menu)
-		}
-		time.Sleep(200 * time.Millisecond)
-		d.fold()
 		return ev, xps
 	}
 
@@ -225,19 +307,20 @@ func TestGrindstoneParity(t *testing.T) {
 	}
 	// The XP payout is randomized: i3=ceil(x/2) plus a draw in [0,i3).
 	// sharp5+unb3=66 -> [33,65], curse+sharp5=45 -> [23,45],
-	// fortune3=33 -> [17,33], sharp5=45 -> [23,45].
+	// fortune3=33 -> [17,33], plain tools=0, two knockback1=10
+	// -> [5,9], sharp5=45 -> [23,45].
 	for _, tc := range []struct {
 		key    string
-		lo, hi float64
+		lo, hi int
 	}{
 		{"take1", 33, 65},
 		{"take2", 23, 45},
 		{"take3", 17, 33},
-		{"take6", 23, 45},
+		{"take4", 0, 0}, {"take5", 5, 9}, {"take6", 23, 45},
 	} {
-		for side, xps := range map[string]map[string]float64{"vanilla": wx, "mc-go": gx} {
-			v := xps[tc.key]
-			if v < tc.lo || v > tc.hi {
+		for side, xps := range map[string]map[string]int{"vanilla": wx, "mc-go": gx} {
+			v, ok := xps[tc.key]
+			if !ok || v < tc.lo || v > tc.hi {
 				t.Errorf("%s %s: xp delta %v out of [%v,%v]", side, tc.key, v, tc.lo, tc.hi)
 			}
 		}
