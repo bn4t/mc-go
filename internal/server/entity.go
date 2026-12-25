@@ -2386,15 +2386,18 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 			}
 		}
 	}
+	// A rider that is also a mount pairs its own seats first. A viewer
+	// who missed the parent's pairing can then attach this rider too.
 	if len(e.Passengers) > 0 {
-		var b protocol.Buffer
-		b.VarInt(e.ID)
-		b.VarInt(int32(len(e.Passengers)))
-		for _, pid := range e.Passengers {
-			b.VarInt(pid)
-		}
-		if err := sess.write(sess.ids().PlaySetPassengers, b.Bytes()); err != nil && first == nil {
+		if err := sess.write(sess.ids().PlaySetPassengers, passengerListBody(e)); err != nil && first == nil {
 			first = err
+		}
+	}
+	if e.Living && e.Type != EntityTypePlayer && e.Riding != 0 {
+		if veh, ok := s.entities.GetPtr(e.Riding); ok {
+			if err := sess.write(sess.ids().PlaySetPassengers, passengerListBody(veh)); err != nil && first == nil {
+				first = err
+			}
 		}
 	}
 	// sendPairingData ends with the leash holder — SetEntityLinkPacket
@@ -2523,6 +2526,15 @@ func (s *Server) sendPassengerList(veh *Entity, except []int32) {
 		_ = sess.write(sess.ids().PlaySetPassengers, body)
 		return true
 	})
+}
+
+// queuePassengerList defers the complete current list. Multiple changes
+// before a tracker pass are visible as a single update.
+func (s *Server) queuePassengerList(veh *Entity) {
+	if s.pendingSeatChanges == nil {
+		s.pendingSeatChanges = make(map[int32][]int32)
+	}
+	s.pendingSeatChanges[veh.ID] = nil
 }
 
 func (s *Server) flushSeatChanges() {

@@ -735,6 +735,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       selector membership and tag removal for arrows and tridents.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
       centers and direct mob hits on either side of a wall.
+      `TestSummonedLivingPassengerPairingParity` checks six spawn bundles,
+      nested and sibling passenger IDs, three follow-up lists and seat
+      coordinates at summon and after the first two ticks.
       `TestBoatPaddleControlWireParity` checks both seats, transfer of
       control, dirty paddle entries and the first tick without a player driver.
       `TestBoatBaseFlagsWireParity` checks oak boat `Silent` and `NoGravity`
@@ -35618,3 +35621,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFrozenItemPickupParity` compares the original 13 expected rows on both servers. It checks counts, age, delay, collect and remove events, displayed ground stack and offhand across full and partial inventory, Creative, Survival, owner, negative delay, spectator and death cases.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The samples describe settled inventory outcomes. They do not determine the exact within-frame order of individual inventory packets.
+
+## Slice — living summon order and the first riding tick (2026-12-25)
+
+- **Measured** Froze an official 26.2 server and summoned two pigs. One carried a sheep with a chicken and a second passenger, a cow. The other carried an equipped piglin after a missing and an unknown type. Vanilla skipped both invalid entries. The initial bundles arrived parent first. The sheep carried its own list then the pig’s list. A later tracker pass repeated each changed list once. All riders started at the command position and moved to their seats on tick one. A separate set of piglin, brute and conversion traces exposed the widened 0.7 float in the corresponding riding heights.
+- **Implemented** Build the nested records and links before broadcasting. Traverse the tree in passenger order and send each living rider’s parent list after its equipment and any children. Queue each vehicle for the next tracker pass. Use the first simulated positioning pass for the initial seat height and keep the observed float precision for adult piglins, brutes and zombified piglins.
+- **Pinned** `TestSummonedLivingPassengerPairingParity` matches six add identities and coordinates, bundle boundaries, exact passenger bodies, stone equipment and repeats. It checks 18 saved positions across ticks zero through two. `TestLivingSummonSeatAdmission` checks links and pending lists before and after a tracker pass.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Order across independent loose lists is variable. This case checks living mounts created within tracking range. Other passenger types, late joins and unloaded vehicle trees need separate evidence.

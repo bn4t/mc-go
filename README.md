@@ -211,6 +211,11 @@ A survival rider on a saddled strider earns the overworld lava distance
 advancement at 50 horizontal blocks. Tests check the boundary and the
 separate boost with a warped fungus on a stick.
 
+When you summon a living mount with passengers, the client sees each
+parent before its riders. During a freeze they start at the summon
+coordinates. The first simulation step places the riders on their seats,
+including a rider on another passenger.
+
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
 position changes through a scale adjustment and world steps. Fire and hurt

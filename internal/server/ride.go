@@ -562,12 +562,13 @@ var babyDimsTable = map[string][2]float64{
 var vehicleAttachY = map[string]float64{
 	"allay": -0.04, "vex": -0.04,
 	"bogged": 0.7, "drowned": 0.7, "husk": 0.7, "parched": 0.7,
-	"parrot": 0.7, "piglin": 0.7, "piglin_brute": 0.7,
-	"skeleton": 0.7, "stray": 0.7,
-	// Adult zombie live-seat observations retain this widened float.
-	"zombie":          float64(float32(0.7)),
-	"zombie_villager": 0.7, "zombified_piglin": 0.7,
-	"end_crystal": 0.6, "evoker": 0.6, "illusioner": 0.6,
+	"parrot": 0.7, "skeleton": 0.7, "stray": 0.7, "zombie_villager": 0.7,
+	// Adult riding heights retain the float attachment when widened.
+	"piglin":           float64(float32(0.7)),
+	"piglin_brute":     float64(float32(0.7)),
+	"zombie":           float64(float32(0.7)),
+	"zombified_piglin": float64(float32(0.7)),
+	"end_crystal":      0.6, "evoker": 0.6, "illusioner": 0.6,
 	"pillager": 0.6, "vindicator": 0.6, "mannequin": 0.6,
 	"wither_skeleton": 0.875, "giant": 3.75,
 	"ghast": -0.5, "happy_ghast": -0.5, "phantom": 0.125,

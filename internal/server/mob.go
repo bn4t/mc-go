@@ -1235,10 +1235,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if hostileGoalTypes[name] {
 				s.hostileSummonNBT(e, name, tag)
 			}
-			// Entity.load's Passengers list: each compound is an entity
-			// NBT spawned recursively — the rider mounts like
-			// startRiding, so the summon ends with the vehicle's
-			// set_passengers packet behind its own bundle.
+			// Build every seat before tracking the first vehicle. Even its
+			// initial pairing packet refers to riders that have yet to pair.
 			if pv, ok := tag.vals["Passengers"]; ok && pv.kind == snbtList {
 				s.summonPassengers(d, e, pv.items)
 			}
@@ -1258,7 +1256,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 		}
 		if !e.Dormant {
-			s.broadcastFreshMob(e)
+			s.broadcastSummonTree(e)
 		}
 		// Leashable.restoreLeashFromSave: a 3-int array is the knot's
 		// block pos (the knot is created when absent), a 4-int array the
@@ -1954,14 +1952,12 @@ func (s *Server) summonMobRawSpawn(d *dimension, name string, x, y, z float64, n
 	return e, true
 }
 
-// summonPassengers is Entity.load's Passengers recursion for the
-// living-mob summon path: each compound loads its own id + NBT
-// (mirroring the top-level keys this summon arm reads) and rides the
-// new vehicle like startRiding — the rider welds to the rotated
-// PASSENGER attachment immediately, then set_passengers ships.
+// summonPassengers links living summon records in passenger order.
+// A passenger initially shares the summon coordinates. The first
+// simulated tick moves it to the mount's attachment.
 func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 	for _, sub := range items {
-		if sub == nil {
+		if sub == nil || sub.vals["id"] == nil {
 			continue
 		}
 		pname := strings.TrimPrefix(sub.vals["id"].str, "minecraft:")
@@ -2030,18 +2026,24 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		if pv, ok := sub.vals["Passengers"]; ok && pv.kind == snbtList {
 			s.summonPassengers(d, g, pv.items)
 		}
-		// startRiding + positionRider: link both ends, weld the rider
-		// at vehicle pos + rotated PASSENGER attach − rider's own
-		// VEHICLE attach (AT_FEET → 0).
 		g.Riding = veh.ID
 		veh.Passengers = append(veh.Passengers, g.ID)
-		g.X, g.Y, g.Z = passengerSeatPos(veh, g)
-		g.WeldedPos = &[3]float64{g.X, g.Y, g.Z}
-		s.broadcastFreshMob(g)
 	}
-	if len(veh.Passengers) > 0 {
-		s.broadcastSetPassengers(veh)
+}
+
+// Each vehicle pairs before its riders. ServerEntity also reports the
+// changed list to tracking sessions on the next pass, even when frozen.
+func (s *Server) broadcastSummonTree(e *Entity) {
+	s.broadcastFreshMob(e)
+	if len(e.Passengers) == 0 {
+		return
 	}
+	for _, id := range e.Passengers {
+		if rider, ok := s.entities.GetPtr(id); ok {
+			s.broadcastSummonTree(rider)
+		}
+	}
+	s.queuePassengerList(e)
 }
 
 // spawnChickenJockey is Zombie.finalizeSpawn's jockey block: gated
