@@ -55,3 +55,52 @@ func TestItemPatchOrderRoundTrip(t *testing.T) {
 	named.CustomData = ""
 	check(named, "01c40701001302")
 }
+
+func TestRepairCostRemovalAndWork(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"!repair_cost,!equippable", "01fa0600021320"},
+		{"!equippable,!repair_cost", "01fa0600022013"},
+		{"damage=12,!repair_cost,!equippable", "01fa060102030c1320"},
+		{"damage=12,!equippable,!repair_cost", "01fa060102030c2013"},
+	} {
+		it, _, ok := parseItemPatch(tc.input, 0)
+		if !ok {
+			t.Fatal(tc.input)
+		}
+		it.ID, it.Count = world.ItemIDs["elytra"], 1
+		want, err := hex.DecodeString(tc.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := protocol.NewPacketReader(want)
+		decoded, err := readSlot(r)
+		if err != nil || r.Remaining() != 0 || !it.Stackable(decoded) {
+			t.Fatalf("read %s: %v (%d bytes left)", tc.input, err, r.Remaining())
+		}
+		for _, st := range []ItemStack{it, decoded} {
+			var b protocol.Buffer
+			writeSlot(&b, st)
+			if !bytes.Equal(b.Bytes(), want) {
+				t.Fatalf("%s produced %x, want %x", tc.input, b.Bytes(), want)
+			}
+		}
+	}
+	plain := ItemStack{ID: world.ItemIDs["iron_pickaxe"], Count: 1}
+	missing := plain
+	missing.RepairCostRemoved = true
+	if plain.Stackable(missing) || menuRemoteStackEqual(plain, missing) {
+		t.Fatal("default and removed repair cost compared equal")
+	}
+	renamed, cost, _, _ := anvilCompute(missing, ItemStack{}, "Chisel", false)
+	if cost != 1 || renamed.RepairCostRemoved || renamed.RepairCost != 0 || renamed.Name != "Chisel" {
+		t.Fatalf("rename %v, cost %d", renamed, cost)
+	}
+	missing.Damage = 13
+	repaired, cost, _, _ := anvilCompute(missing, ItemStack{ID: world.ItemIDs["iron_ingot"], Count: 1}, "", false)
+	if cost != 1 || repaired.RepairCostRemoved || repaired.RepairCost != 1 || repaired.Damage != 0 {
+		t.Fatalf("repaired %v cost %d", repaired, cost)
+	}
+	if stripped := grindstoneStrip(missing); stripped.RepairCostRemoved || stripped.RepairCost != 0 {
+		t.Fatalf("ground %v", stripped)
+	}
+}

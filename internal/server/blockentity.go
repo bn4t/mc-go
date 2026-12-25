@@ -664,7 +664,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.Damage > 0 {
 		comps["minecraft:damage"] = it.Damage
 	}
-	if it.RepairCost > 0 {
+	if it.RepairCostRemoved {
+		comps["!minecraft:repair_cost"] = map[string]any{}
+	} else if it.RepairCost > 0 {
 		comps["minecraft:repair_cost"] = it.RepairCost
 	}
 	if it.Equippable == equipmentRemoved {

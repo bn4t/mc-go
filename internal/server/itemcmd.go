@@ -456,7 +456,9 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if st.Damage != 0 {
 		m["minecraft:damage"] = st.Damage
 	}
-	if st.RepairCost != 0 {
+	if st.RepairCostRemoved {
+		m["!minecraft:repair_cost"] = map[string]any{}
+	} else if st.RepairCost != 0 {
 		m["minecraft:repair_cost"] = st.RepairCost
 	}
 	if st.Bundle != "" {
@@ -1207,7 +1209,7 @@ func itemEnchantmentMap(tag *snbtTag) (string, bool) {
 // silently shipping a plainer item.
 func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
-	seenBlockEntity := false
+	seenBlockEntity, seenRepairCost := false, false
 	entryOffset := 0
 	entries := splitComponents(patch)
 	for _, entry := range entries {
@@ -1229,6 +1231,12 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			}
 			seenBlockEntity = true
 		}
+		if component == "repair_cost" {
+			if seenRepairCost {
+				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:repair_cost")), false
+			}
+			seenRepairCost = true
+		}
 		if component == "equippable" && it.Equippable != "" {
 			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:equippable")), false
 		}
@@ -1243,7 +1251,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "damage":
 				it.Damage = 0
 			case "repair_cost":
-				it.RepairCost = 0
+				it.RepairCostRemoved = true
 			case "custom_name":
 				it.Name, it.NameComp = "", false
 			case "custom_data":
@@ -1339,7 +1347,17 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 		}
 		switch strings.TrimPrefix(key, "minecraft:") {
-		case "damage", "repair_cost":
+		case "repair_cost":
+			n, ok := nbtCodecInt(snbtToValue(vtag))
+			if !ok || n < 0 {
+				detail := "Not a number"
+				if ok {
+					detail = "Value must be non-negative: " + strconv.FormatInt(int64(n), 10)
+				}
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:repair_cost", detail), false
+			}
+			it.RepairCost = n
+		case "damage":
 			if vtag.kind != snbtNumber {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
@@ -1347,11 +1365,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			if cerr != nil {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
-			if strings.TrimPrefix(key, "minecraft:") == "damage" {
-				it.Damage = int32(n)
-			} else {
-				it.RepairCost = int32(n)
-			}
+			it.Damage = int32(n)
 		case "custom_name":
 			value := snbtToValue(vtag)
 			if failure := componentInvalid(value); failure != nil {

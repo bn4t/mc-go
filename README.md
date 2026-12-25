@@ -718,6 +718,12 @@ fields. When a type occurs more than once, the last value or removal wins.
 An unknown equipment slot number selects the main hand. An unknown entity
 type tag causes a disconnect.
 
+Repair cost zero uses the item's default. Explicit removal with
+`[!repair_cost]` survives inventory transfers and native player saves.
+An anvil or grindstone writes a fresh repair cost when it produces an
+item. The client can predict a removed component independently of other
+changes on the same stack.
+
 Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained

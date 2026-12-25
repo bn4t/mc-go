@@ -51,6 +51,7 @@ func TestCreativeComponentFramingParity(t *testing.T) {
 				{"both_cost", "0101010113010b13", ""},
 				{"double_equip", "01010200200c07470000000101010000a40b200c01470000000101010000a40b", ""},
 				{"nonexistent_tag", "01010100201c0747000001000e6d696e6563726166743a666973680101010000a40b", invalid},
+				{"negative_repair_cost", "010101001305ffffffff0f", invalid},
 				{"double_charge_obsolete", "010102001305ffffffff0f130102", ""},
 				{"equipped_then_removed", "01010101200c07470000000101010000a40b20", ""},
 				{"triple_var", "01010300130101130102130103", ""},

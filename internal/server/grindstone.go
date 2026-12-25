@@ -166,6 +166,7 @@ func grindstoneStrip(it ItemStack) ItemStack {
 	for range grindstoneEnchEntries(grindstoneEnchOf(out)) {
 		cost = 2*cost + 1
 	}
+	out.RepairCostRemoved = false
 	out.RepairCost = int32(cost)
 	return out
 }

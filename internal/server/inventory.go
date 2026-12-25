@@ -30,18 +30,19 @@ func errUnknownComponent(typ, id int32) error {
 type ItemStack struct {
 	ID         int32
 	Count      int32
-	patchOrder string // canonical component IDs for ordered wire additions
+	patchOrder string // canonical component IDs for ordered additions and removals
 	// Damage is the minecraft:damage component value (the max wears
 	// the item to nothing), absent when zero: vanilla omits
 	// damage:0, so a fresh tool reads back bare. RepairCost is the
-	// minecraft:repair_cost component, likewise absent when zero.
+	// minecraft:repair_cost component, zero by default. Explicit removal is a distinct patch.
 	// Both are plain values so ItemStack stays comparable with ==,
 	// which the inventory tests and the change-detection paths rely
 	// on.
-	Damage      int32            `json:"damage,omitempty"`
-	RepairCost  int32            `json:"repair_cost,omitempty"`
-	Equippable  equipmentPatch   `json:"equippable,omitempty"`
-	UseCooldown UseCooldownPatch `json:"use_cooldown,omitzero"`
+	Damage            int32            `json:"damage,omitempty"`
+	RepairCost        int32            `json:"repair_cost,omitempty"`
+	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
+	Equippable        equipmentPatch   `json:"equippable,omitempty"`
+	UseCooldown       UseCooldownPatch `json:"use_cooldown,omitzero"`
 	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
 	SwingType     int32 `json:"swing_type,omitempty"`
 	SwingDuration int32 `json:"swing_duration,omitempty"`
@@ -243,6 +244,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
 		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
+		it.RepairCostRemoved == other.RepairCostRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
 		it.Equippable == other.Equippable &&
@@ -575,6 +577,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	b.VarInt(add)
 	var removed int32
+	if it.RepairCostRemoved {
+		removed++
+	}
 	if it.BookWritableRemoved {
 		removed++
 	}
@@ -880,6 +885,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compSwingAnimation)
 		b.VarInt(it.SwingType)
 		b.VarInt(it.SwingDuration)
+	}
+	if it.RepairCostRemoved {
+		b.VarInt(compRepairCost)
 	}
 	if it.UseCooldown.Removed {
 		b.VarInt(compUseCooldown)

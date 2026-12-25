@@ -121,6 +121,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 	}
 	for _, kind := range p.removed {
 		switch {
+		case kind == compRepairCost && actual.RepairCostRemoved:
+			actual.RepairCostRemoved = false
 		case kind == compWritableBook && actual.BookWritableRemoved:
 			actual.BookWritableRemoved = false
 		case kind == compInstrument && actual.InstrumentRemoved:

@@ -196,6 +196,8 @@ func anvilCompute(target, sacrifice ItemStack, pending string, creative bool) (o
 	if work == 0 && !renamed {
 		return ItemStack{}, 0, 0, 0
 	}
+	// A successful result writes the prior work penalty even for a rename.
+	out.RepairCostRemoved = false
 	if work > 0 {
 		out.RepairCost = anvilBumpedCost(target, sacrifice)
 	}

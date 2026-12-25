@@ -149,6 +149,9 @@ func TestPlayerRemovedComponentWireParity(t *testing.T) {
 			fields     []predictedComponent
 			removed    []int32
 		}{
+			{"stone", "!repair_cost", nil, []int32{19}},
+			{"saddle", "!repair_cost,!equippable", nil, []int32{32, 19}},
+			{"iron_sword", "damage=153,!repair_cost", []predictedComponent{{3, 282119416}}, []int32{19}},
 			{"goat_horn", "!instrument", nil, []int32{61}},
 			{"ender_pearl", "!use_cooldown", nil, []int32{26}},
 			{"wind_charge", "custom_name='Pick',!use_cooldown", []predictedComponent{{6, -1797795331}}, []int32{26}},

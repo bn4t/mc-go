@@ -18,7 +18,7 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 	order := make([]byte, 0, len(keys))
 	for _, key := range keys {
 		name, _, _ := strings.Cut(key, "=")
-		name = strings.TrimSpace(name)
+		name = strings.TrimPrefix(strings.TrimSpace(name), "!")
 		if !strings.Contains(name, ":") {
 			name = "minecraft:" + name
 		}
@@ -53,19 +53,19 @@ func writeSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 }
 
-// Split at validated component boundaries. Retain the complete payloads
-// and removal list. Components introduced later by gameplay follow the
-// original additions, and removed or repeated keys cannot add an entry.
+// Additions and removals each follow their original order. Validate
+// complete fields before publishing either list. Later gameplay edits
+// without an original position follow the retained entries.
 func reorderSlotPatch(b *protocol.Buffer, patch []byte, order string) bool {
 	r := protocol.NewPacketReader(patch)
-	count, err := slotWireCount(r, 256)
-	if err != nil || count < 2 {
+	added, err := slotWireCount(r, 256)
+	if err != nil {
 		return false
 	}
-	if _, err := slotWireCount(r, 256); err != nil {
+	removed, err := slotWireCount(r, 256)
+	if err != nil || (added < 2 && removed < 2) {
 		return false
 	}
-	header := patch[:len(patch)-r.Remaining()]
 	profile, ok := javaProfileFor(ProtocolVersion)
 	if !ok {
 		return false
@@ -75,26 +75,37 @@ func reorderSlotPatch(b *protocol.Buffer, patch []byte, order string) bool {
 		return false
 	}
 	projector := slotProjector{source: dialect, target: dialect}
-	var scratch protocol.Buffer
-	fields := make(map[byte][]byte, count)
-	sequence := make([]byte, 0, count)
-	for range count {
-		start := len(patch) - r.Remaining()
-		id, err := r.VarInt()
-		if err != nil || id < 0 || id > 255 || fields[byte(id)] != nil || projector.component(r, &scratch, id, 0) != nil {
-			return false
+	var scratch, out protocol.Buffer
+	out.Raw(patch[:len(patch)-r.Remaining()])
+	for group, count := range [...]int32{added, removed} {
+		if count == 0 {
+			continue
 		}
-		sequence = append(sequence, byte(id))
-		fields[byte(id)] = patch[start : len(patch)-r.Remaining()]
+		fields := make(map[byte][]byte, count)
+		sequence := make([]byte, 0, count)
+		for range count {
+			start := len(patch) - r.Remaining()
+			id, err := r.VarInt()
+			if err != nil || id < 0 || id > 255 || fields[byte(id)] != nil {
+				return false
+			}
+			if group == 0 && projector.component(r, &scratch, id, 0) != nil {
+				return false
+			}
+			sequence = append(sequence, byte(id))
+			fields[byte(id)] = patch[start : len(patch)-r.Remaining()]
+		}
+		for i := 0; i < len(order); i++ {
+			out.Raw(fields[order[i]])
+			delete(fields, order[i])
+		}
+		for _, id := range sequence {
+			out.Raw(fields[id])
+		}
 	}
-	b.Raw(header)
-	for i := 0; i < len(order); i++ {
-		b.Raw(fields[order[i]])
-		delete(fields, order[i])
+	if r.Remaining() != 0 {
+		return false
 	}
-	for _, id := range sequence {
-		b.Raw(fields[id])
-	}
-	b.Raw(patch[len(patch)-r.Remaining():])
+	b.Raw(out.Bytes())
 	return true
 }

@@ -279,7 +279,12 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
+		if removed > 1 && typ >= 0 && typ <= 255 {
+			order = append(order, byte(typ))
+		}
 		switch typ {
+		case compRepairCost:
+			it.RepairCostRemoved = true
 		case compCustomData:
 			it.CustomData = ""
 		case compWritableBook:
