@@ -182,6 +182,8 @@ func TestBeaconReachParity(t *testing.T) {
 			p.a.t.Fatalf("different payment drops %d and %d", a.item, b.item)
 		}
 		checkBeaconTossBB(p.a.combatClock)
+		p.a.submit("haste", "regeneration")
+		p.expect("selection after range close", nil, nil)
 		p.checkBlock(4, "speed", "")
 		p.b.command("setblock 8 -60 8 stone", "commands.setblock.success")
 		p.expect("active replacement", []string{"sound=155"}, []string{"sound=155", "close"})

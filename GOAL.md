@@ -982,6 +982,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   compare 51 clicks against private slots and both inventory sections.
   TestBeaconValidChoicesParity pays for all 32 accepted combinations
   across levels zero through four and compares both menus.
+  TestBeaconPacketFieldsParity checks both optional registry IDs before
+  menu lookup. TestBeaconPaidSpectatorParity covers confirmation after
+  a mode change. Reach and replacement tests cover stale submissions.
   TestBeaconEffectRadiusParity and TestBeaconConstructRadiusParity
   check body overlap, scaled players and spectator exclusions at the
   separate power and construction boundaries.
@@ -35918,3 +35921,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestPlayerBodyEquipmentParity retains every command, data query, equipment packet, stack count, rejected write and owner-silence assertion.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The additional tick admits the observer. No equipment command is retried and no missing score counts as an elapsed frame.
+
+## Slice — Beacon packet decoding and stale choices (2026-12-25)
+
+- **Measured** Vanilla accepted nonzero presence flags and redundant effect IDs. A bad ID, missing field, oversized integer or trailing bytes caused a decoder disconnect even with no open menu. A valid packet had no effect after range closure or in a chest. A player who paid before switching to spectator could still confirm Speed II.
+- **Implemented** Extend the two-viewer checks across menu changes and exercise the optional fields independently. Mark the protocol 776 Set Beacon row checked for these paths together with the existing paid, invalid, unpaid and obstructed cases. The handler already matches.
+- **Pinned** TestBeaconPacketFieldsParity compares 18 wire inputs, including both ends of the effect registry. TestBeaconPaidSpectatorParity verifies the sound, payment, both menus and stored powers. TestBeaconReachParity and TestBeaconReplacementParity preserve the other viewer's state on stale requests. The replacement check also requires the dropped payment’s periodic zero move and removal on both clients.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now has 164 checked and 92 partial entries. The Set Beacon result concerns packet handling. It does not establish every beam, effect duration or inventory interaction.

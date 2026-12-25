@@ -33,6 +33,29 @@ func TestBeaconReplacementParity(t *testing.T) {
 			a.t.Fatalf("different payment drops %d and %d", av.item, bv.item)
 		}
 		checkBeaconTossBB(a.combatClock)
+		// A frozen item tracker still refreshes its position every 60
+		// frames. Check the first refresh, then retire this exact item
+		// on both clients before the sequence of unrelated menu changes.
+		a.waitPlayerFrames("BeaconTicks", 60)
+		p.expect("frozen payment update", []string{"move"}, []string{"move"})
+		for _, q := range []*beaconTossBB{av, bv} {
+			q.viewer.observe = func(pkt conformance.Packet) {
+				if pkt.ID != server.IDPlayRemoveEntity {
+					q.record(pkt)
+					return
+				}
+				r := protocol.NewPacketReader(pkt.Data)
+				n, e := r.VarInt()
+				id, f := r.VarInt()
+				if e != nil || f != nil || n != 1 || id != q.item || r.Remaining() != 0 {
+					q.viewer.t.Fatalf("unexpected payment removal %x", pkt.Data)
+				}
+				q.viewer.events = append(q.viewer.events, "remove")
+			}
+		}
+		a.command("kill @e[type=item,limit=1]", "commands.kill.success.single")
+		p.expect("remove payment", []string{"remove"}, []string{"remove"})
+		a.observe, b.observe = av.record, bv.record
 		sendBeaconUseBB(a.combatClock, 8, 0, 3)
 		p.expect("empty replacement", []string{"close", "open", "content", "p0=4", "p1=0", "p2=0", "ack=3"}, nil)
 		a.observe = func(pkt conformance.Packet) {
@@ -74,6 +97,10 @@ func TestBeaconReplacementParity(t *testing.T) {
 		}
 		sendBeaconUseBB(a.combatClock, 7, 0, 4)
 		p.expect("beacon to chest", []string{"close", "sound=350", "chest", "contents", "ack=4"}, []string{"sound=350"})
+		// Even an invalid combination is ignored in an unrelated menu.
+		a.submit("regeneration", "poison")
+		p.expect("selection while viewing chest", nil, nil)
+		p.checkBlock(4, "", "")
 		a.observe = av.record
 		sendBeaconUseBB(a.combatClock, 8, 0, 5)
 		p.expect("chest to beacon", []string{"close", "sound=348", "open", "content", "p0=4", "p1=0", "p2=0", "ack=5"}, []string{"sound=348"})
