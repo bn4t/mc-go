@@ -89,7 +89,19 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 					d.click("input1", 1, 1, 2, false, false)
 					d.click("cursor", 32, 0, 0, false, false)
 				}
-				observer := connectMenuObserver(t, addr, watchName)
+				off := 0
+				for _, c := range []byte(name) {
+					off = (off*31 + int(c)) & 15
+				}
+				watchY := -60
+				if action == "death-inventory" {
+					watchY = -57
+				}
+
+				station := int32(6 + 32*off)
+				target := [3]float64{float64(station) + .5, float64(watchY), 2.5}
+				observer := connectMenuObserver(t, addr, watchName, server.IDPlayChunkData)
+				var delivered, pending, landed bool
 				// Keep tracking receipts that arrive while commands are in flight.
 				// The actor can pair at login or after the observer teleports.
 				paired := int32(-1)
@@ -97,6 +109,33 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 					for _, pkt := range packets {
 						r := protocol.NewPacketReader(pkt.data)
 						switch pkt.id {
+						case server.IDPlaySyncPos:
+							_, pos, known, ok := resolveSinkTeleport(pkt.data, [3]float64{}, [3]bool{})
+							if !ok {
+								t.Fatalf("invalid observer teleport %x", pkt.data)
+							}
+							landed = known == [3]bool{true, true, true} && pos == target
+						case server.IDPlayChunkData:
+							cx, a := r.Int()
+							cz, b := r.Int()
+							if a != nil || b != nil {
+								t.Fatal("truncated observer column")
+							}
+							if cx == station>>4 && cz == 0 {
+								pending = true
+							}
+						case server.IDPlayChunkBatchDone:
+							if pending {
+								delivered, pending = true, false
+							}
+						case server.IDPlayForgetChunk:
+							pos, e := r.Long()
+							if e != nil || r.Remaining() != 0 {
+								t.Fatalf("invalid column removal %x", pkt.data)
+							}
+							if int32(pos) == station>>4 && int32(pos>>32) == 0 {
+								delivered, pending = false, false
+							}
 						case server.IDPlaySpawnEntity:
 							id, e := r.VarInt()
 							uuid, f := r.UUID()
@@ -136,15 +175,29 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 				command("tick freeze")
 				command(fmt.Sprintf("gamerule keep_inventory %v", action == "death-keep"))
 				command("gamemode survival " + name)
-				off := 0
-				for _, c := range []byte(name) {
-					off = (off*31 + int(c)) & 15
+				landed = false
+				command(fmt.Sprintf("tp @s %d %d 2 0 0", station, watchY))
+				// A teleport confirmation alone does not report movement.
+				// Let the reader acknowledge the destination batch before
+				// the same-position move that starts stationary tracking.
+				until := time.Now().Add(20 * time.Second)
+				for (!landed || !delivered) && time.Now().Before(until) {
+					time.Sleep(10 * time.Millisecond)
+					fold(observer.sink.take())
 				}
-				watchY := -60
-				if action == "death-inventory" {
-					watchY = -57
+				if !landed || !delivered {
+					t.Fatalf("%s at %v teleport=%t column=%t", watchName, target, landed, delivered)
 				}
-				command(fmt.Sprintf("tp @s %d %d 2 0 0", 6+32*off, watchY))
+				command("")
+				var move protocol.Buffer
+				for _, v := range target {
+					move.Double(v)
+				}
+				move.Bool(watchY == -60)
+				if err := observer.pw.WritePacket(server.IDPlayMovePosSB, move.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+				command("")
 				deadline := time.Now().Add(20 * time.Second)
 				for paired < 0 && time.Now().Before(deadline) {
 					time.Sleep(10 * time.Millisecond)
@@ -190,12 +243,12 @@ func TestMenuRemovalLifecycleParity(t *testing.T) {
 }
 
 // The lifecycle test needs the initial pairing packets too.
-func connectMenuObserver(t *testing.T, addr, name string) *clickDriver {
+func connectMenuObserver(t *testing.T, addr, name string, captureLarge ...int32) *clickDriver {
 	t.Helper()
 	conn, pr, pw := joinPlayBlackbox(t, addr, name)
 	t.Cleanup(func() { conn.Close() })
 	_ = conn.SetDeadline(time.Time{})
-	d := &clickDriver{t: t, name: name, pw: pw, sink: newUseClient(pr, pw, true), snap: clickSnap{carried: "-", menu: map[int32]string{}, p0: map[int32]string{}}}
+	d := &clickDriver{t: t, name: name, pw: pw, sink: newUseClient(pr, pw, true, captureLarge...), snap: clickSnap{carried: "-", menu: map[int32]string{}, p0: map[int32]string{}}}
 	sendClientInformation(t, pw)
 	return d
 }

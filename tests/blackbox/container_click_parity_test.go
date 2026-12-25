@@ -173,11 +173,11 @@ type clickDriver struct {
 
 func newClickDriver(t *testing.T, addr, name string) *clickDriver {
 	t.Helper()
-	return newClickDriverOn(t, addr, name, "minecraft:chest", 2, [][2]string{
+	return newClickDriverAt(t, addr, name, "minecraft:chest", 2, [][2]string{
 		{"hotbar.0", "minecraft:dirt 64"},
 		{"hotbar.1", "minecraft:cobblestone 32"},
 		{"inventory.0", "minecraft:oak_planks 16"},
-	}, nil)
+	}, nil, true)
 }
 
 // newClickDriverOn runs the click setup against any menu block: it
@@ -186,6 +186,11 @@ func newClickDriver(t *testing.T, addr, name string) *clickDriver {
 // and opens the menu with a use. wantMenu is the menu-registry id the
 // open screen must carry (2 generic_9x3, 12 crafting, 16 hopper).
 func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gives [][2]string, prefill [][2]string) *clickDriver {
+	t.Helper()
+	return newClickDriverAt(t, addr, name, block, wantMenu, gives, prefill, false)
+}
+
+func newClickDriverAt(t *testing.T, addr, name, block string, wantMenu int32, gives, prefill [][2]string, keepLoaded bool) *clickDriver {
 	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
 	t.Cleanup(func() { c.Close() })
@@ -216,6 +221,31 @@ func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gi
 	}
 	x0 := int32(6 + 32*off)
 	d.stationX = x0 + 2
+	if keepLoaded {
+		// The long close/reopen script needs one live chest throughout.
+		// A remote column can lose its block entity between the use and
+		// the first validity check, even with the player still in range.
+		sendCommand(t, pw, fmt.Sprintf("forceload add %d 0", d.stationX))
+		loaded := false
+		deadline := time.Now().Add(15 * time.Second)
+		for !loaded && time.Now().Before(deadline) {
+			for _, p := range d.sink.take() {
+				if p.id != server.IDPlaySystemChatCB {
+					continue
+				}
+				key, _, ok := componentArgs(fmt.Sprintf("%#x:%s", p.id, p.data))
+				if ok && key == "commands.forceload.added.single" {
+					loaded = true
+				}
+			}
+			if !loaded {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if !loaded {
+			t.Fatalf("%s: no force-load receipt for station %d", name, d.stationX)
+		}
+	}
 	sendCommand(t, pw, fmt.Sprintf("tp @s %d -60 2 0 0", x0))
 	if !digSentinel(t, pw, d.sink, "TPOK", 10*time.Second) {
 		t.Fatalf("%s: no tp", name)
@@ -254,6 +284,11 @@ func (d *clickDriver) requireChestContent(tag string, seq int32) {
 	v := judgeUse(d.opened)
 	if !v.open || v.menu != 2 || !slices.Contains(v.acks, seq) {
 		d.t.Fatalf("%s: %s did not open chest for sequence %d: %+v", d.name, tag, seq, v)
+	}
+	for _, p := range d.opened {
+		if p.id == server.IDPlayContainerClose {
+			d.t.Fatalf("%s: %s chest closed during open %x", d.name, tag, p.data)
+		}
 	}
 	for _, p := range d.opened {
 		if p.id != server.IDPlayContainerContent {
@@ -798,6 +833,9 @@ func TestContainerClickParity(t *testing.T) {
 			fresh := false
 			fold := func(pkts []usePkt) {
 				for _, p := range pkts {
+					if p.id == server.IDPlayContainerClose {
+						t.Fatalf("%s: unexpected close %x while synchronizing %s", name, p.data, tag)
+					}
 					if p.id != server.IDPlayContainerContent {
 						continue
 					}
@@ -858,9 +896,7 @@ func TestContainerClickParity(t *testing.T) {
 				}
 			case s.reopen:
 				d.reopen(d.stationX, -61, 0, seq, s.tag)
-				if v := judgeUse(d.opened); !v.open || v.menu != 2 {
-					t.Fatalf("%s: %s did not reopen the chest (open=%v menu=%d)", name, s.tag, v.open, v.menu)
-				}
+				d.requireChestContent(s.tag, seq)
 				seq++
 			case len(s.ops) > 0:
 				for _, cmd := range s.ops {

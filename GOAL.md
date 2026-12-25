@@ -941,7 +941,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   furnace output XP/recipe/stat settlement; chest + window-0 click
   parity scripted step by step, and stale single-chest collect applied before
   a full resync. TestContainerClickParity requires the requested full
-  snapshot after each chest reopen and inventory return. Menu titles, ender
+  snapshot after each chest reopen and inventory return, with a loaded
+  chest column and an acknowledged open. TestMenuRemovalLifecycleParity
+  verifies the observer's destination and player pairing. Menu titles, ender
   chest over shared player storage with close/reopen/break persistence;
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
@@ -35884,3 +35886,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Four paired tests cover 15 storage variants, opening from both halves, menu numbers, overlay and sound recipients, six shulker facings, slab geometry and operator tag queries before and after authorized loot generation. Unit probes cover storage round trips and pair identity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Unimplemented component predicates still deny access. The clearance probes use block shapes. Other obstruction sources and the full range of loot tables remain open.
+
+## Slice — Keep the chest loaded and establish the observer's position (2026-12-25)
+
+- **Measured** Vanilla closed a remote chest before the use acknowledgment on three of 18 repeat opens. Java Flight Recorder placed those closes in the first player tick, with no range check during menu validation. Keeping the column loaded gave 18 subsequent opens without a close. In a separate frozen observer probe, the Go section check could precede delivery of the actor's column. A teleport acknowledgment by itself did not establish tracking.
+- **Implemented** The click fixture now requires the force-load command receipt, full contents and exact sequence acknowledgment on each reopen. The observer records the teleport, destination column, completed batch and any unloads. It sends one position report before waiting for the actor's spawn. Both changes affect tests only.
+- **Pinned** TestContainerClickParity still compares each click and both cursor returns. TestMenuRemovalLifecycleParity still requires the actual player UUID, death and removal traffic and dropped stacks across four cases.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes isolate menu behavior. They do not establish what replaces a remote block entity or whether tracking without any movement agrees across all chunk delivery orders.
