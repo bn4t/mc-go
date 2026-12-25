@@ -116,6 +116,7 @@ type openWindow struct {
 	container                    *containerData
 	vehicle                      *Entity // entity-backed cargo, never a block position
 	ender                        *[27]ItemStack
+	enderAccess                  *enderChestAccess
 	kind                         int32 // menu registry id
 	// pendingName is the anvil's rename field for this open menu: per
 	// session, empty at open, surviving takes, gone with the window.
@@ -127,6 +128,7 @@ type openWindow struct {
 	commandUpdates    *menuCommandUpdates
 	hiddenInventory   map[int16]ItemStack
 	crafterPreview    *crafterMenuPreview
+	lecternView       *lecternMenuState
 	// Snapshot sent to this viewer. A nil value requests all three
 	// properties, including zeroes, on the first beacon update.
 	beaconProperties *[3]int32
@@ -992,6 +994,7 @@ func (s *Server) handleCloseContainer(sess *Session, p protocol.Packet) {
 // with the session (kick, disconnect), placed in the inventory on a
 // client close.
 func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
+	w.stopEnderAccess()
 	s.emitContainerClose(sess, w)
 	if !dropped {
 		w.restoreCommandInventory(sess)
@@ -1000,7 +1003,7 @@ func (s *Server) menuRemoved(sess *Session, w *openWindow, dropped bool) {
 	// return their transient inputs. This also fixes their insertion order.
 	if dropped {
 		s.dropCarried(sess)
-	} else if w.merchant != nil || w.kind == menuBeacon || (sess.ver.Protocol == ProtocolVersion && isWorkstationMenu(w.kind)) {
+	} else if w.merchant != nil || w.kind == menuBeacon || (sess.ver.Protocol == ProtocolVersion && w.isBlockMenu()) {
 		if carried := sess.carriedBuffer(); !carried.Empty() {
 			sess.carriedMuSet(ItemStack{})
 			sess.pendingInventoryChanges.Or(s.placeBackInInventory(sess, carried))

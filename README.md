@@ -308,6 +308,17 @@ closes the screen, even with the world clock frozen. The owner gets the
 original inputs back. A second player opening and closing the same
 station cannot collect them. Anvils remain usable as they wear down.
 
+Storage menus close if you move out of reach or someone replaces the
+block, even if an identical one goes back before the next tick. Turning
+a block in place keeps the menu open. Replacing an ender chest closes
+access without removing the player's stored items. On a forced close
+the server returns the stack on your cursor and reports its new slot.
+
+Lecterns placed with `/setblock` read their book and page. The block
+state controls whether the menu opens. The stack needs a readable book
+component to keep it open. Removing the book with `/data` updates the
+slot and any changed page before the menu closes.
+
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.

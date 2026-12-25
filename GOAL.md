@@ -956,6 +956,11 @@ four moving players, and cold four-client joins with exact terrain readback.
   blocks including all three anvil conditions. TestWorkstationOwnershipParity
   checks private inputs, previews and returns for two players at eight
   workstation types, including crafting result and grid revision order.
+  TestStorageValidityParity covers reach and replacement at 13 storage
+  blocks. TestStorageTurnParity and TestStorageMenuRecreationParity
+  distinguish rotation, family swaps and replacement in the same tick.
+  TestStorageCursorReturnParity checks the returned stack and hotbar
+  revisions for eight menus.
   recipe book ghost previews have table and 2×2 storage controls;
   anvil parity: menu 8 + title + cost property, combine arithmetic,
   material/unit repair (generated materials table), rename incl.
@@ -1047,6 +1052,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   The lectern menu covers its one book slot, initial state, silent quick move,
   page property and take-button inventory return. Spectator page and take
   requests leave the open lectern and player inventory unchanged.
+  TestLecternStorageValidityParity checks seven combinations of book
+  item, components and page, including removal through block data.
   The survival return checks the placement and return revisions, slot
   clearing, page reset, close and full written-book payload in order.
   Note-block tuning covers ordinary main-hand use with an empty hand,
@@ -35961,3 +35968,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestWorkstationValidityParity checks 20 openings, acknowledgments and closures. TestWorkstationOwnershipParity follows eight two-player exchanges through the final inventories. TestWorkstationLateInput and TestPrivateWorkstationStorage cover late clicks and renames, anvil wear and one return. TestCraftingStationValidity and TestCraftingStationPickupRevisions cover mode, dimension and revision wrap. TestSharedBundleSameTickClick opens a live chest for both viewers and requires the same selection, extraction, revision and packet counts after input validation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The ownership runs exercise pickup and placement with one item per workstation. Wider recipe, gesture and shared storage coverage is tracked separately.
+
+## Slice — Storage menu lifetime and lectern contents (2026-12-25)
+
+- **Measured** Vanilla closed each of 13 storage menus beyond creative reach and on block replacement, even while game time was frozen. Turning nine blocks kept their screens and inventories. Swapping types closed them. Removing and rebuilding the same block in one function closed storage and chest menus, while an anvil, crafting table and beacon remained open. A lectern with has_book=true opened even without a readable book and then closed before the action acknowledgment.
+- **Implemented** Check distance, dimension and the original storage before a click or a player tick. Tie access to an ender chest to the physical block while leaving contents on the player. Return the cursor and publish the inventory revision. Read lectern books and pages on setblock, follow the readable components and broadcast slot and page changes before invalidation. The shared take-button fixture now supplies a written page and checks the complete returned stack.
+- **Pinned** TestStorageValidityParity, TestStorageTurnParity and TestStorageMenuRecreationParity cover 26 openings, nine rotations and swaps, and 17 same-tick replacements. TestStorageCursorReturnParity checks eight ordered pickup and return sequences. TestLecternStorageValidityParity checks seven opening snapshots and four book removals. The focused traces matched all 93 cursor and 42 lectern messages. TestStorageMenuLateInput and TestEnderChestAccessLifetime cover the pre-close interval and overlapping viewers.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover the tested blocks and menu packets. Arbitrary component patches, every container gesture and entity cargo remain separate coverage areas.

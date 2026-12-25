@@ -16,6 +16,37 @@ import (
 // lecternSlot is the lectern menu's only slot — the book.
 const lecternSlot = 0
 
+// The book and page are broadcast together on a player tick. An NBT
+// write can change either without changing the lectern's block state.
+type lecternMenuState struct {
+	book ItemStack
+	page int32
+}
+
+func readableLecternBook(book ItemStack) bool {
+	// Only the writable book has a default content component. Other
+	// stacks can supply either component explicitly.
+	return !book.Empty() && (book.BookWritable != "" || book.BookWritten != "" || book.ID == world.ItemIDs["writable_book"])
+}
+
+func (s *Server) flushLecternMenu(sess *Session, w *openWindow) {
+	store := &w.dim.containers
+	store.mu.Lock()
+	if store.containers[w.pos] != w.container {
+		store.mu.Unlock()
+		return
+	}
+	next := lecternMenuState{book: w.container.slots[lecternSlot], page: w.container.page}
+	store.mu.Unlock()
+	if !menuRemoteStackEqual(w.lecternView.book, next.book) {
+		s.sendContainerMenuSlots(sess, w, []int{lecternSlot})
+	}
+	if next.page != w.lecternView.page {
+		s.sendContainerProperty(sess, w.id, 0, next.page)
+	}
+	*w.lecternView = next
+}
+
 // sndBookPut is item.book.put's sound-event registry id (26.2).
 const sndBookPut = 193
 
@@ -144,6 +175,9 @@ func (s *Server) lecternSetPage(w *openWindow, pos world.Pos, want int32) {
 		other.windowMu.Unlock()
 		if ow != nil && ow.container == c {
 			s.sendContainerProperty(other, ow.id, 0, np)
+			if ow.lecternView != nil {
+				ow.lecternView.page = np
+			}
 		}
 		return true
 	})

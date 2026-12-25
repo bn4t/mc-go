@@ -746,7 +746,6 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		// Use metadata precedes the action receipt. A finish during this
 		// player frame clears the hand flag on the next tracker pass.
 		s.heldUseTick(sess)
-		flushBlockAck(sess)
 		if sess.spawned.Load() {
 			s.tickHorn(sess)
 		}
@@ -787,6 +786,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 		s.validateEntityMenu(sess)
 		s.validateBlockMenu(sess)
+		// The connection acknowledges the action after this frame's menu
+		// updates, including the close of an unreadable lectern.
+		flushBlockAck(sess)
 		s.fireTickAdvancements(sess)
 		s.playerItemTouchTick(sess)
 		s.validateBlockMenu(sess)

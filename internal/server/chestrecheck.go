@@ -214,11 +214,15 @@ func blockMenuStillValid(sess *Session, w *openWindow) bool {
 		return chestMenuStillValid(sess, w)
 	case w.kind == menuBeacon:
 		return beaconMenuStillValid(sess, w)
-	case sess.ver.Protocol == ProtocolVersion && isWorkstationMenu(w.kind):
-		if w.dim != sess.dimension() || !withinPlayerBlockInteractionRange(sess, w.pos, 4) {
-			return false
-		}
-		blk := w.dim.w.GetBlock(w.pos)
+	case sess.ver.Protocol != ProtocolVersion || !w.isBlockMenu():
+		return true
+	}
+	d := w.dim
+	if d == nil || d != sess.dimension() || !withinPlayerBlockInteractionRange(sess, w.pos, 4) {
+		return false
+	}
+	blk := d.w.GetBlock(w.pos)
+	if isWorkstationMenu(w.kind) {
 		switch w.kind {
 		case menuCrafting:
 			return isCraftingTableBlock(blk)
@@ -228,7 +232,38 @@ func blockMenuStillValid(sess *Session, w *openWindow) bool {
 			return w.container != nil && isBlockNamed(blk, w.container.block)
 		}
 	}
-	return true
+	// Changing a block state (e.g. facing) preserves storage. Removing and
+	// placing the same block in one tick produces a different block entity.
+	switch {
+	case w.ender != nil:
+		return isEnderChestBlock(blk) && w.enderAccess != nil && d.enderAccess[w.pos] == w.enderAccess
+	case w.hopper != nil:
+		d.hoppers.mu.Lock()
+		same := d.hoppers.hoppers[w.pos] == w.hopper
+		d.hoppers.mu.Unlock()
+		return same && isHopperBlock(blk)
+	case w.furnace != nil:
+		d.furnaces.mu.Lock()
+		same := d.furnaces.furnaces[w.pos] == w.furnace
+		d.furnaces.mu.Unlock()
+		kind, _, _ := furnaceVariant(blk)
+		return same && isFurnaceBlock(blk) && kind == w.kind
+	case w.container != nil:
+		d.containers.mu.Lock()
+		defer d.containers.mu.Unlock()
+		if d.containers.containers[w.pos] != w.container || !isBlockNamed(blk, w.container.block) {
+			return false
+		}
+		if w.kind == menuLectern {
+			return readableLecternBook(w.container.slots[lecternSlot])
+		}
+		return true
+	}
+	return false
+}
+
+func (w *openWindow) isBlockMenu() bool {
+	return w.vehicle == nil && (w.craft != nil || w.chest != nil || w.ender != nil || w.hopper != nil || w.furnace != nil || w.container != nil)
 }
 
 func isWorkstationMenu(kind int32) bool {

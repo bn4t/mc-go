@@ -770,7 +770,14 @@ func TestLecternTakeBookButton(t *testing.T) {
 	sess := placeSession(t, s, "Reader", 0.5, 0.5, 0.5)
 	pos := world.Pos{X: 4, Y: 4, Z: 4}
 	c := containerPlace(t, s, "lectern", pos)
-	c.slots[lecternBook] = ItemStack{ID: world.ItemIDs["written_book"], Count: 1}
+	d := sess.dimension()
+	full, ok := world.WithProperty(d.w.GetBlock(pos), "has_book", "true")
+	if !ok {
+		t.Fatal("missing lectern state")
+	}
+	d.w.SetBlock(pos, full)
+	book := ItemStack{ID: world.ItemIDs["written_book"], Count: 1, BookWritten: `{title:"Live",author:"Shelf",pages:["Leaf"],resolved:1b}`}
+	c.slots[lecternBook] = book
 
 	s.openContainer(sess, pos)
 	sess.windowMu.Lock()
@@ -783,7 +790,7 @@ func TestLecternTakeBookButton(t *testing.T) {
 	if got := c.slots[lecternBook]; !got.Empty() {
 		t.Fatalf("lectern still holds %+v", got)
 	}
-	if got := sess.stackAt(slotHotbarStart); got.ID != world.ItemIDs["written_book"] {
+	if got := sess.stackAt(slotHotbarStart); got != book || lecternHasBook(d.w.GetBlock(pos)) || sess.window != nil {
 		t.Fatalf("book went to %+v", got)
 	}
 }

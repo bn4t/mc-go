@@ -388,6 +388,9 @@ func (s *Server) syncBlockEntitiesWithEntityPolicy(d *dimension, pos world.Pos, 
 	} else {
 		s.removeHopper(d, pos)
 	}
+	if len(d.enderAccess) != 0 && !isEnderChestBlock(blk) {
+		delete(d.enderAccess, pos)
+	}
 	s.syncContainerBlock(d, pos, blk)
 	s.syncBeacon(d, pos, blk)
 	// BaseEntityBlock preRemoveSideEffects: the old cell's block entity

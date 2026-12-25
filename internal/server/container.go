@@ -652,6 +652,9 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 		// the book's current page.
 		w.dim.containers.mu.Lock()
 		pg := c.page
+		if sess.ver.Protocol == ProtocolVersion {
+			w.lecternView = &lecternMenuState{book: c.slots[lecternSlot], page: pg}
+		}
 		w.dim.containers.mu.Unlock()
 		s.sendContainerProperty(sess, id, 0, pg)
 	}
@@ -1526,14 +1529,10 @@ func (s *Server) openBlockMenu(sess *Session, blk world.Block, pos world.Pos) bo
 	case isFurnaceBlock(blk):
 		s.openFurnace(sess, pos)
 	case isContainerBlock(blk):
-		// A lectern with no book never reaches here — its useItemOn
-		// consumes the click first (see lecternUse). The slot check
-		// guards the case where has_book and the stored book disagree.
-		if name, _ := world.StateOwner(blk); name == "lectern" {
-			c := s.containerAt(sess.dimension(), pos)
-			if c == nil || c.slots[lecternBook].Empty() {
-				return false
-			}
+		// A lectern opens according to its has_book state. If the book
+		// payload is absent the next menu validity check closes it.
+		if isBlockNamed(blk, "lectern") && !lecternHasBook(blk) {
+			return false
 		}
 		s.openContainer(sess, pos)
 	default:

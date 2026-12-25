@@ -69,11 +69,12 @@ type dimension struct {
 	// all air (the end's void) or ground cannot be found.
 	arrivalY int
 	// Block-entity stores, per level.
-	signs      signStore
-	chests     chestStore
-	furnaces   furnaceStore
-	hoppers    hopperStore
-	containers containerStore
+	signs       signStore
+	chests      chestStore
+	furnaces    furnaceStore
+	hoppers     hopperStore
+	containers  containerStore
+	enderAccess map[world.Pos]*enderChestAccess
 	// maps is the dimension's MapIdDataStorage — the map_id data
 	// entries a filled_map's component points at.
 	beacons map[world.Pos]*beaconEnt
