@@ -869,14 +869,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 					}
 				}
 			}
-			// Skeleton.readAdditionalSaveData's StrayConversionTime
-			// restarts the freeze countdown — it converts only while
-			// the mob stays in powder snow (vanilla cancels it on
-			// the first dry tick).
-			if bv, ok := tag.vals["StrayConversionTime"]; ok && name == "skeleton" {
-				e.FreezeConv = true
-				e.ConversionTime = int32(snbtNum(bv))
-				e.MetaDirty = true
+			if name == "skeleton" {
+				e.loadStrayTimer(tag.fieldValue("StrayConversionTime"))
 			}
 			// Both timers load as signed shorts, even on a raw summon.
 			if fv, ok := tag.vals["Fire"]; ok {
@@ -1978,6 +1972,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
 		if overworldZombifyTypes[pname] {
 			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))
+		}
+		if pname == "skeleton" {
+			g.loadStrayTimer(sub.fieldValue("StrayConversionTime"))
 		}
 		if pname == "piglin" {
 			g.loadPiglinInventory(sub.fieldValue("CannotHunt"), sub.fieldValue("Inventory"))
@@ -5212,7 +5209,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 			}
 			// Drowned/stray conversion bookkeeping — inside the NoAI
 			// gate like vanilla's aiStep/tick placement.
-			if s.mobConvertTick(e, s.dims[e.Dim], ambName) {
+			if s.mobConvertTick(e, ambName) {
 				continue
 			}
 			if ambName == "trader_llama" && s.traderDespawn(e) {
@@ -7670,7 +7667,7 @@ var mobFreezeConverts = map[string]string{"skeleton": "stray"}
 // mobConvertTick runs both environment conversions' bookkeeping —
 // inside the NoAI gate like vanilla's aiStep/tick placement. Returns
 // true when the entity was replaced (the caller must skip it).
-func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
+func (s *Server) mobConvertTick(e *Entity, ambName string) bool {
 	if dst, ok := mobWaterConverts[ambName]; ok {
 		if e.WaterConv {
 			e.ConversionTime--
@@ -7704,18 +7701,10 @@ func (s *Server) mobConvertTick(e *Entity, d *dimension, ambName string) bool {
 		}
 	}
 	if dst, ok := mobFreezeConverts[ambName]; ok {
-		w := s.dimWorld(e.Dim)
-		feet := world.Pos{
-			X: int(math.Floor(e.X)),
-			Y: int(math.Floor(e.Y)),
-			Z: int(math.Floor(e.Z)),
-		}
-		inSnow := false
-		if w != nil {
-			bn, _ := blockNameAt(d, feet)
-			inSnow = strings.TrimPrefix(bn, "minecraft:") == "powder_snow"
-		}
-		if inSnow {
+		// Skeleton.tick sees the contact left by the previous inside
+		// pass. A fresh summon has no contact yet, and clearing the
+		// block does not erase a contact already recorded.
+		if e.IsInPowderSnow {
 			if e.FreezeConv {
 				e.ConversionTime--
 				if e.ConversionTime < 0 {

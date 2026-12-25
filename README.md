@@ -98,6 +98,12 @@ For repeatable first-step tests across a chunk boundary, wait for a
 temporary item’s age to advance in every involved column on the same
 step. The equipment test removes those items before it summons the mobs.
 
+Skeletons keep their stray conversion timer in commands and saves.
+The inactive value is `-1`. A skeleton with its AI disabled holds an
+armed timer. With AI enabled, the previous step’s powder snow contact
+determines whether the countdown continues. A skeleton still in the
+snow at zero becomes a stray on the following step.
+
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling
 AI holds the saved counter. An immune mob with active AI clears it on

@@ -593,6 +593,11 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Damage, health, death, drops, XP
       `TestOverworldZombifyParity` follows all three unmounted conversions
       through step 360, including replacement health and nausea duration.
+      `TestConvertCarryParity` checks the three replacement deadlines
+      and retained fields for piglins, zombies and skeletons.
+      `TestStrayTimerParity` and `TestStrayContactParity` follow skeleton
+      timer edits, flag changes and powder snow entry and exit.
+      `TestStrayTimerNativeHandoff` follows an armed timer across two restarts.
       `TestMountedZombificationParity`, `TestRiderConversionCapacityParity`
       and `TestConvertedVehicleSeatsParity` check rider timers, replacement
       bundles, seat capacity, competing riders and passenger transfers.
@@ -35661,3 +35666,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFrozenMountedEffectsParity` and `TestFrozenMountedInfiniteParity` run the mounting action and the first snapshot in one function. Later snapshots tie health and duration to actual play time, game time and an unmounted control. Both check the effect bodies and seat lists, including expiry and removal. `TestFrozenMountedEffectsClocks` and `TestFrozenMountedEffectPulseBounds` cover shared seats, a sibling, a broken link and zero to two pulses at two world ages.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks use a stationary, gravity-free piglin. They do not establish general movement or AI behavior under a freeze.
+
+## Slice — Skeleton countdowns and the conversion boundary (2026-12-25)
+
+- **Measured** The official server saves StrayConversionTime as a signed int. The inactive value is -1. Values zero and -2 both set metadata 16. Deleting the key or replacing it with a string clears that flag. A new skeleton has no prior powder snow contact, so an already armed timer cancels on the first active tick even if the skeleton starts in snow. An ordinary skeleton in the test cell reaches 300 on step 142. Removing the snow allows one last countdown tick.
+- **Implemented** Share timer loading across raw summons, nested passengers and restored records. Write the active count or -1 on every skeleton snapshot. Use the previous inside-block contact and keep the flag stable when only the count changes. The old carry test could query a still-running sprint. It now waits for the columns to tick and measures each world step through game time.
+- **Pinned** `TestStrayTimerParity` checks 24 skeletons and the metadata sent on pairing, edits and dry ticks. `TestStrayContactParity` checks eight cells through step 143, including three add-before-remove transitions. `TestConvertCarryParity` retains the replacement data checks for three species and now checks the last original tick and the next step. `TestStrayTimerNativeHandoff` checks one UUID on vanilla, Go and vanilla again. `TestStrayTimerValues` and `TestStrayTimerPassengerReload` check numeric types and a saved rider.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The restart fixture keeps AI disabled. The contact test uses walled cells and does not cover navigation between snow patches.

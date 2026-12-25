@@ -1092,6 +1092,12 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["Thrower"] = uuidInts(e.ThrowerUUID)
 		}
 	}
+	if typeName == "skeleton" {
+		m["StrayConversionTime"] = int32(-1)
+		if e.FreezeConv {
+			m["StrayConversionTime"] = e.ConversionTime
+		}
+	}
 	// The Zombie hierarchy writes CanBreakDoors plus the live
 	// water-conversion pair; NeutralMob types carry anger_end_time.
 	if zombieTypes[typeName] {
@@ -1292,6 +1298,18 @@ var entitySaveSeq = []string{
 	"hive_pos", "flower_pos", "HasNectar", "HasStung",
 	"TicksSincePollination", "CannotEnterHiveTicks",
 	"CropsGrownSincePollination", "DespawnDelay",
+}
+
+// A skeleton saves a signed timer even when inactive. Only -1 is
+// the sentinel. The client sees the flag, not changes to the count.
+func (e *Entity) loadStrayTimer(raw any) {
+	ticks, ok := numericNBTElement[int32](raw)
+	active := ok && ticks != -1
+	if e.FreezeConv != active {
+		e.MetaDirty = true
+	}
+	e.FreezeConv = active
+	e.ConversionTime = ticks
 }
 
 // overworldZombifyTypes are the mc-side types declaring the
@@ -1613,16 +1631,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			}
 		}
 	}
-	// Skeleton's StrayConversionTime restarts the freeze countdown —
-	// it converts only while the mob stays in powder snow.
 	if name == "skeleton" {
-		if iv, ok := nbtInt32(save["StrayConversionTime"]); ok && iv != -1 {
-			if !e.FreezeConv {
-				e.MetaDirty = true
-			}
-			e.FreezeConv = true
-			e.ConversionTime = iv
-		}
+		e.loadStrayTimer(save["StrayConversionTime"])
 	}
 	// Mob.readAdditionalSaveData — getIntOr defaults homeRadius to
 	// -1, so an absent/-1 key clears hasHome; a non-negative one
