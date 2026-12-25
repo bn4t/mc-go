@@ -1118,6 +1118,10 @@ type Entity struct {
 	// converts — piglins to zombified_piglin, hoglin to zoglin.
 	ImmuneToZombification bool
 	TimeInOverworld       int32
+	// An ordinary piglin's carried stacks are separate from worn
+	// equipment. Only occupied slots occur in its native save.
+	CannotHunt      bool
+	PiglinInventory []ItemStack
 	// BodyItem is the sulfur_cube BODY slot: one swallowed stack.
 	BodyItem ItemStack
 	// LeashHolder is Leashable.LeashData.leashHolder — the entity id

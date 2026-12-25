@@ -113,8 +113,13 @@ Piglins that can pick up loot take one loved item into the offhand. A
 nearby piglin or sulfur cube checks a moving drop at its own point in the
 tick. A mob that existed before the player dropped an item sees the last
 tick of pickup delay before the item clears it. The next tick can award
-the thrower’s advancement. Full piglin inventory and barter behavior
-remain open.
+the thrower’s advancement.
+
+An ordinary piglin stores up to eight stacks separately from its hands.
+You can inspect its `Inventory` and `CannotHunt` with `/data`. Use an empty
+list to clear the inventory. Removing the field leaves the current contents
+in place. Both fields survive a native save and restart. Item selection,
+hunting and bartering still have gaps.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading

@@ -998,6 +998,10 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["IsImmuneToZombification"] = nbtBool(e.ImmuneToZombification)
 			m["TimeInOverworld"] = e.TimeInOverworld
 		}
+		if typeName == "piglin" {
+			m["CannotHunt"] = nbtBool(e.CannotHunt)
+			m["Inventory"] = e.piglinInventoryNBT()
+		}
 		// PatrollingMonster declares PatrolLeader/Patrolling and the
 		// nullable patrol_target BlockPos.
 		if patrollingTypes[typeName] {
@@ -1277,7 +1281,7 @@ var entitySaveSeq = []string{
 	"InLove", "LoveCause", "AgeLocked", "CollarColor", "variant", "anger_end_time", "angry_at",
 	"sound_variant", "type",
 	"PatrolLeader", "drop_chances", "IsBaby",
-	"IsImmuneToZombification", "TimeInOverworld",
+	"IsImmuneToZombification", "TimeInOverworld", "CannotHunt", "Inventory",
 	"home_radius", "home_pos", "Wave", "CanJoinRaid", "RaidId",
 	"Passengers",
 	"powered", "Fuse", "ExplosionRadius", "ignited",
@@ -1364,12 +1368,6 @@ var entitySaveExtras = map[string]map[string]any{
 	},
 	"pig": {
 		"Brain": map[string]any{"memories": map[string]any{}},
-	},
-	// Piglin.addAdditionalSaveData: CannotHunt byte and the always-
-	// present (possibly empty) picked-up-item Inventory.
-	"piglin": {
-		"CannotHunt": int8(0),
-		"Inventory":  nbt.List{Elem: nbt.TagCompound},
 	},
 }
 
@@ -1580,6 +1578,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	loadMobDropChances(e, save["drop_chances"])
 	if overworldZombifyTypes[name] {
 		loadZombificationFields(e, save["IsImmuneToZombification"], save["TimeInOverworld"])
+	}
+	if name == "piglin" {
+		e.loadPiglinInventory(save["CannotHunt"], save["Inventory"])
 	}
 	if patrollingTypes[name] {
 		loadPatrolFields(e, save["PatrolLeader"], save["Patrolling"], save["patrol_target"])

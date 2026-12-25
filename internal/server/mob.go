@@ -938,6 +938,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if overworldZombifyTypes[name] {
 				loadZombificationFields(e, tag.fieldValue("IsImmuneToZombification"), tag.fieldValue("TimeInOverworld"))
 			}
+			if name == "piglin" {
+				e.loadPiglinInventory(tag.fieldValue("CannotHunt"), tag.fieldValue("Inventory"))
+			}
 			// active_effects loads the mob's live status effects —
 			// {id, duration (ticks; -1 infinite), amplifier}; lazily
 			// expiry-checked like session effects.
@@ -1975,6 +1978,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
 		if overworldZombifyTypes[pname] {
 			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))
+		}
+		if pname == "piglin" {
+			g.loadPiglinInventory(sub.fieldValue("CannotHunt"), sub.fieldValue("Inventory"))
 		}
 		if patrollingTypes[pname] {
 			readPatrolTags(g, sub)
