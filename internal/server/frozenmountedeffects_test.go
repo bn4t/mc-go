@@ -2,6 +2,9 @@ package server
 
 import "testing"
 
+// Use the NoAI piglin from the mounted effect comparisons. Equines can
+// independently heal on any frame, even with NoAI, which would make
+// an exact health delta ambiguous in both tests.
 func TestFrozenMountedEffectsClocks(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)
@@ -9,7 +12,7 @@ func TestFrozenMountedEffectsClocks(t *testing.T) {
 	s.clock.count = 502
 	spawn := func() *Entity {
 		return s.entities.Spawn(&Entity{
-			Type: mustEntityType("camel"), Dim: dimOverworld, Living: true, NoAI: true, NoGravity: true, PersistenceRequired: true,
+			Type: mustEntityType("piglin"), Dim: dimOverworld, Living: true, NoAI: true, NoGravity: true, PersistenceRequired: true,
 			X: .5, Y: 162, Z: .5, Health: 7, MaxHealth: 32, TickCount: 49,
 			Effects: map[int32]mobEffectInst{
 				effectRegeneration: {expiry: -1, born: 502},
@@ -78,7 +81,7 @@ func TestFrozenMountedEffectPulseBounds(t *testing.T) {
 			t.Cleanup(s.Stop)
 			s.SetFrozen(true)
 			s.clock.count = now
-			e := s.entities.Spawn(&Entity{Type: mustEntityType("camel"), Dim: dimOverworld, Living: true, NoAI: true, NoGravity: true, Y: 162, Health: 3, MaxHealth: 32, Effects: map[int32]mobEffectInst{
+			e := s.entities.Spawn(&Entity{Type: mustEntityType("piglin"), Dim: dimOverworld, Living: true, NoAI: true, NoGravity: true, Y: 162, Health: 3, MaxHealth: 32, Effects: map[int32]mobEffectInst{
 				effectRegeneration: {amplifier: 6, expiry: now + duration, born: now},
 			}})
 			frozenScalePlayer(t, s, "Pulse", e)

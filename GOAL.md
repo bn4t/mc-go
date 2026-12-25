@@ -522,6 +522,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestFrozenMountedEffectsParity` and `TestFrozenMountedInfiniteParity`
       compare a piglin’s regeneration, hidden speed and rider packets against
       player frames, world steps and a free piglin through dismount.
+      TestFrozenMountedEffectPulseBounds checks zero, one and two ticks of
+      regeneration at two clock origins without passive equine recovery.
       `TestFrozenMountedAgeParity` tracks the full seat order through a
       nested mount and the passenger’s transition to adulthood. The same
       test compares fire, hurt and age on the occupied mounts with three
@@ -35789,3 +35791,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestBeaconBeamScanParity and TestBeaconBeamCoverParity check each level and ordered sound sequence, including a shared base block removed from neighboring pyramids. TestBeaconBeamSelectionParity checks five payments with two clients across placement, a stone cover and glass. TestBeaconBeamWindow and TestBeaconRefreshUsesSavedAge cover interrupted scans and a restored world clock.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover loaded Overworld columns. Player range, other dimensions and chunk suspension require separate checks.
+
+## Slice — Isolate mounted regeneration from passive healing (2026-12-25)
+
+- **Measured** A full internal run observed health six on the third frame of a two-tick regeneration effect starting at three. The effect had already expired. Camels also heal independently with probability 1/900 per frame. The existing official-server comparisons use NoAI piglins to measure regeneration.
+- **Implemented** The two internal effect fixtures now use those same non-equine mounts. The rider graph, health assertions, hidden effects, ordinary step and clock origins are unchanged.
+- **Pinned** TestFrozenMountedEffectsClocks and TestFrozenMountedEffectPulseBounds check exact changes and expiry. TestEquineRecoveryRange and TestEquineRecoveryGuards separately check the recovery draw and eligibility. TestFrozenMountedEffectsParity and TestFrozenMountedInfiniteParity provide the comparison against the official server.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This test-only change leaves live mount recovery and rider behavior unchanged.

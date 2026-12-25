@@ -249,7 +249,9 @@ including a rider on another passenger.
 While the world is frozen, status effects on a player’s mount still
 advance once per player tick. Hidden effects keep counting down and
 infinite regeneration follows the mount’s age. Once the last rider
-leaves, the mount’s effects wait for world ticks again.
+leaves, the mount’s effects wait for world ticks again. The regeneration
+checks use piglins so passive healing by horses and camels cannot change
+the measured health gain.
 
 The frozen-world age checks follow a calf riding a second camel on a
 player’s mount. They verify the ordered seats, growth metadata and
