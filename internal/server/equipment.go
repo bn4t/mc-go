@@ -20,11 +20,13 @@ func (e *Entity) loadLivingEquipment(value any) {
 	}
 	gear, _ := value.(map[string]any)
 	for slot, key := range equipSlotNames {
-		e.setMobEquipment(byte(slot), savedEquipmentStack(gear[key]))
+		e.setMobEquipment(byte(slot), savedEntityStack(gear[key]))
 	}
 }
 
-func savedEquipmentStack(value any) ItemStack {
+// savedEntityStack reads the optional stack format shared by living
+// equipment and dropped items. An absent or unknown item is empty.
+func savedEntityStack(value any) ItemStack {
 	m, _ := value.(map[string]any)
 	if len(m) == 0 {
 		return ItemStack{}

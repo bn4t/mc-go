@@ -1,16 +1,18 @@
-// itemsync_test.go pins ItemEntity.tick's intra-tick needsSync: a
-// thrown/landing item whose net delta change exceeds 0.1 emits
-// immediately — bypassing the updateInterval-20 cadence — measured as
-// the emit step-set over sprint-1 tick steps on both servers.
+// Verify an edited ground item's tracker messages and landing arc
+// separately. Motion and its absolute correction precede the first
+// physics step after the edit.
 package blackbox
 
 import (
 	"fmt"
+	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -111,107 +113,111 @@ func summonItemRetry(t *testing.T, pw *protocol.Writer, ch chan packetEvent, cmd
 }
 
 func TestItemNeedsSyncParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("IS")}, nil)
-	defer targets.cleanup()
+	tg := requireBlackboxFiles(t, map[string]string{
+		"gamemode": "creative", "view-distance": "4", "command-spam-threshold-seconds": "0",
+	}, map[string]string{"ops.json": opsJSONFor("Tosser")}, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.ViewDistance = 4
+	})
+	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, "Tosser")
+			c := &combatClock{t: t, peer: peer}
+			c.freezeAt(4, 12.5, -56, 7.5, map[[2]int32]bool{{0, 0}: true, {1, 0}: true, {2, 0}: true})
+			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+			c.command("setblock 30 -60 10 minecraft:stone", "commands.setblock.success")
+			c.waitForEntityTicks([2]int32{1, 0}, [2]int32{2, 0})
+			c.extra = []int32{server.IDPlayEntityUpdatePos, server.IDPlayEntityUpdateRot, server.IDPlayEntityMotion, server.IDPlayEntityTeleportCB}
 
-	steps := map[string][]int{}
-	land := map[string][]any{}
-	for _, s := range []struct{ label, addr string }{
-		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
-	} {
-		t.Run(s.label, func(t *testing.T) {
-			ca, pra, pwA, _ := joinPlayEid(t, s.addr, "IS")
-			defer ca.Close()
-			pump := startPacketPump(pra, pwA)
-			sendClientInformation(t, pwA)
-			sendCommand(t, pwA, "tp IS 0.5 -59 0.5")
-			sendCommand(t, pwA, "setblock 30 -60 10 minecraft:stone")
-			summonItemRetry(t, pwA, pump, `summon minecraft:item 30.5 -58.75 10.5 {Item:{id:"minecraft:stone",count:1},PickupDelay:32767s}`)
-			// Let the item land and settle — summoned items get a
-			// small random kick and slide for seconds on vanilla,
-			// emitting on every interval pass while they do, so poll
-			// for a genuinely quiet 600ms window (the resting
-			// baseline: an unflagged item emits nothing).
-			settled := false
-			for i := 0; i < 20 && !settled; i++ {
-				rest, _ := drainEmits(pump, 600*time.Millisecond)
-				settled = rest[server.IDPlayEntityMotion] == 0
-			}
-			if !settled {
-				t.Errorf("%s item never settled to silence in 12s", s.label)
-			}
-			// Re-toss live via data merge: Entity.load sets needsSync on
-			// the Motion read, so exactly one off-cadence emit lands in
-			// the first 100ms bucket on both legs. The landing arc that
-			// follows is item physics (drag, friction, slide), a chaotic
-			// upstream of the gate — logged, not compared.
-			sendCommand(t, pwA, `data merge entity @e[type=item,limit=1] {Motion:[0.32d,0.30d,-0.14d],OnGround:0b}`)
-			buckets := []map[int32]int{}
-			for i := 0; i < 20; i++ {
-				b, _ := drainEmits(pump, 100*time.Millisecond)
-				buckets = append(buckets, b)
-			}
-			emits := []int{}
-			total := map[int32]int{}
-			for i, b := range buckets {
-				if len(b) > 0 {
-					emits = append(emits, i)
-					t.Logf("%s step %d: %v", s.label, i, b)
-					for id, n := range b {
-						total[id] += n
+			var id int32
+			var events []string
+			watching := false
+			c.observe = func(p conformance.Packet) {
+				if p.ID == server.IDPlaySpawnEntity {
+					a, ok := fwDecodeSpawn(fwPkt{id: p.ID, data: p.Data})
+					typ, _ := server.EntityTypeID("item")
+					if ok && a.typ == typ && a.x == 30.5 && a.y == -58.75 && a.z == 10.5 {
+						id = a.eid
+					}
+				}
+				if !watching {
+					return
+				}
+				switch p.ID {
+				case server.IDPlayEntityUpdatePos, server.IDPlayEntityUpdateRot, server.IDPlayEntityMotion, server.IDPlayEntityTeleportCB, server.IDPlayEntityMetadata:
+					r := protocol.NewPacketReader(p.Data)
+					if n, err := r.VarInt(); err == nil && n == id {
+						events = append(events, fmt.Sprintf("%x %x", p.ID, p.Data[len(p.Data)-r.Remaining():]))
 					}
 				}
 			}
-			t.Logf("%s emit steps: %v total %v", s.label, emits, total)
-			steps[s.label] = emits
-			// The arc runs ~1.6s; read the resting Pos once it
-			// completes — the landing spot is the physics pin.
-			time.Sleep(2500 * time.Millisecond)
-			sendCommand(t, pwA, "data get entity @e[type=item,limit=1]")
-			_, chats := drainEmits(pump, 1200*time.Millisecond)
-			for _, c := range chats {
-				v, ok := parseSNBT(string(c))
-				if !ok {
-					continue
+			c.command(`summon minecraft:item 30.5 -58.75 10.5 {Tags:["arc"],Item:{id:"minecraft:stone",count:1},PickupDelay:32767s}`, "commands.summon.success")
+			const sel = "@e[type=item,tag=arc,limit=1]"
+
+			step := 0
+			check := func(x, y, z float64, ground bool, epsilon float64) {
+				t.Helper()
+				a := c.command("data get entity "+sel, "commands.data.entity.query")
+				if len(a) != 2 || id == 0 {
+					t.Fatal("missing throw subject")
 				}
-				if mm, ok := v.(map[string]any); ok {
-					if pl, ok := mm["Pos"].([]any); ok && len(pl) == 3 {
-						land[s.label] = pl
+				r := snbtReader{s: mobKBComponentTextBB(a[1])}
+				m, _ := r.value().(map[string]any)
+				pos, _ := m["Pos"].([]any)
+				onGround := float64(0)
+				if ground {
+					onGround = 1
+				}
+				if r.truncated || len(pos) != 3 || m["OnGround"] != onGround || m["Age"] != float64(40+step) {
+					t.Fatalf("step %d position %v ground %v age %v", step, pos, m["OnGround"], m["Age"])
+				}
+				for i, v := range []float64{x, y, z} {
+					n, ok := pos[i].(float64)
+					if !ok || math.IsNaN(n) || math.Abs(v-n) > epsilon {
+						t.Fatalf("step %d position %v, want %g %g %g", step, pos, x, y, z)
 					}
 				}
+			}
+			c.advance(40)
+			check(30.5, -59, 10.5, true, 0)
+			// Keep the world frozen until the edit reaches the actual observer.
+			// The correction contains the pre-gravity velocity as three doubles.
+			watching = true
+			c.command("data merge entity "+sel+" {Motion:[0.32d,0.30d,-0.14d],OnGround:0b}", "commands.data.entity.modified")
+			want := []string{
+				"65 d1a36e134cca",
+				"23 403e800000000000c04d80000000000040250000000000003fd47ae147ae147b3fd3333333333333bfc1eb851eb851ec000000000000000000",
+				"63 080701010000ff",
+			}
+			deadline := time.Now().Add(6 * time.Second)
+			for len(events) < len(want) && time.Now().Before(deadline) {
+				if c.now() != c.age {
+					t.Fatal("item stepped while awaiting edit")
+				}
+			}
+			if !slices.Equal(events, want) {
+				t.Fatalf("edited item tracker packets got %v, want %v", events, want)
+			}
+			watching = false
+			check(30.5, -59, 10.5, false, 0)
+			for _, f := range []struct {
+				tick             int
+				x, y, z, epsilon float64
+				ground           bool
+			}{
+				{1, 30.82, -58.74, 10.36, 1e-12, false},
+				{8, 32.88779179641989, -58.13622146422637, 9.455341089066295, 1e-12, false},
+				{16, 34.91923707873799, -59.7891423082894, 8.566583778052122, 1e-12, false},
+				{20, 35.414208715677425, -60, 8.35003368689112, 1e-12, true},
+				// Four different entity ID phases can shift the last slide a little.
+				{80, 35.48084567571037, -60, 8.320880016876703, .003, true},
+			} {
+				c.advance(int64(f.tick - step))
+				step = f.tick
+				check(f.x, f.y, f.z, f.ground, f.epsilon)
 			}
 		})
-	}
-
-	// The deterministic signature: the merge's needsSync emit lands in
-	// the first few 100ms buckets on both legs (the %4 rest-stagger plus
-	// the every-2-tick sendChanges cadence can defer it past bucket 1).
-	v, m := steps["vanilla"], steps["mcgo"]
-	t.Logf("emit steps: vanilla=%v mcgo=%v", v, m)
-	if len(v) == 0 || v[0] > 3 {
-		t.Errorf("vanilla first emit step %v, want 0-3", v)
-		return
-	}
-	if len(m) == 0 || m[0] > 3 {
-		t.Errorf("mcgo first emit step %v, want 0-3", m)
-		return
-	}
-	// Landing-arc pin: the same toss on identical flat floor must land
-	// the item in the same disc on both servers — measured vanilla
-	// (35.48,-60,8.32), mc-go (35.48,-60,8.32) after the merge-kill fix.
-	for _, s := range []string{"vanilla", "mcgo"} {
-		pl, ok := land[s]
-		if !ok {
-			t.Errorf("%s: item lost before landing read", s)
-			continue
-		}
-		x, xok := pl[0].(float64)
-		y, yok := pl[1].(float64)
-		z, zok := pl[2].(float64)
-		if !xok || !yok || !zok || x < 34 || x > 37 || y < -60.5 || y > -59.5 || z < 7.5 || z > 9.5 {
-			t.Errorf("%s: item landed at %v, want disc x∈[34,37] y≈-60 z∈[7.5,9.5]", s, pl)
-		}
 	}
 }
 

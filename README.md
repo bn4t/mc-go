@@ -1256,6 +1256,12 @@ change. The server records the thrower and applies a 40-tick pickup delay.
 The first frozen update sends the item’s position between the initial
 stack and the repeated stack metadata.
 
+On a dropped item, `/data` can replace the stack, edit its count or
+change the saved age and pickup delay. Removing `Item` or setting an
+invalid item ID discards the entity even during a tick freeze. Editing
+a resting item’s motion can send its new velocity, absolute position
+and stack before you resume simulation.
+
 When a server restarts, dropped items and unmounted ordinary mobs in a
 native save wait for their chunk to load. Their timers stay at the saved
 values while the chunk is inactive. A forced chunk can admit them before

@@ -141,10 +141,7 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 		return s.restoreVehicleNative(d, name, save, pos, uuid)
 	}
 	if name == "item" {
-		stack := ItemStack{}
-		if item, ok := save["Item"].(map[string]any); ok {
-			stack = itemFromNBT(item)
-		}
+		stack := savedEntityStack(save["Item"])
 		if stack.Empty() {
 			return nil
 		}

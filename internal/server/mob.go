@@ -1302,13 +1302,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// the EntityReference getOwner resolves, PickupDelay the no-grab
 	// window.
 	if name == "item" {
-		it := ItemStack{Count: 1}
+		var it ItemStack
 		if tag != nil {
-			if iv, ok := tag.vals["Item"]; ok {
-				if v, ok := snbtToValue(iv).(map[string]any); ok {
-					it = itemFromNBT(v)
-				}
-			}
+			it = savedEntityStack(tag.fieldValue("Item"))
 		}
 		// A bare summon carries no Item key: vanilla still accepts —
 		// ItemEntity spawns with the air stack ("Summoned new Air")
@@ -1370,6 +1366,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if save, ok := snbtToValue(tag).(map[string]any); ok {
 				applyItemTouchSave(e, save)
 			}
+		}
+		if !e.Item.Empty() {
+			e.dataSync = encodeItemMetadata(e.Item)
 		}
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", entityDisplayName(e)))

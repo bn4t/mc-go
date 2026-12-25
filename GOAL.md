@@ -624,6 +624,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerActionDropParity` checks single and whole-stack hotbar
       drops at five aim angles, including slot prediction, item metadata,
       pickup delay and the remaining inventory.
+      `TestDroppedStackDataParity` checks 16 stack edits, including
+      immediate discard during a freeze. `TestItemNeedsSyncParity` checks
+      a resting item's edited velocity, correction and flight through landing.
       `TestColdItemThrowerNativeSaveParity` checks the original thrower UUID
       and pickup criterion after both directions of native world handoff.
       Mob falls now use
@@ -35585,3 +35588,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLivingEquipmentParity` keeps every ordered body assertion, including the first tick and removals. A fresh run on both servers confirmed the four clocks at ages 1, 1, 1, 1. `TestZombificationFieldsParity` and `TestOverworldZombifyParity` retain the original step counts after the subjects are spawned.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test setup only. This does not establish runtime admission timing for arbitrary chunk tickets, world generation or unloads.
+
+## Slice — Apply live dropped-item edits before physics resumes (2026-12-25)
+
+- **Measured** After a 40-tick settle, a velocity edit on a grounded stone sent motion, absolute position with the edited velocity and the same stack again on vanilla. All three arrived before another simulation step. Go’s absolute packet had zeroes for velocity and no stack followed. In 16 frozen summons, vanilla accepted count 99 and defaulted out-of-range counts to one. Even edits limited to age, delay or health republished the stack. Removing it, replacing it with an invalid ID, air or a non-compound removed the entity.
+- **Implemented** Use the entity stack reader for dropped items, including disk reload. Apply a replacement during live edits, keep the typed fields authoritative over raw input and retire invalid entities immediately. Queue the stack after pairing and on live reload. Use the drop’s velocity in position corrections and allow metadata delivery while frozen. A stationary unchanged position can stay quiet.
+- **Pinned** `TestDroppedStackDataParity` checks per-ID metadata on both sides of the first move, all 16 edited records, ten stack updates, six individual removals and two subsequent steps. `TestItemNeedsSyncParity` replaces wall-time buckets and a broad landing box with the three packet bodies and sampled positions through step 80. Unit coverage checks component damage, age and pickup-delay changes through a cold save.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first live fix decoded an invalid count as one internally but returned the raw 100 on readback. The integrated check requires the normalized value and advancing counters. These controls cover modeled stacks, one grounded launch and forced clock steps. Concurrent collectors and arbitrary components require separate comparisons.

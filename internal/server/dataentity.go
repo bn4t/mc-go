@@ -418,6 +418,14 @@ func (d *dataEntity) saveMap(now int64, ents *Manager) entitySave {
 // load pushes it through die() on the next tick.
 func (s *Server) applyDataEntity(d *dataEntity, save entitySave) {
 	s.applyEntitySave(d.mob, save.m)
+	// Loading an empty stack removes an existing drop, even while
+	// entity ticks are frozen. Do not advertise an empty stack first.
+	if e := d.mob; e.Type == mustEntityType("item") && e.Item.Empty() {
+		if s.entities.Remove(e.ID) {
+			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
+		}
+		return
+	}
 	// Vanilla's merge-then-die applies to LivingEntity — non-living
 	// entities have no Health, so nothing gates on it (a merged item
 	// must not die just because Health happened to sit at 0).
@@ -1463,6 +1471,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.CloudDurationOnUse, _ = nbtInt32(save["DurationOnUse"])
 	}
 	if name == "item" {
+		e.Item = savedEntityStack(save["Item"])
 		e.ItemHP = int32(itemSavedShort(save["Health"], 5))
 		applyItemTouchSave(e, save)
 	}
@@ -1491,7 +1500,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		if v, ok := nbtFloat(save["Health"]); ok {
 			e.Health = max(float32(0), min(v, e.MaxHealth))
 		}
-	} else if v, ok := nbtFloat(save["Health"]); ok && name != "experience_orb" {
+	} else if v, ok := nbtFloat(save["Health"]); ok && name != "experience_orb" && name != "item" {
 		// setHealth clamps to [0, getMaxHealth] — the attribute's
 		// effective value — so a merged {Health:0f} marks the mob
 		// dead and {Health:100f} lands at max, not over it.
@@ -1642,14 +1651,14 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.VZ = int16(mot[2] * 8000)
 		// Loading opens the motion gate. A stationary living entity
 		// still measures its position against the existing tracker.
-		if !e.Living {
+		if !e.Living && name != "item" {
 			e.PosDirty = true
 		}
 		e.NeedsSync = true
 	}
 	if rot, ok := nbtVec2f(save["Rotation"]); ok {
 		e.Yaw, e.Pitch = rot[0], rot[1]
-		if !e.Living {
+		if !e.Living && name != "item" {
 			e.PosDirty = true
 		}
 		e.NeedsSync = true
@@ -2014,6 +2023,12 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"CropsGrownSincePollination": true,
 		"hive_pos":                   true, "flower_pos": true,
 	}
+	if name == "item" {
+		// Raw input cannot override the decoded stack, ticking delay
+		// or resolved UUIDs when this drop is read or saved again.
+		known["Item"], known["Age"], known["PickupDelay"] = true, true, true
+		known["Owner"], known["Thrower"] = true, true
+	}
 	if chestedMountTypes[name] {
 		known["Items"] = true
 	}
@@ -2166,6 +2181,17 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// The tracker is still running under /tick freeze, even though
 		// the next world tick may be arbitrarily far in the future.
 		e.MetaDirty = true
+	}
+	if name == "item" {
+		// An item load replaces the stack even for edits that only
+		// touch its age or velocity. The tracker can flush the stack
+		// on this frame, before the next physics step.
+		if !e.Item.Empty() {
+			b.Raw(encodeItemMetadata(e.Item))
+			e.dataSync = b.Bytes()
+			e.dataSyncTick = s.gameTime()
+		}
+		return
 	}
 	if name == "experience_orb" && prevOrbValue != e.OrbValue {
 		b.Byte(8)
