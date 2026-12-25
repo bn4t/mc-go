@@ -877,9 +877,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.FireTicks = int32(itemSavedShort(snbtToValue(fv), 0))
 			}
 			// TicksFrozen is Entity.load's DATA_TICKS_FROZEN read.
-			if fv, ok := tag.vals["TicksFrozen"]; ok {
-				e.TicksFrozen = int32(snbtNum(fv))
-			}
+			e.TicksFrozen, _ = numericNBTElement[int32](tag.fieldValue("TicksFrozen"))
 			// PortalCooldown is Entity.load's portalCooldown read —
 			// every entity type carries it.
 			if pv, ok := tag.vals["PortalCooldown"]; ok {
@@ -1970,6 +1968,7 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
+		g.TicksFrozen, _ = numericNBTElement[int32](sub.fieldValue("TicksFrozen"))
 		if overworldZombifyTypes[pname] {
 			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))
 		}
@@ -3239,7 +3238,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(20) // type: pose
 		b.VarInt(e.Pose)
 	}
-	if e.TicksFrozen > 0 {
+	if e.TicksFrozen != 0 {
 		b.Byte(7) // index: DATA_TICKS_FROZEN
 		b.Byte(1) // type: varint
 		b.VarInt(e.TicksFrozen)
@@ -4711,36 +4710,6 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 			e.HurtTime--
 		}
 		ambName, _ := EntityTypeName(e.Type)
-		// LivingEntity.baseTick's freeze block: an entity out of
-		// powder snow — or one that can't freeze — thaws at two ticks
-		// per tick; a fully frozen freezable living entity takes the
-		// freeze damage every forty ticks (×5 for
-		// freeze_hurts_extra_types, folded by hurtServer's source
-		// adjustment).
-		if !e.IsInPowderSnow || freezeImmuneTypes[ambName] {
-			if e.TicksFrozen > 0 {
-				e.TicksFrozen -= 2
-				if e.TicksFrozen < 0 {
-					e.TicksFrozen = 0
-				}
-				e.MetaDirty = true
-			}
-		}
-		// Player records' freeze damage runs session-side in
-		// playerFluidTickStep — a record-level damageMob here would
-		// drain the record's health instead of the session's.
-		if e.SyncCount%40 == 0 && e.TicksFrozen >= 140 && !freezeImmuneTypes[ambName] && ambName != "player" {
-			dmg := float32(1)
-			if freezeHurtsExtraTypes[ambName] {
-				dmg = 5
-			}
-			s.damageMob(e, dmg, "freeze", nil, &damageInfo{typeName: "freeze"})
-		}
-		// LivingEntity.baseTick's frost pass: removeFrost drops the
-		// modifier unconditionally, then tryAddFrost re-adds it while
-		// the entity is frozen and its on-block is non-air — the
-		// -0.05*getPercentFrozen ADD_VALUE on MOVEMENT_SPEED.
-		s.frostPass(e, s.dimWorld(e.Dim))
 		// LivingEntity.baseTick's air block: an eye-level water cell
 		// (a bubble column counts as out-of-water here) drains
 		// airSupply one per tick while the mob can't breathe under
@@ -8157,7 +8126,7 @@ func (s *Server) mobAttrModRemove(e *Entity, attr, id string) {
 	e.markAttrDirty(attr)
 }
 
-// frostPass is LivingEntity.baseTick's removeFrost+tryAddFrost pair:
+// frostPass applies the speed adjustment after contact and thawing:
 // the powder_snow MOVEMENT_SPEED modifier drops unconditionally, then
 // re-adds as -0.05*getPercentFrozen ADD_VALUE while the entity is
 // frozen and its on-block is non-air.

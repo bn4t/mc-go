@@ -107,6 +107,11 @@ The inactive value is `-1`. A skeleton with its AI disabled holds an
 armed timer. With AI enabled, the previous step’s powder snow contact
 determines whether the countdown continues. A skeleton still in the
 snow at zero becomes a stray on the following step.
+A cow in powder snow gains one freeze tick per step up to 140 and
+thaws by two on its first dry step. Leather in an armor or body slot
+protects it, even when placed there by a command. At full freeze, damage
+falls on every 40th tick of the mob’s life. Skeletons can convert to
+strays in the snow while their freeze counter falls.
 
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling

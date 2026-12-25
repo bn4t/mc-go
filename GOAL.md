@@ -600,6 +600,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       The flag check includes three player frames after the world step
       so the observer sees the tracker’s post-step update.
       `TestStrayTimerNativeHandoff` follows an armed timer across two restarts.
+      `TestMobFreezeFieldsParity` follows signed metadata through live
+      edits. `TestMobFreezeDamageParity` and `TestMobFreezeThawParity`
+      compare health, armor slots and the first step out of snow.
+      `TestMobFrostNativeHandoff` checks thawing across two restarts.
       `TestMountedZombificationParity`, `TestRiderConversionCapacityParity`
       and `TestConvertedVehicleSeatsParity` check rider timers, replacement
       bundles, seat capacity, competing riders and passenger transfers.
@@ -35695,3 +35699,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFrozenMountedZombificationParity` checks both streams including the exact position payloads, effect durations, bundle placement and exit. `TestFrozenMountedLateEffectParity` measures a delayed grant through two regeneration pulses. `TestFrozenMountedConversion` covers all three conversion families and a free control. `TestFrozenMountedScaleRootAndCadence` checks both callbacks with two players.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the stationary adult piglin has a two-client conversion trace. Other seat geometries and obstructed exits remain partial.
+
+## Slice — Mob freeze counters, armor protection and damage (2026-12-25)
+
+- **Measured** Under a frozen world clock, 24 cows distinguished signed metadata from the positive-only save field. Numeric reads included long truncation and floating-point flooring. Dry cows lost two ticks immediately. Even in powder snow a skeleton thawed, as did a cow with leather in any armor or body slot. Hands and saddle gave no protection. A cow at 139 reached the cap on its first step and lost one health on body ticks 40 and 80. Blazes and striders lost five each time.
+- **Implemented** Read the typed field on summon, passenger creation and entity edits. Emit nonzero signed values at pairing. Accumulate or thaw once after block contacts, then apply the speed adjustment and use entity age for damage. Share the wearable tag check with players.
+- **Pinned** `TestMobFreezeFieldsParity` checks the initial pair of metadata updates, edit deltas and signed integer boundaries. `TestMobFreezeDamageParity` and `TestMobFreezeThawParity` check 20 equipment and mob combinations plus a three-mob exit sequence. `TestMobFrostNativeHandoff` follows one UUID through both native saves, using age to count admitted steps around the edit to 3601. Three unit checks cover slots, clock separation and a reloaded passenger.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use stationary mobs. Swept contacts, mounted freeze callbacks and mixed fire and snow remain partial.

@@ -27,23 +27,24 @@ func (s *Server) resetStationaryPlayerPowderFall(sess *Session) {
 	s.recordPlayerStuckContact(sess, contact, y, false, sess.lastDelta)
 }
 
+func freezeProtection(stack ItemStack) bool {
+	if stack.Empty() {
+		return false
+	}
+	name, _ := world.ItemName(stack.ID)
+	return itemTagHas("freeze_immune_wearables", name)
+}
+
 func playerCanFreeze(sess *Session) bool {
 	if sess.mode() == GameModeSpectator {
 		return false
 	}
-	immune := func(stack ItemStack) bool {
-		if stack.Empty() {
-			return false
-		}
-		name, _ := world.ItemName(stack.ID)
-		return itemTagHas("freeze_immune_wearables", name)
-	}
 	for slot := int16(slotArmorStart); slot < slotArmorStart+4; slot++ {
-		if immune(sess.stackAt(slot)) {
+		if freezeProtection(sess.stackAt(slot)) {
 			return false
 		}
 	}
-	return !immune(sess.bodyArmor)
+	return !freezeProtection(sess.bodyArmor)
 }
 
 // Each admitted inside pass contributes one FREEZE point. Frame travel can

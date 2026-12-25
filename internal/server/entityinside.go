@@ -208,6 +208,54 @@ func (s *Server) entityInsideStep() {
 				}
 			}
 		}
+		if e.Living && name != "player" && e.dragon == nil && !e.Dying {
+			s.mobFreezeFrame(e, d, name)
+		}
+	}
+}
+
+// A skeleton's own freeze veto is independent of its conversion to a
+// stray. For other mobs, leather in an armor slot protects even when
+// the item would normally be worn in another slot.
+func mobCanFreeze(e *Entity, name string) bool {
+	if name == "skeleton" || freezeImmuneTypes[name] {
+		return false
+	}
+	for slot := byte(equipBoots); slot <= equipHelmet; slot++ {
+		if freezeProtection(mobSlotStack(e, slot)) {
+			return false
+		}
+	}
+	return !freezeProtection(e.BodyItem)
+}
+
+// Living freeze counts consume this tick's contacts. A dry step thaws
+// immediately. The damage cadence uses entity age even when the player
+// has watched this body for many frames with the world clock stopped.
+func (s *Server) mobFreezeFrame(e *Entity, d *dimension, name string) {
+	if !e.IsInPowderSnow && e.TicksFrozen == 0 && len(e.AttrMods["movement_speed"]) == 0 {
+		return
+	}
+	if e.livingEffectTickSerial == 0 || e.Dormant || !s.mobInSimulationRange(e) {
+		return
+	}
+	can := mobCanFreeze(e, name)
+	prev := e.TicksFrozen
+	if e.IsInPowderSnow && can {
+		e.TicksFrozen = min(140, prev+1)
+	} else {
+		e.TicksFrozen = max(0, prev-2)
+	}
+	if e.TicksFrozen != prev {
+		e.MetaDirty = true
+	}
+	s.frostPass(e, d.w)
+	if can && e.TicksFrozen >= 140 && e.TickCount%40 == 0 {
+		amount := float32(1)
+		if freezeHurtsExtraTypes[name] {
+			amount = 5
+		}
+		s.damageMob(e, amount, "freeze", nil, &damageInfo{typeName: "freeze"})
 	}
 }
 
@@ -271,11 +319,8 @@ func (s *Server) powderSnowInside(e *Entity, d *dimension, pos world.Pos, name s
 	if name != "player" {
 		e.IsInPowderSnow = true
 	}
-	if name != "player" && !freezeImmuneTypes[name] && e.TicksFrozen < 140 {
+	if !e.Living && name != "player" && !freezeImmuneTypes[name] && e.TicksFrozen < 140 {
 		e.TicksFrozen++
-		if e.Living {
-			e.MetaDirty = true
-		}
 	}
 	s.extinguishInside(e)
 }
