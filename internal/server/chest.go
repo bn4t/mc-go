@@ -127,6 +127,9 @@ type openWindow struct {
 	commandUpdates    *menuCommandUpdates
 	hiddenInventory   map[int16]ItemStack
 	crafterPreview    *crafterMenuPreview
+	// Snapshot sent to this viewer. A nil value requests all three
+	// properties, including zeroes, on the first beacon update.
+	beaconProperties *[3]int32
 	// ench is the enchantment menu's offer state for this open window,
 	// nil until the menu is an enchanting table.
 	ench *enchantMenuState

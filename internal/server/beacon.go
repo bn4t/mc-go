@@ -26,13 +26,6 @@ var beaconBaseBlocks = map[string]bool{
 	"netherite_block": true,
 }
 
-// Beacon sound_event registry ids (vanilla 26.2).
-const (
-	sndBeaconActivate   int32 = 152
-	sndBeaconAmbient    int32 = 153
-	sndBeaconDeactivate int32 = 154
-)
-
 // beaconEnt is the per-position activation state mc-go tracks for a
 // placed beacon — the vanilla block entity's `levels` field plus the
 // chosen powers (primaryPower/secondaryPower, "" when unset).
@@ -130,16 +123,16 @@ func (s *Server) beaconRescan(d *dimension, pos world.Pos, be *beaconEnt) {
 	wasActive := be.levels > 0
 	be.levels = levels
 	active := levels > 0
+	if active {
+		s.beaconApplyEffects(d, pos, be)
+		s.blockSoundAt(d, pos, "block.beacon.ambient", 1, 1)
+	}
 	switch {
 	case !wasActive && active:
-		s.playSoundIn(d.name, pos, sndBeaconActivate)
+		s.blockSoundAt(d, pos, "block.beacon.activate", 1, 1)
 		s.fireConstructBeaconNear(d, pos, levels)
 	case wasActive && !active:
-		s.playSoundIn(d.name, pos, sndBeaconDeactivate)
-	}
-	if active {
-		s.playSoundIn(d.name, pos, sndBeaconAmbient)
-		s.beaconApplyEffects(d, pos, be)
+		s.blockSoundAt(d, pos, "block.beacon.deactivate", 1, 1)
 	}
 	s.beaconPropsChanged(d, pos)
 }
@@ -185,19 +178,18 @@ func (s *Server) beaconApplyEffects(d *dimension, pos world.Pos, be *beaconEnt) 
 		if x < xMin || x > xMax || z < zMin || z > zMax || y < yMin || y > yMax {
 			return true
 		}
-		// The ambient+visible instance the vanilla beacon hands out
-		// shows as flags 0x07: ambient(1) | visible(2) | icon(4).
-		s.applyMobEffectWire(sess, pid, amp, duration, false, 0x07)
+		// A first application requests blending as well as ambient,
+		// visible particles and icon. Refresh clears the blend bit.
+		s.applyMobEffectWire(sess, pid, amp, duration, false, 0x0f)
 		if hasSec {
-			s.applyMobEffectWire(sess, sid, 0, duration, false, 0x07)
+			s.applyMobEffectWire(sess, sid, 0, duration, false, 0x0f)
 		}
 		return true
 	})
 }
 
-// beaconPropsChanged pushes the beacon menu's three data slots to every
-// viewer of that beacon's menu: vanilla's setChanged lands these on
-// the same rescan the levels moved.
+// Beacon power and level changes are shared across the open menus at
+// one position. The payment and last delivered values are per viewer.
 func (s *Server) beaconPropsChanged(d *dimension, pos world.Pos) {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
@@ -231,8 +223,14 @@ func (s *Server) sendBeaconProperties(sess *Session, w *openWindow) {
 		}
 	}
 	for i, v := range props {
-		s.sendContainerProperty(sess, w.id, int16(i), v)
+		if w.beaconProperties == nil || w.beaconProperties[i] != v {
+			s.sendContainerProperty(sess, w.id, int16(i), v)
+		}
 	}
+	if w.beaconProperties == nil {
+		w.beaconProperties = new([3]int32)
+	}
+	*w.beaconProperties = props
 }
 
 // closeBeaconMenu is BeaconMenu.removed: the carried stack goes back

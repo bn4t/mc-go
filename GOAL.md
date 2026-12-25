@@ -944,9 +944,11 @@ four moving players, and cold four-client joins with exact terrain readback.
   enchantment book/item merging and prior-work pricing, the 39-level survival
   gate, charged/quick-move/poor/throw takes, the 12% degrade roll,
   invalid pairs, silent output clicks, close returns with no close
-  echo; enchanting, brewing, beacon and lectern also have documented scoped
-  pins (TestEnchantParity, TestBrewPotionParity, TestBeaconEffectsParity,
-  TestLecternParity; empty, fluid and mob buckets share one measured use path,
+  echo. Enchanting, brewing, beacon and lectern have scoped pins
+  (TestEnchantParity, TestBrewPotionParity, TestBeaconEffectsParity,
+  TestLecternParity). TestBeaconPrivatePaymentParity and TestBeaconTierEffectsParity
+  track separate payments, shared power and level updates, sounds and effects
+  on two players at tiers 0 through 4. Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
   block drop rule settings in `TestBucketBlockDropsParity`.
@@ -35727,3 +35729,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPiglinNuggetPickupParity` checks 16 adult and baby scenarios through a mob-griefing change, including both hand policies, the eight slots, delayed equipment, signed thrower UUIDs and exact events for an empty or three-nugget return. `TestPiglinNuggetStorageGate` and `TestPiglinNuggetDrops` check component admission and overflow.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire probe uses stationary piglins with AI disabled. Pursuit, admiration memories, bartering and other equipment choices remain partial.
+
+## Slice — Private beacon payments and shared power changes (2026-12-25)
+
+- **Measured** The second player opened an empty payment slot while the first had an ingot pending. Closing and reopening that window left the first payment intact. Repeating a power cost another ingot and played the same selection event to both players, with no repeated property packets. A level-zero exposed beacon also sounded on a paid empty choice.
+- **Implemented** Give each menu its own payment and last-sent property values. Confirm a choice with one centered block sound, debit only that menu and publish changed fields in order to all viewers of the beacon. Use client predictions for cursor corrections. Apply effects before the ambient sound and share the activation and deactivation events.
+- **Pinned** `TestBeaconPrivatePaymentParity` and `TestBeaconTierEffectsParity` compare all opening slots, cursor and payment corrections, both listeners' sound parameters and seeds, property changes, NBT, and fresh and refreshed effects across level changes. `TestBeaconPaymentMenuOwnership` and `TestBeaconAllowedPairs` check ownership and the complete registry pair table in Go.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The paired tests cover exposed beacons. They leave forced closure, rejection, obstructed beams and cold saves open.

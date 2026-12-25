@@ -583,9 +583,14 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	if c == nil {
 		return
 	}
-	// RandomizableContainer.unpackLootTable: an armed table fills the
-	// container as its menu opens.
-	s.unpackBlockContainerLoot(sess.dimension(), pos, c.slots, &c.lootTable, &c.lootSeed, sess)
+	if c.spec.menu == menuBeacon {
+		// Only levels and selected powers belong to the block. The
+		// payment is held by the particular viewer until commit or close.
+		c = &containerData{spec: c.spec, block: c.block, item: c.item, slots: make([]ItemStack, c.spec.slots)}
+	} else {
+		// An armed loot table fills the container as its menu opens.
+		s.unpackBlockContainerLoot(sess.dimension(), pos, c.slots, &c.lootTable, &c.lootSeed, sess)
+	}
 	id := sess.beginContainer(false)
 	w := &openWindow{id: id, pos: pos, dim: sess.dimension(), container: c, kind: c.spec.menu}
 	if c.spec.crafter {
@@ -735,7 +740,7 @@ type containerClickPrediction struct {
 const menuOutsideSlot = -999
 
 func (sess *Session) readContainerClickPrediction(r *protocol.PacketReader, w *openWindow) (containerClickPrediction, bool) {
-	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil || w.merchant != nil))
+	return sess.readClickPrediction(r, w != nil && (w.crafterPreview != nil || w.mount != nil || w.merchant != nil || w.kind == menuBeacon))
 }
 
 func (sess *Session) readClickPrediction(r *protocol.PacketReader, trackSlots bool) (containerClickPrediction, bool) {

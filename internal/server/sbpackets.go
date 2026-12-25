@@ -1000,9 +1000,13 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.generic"))
 		return
 	}
-	if be != nil {
-		be.primary, be.secondary = primaryName, secondaryName
+	if be == nil {
+		return
 	}
+	if s.beaconSeesSky(w.dim, w.pos) {
+		s.blockSoundAt(w.dim, w.pos, "block.beacon.power_select", 1, 1)
+	}
+	be.primary, be.secondary = primaryName, secondaryName
 	// paymentSlot.remove(1): one item of the payment stack is consumed.
 	w.dim.containers.mu.Lock()
 	st := c.slots[beaconPayment]
@@ -1013,8 +1017,10 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 		c.slots[beaconPayment] = ItemStack{}
 	}
 	w.dim.containers.mu.Unlock()
-	s.syncContainerMenuSlots(sess, w, []int{beaconPayment})
-	s.sendBeaconProperties(sess, w)
+	// Confirmation changes the payment slot without touching the
+	// cursor. Every viewer then receives the changed powers in order.
+	s.sendContainerMenuSlots(sess, w, []int{beaconPayment})
+	s.beaconPropsChanged(w.dim, w.pos)
 }
 
 // handleMoveVehicle is vanilla's ServerGamePacketListenerImpl.

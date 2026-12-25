@@ -255,14 +255,19 @@ func TestContainerQuickMoveFromContainer(t *testing.T) {
 		s := New("unused")
 		sess := placeSession(t, s, "Mover", 0.5, 0.5, 0.5)
 		pos := world.Pos{X: 4, Y: 4, Z: 4}
-		c := containerPlace(t, s, block, pos)
-		c.slots[0] = ItemStack{ID: world.ItemIDs["stone"], Count: 5}
-
+		containerPlace(t, s, block, pos)
 		s.openContainer(sess, pos)
 		sess.windowMu.Lock()
 		w := sess.window
 		sess.windowMu.Unlock()
-		s.handleContainerClick(sess, w, c, 0, 0, 1, nil)
+		// Seed the visible slot. A beacon's payment belongs to the
+		// window and never appears in the backing block's inventory.
+		stack := ItemStack{ID: world.ItemIDs["stone"], Count: 5}
+		w.container.slots[0] = stack
+		if got := sess.menuStack(0); got != stack {
+			t.Fatalf("%s missing source before quick move: %+v", block, got)
+		}
+		s.handleContainerClick(sess, w, w.container, 0, 0, 1, nil)
 
 		if !sess.menuStack(0).Empty() {
 			t.Fatalf("%s slot 0 still holds %+v", block, sess.menuStack(0))
@@ -820,8 +825,8 @@ func TestCrafterSlotToggleStored(t *testing.T) {
 }
 
 // TestContainerRenameAndBeaconSelection proves the anvil rename lands
-// as the open menu's pending name and the beacon's effect choice is
-// stored on the open menu.
+// as the open menu's pending name. A beacon takes payment from the
+// open menu and stores the effect choice on the block.
 func TestContainerRenameAndBeaconSelection(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "Nam er", 0.5, 0.5, 0.5)
@@ -842,8 +847,12 @@ func TestContainerRenameAndBeaconSelection(t *testing.T) {
 	// stillValid keeps the commit inside the menu's 8-block radius.
 	sess.setPos(6, 4.5, 4.5, 0, 0, true)
 	beaconPos := world.Pos{X: 8, Y: 4, Z: 4}
-	beacon := containerPlace(t, s, "beacon", beaconPos)
+	base := containerPlace(t, s, "beacon", beaconPos)
 	s.openContainer(sess, beaconPos)
+	beacon := sess.window.container
+	if beacon == base || beacon.spec != base.spec {
+		t.Fatal("payment needs its own slot and the server's payment tag")
+	}
 	// updateEffects gates on a payment item and a pyramid that unlocks
 	// the chosen effects; stand in for the rescan by pinning both.
 	beacon.slots[0] = ItemStack{ID: world.ItemIDs["iron_ingot"], Count: 2}
@@ -865,6 +874,9 @@ func TestContainerRenameAndBeaconSelection(t *testing.T) {
 	}
 	if beacon.slots[0].Count != 1 {
 		t.Fatalf("payment consumed to %d", beacon.slots[0].Count)
+	}
+	if !base.slots[0].Empty() {
+		t.Fatal("payment was written to block storage")
 	}
 }
 

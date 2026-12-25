@@ -921,7 +921,11 @@ are not implemented for these registry overlays.
 
 Startup folder-pack item tags feed Configuration Update Tags. Beacon payment
 slots use the same resolved membership, including a pack's replacement for
-`minecraft:beacon_payment_items`.
+`minecraft:beacon_payment_items`. Each viewer holds a private payment slot. Players
+looking at the same beacon hear the selection sound and see changed powers
+and pyramid levels. The two-player checks cover exposed beacons through all
+four levels, including repeated choices, cleared powers and effect refreshes.
+Beam obstruction and menu rejection are separate checks.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source
