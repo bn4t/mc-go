@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/server"
 )
 
@@ -187,8 +188,19 @@ func chatTextPieces(line string) string {
 // parseSNBT parses the SNBT value inside a `data get` chat line —
 // the reconstructed reply text's first bracketed value. ok is false
 // when the value never reached its closer (truncated text).
+// Entity replies carry the target label (including hover data) and then
+// the value. A bracket in a name or binary data in the first argument
+// must not be mistaken for the requested compound.
 func parseSNBT(line string) (any, bool) {
-	text := chatTextPieces(line)
+	var text string
+	if key, args, ok := componentArgs(line); ok && key == "commands.data.entity.query" {
+		if len(args) != 2 {
+			return nil, false
+		}
+		text = mobKBComponentTextBB(args[1])
+	} else {
+		text = chatTextPieces(line)
+	}
 	i := strings.IndexAny(text, "[{")
 	if i < 0 {
 		return nil, false
@@ -196,6 +208,33 @@ func parseSNBT(line string) (any, bool) {
 	r := &snbtReader{s: text, i: i}
 	v := r.value()
 	return v, !r.truncated
+}
+
+func TestEntityDataArgument(t *testing.T) {
+	for _, tc := range []struct {
+		label, value string
+		valid        bool
+	}{
+		{"[0 0]", "{Value:3s,Count:2,Age:0s}", true},
+		{"{Value:99,Count:20}", "{Value:3s,Count:2,Age:0s}", true},
+		{"{Value:99}", "{Value:3s", false},
+		{"{Value:99}", "", false},
+	} {
+		msg := map[string]any{"translate": "commands.data.entity.query", "with": nbt.List{Elem: nbt.TagCompound, Items: []any{
+			map[string]any{"text": tc.label, "hover_event": map[string]any{"action": "show_entity", "id": []int32{134217728, 8, 123, 125}}},
+			map[string]any{"text": "", "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"": tc.value}}}},
+		}}}
+		var buf strings.Builder
+		if err := nbt.WriteUnnamed(&buf, msg); err != nil {
+			t.Fatal(err)
+		}
+		buf.WriteByte(0)
+		obj, ok := parseSNBT(fmt.Sprintf("%#x:%s", server.IDPlaySystemChatCB, buf.String()))
+		m, _ := obj.(map[string]any)
+		if ok != tc.valid || ok && (m["Value"] != float64(3) || m["Count"] != float64(2) || m["Age"] != float64(0)) {
+			t.Fatalf("label %q value %q got %#v valid=%v", tc.label, tc.value, obj, ok)
+		}
+	}
 }
 
 // normAttrPack turns a `data get ... attributes` payload into a

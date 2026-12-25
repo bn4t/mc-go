@@ -35358,3 +35358,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** the seven class and equipment tables in `mob_experience_test.go` plus six body and saddle cases cover 148 deaths. Tests read Value, Count and Age before the first physics step, follow the victim through removal and compare entity metadata to the observed stacks. `TestMobExperienceMergeParity` checks seven placements including a different-value control. Unit tests force reward endpoints, gear outcomes, all denominations, dimension and ID gates and exact contact boundaries.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Award ranges are checked independently of named loot rolls. The probes do not establish a shared random stream with Java, cross-section tie order with multiple eligible orbs, every enchantment, or complete orb persistence.
+
+## Slice — typed entity query arguments in the differential reader (2026-12-25)
+
+- **Measured** The death-orb neighbor run read a spurious `[0 0]` instead of a compound on a Go query. Both server replies put the target in the first `commands.data.entity.query` argument and SNBT in the second. A bracket in the target name alone reproduces the ambiguity of searching the whole packet.
+- **Implemented** Decode only the value argument of typed entity replies, traversing both compact text and nested extras. Reject missing or truncated values even when the label contains a complete compound. Retain the existing path for other reply types.
+- **Pinned** `TestEntityDataArgument` supplies misleading lists and compounds, binary hover data, a valid orb and missing or truncated values. `TestMobExperienceMergeParity` exercises the actual orb value, count and age in multi-orb scenes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the test reader only. It does not extend the server's command grammar.
