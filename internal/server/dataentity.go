@@ -1660,14 +1660,17 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			e.NeedsSync = true
 		}
 	}
-	if mot, ok := nbtVec3(save["Motion"]); ok {
+	if name == "item" {
+		e.loadItemMotion(save["Motion"])
+		e.NeedsSync = true
+	} else if mot, ok := nbtVec3(save["Motion"]); ok {
 		e.MotionX, e.MotionY, e.MotionZ = mot[0], mot[1], mot[2]
 		e.VX = int16(mot[0] * 8000)
 		e.VY = int16(mot[1] * 8000)
 		e.VZ = int16(mot[2] * 8000)
 		// Loading opens the motion gate. A stationary living entity
 		// still measures its position against the existing tracker.
-		if !e.Living && name != "item" {
+		if !e.Living {
 			e.PosDirty = true
 		}
 		e.NeedsSync = true
@@ -2228,6 +2231,48 @@ func projectilePower(value any) float64 {
 		return n
 	}
 	return .1
+}
+
+// Item motion is a numeric triple. Ignore trailing entries and reset
+// missing or malformed vectors. The speed limit applies per axis.
+func (e *Entity) loadItemMotion(raw any) {
+	e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
+	var v [3]float64
+	for i := range v {
+		var n float64
+		switch a := raw.(type) {
+		case nbt.List:
+			if len(a.Items) < 3 {
+				return
+			}
+			x, ok := nbtDouble(nbtListItem(a.Items[i]))
+			if !ok {
+				return
+			}
+			n = x
+		case []byte:
+			if len(a) < 3 {
+				return
+			}
+			n = float64(int8(a[i]))
+		case []int32:
+			if len(a) < 3 {
+				return
+			}
+			n = float64(a[i])
+		case []int64:
+			if len(a) < 3 {
+				return
+			}
+			n = float64(a[i])
+		default:
+			return
+		}
+		if math.Abs(n) <= 10 {
+			v[i] = n
+		}
+	}
+	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
 }
 
 // nbtVec3 reads a double list of at least three elements (Pos,

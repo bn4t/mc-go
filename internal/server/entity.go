@@ -1969,9 +1969,10 @@ func encodeSpawn(e *Entity) []byte {
 		x, y, z = base[0], base[1], base[2]
 		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
 		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
-	} else if e.Type == mustEntityType("fireball") {
-		// The fireball constructor sets a double-precision direction. The
-		// historical short velocity would quantize it a second time.
+	} else if e.Type == mustEntityType("fireball") || e.Type == mustEntityType("item") {
+		// A dropped item can start with a velocity that has never been
+		// written into the historical short fields. Pack its actual motion
+		// directly, preserving the full precision of both launch paths.
 		vx, vy, vz = e.MotionX, e.MotionY, e.MotionZ
 	} else if e.Living && e.Type != EntityTypePlayer {
 		// LpVec3 uses the original velocity. Truncating to the old

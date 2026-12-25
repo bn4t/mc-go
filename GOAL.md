@@ -649,6 +649,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestFrozenItemPickupParity` checks 13 snapshots against both
       game time and player play time, including a partial pickup and
       the first collection after a two-tick delay.
+      `TestDroppedStackVelocityParity` compares 44 launch packets,
+      including the low-speed cutoff and 28 live motion edits.
       `TestDroppedStackDataParity` checks 16 stack edits, including
       immediate discard during a freeze. `TestItemNeedsSyncParity` checks
       a resting item's edited velocity, correction and flight through landing.
@@ -35707,3 +35709,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobFreezeFieldsParity` checks the initial pair of metadata updates, edit deltas and signed integer boundaries. `TestMobFreezeDamageParity` and `TestMobFreezeThawParity` check 20 equipment and mob combinations plus a three-mob exit sequence. `TestMobFrostNativeHandoff` follows one UUID through both native saves, using age to count admitted steps around the edit to 3601. Three unit checks cover slots, clock separation and a reloaded passenger.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use stationary mobs. Swept contacts, mounted freeze callbacks and mixed fire and snow remain partial.
+
+## Slice — Initial velocity and numeric motion tags on dropped items (2026-12-25)
+
+- **Measured** In a 16-launch comparison, the previous encoder differed on ten vectors. A positive speed of 0.00003051 used the single zero byte. At 0.00003052 the official server sent a full vector. Inputs above ten in magnitude became zero on that axis only. For 28 more inputs, loading and editing accepted numeric lists and typed arrays, ignored entries after the third and cleared motion when the first three could not be read.
+- **Implemented** Use the live motion components when pairing an item. Read item motion through one numeric path for summon and data changes. Preserve signed byte arrays and float rounding, including in mixed lists.
+- **Pinned** `TestDroppedStackVelocityParity` binds 44 spawns to exact positions, checks all velocity bytes, rotation fields and data, and reads back each saved vector. Every replacement edit starts from an observed nonzero baseline. `TestItemMotionInputs` and `TestItemMotionPairing` guard typed input, large values and the short-vector cutoff.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the initial pairing of stationary summons and their saved motion after edits. Other entity classes and late tracking of moving items remain partial.

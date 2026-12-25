@@ -1297,6 +1297,11 @@ change. The server records the thrower and applies a 40-tick pickup delay.
 The first frozen update sends the item’s position between the initial
 stack and the repeated stack metadata.
 
+Dropped items report their launch velocity at full protocol precision.
+A `Motion` list can use mixed numeric tags. The first three entries matter.
+If any of those entries is missing or nonnumeric the item stops. A component
+outside −10 to 10 resets just that axis.
+
 On a dropped item, `/data` can replace the stack, edit its count or
 change the saved age and pickup delay. Removing `Item` or setting an
 invalid item ID discards the entity even during a tick freeze. Editing
