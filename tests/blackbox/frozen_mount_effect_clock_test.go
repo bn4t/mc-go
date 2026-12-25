@@ -20,12 +20,13 @@ import (
 type mountedClockBB struct {
 	*combatClock
 	worldStart int64
+	addr       string
 }
 
 func withMountedClockBB(t *testing.T, start string, check func(*mountedClockBB)) {
 	t.Helper()
 	dir := t.TempDir()
-	files := map[string]string{"ops.json": opsJSONFor("SeatClock")}
+	files := map[string]string{"ops.json": opsJSONFor("SeatClock", "SeatWatch")}
 	sample := `execute store result storage seat:probe state.frame int 1 run scoreboard players get SeatClock Trip
 execute store result storage seat:probe state.game long 1 run time query gametime
 data modify storage seat:probe state.counter set from entity @e[tag=seat,limit=1] TimeInOverworld
@@ -34,7 +35,7 @@ data modify storage seat:probe state.effects set from entity @e[tag=seat,limit=1
 data modify storage seat:probe state.control set from entity @e[tag=free,limit=1] TimeInOverworld
 `
 	pack := map[string]string{"pack.mcmeta": `{"pack":{"description":"mounted clock","min_format":107,"max_format":107}}`}
-	for fn, action := range map[string]string{"sample": "", "start": start, "leave": "ride SeatClock dismount"} {
+	for fn, action := range map[string]string{"sample": "", "start": start, "arm": "effect give @e[tag=seat,limit=1] regeneration infinite 0", "leave": "ride SeatClock dismount"} {
 		pack["data/seat/function/"+fn+".mcfunction"] = action + "\ndata modify storage seat:probe state set value {phase:\"" + fn + "\"}\n" + sample
 	}
 	for p, b := range pack {
@@ -59,7 +60,7 @@ data modify storage seat:probe state.control set from entity @e[tag=free,limit=1
 			c.command("scoreboard objectives add Trip minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 			c.waitForEntityTicks([2]int32{0, 0})
 			c.command(`summon piglin 8.5 -50 8.5 {Tags:["free"],NoGravity:1b,TimeInOverworld:268,PersistenceRequired:1b}`, "commands.summon.success")
-			check(&mountedClockBB{c, c.age})
+			check(&mountedClockBB{c, c.age, host.addr})
 		})
 	}
 }

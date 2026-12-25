@@ -14,6 +14,7 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 	s.clock.mu.Lock()
 	stepping := s.clock.pacedStep
 	s.clock.mu.Unlock()
+	var converting []*Entity
 	s.forEachFrozenMountedEntityOwned(func(e *Entity) {
 		name, _ := EntityTypeName(e.Type)
 		if !stepping && !e.Dying && isBoatEntityName(name) {
@@ -63,8 +64,17 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 				e.babyGrowthDirty = false
 			}
 			s.frozenMountedPortalContact(e)
+			if !stepping && !e.NoAI && overworldZombifyTypes[name] {
+				converting = append(converting, e)
+			}
 		}
 	})
+	// Replacing a mount rewrites its passenger list. Finish the graph
+	// walk first so every original member gets exactly one callback.
+	for _, e := range converting {
+		name, _ := EntityTypeName(e.Type)
+		s.overworldZombificationTick(e, name)
+	}
 }
 
 // Each pass takes a fresh graph snapshot under simulation ownership. The world

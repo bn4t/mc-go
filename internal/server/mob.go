@@ -8179,6 +8179,7 @@ type mobConversion struct {
 	keepEquipment bool // these conversions preserve equipment and loot pickup together
 	levelEvent    int32
 	beforeSpawn   func(*Entity)
+	afterSeats    func(*Entity)
 }
 
 // During a conversion, only the first passenger of the old body
@@ -8186,6 +8187,7 @@ type mobConversion struct {
 // tick. A sibling instead leaves at its last riding position.
 func (s *Server) convertPassengers(old, mount *Entity) {
 	for i, id := range old.Passengers {
+		old.Passengers = old.Passengers[1:]
 		p, ok := s.entities.GetPtr(id)
 		if !ok || p.Riding != old.ID {
 			continue
@@ -8201,9 +8203,7 @@ func (s *Server) convertPassengers(old, mount *Entity) {
 			s.queuePassengerList(mount)
 		}
 		if p.Type == EntityTypePlayer {
-			if sess := s.sessionByEntityID(p.ID); sess != nil {
-				sess.riding.CompareAndSwap(old.ID, p.Riding)
-			}
+			s.updateConvertedPlayerSeat(old, mount, p)
 		}
 	}
 	old.Passengers = nil
@@ -8319,6 +8319,9 @@ func (s *Server) mobConvert(e *Entity, targetName string, conversion mobConversi
 	if len(e.Passengers) > 0 {
 		s.convertPassengers(e, ne)
 	}
+	if conversion.afterSeats != nil {
+		conversion.afterSeats(ne)
+	}
 	s.entities.Remove(e.ID)
 	s.broadcastFreshMob(ne)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
@@ -8348,14 +8351,13 @@ func (s *Server) overworldZombificationTick(e *Entity, name string) bool {
 	if !e.Silent {
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, conv.snd, 5, 1, 1, nil)
 	}
-	ne := s.mobConvert(e, conv.dst, mobConversion{keepEquipment: true})
-	if ne == nil {
-		return false
-	}
-	if id, ok := MobEffectID("nausea"); ok {
-		mobAddEffect(ne, id, 0, s.clock.count+200, s.clock.count)
-	}
-	return true
+	// A transferring player receives the carried effects and then
+	// the conversion effect before seeing the replacement's spawn.
+	return s.mobConvert(e, conv.dst, mobConversion{keepEquipment: true, afterSeats: func(ne *Entity) {
+		if id, ok := MobEffectID("nausea"); ok {
+			s.mobGiveEffect(ne, id, 0, 200, false)
+		}
+	}}) != nil
 }
 
 // mobOverworldZombifies maps the overworld-timer mob to its

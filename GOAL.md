@@ -603,6 +603,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMountedZombificationParity`, `TestRiderConversionCapacityParity`
       and `TestConvertedVehicleSeatsParity` check rider timers, replacement
       bundles, seat capacity, competing riders and passenger transfers.
+      `TestFrozenMountedZombificationParity` compares a rider and a nearby
+      observer through a frozen conversion. `TestFrozenMountedLateEffectParity`
+      checks that a mount ages before receiving its first effect.
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
       ghast hits. `TestGhastShootParity` and `TestGhastDiagonalParity` check
@@ -35684,3 +35687,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStrayTimerParity` keeps the two initial true flags for each armed skeleton, all eight required false updates, all silent cases and every numeric check. `TestFrozenItemPickupParity` uses the same three frames as before.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This measures delivery across tracker passes without assigning a fixed network latency.
+
+## Slice — Transferring a connected player during conversion (2026-12-25)
+
+- **Measured** On the official server a piglin mounted with TimeInOverworld 268 changed on the 33rd player frame. The rider lost the old speed effect, left the seat and received two position updates. The replacement’s seat, the remaining 467 ticks of speed and 200 ticks of nausea all preceded its spawn. Only the observer received a repeated loose passenger list after removal. In a separate run, regeneration granted on frame 18 healed by frame 50. An old internal assertion expected a motionless player mount to keep body age zero.
+- **Implemented** Advance the eligible conversion clocks once per frozen player frame, leaving stepped frames to the world pass. Finish traversing the original riding graph before changing seats. Update the rider’s record and position, send immediate seat and effect changes, and retain the tracker pass for other viewers. The scale check now requires one body tick per callback even before an effect is active, with the world and tracker clocks held fixed.
+- **Pinned** `TestFrozenMountedZombificationParity` checks both streams including the exact position payloads, effect durations, bundle placement and exit. `TestFrozenMountedLateEffectParity` measures a delayed grant through two regeneration pulses. `TestFrozenMountedConversion` covers all three conversion families and a free control. `TestFrozenMountedScaleRootAndCadence` checks both callbacks with two players.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the stationary adult piglin has a two-client conversion trace. Other seat geometries and obstructed exits remain partial.

@@ -25,8 +25,10 @@ func TestFrozenMountedScaleRootAndCadence(t *testing.T) {
 	if root.mobCollisionScale != 1.5 || root.Y != 161.40625 {
 		t.Fatalf("root cache%g position%g", root.mobCollisionScale, root.Y)
 	}
-	if root.SyncCount != 137 || root.TickCount != 0 || root.Age != 9999 || root.FireTicks != 8 || root.PortalCooldown != 10 {
-		t.Fatalf("callback advanced unrelated body/tracker %+v", root)
+	// A shared mount receives one body tick even before an effect is
+	// granted. The tracker and the world clock stay independent.
+	if root.SyncCount != 137 || s.clock.count != 0 || root.TickCount != 1 || root.Age != 9999 || root.FireTicks != 8 || root.PortalCooldown != 10 {
+		t.Fatalf("first frame: tracker %d world %d body %d age %d fire %d portal %d", root.SyncCount, s.clock.count, root.TickCount, root.Age, root.FireTicks, root.PortalCooldown)
 	}
 	if player.mobCollisionScale != 0 || secondPlayer.mobCollisionScale != 0 {
 		t.Fatal("player consumed NPC dimension cache")
@@ -36,8 +38,8 @@ func TestFrozenMountedScaleRootAndCadence(t *testing.T) {
 	}
 	y := root.Y
 	s.frozenMountedScaleCallbacksOwned()
-	if root.Y != y || root.SyncCount != 137 {
-		t.Fatal("repeat callback displaced root or advanced tracker")
+	if root.Y != y || root.SyncCount != 137 || s.clock.count != 0 || root.TickCount != 2 || root.Age != 9998 || root.FireTicks != 7 || root.PortalCooldown != 9 {
+		t.Fatal("repeat callback displaced root or advanced the wrong clock")
 	}
 }
 

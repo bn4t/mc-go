@@ -239,6 +239,32 @@ func (s *Server) sendVehicleActiveEffects(sess *Session, veh *Entity) {
 	}
 }
 
+// A conversion releases the old seat and boards the replacement before
+// its spawn bundle. The rider alone gets both changes immediately.
+// Trackers will also get the replacement's list on the next pass.
+func (s *Server) updateConvertedPlayerSeat(old, mount, p *Entity) {
+	sess := s.sessionByEntityID(p.ID)
+	if sess == nil || !sess.riding.CompareAndSwap(old.ID, p.Riding) {
+		return
+	}
+	s.clearRiddenMobEffects(sess, old)
+	_ = sess.write(sess.ids().PlaySetPassengers, passengerListBody(old))
+	_, _, _, yaw, pitch, ground := sess.Pos()
+	x, y, z := s.dismountPos(sess, old, yaw)
+	_ = s.sendSyncPosRelative(sess, x, y, z, 0, 0)
+	if p.Riding == mount.ID {
+		mount.VehAnchor = [3]float64{mount.X, mount.Y, mount.Z}
+		x, y, z = playerSeatPos(mount, p.ID, sess.collisionScale)
+		_ = s.sendSyncPosFlags(sess, x, y, z, 0, 0, syncRelRot)
+		_ = sess.write(sess.ids().PlaySetPassengers, passengerListBody(mount))
+		s.pendingSeatChanges[mount.ID] = append(s.pendingSeatChanges[mount.ID], p.ID)
+		s.sendVehicleActiveEffects(sess, mount)
+	}
+	sess.setPos(x, y, z, yaw, pitch, ground)
+	p.X, p.Y, p.Z = x, y, z
+	p.WeldedPos = nil
+}
+
 // detachPlayerVehicle releases the seat and updates its trackers.
 func (s *Server) detachPlayerVehicle(sess *Session) *Entity {
 	veh := s.releaseSeat(sess)

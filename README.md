@@ -118,6 +118,10 @@ gets 200 ticks of nausea. The timer also runs when the mob is a rider.
 Its replacement can take the vacated seat if there’s room. If a
 converting mount has several forced passengers, the first moves to the
 new mount and the others dismount.
+When you ride a piglin during a world freeze, the piglin’s conversion
+clock follows your player ticks. If it converts, you move to the new
+mount and see its remaining effects and 200 ticks of nausea. Dismounting
+leaves the effects paused until the next world step.
 
 Piglins that can pick up loot take one loved item into the offhand. A
 nearby piglin or sulfur cube checks a moving drop at its own point in the
