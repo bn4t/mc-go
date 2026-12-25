@@ -932,7 +932,11 @@ the screen, even when the world clock is frozen. Beacon names and powers
 survive native world transfers. A loaded beacon recomputes its level from
 the pyramid. Commands can set either power independently and ignore
 unsupported effects. Open menus and joining clients see the edited fields.
-Beam obstruction and rejected selections need separate verification.
+An unpaid or invalid choice disconnects the player. At level four a paid
+request to boost a missing primary power leaves the menu and payment intact.
+On disconnect, nearby players see the player disappear, then the cursor
+stack and unspent payment drop separately.
+Beam obstruction needs separate verification.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source

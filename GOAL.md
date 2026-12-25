@@ -953,6 +953,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   screen close through movement and backing block changes.
   TestBeaconLivePowersParity and TestBeaconDataParity cover formatted
   names, power edits, operator queries and a joining player's chunk.
+  TestBeaconRejectionParity covers ignored requests outside the menu,
+  disconnects across five pyramid levels and both drops on rejection.
   Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
@@ -35758,3 +35760,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBeaconDataParity` compares 24 operator responses and command queries and the eight joining chunk entries. `TestBeaconLivePowersParity` checks both viewers, the tagged title, effects, live edits and subsequent payment. `TestBeaconNativeHandoff` verifies two 38-file world copies, native records and the edited powers after vanilla reopens Go's world. `TestBeaconBlockEntityFields` checks command, query, update and native field types.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. A vanilla save retained an earlier level-zero record despite the live level being four. The handoff fixture changes the name after the scan to require a fresh chunk write. These tests leave lock predicates and custom component payloads open.
+
+## Slice — 26.2 beacon rejections and disconnect drops (2026-12-25)
+
+- **Measured** Vanilla ignored requests without a beacon menu. Each of the five paid boost choices without a primary at level four kept the payment for the next request. Eleven other unpaid or invalid menu cases ended with the generic disconnect component and EOF. The observer saw the body removed, then any cursor and payment stacks, then the tab removal. Each item moved before its second stack packet. Either could move first.
+- **Implemented** The beacon handler distinguishes the paid empty-primary case from terminal rejection. Disconnect removes the tracked player before menu cleanup and tosses a carried 776 stack with the same anonymous return path as a payment. Retirement still removes the tab entry.
+- **Pinned** TestBeaconRejectionParity follows each choice from before opening through connection closure and the observer's next tracker pass. TestBeaconPrivatePaymentParity spends the same payment after all five silent choices. TestBeaconRejectedSelectionCleanup checks the snapshot, both pickup delays and a second cleanup callback.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks use creative mode and the standard payment tag. They leave beam timing and further click gestures open.

@@ -19,11 +19,12 @@ type beaconTossBB struct {
 	viewer *beaconViewerBB
 	x      float64
 	left   int32
+	amount int32
 	item   int32
 }
 
 func watchBeaconTossBB(v *beaconViewerBB, x float64, left int32) *beaconTossBB {
-	q := &beaconTossBB{viewer: v, x: x, left: left}
+	q := &beaconTossBB{viewer: v, x: x, left: left, amount: 1}
 	v.extra = append(v.extra, server.IDPlaySetPlayerInventory, server.LatestVersion().IDs.PlayMoveEntityPos)
 	v.observe = q.record
 	return q
@@ -107,7 +108,7 @@ func (q *beaconTossBB) record(p conformance.Packet) {
 		if e != nil || index != 8 || number() != 7 {
 			t.Fatalf("unexpected item metadata %x", p.Data)
 		}
-		expectIron(1)
+		expectIron(q.amount)
 		if end, e := r.Byte(); e != nil || end != 255 {
 			t.Fatalf("more metadata %x", p.Data)
 		}

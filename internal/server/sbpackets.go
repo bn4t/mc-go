@@ -994,10 +994,16 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 	if be != nil {
 		lv = be.levels
 	}
-	// updateEffects returning false — no payment item, or a pair that
-	// fails validateEffects — disconnects the client outright.
+	// A paid boost with no primary at level four leaves the menu and
+	// its payment untouched. Unpaid choices and other invalid pairs
+	// end the connection with the generic disconnect component.
+	if hasPayment && lv == 4 && primaryName == "" {
+		if tier := beaconRequiredLevels(secondaryName); tier > 0 && tier < 4 {
+			return
+		}
+	}
 	if !hasPayment || !validateBeaconEffects(primaryName, secondaryName, lv) {
-		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.generic"))
+		s.disconnectPlayOwned(sess, translatable("multiplayer.disconnect.generic"), "Disconnected")
 		return
 	}
 	if be == nil {

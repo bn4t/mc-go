@@ -758,6 +758,12 @@ func (s *Server) releasePlayerWorldLinksOwned(sess *Session) {
 }
 
 func (s *Server) releaseDisconnectWorldLinksOwned(sess *Session) {
+	// A viewer loses the player body before pairing the cursor and
+	// menu drops. Retirement removes the tab entry after those drops.
+	// The normal removal pass skips a body already untracked here.
+	if sess.active.Load() {
+		s.broadcastEntityRemoveIn(sess.dimName(), sess, []int32{sess.entityID.Load()})
+	}
 	s.releasePlayerWorldLinksOwned(sess)
 	if boat := s.playerNativeBoat(sess); boat != nil && !sess.replacement && !sess.persistenceSuperseded {
 		// Save the seat and its root together before the logout removes the boat.

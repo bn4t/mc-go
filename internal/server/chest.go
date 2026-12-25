@@ -1038,6 +1038,10 @@ func (s *Server) dropCarried(sess *Session) {
 		return
 	}
 	sess.carriedMuSet(ItemStack{})
+	if sess.ver.Protocol == ProtocolVersion {
+		s.tossMenuRemainder(sess, carried)
+		return
+	}
 	s.dropMenuItem(sess, carried)
 }
 

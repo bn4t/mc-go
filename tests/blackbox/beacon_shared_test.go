@@ -263,8 +263,8 @@ func (p *beaconPairBB) checkBlock(level int, primary, secondary string) {
 	}
 }
 
-func (p *beaconPairBB) choose(level int, primary, secondary string, props ...string) {
-	t := p.a.t
+func (v *beaconViewerBB) submit(primary, secondary string) {
+	t := v.t
 	t.Helper()
 	var b protocol.Buffer
 	for _, name := range []string{primary, secondary} {
@@ -278,7 +278,12 @@ func (p *beaconPairBB) choose(level int, primary, secondary string, props ...str
 		}
 		b.VarInt(id)
 	}
-	sendChatWirePacket(t, p.a.peer, server.IDPlaySetBeaconSB, b.Bytes())
+	sendChatWirePacket(t, v.peer, server.IDPlaySetBeaconSB, b.Bytes())
+}
+
+func (p *beaconPairBB) choose(level int, primary, secondary string, props ...string) {
+	p.a.t.Helper()
+	p.a.submit(primary, secondary)
 	p.expect("commit "+primary+"/"+secondary, append([]string{"sound=156", "s0=0"}, props...), append([]string{"sound=156"}, props...))
 	p.checkBlock(level, primary, secondary)
 }
@@ -300,6 +305,12 @@ func TestBeaconPrivatePaymentParity(t *testing.T) {
 		p.open(p.b, 2, 4)
 		p.close(p.b)
 		p.open(p.b, 3, 4)
+		// Each of these keeps both the connection and the payment alive.
+		for _, boost := range []string{"speed", "haste", "resistance", "jump_boost", "strength"} {
+			p.a.submit("", boost)
+			p.expect("boost without primary "+boost, nil, nil)
+			p.checkBlock(4, "", "")
+		}
 		p.choose(4, "speed", "speed", "p1=1", "p2=1")
 		p.pay(3)
 		p.choose(4, "speed", "speed")
