@@ -957,6 +957,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   names, power edits, operator queries and a joining player's chunk.
   TestBeaconRejectionParity covers ignored requests outside the menu,
   disconnects across five pyramid levels and both drops on rejection.
+  TestBeaconBeamScanParity, TestBeaconBeamCoverParity and
+  TestBeaconBeamSelectionParity check the scan budget, obstructions,
+  stored level, selection sound and effect resumption.
   Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
@@ -35778,3 +35781,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestBlockEntityPiggybackParity compares all four payloads byte for byte. It independently checks the block at each position, including the sign data position, and rejects additional packets.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This fixture covers isolated writes. TestSectionBlockUpdatesWireParity covers grouped changes.
+
+## Slice — 26.2 beacon beam timing and obstruction (2026-12-25)
+
+- **Measured** On the official server 56 new beacons had one to four ticks before the next refresh. Glass eight blocks up allowed activation after two ticks. At nine blocks it took three. A refresh used the preceding completed scan. Activation sound also required a scan to finish on that tick. Thirty cover materials distinguished light blockers from transmissive states and the bedrock exception. A covered beacon retained its level after the base broke.
+- **Implemented** Each beacon advances through up to ten cells, including its own cell and the air above the highest block. A blocker ends the scan. Only a completed result changes visibility. Checks use the saved game age, preserve the last known level in darkness and resume effects on a clear refresh. Confirmation uses the same completed result.
+- **Pinned** TestBeaconBeamScanParity and TestBeaconBeamCoverParity check each level and ordered sound sequence, including a shared base block removed from neighboring pyramids. TestBeaconBeamSelectionParity checks five payments with two clients across placement, a stone cover and glass. TestBeaconBeamWindow and TestBeaconRefreshUsesSavedAge cover interrupted scans and a restored world clock.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover loaded Overworld columns. Player range, other dimensions and chunk suspension require separate checks.

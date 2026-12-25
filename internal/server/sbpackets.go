@@ -1009,7 +1009,7 @@ func (s *Server) handleSetBeacon(sess *Session, p protocol.Packet) {
 	if be == nil {
 		return
 	}
-	if s.beaconSeesSky(w.dim, w.pos) {
+	if be.beamVisible {
 		s.blockSoundAt(w.dim, w.pos, "block.beacon.power_select", 1, 1)
 	}
 	be.primary, be.secondary = primaryName, secondaryName

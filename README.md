@@ -936,7 +936,11 @@ An unpaid or invalid choice disconnects the player. At level four a paid
 request to boost a missing primary power leaves the menu and payment intact.
 On disconnect, nearby players see the player disappear, then the cursor
 stack and unspent payment drop separately.
-Beam obstruction needs separate verification.
+Beacons scan ten cells per tick. Clear glass, stained glass and bedrock
+let the beam through. Stone and tinted glass block it. An obstruction
+suspends effects and sound while keeping the last pyramid level. The
+selection sound follows the last completed scan. Pyramid checks and
+effect refreshes run every 80 ticks of world age, including after restart.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source

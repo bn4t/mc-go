@@ -235,6 +235,10 @@ func TestBeaconLivePowersParity(t *testing.T) {
 		p.a.command(`setblock 8 -60 8 beacon{CustomName:{text:"Light",bold:true},Levels:4,primary_effect:"minecraft:haste",secondary_effect:"minecraft:regeneration",Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}`, "commands.setblock.success")
 		p.expect("named placement", []string{"beacon"}, []string{"beacon"})
 		p.checkBlock(0, "haste", "regeneration")
+		// Complete the new column before counting a full refresh cycle.
+		p.a.advance(1)
+		p.b.age = p.a.age
+		p.expect("first scan", nil, nil)
 		level = 4
 		p.cycle("haste/0/340/15", "regeneration/0/340/15", "sound=154", "sound=153")
 		p.openPowers(p.a, 1, 4, 3, 10)

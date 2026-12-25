@@ -1,14 +1,8 @@
 package server
 
-// Beacon activation, measured on vanilla 26.2: the beacon block entity
-// rescans its pyramid base every 80 game ticks once the beam can see
-// the sky, counts complete (2i+1)-square layers of beacon_base_blocks
-// under it (1..4), and on a 0→active transition plays
-// block.beacon.activate and fires construct_beacon(level) for every
-// player inside the grant box — the block pos boxed x/z ±10,
-// y-9…y+5. Losing the base drops levels to 0 and plays
-// block.beacon.deactivate; while active block.beacon.ambient replays on
-// the same 80-tick cadence.
+// Beacons scan their columns incrementally. Once every 80 ticks the
+// last complete scan controls the pyramid check, sound and effects.
+// An obstruction suspends this check without clearing the saved level.
 
 import (
 	"math"
@@ -27,13 +21,13 @@ var beaconBaseBlocks = map[string]bool{
 	"netherite_block": true,
 }
 
-// beaconEnt is the per-position activation state mc-go tracks for a
-// placed beacon — the vanilla block entity's `levels` field plus the
-// chosen powers (primaryPower/secondaryPower, "" when unset).
+// The current scan and last completed result are transient. Only the
+// powers and derived level are visible in the block entity's data.
 type beaconEnt struct {
-	levels    int
-	primary   string
-	secondary string
+	levels             int
+	primary, secondary string
+	beamVisible        bool
+	scanOffset         int
 }
 
 // beaconEffectTiers is vanilla BEACON_EFFECTS: the pyramid tier
@@ -144,42 +138,62 @@ func (s *Server) syncBeacon(d *dimension, pos world.Pos, blk world.Block) {
 	}
 }
 
-// beaconTickStep is the per-tick beacon pass. Vanilla gates the base
-// rescan on gameTime%80 == 0; we keep the same global cadence.
 func (s *Server) beaconTickStep() {
-	if s.clock.count%80 != 0 {
-		return
-	}
+	refresh := s.gameTime()%80 == 0
 	for _, d := range s.dims {
 		for pos, be := range d.beacons {
-			s.beaconRescan(d, pos, be)
+			previous := be.levels
+			if refresh && be.beamVisible {
+				be.levels = s.beaconBaseDepth(d, pos)
+				if be.levels > 0 {
+					s.beaconApplyEffects(d, pos, be)
+					s.blockSoundAt(d, pos, "block.beacon.ambient", 1, 1)
+				}
+			}
+			// Activation and deactivation are only announced on a tick
+			// that also completes a column scan. A later tick never replays
+			// a missed transition.
+			if s.scanBeaconBeam(d, pos, be) {
+				switch {
+				case previous == 0 && be.levels > 0:
+					s.blockSoundAt(d, pos, "block.beacon.activate", 1, 1)
+					s.fireConstructBeaconNear(d, pos, be.levels)
+				case previous > 0 && be.levels == 0:
+					s.blockSoundAt(d, pos, "block.beacon.deactivate", 1, 1)
+				}
+			}
+			if previous != be.levels {
+				s.beaconPropsChanged(d, pos)
+			}
 		}
 	}
 }
 
-// beaconRescan recomputes one beacon's level and applies the transition
-// effects: activate sound + grants on 0→n, deactivate sound on n→0, the
-// ambient loop while active.
-func (s *Server) beaconRescan(d *dimension, pos world.Pos, be *beaconEnt) {
-	levels := 0
-	if s.beaconSeesSky(d, pos) {
-		levels = s.beaconBaseDepth(d, pos)
+// scanBeaconBeam checks up to ten cells including the beacon and
+// the first cell above WORLD_SURFACE's highest non-air block. A
+// blocker ends the scan immediately. Incomplete work keeps the
+// previous visibility until the next completed scan.
+func (s *Server) scanBeaconBeam(d *dimension, pos world.Pos, be *beaconEnt) bool {
+	top, _, _ := s.spawnColumnHeights(d, pos.X, pos.Z)
+	start := pos
+	start.Y += be.scanOffset
+	var column [10]world.Block
+	cells := column[:min(len(column), max(0, top-start.Y+1))]
+	d.w.ReadColumn(start, cells)
+	for _, b := range cells {
+		if lightOpacity(b) >= 15 && !isBlockNamed(b, "bedrock") {
+			be.scanOffset = 0
+			be.beamVisible = false
+			return true
+		}
 	}
-	wasActive := be.levels > 0
-	be.levels = levels
-	active := levels > 0
-	if active {
-		s.beaconApplyEffects(d, pos, be)
-		s.blockSoundAt(d, pos, "block.beacon.ambient", 1, 1)
+	if start.Y+len(cells) <= top {
+		be.scanOffset += len(cells)
+		return false
 	}
-	switch {
-	case !wasActive && active:
-		s.blockSoundAt(d, pos, "block.beacon.activate", 1, 1)
-		s.fireConstructBeaconNear(d, pos, levels)
-	case wasActive && !active:
-		s.blockSoundAt(d, pos, "block.beacon.deactivate", 1, 1)
-	}
-	s.beaconPropsChanged(d, pos)
+	be.scanOffset = 0
+	be.beamVisible = true
+	return true
 }
 
 // beaconApplyEffects is BeaconBlockEntity.applyEffects on the 80-tick
@@ -293,17 +307,6 @@ func (s *Server) closeBeaconMenu(sess *Session, w *openWindow) {
 	if !st.Empty() {
 		s.tossMenuRemainder(sess, st)
 	}
-}
-
-// beaconSeesSky checks that the column above the beacon is air up to
-// the dimension ceiling — the vanilla beam-section scan's outcome.
-func (s *Server) beaconSeesSky(d *dimension, pos world.Pos) bool {
-	for y := pos.Y + 1; y < d.minY+d.height; y++ {
-		if d.w.GetBlock(world.Pos{X: pos.X, Y: y, Z: pos.Z}) != world.Air {
-			return false
-		}
-	}
-	return true
 }
 
 // beaconBaseDepth counts the contiguous complete pyramid layers under
