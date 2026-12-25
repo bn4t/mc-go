@@ -1053,6 +1053,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   have typed page and source-preservation controls. An active chest uses
   its mirrored hotbar slot and state. Other entity selectors, block entities
   and menus remain partial.
+  `TestBookEditMenuWireParity` checks player, chest and crafting slot
+  revisions, hidden offhand signing, unchanged pages and lectern closure.
   Entity NBT selection covers a valid empty result, one tagged mob, and
   multiple mob values with distance order, same-chunk arbitrary order,
   authored separators, the default comma and interpreted Float results.
@@ -36048,3 +36050,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestJavaPlayerIdleActionsParity` uses 23 measured clients and an operator. It checks initial and checkpoint Pongs, keepalive receipts, typed disconnect reasons and stream closure. `TestPlayerActionIdleClock` exercises the routed packets before and after terrain acknowledgement and rejects trailing bytes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Player Input is now checked, bringing the packet inventory to 168 checked and 88 partial entries. The timeout evidence covers the specified packets and admission cases.
+
+## Slice — Book edit visibility and menu revisions (2026-12-25)
+
+- **Measured** 26.2 silently accepted a blank edit, a repeated page and a second clear. The initial Go handler sent all three. With a chest open, vanilla sent edits to slots 54 and 55 of window one and kept the signed offhand hidden until after close. A crafting table exposed slot 37. A lectern exposed no player slots.
+- **Implemented** Keep the initial and latest book contents until the player pass. Suppress unchanged and superseded writes and use the active menu’s slot mapping, ordering and 15-bit revision. Reuse the hidden inventory comparison on close.
+- **Pinned** `TestBookEditMenuWireParity` checks 14 complete slot updates including the four setup items, silent controls and close order. `TestBookEditMenuRevisions` checks two wraparounds, a replacement and multiple edits within a frame. `TestBookEditHiddenNetChange` checks restoration of the initial offhand before close.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Explicit removal of the default writable component is a separate item representation case.

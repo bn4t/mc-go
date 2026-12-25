@@ -1,10 +1,12 @@
 package server
 
 import (
-	"mc-go/internal/protocol"
-	"mc-go/internal/world"
+	"bytes"
 	"strings"
 	"testing"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/world"
 )
 
 func TestBookEditSigningAndOffhand(t *testing.T) {
@@ -76,5 +78,94 @@ func TestBookEditLimitsAndComponentGate(t *testing.T) {
 	sess.setStack(slotMainStart, ItemStack{ID: world.ItemIDs["writable_book"], Count: 1})
 	if s.applyBookEdit(sess, 9, []string{"bad slot"}, nil) {
 		t.Fatal("accepted main inventory slot")
+	}
+}
+
+func TestBookEditMenuRevisions(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "PageTurn", .5, 160, .5)
+	book := ItemStack{ID: world.ItemIDs["writable_book"], Count: 1}
+	p.setStack(36, book)
+	p.setStack(37, book)
+	p.setStack(45, book)
+	p.invState.Store(32767)
+	edit := func(slot int32, pages ...string) {
+		t.Helper()
+		if !s.applyBookEdit(p, slot, pages, nil) {
+			t.Fatalf("rejected %d", slot)
+		}
+	}
+	silent := func() {
+		t.Helper()
+		if n := len(p.sendCh); n != 0 {
+			t.Fatalf("unexpected %d packets", n)
+		}
+	}
+	slot := func(window, state int32, index, from int16) {
+		t.Helper()
+		if len(p.sendCh) == 0 {
+			t.Fatalf("missing slot %d", index)
+		}
+		pkt := materializeOutboundPacket(t, p, <-p.sendCh)
+		var want protocol.Buffer
+		want.VarInt(window)
+		want.VarInt(state)
+		want.Short(index)
+		p.writeSlot(&want, p.stackAt(from))
+		if pkt.id != IDPlayContainerSlot || !bytes.Equal(pkt.data, want.Bytes()) {
+			t.Fatalf("window slot got %x/%x want %x", pkt.id, pkt.data, want.Bytes())
+		}
+	}
+	edit(0, "one")
+	edit(0)
+	edit(1, "discard")
+	p.setStack(37, book)
+	s.flushPendingBookSlots(p)
+	silent()
+	w := &openWindow{id: 5, kind: menuGeneric9x3, dim: p.dimension(), chest: &chestData{}}
+	p.window = w
+	p.windowState = 32767
+	edit(40, "hidden")
+	edit(1, "second")
+	edit(0, "first")
+	edit(0, "last")
+	silent()
+	s.flushPendingBookSlots(p)
+	slot(5, 0, 54, 36)
+	slot(5, 1, 55, 37)
+	silent()
+	if p.invState.Load() != 32767 {
+		t.Fatal("player revision changed under menu")
+	}
+	edit(0, "last")
+	edit(40, "updated")
+	s.flushPendingBookSlots(p)
+	silent()
+	p.window = nil
+	w.restoreCommandInventory(p)
+	s.flushInventoryChanges(p)
+	slot(0, 0, 45, 45)
+	silent()
+}
+
+func TestBookEditHiddenNetChange(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "PageReset", .5, 160, .5)
+	w := &openWindow{id: 1, kind: menuGeneric9x3, dim: p.dimension(), chest: &chestData{}}
+	p.window = w
+	p.setStack(slotOffhand, ItemStack{ID: world.ItemIDs["writable_book"], Count: 1})
+	for _, pages := range [][]string{{"invisible"}, nil} {
+		if !s.applyBookEdit(p, 40, pages, nil) {
+			t.Fatal("rejected")
+		}
+		s.flushPendingBookSlots(p)
+	}
+	p.window = nil
+	w.restoreCommandInventory(p)
+	s.flushInventoryChanges(p)
+	if len(p.sendCh) != 0 || p.pendingInventoryChanges.Load() != 0 {
+		t.Fatal("restored offhand should be silent")
 	}
 }

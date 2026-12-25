@@ -218,19 +218,61 @@ func (s *Server) sendHeldBookSlot(sess *Session, slot int16, it ItemStack) {
 	_ = s.sendContainerSlot(sess, slot, it)
 }
 
-// flushPendingBookSlots publishes refused expansions during the next player
-// pass, after the screen opened. A later inventory action owns any changed slot.
+type bookSlotChange struct {
+	before, after ItemStack
+}
+
+// The client sees the net change when the menu next broadcasts. A
+// different stack can replace the book before that player pass.
+func (sess *Session) queueBookSlot(slot int16, before, after ItemStack) {
+	if prev, ok := sess.pendingBookSlots[slot]; ok && menuRemoteStackEqual(prev.after, before) {
+		before = prev.before
+	}
+	if menuRemoteStackEqual(before, after) {
+		delete(sess.pendingBookSlots, slot)
+		return
+	}
+	if sess.pendingBookSlots == nil {
+		sess.pendingBookSlots = make(map[int16]bookSlotChange)
+	}
+	sess.pendingBookSlots[slot] = bookSlotChange{before: before, after: after}
+}
+
 func (s *Server) flushPendingBookSlots(sess *Session) {
 	if len(sess.pendingBookSlots) == 0 {
 		return
 	}
 	pending := sess.pendingBookSlots
 	sess.pendingBookSlots = nil
+	var slots uint64
 	for slot := int16(slotHotbarStart); slot < slotCount; slot++ {
-		if want, ok := pending[slot]; ok && sess.stackAt(slot) == want {
-			s.sendHeldBookSlot(sess, slot, want)
+		change, ok := pending[slot]
+		if !ok || !menuRemoteStackEqual(sess.stackAt(slot), change.after) {
+			continue
+		}
+		if sess.ver.Protocol != ProtocolVersion {
+			s.sendHeldBookSlot(sess, slot, change.after)
+			continue
+		}
+		slots |= 1 << slot
+	}
+	if slots == 0 {
+		return
+	}
+	sess.windowMu.Lock()
+	if w := sess.window; w != nil {
+		for slot, change := range pending {
+			if slots&(1<<slot) == 0 {
+				continue
+			}
+			if i := menuSlotForInventory(w, slot); i < 0 || i >= w.menuSize() {
+				w.rememberHiddenSlot(slot, change.before)
+			}
 		}
 	}
+	sess.windowMu.Unlock()
+	sess.pendingInventoryChanges.Or(slots)
+	s.flushInventoryChanges(sess)
 }
 
 // resolveBookPage operates on a detached page and preserves the original

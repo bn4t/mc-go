@@ -231,10 +231,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 			if sendNow {
 				s.sendHeldBookSlot(sess, heldSlot, resolved)
 			} else {
-				if sess.pendingBookSlots == nil {
-					sess.pendingBookSlots = make(map[int16]ItemStack)
-				}
-				sess.pendingBookSlots[heldSlot] = resolved
+				sess.queueBookSlot(heldSlot, st, resolved)
 			}
 		}
 		var b protocol.Buffer

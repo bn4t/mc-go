@@ -373,6 +373,9 @@ selectors preserve team-decorated names and custom separators.
 Successful resolution sends the held-slot update before the book screen.
 With a chest menu open, the selected hotbar book updates that menu's slot.
 An oversized expansion keeps the original pages and refreshes the slot after opening.
+Book edits update the visible hotbar slot in a chest or crafting screen.
+An offhand edit waits until the chest closes. A lectern hides the whole
+hotbar. Repeating the same pages leaves the menu revision unchanged.
 Placing a written book in a lectern resolves fixed scores at placement.
 Self selectors and wildcard scores have an empty result there.
 The lectern menu exposes a single book slot and uses its take button to

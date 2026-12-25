@@ -173,8 +173,8 @@ type Session struct {
 	invState    atomic.Int32
 	// Slot and cursor changes waiting for the next menu broadcast.
 	pendingInventoryChanges atomic.Uint64
-	// pendingBookSlots is owned by the player pass and the held-use handler.
-	pendingBookSlots map[int16]ItemStack
+	// Book edits and delayed page resolution are published on the player pass.
+	pendingBookSlots map[int16]bookSlotChange
 	held             atomic.Int32
 	// lastEquip is the player's equipment baseline — the stack
 	// detectEquipmentUpdates last sent per wire slot (0-7). Count-only

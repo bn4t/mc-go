@@ -32,6 +32,7 @@ func (s *Server) applyBookEdit(sess *Session, slot int32, pages []string, title 
 	}
 	sess.invMu.Lock()
 	it := sess.inv[index]
+	before := it
 	name, _ := world.ItemName(it.ID)
 	if it.Empty() || name != "writable_book" && it.BookWritable == "" {
 		sess.invMu.Unlock()
@@ -53,8 +54,12 @@ func (s *Server) applyBookEdit(sess *Session, slot int32, pages []string, title 
 	}
 	sess.inv[index] = it
 	sess.invMu.Unlock()
-	sess.invState.Add(1)
-	_ = s.sendContainerSlot(sess, index, it)
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.queueBookSlot(index, before, it)
+	} else {
+		sess.invState.Add(1)
+		_ = s.sendContainerSlot(sess, index, it)
+	}
 	return true
 }
 func validBookText(text string, maxUnits int) bool {

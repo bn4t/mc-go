@@ -38,13 +38,8 @@ func (s *Server) broadcastCommandInventory(sess *Session, u inventoryCommandUpda
 	if len(u.hidden) > 0 {
 		sess.windowMu.Lock()
 		if w := sess.window; w != nil {
-			if w.hiddenInventory == nil {
-				w.hiddenInventory = make(map[int16]ItemStack)
-			}
 			for slot, old := range u.hidden {
-				if _, ok := w.hiddenInventory[slot]; !ok {
-					w.hiddenInventory[slot] = old
-				}
+				w.rememberHiddenSlot(slot, old)
 			}
 		}
 		sess.windowMu.Unlock()
@@ -56,6 +51,17 @@ func (s *Server) broadcastCommandInventory(sess *Session, u inventoryCommandUpda
 	s.flushInventoryChanges(sess)
 	if u.cursor {
 		_ = s.sendCarriedItem(sess, sess.carriedBuffer())
+	}
+}
+
+// Offhand and other hidden slots retain the value last visible to the
+// player. Multiple changes can cancel out before the window closes.
+func (w *openWindow) rememberHiddenSlot(slot int16, old ItemStack) {
+	if w.hiddenInventory == nil {
+		w.hiddenInventory = make(map[int16]ItemStack)
+	}
+	if _, ok := w.hiddenInventory[slot]; !ok {
+		w.hiddenInventory[slot] = old
 	}
 }
 
