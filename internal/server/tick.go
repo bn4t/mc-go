@@ -710,7 +710,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		s.refreshDefaultSpawnOwned()
 	}
 	s.activateSavedTicksOwned(false)
-	s.frozenPlayerEffectTick()
+	s.beginPlayerEffects()
 	// Chunk-generation spawns land as chunks generate, frozen or not.
 	s.chunkGenSpawnStep()
 	s.flushSeatChanges()

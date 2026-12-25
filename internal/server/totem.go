@@ -60,6 +60,7 @@ const (
 	effectBadOmen        = 30
 	effectHeroOfVillage  = 31
 	effectRaidOmen       = 34
+	effectNautilusBreath = 39
 )
 
 // damageTypeBypassesInvulnerability is the vanilla damage-type tag

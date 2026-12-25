@@ -216,6 +216,11 @@ With a saddle, the animal turns toward the rider’s gaze. Without one,
 it keeps its heading. Players can reopen the inventory while riding.
 The owner and sitting state survive a restart. Removing the owner
 blocks future inventory requests.
+A player riding either kind of nautilus receives Breath of the Nautilus
+for 60 ticks. It renews on multiples of 40 world ticks and lasts for the
+remaining duration after dismount. During a freeze the rider's timer
+continues to run, so the effect can expire and return even when the
+world clock stays still.
 The server also reads older owner names and numeric UUID lists on
 summon and live edit. An uncached name in offline mode uses its
 lowercase spelling to derive the owner UUID.

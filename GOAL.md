@@ -507,7 +507,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       goat, wolf and zombie nautilus through both server restarts.
       `TestPackCargoParity` covers zero-based pack storage and live edits.
       `TestNautilusInteractWireParity` covers 18 attempts to board or
-      inspect a mount and 12 exits. `TestDirectionalDismountWireParity`
+      inspect a mount and 12 exits. `TestNautilusBreathWireParity` and
+      `TestNautilusBreathTimelineParity` cover rider grants, renewals
+      and expiry on frozen, stepped, sprinting and running clocks.
+      `TestDirectionalDismountWireParity`
       checks the unlink order and exact landings in 24 scenes.
       `TestAnimalDismountWireParity` compares 57 more landings across
       rider hand, mount and rider yaw, floor shapes and blocked exits.
@@ -36153,3 +36156,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestResumePlayerFramesParity` checks contiguous sidebar scores, both command receipts in each cycle and frozen world ages between runs. `TestResumedPlayerFrames` samples living, base and world counters from the simulation owner.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison measures tick counts. Real-time spacing under load and timing of simultaneous clock commands from multiple players remain separate checks.
+
+## Slice — nautilus rider effect timing (2026-12-25)
+
+- **Measured** On the 26.2 wire both species gave their rider effect 39 at amplifier zero with 60 ticks and flags 0x0f. At frozen game age 1 modulo 40 the removal followed 59 player score increments later, and a rider still seated received a new grant one frame later. At age 0 modulo 40 the mount instead issued a refresh with flags 0x07 every frame. Starting at age 7 modulo 40, renewals preceded score increments 33, 73 and 113 in all three advancing modes.
+- **Implemented** The first player passenger of a ticking nautilus receives the effect before the player frame consumes its first duration tick. The mount checks the upcoming age for running, sprint and paced step frames. Existing effect merging handles prior effects. A dismount leaves the remaining duration intact.
+- **Pinned** `TestNautilusBreathWireParity` checks seven rides including a young zombie nautilus, two prior effects, a horse control and two dismount expiry sequences. `TestNautilusBreathTimelineParity` matches renewal packets to scores and world ages over a sprint, 120 steps and a normal run. `TestNautilusRiderClock` checks inactive mounts, passenger order, links and remaining duration.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks cover the rider's effect stream. Tracking by another player and continuous underwater movement remain separate checks.

@@ -12,7 +12,7 @@ func TestPlayerEffectTimeFreezeStepAndResume(t *testing.T) {
 			effectSpeed:      {amplifier: 1, expiry: 2, flags: 14, flagsSet: true, hidden: &mobEffectInst{expiry: 10, flags: 14, flagsSet: true}},
 			effectAbsorption: {expiry: -1, flags: 14, flagsSet: true},
 		}
-		s.frozenPlayerEffectTick()
+		s.beginPlayerEffects()
 		if p.effectNow() != 1 {
 			t.Fatalf("frozen player age%d want1", p.effectNow())
 		}
@@ -24,7 +24,7 @@ func TestPlayerEffectTimeFreezeStepAndResume(t *testing.T) {
 		if p.effectNow() != 1 || p.effects[effectSpeed].amplifier != 1 {
 			t.Fatal("instant frozen world steps advanced player effects")
 		}
-		s.frozenPlayerEffectTick()
+		s.beginPlayerEffects()
 		e := p.effects[effectSpeed]
 		if e.amplifier != 0 || e.expiry-p.effectNow() != 8 || e.flags != 6 {
 			t.Fatalf("hidden resume%+v at%d", e, p.effectNow())
@@ -59,7 +59,7 @@ func TestPlayerEffectTimeSprintFromFreeze(t *testing.T) {
 		if p.effectNow() != 3 || p.effects[effectSpeed].expiry-p.effectNow() != 17 {
 			t.Fatalf("sprint age%d effect%+v", p.effectNow(), p.effects[effectSpeed])
 		}
-		s.frozenPlayerEffectTick()
+		s.beginPlayerEffects()
 		if p.effects[effectSpeed].expiry-p.effectNow() != 16 {
 			t.Fatal("paced frozen effect clock did not resume")
 		}
@@ -72,7 +72,7 @@ func TestPlayerEffectTimeIgnoresUnadmittedSessions(t *testing.T) {
 	s.simulationAction(func() {
 		s.clock.frozen = true
 		p.effects = map[int32]mobEffectInst{effectSpeed: {expiry: 0}}
-		s.frozenPlayerEffectTick()
+		s.beginPlayerEffects()
 		if p.effectFrozenTicks != 0 || len(p.effects) != 1 {
 			t.Fatal("unadmitted session ran player effect ticks")
 		}
