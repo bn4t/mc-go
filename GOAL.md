@@ -562,6 +562,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
       ghast hits. Equipment and XP distribution still need separate coverage.
+      `TestSlimeSplitParity` checks the per-parent event, spawn and
+      removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
       fall damage, silence and landing cues. `TestEquineImpactEventParity`
       and `TestEquineLethalImpactEventParity` follow hurt and death events.
@@ -35337,3 +35339,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNaturalSpawnArenaParity` keeps its sealed and open spawn checks and requires all four sprint receipts per endpoint. `TestCopperSprintReportDecoder` exercises the message shape. `TestSprintPlayerFramesParity` separately checks exact frame counts with a frozen clock.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The arena runs on a live clock. Its elapsed time includes normal ticks while the commands are in flight. This change strengthens the probe only.
+
+## Slice — Slime death frames on a paired observer (2026-12-25)
+
+- **Measured** a size-four slime with disabled AI through three generations. At tick 19 no split packet had arrived. Tick 20 delivered event 60, two to four children per large parent, then that parent's removal. Small slimes emitted event 60 and removal with no children. Tick 21 was quiet. The former test used the summoner's ID on a second connection without confirming that it had received the parent. A trace on Go showed children arriving on that connection with no preceding parent spawn.
+- **Implemented** a frozen command and game-time reader that collects combat packets during every command and clock query. Both clients now have to observe the same spawn before the kill. The operator who observed it follows all three generations with the spectator still connected.
+- **Pinned** `TestSlimeSplitParity` keeps the first grid check and additionally requires distinct cells, per-parent sibling counts, removal identities and exact packet order. The first offsets are ±0.52 on both horizontal axes and +0.5 vertically. A late child or a missing removal fails the test.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The probe checks actual game-time transitions. It does not require random sibling counts or the order of different parents to match across servers.
